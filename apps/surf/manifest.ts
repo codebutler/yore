@@ -6,6 +6,7 @@ export const manifest = {
   fileIcon: "px-file-text", // page-file glyph
   description: "Browse YoreNet, local documents, and the web.",
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
+  packages: ["gecko"],
   opens: ["webpage"],
   // All web links stay inside Surf (app id stays "surf").
   schemes: ["yore", "http", "https"],

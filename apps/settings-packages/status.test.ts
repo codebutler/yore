@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { packageRowStatus } from "./status.ts";
 
 const pkg = (over: Partial<Parameters<typeof packageRowStatus>[0]>) => ({
+  kind: "disc",
   state: "missing",
   published: true,
   bytes: 2_319_384_576,

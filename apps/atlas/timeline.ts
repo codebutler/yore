@@ -15,6 +15,7 @@ export interface EditionCard {
   heading: string;
   /** What the cursor's own year is when it is not the edition in effect's. */
   cursor: string | null;
+  sourceNotice?: string;
   supports: string | null;
   size: string | null;
   action: "Install" | "Update" | null;
@@ -41,7 +42,9 @@ export function historyDrawYear(
   choice: { map: string; year: number; region?: string },
   playYear: number | null,
 ): number | null {
-  return choice.map === "year" && !choice.region ? (playYear ?? choice.year) : null;
+  return choice.map === "year" && (!choice.region || choice.region === "world")
+    ? (playYear ?? choice.year)
+    : null;
 }
 
 /** Said wherever a year past the railroad data is shown (the card, the legend). */
@@ -157,9 +160,15 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   else if (!exact && missing) cursor = `${missing.label}. ${missing.reason}`;
   else if (!exact && spec) cursor = `${String(c.year)} — no edition that year${showing}`;
 
+  const source = spec ?? exact;
+  const editionNote = [source?.sheetEditions, source?.note].filter(Boolean).join(" ") || null;
+  const notice = source?.licence
+    ? { sourceNotice: [source.source, source.released, source.licence].filter(Boolean).join(" · ") }
+    : {};
   if (!spec) {
     const first = editions.find((e) => published(e.id)) ?? editions[0];
     return {
+      ...notice,
       heading:
         exactUnpublished && exact.region
           ? `${exact.label} — ${exact.source} (${exact.publisher})`
@@ -171,7 +180,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
       size: null,
       action: null,
       unavailable: exactUnpublished ? (exactUnreachable ? UNREACHABLE : NOT_PUBLISHED) : null,
-      note: exact && missing ? missing.reason : exact?.region ? exact.note : null,
+      note: exact && missing ? missing.reason : exact?.region ? editionNote : null,
       onMap: null,
       overlays:
         !c.region && first && c.year < first.year
@@ -186,6 +195,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
   const directions =
     st && (st.state === "current" || st.state === "stale") ? st.directions : undefined;
   return {
+    ...notice,
     heading: st?.builtFrom
       ? `${spec.label} — ${st.builtFrom}`
       : `${spec.label} — ${spec.source} (${spec.publisher})`,
@@ -194,7 +204,7 @@ export function editionCard(c: MapChoice, status: (id: string) => DiscStatus | n
     size: sizeOf(st),
     action: actionOf(st),
     unavailable: unavailableOf(st),
-    note: exact && missing ? missing.reason : spec.note,
+    note: exact && missing ? missing.reason : editionNote,
     onMap: shownSpec ? `On the map: the ${shownSpec.label}.` : null,
     overlays: null,
   };

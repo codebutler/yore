@@ -300,7 +300,10 @@ export function bindTrip(doc: TripDoc, models: TripModels, env: TripEnv): TripBi
         else next[k] = encodedField(encoded, k);
       }
     // Where the map was goes out with each real edit (ruling 4).
-    next.view = encodedField(encoded, "view");
+    // A region pick fits the new map asynchronously. Reopening this edit
+    // should fit that region, even when the old camera was still on screen.
+    next.view =
+      part === "map" && base.region !== next.region ? null : encodedField(encoded, "view");
     dbg("set", label, changedKeys(base, next));
     base = next;
     lastSet = next;

@@ -68,6 +68,7 @@ export interface LineBatch {
 }
 
 export interface LinesReader {
+  readonly lineCount: number;
   /**
    * Every line of `classes` whose stored points' bounding box meets `box`
    * ([west, south, east, north], µdeg), whichever cell it is filed in; one
@@ -495,6 +496,7 @@ export async function openLines(blob: Blob): Promise<LinesReader> {
   };
 
   return {
+    lineCount: m,
     cellsDecoded: () => decodes,
     async inBox(box, level, classes) {
       const decoded = await Promise.all(meeting(box).map(cell));

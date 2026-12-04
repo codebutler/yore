@@ -72,6 +72,8 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
     steamboat: [],
     county: [],
     interstate: [],
+    shinkansen: [],
+    station: [],
   };
   const building: number[][] = [];
   // The zoom plan the worker was asked with (historyPlan): a layer below its
@@ -124,6 +126,15 @@ export function historyFrame(i: HistoryFrameInput): HistoryFrame {
       lines: lines.interstate,
       ink: "interstateHistory",
       width: S.interstateOpen.width,
+    });
+  if (lines.shinkansen.length)
+    f.over.push({ op: "line", lines: lines.shinkansen, ink: "rail", width: 2.5 });
+  if (lines.station.length)
+    f.dots.push({
+      op: "dots",
+      dots: lines.station.map((line) => [atIndex(line, 0), atIndex(line, 1)]),
+      ink: "rail",
+      radius: 2,
     });
   if (building.length > 0)
     f.over.push({

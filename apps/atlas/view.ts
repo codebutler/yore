@@ -37,7 +37,7 @@ import { createRouteClient, isSuperseded, type WorkerLike } from "./route-client
 import type { PlanResult } from "./route-plan.ts";
 import { shownRouteValue, windowScriptTarget, type AtlasScriptTarget } from "./script-service.ts";
 import type { AtlasRoute } from "./wren.ts";
-import { candidates, type SearchIndex } from "./search-index.ts";
+import { buildSearchIndex, candidates, type SearchIndex } from "./search-index.ts";
 import { createStops, loadTrip, type Stop, type StopSource, type TripStore } from "./stops.ts";
 import { tripId } from "./trip-file.ts";
 import { bindTrip, type TripBinding, type TripDoc } from "./trip-doc.ts";
@@ -55,7 +55,7 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
-import { discMeta, editionData, getMapChoice } from "./data-source.ts";
+import { discMeta, editionData, getMapChoice, politicalMap } from "./data-source.ts";
 import { NO_ROADS, editionById, type EditionDetail } from "./catalog.ts";
 import { editionInEffect, statusText, type MapChoice } from "./map-choice.ts";
 import { historyDrawYear } from "./timeline.ts";
@@ -153,6 +153,7 @@ const NEAREST_INTERVAL_MS = 100;
 const PLAY_STEP_LIMIT_MS = 20000;
 
 export interface AtlasViewDeps {
+  politicalDiscMounted?: ReadSignal<boolean>;
   /** Starts the routing worker (a test gives a fake). */
   spawnRouteWorker?: () => WorkerLike;
   /** The trip the window shows (a document kind's); none: an empty trip
@@ -398,6 +399,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     requestIndex();
   };
   // The worker has no pushpins; the page's are added to its index.
+  const capitals = signal<SearchIndex["towns"]>([]);
   const index = signal<SearchIndex | null>(null);
   /** Scripts waiting for the shown edition's index (a cold Atlas has none yet). */
   let indexWaiters: { resolve(idx: SearchIndex): void; reject(err: Error): void }[] = [];
@@ -408,7 +410,28 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
   effect(() => {
     const idx = workerIndex.get();
     const pins = state.pins.get();
-    index.set(idx && { ...idx, pins: pins.slice() });
+    const historic = capitals.get();
+    const byName = new Map(historic.map((t) => [t.name, t]));
+    // The world gazetteer sometimes gives the same city a modern country name.
+    const replaced = (town: SearchIndex["towns"][number]) => {
+      const capital = byName.get(town.name);
+      return (
+        capital &&
+        (capital.id === town.id ||
+          (town.country &&
+            Math.abs(capital.lon - town.lon) < 0.25 &&
+            Math.abs(capital.lat - town.lat) < 0.25))
+      );
+    };
+    index.set(
+      idx && {
+        ...idx,
+        towns: historic.length
+          ? [...historic, ...idx.towns.filter((town) => !replaced(town))]
+          : idx.towns,
+        pins: pins.slice(),
+      },
+    );
     const ready = untrack(shownIndex);
     if (ready && indexWaiters.length) {
       const waiting = indexWaiters;
@@ -868,6 +891,42 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       engine.setHistoryYear(year);
     });
   });
+  const politicalYear = signal<number | null>(null);
+  let request = 0;
+  onCleanup(() => {
+    request++;
+  });
+  const selectedPoliticalYear = computed(() => {
+    const choice = mapChoice.get();
+    return choice.map === "year" ? (playback.year.get() ?? choice.year) : null;
+  });
+  effect(() => {
+    const mounted = deps.politicalDiscMounted?.get();
+    const year = selectedPoliticalYear.get();
+    const ticket = ++request;
+    untrack(() => {
+      capitals.set([]);
+      politicalYear.set(null);
+      engine.setPoliticalMap(null);
+      if (!mounted || year === null) return;
+      void politicalMap(year)
+        .then((map) => {
+          if (request !== ticket || !map) return;
+          engine.setPoliticalMap(map);
+          capitals.set(
+            buildSearchIndex({
+              cities: map.capitals.map((c) => ({ ...c, country: c.state })),
+              roads: [],
+              pins: [],
+            }).towns,
+          );
+          politicalYear.set(map.year);
+        })
+        .catch((err: unknown) => {
+          console.warn("Atlas CShapes disc read failed", err);
+        });
+    });
+  });
   // The place card rides the map, at the callout's point.
   const placeCard = buildPlaceCard({
     callout,
@@ -1163,7 +1222,11 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       playing === null
         ? mapChoice.get()
         : { ...mapChoice.get(), map: "year" as const, year: playing };
-    return statusText(choice, state.edition.get(), discs.published);
+    const source = politicalYear.get();
+    const edition = statusText(choice, state.edition.get(), discs.published);
+    return source === null
+      ? edition
+      : `${edition} · Borders and capitals: CShapes 2.0 (1 Jan ${String(source)})`;
   });
 
   const status = new StatusBar()

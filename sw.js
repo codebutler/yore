@@ -70,6 +70,11 @@ self.addEventListener("fetch", (event) => {
   }
   if (req.method !== "GET") return;
 
+  if (url.pathname === self.location.pathname && url.search === "?profile-probe=1") {
+    event.respondWith(new Response(null, { status: 204 }));
+    return;
+  }
+
   // Streaming Wasm compilation can reuse V8's on-disk code cache when the
   // browser receives the original HTTP response. Reconstructing that response
   // below loses the cache hit on the next launch. Same-origin fetches are

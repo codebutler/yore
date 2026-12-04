@@ -7,7 +7,8 @@ export const BASILISKII_PROFILES = [
     icon: "px-computer",
     config: {
       rom: "vendor/basiliskii/Quadra-650.rom",
-      disk: "vendor/basiliskii/System-7.5.HD.dsk",
+      diskPackage: "system75",
+      disk: "System-7.5.HD.dsk.gz",
       // What a new machine boots on top of the stock disk: the blocks one
       // session with AppleTalk set Active changed (vendor/basiliskii/SOURCE.md).
       // A machine with its own saved disk never uses it.

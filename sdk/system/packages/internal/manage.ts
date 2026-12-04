@@ -84,6 +84,7 @@ export async function installPackage(pkg: Pkg): Promise<{ cancelled: boolean }> 
  *  for a disc, eject the mounted volume, trash the .iso, and trash any sidecar
  *  paths the row declares (#401). Assumes the running-owner guard already ran. */
 async function removePackageFiles(pkg: Pkg, rec: DiscRec | null): Promise<void> {
+  if (pkg.kind === "remote-image") return pkg.remove();
   if (pkg.kind === "files" && pkg.manifest) {
     await removeFiles(pkg, (await pkg.manifest()).default, requirePackageFileStore());
     return;

@@ -32,6 +32,7 @@ import {
   CHANGE_PENALTY_S,
   driveSeconds,
   Heap,
+  canDrive,
   reverseOf,
   sameEdgeT,
   snapLinear,
@@ -316,7 +317,10 @@ export function routeComposite(
   const heap = new Heap();
 
   const tb = sameEdgeT(net, a, b);
-  if (tb !== null) {
+  if (
+    tb !== null &&
+    canDrive(net, tb >= a.t ? a.edge : reverseOf(net, a.edge), Math.abs(tb - a.t))
+  ) {
     goalG = Math.abs(tb - a.t) * atIndex(lCost, a.edge);
     heap.push(goalG, GOAL);
   }
@@ -331,20 +335,17 @@ export function routeComposite(
   const aCost = atIndex(lCost, a.edge);
   // The start state's step says which way the route leaves the snap (a loop
   // chain's ends are one node: the cheaper way wins the state).
-  relax(
-    atIndex(canon, ea.to) * K + aName,
-    atIndex(canon, ea.to),
-    (1 - a.t) * aCost,
-    -1,
-    2 * a.edge,
-  );
-  relax(
-    atIndex(canon, ea.from) * K + aName,
-    atIndex(canon, ea.from),
-    a.t * aCost,
-    -1,
-    2 * reverseOf(net, a.edge),
-  );
+  if (canDrive(net, a.edge, 1 - a.t))
+    relax(
+      atIndex(canon, ea.to) * K + aName,
+      atIndex(canon, ea.to),
+      (1 - a.t) * aCost,
+      -1,
+      2 * a.edge,
+    );
+  const aRev = reverseOf(net, a.edge);
+  if (canDrive(net, aRev, a.t))
+    relax(atIndex(canon, ea.from) * K + aName, atIndex(canon, ea.from), a.t * aCost, -1, 2 * aRev);
   const bRev = reverseOf(net, b.edge);
 
   // Entering an edge named `en` from the state named `nm`: the new state's
@@ -371,7 +372,11 @@ export function routeComposite(
     // Arrive along b's edge at its `from` end, or against it at its `to`
     // end (a loop chain's one node is both: each is tried).
     for (let k = 0; k < 2; k++) {
-      if (c !== (k === 0 ? bFrom : bTo)) continue;
+      if (
+        c !== (k === 0 ? bFrom : bTo) ||
+        !canDrive(net, k === 0 ? b.edge : bRev, k === 0 ? b.t : 1 - b.t)
+      )
+        continue;
       const total = d + (k === 0 ? b.t : 1 - b.t) * bCost + pen;
       if (total < goalG) {
         goalG = total;
@@ -383,7 +388,7 @@ export function routeComposite(
     const v = c < nL ? c : (localOf.get(c - nL) ?? -1);
     if (v >= 0)
       for (let i = atIndex(net.out, v); i < atIndex(net.out, v + 1); i++) {
-        if (o.avoidFerries && lc.ferry[i]) continue;
+        if (!canDrive(net, i) || (o.avoidFerries && lc.ferry[i])) continue;
         const to = atIndex(canon, atIndex(net.edges, i).to);
         const en = atIndex(lName, i);
         relax(to * K + nextName(nm, en), to, d + (atIndex(lCost, i) + change(nm, en)), s, 2 * i);
@@ -399,6 +404,7 @@ export function routeComposite(
         // A loop is listed twice at its node, consecutively: A → B, then B → A.
         const loopAgain = g.edgeB[e] === gv && k > atIndex(g.first, gv) && g.adjEdge[k - 1] === e;
         const fwd = g.edgeA[e] === gv && !loopAgain;
+        if (g.directions && !(atIndex(g.directions, e) & (fwd ? 1 : 2))) continue;
         const to = nL + (fwd ? atIndex(g.edgeB, e) : atIndex(g.edgeA, e));
         relax(to * K + next, to, d + cost, s, 4 * e + (fwd ? 1 : 3));
       }

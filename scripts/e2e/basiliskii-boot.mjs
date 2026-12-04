@@ -95,6 +95,8 @@ let painted = false;
 let lastInfo = [];
 for (let i = 0; i < 120; i++) {
   await page.waitForTimeout(2000);
+  const next = page.getByRole("button", { name: "Installer next" });
+  if ((await next.isVisible()) && (await next.isEnabled())) await next.press("Enter");
   lastInfo = await page.evaluate(() => {
     const wins = [...document.querySelectorAll('.yore-window[app="machines"]')];
     return wins.map((w) => {

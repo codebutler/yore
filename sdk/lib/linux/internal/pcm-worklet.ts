@@ -1,8 +1,8 @@
 // pcm-worklet.ts — AudioWorklet processor for the Linux guest's virtio-snd PCM
 // stream (nix-wasm#145). The main-thread sink (guest-audio.ts) posts s16le
-// interleaved 48kHz chunks ({ type: "pcm", buf, channels }, transferred); this
+// interleaved chunks ({ type: "pcm", buf, channels, rate? }, transferred); this
 // processor queues them and renders stereo output at the AudioContext rate
-// with a linear-interpolating fractional cursor (48000 → sampleRate resample —
+// with a linear-interpolating fractional cursor (guest rate → sampleRate resample —
 // contexts commonly run at 44100). Mono chunks play on both channels.
 //
 // Bounded: at most MAX_BUFFERED_FRAMES are queued (~4s) — a guest outrunning
@@ -27,6 +27,7 @@ declare function registerProcessor(
 declare const sampleRate: number;
 
 interface PcmChunk {
+  rate: number;
   data: Int16Array;
   channels: number;
 }
@@ -56,7 +57,11 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
           console.warn("[guest-pcm] buffer full — dropping", frames, "frames");
           return;
         }
-        this.queue.push({ data, channels });
+        const rate =
+          "rate" in m && typeof m.rate === "number" && Number.isFinite(m.rate) && m.rate > 0
+            ? m.rate
+            : GUEST_RATE;
+        this.queue.push({ data, channels, rate });
         this.queuedFrames += frames;
       } else if (m.type === "flush") {
         this.queue = [];
@@ -85,7 +90,7 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
     const left = out?.[0];
     if (!left) return true;
     const right = out[1] ?? left;
-    const step = GUEST_RATE / sampleRate;
+
     for (let i = 0; i < left.length; i++) {
       const head = this.queue[0];
       if (!head) {
@@ -97,7 +102,7 @@ class GuestPcmProcessor extends AudioWorkletProcessor {
       const frac = this.cursor - frame;
       left[i] = this._sample(head, frame, frac, 0);
       right[i] = this._sample(head, frame, frac, 1);
-      this.cursor += step;
+      this.cursor += head.rate / sampleRate;
       const headFrames = Math.floor(head.data.length / head.channels);
       if (this.cursor >= headFrames) {
         this.cursor -= headFrames;

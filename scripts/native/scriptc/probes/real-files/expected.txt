@@ -1,0 +1,30 @@
+attributes support supported
+attributes roundtrip true
+attributes list id
+attributes removed true
+attributes missing file ENOENT
+hold links 1
+hold after delete links 0
+hold closed null
+hold directory null
+saves keep the id true
+fields px-note
+next session id true
+next session body three
+next session icon px-note
+external rename followed true
+inode path true
+inode path without read permission null
+copy new id true
+copy icon px-note
+replaced id resolves false
+replaced write ENOENT
+replaced bytes theirs
+replacement new id true
+folder icon px-folder/px-mail
+records-only id agrees true
+records-only icon px-file-text/px-note
+records-only xattrs none
+birthless save by id mine 2
+birthless stale write ENOENT
+birthless bytes THEM 2

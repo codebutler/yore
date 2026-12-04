@@ -17,11 +17,20 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { WindowDocument } from "../../sdk/gui/document.ts";
 import type { ToolkitWindowManifest } from "../../sdk/system/windows/toolkit-context.ts";
 import { kind } from "../../sdk/lib/documents.ts";
-import { readBlob, folder } from "../../sdk/system/files.ts";
+import { readBlob, folder, watch, isEjectable } from "../../sdk/system/files.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import { parseSchemeUrl } from "../../sdk/system/urls.ts";
 import { buildAtlasView, type AtlasViewHandle } from "./view.ts";
-import { OVERLAY_SOURCES, ROAD_SOURCES, discMeta, getMapChoice } from "./data-source.ts";
+import {
+  japanHistoryStatus,
+  JAPAN_BOUNDARIES,
+  JAPAN_VOLUME,
+  CSHAPES_VOLUME,
+  OVERLAY_SOURCES,
+  ROAD_SOURCES,
+  discMeta,
+  getMapChoice,
+} from "./data-source.ts";
 import { createDiscStatuses } from "./disc-status.ts";
 import { packages } from "../../sdk/system/packages.ts";
 import { loadTrip } from "./stops.ts";
@@ -36,6 +45,7 @@ import {
   type AtlasScriptTarget,
 } from "./script-service.ts";
 import { shownRoute } from "./wren.ts";
+import { signal } from "../../sdk/std/signal.ts";
 import { YoreError } from "../../sdk/std/errors.ts";
 
 /** Where the pushpins lived before they belonged to trips. */
@@ -102,7 +112,10 @@ export function create(context: AppFactoryContext) {
   // the map, the trip binding, Directions and the status line.
   const discs = createDiscStatuses({
     ids: [...ROAD_SOURCES, ...OVERLAY_SOURCES].map((s) => s.id),
-    list: packages,
+    list: async () => {
+      const catalog = await packages();
+      return [...catalog, await japanHistoryStatus(catalog.find((p) => p.id === JAPAN_BOUNDARIES))];
+    },
     meta: discMeta,
     log: storage.getBool("yore.atlas.discDebug")
       ? (...a) => {
@@ -110,6 +123,28 @@ export function create(context: AppFactoryContext) {
         }
       : undefined,
   });
+  const politicalDiscMounted = signal(isEjectable(CSHAPES_VOLUME));
+  watch(
+    CSHAPES_VOLUME,
+    ({ kind }) => {
+      if (kind === "mount" || kind === "unmount")
+        politicalDiscMounted.set(isEjectable(CSHAPES_VOLUME));
+    },
+    { signal: life.signal },
+  );
+  watch(
+    JAPAN_VOLUME,
+    ({ kind }) => {
+      if (kind !== "mount" && kind !== "unmount") return;
+      void discs.refresh();
+      for (const { context: ctx } of views.values()) {
+        const choice = ctx.mapChoice.get();
+        if (choice.region === "world")
+          void ctx.engine.showChoice(choice, { install: false, reload: true });
+      }
+    },
+    { signal: life.signal },
+  );
   let importChecked = false;
   /** Each window's view by its document, so a draft's own opened callback finds its view. */
   const viewsByDocument = new WeakMap<WindowDocument, AtlasViewHandle>();
@@ -170,7 +205,7 @@ export function create(context: AppFactoryContext) {
     },
     ready: () => discs.whenLoaded(),
     build: (win, document) => {
-      const view = buildAtlasView(win, { document, discs });
+      const view = buildAtlasView(win, { document, discs, politicalDiscMounted });
       views.set(win, view);
       viewsByDocument.set(document, view);
       // A stop still waiting on its lookup is written before the close saves.

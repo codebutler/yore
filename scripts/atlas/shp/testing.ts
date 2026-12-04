@@ -3,7 +3,7 @@
 // accept. Not used at run time.
 
 import type { DbfEncoding, DbfField, DbfValue } from "./dbf.ts";
-import type { ShapeType, ShpRecord } from "./shp.ts";
+import type { ShpRecord } from "./shp.ts";
 
 function encodeText(s: string, encoding: DbfEncoding): Uint8Array {
   if (encoding === "utf-8") return new TextEncoder().encode(s);
@@ -67,7 +67,7 @@ export function writeDbf(
   return out;
 }
 
-export function writeShp(type: ShapeType, records: readonly ShpRecord[]): Uint8Array {
+export function writeShp(type: 3 | 5, records: readonly ShpRecord[]): Uint8Array {
   const sizes = records.map((r) => {
     if (r.parts.length === 0) return 4;
     const pts = r.parts.reduce((n, p) => n + p.length / 2, 0);

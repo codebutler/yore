@@ -1,4 +1,5 @@
 import { atIndex, must } from "./must.ts";
+import type { PoliticalMap } from "./data-source.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 // map-canvas.ts — Atlas's map engine: the canvas, pan/zoom pointer handling
 // (panning is the only pointer behaviour), the road/tile/overlay renderer,
@@ -261,6 +262,10 @@ interface AtlasData {
   towns?: TownFeature[];
   tiled?: TiledSource;
   boundaryTiles?: TiledSource & { boundaries: LineFeature[] };
+  railTiles?: TiledSource;
+  annotationTiles?: TiledSource & {
+    annotations: readonly { lon: number; lat: number; name: string }[];
+  };
   overlays?: OverlayRec[];
 }
 interface SourceRow {
@@ -435,10 +440,10 @@ export interface AtlasEngine {
    *  road-less map ("none"). With `install` the edition in effect is
    *  installed or updated first when it is not here (the Setup wizard);
    *  without it nothing is installed. The view stays where it is. Sets the
-   *  `edition` signal to what is shown; false when cancelled, failed (a
-   *  year whose disc cannot be read is then road-less) or superseded by a
-   *  later show. Remembers nothing. */
-  showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean>;
+   *  `edition` signal to what is shown and returns the choice to remember.
+   *  Setup may supply a different year from the same region. A cancelled,
+   *  failed or superseded show returns null. */
+  showChoice(c: MapChoice, opts: { install: boolean; reload?: boolean }): Promise<MapChoice | null>;
   /** Shows an edition only when its disc is installed and current (or it is
    *  "base" or the road-less "none"), never installing and never
    *  remembering it; false otherwise. */
@@ -449,6 +454,7 @@ export interface AtlasEngine {
   setLayers(values: LayerValues): void;
   /** The year the history layers draw for (the timeline's, live), or null
    *  when the map is not By year: then no history line draws. */
+  setPoliticalMap(map: PoliticalMap | null): void;
   setHistoryYear(year: number | null): void;
   onQuit(): void;
 }
@@ -664,6 +670,7 @@ export function mountAtlasEngine(
   // Which layer groups draw (the Layers panel's switches).
   let layers: LayerValues = { ...DEFAULT_LAYERS };
   // The year the history layers draw for (null: not a year's map).
+  let political: PoliticalMap | null = null;
   let historyYear: number | null = null;
   const historyDebug = storage.getBool("yore.atlas.historyDebug");
   let towns: TownFeature[] = [];
@@ -790,9 +797,23 @@ export function mountAtlasEngine(
   }
 
   /** The history layers each history source asks for: none off a year's map. */
+  function selectedHistoryLayers(id: string, region?: string): Set<HistoryLayer | "places"> {
+    if (historyYear === null) return new Set();
+    if (id !== "atlas-japan-history") return region ? new Set() : historyLayersOn(layers);
+    const on = new Set<HistoryLayer>();
+    if (region !== "world") return on;
+    if (layers.japanRail) {
+      on.add("rail");
+      on.add("shinkansen");
+    }
+    if (layers.japanStations) on.add("station");
+    if (layers.japanExpressways) on.add("interstate");
+    if (layers.japanMunicipalities) on.add("county");
+    return on;
+  }
   function syncHistoryLayers(): void {
-    const on = historyYear === null ? new Set<HistoryLayer | "places">() : historyLayersOn(layers);
-    for (const o of data?.overlays ?? []) o.src.setLayers?.(on);
+    for (const o of data?.overlays ?? [])
+      o.src.setLayers?.(selectedHistoryLayers(o.id, data?.region));
     syncPois();
   }
   /** The POI switches and the map's year, for the Places source. */
@@ -808,8 +829,9 @@ export function mountAtlasEngine(
   function syncHistoryPlaces(): void {
     const next = isDisposed()
       ? null
-      : ((data?.overlays ?? []).find((o) => o.src.placesFile !== undefined)?.src.placesFile ??
-        null);
+      : ((data?.overlays ?? []).find(
+          (o) => o.id === "atlas-history" && o.src.placesFile !== undefined,
+        )?.src.placesFile ?? null);
     syncPlaces();
     if (next === historyPlacesSent) return;
     historyPlacesSent = next;
@@ -866,16 +888,17 @@ export function mountAtlasEngine(
     // JSON edition marks Interstates only if its roads say so.
     state.layerSupport.set(
       ds.tiled
-        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined }
+        ? { interstates: true, ferries: false, rail: ds.tiled.rail !== undefined || !!ds.railTiles }
         : {
             interstates: ds.roads.some((r) => r.lvl === "I" || !!r.xw),
             ferries: ds.roads.some((r) => r.type === "Ferry Route"),
           },
     );
-    if (ds.boundaryTiles)
-      ds.boundaryTiles.onLoad = () => {
-        if (data === ds) scheduleDraw("tile");
-      };
+    for (const source of [ds.boundaryTiles, ds.railTiles, ds.annotationTiles])
+      if (source)
+        source.onLoad = () => {
+          if (data === ds) scheduleDraw("tile");
+        };
     if (ds.tiled)
       ds.tiled.onLoad = () => {
         scheduleDraw("tile");
@@ -965,9 +988,12 @@ export function mountAtlasEngine(
       parallel,
       d.tiled?.signature ?? "",
       d.boundaryTiles?.signature ?? "",
+      d.railTiles?.signature ?? "",
+      d.annotationTiles?.signature ?? "",
       (d.overlays ?? []).map((o) => `${o.id}:${o.src.signature}`),
       // A year's history draws differently: rebuilt, never panned.
       hasHistory(d) ? historyYear : null,
+      political?.year,
       pins,
       annotationsVersion,
       markers,
@@ -1018,6 +1044,8 @@ export function mountAtlasEngine(
     // this view — collects loaded tiles into data.tiled.roads/.cities and
     // lazy-loads the rest (which trigger a redraw as they arrive).
     if (layers.stateLines && view.scale > 350) d.boundaryTiles?.refresh(W, H, unproject, MARGIN);
+    if (layers.editionRail) d.railTiles?.refresh(W, H, unproject, MARGIN);
+    if (view.scale >= 6000 && layers.highways) d.annotationTiles?.refresh(W, H, unproject, MARGIN);
     if (d.tiled) d.tiled.refresh(W, H, unproject, MARGIN, factor);
     // Streamed overlays (terrain, hydro, future datasets): refresh each for
     // this view. `provider(layer)` picks the FINEST overlay (overlays are in
@@ -1037,7 +1065,9 @@ export function mountAtlasEngine(
     const tiled = d.tiled;
     // Every source that held an answer back shows it in a rebuild (no short-circuit).
     const holders = [
-      ...(d.boundaryTiles?.adoptHeld ? [() => d.boundaryTiles?.adoptHeld?.() ?? false] : []),
+      ...[d.boundaryTiles, d.railTiles, d.annotationTiles].flatMap((s) =>
+        s?.adoptHeld ? [() => s.adoptHeld?.() ?? false] : [],
+      ),
       ...(tiled?.adoptHeld ? [() => tiled.adoptHeld?.() ?? false] : []),
       ...(d.overlays ?? []).flatMap((o) => {
         const src = o.src;
@@ -1191,15 +1221,20 @@ export function mountAtlasEngine(
       src && overlays.some((o) => o.src === src && o.provides.includes("land")) ? terrain : 1;
     const landSrc = provider("land");
     const alpha = alphaOf(landSrc);
-    if (d.world && (!landSrc || alpha < 1))
-      for (const f of d.world.land) drawRings(f.rings, "land", 0.5);
+    // Some US road discs omit the world backdrop from their own dataset.
+    const world = d.world ?? (political ? baseMap?.world : undefined);
+    if (world && (!landSrc || alpha < 1))
+      for (const f of world.land) drawRings(f.rings, "land", 0.5);
     if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
-    if (d.world && (!d.region || layers.stateLines)) {
-      for (const f of d.world.countries) drawRings(f.rings, null, 0.5);
+    if (!political && world && (!d.region || layers.stateLines)) {
+      for (const f of world.countries) drawRings(f.rings, null, 0.5);
     }
 
     // states (land fill + borders)
     for (const st of d.states) drawRings(st.rings, "land", layers.stateLines ? 1 : 0);
+
+    if (political && (!d.region || layers.stateLines))
+      for (const country of political.countries) drawRings(country.rings, null, 0.8);
 
     // county lines (only on the detailed disc, and only once zoomed in enough
     // to be legible) — thin hairlines under the road network. Historic
@@ -1221,7 +1256,7 @@ export function mountAtlasEngine(
     // (polygon water composes: a worldwide terrain lake and a regional NHD
     // waterbody are both correct; drawing both just refines the fill).
     if (layers.water) {
-      if (d.world) for (const lk of d.world.lakes) drawRings(lk.rings, "water", 0.6);
+      if (world) for (const lk of world.lakes) drawRings(lk.rings, "water", 0.6);
       for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
       for (const o of overlays) {
         const a = alphaOf(o.src);
@@ -1235,7 +1270,7 @@ export function mountAtlasEngine(
       const finest = provider("rivers");
       const riverSrc = finest && alphaOf(finest) > 0 ? finest : null;
       const riverAlpha = alphaOf(riverSrc);
-      const riverList = riverSrc ? riverSrc.rivers : d.world ? d.world.rivers : null;
+      const riverList = riverSrc ? riverSrc.rivers : world ? world.rivers : null;
       if (riverList && riverList.length) {
         steps.push({
           op: "line",
@@ -1251,10 +1286,11 @@ export function mountAtlasEngine(
     // The history disc's railroads, canals, steamboat rivers and county
     // lines: after water, before roads.
     steps.push(...history.under);
-    if (layers.editionRail && d.tiled?.rail?.length)
+    const rails = d.railTiles?.rail ?? d.tiled?.rail;
+    if (layers.editionRail && rails?.length)
       steps.push({
         op: "line",
-        lines: d.tiled.rail.flatMap((r) => roadPieces(r.pts, W, H)),
+        lines: rails.flatMap((r) => roadPieces(r.pts, W, H)),
         ink: "rail",
         width: 1,
         dash: [4, 2],
@@ -1389,6 +1425,17 @@ export function mountAtlasEngine(
         const [x, y] = project(l.lon, l.lat);
         return { x, y, name: l.name };
       });
+    if (layers.highways && view.scale >= 6000 && d.annotationTiles) {
+      const occupied = new Set<string>();
+      for (const text of d.annotationTiles.annotations) {
+        const [x, y] = project(text.lon, text.lat);
+        const cell = String(Math.floor(x / 70)) + "," + String(Math.floor(y / 20));
+        if (!occupied.has(cell)) {
+          occupied.add(cell);
+          roadLabels.push({ x, y, name: text.name });
+        }
+      }
+    }
     if (layers.cityLabels !== "off" || roadLabels.length)
       drawCities(d, [
         ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
@@ -1636,14 +1683,15 @@ export function mountAtlasEngine(
 
   /** The history disc's half of this draw (history-frame.ts). */
   function composeHistory(d: AtlasData): HistoryFrame {
-    const src = (d.overlays ?? []).find((o) => o.src.history !== undefined)?.src;
+    const id = d.region === "world" ? "atlas-japan-history" : "atlas-history";
+    const src = (d.overlays ?? []).find((o) => o.id === id)?.src;
     const { width: W } = size;
     const z = zoomFor(W, unproject(W, 0)[0] - unproject(0, 0)[0]);
     const t0 = historyDebug ? performance.now() : 0;
     const f = historyFrame({
       view: src?.history ?? null,
       year: historyYear,
-      on: historyLayersOn(layers),
+      on: selectedHistoryLayers(id, d.region),
       project,
       z,
     });
@@ -1674,10 +1722,15 @@ export function mountAtlasEngine(
         return;
       cities.push([sx, sy, !!c.cap, String(c.name)]);
     };
+    if (political && layers.cityLabels !== "off") for (const c of political.capitals) add(c);
+    const addBase = (c: TiledCityFeature) => {
+      if (political && "country" in c && c.cap) return;
+      add(c);
+    };
     const major = dataset.tiled ? dataset.tiled.cities : dataset.cities;
-    if (layers.cityLabels !== "off") for (const c of major) add(c);
+    if (layers.cityLabels !== "off") for (const c of major) addBase(c);
     if (layers.cityLabels !== "off" && dataset.tiled && dataset.region)
-      for (const c of dataset.cities) add(c);
+      for (const c of dataset.cities) addBase(c);
     if (layers.cityLabels === "all") {
       const limit = townRankLimit(view.scale);
       for (const t of towns) {
@@ -2610,16 +2663,19 @@ export function mountAtlasEngine(
     if (untrack(() => state.message.get()) === LOADING) state.message.set("");
   }
 
-  async function showChoice(c: MapChoice, opts: { install: boolean }): Promise<boolean> {
+  async function showChoice(
+    c: MapChoice,
+    opts: { install: boolean; reload?: boolean },
+  ): Promise<MapChoice | null> {
     const mine = ++showTicket;
     await booted;
     // No map at all (the boot load failed): nothing is shown.
-    if (quitting || !data) return false;
+    if (quitting || !data) return null;
     const onMap = data.edition || "base";
     const superseded = (): boolean => mine !== showTicket || hasQuit();
     try {
       const current = await currentEditions();
-      if (superseded()) return false;
+      if (superseded()) return null;
       const step = choiceStep(c, (id) => current.has(id), published, opts.install);
       if (step.kind === "install") {
         // The edition in effect is not here (or is stale): the user asked
@@ -2628,25 +2684,24 @@ export function mountAtlasEngine(
         state.message.set(LOADING);
       } else {
         tdbg("show", JSON.stringify(c), "shown", step.edition);
-        if (step.edition === onMap && data.region === c.region) {
+        if (!opts.reload && step.edition === onMap && data.region === c.region) {
           clearLoading();
-          return true;
+          return c;
         }
         if (step.edition !== NO_ROADS) state.message.set(LOADING);
       }
       const loaded = await loadChoice(c, step, onMap, {
         install: async (id) => (await loadEdition(id, reuseOverlay)) as AtlasData,
         load: async (id) => (await loadInstalledEdition(id, reuseOverlay, c.region)) as AtlasData,
-        cancelled: (err) => err instanceof CancelError,
       });
       if (isDisposed() || superseded()) {
         if (loaded.kind === "shown") discard(loaded.data);
         if (loaded.kind === "failed" && loaded.fallback) discard(loaded.fallback);
-        return false;
+        return null;
       }
       if (loaded.kind === "cancelled") {
         state.message.set("");
-        return false;
+        return null;
       }
       if (loaded.kind === "failed") {
         console.warn("atlas: edition load failed", loaded.error);
@@ -2656,19 +2711,19 @@ export function mountAtlasEngine(
             ? "That edition's disc is out of date. Update it in Layers."
             : "Could not load that edition.",
         );
-        return false;
+        return null;
       }
       const ds = loaded.data;
       adoptShown(ds);
       const id = ds.edition || "base";
       const label = (ROAD_SOURCES as SourceRow[]).find((s) => s.id === id)?.label;
       state.message.set(label ? `${label} loaded.` : "");
-      return true;
+      return loaded.choice ?? c;
     } catch (err) {
-      if (isDisposed() || superseded()) return false;
+      if (isDisposed() || superseded()) return null;
       console.warn("atlas: edition load failed", err);
       state.message.set("Could not load that edition.");
-      return false;
+      return null;
     }
   }
 
@@ -2789,6 +2844,7 @@ export function mountAtlasEngine(
     .then((b) => {
       if (quitting) return;
       baseMap = b as AtlasData;
+      if (political && data && !data.world) draw("other");
       for (const o of overviews) overviewFrame(o);
     })
     .catch(() => {});
@@ -2820,12 +2876,20 @@ export function mountAtlasEngine(
     const overviewSteps: MapStep[] = [{ op: "fill", ink: "water" }];
     overviewSteps.push({
       op: "rings",
-      rings: ((worldwide && baseMap.world?.countries) || baseMap.states).flatMap((st) =>
-        st.rings.map(flat),
-      ),
+      rings: (
+        (worldwide && (political ? baseMap.world?.land : baseMap.world?.countries)) ||
+        baseMap.states
+      ).flatMap((st) => st.rings.map(flat)),
       fill: "land",
       width: 0.5,
     });
+    if (worldwide && political)
+      overviewSteps.push({
+        op: "rings",
+        rings: political.countries.flatMap((country) => country.rings.map(flat)),
+        fill: null,
+        width: 0.5,
+      });
     overviewSteps.push({
       op: "rings",
       rings: ((worldwide && baseMap.world?.lakes) || baseMap.lakes).flatMap((lk) =>
@@ -3038,6 +3102,12 @@ export function mountAtlasEngine(
     setLayers: (values: LayerValues) => {
       layers = values;
       syncHistoryLayers();
+      draw("other");
+    },
+    setPoliticalMap: (map) => {
+      if (political === map) return;
+      political = map;
+      for (const o of overviews) o.posted = "";
       draw("other");
     },
     setHistoryYear: (year: number | null) => {

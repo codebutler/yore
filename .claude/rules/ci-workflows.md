@@ -148,7 +148,7 @@ provisions.
 
 ## Current state (audit, 2026-06-26)
 
-Pinned to Node 22 (have ambient-node `run:` steps):
+Pinned to Node 22:
 - `e2e.yml` — runs `node scripts/e2e/*.mjs` (Playwright system e2e: disc
   install, Atlas streaming edition, Machines guest-services). Push to `main`
   + `workflow_dispatch` (every scenario); the catalog commit is skipped at
@@ -178,6 +178,11 @@ Pinned to Node 22 (have ambient-node `run:` steps):
 - `publish-staged-disc.yml` — `node -e` verify + pointer steps (publishes a
   disc built outside CI from a `disc-<pkg>` prerelease's `<pkg>.iso` +
   `<pkg>.iso.json`, checked by length and sha256; rclone to R2)
+- `linux-debian-mirror.yml` — Node 22 before Bun setup. Manual only, on the
+  heavy pool, with its own `linux-debian-mirror` concurrency group and
+  `cancel-in-progress: false`. Verifies the selected unkernel release by
+  kernel ABI, byte size and SHA-256, then reports image and metadata sizes.
+  Only `publish=true` installs rclone and uploads to R2.
 - `atlas-places-disc.yml` — `node -e` report + pointer steps (fetches GNIS
   2021, the 2010 gazetteer, ETOPO1 and the National Register's pages with
   `scripts/atlas/places/fetch.mjs`, builds with `build-places-disc.mjs

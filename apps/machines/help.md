@@ -159,6 +159,8 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
   overlay. No networking or CD-ROM.
 - **Mac OS — System 7.5** runs on **Basilisk II** (Quadra 650-class, color
   640×480). The engine is Infinite Mac's Wasm port of kanjitalk755/macemu.
+  The first boot opens Setup to install the 8.2 MiB System 7.5 disk. Other
+  System 7.5 machines reuse that download.
   Guest disk writes persist as a sparse overlay (same autosave / Power Off
   path as other machines). No RAM snapshot yet — Power Off keeps the hard
   disk; the next start cold-boots into your saved desktop.

@@ -1,7 +1,9 @@
+import { manifest } from "./manifest.ts";
 import { yearMaps, editionRoutes, hasStreetFiles } from "./editions.ts";
 import { expect, test } from "bun:test";
 import { hitAnnotation } from "./annotations.ts";
 import { readStreetNames } from "./dataset-json.ts";
+import { editionCard } from "./timeline.ts";
 import { shownEdition } from "./map-choice.ts";
 import { longitudeScale, lonLatOfWorld, worldX, worldY } from "./projection.ts";
 import { DEFAULT_TRIP } from "./trip.ts";
@@ -74,4 +76,52 @@ test("world transport has its own year, name index and no directions", () => {
   expect(yearMaps(1985, "europe")).toEqual([]);
   expect(editionRoutes(id)).toBe(false);
   expect(hasStreetFiles(id)).toBe(false);
+});
+
+test("a saved Guadalajara trip and both installed 2004 maps keep independent selections", () => {
+  const pilot = "atlas-mexico-2004";
+  const national = "atlas-mexico-national-2004";
+  const defaults = { settings: DEFAULT_TRIP, map: { map: "base" as const, year: 2025 } };
+  const saved = {
+    format: "yore.atlas.trip",
+    version: 1,
+    map: "year",
+    year: 2004,
+    region: "mexico",
+    edition: pilot,
+    mapEdition: pilot,
+  };
+  const reopened = decodeTrip(saved, defaults);
+  expect(reopened.map).toEqual({ map: "year", year: 2004, region: "mexico" });
+  const installed = (id: string) => id === pilot || id === national;
+  expect(shownEdition(reopened.map, installed, installed)).toBe(pilot);
+  expect(shownEdition({ ...reopened.map, region: "mexico-national" }, installed, installed)).toBe(
+    national,
+  );
+  expect(
+    shownEdition(
+      reopened.map,
+      (id) => id === pilot,
+      (id) => id === pilot,
+    ),
+  ).toBe(pilot);
+  expect(decodeTrip({ format: saved.format, edition: pilot }, defaults).map).toEqual(reopened.map);
+  expect(yearMaps(2004, "mexico").map((e) => e.label)).toEqual(["Guadalajara 2004"]);
+  expect(yearMaps(2004, "mexico-national").map((e) => e.label)).toEqual(["Mexico 2004"]);
+});
+
+test("national Setup and Layers both state the 1995 sheet coverage", () => {
+  const choice = { map: "year" as const, region: "mexico-national" as const, year: 1995 };
+  const notice = "110 available sheets (1991–1995), 109 with roads or tracks, 99 with streets";
+  const card = editionCard(choice, () => null);
+  expect(card.sourceNotice).toContain(notice);
+  expect(card.note).toContain("1991 (1), 1994 (19), 1995 (90)");
+  expect(
+    manifest.packages.find((p) => p.id === "atlas-mexico-national-1995")?.description,
+  ).toContain(notice);
+  for (const year of [2005, 2006, 2007]) {
+    expect(editionCard({ ...choice, year }, () => null).sourceNotice).toContain(
+      "Urban census text omitted",
+    );
+  }
 });

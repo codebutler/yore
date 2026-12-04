@@ -199,6 +199,89 @@ describe("createWriter", () => {
     ).toBe("0123");
   });
 
+  test("size and the stored size agree after write, truncate and a rejected truncate", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["0123456789"]));
+    expect([w.size, store.saved?.size]).toEqual([10, 10]);
+    await w.truncate(3);
+    expect([w.size, store.saved?.size]).toEqual([3, 3]);
+    expect(await w.truncate(5).catch((e: unknown) => e)).toBeInstanceOf(RangeError);
+    expect([w.size, store.saved?.size]).toEqual([3, 3]);
+    await w.write(new Uint8Array([65, 66]));
+    expect([w.size, store.saved?.size]).toEqual([5, 5]);
+    await w.close();
+  });
+
+  test("a write that cannot be stored is forgotten, and a retry stores it once", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["abc"]));
+    const save = store.save.bind(store);
+    let full = true;
+    store.save = (parts, meta) => {
+      if (full)
+        return Promise.reject(Object.assign(new Error("Not enough storage"), { code: "ENOSPC" }));
+      return save(parts, meta);
+    };
+    const failed = await w.write(new Blob(["def"])).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failed).toMatchObject({ code: "ENOSPC" });
+    expect(w.size).toBe(3);
+    full = false;
+    await w.write(new Blob(["def"]));
+    await w.close();
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts: expected store.saved").parts,
+      ).text(),
+    ).toBe("abcdef");
+  });
+
+  test("a write issued while a failing one persists never saves the failed chunk", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    const save = store.save.bind(store);
+    let releaseA = () => {};
+    const gateA = new Promise<void>((resolve) => {
+      releaseA = resolve;
+    });
+    let calls = 0;
+    const order: string[] = [];
+    store.save = async (parts, meta) => {
+      calls += 1;
+      if (calls === 1) {
+        await gateA;
+        order.push("A rejected");
+        throw Object.assign(new Error("Not enough storage"), { code: "ENOSPC" });
+      }
+      await save(parts, meta);
+      order.push(`saved ${await coalesceBlob(parts).text()}`);
+    };
+    // A's persist is in flight when B is written.
+    const a = w.write(new Blob(["A"])).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    const b = w.write(new Blob(["B"]));
+    await Promise.resolve();
+    releaseA();
+    expect(await a).toMatchObject({ code: "ENOSPC" });
+    await b;
+    expect(order).toEqual(["A rejected", "saved B"]);
+    expect(w.size).toBe(1);
+    // A retry stores A once, after B.
+    await w.write(new Blob(["A"]));
+    await w.close();
+    expect(
+      await coalesceBlob(
+        requireFixture(store.saved, "open-write.test.ts: expected store.saved").parts,
+      ).text(),
+    ).toBe("BA");
+  });
+
   test("write after close rejects", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });

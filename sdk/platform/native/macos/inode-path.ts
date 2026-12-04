@@ -11,6 +11,9 @@ export async function macInodePath(device: number, inode: number): Promise<strin
   } catch (error) {
     const code = (error as { code?: unknown }).code;
     if (code === "ENOENT" || code === "ENOTDIR") return null;
+    // /.vol refuses a file the user cannot read: it has no path this way
+    // (the same in ScriptC's route).
+    if (code === "EACCES" || code === "EPERM") return null;
     throw error;
   }
 }

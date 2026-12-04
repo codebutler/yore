@@ -3,6 +3,7 @@ import { createFetchFileContentHost } from "../../../platform/fetch-file-content
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { defaultLiveWriterRegistry } from "./open-write.ts";
 import { userFS } from "./user-fs.ts";
+import { createBrowserTreeUserFs, treeBackendRequested } from "./backends/browser-tree-user-fs.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
 import { identityParticipants } from "./session-participants.ts";
@@ -27,6 +28,7 @@ function storageEstimate(): Promise<StorageEstimate | undefined> {
 }
 
 export type { FileEntry, FileIcon, FileRecord } from "./entries.ts";
+import type { FileEntry } from "./entries.ts";
 export type {
   SessionInfo,
   SessionParticipant,
@@ -48,11 +50,14 @@ export type { AppVfs } from "./vfs-instance.ts";
 export { FileWatch, type WatchOptions } from "./file-watch.ts";
 export { appFolderIcon };
 export const TRASH = "/Home/Trash";
+/** The /Home store this page runs on: the tree-backed one is opt-in until
+ *  its default cutover (#2558). */
+export const browserUserFs = treeBackendRequested() ? createBrowserTreeUserFs() : userFS;
 export const browserFileSystem = createVfsInstance({
   fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
   liveWriters: defaultLiveWriterRegistry(),
   onSuspend: onPageHide,
-  userFs: userFS,
+  userFs: browserUserFs,
   neighbors: netFS,
   sharedPaths: getSharedPathsSync,
   participants: identityParticipants,
@@ -116,3 +121,46 @@ export const {
   mount,
 } = browserFileSystem;
 setDevHook("vfs", vfsApi);
+
+/**
+ * Publishes a file another part of the desktop wrote and verified in OPFS
+ * (the package installer's stage) to `path` by moving it in, where /Home runs
+ * on the tree storage (#2558): no second copy of the bytes. Null, without
+ * touching the file, where that cannot happen; the caller then writes its
+ * Blob as usual. Once this has moved the file it is the storage's: a
+ * rejection after that leaves the old file and record in place, and an
+ * interrupted publication finishes at the next boot. A retry of an attempt
+ * already published returns its receipt; a retry whose file was moved but
+ * not published rejects with NotFoundError (download again).
+ */
+export async function adoptVerifiedFile(
+  path: string,
+  options: {
+    readonly handle: FileSystemFileHandle;
+    readonly attempt: string;
+    readonly bytes: number;
+    readonly record: Record<string, unknown>;
+    /** The `sha256` of the install this replaces (null: none): a different
+     *  one at `path` refuses the publication with EEXIST. */
+    readonly replaces?: string | null;
+  },
+): Promise<FileEntry | null> {
+  if (!("adoptVerifiedHandle" in browserUserFs)) return null;
+  // Only where /Home itself owns the path: a volume mounted inside /Home (a
+  // package directory placed elsewhere) routes its own writes.
+  // The same first match the dispatcher routes a write by.
+  const owner = browserFileSystem
+    .listMounts()
+    .find((mount) => path === mount.path || path.startsWith(`${mount.path}/`));
+  if (owner?.path !== "/Home") return null;
+  const movable = options.handle as FileSystemFileHandle & { move?: unknown };
+  if (typeof movable.move !== "function") return null;
+  const record = await browserUserFs.adoptVerifiedHandle(
+    path.slice("/Home".length),
+    options.handle,
+    options,
+  );
+  const entry = { ...record, path } as FileEntry;
+  browserFileSystem.invalidate(path, { id: entry.id });
+  return entry;
+}

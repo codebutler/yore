@@ -49,3 +49,9 @@ Factory and aftermarket navigation discs carry the densest pre-2008 street data 
 | 2004 | Toyota | DVD Navigation Map ver. 04.1 (464210-0530) and ver. 06.1 (464210-0792), North America | US, Canada | S A R | | DVD | | IA [`464210-0530-a`](https://archive.org/details/464210-0530-a) (listed; metadata unverified); IA [`464210-0792`](https://archive.org/details/464210-0792) (listed; metadata unverified) | | IA |
 | 2004 | Blaupunkt / Tele Atlas | Navigation CD Deutschland 2004/2005 | Germany | S A R | Tele Atlas | 1 CD | | IA [`Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005`](https://archive.org/details/Blaupunkt_TeleAtlas_NavigationCD_Deutschland_2004_2005) ✓ 732 MB | | IA |
 | — | BMW | CCC navigation, Middle East | Middle East | S R | | 1 DVD image (85 MB) | | IA [`cd-4912`](https://archive.org/details/cd-4912) ✓ 85 MB | | IA (date unknown) |
+
+The [Blaupunkt media investigation](blaupunkt.md) records the verified inventories, display and traffic readers, dated geographic controls and four edition decisions.
+
+## North American NAVTECH DVDs opened for #2538
+
+North America 2002-1 uses a multi-region SDAL database. The 2003 DaimlerChrysler RB1 DVD uses Alpine APNHALDB map files. Both edition decisions are no build. [Hashes, format checks, TIGER comparisons and inventory](navtech.md)

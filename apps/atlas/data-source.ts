@@ -22,7 +22,7 @@ import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
 import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
-import { readBlob, stat as vfsStat, appDataFolder } from "../../sdk/system/files.ts";
+import { readBlob, stat as vfsStat, isEjectable, appDataFolder } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
@@ -33,6 +33,7 @@ import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
+import type { CatalogRow } from "./disc-status.ts";
 import { hasDirectionsData } from "./layers.ts";
 import {
   editionRoutes,
@@ -102,7 +103,38 @@ export interface RoadSource {
   overlay?: never;
 }
 /** A Layers overlay row: a composable streamed layer. */
+export const JAPAN_VOLUME = "/Atlas Japan";
+export const JAPAN_BOUNDARIES = "atlas-japan-boundaries";
+
+/** A Filer-mounted owner build can contain boundaries, transport, or both. */
+export async function japanHistoryStatus(boundaries: CatalogRow | undefined) {
+  const row = { id: "atlas-japan-history", published: false, bytes: 0 };
+  if (isEjectable(JAPAN_VOLUME)) {
+    try {
+      const meta = mapMetadata(await readShard(JAPAN_VOLUME, "/meta.json"));
+      const layers = mapMetadata(meta.history).layers;
+      if (
+        meta.format === "history" &&
+        Array.isArray(layers) &&
+        layers.every((l): l is string => typeof l === "string")
+      )
+        return { ...row, state: "current", historyLayers: layers, unavailableReason: null };
+    } catch (err) {
+      console.warn("atlas: could not read the mounted Japan disc", err);
+    }
+    return {
+      ...row,
+      state: "unavailable",
+      unavailableReason: "The mounted volume has no readable Japan history metadata.",
+    };
+  }
+  if (boundaries) return { ...boundaries, id: row.id, historyLayers: ["county"] };
+  return { ...row, state: "unavailable", unavailableReason: "Open the Atlas Japan ISO in Filer." };
+}
+
 export interface OverlaySource {
+  mountedVolume?: string;
+  packageId?: string;
   id: string;
   overlay: true;
   label: string;
@@ -131,6 +163,16 @@ export const LAYER_SOURCES: LayerSource[] = [
     sub: "USGS NHD",
     region: "United States",
     provides: ["water", "rivers"],
+  },
+  {
+    id: "atlas-japan-history",
+    mountedVolume: JAPAN_VOLUME,
+    packageId: JAPAN_BOUNDARIES,
+    overlay: true,
+    label: "Japan history",
+    sub: "MLIT N03 · N05 · N06",
+    region: "Japan",
+    provides: ["history"],
   },
   {
     id: "atlas-history",
@@ -264,6 +306,24 @@ async function readShard(base: string, path: string): Promise<JsonValue> {
   return parse(await readMaybeGzText(blob));
 }
 
+export const CSHAPES_VOLUME = "/Atlas CShapes";
+
+export interface PoliticalMap {
+  year: number;
+  countries: RingGeom[];
+  capitals: CityGeom[];
+}
+
+export async function politicalMap(year: number): Promise<PoliticalMap | null> {
+  if (year < 1886 || year > 2019 || !isEjectable(CSHAPES_VOLUME)) return null;
+  const data = mapMetadata(await readShard(CSHAPES_VOLUME, `/${String(year)}.json.gz`));
+  return {
+    year,
+    countries: ringGeometries(data.countries),
+    capitals: cityGeometries(data.capitals),
+  };
+}
+
 interface OverlayRecord {
   id: string;
   provides: string[];
@@ -289,6 +349,8 @@ type AtlasDataset = {
   secondaryRoads?: RoadGeom[];
   world?: WorldLayer;
   boundaryTiles?: TiledSource;
+  railTiles?: TiledSource;
+  annotationTiles?: TiledSource;
   tiled?: StreetSource | TiledSource;
   overlays?: OverlayRecord[];
 };
@@ -376,6 +438,12 @@ async function loadStreetDisc(
     bbox: region || hasTerritories ? mapBounds(meta.bbox) : land.bbox,
     ...(region ? { region } : {}),
     ...((region || hasTerritories) && land.world ? { world: land.world } : {}),
+    ...(meta.editionRail === true
+      ? { railTiles: await openTiledSource(await readBlob(base + "/rail.pmtiles")) }
+      : {}),
+    ...(meta.placedAnnotations === true
+      ? { annotationTiles: await openTiledSource(await readBlob(base + "/annotations.pmtiles")) }
+      : {}),
     ...(meta.communeBoundaries === true
       ? { boundaryTiles: await openTiledSource(await readBlob(base + "/boundaries.pmtiles")) }
       : {}),
@@ -450,8 +518,12 @@ function setOverlayEnabled(id: string, on: boolean) {
 }
 /** The installed disc's identity (package, installed version, stored .iso), or null when none is installed. */
 async function overlayIdentity(id: string): Promise<string | null> {
-  const file = await vfsStat(isoPathOf(id));
-  return file ? discIdentityOf(id, file) : null;
+  const overlay = overlayOf(id);
+  const volume = overlay?.mountedVolume;
+  const local = volume && isEjectable(volume);
+  const backing = local ? volume : (overlay?.packageId ?? id);
+  const file = await vfsStat(local ? volume + "/history.bin" : isoPathOf(backing));
+  return file ? discIdentityOf(backing, file) : null;
 }
 
 // Open an overlay's disc (instant when already installed; ensureDisc runs
@@ -463,7 +535,9 @@ async function overlayIdentity(id: string): Promise<string | null> {
 async function openOverlaySource(
   id: string,
 ): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
-  const base = await ensureDisc(id);
+  const overlay = overlayOf(id);
+  const volume = overlay?.mountedVolume;
+  const base = volume && isEjectable(volume) ? volume : await ensureDisc(overlay?.packageId ?? id);
   const meta = mapMetadata(await readShard(base, "/meta.json"));
   if (meta.format === "history") {
     const h = mapMetadata(meta.history);
@@ -513,7 +587,7 @@ export type ReuseOverlay = (id: string) => OverlayRecord | undefined;
 async function attachOverlays(ds: AtlasDataset, reuse?: ReuseOverlay): Promise<AtlasDataset> {
   ds.overlays = [];
   for (const o of OVERLAY_SOURCES) {
-    if (!overlayEnabled(o.id)) continue;
+    if (!overlayEnabled(o.id) || (o.mountedVolume && ds.region !== "world")) continue;
     const disc = await overlayIdentity(o.id);
     const kept = reuse?.(o.id);
     const pick = pickOverlay(kept, disc);

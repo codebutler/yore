@@ -10,9 +10,10 @@
     5.15,
     52.4
   ],
-  "chains": 23463,
-  "named": 19926,
-  "places": 79,
-  "bytes": 1114112,
-  "sha256": "48eeac1e50333ea3bb8bf24bf3c65c52c0300c6446bd7a638bcf8aecdb2d35ae"
+  "indexed": 45294,
+  "chains": 43187,
+  "named": 39651,
+  "places": 119,
+  "bytes": 1441792,
+  "sha256": "939ecd0c5a28e8c15d1dc8c54789b643834caef693681dc4d6d0042bce902683"
 }

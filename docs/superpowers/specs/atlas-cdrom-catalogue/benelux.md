@@ -41,7 +41,7 @@ The Internet Archive's Dutch software collections (HVB and others) preserve an u
 | 2002 | TomTom | TomTom RoutePlanner Europe | Europe | S R | | 1 CD | | IA [`tomtom-routeplanner-europe`](https://archive.org/details/tomtom-routeplanner-europe) ✓ 649 MB | | IA |
 | 2003 | AND | AND Route Planner Europe 2003 | Europe | M R | AND | 1 CD | | IA [`androute-03`](https://archive.org/details/androute-03) ✓ 124 MB | | IA |
 | 2004 | TomTom | TomTom GO (2004) map CDs | Europe | S A R | Tele Atlas (R) | 4 CD | | IA [`ttgo2004`](https://archive.org/details/ttgo2004) ✓ 3.5 GB | | IA |
-| 2005 | ROUTE 66 | Route 66 Europa Professional 2005 | Europe | S A R | | | | IA [`route-66-disc-1`](https://archive.org/details/route-66-disc-1) (listed; metadata unverified) | | IA |
+| 2005 | ROUTE 66 | Route 66 Europa Professional 2005 | Europe | S A R | | | | IA [`route-66-disc-1`](https://archive.org/details/route-66-disc-1) (both ISOs verified, see [disc readback](#route-66-disc-readback-2532)) | | IA |
 | 2006 | TomTom | TomTom Navigator 6 | Europe | S A R | Tele Atlas (R) | 1 DVD | | IA [`ttnavigator6`](https://archive.org/details/ttnavigator6) ✓ 8.0 GB | | IA |
 | 1990s | Topografische Dienst | Top10vector / Top25raster / *Topografische Atlas* on CD | NL | T V | TDN | | | not found (IA [`TopomapBenelux`](https://archive.org/details/TopomapBenelux) ✓ 959 MB is 2012) | | R |
 | 1990s | Tele Atlas | Tele Atlas Route Planner (consumer) | Benelux | S R | Tele Atlas | | | not found | | R |
@@ -75,3 +75,63 @@ From the KB (Koninklijke Bibliotheek) GGC catalogue via SRU, with Computer!Totaa
 | 2000 | Andes / Falkplan | *Travelmanager Europa* (Route compact Europe; Europe deluxe; France); *Travelmanager Nederland professional*; *Alle straten van Nederland* (2001) | NL, Europe, France | S A R | | CD | | not found | | Cat |
 | 2000 | SoftKey | *Routeplanner Europa* | Europe | M R | | CD | | not found | | Cat |
 | 2001 | ROUTE 66 | Route 2001 España; Route 2001–2002 Danmark Sverige; Route 2000–2001 / 2001–2002 Italia; *Route Europe 2003* | ES, DK, SE, IT, Europe | S R | | CD | | Italia 2000 on IA (southern-europe.md) | | Cat |
+
+## ROUTE 66 disc readback (#2532)
+
+**Edition decision.** Streets Benelux and Europe 2000 have readable vector maps. Their suppliers, street detail and databases differ. Europa Professional 2005 uses a third supplier and a different edge store. All three installers license their map data for single-workstation use and restrict copying and derivative works. None supplies permission to distribute an Atlas payload. No public edition build is warranted from these discs.
+
+### Media and provenance
+
+Download each original under its Archive item. SHA-256 below is over the downloaded bytes, including raw sectors for the BIN. Each download also matched the Archive file manifest’s SHA-1. [Disc file inventory](../../../../scripts/atlas/route66/files.tsv) lists all 103 ISO filesystem files, with sizes. [Installer inventory](../../../../scripts/atlas/route66/cabinets.tsv) lists the logical members of each DATA1 cabinet set, including the files supplied on Professional disc 2.
+
+| Volume | Original | Bytes | Files | SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| ben | [980120-2139](https://archive.org/details/980120-2139), 980120_2139.BIN | 718874688 | 34 | `215362261a8c69ed25f70699b906f88d6df1c986e5d4708bb1c46709157dfda0` |
+| europe | [route-66_20230716](https://archive.org/details/route-66_20230716), ROUTE66.ISO | 631420928 | 40 | `0972de03e8fd05990893654fd7c77a588e7e0e422591e06465d65bedc5864768` |
+| pro1 | [route-66-disc-1](https://archive.org/details/route-66-disc-1), ROUTE66_disc1.iso | 729128960 | 28 | `1986af72c517f1505368c058ffef163d6d171ef654bb66f73b8e32ae071062d9` |
+| pro2 | same item, ROUTE66_disc2.iso | 664256512 | 1 | `1c5c8df3c2607f90ba2cbe81ac8815d031fd243ff8923f09d3c36641d199be78` |
+
+**Benelux 1997/98.** The Dutch README identifies ROUTE 66 G.I.S. B.V. Streets 2.00.001, 1 December 1997. Its WinHelp copyright topic credits Tele Atlas B.V. Loose BNL databases have November 1997 file dates. Directories are dated 20 January 1998. The installer contains R66ST98.EXE. The KB lists a 1998 *van straat naar straat* release and a [July 1998 hands-on review](https://www.rd.nl/oud/digi/980718digi01.html) describes it. An Archive software search for ROUTE 66 by title or creator with “Benelux” or “straat naar straat” returned only 980120-2139. A separately identifiable second pressing remains unavailable for comparison. These dates establish one inspected build, without establishing its road survey date.
+
+**Europe 2000.** ROUTE 66 Route 2000 for Windows, R2000.EXE. DATA/EUR5/DATA.IDA contains 256-byte metadata fields identifying DataSource AND, Map EUR5, Version 0217 and TimeStamp 20000214132615. Database files range from January to March 2000, with setup dated April. The European map spans several levels of road generalization. Its INFO envelope extends from 31.27°W to 66.39°E and 27.64°N to 71.23°N. Tile bounds include water and background. They do not establish continuous street coverage.
+
+**Europa Professional 2005.** WEUR8 identifies western Europe. Its IDA metadata names source NAVT and timestamp 20040520171847. The English CHM copyright topic explicitly credits NAVTEQ B.V. Loose edge, polygon and name files date to May 2004. The two-volume InstallShield set supplies edge.dat (461,363,116 bytes), route.dat (177,268,313 bytes) and a town locator (256,793,043 bytes) alongside the loose files. Disc 2 holds a single continuation cabinet. The 2005 product label postdates this database build.
+
+### Binary checks
+
+The 1997 and 2000 PDL files are uncompressed drawing commands. Each little-endian tile declares its byte length and number of layers. Each directory entry carries a four-byte tag masked with 0x3b and a relative offset to a length-prefixed layer. INFO carries the scale and geographic bounds in microdegrees. The reader consumes every tile, directory, layer and command through its exact end. S and F carry counted pairs of unsigned 16-bit coordinates. Europe also uses k for four-byte drawing attributes. Its separate big-endian PDI independently agrees on all 3,471 bounds, drawing-layer counts and 23,066 absolute offsets.
+
+| PDL | Tiles by R66MAP level | Drawing layers | S | F | k | Coordinate pairs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Benelux, installer copy | 1,183 × 100 and 26 × 1000 | 19,259 | 579,668 | 224,803 | 0 | 7,439,363 |
+| Europe | 3,016 × 400, 397 × 2700 and 58 × 8100 | 23,066 | 939,764 | 269,013 | 822 | 17,707,242 |
+
+The Benelux INFO envelope spans 2.54–7.23°E and 49.45–53.58°N. Its loose DATA.PDL and its cabinet member have identical lengths but different bytes. An exploratory scan found unrecognized shape opcodes in 15 loose drawing layers. The strict reader rejects a layer length at byte 6,233,077 before it attempts to interpret shapes in that tile. Its SHA-256 is `c6a12857a835b84b1df570f8e051b375dbb6740798a6f0376343e3904f77c42e`. The cabinet member passes throughout, SHA-256 `b635d66a33428b397bd450d4c9b013ff7e381ad6aa2a9929213479a4e8cf7fa5`. All Benelux geometry measurements use the cabinet member.
+
+Professional NAMES.DAT uses an object-key/offset directory with independently zlib-compressed pages. On every page the reader checks the compressed extent, decompressor EOF, 2,048-byte output limit, strictly increasing object keys, record offsets, spelling lengths and final extent. All 66,569 pages passed, with 5,740,950 records and 5,815,057 spelling entries. The spelling bytes, join to road edges and geographic coordinates remain unresolved. There is no verified NWB comparison for this edition.
+
+### Dutch controls
+
+The reference is the [1 January 1997 NWB-Wegen](../../../../scripts/atlas/nwb/README.md). Select sections by exact town and street and deduplicate vertices after RD New to WGS84 conversion. The Benelux installer’s DATA.CID contains all three street strings. For geometry, compare each reference vertex to its nearest R-numbered S segment on the finest covering tile. The candidate transform starts at the southwest corner, uses a common linear unit for both axes and scales longitude by the cosine of the tile’s middle latitude. The longer geographic dimension occupies 65,535 units. These distances measure nearby road linework. The CID name-to-polyline join remains unverified.
+
+| NWB street | Unique vertices | Benelux median / maximum | Europe median / maximum |
+| --- | ---: | ---: | ---: |
+| Damrak, Amsterdam | 21 | 3.4 / 8.4 m | 196.3 / 214.4 m |
+| Coolsingel, Rotterdam | 33 | 1.3 / 4.9 m | 6.2 / 21.8 m |
+| Vrijthof, Maastricht | 6 | 2.0 / 10.6 m | 36.4 / 84.7 m |
+
+Benelux supports close geometric comparison at all three sites. Europe gives mixed results against this three-year-earlier register. Neither test establishes address ranges, legal turns, national completeness or a routable graph.
+
+### Reproduction and rights
+
+For the Benelux BIN use the 2,048 bytes at offset 24 in each 2,352-byte Mode 2 sector to read the ISO filesystem. Extract DATA1.CAB and unpack with `unshield -O x DATA1.CAB`. Use the member under “Database Files (More)” for the positive test and the loose DATA/BNL/DATA.PDL for the negative test. Extract Europe's PDL and PDI and Professional’s NAMES.DAT directly from their ISO files. From [the reader directory](../../../../scripts/atlas/route66/), run:
+
+```sh
+python3 verify.py "$benelux_pdl" "$europe_pdl"
+python3 index.py "$europe_pdi" "$europe_pdl"
+python3 names.py "$professional_names"
+# pyshp and pyproj are required for the NWB comparison only.
+python3 nwb.py "$nwb_1997_dir" "$benelux_pdl" "$europe_pdl"
+```
+
+The Benelux Dutch license is in _USER1.CAB (unshield old mode), Europe’s English license is in _USER1.CAB with _USER1.HDR, and Professional’s English support license is in its DATA1 cabinet set. Each distinguishes data from software, limits copies to the specified uses and excludes derivative works and sublicensing. The inspected terms provide no grant for repackaging map tiles, names or road graphs for download. Reconsider a public build if the relevant rights holders grant redistribution and the intended layer passes geographic and identity checks.

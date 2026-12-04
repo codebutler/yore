@@ -38,10 +38,12 @@ import { readLocalStorage } from "../../../../platform/storage.ts";
 import { YoreError } from "../../../../std/errors.ts";
 import { mimeForName } from "../mime.ts";
 import type { LedgerStore, LedgerVersion } from "../version-ledger.ts";
+import { createUserFs } from "../user-fs-core.ts";
 import type { PruneRow, RecordVersionState, SessionRow } from "../versions-policy.ts";
 import {
   USER_FS_ROOT_ID,
   UserFsTransactionInactiveError,
+  type UserFsBackend,
   type UserFsStorage,
   type UserFsWriteTransaction,
   type UserRecord,
@@ -50,6 +52,7 @@ import {
 import type {
   ByteTree,
   ContentKind,
+  CreatingRow,
   EntryRow,
   ForkRef,
   IntentRow,
@@ -61,6 +64,7 @@ import type {
   TreeStep,
   VersionMetaRow,
 } from "./tree-store.ts";
+import { APPEND_NOT_UNDONE } from "./tree-store.ts";
 
 function dbg(...args: unknown[]) {
   if (readLocalStorage("yore.files.treeDebug") === "1") console.log("[vfs-tree]", ...args);
@@ -109,6 +113,8 @@ export interface TreeUserFsOptions {
 export interface TreeRecoveryReport {
   /** Committed intents finished before serving. */
   readonly replayed: number;
+  /** Creates that never reached their acknowledgement, removed. */
+  readonly abandonedCreates: number;
   /** Staged files from operations that never reached their decision. */
   readonly abandonedStages: number;
   /** Private history/fork files nothing referenced. */
@@ -118,7 +124,67 @@ export interface TreeRecoveryReport {
 export interface TreeUserFsStorage extends UserFsStorage {
   /** What `ready()` repaired, once it has run. */
   readonly recovery: TreeRecoveryReport | null;
+  /**
+   * `value` with every Blob that is a tree file replaced by an independently
+   * stable copy, so a caller may keep it however the file changes later
+   * (IndexedDB Blobs behave so). Null when a file changed since `value` was
+   * read: read again.
+   */
+  stabilize<T>(value: T): Promise<{ value: T } | null>;
+  /** Whether `blob` is a tree file's Blob that dies with the file. */
+  isTreeBlob(blob: Blob): boolean;
+  /**
+   * A ranged reader over the file `id` as it is now. It pins that
+   * generation: until it closes, a rewrite, append, truncation or removal
+   * first moves those bytes to a private name, a rename or a move to the
+   * Trash is followed, and a read that races a change retries on the same
+   * generation, never a newer one.
+   */
+  openReader(id: string): Promise<TreeReader>;
+  /**
+   * Takes a file someone else wrote and verified into the private stage, for
+   * the next write of `record.blob` to publish by moving it (no copy). `take`
+   * moves the file to the stage path given; once it has, the storage owns it.
+   * Rejects, keeping nothing, when the moved file is not `bytes` long.
+   */
+  adoptStaged(
+    take: (stagePath: string) => Promise<void>,
+    bytes: number,
+    attempt: string,
+    replaces?: string | null,
+  ): Promise<{ file: Blob; release: () => Promise<void> }>;
 }
+
+/** What publishing an adopted file needs besides the file. */
+export interface AdoptOptions {
+  /** The file's verified length. */
+  readonly bytes: number;
+  /** The caller's id for this publication attempt (recorded in the intent). */
+  readonly attempt: string;
+  /** The record to write, without `blob`. */
+  readonly record: Record<string, unknown>;
+  /** The `sha256` of the install this replaces (null: none); absent, no
+   *  check. A different one now at the path refuses the publication. */
+  readonly replaces?: string | null;
+}
+
+export interface TreeReader {
+  readonly size: number;
+  read(offset: number, length: number): Promise<Uint8Array>;
+  close(): Promise<void>;
+}
+
+/** Readers holding one generation of a file; `path` once it left the live
+ *  tree. */
+interface Pin {
+  count: number;
+  path: string | null;
+}
+
+/** Where a handed-out Blob's bytes are: a tree file it dies with. */
+type Origin =
+  | { readonly at: "live"; readonly id: string }
+  | { readonly at: "private"; readonly path: string };
 
 function join(parent: string, name: string): string {
   return parent ? `${parent}/${name}` : name;
@@ -144,6 +210,11 @@ function errorName(error: unknown): string {
 function storageError(error: unknown, what: string): Error {
   if (errorName(error) === "QuotaExceededError")
     return new YoreError(`Not enough storage to ${what}`, "ENOSPC");
+  if (errorName(error) === APPEND_NOT_UNDONE)
+    return new YoreError(
+      `Could not ${what}, and part of it may remain at the end of the file: ${(error as Error).message}`,
+      "EIO",
+    );
   return error instanceof Error ? error : new Error(String(error));
 }
 
@@ -304,7 +375,9 @@ function mainSourceOf(record: Record<string, unknown>): MainSource {
  *  metadata patch did not change content (identity comparison). */
 interface Handed {
   gen: number;
-  fingerprint: string;
+  /** size:mtime when last seen; null right after our own write, when the
+   *  generation alone identifies the bytes (one owner per profile). */
+  fingerprint: string | null;
   size: number;
   /** The main Blob is the live file, which a move or rewrite invalidates. */
   liveBacked: boolean;
@@ -325,13 +398,17 @@ function weak(blobs: readonly Blob[]): WeakRef<Blob>[] {
 /** The parts to append when `parts` extends what the live file holds: an
  *  empty file takes any parts, otherwise `parts` must begin with the very
  *  Blobs the file was last built from. Null: rewrite instead. */
-function appendTail(parts: readonly Blob[], live: Handed): Blob[] | null {
+function appendTail(
+  parts: readonly Blob[],
+  live: Handed,
+  same: (a: unknown, b: unknown) => boolean,
+): Blob[] | null {
   if (live.size === 0) return parts.slice();
   const prefix = live.composition;
   if (!prefix.length || prefix.length > parts.length) return null;
   const extends_ = prefix.every((ref, i) => {
     const blob = ref.deref();
-    return blob !== undefined && blob === parts[i];
+    return blob !== undefined && same(parts[i], blob);
   });
   return extends_ ? parts.slice(prefix.length) : null;
 }
@@ -396,8 +473,117 @@ interface Located {
 
 const ROOT_ENTRY: TreeEntry = { name: "", kind: "directory", size: 0, modifiedAt: 0 };
 
+function unfinishedError(path: string): YoreError<"EBUSY"> {
+  return new YoreError(
+    `${path} was left half made when Yore stopped and could not be removed yet; try again later, or after restarting Yore`,
+    "EBUSY",
+  );
+}
+
+/**
+ * The byte tree as the storage sees it while unfinished creates whose file
+ * could not be removed are about (#2558): `hidden` maps each such file's
+ * tree path to its entry id. The file reads as absent (stat, list, read), so
+ * no listing, path or id lookup shows its partial bytes, and nothing takes it
+ * for an untracked file. A change aimed at it first retries the removal
+ * (`retire`); one that still fails is EBUSY, and so does a plan that moves
+ * or removes a folder holding one (`retireUnder`). With nothing hidden, every
+ * call goes straight through.
+ */
+function guardUnfinished(
+  tree: ByteTree,
+  hidden: Map<string, string>,
+  retire: (path: string) => Promise<boolean>,
+): ByteTree {
+  const free = async (path: string) => {
+    if (hidden.has(path) && !(await retire(path))) throw unfinishedError(path);
+  };
+  const guarded: ByteTree = {
+    stat: (path) => (hidden.has(path) ? Promise.resolve(null) : tree.stat(path)),
+    async list(path) {
+      const entries = await tree.list(path);
+      return hidden.size
+        ? entries.filter((entry) => !hidden.has(`${path}/${entry.name}`))
+        : entries;
+    },
+    read(path) {
+      if (!hidden.has(path)) return tree.read(path);
+      const error = new Error(`Not found: ${path}`);
+      error.name = "NotFoundError";
+      return Promise.reject(error);
+    },
+    async mkdir(path) {
+      await free(path);
+      await tree.mkdir(path);
+    },
+    async write(path, data, options) {
+      await free(path);
+      await tree.write(path, data, options);
+    },
+    async truncate(path, size) {
+      await free(path);
+      await tree.truncate(path, size);
+    },
+    async move(from, to) {
+      await free(from);
+      await free(to);
+      await tree.move(from, to);
+    },
+    async remove(path, options) {
+      await free(path);
+      await tree.remove(path, options);
+    },
+  };
+  const moveDirectory = tree.moveDirectory?.bind(tree);
+  if (moveDirectory)
+    guarded.moveDirectory = async (from, to) => {
+      await free(from);
+      await free(to);
+      await moveDirectory(from, to);
+    };
+  return guarded;
+}
+
 export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsStorage {
-  const { tree, meta } = options;
+  const { meta } = options;
+  /** Unfinished creates whose file could not be removed: tree path → id. */
+  const hidden = new Map<string, string>();
+  const tree = guardUnfinished(options.tree, hidden, (path) => retire(path));
+  /** Removes a hidden unfinished create: its file, then its row and marker
+   *  (a row that has moved on to a newer generation stays). False when the
+   *  file still cannot be removed. */
+  async function retire(path: string): Promise<boolean> {
+    const id = hidden.get(path);
+    if (id === undefined) return true;
+    try {
+      await options.tree.remove(path);
+    } catch (error) {
+      dbg("unfinished create still cannot be removed", path, error);
+      return false;
+    }
+    await meta.transact("readwrite", async (tx) => {
+      const marker = await tx.get("creating", id);
+      const row = await tx.get("entries", id);
+      if (marker && row && row.gen === marker.gen) {
+        await tx.delete("entries", id);
+        await tx.delete("states", id);
+      }
+      await tx.delete("creating", id);
+    });
+    hidden.delete(path);
+    dbg("unfinished create removed", path);
+    return true;
+  }
+
+  /** Retires the half-made files inside a folder a plan moves, removes or
+   *  replaces, or refuses the plan (EBUSY): a hidden file left behind would
+   *  sit at a path its row no longer names. */
+  async function retireUnder(path: string) {
+    const prefix = `${homePath(path)}/`;
+    const inside = [...hidden.keys()].filter((at) => at.startsWith(prefix));
+    for (const at of inside) if (!(await retire(at))) throw unfinishedError(at);
+  }
+
   const createId = options.createId ?? defaultCreateId;
   const now = options.now ?? Date.now;
   const handed = new Map<string, Handed>();
@@ -406,6 +592,28 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   let opened: Promise<void> | null = null;
   let nextVid = 1;
   let pendingRepair: { opId: string; error: unknown } | null = null;
+  const pins = new Map<string, Map<number, Pin>>();
+  /** Adopted files waiting to be published: the Blob read from the stage →
+   *  where it is and whose attempt it is. */
+  const prestaged = new WeakMap<
+    Blob,
+    { path: string; attempt: string; replaces: string | null | undefined }
+  >();
+  /** Creates whose file is still being written after their row committed
+   *  (tree path → settles when it is). Operations wait for the ones they
+   *  touch, so independent creates overlap. */
+  const inflight = new Map<string, Promise<void>>();
+  /** Waits for in-flight creates at `path` or under it. */
+  async function settled(path: string) {
+    if (!inflight.size) return;
+    const prefix = `${path}/`;
+    const waits = [...inflight].filter(([at]) => at === path || at.startsWith(prefix));
+    await Promise.all(waits.map(([, done]) => done));
+  }
+  const livePin = (id: string, gen: number) => {
+    const pin = pins.get(id)?.get(gen);
+    return pin && pin.path === null ? pin : undefined;
+  };
   let recovery: TreeRecoveryReport | null = null;
 
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -426,12 +634,69 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   // ── Reading streams ────────────────────────────────────────────────
 
-  async function presentBlob(file: Blob, size: number, type: string): Promise<Blob> {
+  // A tree File dies when its file is rewritten, moved or removed. Small ones
+  // are read into memory; a larger one is handed out as is, remembered here,
+  // and copied by stabilize() before it leaves the store.
+  const unstable = new WeakMap<Blob, Origin>();
+  const stableCopies = new WeakMap<Blob, Blob>();
+  /** A stable copy → the tree Blob it copies (the same content). */
+  const copyOf = new WeakMap<Blob, Blob>();
+  const same = (a: unknown, b: unknown) =>
+    a === b || (a instanceof Blob && b !== undefined && copyOf.get(a) === b);
+
+  async function presentBlob(file: Blob, size: number, type: string, origin: Origin) {
     if (size <= INLINE_BLOB_BYTES) return new Blob([await file.arrayBuffer()], { type });
-    return type && file.type !== type ? file.slice(0, size, type) : file;
+    const blob = type && file.type !== type ? file.slice(0, size, type) : file;
+    unstable.set(blob, origin);
+    return blob;
   }
 
-  async function readMain(path: string, row: EntryRow | null, entry: TreeEntry) {
+  async function stillReadable(blob: Blob, origin: Origin): Promise<boolean> {
+    if (origin.at === "private") return (await tree.stat(origin.path)) !== null;
+    const live = handed.get(origin.id);
+    if (!live) return false;
+    return live.main === blob || Object.values(live.forks).includes(blob);
+  }
+
+  /** Replaces unstable Blobs inside plain data; false when one died. */
+  async function stabilizeValue(
+    value: unknown,
+    depth = 0,
+  ): Promise<{ ok: boolean; value: unknown }> {
+    if (value instanceof Blob) {
+      const origin = unstable.get(value);
+      if (!origin) return { ok: true, value };
+      const known = stableCopies.get(value);
+      if (known) return { ok: true, value: known };
+      if (!(await stillReadable(value, origin))) return { ok: false, value };
+      const copied = await new Response(value.stream()).blob();
+      const copy = value.type ? copied.slice(0, copied.size, value.type) : copied;
+      stableCopies.set(value, copy);
+      copyOf.set(copy, value);
+      dbg("stable copy", origin, value.size);
+      return { ok: true, value: copy };
+    }
+    if (depth > 8 || value === null || typeof value !== "object") return { ok: true, value };
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      for (const item of value) {
+        const next = await stabilizeValue(item, depth + 1);
+        if (!next.ok) return next;
+        out.push(next.value);
+      }
+      return { ok: true, value: out };
+    }
+    if (Object.getPrototypeOf(value) !== Object.prototype) return { ok: true, value };
+    const out: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(value)) {
+      const next = await stabilizeValue(field, depth + 1);
+      if (!next.ok) return next;
+      out[key] = next.value;
+    }
+    return { ok: true, value: out };
+  }
+
+  async function readMain(id: string, path: string, row: EntryRow | null, entry: TreeEntry) {
     const content = row?.content ?? "blob";
     if (content === "none") return undefined;
     const file = await tree.read(homePath(path));
@@ -439,14 +704,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     if (content === "data-url" && row)
       return `${row.contentType},${toBase64(new Uint8Array(await file.arrayBuffer()))}`;
     const type = row ? row.contentType : mimeForName(entry.name);
-    return presentBlob(file, entry.size, type);
+    return presentBlob(file, entry.size, type, { at: "live", id });
   }
 
   async function readForks(forks: Record<string, ForkRef>): Promise<Record<string, Blob>> {
     const out: Record<string, Blob> = {};
     for (const [name, ref] of Object.entries(forks)) {
       const file = await tree.read(ref.path);
-      out[name] = await presentBlob(file, file.size, ref.type);
+      out[name] = await presentBlob(file, file.size, ref.type, { at: "private", path: ref.path });
     }
     return out;
   }
@@ -455,8 +720,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     const gen = loc.row?.gen ?? 0;
     const fingerprint = fingerprintOf(loc.entry);
     const known = handed.get(loc.id);
-    if (known && known.gen === gen && known.fingerprint === fingerprint) return known;
-    const main = await readMain(loc.path, loc.row, loc.entry);
+    if (known && known.gen === gen && (known.fingerprint ?? fingerprint) === fingerprint) {
+      known.fingerprint = fingerprint;
+      return known;
+    }
+    const main = await readMain(loc.id, loc.path, loc.row, loc.entry);
     const value: Handed = {
       gen,
       fingerprint,
@@ -544,7 +812,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (s.content === "text") main = await file.text();
       else if (s.content === "data-url")
         main = `${s.contentType},${toBase64(new Uint8Array(await file.arrayBuffer()))}`;
-      else main = await presentBlob(file, file.size, s.contentType);
+      else
+        main = await presentBlob(file, file.size, s.contentType, {
+          at: "private",
+          path: s.main.path,
+        });
     }
     present(record, s.content, main);
     if (s.content === "blob" || s.content === "blobs") record.size = row.size;
@@ -630,6 +902,12 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
     async function statPath(path: string): Promise<TreeEntry | null> {
       if (path === "") return ROOT_ENTRY;
+      // Only a create at this very path matters to a stat.
+      await inflight.get(homePath(path));
+      // A change aimed at a half-made file retries its removal before it is
+      // planned, so nothing is committed on top of it.
+      if (writable && hidden.has(homePath(path)) && !(await retire(homePath(path))))
+        throw unfinishedError(homePath(path));
       if (!stats.has(path)) stats.set(path, await tree.stat(homePath(path)));
       return stats.get(path) ?? null;
     }
@@ -741,6 +1019,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
     async function getChild(parentId: string | null, name: string): Promise<UserRecord | null> {
       check();
+      // No item is named "" (a doubled slash): never the folder itself.
+      if (!name || name === "." || name === "..") return null;
       for (const put of puts.values())
         if (put.parentId === parentId && put.name === name) return put;
       if (parentId === null) return null;
@@ -763,6 +1043,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const parentPath = deletes.has(parentId) ? null : await basePath(parentId);
       const parentEntry = parentPath === null ? null : await statPath(parentPath);
       if (parentPath !== null && parentEntry?.kind === "directory") {
+        await settled(homePath(parentPath));
         const [entries, childRows] = await Promise.all([
           tree.list(homePath(parentPath)),
           read((tx) => tx.getAllBy("entries", "byParent", parentId)),
@@ -1030,6 +1311,13 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     writes: MetaWrites;
     /** Set when the plan is one live write (or append) and metadata. */
     direct: { path: string; blob: Blob; append: boolean } | null;
+    /** Set when the plan only creates one file or folder: its row commits
+     *  first, then the item appears. A crash between leaves a row with no
+     *  file, which nothing shows. */
+    create: { id: string; path: string; blob: Blob | null } | null;
+    /** Stage paths of adopted files this plan publishes. */
+    adoptedStages: string[];
+    attempt: string | undefined;
     /** Cache updates once everything committed. */
     after: Array<() => Promise<void>>;
     needsIntent: boolean;
@@ -1071,6 +1359,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     let liveWrites = 0;
     let coupled = false;
     const directs: NonNullable<Plan["direct"]>[] = [];
+    const adoptedStages: string[] = [];
+    let attempt: string | undefined;
+    const creates: NonNullable<Plan["create"]>[] = [];
     /** An item leaving `path` takes its path id with it. */
     const vacated = new Set<string>();
     const vacate = async (path: string, id: string) => {
@@ -1157,7 +1448,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           (source.content === "none" ||
             (source.content === "text" || source.content === "data-url"
               ? snapshot.body === live.main
-              : source.parts.length === 1 && source.parts[0] === live.main));
+              : source.parts.length === 1 && same(source.parts[0], live.main)));
         let main: StreamRef | null = null;
         if (source.blob && presentedLive) main = { at: "live", gen: loc.row?.gen ?? 0 };
         else if (source.blob) {
@@ -1173,7 +1464,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         for (const [name, value] of Object.entries(snapshotForks)) {
           if (!(value instanceof Blob)) continue;
           const liveRef = loc?.row?.forks[name];
-          if (liveRef && live?.forks[name] === value) forks[name] = liveRef;
+          if (liveRef && same(value, live?.forks[name])) forks[name] = liveRef;
           else {
             const target = `${HISTORY_DIR}/v${String(version.vid)}/fork-${String(k++)}`;
             ensurePrivate(parentPathOf(target));
@@ -1237,10 +1528,23 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
     let displaced = 0;
     const deletedIds = new Set<string>();
+    /** Records whose history folder holds bytes a reader still needs. */
+    const keptForPins = new Set<string>();
     for (const id of overlay.deletes) {
       const loc = await overlay.base(id);
       if (!loc || id === USER_FS_ROOT_ID) continue;
-      if (reoccupied.has(loc.path) && loc.entry.kind === "file") {
+      const deletedGen = loc.row?.gen ?? 0;
+      const pinnedDeleted = loc.entry.kind === "file" ? livePin(id, deletedGen) : undefined;
+      if (pinnedDeleted) {
+        const kept = `${HISTORY_DIR}/r${encodeName(id)}/${String(deletedGen)}`;
+        ensurePrivate(parentPathOf(kept));
+        rotations.push({ op: "rotate", from: homePath(loc.path), to: kept });
+        keptForPins.add(id);
+        after.push(() => {
+          pinnedDeleted.path = kept;
+          return Promise.resolve();
+        });
+      } else if (reoccupied.has(loc.path) && loc.entry.kind === "file") {
         removals.push({ op: "mkdir", path: stageRoot });
         removals.push({
           op: "rotate",
@@ -1248,6 +1552,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           to: `${stageRoot}/displaced-${String(displaced++)}`,
         });
       } else {
+        if (loc.entry.kind === "directory") await retireUnder(loc.path);
         removals.push({
           op: "remove",
           path: homePath(loc.path),
@@ -1260,7 +1565,25 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (loc.row) writes.deleteEntries.push(id);
       deletedIds.add(id);
       await vacate(loc.path, id);
-      if (loc.entry.kind === "directory") await vacateTree(id, loc.path);
+      if (loc.entry.kind === "directory") {
+        await vacateTree(id, loc.path);
+        // Pinned files inside move aside before the folder goes.
+        for (const [pinId, gens] of pins) {
+          const at = await overlay.base(pinId);
+          if (!at || !at.path.startsWith(`${loc.path}/`)) continue;
+          const gen = at.row?.gen ?? 0;
+          const pin = gens.get(gen);
+          if (!pin || pin.path !== null) continue;
+          const kept = `${HISTORY_DIR}/r${encodeName(pinId)}/${String(gen)}`;
+          ensurePrivate(parentPathOf(kept));
+          rotations.push({ op: "rotate", from: homePath(at.path), to: kept });
+          keptForPins.add(pinId);
+          after.push(() => {
+            pin.path = kept;
+            return Promise.resolve();
+          });
+        }
+      }
       if (loc.entry.kind === "directory") {
         const queue = [id];
         while (queue.length) {
@@ -1323,6 +1646,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const live = loc ? handed.get(loc.id) : undefined;
       const replacingKind = loc !== null && loc.entry.kind !== kind;
       if (replacingKind) {
+        if (loc.entry.kind === "directory") await retireUnder(loc.path);
         removals.push({
           op: "remove",
           path: homePath(loc.path),
@@ -1336,8 +1660,8 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
       if (kind === "directory") {
         if (!existing) {
-          mkdirs.push({ op: "mkdir", path: homePath(target) });
-          coupled = true;
+          creates.push({ id: put.id, path: homePath(target), blob: null });
+          liveWrites += 1;
         } else if (moved) {
           coupled = true;
           await planDirectoryMove(overlay, existing, target, mkdirs, moves, writes, vacate);
@@ -1373,7 +1697,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         (source.content === "none" ||
           (source.content === "text" || source.content === "data-url"
             ? record.body === live.main
-            : source.parts.length === 1 && source.parts[0] === live.main));
+            : source.parts.length === 1 && same(source.parts[0], live.main)));
       const priorContent = priorRow?.content ?? "blob";
       const tail =
         existing !== null &&
@@ -1381,7 +1705,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         live.gen === gen &&
         source.content === "blobs" &&
         (priorContent === "blob" || priorContent === "blobs")
-          ? appendTail(source.parts, live)
+          ? appendTail(source.parts, live, same)
           : null;
       const appendable = tail !== null;
       const extra = tail ?? [];
@@ -1398,11 +1722,19 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         await vacate(existing.path, existing.id);
       }
       let rotatedTo: string | null = null;
-      if (!unchanged && existing && holders.length) {
+      const pinned = existing ? livePin(put.id, gen) : undefined;
+      if (!unchanged && existing && (holders.length || pinned)) {
         rotatedTo = `${HISTORY_DIR}/r${encodeName(put.id)}/${String(gen)}`;
         ensurePrivate(parentPathOf(rotatedTo));
         rotations.push({ op: "rotate", from: homePath(existing.path), to: rotatedTo });
         coupled = true;
+        if (pinned) {
+          const kept = rotatedTo;
+          after.push(() => {
+            pinned.path = kept;
+            return Promise.resolve();
+          });
+        }
         for (const holder of holders) {
           const updated: VersionMetaRow = {
             ...holder,
@@ -1416,7 +1748,31 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       }
 
       let installed: { blob: Blob; inline: Blob | string | undefined; parts: Blob[] } | null = null;
-      if (!existing || !unchanged) {
+      const adopted = source.blob ? prestaged.get(source.blob) : undefined;
+      if (adopted && adopted.replaces !== undefined) {
+        // Compare and set: publish only over the install the caller expects
+        // (by its digest), and with null only where nothing is there at all
+        // (a user's file or folder that appeared meanwhile wins).
+        const expected =
+          adopted.replaces === null
+            ? loc === null
+            : existing?.row != null && str(existing.row.attrs.sha256) === adopted.replaces;
+        if (!expected)
+          throw new YoreError(
+            `${put.name} changed since this install began; it was not replaced`,
+            "EEXIST",
+          );
+      }
+      if (adopted && (!existing || !unchanged)) {
+        // Someone else's verified file, already in the stage: publish it by
+        // moving it into place.
+        liveWrites += 1;
+        installs.push({ op: "move", from: adopted.path, to: homePath(target) });
+        adoptedStages.push(adopted.path);
+        attempt = adopted.attempt;
+        installed = { blob: source.blob as Blob, inline: undefined, parts: source.parts.slice() };
+        coupled = true;
+      } else if (!existing || !unchanged) {
         const blob = source.blob ?? new Blob([]);
         liveWrites += 1;
         if (appendable && !rotatedTo && !moved) {
@@ -1425,6 +1781,9 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           installed = { blob: tail, inline: undefined, parts: source.parts.slice() };
         } else if (existing && !rotatedTo && !moved) {
           directs.push({ path: homePath(target), blob, append: false });
+          installed = { blob, inline: source.presented, parts: source.parts.slice() };
+        } else if (!existing) {
+          creates.push({ id: put.id, path: homePath(target), blob });
           installed = { blob, inline: source.presented, parts: source.parts.slice() };
         } else {
           installs.push({ op: "move", from: stage(blob), to: homePath(target) });
@@ -1441,7 +1800,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       for (const [name, value] of Object.entries(nextForks)) {
         if (!(value instanceof Blob)) continue;
         const prior = priorRow?.forks[name];
-        if (prior && live?.forks[name] === value) {
+        if (prior && same(value, live?.forks[name])) {
           forks[name] = prior;
           continue;
         }
@@ -1455,7 +1814,6 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       if (forksChanged) coupled = true;
       if (!priorRow || !sameAttrs(priorRow.attrs, attrs)) {
         if (installed && existing) coupled = true;
-        if (!existing) coupled = true;
       }
       // Bytes read back under the row's kind: a save that changes the kind
       // must publish both together.
@@ -1463,6 +1821,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       const family = (kind: ContentKind) => (kind === "blobs" ? "blob" : kind);
       if (
         installed &&
+        existing &&
         (family(priorContent) !== family(source.content) || priorType !== source.contentType)
       )
         coupled = true;
@@ -1487,28 +1846,25 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         ),
       );
       after.push(async () => {
-        const entry = await tree.stat(homePath(target));
-        if (!entry) {
-          handed.delete(id);
-          return;
-        }
+        // No stat: the generation names what this owner just wrote.
         if (unchanged) {
           if (moved && live.liveBacked) handed.delete(id);
-          else remember(id, { ...live, fingerprint: fingerprintOf(entry), forks: forkValues });
+          else remember(id, { ...live, fingerprint: null, forks: forkValues });
           return;
         }
         let main: string | Blob | undefined = installed?.inline;
-        if (main === undefined && source.content !== "none")
-          main = await presentBlob(
-            await tree.read(homePath(target)),
-            entry.size,
-            source.contentType,
-          );
+        let size = installed && !appendable ? installed.blob.size : -1;
+        if (main === undefined && source.content !== "none") {
+          const file = await tree.read(homePath(target));
+          size = file.size;
+          main = await presentBlob(file, size, source.contentType, { at: "live", id });
+        }
+        if (size < 0) size = (await tree.read(homePath(target))).size;
         remember(id, {
           gen: newGen,
-          fingerprint: fingerprintOf(entry),
-          size: entry.size,
-          liveBacked: main instanceof Blob && entry.size > INLINE_BLOB_BYTES,
+          fingerprint: null,
+          size,
+          liveBacked: main instanceof Blob && size > INLINE_BLOB_BYTES,
           main,
           composition: weak(
             appendable || source.content === "blobs"
@@ -1543,7 +1899,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       for (const fork of Object.values(row?.forks ?? {})) addRef(priorRefs, id, fork.path);
     }
     for (const id of deletedIds) {
-      if (!overlay.deletes.has(id)) {
+      if (!overlay.deletes.has(id) && !keptForPins.has(id)) {
         const row = await overlay.baseRow(id);
         for (const fork of Object.values(row?.forks ?? {})) addRef(priorRefs, id, fork.path);
         collect.push({
@@ -1576,6 +1932,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       .map((path) => ({ op: "mkdir", path }));
     const needsIntent = coupled || liveWrites > 1 || directs.length > 1;
     let direct: Plan["direct"] = null;
+    let create: Plan["create"] = null;
     if (needsIntent) {
       // A coupled operation stages its bytes like any other.
       for (const pending of directs) {
@@ -1584,7 +1941,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
           : pending.blob;
         installs.push({ op: "move", from: stage(blob), to: pending.path });
       }
-    } else direct = directs[0] ?? null;
+      for (const made of creates) {
+        if (made.blob) installs.push({ op: "move", from: stage(made.blob), to: made.path });
+        else mkdirs.push({ op: "mkdir", path: made.path });
+      }
+    } else {
+      direct = directs[0] ?? null;
+      create = creates[0] ?? null;
+    }
     return {
       opId,
       stages,
@@ -1599,8 +1963,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       ],
       writes,
       direct,
+      create,
       after,
       needsIntent,
+      adoptedStages,
+      attempt,
     };
   }
 
@@ -1613,6 +1980,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     writes: MetaWrites,
     vacate: (path: string, id: string) => Promise<void>,
   ) {
+    await retireUnder(loc.path);
     // Unrowed descendants keep their path ids: store them before the move.
     const persist = async (dirId: string, path: string) => {
       const [entries, rows] = await Promise.all([
@@ -1652,6 +2020,10 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
   // ── Applying ──────────────────────────────────────────────────────
 
   async function applyStep(step: TreeStep) {
+    if (step.op === "move" || step.op === "rotate") {
+      await settled(step.from);
+      await settled(step.to);
+    } else await settled(step.path);
     switch (step.op) {
       case "mkdir":
         await tree.mkdir(step.path);
@@ -1685,7 +2057,11 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
   }
 
-  async function commitWrites(writes: MetaWrites, intentId: string | null) {
+  async function commitWrites(
+    writes: MetaWrites,
+    intentId: string | null,
+    creating: { put?: CreatingRow; remove?: string } = {},
+  ) {
     await meta.transact("readwrite", async (tx) => {
       for (const id of writes.deleteEntries) await tx.delete("entries", id);
       for (const row of writes.putEntries) await tx.put("entries", row);
@@ -1700,15 +2076,26 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         if (!prior || prior.value < row.value) await tx.put("counters", row);
       }
       if (intentId) await tx.delete("intents", intentId);
+      if (creating.put) await tx.put("creating", creating.put);
+      if (creating.remove !== undefined) await tx.delete("creating", creating.remove);
     });
+  }
+
+  /** The stage folders an intent's files are in. */
+  function stageDirsOf(intent: IntentRow): Set<string> {
+    const dirs = new Set([encodeName(intent.opId)]);
+    for (const path of intent.staged)
+      if (path.startsWith(`${STAGE_DIR}/`))
+        dirs.add(path.slice(STAGE_DIR.length + 1).split("/")[0] ?? "");
+    dirs.delete("");
+    return dirs;
   }
 
   async function finishIntent(intent: IntentRow) {
     for (const step of intent.steps) await applyStep(step);
     await commitWrites(intent.writes, intent.opId);
-    await tree
-      .remove(`${STAGE_DIR}/${encodeName(intent.opId)}`, { recursive: true })
-      .catch(() => undefined);
+    for (const dir of stageDirsOf(intent))
+      await tree.remove(`${STAGE_DIR}/${dir}`, { recursive: true }).catch(() => undefined);
   }
 
   /** Cache updates after a commit. The commit stands whatever happens here:
@@ -1724,12 +2111,100 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     }
   }
 
-  async function commit(overlay: Overlay) {
+  // Creates whose bytes have landed delete their markers together: creates
+  // running at once (a folder copy) share one transaction. A batch takes the
+  // ids that arrive while the batch before it commits; each create is
+  // acknowledged once the transaction holding its own id has committed.
+  let markerBatch: { ids: string[]; done: Promise<void> } | null = null;
+  let markerTail: Promise<void> = Promise.resolve();
+  function clearCreating(id: string): Promise<void> {
+    if (!markerBatch) {
+      const ids: string[] = [];
+      const done = markerTail.then(() => {
+        markerBatch = null;
+        return meta.transact("readwrite", async (tx) => {
+          for (const each of ids) await tx.delete("creating", each);
+        });
+      });
+      markerBatch = { ids, done };
+      markerTail = done.catch(() => undefined);
+    }
+    markerBatch.ids.push(id);
+    return markerBatch.done;
+  }
+
+  /** Commits the overlay. A create may return the write still in flight,
+   *  for the caller to await after the queue moves on. */
+  async function commit(overlay: Overlay): Promise<{ writing: Promise<void> } | null> {
     const p = await plan(overlay);
     dbg("commit", p.opId, p.needsIntent ? "intent" : p.direct ? "direct" : "metadata", {
       steps: p.steps.length,
       stages: p.stages.length,
     });
+    if (!p.needsIntent && p.create) {
+      const made = p.create;
+      await settled(made.path);
+      // The row commits with a marker saying the create is not finished.
+      // Only this create deletes it, once its bytes (or folder) landed, and
+      // only then does the caller hear back: a start that finds the marker
+      // removes the file and its row (rollBackCreates).
+      const gen = p.writes.putEntries.find((row) => row.id === made.id)?.gen ?? 0;
+      await commitWrites(p.writes, null, { put: { id: made.id, gen, createdAt: now() } });
+      // The file is written outside the queue: the next operation may start,
+      // and waits only if it touches this path. The caller still hears back
+      // once the bytes are written.
+      const writing = (async () => {
+        const undo = async () => {
+          // What the create left on disk goes first: OPFS shows a new file,
+          // empty, before any byte lands, and a folder may already exist.
+          // The path was free when the create was planned, and later
+          // operations on it wait for this one. Only once that removal has
+          // succeeded do the row and marker go: if it fails, they stay, and
+          // the next start finishes the job (rollBackCreates).
+          try {
+            await tree.remove(made.path);
+          } catch (error) {
+            dbg("create cleanup deferred", made.path, error);
+            if (made.blob) hidden.set(made.path, made.id);
+            return;
+          }
+          await commitWrites({ ...emptyWrites(), deleteEntries: [made.id] }, null, {
+            remove: made.id,
+          }).catch((error: unknown) => {
+            // The row and marker outlive the file. Until they go, the path
+            // stays reserved: a change there retires them first, so no new
+            // file can land where the next start would remove it.
+            dbg("create record kept after its file went", made.path, error);
+            hidden.set(made.path, made.id);
+          });
+        };
+        try {
+          if (made.blob) await tree.write(made.path, made.blob);
+          else await tree.mkdir(made.path);
+        } catch (error) {
+          await undo();
+          throw storageError(error, "create this file");
+        }
+        try {
+          await clearCreating(made.id);
+        } catch (error) {
+          // Not acknowledged: undo it now, or at the next start if this fails too.
+          await undo();
+          throw storageError(error, "create this file");
+        }
+        await refresh(p.after);
+      })();
+      const done = writing.then(
+        () => undefined,
+        () => undefined,
+      );
+      inflight.set(made.path, done);
+      void done.then(() => {
+        if (inflight.get(made.path) === done) inflight.delete(made.path);
+      });
+      // Wrapped: an async function returning a promise would adopt it.
+      return { writing };
+    }
     if (!p.needsIntent) {
       if (p.direct) {
         try {
@@ -1740,7 +2215,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       }
       await commitWrites(p.writes, null);
       await refresh(p.after);
-      return;
+      return null;
     }
     // 1. Stage new bytes privately. Failure leaves everything as it was.
     if (p.stages.length) {
@@ -1758,11 +2233,12 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       opId: p.opId,
       createdAt: now(),
       steps: p.steps,
-      staged: p.stages.map((s) => s.path),
+      staged: [...p.stages.map((s) => s.path), ...p.adoptedStages],
       writes: p.writes,
+      ...(p.attempt ? { attempt: p.attempt } : {}),
     };
     try {
-      await meta.transact("readwrite", (tx) => tx.put("intents", intent));
+      await meta.transact("readwrite", (tx) => tx.put("intents", intent), { durable: true });
     } catch (error) {
       await tree
         .remove(`${STAGE_DIR}/${encodeName(p.opId)}`, { recursive: true })
@@ -1778,6 +2254,7 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
       throw repairError(p.opId, error);
     }
     await refresh(p.after);
+    return null;
   }
 
   // ── Recovery ──────────────────────────────────────────────────────
@@ -1798,11 +2275,55 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     return intents.length;
   }
 
+  /** Creates that died before their acknowledgement (their marker is still
+   *  here): the file and its row go. Not a row that has moved on to a newer
+   *  generation, and a folder that exists stays, as making one is atomic.
+   *  The file goes before the row and marker, so a recovery cut short is
+   *  finished by the next one. */
+  async function rollBackCreates(): Promise<number> {
+    const markers = await meta.transact("readonly", (tx) => tx.getAll("creating"));
+    let removed = 0;
+    for (const marker of markers) {
+      const row = await meta.transact("readonly", (tx) => tx.get("entries", marker.id));
+      let pending = row !== undefined && row.gen === marker.gen;
+      if (row && pending) {
+        const path = await rowPath(row, new Map());
+        if (row.kind === "directory") {
+          if (path !== null && (await tree.stat(homePath(path)))?.kind === "directory")
+            pending = false;
+        } else if (path !== null) {
+          // Its length proves nothing: OPFS shows the file, empty, before
+          // any byte of it lands, and a file may be empty on purpose. A file
+          // that cannot be removed keeps its row and marker for the next
+          // start; the rest of /Home opens as usual.
+          try {
+            await tree.remove(homePath(path));
+          } catch (error) {
+            // Hidden until a later removal succeeds (guardUnfinished).
+            dbg("unfinished create kept for the next start", path, error);
+            hidden.set(homePath(path), marker.id);
+            continue;
+          }
+        }
+      }
+      await meta.transact("readwrite", async (tx) => {
+        const current = await tx.get("entries", marker.id);
+        if (pending && current && current.gen === marker.gen) {
+          await tx.delete("entries", marker.id);
+          await tx.delete("states", marker.id);
+        }
+        await tx.delete("creating", marker.id);
+      });
+      if (pending) removed += 1;
+    }
+    return removed;
+  }
+
   async function sweepStages(): Promise<number> {
     const intents = new Set(
-      (await meta.transact("readonly", (tx) => tx.getAll("intents"))).map((i) =>
-        encodeName(i.opId),
-      ),
+      (await meta.transact("readonly", (tx) => tx.getAll("intents"))).flatMap((i) => [
+        ...stageDirsOf(i),
+      ]),
     );
     let swept = 0;
     for (const entry of await tree.list(STAGE_DIR)) {
@@ -1860,13 +2381,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     for (const dir of [HOME_DIR, PRIVATE_DIR, STAGE_DIR, HISTORY_DIR, FORKS_DIR])
       await tree.mkdir(dir);
     const replayed = await replayIntents();
+    const abandonedCreates = await rollBackCreates();
     const counter = await meta.transact("readonly", (tx) => tx.get("counters", "vid"));
     const versions = await meta.transact("readonly", (tx) => tx.getAll("versions"));
     nextVid = Math.max(counter?.value ?? 1, ...versions.map((row) => row.vid + 1), 1);
     const abandonedStages = await sweepStages();
     const collected = await collectGarbage();
-    recovery = { replayed, abandonedStages, collected };
-    if (replayed || abandonedStages || collected) dbg("recovered", recovery);
+    recovery = { replayed, abandonedCreates, abandonedStages, collected };
+    if (replayed || abandonedCreates || abandonedStages || collected) dbg("recovered", recovery);
   }
 
   function ensureOpen(): Promise<void> {
@@ -1920,8 +2442,118 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
         overlay.close();
         // A failed commit leaves allocated version ids used: a pending
         // intent may hold them.
-        await commit(overlay);
+        const pending = await commit(overlay);
+        return { result, pending };
+      }).then(async ({ result, pending }) => {
+        if (pending) await pending.writing;
         return result;
+      });
+    },
+    isTreeBlob: (blob) => unstable.has(blob),
+    async adoptStaged(take, bytes, attempt, replaces) {
+      const dir = `${STAGE_DIR}/adopt-${encodeName(attempt)}-${encodeName(createId())}`;
+      const path = `${dir}/file`;
+      await enqueue(async () => {
+        await guard();
+        await tree.mkdir(dir);
+      });
+      // Before this resolves the file is the caller's; after, the storage's.
+      try {
+        await take(path);
+      } catch (error) {
+        await enqueue(() => tree.remove(dir, { recursive: true })).catch(() => undefined);
+        throw error;
+      }
+      const release = () =>
+        enqueue(async () => {
+          // Kept while an intent still names it; a sweep at boot otherwise.
+          const intents = await meta.transact("readonly", (tx) => tx.getAll("intents"));
+          if (intents.some((intent) => intent.staged.includes(path))) return;
+          await tree.remove(dir, { recursive: true });
+        });
+      const file = await tree.read(path);
+      if (file.size !== bytes) {
+        await release();
+        throw new YoreError(
+          `The adopted file has ${String(file.size)} bytes, not ${String(bytes)}`,
+          "EIO",
+        );
+      }
+      prestaged.set(file, { path, attempt, replaces });
+      return { file, release };
+    },
+    openReader(id) {
+      return enqueue(async () => {
+        await guard();
+        const overlay = createOverlay(false);
+        const loc = await overlay.base(id);
+        overlay.close();
+        if (!loc) throw new YoreError(`ENOENT: id ${id}`, "ENOENT");
+        if (loc.entry.kind !== "file") throw new YoreError(`Is a directory: ${id}`, "EISDIR");
+        const gen = loc.row?.gen ?? 0;
+        let gens = pins.get(id);
+        if (!gens) pins.set(id, (gens = new Map<number, Pin>()));
+        let pin = gens.get(gen);
+        if (!pin) gens.set(gen, (pin = { count: 0, path: null }));
+        pin.count += 1;
+        const held = pin;
+        const size = loc.entry.size;
+        let closed = false;
+        /** Where this generation's bytes are now. */
+        const fileNow = () =>
+          enqueue(async () => {
+            if (held.path !== null) return tree.read(held.path);
+            const now = createOverlay(false);
+            const at = await now.base(id);
+            now.close();
+            if (!at || (at.row?.gen ?? 0) !== gen)
+              throw new YoreError(`The bytes of ${id} being read are gone`, "EIO");
+            return tree.read(homePath(at.path));
+          });
+        return {
+          size,
+          async read(offset, length) {
+            if (closed) throw new YoreError("The reader is closed", "EBADF");
+            const end = Math.min(size, offset + length);
+            if (offset >= end) return new Uint8Array(0);
+            let lastError: unknown = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const file = await fileNow();
+              try {
+                return new Uint8Array(await file.slice(offset, end).arrayBuffer());
+              } catch (error) {
+                // The file changed under this read: find the same bytes again.
+                if (errorName(error) !== "NotReadableError" && errorName(error) !== "NotFoundError")
+                  throw error;
+                lastError = error;
+              }
+            }
+            throw repairError(`read ${id}`, lastError);
+          },
+          close() {
+            if (closed) return Promise.resolve();
+            closed = true;
+            return enqueue(async () => {
+              held.count -= 1;
+              if (held.count > 0) return;
+              gens.delete(gen);
+              if (!gens.size) pins.delete(id);
+              if (held.path === null) return;
+              const versions = await meta.transact("readonly", (tx) =>
+                tx.getAllBy("versions", "byRecord", id),
+              );
+              const kept = held.path;
+              if (!versions.some((row) => streamRefsOf(row).includes(kept)))
+                await tree.remove(kept);
+            });
+          },
+        };
+      });
+    },
+    stabilize<T>(value: T): Promise<{ value: T } | null> {
+      return enqueue(async () => {
+        const result = await stabilizeValue(value);
+        return result.ok ? { value: result.value as T } : null;
       });
     },
     readVersion(vid) {
@@ -1946,10 +2578,132 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
     async dispose() {
       if (disposed) return;
       await queue;
+      await Promise.all(inflight.values());
       disposed = true;
       handed.clear();
       await meta.close();
     },
   };
   return storage;
+}
+
+/** A record with its tree-file Blobs left out (a listing, a write's result):
+ *  metadata, with bytes from the single-record reads. Blobs the caller
+ *  supplied, and small ones already in memory, stay. */
+function withoutTreeBlobs<R extends UserRecord>(record: R, isTreeBlob: (b: Blob) => boolean): R {
+  const out = { ...record } as Record<string, unknown>;
+  const large = (value: unknown) => value instanceof Blob && isTreeBlob(value);
+  if (large(out.blob)) delete out.blob;
+  if (Array.isArray(out.blobs) && out.blobs.some(large)) delete out.blobs;
+  if (out.forks && typeof out.forks === "object") {
+    const forks = Object.fromEntries(
+      Object.entries(out.forks as Record<string, unknown>).filter(([, value]) => !large(value)),
+    );
+    if (Object.keys(forks).length) out.forks = forks;
+    else delete out.forks;
+  }
+  return out as R;
+}
+
+/**
+ * The tree storage behind the shared engine, with the IndexedDB store's read
+ * semantics at the boundary: a Blob a caller gets from a single-record read
+ * stays readable whatever later happens to the file. Bulk reads the
+ * dispatcher consumes at once (`statMany` for readTexts) stay uncopied.
+ */
+export function createTreeUserFs(
+  storage: TreeUserFsStorage,
+  options: { now?: () => number; createId?: () => string } = {},
+): UserFsBackend & {
+  openReadSource(subPath: string): Promise<TreeReader>;
+  concurrentCreates: number;
+  adoptVerified(
+    subPath: string,
+    take: (stagePath: string) => Promise<void>,
+    options: AdoptOptions,
+  ): Promise<UserRecord & { path: string | null }>;
+} {
+  const engine = createUserFs({ storage, ...options });
+  const strip = <R extends UserRecord>(record: R) =>
+    withoutTreeBlobs(record, (blob) => storage.isTreeBlob(blob));
+  async function stable<T>(read: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const value = await read();
+      const result = await storage.stabilize(value);
+      if (result !== null) return result.value;
+      if (attempt >= 4) throw new YoreError("The file kept changing while it was read", "EAGAIN");
+    }
+  }
+  return {
+    ...engine,
+    // Creates overlap their file writes (commit()); folder copy may issue
+    // a few at once.
+    concurrentCreates: 4,
+    stat: (subPath) => stable(() => engine.stat(subPath)),
+    read: (subPath) => stable(() => engine.read(subPath)),
+    statById: (id) => stable(() => engine.statById(id)),
+    readById: (id) => stable(() => engine.readById(id)),
+    readVersionById: (id, vid) => stable(() => engine.readVersionById(id, vid)),
+    /** Publishes a file someone else wrote and verified by moving it in. The
+     *  caller owns the file until `take` has moved it; then this does. */
+    async adoptVerified(subPath, take, options) {
+      let adopted: Awaited<ReturnType<typeof storage.adoptStaged>>;
+      try {
+        adopted = await storage.adoptStaged(take, options.bytes, options.attempt, options.replaces);
+      } catch (error) {
+        // A retry whose file this storage already took: if that attempt was
+        // published, its receipt is the answer — never a second publish.
+        if (error instanceof Error && error.name === "NotFoundError") {
+          const current = await engine.stat(subPath);
+          if (current && current.adoptAttempt === options.attempt) return strip(current);
+        }
+        throw error;
+      }
+      try {
+        return strip(
+          await engine.write(subPath, {
+            ...options.record,
+            adoptAttempt: options.attempt,
+            blob: adopted.file,
+          }),
+        );
+      } finally {
+        await adopted.release();
+      }
+    },
+    /** A ranged reader that keeps the file's current bytes while it is
+     *  open: no copy, whatever happens to the file. */
+    async openReadSource(subPath: string) {
+      const record = await engine.stat(subPath);
+      if (!record) throw new YoreError(`ENOENT: ${subPath}`, "ENOENT");
+      return storage.openReader(record.id);
+    },
+    async list(subPath) {
+      return (await engine.list(subPath)).map(strip);
+    },
+    async write(subPath, record, ctx) {
+      return strip(await engine.write(subPath, record, ctx));
+    },
+    async mkdir(subPath, init) {
+      return strip(await engine.mkdir(subPath, init));
+    },
+    async patch(subPath, partial, ctx) {
+      return strip(await engine.patch(subPath, partial, ctx));
+    },
+    async move(from, to) {
+      return strip(await engine.move(from, to));
+    },
+    async writeById(id, record, ctx) {
+      return strip(await engine.writeById(id, record, ctx));
+    },
+    async patchById(id, partial, ctx) {
+      return strip(await engine.patchById(id, partial, ctx));
+    },
+    async renameById(id, opts) {
+      return strip(await engine.renameById(id, opts));
+    },
+    async restoreVersionById(id, vid, ctx) {
+      return strip(await engine.restoreVersionById(id, vid, ctx));
+    },
+  };
 }

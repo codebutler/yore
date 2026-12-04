@@ -16,7 +16,25 @@ import { propertyAt } from "../../../std/record.ts";
 // The sha256 is verified over the downloaded bytes before anything is
 // persisted or mounted.
 
+import type { PackageStatus } from "./status.ts";
 import type { FilesManifest } from "./files-install.ts";
+
+export type PackageKind =
+  | { kind?: "files" }
+  | {
+      kind: "remote-image";
+      resolve(
+        fetchImpl?: typeof fetch,
+      ): Promise<
+        | { bytes: number; version: string | number; url: string; sha256: string }
+        | { unpublished: true }
+        | { unreachable: true }
+      >;
+      status(version?: number | string): Promise<PackageStatus>;
+      makeOffline(): Promise<void>;
+      remove(): Promise<void>;
+      removalNote: string;
+    };
 
 /**
  * @typedef {Object} PackageEntry
@@ -51,7 +69,7 @@ import type { FilesManifest } from "./files-install.ts";
  *   (`discs.ts`) the Add/Remove panel moves to the Trash when the package is removed (#401) — e.g. linux's
  *   offline channel sidecar. Best-effort; missing files are skipped.
  */
-export interface PackageEntry {
+export type PackageEntry = PackageKind & {
   pkgId: string;
   title: string;
   isoName?: string;
@@ -62,11 +80,12 @@ export interface PackageEntry {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
-  kind?: "files";
   manifest?: () => Promise<{ default: FilesManifest }>;
+  /** Use the buffered installer for images with their own delivery lifecycle. */
+  bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
   removeAlso?: string[];
-}
+};
 
 /** @type {Record<string, PackageEntry>} */
 const PACKAGES: Record<string, PackageEntry> = {
@@ -80,6 +99,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   // manifest `packages`). See .claude/rules/disc-packages.md §"linux".
   linux: {
     pkgId: "linux",
+    bufferedInstall: true,
     title: "Linux System",
     isoName: "linux.iso",
     volumeName: "Linux System",
@@ -112,6 +132,30 @@ const PACKAGES: Record<string, PackageEntry> = {
       "linux-installed-nommu.channel.json",
     ],
   },
+  "linux-debian": {
+    pkgId: "linux-debian",
+    title: "Linux (Debian)",
+    icon: "px-linux",
+    kind: "remote-image",
+    resolve: async (fetchImpl) => {
+      const { resolveDebianImage, DebianImageUnavailableError } =
+        await import("./linux-debian-channel.ts");
+      try {
+        return await resolveDebianImage(fetchImpl);
+      } catch (error) {
+        return error instanceof DebianImageUnavailableError && error.reason === "unpublished"
+          ? { unpublished: true }
+          : { unreachable: true };
+      }
+    },
+    status: async (version) => (await import("./linux-debian-channel.ts")).debianStatus(version),
+    makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
+    remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
+    removalNote: "This deletes the cached image, system changes, and Linux home folder.",
+    channel: true,
+    bytes: 0,
+    version: "0",
+  },
   sample: {
     pkgId: "sample",
     title: "Sample Disc",
@@ -126,23 +170,25 @@ const PACKAGES: Record<string, PackageEntry> = {
     pkgId: "gecko",
     title: "Gecko Engine",
     isoName: "gecko.iso",
-    // CHANNEL package: the live version + digest come from
-    // packages/gecko/latest.json on R2 (sdk/system/packages/internal/channel.js); the fields
-    // below are only the seed / offline fallback. gecko-disc.yml verifies and
-    // packages a codebutler/firefox-wasm release as an immutable candidate.
-    // gecko-promote.yml changes the live pointer after Surf verification,
-    // preserving the previous pointer for rollback. Publishing is R2 writes, with no
-    // commit-back here and no redeploy. The seed below MUST match the object
-    // currently at the seed url — keep it in sync whenever the seed url moves.
-    // Current 7.iso is the RELEASE build of fork commit 04d149a — geckoOnContextMenu
-    // is always on Module (pthread-visible). Popup Surfaces + target=_blank too.
-    channel: true,
-    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko/7.iso",
-    bytes: 38666240,
-    sha256: "d006cb9d61f68c63bd58bc50f52e599274ca8e40184268aefdc72f9f6957e52c",
-    version: 7,
-    volumeName: "Gecko Engine",
+    // Pair the disc with the shipped module glue. The legacy Gecko channel
+    // serves older desktops and used a different disc layout.
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/gecko-runtime/1.iso",
+    bytes: 60882944,
+    sha256: "f08fa6dc2d58e2d702c4635ede74a60db92f415e4d0820b5785fbe885a4c4aa1",
+    version: "runtime-1",
+    volumeName: "GECKO",
     icon: "px-frame",
+  },
+  system75: {
+    pkgId: "system75",
+    title: "Mac OS — System 7.5",
+    isoName: "system75.iso",
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/system75/1.iso",
+    bytes: 8585216,
+    sha256: "f429b409d8b87cadb23c3ce0899fe76a6b0510a8b74aa274dab01169a999192d",
+    version: 1,
+    volumeName: "SYSTEM75",
+    icon: "px-computer",
   },
   omnia: {
     pkgId: "omnia",
@@ -247,6 +293,18 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Data 1995",
   },
+  // Local Automap edition. No public image or channel pointer is seeded.
+  "atlas-1996": {
+    pkgId: "atlas-1996",
+    title: "Atlas USA 1996",
+    isoName: "atlas-1996.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-1996/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 1996",
+  },
   "atlas-1997": {
     pkgId: "atlas-1997",
     title: "Atlas USA 1997",
@@ -275,6 +333,160 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Sts 1997",
   },
+  "atlas-japan-boundaries": {
+    pkgId: "atlas-japan-boundaries",
+    title: "Atlas Japan municipal boundaries",
+    isoName: "atlas-japan-boundaries.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-boundaries/1.iso",
+    bytes: 41484288,
+    sha256: "240bdb211c109e8d7230271fc511ca5671d952a774a560e5ac199eda575593d0",
+    version: 1,
+    volumeName: "Atlas Japan",
+  },
+  "atlas-2004-streets": {
+    pkgId: "atlas-2004-streets",
+    title: "Atlas USA 2004 Streets",
+    isoName: "atlas-2004-streets.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2004-streets/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Sts 2004",
+  },
+  "atlas-mexico-2004": {
+    pkgId: "atlas-mexico-2004",
+    title: "Atlas Guadalajara 2004",
+    isoName: "atlas-mexico-2004.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-mexico-2004/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MX 2004",
+  },
+  "atlas-georgia-2008": {
+    pkgId: "atlas-georgia-2008",
+    title: "Atlas Georgia 2008",
+    isoName: "atlas-georgia-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-georgia-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas GE 2008",
+  },
+  "atlas-azerbaijan-2008": {
+    pkgId: "atlas-azerbaijan-2008",
+    title: "Atlas Azerbaijan 2008",
+    isoName: "atlas-azerbaijan-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-azerbaijan-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas AZ 2008",
+  },
+  "atlas-latvia-2006": {
+    pkgId: "atlas-latvia-2006",
+    title: "Atlas Latvia 2006",
+    isoName: "atlas-latvia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-latvia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas LV 2006",
+  },
+  "atlas-moldova-2008": {
+    pkgId: "atlas-moldova-2008",
+    title: "Atlas Moldova 2008",
+    isoName: "atlas-moldova-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-moldova-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MD 2008",
+  },
+  "atlas-romania-2008": {
+    pkgId: "atlas-romania-2008",
+    title: "Atlas Romania 2008",
+    isoName: "atlas-romania-2008.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-romania-2008/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas RO 2008",
+  },
+  "atlas-bulgaria-2009": {
+    pkgId: "atlas-bulgaria-2009",
+    title: "Atlas Bulgaria 2009",
+    isoName: "atlas-bulgaria-2009.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-bulgaria-2009/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas BG 2009",
+  },
+  "atlas-japan-2000": {
+    pkgId: "atlas-japan-2000",
+    title: "Atlas Japan 2000",
+    isoName: "atlas-japan-2000.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-japan-2000/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas JP 2000",
+  },
+  "atlas-new-zealand-2007": {
+    pkgId: "atlas-new-zealand-2007",
+    title: "Atlas New Zealand 2007",
+    isoName: "atlas-new-zealand-2007.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-new-zealand-2007/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas NZ 2007",
+  },
+  "atlas-north-macedonia-2006": {
+    pkgId: "atlas-north-macedonia-2006",
+    title: "Atlas North Macedonia 2006",
+    isoName: "atlas-north-macedonia-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-north-macedonia-2006/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas MK 2006",
+  },
+  "atlas-kyrgyzstan-2003": {
+    pkgId: "atlas-kyrgyzstan-2003",
+    title: "Atlas Kyrgyzstan 2003",
+    isoName: "atlas-kyrgyzstan-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kyrgyzstan-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas KG 2003",
+  },
+  "atlas-kazakhstan-2003": {
+    pkgId: "atlas-kazakhstan-2003",
+    title: "Atlas Kazakhstan 2003",
+    isoName: "atlas-kazakhstan-2003.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kazakhstan-2003/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas KZ 2003",
+  },
   "atlas-world-1985": {
     pkgId: "atlas-world-1985",
     title: "Atlas World c. 1980s",
@@ -286,6 +498,25 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas World 1985",
   },
+  ...Object.fromEntries(
+    Array.from({ length: 13 }, (_, i) => 1995 + i).map((year) => {
+      const pkgId = "atlas-mexico-national-" + String(year);
+      return [
+        pkgId,
+        {
+          pkgId,
+          title: "Atlas Mexico " + String(year),
+          isoName: pkgId + ".iso",
+          channel: true,
+          url: "https://pc-previews.eric-c6b.workers.dev/packages/" + pkgId + "/1.iso",
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas MXN " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
   ...Object.fromEntries(
     [1997, 2006, 2016, 2026].map((year) => {
       const pkgId = "atlas-netherlands-" + String(year);
@@ -301,6 +532,25 @@ const PACKAGES: Record<string, PackageEntry> = {
           sha256: "0".repeat(64),
           version: 1,
           volumeName: "Atlas NL " + String(year),
+        } satisfies PackageEntry,
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
+    [2005, 2006, 2007].map((year) => {
+      const id = "atlas-canada-" + String(year);
+      return [
+        id,
+        {
+          pkgId: id,
+          title: "Atlas Canada " + String(year),
+          isoName: id + ".iso",
+          channel: true,
+          url: `https://pc-previews.eric-c6b.workers.dev/packages/${id}/1.iso`,
+          bytes: 0,
+          sha256: "0".repeat(64),
+          version: 1,
+          volumeName: "Atlas CA " + String(year),
         } satisfies PackageEntry,
       ];
     }),

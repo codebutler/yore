@@ -1,0 +1,87 @@
+import { parseRange } from "./range.js";
+
+// Retain only metadata for immutable versioned objects in this Worker isolate.
+const versionedMetadata = new Map();
+
+function metadataFor(object) {
+  return {
+    etag: object.etag,
+    httpEtag: object.httpEtag,
+    size: object.size,
+    contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+  };
+}
+
+export async function serveLinuxPackage(request, bucket, key, headers) {
+  if (request.method === "OPTIONS") {
+    headers.set("Access-Control-Allow-Methods", "GET, HEAD");
+    headers.set("Access-Control-Allow-Headers", "Range, If-Range, If-None-Match");
+    headers.set("Access-Control-Max-Age", "86400");
+    return new Response(null, { status: 204, headers });
+  }
+
+  headers.set(
+    "Access-Control-Expose-Headers",
+    "Content-Range, Accept-Ranges, ETag, Content-Length",
+  );
+  const head = request.method === "HEAD";
+  const rangeHeader = request.headers.get("Range");
+  const versioned = /^linux-debian\/[^/]+\/.+$/.test(key);
+  let metadata;
+  let range = null;
+  if (head || rangeHeader) {
+    metadata = head ? undefined : versionedMetadata.get(key);
+    if (!metadata) {
+      const object = await bucket.head(key);
+      if (!object) {
+        versionedMetadata.delete(key);
+        return new Response(null, { status: 404, headers });
+      }
+      metadata = metadataFor(object);
+      if (versioned) versionedMetadata.set(key, metadata);
+    }
+    range = parseRange(
+      rangeHeader,
+      request.headers.get("If-Range"),
+      metadata.httpEtag,
+      metadata.size,
+    );
+    if (range === "unsatisfiable") {
+      headers.set("Accept-Ranges", "bytes");
+      headers.set("ETag", metadata.httpEtag);
+      headers.set("Content-Range", "bytes */" + metadata.size);
+      headers.set("Content-Length", "0");
+      return new Response(null, { status: 416, headers });
+    }
+  }
+
+  let body = null;
+  if (!head) {
+    let object = range
+      ? await bucket.get(key, { range, onlyIf: { etagMatches: metadata.etag } })
+      : await bucket.get(key);
+    if (object && !("body" in object)) {
+      // If a guarded read fails, evict the old metadata and serve the current object in full.
+      versionedMetadata.delete(key);
+      range = null;
+      object = await bucket.get(key);
+    }
+    if (!object) {
+      versionedMetadata.delete(key);
+      return new Response(null, { status: 404, headers });
+    }
+    if (!range) metadata = metadataFor(object);
+    body = object.body;
+  }
+
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("ETag", metadata.httpEtag);
+  headers.set("Content-Type", metadata.contentType);
+  if (versioned) headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  headers.set("Content-Length", String(range?.length ?? metadata.size));
+  if (range) {
+    const { offset, length } = range;
+    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${metadata.size}`);
+  }
+  return new Response(body, { headers, status: range ? 206 : 200 });
+}

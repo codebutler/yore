@@ -7712,16 +7712,17 @@ A package the desktop offers, and whether it is installed.
 - `id` — `id as String`. Its id (what `install`, `remove` and `ensureDisc` take).
 - `title` — `title as String`. Its name.
 - `icon` — `icon as String`. Its glyph (a `px-` icon name).
-- `kind` — `kind as String`. "disc" (a mounted image) or "files" (cached files).
+- `kind` — `kind as String`. "disc" (a mounted image), "files" (cached files) or "remote-image" (a system image read in place from its host, cached as it is read).
 - `bytes` — `bytes as Num`. How much it downloads, in bytes (0 when unknown).
 - `version` — `version as String`. The version the catalog offers.
-- `state` — `state as String`. "missing", "current", "stale" (an update is available) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).
+- `state` — `state as String`. "missing", "current", "stale" (an update is available), "partial" (some of a remote image is cached here, not all of it) or "unavailable" (this desktop cannot install it; `unavailableReason` says why).
 - `unavailableReason` — `unavailableReason as String or Null`. Why an "unavailable" package cannot be installed here, else null.
 - `published` — `published as Bool or Null`. Whether it is published. False when there is nothing to install: a channel package whose host answered that it has no latest.json, with no disc installed here and an empty registry seed (the "not yet published" row). Null when that is not known: the host could not be reached and no disc is installed. True otherwise (always true once installed).
 - `installedVersion` — `installedVersion as String or Null`. The version installed, or null when none is.
 - `owner` — `owner as String or Null`. The app that uses it (an app id), or null.
 - `ownerTitle` — `ownerTitle as String`. That app's name ("—" when none).
 - `running` — `running as Bool`. Whether that app is running now (removing the package shuts it down first).
+- `removalNote` — `removalNote as String or Null`. Package-specific consequences to show before removal, when provided.
 
 ## Prefs (service, import "system/prefs")
 

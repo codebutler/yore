@@ -76,6 +76,24 @@ export function buildStandalone(options: {
       profiles.push(profile);
     }
     base.libraries.push(join(sdk, "usr/lib/libsqlite3.tbd"));
+    // The real-file calls (scripts/native/scriptc/real-files.ts): Yore
+    // attributes and inode paths, the packaged app's file stack that comes
+    // with its SQLite records.
+    const realFiles = join(out, "real-files.o");
+    execFileSync("xcrun", [
+      "clang",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-c",
+      fileURLToPath(new URL("../real-files/real-files.c", import.meta.url)),
+      "-o",
+      realFiles,
+    ]);
+    const profile = readProfile(fileURLToPath(new URL("../real-files/ffi.json", import.meta.url)));
+    profile.libraries.push(realFiles);
+    profiles.push(profile);
   }
   const path = join(out, options.name + ".ffi.json");
   writeFileSync(

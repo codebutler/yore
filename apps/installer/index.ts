@@ -183,7 +183,16 @@ export function create(context: AppFactoryContext) {
           controller.abort();
           closeSession(cancelled);
         });
-        return { signal: controller.signal };
+        return {
+          signal: controller.signal,
+          beginPublishing() {
+            view.setFooter({
+              back: { enabled: false },
+              next: { enabled: false },
+              cancel: { enabled: false },
+            });
+          },
+        };
       },
 
       progress(loaded: number) {

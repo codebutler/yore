@@ -7,6 +7,7 @@ import {
   readLabelCell97,
   readObjectCell97,
   readStreetFindChunk97,
+  readUSStreetPieces,
   readStreetFindLookup97,
   readTagDirType,
   readTagDirType97,
@@ -14,6 +15,7 @@ import {
   placeCell,
   readCodebook,
   readDirectory,
+  readGeometryCell96,
   readGeometryCell97,
   readLevels97,
   readTables97,
@@ -126,6 +128,45 @@ describe("sections", () => {
     b.read(32);
     expect(b.read(8)).toBe(0xab);
   });
+});
+
+test("compact US house numbers combine hundreds, signed offsets and implicit parity", () => {
+  const cb = readCodebook(codebook(Array.from({ length: 17 }, () => ({}))));
+  const w = new BitWriter();
+  for (const column of [
+    [2],
+    [3, 4],
+    [0, 1],
+    [2, 3],
+    [0, 0],
+    [1, 1],
+    [0, 0],
+    [6, 8],
+    [1, 4],
+    [3, 0],
+    [99, 10],
+    [17, 18],
+    [0xfa00, 3],
+    [3],
+    [2],
+    [9],
+    [0xfa00, 20],
+  ])
+    for (const value of column) w.lit(value);
+  const data = w.bytes();
+  expect(readUSStreetPieces(cb, data).map((r) => [r.a, r.b])).toEqual([
+    [
+      { from: 601, to: 599, locality: 17 },
+      { from: 600, to: 598, locality: 17 },
+    ],
+    [
+      { from: 804, to: 810, locality: 18 },
+      { from: 703, to: 809, locality: 20 },
+    ],
+  ]);
+  const padded = new Uint8Array(data.length + 4);
+  padded.set(data);
+  expect(() => readUSStreetPieces(cb, padded)).toThrow("street-piece cell ends");
 });
 
 describe("geometry cells", () => {
@@ -439,6 +480,44 @@ describe("MOBB 2.0/3.0 compressed blocks, labels and objects", () => {
       groups: [{ object: 972615, sub: 1 }],
     });
     expect(() => readTagDirType(Uint8Array.from([...t06, 0]))).toThrow(MadError);
+  });
+
+  test("Automap packs two line counts around a point and carries coordinates across parts", () => {
+    const data = Uint8Array.of(
+      1,
+      0xc0,
+      0x82, // one geometry with three parts
+      1,
+      0,
+      1,
+      1, // line, point, line; 2 and 3 line vertices
+      0x80,
+      2,
+      4,
+      0x1f,
+      0x08,
+      61,
+      0x11,
+      0,
+      0,
+    );
+    const decode = (b: Uint8Array) => readGeometryCell96(Uint8Array.of(0, 2), b);
+    expect(decode(data).parts.map((p) => [...p.xy])).toEqual([
+      [1, 2, 2, 1],
+      [3, 1],
+      [4, 2, 4, 2, 4, 2],
+    ]);
+    expect(() => decode(data.subarray(0, -1))).toThrow(MadError);
+    expect(() => decode(Uint8Array.of(...data, 0))).toThrow(MadError);
+  });
+
+  test("Automap external IDs are optional on adjacent rows", () => {
+    const data = Uint8Array.of(2, 4, 0, 1, 65, 0xf1, 1, 66, 123, 0, 0, 0);
+    expect(readObjectCell97(data, 2).map((r) => [r.name, r.id])).toEqual([
+      ["A", 0],
+      ["B", 123],
+    ]);
+    expect(() => readObjectCell97(data)).toThrow(MadError);
   });
 
   test("object rows: plain, and flags 8, 2 and 4 with their counts", () => {

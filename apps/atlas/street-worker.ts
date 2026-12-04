@@ -115,6 +115,14 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     files.lines === null ? null : openLines(files.lines),
     inflate(files.places),
   ]);
+  // Some national surveys have roads but no route types. Their overview contains
+  // the same unclassified lines as the detailed store, drawn at every road zoom.
+  const unclassifiedOverview =
+    lines !== null &&
+    lines.lineCount > 0 &&
+    files.classes.length === 1 &&
+    files.classes[0]?.[0] === "O" &&
+    files.classes[0][1] === null;
   const places = JSON.parse(placesText) as PlacesFile;
   const landmarks = places.landmarks ?? [];
   const geometry = promiseLru<number, TileGeometry>({
@@ -133,6 +141,7 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     async view(box, z, current = () => true, factor = US_LONGITUDE_SCALE) {
       const t0 = performance.now();
       const plan = drawPlan(z);
+      if (unclassifiedOverview && plan.source !== "none") plan.classes = ["O"];
       const [w, s, e, n] = box;
       const shown =
         z >= PLACE_MINZOOM

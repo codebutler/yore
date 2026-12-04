@@ -1,6 +1,6 @@
 // A decoder hands Atlas WGS84 geometry and display classes. Road names are
 // independent of house-number ranges: an edition can supply the former alone.
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -15,6 +15,7 @@ import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 const coordinate = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 const name = z.string().trim().min(1);
 const range = z.object({
+  imputed: z.boolean().default(false),
   side: z.enum(["L", "R"]),
   from: z.number().int().nonnegative(),
   to: z.number().int().nonnegative(),
@@ -23,6 +24,7 @@ const range = z.object({
 });
 const road = z.object({
   points: z.array(coordinate).min(2),
+  namePoint: coordinate.optional(),
   names: z.array(name),
   town: name.optional(),
   routingClass: z.enum(["A1", "A2", "A3", "A4"]).nullable().default(null),
@@ -37,7 +39,12 @@ export interface RegionalEdition {
   supplier: string;
   volumeLabel: string;
   routable?: boolean;
+  /** Include other roads in the overview when the entire survey lacks a route class. */
+  unclassifiedOverview?: boolean;
   boundaries?: string;
+  sourceMetadata?: string;
+  railTiles?: string;
+  annotationTiles?: string;
 }
 
 /** Build in scratch and replace the output only after the ISO has been written. */
@@ -54,6 +61,7 @@ export function buildRegionalDisc(
     const build = new TigerDiscBuild({
       codes: "regional",
       routing: edition.routable ?? false,
+      unclassifiedOverview: edition.unclassifiedOverview ?? false,
       junctions: "noded",
       year: edition.year,
       work,
@@ -99,10 +107,12 @@ export function buildRegionalDisc(
         stateR: row.district,
         addressed: true,
         skippedRanges: 0,
-        ranges: row.ranges.map((r) => ({ ...r, cousub: "", imputed: false })),
+        ranges: row.ranges.map((r) => ({ ...r, cousub: "" })),
       });
       if (chains.length === 2000) flush(row.district, chains);
-      const point = row.points[Math.floor(row.points.length / 2)];
+      // Keep partial batches bounded on sources with thousands of districts.
+      if (pending.size > 64) for (const [district, batch] of pending) flush(district, batch);
+      const point = row.namePoint ?? row.points[Math.floor(row.points.length / 2)];
       if (point)
         for (const name of row.names) {
           const key = JSON.stringify([row.town ?? row.district, name]);
@@ -156,12 +166,19 @@ export function buildRegionalDisc(
           JSON.stringify({
             ...meta,
             ...(edition.boundaries ? { communeBoundaries: true } : {}),
+            ...(edition.railTiles ? { editionRail: true } : {}),
+            ...(edition.annotationTiles ? { placedAnnotations: true } : {}),
             region: edition.region,
             streetNames: "/find/streets.json.gz",
           }),
         ),
       ),
     );
+    if (edition.railTiles) copyFileSync(edition.railTiles, join(disc, "rail.pmtiles"));
+    if (edition.annotationTiles)
+      copyFileSync(edition.annotationTiles, join(disc, "annotations.pmtiles"));
+    if (edition.sourceMetadata)
+      cpSync(edition.sourceMetadata, join(disc, "sources"), { recursive: true });
     writeIsoReplacing({ volumeLabel: edition.volumeLabel, dir: disc, out: output });
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -1,0 +1,469 @@
+import { postCanvasToWorker } from "../../../platform/canvas-worker-bridge.ts";
+import { computeResizeGeometry } from "../../../platform/vendors/wayland/resize.ts";
+import { waylandWindowHost } from "./wayland-window-host.ts";
+import type {
+  WaylandMountedWindow,
+  WaylandPopupView,
+  WaylandSurfaceView,
+  WaylandRect,
+  WaylandWindowHost,
+} from "../../../platform/vendors/wayland/contract.ts";
+import type { WlToPage, PageToWl } from "../../../platform/vendors/unkernel/wayland-protocol.ts";
+
+interface Popup {
+  view: WaylandPopupView;
+  parent: string;
+  x: number;
+  y: number;
+  rect: WaylandRect;
+}
+
+/** A guest X11 menu opened from the desktop tray: where it goes once its
+ * first frame gives its size. */
+interface TrayAnchor {
+  x: number;
+  y: number;
+  /** Set for a submenu: the left edge of the menu it opened from. */
+  parentLeft?: number;
+}
+
+export interface UnkernelWayland {
+  (): void;
+  /**
+   * A guest tray icon was right-clicked at desktop (x, y). Rootless X11
+   * menus reach Wayland as plain toplevels with no position, so the next
+   * toplevel within a few seconds whose first frame is menu-sized is placed
+   * there, without a desktop frame or task button (nix-wasm's compositor
+   * does the same). Other windows that open meanwhile leave the hint alone.
+   */
+  expectTrayPopup(x: number, y: number): void;
+}
+
+const TRAY_POPUP_MS = 5000;
+const isMenuSized = (width: number, height: number) =>
+  width >= 64 && height >= 48 && width <= 600 && height <= 600;
+
+export function attachUnkernelWayland(
+  port: MessagePort,
+  host: WaylandWindowHost = waylandWindowHost,
+): UnkernelWayland {
+  const windows = new Map<string, WaylandMountedWindow>();
+  const dismissing = new Set<string>();
+  const popups = new Map<string, Popup>();
+  let hovered = "",
+    closed = false;
+  const isClosed = () => closed;
+  const send = (msg: PageToWl) => {
+    if (!closed) port.postMessage(msg);
+  };
+  const bindings = new Map<string, { token: ReturnType<WaylandSurfaceView["transfer"]> }>();
+  const stopPresentation = new Map<string, () => void>();
+  const limits = new Map<string, Extract<WlToPage, { w: "size-limits" }>>();
+  let cancelFrame: (() => void) | undefined;
+  let previousVisible = "";
+  let shown = new Set<string>();
+  let dueIds: string[] = [];
+  let lastPress: { id: string; x: number; y: number } | undefined;
+  let pendingTray: { x: number; y: number; expires: number } | undefined;
+  const anchors = new Map<string, TrayAnchor & { placed: boolean }>();
+  const lastPointer = { x: 0, y: 0 };
+  // For a toplevel whose first frame is menu-sized: the tray hint, or for a
+  // submenu the tray menu of the same client the pointer is in. A window of
+  // any other size never consumes the hint.
+  function claimTrayAnchor(id: string, width?: number, height?: number): TrayAnchor | undefined {
+    if (width === undefined || height === undefined || !isMenuSized(width, height))
+      return undefined;
+    if (pendingTray && Date.now() > pendingTray.expires) pendingTray = undefined;
+    if (pendingTray) {
+      const { x, y } = pendingTray;
+      pendingTray = undefined;
+      return { x, y };
+    }
+    const client = id.slice(0, id.indexOf("-") + 1);
+    for (const [other, anchor] of [...anchors].reverse()) {
+      const item = windows.get(other);
+      if (!other.startsWith(client) || !anchor.placed || !item) continue;
+      const f = item.window.frame();
+      if (
+        lastPointer.x >= f.left &&
+        lastPointer.x < f.left + f.width &&
+        lastPointer.y >= f.top &&
+        lastPointer.y < f.top + f.height
+      )
+        return { x: f.left + f.width, y: lastPointer.y, parentLeft: f.left };
+    }
+    return undefined;
+  }
+  function placeTrayPopup(item: WaylandMountedWindow, anchor: TrayAnchor) {
+    const { width, height } = item.window.frame();
+    const area = host.workingArea();
+    const { x, y, parentLeft } = anchor;
+    const left =
+      parentLeft === undefined ? x - 12 : x + width <= area.width ? x : parentLeft - width;
+    const top = parentLeft === undefined ? y - height - 8 : y - 16;
+    item.window.setFrame({
+      left: Math.max(0, Math.min(area.width - width, left)),
+      top: Math.max(0, Math.min(area.height - height, top)),
+    });
+  }
+  let grab: { id: string; edges: number; start: WaylandRect; x: number; y: number } | undefined;
+  // Nothing here runs per display frame. Visibility is recomputed when a
+  // window's presentation may have changed (minimize, desktop switch, roll
+  // up, show) and sent only when it differs; a display-paced surface's frame
+  // callbacks go to the worker as they come due, coalesced per frame. A
+  // surface the browser presents itself is paced by the worker's own clock.
+  function refreshVisibility() {
+    cancelFrame = undefined;
+    if (closed) return;
+    const visible: string[] = [];
+    for (const id of bindings.keys()) {
+      const owner = windows.get(popups.get(id)?.parent ?? id);
+      if (owner && host.isPresented(owner.window)) visible.push(id);
+    }
+    const key = visible.join(",");
+    if (key === previousVisible) return;
+    previousVisible = key;
+    shown = new Set(visible);
+    send({ w: "visible", ids: visible });
+  }
+  function visibilityChanged() {
+    cancelFrame ??= host.presentationFrame(refreshVisibility);
+  }
+  function frameDue(id: string) {
+    // A due proves the compositor presents the surface.
+    if (!shown.has(id)) visibilityChanged();
+    if (!dueIds.length)
+      queueMicrotask(() => {
+        const ids = dueIds;
+        dueIds = [];
+        send({ w: "due", ids });
+      });
+    if (!dueIds.includes(id)) dueIds.push(id);
+  }
+  function bind(
+    id: string,
+    view: WaylandSurfaceView | WaylandPopupView,
+    width: number,
+    height: number,
+  ) {
+    if (bindings.has(id)) return;
+    const token = view.transfer(width, height, () => {
+      if (bindings.has(id)) frameDue(id);
+    });
+    bindings.set(id, { token });
+    postCanvasToWorker(port, token, { w: "bind", id, displayPaced: token.displayPaced });
+    visibilityChanged();
+  }
+  function dismiss(except?: string) {
+    for (const id of Array.from(popups.keys()).reverse()) {
+      if (id === except) break;
+      if (!dismissing.has(id)) {
+        dismissing.add(id);
+        send({ w: "popup-dismiss", id });
+      }
+    }
+  }
+  function destroy(id: string) {
+    for (const [child, p] of popups) if (p.parent === id) destroy(child);
+    popups.get(id)?.view.dispose();
+    popups.delete(id);
+    dismissing.delete(id);
+    bindings.delete(id);
+    stopPresentation.get(id)?.();
+    stopPresentation.delete(id);
+    visibilityChanged();
+    limits.delete(id);
+    anchors.delete(id);
+    if (grab?.id === id) grab = undefined;
+    const item = windows.get(id);
+    if (item) {
+      windows.delete(id);
+      host.setCloseAction(item.window, null);
+      item.surface.dispose();
+      host.close(item.window);
+    }
+  }
+  function place(p: Popup, width = p.rect.width, height = p.rect.height) {
+    const parent = windows.get(p.parent)?.surface.clientRect() ?? popups.get(p.parent)?.rect;
+    if (parent) {
+      p.rect = { left: parent.left + p.x, top: parent.top + p.y, width, height };
+      p.view.place(p.rect);
+    }
+  }
+  function input(id: string, view: WaylandSurfaceView | WaylandPopupView, rect: () => WaylandRect) {
+    let buttons = 0;
+    view.onPointer((e) => {
+      lastPointer.x = e.clientX;
+      lastPointer.y = e.clientY;
+      const r = rect();
+      const backing = windows.get(id)?.surface.backingSize() ?? r;
+      const x = ((e.clientX - r.left) * backing.width) / Math.max(1, r.width);
+      const y = ((e.clientY - r.top) * backing.height) / Math.max(1, r.height);
+      const item = windows.get(id);
+      if (grab?.id === id && e.phase === "move" && item) {
+        const dx = e.clientX - grab.x,
+          dy = e.clientY - grab.y;
+        const g = grab.start;
+        if (grab.edges) {
+          const limit = limits.get(id);
+          const next = computeResizeGeometry(
+            { ...g, w: g.width, h: g.height },
+            grab.edges,
+            dx,
+            dy,
+            { w: limit?.minWidth || 60, h: limit?.minHeight || 60 },
+            { w: limit?.maxWidth, h: limit?.maxHeight },
+          );
+          item.window.setFrame({ left: next.left, top: next.top, width: next.w, height: next.h });
+          send({ w: "resize", id, width: next.w, height: next.h });
+        } else item.window.setFrame({ left: g.left + dx, top: g.top + dy });
+        return;
+      }
+      if (e.phase === "leave") {
+        send({ w: "leave", id });
+        hovered = "";
+        return;
+      }
+      hovered = id;
+      const bit = [1, 4, 2, 8, 16][e.button] ?? 0;
+      if (e.phase === "down") {
+        lastPress = { id, x: e.clientX, y: e.clientY };
+        dismiss(id);
+        buttons |= bit;
+        view.capturePointer(e.pointerId);
+        windows.get(id)?.surface.focus();
+        send({ w: "focus", id });
+      }
+      if (e.phase === "up" || e.phase === "cancel") {
+        grab = undefined;
+        lastPress = undefined;
+        buttons = e.phase === "cancel" ? 0 : buttons & ~bit;
+        view.releasePointer(e.pointerId);
+      }
+      send({
+        w: "pointer",
+        id,
+        x,
+        y,
+        buttons,
+        kind:
+          e.phase === "down" ? "down" : e.phase === "up" || e.phase === "cancel" ? "up" : "move",
+      });
+    });
+    view.onWheel?.((dx, dy, x, y) => {
+      const r = rect();
+      const size = windows.get(id)?.surface.backingSize() ?? r;
+      send({
+        w: "pointer",
+        id,
+        x: ((x - r.left) * size.width) / Math.max(1, r.width),
+        y: ((y - r.top) * size.height) / Math.max(1, r.height),
+        buttons,
+        kind: "wheel",
+        dx,
+        dy,
+      });
+    });
+  }
+  async function receive(m: WlToPage) {
+    if (closed) return;
+    if (m.w === "selection") {
+      if (Array.from(windows.values()).some((v) => host.frameState(v.window).active))
+        await host.writeClipboard(m.text);
+      return;
+    }
+    if (m.w === "cursor") {
+      (windows.get(hovered)?.surface ?? popups.get(hovered)?.view)?.setCursor(m);
+      return;
+    }
+    const id = m.id;
+    if (m.w === "open") {
+      if (m.kind === "popup") {
+        if (!m.parent) return;
+        const existing = popups.get(id);
+        const p = existing ?? {
+          view: host.mountPopup({ stack: popups.size }),
+          parent: m.parent,
+          x: 0,
+          y: 0,
+          rect: { left: 0, top: 0, width: 1, height: 1 },
+        };
+        p.x = m.x ?? 0;
+        p.y = m.y ?? 0;
+        popups.set(id, p);
+        place(p);
+        if (!existing) {
+          input(id, p.view, () => p.rect);
+          p.view.onOutsidePress?.((x, y) => {
+            const hit = Array.from(popups)
+              .reverse()
+              .find(([, popup]) => {
+                const r = popup.rect;
+                return x >= r.left && y >= r.top && x < r.left + r.width && y < r.top + r.height;
+              });
+            dismiss(hit?.[0]);
+          });
+        }
+      } else if (!windows.has(id)) {
+        if (!windows.size) send({ w: "output", ...host.workingArea() });
+        const anchor = claimTrayAnchor(id, m.width, m.height);
+        const item = await host.mountToplevel({
+          app: "linux",
+          instanceKey: "debian-" + id,
+          title: m.title ?? "",
+          clientDecorated: anchor ? true : (m.clientDecorated ?? false),
+          hideFromTaskbar: anchor ? true : !m.title,
+        });
+        if (anchor) anchors.set(id, { ...anchor, placed: false });
+        const { window: frame, surface } = item;
+        if (isClosed()) {
+          surface.dispose();
+          host.close(frame);
+          return;
+        }
+        windows.set(id, item);
+        stopPresentation.set(id, host.onPresentationChange(frame, visibilityChanged));
+        input(id, surface, surface.clientRect);
+        host.setCloseAction(frame, () => {
+          send({ w: "close", id });
+        });
+        const focus = () => {
+          surface.focus();
+          send({ w: "focus", id });
+          void host
+            .readClipboard()
+            .then((text) => {
+              if (text !== null && windows.has(id) && host.frameState(frame).active)
+                send({ w: "selection", text });
+            })
+            .catch(() => {});
+        };
+        frame.onActiveChange((active) => {
+          if (active) focus();
+          else {
+            send({ w: "blur", id });
+            dismiss();
+          }
+        });
+        if (host.frameState(frame).active) focus();
+        surface.onKey((e) => {
+          send({ w: "key", id, code: e.code, down: e.kind === "down" });
+        });
+        frame.onGeometrySettled(() => {
+          const { width, height, left, top } = surface.clientRect();
+          send({ w: "position", id, x: left, y: top });
+          const backing = surface.backingSize();
+          if (width > 0 && height > 0 && (width !== backing.width || height !== backing.height))
+            send({ w: "resize", id, width, height });
+          for (const p of popups.values()) place(p);
+        });
+      }
+      return;
+    }
+    const item = windows.get(id),
+      popup = popups.get(id);
+    switch (m.w) {
+      case "drawn":
+        (item?.surface ?? popup?.view)?.committed();
+        break;
+      case "size-limits":
+        limits.set(id, m);
+        item?.window.setContentSizeLimits({
+          minWidth: m.minWidth,
+          minHeight: m.minHeight,
+          maxWidth: m.maxWidth,
+          maxHeight: m.maxHeight,
+        });
+        break;
+      case "decoration":
+        // A tray menu stays frameless.
+        if (anchors.has(id)) break;
+        item?.window.setClientDecorated(m.clientDecorated);
+        item?.surface.setDragBlocked(m.clientDecorated);
+        break;
+      case "minimize":
+        if (item && m.on) host.minimize(item.window);
+        else if (item && !host.frameState(item.window).active) item.window.activate();
+        break;
+      case "maximize":
+      case "fullscreen":
+        if (item) {
+          const state = host.frameState(item.window);
+          if (m.on && !state.maximized) host.maximize(item.window);
+          else if (!m.on && state.maximized) host.unmaximize(item.window);
+        }
+        break;
+      case "move":
+      case "resize-request":
+        if (item && lastPress?.id === id && !host.frameState(item.window).maximized) {
+          grab = {
+            ...lastPress,
+            edges: m.w === "resize-request" ? m.edges : 0,
+            start: item.window.frame(),
+          };
+          item.window.activate();
+        }
+        break;
+      case "destroy":
+        destroy(id);
+        break;
+      case "configure":
+        // A configure is a proposal. The subsequent commit gives the size the
+        // client actually drew, including any client-side shadow margins.
+        break;
+      case "title":
+        if (item) {
+          item.window.setTitle(m.title);
+          if (!anchors.has(id)) host.setTaskButtonHidden(item.window, !m.title);
+        }
+        break;
+      case "frame": {
+        const old = item?.surface.backingSize();
+        const changed = old && (old.width !== m.width || old.height !== m.height);
+        if (changed) item?.surface.setBacking(m.width, m.height);
+        if (popup) place(popup, m.width, m.height);
+        const view = item?.surface ?? popup?.view;
+        if (view && !m.rects.length) bind(id, view, m.width, m.height);
+        for (const r of m.rects)
+          view?.blitPixels({ width: r.w, height: r.h, data: r.data }, r.x, r.y);
+        // A shell can refuse an exact body size (e.g. its minimum size exceeds
+        // the guest's request). The canvas must still retain all of this damage.
+        if (
+          changed &&
+          item &&
+          !host.isResizing(item.window) &&
+          !host.frameState(item.window).maximized
+        )
+          host.setBodySize(item.window, m.width, m.height);
+        const anchor = anchors.get(id);
+        if (item && anchor && !anchor.placed) {
+          anchor.placed = true;
+          placeTrayPopup(item, anchor);
+        }
+        break;
+      }
+    }
+  }
+  let pending = Promise.resolve();
+  port.onmessage = (event: MessageEvent<WlToPage>) => {
+    pending = pending
+      .then(() => receive(event.data))
+      .catch((err: unknown) => {
+        console.warn("[linux] Wayland window", err);
+      });
+  };
+  const stop = () => {
+    closed = true;
+    cancelFrame?.();
+    for (const stopWatching of stopPresentation.values()) stopWatching();
+    stopPresentation.clear();
+    port.close();
+    for (const id of windows.keys()) destroy(id);
+    for (const id of popups.keys()) destroy(id);
+  };
+  return Object.assign(stop, {
+    expectTrayPopup(x: number, y: number) {
+      pendingTray = { x, y, expires: Date.now() + TRAY_POPUP_MS };
+    },
+  });
+}

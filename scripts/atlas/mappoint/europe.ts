@@ -1,12 +1,12 @@
-// The 2005 Europe adapter. Keep only boundary parts on scratch disk. Interior
+// The Microsoft Europe adapter. Keep only boundary parts on scratch disk. Interior
 // chains can go straight to the tile writer. A cell edge is a clipping line,
 // not evidence of a junction: join only an unambiguous pair of compatible
-// ends from different cells at the exact 1023-grid coordinate.
+// ends from different cells at the shared cell-edge coordinate.
 import { addressSections, indexEuropeRanges } from "./europe-ranges.ts";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { modernCells, type Bounds, type ModernRoad } from "./modern.ts";
-import { toLonLat } from "./mad.ts";
+import { modernCells, type Bounds, type ModernRoad, type ModernVersion } from "./modern.ts";
+import { rowWidth97, modernProjection } from "./mad.ts";
 
 type Point = [number, number];
 type Draw = "P" | "S" | "A" | "L" | "O";
@@ -25,15 +25,17 @@ export interface EuropeTown {
 }
 export const fixtureBounds: Bounds = [4.84, 52.07, 5.15, 52.4];
 function draw(r: ModernRoad): Draw {
-  if (r.category.includes("primary road with limited access")) return "P";
+  const category = r.category.toLowerCase();
+  if (category === "european motorway" || category.includes("primary road with limited access"))
+    return "P";
   if (
     /highway without limited access|secondary road with limited access|primary road without limited access/.test(
-      r.category,
+      category,
     )
   )
     return "S";
-  if (r.category.includes("major road")) return "A";
-  if (/minor road|Roundabout/i.test(r.category)) return "L";
+  if (category.includes("major road")) return "A";
+  if (category === "street" || /minor road|roundabout/.test(category)) return "L";
   return "O";
 }
 function inside([x, y]: Point, b: Bounds) {
@@ -45,10 +47,13 @@ export function* europeRoads(
   work: string,
   town: (t: EuropeTown) => void,
   bbox?: Bounds,
+  addresses = true,
+  version: ModernVersion = 0x2711,
 ): Generator<Road> {
+  const project = modernProjection(version);
   const db = new Database(join(work, "seams.sqlite"));
   try {
-    const addressRuns = indexEuropeRanges(db, dir, bbox);
+    const addressRuns = addresses ? indexEuropeRanges(db, dir, bbox) : undefined;
     db.run(
       "CREATE TABLE road(id INTEGER PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE endpt(id INTEGER, side INTEGER, cell INTEGER, pos TEXT, attr TEXT)",
     );
@@ -56,7 +61,7 @@ export function* europeRoads(
     const end = db.prepare("INSERT INTO endpt VALUES (?,?,?,?,?)");
     let id = 0;
     db.run("BEGIN");
-    for (const { cell, place, roads, towns } of modernCells(dir, "EUR", "0809", bbox)) {
+    for (const { cell, place, roads, towns } of modernCells(dir, "EUR", "0809", bbox, version)) {
       // The source has no country key on the geometry. Partition the index
       // geographically to keep common street names in distant towns apart.
       const district = ([lon, lat]: Point) =>
@@ -66,7 +71,7 @@ export function* europeRoads(
       for (const r of roads) {
         const points: Point[] = [];
         for (let i = 0; i < r.xy.length; i += 2)
-          points.push(toLonLat(place, r.xy[i] ?? 0, r.xy[i + 1] ?? 0));
+          points.push(project(place, r.xy[i] ?? 0, r.xy[i + 1] ?? 0));
         const mid = points[Math.floor(points.length / 2)];
         if (!mid || (bbox && !inside(mid, bbox))) continue;
         const names = [
@@ -81,7 +86,7 @@ export function* europeRoads(
           ),
         ];
         const row = { points, draw: draw(r), district: district(mid), names };
-        const runs = addressRuns(cell, r);
+        const runs = addressRuns?.(cell, r) ?? [];
         if (runs.length && names.length) {
           for (const section of addressSections(points, runs))
             yield { ...row, ...section, namePoint: mid };
@@ -90,8 +95,13 @@ export function* europeRoads(
         const edges = [0, r.xy.length - 2].flatMap((i, side) => {
           const x = r.xy[i],
             y = r.xy[i + 1];
-          if (x !== 0 && x !== 1023 && y !== 0 && y !== 1023) return [];
-          return [{ side, pos: JSON.stringify(points[i / 2]) }];
+          const point = points[i / 2];
+          if (!point) return [];
+          const width = version === 0x1f46 ? rowWidth97(place, y ?? 0) : 1023;
+          if (x !== 0 && x !== width && y !== 0 && y !== 1023) return [];
+          const pos =
+            version === 0x1f46 ? point.map((v) => v.toFixed(9)).join(",") : JSON.stringify(point);
+          return [{ side, pos }];
         });
         if (!edges.length) {
           yield row;

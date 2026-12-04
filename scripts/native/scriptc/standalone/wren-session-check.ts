@@ -207,6 +207,9 @@ try {
       );
       report.shown = texts();
       report.titles = session.windows.windows().map((win) => win.getTitle());
+      // The sheet waits for its answer: the run does not end under it.
+      await Bun.sleep(2_000);
+      report.stillShown = texts().some((text) => text.includes("Load failed on purpose"));
     } else if (scenario === "prompt") {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
       report.shown = texts();

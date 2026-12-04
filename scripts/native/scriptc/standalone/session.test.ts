@@ -229,6 +229,7 @@ test("a runtime error in a packaged app is reported, not a silently frozen windo
     "Load failed on purpose\n\nIn MainForm.formLoad at line 5 of MainForm.",
   );
   expect(report.shown).toContain("End");
+  expect(report.stillShown).toBe(true);
   expect(report.quit).toBe(true);
 }, 60_000);
 

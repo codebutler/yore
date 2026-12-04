@@ -779,7 +779,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function maybeEnd(): void {
-    if (state !== "running" || vmBusy()) {
+    // A Run-time error sheet is waiting for its answer: the program has not
+    // ended under it (a made app's failed Load would vanish with its sheet).
+    // Its answer ends the run or looks again.
+    if (state !== "running" || vmBusy() || errorSheetOpen) {
       dbg("maybeEnd", { state, busy, blocksBusy: bindings?.blocksBusy() ?? false });
       return;
     }
@@ -1044,10 +1047,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       errorSheetOpen = false;
     });
     if (choice === "End") end();
-    else if (choice === "Show Code") {
-      // The program keeps running: fix the line and the next event runs the
-      // fix (Edit and Continue).
-      if (at) cb.showCode(at.unit, at.line);
+    else {
+      if (choice === "Show Code") {
+        // The program keeps running: fix the line and the next event runs the
+        // fix (Edit and Continue).
+        if (at) cb.showCode(at.unit, at.line);
+      }
+      // Continue: a program with nothing left open has ended.
+      maybeEnd();
     }
   }
 

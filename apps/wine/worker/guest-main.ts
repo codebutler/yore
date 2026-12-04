@@ -1242,8 +1242,13 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       const screen = new OffscreenCanvas(msg.screen.w, msg.screen.h);
       const r = new Win98Renderer(screen);
       r.transparentDesktop = true;
-      r._repaintOnce = () => {
+      // The vendored _repaintOnce also records which top-level windows the
+      // composite showed (selection.displayWindows); repaint() stores that on
+      // its current-display record, and stop() walks it. compose() paints the
+      // per-window views, never this screen canvas, so the screen showed none.
+      r._repaintOnce = (selection?: { displayWindows?: unknown[] }) => {
         compose(r);
+        if (selection) selection.displayWindows = [];
       };
       renderer = r;
       installTrayBridge(r);

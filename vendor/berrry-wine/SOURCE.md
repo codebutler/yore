@@ -11,17 +11,27 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `c28fcdc3fb1e2df6fe9d4d09c747fe1ea48d5fd6` (2026-11-25).
-- **Since the previous pin:** the fork merged 2,382 more upstream commits
-  (Win16 NE programs run directly; Direct3D, OpenGL and Glide go through the
-  GPU stream; the project was renamed berrry-wine) and decodes mounted images
-  (`decodeImage`, the Plus! 98 screen savers' scenes) in a Worker host. The
-  runtime now also loads `lib/app-files.js`, the GPU stream's scripts and
-  `lib/shared-heap.js`, and spawns the shared render Worker
-  `lib/d3d-render-worker.js`, which importScripts `gpu-stream-render-worker.js`
-  or `d3dim-render-worker.js` and fetches `lib/host-import-sigs.generated.json`.
-- **Upstream base:** the fork's `main` merges upstream at `796e017d`
-  (2026-11-25), 2,382 upstream commits past the previous base `30f9318e`.
+- **Vendored snapshot:** fork commit `7207908f2cd220c764bbbbd033db80c9f5afd8f7` (2026-12-04).
+- **Since the previous pin (`c28fcdc3`, 2026-11-25):**
+  - The fork merged 1,599 more upstream commits. Upstream now keeps each
+    window's update region inline, so the window table holds 768 windows,
+    down from the fork's 4096 (the memory map cannot place more); mIRC's
+    Options dialog, the case that needed more than 256, uses about 400.
+  - The CLSID_WebBrowser control (added upstream for Game Maker) gained an
+    IOleObject advise holder, in-place activation through the container's
+    IOleInPlaceSite (a real, blank child window), IOleInPlaceObject,
+    IViewObject2, and Navigate/Navigate2 that record the URL. It renders no
+    HTML. AOL Instant Messenger's buddy-list ticker hosts one; without these
+    it crashed right after sign-on.
+  - EnumSystemLocalesA and EnumSystemCodePagesA no longer build their string
+    at WASM `0x2DA`, which overran the dispatcher's `"<ord>"` placeholder and
+    made COM-method crash reports name the method "09".
+  - The runtime file list is unchanged. The renderer's `_repaintOnce` now
+    records the windows a composite showed (`selection.displayWindows`);
+    pc's replacement in `apps/wine/worker/guest-main.ts` records none, since
+    it paints per-window views.
+- **Upstream base:** the fork's `main` merges upstream at `941a3678`
+  (2026-12-04), 1,599 upstream commits past the previous base `796e017d`.
   Upstream's repository is `vgrichina/berrry-wine` (formerly wine-assembly).
   Fetch only; never contact it.
 

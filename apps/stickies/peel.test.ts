@@ -4,6 +4,7 @@ import {
   blendPose,
   peelAt,
   place,
+  poseParts,
   restingPointer,
   restingPose,
   showsBack,
@@ -86,5 +87,32 @@ describe("the flip", () => {
     const to = restingPose(200, 160, { x: 300, y: 200, w: 200, h: 160 });
     expect(showsBack(blendPose(from, to, 0.3))).toBe(true);
     expect(showsBack(blendPose(from, to, 0.7))).toBe(false);
+  });
+});
+
+describe("poseParts", () => {
+  test("rotate · scale · rotate rebuilds every pose of a flip", () => {
+    const from = tornPose(160, { x: 120, y: 40 }, { x: 100, y: 50 });
+    if (!from) throw new Error("expected a pose");
+    const to = restingPose(200, 160, { x: 300, y: 200, w: 198, h: 145 });
+    for (const t of [0, 0.2, 0.5, 0.8, 1]) {
+      const pose = blendPose(from, to, t);
+      const { outer, scaleX, scaleY, inner } = poseParts(pose);
+      const rot = (r: number, x: number, y: number) => ({
+        x: Math.cos(r) * x - Math.sin(r) * y,
+        y: Math.sin(r) * x + Math.cos(r) * y,
+      });
+      for (const q of [
+        { x: 200, y: 0 },
+        { x: 0, y: 160 },
+        { x: 37, y: 91 },
+      ]) {
+        const a = rot(inner, q.x, q.y);
+        const b = rot(outer, a.x * scaleX, a.y * scaleY);
+        const want = place(pose, q);
+        expect(b.x + pose.e).toBeCloseTo(want.x, 6);
+        expect(b.y + pose.f).toBeCloseTo(want.y, 6);
+      }
+    }
   });
 });

@@ -41,6 +41,7 @@ import {
   restingPose,
   showsBack,
   tornPose,
+  poseParts,
   type Pose,
   restingPointer,
   tears,
@@ -295,9 +296,9 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
 const FLIP_MS = 420;
 /** How long a newly opened window takes to fade in (measured: under 200 ms). */
 const REVEAL_MS = 300;
-/** How long the landed sheet takes to fade into the new note. */
-const FADE_MS = 220;
 const HAND = new Font("handwriting", 16);
+/** How far the sheet rises off the desktop mid-flight, in pixels. */
+const LIFT = 14;
 
 function rgbColor(rgb: Rgb): Color {
   return Color.rgb(rgb[0], rgb[1], rgb[2]);
@@ -318,8 +319,9 @@ function paintFreshSheet(painter: Painter, at: Point, w: number, h: number, look
 }
 
 /** The torn sheet in flight: its back while it still faces down, its
- *  ruled, written front once it has turned over. `rise` lifts it off the
- *  desktop (0 to 1), which the shadow shows. */
+ *  ruled front once it has turned over (the writing on it is a widget, so
+ *  the browser draws it exactly as it draws the note's). `rise` lifts it
+ *  off the desktop (0 to 1), which the shadow shows. */
 function paintFlyingSheet(
   painter: Painter,
   pose: Pose,
@@ -327,10 +329,9 @@ function paintFlyingSheet(
   w: number,
   h: number,
   look: SheetLook,
-  writing: string,
 ): void {
   const rgb = look.paper;
-  const lift = 14 * rise;
+  const lift = LIFT * rise;
   painter.save();
   painter.translate(4 + 6 * rise, 6 + 10 * rise);
   painter.concat(pose.a, pose.b, pose.c, pose.d, pose.e, pose.f - lift);
@@ -360,10 +361,6 @@ function paintFlyingSheet(
   } else {
     painter.drawRect(0, 0, w, h, new Paint().fill().color(rgbColor(rgb)));
     paintRules(painter, w, h, look);
-    const ink = new Paint().fill().color(rgbColor(look.ink));
-    writing.split("\n").forEach((line, i) => {
-      painter.drawText(line, 12, RULE_TOP + RULE_STEP * (i + 1) - 7, ink, HAND);
-    });
   }
   painter.drawRect(0, 0, w, h, new Paint().stroke(1).color(shade(rgb, -0.3)).alpha(0.5));
   painter.restore();
@@ -498,19 +495,52 @@ function addPeel(
     const to = restingPose(w, h, torn.body);
     const pad = origin;
     const started = Date.now();
+    // The writing rides on the sheet as a Text set like the note's
+    // (TextArea.ruledNote(): 16px Comic Neue, 1.5 line height, 12px and 8px
+    // in), turned by three nested boxes: rotate, scale (a negative scale is
+    // the mirror), rotate — any pose of the flip is those three.
+    const words = new Text(writing)
+      .font(HAND)
+      .lineHeight(1.5)
+      .preWrap()
+      .foreground(rgbColor(look.ink))
+      .absolute()
+      .left(12)
+      .top(RULE_TOP)
+      .w(Math.max(0, w - 24))
+      .noPointer();
+    const box = () =>
+      new Box().absolute().left(0).top(0).w(w).h(h).transformOrigin(0, 0).noPointer();
+    const inner = box().clip().child(words);
+    const middle = box().child(inner);
+    const outer = box().child(middle);
+    lift?.surface.child(outer);
+    const pose = (p: Pose, rise: number) => {
+      const parts = poseParts(p);
+      const deg = (r: number) => (r * 180) / Math.PI;
+      outer
+        .left(p.e)
+        .top(p.f - LIFT * rise)
+        .rotate(deg(parts.outer));
+      middle.scale(parts.scaleX, parts.scaleY);
+      inner.rotate(deg(parts.inner));
+      words.hidden(showsBack(p));
+    };
     const finish = () => {
       flight = null;
+      outer.dispose();
       lower();
     };
     const step = () => {
       const t = Math.min(1, (Date.now() - started) / FLIP_MS);
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-      const pose = blendPose(from, to, eased);
+      const now = blendPose(from, to, eased);
       const rise = Math.sin(Math.PI * t);
       flight = (painter) => {
         paintFreshSheet(painter, pad, w, h, look);
-        paintFlyingSheet(painter, pose, rise, w, h, look, writing);
+        paintFlyingSheet(painter, now, rise, w, h, look);
       };
+      pose(now, rise);
       paint();
       if (t < 1) {
         spring = setTimeout(step, 16);
@@ -518,28 +548,11 @@ function addPeel(
       }
       spring = null;
       // Hold the landed sheet while the new window fades in under it, then
-      // fade it out: the browser draws the note's text a little heavier
-      // than the Painter does, and a cross-fade hides the change.
-      const landed = flight;
+      // let it go: it is the note, drawn the same way, so nothing changes.
       void torn.land().finally(() => {
         spring = setTimeout(() => {
-          const fading = Date.now();
-          const fade = () => {
-            const left = 1 - Math.min(1, (Date.now() - fading) / FADE_MS);
-            if (left <= 0) {
-              spring = null;
-              finish();
-              return;
-            }
-            flight = (painter) => {
-              painter.saveLayer(new Paint().alpha(left));
-              landed(painter);
-              painter.restore();
-            };
-            paint();
-            spring = setTimeout(fade, 16);
-          };
-          fade();
+          spring = null;
+          finish();
         }, REVEAL_MS);
       });
     };

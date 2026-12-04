@@ -163,6 +163,18 @@ timer was trying to run. Now the sheet flies first and the files are written
 once it has landed. The layer holds the landed sheet until the new window
 has faded in under it.
 
+The first flip drew the writing with the Painter too, and the hand-off
+showed it: CanvasKit draws Comic Neue noticeably thinner than the browser
+does, so the text visibly thickened the moment the real note took over.
+(Before that, the Painter couldn't draw Comic Neue at all: the drawing
+layer loaded only three faces and silently drew the rest in VT323.) A
+cross-fade only blurred the jump. The fix was to stop painting the text.
+The writing rides on the flying sheet as an ordinary `Text` widget set
+like the note, inside three nested boxes: rotate, scale and rotate again.
+Any 2D linear map splits into those three (a negative scale is the
+mirror), so the boxes reproduce every pose of the flip exactly, and the
+browser draws the words the same way in flight as in the note.
+
 [Video: peel, spring back, tear off, flip](assets/2026-12-01-tear-off-stickies/tear-off.mp4)
 
 <video controls src="assets/2026-12-01-tear-off-stickies/tear-off.mp4"></video>

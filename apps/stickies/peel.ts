@@ -159,3 +159,25 @@ export function blendPose(from: Pose, to: Pose, t: number): Pose {
 export function showsBack(pose: Pose): boolean {
   return pose.a * pose.d - pose.b * pose.c < 0;
 }
+
+/** A pose's linear part as rotate · scale · rotate (radians; a negative
+ *  `scaleY` is a mirror), the pieces a widget can apply one at a time.
+ *  `place(pose, q)` = translate(e, f) · rotate(outer) · scale · rotate(inner). */
+export interface PoseParts {
+  outer: number;
+  scaleX: number;
+  scaleY: number;
+  inner: number;
+}
+
+export function poseParts(pose: Pose): PoseParts {
+  const e = (pose.a + pose.d) / 2;
+  const f = (pose.a - pose.d) / 2;
+  const g = (pose.b + pose.c) / 2;
+  const h = (pose.b - pose.c) / 2;
+  const q = Math.hypot(e, h);
+  const r = Math.hypot(f, g);
+  const a1 = Math.atan2(g, f);
+  const a2 = Math.atan2(h, e);
+  return { outer: (a2 + a1) / 2, scaleX: q + r, scaleY: q - r, inner: (a2 - a1) / 2 };
+}

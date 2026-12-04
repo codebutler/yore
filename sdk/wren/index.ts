@@ -109,9 +109,11 @@ function loadStdlib(): Promise<StdlibModule> {
     } catch (error) {
       if (!(error instanceof TypeError) || !/fetch|network|load/i.test(error.message)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 250));
-      const retry = new URL("./stdlib.ts", import.meta.url);
-      retry.searchParams.set("retry", "1");
-      return import(/* @vite-ignore */ retry.href) as Promise<StdlibModule>;
+      // A failed fetch stays in the module map: ask under another URL. The
+      // module is named literally, so an import-graph reader sees it.
+      return import(
+        /* @vite-ignore */ new URL("./stdlib.ts?retry=1", import.meta.url).href
+      ) as Promise<StdlibModule>;
     }
   })().catch((error: unknown) => {
     stdlibLoad = null;

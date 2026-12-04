@@ -6,9 +6,12 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
+import { emitWrenModule } from "../../../../sdk/wren/bindings/emit-wren.ts";
 import { DESIGNER_CONTROLS } from "../../../../sdk/wren/generated/designer/index.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
-import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import { parseImports } from "../../../../sdk/wren/language/imports.ts";
+import { tokenize } from "../../../../sdk/wren/outline.ts";
+import { parseProject, userControlCode } from "../../../../sdk/wren/runtime/project-read.ts";
 import type { ProjectDoc } from "../../../../sdk/wren/runtime/project-model.ts";
 import { STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { closeWrenModules, programWrenImports, WrenLibraryRefusal } from "./wren-modules.ts";
@@ -100,18 +103,23 @@ describe("closure follows the classes that arrive", () => {
     expect(set).toContain(ownerOf("Window"));
   });
 
-  test("each carried module's own imports are carried", async () => {
-    // A module's Wren header imports its classes' cross-module superclasses
-    // and the library classes its VM members name (emitWrenModule).
+  test("each carried module's emitted Wren finds what it names", async () => {
+    // The emitter is the oracle: a carried module's header imports, and the
+    // classes its Wren names by string (Refs_.cls / Refs_.value: an
+    // arriving handle or value), must all be carried.
     for (const wap of formApps) {
       const set = new Set(closeWrenModules(await programWrenImports(read(wap.url))));
-      for (const m of GENERATED_MODULES.filter((g) => set.has(g.path)))
-        for (const d of m.descriptors) {
-          if (d.kind !== "class" && d.kind !== "value") continue;
-          if (d.extends && d.extends.module !== m.path) expect(set).toContain(d.extends.module);
-          if (d.kind === "class")
-            for (const dep of Object.keys(d.wrenImports ?? {})) expect(set).toContain(dep);
+      let named = 0;
+      for (const m of GENERATED_MODULES.filter((g) => set.has(g.path))) {
+        const source = emitWrenModule(m.descriptors, m.path);
+        for (const i of parseImports(tokenize(source)))
+          if (i.module !== "main") expect(set).toContain(i.module);
+        for (const [, name = ""] of source.matchAll(/Refs_\.(?:cls|value)\("([A-Za-z_]\w*)"/g)) {
+          named++;
+          expect(set).toContain(ownerOf(name));
         }
+      }
+      expect(named).toBeGreaterThan(0);
     }
   });
 
@@ -167,5 +175,35 @@ test("a program importing a Wrench library is refused, naming it", async () => {
   expect(refused).toBeInstanceOf(WrenLibraryRefusal);
   expect(refused instanceof Error ? refused.message : null).toBe(
     "Hearts imports the Wrench library Card Table, which standalone apps do not carry yet",
+  );
+});
+
+test("a library import the library reader never sees is refused too", async () => {
+  // Library resolution reads the forms' and modules' imports; a
+  // UserControl's import still reaches the prepared source.
+  const calc = repoFile("apps/calc/calc.wap");
+  const form = calc.forms[0];
+  if (!form) throw new Error("Calc has no form");
+  const gadget: ProjectDoc = {
+    ...calc,
+    userControls: [
+      {
+        id: "u_gadget",
+        doc: {
+          ...form.doc,
+          form: { ...form.doc.form, name: "Gadget" },
+          controls: [],
+          code: `import "@libraries/Widgets.wrench" for Knob\n${userControlCode("Gadget")}`,
+        },
+      },
+    ],
+  };
+  const refused = await programWrenImports(gadget).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(refused).toBeInstanceOf(WrenLibraryRefusal);
+  expect(refused instanceof Error ? refused.message : null).toBe(
+    "Calc imports the Wrench library Widgets, which standalone apps do not carry yet",
   );
 });

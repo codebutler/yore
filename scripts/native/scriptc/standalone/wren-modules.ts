@@ -59,7 +59,7 @@ function importsOf(source: string): string[] {
  * Every Wren module the prepared program imports, sorted: its units, the
  * forms' generated base classes, the prelude, the boot, the answers, the
  * documents and the startup. The project's own units are not modules it
- * loads. A program that imports a Wrench library is refused
+ * loads. A program that imports a Wrench library anywhere is refused
  * (`WrenLibraryRefusal`); one that does not prepare throws its problem.
  */
 export async function programWrenImports(project: ProjectDoc): Promise<string[]> {
@@ -91,8 +91,12 @@ export async function programWrenImports(project: ProjectDoc): Promise<string[]>
   ];
   const out = new Set<string>();
   for (const text of texts)
-    for (const module of importsOf(text))
-      if (!own.has(module) && module !== MAIN_MODULE && !isLibraryImport(module)) out.add(module);
+    for (const module of importsOf(text)) {
+      // Library resolution reads only the forms' and modules' imports, so a
+      // UserControl's library import reaches here without the reader.
+      if (isLibraryImport(module)) throw new WrenLibraryRefusal(name, libraryName(module));
+      if (!own.has(module) && module !== MAIN_MODULE) out.add(module);
+    }
   return [...out].sort(byCodeUnit);
 }
 

@@ -4,7 +4,7 @@ import { checkRandomSeed } from "./random-seed.ts";
 import { resolveModuleName } from "./module-names.ts";
 import { wasmHost } from "../platform/wasm.ts";
 import { loadWren, type WrenCallbacks, type WrenWasm } from "./wasm.ts";
-import { createDebugEngine, type DebugEngine, type DebugMessage } from "./debug-engine.ts";
+import type { createDebugEngine, DebugEngine, DebugMessage } from "./debug-engine.ts";
 import { ABORT, ABORT_ANY } from "./debug-protocol.ts";
 import { LOCAL_LOAD } from "./local-loader.ts";
 import { POST, POST_ARGS } from "./host-source.ts";
@@ -45,6 +45,10 @@ type Host = VMHost & {
 
 /** Debugging needs a thread that may block: worker VMs only. */
 export type EngineDebug = {
+  /** The debugger (debug-engine.ts), which the worker's composition hands
+   *  in (vm-worker.ts): the page's VM never debugs, so a packaged app's
+   *  run time carries none of it. */
+  create: typeof createDebugEngine;
   control: SharedArrayBuffer;
   /** Commands in, sync host-call replies in (debug-protocol.ts). */
   mailbox: SharedArrayBuffer;
@@ -385,7 +389,7 @@ export async function createMainVM(
     if (await vm.interpret(bootstrap)) throw new Error("wren: bootstrap failed");
     // Enabled after the bootstrap, so its declarations are not the caller's.
     if (debug)
-      h.debug = createDebugEngine(
+      h.debug = debug.create(
         Module,
         id,
         debug.control,

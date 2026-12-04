@@ -51,7 +51,8 @@ import { itemAt } from "../../std/array.ts";
 //           next goes quiet after running code (including a parked call).
 //           It swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
-//           it per form, WrenVM.hotSwap does it). The forms keep their fields;
+//           it per form, WrenVM.hotSwap does it). Only a run the IDE hands
+//           the planner to (RunInfo.editAndContinue) can apply edits. The forms keep their fields;
 //           the next event runs the new code. A form whose handler set changed
 //           also re-swaps its boot class's raise_ table. Edits outside a form's
 //           class, to a module, and field or signature changes need a restart.
@@ -179,7 +180,7 @@ import {
   unitLines,
   type ProgramLines,
 } from "./debug-lines.ts";
-import { planSwap, restartReason } from "./edit-continue.ts";
+import type { EditAndContinue } from "./edit-continue.ts";
 import { withMobileOverrides, type FormDoc } from "./form-model.ts";
 import { trayKind, trayRowWith } from "./tray-model.ts";
 import { isMobile } from "../../system/environment.ts";
@@ -354,6 +355,10 @@ export interface RunInfo {
   readonly page?: PageSetup;
   /** Step Into from design: stop at the startup object's first line. */
   readonly breakAtFirstLine?: boolean;
+  /** Edit and Continue's planner (edit-continue.ts), which the IDE hands
+   *  its runs. Absent (a made app): applyCode() rejects, and the run's
+   *  code carries no planner. */
+  readonly editAndContinue?: EditAndContinue;
   /** The project's own file: its relative `import "….wrench"` lines are
    *  resolved against it (F12). Absent: only absolute library paths work. */
   readonly file?: string;
@@ -1168,6 +1173,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let nextSwapLine = projectSource(project).source.split("\n").length + 1;
 
   function applyCode(): Promise<ApplyResult> {
+    if (!info.editAndContinue)
+      return Promise.reject(
+        new Error("Edit and Continue is not available: this run was not started by the IDE"),
+      );
     if (state === "ended") return Promise.resolve({ status: "not-running" });
     if (pause) {
       applyDbg("request", "stopped");
@@ -1236,6 +1245,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   async function applyNow(): Promise<ApplyResult> {
     const running = vm;
     if (state !== "running" || !running) return { status: "not-running" };
+    // applyCode() refused a run without one before anything queued.
+    const { planSwap, restartReason } = defined(info.editAndContinue, "Edit and Continue");
     for (const m of project.modules)
       if (cb.code(m.id) !== live.get(m.id))
         return { status: "restart-required", reason: `changes the module ${m.name}` };

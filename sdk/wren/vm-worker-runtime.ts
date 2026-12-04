@@ -1,6 +1,7 @@
 // One module instance per worker/VM: a suspended dialog cannot stall another
 // VM, and even a tight wasm loop is killable by terminating this worker.
 import { createMainVM } from "./main.ts";
+import type { createDebugEngine } from "./debug-engine.ts";
 import { setImportRoots } from "./module-names.ts";
 import type { WorkerScope } from "../platform/worker-scope.ts";
 import { BLOCK, ENDED } from "./bindings/emit-wren.ts";
@@ -17,9 +18,16 @@ import { errorMessage, type WrenEngine } from "./types.ts";
 import { wallMs } from "./watchdog-debug.ts";
 import { transferableBytes, type Request, type Response } from "./worker-protocol.ts";
 
+/**
+ * Serves one Wren VM in this worker. `debugEngine` is the debugger
+ * (debug-engine.ts): YoreOS's worker (vm-worker.ts) hands it in, and a
+ * packaged app's worker does not, so a VM asked for with a debugger there
+ * fails to start rather than run undebugged.
+ */
 export function serveWrenWorker<Surface extends SurfaceMessage>(
   scope: WorkerScope<Exclude<Request, { readonly type: "surface" }> | Surface, Response>,
   createSurfaceHost: (events: SurfaceHostEvents) => SurfaceHost<Surface>,
+  debugEngine?: typeof createDebugEngine,
 ): void {
   let vm: WrenEngine | null = null;
 
@@ -198,6 +206,7 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
           return;
         }
         if (data.type === "init") {
+          if (data.debug && !debugEngine) throw new Error("wren: this worker has no debugger");
           // The page's roots: this realm has no filesystem to ask.
           setImportRoots(data.importRoots ?? null);
           traceRuns = data.watchdogTrace === true;
@@ -250,8 +259,10 @@ export function serveWrenWorker<Surface extends SurfaceMessage>(
             },
             data.bootstrap,
             data.debug &&
+              debugEngine &&
               data.control &&
               data.mailbox && {
+                create: debugEngine,
                 control: data.control,
                 mailbox: data.mailbox,
                 offset: data.debug.offset,

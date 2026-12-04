@@ -6,6 +6,7 @@ import {
   setModuleCode,
 } from "/sdk/wren/runtime/project-model.ts";
 import { startRun } from "/sdk/wren/runtime/runtime.ts";
+import { editAndContinue } from "/sdk/wren/runtime/edit-continue.ts";
 import { addForm, blankProject, replaceForm } from "/sdk/wren/runtime/project-model.ts";
 import { addControl, setCode } from "/sdk/wren/runtime/form-model.ts";
 import { wireByName } from "/sdk/wren/runtime/test-wiring.ts";
@@ -161,6 +162,7 @@ class Form1 is Form {
       title: "Computing apply",
       path: "/Home/Apply.wrench",
       placeKey: "computing-apply",
+      editAndContinue,
     },
   );
   const probe = {
@@ -236,6 +238,7 @@ class Form2 is Form {
       title: "Parked apply",
       path: "/Home/Parked.wrench",
       placeKey: "parked-apply",
+      editAndContinue,
     },
   );
   const probe = {

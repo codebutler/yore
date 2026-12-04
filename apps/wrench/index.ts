@@ -94,6 +94,7 @@ import {
   type RunState,
   type WatchValue,
 } from "../../sdk/wren/runtime/runtime.ts";
+import { editAndContinue } from "../../sdk/wren/runtime/edit-continue.ts";
 import {
   createBreakpointStore,
   endTarget,
@@ -2255,6 +2256,7 @@ export function create() {
         file: entry.path,
         placeKey: entry.id,
         page: settings.get().page,
+        editAndContinue,
         ...(terminal ? { terminal } : {}),
         ...(breakAtFirstLine ? { breakAtFirstLine: true } : {}),
         ...(runKind === "wallpaper" || runKind === "saver"

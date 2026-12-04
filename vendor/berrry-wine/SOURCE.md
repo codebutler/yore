@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `7207908f2cd220c764bbbbd033db80c9f5afd8f7` (2026-12-04).
+- **Vendored snapshot:** fork commit `9ea474d505f0ba02b12bb5ba71297c1d3ca5cf2f` (2026-12-04).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -26,6 +26,10 @@ audio, threading and network imports.
   - EnumSystemLocalesA and EnumSystemCodePagesA no longer build their string
     at WASM `0x2DA`, which overran the dispatcher's `"<ord>"` placeholder and
     made COM-method crash reports name the method "09".
+  - The modal pump (MessageBox, common dialogs, the emulated property
+    sheet) now delivers WM_PAINT to windows with guest procedures instead of
+    dropping it. AIM's buddy-list controls stayed blank behind and after its
+    New User Wizard.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

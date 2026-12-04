@@ -188,10 +188,46 @@ AIM signs on, shows the buddy list and stays up. It now gets far enough to
 open its New User Wizard, which the crash always beat to the screen. The
 ticker strip under the list even scrolls AIM's own text, the message it
 shows when it can't load ticker information.
-The fork's `main` carries the merge, the WebBrowser work and the locale fix;
-pc vendors that commit.
+## The blank buddy list
+
+Most of the buddy list window was still blank grey. Reading the guest's
+window tree showed AIM's whole layout was there: the logo banner, the
+Online / List Setup tabs, the IM, Chat and Info buttons, the Away Messages
+buttons, the ticker and the "Prices delayed" line, every one visible and in
+place. The engine's paint state for those controls was odd: each held a
+full update rectangle, but none was flagged as owed a `WM_PAINT`, so none
+was ever asked to draw.
+
+Small fixtures guessed at the cause and missed. A child created hidden,
+invalidated, then shown by `ShowWindow`, `SetWindowPos` or `DeferWindowPos`
+painted every time, and so did a fixture copying AIM's exact layout calls.
+The measurement that settled it was the same watchpoint trick as before,
+armed on the IM button's own byte in the paint-flag table. The flag was set
+by AIM's `InvalidateRect` and cleared, with the update rectangle left in
+place, inside the thunk marked `0xCACA0006`: the emulator's **modal pump**.
+
+AIM opens its New User Wizard right after sign-on. The wizard is a property
+sheet the emulator draws itself, and it waits in that pump. The pump's paint
+step took the next dirty window of the thread and painted it only if its
+window procedure was one of the emulator's own. AIM's controls have guest
+procedures, so their paints were taken and dropped. A real modal loop
+dispatches `WM_PAINT` to every window of the thread. The pump already had a
+way to call a guest procedure and come back, for posted messages, so the fix
+routes `WM_PAINT` through the same continuation. A fork test opens a
+`MessageBox` over a freshly invalidated guest child whose `WM_PAINT` closes
+the box; on the old engine the run never leaves the box.
+
+![AIM's buddy list with its logo, buddy tree, buttons, AOL banner, ticker and the "Prices delayed" line drawn](assets/2026-12-04-aim-and-the-blank-browser/after-buddy-list.png)
+
+The fork's `main` carries the merge, the WebBrowser work, the locale fix and
+the modal-pump fix; pc vendors that commit.
 
 Some honest caveats:
+
+- **Two pieces of the buddy list are still wrong.** The Online / List Setup
+  tab strip above the list is still blank, and AIM's small font drops its
+  narrow glyphs ("Prces de ayed at east 15 m nutes"). Neither has been looked
+  at yet.
 
 - **The window table shrank.** Upstream now keeps each window's update region
   inline, about 3.3 KB a slot, and at the fork's 4,096 windows the memory map
@@ -223,6 +259,9 @@ Some honest caveats:
 - **Use the engine's own debug tools from the host.** The watchpoint existed,
   and a CDP conditional breakpoint that logs and returns false turned it into
   a trace without changing a line of vendored code.
+- **Measure the real program before writing more fixtures.** Four rounds of
+  fixtures modelled the wrong thing; one watchpoint on the right byte named
+  the modal pump.
 - **Borrowed scratch memory is shared memory.** Hard-coded addresses in
   `STRING_CONSTANTS` were safe only while every borrower stayed inside its own
   bytes.

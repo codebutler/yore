@@ -142,7 +142,18 @@ export type PainterCommand =
       readonly height: number;
       readonly radii: CornerRadii;
     }
-  | { readonly op: "clipPath"; readonly path: PathSpec; readonly outside: boolean };
+  | { readonly op: "clipPath"; readonly path: PathSpec; readonly outside: boolean }
+  | {
+      readonly op: "beginLayer";
+      readonly name: string;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    }
+  | { readonly op: "endLayer" }
+  | { readonly op: "drawLayer"; readonly name: string; readonly dx: number; readonly dy: number }
+  | { readonly op: "dropLayer"; readonly name: string };
 
 /** A surface whose frames are lists of PainterCommands. */
 export class RecordingSurface implements DrawingSurface {
@@ -150,6 +161,8 @@ export class RecordingSurface implements DrawingSurface {
   #ended = 0;
   #commands: PainterCommand[] = [];
   readonly #backend: DrawingBackend;
+  /** Each layer begun and not dropped, by name: the rectangle it was begun with. */
+  readonly #layers = new Map<string, string>();
 
   constructor(options: { images?: "bytes" | "length"; metrics?: "estimate" | "reject" } = {}) {
     const push = (c: PainterCommand) => {
@@ -258,6 +271,24 @@ export class RecordingSurface implements DrawingSurface {
       clipPath: (path, outside) => {
         push({ op: "clipPath", path, outside });
       },
+      beginLayer: (name, x, y, width, height) => {
+        push({ op: "beginLayer", name, x, y, width, height });
+        const rect = JSON.stringify([x, y, width, height]);
+        const continued = this.#layers.get(name) === rect;
+        this.#layers.set(name, rect);
+        return continued;
+      },
+      endLayer: () => {
+        push({ op: "endLayer" });
+      },
+      drawLayer: (name, dx, dy) => {
+        push({ op: "drawLayer", name, dx, dy });
+        return this.#layers.has(name);
+      },
+      dropLayer: (name) => {
+        push({ op: "dropLayer", name });
+        this.#layers.delete(name);
+      },
     };
   }
 
@@ -363,6 +394,18 @@ export function replayCommands(backend: DrawingBackend, commands: readonly Paint
         break;
       case "clipPath":
         backend.clipPath(c.path, c.outside);
+        break;
+      case "beginLayer":
+        backend.beginLayer(c.name, c.x, c.y, c.width, c.height);
+        break;
+      case "endLayer":
+        backend.endLayer();
+        break;
+      case "drawLayer":
+        backend.drawLayer(c.name, c.dx, c.dy);
+        break;
+      case "dropLayer":
+        backend.dropLayer(c.name);
         break;
       default: {
         const unreachable: never = c;

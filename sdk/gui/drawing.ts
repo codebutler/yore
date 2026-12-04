@@ -1206,4 +1206,56 @@ export class Painter {
   clipPath(path: Path, outside = false): void {
     this.draw().clipPath(pathSpec(path), explicitTrue(outside));
   }
+
+  /**
+   * Draws everything until `endLayer` into the offscreen layer named name, covering the rectangle x, y, width × height, instead of onto the canvas; true when it carries on drawing into a layer of that name, rectangle and scale, false when the layer starts empty.
+   *
+   * A layer is a picture the canvas keeps between frames: draw an
+   * expensive picture into it once, then `drawLayer` it each frame, moved,
+   * for the cost of copying its pixels. Its rectangle is rounded out to
+   * whole device pixels, and a move is rounded to whole device pixels too,
+   * so the copy is exactly what drawing the same picture moved would give:
+   * no blur, no seam at its edges. The canvas lets its layers go when its
+   * size, its density or the theme changes (`drawLayer` then answers
+   * false: draw the layer again), and keeps them otherwise until
+   * `dropLayer`. A layer may be drawn over several frames (begin it again
+   * with the same rectangle to carry on) and shows what has been drawn into
+   * it so far. Inside a layer the canvas's clip does not apply, `clear` is
+   * refused, and layers do not nest; the transform may not rotate or skew.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * import "gui/drawing" for Paint
+   * import "std/color" for Color
+   * var dx = 0
+   * Canvas.new().onPaint {|e|
+   *   var p = e.painter
+   *   if (!p.drawLayer("grid", dx, 0)) {
+   *     p.beginLayer("grid", -200, 0, p.width + 400, p.height)
+   *     for (x in 0...100) p.drawLine(x * 8 - 200, 0, x * 8 - 200, p.height, Paint.new().stroke(1).color(Color.accent))
+   *     p.endLayer()
+   *     p.drawLayer("grid", dx, 0)
+   *   }
+   * }
+   * ```
+   */
+  beginLayer(name: string, x: number, y: number, width: number, height: number): boolean {
+    return this.draw().beginLayer(textValue(name), x, y, width, height);
+  }
+
+  /** Ends what `beginLayer` began: drawing goes onto the canvas again. */
+  endLayer(): void {
+    this.draw().endLayer();
+  }
+
+  /** Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed. */
+  drawLayer(name: string, dx = 0, dy = 0): boolean {
+    return this.draw().drawLayer(textValue(name), dx, dy);
+  }
+
+  /** Lets the layer named name go (nothing happens when there is none). */
+  dropLayer(name: string): void {
+    this.draw().dropLayer(textValue(name));
+  }
 }

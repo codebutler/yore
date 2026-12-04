@@ -259,6 +259,22 @@ export interface DrawingBackend {
   clipRect(x: number, y: number, width: number, height: number, subtract: boolean): void;
   clipRRect(x: number, y: number, w: number, h: number, radii: CornerRadii): void;
   clipPath(path: PathSpec, subtract: boolean, resourceKey?: string): void;
+  /** Draws what follows, until `endLayer`, into the offscreen layer `name`
+   *  covering x, y, width × height (rounded out to whole device pixels,
+   *  layers.ts). Carries on drawing into the layer when it already exists
+   *  with these bounds and this scale (true); otherwise starts it empty
+   *  (false). The canvas's clip does not apply inside; layers do not nest,
+   *  and `clear` is refused inside one. */
+  beginLayer(name: string, x: number, y: number, width: number, height: number): boolean;
+  /** Ends what `beginLayer` began: drawing goes to the canvas again. */
+  endLayer(): void;
+  /** Draws layer `name` where its content would land if drawn now moved by
+   *  dx, dy, the move rounded to whole device pixels, its pixels copied
+   *  unresampled. False when there is no such layer (never drawn, dropped,
+   *  or let go when the canvas's size, scale or theme changed). */
+  drawLayer(name: string, dx: number, dy: number): boolean;
+  /** Lets layer `name` go. */
+  dropLayer(name: string): void;
 }
 
 /** A surface as a thread's registry holds it. */
@@ -392,6 +408,10 @@ function replayCommand(backend: DrawingBackend, c: PictureCommand): void {
     case "clipRect":
     case "clipRRect":
     case "clipPath":
+    case "beginLayer":
+    case "endLayer":
+    case "drawLayer":
+    case "dropLayer":
       replayBackendCall(backend, backend[op], c);
       break;
     case "line":

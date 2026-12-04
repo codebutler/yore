@@ -255,8 +255,9 @@ describe("street-draw", () => {
     // A second batch appends after the first.
     appendBatchFlat({ cls: "L", coords, starts }, 1, 0, 1, 0, 800, 600, 0, 0, out);
     expect(endPieces(out).starts.length).toBe(2 * n + 1);
-    // Off-screen points cut a line into pieces; a piece of one point and a
-    // line wholly off are dropped; the affine map applies.
+    // A segment that meets the screen's grown box is kept with both ends
+    // (the worker cuts it to its frame), one wholly off cuts the line, and a
+    // line of one point is dropped; the affine map applies.
     const cut = endPieces(
       (() => {
         const o: FlatPieces = { xy: [], starts: [] };
@@ -279,7 +280,7 @@ describe("street-draw", () => {
         return o;
       })(),
     );
-    expect(cut).toEqual({ xy: [10, 0, 10, 1], starts: [0, 2] });
+    expect(cut).toEqual({ xy: [10, 0, 10, 1, 10, 5000, 10, 2], starts: [0, 4] });
   });
 
   test("an overview road draws the same in every answer whose box holds it", async () => {

@@ -503,9 +503,9 @@ export interface FlatPieces {
 }
 
 /**
- * A batch's lines (µdeg) as screen pieces appended to `out`, cut where they
- * leave the screen grown by `mx`/`my` pixels as map-canvas.ts's roadPieces
- * cuts a road, projected by x = µlon·ax + bx, y = µlat·ay + by. One flat list
+ * A batch's lines (µdeg) as screen pieces appended to `out`: the runs of
+ * segments that meet the screen grown by `mx`/`my` pixels, as map-canvas.ts's
+ * roadPieces cuts a road, projected by x = µlon·ax + bx, y = µlat·ay + by. One flat list
  * and no array per point or piece: a dense view is 10⁵ pieces of 10⁶
  * points, which as arrays cost the page a long task to build and another to
  * post. A piece of one point draws nothing and is left out. Call
@@ -530,27 +530,36 @@ export function appendBatchFlat(
   const y0 = -my;
   const y1 = H + my;
   for (let i = 0; i + 1 < b.starts.length; i++) {
+    const from = atIndex(b.starts, i);
     const to = atIndex(b.starts, i + 1);
     // Points in the open piece (0: none open).
     let open = 0;
-    for (let p = atIndex(b.starts, i); p < to; p++) {
+    let px = 0;
+    let py = 0;
+    for (let p = from; p < to; p++) {
       const x = atIndex(c, 2 * p) * ax + bx;
       const y = atIndex(c, 2 * p + 1) * ay + by;
-      if (x < x0 || x > x1 || y < y0 || y > y1) {
-        if (open === 1) {
-          starts.pop();
-          xy.length -= 2;
-        }
-        open = 0;
-        continue;
+      // A segment is kept, both its ends, while its box meets the screen's
+      // grown box: one that only passes through it is still drawn there
+      // (the map worker cuts what it is given to its frame, clip-line.ts).
+      if (p > from) {
+        const meets =
+          Math.max(px, x) >= x0 &&
+          Math.min(px, x) <= x1 &&
+          Math.max(py, y) >= y0 &&
+          Math.min(py, y) <= y1;
+        if (meets) {
+          if (!open) {
+            starts.push(xy.length / 2);
+            xy.push(px, py);
+            open = 1;
+          }
+          xy.push(x, y);
+          open++;
+        } else open = 0;
       }
-      if (!open) starts.push(xy.length / 2);
-      xy.push(x, y);
-      open++;
-    }
-    if (open === 1) {
-      starts.pop();
-      xy.length -= 2;
+      px = x;
+      py = y;
     }
   }
 }

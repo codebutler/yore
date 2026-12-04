@@ -5,7 +5,7 @@
 // control panel (apps/settings-packages/); pure aside from the injected
 // VFS/registry reads, so it's headless-importable per the bun-test rule.
 
-import { listPackages } from "./registry.ts";
+import { type PackageKind, listPackages } from "./registry.ts";
 import { resolvePackageEntry, type ResolvedPackageEntry } from "./channel.ts";
 import { filesStatus, readReceipt, removeFiles } from "./files-install.ts";
 import { NO_FILE_STORE, packageFileStore } from "./file-store.ts";
@@ -14,7 +14,7 @@ import { discPath } from "./discs.ts";
 
 // The row contract stays partial for display consumers, while preflight keeps
 // the resolved channel entry it receives at install time.
-export interface Pkg {
+export type Pkg = PackageKind & {
   pkgId: string;
   title: string;
   isoName?: string;
@@ -22,7 +22,6 @@ export interface Pkg {
   version?: number | string;
   channel?: boolean;
   icon?: string;
-  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: Parameters<typeof removeFiles>[1] }>;
   minEngine?: number;
   /** A channel package with nothing published yet (channel.ts). */
@@ -31,7 +30,7 @@ export interface Pkg {
   unreachable?: boolean;
   preflight?: (entry: ResolvedPackageEntry) => Promise<void>;
   removeAlso?: string[];
-}
+};
 export interface DiscRec {
   id?: string;
   pkgVersion?: number | string;
@@ -55,21 +54,10 @@ export function publishedOf(state: PkgState, pkg: Pick<Pkg, "unpublished" | "unr
   return pkg.unreachable ? null : true;
 }
 
-export async function pkgStatus(
-  pkg: Pkg,
-): Promise<{ state: PkgState; rec: DiscRec | null; reason?: string }> {
-  if (pkg.kind === "remote-image") {
-    const { readLocalStorage } = await import("../../../platform/storage.ts");
-    const { bootVersionKey, offlineVersionKey } = await import("./linux-debian-channel.ts");
-    const offline = readLocalStorage(offlineVersionKey),
-      boot = readLocalStorage(bootVersionKey);
-    if (offline)
-      return { state: offline === pkg.version ? "current" : "stale", rec: { pkgVersion: offline } };
-    const { hasDebianImagePieces } =
-      await import("../../../platform/vendors/unkernel/image-cache.ts");
-    const partial = boot || (await hasDebianImagePieces());
-    return { state: partial ? "partial" : "missing", rec: null };
-  }
+export type PackageStatus = Omit<Row, "pkg">;
+
+export async function pkgStatus(pkg: Pkg): Promise<PackageStatus> {
+  if (pkg.kind === "remote-image") return pkg.status(pkg.version);
   if (pkg.kind === "files" && pkg.manifest) {
     const store = packageFileStore();
     if (!store) return { state: "unavailable", rec: null, reason: NO_FILE_STORE };
@@ -90,7 +78,9 @@ export async function pkgStatus(
  * installed/seed row. Then each row's install state is resolved. */
 export async function loadPackageRows(): Promise<Row[]> {
   const pkgs = await Promise.all(
-    listPackages().map(async (p) => (p.channel ? resolvePackageEntry(p.pkgId, { stat }) : p)),
+    listPackages().map(async (p) =>
+      p.channel || p.kind === "remote-image" ? resolvePackageEntry(p.pkgId, { stat }) : p,
+    ),
   );
   const statuses = await Promise.all(pkgs.map(pkgStatus));
   return pkgs.map((pkg, i) => {

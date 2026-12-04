@@ -5,7 +5,21 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-03T22:28:00Z</updated>
+  <updated>2026-12-03T22:31:23Z</updated>
+  <entry>
+    <title>Two European discs, one street map</title>
+    <id>2026-12-03-europe-map-vintages</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-03-europe-map-vintages.md"/>
+    <published>2026-12-03T22:31:23Z</published>
+    <updated>2026-12-03T22:31:23Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="atlas"/>
+    <category term="maps"/>
+    <category term="reverse-engineering"/>
+    <summary>Fingerprinting the two halves of Microsoft&#39;s European street maps identified a duplicate survey. Dutch road sections helped distinguish two generations of cell geometry.</summary>
+    <link rel="related" href="codex://threads/01a23dfd-0026-7432-b2b1-7c4f969b08c2" title="Session"/>
+    <content type="text/markdown" src="2026-12-03-europe-map-vintages.md"/>
+  </entry>
   <entry>
     <title>Two stops on the same carriageway</title>
     <id>2026-12-03-atlas-one-way-snaps</id>

@@ -1,7 +1,8 @@
 // A packaged app run by a Bun-compiled executable inside its `.app`
 // (`build-app.ts --bun`), until ScriptC compiles apps: the native library is
 // the bundle's own (Contents/Resources/native), loaded through FFI, and
-// layout is Yoga's wasm. The modules' resources (workers, wasm, fonts, icons)
+// layout is Yoga's wasm. A Wrench package's VMs run in the bundle's Wren
+// worker (Resources/app/wren-worker.mjs) over its reduced bindings. The modules' resources (workers, wasm, fonts, icons)
 // are read from the resource root the executable was built with
 // (`Symbol.for("yore.packaged.resources")`, set before this module loads).
 import { readFile } from "node:fs/promises";
@@ -17,6 +18,8 @@ import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
 import type { AppPackage } from "./package.ts";
+import { bindPackagedWren } from "./wren.ts";
+import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
 /** The resource root's path (a `file:` URL the executable set). */
@@ -30,28 +33,36 @@ export async function runBunPackagedApp(
   pkg: AppPackage,
   /** The optional seams the app's code reaches (the build's choice). */
   bindings: readonly SingleAppBinding[],
+  /** A Wrench package's Wren bindings, reduced to what its program reaches
+   *  (the emitted wren-bindings.ts); none for a native app. */
+  wren?: GeneratedBindingsSource,
 ) {
-  if (pkg.bundledWaps.length)
-    throw new Error("A Bun-launched bundle runs native apps only (no Wren worker)");
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  await runPackagedAppOn(
-    pkg,
-    () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")),
-    {
-      native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
-      layout: { engine: wasmYogaEngine, threaded: false },
-      async readAsset(path) {
-        const bytes = await readFile(join(root, path));
-        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const releaseWren = wren
+    ? bindPackagedWren(() => new Worker(join(contents, "Resources/app/wren-worker.mjs")), wren)
+    : null;
+  try {
+    await runPackagedAppOn(
+      pkg,
+      () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")),
+      {
+        native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
+        layout: { engine: wasmYogaEngine, threaded: false },
+        async readAsset(path) {
+          const bytes = await readFile(join(root, path));
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        storage: createNativeStorage,
+        sqlite: bunSqliteFileHost,
+        attributes: bunRealFileAttributes(),
+        inodePath: macInodePath,
+        openHeld: bunOpenHeld,
       },
-      storage: createNativeStorage,
-      sqlite: bunSqliteFileHost,
-      attributes: bunRealFileAttributes(),
-      inodePath: macInodePath,
-      openHeld: bunOpenHeld,
-    },
-    bindings,
-  );
+      bindings,
+    );
+  } finally {
+    await releaseWren?.();
+  }
 }

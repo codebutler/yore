@@ -1,0 +1,263 @@
+// Executed in a fresh realm by session.test.ts: a packaged Wrench app's
+// session, presented without building it, as the Bun launcher composes it
+// (the emitted package and its reduced bindings source, the packaged Wren
+// worker, the single-app runtime). The test preload binds the complete
+// bindings and YoreOS's Wren worker in its own realm, and a realm holds one
+// of each, so the session runs here and prints what it saw as JSON.
+//
+//   bun wren-session-check.ts <scenario> <app id> [<fixture .wap>]
+//
+// Scenarios: "calc" (7-2= through the app's verbs, another app refused),
+// "throws" (a Load that raises), "prompt" (⌘Q while the program waits on a
+// prompt), "paints" (a Canvas painted from Wren).
+
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { bindWasmHost } from "../../../../sdk/platform/wasm.ts";
+import { engineWasmHost } from "../../../../sdk/platform/engine-wasm.ts";
+import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
+import { UiEnvironment } from "../../../../sdk/platform/ui-environment.ts";
+import { bunRealFileOperations } from "../../../../sdk/platform/native/real-files.ts";
+import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts";
+import { widgetKernel } from "../../../../sdk/gui/internal/widget-kernel-access.ts";
+import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment.ts";
+import type { WidgetNode } from "../../../../sdk/gui/widget-kernel.ts";
+import { Canvas } from "../../../../sdk/gui/internal/widgets/canvas.ts";
+import * as registry from "../../../../sdk/system/apps.ts";
+import { createAppearancePreferences } from "../../../../sdk/system/appearance/internal/preferences.ts";
+import { createRealFileSystem } from "../../../../sdk/system/files/internal/real-file-system.ts";
+import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
+import { createAppDispatcher } from "../../../../sdk/wren/app-dispatch.ts";
+import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
+import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
+import { createNativeStorage } from "../../storage.ts";
+import { writeAppPackage } from "./build-app.ts";
+import { repository } from "./build.ts";
+import type { AppPackage } from "./package.ts";
+import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import { bindPackagedWren } from "./wren.ts";
+
+const [scenario = "", id = "", fixture] = process.argv.slice(2);
+
+bindWasmHost(engineWasmHost);
+
+/** Real file operations under `root`, each path asked about recorded. */
+function recordedOps(root: string, home: string) {
+  const touched: string[] = [];
+  const ops = bunRealFileOperations(async (device, inode) => {
+    const walk = async (dir: string): Promise<string | null> => {
+      for (const name of await readdir(dir)) {
+        const path = join(dir, name);
+        const info = await stat(path).catch(() => null);
+        if (!info) continue;
+        if (info.dev === device && info.ino === inode) return path;
+        if (info.isDirectory()) {
+          const found = await walk(path);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return walk(root);
+  });
+  const at =
+    <A extends unknown[], R>(call: (...args: A) => R) =>
+    (...args: A): R => {
+      for (const arg of args) if (typeof arg === "string") touched.push(arg);
+      return call(...args);
+    };
+  const recorded: RealFileOperations = {
+    stat: at(ops.stat.bind(ops)),
+    list: at(ops.list.bind(ops)),
+    read: at(ops.read.bind(ops)),
+    write: at(ops.write.bind(ops)),
+    append: at(ops.append.bind(ops)),
+    mkdir: at(ops.mkdir.bind(ops)),
+    move: at(ops.move.bind(ops)),
+    copy: at(ops.copy.bind(ops)),
+    remove: at(ops.remove.bind(ops)),
+    pathOfInode: ops.pathOfInode.bind(ops),
+    isWritable: at(ops.isWritable.bind(ops)),
+    homeDirectory: () => home,
+    watch: at(ops.watch.bind(ops)),
+  };
+  return { ops: recorded, outside: () => touched.filter((path) => !path.startsWith(root + "/")) };
+}
+
+function descendants(node: WidgetNode): WidgetNode[] {
+  return [node, ...node.childNodes.flatMap(descendants)];
+}
+
+/** Every piece of text the session's windows show, titles included. */
+function shownTexts(windows: readonly WidgetNode[]): string[] {
+  const texts: string[] = [];
+  for (const win of windows)
+    for (const node of descendants(win)) {
+      const content = widgetKernel(node).state.content;
+      for (const text of [content.text, content.windowTitleLabel])
+        if (typeof text === "string" && text) texts.push(text);
+    }
+  return texts;
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function until(condition: () => boolean, ms = 30_000): Promise<boolean> {
+  for (let waited = 0; waited < ms; waited += 20) {
+    if (condition()) return true;
+    await Bun.sleep(20);
+  }
+  return condition();
+}
+
+const root = await realpath(await mkdtemp(join(tmpdir(), "yore-wren-package-")));
+const report: Record<string, unknown> = { scenario };
+const home = join(root, "home");
+await mkdir(join(home, "Documents"), { recursive: true });
+const profile = join(root, "profile");
+await mkdir(profile);
+const path = join(root, "package.ts");
+const written = await writeAppPackage(
+  id,
+  path,
+  fixture
+    ? { waps: [{ path: `/Apps/Tests/${basename(fixture)}`, url: pathToFileURL(fixture).href }] }
+    : {},
+);
+const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
+const { wrenBindings } = (await import(pathToFileURL(join(root, "wren-bindings.ts")).href)) as {
+  wrenBindings: GeneratedBindingsSource;
+};
+report.bindings = (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)).map(
+  (row) => row.binding,
+);
+
+// The packaged worker, each one made watched to its exit.
+const workers = { made: 0, exited: 0 };
+const releaseWren = bindPackagedWren(() => {
+  const worker = new Worker(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url)));
+  workers.made++;
+  worker.on("exit", () => {
+    workers.exited++;
+  });
+  return worker;
+}, wrenBindings);
+
+const recorded = recordedOps(root, home);
+const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: join(root, "support") });
+const storage = createNativeStorage(profile);
+const releaseStorage = bindStorageHost(storage);
+const screen = recordingWindowEnvironment(800, 600);
+const renderer = screen.renderer;
+const environment = new UiEnvironment(
+  {
+    ...screen.environment.services,
+    assets: { read: async (asset) => new Uint8Array(await readFile(resolve(repository, asset))) },
+  },
+  (widget, owner, options) => widgetKernel(widget).mount(renderer, "recording", owner, options),
+);
+const timer = setInterval(() => {
+  screen.scheduler.advance(16);
+}, 16);
+const errors: string[] = [];
+const originalError = console.error;
+console.error = (...args: unknown[]) => {
+  errors.push(args.map((arg) => errorText(arg)).join(" "));
+};
+try {
+  const session = await startPackagedSession(appPackage, files, {
+    environment,
+    platform: testHostPlatform().platform,
+    onSuspend: () => () => {},
+    preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
+    bindings: await loadBindings(await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)),
+    clipboard: {
+      readText: () => Promise.resolve(null),
+      writeText: () => Promise.resolve(false),
+      readImage: () => Promise.resolve(null),
+      writeImage: () => Promise.resolve(false),
+    },
+  });
+  const texts = () => shownTexts(session.windows.windows());
+  try {
+    await session.openApp();
+    if (scenario === "calc") {
+      report.opened = await until(() => !!session.windows.frontmost(id));
+      const dispatcher = createAppDispatcher({
+        registry,
+        wm: {
+          activateWindow(win) {
+            session.windows.bringToFront(win);
+          },
+        },
+      });
+      for (const key of ["7", "-", "2", "="]) await dispatcher.tell(id, "press", { key });
+      report.display = await dispatcher.tell(id, "display", null);
+      report.shown = texts();
+      report.other = await registry.openApp("other").then(
+        () => "",
+        (error: unknown) => errorText(error),
+      );
+    } else if (scenario === "throws") {
+      report.reported = await until(() =>
+        texts().some((text) => text.includes("Load failed on purpose")),
+      );
+      report.shown = texts();
+      report.titles = session.windows.windows().map((win) => win.getTitle());
+    } else if (scenario === "prompt") {
+      report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
+      report.shown = texts();
+    } else if (scenario === "paints") {
+      report.opened = await until(() => !!session.windows.frontmost(id));
+      // The recording renderer lays nothing out: size the canvas as a
+      // renderer reports it, which is when it hands its surface over.
+      const canvas = await (async () => {
+        let found: Canvas | undefined;
+        await until(() => {
+          found = session.windows
+            .windows()
+            .flatMap(descendants)
+            .find((node): node is Canvas => node instanceof Canvas);
+          return !!found;
+        });
+        return found;
+      })();
+      if (!canvas) throw new Error("the form has no Canvas");
+      renderer.commandResults.push({
+        type: "canvas-drawing",
+        target: { type: "canvas-worker-transfer", width: 240, height: 160, displayPaced: true },
+      });
+      try {
+        renderer.emit({ type: "resize", id: canvas.id, width: 240, height: 160 });
+        report.drawing = "attached";
+      } catch (error) {
+        report.drawing = errorText(error);
+      }
+    }
+    report.quit = await session.requestQuit();
+    // The app's run ended with its quit: its VM's worker goes with it.
+    await until(() => workers.exited === workers.made, 5_000);
+    report.afterQuit = { ...workers };
+  } finally {
+    await session.dispose();
+  }
+  await releaseWren();
+  report.workers = workers;
+  report.outside = recorded.outside();
+} catch (error) {
+  report.failed = errorText(error);
+} finally {
+  clearInterval(timer);
+  console.error = originalError;
+  report.errors = errors;
+  environment.dispose();
+  screen.environment.dispose();
+  releaseStorage();
+  storage.dispose();
+  await rm(root, { recursive: true, force: true });
+}
+console.log(JSON.stringify(report));
+process.exit(0);

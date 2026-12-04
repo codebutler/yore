@@ -277,17 +277,26 @@ one place that decides what fills every host seam for that platform.
   window system, window mounts, portable link base, file panels). The browser
   bootstraps (`shell/bootstrap-*.ts`) and the Bun desktop
   (`scripts/native/desktop.ts`) are its host adapters and bind the rest.
-- **`macos-app`** (`macos-app/`): a standalone macOS app. A native
-  TypeScript app runs its own composition, `createSingleAppRuntime`
+- **`macos-app`** (`macos-app/`): a standalone macOS app. Every package,
+  native or Wrench, runs one composition, `createSingleAppRuntime`
   (`macos-app/runtime.ts`): the window system, its one app record, real
-  files and the services its code imports — the build picks those bindings
+  files and the services its code imports. The build picks those bindings
   from the app's import graph
-  (`scripts/native/scriptc/standalone/service-bindings.ts`). A Wrench
-  package runs the YoreOS root for the full bindings
-  (`macos-app/wrench-runtime.ts`). Both bind their own storage and files,
-  the appearance preferences and the identity every standalone app shares
-  (`macos-app/shared-store.ts`), and `unavailable()` for what they do not
-  provide (`macos-app/bindings.ts`).
+  (`scripts/native/scriptc/standalone/service-bindings.ts`): a native app's
+  from its manifest, a Wrench package's from the generated host adapters
+  its program reaches and its run time. A Wrench package's catalog is its
+  `.wap`'s app row (`installedWrapRows`, over the project text the package
+  carries). Its program's Wren modules are closed over at build time
+  (`standalone/wren-modules.ts`) into a reduced `GeneratedBindingsSource`
+  (the emitted `wren-bindings.ts`); the launcher binds it and the Wren
+  worker (`standalone/wren.ts`; the Bun build's worker is
+  `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface,
+  so a Canvas painted from Wren is refused with "Wren drawing is not
+  available in a standalone app"). `wallpaper` and `saver` entries are not
+  packaged. The YoreOS root is in no package's graph. The macOS root binds
+  its own storage and files, the appearance preferences and the identity
+  every standalone app shares (`macos-app/shared-store.ts`), and
+  `unavailable()` for what it does not provide (`macos-app/bindings.ts`).
 
 **The registry.** `shell/platforms/seams.ts` lists every seam: each `bind*`
 function exported from `sdk/platform/` or `sdk/system/`, its module, and for

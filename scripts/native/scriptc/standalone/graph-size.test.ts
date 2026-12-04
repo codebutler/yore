@@ -16,9 +16,9 @@ const DESKTOP_ONLY =
 async function glyphsGraph() {
   const directory = mkdtempSync(join(tmpdir(), "standalone-graph-"));
   try {
-    await writeAppPackage("glyphs", join(directory, "package.ts"));
+    const written = await writeAppPackage("glyphs", join(directory, "package.ts"));
     const entry = join(directory, "main.ts");
-    writeFileSync(entry, await mainEntrySource("glyphs", { bun: false, wren: false }));
+    writeFileSync(entry, await mainEntrySource(written, { bun: false }));
     const result = await Bun.build({
       entrypoints: [entry],
       target: "bun",

@@ -150,7 +150,7 @@ export async function presentPackage(
         host = root;
         const files = createRealFileSystem({ ops: realFileOperations(), ...realFiles });
         const suspendListeners = new Set<() => void>();
-        const owner = await startPackagedSession(pkg, files, readAsset, {
+        const owner = await startPackagedSession(pkg, files, {
           environment,
           root,
           platform: {

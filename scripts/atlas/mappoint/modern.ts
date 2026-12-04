@@ -1,4 +1,4 @@
-// Level-9 roads in the 0x2711 editions. GeoTag references count every part
+// Level-9 roads in the 0x1f46 and 0x2711 editions. GeoTag references count every part
 // within (object, sub), including unnamed parts. Preserve that ordinal for
 // consumers joining address runs from a separate stream.
 import { join } from "node:path";
@@ -14,6 +14,7 @@ import {
   readTagDirType,
   placeCell,
   toLonLat,
+  toLonLat97,
   type ObjectRow,
   type Part,
   type CellPlace,
@@ -21,6 +22,21 @@ import {
 } from "./mad.ts";
 
 export type Bounds = [number, number, number, number];
+// Both formats tile nominally in degrees. In 0x1f46 a row's last encoded x
+// is ceil(1023 * cos(latitude)), which toLonLat97 maps to the far cell edge.
+// Its radians-to-degrees arithmetic can round just beyond the nominal edge.
+export function intersectsCell(place: CellPlace, bbox: Bounds, version: 0x1f46 | 0x2711): boolean {
+  const [x, y] = toLonLat(place, 0, 0);
+  const [xx, yy] = toLonLat(place, 1023, 1023);
+  const margin = version === 0x1f46 ? 1e-12 : 0; // degrees
+  return (
+    Math.min(x, xx) - margin <= bbox[2] &&
+    Math.max(x, xx) + margin >= bbox[0] &&
+    Math.min(y, yy) - margin <= bbox[3] &&
+    Math.max(y, yy) + margin >= bbox[1]
+  );
+}
+
 export interface ModernRoad extends Part {
   index: number;
   category: string;
@@ -35,11 +51,12 @@ export interface ModernCell {
   towns: { name: string; point: [number, number] }[];
 }
 
-export function openModernStreams(dir: string, prefix: string) {
+export function openModernStreams(dir: string, prefix: string, version: 0x1f46 | 0x2711 = 0x2711) {
   const files = ["CD", "HD"].map((suffix) => {
     const bytes = Bun.mmap(join(dir, prefix + "_" + suffix + ".mad"), { shared: false });
     const directory = readDirectory(bytes.subarray(0, 65536));
-    if (directory.version !== 0x2711) throw new Error("Expected 0x2711 map data");
+    if (directory.version !== version)
+      throw new Error("Expected 0x" + version.toString(16) + " map data");
     return { bytes, directory };
   });
   return function stream(name: string) {
@@ -56,8 +73,10 @@ export function* modernCells(
   prefix: string,
   lcid: string,
   bbox?: Bounds,
+  version: 0x1f46 | 0x2711 = 0x2711,
 ): Generator<ModernCell> {
-  const stream = openModernStreams(dir, prefix);
+  const stream = openModernStreams(dir, prefix, version);
+  const project = version === 0x1f46 ? toLonLat97 : toLonLat;
   function grid(name: string, index: string) {
     const bytes = stream(name);
     const lookup = readLookup(stream(index));
@@ -96,17 +115,7 @@ export function* modernCells(
   for (const [cell] of geometry.lookup.cells) {
     const place = placeCell(levels, cell);
     if (place.level !== 9) continue;
-    if (bbox) {
-      const [x, y] = toLonLat(place, 0, 0),
-        [xx, yy] = toLonLat(place, 1023, 1023);
-      if (
-        Math.min(x, xx) > bbox[2] ||
-        Math.max(x, xx) < bbox[0] ||
-        Math.min(y, yy) > bbox[3] ||
-        Math.max(y, yy) < bbox[1]
-      )
-        continue;
-    }
+    if (bbox && !intersectsCell(place, bbox, version)) continue;
     const block = geometry.block(cell);
     if (!block) throw new Error("Missing geometry block");
     const parts = readGeometryCell(geometry.book, types, block).parts;
@@ -136,7 +145,7 @@ export function* modernCells(
       ) {
         towns.push({
           name: objectName(p.object, p.sub),
-          point: toLonLat(place, p.xy[0] ?? 0, p.xy[1] ?? 0),
+          point: project(place, p.xy[0] ?? 0, p.xy[1] ?? 0),
         });
       }
       if (p.xy.length < 4 || !type?.flag) continue;

@@ -86,7 +86,8 @@ export function readDirectory(head: Uint8Array): MadDirectory {
   const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const version = v.getUint32(0, true);
   const old = version === 0x65;
-  if (!old && version !== 0x2711)
+  // Streets & Trips 2001 (0x1f46) already uses 48-byte directory entries.
+  if (!old && version !== 0x1f46 && version !== 0x2711)
     throw new MadError(`unknown .mad version ${version.toString(16)}`);
   if (old && v.getUint32(0x1b, true) !== 0xabcd1234)
     throw new MadError("MOBB header without its magic");

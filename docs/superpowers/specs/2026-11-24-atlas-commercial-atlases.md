@@ -256,6 +256,29 @@ A second control uses the Census Bureau's TIGER/Line 1999 Orange County (06059) 
 
 For Deluxe 2002 the same comparison against the [2002 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER2002/06_CA/tgr06059.zip) (SHA-256 `99d98b6eba75e11935e13e794e9100e3fa284e42fd6f1e5214dcbe93a102b3c3`) gives 209,883 matches among 289,268 named Anaheim vertices, with 131,433 within 100 m and median/p90 80/318 m. Pass the MNT filename and `2002` to the Census comparison.
 
+**1996 local qualification (#2630).** The owner installation remains untested. The measurements above and the [page 370 investigation](../../../blog/2026-12-02-streetfinder-tiles.md) concern archived images. A matching image hash establishes byte identity. It cannot establish possession of the original discs or the terms for converting their data. The 1996 product label and the 1994–95 processing dates provide no survey date or datum.
+
+For an owner who has established that the applicable terms permit local processing, run the read-only qualification from the checkout with the two local image paths:
+
+```sh
+bun scripts/atlas/streetfinder/qualify.ts /local/STRFINDR001.ISO /local/STRFINDR002.ISO
+```
+
+For each disc the command checks its length and SHA-256, then the complete regular-file path/length inventory, before passing its metro data to the reader. It emits counts only. Across both published inventories there are 274 distinct metro paths. All 18 repeats match in three member lengths. The command compares all three member digests to distinguish exact repeats from different versions. Distinct metro names may still cover the same roads. No stitching across boundaries or filling gaps is justified by these counts.
+
+**Pacific Coast Highway control.** We checked local copies of the 1999 TIGER/Line county ZIPs against their source manifest and the 1995 NHPN member against its registered hash. To reproduce, extract the county RT1 and pass it as the first argument to `compare.ts`, followed by the pinned NHPN ZIP. Select Census CFCC A roads with base name PACIFIC COAST and type HWY, allowing directional prefixes. Count both endpoints per RT1 record, including shared endpoints. Measure to the nearest California S1 segment intersecting the southern California bounding box (120°W–116°W, 32°N–35°N).
+
+| County | County ZIP SHA-256 | Endpoints | Median / p90 (metres) |
+|---|---|---:|---:|
+| Orange | `99d38a7a4cad8994d93f18ef9698bcfb5ae27fef442add61a18439eb215a2d3c` | 330 | 13,567 / 25,198 |
+| Los Angeles | `29a7f53048a53421f70117fa6d25a9d1c7be641af2f8458a12d2dabbca7ca1b3` | 728 | 12,356 / 28,241 |
+| Ventura | `62092443e524dbe9d2656c50aafd4b2da7a0a4aa3129e0e5989c7ad37bc9d39f` | 52 | 88 / 248 |
+| San Diego | `b64d15a387477ae1f12aa82bd90ec872759e01fb05b1565e2a0ee6c3aec67a80` | 0 | — |
+
+The name/sign pairing diverges by kilometres in two independent public datasets in Orange and Los Angeles counties. The Anaheim discrepancy therefore cannot diagnose an Etak datum shift. With verified local media, `census.ts` accepts a county FIPS, an optional exact primary label and a Census CFCC prefix after the original arguments. Compare detail-level lines against both road and non-road controls, e.g. A (roads), B (rail) and H (hydrography). A name/position match is evidence for that sample only. The Etak row classes, duplicate features within/across metro footprints and coordinate datum still require independent identification.
+
+**Edition decision.** Wait for owner-held images of both pinned discs and the applicable disc terms before attempting an installation. Limit geometry controls to level zero. Search qualification needs verified line-to-annotation alias relationships and a successful Atlas lookup against the same locally built edition. A primary-label match in the reader alone does not exercise Atlas search. For eastern Charleston, keep the independently readable geometry and annotations and mark its address index unavailable. Even a fully inflated IDX elsewhere establishes page integrity only. Address lookup and routing remain unqualified. There is no edition artifact, preview payload or release entry.
+
 **Reproduce.** Use xorriso to extract the map tree from each pinned ISO. Run the reader on the extracted directory, with a separate invocation per disc for separate totals. For the controls, unzip the county's RT1 and RT2 files into a directory and provide the NHPN member zip intact.
 
 ```sh

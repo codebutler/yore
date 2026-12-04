@@ -14,7 +14,7 @@
 // crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -27,6 +27,26 @@ import {
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
+import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { canvasPicture, recordPicture } from "../../sdk/gui/canvas-surface.ts";
+import { Blur, Gradient, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Color } from "../../sdk/std/color.ts";
+import {
+  DOG_EAR,
+  DOG_EAR_HOVER,
+  peelAt,
+  restingPointer,
+  tears,
+  type Peel,
+  type Point,
+} from "./peel.ts";
+
+type Rgb = readonly [number, number, number];
+
+export interface SheetLook {
+  paper: Rgb;
+  line: Rgb;
+}
 
 export type StickyBodyHandle = MountedView<StickyBodyViewControls>;
 
@@ -35,12 +55,19 @@ interface StickyBodyViewControls {
   setValue(v: string): void;
   getValue(): string;
   focusEnd(): void;
+  /** Redraws the curled corner (after the paper's colour or theme changed). */
+  repaintPeel(): void;
 }
 
 export interface StickyBodyOpts {
   readOnly: ReadSignal<boolean>;
   onInput: (value: string) => void;
   onBlur: () => void;
+  /** The sheet's paper and ruled-line colours now (the fresh sheet under a peel). */
+  sheet: () => SheetLook;
+  /** The corner was pulled off: tear the sheet away at this point in the
+   *  window's viewport. Absent on phones, where there is no corner. */
+  onTearOff?: (at: Point) => void;
   mobileCard?: {
     label: ReadSignal<string>;
     onPrevious: () => void;
@@ -68,6 +95,8 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
     .ruledNote()
     .spellcheck(false)
     .bindReadOnly(opts.readOnly)
+    .grow()
+    .minH(0)
     .onInput(opts.onInput)
     .onBlur(() => {
       opts.onBlur();
@@ -132,7 +161,9 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
         .child(cardButton("close", "Close sticky", card.onClose)),
     );
   }
-  root.child(banner).child(area);
+  const sheet = new Box().relative().flexCol().grow().minH(0).child(area);
+  const repaintPeel = opts.onTearOff ? addPeel(sheet, opts, opts.onTearOff) : () => {};
+  root.child(banner).child(sheet);
 
   return {
     root,
@@ -141,7 +172,218 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
     focusEnd: () => {
       area.focus();
     },
+    repaintPeel,
   };
+}
+
+// ── The page peel ────────────────────────────────────────────────────
+// The sheet's bottom-left corner is dog-eared. Drag it and the page folds
+// back after the pointer (peel.ts has the geometry); let go far enough and
+// the sheet tears off the pad. The fold is a picture on a canvas over the
+// note that takes no presses; only the corner's grip does.
+
+const GRIP = 30;
+const SPRING_MS = 140;
+
+function shade(rgb: Rgb, by: number): Color {
+  const f = (v: number) =>
+    Math.round(Math.max(0, Math.min(255, by >= 0 ? v + (255 - v) * by : v * (1 + by))));
+  return Color.rgb(f(rgb[0]), f(rgb[1]), f(rgb[2]));
+}
+
+function polygon(points: readonly Point[]): Path {
+  const path = new Path();
+  points.forEach((q, i) => (i === 0 ? path.moveTo(q.x, q.y) : path.lineTo(q.x, q.y)));
+  return path.close();
+}
+
+// The note's ruling (TextArea.ruledNote(): 16px type at 1.5 line height,
+// the first rule 8px down), so the sheet under a peel is ruled the same.
+const RULE_TOP = 8;
+const RULE_STEP = 24;
+
+function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number): void {
+  const rgb = look.paper;
+  // Light catches the back of the flap; on dark paper only a little, or
+  // the flap reads as grey card.
+  const luma = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+  const lit = luma < 0.5 ? 0.3 : 1;
+  const [a, b] = peel.fold;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const n = peel.normal;
+  // How far the flap reaches past the fold, for the gradients' length.
+  const reach = Math.max(8, ...peel.flap.map((q) => (q.x - mid.x) * n.x + (q.y - mid.y) * n.y));
+  // The fresh sheet underneath, darkest under the fold where the flap
+  // shades it. It hides the note's text that went with the lifted part.
+  const under = polygon(peel.lifted);
+  painter.drawPath(under, new Paint().fill().color(shade(rgb, 0)));
+  painter.drawPath(
+    under,
+    new Paint()
+      .fill()
+      .shader(
+        Gradient.linear(
+          mid.x,
+          mid.y,
+          mid.x - n.x * Math.min(reach, 60),
+          mid.y - n.y * Math.min(reach, 60),
+          [shade(rgb, -0.22), shade(rgb, 0)],
+        ),
+      ),
+  );
+  painter.save();
+  painter.clipPath(under);
+  const rule = new Paint().fill().color(Color.rgb(look.line[0], look.line[1], look.line[2]));
+  for (let y = RULE_TOP + RULE_STEP; y <= height; y += RULE_STEP) {
+    painter.drawRect(0, y - 1, 10_000, 1, rule);
+  }
+  painter.restore();
+  // The flap's shadow, then the flap: the back of the sheet, lit along
+  // the fold and curling into shade at its tip.
+  const flap = polygon(peel.flap);
+  const soft = Math.max(1, Math.min(4, reach / 8));
+  painter.save();
+  painter.translate(n.x * soft * 0.6, n.y * soft * 0.6 + soft * 0.4);
+  painter.drawPath(
+    flap,
+    new Paint()
+      .fill()
+      .color(Color.rgb(0, 0, 0))
+      .alpha(0.3)
+      .maskFilter(new Blur(soft)),
+  );
+  painter.restore();
+  painter.drawPath(
+    flap,
+    new Paint()
+      .fill()
+      .shader(
+        Gradient.linear(
+          mid.x,
+          mid.y,
+          mid.x + n.x * reach,
+          mid.y + n.y * reach,
+          [shade(rgb, -0.1), shade(rgb, 0.5 * lit), shade(rgb, 0.3 * lit), shade(rgb, -0.15)],
+          [0, 0.3, 0.75, 1],
+        ),
+      ),
+  );
+  painter.drawPath(flap, new Paint().stroke(0.75).color(shade(rgb, -0.35)).alpha(0.7));
+}
+
+/** Adds the peelable corner to `sheet`; answers its repaint. */
+function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => void): () => void {
+  const canvas = new Canvas().absolute().left(0).top(0).noPointer();
+  const grip = new Box()
+    .absolute()
+    .left(0)
+    .bottom(0)
+    .w(GRIP)
+    .h(GRIP)
+    .cursor("grab")
+    .tooltip("Drag to tear off this sheet")
+    .bindHidden(opts.readOnly);
+  sheet.child(canvas).child(grip);
+
+  let size = { w: 0, h: 0 };
+  let hover = false;
+  let at: Point | null = null; // where the corner is now, null at rest
+  let spring: ReturnType<typeof setTimeout> | null = null;
+  let drag: { pointerId: number; left: number; bottom: number } | null = null;
+
+  const paint = () => {
+    const { w, h } = size;
+    if (!(w > 0 && h > 0)) return;
+    const resting = opts.readOnly.get()
+      ? null
+      : restingPointer(h, hover || drag ? DOG_EAR_HOVER : DOG_EAR);
+    const peel = peelAt(w, h, at ?? resting ?? { x: 0, y: h });
+    const look = opts.sheet();
+    canvasPicture(
+      canvas,
+      recordPicture(w, h, (painter) => {
+        if (peel) paintPeel(painter, peel, look, h);
+      }),
+    );
+  };
+
+  const springBack = () => {
+    const from = at;
+    if (spring) clearTimeout(spring);
+    if (!from) {
+      paint();
+      return;
+    }
+    const to = restingPointer(size.h, hover ? DOG_EAR_HOVER : DOG_EAR);
+    const started = Date.now();
+    const step = () => {
+      const t = Math.min(1, (Date.now() - started) / SPRING_MS);
+      const e = 1 - (1 - t) ** 3;
+      at = t >= 1 ? null : { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+      paint();
+      spring = at ? setTimeout(step, 16) : null;
+    };
+    step();
+  };
+
+  sheet.onResize((r) => {
+    if (r.id !== sheet.id) return;
+    size = { w: Math.round(r.width), h: Math.round(r.height) };
+    canvas.w(size.w).h(size.h);
+    paint();
+  });
+
+  grip.onPointer((p) => {
+    if (opts.readOnly.get()) return undefined;
+    switch (p.phase) {
+      case "enter":
+      case "leave":
+        hover = p.phase === "enter";
+        if (!drag) paint();
+        return undefined;
+      case "down": {
+        if (p.button !== 0) return undefined;
+        if (spring) clearTimeout(spring);
+        grip.capturePointer(p.pointerId);
+        grip.cursor("grabbing");
+        drag = {
+          pointerId: p.pointerId,
+          left: p.bounds.left,
+          bottom: p.bounds.top + p.bounds.height,
+        };
+        at = { x: p.clientX - drag.left, y: size.h - (drag.bottom - p.clientY) };
+        paint();
+        return { type: "prevent-default" };
+      }
+      case "move":
+        if (!drag || p.pointerId !== drag.pointerId) return undefined;
+        at = { x: p.clientX - drag.left, y: size.h - (drag.bottom - p.clientY) };
+        paint();
+        return undefined;
+      case "up":
+      case "cancel": {
+        if (!drag || p.pointerId !== drag.pointerId) return undefined;
+        drag = null;
+        grip.cursor("grab");
+        const end = at;
+        if (p.phase === "up" && end && tears(size.w, size.h, end)) {
+          at = null;
+          paint();
+          onTearOff({ x: p.clientX, y: p.clientY });
+        } else {
+          springBack();
+        }
+        return undefined;
+      }
+    }
+  });
+
+  // A read-only note has no corner to pull.
+  effect(() => {
+    opts.readOnly.get();
+    paint();
+  });
+  return paint;
 }
 
 export function buildStickyBody(window: Window, opts: StickyBodyOpts): StickyBodyHandle {

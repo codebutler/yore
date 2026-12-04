@@ -27,6 +27,7 @@ import {
   patchById,
   remove as vfsRemove,
   appFolderIcon,
+  checkpointById,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
   watch as vfsWatch,
@@ -36,6 +37,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import {
+  windowWorkArea,
   showWindowGroup,
   hideWindowGroup,
   onWindowViewportResize,
@@ -60,6 +62,7 @@ import {
   isUnloved,
   pickPlacement,
   migrateLegacyNotes,
+  nextStickyName,
   type StickyRecord,
 } from "./store.ts";
 import {
@@ -79,6 +82,7 @@ import {
   wireStickyWindowEvents,
   wireDarkModeSync,
   paperSwatch,
+  sheetLook,
   bringWindowToFront,
 } from "./stickies-window.ts";
 
@@ -244,7 +248,7 @@ export function create() {
     unbindPageHide = onPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
-    unwireDarkMode = wireDarkModeSync();
+    unwireDarkMode = wireDarkModeSync((win) => entryOf(win)?.body.handle.repaintPeel());
     if (isMobileViewport()) stopMobileResize = onWindowViewportResize(layoutMobileCards);
     if (!unsubscribeDir) {
       unsubscribeDir = vfsWatch(stickiesDir(), () => {
@@ -386,6 +390,7 @@ export function create() {
   async function setColor(entry: StickyEntry, color: string | undefined): Promise<void> {
     entry.colorId = color || "yellow";
     applyColor(entry.win, color);
+    entry.body.handle.repaintPeel();
     try {
       await patchById<StickyRecord>(entry.id, { color });
     } catch (e) {
@@ -481,7 +486,11 @@ export function create() {
           entry.body.handle.setValue(incoming);
           entry.lastSavedBody = incoming;
         }
-        if ("color" in fresh) applyColor(entry.win, normalizeColor(fresh.color));
+        if ("color" in fresh) {
+          entry.colorId = normalizeColor(fresh.color) ?? "yellow";
+          applyColor(entry.win, normalizeColor(fresh.color));
+          entry.body.handle.repaintPeel();
+        }
         if ("pinned" in fresh) {
           const desired = fresh.pinned !== false;
           if (!isMobileViewport() && desired !== isPinned(entry.win))
@@ -542,6 +551,13 @@ export function create() {
           onBlur: () => {
             flushSave(entryOf(win));
           },
+          sheet: () => sheetLook(window.paperColorId() ?? undefined),
+          onTearOff: isMobileViewport()
+            ? undefined
+            : (at) => {
+                const entry = entryOf(win);
+                if (entry) void track(tearOff(entry, at));
+              },
           mobileCard: mobileCardLabel
             ? {
                 label: mobileCardLabel,
@@ -606,6 +622,56 @@ export function create() {
     }
     ensureTrayIcon();
     return mountedWin;
+  }
+
+  // ── Tear-off ──────────────────────────────────────────────────────────
+  // The sheet you wrote on comes away where it was dropped, as a sticky of
+  // its own; this sticky stays behind as the pad, a fresh blank sheet of
+  // the same colour. Its old text stays in the file's Version History.
+  async function tearOff(entry: StickyEntry, at: { x: number; y: number }): Promise<void> {
+    if (!isWritablePath(entry.path) || isQuitting()) return;
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    const text = entry.body.handle.getValue();
+    // Land the sheet's writing and keep it as a named version of the pad,
+    // so blanking the pad can be undone from Version History.
+    if (text !== entry.lastSavedBody) {
+      entry.lastSavedBody = text;
+      await patchById(entry.id, { body: text });
+    }
+    if (text.trim()) {
+      await checkpointById(entry.id, { label: "Before tearing off" }).catch((e: unknown) => {
+        console.warn("[stickies] tear-off checkpoint failed:", e);
+      });
+    }
+    const geom = readGeom(entry.win);
+    const w = geom?.w ?? DEFAULT_W;
+    const h = geom?.h ?? DEFAULT_H;
+    // Centred on where it was let go, kept on the desktop.
+    const area = windowWorkArea();
+    const clamp = (v: number, lo: number, hi: number) =>
+      Math.max(lo, Math.min(v, Math.max(lo, hi)));
+    const x = clamp(at.x - w / 2, area.left, area.left + area.width - w);
+    const y = clamp(at.y - h / 2, area.top, area.top + area.height - h);
+    // A note's own name goes with its writing; the pad takes a fresh one.
+    const name = pathLabel(entry.path);
+    const named = !/^Sticky \d+$/.test(name);
+    if (named) await vfsRenameById(entry.id, { name: await nextStickyName() });
+    if (isQuitting()) return;
+    const path = await createStickyFile({ x: snap(x), y: snap(y) }, STICKIES_DIR_ICON, {
+      name: named ? name : undefined,
+      body: text,
+      color: normalizeColor(entry.colorId),
+      pinned: isPinned(entry.win),
+      w,
+      h,
+    });
+    if (isQuitting()) return;
+    entry.body.handle.setValue("");
+    flushSave(entry);
+    await openSticky(path, { focus: true });
   }
 
   // ── X-button / delete flow ────────────────────────────────────────────

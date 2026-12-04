@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-03T22:31:23Z</updated>
+  <updated>2026-12-04T20:19:20Z</updated>
+  <entry>
+    <title>Which Home did we seed?</title>
+    <id>2026-12-04-which-home-did-we-seed</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-04-which-home-did-we-seed.md"/>
+    <published>2026-12-04T20:19:20Z</published>
+    <updated>2026-12-04T20:19:20Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="yorefs"/>
+    <category term="opfs"/>
+    <category term="indexeddb"/>
+    <category term="startup"/>
+    <summary>Moving browser Homes to OPFS made a question about desktop shortcuts part of the storage contract.</summary>
+    <link rel="related" href="codex://threads/01a242af-9cd1-7e53-bd7b-f52035a76b3f" title="Session"/>
+    <content type="text/markdown" src="2026-12-04-which-home-did-we-seed.md"/>
+  </entry>
   <entry>
     <title>Two European discs, one street map</title>
     <id>2026-12-03-europe-map-vintages</id>

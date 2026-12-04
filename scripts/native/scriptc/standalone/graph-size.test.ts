@@ -6,35 +6,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mainEntrySource, writeAppPackage } from "./build-app.ts";
+import { chainTo, type Input } from "./bundle-graph.ts";
 
 /** What a standalone native app must never carry. */
 const DESKTOP_ONLY =
   /^(sdk\/wren\/|shell\/file-manager\/|sdk\/system\/speech\/|vendor\/(sam|dectalk|mespeak|flite|pico|macintalk)\/|shell\/app-providers\.ts$|shell\/wrap-app-provider\.ts$)/;
-
-interface Input {
-  readonly bytes: number;
-  readonly imports: readonly { readonly path: string; readonly kind: string }[];
-}
-
-/** The import chain from `entry` to `target`, shortest first. */
-function chainTo(inputs: Record<string, Input>, entry: string, target: string): string {
-  const previous = new Map<string, { from: string; kind: string }>();
-  const queue = [entry];
-  const seen = new Set(queue);
-  while (queue.length) {
-    const file = queue.shift() ?? "";
-    for (const edge of inputs[file]?.imports ?? []) {
-      if (!inputs[edge.path] || seen.has(edge.path)) continue;
-      seen.add(edge.path);
-      previous.set(edge.path, { from: file, kind: edge.kind });
-      queue.push(edge.path);
-    }
-  }
-  const chain = [target];
-  for (let step = previous.get(target); step; step = previous.get(step.from))
-    chain.unshift(`${step.from} ${step.kind === "dynamic-import" ? "~import()~>" : "->"}`);
-  return chain.join("\n    ");
-}
 
 /** Glyphs' standalone graph: its bundled inputs and the entry. */
 async function glyphsGraph() {

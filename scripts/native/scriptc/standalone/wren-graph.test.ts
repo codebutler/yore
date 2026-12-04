@@ -4,35 +4,11 @@
 // debugger, edit-and-continue or design preview — nor YoreOS's composition.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { chainTo, type Input } from "./bundle-graph.ts";
 
 /** What a packaged Wren app's run time must never carry. */
 const IDE_ONLY =
   /^(apps\/wrench\/|sdk\/wren\/language\/|shell\/file-manager\/|shell\/platforms\/yoreos\.ts$|shell\/app-providers\.ts$|shell\/wrap-app-provider\.ts$|sdk\/wren\/debug-engine\.ts$|sdk\/wren\/runtime\/edit-continue\.ts$|sdk\/wren\/runtime\/design-preview\.ts$)/;
-
-interface Input {
-  readonly bytes: number;
-  readonly imports: readonly { readonly path: string; readonly kind: string }[];
-}
-
-/** The import chain from `entry` to `target`, shortest first. */
-function chainTo(inputs: Record<string, Input>, entry: string, target: string): string {
-  const previous = new Map<string, { from: string; kind: string }>();
-  const queue = [entry];
-  const seen = new Set(queue);
-  while (queue.length) {
-    const file = queue.shift() ?? "";
-    for (const edge of inputs[file]?.imports ?? []) {
-      if (!inputs[edge.path] || seen.has(edge.path)) continue;
-      seen.add(edge.path);
-      previous.set(edge.path, { from: file, kind: edge.kind });
-      queue.push(edge.path);
-    }
-  }
-  const chain = [target];
-  for (let step = previous.get(target); step; step = previous.get(step.from))
-    chain.unshift(`${step.from} ${step.kind === "dynamic-import" ? "~import()~>" : "->"}`);
-  return chain.join("\n    ");
-}
 
 test("a packaged Wren app's run time reaches no Wrench IDE code", async () => {
   const result = await Bun.build({

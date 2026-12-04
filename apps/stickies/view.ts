@@ -295,6 +295,8 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
 const FLIP_MS = 420;
 /** How long a newly opened window takes to fade in (measured: under 200 ms). */
 const REVEAL_MS = 300;
+/** How long the landed sheet takes to fade into the new note. */
+const FADE_MS = 220;
 const HAND = new Font("handwriting", 16);
 
 function rgbColor(rgb: Rgb): Color {
@@ -515,9 +517,30 @@ function addPeel(
         return;
       }
       spring = null;
-      // Hold the landed sheet while the new window fades in under it.
+      // Hold the landed sheet while the new window fades in under it, then
+      // fade it out: the browser draws the note's text a little heavier
+      // than the Painter does, and a cross-fade hides the change.
+      const landed = flight;
       void torn.land().finally(() => {
-        spring = setTimeout(finish, REVEAL_MS);
+        spring = setTimeout(() => {
+          const fading = Date.now();
+          const fade = () => {
+            const left = 1 - Math.min(1, (Date.now() - fading) / FADE_MS);
+            if (left <= 0) {
+              spring = null;
+              finish();
+              return;
+            }
+            flight = (painter) => {
+              painter.saveLayer(new Paint().alpha(left));
+              landed(painter);
+              painter.restore();
+            };
+            paint();
+            spring = setTimeout(fade, 16);
+          };
+          fade();
+        }, REVEAL_MS);
       });
     };
     step();

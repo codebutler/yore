@@ -10,7 +10,8 @@ Sticky notes pinned to the desktop — quick reminders that stay in view.
   the Start menu. New notes land in your Stickies folder and appear on the
   desktop.
 - Notes can be colored and pinned so they stay put.
-- Every note is a pad. Drag its curled bottom-left corner to peel the top
+- Every note is a pad. Click into a note and its bottom-left corner curls;
+  drag the corner to peel the top
   sheet back, and pull it past the middle (or off the note) to tear it off:
   the sheet you wrote on becomes a note of its own where you let go, and the
   pad is left with a fresh blank sheet. A note you named takes its name with

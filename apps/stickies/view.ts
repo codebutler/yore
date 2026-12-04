@@ -14,7 +14,7 @@
 // crosses the shadow boundary — no app stylesheet at all (the window window
 // rides the system paper skin in sdk/gui/window-surface.ts's FRAME_CSS).
 
-import { computed, effect, type ReadSignal } from "../../sdk/std/signal.ts";
+import { computed, effect, onCleanup, type ReadSignal } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
@@ -27,14 +27,22 @@ import {
   transparentColor,
 } from "../../sdk/gui/toolkit.ts";
 import { mountView, type MountedView, type ViewCx } from "../../sdk/gui/view.ts";
-import { Canvas } from "../../sdk/gui/toolkit.ts";
+import { Canvas, Surface } from "../../sdk/gui/toolkit.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { canvasPicture, recordPicture } from "../../sdk/gui/canvas-surface.ts";
 import { Blur, Gradient, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
+import { Font } from "../../sdk/std/font.ts";
 import {
   DOG_EAR,
   DOG_EAR_HOVER,
+  blendPose,
   peelAt,
+  restingPose,
+  showsBack,
+  tornPose,
+  poseParts,
+  type Pose,
   restingPointer,
   tears,
   type Peel,
@@ -46,6 +54,15 @@ type Rgb = readonly [number, number, number];
 export interface SheetLook {
   paper: Rgb;
   line: Rgb;
+  ink: Rgb;
+}
+
+/** A sheet that was torn off: the new note's body on the desktop (where
+ *  the sheet flies), and `land`, called once it is there, which makes the
+ *  note and settles when it is open. */
+export interface TearOff {
+  body: { x: number; y: number; w: number; h: number };
+  land(): Promise<unknown>;
 }
 
 export type StickyBodyHandle = MountedView<StickyBodyViewControls>;
@@ -61,13 +78,16 @@ interface StickyBodyViewControls {
 
 export interface StickyBodyOpts {
   readOnly: ReadSignal<boolean>;
+  /** Whether the sticky's window has the focus; the corner shows only then. */
+  active: ReadSignal<boolean>;
   onInput: (value: string) => void;
   onBlur: () => void;
   /** The sheet's paper and ruled-line colours now (the fresh sheet under a peel). */
   sheet: () => SheetLook;
   /** The corner was pulled off: tear the sheet away at this point in the
-   *  window's viewport. Absent on phones, where there is no corner. */
-  onTearOff?: (at: Point) => void;
+   *  window's viewport, answering where it lands (null: it doesn't).
+   *  Absent on phones, where there is no corner. */
+  onTearOff?: (at: Point) => TearOff | null;
   mobileCard?: {
     label: ReadSignal<string>;
     onPrevious: () => void;
@@ -162,7 +182,9 @@ function stickyBodyView(cx: ViewCx, opts: StickyBodyOpts): StickyBodyViewControl
     );
   }
   const sheet = new Box().relative().flexCol().grow().minH(0).child(area);
-  const repaintPeel = opts.onTearOff ? addPeel(sheet, opts, opts.onTearOff) : () => {};
+  const repaintPeel = opts.onTearOff
+    ? addPeel(sheet, opts, opts.onTearOff, () => area.getValue())
+    : () => {};
   root.child(banner).child(sheet);
 
   return {
@@ -271,8 +293,89 @@ function paintPeel(painter: Painter, peel: Peel, look: SheetLook, height: number
   painter.drawPath(flap, new Paint().stroke(0.75).color(shade(rgb, -0.35)).alpha(0.7));
 }
 
+const FLIP_MS = 420;
+/** How long a newly opened window takes to fade in (measured: under 200 ms). */
+const REVEAL_MS = 300;
+const HAND = new Font("handwriting", 16);
+/** How far the sheet rises off the desktop mid-flight, in pixels. */
+const LIFT = 14;
+
+function rgbColor(rgb: Rgb): Color {
+  return Color.rgb(rgb[0], rgb[1], rgb[2]);
+}
+
+function paintRules(painter: Painter, w: number, h: number, look: SheetLook): void {
+  const rule = new Paint().fill().color(rgbColor(look.line));
+  for (let y = RULE_TOP + RULE_STEP; y <= h; y += RULE_STEP) painter.drawRect(0, y - 1, w, 1, rule);
+}
+
+/** The pad's next sheet, blank, where the torn one was. */
+function paintFreshSheet(painter: Painter, at: Point, w: number, h: number, look: SheetLook): void {
+  painter.save();
+  painter.translate(at.x, at.y);
+  painter.drawRect(0, 0, w, h, new Paint().fill().color(rgbColor(look.paper)));
+  paintRules(painter, w, h, look);
+  painter.restore();
+}
+
+/** The torn sheet in flight: its back while it still faces down, its
+ *  ruled front once it has turned over (the writing on it is a widget, so
+ *  the browser draws it exactly as it draws the note's). `rise` lifts it
+ *  off the desktop (0 to 1), which the shadow shows. */
+function paintFlyingSheet(
+  painter: Painter,
+  pose: Pose,
+  rise: number,
+  w: number,
+  h: number,
+  look: SheetLook,
+): void {
+  const rgb = look.paper;
+  const lift = LIFT * rise;
+  painter.save();
+  painter.translate(4 + 6 * rise, 6 + 10 * rise);
+  painter.concat(pose.a, pose.b, pose.c, pose.d, pose.e, pose.f - lift);
+  painter.drawRect(
+    0,
+    0,
+    w,
+    h,
+    new Paint()
+      .fill()
+      .color(Color.rgb(0, 0, 0))
+      .alpha(0.18 + 0.12 * rise)
+      .maskFilter(new Blur(3 + 5 * rise)),
+  );
+  painter.restore();
+  painter.save();
+  painter.concat(pose.a, pose.b, pose.c, pose.d, pose.e, pose.f - lift);
+  painter.clipRect(0, 0, w, h);
+  if (showsBack(pose)) {
+    painter.drawRect(
+      0,
+      0,
+      w,
+      h,
+      new Paint().fill().shader(Gradient.linear(0, 0, w, h, [shade(rgb, 0.3), shade(rgb, -0.08)])),
+    );
+  } else {
+    painter.drawRect(0, 0, w, h, new Paint().fill().color(rgbColor(rgb)));
+    paintRules(painter, w, h, look);
+  }
+  painter.drawRect(0, 0, w, h, new Paint().stroke(1).color(shade(rgb, -0.3)).alpha(0.5));
+  painter.restore();
+}
+
 /** Adds the peelable corner to `sheet`; answers its repaint. */
-function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => void): () => void {
+function addPeel(
+  sheet: Box,
+  opts: StickyBodyOpts,
+  onTearOff: (at: Point) => TearOff | null,
+  text: () => string,
+): () => void {
+  // The corner is there to be pulled only on the note you are using, and
+  // never on a read-only one.
+  const tucked = computed(() => opts.readOnly.get() || !opts.active.get());
   const canvas = new Canvas().absolute().left(0).top(0).noPointer();
   const grip = new Box()
     .absolute()
@@ -282,7 +385,7 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
     .h(GRIP)
     .cursor("grab")
     .tooltip("Drag to tear off this sheet")
-    .bindHidden(opts.readOnly);
+    .bindHidden(tucked);
   sheet.child(canvas).child(grip);
 
   let size = { w: 0, h: 0 };
@@ -291,27 +394,82 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
   let spring: ReturnType<typeof setTimeout> | null = null;
   let drag: { pointerId: number; left: number; bottom: number } | null = null;
 
+  // While the sheet is in hand it is drawn on a layer over the whole
+  // desktop, so the flap can hang past the note's edge; at rest it is drawn
+  // inside the note. `origin` is the sheet's top-left on that layer.
+  let lift: { surface: Surface; canvas: Canvas; w: number; h: number } | null = null;
+  let origin: Point = { x: 0, y: 0 };
+  // The torn sheet's flight, drawn on the lifted layer instead of the peel.
+  let flight: ((painter: Painter) => void) | null = null;
+
+  const picture = (target: Canvas, w: number, h: number, draw: (painter: Painter) => void) => {
+    canvasPicture(target, recordPicture(w, h, draw));
+  };
+
   const paint = () => {
     const { w, h } = size;
     if (!(w > 0 && h > 0)) return;
-    const resting = opts.readOnly.get()
+    const resting = tucked.get()
       ? null
       : restingPointer(h, hover || drag ? DOG_EAR_HOVER : DOG_EAR);
     const peel = peelAt(w, h, at ?? resting ?? { x: 0, y: h });
     const look = opts.sheet();
-    canvasPicture(
-      canvas,
-      recordPicture(w, h, (painter) => {
-        if (peel) paintPeel(painter, peel, look, h);
-      }),
-    );
+    const draw = (painter: Painter) => {
+      if (peel) paintPeel(painter, peel, look, h);
+    };
+    if (!lift) {
+      picture(canvas, w, h, draw);
+      return;
+    }
+    picture(canvas, w, h, () => {});
+    if (lift.w > 0 && lift.h > 0) {
+      picture(
+        lift.canvas,
+        lift.w,
+        lift.h,
+        flight ??
+          ((painter) => {
+            painter.translate(origin.x, origin.y);
+            draw(painter);
+          }),
+      );
+    }
+  };
+
+  const raise = () => {
+    if (lift) return;
+    const layer = new Canvas().absolute().left(0).top(0).noPointer();
+    const surface = new Surface({ shadow: false })
+      .fixed()
+      .inset(0)
+      .z(10000)
+      .pointerEvents("none")
+      .child(layer);
+    const raised = { surface, canvas: layer, w: 0, h: 0 };
+    surface.onResize((r) => {
+      if (r.id !== surface.id) return;
+      raised.w = Math.round(r.width);
+      raised.h = Math.round(r.height);
+      layer.w(raised.w).h(raised.h);
+      paint();
+    });
+    surface.open(desktopEnvironment());
+    lift = raised;
+  };
+
+  const lower = () => {
+    if (!lift) return;
+    const raised = lift;
+    lift = null;
+    paint();
+    raised.surface.close();
   };
 
   const springBack = () => {
     const from = at;
     if (spring) clearTimeout(spring);
     if (!from) {
-      paint();
+      lower();
       return;
     }
     const to = restingPointer(size.h, hover ? DOG_EAR_HOVER : DOG_EAR);
@@ -320,8 +478,83 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
       const t = Math.min(1, (Date.now() - started) / SPRING_MS);
       const e = 1 - (1 - t) ** 3;
       at = t >= 1 ? null : { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
-      paint();
+      if (at) paint();
+      else lower();
       spring = at ? setTimeout(step, 16) : null;
+    };
+    step();
+  };
+
+  // The torn sheet turns over and settles where its note will open; the
+  // pad under it is already a fresh sheet. Then the note is made, and the
+  // layer stays up until it is open, so neither the pad's old writing nor
+  // an empty desktop shows.
+  const fly = (from: Pose, torn: TearOff, writing: string) => {
+    const { w, h } = size;
+    const look = opts.sheet();
+    const to = restingPose(w, h, torn.body);
+    const pad = origin;
+    const started = Date.now();
+    // The writing rides on the sheet as a Text set like the note's
+    // (TextArea.ruledNote(): 16px Comic Neue, 1.5 line height, 12px and 8px
+    // in), turned by three nested boxes: rotate, scale (a negative scale is
+    // the mirror), rotate — any pose of the flip is those three.
+    const words = new Text(writing)
+      .font(HAND)
+      .lineHeight(1.5)
+      .preWrap()
+      .foreground(rgbColor(look.ink))
+      .absolute()
+      .left(12)
+      .top(RULE_TOP)
+      .w(Math.max(0, w - 24))
+      .noPointer();
+    const box = () =>
+      new Box().absolute().left(0).top(0).w(w).h(h).transformOrigin(0, 0).noPointer();
+    const inner = box().clip().child(words);
+    const middle = box().child(inner);
+    const outer = box().child(middle);
+    lift?.surface.child(outer);
+    const pose = (p: Pose, rise: number) => {
+      const parts = poseParts(p);
+      const deg = (r: number) => (r * 180) / Math.PI;
+      outer
+        .left(p.e)
+        .top(p.f - LIFT * rise)
+        .rotate(deg(parts.outer));
+      middle.scale(parts.scaleX, parts.scaleY);
+      inner.rotate(deg(parts.inner));
+      words.hidden(showsBack(p));
+    };
+    const finish = () => {
+      flight = null;
+      outer.dispose();
+      lower();
+    };
+    const step = () => {
+      const t = Math.min(1, (Date.now() - started) / FLIP_MS);
+      const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const now = blendPose(from, to, eased);
+      const rise = Math.sin(Math.PI * t);
+      flight = (painter) => {
+        paintFreshSheet(painter, pad, w, h, look);
+        paintFlyingSheet(painter, now, rise, w, h, look);
+      };
+      pose(now, rise);
+      paint();
+      if (t < 1) {
+        spring = setTimeout(step, 16);
+        return;
+      }
+      spring = null;
+      // Hold the landed sheet while the new window fades in under it, then
+      // let it go: it is the note, drawn the same way, so nothing changes.
+      void torn.land().finally(() => {
+        spring = setTimeout(() => {
+          spring = null;
+          finish();
+        }, REVEAL_MS);
+      });
     };
     step();
   };
@@ -351,7 +584,9 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
           left: p.bounds.left,
           bottom: p.bounds.top + p.bounds.height,
         };
+        origin = { x: drag.left, y: drag.bottom - size.h };
         at = { x: p.clientX - drag.left, y: size.h - (drag.bottom - p.clientY) };
+        raise();
         paint();
         return { type: "prevent-default" };
       }
@@ -367,9 +602,12 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
         grip.cursor("grab");
         const end = at;
         if (p.phase === "up" && end && tears(size.w, size.h, end)) {
+          const writing = text();
+          const torn = onTearOff({ x: p.clientX, y: p.clientY });
+          const from = tornPose(size.h, end, origin);
           at = null;
-          paint();
-          onTearOff({ x: p.clientX, y: p.clientY });
+          if (torn && from) fly(from, torn, writing);
+          else lower();
         } else {
           springBack();
         }
@@ -378,10 +616,16 @@ function addPeel(sheet: Box, opts: StickyBodyOpts, onTearOff: (at: Point) => voi
     }
   });
 
-  // A read-only note has no corner to pull.
+  // Show or tuck the corner as the note gains or loses the focus (or
+  // becomes read-only). A drag in progress keeps it.
   effect(() => {
-    opts.readOnly.get();
-    paint();
+    tucked.get();
+    if (!drag && !at) paint();
+  });
+  onCleanup(() => {
+    if (spring) clearTimeout(spring);
+    lift?.surface.close();
+    lift = null;
   });
   return paint;
 }

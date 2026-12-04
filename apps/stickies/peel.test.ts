@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { DOG_EAR, peelAt, restingPointer, tears, type Peel, type Point } from "./peel.ts";
+import {
+  DOG_EAR,
+  blendPose,
+  peelAt,
+  place,
+  poseParts,
+  restingPointer,
+  restingPose,
+  showsBack,
+  tears,
+  tornPose,
+  type Peel,
+  type Point,
+} from "./peel.ts";
 
 function fold(w: number, h: number, p: Point): Peel {
   const peel = peelAt(w, h, p);
@@ -50,5 +63,56 @@ describe("tears", () => {
   });
   test("out of the page tears", () => {
     expect(tears(200, 160, { x: 30, y: 200 })).toBe(true);
+  });
+});
+
+describe("the flip", () => {
+  const origin = { x: 100, y: 50 };
+  test("the torn sheet carries the corner to the pointer, back up", () => {
+    const pose = tornPose(160, { x: 120, y: 40 }, origin);
+    if (!pose) throw new Error("expected a pose");
+    const tip = place(pose, { x: 0, y: 160 });
+    expect(tip.x).toBeCloseTo(220);
+    expect(tip.y).toBeCloseTo(90);
+    expect(showsBack(pose)).toBe(true);
+  });
+  test("it ends face up on the new note", () => {
+    const pose = restingPose(200, 160, { x: 300, y: 200, w: 198, h: 145 });
+    expect(place(pose, { x: 200, y: 160 })).toEqual({ x: 498, y: 345 });
+    expect(showsBack(pose)).toBe(false);
+  });
+  test("halfway it turns over", () => {
+    const from = tornPose(160, { x: 120, y: 40 }, origin);
+    if (!from) throw new Error("expected a pose");
+    const to = restingPose(200, 160, { x: 300, y: 200, w: 200, h: 160 });
+    expect(showsBack(blendPose(from, to, 0.3))).toBe(true);
+    expect(showsBack(blendPose(from, to, 0.7))).toBe(false);
+  });
+});
+
+describe("poseParts", () => {
+  test("rotate · scale · rotate rebuilds every pose of a flip", () => {
+    const from = tornPose(160, { x: 120, y: 40 }, { x: 100, y: 50 });
+    if (!from) throw new Error("expected a pose");
+    const to = restingPose(200, 160, { x: 300, y: 200, w: 198, h: 145 });
+    for (const t of [0, 0.2, 0.5, 0.8, 1]) {
+      const pose = blendPose(from, to, t);
+      const { outer, scaleX, scaleY, inner } = poseParts(pose);
+      const rot = (r: number, x: number, y: number) => ({
+        x: Math.cos(r) * x - Math.sin(r) * y,
+        y: Math.sin(r) * x + Math.cos(r) * y,
+      });
+      for (const q of [
+        { x: 200, y: 0 },
+        { x: 0, y: 160 },
+        { x: 37, y: 91 },
+      ]) {
+        const a = rot(inner, q.x, q.y);
+        const b = rot(outer, a.x * scaleX, a.y * scaleY);
+        const want = place(pose, q);
+        expect(b.x + pose.e).toBeCloseTo(want.x, 6);
+        expect(b.y + pose.f).toBeCloseTo(want.y, 6);
+      }
+    }
   });
 });

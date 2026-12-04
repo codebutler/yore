@@ -93,3 +93,91 @@ export function tears(w: number, h: number, p: Point): boolean {
   const c = corner(h);
   return Math.hypot(p.x - c.x, p.y - c.y) > Math.hypot(w, h) * 0.45;
 }
+
+/** An affine map [a c e; b d f]: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+export interface Pose {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+
+/** Where `q` lands under `pose`. */
+export function place(pose: Pose, q: Point): Point {
+  return { x: pose.a * q.x + pose.c * q.y + pose.e, y: pose.b * q.x + pose.d * q.y + pose.f };
+}
+
+/** The whole sheet as it comes away: the page `w` × `h` (its top-left at
+ *  `origin` on the desktop) turned over across the fold that carries its
+ *  corner to `p`, so its back faces up. Null when nothing is folded. */
+export function tornPose(h: number, p: Point, origin: Point): Pose | null {
+  const c = corner(h);
+  const dx = p.x - c.x;
+  const dy = p.y - c.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return null;
+  const n = { x: dx / len, y: dy / len };
+  const k = 2 * (((c.x + p.x) / 2) * n.x + ((c.y + p.y) / 2) * n.y);
+  // q − 2((q − m)·n)n: the reflection, then the page's place on the desktop.
+  return {
+    a: 1 - 2 * n.x * n.x,
+    b: -2 * n.x * n.y,
+    c: -2 * n.x * n.y,
+    d: 1 - 2 * n.y * n.y,
+    e: k * n.x + origin.x,
+    f: k * n.y + origin.y,
+  };
+}
+
+/** The page `w` × `h` drawn into the rectangle `to`, face up. */
+export function restingPose(
+  w: number,
+  h: number,
+  to: { x: number; y: number; w: number; h: number },
+): Pose {
+  return { a: to.w / w, b: 0, c: 0, d: to.h / h, e: to.x, f: to.y };
+}
+
+/** Partway (`t`, 0 to 1) from one pose to another. Between a turned-over
+ *  sheet and a face-up one the sheet narrows to a line along its fold and
+ *  opens again: the flip. */
+export function blendPose(from: Pose, to: Pose, t: number): Pose {
+  const mix = (x: number, y: number) => x + (y - x) * t;
+  return {
+    a: mix(from.a, to.a),
+    b: mix(from.b, to.b),
+    c: mix(from.c, to.c),
+    d: mix(from.d, to.d),
+    e: mix(from.e, to.e),
+    f: mix(from.f, to.f),
+  };
+}
+
+/** Whether a pose shows the sheet's back (it mirrors the page). */
+export function showsBack(pose: Pose): boolean {
+  return pose.a * pose.d - pose.b * pose.c < 0;
+}
+
+/** A pose's linear part as rotate · scale · rotate (radians; a negative
+ *  `scaleY` is a mirror), the pieces a widget can apply one at a time.
+ *  `place(pose, q)` = translate(e, f) · rotate(outer) · scale · rotate(inner). */
+export interface PoseParts {
+  outer: number;
+  scaleX: number;
+  scaleY: number;
+  inner: number;
+}
+
+export function poseParts(pose: Pose): PoseParts {
+  const e = (pose.a + pose.d) / 2;
+  const f = (pose.a - pose.d) / 2;
+  const g = (pose.b + pose.c) / 2;
+  const h = (pose.b - pose.c) / 2;
+  const q = Math.hypot(e, h);
+  const r = Math.hypot(f, g);
+  const a1 = Math.atan2(g, f);
+  const a2 = Math.atan2(h, e);
+  return { outer: (a2 + a1) / 2, scaleX: q + r, scaleY: q - r, inner: (a2 - a1) / 2 };
+}

@@ -134,6 +134,51 @@ The page was all wallpaper, with no taskbar and no windows. Launching with
 `--disable-features=CanvasDrawElement` put the desktop back on the plain DOM
 path. That needs its own fix; it isn't a Stickies problem.
 
+## Follow-up: off the edge, and only when it matters
+
+After the first PR merged, two refinements came in. First, the curled corner
+was on every sticky at once, which made a desktop of notes look like a desk
+of dog-eared paper. Now it shows only on the note that has the focus, and
+the window's active signal (already used for the sticky's titlebar offset)
+drives it. Second, the flap stopped at the window's edge, because the
+window's body clips its content. The fix was to draw the sheet somewhere else
+while it is in your hand: at pointer-down the peel moves to a `Surface`
+covering the whole desktop (`fixed().inset(0)`, `pointerEvents("none")`, the
+same floating layer Executor uses for its grow outline). The sheet is drawn
+there, translated to the note's position. It moves back into the note when
+the corner springs back or the sheet tears off.
+
+![Pulling the sheet past the note's bottom edge, then the torn sheet on the desktop and the unfocused pad with no corner](assets/2026-12-01-tear-off-stickies/outside.png)
+
+The torn sheet also needed to turn over: while you pull, you see its back,
+but the note it becomes shows its front. Once the sheet comes away it is
+rigid, so the whole page is the page mirrored across the fold line. Blending
+that mirror's matrix toward the new note's rectangle passes through a matrix
+of determinant zero, where the sheet narrows to a line along the fold. That
+is the turn-over, with no 3D maths: the back is drawn while the determinant
+is negative, and the ruled front with the note's writing once it is positive.
+The first version stalled. The sheet hung for a second, then popped, because
+the files were written and the new window mounted while the animation's
+timer was trying to run. Now the sheet flies first and the files are written
+once it has landed. The layer holds the landed sheet until the new window
+has faded in under it.
+
+The first flip drew the writing with the Painter too, and the hand-off
+showed it: CanvasKit draws Comic Neue noticeably thinner than the browser
+does, so the text visibly thickened the moment the real note took over.
+(Before that, the Painter couldn't draw Comic Neue at all: the drawing
+layer loaded only three faces and silently drew the rest in VT323.) A
+cross-fade only blurred the jump. The fix was to stop painting the text.
+The writing rides on the flying sheet as an ordinary `Text` widget set
+like the note, inside three nested boxes: rotate, scale and rotate again.
+Any 2D linear map splits into those three (a negative scale is the
+mirror), so the boxes reproduce every pose of the flip exactly, and the
+browser draws the words the same way in flight as in the note.
+
+[Video: peel, spring back, tear off, flip](assets/2026-12-01-tear-off-stickies/tear-off.mp4)
+
+<video controls src="assets/2026-12-01-tear-off-stickies/tear-off.mp4"></video>
+
 ## Lessons
 
 - **Measure the widget before redesigning its look.** "The dog-ear is too

@@ -134,6 +134,22 @@ The page was all wallpaper, with no taskbar and no windows. Launching with
 `--disable-features=CanvasDrawElement` put the desktop back on the plain DOM
 path. That needs its own fix; it isn't a Stickies problem.
 
+## Follow-up: off the edge, and only when it matters
+
+After the first PR merged, two refinements came in. First, the curled corner
+was on every sticky at once, which made a desktop of notes look like a desk
+of dog-eared paper. Now it shows only on the note that has the focus, and
+the window's active signal (already used for the sticky's titlebar offset)
+drives it. Second, the flap stopped at the window's edge, because the
+window's body clips its content. The fix was to draw the sheet somewhere else
+while it is in your hand: at pointer-down the peel moves to a `Surface`
+covering the whole desktop (`fixed().inset(0)`, `pointerEvents("none")`, the
+same floating layer Executor uses for its grow outline). The sheet is drawn
+there, translated to the note's position. It moves back into the note when
+the corner springs back or the sheet tears off.
+
+![Pulling the sheet past the note's bottom edge, then the torn sheet on the desktop and the unfocused pad with no corner](assets/2026-12-01-tear-off-stickies/outside.png)
+
 ## Lessons
 
 - **Measure the widget before redesigning its look.** "The dog-ear is too

@@ -280,8 +280,10 @@ Clicking OK then looked like it did nothing, and that one was pc's. The
 Wine app keeps its first Yore window for the whole session, moving it onto
 whatever guest window is still showing. After the notice closed, AIM had no
 visible window left, only a tray icon, so the Yore window kept the notice's
-last frame on screen. It now hides until the program shows a window again;
-double-clicking the tray icon brings the buddy list back in it.
+last frame on screen. When the program still has a notification-area icon,
+the window now hides until the program shows a window again;
+double-clicking the tray icon brings the buddy list back in it. A program
+with no icon left keeps its last frame, so it can still be closed.
 
 The New User Wizard had a blank strip down its left side where its picture
 belongs. The picture is an `_Oscar_Static` on the page, and the page sizes

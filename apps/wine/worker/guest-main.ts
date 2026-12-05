@@ -662,6 +662,11 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // yore-windows it narrates view-open/geom/title/position/close and paints
   // into the transferred canvases.
 
+  function hasNotifyIcon(r: Renderer): boolean {
+    for (const perProcess of r._notifyIcons.values()) if (perProcess.size > 0) return true;
+    return false;
+  }
+
   // The orphaned primary has a guest window again: cancel its pending hide;
   // the shell shows a hidden one on the view-rebind just posted.
   function adoptOrphan(view: View): void {
@@ -835,9 +840,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           adoptOrphan(view);
           continue;
         }
-        // No other window is visible, yet the program runs on (AOL Instant
-        // Messenger closes its buddy list and stays in the notification
-        // area). Hide the primary instead of leaving the dead window's last
+        // No other window is visible, yet the program runs on from the
+        // notification area (AOL Instant Messenger closes its buddy list and
+        // keeps its tray icon). Hide the primary instead of leaving the dead window's last
         // frame up; the next window it shows is rebound onto it (above, and
         // the zombie-primary rebind in the loop over `wins`), showing it again.
         if (!view.hidden && !view.orphanTimer) {
@@ -847,6 +852,10 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
             if (exited || orphan.hidden || views.get(orphan.hwnd) !== orphan) return;
             const gwin = propertyAt(r.windows, String(orphan.hwnd));
             if (gwin?.visible || gwin?._minimized) return;
+            // Only a program the user can still reach: one with an icon in
+            // the notification area. Anything else keeps its last frame, so
+            // the user can still close it.
+            if (!hasNotifyIcon(r)) return;
             orphan.hidden = true;
             post({ type: "view-hide", hwnd: orphan.hwnd });
           }, ORPHAN_HIDE_MS);

@@ -427,8 +427,8 @@ export interface ViewRestoreMessage {
 }
 
 /** The primary view's guest window is gone and the program has no other
- *  visible top-level window, but it is still running (it lives in the
- *  notification area, say): hide the primary Yore window rather than leave
+ *  visible top-level window, but it is still running from the notification
+ *  area (it has a Shell_NotifyIcon icon): hide the primary Yore window rather than leave
  *  the dead window's last frame on screen. The next window the program shows
  *  is rebound onto the primary view (view-rebind), which shows it again. */
 export interface ViewHideMessage {

@@ -93,32 +93,6 @@ Snapshots expose these per-node asset states and the successful presentation cou
 
 ## Current verified limit
 
-**2026-12-05, pin `097fcb60f0`.** `build-app.ts glyphs` through the pinned
-toolchain (`toolchain.mjs`, 12 GiB compiler heap), with the Skia and Yoga
-profiles from `skia/prove.mjs` and `probes/yoga-layout/build.mjs`, stops in
-288 s at a 4.85 GB peak with two errors:
-
-- `sdk/gui/internal/widgets/table.ts`: SC1090, "private instance methods
-  accessed before their brand is initialized during construction". Table's
-  overrides that `Widget`'s constructor calls reach `#reconcile()`, guarded by
-  `#windowing in this`. The fork now models this for private fields
-  (codebutler/scriptc#8) but not for private methods.
-- `sdk/system/apps/internal/app-runtime.ts`: SC2009 on `WindowManifest.body`,
-  a union of a promise, a function and widget data. The maybe-promise union
-  rule refuses a function arm beside a promise.
-
-Both are only the first wave. In a scratch tree with them dodged, the same
-build gets into lowering and reports 177 errors (about 128 without the
-"inherits the blocker" cascades) in 494 s at 5.1 GB. They span dozens of
-unrelated features: generic recursive unions (`split-tree.ts`, which fails on
-upstream ScriptC too), spread arguments, `Map` values of some class types,
-`Object.freeze` of an aliased value, `Reflect.deleteProperty`, locale-taking
-`Date` methods, circular imports, a `Proxy` with typed traps, and more. No
-ScriptC executable of Glyphs exists yet.
-
-### Earlier attempts
-
-
 Bun native reference runs render the interactive toolkit and real Glyphs
 factory/assets, including decoder text edits and Apply, filtering, tile
 selection, keyboard navigation/reveal, scrolling, resize, hide/show and cleanup.

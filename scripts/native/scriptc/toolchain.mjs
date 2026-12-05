@@ -29,9 +29,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The codebutler/scriptc commit Yore builds and verifies against: the
- *  `packaged-apps-checker` line (upstream 0.4.17 plus the fork's fixes). */
-export const SCRIPTC_REF = "097fcb60f079658b30ffc0dd152145f3a10cc261";
+/** The codebutler/scriptc `main` commit Yore builds and verifies against. */
+export const SCRIPTC_REF = "e4723960314777a6eb19f896f685e2538cf10345";
 
 const FORK = "https://github.com/codebutler/scriptc";
 // The pnpm the fork's lockfile was installed with (its node_modules records

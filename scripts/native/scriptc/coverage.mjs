@@ -19,10 +19,9 @@
 // explicitly, with its original independent baseline.
 import { z } from "zod";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DEFAULT_ENTRY = "scripts/native/scriptc/slice-session.ts";
@@ -150,38 +149,14 @@ export function applyCoverage(baseline, entry, summary, options = {}) {
   return { status: rises.length > 0 ? "rise" : "ok", rises, baseline };
 }
 
-/** A project holding only `entry`'s graph: an entry module importing it,
- * beside a tsconfig that extends the repository's but lists only that module.
- * ScriptC type-checks every file of the entry's project (since 0.4.17), and
- * the repository's root project holds the whole desktop and its tests.
- * @param {string} entry @returns {{ directory: string, main: string }} */
-export function entryProject(entry) {
-  const directory = mkdtempSync(join(tmpdir(), "yore-scriptc-coverage-"));
-  const main = join(directory, "entry.ts");
-  writeFileSync(main, `import ${JSON.stringify(resolve(REPO_ROOT, entry))};\n`);
-  writeFileSync(
-    join(directory, "tsconfig.json"),
-    JSON.stringify({
-      extends: join(REPO_ROOT, "tsconfig.json"),
-      include: [],
-      exclude: [],
-      files: ["entry.ts"],
-      compilerOptions: { types: ["node"], typeRoots: [join(REPO_ROOT, "node_modules/@types")] },
-    }),
-  );
-  return { directory, main };
-}
-
 /** Run scriptc's coverage over `entry` and return its diagnostics envelope.
  * @param {string} cli @param {string} entry @returns {ScriptcDiagnostics} */
 export function runCoverage(cli, entry) {
-  const project = entryProject(entry);
-  const result = spawnSync(cli, ["coverage", project.main, "--print=diagnostics"], {
+  const result = spawnSync(cli, ["coverage", entry, "--print=diagnostics"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     maxBuffer: 1 << 30,
   });
-  rmSync(project.directory, { recursive: true, force: true });
   if (result.error) throw result.error;
   // A failing coverage still prints its envelope; only its absence is an error.
   try {

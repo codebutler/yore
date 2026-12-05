@@ -48,7 +48,7 @@ import {
   withMobileOverrides,
   setMobileOverride,
 } from "./form-model.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
+import { controlTypes } from "./controls/registry.ts";
 import { writeYaml, type YamlRecord } from "./project-yaml.ts";
 import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
@@ -156,7 +156,7 @@ describe("blankForm / parse / serialize", () => {
     // THIS form's name, not the blank form's.
     let doc = renameForm(blankForm(), "Main");
     doc = { ...doc, form: { ...doc.form, text: "Main" } };
-    for (const [i, kind] of CONTROL_TYPES.entries())
+    for (const [i, kind] of controlTypes().entries())
       doc = addControl(doc, kind.type, {
         rect: { x: 10, y: 10 + i * 20 },
         id: `c_${String(i)}`,
@@ -175,7 +175,7 @@ describe("blankForm / parse / serialize", () => {
         if (requireFixture(doc.controls[i], "control").props[key] !== "fixed")
           wanted[key] = requireFixture(doc.controls[i], "control").props[key];
       expect([c.type, c.props]).toEqual([
-        requireFixture(CONTROL_TYPES[i], "control type").type,
+        requireFixture(controlTypes()[i], "control type").type,
         wanted,
       ]);
     }
@@ -506,7 +506,7 @@ describe("z-order, rects, lock", () => {
 describe("F3 controls", () => {
   test("each type adds with its default name, size and props, and round-trips", () => {
     let doc = blankForm();
-    for (const kind of CONTROL_TYPES)
+    for (const kind of controlTypes())
       doc = addControl(doc, kind.type, { rect: { x: 0, y: 0 } }).doc;
     expect(doc.controls.map((c) => c.name)).toEqual([
       "canvas1",
@@ -595,7 +595,7 @@ describe("F3 controls", () => {
   });
 
   test("every control builds a design widget and takes every prop without throwing", () => {
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       const instance = kind.build("design", kind.defaultProps(`${kind.namePrefix}1`));
       for (const [key, value] of Object.entries(kind.defaultProps("X"))) instance.set(key, value);
       if (kind.props.some((p) => p.key === "font")) {
@@ -623,7 +623,7 @@ describe("presentation", () => {
   });
 
   test("the registry ships the Toolbox's controls in its order", () => {
-    expect(CONTROL_TYPES.map((k) => k.type)).toEqual([
+    expect(controlTypes().map((k) => k.type)).toEqual([
       "Canvas",
       "Text",
       "Input",
@@ -741,7 +741,7 @@ describe("presentation", () => {
       Repeater: "SelectionChange",
       ColumnBrowser: "ItemPress",
     };
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       const expected = kind.type in defaults ? defaults[kind.type] : "Click";
       expect<string | undefined>(kind.events[0]?.name).toBe(expected);
       expect(kind.minSize.width).toBeLessThanOrEqual(kind.defaultSize.width);

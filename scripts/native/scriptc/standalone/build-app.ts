@@ -78,23 +78,30 @@ async function writeWapPackage(
   const modules = closeWrenModules(await programWrenImports(project));
   // The host adapters of the carried generated modules (a module whose
   // classes have no host side, generated so, has none).
-  const generated = new Set<string>(GENERATED_MODULES.map((module) => module.path));
-  const hosts = modules
-    .filter((module) => generated.has(module))
+  const library = GENERATED_MODULES.map((module) => module.path);
+  const carried = modules.filter((module) => library.includes(module));
+  const hosts = carried
     .map((module) => `sdk/wren/generated/${module}/host.ts`)
     .filter((host) => existsSync(join(repository, host)));
   writeFileSync(
     join(dirname(destination), "wren-bindings.ts"),
     [
       `// The Wren bindings ${JSON.stringify(own?.label ?? id)} carries: the generated modules its`,
-      "// program reaches (wren-modules.ts), and only their host adapters.",
+      "// program reaches (wren-modules.ts), their descriptors, and only their host",
+      "// adapters. The desktop library's other modules are named, never imported.",
       "import type { GeneratedBindingsSource } from " +
         JSON.stringify(join(repository, "sdk/wren/generated-bindings-source.ts")) +
         ";",
+      ...carried.map(
+        (module, i) =>
+          `import { MODULE as m${String(i)} } from ${JSON.stringify(join(repository, `sdk/wren/generated/${module}/index.ts`))};`,
+      ),
       "export const wrenBindings: GeneratedBindingsSource = {",
       `  name: ${JSON.stringify(own?.label ?? id)},`,
       "  complete: false,",
       `  modules: ${JSON.stringify(modules)},`,
+      `  generated: [${carried.map((_, i) => `m${String(i)}`).join(", ")}],`,
+      `  libraryModules: ${JSON.stringify(library)},`,
       "  async load() {",
       "    const hosts = await Promise.all([",
       ...hosts.map((host) => `      import(${JSON.stringify(join(repository, host))}),`),
@@ -244,14 +251,21 @@ export async function mainEntrySource(
         // The resource root is set before any module that reads it loads.
         `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
         'const { appPackage } = await import("./package.ts");',
-        ...(wren ? ['const { wrenBindings } = await import("./wren-bindings.ts");'] : []),
+        ...(wren
+          ? [
+              'const { wrenBindings } = await import("./wren-bindings.ts");',
+              "const { bindPackagedWren } = await import(" +
+                JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
+                ");",
+            ]
+          : []),
         "const { runBunPackagedApp } = await import(" +
           JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
           ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
-        `await runBunPackagedApp(appPackage, bindings${wren ? ", wrenBindings" : ""});`,
+        `await runBunPackagedApp(appPackage, bindings${wren ? ", (createWorker) => bindPackagedWren(createWorker, wrenBindings)" : ""});`,
         "",
       ].join("\n")
     : [

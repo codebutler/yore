@@ -288,7 +288,12 @@ one place that decides what fills every host seam for that platform.
   `.wap`'s app row (`installedWrapRows`, over the project text the package
   carries). Its program's Wren modules are closed over at build time
   (`standalone/wren-modules.ts`) into a reduced `GeneratedBindingsSource`
-  (the emitted `wren-bindings.ts`); the launcher binds it and the Wren
+  (the emitted `wren-bindings.ts`: the carried modules' descriptors and
+  host adapters, and the library's module names). The stdlib and the
+  control registry read descriptors from the bound source, never from
+  `sdk/wren/generated/index.ts`, which only the complete source
+  (`full-generated-bindings.ts`) imports, so a package's graph holds no
+  module it does not carry. The emitted entry binds it and the Wren
   worker (`standalone/wren.ts`; the Bun build's worker is
   `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface:
   its init says so, the page's `DrawingThread.unavailable` carries the

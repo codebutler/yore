@@ -64,12 +64,11 @@ import { commandParents } from "./command-tree.ts";
 import { isContainerType, liftCycles, parentMap, slotNames } from "./control-tree.ts";
 import {
   builtinControlType,
-  CONTROL_TYPES,
   controlShape,
   effectiveDefaults,
   type ControlRegistry,
 } from "./controls/registry.ts";
-import { CONTAINER_DESIGN } from "./controls/catalog.ts";
+import { CONTAINER_DESIGN, CONTROL_METADATA } from "./controls/catalog.ts";
 import { defaultSpecs, type ControlSpecs } from "./spec-model.ts";
 import { PRELUDE_CLASS_NAMES } from "./form-members.ts";
 import { anchoredRect, axisMode, effectiveAnchors } from "./layout.ts";
@@ -428,7 +427,7 @@ const NOWHERE: ReadonlyMap<string, string> = new Map();
  *  code imports it), and the Wren core and stdlib classes. A control or form named one of these would
  *  collide with that declaration when the form runs. */
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
-  ...CONTROL_TYPES.map((t) => t.label),
+  ...CONTROL_METADATA.map((t) => t.label),
   ...PRELUDE_CLASS_NAMES,
   "Form",
   "FormObject",

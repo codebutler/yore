@@ -23,6 +23,7 @@ import { hostSource } from "./host-source.ts";
 import {
   generatedBindingsSource,
   type GeneratedBindingsSource,
+  type GeneratedModule,
 } from "./generated-bindings-source.ts";
 import * as registry from "../system/apps.ts";
 import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
@@ -39,7 +40,6 @@ import {
   emitWrenModule,
   reachable,
 } from "./bindings/emit-wren.ts";
-import { GENERATED_MODULES } from "./generated/index.ts";
 import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
 /** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the bootstrap and
@@ -71,18 +71,28 @@ const cachedModules = new Map<string, Record<string, string>>();
 const notCarried = (name: string) => `${name} is not available in a standalone app`;
 
 /** The generated modules a carried set names (GeneratedBindingsSource
- *  .modules): every one when it is absent. A hand-written module in the set
- *  is fine (they always come along); any other name is a mistake. */
+ *  .modules), out of those `source` serves: every one when it is absent. A
+ *  hand-written module in the set is fine (they always come along); any
+ *  other name is a mistake. */
 function carriedGenerated(
-  modules?: readonly string[],
-): readonly (typeof GENERATED_MODULES)[number][] {
-  if (!modules) return GENERATED_MODULES;
+  modules: readonly string[] | undefined,
+  source: GeneratedBindingsSource,
+): readonly GeneratedModule[] {
+  if (!modules) return source.generated;
   const wanted = new Set(modules);
-  const generated = new Set<string>(GENERATED_MODULES.map((m) => m.path));
+  const generated = new Set<string>(source.libraryModules);
   for (const name of wanted)
     if (!generated.has(name) && !Object.hasOwn(STDLIB_MODULE_FILES, name))
       throw new Error(`No Wren module "${name}" is generated or written`);
-  return GENERATED_MODULES.filter((m) => wanted.has(m.path));
+  const served = source.generated.filter((m) => wanted.has(m.path));
+  // A carried module this source has no descriptors for would compile as
+  // nothing: say so rather than serve an empty module.
+  const missing = [...wanted].filter(
+    (name) => generated.has(name) && !served.some((m) => m.path === name),
+  );
+  if (missing.length)
+    throw new Error(`${source.name} serves no descriptors for ${missing.join(", ")}`);
+  return served;
 }
 
 /** "*" for every module; else the carried generated modules, one per line
@@ -93,9 +103,12 @@ const cacheKey = (generated: readonly { readonly path: string }[], modules?: rea
 /** Every importable module a stdlib program may name (Runtime.modules):
  *  with `modules`, only those generated modules, the hand-written ones, and
  *  not "apps", whose verbs reach other apps. */
-export function stdlibModuleNames(modules?: readonly string[]): string[] {
+export function stdlibModuleNames(
+  modules?: readonly string[],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
+): string[] {
   return [
-    ...carriedGenerated(modules).map((m) => m.path),
+    ...carriedGenerated(modules, source).map((m) => m.path),
     ...Object.keys(STDLIB_MODULE_FILES),
     ...(modules ? [] : [APPS_MODULE]),
   ].sort();
@@ -104,13 +117,16 @@ export function stdlibModuleNames(modules?: readonly string[]): string[] {
 /** The bootstrap compiled into every stdlib VM's "main" module. With
  *  `modules`, a class arrives only as one of the carried modules' classes
  *  (ClassModules_ loads no other module). */
-export async function loadStdlibSource(modules?: readonly string[]): Promise<string> {
-  const generated = carriedGenerated(modules);
+export async function loadStdlibSource(
+  modules?: readonly string[],
+  bindings: GeneratedBindingsSource = generatedBindingsSource(),
+): Promise<string> {
+  const generated = carriedGenerated(modules, bindings);
   const key = cacheKey(generated, modules);
   const cached = cachedSources.get(key);
   if (cached) return cached;
   const parts = await Promise.all(STDLIB_FILES.map(fetchText));
-  const runtimeModules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames(modules))} }\n}\n`;
+  const runtimeModules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames(modules, bindings))} }\n}\n`;
   const classModules: Record<string, string> = {};
   for (const m of generated)
     for (const d of m.descriptors) if (d.kind !== "topic") classModules[d.name] = m.path;
@@ -130,8 +146,9 @@ export async function loadStdlibSource(modules?: readonly string[]): Promise<str
  *  other finds no module, and `standaloneErrors` says why. */
 export async function loadStdlibModules(
   modules?: readonly string[],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
 ): Promise<Record<string, string>> {
-  const generated = carriedGenerated(modules);
+  const generated = carriedGenerated(modules, source);
   const key = cacheKey(generated, modules);
   const cached = cachedModules.get(key);
   if (cached) return modules ? cached : withAppsModule(cached);
@@ -155,13 +172,12 @@ export async function loadStdlibModules(
 export function standaloneErrors(
   modules: readonly string[],
   embedded: readonly string[] = [],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
 ): (message: string) => string {
-  const carried = new Set<string>(carriedGenerated(modules).map((m) => m.path));
+  const carried = new Set<string>(carriedGenerated(modules, source).map((m) => m.path));
   const own = new Set(embedded);
   const refused = new Set(
-    [...GENERATED_MODULES.map((m) => m.path), APPS_MODULE].filter(
-      (name) => !carried.has(name) && !own.has(name),
-    ),
+    [...source.libraryModules, APPS_MODULE].filter((name) => !carried.has(name) && !own.has(name)),
   );
   return (message) => {
     const module = /^Could not load module '([^']*)'\.$/.exec(message)?.[1];
@@ -387,7 +403,7 @@ export async function stdlibBindings(
   const unavailable: Array<{ desc: ServiceBinding["desc"]; reason: string }> = [];
   if (!source.complete) {
     const descriptors: AnyDesc[] = [];
-    for (const module of GENERATED_MODULES) descriptors.push(...module.descriptors);
+    for (const module of source.generated) descriptors.push(...module.descriptors);
     if (mode) {
       for (const binding of given) {
         if (
@@ -427,7 +443,7 @@ export async function stdlibBindings(
   const bindings = bindHost([...defaults, ...own], {
     unavailable,
     ...(source.modules
-      ? { carriedModules: new Set(carriedGenerated(source.modules).map((m) => m.path)) }
+      ? { carriedModules: new Set(carriedGenerated(source.modules, source).map((m) => m.path)) }
       : {}),
     ...(refused
       ? {

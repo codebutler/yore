@@ -31,7 +31,7 @@ import { wrapFileWatch } from "../../../../sdk/wren/generated/system/files/host.
 import { Slider } from "../../../../sdk/gui/values.ts";
 import { Box, SplitView } from "../../../../sdk/gui/toolkit.ts";
 import { vfsWatch } from "../../../../sdk/system/files/internal/file-watch.ts";
-import { closeWrenModules } from "./wren-modules.ts";
+import { carriedSourceModules, closeWrenModules } from "./wren-modules.ts";
 
 const carried = closeWrenModules(["gui/toolkit", "system/program", "std/color"]);
 /** The brief's set, exactly as written: no closure. */
@@ -43,7 +43,7 @@ const programHost = async () =>
 const source: GeneratedBindingsSource = {
   name: "a packaged program",
   complete: false,
-  modules: carried,
+  ...carriedSourceModules(carried),
   async load() {
     return [
       ...(await import("../../../../sdk/wren/generated/gui/toolkit/host.ts")).bindings,
@@ -55,7 +55,7 @@ const source: GeneratedBindingsSource = {
 const briefSource: GeneratedBindingsSource = {
   name: "a packaged program",
   complete: false,
-  modules: brief,
+  ...carriedSourceModules(brief),
   load: programHost,
 };
 

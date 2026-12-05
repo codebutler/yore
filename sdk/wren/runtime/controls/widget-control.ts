@@ -26,7 +26,10 @@ import { subscribeHostEvent } from "../../bindings/dispatch.ts";
 import type { WrenType } from "../../bindings/types.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { wrapWidget } from "../../generated/gui/toolkit/host.ts";
-import { GENERATED_MODULES } from "../../generated/index.ts";
+import {
+  generatedBindingsSource,
+  type GeneratedBindingsSource,
+} from "../../generated-bindings-source.ts";
 import { sketchRows } from "../spec-model.ts";
 import { wrenLiteral, wrenString } from "../wren-literal.ts";
 import { stateStyles } from "./state-styles.ts";
@@ -158,13 +161,24 @@ function designOutline(widget: Widget, design: DesignerControl): void {
   else widget.noOutline();
 }
 
-/** Every generated class by name: a widget's may be in any module of the
- *  toolkit's (`gui/toolkit`, `gui/bars`, `gui/lists`…). */
-const GENERATED_CLASSES = new Map<string, unknown>(
-  GENERATED_MODULES.flatMap((m) =>
-    m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [[d.name, d] as const])),
-  ),
-);
+/** Every generated class the realm's bindings source serves, by name: a
+ *  widget's may be in any module of the toolkit's (`gui/toolkit`,
+ *  `gui/bars`, `gui/lists`…). A packaged program's source serves only the
+ *  modules it carries, which hold every control its forms use. */
+const classesBySource = new WeakMap<GeneratedBindingsSource, Map<string, unknown>>();
+function generatedClass(name: string): unknown {
+  const source = generatedBindingsSource();
+  let classes = classesBySource.get(source);
+  if (!classes) {
+    classes = new Map(
+      source.generated.flatMap((m) =>
+        m.descriptors.flatMap((d) => (d.kind === "topic" ? [] : [[d.name, d] as const])),
+      ),
+    );
+    classesBySource.set(source, classes);
+  }
+  return classes.get(name);
+}
 
 /** The stored values already reported as refused: a designer replays every
  *  row on each edit, and one bad value would warn each time. A cache of what
@@ -192,10 +206,13 @@ function warnRefused(type: string, key: string, value: PropValue, error: unknown
 export function widgetControlType(
   design: DesignerControl,
   Cls: (new () => Widget) | undefined = WIDGETS[design.widget],
-  desc: ClassDesc | undefined = GENERATED_CLASSES.get(design.widget) as ClassDesc | undefined,
+  desc: ClassDesc | undefined = generatedClass(design.widget) as ClassDesc | undefined,
 ): ControlType {
   if (!Cls) throw new Error(`Wrench: no widget class ${design.widget}.`);
-  if (!desc) throw new Error(`Wrench: no generated class for ${design.widget}.`);
+  if (!desc)
+    throw new Error(
+      `Wrench: no generated class for ${design.widget} in ${generatedBindingsSource().name}.`,
+    );
   const own = wrenchRows(design);
   const placedCalls: readonly FluentCall[] = design.placed ?? [];
   /** A keyed slot's making (a TabbedPane's pages), if it has one. */
@@ -669,7 +686,7 @@ export function widgetControlType(
 /** Whether an event's sample class carries anything (a handler stub then
  *  declares `e`). */
 function sampleCarries(sample: string): boolean {
-  const desc = GENERATED_CLASSES.get(sample) as { fields?: object; allFields?: object } | undefined;
+  const desc = generatedClass(sample) as { fields?: object; allFields?: object } | undefined;
   const fields = desc?.allFields ?? desc?.fields;
   return fields === undefined || Object.keys(fields).length > 0;
 }

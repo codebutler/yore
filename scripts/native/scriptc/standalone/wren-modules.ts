@@ -21,6 +21,11 @@ import {
 } from "../../../../sdk/wren/bindings/define.ts";
 import type { Params, WrenType } from "../../../../sdk/wren/bindings/types.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
+import { fullGeneratedBindings } from "../../../../sdk/wren/full-generated-bindings.ts";
+import {
+  bindGeneratedBindingsSource,
+  hasGeneratedBindingsSource,
+} from "../../../../sdk/wren/generated-bindings-source.ts";
 import { parseImports } from "../../../../sdk/wren/language/imports.ts";
 import { isLibraryImport } from "../../../../sdk/wren/module-names.ts";
 import { tokenize } from "../../../../sdk/wren/outline.ts";
@@ -64,9 +69,15 @@ function importsOf(source: string): string[] {
  */
 export async function programWrenImports(project: ProjectDoc): Promise<string[]> {
   const name = project.project.name || "The program";
+  // The program is prepared against the whole desktop library (its forms'
+  // controls are named by the library's classes): a build realm with no
+  // bindings source of its own offers the complete one meanwhile.
+  const release = hasGeneratedBindingsSource()
+    ? null
+    : bindGeneratedBindingsSource(fullGeneratedBindings);
   const prepared = await prepareProgram(project, {
     readLibrary: (path) => Promise.reject(new WrenLibraryRefusal(name, libraryName(path))),
-  });
+  }).finally(() => release?.());
   if (!prepared.ok) {
     const problem = prepared.problem;
     throw new Error(
@@ -225,4 +236,15 @@ export function closeWrenModules(imports: readonly string[]): string[] {
     reached.add(module);
   }
   return [...reached].sort(byCodeUnit);
+}
+
+/** A packaged bindings source's module fields for a carried set: the set
+ *  itself, the descriptors of its generated modules, and every generated
+ *  module's name (what an emitted `wren-bindings.ts` spells out). */
+export function carriedSourceModules(modules: readonly string[]) {
+  return {
+    modules,
+    generated: GENERATED_MODULES.filter((module) => modules.includes(module.path)),
+    libraryModules: GENERATED_MODULES.map((module) => module.path),
+  };
 }

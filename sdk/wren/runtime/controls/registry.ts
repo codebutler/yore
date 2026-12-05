@@ -11,6 +11,11 @@ import { Text, warningColor } from "../../../gui/toolkit.ts";
 import { Command } from "../../generated/gui/commands/Command.ts";
 import { Menu } from "../../generated/gui/toolkit/Menu.ts";
 import type { ControlType } from "./types.ts";
+import type { DesignerControl } from "../../bindings/designer.ts";
+import {
+  generatedBindingsSource,
+  type GeneratedBindingsSource,
+} from "../../generated-bindings-source.ts";
 import { widgetControlType } from "./widget-control.ts";
 import { defined } from "../../invariants.ts";
 
@@ -31,18 +36,36 @@ export const MENU_DESCRIPTION = Menu.description;
 /** What a command is (a form's commands are toolkit Commands): its hover text. */
 export const COMMAND_DESCRIPTION = Command.description;
 
-const BUILTIN_TYPES: readonly ControlType[] = BUILTIN_DESIGNS.map((design) =>
-  widgetControlType(design),
-);
+/** Each built-in control's type, made the first time it is asked for, per
+ *  bindings source: a type needs its widget's generated class, which the
+ *  realm's source serves (a packaged program's carries only the modules its
+ *  forms use, so its other controls are never made). */
+const builtBySource = new WeakMap<GeneratedBindingsSource, Map<string, ControlType>>();
 
-/** The controls offered for new placement in Wrench. */
-export const CONTROL_TYPES: readonly ControlType[] = BUILTIN_TYPES.filter(
-  (type) => type.design.toolbox !== "hidden",
-);
+function builtType(design: DesignerControl): ControlType {
+  const source = generatedBindingsSource();
+  let built = builtBySource.get(source);
+  if (!built) {
+    built = new Map();
+    builtBySource.set(source, built);
+  }
+  let type = built.get(design.widget);
+  if (!type) {
+    type = widgetControlType(design);
+    built.set(design.widget, type);
+  }
+  return type;
+}
+
+/** The controls offered for new placement in Wrench, in Toolbox order. */
+export function controlTypes(): readonly ControlType[] {
+  return BUILTIN_DESIGNS.filter((design) => design.toolbox !== "hidden").map(builtType);
+}
 
 /** A Toolbox control, or null for any other type name. */
 export function builtinControlType(type: string): ControlType | null {
-  return BUILTIN_TYPES.find((k) => k.type === type) ?? null;
+  const design = BUILTIN_DESIGNS.find((d) => d.widget === type);
+  return design ? builtType(design) : null;
 }
 
 /** The plain container's control type (`@wren-role container`). */
@@ -71,7 +94,7 @@ export class ControlRegistry {
 
   /** Every type the Toolbox offers, in its order. */
   all(): readonly ControlType[] {
-    return [...CONTROL_TYPES, ...this.#extra];
+    return [...controlTypes(), ...this.#extra];
   }
 
   /** Whether the project can use `type`. */

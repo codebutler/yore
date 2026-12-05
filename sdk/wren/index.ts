@@ -178,7 +178,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // A packaged program's: an import of a module it does not carry says why.
   const said =
     stdlib && source?.modules
-      ? stdlib.standaloneErrors(source.modules, Object.keys(opts.modules ?? {}))
+      ? stdlib.standaloneErrors(source.modules, Object.keys(opts.modules ?? {}), source)
       : null;
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
@@ -388,7 +388,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     }
   };
   try {
-    const base = stdlib ? await stdlib.loadStdlibSource(source?.modules) : hostSource();
+    const base =
+      stdlib && source ? await stdlib.loadStdlibSource(source.modules, source) : hostSource();
     // An embedder's own library (Wrench's generated object model) compiles
     // with the bootstrap, so its frames are library frames too.
     const bootstrap = opts.library ? `${base}\n${opts.library}` : base;
@@ -396,7 +397,7 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
     const modules = {
-      ...(stdlib ? await stdlib.loadStdlibModules(source?.modules) : {}),
+      ...(stdlib && source ? await stdlib.loadStdlibModules(source.modules, source) : {}),
       ...opts.modules,
     };
     const debug = opts.debug;

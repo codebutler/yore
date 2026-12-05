@@ -1,4 +1,12 @@
-import type { ServiceBinding } from "./bindings/define.ts";
+import type { AnyDesc, ServiceBinding } from "./bindings/define.ts";
+
+/** One generated Wren module: its path (`gui/form`), the TypeScript file it
+ *  was generated from, and its classes' descriptors. */
+export interface GeneratedModule {
+  readonly path: string;
+  readonly file: string;
+  readonly descriptors: readonly AnyDesc[];
+}
 
 /** Caller-side generated implementations offered by one VM-owning realm.
  * Descriptors/module sources and the real VM-local loader are independent.
@@ -18,6 +26,14 @@ export interface GeneratedBindingsSource {
    * standalone app", and a handle crosses as its nearest class in a carried
    * module. */
   readonly modules?: readonly string[];
+  /** The generated modules this source serves, with their descriptors:
+   * every one, or only the carried ones of a packaged program. What builds
+   * the stdlib and names a class reads them here, so a packaged program's
+   * graph holds no descriptor of a module it does not carry. */
+  readonly generated: readonly GeneratedModule[];
+  /** Every generated module's path in the desktop library, served or not:
+   * an import of one this source does not serve is refused by name. */
+  readonly libraryModules: readonly string[];
   load(): Promise<readonly ServiceBinding[]>;
 }
 

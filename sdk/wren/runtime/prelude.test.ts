@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
 import { containerNames } from "./controls/catalog.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
-import { CONTROL_TYPES } from "./controls/registry.ts";
+import { controlTypes } from "./controls/registry.ts";
 import {
   bootClassSource,
   runnableFormCode,
@@ -81,7 +81,7 @@ describe("prelude source", () => {
     // projectSource), after the prelude's own classes.
     const src = preludeSource(FORMS) + formBasesSource(FORMS);
     // No Wrench class per control type: a control is its generated widget.
-    for (const kind of CONTROL_TYPES)
+    for (const kind of controlTypes())
       expect(src).not.toMatch(new RegExp(`^class ${kind.type} `, "m"));
     // One getter per control (M2), on the form's base class, which every
     // copy of the form (Note.new(path)) inherits: `button1.text`.

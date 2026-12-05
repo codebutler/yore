@@ -305,9 +305,20 @@ interface View {
   /** The guest window is minimized (its Yore window is in the taskbar). Kept so
    *  the minimize/restore edges are each narrated to the shell exactly once. */
   minimized: boolean;
+  /** The primary view outlived its guest window with nothing to rebind onto,
+   *  so its Yore window is hidden until the program shows a window again. */
+  hidden?: boolean;
+  /** Pending hide of an orphaned primary (see ORPHAN_HIDE_MS). */
+  orphanTimer?: ReturnType<typeof setTimeout> | null;
   /** The renderer surface over `canvas`, built on first paint. */
   surface?: CanvasSurface;
 }
+
+/** How long the primary may have no guest window before its Yore window
+ *  hides. A program that closes one window and opens the next (a setup
+ *  dialog, then its main window) shows nothing in between for a moment; the
+ *  primary waits that out rather than vanish and come back. */
+const ORPHAN_HIDE_MS = 500;
 
 /** A taskbar button's icon size (Win98's small icon). */
 const SHELL_ICON_PX = 16;
@@ -651,6 +662,19 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // yore-windows it narrates view-open/geom/title/position/close and paints
   // into the transferred canvases.
 
+  function hasNotifyIcon(r: Renderer): boolean {
+    for (const perProcess of r._notifyIcons.values()) if (perProcess.size > 0) return true;
+    return false;
+  }
+
+  // The orphaned primary has a guest window again: cancel its pending hide;
+  // the shell shows a hidden one on the view-rebind just posted.
+  function adoptOrphan(view: View): void {
+    if (view.orphanTimer) clearTimeout(view.orphanTimer);
+    view.orphanTimer = null;
+    view.hidden = false;
+  }
+
   function compose(r: Renderer): void {
     const wins = Object.values(r.windows)
       .filter((w) => w.visible && !w.isChild && w.w > 0 && w.h > 0)
@@ -681,6 +705,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           zombiePrimary.crop = contentCrop(win, mode);
           views.set(win.hwnd, zombiePrimary);
           post({ type: "view-rebind", from, to: win.hwnd });
+          adoptOrphan(zombiePrimary);
           view = zombiePrimary;
         } else {
           // First-ever window adopts the shell's boot panel (primary); later
@@ -812,7 +837,28 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
           view.lastY = null;
           views.set(view.hwnd, view);
           post({ type: "view-rebind", from, to: view.hwnd });
+          adoptOrphan(view);
           continue;
+        }
+        // No other window is visible, yet the program runs on from the
+        // notification area (AOL Instant Messenger closes its buddy list and
+        // keeps its tray icon). Hide the primary instead of leaving the dead window's last
+        // frame up; the next window it shows is rebound onto it (above, and
+        // the zombie-primary rebind in the loop over `wins`), showing it again.
+        if (!view.hidden && !view.orphanTimer) {
+          const orphan = view;
+          orphan.orphanTimer = setTimeout(() => {
+            orphan.orphanTimer = null;
+            if (exited || orphan.hidden || views.get(orphan.hwnd) !== orphan) return;
+            const gwin = propertyAt(r.windows, String(orphan.hwnd));
+            if (gwin?.visible || gwin?._minimized) return;
+            // Only a program the user can still reach: one with an icon in
+            // the notification area. Anything else keeps its last frame, so
+            // the user can still close it.
+            if (!hasNotifyIcon(r)) return;
+            orphan.hidden = true;
+            post({ type: "view-hide", hwnd: orphan.hwnd });
+          }, ORPHAN_HIDE_MS);
         }
         continue;
       }

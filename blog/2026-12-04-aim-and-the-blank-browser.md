@@ -256,6 +256,48 @@ than sending.
 
 The fork's `main` carries all of it; pc vendors that commit.
 
+## Closing the buddy list
+
+That left the close. Closing the buddy list jumped to EIP `0x3c` from AIM's
+`AteWindowDestroy`: a parent window, while handling `WM_DESTROY`, frees the
+object behind each of its rich-text children, and the object's vtable was
+already garbage. It had been freed once before, by the child's own
+`WM_NCDESTROY`.
+
+The order was the emulator's. Its `DestroyWindow` walked the tree depth
+first and finished each child, `WM_DESTROY` and `WM_NCDESTROY` and all,
+before the parent heard anything. Windows sends `WM_DESTROY` to the window
+first and then down through its children while the whole tree still exists,
+and only then removes the windows, children first, each after its
+`WM_NCDESTROY`. A fixture that logs every window's two messages read
+`GgAaBbPp` on the old engine; Windows' order is `PAGBgabp`. With the two
+passes split, AIM's buddy-list teardown destroys its own children from
+`WM_DESTROY`, as it was written to, and shows its notice.
+
+![AIM's notice after closing the buddy list: it stays signed on in the notification area](assets/2026-12-04-aim-and-the-blank-browser/after-close-notice.png)
+
+Clicking OK then looked like it did nothing, and that one was pc's. The
+Wine app keeps its first Yore window for the whole session, moving it onto
+whatever guest window is still showing. After the notice closed, AIM had no
+visible window left, only a tray icon, so the Yore window kept the notice's
+last frame on screen. When the program still has a notification-area icon,
+the window now hides until the program shows a window again;
+double-clicking the tray icon brings the buddy list back in it. A program
+with no icon left keeps its last frame, so it can still be closed.
+
+The New User Wizard had a blank strip down its left side where its picture
+belongs. The picture is an `_Oscar_Static` on the page, and the page sizes
+it with oscarui's `StaticGetMinimumSize`, which answered 0×0: the control's
+window long 0, where it keeps its object, was empty. `_Oscar_Static`
+allocates that object in `WM_NCCREATE`. The emulator's dialog-template
+loader built a `CREATESTRUCT` for each control and sent `WM_CREATE` with it,
+but never `WM_NCCREATE`, in any dialog, not just this one. A fixture with a
+control that stores a marker in `WM_NCCREATE` reads it back as 0 in
+`WM_CREATE` on the old engine; sending `WM_NCCREATE` first fixed the fixture
+and the wizard.
+
+![AIM's New User Wizard with its picture on the left](assets/2026-12-04-aim-and-the-blank-browser/after-wizard.png)
+
 Some honest caveats:
 
 - **The window table shrank.** Upstream now keeps each window's update region
@@ -266,12 +308,9 @@ Some honest caveats:
 - **The browser is blank.** Navigation records the URL and reports
   `READYSTATE_COMPLETE`, and no events fire. A program that waits for
   `DocumentComplete`, or reads the document, will find nothing there.
-- **Closing AIM still crashes.** Closing the buddy list jumps to EIP `0x3c`
-  inside AIM's own `AteWindowDestroy`, a virtual call through a stale vtable.
-  A throwaway build with `CLSID_WebBrowser` creation turned off (AIM's
-  behaviour before the merge) crashes at the same EIP with the same stack, so
-  the new control isn't the cause. Nothing earlier ever reached that code: the
-  old engine crashed at sign-on.
+- **Two windows paint late.** The closing notice's "Do not show me this
+  message again" box, and the buddy list's tree and buttons when the list is
+  reopened from the tray, appear only after something repaints them.
 - **One small visual difference.** In mIRC's Options dialog, the category
   tree's scroll-up arrow is enabled at the top of the list on the new build
   and greyed on `main`. PuTTY's configuration dialog renders identically on

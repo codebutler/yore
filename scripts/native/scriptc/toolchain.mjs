@@ -11,7 +11,8 @@
 //      CMake/Ninja and llvm@22, in `packages/llvm-darwin-arm64/bin` where
 //      the compiler resolves the helper from its own workspace.
 //      The fork's build validates the helper's protocol, version and target;
-//   4. `scriptc-cli`, an executable wrapper over the workspace's cli.
+//   4. `scriptc-cli`, an executable wrapper over the workspace's cli, which
+//      gives the compiler a larger V8 heap (COMPILER_HEAP_MB).
 // The `ref` stamp is written last, so an interrupted build is redone, and a
 // cache stamped with another ref is refused rather than overwritten.
 //
@@ -37,7 +38,10 @@ const FORK = "https://github.com/codebutler/scriptc";
 const PNPM = ["--yes", "pnpm@11.1.3"];
 const HELPER_PACKAGE = "@scriptc/llvm-darwin-arm64";
 const MIN_NODE_MAJOR = 24;
-const BUILD_REVISION = "source-helper-1";
+const BUILD_REVISION = "source-helper-2";
+// The compiler's V8 heap, in MiB. A whole app's compile peaks at about
+// 4.2 GB (Glyphs, 2026-12), right at Node's default limit; this leaves room.
+const COMPILER_HEAP_MB = 12288;
 
 /** The default cache directory for a ref. */
 export function defaultCacheDir(ref = SCRIPTC_REF) {
@@ -147,7 +151,10 @@ export async function ensureScriptc(options = {}) {
 
   const main = join(checkout, "packages", "cli", "dist", "main.js");
   if (!existsSync(main)) throw new Error(`the workspace build left no cli at ${main}`);
-  await writeFile(cli, `#!/bin/sh\nexec node ${shellQuote(main)} "$@"\n`);
+  await writeFile(
+    cli,
+    `#!/bin/sh\nexec node --max-old-space-size=${String(COMPILER_HEAP_MB)} ${shellQuote(main)} "$@"\n`,
+  );
   await chmod(cli, 0o755);
   await writeFile(buildRevisionPath, `${BUILD_REVISION}\n`);
   await writeFile(stampPath, `${SCRIPTC_REF}\n`);

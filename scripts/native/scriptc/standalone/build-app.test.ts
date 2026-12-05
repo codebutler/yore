@@ -2,14 +2,14 @@
 // bindings source reduced to what its program reaches, and the entry that
 // binds them. The running package is session.test.ts's.
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
-import { mainEntrySource, writeAppPackage } from "./build-app.ts";
+import { installedNodeTypes, mainEntrySource, writeAppPackage } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 import type { AppPackage } from "./package.ts";
@@ -108,4 +108,16 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
       writeAppPackage("paints-desktop", join(out, "desktop.ts"), { waps: [fixture("paints.wap")] }),
     ),
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
+});
+
+test("Node's types are looked for on disk, where ScriptC looks, not in Bun's install cache", async () => {
+  const outside = join(folder, "types-outside", "source");
+  await mkdir(outside, { recursive: true });
+  // Bun resolves @types/node from anywhere (its global cache); ScriptC does not.
+  expect(installedNodeTypes(outside)).toBe(false);
+  const installed = join(folder, "types-installed");
+  await mkdir(join(installed, "node_modules", "@types", "node"), { recursive: true });
+  await writeFile(join(installed, "node_modules", "@types", "node", "package.json"), "{}");
+  await mkdir(join(installed, "app", "source"), { recursive: true });
+  expect(installedNodeTypes(join(installed, "app", "source"))).toBe(true);
 });

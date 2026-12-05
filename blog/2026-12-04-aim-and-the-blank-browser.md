@@ -280,8 +280,23 @@ Clicking OK then looked like it did nothing, and that one was pc's. The
 Wine app keeps its first Yore window for the whole session, moving it onto
 whatever guest window is still showing. After the notice closed, AIM had no
 visible window left, only a tray icon, so the Yore window kept the notice's
-last frame on screen. It now hides until the program shows a window again;
-double-clicking the tray icon brings the buddy list back in it.
+last frame on screen. When the program still has a notification-area icon,
+the window now hides until the program shows a window again;
+double-clicking the tray icon brings the buddy list back in it. A program
+with no icon left keeps its last frame, so it can still be closed.
+
+The New User Wizard had a blank strip down its left side where its picture
+belongs. The picture is an `_Oscar_Static` on the page, and the page sizes
+it with oscarui's `StaticGetMinimumSize`, which answered 0×0: the control's
+window long 0, where it keeps its object, was empty. `_Oscar_Static`
+allocates that object in `WM_NCCREATE`. The emulator's dialog-template
+loader built a `CREATESTRUCT` for each control and sent `WM_CREATE` with it,
+but never `WM_NCCREATE`, in any dialog, not just this one. A fixture with a
+control that stores a marker in `WM_NCCREATE` reads it back as 0 in
+`WM_CREATE` on the old engine; sending `WM_NCCREATE` first fixed the fixture
+and the wizard.
+
+![AIM's New User Wizard with its picture on the left](assets/2026-12-04-aim-and-the-blank-browser/after-wizard.png)
 
 Some honest caveats:
 

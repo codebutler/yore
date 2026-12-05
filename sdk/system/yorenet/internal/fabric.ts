@@ -999,6 +999,9 @@ export async function ensureOnline(): Promise<void> {
     // standalone app) fails this attempt like any other: its callers' awaits
     // fail with the error rather than wait forever. An attempt already
     // settled or cancelled is left as it is.
+    // Its stack is said where a developer looks: a real bug in the sequence
+    // (a TypeError, a failed import) is otherwise only a tray toast.
+    console.error("[network] connect threw:", e);
     if (connectPromise !== promise) return;
     const code =
       e !== null && typeof e === "object" && "code" in e && typeof e.code === "string"

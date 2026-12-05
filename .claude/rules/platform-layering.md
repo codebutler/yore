@@ -291,15 +291,20 @@ one place that decides what fills every host seam for that platform.
   (the emitted `wren-bindings.ts`: the carried modules' descriptors and
   host adapters, and the library's module names). The stdlib and the
   control registry read descriptors from the bound source, never from
-  `sdk/wren/generated/index.ts`, which only the complete source
-  (`full-generated-bindings.ts`) imports, so a package's graph holds no
-  module it does not carry. The emitted entry binds it and the Wren
+  `sdk/wren/generated/index.ts`. Nothing in a package's graph imports that
+  index (the complete source, `full-generated-bindings.ts`, does, and so do
+  the editor-side and build-time modules — the reference, the language
+  library, the declarations and the closure), so a package's graph holds no
+  module it does not carry; its form apps' gates check it. The emitted entry binds it and the Wren
   worker (`standalone/wren.ts`; the Bun build's worker is
   `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface:
   its init says so, the page's `DrawingThread.unavailable` carries the
   reason, and a Canvas refuses a Wren Paint handler with it — a runtime
   error on the app's Run-time error sheet, "Wren drawing is not available in
-  a standalone app"). `wallpaper` and `saver` entries are not
+  a standalone app"). A Shape's retained picture still draws: the macOS
+  root provides `providePictureThread(pictureReplayThread())`, which hands
+  it to the window renderer, so it never takes that thread. `wallpaper`
+  and `saver` entries are not
   packaged. The YoreOS root is in no package's graph. The macOS root binds
   its own storage and files, the appearance preferences and the identity
   every standalone app shares (`macos-app/shared-store.ts`), and

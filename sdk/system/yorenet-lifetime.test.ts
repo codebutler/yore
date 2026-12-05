@@ -145,7 +145,10 @@ test("a connect attempt whose probe throws rejects ensureOnline with that error"
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
     ]);
-    expect(err).toBe("");
+    // The thrown error's stack is on the console, once, as well.
+    expect(err).toStartWith("[network] connect threw:");
+    expect(err).toContain("Network status is not available here");
+    expect(err.split("[network]")).toHaveLength(2);
     expect(out).toContain("REJECTED");
     expect(exit).toBe(0);
   } finally {

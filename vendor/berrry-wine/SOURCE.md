@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `67431c7d435c7fa232c091455d6cccc31db1cb01` (2026-12-05).
+- **Vendored snapshot:** fork commit `6481dfb5ef0ebb885f4bc65240e28ecadf7a4bad` (2026-12-05).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -59,6 +59,10 @@ audio, threading and network imports.
     WS_EX_TRANSPARENT.
   - MoveWindow and SetWindowPos treat a negative size as zero. A -2 width
     made a 65534-pixel window that covered AIM's reopened buddy list.
+  - Releasing the mouse capture queues a mouse move for the window under
+    the cursor, as USER does; a push button's click is therefore followed by
+    one more message. PuTTY's configuration dialog ends its own message loop
+    on that message, so Cancel did nothing.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

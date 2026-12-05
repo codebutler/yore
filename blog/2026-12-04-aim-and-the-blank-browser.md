@@ -334,6 +334,22 @@ that page's tree became an enormous visible window over the Online tab.
 
 ![The Screen Name dialog with its ScreenName label art](assets/2026-12-04-aim-and-the-blank-browser/after-screen-name.png)
 
+## One more message
+
+PuTTY's Cancel button had never closed PuTTY, on `main` either. PuTTY 0.60
+runs its configuration dialog through its own loop: it reads an "end" flag,
+dispatches the message, and breaks if the flag it read was set. Cancel sets
+the flag while its `BN_CLICKED` is being dispatched, so the loop only
+notices on the next message. On Windows there always is one: a button
+releases its mouse capture on button-up, and releasing capture makes USER
+queue a mouse move (Wine's `ReleaseCapture` sends a zero-distance mouse
+input for exactly this). In the emulator nothing came after the click, and
+the loop sat in `GetMessage` for good. A released capture now queues that
+move. The first attempt queued it before the button's `BN_CLICKED`, which
+the emulator posts where Windows sends it, so it was used up first; queuing
+it after the click, where `GetMessage` would return an input message on
+Windows, closed PuTTY.
+
 Some honest caveats:
 
 - **The window table shrank.** Upstream now keeps each window's update region

@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `6481dfb5ef0ebb885f4bc65240e28ecadf7a4bad` (2026-12-05).
+- **Vendored snapshot:** fork commit `e75da4ee83de8fb82d683be41b8b77771c8e2af3` (2026-12-05).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -63,6 +63,9 @@ audio, threading and network imports.
     the cursor, as USER does; a push button's click is therefore followed by
     one more message. PuTTY's configuration dialog ends its own message loop
     on that message, so Cancel did nothing.
+  - SRCINVERT from an indexed bitmap xors palette indexes only in Win16
+    programs (JezzBall's DDB sprites); a Win32 program's XOR is in RGB. AIM's
+    masked artwork (XOR, mask, XOR) came out in the wrong colours.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

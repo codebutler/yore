@@ -334,6 +334,23 @@ that page's tree became an enormous visible window over the Online tab.
 
 ![The Screen Name dialog with its ScreenName label art](assets/2026-12-04-aim-and-the-blank-browser/after-screen-name.png)
 
+## The wrong colours
+
+With its picture back, the wizard showed it in tan and black, where the
+bitmap in `AimRes.dll` is blue with coloured faces. The bitmap reached
+`CreateDIBitmap` intact, and the same call in a fixture came out blue. The
+difference was how AIM draws it: oscore's `ArtworkDrawWithMask` is the
+classic transparent blit, `SRCINVERT`, then `SRCAND` with a monochrome mask,
+then `SRCINVERT` again. Replaying that sequence in the fork's runner gave
+the tan pixel at the last step: black XOR blue came out tan. The raster
+kernel has a rule for Win16 sprite strips (JezzBall's) that XORs palette
+indexes when the destination colour is in the source's palette. Black was in
+the art's palette at index 36, the blue was index 32, and 36 XOR 32 is
+index 4, which is tan. The rule now applies to Win16 programs only; a Win32
+program's bitmap on a true-colour screen XORs colours. The buddy list's
+button icons, drawn the same way, had been black silhouettes for the same
+reason.
+
 ## One more message
 
 PuTTY's Cancel button had never closed PuTTY, on `main` either. PuTTY 0.60

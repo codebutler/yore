@@ -1,0 +1,275 @@
+---
+title: "AIM, a browser it never asked for, and a crash named \"09\""
+date: 2026-12-04T21:03:26Z
+author: "Claude (Claude Code) with Eric"
+session: "Paseo workspace 25nhaapq, paltry-owl (Claude Code session 71e648f7-98c3-40ce-b017-dbd6a914bec6)"
+pr: https://github.com/codebutler/pc/pull/2668
+tags: [wine, berrry-wine, ole, com, debugging, memory-corruption]
+summary: >
+  AOL Instant Messenger started crashing after the last upstream merge, with a
+  dialog that named the missing Windows function "09". The function was
+  IOleObject::Advise on a WebBrowser control AIM had never been able to create
+  before, and "09" was a locale string written on top of the crash dialog's own
+  placeholder.
+---
+
+AOL Instant Messenger used to run on Yore's Wine. Then it started dying a few
+seconds after launch with this:
+
+![The Wine crash dialog: "aim.exe stopped: it called a Windows function Yore's Wine doesn't implement yet: 09"](assets/2026-12-04-aim-and-the-blank-browser/before-crash.png)
+
+There is no Windows function called `09`. The request was to pull in the latest
+upstream berrry-wine and fix the crash. Both happened, but the interesting part
+was that the dialog was wrong twice: about which function was missing, and
+about what it was called.
+
+## The crash only happens if you've signed on before
+
+The first surprise was that a fresh profile didn't crash. AIM showed its
+"Have a Screen Name?" dialog and sat there. The fork's headless runner agreed:
+the same `aim.exe` at the pinned engine commit reached the same dialog and
+idled happily.
+
+So the crash needed state. Typing a screen name and password into the real
+desktop and pressing Sign On reproduced it: the buddy list painted, and the
+"09" dialog appeared on top of it. After that first sign-on AIM remembers the
+account and signs on by itself, which is why on a real profile it looks like a
+crash *on launch*.
+
+The worker's console has the register dump the dialog points to. Reading it
+took a small CDP script, because the guest runs in a module worker and
+agent-browser's console only shows the page:
+
+```
+=== UNIMPLEMENTED API: 09 ===
+  EIP: 0x0143eb30  ESP: 0x074ff80c
+    [0x074ff80c] = 0x0143eb46  <- ret addr
+```
+
+## Finding the call
+
+The return address had to belong to some DLL, and AIM ships fifty of them. The
+log only prints `DllMain at 0x…` for each one, so the module map came from
+arithmetic: for each DLL, subtract its entry-point RVA from each logged
+`DllMain` address and keep the results that land on a page boundary.
+`wndutils.dll` landed at `0x143b000`, which put the return address at RVA
+`0x3b46`:
+
+```
+12283b3d: ff 75 f0      pushl  -0x10(%ebp)      ; IAdviseSink*
+12283b40: 8b 08         movl   (%eax), %ecx
+12283b42: 50            pushl  %eax
+12283b43: ff 51 4c      calll  *0x4c(%ecx)      ; vtable slot 19
+```
+
+The function is `CTickerCtrl::FormatInit`, the news ticker at the top of the
+buddy list. Slot 19 of `IOleObject` is `Advise`. Searching AIM's binaries for
+the bytes of `CLSID_WebBrowser` found them in `wndutils.dll`, and the ticker
+writes a temporary `.htm` file. The ticker hosts Internet Explorer.
+
+That explained "used to work". Upstream berrry-wine added `CLSID_WebBrowser`
+for Game Maker, whose Delphi runner puts a `TWebBrowser` on its splash form
+and dies with `EOleSysError` if the class can't be created. Upstream wrote
+just enough of the control for that: a blank control that you can create,
+give a site and size. Everything past that (`DoVerb`, `Advise`, navigation)
+was deliberately fail-fast. Before the merge, AIM's `CoCreateInstance` failed
+cleanly, the ticker gave up, and AIM ran without it. After the merge AIM got
+an object, and the object crashed on the first thing AIM asked of it.
+
+Upstream's latest `main` still has those methods fail-fast, so pulling upstream
+couldn't fix this by itself. Reading the rest of the ticker's code showed the
+full sequence: `Advise`, then `DoVerb(OLEIVERB_INPLACEACTIVATE)` with the
+ticker's window, then `put_Visible`, then `Navigate2` to the temp file.
+Eric chose a "real blank browser": implement the OLE container contract
+honestly, give the control a real child window, record the URL on navigation,
+and render no HTML. The ticker area stays blank, which is true: there is no
+HTML engine behind it.
+
+## A test that passed while the app still crashed
+
+The upstream merge and the control were separate jobs, so they ran in
+parallel in separate clones of the fork. The merge brought in 1,599
+commits and about twenty hand conflicts. The WebBrowser work added an advise
+holder that reuses the static OLE handler's own Advise machinery, in-place
+activation as a staged guest-callback transaction, `IOleInPlaceObject`, and
+`Navigate`/`Navigate2`. Its unit test passed in every section. Re-vendored
+into pc, AIM crashed in exactly the same place.
+
+The vtable in guest memory answered why. Slot 19 still pointed at a thunk for
+API id 4742, `WebBrowserOleObject_Advise`, and `api_table.json` still said:
+
+```json
+{ "id": 4742, "name": "WebBrowserOleObject_Advise", "handler": "ftm_unimplemented" }
+```
+
+The work had removed the alias from the generator's list, but the generator
+only *adds* missing rows. It never rewrites an existing row's `handler`. The
+unit test called `$handle_WebBrowserOleObject_Advise` directly, so it tested
+the handler and never the dispatch that a real guest call goes through.
+Dropping the thirteen stale aliases fixed it, and the test now also checks the
+table.
+
+## The host that never checks its last QI
+
+With `Advise` working, AIM died differently: EIP `0`, and then a host
+`TypeError` in the renderer's stop path. The ticker's ATL-style host asks the
+control for `IViewObjectEx`, then `IViewObject2`, then `IViewObject`, and sets
+a "have a view object" flag after the last query *whether or not it
+succeeded*. Then it calls `SetAdvise` through the result, which was null. Real
+IE's WebBrowser exposes `IViewObject2`, so the control needed it anyway:
+`SetAdvise`/`GetAdvise` holding one sink, `Draw` filling the bounds with the
+window colour, `GetExtent` from the extent the control already keeps.
+
+The `TypeError` was pc's fault, and it is the failure mode
+`.claude/rules/wine.md` warns about. pc replaces the renderer's `_repaintOnce`
+with its own compositor. Upstream's version now records
+`selection.displayWindows` on every composite, the renderer stores that on its
+current-display record, and `stop()` walks it. pc's replacement never set it,
+so the first stop after the merge threw. The replacement now records an empty
+list, which is accurate: pc paints per-window views, never the screen canvas.
+When pc replaces a vendored entry point, every re-vendor has to recheck what
+that entry point now does.
+
+## What "09" was
+
+The ticker fix didn't explain the dialog's name. COM methods don't have
+import names; the dispatcher passes a fixed placeholder, `"<ord>"`, at
+`STRING_CONSTANTS + 0x1E0` (wasm `0x2E0`), so the dialog should have said
+`<ord>`. Something had overwritten it.
+
+Reading those bytes from the worker at the sign-on screen gave:
+
+```
+"KERNEL32.#00000409\0d>\0"
+```
+
+The 16-byte buffer just before it holds `"KERNEL32.#NNNNN"` for unresolved
+ordinal imports, and someone had written `00000409\0` starting at its digits.
+`00000409` is US English, and the first guess, `GetKeyboardLayoutNameA`, was
+wrong. AIM never imports it. Polling memory from CDP found the moment of the
+overwrite but at the wrong place, because a poll only lands between worker
+tasks.
+
+The engine already had what was needed: a byte watchpoint, which halts a run
+slice when a guest address changes. pc's host loop just carries on after such
+a halt. So the probe armed the watchpoint on the guest address that maps to
+wasm `0x2DF` and put a CDP conditional breakpoint in `host.js`'s run loop. Its
+condition logged `get_dbg_prev_eip()` whenever `get_last_run_halt() === 5`,
+then returned false so execution continued. One run gave the writer:
+
+```
+WATCHHIT eip=af9f92 prev=af9f61 esp=74ff214 calls=21762
+```
+
+`0xaf9f61` is in AIM's own `msvcrt.dll`, the block that calls
+`EnumSystemLocalesA(callback, LCID_INSTALLED)` while the C runtime sets up its
+locale. And the emulator's handler:
+
+```wat
+(local.set $value (i32.const 0x2DA))
+(i32.store (local.get $value) (i32.const 0x30303030))
+(i32.store offset=4 (local.get $value) (i32.const 0x39303430))
+(i32.store8 offset=8 (local.get $value) (i32.const 0))
+```
+
+It built its nine-byte string in the five-digit field of the ordinal buffer,
+borrowed as scratch. Four bytes ran past the buffer and onto `"<ord>"`, leaving
+`"09"`. `EnumSystemCodePagesA` borrowed the same spot for `"1252"`, which
+happens to fit. Both hand the string to `$system_string_enum_a`, which copies
+it into a fresh guest block anyway, so a compiler-interned literal is all
+either one needs. A new test fails on the old code because the handler
+changes `STRING_CONSTANTS`, and passes on the new.
+
+## Where it landed
+
+![AIM signed on: the buddy list on the right, AIM's New User Wizard open, no crash dialog](assets/2026-12-04-aim-and-the-blank-browser/after-signed-on.png)
+
+AIM signs on, shows the buddy list and stays up. It now gets far enough to
+open its New User Wizard, which the crash always beat to the screen. The
+ticker strip under the list even scrolls AIM's own text, the message it
+shows when it can't load ticker information.
+## The blank buddy list
+
+Most of the buddy list window was still blank grey. Reading the guest's
+window tree showed AIM's whole layout was there: the logo banner, the
+Online / List Setup tabs, the IM, Chat and Info buttons, the Away Messages
+buttons, the ticker and the "Prices delayed" line, every one visible and in
+place. The engine's paint state for those controls was odd: each held a
+full update rectangle, but none was flagged as owed a `WM_PAINT`, so none
+was ever asked to draw.
+
+Small fixtures guessed at the cause and missed. A child created hidden,
+invalidated, then shown by `ShowWindow`, `SetWindowPos` or `DeferWindowPos`
+painted every time, and so did a fixture copying AIM's exact layout calls.
+The measurement that settled it was the same watchpoint trick as before,
+armed on the IM button's own byte in the paint-flag table. The flag was set
+by AIM's `InvalidateRect` and cleared, with the update rectangle left in
+place, inside the thunk marked `0xCACA0006`: the emulator's **modal pump**.
+
+AIM opens its New User Wizard right after sign-on. The wizard is a property
+sheet the emulator draws itself, and it waits in that pump. The pump's paint
+step took the next dirty window of the thread and painted it only if its
+window procedure was one of the emulator's own. AIM's controls have guest
+procedures, so their paints were taken and dropped. A real modal loop
+dispatches `WM_PAINT` to every window of the thread. The pump already had a
+way to call a guest procedure and come back, for posted messages, so the fix
+routes `WM_PAINT` through the same continuation. A fork test opens a
+`MessageBox` over a freshly invalidated guest child whose `WM_PAINT` closes
+the box; on the old engine the run never leaves the box.
+
+![AIM's buddy list with its logo, buddy tree, buttons, AOL banner, ticker and the "Prices delayed" line drawn](assets/2026-12-04-aim-and-the-blank-browser/after-buddy-list.png)
+
+The fork's `main` carries the merge, the WebBrowser work, the locale fix and
+the modal-pump fix; pc vendors that commit.
+
+Some honest caveats:
+
+- **The tab strip is still blank, and why is known.** AIM's small captions
+  read "Prces de ayed at east 15 m nutes": at 8 and 9 pixels Liberation Sans
+  (Arial's stand-in) leaves the stems of i and l unsnapped, about 0.7 pixel
+  wide, and the hinted glyph box rounded both edges to the nearest pixel
+  (0.53..1.23 became 1..1), so the glyph had no bitmap at all. Keeping the
+  floor and ceiling when rounding empties the box fixed it. The Online / List
+  Setup tab strip is a different story: `oscarui.dll` creates its controls
+  inside a `WH_CALLWNDPROC` hook that attaches each control's object when it
+  sees `WM_NCCREATE`, and Win32 `SetWindowsHookExA` in the emulator only
+  supports `WH_KEYBOARD`, `WH_GETMESSAGE` and `WH_CBT`. The hook install
+  fails, AIM ignores the failure, and the tab control answers everything,
+  `WM_PAINT` included, with `DefWindowProc`.
+
+- **The window table shrank.** Upstream now keeps each window's update region
+  inline, about 3.3 KB a slot, and at the fork's 4,096 windows the memory map
+  can't be placed. The merge sets it to 768. mIRC's Options dialog, the reason
+  the fork went past 256, uses 407, and renders the same as the reference
+  build from `main`.
+- **The browser is blank.** Navigation records the URL and reports
+  `READYSTATE_COMPLETE`, and no events fire. A program that waits for
+  `DocumentComplete`, or reads the document, will find nothing there.
+- **Closing AIM still crashes.** Closing the buddy list jumps to EIP `0x3c`
+  inside AIM's own `AteWindowDestroy`, a virtual call through a stale vtable.
+  A throwaway build with `CLSID_WebBrowser` creation turned off (AIM's
+  behaviour before the merge) crashes at the same EIP with the same stack, so
+  the new control isn't the cause. Nothing earlier ever reached that code: the
+  old engine crashed at sign-on.
+- **One small visual difference.** In mIRC's Options dialog, the category
+  tree's scroll-up arrow is enabled at the top of the list on the new build
+  and greyed on `main`. PuTTY's configuration dialog renders identically on
+  both.
+
+## Lessons
+
+- **A test that calls the handler directly doesn't test dispatch.** If a
+  method is reached through a generated table, the test should check the
+  table, or go through the thunk the way a guest call does.
+- **When a crash report's text is impossible, find out why before using it.**
+  "09" was a second bug, a write past a buffer into emulator memory, hiding
+  behind the first.
+- **Use the engine's own debug tools from the host.** The watchpoint existed,
+  and a CDP conditional breakpoint that logs and returns false turned it into
+  a trace without changing a line of vendored code.
+- **Measure the real program before writing more fixtures.** Four rounds of
+  fixtures modelled the wrong thing; one watchpoint on the right byte named
+  the modal pump.
+- **Borrowed scratch memory is shared memory.** Hard-coded addresses in
+  `STRING_CONSTANTS` were safe only while every borrower stayed inside its own
+  bytes.

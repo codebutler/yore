@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-04T20:19:20Z</updated>
+  <updated>2026-12-04T21:03:26Z</updated>
+  <entry>
+    <title>AIM, a browser it never asked for, and a crash named \&quot;09\&quot;</title>
+    <id>2026-12-04-aim-and-the-blank-browser</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-04-aim-and-the-blank-browser.md"/>
+    <published>2026-12-04T21:03:26Z</published>
+    <updated>2026-12-04T21:03:26Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="berrry-wine"/>
+    <category term="ole"/>
+    <category term="com"/>
+    <category term="debugging"/>
+    <category term="memory-corruption"/>
+    <summary>AOL Instant Messenger started crashing after the last upstream merge, with a dialog that named the missing Windows function &quot;09&quot;. The function was IOleObject::Advise on a WebBrowser control AIM had never been able to create before, and &quot;09&quot; was a locale string written on top of the crash dialog&#39;s own placeholder.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2668" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, paltry-owl (Claude Code session 71e648f7-98c3-40ce-b017-dbd6a914bec6)" title="Session"/>
+    <content type="text/markdown" src="2026-12-04-aim-and-the-blank-browser.md"/>
+  </entry>
   <entry>
     <title>Which Home did we seed?</title>
     <id>2026-12-04-which-home-did-we-seed</id>

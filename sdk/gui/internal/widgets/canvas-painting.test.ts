@@ -491,12 +491,8 @@ test("a picture on a window whose thread draws nothing is drawn by the host's pi
     const actions = host.renderer.commands.flatMap((command) =>
       "action" in command ? [command.action] : [],
     );
-    expect(actions).toContainEqual(
-      expect.objectContaining({
-        type: "drawing-picture",
-        value: expect.objectContaining({ frame: 1, picture }),
-      }),
-    );
+    const drawn = actions.find((action) => action.type === "drawing-picture");
+    expect(drawn).toMatchObject({ type: "drawing-picture", value: { frame: 1, picture } });
     expect(actions.at(-1)).toMatchObject({ type: "worker-frame-committed" });
     canvas.dispose();
   } finally {

@@ -108,20 +108,16 @@ const FORM_APPS = [
 ] as const;
 
 for (const { id, bound } of FORM_APPS) {
-  test(
-    `standalone ${id} ships without the desktop`,
-    async () => {
-      const { inputs, files, main } = await appGraph(id, { bun: true });
-      // The bundle really holds the app and its run time (an empty graph would
-      // pass vacuously).
-      expect(main).not.toBe("");
-      expect(files).toContain("shell/platforms/macos-app/runtime.ts");
-      expect(files).toContain("sdk/wren/runtime/runtime.ts");
-      expect(files).toContain("sdk/wren/generated/gui/form/host.ts");
-      expect(leaksOf(inputs, files, main, WRENCH_DESKTOP_ONLY)).toEqual([]);
-    },
-    60_000,
-  );
+  test(`standalone ${id} ships without the desktop`, async () => {
+    const { inputs, files, main } = await appGraph(id, { bun: true });
+    // The bundle really holds the app and its run time (an empty graph would
+    // pass vacuously).
+    expect(main).not.toBe("");
+    expect(files).toContain("shell/platforms/macos-app/runtime.ts");
+    expect(files).toContain("sdk/wren/runtime/runtime.ts");
+    expect(files).toContain("sdk/wren/generated/gui/form/host.ts");
+    expect(leaksOf(inputs, files, main, WRENCH_DESKTOP_ONLY)).toEqual([]);
+  }, 60_000);
 
   test(`standalone ${id} carries fewer than ${String(bound)} files`, async () => {
     const { files } = await appGraph(id, { bun: true });

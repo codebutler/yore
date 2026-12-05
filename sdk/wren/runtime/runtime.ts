@@ -1029,7 +1029,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function showRuntimeError(r: ErrorReport, where: string): void {
     runtimeError(r, where).catch((error: unknown) => {
       console.error("[wren-run] the Run-time error sheet could not open:", error);
-      cb.output({ kind: "error", text: `The Run-time error sheet could not open: ${String(error)}` });
+      cb.output({
+        kind: "error",
+        text: `The Run-time error sheet could not open: ${String(error)}`,
+      });
     });
   }
 

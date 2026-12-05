@@ -44,8 +44,10 @@ import {
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
+  hideSingleWindow,
   minimizeWindow,
   restoreWindow,
+  showSingleWindow,
   showWindowGroup,
 } from "../../sdk/system/windows.ts";
 import {
@@ -216,6 +218,9 @@ interface ShellView {
   /** Watches the Yore window's `.minimized` class so a user taskbar restore is
    *  relayed to the guest (restore-request). Live only while minimized. */
   restoreObserver: (() => void) | null;
+  /** The primary outlived its guest window with no other window to show
+   *  (view-hide): its Yore window is hidden until the next view-rebind. */
+  hidden?: boolean;
 }
 
 export function createWineWorkerDriver(
@@ -1185,6 +1190,17 @@ export function createWineWorkerDriver(
         if (dup && dup !== v) destroyView(dup);
         v.hwnd = m.to;
         views.set(m.to, v);
+        if (v.hidden) {
+          v.hidden = false;
+          if (v.window) showSingleWindow(v.window);
+        }
+        break;
+      }
+      case "view-hide": {
+        const v = views.get(m.hwnd);
+        if (!v || v.hidden || !v.window) break;
+        v.hidden = true;
+        hideSingleWindow(v.window);
         break;
       }
       case "view-frame": {

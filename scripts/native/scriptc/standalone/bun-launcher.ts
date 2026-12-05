@@ -18,8 +18,6 @@ import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
 import type { AppPackage } from "./package.ts";
-import { bindPackagedWren } from "./wren.ts";
-import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
 /** The resource root's path (a `file:` URL the executable set). */
@@ -33,16 +31,17 @@ export async function runBunPackagedApp(
   pkg: AppPackage,
   /** The optional seams the app's code reaches (the build's choice). */
   bindings: readonly SingleAppBinding[],
-  /** A Wrench package's Wren bindings, reduced to what its program reaches
-   *  (the emitted wren-bindings.ts); none for a native app. */
-  wren?: GeneratedBindingsSource,
+  /** A Wrench package's Wren: binds its reduced bindings source (the
+   *  emitted wren-bindings.ts) and VMs in the given workers (`wren.ts`'s
+   *  bindPackagedWren), and returns the release. None for a native app,
+   *  whose graph then holds nothing of Wren's. */
+  bindWren?: (createWorker: () => Worker) => () => Promise<void>,
 ) {
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  const releaseWren = wren
-    ? bindPackagedWren(() => new Worker(join(contents, "Resources/app/wren-worker.mjs")), wren)
-    : null;
+  const releaseWren =
+    bindWren?.(() => new Worker(join(contents, "Resources/app/wren-worker.mjs"))) ?? null;
   try {
     await runPackagedAppOn(
       pkg,

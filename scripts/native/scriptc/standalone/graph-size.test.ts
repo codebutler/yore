@@ -102,11 +102,13 @@ test("standalone Calc ships without the desktop", async () => {
 // The bound is 1,800 inputs: the measured 1,673 files (12.26 MB, 2026-12-04,
 // Bun's entry) plus the same ~8% headroom as Glyphs'. Calc carries the Wren
 // VM, the form runtime and its reduced bindings on top of what Glyphs
-// carries (743 files / 8.20 MB). Of the 1,673, 566 files (1.14 MB) are the
-// generated descriptors of every Wren module, which
-// sdk/wren/runtime/controls/widget-control.ts reaches through
-// sdk/wren/generated/index.ts to name a widget's class; the bound holds
-// today's graph, not that floor.
+// carries (743 files / 8.20 MB on ScriptC's entry). Of the 1,673, 566 files
+// (1.14 MB) are the generated descriptors of every Wren module, reached
+// through sdk/wren/generated/index.ts from two importers: sdk/wren/stdlib.ts
+// (it picks the carried modules out of every module) and
+// sdk/wren/runtime/controls/widget-control.ts (it names a widget's class).
+// Both would have to stop importing it for the graph to lose them; the bound
+// holds today's graph, not that floor.
 test("standalone Calc carries fewer than 1,800 files", async () => {
   const { files } = await appGraph("calc", { bun: true });
   expect(files.length).toBeLessThan(1800);

@@ -3,10 +3,11 @@
 // others.
 
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
-import { mainEntrySource } from "./build-app.ts";
+import { mainEntrySource, writeAppPackage } from "./build-app.ts";
 import { repository } from "./build.ts";
 import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 
@@ -64,15 +65,28 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
     [...source.matchAll(new RegExp(`${services}([a-z-]+\\.ts)`, "g"))]
       .map((m) => m[1] ?? "")
       .sort((a, b) => a.localeCompare(b));
-  for (const bun of [false, true]) {
-    const glyphs = imports(await mainEntrySource("glyphs", { bun, wren: false }));
-    expect(glyphs).toContain("clipboard.ts");
-    expect(glyphs).toContain("link-opener.ts");
-    expect(glyphs).not.toContain("speech.ts");
-    expect(imports(await mainEntrySource("text", { bun, wren: false }))).toContain("speech.ts");
+  const folder = mkdtempSync(join(tmpdir(), "yore-entry-bindings-"));
+  try {
+    const entry = async (id: string, bun: boolean) => {
+      mkdirSync(join(folder, id), { recursive: true });
+      return imports(
+        await mainEntrySource(await writeAppPackage(id, join(folder, id, "package.ts")), { bun }),
+      );
+    };
+    for (const bun of [false, true]) {
+      const glyphs = await entry("glyphs", bun);
+      expect(glyphs).toContain("clipboard.ts");
+      expect(glyphs).toContain("link-opener.ts");
+      expect(glyphs).not.toContain("speech.ts");
+      expect(await entry("text", bun)).toContain("speech.ts");
+      // A Wrench package's, from the host adapters its program reaches.
+      const calc = await entry("calc", bun);
+      expect(calc).toContain("link-opener.ts");
+      expect(calc).not.toContain("speech.ts");
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
-  // A Wrench package keeps the full runtime, which binds its own.
-  expect(imports(await mainEntrySource("calc", { bun: false, wren: true }))).toEqual([]);
 });
 
 test("Glyphs' bindings bring in nothing the standalone graph must leave out", async () => {

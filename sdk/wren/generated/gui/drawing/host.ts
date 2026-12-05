@@ -385,6 +385,15 @@ export const bindings: readonly ServiceBinding[] = [
       clipPath: (a, _c) => {
         revive(M.Painter, a.self).clipPath(wrapPath.unwrap(a.path), opt(a.outside));
       },
+      beginLayer: (a, _c) =>
+        revive(M.Painter, a.self).beginLayer(a.name, a.x, a.y, a.width, a.height),
+      endLayer: (a, _c) => {
+        revive(M.Painter, a.self).endLayer();
+      },
+      drawLayer: (a, _c) => revive(M.Painter, a.self).drawLayer(a.name, opt(a.dx), opt(a.dy)),
+      dropLayer: (a, _c) => {
+        revive(M.Painter, a.self).dropLayer(a.name);
+      },
     },
   }),
 ];

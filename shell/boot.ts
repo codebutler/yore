@@ -9,6 +9,7 @@ import { initWindowSwitcher } from "./window-switcher.ts";
 import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
+import { provideOpenWithChooser } from "../sdk/system/files/internal/open-with-chooser.ts";
 import { runStartupItems } from "./startup.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "../sdk/system/screensaver/internal/policy.ts";
@@ -21,7 +22,7 @@ import {
   installScriptingBridges,
   _uninstallScriptingBridges,
 } from "../sdk/system/scripting/internal/system-events.ts";
-import { seedSystemDefaults } from "./system-defaults.ts";
+import { seedSystemDefaults, type HomeSeedScope } from "./system-defaults.ts";
 import { canPickHostDirectory } from "../sdk/platform/files.ts";
 import type { UiEnvironment } from "../sdk/platform/ui-environment.ts";
 import type { AppRuntime } from "../sdk/system/apps/internal/app-runtime.ts";
@@ -55,6 +56,7 @@ export interface DesktopBoot {
 export async function startDesktop(
   options: DesktopBootOptions,
   progress: (label: string, fraction: number) => void = () => {},
+  homeSeedScope?: HomeSeedScope,
 ): Promise<DesktopBoot> {
   const stops: Array<() => void | Promise<void>> = [];
   let active = true;
@@ -114,6 +116,13 @@ export async function startDesktop(
         import("./file-manager/file-browse-view.ts").then((m) => m.createPickerBrowseView),
       ),
     );
+    // Opening a file nothing claims asks with the file manager's Open With
+    // dialog: shell chrome too, handed to the file opener the same way.
+    own(
+      provideOpenWithChooser(() =>
+        import("./file-manager/open-with-dialog.ts").then((m) => m.openWithDialog),
+      ),
+    );
 
     // Providers populate app files, then register from those files before
     // defaults create shortcuts and the desktop begins listing apps.
@@ -124,7 +133,7 @@ export async function startDesktop(
     // Seed the first-boot defaults (desktop icons + Quick Launch pins) — app-owned
     // content (e.g. the Notes scratch welcome body) is seeded lazily by the owner.
     progress("Preparing your files and settings…", 0.5);
-    await seedSystemDefaults(options.environment.services.assets);
+    await seedSystemDefaults(options.environment.services.assets, homeSeedScope);
 
     // Register the shared layered surface styles before taskbar and desktop
     // startup can create body-mounted toolkit surfaces. The renderer owns this

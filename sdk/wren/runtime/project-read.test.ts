@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { NATIVE_BUNDLED_WAPS } from "../../../shell/native-app-table.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { builtinControlMetadata, CONTROL_METADATA, controlShape } from "./controls/catalog.ts";
-import { builtinControlType, CONTROL_TYPES, effectiveDefaults } from "./controls/registry.ts";
+import { builtinControlType, controlTypes, effectiveDefaults } from "./controls/registry.ts";
 import { parseFormRecord } from "./form-read.ts";
 import { parseFormRecord as publicFormReader, formRecord } from "./form-model.ts";
 import { parseProject } from "./project-read.ts";
@@ -39,7 +39,9 @@ test("the public models retain the same readers and the catalog parses the real 
 });
 
 test("stored control metadata shares live defaults without probing derived widget properties", () => {
-  expect(CONTROL_METADATA.map((type) => type.type)).toEqual(CONTROL_TYPES.map((type) => type.type));
+  expect(CONTROL_METADATA.map((type) => type.type)).toEqual(
+    controlTypes().map((type) => type.type),
+  );
   for (const design of DESIGNER_CONTROLS.filter((control) => !control.tray)) {
     const stored = strictFixture(
       builtinControlMetadata(design.widget),

@@ -29,6 +29,11 @@ test("transitive browser imports fail through every supported dependency form", 
     'const load = () => import("./browser.ts");',
     'import value = require("./browser.ts");',
     'const value = require("./browser.ts");',
+    // A module URL named relative to this module is a literal dependency,
+    // whatever query a retry puts on it.
+    'const load = () => import(new URL("./browser.ts", import.meta.url).href);',
+    'const load = () => import(new URL("./browser.ts?retry=1", import.meta.url).href);',
+    'const load = () => import(new URL("./browser.ts#again", import.meta.url));',
   ]) {
     const result = inspect({
       "entry.ts": 'export * from "./middle.ts";',
@@ -45,6 +50,9 @@ test("computed imports, unresolved files and browser library references fail clo
   for (const source of [
     "import(target);",
     "require(target);",
+    "import(new URL(name, import.meta.url).href);",
+    'import(new URL("./entry.ts", base).href);',
+    'import(new URL("./entry.ts", import.meta.url).pathname);',
     'import "./missing.ts";',
     '/// <reference lib="dom" />',
   ])

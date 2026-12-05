@@ -14,6 +14,16 @@ import type {
   SkiaSurface as KitSurfaceHandle,
 } from "../renderer/skia-api.ts";
 import { halftoneInk } from "../../std/pixel.ts";
+import {
+  invert,
+  layerGeometry,
+  layerPlacement,
+  multiply,
+  sameLayer,
+  TransformStack,
+  type Affine,
+  type LayerGeometry,
+} from "./layers.ts";
 import type { DrawingAppearance, DrawingSurfaceSize } from "./thread.ts";
 import {
   PATH_VERBS,
@@ -43,6 +53,16 @@ export interface DrawingText {
   measure(text: string, font: FontSpec | null): number;
   ascent(font: FontSpec | null): number;
 }
+/** An offscreen layer: its pixels, and a snapshot of them for drawing. */
+interface KitLayer {
+  readonly geometry: LayerGeometry;
+  readonly surface: KitSurfaceHandle;
+  /** A snapshot of the pixels, taken when the layer is next drawn after it
+   *  changed (a snapshot taken while drawing continues would be copied). */
+  image: KitImage | null;
+}
+/** A CanvasKit matrix from an affine one. */
+const kitMatrix = ([a, b, c, d, e, f]: Affine): number[] => [a, c, e, b, d, f, 0, 0, 1];
 function channel(value: number): number {
   return Math.max(0, Math.min(255, Math.round(value))) / 255;
 }
@@ -71,6 +91,12 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   #presented = 0;
   #dirty = false;
   #depth = 0;
+  /** The transform the canvas has now, mirrored (layers place by it). */
+  readonly #transform = new TransformStack();
+  readonly #layers = new Map<string, KitLayer>();
+  /** The layer drawing goes into, and the canvas's save depth outside it. */
+  #active: { readonly name: string; readonly layer: KitLayer; readonly depth: number } | null =
+    null;
 
   constructor(
     kit: CanvasKit,
@@ -118,7 +144,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   }
 
   get #c(): KitCanvas {
-    return this.#surface.getCanvas();
+    return (this.#active?.layer.surface ?? this.#surface).getCanvas();
   }
 
   // ── DrawingSurface ─────────────────────────────────────────────────────
@@ -129,9 +155,12 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
         "Painter: this painter's frame has ended; draw in the Paint event it came with.",
       );
     if (frame !== this.#frame) {
+      // A layer left open by the last frame ends with it.
+      if (this.#active) this.endLayer();
       this.#frame = frame;
       this.#pathsLastFrame = this.#pathsThisFrame;
       this.#pathsThisFrame = 0;
+      this.#transform.reset([this.#size.density, 0, 0, this.#size.density, 0, 0]);
       const c = this.#c;
       c.restoreToCount(1);
       c.clear(this.#kit.TRANSPARENT);
@@ -160,6 +189,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     )
       return;
     this.#size = size;
+    this.#dropLayers();
     this.#surface.dispose();
     this.#surface = this.#make();
     // The next frame starts from nothing on the new surface.
@@ -172,9 +202,12 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     this.#appearanceKey = key;
     this.#appearance = appearance;
     this.#dropPaints();
+    // A layer's theme colours were resolved when it was drawn.
+    this.#dropLayers();
   }
 
   dispose(): void {
+    this.#dropLayers();
     this.#dropPaints();
     for (const p of this.#paths.values()) p.path.delete();
     this.#paths.clear();
@@ -420,6 +453,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   // ── DrawingBackend ─────────────────────────────────────────────────────
 
   clear(color: string | null): void {
+    if (this.#active) throw new Error("Painter: clear is refused inside a layer");
     this.#c.clear(color === null ? this.#kit.TRANSPARENT : this.#color(color));
   }
 
@@ -613,21 +647,25 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   save(): void {
     this.#c.save();
+    this.#transform.save();
     this.#depth++;
   }
 
   saveLayer(paint: PaintSpec | null): void {
     if (paint) this.#c.saveLayer(this.#paint(paint));
     else this.#c.saveLayer();
+    this.#transform.save();
     this.#depth++;
   }
 
   skew(sx: number, sy: number): void {
     this.#c.skew(sx, sy);
+    this.#transform.skew(sx, sy);
   }
 
   concat(a: number, b: number, c: number, d: number, e: number, f: number): void {
     this.#c.concat([a, c, e, b, d, f, 0, 0, 1]);
+    this.#transform.concat(a, b, c, d, e, f);
   }
 
   clipRect(x: number, y: number, width: number, height: number, subtract: boolean): void {
@@ -656,19 +694,113 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     // Never below the frame's own device-scale save.
     if (this.#depth === 0) return;
     this.#c.restore();
+    this.#transform.restore();
     this.#depth--;
   }
 
   translate(dx: number, dy: number): void {
     this.#c.translate(dx, dy);
+    this.#transform.translate(dx, dy);
   }
 
   rotate(degrees: number): void {
     this.#c.rotate(degrees, 0, 0);
+    this.#transform.rotate(degrees);
   }
 
   scale(sx: number, sy: number): void {
     this.#c.scale(sx, sy);
+    this.#transform.scale(sx, sy);
+  }
+
+  // ── Layers ─────────────────────────────────────────────────────────────
+
+  beginLayer(name: string, x: number, y: number, width: number, height: number): boolean {
+    if (this.#active) throw new Error("Painter: layers do not nest; end the open layer first");
+    const geometry = layerGeometry(this.#transform.current, x, y, width, height);
+    let layer = this.#layers.get(name);
+    const continued = !!layer && sameLayer(layer.geometry, geometry);
+    if (!layer || !continued) {
+      this.dropLayer(name);
+      const kit = this.#kit;
+      // The canvas's own pixel format, so blending in the layer rounds as
+      // blending on the canvas does (an unpremultiplied canvas differs by a
+      // level from a premultiplied layer).
+      const info = this.#surface.imageInfo?.();
+      const surface = this.#surface.getCanvas().makeSurface({
+        width: geometry.width,
+        height: geometry.height,
+        colorType: info?.colorType ?? kit.ColorType.RGBA_8888,
+        alphaType: info?.alphaType ?? kit.AlphaType.Premul,
+        colorSpace: info?.colorSpace ?? kit.ColorSpace.SRGB,
+      });
+      if (!surface) throw new Error("Painter: this canvas cannot make a layer here");
+      surface.getCanvas().clear(kit.TRANSPARENT);
+      layer = { geometry, surface, image: null };
+      this.#layers.set(name, layer);
+    }
+    const c = layer.surface.getCanvas();
+    c.save();
+    // The layer's pixel (0, 0) is its rectangle's top-left device pixel;
+    // drawing carries on with the transform the canvas has now.
+    c.concat(kitMatrix(multiply([1, 0, 0, 1, -geometry.x, -geometry.y], this.#transform.current)));
+    layer.image?.delete();
+    layer.image = null;
+    this.#active = { name, layer, depth: this.#depth };
+    this.#depth = 0;
+    this.#transform.save();
+    return continued;
+  }
+
+  endLayer(): void {
+    const active = this.#active;
+    if (!active) throw new Error("Painter: endLayer without a beginLayer");
+    while (this.#depth > 0) this.restore();
+    active.layer.surface.getCanvas().restore();
+    this.#transform.restore();
+    this.#depth = active.depth;
+    this.#active = null;
+  }
+
+  drawLayer(name: string, dx: number, dy: number): boolean {
+    if (this.#active?.name === name)
+      throw new Error("Painter: a layer cannot be drawn into itself");
+    const layer = this.#layers.get(name);
+    if (!layer) return false;
+    const matrix = this.#transform.current;
+    const at = layerPlacement(layer.geometry, matrix, dx, dy);
+    layer.image ??= layer.surface.makeImageSnapshot();
+    const kit = this.#kit;
+    const c = this.#c;
+    c.save();
+    // Back to device pixels, where the layer's pixels land one for one;
+    // nearest sampling keeps them copies whatever rounding the inverse has.
+    c.concat(kitMatrix(invert(matrix)));
+    c.drawImageRectOptions(
+      layer.image,
+      kit.XYWHRect(0, 0, layer.geometry.width, layer.geometry.height),
+      kit.XYWHRect(at.x, at.y, layer.geometry.width, layer.geometry.height),
+      kit.FilterMode.Nearest,
+      kit.MipmapMode.None,
+      null,
+    );
+    c.restore();
+    return true;
+  }
+
+  dropLayer(name: string): void {
+    if (this.#active?.name === name) throw new Error("Painter: end a layer before dropping it");
+    const layer = this.#layers.get(name);
+    if (!layer) return;
+    this.#layers.delete(name);
+    layer.image?.delete();
+    layer.surface.dispose();
+  }
+
+  #dropLayers(): void {
+    if (this.#active) this.endLayer();
+    // Deleting the entry being visited is safe in a Map's iteration.
+    for (const name of this.#layers.keys()) this.dropLayer(name);
   }
 }
 

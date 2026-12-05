@@ -81,4 +81,7 @@ class PackageInfo {
   // Whether that app is running now (removing the package shuts it down
   // first).
   running as Bool
+
+  // Package-specific consequences to show before removal, when provided.
+  removalNote as String or Null
 }

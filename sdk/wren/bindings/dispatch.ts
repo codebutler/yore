@@ -163,6 +163,12 @@ export interface BindContext {
     resolve(id: string): Instance<ClassDesc> | undefined;
     idOf(instance: object): string | undefined;
   };
+  /** The generated modules the VM carries (a packaged program's,
+   *  GeneratedBindingsSource.modules), or absent for every one. A handle
+   *  then crosses as its nearest class in one of them, or "main" (an
+   *  embedder's): the VM can load no other class. One with no such class is
+   *  refused by name. */
+  readonly carriedModules?: ReadonlySet<string>;
 }
 
 /** What an event block subscribed to: the host instance whose event it is
@@ -1152,9 +1158,22 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   // ── Handles ────────────────────────────────────────────────────────────
 
+  /** The class a handle of `cls` crosses as: itself, or with
+   *  `ctx.carriedModules`, its nearest class the VM can load. */
+  function wireClass(cls: ClassDesc): ClassDesc {
+    const carried = ctx.carriedModules;
+    if (!carried) return cls;
+    for (let d: ClassDesc | null = cls; d; d = d.extends)
+      if (d.module === "main" || carried.has(d.module)) return d;
+    throw new Error(
+      `${cls.name} cannot reach this program: ${cls.module} is not available in a standalone app`,
+    );
+  }
+
   function intern(instance: object): WireRef {
-    const cls = instanceClass(instance);
-    if (!cls) throw new Error("wren bindings: not a bound instance (use implement()).");
+    const own = instanceClass(instance);
+    if (!own) throw new Error("wren bindings: not a bound instance (use implement()).");
+    const cls = wireClass(own);
     const owned = ctx.instances?.idOf(instance);
     if (owned !== undefined) return { __ref: [cls.name, owned] };
     let id = ids.get(instance);
@@ -1163,14 +1182,15 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
       ids.set(instance, id);
       const entry = {
         instance: instance as ErasedInstance,
-        cls,
+        // The host's own class: what a member's argument is checked against.
+        cls: own,
         subs: new Map<string, number[]>(),
         wired: new Set<string>(),
         unwire: undefined as (() => void) | undefined,
       };
       live.set(id, entry);
-      const events = allEvents(cls);
-      if (events.size && cls.listeners === "host" && entry.instance.wire) {
+      const events = allEvents(own);
+      if (events.size && own.listeners === "host" && entry.instance.wire) {
         const fire: Record<string, (args: Record<string, unknown>) => void | Promise<void>> = {};
         for (const [name, e] of events) {
           fire[name] = (args) => fireEventHook(entry, name, e, args);

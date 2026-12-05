@@ -25,7 +25,8 @@ import type {
   Paint as KitPaint,
   Typeface,
 } from "../../../vendor/canvaskit/canvaskit.cjs";
-import { CORE_FONT_FACES } from "../font-assets.ts";
+import { CORE_FONT_FACES, type BundledFontFace } from "../font-assets.ts";
+import { FONT_FAMILIES } from "../../std/font/families.ts";
 import { SurfaceManager } from "./surface-manager.ts";
 import { CommandSurface } from "./command-surface.ts";
 import type { DrawingAppearance, DrawingSurfaceSize, DrawingPicture } from "./thread.ts";
@@ -111,14 +112,25 @@ export function loadDrawingKit(assets: DrawingAssets): Promise<CanvasKit> {
 /** Each kit's faces by path: a Typeface belongs to the kit that made it. */
 const faces = new WeakMap<CanvasKit, Map<string, Promise<Typeface | null>>>();
 
+/** The bundled face each Font face name paints in: the first face of its
+ *  family in `CORE_FONT_ASSETS`. "code" and "classic-mono" take the bundled
+ *  monospace face (the DOM's are the user's monospace preference and OS
+ *  Courier, which a worker cannot read). A name not here is the UI face. */
+const FACE_OF: Readonly<Record<string, BundledFontFace>> = {
+  "": CORE_FONT_FACES.vt323,
+  display: CORE_FONT_FACES.bitcount,
+  code: CORE_FONT_FACES.krypton,
+  "classic-mono": CORE_FONT_FACES.krypton,
+  serif: CORE_FONT_FACES.instrumentSerif,
+  workbench: CORE_FONT_FACES.workbench,
+  technical: CORE_FONT_FACES.technical,
+  chat: CORE_FONT_FACES.cairo,
+  handwriting: CORE_FONT_FACES.comicNeue,
+};
+
 /** The face a Font's name paints in (the desktop's UI face by default). */
 function faceFor(kit: CanvasKit, assets: DrawingAssets, name: string): Promise<Typeface | null> {
-  const face =
-    name === "code" || name === "classic-mono" || name === "technical"
-      ? CORE_FONT_FACES.krypton
-      : name === "display"
-        ? CORE_FONT_FACES.bitcount
-        : CORE_FONT_FACES.vt323;
+  const face = FACE_OF[fontKey(name)] ?? CORE_FONT_FACES.vt323;
   let kitFaces = faces.get(kit);
   if (!kitFaces) {
     kitFaces = new Map();
@@ -135,15 +147,15 @@ function faceFor(kit: CanvasKit, assets: DrawingAssets, name: string): Promise<T
   return promise;
 }
 
-/** The three faces a Font's name maps to (UI, "code", "display"), loaded
- *  from under `assets.root` — what a KitSurface takes as its fonts. */
+/** Every face a Font's name maps to (`FONT_FAMILIES`), loaded from under
+ *  `assets.root` — what a KitSurface takes as its fonts. */
 export async function loadFaces(
   kit: CanvasKit,
   assets: DrawingAssets,
 ): Promise<Map<string, Typeface | null>> {
-  const fonts = new Map<string, Typeface | null>();
-  for (const name of ["", "code", "display"]) fonts.set(name, await faceFor(kit, assets, name));
-  return fonts;
+  const names = FONT_FAMILIES.map((family) => family.value);
+  const loaded = await Promise.all(names.map((name) => faceFor(kit, assets, name)));
+  return new Map(names.map((name, i) => [name, loaded[i] ?? null]));
 }
 
 /** An OffscreenCanvas's surface: WebGL when the thread has it (and the
@@ -203,12 +215,10 @@ export class KitSurface extends SkiaDrawingSurface {
   }
 }
 
-function fontKey(name: string): string {
-  return name === "code" || name === "classic-mono" || name === "technical"
-    ? "code"
-    : name === "display"
-      ? "display"
-      : "";
+/** The faces map's key for a Font's name: the name, or "" (the UI face)
+ *  for one that is not a face. */
+export function fontKey(name: string): string {
+  return Object.hasOwn(FACE_OF, name) ? name : "";
 }
 
 const manager = new SurfaceManager(

@@ -16,7 +16,25 @@ import { propertyAt } from "../../../std/record.ts";
 // The sha256 is verified over the downloaded bytes before anything is
 // persisted or mounted.
 
+import type { PackageStatus } from "./status.ts";
 import type { FilesManifest } from "./files-install.ts";
+
+export type PackageKind =
+  | { kind?: "files" }
+  | {
+      kind: "remote-image";
+      resolve(
+        fetchImpl?: typeof fetch,
+      ): Promise<
+        | { bytes: number; version: string | number; url: string; sha256: string }
+        | { unpublished: true }
+        | { unreachable: true }
+      >;
+      status(version?: number | string): Promise<PackageStatus>;
+      makeOffline(): Promise<void>;
+      remove(): Promise<void>;
+      removalNote: string;
+    };
 
 /**
  * @typedef {Object} PackageEntry
@@ -51,7 +69,7 @@ import type { FilesManifest } from "./files-install.ts";
  *   (`discs.ts`) the Add/Remove panel moves to the Trash when the package is removed (#401) — e.g. linux's
  *   offline channel sidecar. Best-effort; missing files are skipped.
  */
-export interface PackageEntry {
+export type PackageEntry = PackageKind & {
   pkgId: string;
   title: string;
   isoName?: string;
@@ -62,13 +80,12 @@ export interface PackageEntry {
   volumeName?: string;
   icon?: string;
   channel?: boolean;
-  kind?: "files" | "remote-image";
   manifest?: () => Promise<{ default: FilesManifest }>;
   /** Use the buffered installer for images with their own delivery lifecycle. */
   bufferedInstall?: boolean;
   preflight?: (entry: PackageEntry & { minEngine?: number }) => Promise<void>;
   removeAlso?: string[];
-}
+};
 
 /** @type {Record<string, PackageEntry>} */
 const PACKAGES: Record<string, PackageEntry> = {
@@ -120,6 +137,21 @@ const PACKAGES: Record<string, PackageEntry> = {
     title: "Linux (Debian)",
     icon: "px-linux",
     kind: "remote-image",
+    resolve: async (fetchImpl) => {
+      const { resolveDebianImage, DebianImageUnavailableError } =
+        await import("./linux-debian-channel.ts");
+      try {
+        return await resolveDebianImage(fetchImpl);
+      } catch (error) {
+        return error instanceof DebianImageUnavailableError && error.reason === "unpublished"
+          ? { unpublished: true }
+          : { unreachable: true };
+      }
+    },
+    status: async (version) => (await import("./linux-debian-channel.ts")).debianStatus(version),
+    makeOffline: async () => (await import("./linux-debian-package.ts")).makeDebianOffline(),
+    remove: async () => (await import("./linux-debian-package.ts")).removeDebian(),
+    removalNote: "This deletes the cached image, system changes, and Linux home folder.",
     channel: true,
     bytes: 0,
     version: "0",
@@ -340,8 +372,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-georgia-2008.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-georgia-2008/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 655360,
+    sha256: "23d8d01875f272d0410d37fa06de1ceddee6788db86c4f5537e0b7896b2e858d",
     version: 1,
     volumeName: "Atlas GE 2008",
   },
@@ -351,8 +383,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-azerbaijan-2008.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-azerbaijan-2008/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 655360,
+    sha256: "96cf88ee72fe99a2b0927c0fa34967fada3e4a1fbebfac5e516f05ea7c1e0853",
     version: 1,
     volumeName: "Atlas AZ 2008",
   },
@@ -362,8 +394,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-latvia-2006.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-latvia-2006/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 655360,
+    sha256: "1aebc8528f238ec897a1c1695020b0df4aaf1d34de5df6b021f8f44cae9070d9",
     version: 1,
     volumeName: "Atlas LV 2006",
   },
@@ -373,8 +405,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-moldova-2008.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-moldova-2008/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 589824,
+    sha256: "637353bdbf118632ae4e41da51154d36f9788a3b5007c44ea60cbf92d8c49945",
     version: 1,
     volumeName: "Atlas MD 2008",
   },
@@ -384,8 +416,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-romania-2008.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-romania-2008/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 1179648,
+    sha256: "f57b696892847209ad531aa0df4a5eeea84f9460ea564244a4bde929640a4783",
     version: 1,
     volumeName: "Atlas RO 2008",
   },
@@ -395,8 +427,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-bulgaria-2009.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-bulgaria-2009/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 720896,
+    sha256: "68fc192a723fcf2df1a1f6dfa12b5039c89d985ff6b6d2995a4799a4a882a18d",
     version: 1,
     volumeName: "Atlas BG 2009",
   },
@@ -428,8 +460,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-north-macedonia-2006.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-north-macedonia-2006/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 589824,
+    sha256: "c1ed2c510386f0af4fb95e0311a9d9411ec6d08ae897a018047d2d0bbc9c41a9",
     version: 1,
     volumeName: "Atlas MK 2006",
   },
@@ -439,8 +471,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-kyrgyzstan-2003.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kyrgyzstan-2003/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 655360,
+    sha256: "78ef99a837badde82729c4c5c0af7fc217693a03120681dbf53ca56fcb524fcb",
     version: 1,
     volumeName: "Atlas KG 2003",
   },
@@ -450,8 +482,8 @@ const PACKAGES: Record<string, PackageEntry> = {
     isoName: "atlas-kazakhstan-2003.iso",
     channel: true,
     url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-kazakhstan-2003/1.iso",
-    bytes: 0,
-    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    bytes: 1572864,
+    sha256: "ce9466be522b9f14699e1ee965bb2d24c71fc0a5576cff51893ee1f385e0e608",
     version: 1,
     volumeName: "Atlas KZ 2003",
   },
@@ -895,6 +927,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Hydro",
+  },
+  "atlas-cshapes": {
+    pkgId: "atlas-cshapes",
+    title: "Atlas CShapes",
+    isoName: "atlas-cshapes.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-cshapes/1.iso",
+    bytes: 89915392,
+    sha256: "5eb00bb4a898d15ac0756a0c4a96092b1dc4eb9012d213df7aa5ba8d4be3acfc",
+    version: 1,
+    volumeName: "Atlas CShapes",
   },
   // Historic overlay for the Atlas app: Atack's railroads, canals and
   // steamboat rivers, Newberry's historic county lines, Interstates by year

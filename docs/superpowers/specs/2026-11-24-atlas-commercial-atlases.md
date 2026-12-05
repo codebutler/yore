@@ -256,6 +256,29 @@ A second control uses the Census Bureau's TIGER/Line 1999 Orange County (06059) 
 
 For Deluxe 2002 the same comparison against the [2002 county zip](https://pub-a835f667d17f4b6691fafec7e9ede33d.r2.dev/tiger/TIGER2002/06_CA/tgr06059.zip) (SHA-256 `99d98b6eba75e11935e13e794e9100e3fa284e42fd6f1e5214dcbe93a102b3c3`) gives 209,883 matches among 289,268 named Anaheim vertices, with 131,433 within 100 m and median/p90 80/318 m. Pass the MNT filename and `2002` to the Census comparison.
 
+**1996 local qualification (#2630).** The owner installation remains untested. The measurements above and the [page 370 investigation](../../../blog/2026-12-02-streetfinder-tiles.md) concern archived images. A matching image hash establishes byte identity. It cannot establish possession of the original discs or the terms for converting their data. The 1996 product label and the 1994–95 processing dates provide no survey date or datum.
+
+For an owner who has established that the applicable terms permit local processing, run the read-only qualification from the checkout with the two local image paths:
+
+```sh
+bun scripts/atlas/streetfinder/qualify.ts /local/STRFINDR001.ISO /local/STRFINDR002.ISO
+```
+
+For each disc the command checks its length and SHA-256, then the complete regular-file path/length inventory, before passing its metro data to the reader. It emits counts only. Across both published inventories there are 274 distinct metro paths. All 18 repeats match in three member lengths. The command compares all three member digests to distinguish exact repeats from different versions. Distinct metro names may still cover the same roads. No stitching across boundaries or filling gaps is justified by these counts.
+
+**Pacific Coast Highway control.** We checked local copies of the 1999 TIGER/Line county ZIPs against their source manifest and the 1995 NHPN member against its registered hash. To reproduce, extract the county RT1 and pass it as the first argument to `compare.ts`, followed by the pinned NHPN ZIP. Select Census CFCC A roads with base name PACIFIC COAST and type HWY, allowing directional prefixes. Count both endpoints per RT1 record, including shared endpoints. Measure to the nearest California S1 segment intersecting the southern California bounding box (120°W–116°W, 32°N–35°N).
+
+| County | County ZIP SHA-256 | Endpoints | Median / p90 (metres) |
+|---|---|---:|---:|
+| Orange | `99d38a7a4cad8994d93f18ef9698bcfb5ae27fef442add61a18439eb215a2d3c` | 330 | 13,567 / 25,198 |
+| Los Angeles | `29a7f53048a53421f70117fa6d25a9d1c7be641af2f8458a12d2dabbca7ca1b3` | 728 | 12,356 / 28,241 |
+| Ventura | `62092443e524dbe9d2656c50aafd4b2da7a0a4aa3129e0e5989c7ad37bc9d39f` | 52 | 88 / 248 |
+| San Diego | `b64d15a387477ae1f12aa82bd90ec872759e01fb05b1565e2a0ee6c3aec67a80` | 0 | — |
+
+The name/sign pairing diverges by kilometres in two independent public datasets in Orange and Los Angeles counties. The Anaheim discrepancy therefore cannot diagnose an Etak datum shift. With verified local media, `census.ts` accepts a county FIPS, an optional exact primary label and a Census CFCC prefix after the original arguments. Compare detail-level lines against both road and non-road controls, e.g. A (roads), B (rail) and H (hydrography). A name/position match is evidence for that sample only. The Etak row classes, duplicate features within/across metro footprints and coordinate datum still require independent identification.
+
+**Edition decision.** Wait for owner-held images of both pinned discs and the applicable disc terms before attempting an installation. Limit geometry controls to level zero. Search qualification needs verified line-to-annotation alias relationships and a successful Atlas lookup against the same locally built edition. A primary-label match in the reader alone does not exercise Atlas search. For eastern Charleston, keep the independently readable geometry and annotations and mark its address index unavailable. Even a fully inflated IDX elsewhere establishes page integrity only. Address lookup and routing remain unqualified. There is no edition artifact, preview payload or release entry.
+
 **Reproduce.** Use xorriso to extract the map tree from each pinned ISO. Run the reader on the extracted directory, with a separate invocation per disc for separate totals. For the controls, unzip the county's RT1 and RT2 files into a directory and provide the NHPN member zip intact.
 
 ```sh
@@ -919,7 +942,7 @@ bun scripts/atlas/mappoint/trip-routing-check.ts WY-control.iso
 1. **Decode `GeoStreetBodyGrid00b0` (Netherlands, 869 KB) and `GeoStreetNPGrid00b0` (5.5 MB)** with their readers above, and look for the key that a street part or the routing graph shares with them.
 2. **If that join holds exactly,** for example every NWB `sttNaam` in the Amsterdam and Utrecht boxes matching the nearest MapPoint segment's name, build a `street`-format disc for the Netherlands. Its input would be level-9 road parts, rejoined across cell edges using the 1023-unit rule above.
 3. **What the app needs before any European disc ships:** the items in § 4. A disc can be staged as a `--prerelease` release then, but not published while the app cannot show it.
-4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). MapPoint Europe 2009 (`EU.ZE.CD.1109`) and Streets & Trips 2005–2008 share the container and should too. They are untested. US 2005 (data 2004) fills a TIGER gap.
+4. **Streets & Trips 2009 already opens unchanged** (§ 5.2). The [European vintage audit](#microsoft-european-vintages-2528) verifies MapPoint Europe 2009 (`EU.ZE.CD.1109`). US 2005 (data 2004) fills a TIGER gap.
 
 
 ### Amsterdam–Utrecht source fixture (#2523)
@@ -985,6 +1008,62 @@ All 16 street countries fit on one 470,220,800-byte CD image (448.44 MiB).
 The writer produced 14,908,193 chains, 9,342,461 with names, and 272,686
 locality records. SHA-256 of the edition without house-number ranges is
 `b103d57279c922bb5f9cb0f03dfe88cf7277659e344650d415de6235c1c94d48`.
+
+### Microsoft European vintages (#2528)
+
+The year used by the local builder dates the paired CD and HD map files. The product label, map compilation date and supplier copyright can fall in three different years. Individual road survey dates are unknown. The builder selects a recipe by both SHA-256 digests. The data behind two pairs of product labels is identical.
+
+| Product and media | MAD date | Container, tag (CD / HD streams) | Geometry blocks / parts / vertices | English objects / Find rows | GeoTag labels / resolved references |
+|---|---|---|---:|---:|---:|
+| MapPoint Europe 2009, NAS DVD | 2008-09-11 | 0x2711, EU.ZE.CD.1109 (134 / 49) | 359,779 / 33,805,933 / 427,224,254 | 3,911,989 / 5,114,608 | 8,888,234 / 15,348,767 |
+| AutoRoute 2001, X05-38624/X05-38625 Archive ZIP | 2000-03-25 | 0x1f46, EU.ZE.0C.2403 (59 / 34) | 225,343 / 19,856,889 / 110,270,819 | 2,272,517 / 2,481,281 | 2,824,903 / 4,362,448 |
+| AutoRoute 2003, two English ISOs | 2002-09-07 | 0x2329, EU.ZE.0C.0609 (140 / 45) | 86,583 / 15,945,795 / 199,731,837 | 2,692,119 / 3,196,170 | 4,436,938 / 7,064,382 |
+| AutoRoute 2005, two English ISOs | 2004-05-22 | 0x2711, EU.ZE.CD.2205 (126 / 65) | 109,145 / 22,424,015 / 287,836,383 | 3,115,168 / 3,637,636 | 5,617,239 / 9,962,354 |
+| AutoRoute 2006, MSDN X11-35106 and X11-35113 | 2005-07-26 | 0x2711, EU.ZE.CD.2307 (119 / 64) | 115,877 / 24,846,114 / 321,573,383 | 2,771,177 / 3,374,832 | 6,333,971 / 11,328,077 |
+| AutoRoute 2007, MSDN X12-44013 | 2006-05-10 | 0x2711, EU.ZE.CD.0905 (134 / 49) | 136,893 / 28,031,396 / 363,482,529 | 3,300,984 / 3,979,511 | 7,483,390 / 12,408,501 |
+| MapPoint 2001 Europe, X05-77751 | 2000-03-25 | 0x1f46, EU.ZE.0C.2403 (59 / 34) | Same pair as AutoRoute 2001 | 2,272,517 / 2,481,281 | 2,824,903 / 4,362,448 |
+| MapPoint 2002 European Maps, X08-90757 and X08-90758 | 2001-04-05 | 0x2329, EU.ZE.0C.0504 (109 / 44) | 236,985 / 14,513,530 / 157,771,817 | 2,621,777 / 3,047,572 | 3,596,342 / 5,564,586 |
+
+Every listed geometry block was contiguous and decoded, all coordinates fell within the cell grid, and every GeoTag reference resolved within the geometry identified by its GeoTagDirType group. The object joins and Find Grid framing were checked by language. English (0809) can reside entirely on the HD side. The verifier also consumes the country-specific GeoStreetBodyGrid names and GeoStreetNPGrid pieces. Counts of countries carrying those indexes are 3 (2000), 11 (2001), 15 (2002) and 16 for the later discs. This measures index availability. Atlas house-number joins have separate controls on the existing Europe 2005 pair.
+
+The NAS `mpe2009.iso` SHA-256 is `308cfd86fe6944398750cbd7fadd641e7b661399fdb974a0e5b47f5faad60e6b`. Archive downloads matched the original-file SHA-1 values in their item metadata. Extract the two MADs into one directory as `EUR_CD.mad` and `EUR_HD.mad`; use writable scratch copies for Bun's memory mapping. For the X05-77751 and X08 images, extract 2,048 data bytes at offset 16 from each 2,448-byte MDF sector. The AutoRoute 2001 ZIP contains one GEO8EU MDF with both maps, using 2,352-byte sectors and the same offset. The AutoRoute 2006 English EXEs unpack as archives without running setup.
+
+The catalogued `hcg-ar07.iso` matched its item SHA-1 `0362798cca0ba7e0694dcc9254d7c321e1300744`. Neither 7-Zip nor bsdtar could read a filesystem. The English MSDN DVD is the same length (1,473,855,488 bytes) with SHA-1 `2a7dfe7a5759a4e45ca60cf293368e41cdb8b741`. Its ARX_2007 UDF filesystem contains the exact CD and HD digests of MapPoint Europe 2006. That product therefore contributes the existing Europe 2005 survey. AutoRoute 2006 contributes a separate July compilation and receives a distinct local volume label. [MSDN AutoRoute 2007 item](https://archive.org/details/microsoft_autoroute_2007_from_msdn)
+
+**Geometry controls.** In the Amsterdam window (4.890–4.900° E, 52.370–52.375° N), compare level-9 road vertices with the 365 NWB road sections returned by the Rijkswaterstaat WFS. In the larger window (4.6–5.2° E, 52.2–52.5° N), count road ends on a cell edge that meet an end from another cell within the script's nine-decimal coordinate key. The 0x1f46 row width is rounded up after cosine scaling. The 0x2329 and 0x2711 grids span 1,023 units in both axes.
+
+| Compilation | Vertices in NWB window | Median / p90 distance to NWB | Edge ends matched / sampled | Amsterdam–Utrecht ISO chains / named / places |
+|---|---:|---:|---:|---:|
+| March 2000 | 300 | 1.9 / 5.7 m | 3,645 / 4,257 | 19,208 / 15,435 / 104 |
+| April 2001 | 305 | 2.0 / 5.1 m | 3,591 / 4,187 | 19,685 / 15,897 / 134 |
+| September 2002 | 327 | 2.0 / 5.3 m | 3,687 / 4,290 | 20,463 / 16,832 / 75 |
+| May 2004 | 330 | 2.0 / 5.3 m | 3,809 / 4,449 | 22,401 / 18,775 / 55 |
+| July 2005 (AutoRoute) | 368 | 1.9 / 5.3 m | 4,678 / 5,433 | 22,882 / 19,277 / 79 |
+| May 2006 (existing 2005 edition) | 365 | 1.9 / 5.3 m | 4,695 / 5,455 | 43,187 / 39,651 / 119 |
+| September 2008 | 380 | 1.9 / 5.3 m | 4,800 / 5,583 | 24,393 / 20,674 / 92 |
+
+As a negative control, applying the cosine-scaled projection to the 0x2329 AutoRoute 2003 coordinates joins only 1,582 of the same 4,290 ends. Its reverse NWB median (NWB vertex to decoded road) rises from 3.1 m to 21.8 m. The March 2000 files show the opposite effect. Holding the endpoint sample fixed at the 3,013 ends where x or y equals 0 or 1023, the cosine-scaled projection joins 2,574 and the rectangular projection joins 1,511. Including the actual eastern edge of each cosine-scaled row gives the March result in the table.
+
+Run the three existing builder and readback commands above with the chosen source directory and a distinct private output path. Add `--fixture` for the window in the table. The tile reader recovered both local and arterial segments for Damrak, the Amsterdam and Utrecht place entries, and each build's chain and place totals. The May 2006 source reproduces the checked-in addressed fixture byte for byte (SHA-256 `939ecd0c5a28e8c15d1dc8c54789b643834caef693681dc4d6d0042bce902683`). The added vintages offer street and place names. Directions and house-number lookup require separate validation.
+
+```sh
+bun scripts/atlas/mappoint/edges.ts "$mad_dir" 4.6 52.2 5.2 52.5
+bun scripts/atlas/mappoint/nwb-check.ts "$mad_dir" "$nwb_geojson" 4.890 52.370 4.900 52.375
+```
+
+**Publication decision.** The following files are the agreements on the inspected products. None supplied clear permission to publish a converted street database. The local recipes contain fingerprints, code and aggregate results. The public catalogue keeps its existing editions.
+
+| Product | On-disc terms examined | Relevant scope |
+|---|---|---|
+| MapPoint Europe 2009 | ME16eula.txt §3(a) | Internal, noncommercial map copying. Credits in MSM16EUR.dll include 2008 NAVTEQ and Tele Atlas and OS postcode data. |
+| AutoRoute 2001 | ame8eula.txt | Single-computer licence, copyright and backup provisions. |
+| AutoRoute 2003 | ar10eula.txt, permitted use of maps | Conditional printing and posting of up to 1,000 generated maps, with separate limits for POIs. |
+| AutoRoute 2005 | AR12EULA.TXT, permitted use of maps | Conditional print copies and online posting of a given generated map or set of content. |
+| AutoRoute 2006 | ar13eula.txt §3(a) | Internal, noncommercial map copying. |
+| AutoRoute 2007 | AR14eula.txt §3(a), MSDN DVD | Internal, noncommercial map copying. The hcg image's terms could not be inspected. |
+| MapPoint 2001 Europe | mpe8eula.txt, German edition | Licensed copies for application use, including specified network-storage and backup rights. |
+| MapPoint 2002 European Maps | mpe9eula.txt §1 | Up to 1,000 copies of a given generated map and up to 1,000 generated maps online, with conditions. |
+
 
 ## CityDisc Nederland, Windows Service Release 2 (1996, #2531)
 

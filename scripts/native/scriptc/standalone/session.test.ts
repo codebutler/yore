@@ -4,10 +4,8 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import * as registry from "../../../../sdk/system/apps.ts";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { minimizeWindow, restoreWindow } from "../../../../sdk/system/windows.ts";
-import { createAppDispatcher } from "../../../../sdk/wren/app-dispatch.ts";
 import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
 
 import { widgetKernel } from "../../../../sdk/gui/internal/widget-kernel-access.ts";
@@ -78,8 +76,9 @@ function recordedOps(root: string, home: string) {
 }
 
 // Text is checked in the running app: the recording renderer has no code
-// editor to answer its document.
-for (const id of ["glyphs", "calc"]) {
+// editor to answer its document. A Wrench package runs in a realm of its own
+// (below).
+for (const id of ["glyphs"]) {
   test(`the packaged ${id} launches on real files, served from its own resources`, async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "yore-package-")));
     const home = join(root, "home");
@@ -92,10 +91,6 @@ for (const id of ["glyphs", "calc"]) {
     const { appPackage } = (await import(pathToFileURL(path).href)) as { appPackage: AppPackage };
     const recorded = recordedOps(root, home);
     const files = createRealFileSystem({ ops: recorded.ops, appDataRoot: appData });
-    const readAsset = async (asset: string) => {
-      const bytes = await readFile(resolve(repository, asset));
-      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    };
     const storage = createNativeStorage(profile);
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);
@@ -112,7 +107,7 @@ for (const id of ["glyphs", "calc"]) {
     }, 16);
     try {
       const opened: string[] = [];
-      const session = await startPackagedSession(appPackage, files, readAsset, {
+      const session = await startPackagedSession(appPackage, files, {
         environment,
         platform: {
           ...testHostPlatform().platform,
@@ -123,8 +118,8 @@ for (const id of ["glyphs", "calc"]) {
         },
         onSuspend: () => () => {},
         preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-        // What the build gives it (a Wrench package's runtime binds its own).
-        bindings: appPackage.bundledWaps.length ? [] : await appBindings(id),
+        // What the build gives it.
+        bindings: await appBindings(id),
         clipboard: {
           readText: () => Promise.resolve(null),
           writeText: () => Promise.resolve(false),
@@ -139,33 +134,21 @@ for (const id of ["glyphs", "calc"]) {
         const window = session.windows.frontmost(id);
         expect(window?.app()).toBe(id);
         expect(
-          await openApp(id === "glyphs" ? "calc" : "glyphs").then(
+          await openApp("calc").then(
             () => "",
             (error: unknown) => (error instanceof Error ? error.message : String(error)),
           ),
         ).toContain("is not available in a standalone app");
         if (!window) throw new Error("Package did not open its initial window");
-        // A clicked web link opens in the Mac's browser, a Wrench package's
-        // as a native app's (no Surf to send it to).
+        // A clicked web link opens in the Mac's browser (no Surf to send it
+        // to).
         openLink("https://example.com/");
         expect(opened).toEqual(["https://example.com/"]);
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);
         restoreWindow(window);
-        if (id === "calc") {
-          const dispatcher = createAppDispatcher({
-            registry,
-            wm: {
-              activateWindow(win) {
-                session.windows.bringToFront(win);
-              },
-            },
-          });
-          for (const key of ["2", "+", "3", "="]) await dispatcher.tell(id, "press", { key });
-          expect(await dispatcher.tell(id, "display", null)).toBe("5");
-        }
         await openApp(id);
-        if (id === "glyphs") expect(session.windows.frontmost(id)).toBe(window);
+        expect(session.windows.frontmost(id)).toBe(window);
         expect(await session.requestQuit()).toBe(true);
         expect(session.signal.aborted).toBe(true);
       } finally {
@@ -186,3 +169,105 @@ for (const id of ["glyphs", "calc"]) {
 test("the main.ts build-app emits imports a launch.ts that exists", () => {
   expect(existsSync(launchEntryPath())).toBe(true);
 });
+
+/** A packaged Wrench app's session in a realm of its own
+ *  (wren-session-check.ts): what it printed. */
+async function wrenSession(
+  scenario: string,
+  id: string,
+  fixture?: string,
+): Promise<Record<string, unknown>> {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      fileURLToPath(new URL("./wren-session-check.ts", import.meta.url)),
+      scenario,
+      id,
+      ...(fixture ? [fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url))] : []),
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  const [stdout, stderr, status] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  expect({ stderr, status }).toEqual({ stderr: "", status: 0 });
+  const report = JSON.parse(stdout.trim().split("\n").at(-1) ?? "{}") as Record<string, unknown>;
+  expect(report.failed).toBeUndefined();
+  // Nothing went wrong on the way that the session swallowed.
+  expect(report.errors).toEqual([]);
+  return report;
+}
+
+/** Every worker made has exited. */
+const allExited = (made: number) => ({ made, exited: made });
+
+test("the packaged Calc runs on the single-app runtime and its reduced bindings", async () => {
+  const report = await wrenSession("calc", "calc");
+  expect(report.opened).toBe(true);
+  // 7-2= through Calc's own verbs (its CalcState, as its keys press it).
+  expect(report.display).toBe("5");
+  expect(report.shown).toContain("5");
+  expect(report.other).toBe("other is not available in a standalone app");
+  // The service bindings its reached host files need (a styled link, at
+  // least): not none because the graph went unread.
+  expect((report.bindings as string[]).length).toBeGreaterThan(0);
+  expect(report.quit).toBe(true);
+  const workers = report.workers as { made: number; exited: number };
+  expect(workers.made).toBeGreaterThan(0);
+  expect(workers).toEqual(allExited(workers.made));
+  expect(report.outside).toEqual([]);
+}, 60_000);
+
+test("a runtime error in a packaged app is reported, not a silently frozen window", async () => {
+  const report = await wrenSession("throws", "throws-on-load", "throws-on-load.wap");
+  expect(report.reported).toBe(true);
+  // Wrench's Run-time error sheet: the message, where, and End.
+  expect(report.titles).toContain("Throws On Load — Run-time error");
+  expect(report.shown).toContain(
+    "Load failed on purpose\n\nIn MainForm.formLoad at line 5 of MainForm.",
+  );
+  expect(report.shown).toContain("End");
+  expect(report.stillShown).toBe(true);
+  expect(report.quit).toBe(true);
+}, 60_000);
+
+test("⌘Q while the program waits in a host call quits, and its worker is terminated", async () => {
+  const report = await wrenSession("prompt", "waits-on-prompt", "waits-on-prompt.wap");
+  expect(report.parked).toBe(true);
+  expect(report.quit).toBe(true);
+  const afterQuit = report.afterQuit as { made: number; exited: number };
+  expect(afterQuit.made).toBeGreaterThan(0);
+  expect(afterQuit).toEqual(allExited(afterQuit.made));
+}, 60_000);
+
+test("a packaged program painting a Canvas from Wren gets a Wren runtime error, not a crash", async () => {
+  const report = await wrenSession("paints", "paints", "paints.wap");
+  // Wrench's Run-time error sheet, raised where the Paint handler is wired
+  // (a made app has no Output for the failed post).
+  expect(report.reported).toBe(true);
+  expect(report.titles).toContain("Paints — Run-time error");
+  expect(
+    (report.shown as string[]).some((text) =>
+      text.startsWith(
+        "gui/pictures.Canvas.onPaint: Wren drawing is not available in a standalone app",
+      ),
+    ),
+  ).toBe(true);
+  // The form's Canvas sizes without throwing out of the renderer's event
+  // dispatch (the crash screen), and is not left claimed.
+  expect(report.canvas).toBe(true);
+  expect(report.resizes).toEqual(["ok", "ok"]);
+  expect(report.quit).toBe(true);
+}, 60_000);
+
+test("a packaged form's Shapes hand their pictures to the window renderer, with no error sheet", async () => {
+  const report = await wrenSession("shapes", "shapes", "shapes.wap");
+  expect(report.opened).toBe(true);
+  // Both Shapes, each a canvas showing a retained picture, drew one.
+  expect(report.canvases).toBe(2);
+  expect(report.pictured).toBe(2);
+  expect(report.titles).toEqual(["Shapes"]);
+  expect(report.quit).toBe(true);
+}, 60_000);

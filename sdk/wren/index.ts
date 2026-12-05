@@ -35,7 +35,13 @@ import {
 } from "./types.ts";
 import type { DrawingThread } from "../platform/drawing/thread.ts";
 import { flagLog } from "../platform/perf-debug.ts";
-import type { loadStdlibModules, loadStdlibSource, stdlibBindings } from "./stdlib.ts";
+import type {
+  loadStdlibModules,
+  loadStdlibSource,
+  standaloneErrors,
+  stdlibBindings,
+} from "./stdlib.ts";
+import { generatedBindingsSource } from "./generated-bindings-source.ts";
 import {
   renameClassDeclaration,
   swapCompileError,
@@ -91,6 +97,7 @@ export function attributePause(raw: RawDebugPause, offset: number): WrenDebugPau
 type StdlibModule = {
   loadStdlibModules: typeof loadStdlibModules;
   loadStdlibSource: typeof loadStdlibSource;
+  standaloneErrors: typeof standaloneErrors;
   stdlibBindings: typeof stdlibBindings;
 };
 let stdlibLoad: Promise<StdlibModule> | null = null;
@@ -102,9 +109,11 @@ function loadStdlib(): Promise<StdlibModule> {
     } catch (error) {
       if (!(error instanceof TypeError) || !/fetch|network|load/i.test(error.message)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 250));
-      const retry = new URL("./stdlib.ts", import.meta.url);
-      retry.searchParams.set("retry", "1");
-      return import(/* @vite-ignore */ retry.href) as Promise<StdlibModule>;
+      // A failed fetch stays in the module map: ask under another URL. The
+      // module is named literally, so an import-graph reader sees it.
+      return import(
+        /* @vite-ignore */ new URL("./stdlib.ts?retry=1", import.meta.url).href
+      ) as Promise<StdlibModule>;
     }
   })().catch((error: unknown) => {
     stdlibLoad = null;
@@ -141,8 +150,12 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // Keep both the wasm and the DOM/VFS graph lazy. Neither is needed merely
   // to import createVM, and the worker never imports stdlib.ts at all.
   const stdlib = opts.stdlib ? await loadStdlib() : null;
+  // Captured once: the bindings, the bootstrap and the modules all come from
+  // the same source, and its carried set reaches a worker VM through them.
+  const source = stdlib ? generatedBindingsSource() : null;
   const generated = await stdlib?.stdlibBindings({
     vmRef,
+    ...(source ? { source } : {}),
     ...(opts.hosts ? { hosts: opts.hosts } : {}),
     ...(opts.program ? { program: opts.program } : {}),
   });
@@ -162,6 +175,11 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
   // arrive while it is still Infinity, so all of them read as library lines.
   let offset = Infinity;
   const onError = opts.onError ?? (() => {});
+  // A packaged program's: an import of a module it does not carry says why.
+  const said =
+    stdlib && source?.modules
+      ? stdlib.standaloneErrors(source.modules, Object.keys(opts.modules ?? {}), source)
+      : null;
   // A hot swap's own error records go back to its caller, not to onError.
   let captured: SwapErrorRecord[] | null = null;
   /** What the evaluateValue in flight reported (VALUE_CALL, VALUE_ERROR_CALL). */
@@ -194,7 +212,8 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
         }
       : {}),
     write: opts.write ?? (() => {}),
-    onError(type, module, line, message, post, context) {
+    onError(type, module, line, raw, post, context) {
+      const message = said && type === 1 ? said(raw) : raw;
       const at = attributeLine(module, line, offset);
       if (captured) captured.push({ type, module: at.module, line: at.line, message });
       else if (post) onError(type, at.module, at.line, message, true, context);
@@ -369,14 +388,18 @@ export async function createVM(opts: VMOptions = {}): Promise<WrenVM> {
     }
   };
   try {
-    const base = stdlib ? await stdlib.loadStdlibSource() : hostSource();
+    const base =
+      stdlib && source ? await stdlib.loadStdlibSource(source.modules, source) : hostSource();
     // An embedder's own library (Wrench's generated object model) compiles
     // with the bootstrap, so its frames are library frames too.
     const bootstrap = opts.library ? `${base}\n${opts.library}` : base;
     // The first caller interpret starts just past the bootstrap. Later ones
     // start above that, so a frame's line says which interpret compiled it.
     const bootstrapLines = lineCount(bootstrap);
-    const modules = { ...(stdlib ? await stdlib.loadStdlibModules() : {}), ...opts.modules };
+    const modules = {
+      ...(stdlib && source ? await stdlib.loadStdlibModules(source.modules, source) : {}),
+      ...opts.modules,
+    };
     const debug = opts.debug;
     const engine =
       opts.thread === "worker"

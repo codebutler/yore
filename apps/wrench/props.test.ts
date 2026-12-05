@@ -23,7 +23,7 @@ import {
 import { addUserControl, blankProject } from "../../sdk/wren/runtime/project-model.ts";
 import { projectControls } from "../../sdk/wren/runtime/controls/project-controls.ts";
 import { readYaml } from "../../sdk/wren/runtime/project-yaml.ts";
-import { CONTROL_TYPES } from "../../sdk/wren/runtime/controls/registry.ts";
+import { controlTypes } from "../../sdk/wren/runtime/controls/registry.ts";
 import {
   FORM_PROPS,
   NEW_HANDLER,
@@ -775,7 +775,7 @@ describe("form start position (F7)", () => {
   test("enum labels are words, without VB's numbers", () => {
     const labels = [
       ...specsFor(BUILTIN_CONTROLS, blankForm(), []),
-      ...CONTROL_TYPES.flatMap((t) => t.props),
+      ...controlTypes().flatMap((t) => t.props),
     ].flatMap((s) => (s.kind === "enum" ? s.options.map((o) => o.label) : []));
     expect(labels.length).toBeGreaterThan(10);
     for (const label of labels) expect(label).not.toMatch(/^\d+ - /);

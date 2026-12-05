@@ -1,7 +1,7 @@
 import { fixturePromise } from "../std/testing/promise.ts";
 import { browserStorage } from "./browser-storage.ts";
 import type { StorageChange } from "./storage-host.ts";
-import { resetBrowserDatabases } from "./browser-session-reset.ts";
+import { resetBrowserProfileStorage } from "./browser-session-reset.ts";
 import { expect, test } from "bun:test";
 
 test("factory reset rejects blocked and failed deletion instead of claiming success", async () => {
@@ -23,20 +23,63 @@ test("factory reset rejects blocked and failed deletion instead of claiming succ
           },
         },
       });
-      if (outcome === "success") await resetBrowserDatabases();
+      if (outcome === "success") await resetBrowserProfileStorage(undefined);
       else if (outcome === "error") {
-        expect(resetBrowserDatabases()).rejects.toBe(failure);
+        expect(resetBrowserProfileStorage(undefined)).rejects.toBe(failure);
         await Promise.resolve();
       } else {
-        expect(resetBrowserDatabases()).rejects.toThrow("close other Yore tabs");
+        expect(resetBrowserProfileStorage(undefined)).rejects.toThrow("close other Yore tabs");
         await Promise.resolve();
       }
     }
     Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} });
     {
-      expect(resetBrowserDatabases()).rejects.toThrow("cannot enumerate");
+      expect(resetBrowserProfileStorage(undefined)).rejects.toThrow("cannot enumerate");
       await Promise.resolve();
     }
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+  }
+});
+
+test("factory reset clears Home bytes before metadata and preserves unrelated OPFS entries", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  const entries = new Set(["yorefs", "yorefs-seed-scope-v1", "unrelated"]);
+  const deletedDatabases: string[] = [];
+  const root = {
+    removeEntry(name: string, options: FileSystemRemoveOptions) {
+      expect(options.recursive).toBe(name === "yorefs");
+      if (!entries.delete(name)) return Promise.reject(new DOMException(name, "NotFoundError"));
+      return Promise.resolve();
+    },
+  } as FileSystemDirectoryHandle;
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    value: {
+      databases: () => fixturePromise(() => [{ name: "yore-vfs" }, { name: "yore-files" }]),
+      deleteDatabase(name: string) {
+        expect([...entries]).toEqual(["unrelated"]);
+        deletedDatabases.push(name);
+        const request: { onsuccess?: () => void } = {};
+        queueMicrotask(() => request.onsuccess?.());
+        return request;
+      },
+    },
+  });
+  try {
+    const refusal = new DOMException("OPFS unavailable", "SecurityError");
+    const failed = await resetBrowserProfileStorage({
+      getDirectory: () => Promise.reject(refusal),
+    }).catch((error: unknown) => error);
+    expect(failed).toBe(refusal);
+    expect(deletedDatabases).toEqual([]);
+    const storage = { getDirectory: () => Promise.resolve(root) };
+    await resetBrowserProfileStorage(storage);
+    expect(deletedDatabases).toEqual(["yore-vfs", "yore-files"]);
+    // A retry after an interrupted reset tolerates either Home entry already being gone.
+    await resetBrowserProfileStorage(storage);
+    expect(deletedDatabases).toHaveLength(4);
   } finally {
     if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
     else Reflect.deleteProperty(globalThis, "indexedDB");

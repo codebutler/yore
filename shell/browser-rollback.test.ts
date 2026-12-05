@@ -181,6 +181,7 @@ for (const path of ["shell/bootstrap-preferences.ts", "shell/bootstrap-storage.t
   "shell/bootstrap-pdf.ts", "sdk/system/environment/internal/mobile.ts", "shell/long-press.ts", "shell/bootstrap-meta.ts",
   "sdk/system/appearance/internal/accent-prefs.ts", "sdk/system/keyboard.ts", "sdk/system/appearance/internal/anim-speed.ts"])
   module(path, {});
+module("shell/bootstrap-files.ts", { browserHomeSeedScope: "legacy" });
 let finishDispose;
 const pending = new Promise(resolve => { finishDispose = resolve; });
 let stopShell;

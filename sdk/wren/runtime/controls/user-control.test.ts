@@ -91,10 +91,10 @@ describe("a UserControl's rows (F15.3)", () => {
 
 describe("a UserControl's icon", () => {
   test("each new one wears a glyph no other does; none is a Toolbox control's", async () => {
-    const { CONTROL_TYPES } = await import("./registry.ts");
+    const { controlTypes } = await import("./registry.ts");
     const { ICON_ASSETS } = await import("../../../platform/renderer/icon-assets.ts");
     const { USER_CONTROL_ICONS } = await import("../form-model.ts");
-    const builtin = new Set(CONTROL_TYPES.map((k) => k.icon));
+    const builtin = new Set(controlTypes().map((k) => k.icon));
     for (const icon of USER_CONTROL_ICONS) {
       expect(icon in ICON_ASSETS).toBe(true);
       expect(builtin.has(icon)).toBe(false);

@@ -64,6 +64,8 @@ const PUBLIC_WREN = new Set(
     "runtime/control-preview",
     "runtime/design-preview",
     "runtime/design-preview-debug",
+    // The IDE hands Edit and Continue's planner to its runs (RunInfo).
+    "runtime/edit-continue",
     "runtime/testing/runner",
     "runtime/testing/protocol",
     "runtime/testing/test-outline",

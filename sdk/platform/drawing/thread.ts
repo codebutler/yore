@@ -120,6 +120,10 @@ export interface DrawingSurfaceOptions {
 }
 
 export interface DrawingThread {
+  /** Present when the thread draws nothing: why (a packaged app's Wren worker
+   *  has no drawing surface). A canvas refuses a Paint handler with it and
+   *  never hands its surface over. */
+  readonly unavailable?: string;
   /** Hand a canvas's surface to the thread. Returns the id its painters name. */
   attach(
     transfer: DrawingTarget,

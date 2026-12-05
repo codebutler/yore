@@ -1445,6 +1445,12 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `clipRoundRect(_,_,_,_,_)` → `gui/drawing.Painter.clipRoundRect` — `clipRoundRect(x as Num, y as Num, width as Num, height as Num, radius as Num or Corners)`. Draws only inside the rounded rectangle from now on, until the matching `restore`.
 - `clipPath(_)` → `gui/drawing.Painter.clipPath` — `clipPath(path as Path)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
 - `clipPath(_,_)` → `gui/drawing.Painter.clipPath` — `clipPath(path as Path, outside as Bool)`. Draws only inside the path from now on (or, with outside, only outside it), until the matching `restore`; the path freezes.
+- `beginLayer(_,_,_,_,_)` → `gui/drawing.Painter.beginLayer` — `beginLayer(name as String, x as Num, y as Num, width as Num, height as Num) as Bool`. Draws everything until `endLayer` into the offscreen layer named name, covering the rectangle x, y, width × height, instead of onto the canvas; true when it carries on drawing into a layer of that name, rectangle and scale, false when the layer starts empty.
+- `endLayer()` → `gui/drawing.Painter.endLayer` — `endLayer()`. Ends what `beginLayer` began: drawing goes onto the canvas again.
+- `drawLayer(_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
+- `drawLayer(_,_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String, dx as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
+- `drawLayer(_,_,_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String, dx as Num, dy as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
+- `dropLayer(_)` → `gui/drawing.Painter.dropLayer` — `dropLayer(name as String)`. Lets the layer named name go (nothing happens when there is none).
 
 ## EngineSurface (class is Widget, import "gui/engines")
 
@@ -7716,6 +7722,7 @@ A package the desktop offers, and whether it is installed.
 - `owner` — `owner as String or Null`. The app that uses it (an app id), or null.
 - `ownerTitle` — `ownerTitle as String`. That app's name ("—" when none).
 - `running` — `running as Bool`. Whether that app is running now (removing the package shuts it down first).
+- `removalNote` — `removalNote as String or Null`. Package-specific consequences to show before removal, when provided.
 
 ## Prefs (service, import "system/prefs")
 

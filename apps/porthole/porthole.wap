@@ -247,7 +247,9 @@ forms:
           dock.floating()
           panelsButton.menu(dock.viewMenu())
           Program.onUrl {|event as UrlEvent| openAddress_(event.url) }
-          Fiber.new {
+          // A discovery that cannot start (YoreNet unreachable, or not
+          // available on this host) says why in the status bar.
+          var failure = Fiber.new {
             globalStatus.set("Connecting to YoreNet…")
             var discovery = RemoteDesktopDiscovery.new()
             _discovery = discovery
@@ -262,6 +264,7 @@ forms:
             discovery.start()
             globalStatus.set("")
           }.try()
+          if (failure != null) globalStatus.set("Could not connect to YoreNet: %(failure)")
         }
 
         formUnload(e as FormUnloadEvent(of Porthole)) {

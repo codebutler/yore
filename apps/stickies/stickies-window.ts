@@ -52,10 +52,14 @@ function applyPaperProps(win: Window): void {
 }
 
 /** Re-applies every open sticky's paper palette whenever the OS/browser
- *  dark/light preference flips. Returns a disposer. */
-export function wireDarkModeSync(): Dispose {
+ *  dark/light preference flips, then calls `onFlip` for each (the curled
+ *  corner is painted, not inherited). Returns a disposer. */
+export function wireDarkModeSync(onFlip: (win: Window) => void): Dispose {
   return onColorSchemeChange(() => {
-    for (const win of liveStickyWindows()) applyPaperProps(win);
+    for (const win of liveStickyWindows()) {
+      applyPaperProps(win);
+      onFlip(win);
+    }
   });
 }
 
@@ -64,6 +68,23 @@ export function wireDarkModeSync(): Dispose {
 export function paperSwatch(colorId: string): Color {
   const [red, green, blue] = paperPalette(colorId, prefersDarkMode()).paper.rgb;
   return Color.rgb(red, green, blue);
+}
+
+/** The current-scheme paper, ruled-line and ink colours for a color id, as
+ *  RGB (the fresh sheet a peel shows under the corner). The line is the
+ *  translucent rule already mixed over the paper. */
+export function sheetLook(colorId: string | undefined): {
+  paper: readonly [number, number, number];
+  line: readonly [number, number, number];
+  ink: readonly [number, number, number];
+} {
+  const dark = prefersDarkMode();
+  const palette = paperPalette(colorId, dark);
+  const paper = palette.paper.rgb;
+  const rule = dark ? PAPER_LINE.dark : PAPER_LINE.light;
+  const mix = (i: 0 | 1 | 2) =>
+    Math.round(paper[i] * (1 - rule.opacity) + rule.rgb[i] * rule.opacity);
+  return { paper, line: [mix(0), mix(1), mix(2)], ink: palette.ink.rgb };
 }
 
 export interface Geom {

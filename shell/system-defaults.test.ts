@@ -10,7 +10,12 @@ import { applicationVfs } from "../sdk/system/files/internal/vfs-instance.ts";
 import { bindFileSystem } from "../sdk/system/files/internal/files-binding.ts";
 import { bindIdentityPersistence } from "../sdk/system/identity/internal/identity-persistence.ts";
 import type { IdentityRecord } from "../sdk/system/identity/internal/identity-storage.ts";
-import type { NetFsIdentity } from "../sdk/system/neighbors/identity.ts";
+import {
+  getIdentity,
+  getSharedPaths,
+  setSharedPaths,
+  type NetFsIdentity,
+} from "../sdk/system/neighbors/identity.ts";
 import { recordingEnvironment } from "../sdk/gui/test-environment.ts";
 import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
@@ -254,6 +259,61 @@ test("original default manifests use host assets, retry failed reads and preserv
     const upgradedRender = await renderPage(upgradedSignedPage, { storeOverlay, preview: true });
     expect(upgradedRender).toContain(`data-key="${key}" data-signature="${signature}"`);
     expect(upgradedSignedPage).toContain(".guestbook-proof:is(:hover, :focus-visible)::after");
+
+    // Historic flags may describe the other backend. Missing desktop flags
+    // and stale launcher/startup flags must never wipe a user's layout.
+    const sample = "/Home/Documents/Teapot.obj";
+    await vfs.remove(sample);
+    await vfs.remove("/Home/Desktop/Wrench");
+    await vfs.write("/Home/Library/launcher/Custom", { type: "shortcut", target: "calc:" });
+    await vfs.write("/Home/Documents/Keep.page", { type: "page", body: "My document" });
+    local.delete("yore.type-migration-version");
+    local.delete("yore.desktop-seed-version");
+    local.delete("yore.desktop-aliases-backfill-version");
+    local.set("yore.quicklaunch-seed-version", "9");
+    local.set("yore.startup-seed-version", "2");
+    local.delete("yore.documents-seed-version");
+    await seedSystemDefaults(assets, "existing-tree");
+    expect(await vfs.stat("/Home/Desktop/Keep me")).not.toBeNull();
+    expect((await vfs.stat("/Home/Documents/Keep.page"))?.type).toBe("page");
+    expect(await vfs.stat("/Home/Desktop/Wrench")).toBeNull();
+    expect(await vfs.stat("/Home/Library/launcher/Custom")).not.toBeNull();
+    expect(await vfs.stat("/Home/Library/startup/Custom")).not.toBeNull();
+    expect(await vfs.stat(sample)).toBeNull();
+    local.delete("yore.documents-seed-version");
+    await seedSystemDefaults(assets, "existing-tree");
+    expect(await vfs.stat(sample)).toBeNull();
+    // The first fallback boot can seed its own Shared folder. It must
+    // preserve the signing/neighbor identity and saved sharing choices.
+    const pubkey = (await getIdentity()).pubkey;
+    await setSharedPaths([]);
+    local.delete("yore.shared-seed-version");
+    await seedSystemDefaults(assets, "legacy");
+    expect((await getIdentity()).pubkey).toBe(pubkey);
+    expect(await getSharedPaths()).toEqual([]);
+    expect(await vfs.stat(sample)).not.toBeNull();
+
+    // A new tree in the same profile seeds independently of all prior flags.
+    const newHome = createNativeVfs({
+      rootDirectory: await mkdtemp(join(directory, "second-home-")),
+      catalog: APP_TABLE,
+    });
+    await newHome.init();
+    const newVfs = applicationVfs(newHome);
+    releaseFiles();
+    const releaseNewHome = bindFileSystem({ ...newVfs, invalidate: newHome.invalidate });
+    try {
+      expect(await newVfs.stat(sample)).toBeNull();
+      await seedSystemDefaults(assets, "new-tree");
+      expect(await newVfs.stat(sample)).not.toBeNull();
+      expect(await newVfs.stat("/Home/Desktop/Wrench")).not.toBeNull();
+      await newVfs.remove(sample);
+      await seedSystemDefaults(assets, "new-tree");
+      expect(await newVfs.stat(sample)).toBeNull();
+    } finally {
+      releaseNewHome();
+      await newHome.dispose();
+    }
   } finally {
     await owner.dispose();
     host.environment.dispose();

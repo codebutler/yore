@@ -51,7 +51,8 @@ import { itemAt } from "../../std/array.ts";
 //           next goes quiet after running code (including a parked call).
 //           It swaps each edited FORM
 //           class's method bodies into the live VM (edit-continue.ts plans
-//           it per form, WrenVM.hotSwap does it). The forms keep their fields;
+//           it per form, WrenVM.hotSwap does it). Only a run the IDE hands
+//           the planner to (RunInfo.editAndContinue) can apply edits. The forms keep their fields;
 //           the next event runs the new code. A form whose handler set changed
 //           also re-swaps its boot class's raise_ table. Edits outside a form's
 //           class, to a module, and field or signature changes need a restart.
@@ -179,7 +180,7 @@ import {
   unitLines,
   type ProgramLines,
 } from "./debug-lines.ts";
-import { planSwap, restartReason } from "./edit-continue.ts";
+import type { EditAndContinue } from "./edit-continue.ts";
 import { withMobileOverrides, type FormDoc } from "./form-model.ts";
 import { trayKind, trayRowWith } from "./tray-model.ts";
 import { isMobile } from "../../system/environment.ts";
@@ -314,6 +315,12 @@ export function runDebugs(mode: RunMode): boolean {
   return mode === "ide";
 }
 
+/** Whether a run has an Output window for the errors of code that went on
+ *  (failed posts). A made app has none: they go on its error sheet. */
+export function runShowsOutput(mode: RunMode): boolean {
+  return mode === "ide";
+}
+
 /** Report a host event sample that could not be encoded for its Wren block. */
 export function reportEventSampleError(
   output: RunCallbacks["output"],
@@ -354,6 +361,10 @@ export interface RunInfo {
   readonly page?: PageSetup;
   /** Step Into from design: stop at the startup object's first line. */
   readonly breakAtFirstLine?: boolean;
+  /** Edit and Continue's planner (edit-continue.ts), which the IDE hands
+   *  its runs. Absent (a made app): applyCode() rejects, and the run's
+   *  code carries no planner. */
+  readonly editAndContinue?: EditAndContinue;
   /** The project's own file: its relative `import "….wrench"` lines are
    *  resolved against it (F12). Absent: only absolute library paths work. */
   readonly file?: string;
@@ -774,7 +785,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   }
 
   function maybeEnd(): void {
-    if (state !== "running" || vmBusy()) {
+    // A Run-time error sheet is waiting for its answer: the program has not
+    // ended under it (a made app's failed Load would vanish with its sheet).
+    // Its answer ends the run or looks again.
+    if (state !== "running" || vmBusy() || errorSheetOpen) {
       dbg("maybeEnd", { state, busy, blocksBusy: bindings?.blocksBusy() ?? false });
       return;
     }
@@ -790,11 +804,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The window a dialog raised by the running code sheets onto: the form
    *  whose code asked, else the one whose event runs, else any showing form. */
   function dialogParent(formId?: unknown): Window | null {
+    // A closed form whose window is still leaving (its Unload is running)
+    // can hold no sheet: the window is unmounted before the sheet mounts.
+    const holds = (f: RunForm) =>
+      showing(f) && !f.host.isClosed() && f.host.lifecycle === "mounted";
     const asked = typeof formId === "string" ? forms.get(formId) : undefined;
-    if (asked && showing(asked)) return asked.host;
+    if (asked && holds(asked)) return asked.host;
     const current = currentForm();
-    if (current && showing(current)) return current.host;
-    return [...forms.values()].find(showing)?.host ?? null;
+    if (current && holds(current)) return current.host;
+    return [...forms.values()].find(holds)?.host ?? null;
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? currentForm();
@@ -974,12 +992,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** Runtime errors of code that went on: posts the page could not apply
    *  (VMHost.post). Each is an Output line at the line that made it, never
    *  the error sheet (the program did not stop); the same failure again (a
-   *  loop's) is counted, not printed, and its count shown at 10, 100, 1000…. */
+   *  loop's) is counted, not printed, and its count shown at 10, 100, 1000….
+   *  A made app has no Output: the first of each is its error sheet, so a
+   *  failure is never silent there (a Canvas whose Paint handler a thread
+   *  that draws nothing refused). */
   const postFailureSeen = postFailureCounter();
+  /** Failed blocks whose error has been shown (each its own sheet). */
+  let blockFailures = 0;
   function postFailures(reports: readonly ErrorReport[]): void {
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
-      if (seen === "print") report(r, "");
+      if (seen === "print" && !runShowsOutput(info.mode)) showRuntimeError(r, "");
+      else if (seen === "print") report(r, "");
       else if (typeof seen === "number") {
         const at = r.module ? null : place(r.line);
         const where = at
@@ -1000,6 +1024,18 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const { posts, ending } = fiberEnding(reports);
     postFailures(posts);
     return ending;
+  }
+
+  /** The sheet for an error nothing awaits: one that cannot open is said
+   *  where a developer looks, never lost as an unhandled rejection. */
+  function showRuntimeError(r: ErrorReport, where: string): void {
+    runtimeError(r, where).catch((error: unknown) => {
+      console.error("[wren-run] the Run-time error sheet could not open:", error);
+      cb.output({
+        kind: "error",
+        text: `The Run-time error sheet could not open: ${String(error)}`,
+      });
+    });
   }
 
   async function runtimeError(r: ErrorReport, where: string): Promise<void> {
@@ -1039,10 +1075,14 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       errorSheetOpen = false;
     });
     if (choice === "End") end();
-    else if (choice === "Show Code") {
-      // The program keeps running: fix the line and the next event runs the
-      // fix (Edit and Continue).
-      if (at) cb.showCode(at.unit, at.line);
+    else {
+      if (choice === "Show Code") {
+        // The program keeps running: fix the line and the next event runs the
+        // fix (Edit and Continue).
+        if (at) cb.showCode(at.unit, at.line);
+      }
+      // Continue: a program with nothing left open has ended.
+      maybeEnd();
     }
   }
 
@@ -1168,6 +1208,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   let nextSwapLine = projectSource(project).source.split("\n").length + 1;
 
   function applyCode(): Promise<ApplyResult> {
+    if (!info.editAndContinue)
+      return Promise.reject(
+        new Error("Edit and Continue is not available: this run was not started by the IDE"),
+      );
     if (state === "ended") return Promise.resolve({ status: "not-running" });
     if (pause) {
       applyDbg("request", "stopped");
@@ -1236,6 +1280,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   async function applyNow(): Promise<ApplyResult> {
     const running = vm;
     if (state !== "running" || !running) return { status: "not-running" };
+    // applyCode() refused a run without one before anything queued.
+    const { planSwap, restartReason } = defined(info.editAndContinue, "Edit and Continue");
     for (const m of project.modules)
       if (cb.code(m.id) !== live.get(m.id))
         return { status: "restart-required", reason: `changes the module ${m.name}` };
@@ -1587,9 +1633,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               idle,
               failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null && runtime)
-              void runtimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
-            else if (failed === null) postFailures(reports);
+            if (failed !== null && runtime) {
+              blockFailures++;
+              showRuntimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
+            } else if (failed === null) postFailures(reports);
             if (kind === "release") {
               blockEvents.delete(id);
               wiringTrace("release", id);
@@ -1719,14 +1766,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     guard(async () => {
       try {
         if (state !== "running") return;
+        // A block that failed during the step (the form's Load handler) has
+        // shown its own error; the step then fails with the show's "Load
+        // failed", the same failure again: an Output line, not a second sheet.
+        const failuresBefore = blockFailures;
+        const stepError = async (runtime: ErrorReport, where: string): Promise<void> => {
+          if (blockFailures > failuresBefore) report(runtime, where);
+          else await runtimeError(runtime, where);
+        };
         // A document app starts on its files (its document form is the
         // startup object): the ones it was launched with, else its drafts.
         if (docForm && startup === docForm.id) {
           const started = await interpret(prepared, true);
           if (started.rc !== 0) {
             const runtime = stoppedBy(started.reports);
-            if (runtime)
-              await runtimeError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
+            if (runtime) await stepError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
           }
           return;
         }
@@ -1736,7 +1790,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (rc === 0) return;
         const runtime = stoppedBy(reports);
         if (runtime)
-          await runtimeError(
+          await stepError(
             runtime,
             failedBlock !== null
               ? ` in ${labelOf(failedBlock, runtime)}`

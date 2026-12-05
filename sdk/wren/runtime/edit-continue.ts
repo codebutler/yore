@@ -2,7 +2,9 @@ import { defined as checkedInvariant } from "../invariants.ts";
 // Edit and Continue, the pure half: decide what an edit made while the program
 // runs can do to it. Only the form's class is live: its method bodies swap
 // into the running program (WrenVM.hotSwap over the fork's
-// wrenReplaceMethods). Anything else needs a restart. runtime.ts runs the plan.
+// wrenReplaceMethods). Anything else needs a restart. runtime.ts runs the plan
+// it is handed: the IDE gives its runs `editAndContinue` (RunInfo), and a
+// made app's run has none, so a packaged app's run time never carries this.
 
 import { findClass, outline, tokenize } from "./code-model.ts";
 import type { WrenHotSwapResult } from "../index.ts";
@@ -81,3 +83,7 @@ export function restartReason(
       return `changes class ${formName} in a way the running program can't take`;
   }
 }
+
+/** Edit and Continue as a run takes it (RunInfo.editAndContinue). */
+export const editAndContinue = { planSwap, restartReason } as const;
+export type EditAndContinue = typeof editAndContinue;

@@ -1,3 +1,4 @@
+import type { HomeSeedScope } from "./system-defaults.ts";
 // The desktop session every host runs once its runtime is built: log on,
 // start the desktop behind the curtain, reveal it, then the steps that wait
 // for a revealed desktop (UI sounds, an invite link the desktop was opened
@@ -23,6 +24,7 @@ export interface DesktopSessionOwner extends DesktopBootOptions {
 }
 
 export interface RunDesktopOptions {
+  readonly homeSeedScope?: HomeSeedScope;
   /** Log on as this user (a native launch argument). */
   readonly user?: string;
   /** The last session logged off, so the Log On panel shows. */
@@ -47,7 +49,7 @@ export async function runDesktop(
     throw error;
   }
   if (signal?.aborted) return;
-  const desktop = await startDesktop(owner, reportBootProgress);
+  const desktop = await startDesktop(owner, reportBootProgress, options.homeSeedScope);
   await owner.ownShell(desktop.dispose);
   if (signal?.aborted) return;
   if (options.bootRevealed) await untilStopped(options.bootRevealed, signal);

@@ -521,4 +521,37 @@ class Painter {
   // Draws only inside the path from now on (or, with outside, only outside
   // it), until the matching `restore`; the path freezes.
   clipPath(path as Path, outside as Bool)
+
+  // Draws everything until `endLayer` into the offscreen layer named name,
+  // covering the rectangle x, y, width × height, instead of onto the canvas;
+  // true when it carries on drawing into a layer of that name, rectangle and
+  // scale, false when the layer starts empty.
+  beginLayer(name as String, x as Num, y as Num, width as Num, height as Num) as Bool
+
+  // Ends what `beginLayer` began: drawing goes onto the canvas again.
+  endLayer()
+
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy (the move rounded to whole device pixels, its pixels
+  // copied as they are); false when the canvas has no such layer — never
+  // drawn, dropped, or let go when the canvas's size, density or theme
+  // changed.
+  drawLayer(name as String) as Bool
+
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy (the move rounded to whole device pixels, its pixels
+  // copied as they are); false when the canvas has no such layer — never
+  // drawn, dropped, or let go when the canvas's size, density or theme
+  // changed.
+  drawLayer(name as String, dx as Num) as Bool
+
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy (the move rounded to whole device pixels, its pixels
+  // copied as they are); false when the canvas has no such layer — never
+  // drawn, dropped, or let go when the canvas's size, density or theme
+  // changed.
+  drawLayer(name as String, dx as Num, dy as Num) as Bool
+
+  // Lets the layer named name go (nothing happens when there is none).
+  dropLayer(name as String)
 }

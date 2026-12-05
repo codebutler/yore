@@ -24,10 +24,16 @@ export interface View {
   readonly cy: number;
 }
 
+/** How far into its margin a build is reused (a fraction of the margin).
+ *  A pan rebuilds halfway, so the next build reaches the worker while the
+ *  map's layer (map-worker.ts) still covers the screen with room to spare,
+ *  and the worker draws the next layer from it in the background. */
+export const REUSE_REACH = 0.5;
+
 /**
  * The screen offset that moves `built` to `view`, or null when it must be
  * rebuilt: only a pan reuses, and only at the same scale and size, with the
- * same signature, within the margin the build covered.
+ * same signature, within REUSE_REACH of the margin the build covered.
  */
 export function canReuse(
   trigger: DrawTrigger,
@@ -42,7 +48,8 @@ export function canReuse(
   if (built.signature !== signature) return null;
   const dx = (built.cx - view.cx) * view.scale;
   const dy = (built.cy - view.cy) * view.scale;
-  if (Math.abs(dx) >= W * built.margin || Math.abs(dy) >= H * built.margin) return null;
+  const reuse = built.margin * REUSE_REACH;
+  if (Math.abs(dx) >= W * reuse || Math.abs(dy) >= H * reuse) return null;
   return [dx, dy];
 }
 

@@ -25,6 +25,12 @@ const EXTRAS = [
     description: "Business listings from the 1995–2002 phone directories, placed on the streets.",
   },
   {
+    id: "atlas-cshapes",
+    label: "Historical borders and capitals",
+    description:
+      "CShapes 2.0 (Schvitz et al.), 1886–2019. Annual national boundaries and searchable capitals. CC BY-NC-SA 4.0.",
+  },
+  {
     id: "atlas-history",
     label: "History",
     description:

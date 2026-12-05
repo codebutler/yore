@@ -23,6 +23,7 @@ export const PackageInfo = defineValue("PackageInfo", {
     owner: t.optional(t.string),
     ownerTitle: t.string,
     running: t.bool,
+    removalNote: t.optional(t.string),
   },
   fieldDocs: {
     id: "Its id (what `install`, `remove` and `ensureDisc` take).",
@@ -40,5 +41,6 @@ export const PackageInfo = defineValue("PackageInfo", {
     owner: "The app that uses it (an app id), or null.",
     ownerTitle: 'That app\'s name ("—" when none).',
     running: "Whether that app is running now (removing the package shuts it down first).",
+    removalNote: "Package-specific consequences to show before removal, when provided.",
   },
 });

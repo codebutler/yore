@@ -336,6 +336,9 @@ export interface SkiaSurface {
   height(): number;
   width(): number;
   makeImageSnapshot(bounds?: InputIRect): SkiaImage;
+  /** The surface's pixel format (CanvasKit; a host without it is asked for
+   *  premultiplied sRGB RGBA). */
+  imageInfo?(): SkiaImageInfo;
 }
 
 export interface SkiaPaint {

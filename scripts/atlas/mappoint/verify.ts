@@ -389,11 +389,12 @@ for (const [t, n] of top)
   console.log(`  type ${String(t)} ${String(types[t]?.name)}: ${String(n)}`);
 
 // The named objects and the search index, per language: every block must end exactly.
-for (const lcid of cdDir.streams
-  .filter((s) => s.name.startsWith("GeoObjGrid"))
-  .map((s) => s.name.slice(10))) {
+const streamNames = new Set([...cdDir.streams, ...hdDir.streams].map((s) => s.name));
+for (const name of streamNames) {
+  if (!name.startsWith("GeoObjGrid")) continue;
+  const lcid = name.slice("GeoObjGrid".length);
   const ob = anyStream(`GeoObjGrid${lcid}`);
-  const ol = readLookup(part(hdDir, hd, `GeoObjLookup${lcid}`));
+  const ol = readLookup(anyStream(`GeoObjLookup${lcid}`));
   const ocb = readCodebook(ob);
   let rows = 0;
   const rowCount = new Map<object, number>();
@@ -482,9 +483,10 @@ for (const lcid of cdDir.streams
     `GeoTag: ${String(tl.blocks.length)} blocks, ${String(labels)} labels; ${String(inRange)}/${String(nRefs)} references inside their group's geometry (GeoTagDirType, ${String(tagTable.length)} groups)`,
   );
   if (inRange !== nRefs) fail++;
-  for (const sb of cdDir.streams.filter((x) => x.name.startsWith("GeoStreetBodyGrid"))) {
-    const geo = sb.name.slice("GeoStreetBodyGrid".length);
-    const bg = anyStream(sb.name);
+  for (const name of streamNames) {
+    if (!name.startsWith("GeoStreetBodyGrid")) continue;
+    const geo = name.slice("GeoStreetBodyGrid".length);
+    const bg = anyStream(name);
     const bl = readLookup(anyStream(`GeoStreetBodyLookup${geo}`));
     const bcb = readCodebook(bg);
     const ng = anyStream(`GeoStreetNPGrid${geo}`);

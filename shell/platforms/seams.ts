@@ -66,9 +66,9 @@ const BROWSER_ONLY = "a browser realization: it binds the browser itself, with n
 
 export const SEAMS = [
   // Bound by the YoreOS root (createDesktopRuntime) and by the macOS app's
-  // own runtime (macos-app/runtime.ts; a Wrench package runs the YoreOS
-  // root's). The portable link base is one of the bindings the macOS
-  // session gives its runtime.
+  // own runtime (macos-app/runtime.ts, a native app's and a Wrench
+  // package's alike). The portable link base is one of the bindings the
+  // macOS session gives its runtime.
   {
     seam: "bindAppRuntime",
     module: "sdk/system/apps.ts",
@@ -513,7 +513,8 @@ export const SEAMS = [
     module: "sdk/platform/wasm.ts",
     owner: { yoreos: "shared", "macos-app": "unavailable" },
     adapters: ["shell/bootstrap-wasm.ts", BUN_DESKTOP],
-    // The app's Wren worker binds its own realm's (scriptc/standalone/wren-worker.ts).
+    // A Wrench package's Wren worker binds its own realm's
+    // (scriptc/standalone/bun-wren-worker.ts, or ScriptC's wren-worker.ts).
     unbound: PROBED,
   },
   {

@@ -21,7 +21,7 @@ import {
   readLookup,
   readTypes,
   stream,
-  toLonLat,
+  modernProjection,
 } from "./mad.ts";
 
 const [dir, nwbPath, a, b, c, d] = process.argv.slice(2);
@@ -70,6 +70,7 @@ function mapPointLines(): Line[] {
     return buf;
   };
   const hdd = readDirectory(hd.subarray(0, 0x10000));
+  const project = modernProjection(hdd.version);
   const sub = (n: string) => {
     const s = stream(hdd, n);
     return hd.subarray(s.offset, s.offset + s.size);
@@ -102,7 +103,7 @@ function mapPointLines(): Line[] {
         continue;
       const l: Line = [];
       for (let i = 0; i < p.xy.length; i += 2)
-        l.push(toLonLat(place, p.xy[i] ?? 0, p.xy[i + 1] ?? 0));
+        l.push(project(place, p.xy[i] ?? 0, p.xy[i + 1] ?? 0));
       out.push(l);
     }
   }

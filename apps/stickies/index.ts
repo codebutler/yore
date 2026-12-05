@@ -27,6 +27,7 @@ import {
   patchById,
   remove as vfsRemove,
   appFolderIcon,
+  checkpointById,
   moveToTrash as vfsMoveToTrash,
   renameById as vfsRenameById,
   watch as vfsWatch,
@@ -36,6 +37,7 @@ import {
 } from "../../sdk/system/files.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import {
+  windowWorkArea,
   showWindowGroup,
   hideWindowGroup,
   onWindowViewportResize,
@@ -44,13 +46,14 @@ import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app
 import * as tray from "../../sdk/system/tray.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { buildStickyBody } from "./view.ts";
+import { buildStickyBody, type TearOff } from "./view.ts";
 import {
   stickiesDir,
   createStickyFile,
   DEFAULT_W,
   DEFAULT_H,
   SAVE_DEBOUNCE_MS,
+  TITLEBAR_H,
   PLACEMENT_BASE_X,
   PLACEMENT_BASE_Y,
   COLORS,
@@ -60,6 +63,7 @@ import {
   isUnloved,
   pickPlacement,
   migrateLegacyNotes,
+  nextStickyName,
   type StickyRecord,
 } from "./store.ts";
 import {
@@ -79,6 +83,7 @@ import {
   wireStickyWindowEvents,
   wireDarkModeSync,
   paperSwatch,
+  sheetLook,
   bringWindowToFront,
 } from "./stickies-window.ts";
 
@@ -89,6 +94,7 @@ interface StickyEntry {
   win: Window;
   body: ReturnType<typeof buildStickyBody>;
   readOnly: ReturnType<typeof signal<boolean>>;
+  active: ReturnType<typeof signal<boolean>>;
   id: string;
   path: string;
   saveTimer: ReturnType<typeof setTimeout> | null;
@@ -244,7 +250,7 @@ export function create() {
     unbindPageHide = onPageHide(() => {
       for (const win of liveStickyWindows()) flushSave(entryOf(win));
     });
-    unwireDarkMode = wireDarkModeSync();
+    unwireDarkMode = wireDarkModeSync((win) => entryOf(win)?.body.handle.repaintPeel());
     if (isMobileViewport()) stopMobileResize = onWindowViewportResize(layoutMobileCards);
     if (!unsubscribeDir) {
       unsubscribeDir = vfsWatch(stickiesDir(), () => {
@@ -386,6 +392,7 @@ export function create() {
   async function setColor(entry: StickyEntry, color: string | undefined): Promise<void> {
     entry.colorId = color || "yellow";
     applyColor(entry.win, color);
+    entry.body.handle.repaintPeel();
     try {
       await patchById<StickyRecord>(entry.id, { color });
     } catch (e) {
@@ -461,6 +468,7 @@ export function create() {
         scheduleGeomSave(entry);
       },
       onActiveChange: (isActive) => {
+        entry.active.set(isActive);
         applyActiveOffset(entry.win, isActive);
         if (isActive) scheduleFocusSave(entry);
       },
@@ -481,7 +489,11 @@ export function create() {
           entry.body.handle.setValue(incoming);
           entry.lastSavedBody = incoming;
         }
-        if ("color" in fresh) applyColor(entry.win, normalizeColor(fresh.color));
+        if ("color" in fresh) {
+          entry.colorId = normalizeColor(fresh.color) ?? "yellow";
+          applyColor(entry.win, normalizeColor(fresh.color));
+          entry.body.handle.repaintPeel();
+        }
         if ("pinned" in fresh) {
           const desired = fresh.pinned !== false;
           if (!isMobileViewport() && desired !== isPinned(entry.win))
@@ -514,6 +526,7 @@ export function create() {
     const pinned = rec?.pinned !== false;
 
     const readOnly = signal(!isWritablePath(entryPath(entryStat)));
+    const active = signal(false);
     let mobileCardLabel: ReturnType<typeof signal<string>> | null = null;
     const { win, value: body } = await mountToolkitInstanceWindow(
       {
@@ -536,12 +549,20 @@ export function create() {
         mobileCardLabel = isMobileViewport() ? signal(pathLabel(entryStat.path)) : null;
         return buildStickyBody(window, {
           readOnly,
+          active,
           onInput: () => {
             scheduleSave(entryOf(win));
           },
           onBlur: () => {
             flushSave(entryOf(win));
           },
+          sheet: () => sheetLook(window.paperColorId() ?? undefined),
+          onTearOff: isMobileViewport()
+            ? undefined
+            : (at) => {
+                const entry = entryOf(win);
+                return entry ? tearOff(entry, at) : null;
+              },
           mobileCard: mobileCardLabel
             ? {
                 label: mobileCardLabel,
@@ -572,6 +593,7 @@ export function create() {
         win: mountedWin,
         body,
         readOnly,
+        active,
         saveTimer: null,
         geomTimer: null,
         focusTimer: null,
@@ -590,6 +612,7 @@ export function create() {
       };
       instances.set(mountedWin, entry);
       wireStickyWindow(entry);
+      active.set(mountedWin.isActive());
       body.handle.setValue((rec && rec.body) || "");
       entry.lastSavedBody = body.handle.getValue();
     }
@@ -606,6 +629,71 @@ export function create() {
     }
     ensureTrayIcon();
     return mountedWin;
+  }
+
+  // ── Tear-off ──────────────────────────────────────────────────────────
+  // The sheet you wrote on comes away where it was dropped, as a sticky of
+  // its own; this sticky stays behind as the pad, a fresh blank sheet of
+  // the same colour. Its old text stays in the file's Version History.
+  // Where the torn sheet will land is decided at once, so the view can fly
+  // the sheet there; the files are written once it has landed, so that
+  // work does not stall the flight.
+  function tearOff(entry: StickyEntry, at: { x: number; y: number }): TearOff | null {
+    if (!isWritablePath(entry.path) || isQuitting()) return null;
+    const geom = readGeom(entry.win);
+    const w = geom?.w ?? DEFAULT_W;
+    const h = geom?.h ?? DEFAULT_H;
+    // Centred on where it was let go, kept on the desktop.
+    const area = windowWorkArea();
+    const clamp = (v: number, lo: number, hi: number) =>
+      Math.max(lo, Math.min(v, Math.max(lo, hi)));
+    const x = snap(clamp(at.x - w / 2, area.left, area.left + area.width - w));
+    const y = snap(clamp(at.y - h / 2, area.top, area.top + area.height - h));
+    // The new note opens with the focus: its frame is the full rect, a
+    // one-pixel border around the titlebar and the body.
+    return {
+      body: { x: x + 1, y: y + TITLEBAR_H + 1, w: w - 2, h: h - TITLEBAR_H - 1 },
+      land: () => track(finishTearOff(entry, { x, y, w, h })),
+    };
+  }
+
+  async function finishTearOff(
+    entry: StickyEntry,
+    place: { x: number; y: number; w: number; h: number },
+  ): Promise<void> {
+    if (entry.saveTimer) {
+      clearTimeout(entry.saveTimer);
+      entry.saveTimer = null;
+    }
+    const text = entry.body.handle.getValue();
+    // Land the sheet's writing and keep it as a named version of the pad,
+    // so blanking the pad can be undone from Version History.
+    if (text !== entry.lastSavedBody) {
+      entry.lastSavedBody = text;
+      await patchById(entry.id, { body: text });
+    }
+    if (text.trim()) {
+      await checkpointById(entry.id, { label: "Before tearing off" }).catch((e: unknown) => {
+        console.warn("[stickies] tear-off checkpoint failed:", e);
+      });
+    }
+    // A note's own name goes with its writing; the pad takes a fresh one.
+    const name = pathLabel(entry.path);
+    const named = !/^Sticky \d+$/.test(name);
+    if (named) await vfsRenameById(entry.id, { name: await nextStickyName() });
+    if (isQuitting()) return;
+    const path = await createStickyFile({ x: place.x, y: place.y }, STICKIES_DIR_ICON, {
+      name: named ? name : undefined,
+      body: text,
+      color: normalizeColor(entry.colorId),
+      pinned: isPinned(entry.win),
+      w: place.w,
+      h: place.h,
+    });
+    if (isQuitting()) return;
+    entry.body.handle.setValue("");
+    flushSave(entry);
+    await openSticky(path, { focus: true });
   }
 
   // ── X-button / delete flow ────────────────────────────────────────────

@@ -1,6 +1,6 @@
 # Atlas CShapes disc
 
-Mount the locally built ISO in Filer. Atlas reads the mounted volume on By year maps. Each snapshot selects 1 January using the inclusive Gleditsch–Ward start and end year/month/day fields. The timestamp strings in the GeoJSON have a timezone offset. Germany, for example, changes on 3 October 1990 and the unified state first appears on the 1991 annual map.
+Install Historical borders and capitals from Atlas Setup under Extras, or mount the ISO in Filer. Atlas reads the mounted volume on By year maps. Each snapshot selects 1 January using the inclusive Gleditsch–Ward start and end year/month/day fields. The timestamp strings in the GeoJSON have a timezone offset. Germany, for example, changes on 3 October 1990 and the unified state first appears on the 1991 annual map.
 
 Input: https://icr.ethz.ch/data/cshapes/CShapes-2.0.geojson (26,344,671 bytes, SHA-256 384b1ea90b9419f30a858d7ec237c85a22c60d1b35b5f85f215a1204f9989d42). Build with `bun scripts/atlas/build-cshapes-disc.ts CShapes-2.0.geojson /tmp/cshapes.iso`.
 
@@ -8,7 +8,7 @@ The global release covers 1886–2019. The separate Europe release starts in 181
 
 CShapes 2.0 by Guy Schvitz, Seraina Rüegger, Luc Girardin, Lars-Erik Cederman, Nils Weidmann and Kristian Skrede Gleditsch. “Mapping the International System, 1886–2017: The CShapes 2.0 Dataset.” Journal of Conflict Resolution 66(1), 2022, 144–161.
 Source and attribution: https://icr.ethz.ch/data/cshapes/
-Data and derived disc: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-nc-sa/4.0/ . Keep the derived disc and its captures local pending public-use classification.
+Data and derived disc: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International, https://creativecommons.org/licenses/by-nc-sa/4.0/.
 
 ## Qualification against the pinned input
 

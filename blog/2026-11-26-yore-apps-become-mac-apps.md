@@ -156,6 +156,57 @@ I repacked and removed them, and from then on every branch was pushed
 after each task as a backup. Every implementer brief gained a line: if
 `git status` shows mass deletions, stop and report.
 
+## Then the Wren apps
+
+Half of Yore's apps aren't TypeScript. Calc, Tasks, Telnet and Porthole
+are Wrench projects: a `.wap` of forms and Wren code that the Wren VM
+runs. After the six plans, packaging one still booted the whole YoreOS
+desktop and loaded every Wren binding, so the Bun build refused it and
+the ScriptC build died on 138 browser-only globals.
+
+The fix stayed on the same idea. "Compiling" a Wren app means bundling
+the interpreter with the program on the single-app runtime; translating
+Wren to TypeScript was considered and left for another day. The part
+that made it work is that a Wren program declares its dependencies in
+plain sight — `import "system/files" for Files` — so the build can read
+them. The first draft read only the user's files and would have missed
+half the set: Wrench inserts its own imports (the prelude's
+`system/program`, `std/color`; each placed control's module), so the
+scan reads the *prepared* program instead. Then it closes over every
+module whose classes those modules can hand back, and serves only that
+set. Importing anything else fails at the `import` line with "*module* is
+not available in a standalone app".
+
+![Standalone Tasks on macOS: a single dark Yore window with a toolbar, All/Today/Upcoming/Done filters, one task "Water the ferns" and "1 task left" in the status bar](assets/yore-apps-become-mac-apps/standalone-tasks.png)
+
+Measured again, Calc came out at 1,673 files, and a third of them were
+one thing: the descriptors of every Wren module in the library, pulled
+in by two importers to answer "what classes exist". Calc uses 18
+modules. Carrying only those modules' descriptors took Calc to
+**1,108 files**; Tasks, Telnet and Porthole each have their own gate now.
+
+The reviews found the usual crop, and two are worth telling:
+
+- **Drawing crashed the window.** A Wren-painted `Canvas` threw inside
+  the renderer's event dispatch, where nothing catches, so the window went
+  to the crash screen and came back to it on Restart. Its test caught the
+  throw and counted it as a pass. Now the worker says at start-up that it
+  can't draw, and the canvas raises an ordinary Wren runtime error. The
+  next review found the opposite failure one layer over: a `Shape` or
+  `Line` drew *nothing and said nothing*. Those now really draw, handed
+  straight to the window's renderer.
+- **Porthole hung forever.** Its Load joins YoreNet; the network probe
+  isn't available standalone and threw, and `ensureOnline()` logged the
+  rejection and never settled the attempt. The app sat with no window and
+  no error. It rejects now, and Porthole says why in its status bar.
+
+Some of this changed YoreOS too, on purpose. A Wrench app whose Load failed
+used to flash its error sheet and quit about one run in ten; the run now
+waits under its sheet. Writing tests for that turned up a sheet that was
+never shown at all — a failed Unload hung its sheet on a window that was
+closing — and a failed Load that showed *two* sheets for one error. One
+failure, one sheet, now.
+
 ## What isn't done
 
 The screen was locked for this entire session, so every check that needs
@@ -163,8 +214,10 @@ eyes or hands is still owed: the menu bar itself, Emoji & Symbols in
 Edit, ⌘` between windows, a real double-click from Finder, VoiceOver, a
 dark-mode toggle. The ScriptC builds — the path this work was meant to
 serve eventually — have never run. Stickies is listed under Open With but
-can only show files inside its own notes folder. Wrench-built apps still
-have no clipboard.
+can only show files inside its own notes folder. Wren apps that paint a
+canvas (Clock, the games) and apps that use a Wrench library (Hearts,
+Solitaire) aren't packaged yet, and every standalone app still reads its
+fonts, icons and Wren sources from the checkout it was built from.
 
 ## Lessons
 
@@ -178,3 +231,5 @@ have no clipboard.
 - **Let the failing test grade the review.** The identity finding was
   half right; writing the test first showed which half before any code
   changed.
+- **A test that catches the failure must not count it as a pass.** The
+  canvas crash test did exactly that; the fix started by making it fail.

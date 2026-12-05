@@ -87,7 +87,7 @@ export function readDirectory(head: Uint8Array): MadDirectory {
   const version = v.getUint32(0, true);
   const old = version === 0x65;
   // Streets & Trips 2001 (0x1f46) already uses 48-byte directory entries.
-  if (!old && version !== 0x1f46 && version !== 0x2711)
+  if (!old && version !== 0x1f46 && version !== 0x2329 && version !== 0x2711)
     throw new MadError(`unknown .mad version ${version.toString(16)}`);
   if (old && v.getUint32(0x1b, true) !== 0xabcd1234)
     throw new MadError("MOBB header without its magic");
@@ -1178,6 +1178,12 @@ export function readGeometryCell96(kinds: Uint8Array, data: Uint8Array) {
   return { parts, vertices, used: reader.p };
 }
 
+/** Last encoded column on a cosine-scaled row (MOBB 3.0 and 0x1f46). */
+export function rowWidth97(p: CellPlace, y: number): number {
+  const f = Math.PI / 2 / p.n;
+  return Math.ceil(1023 * Math.cos(p.row * f + (y * f) / 1023));
+}
+
 /**
  * Cell-local (x, y) → [lon, lat] for MOBB 3.0 (0x1100a930, 0x11007b90). The
  * in-cell x is divided by ceil(1023·cos lat)/1023: 0x11007b90 sets the FPU
@@ -1187,12 +1193,19 @@ export function readGeometryCell96(kinds: Uint8Array, data: Uint8Array) {
 export function toLonLat97(p: CellPlace, x: number, y: number): [number, number] {
   const f = Math.PI / 2 / p.n;
   const lat = p.row * f + (y * f) / 1023;
-  const k = Math.ceil(1023 * Math.cos(lat)) / 1023;
+  const k = rowWidth97(p, y) / 1023;
   const lonQ = ((p.col * f + (x * f) / 1023 / k) * 180) / Math.PI;
   const latQ = (lat * 180) / Math.PI;
   const pl = p.plane & 3;
   const lon = pl === 0 ? lonQ : pl === 1 ? 180 - lonQ : pl === 2 ? -lonQ : lonQ - 180;
   return [lon, p.plane & 4 ? -latQ : latQ];
+}
+
+/** Select the vertex projection for the 48-byte-directory formats. */
+export function modernProjection(version: number): typeof toLonLat {
+  if (version === 0x1f46) return toLonLat97;
+  if (version === 0x2329 || version === 0x2711) return toLonLat;
+  throw new MadError("Unknown modern projection for version " + version.toString(16));
 }
 
 /** GeoFaceScale (MOBB 3.0): 5-byte level records, u16 max/1000, u16 min/1000, u8 shift. */

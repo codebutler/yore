@@ -17,7 +17,7 @@ import {
 } from "./catalog.ts";
 import { designTypeOf, widgetControlType } from "./widget-control.ts";
 import type { ClassDesc } from "../../bindings/define.ts";
-import { CONTROL_TYPES } from "./registry.ts";
+import { controlTypes } from "./registry.ts";
 import { GENERATED_MODULES } from "../../generated/index.ts";
 import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
 import { colorThemeValue } from "../../../platform/renderer/color-value.ts";
@@ -76,8 +76,8 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 
   test("every type builds from its defaults, in the designer and at run time", () => {
-    expect(CONTROL_TYPES.length).toBeGreaterThanOrEqual(19);
-    for (const kind of CONTROL_TYPES) {
+    expect(controlTypes().length).toBeGreaterThanOrEqual(19);
+    for (const kind of controlTypes()) {
       const props = kind.defaultProps(
         `${kind.namePrefix[0].toLowerCase()}${kind.namePrefix.slice(1)}1`,
       );
@@ -91,7 +91,7 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
 
   test("a row set on the control reads back as stored", () => {
     const skipped: string[] = [];
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       for (const spec of kind.props) {
         if (spec.key === "name" || ["left", "top", "width", "height"].includes(spec.key)) continue;
         // A fresh control per row: a range's min would clamp its value.
@@ -170,7 +170,7 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 
   test("every event a control lists is one it can raise", () => {
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       const instance = kind.build("run", kind.defaultProps("x1"));
       for (const event of kind.events)
         expect(() => {
@@ -181,7 +181,7 @@ describe("the Toolbox's controls are the toolkit widgets", () => {
   });
 
   test("the name stem is the widget's: button1, input1, listView1", () => {
-    const stems = Object.fromEntries(CONTROL_TYPES.map((k) => [k.type, k.namePrefix]));
+    const stems = Object.fromEntries(controlTypes().map((k) => [k.type, k.namePrefix]));
     expect(stems.Button).toBe("Button");
     expect(BUILTIN_CONTROLS.type("Input").events[0]?.name).toBe("Input");
     expect(BUILTIN_CONTROLS.type("ListView").events[0]?.name).toBe("Change");
@@ -243,7 +243,7 @@ describe("every public widget has designer metadata", () => {
     const visible = new Set(
       DESIGNER_CONTROLS.filter((c) => !c.tray && c.toolbox !== "hidden").map((c) => c.widget),
     );
-    const inToolbox = new Set(CONTROL_TYPES.map((k) => k.type));
+    const inToolbox = new Set(controlTypes().map((k) => k.type));
     expect(placeable.map((d) => d.name).filter((n) => !designed.has(n))).toEqual([]);
     expect([...visible].filter((n) => !inToolbox.has(n))).toEqual([]);
     expect([...inToolbox].filter((n) => !visible.has(n))).toEqual([]);
@@ -253,17 +253,17 @@ describe("every public widget has designer metadata", () => {
     const hidden = DESIGNER_CONTROLS.filter((c) => c.toolbox === "hidden").map((c) => c.widget);
     expect(hidden).toEqual(["ColorPickerPanel", "TileGrid"]);
     for (const type of hidden) {
-      expect(CONTROL_TYPES.some((control) => control.type === type)).toBe(false);
+      expect(controlTypes().some((control) => control.type === type)).toBe(false);
       expect(BUILTIN_CONTROLS.has(type)).toBe(true);
       expect(BUILTIN_CONTROLS.type(type).type).toBe(type);
     }
   });
 
   test("each tool has a glyph of its own and a size", () => {
-    const icons = CONTROL_TYPES.map((k) => k.icon);
+    const icons = controlTypes().map((k) => k.icon);
     expect(icons.filter((icon) => !iconAsset(icon))).toEqual([]);
     expect(icons.filter((icon, i) => icons.indexOf(icon) !== i)).toEqual([]);
-    for (const k of CONTROL_TYPES) {
+    for (const k of controlTypes()) {
       expect(k.defaultSize.width).toBeGreaterThan(0);
       expect(k.defaultSize.height).toBeGreaterThan(0);
     }
@@ -347,7 +347,7 @@ describe("Accessible Name", () => {
   };
 
   test("every control has a derived Accessible Name row; a new one stores none", () => {
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       const row = kind.design.rows.find((r) => r.key === "ariaLabel");
       expect([kind.type, row?.label, row?.derived]).toEqual([kind.type, "Accessible Name", true]);
       expect("ariaLabel" in kind.defaultProps("x1")).toBe(false);
@@ -544,8 +544,8 @@ describe("slots (@wren-slot)", () => {
   test("split controls keep their pane layout when designer defaults are replayed", () => {
     for (const type of ["SplitView", "ListDetail"]) {
       const kind = requireFixture(
-        CONTROL_TYPES.find((k) => k.type === type),
-        "widget-control.test.ts:470: expected CONTROL_TYPES.find((k) => k.type === type)",
+        controlTypes().find((k) => k.type === type),
+        "widget-control.test.ts:470: expected controlTypes().find((k) => k.type === type)",
       );
       const props = kind.defaultProps("split1");
       expect(props.flow).toBeUndefined();
@@ -560,7 +560,7 @@ describe("slots (@wren-slot)", () => {
   });
 
   test("every slot is a container inside its control's widget, in both modes", () => {
-    const slotted = CONTROL_TYPES.filter((k) => k.slots?.length);
+    const slotted = controlTypes().filter((k) => k.slots?.length);
     expect(slotted.map((k) => k.type).sort()).toEqual([
       "Artboard",
       "DockLayout",
@@ -590,8 +590,8 @@ describe("slots (@wren-slot)", () => {
     const { RecordingRenderer } = await import("../../../gui/widget-kernel.ts");
     const layout = (type: string, slot: string) => {
       const kind = requireFixture(
-        CONTROL_TYPES.find((k) => k.type === type),
-        "widget-control.test.ts:510: expected CONTROL_TYPES.find((k) => k.type === type)",
+        controlTypes().find((k) => k.type === type),
+        "widget-control.test.ts:510: expected controlTypes().find((k) => k.type === type)",
       );
       const instance = kind.build("run", kind.defaultProps("x"));
       instance.widget.mount(new RecordingRenderer(), "root");
@@ -612,8 +612,8 @@ describe("slots (@wren-slot)", () => {
 
   test("a TabbedPane has one slot per tab: its Tabs row names them", () => {
     const kind = requireFixture(
-      CONTROL_TYPES.find((k) => k.type === "TabbedPane"),
-      'widget-control.test.ts:526: expected CONTROL_TYPES.find((k) => k.type === "TabbedPane")',
+      controlTypes().find((k) => k.type === "TabbedPane"),
+      'widget-control.test.ts:526: expected controlTypes().find((k) => k.type === "TabbedPane")',
     );
     expect(kind.slotList).toBe("tabLabels");
     expect(kind.container).toBe(true);
@@ -632,12 +632,14 @@ describe("slots (@wren-slot)", () => {
   });
 
   test("a container whose widget lays out its own children says so", () => {
-    const own = CONTROL_TYPES.filter((k) => k.ownFlow).map((k) => k.type);
+    const own = controlTypes()
+      .filter((k) => k.ownFlow)
+      .map((k) => k.type);
     expect(own.sort()).toEqual(["StatusBar", "Toolbar"]);
     for (const type of own) {
       const kind = requireFixture(
-        CONTROL_TYPES.find((k) => k.type === type),
-        "widget-control.test.ts:542: expected CONTROL_TYPES.find((k) => k.type === type)",
+        controlTypes().find((k) => k.type === type),
+        "widget-control.test.ts:542: expected controlTypes().find((k) => k.type === type)",
       );
       expect(kind.flow).toBe("row");
       expect(kind.props.some((p) => p.key === "flow")).toBe(false);
@@ -683,7 +685,7 @@ describe("only Box lays out a box's children", () => {
   });
 
   test("replaying a control's defaults leaves it as it was built", () => {
-    for (const kind of CONTROL_TYPES) {
+    for (const kind of controlTypes()) {
       const props = kind.defaultProps("control1");
       const instance = kind.build("design", props);
       const built = JSON.stringify(instance.widget.state.layout);

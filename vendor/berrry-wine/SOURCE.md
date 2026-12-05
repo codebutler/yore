@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `e82c9456f0dea9bb342d7a908febd1d853982315` (2026-12-05).
+- **Vendored snapshot:** fork commit `67431c7d435c7fa232c091455d6cccc31db1cb01` (2026-12-05).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -48,6 +48,17 @@ audio, threading and network imports.
     WM_CREATE, as from CreateWindowEx; the template path sent WM_CREATE
     alone. AIM's `_Oscar_Static` attaches its object in WM_NCCREATE, so the
     New User Wizard's picture was sized to nothing.
+  - An SS_ICON static loads its icon from the module its dialog came from
+    and takes the icon's size, as USER sizes it; a DLL dialog's icon was
+    looked up in the EXE and never drawn (AIM's notice icon, its
+    "ScreenName" label art).
+  - Siblings paint in USER's order: top of the z-order down, with
+    WS_EX_TRANSPARENT windows after the siblings below them. The engine
+    painted bottom-up, which hid AIM's notice checkbox under a taller static
+    above it; Turok 2's dialogs keep working because their controls are
+    WS_EX_TRANSPARENT.
+  - MoveWindow and SetWindowPos treat a negative size as zero. A -2 width
+    made a 65534-pixel window that covered AIM's reopened buddy list.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

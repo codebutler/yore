@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `8ad276d5ee4b0e7b20c9cc2744555dca9ea38cee` (2026-12-05).
+- **Vendored snapshot:** fork commit `c7a3b58af02d6fb3bf8b01d84d069073d0207ef8` (2026-12-05).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -38,6 +38,12 @@ audio, threading and network imports.
     control sends; the gaps are listed in the fork's `docs/messages.md`).
     AIM's `oscarui.dll` attaches its controls from such a hook; its tab strip
     was blank without it.
+  - DestroyWindow notifies a tree as Windows does: WM_DESTROY to the window
+    and then down through its children while they all exist, then each
+    window removed children first after its WM_NCDESTROY. Children used to
+    be destroyed outright before their parent heard WM_DESTROY, so closing
+    AIM's buddy list called a virtual on a control object the control's own
+    WM_NCDESTROY had already freed.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

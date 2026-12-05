@@ -426,6 +426,16 @@ export interface ViewRestoreMessage {
   hwnd: number;
 }
 
+/** The primary view's guest window is gone and the program has no other
+ *  visible top-level window, but it is still running (it lives in the
+ *  notification area, say): hide the primary Yore window rather than leave
+ *  the dead window's last frame on screen. The next window the program shows
+ *  is rebound onto the primary view (view-rebind), which shows it again. */
+export interface ViewHideMessage {
+  type: "view-hide";
+  hwnd: number;
+}
+
 /** The guest set the mouse cursor (WM_SETCURSOR / SetCursor): `name` is a Yore
  *  cursor theme token from wine-common.ts's cursorTokenForHandle (the shell
  *  re-validates against CURSOR_TOKENS before styling — worker messages are
@@ -565,6 +575,7 @@ export type WorkerToMain =
   | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
+  | ViewHideMessage
   | ViewFrameMessage
   | DropdownFrameMessage
   | CursorMessage

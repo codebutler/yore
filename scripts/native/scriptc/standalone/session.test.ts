@@ -261,3 +261,13 @@ test("a packaged program painting a Canvas from Wren gets a Wren runtime error, 
   expect(report.resizes).toEqual(["ok", "ok"]);
   expect(report.quit).toBe(true);
 }, 60_000);
+
+test("a packaged form's Shapes hand their pictures to the window renderer, with no error sheet", async () => {
+  const report = await wrenSession("shapes", "shapes", "shapes.wap");
+  expect(report.opened).toBe(true);
+  // Both Shapes, each a canvas showing a retained picture, drew one.
+  expect(report.canvases).toBe(2);
+  expect(report.pictured).toBe(2);
+  expect(report.titles).toEqual(["Shapes"]);
+  expect(report.quit).toBe(true);
+}, 60_000);

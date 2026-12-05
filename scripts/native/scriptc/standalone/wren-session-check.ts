@@ -247,6 +247,36 @@ try {
       // A canvas that did not claim left its queued answers unread.
       renderer.commandResults.length = 0;
       report.resizes = resizes;
+    } else if (scenario === "shapes") {
+      // Shapes are retained pictures, not Wren Paint handlers: sized as the
+      // macOS window renderer answers (a stream of whole pictures), each one
+      // hands its picture to the renderer, and no error sheet appears.
+      report.opened = await until(() => !!session.windows.frontmost(id));
+      const canvases = session.windows
+        .windows()
+        .flatMap(descendants)
+        .filter((node): node is Canvas => node instanceof Canvas);
+      report.canvases = canvases.length;
+      for (const canvas of canvases) {
+        renderer.commandResults.push({
+          type: "canvas-drawing",
+          target: { type: "drawing-command-stream", displayPaced: true },
+        });
+        renderer.emit({ type: "resize", id: canvas.id, width: 80, height: 60 });
+      }
+      renderer.commandResults.length = 0;
+      const pictured = new Set<string>();
+      for (const command of renderer.commands)
+        if (
+          command.type === "canvas-surface" &&
+          command.action.type === "drawing-picture" &&
+          command.action.value.picture.length > 0
+        )
+          pictured.add(String(command.id));
+      report.pictured = canvases.filter((canvas) => pictured.has(String(canvas.id))).length;
+      // Give a refused picture's sheet time to land.
+      await Bun.sleep(1_000);
+      report.titles = session.windows.windows().map((win) => win.getTitle());
     }
     report.quit = await session.requestQuit();
     // The app's run ended with its quit: its VM's worker goes with it.

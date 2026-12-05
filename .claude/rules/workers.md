@@ -88,6 +88,11 @@ Machines' v86 — and all three were dead on production for two weeks.
   its own (design time in Wrench, a main-thread VM). `CanvasPainting.picture`
   uses it automatically; it starts on the first such canvas and ends 30 s
   after the last one goes. Never start a worker per small surface for this.
+  It also draws a picture whose program's thread draws nothing (a packaged
+  app's Wren worker). A host with no painter workers whose renderer replays
+  whole pictures itself (the macOS app) provides
+  `sdk/platform/drawing/picture-replay.ts` instead (`providePictureThread`):
+  the picture goes straight to the renderer, with no worker at all.
 
 **A picture-only surface is drawn in software.** Each WebGL context is a
 real GPU resource and Chrome keeps only so many alive: past the cap it

@@ -100,7 +100,7 @@ const FORM_APPS = [
   { id: "calc", bound: 1200 },
   // 1,237 files, 11.52 MB.
   { id: "tasks", bound: 1350 },
-  // 1,400 files, 12.58 MB (2026-12-04, after the Open With dialog left the
+  // 1,401 files, 12.58 MB (2026-12-04, after the Open With dialog left the
   // file opener: the desktop provides it at boot).
   { id: "telnet", bound: 1500 },
   // 1,315 files, 12.03 MB.

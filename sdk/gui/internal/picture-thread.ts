@@ -55,8 +55,23 @@ const shared: DrawingThread = {
   },
 };
 
-/** The shared picture thread, or null with no desktop to start one (a
- *  headless test). */
+/** A host's own thread for retained pictures, in place of the worker: the
+ *  macOS app's (sdk/platform/drawing/picture-replay.ts), whose renderer
+ *  replays whole pictures and starts no painter workers. */
+let provided: DrawingThread | null = null;
+
+/** Install the host's picture thread (the platform root does, once); the
+ *  returned function takes it out again. */
+export function providePictureThread(thread: DrawingThread): () => void {
+  if (provided) throw new Error("Canvas: a picture thread is already provided");
+  provided = thread;
+  return () => {
+    if (provided === thread) provided = null;
+  };
+}
+
+/** The host's picture thread, else the shared picture worker, or null with
+ *  neither (a headless test). */
 export function pictureThread(): DrawingThread | null {
-  return canSpawnPainterWorkers() ? shared : null;
+  return provided ?? (canSpawnPainterWorkers() ? shared : null);
 }

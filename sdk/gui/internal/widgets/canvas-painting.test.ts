@@ -10,6 +10,8 @@ import type {
 } from "../../../platform/drawing/thread.ts";
 import { canvasPicture, type PictureCommand } from "../../canvas-surface.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { providePictureThread } from "../picture-thread.ts";
+import { pictureReplayThread } from "../../../platform/drawing/picture-replay.ts";
 import { Canvas, type CanvasPaintEvent, type CanvasUpdateEvent } from "./canvas.ts";
 
 function fakeThread() {
@@ -466,4 +468,38 @@ test("a thread that draws nothing refuses a Paint handler and never takes the su
       host.renderer.emit({ type: "resize", id: canvas.id, width, height: 100 });
     }).not.toThrow();
   expect(t.log).toEqual([]);
+});
+
+test("a picture on a window whose thread draws nothing is drawn by the host's picture thread", () => {
+  const host = recordingEnvironment();
+  const release = providePictureThread(pictureReplayThread());
+  try {
+    const t = fakeThread();
+    const canvas = new Canvas();
+    setWindowDrawing(canvas, { ...t.thread, unavailable: "No drawing here" });
+    const picture: readonly PictureCommand[] = [{ op: "clear", args: ["#123456"] }];
+    canvasPicture(canvas, picture);
+    widgetKernel(canvas).mount(host.renderer, "shape", host.environment);
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target: { type: "drawing-command-stream", displayPaced: true },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 40, height: 30 });
+    // The window's thread is never asked; the renderer gets the whole
+    // picture and its commit.
+    expect(t.log).toEqual([]);
+    const actions = host.renderer.commands.flatMap((command) =>
+      "action" in command ? [command.action] : [],
+    );
+    expect(actions).toContainEqual(
+      expect.objectContaining({
+        type: "drawing-picture",
+        value: expect.objectContaining({ frame: 1, picture }),
+      }),
+    );
+    expect(actions.at(-1)).toMatchObject({ type: "worker-frame-committed" });
+    canvas.dispose();
+  } finally {
+    release();
+  }
 });

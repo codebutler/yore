@@ -314,10 +314,22 @@ export class CanvasPainting {
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
     // The thread the handler came with, else the window's program's; a
-    // picture with neither is drawn by the desktop's shared picture worker.
-    this.#thread ??=
-      windowDrawing(this.#canvas) ??
-      (this.#picture && !this.#paints.length ? pictureThread() : null);
+    // picture with neither, or whose program's thread draws nothing (a
+    // packaged app's Wren worker), is drawn by the host's picture thread.
+    if (!this.#thread) {
+      const program = windowDrawing(this.#canvas);
+      const pictureOnly = !!this.#picture && !this.#paints.length && !this.#remote;
+      this.#thread = program && !(pictureOnly && program.unavailable) ? program : null;
+      if (!this.#thread && pictureOnly) this.#thread = pictureThread();
+      if (!this.#thread && program) {
+        // Nothing here draws pictures either: keep the program's answer, so
+        // the canvas stays unclaimed and says why below.
+        if (!this.#warned)
+          console.warn(`[canvas] a picture cannot be drawn here: ${String(program.unavailable)}`);
+        this.#warned = true;
+        this.#thread = program;
+      }
+    }
     if (!this.#thread) {
       // A program with no thread of its own (a main-thread VM) cannot draw:
       // say so once, where a developer looks, and leave the canvas blank.

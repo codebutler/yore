@@ -2,19 +2,21 @@
   "scripts/native/scriptc/slice-session.ts": {
     "preflight": {
       "phase": "preflight",
-      "total": 5,
+      "total": 7,
       "byCode": {
-        "SC0001": 5
+        "SC0001": 7
       },
       "byMessage": {
-        "Property '…' does not exist on type '…'.": 3,
-        "Cannot find name 'BlobPart'.": 2
+        "Property '…' does not exist on type '…'.": 7
       },
       "byArea": {
-        "sdk/gui/internal": 1,
-        "sdk/system/files": 2,
-        "sdk/wren/watchdog-debug.ts": 1,
-        "sdk/wren/worker-client.ts": 1
+        "shell/boot.ts": 1,
+        "shell/core-host-services.ts": 1,
+        "shell/desktop/index.ts": 1,
+        "shell/installed-apps.ts": 1,
+        "shell/link-opener.ts": 1,
+        "shell/run-desktop.ts": 1,
+        "shell/screensaver-runner.ts": 1
       }
     }
   }

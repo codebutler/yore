@@ -61,6 +61,24 @@ dynamic Promise and thenable adoption) after integrating main `b9c0f5b94`,
 may be undefined) by both this pin and `dbfc88bf`; the Skia, Yoga and Wasmtime
 probes were not rerun.
 
+The pin is now `SCRIPTC_REF=097fcb60f079658b30ffc0dd152145f3a10cc261`, on the
+fork's `packaged-apps-checker` line: upstream ScriptC 0.4.17 (scriptc#7), private
+fields that construction reaches before their declaration (#8), class arms in a
+union held by the checked-dynamic value (#9) and #5 ported onto that line (#10).
+From 0.4.17 on, ScriptC type-checks every file of the entry's tsconfig project,
+not only the files the entry reaches. Each probe therefore has its own
+`tsconfig.json` naming its entry, as `real-files` already did; under the
+repository's root project a probe reports about 145 errors from unrelated files.
+Refreshed 2026-12-05 on macOS arm64 (Node 26.13.1): `host-result`,
+`worker-through-argument`, `worker-shared-buffer`, `broadcast-channel`,
+`typed-worker-service` and `real-files` pass; `fork-session` is still refused
+at type checking for the same `process.disconnect()`. The Skia, Yoga and
+Wasmtime probes were not rerun. `coverage.mjs` likewise compiles its entry
+through a temporary project holding only that entry. The slice baseline was
+re-recorded at this pin: 7 preflight errors, all one `declare const console`
+spelling in `shell/` that scriptc's globals do not type. The previous pin
+reports the same 7 plus 5 more on the same tree.
+
 For `wasm-from-bytes`, first build the static Wasmtime library as described in
 `probes/wasmtime/README.md`, then set `YORE_NATIVE_ROOT` to the directory holding
 `yore-native-target/release/libyore_native.a`. The Skia probe needs its documented

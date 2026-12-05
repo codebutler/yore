@@ -216,6 +216,21 @@ test("a run waits while its Run-time error sheet is open", async () => {
   }
 });
 
+test("a failing Load shows one sheet, its own error; answering it ends the run", async () => {
+  const run = runProject(failingLoad(), "app");
+  try {
+    await run.until(() => run.sheets().length === 1, "the Load error sheet");
+    const sheet = strictFixture(run.sheets()[0], "expected the sheet");
+    button(sheet, "Continue").activate();
+    // The startup show's own "Load failed" is that same failure: no second
+    // sheet, and with nothing open the run ends.
+    await run.until(() => run.handle.state() === "ended", "the run ending on Continue");
+    expect(run.sheets()).toHaveLength(1);
+  } finally {
+    await run.stop();
+  }
+});
+
 /** A form whose Unload fails: closing it leaves nothing of the program open,
  *  with its error sheet up. */
 function failingUnload(): ProjectDoc {

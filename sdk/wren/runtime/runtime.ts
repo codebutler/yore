@@ -997,6 +997,8 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
    *  failure is never silent there (a Canvas whose Paint handler a thread
    *  that draws nothing refused). */
   const postFailureSeen = postFailureCounter();
+  /** Failed blocks whose error has been shown (each its own sheet). */
+  let blockFailures = 0;
   function postFailures(reports: readonly ErrorReport[]): void {
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
@@ -1631,9 +1633,10 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               idle,
               failed === null ? null : labelOf(failed, runtime),
             );
-            if (failed !== null && runtime)
+            if (failed !== null && runtime) {
+              blockFailures++;
               showRuntimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
-            else if (failed === null) postFailures(reports);
+            } else if (failed === null) postFailures(reports);
             if (kind === "release") {
               blockEvents.delete(id);
               wiringTrace("release", id);
@@ -1763,14 +1766,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     guard(async () => {
       try {
         if (state !== "running") return;
+        // A block that failed during the step (the form's Load handler) has
+        // shown its own error; the step then fails with the show's "Load
+        // failed", the same failure again: an Output line, not a second sheet.
+        const failuresBefore = blockFailures;
+        const stepError = async (runtime: ErrorReport, where: string): Promise<void> => {
+          if (blockFailures > failuresBefore) report(runtime, where);
+          else await runtimeError(runtime, where);
+        };
         // A document app starts on its files (its document form is the
         // startup object): the ones it was launched with, else its drafts.
         if (docForm && startup === docForm.id) {
           const started = await interpret(prepared, true);
           if (started.rc !== 0) {
             const runtime = stoppedBy(started.reports);
-            if (runtime)
-              await runtimeError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
+            if (runtime) await stepError(runtime, ` opening ${docForm.doc.form.name}'s documents`);
           }
           return;
         }
@@ -1780,7 +1790,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
         if (rc === 0) return;
         const runtime = stoppedBy(reports);
         if (runtime)
-          await runtimeError(
+          await stepError(
             runtime,
             failedBlock !== null
               ? ` in ${labelOf(failedBlock, runtime)}`

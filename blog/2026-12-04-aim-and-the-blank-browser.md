@@ -298,6 +298,42 @@ and the wizard.
 
 ![AIM's New User Wizard with its picture on the left](assets/2026-12-04-aim-and-the-blank-browser/after-wizard.png)
 
+## Three things that drew late or not at all
+
+The notice that appears when you close the buddy list was still missing two
+things: its icon never drew, and its "Do not show me this message again" box
+appeared only after something repainted it. Reopening the buddy list from
+the tray left its tree and buttons blank in the same way. Running the
+notice's dialog template from `AimRes.dll` in the fork's own runner showed
+both problems, so they were in the engine and not in pc.
+
+The icon was a lookup in the wrong place. An `SS_ICON` control names its
+icon by ordinal, and the icon belongs to the module the dialog came from.
+The static kept only the ordinal and looked it up when it painted. By then
+the DLL's resource context had ended, so the lookup searched the EXE. It
+now loads the icon from the dialog's module when it is created, as
+`LoadIcon` would, and sizes itself to the icon as USER does. That second
+half mattered at once: the Screen Name dialog labels its field with a 101×11
+`SS_REALSIZEIMAGE` icon in a 22×21 box, and with only the first half it drew
+as a cropped "Scre".
+
+The checkbox was paint order. Its text static sits above it in z-order, is
+taller, and overlaps it. Windows paints siblings from the top of the z-order
+down, so the checkbox, painted last, ends up on top. The engine painted from
+the bottom up, a rule added for Turok 2's video dialog, whose background
+bitmap is the last control. Reading Turok's template explained why Turok
+looks right on Windows: every control above its background is
+`WS_EX_TRANSPARENT`, and USER paints a transparent window after the siblings
+below it. Wine's `find_child_to_repaint` does exactly that. The engine now
+uses that rule, and the Turok test keeps its case and gains AIM's.
+
+The reopened buddy list was a size. AIM lays out its hidden List Setup page
+before the page has any room, and asks for a width of -2. USER treats a
+negative size as zero. The engine stored it as an unsigned 16-bit 65534, so
+that page's tree became an enormous visible window over the Online tab.
+
+![The Screen Name dialog with its ScreenName label art](assets/2026-12-04-aim-and-the-blank-browser/after-screen-name.png)
+
 Some honest caveats:
 
 - **The window table shrank.** Upstream now keeps each window's update region
@@ -308,9 +344,6 @@ Some honest caveats:
 - **The browser is blank.** Navigation records the URL and reports
   `READYSTATE_COMPLETE`, and no events fire. A program that waits for
   `DocumentComplete`, or reads the document, will find nothing there.
-- **Two windows paint late.** The closing notice's "Do not show me this
-  message again" box, and the buddy list's tree and buttons when the list is
-  reopened from the tray, appear only after something repaints them.
 - **One small visual difference.** In mIRC's Options dialog, the category
   tree's scroll-up arrow is enabled at the top of the list on the new build
   and greyed on `main`. PuTTY's configuration dialog renders identically on

@@ -804,11 +804,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   /** The window a dialog raised by the running code sheets onto: the form
    *  whose code asked, else the one whose event runs, else any showing form. */
   function dialogParent(formId?: unknown): Window | null {
+    // A closed form whose window is still leaving (its Unload is running)
+    // can hold no sheet: the window is unmounted before the sheet mounts.
+    const holds = (f: RunForm) =>
+      showing(f) && !f.host.isClosed() && f.host.lifecycle === "mounted";
     const asked = typeof formId === "string" ? forms.get(formId) : undefined;
-    if (asked && showing(asked)) return asked.host;
+    if (asked && holds(asked)) return asked.host;
     const current = currentForm();
-    if (current && showing(current)) return current.host;
-    return [...forms.values()].find(showing)?.host ?? null;
+    if (current && holds(current)) return current.host;
+    return [...forms.values()].find(holds)?.host ?? null;
   }
   function titleFor(formId?: unknown): string {
     const f = (typeof formId === "string" ? forms.get(formId) : null) ?? currentForm();
@@ -996,7 +1000,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   function postFailures(reports: readonly ErrorReport[]): void {
     for (const r of fiberEnding(reports, false).posts) {
       const seen = postFailureSeen(r);
-      if (seen === "print" && !runShowsOutput(info.mode)) void runtimeError(r, "");
+      if (seen === "print" && !runShowsOutput(info.mode)) showRuntimeError(r, "");
       else if (seen === "print") report(r, "");
       else if (typeof seen === "number") {
         const at = r.module ? null : place(r.line);
@@ -1018,6 +1022,15 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
     const { posts, ending } = fiberEnding(reports);
     postFailures(posts);
     return ending;
+  }
+
+  /** The sheet for an error nothing awaits: one that cannot open is said
+   *  where a developer looks, never lost as an unhandled rejection. */
+  function showRuntimeError(r: ErrorReport, where: string): void {
+    runtimeError(r, where).catch((error: unknown) => {
+      console.error("[wren-run] the Run-time error sheet could not open:", error);
+      cb.output({ kind: "error", text: `The Run-time error sheet could not open: ${String(error)}` });
+    });
   }
 
   async function runtimeError(r: ErrorReport, where: string): Promise<void> {
@@ -1616,7 +1629,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
               failed === null ? null : labelOf(failed, runtime),
             );
             if (failed !== null && runtime)
-              void runtimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
+              showRuntimeError(runtime, ` in ${labelOf(runtime.context ?? failed, runtime)}`);
             else if (failed === null) postFailures(reports);
             if (kind === "release") {
               blockEvents.delete(id);

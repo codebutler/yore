@@ -501,3 +501,22 @@ test("drawPixels draws straight RGBA, stretched and mirrored, and copies the buf
   unregisterSurface(1);
   s.dispose();
 });
+
+test("every face a Font can name loads its own typeface", async () => {
+  const { loadFaces, fontKey } = await import("./canvaskit-surface.ts");
+  const { FONT_FAMILIES } = await import("../../std/font/families.ts");
+  const faces = await loadFaces(kit, { root: new URL("../../../", import.meta.url).href });
+  const width = (name: string) => {
+    const font = new kit.Font(faces.get(fontKey(name)) ?? null, 16);
+    const w = font.getGlyphWidths(font.getGlyphIDs("groceries")).reduce((a, b) => a + b, 0);
+    font.delete();
+    return w;
+  };
+  for (const { value } of FONT_FAMILIES) {
+    expect(fontKey(value)).toBe(value);
+    expect(faces.get(value)).toBeTruthy();
+  }
+  // Stickies' hand is Comic Neue, not the UI face it once fell back to.
+  expect(width("handwriting")).not.toBeCloseTo(width(""), 0);
+  expect(fontKey("no such face")).toBe("");
+});

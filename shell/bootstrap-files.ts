@@ -19,3 +19,5 @@ let disposal: Promise<void> | null = null;
 export function releaseBrowserFiles(): Promise<void> {
   return (disposal ??= browserFiles.browserFileSystem.dispose().finally(unbind));
 }
+
+export { browserHomeSeedScope } from "../sdk/system/files/internal/browser-file-operations.ts";

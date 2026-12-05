@@ -5,7 +5,7 @@ type SeedAssets = UiEnvironmentServices["assets"];
 // not the responsibility of any single app. App-owned content (e.g.
 // the Notes scratch welcome) lives in that app's own module.
 //
-// Each section is gated by its own localStorage version key. Bumping
+// Each section is gated by its own version key. Bumping
 // the version re-seeds on next boot: the existing folder is wiped, the
 // new defaults are written. Within a stable version, user changes
 // survive (a deliberately emptied desktop stays empty).
@@ -35,7 +35,7 @@ import { readLocalStorage, writeLocalStorage } from "../sdk/platform/storage.ts"
 import { seedWrenchLibraries } from "../apps/wrench/sample-files.ts";
 // The `@libraries/` import root the seeded libraries are placed by.
 import "../sdk/wren/import-roots.ts";
-import { propertyAt } from "../sdk/std/record.ts";
+import { isRecord, propertyAt } from "../sdk/std/record.ts";
 import { builtinPosition, parseBuiltinPositions } from "./desktop/builtin-positions.ts";
 import { isUnknownArray } from "../sdk/std/array.ts";
 
@@ -204,8 +204,8 @@ async function wipeFolder(path: string) {
   }
 }
 
-async function seedDesktop() {
-  const stored = parseInt(readLocalStorage(DESKTOP_SEED_VERSION_KEY) || "0", 10);
+async function seedDesktop(versions: SeedVersions) {
+  const stored = parseInt(versions.get(DESKTOP_SEED_VERSION_KEY) || "0", 10);
   // Version match → user owns the desktop, even if they've emptied it.
   // Re-seeding when the desktop is empty would resurrect icons the
   // user deliberately moved to the trash.
@@ -224,14 +224,10 @@ async function seedDesktop() {
       await mkAlias(path, item.target, meta);
     }
   }
-  try {
-    writeLocalStorage(DESKTOP_SEED_VERSION_KEY, String(DESKTOP_SEED_VERSION));
-  } catch {
-    /* private mode — re-seed harmlessly each load */
-  }
+  await versions.set(DESKTOP_SEED_VERSION_KEY, String(DESKTOP_SEED_VERSION));
 }
 
-async function seedQuickLaunch() {
+async function seedQuickLaunch(versions: SeedVersions) {
   // Wap apps replaced native .app and earlier .wrap files. Repair old pin
   // targets in place so the user's order and other launcher choices survive.
   const launcher = appDataFolder("launcher");
@@ -246,7 +242,7 @@ async function seedQuickLaunch() {
     );
     if (replacement) await patch(pin.path, { target: replacement.target });
   }
-  const stored = parseInt(readLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
+  const stored = parseInt(versions.get(QUICKLAUNCH_SEED_VERSION_KEY) || "0", 10);
   if (stored === QUICKLAUNCH_SEED_VERSION) return;
   await wipeFolder(launcher);
   for (const p of QUICKLAUNCH_PINS) {
@@ -255,15 +251,11 @@ async function seedQuickLaunch() {
       icon: { base: p.icon },
     });
   }
-  try {
-    writeLocalStorage(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(QUICKLAUNCH_SEED_VERSION_KEY, String(QUICKLAUNCH_SEED_VERSION));
 }
 
-async function seedStartup() {
-  const stored = parseInt(readLocalStorage(STARTUP_SEED_VERSION_KEY) || "0", 10);
+async function seedStartup(versions: SeedVersions) {
+  const stored = parseInt(versions.get(STARTUP_SEED_VERSION_KEY) || "0", 10);
   if (stored === STARTUP_SEED_VERSION) return;
   const startup = appDataFolder("startup");
   await wipeFolder(startup);
@@ -271,17 +263,13 @@ async function seedStartup() {
     const path = startup + "/" + item.name;
     await write(path, { type: "shortcut", target: item.target, icon: { base: item.icon } });
   }
-  try {
-    writeLocalStorage(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(STARTUP_SEED_VERSION_KEY, String(STARTUP_SEED_VERSION));
 }
 
 // Move the shipped Buzz shortcut without resetting either user-owned folder.
 // Run once so deleting the startup item (or adding a desktop alias) sticks.
-async function migrateBuzzStartup() {
-  if (readLocalStorage(BUZZ_STARTUP_MIGRATION_KEY) === "1") return;
+async function migrateBuzzStartup(versions: SeedVersions) {
+  if (versions.get(BUZZ_STARTUP_MIGRATION_KEY) === "1") return;
   const startupPath = appDataFolder("startup") + "/Buzz";
   if (!(await stat(startupPath))) {
     await write(startupPath, { type: "shortcut", target: "buzz:", icon: { base: "px-buzz" } });
@@ -291,7 +279,7 @@ async function migrateBuzzStartup() {
   if (desktop?.type === "alias" && desktop.target === "/Apps/Internet/Buzz.app") {
     await remove(desktopPath);
   }
-  writeLocalStorage(BUZZ_STARTUP_MIGRATION_KEY, "1");
+  await versions.set(BUZZ_STARTUP_MIGRATION_KEY, "1");
 }
 
 // Drops a welcome sticky in Stickies' data folder on first boot so
@@ -300,8 +288,8 @@ async function migrateBuzzStartup() {
 // at boot — seedSystemDefaults orders it accordingly. Empty bodies get
 // hard-deleted via the × button, so the seed survives until the user
 // either types into it or clicks ×.
-async function seedStickies() {
-  const stored = parseInt(readLocalStorage(STICKIES_SEED_VERSION_KEY) || "0", 10);
+async function seedStickies(versions: SeedVersions) {
+  const stored = parseInt(versions.get(STICKIES_SEED_VERSION_KEY) || "0", 10);
   if (stored === STICKIES_SEED_VERSION) return;
   try {
     // appDataFolder("stickies") is app-owned, so VFS init() doesn't create
@@ -327,11 +315,7 @@ make yourself at home.
     console.warn("[system-defaults] stickies seed failed:", err);
     return;
   }
-  try {
-    writeLocalStorage(STICKIES_SEED_VERSION_KEY, String(STICKIES_SEED_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(STICKIES_SEED_VERSION_KEY, String(STICKIES_SEED_VERSION));
 }
 
 // Pre-conversion Home/Neighbors were hard-coded builtin desktop icons —
@@ -372,8 +356,8 @@ function legacyBuiltinPosition(name: string): { x: number; y: number } | null {
 // So carrying over a pre-existing builtin position is just seeding x/y on
 // the alias we're creating — "only if no position already saved" holds
 // for free, since we only ever get here when the alias didn't exist yet.
-async function backfillDesktopAliases() {
-  const stored = parseInt(readLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
+async function backfillDesktopAliases(versions: SeedVersions) {
+  const stored = parseInt(versions.get(DESKTOP_ALIASES_BACKFILL_KEY) || "0", 10);
   if (stored >= DESKTOP_ALIASES_BACKFILL_VERSION) return;
   for (const backfill of DESKTOP_ALIASES_BACKFILL_NAMES) {
     if (backfill.version <= stored) continue;
@@ -390,11 +374,7 @@ async function backfillDesktopAliases() {
       console.warn("[system-defaults] desktop aliases backfill failed:", path, err);
     }
   }
-  try {
-    writeLocalStorage(DESKTOP_ALIASES_BACKFILL_KEY, String(DESKTOP_ALIASES_BACKFILL_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(DESKTOP_ALIASES_BACKFILL_KEY, String(DESKTOP_ALIASES_BACKFILL_VERSION));
 }
 
 // Add this shortcut once to established desktops without resetting their
@@ -446,8 +426,8 @@ async function reconcileDesktop() {
 // passes the body through on read. Frozen at seed time; if the user
 // later renames their host the file keeps the original hostname (it's
 // a snapshot, not a live identity card).
-async function seedShared() {
-  const stored = parseInt(readLocalStorage(SHARED_SEED_VERSION_KEY) || "0", 10);
+async function seedShared(versions: SeedVersions, repairLegacySharing: boolean) {
+  const stored = parseInt(versions.get(SHARED_SEED_VERSION_KEY) || "0", 10);
   if (stored === SHARED_SEED_VERSION) return;
   let identity;
   try {
@@ -456,18 +436,16 @@ async function seedShared() {
     console.warn("[system-defaults] shared seed deferred — no identity:", err);
     return;
   }
-  // Ensure the remote-relative default share is present on the identity
-  // record. Fresh installs get it from the identity default; existing
-  // users whose record was created before this seed (or who emptied
-  // their share list) get it added back here. Users who explicitly want
-  // to stop sharing can remove it again via the Sharing settings.
-  try {
-    const current = await getSharedPaths();
-    if (!current.includes(DEFAULT_SHARED)) {
-      await setSharedPaths([...current, DEFAULT_SHARED]);
+  // Browser identities are shared by both Homes. getIdentity() initializes
+  // new identities and repairs missing share lists; a saved empty list is
+  // an explicit choice, even on the first boot of the fallback Home.
+  if (repairLegacySharing) {
+    try {
+      const current = await getSharedPaths();
+      if (!current.includes(DEFAULT_SHARED)) await setSharedPaths([...current, DEFAULT_SHARED]);
+    } catch (err) {
+      console.warn("[system-defaults] sharedPaths ensure failed:", err);
     }
-  } catch (err) {
-    console.warn("[system-defaults] sharedPaths ensure failed:", err);
   }
   const hostname = identity.hostname || "unknown";
   const peerId = (identity.pubkey || "").slice(0, 8);
@@ -499,19 +477,15 @@ under \`/Neighbors/<your hostname>/Shared\`.
     console.warn("[system-defaults] shared seed write failed:", err);
     return;
   }
-  try {
-    writeLocalStorage(SHARED_SEED_VERSION_KEY, String(SHARED_SEED_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(SHARED_SEED_VERSION_KEY, String(SHARED_SEED_VERSION));
 }
 
 // One-time seed for /Home/Site — the auto-created home page for the in-world
 // web (served by net-web, browsed in Surf). Ships the classic CGI-era hit
 // counter as a `<?wren ?>` block so server-side scripting + the Store sandbox
 // work out of the box. One fixed site per machine — no name, no config.
-async function seedSite() {
-  const stored = parseInt(readLocalStorage(SITE_SEED_VERSION_KEY) || "0", 10);
+async function seedSite(versions: SeedVersions) {
+  const stored = parseInt(versions.get(SITE_SEED_VERSION_KEY) || "0", 10);
   // Returning boots: Site already exists — heal Public so older profiles that
   // only ever got /Home/Site still have a deployable docroot.
   if (stored === SITE_SEED_VERSION) {
@@ -688,11 +662,7 @@ web server.*
   } catch (err) {
     console.warn("[system-defaults] public seed failed:", err);
   }
-  try {
-    writeLocalStorage(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(SITE_SEED_VERSION_KEY, String(SITE_SEED_VERSION));
 }
 
 // Seed the curated music library into userFS so /Home/Music is a plain user
@@ -701,26 +671,29 @@ web server.*
 // path. User-dropped files alongside the seed are preserved on subsequent
 // boots; user-deleted seed entries get re-added if the seed version is
 // bumped (i.e. the dev shipped a refresh).
-async function seedFromManifest({
-  assets,
-  url,
-  folder: _folder,
-  versionKey,
-  version,
-  makeRecord,
-}: {
-  assets: SeedAssets;
-  url: string;
-  folder: string;
-  versionKey: string;
-  version: number;
-  // Rows are admitted at the bundled manifest boundary before construction.
-  makeRecord(
-    this: void,
-    row: Record<string, unknown>,
-  ): { path: string; record: Record<string, unknown> };
-}) {
-  const stored = parseInt(readLocalStorage(versionKey) || "0", 10);
+async function seedFromManifest(
+  versions: SeedVersions,
+  {
+    assets,
+    url,
+    folder: _folder,
+    versionKey,
+    version,
+    makeRecord,
+  }: {
+    assets: SeedAssets;
+    url: string;
+    folder: string;
+    versionKey: string;
+    version: number;
+    // Rows are admitted at the bundled manifest boundary before construction.
+    makeRecord(
+      this: void,
+      row: Record<string, unknown>,
+    ): { path: string; record: Record<string, unknown> };
+  },
+) {
+  const stored = parseInt(versions.get(versionKey) || "0", 10);
   if (stored === version) return;
   let manifest: unknown;
   try {
@@ -743,14 +716,10 @@ async function seedFromManifest({
       console.warn("[system-defaults] seed write failed:", path, err);
     }
   }
-  try {
-    writeLocalStorage(versionKey, String(version));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(versionKey, String(version));
 }
 
-async function seedMusic(assets: SeedAssets) {
+async function seedMusic(assets: SeedAssets, versions: SeedVersions) {
   // v1 seed records stored `file: 'foo.mid'` (no folder prefix), which
   // broke vfs.readBlob — `fetch('foo.mid')` resolves to the page root,
   // not music/. v2 records carry the full `music/foo.mid` path. Patch
@@ -766,7 +735,7 @@ async function seedMusic(assets: SeedAssets) {
   } catch (err) {
     console.warn("[system-defaults] music file prefix migration failed:", err);
   }
-  await seedFromManifest({
+  await seedFromManifest(versions, {
     assets,
     url: "music/manifest.json",
     folder: folder("music"),
@@ -792,8 +761,8 @@ async function seedMusic(assets: SeedAssets) {
 // Seed starter documents into the Documents folder from documents/manifest.json
 // — same data-driven path as the Music library. File-backed:
 // the bytes ship as static assets and are fetched on open via vfs.readBlob.
-async function seedDocuments(assets: SeedAssets) {
-  await seedFromManifest({
+async function seedDocuments(assets: SeedAssets, versions: SeedVersions) {
+  await seedFromManifest(versions, {
     assets,
     url: "documents/manifest.json",
     folder: folder("documents"),
@@ -828,7 +797,7 @@ async function seedDocuments(assets: SeedAssets) {
 // "Bottled.md" opened as a 3 MB Markdown document and froze the desktop.
 // The seed knows each row is a ROM, so it says so with a creator, which
 // the file opener honours before any extension.
-async function seedGames(assets: SeedAssets) {
+async function seedGames(assets: SeedAssets, versions: SeedVersions) {
   // Records seeded before the creator existed: patch them in place
   // (seedFromManifest never rewrites a record that already exists).
   try {
@@ -840,7 +809,7 @@ async function seedGames(assets: SeedAssets) {
   } catch (err) {
     console.warn("[system-defaults] ROM creator migration failed:", err);
   }
-  await seedFromManifest({
+  await seedFromManifest(versions, {
     assets,
     url: "roms/manifest.json",
     folder: folder("games"),
@@ -903,8 +872,8 @@ async function* walkHome() {
 //   v2: type:'doc' (legacy Doc app records, pre-Page rename) → type:'page'
 //       + creator 'doc' → 'page'. (The old Doc → Page folder moves are gone:
 //       drafts now live in each app's data folder, and there is no migration.)
-async function migrateTypes() {
-  const stored = parseInt(readLocalStorage(TYPE_MIGRATION_VERSION_KEY) || "0", 10);
+async function migrateTypes(versions: SeedVersions) {
+  const stored = parseInt(versions.get(TYPE_MIGRATION_VERSION_KEY) || "0", 10);
   if (stored >= TYPE_MIGRATION_VERSION) return;
   try {
     for await (const e of walkHome()) {
@@ -927,11 +896,7 @@ async function migrateTypes() {
   } catch (err) {
     console.warn("[system-defaults] type migration walk failed:", err);
   }
-  try {
-    writeLocalStorage(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION));
-  } catch {
-    /* private mode */
-  }
+  await versions.set(TYPE_MIGRATION_VERSION_KEY, String(TYPE_MIGRATION_VERSION));
 }
 
 // Rewrite user aliases/shortcuts that still point at a renamed app's old
@@ -960,14 +925,14 @@ function appLabelRewriteList() {
   return out;
 }
 
-async function migrateRenamedAppAliases() {
+async function migrateRenamedAppAliases(versions: SeedVersions) {
   const rewrites = appLabelRewriteList();
   const fingerprint = rewrites
     .map((r) => r.from + ">" + r.to)
     .sort()
     .join("|");
   try {
-    if (readLocalStorage(APP_LABEL_ALIAS_MIGRATION_KEY) === fingerprint) return;
+    if (versions.get(APP_LABEL_ALIAS_MIGRATION_KEY) === fingerprint) return;
   } catch {
     /* private mode — still try the walk */
   }
@@ -998,18 +963,78 @@ async function migrateRenamedAppAliases() {
       console.warn("[system-defaults] app-alias migration walk failed:", err);
     }
   }
-  try {
-    writeLocalStorage(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
-  } catch {
-    /* private mode */
+  await versions.set(APP_LABEL_ALIAS_MIGRATION_KEY, fingerprint);
+}
+
+export type HomeSeedScope = "legacy" | "existing-tree" | "new-tree";
+interface SeedVersions {
+  get(key: string): string | null;
+  set(key: string, version: string): void | Promise<void>;
+}
+
+const localSeedVersions: SeedVersions = {
+  get: readLocalStorage,
+  set(key, version) {
+    writeLocalStorage(key, version);
+  },
+};
+
+async function homeSeedVersions(scope: HomeSeedScope): Promise<SeedVersions> {
+  if (scope === "legacy") return localSeedVersions;
+  const home = folder("home");
+  const record = await stat(home);
+  if (!record) throw new Error("Missing Home during startup");
+  const values = new Map<string, string>();
+  const save = () => patch(home, { type: "folder", seedVersions: Object.fromEntries(values) });
+  if (record.seedVersions === undefined) {
+    // The opt-in tree already belonged to its user before this release.
+    // Historical localStorage versions can describe the other Home. Treat
+    // the seeds shipped at cutover as complete so missing or stale flags
+    // cannot wipe the desktop/pins/startup or resurrect deleted samples.
+    // Keep these historical versions fixed when future seeds are introduced.
+    if (scope === "existing-tree") {
+      for (const [key, version] of Object.entries({
+        [DESKTOP_SEED_VERSION_KEY]: 24,
+        [DESKTOP_ALIASES_BACKFILL_KEY]: 3,
+        [QUICKLAUNCH_SEED_VERSION_KEY]: 11,
+        [SHARED_SEED_VERSION_KEY]: 1,
+        [SITE_SEED_VERSION_KEY]: 7,
+        [STARTUP_SEED_VERSION_KEY]: 5,
+        [BUZZ_STARTUP_MIGRATION_KEY]: 1,
+        [STICKIES_SEED_VERSION_KEY]: 3,
+        [MUSIC_SEED_VERSION_KEY]: 2,
+        [DOCUMENTS_SEED_VERSION_KEY]: 3,
+        [GAMES_SEED_VERSION_KEY]: 1,
+        // Current Page documents already use the post-migration type codes.
+        [TYPE_MIGRATION_VERSION_KEY]: 2,
+      }))
+        values.set(key, String(version));
+      const aliases = readLocalStorage(APP_LABEL_ALIAS_MIGRATION_KEY);
+      if (aliases !== null) values.set(APP_LABEL_ALIAS_MIGRATION_KEY, aliases);
+    }
+    await save();
+  } else {
+    if (!isRecord(record.seedVersions)) throw new Error("Invalid Home seed versions");
+    for (const [key, value] of Object.entries(record.seedVersions)) {
+      if (typeof value !== "string") throw new Error("Invalid Home seed version for " + key);
+      values.set(key, value);
+    }
   }
+  return {
+    get: (key) => values.get(key) ?? null,
+    async set(key, value) {
+      values.set(key, value);
+      await save();
+    },
+  };
 }
 
 // Run after initVFS() so the target folders exist. Idempotent and
 // version-gated — safe to call on every boot.
-export async function seedSystemDefaults(assets: SeedAssets) {
-  await migrateTypes();
-  await migrateRenamedAppAliases();
+export async function seedSystemDefaults(assets: SeedAssets, scope?: HomeSeedScope) {
+  const versions = await homeSeedVersions(scope ?? "legacy");
+  await migrateTypes(versions);
+  await migrateRenamedAppAliases(versions);
   try {
     await seedWrenchLibraries(assets);
   } catch (err) {
@@ -1022,16 +1047,16 @@ export async function seedSystemDefaults(assets: SeedAssets) {
     oldExamples.target === folder("documents") + "/Wrench/Examples"
   )
     await remove(oldExamplesPath);
-  await seedDesktop();
-  await seedQuickLaunch();
-  await seedStickies();
-  await seedStartup();
-  await migrateBuzzStartup();
-  await seedShared();
-  await seedSite();
-  await seedMusic(assets);
-  await seedDocuments(assets);
-  await seedGames(assets);
-  await backfillDesktopAliases();
+  await seedDesktop(versions);
+  await seedQuickLaunch(versions);
+  await seedStickies(versions);
+  await seedStartup(versions);
+  await migrateBuzzStartup(versions);
+  await seedShared(versions, scope === undefined);
+  await seedSite(versions);
+  await seedMusic(assets, versions);
+  await seedDocuments(assets, versions);
+  await seedGames(assets, versions);
+  await backfillDesktopAliases(versions);
   await reconcileDesktop();
 }

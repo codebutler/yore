@@ -65,10 +65,16 @@ The pin is now `SCRIPTC_REF=097fcb60f079658b30ffc0dd152145f3a10cc261`, on the
 fork's `packaged-apps-checker` line: upstream ScriptC 0.4.17 (scriptc#7), private
 fields that construction reaches before their declaration (#8), class arms in a
 union held by the checked-dynamic value (#9) and #5 ported onto that line (#10).
-From 0.4.17 on, ScriptC type-checks every file of the entry's tsconfig project,
-not only the files the entry reaches. Each probe therefore has its own
-`tsconfig.json` naming its entry, as `real-files` already did; under the
-repository's root project a probe reports about 145 errors from unrelated files.
+At this pin, an entry whose nearest tsconfig is the repository root is checked
+together with files outside its import graph (`sdk/platform/renderer/dom`,
+`scripts/e2e/fixtures`, `vendor/linux-wasm`, …) and fails with about 145
+errors; which project selection rule causes it is not yet pinned down. Each
+probe therefore has its own `tsconfig.json` naming its entry, as `real-files`
+already did. **Not yet migrated or verified at this pin:** `build-probe.mjs`
+(`drag.ts` fails with 146 errors), `signals.ts`, `calc/build.ts`,
+`glyphs/build.mjs`, and the `skia-frame-static`, `wasm-from-bytes` and
+`yoga-layout` probes (the Skia and Yoga FFI profiles used for Glyphs were
+built by the previous pin).
 Refreshed 2026-12-05 on macOS arm64 (Node 26.13.1): `host-result`,
 `worker-through-argument`, `worker-shared-buffer`, `broadcast-channel`,
 `typed-worker-service` and `real-files` pass; `fork-session` is still refused

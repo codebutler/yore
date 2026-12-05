@@ -152,8 +152,8 @@ export function applyCoverage(baseline, entry, summary, options = {}) {
 
 /** A project holding only `entry`'s graph: an entry module importing it,
  * beside a tsconfig that extends the repository's but lists only that module.
- * ScriptC type-checks every file of the entry's project (since 0.4.17), and
- * the repository's root project holds the whole desktop and its tests.
+ * Under the repository's root tsconfig the pinned ScriptC also checks files
+ * outside the entry's graph.
  * @param {string} entry @returns {{ directory: string, main: string }} */
 export function entryProject(entry) {
   const directory = mkdtempSync(join(tmpdir(), "yore-scriptc-coverage-"));

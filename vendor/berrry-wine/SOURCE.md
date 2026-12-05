@@ -11,7 +11,7 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `60f70ffbb5f1a655e8b2112f930981cc9c320d8f` (2026-12-04).
+- **Vendored snapshot:** fork commit `8ad276d5ee4b0e7b20c9cc2744555dca9ea38cee` (2026-12-05).
 - **Since the previous pin (`c28fcdc3`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
@@ -33,6 +33,11 @@ audio, threading and network imports.
   - Scalable text keeps strokes narrower than a pixel: the hinted glyph box
     no longer rounds to empty, so Arial, Small Fonts and Verdana keep their
     i and l below 10 pixels.
+  - Win32 `WH_CALLWNDPROC` hooks are delivered on USER's send paths
+    (SendMessage, CreateWindowEx, SetWindowPos, ShowWindow, dialog and
+    control sends; the gaps are listed in the fork's `docs/messages.md`).
+    AIM's `oscarui.dll` attaches its controls from such a hook; its tab strip
+    was blank without it.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
     pc's replacement in `apps/wine/worker/guest-main.ts` records none, since

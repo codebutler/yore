@@ -219,23 +219,44 @@ the box; on the old engine the run never leaves the box.
 
 ![AIM's buddy list with its logo, buddy tree, buttons, AOL banner, ticker and the "Prices delayed" line drawn](assets/2026-12-04-aim-and-the-blank-browser/after-buddy-list.png)
 
-The fork's `main` carries the merge, the WebBrowser work, the locale fix and
-the modal-pump fix; pc vendors that commit.
+## The last two pieces
+
+Two things were still wrong. AIM's small captions read "Prces de ayed at
+east 15 m nutes", and the Online / List Setup tab strip above the list was
+blank.
+
+The captions came down to rounding. At 8 and 9 pixels, Liberation Sans
+(Arial's stand-in) leaves the stems of i and l unsnapped, about 0.7 pixel
+wide, and the hinted glyph box rounded both edges to the nearest pixel:
+0.53..1.23 became 1..1. That box has no width, so the glyph had no bitmap at
+all, and the rasterizer's dropout control never got a chance to keep the
+stem. Arial, Small Fonts and Verdana all lost their i and l below 10 pixels.
+When rounding empties an axis the outline still spans, the box now takes
+that axis's floor and ceiling. Boxes that were already non-empty keep
+exactly the numbers the Win98 captures pin.
+
+The tab strip took a disassembler. `_Oscar_TabCtrl`'s window procedure reads
+an object pointer from its window extra bytes and checks a `0x1234` magic
+before handling anything; without it, every message, `WM_PAINT` included,
+goes to `DefWindowProc`. No call in the trace ever stored that pointer.
+`oscarui.dll` doesn't store it directly. It installs a `WH_CALLWNDPROC` hook
+around `CreateWindowEx`, and the hook attaches the object when it sees the
+new window's `WM_NCCREATE`. The emulator's Win32 `SetWindowsHookExA`
+supported `WH_KEYBOARD`, `WH_GETMESSAGE` and `WH_CBT` and returned NULL for
+everything else; AIM never checked. Implementing `WH_CALLWNDPROC` properly
+meant calling the hook before every message USER sends to a window procedure
+on the thread: `SendMessage`, but also the messages `CreateWindowEx`,
+`SetWindowPos`, `ShowWindow` and the dialog code send on their own, with
+native controls included and a hook free to subclass the window before its
+procedure runs. The fork's `docs/messages.md` lists the sends that still
+skip the hook, mostly messages the emulator defers into `GetMessage` rather
+than sending.
+
+![AIM's buddy list with the Online / List Setup tabs drawn, every control painted and the small captions intact](assets/2026-12-04-aim-and-the-blank-browser/after-tabs.png)
+
+The fork's `main` carries all of it; pc vendors that commit.
 
 Some honest caveats:
-
-- **The tab strip is still blank, and why is known.** AIM's small captions
-  read "Prces de ayed at east 15 m nutes": at 8 and 9 pixels Liberation Sans
-  (Arial's stand-in) leaves the stems of i and l unsnapped, about 0.7 pixel
-  wide, and the hinted glyph box rounded both edges to the nearest pixel
-  (0.53..1.23 became 1..1), so the glyph had no bitmap at all. Keeping the
-  floor and ceiling when rounding empties the box fixed it. The Online / List
-  Setup tab strip is a different story: `oscarui.dll` creates its controls
-  inside a `WH_CALLWNDPROC` hook that attaches each control's object when it
-  sees `WM_NCCREATE`, and Win32 `SetWindowsHookExA` in the emulator only
-  supports `WH_KEYBOARD`, `WH_GETMESSAGE` and `WH_CBT`. The hook install
-  fails, AIM ignores the failure, and the tab control answers everything,
-  `WM_PAINT` included, with `DefWindowProc`.
 
 - **The window table shrank.** Upstream now keeps each window's update region
   inline, about 3.3 KB a slot, and at the fork's 4,096 windows the memory map

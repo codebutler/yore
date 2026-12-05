@@ -1,6 +1,6 @@
 ---
 title: "Three errors were the first wave"
-date: 2026-12-05T21:30:00Z
+date: 2026-12-05T20:01:27Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)"
 pr: https://github.com/codebutler/pc/pull/2674
@@ -143,6 +143,29 @@ and landed what was ready:
   gets a 12 GiB heap, because a whole-app compile peaks at Node's default
   limit.
 
+## Moving the pin had its own surprise
+
+pc pins the fork by commit, so the last step was pointing `SCRIPTC_REF` at the
+merged line and building the toolchain from scratch the way `toolchain.mjs`
+does: 249 s. Glyphs through that real path stops after 288 s at a 4.85 GB peak.
+It has two first-wave errors left: the private-*method* cousin of SC1090 (in
+`table.ts`), and the `body` union.
+
+Then the capability probes, which had passed on the old pin, refused to build,
+with 146 errors each, in files like `scripts/e2e/fixtures/radio.mjs`. None of
+them are in the probes' import graph. At the new pin, an entry whose nearest
+tsconfig is the repository root gets checked together with files it never
+imports. The `real-files` probe already had a tsconfig of its own and kept
+passing, which was the hint. With a tsconfig naming each probe's entry, the
+same probes pass again. `fork-session` is still refused at type checking, as
+it was before.
+
+The same thing breaks every other ScriptC entry under `scripts/native`,
+starting with the oldest one, the `drag.ts` FFI probe. So the pin moved into a
+pull request of its own and stays there until each consumer is checked. The
+`@types/node` fix and the compiler heap don't depend on it, and they shipped
+first.
+
 ## What I'd tell the next person
 
 - **Measure "pre-existing" instead of asserting it.** Three self-compiles, one
@@ -161,24 +184,6 @@ and landed what was ready:
   were Node 26 answering where the pinned Node 24 would not:
   `Map.prototype.getOrInsert`, a newer OpenSSL. The rest failed the same way on
   the base branch. They nearly read as regressions.
-
-## Moving the pin had its own surprise
-
-pc pins the fork by commit, so the last step was pointing `SCRIPTC_REF` at the
-merged line and building the toolchain from scratch the way `toolchain.mjs`
-does: 249 s. Glyphs through that real path stops after 288 s at a 4.85 GB peak.
-It has two first-wave errors left: the private-*method* cousin of SC1090 (in
-`table.ts`), and the `body` union.
-
-Then the capability probes, which had passed on the old pin, refused to build,
-with 146 errors each, in files like `scripts/e2e/fixtures/radio.mjs`. None of
-them were in the probes' import graph. Upstream ScriptC now type-checks every
-file of the entry's tsconfig project, and a probe's nearest tsconfig is the
-repository root, which holds the whole desktop and its tests. One `real-files`
-probe had its own tsconfig already and kept passing, which was the hint. Each
-probe now names its entry in a tsconfig of its own, and the coverage ratchet
-compiles through a temporary one. Five probes pass, as before. `fork-session`
-is still refused at type checking for the same reason as before.
 
 Glyphs still doesn't have a native binary. It does now have an honest map of
 the distance, in a TSV file instead of a guess.

@@ -277,17 +277,38 @@ one place that decides what fills every host seam for that platform.
   window system, window mounts, portable link base, file panels). The browser
   bootstraps (`shell/bootstrap-*.ts`) and the Bun desktop
   (`scripts/native/desktop.ts`) are its host adapters and bind the rest.
-- **`macos-app`** (`macos-app/`): a standalone macOS app. A native
-  TypeScript app runs its own composition, `createSingleAppRuntime`
+- **`macos-app`** (`macos-app/`): a standalone macOS app. Every package,
+  native or Wrench, runs one composition, `createSingleAppRuntime`
   (`macos-app/runtime.ts`): the window system, its one app record, real
-  files and the services its code imports — the build picks those bindings
+  files and the services its code imports. The build picks those bindings
   from the app's import graph
-  (`scripts/native/scriptc/standalone/service-bindings.ts`). A Wrench
-  package runs the YoreOS root for the full bindings
-  (`macos-app/wrench-runtime.ts`). Both bind their own storage and files,
-  the appearance preferences and the identity every standalone app shares
-  (`macos-app/shared-store.ts`), and `unavailable()` for what they do not
-  provide (`macos-app/bindings.ts`).
+  (`scripts/native/scriptc/standalone/service-bindings.ts`): a native app's
+  from its manifest, a Wrench package's from the generated host adapters
+  its program reaches and its run time. A Wrench package's catalog is its
+  `.wap`'s app row (`installedWrapRows`, over the project text the package
+  carries). Its program's Wren modules are closed over at build time
+  (`standalone/wren-modules.ts`) into a reduced `GeneratedBindingsSource`
+  (the emitted `wren-bindings.ts`: the carried modules' descriptors and
+  host adapters, and the library's module names). The stdlib and the
+  control registry read descriptors from the bound source, never from
+  `sdk/wren/generated/index.ts`. Nothing in a package's graph imports that
+  index (the complete source, `full-generated-bindings.ts`, does, and so do
+  the editor-side and build-time modules — the reference, the language
+  library, the declarations and the closure), so a package's graph holds no
+  module it does not carry; its form apps' gates check it. The emitted entry binds it and the Wren
+  worker (`standalone/wren.ts`; the Bun build's worker is
+  `standalone/bun-wren-worker.ts`, with no debugger and no drawing surface:
+  its init says so, the page's `DrawingThread.unavailable` carries the
+  reason, and a Canvas refuses a Wren Paint handler with it — a runtime
+  error on the app's Run-time error sheet, "Wren drawing is not available in
+  a standalone app"). A Shape's retained picture still draws: the macOS
+  root provides `providePictureThread(pictureReplayThread())`, which hands
+  it to the window renderer, so it never takes that thread. `wallpaper`
+  and `saver` entries are not
+  packaged. The YoreOS root is in no package's graph. The macOS root binds
+  its own storage and files, the appearance preferences and the identity
+  every standalone app shares (`macos-app/shared-store.ts`), and
+  `unavailable()` for what it does not provide (`macos-app/bindings.ts`).
 
 **The registry.** `shell/platforms/seams.ts` lists every seam: each `bind*`
 function exported from `sdk/platform/` or `sdk/system/`, its module, and for

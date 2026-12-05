@@ -37,6 +37,7 @@ import { MountableEntry } from "./iso-mount.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { entryName, openWithApp, showOpenError, type OpenableEntry } from "./open-with-app.ts";
+import { loadOpenWithChooser } from "./open-with-chooser.ts";
 import {
   extensionClaimants,
   needsContentDetection,
@@ -317,9 +318,18 @@ export async function openEntry(
     const fileApp = await resolvedDefaultAppFor(entry);
     if (fileApp) return openWithApp(fileApp, entry, parent);
 
-    // Nothing handles it — let the user choose (or save to disk).
-    const { openWithDialog } = await import("../../../../shell/file-manager/open-with-dialog.ts");
-    return openWithDialog(entry, parent);
+    // Nothing handles it — let the user choose (or save to disk), where the
+    // host provides a chooser (the desktop's Open With dialog).
+    const chooser = loadOpenWithChooser();
+    if (!chooser) {
+      showOpenError(
+        `Can’t open “${entryName(entry)}” — no app handles this file, and choosing one is not available here.`,
+        entry,
+        parent,
+      );
+      return;
+    }
+    return (await chooser)(entry, parent);
   }
 
   // 7-8. Creator first, then type-based lookup.

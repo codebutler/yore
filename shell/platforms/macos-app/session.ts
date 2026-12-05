@@ -1,9 +1,8 @@
 // The package chooses the initial app, and the files are the Mac's own. A
-// native app's package boots only its own composition (./runtime.ts): the
-// window system, its one app and the bindings it needs. A Wrench package
-// keeps the full desktop runtime (./wrench-runtime.ts), which its `.wap`
-// runtime needs; only such a package's generated package.ts names it, so a
-// native app's graph never reaches it. A native app's optional bindings (the clipboard, the
+// package boots only its own composition (./runtime.ts): the window system,
+// its one app and the bindings it needs, whether the app is native or a
+// Wrench `.wap` (whose package binds its reduced Wren bindings and worker
+// before the session starts). Its optional bindings (the clipboard, the
 // link opener, …) are the build's choice from its import graph, handed in
 // by the emitted main.ts (scripts/native/scriptc/standalone/service-bindings.ts).
 import type { DesktopHostPlatform } from "../yoreos.ts";
@@ -30,23 +29,13 @@ export interface PackagedSessionOptions {
   readonly platform: DesktopHostPlatform;
   /** Hears the app leaving (a quit, a restart). */
   readonly onSuspend: (callback: () => void) => () => void;
-  /** The optional seams the app's code reaches (the build's choice); a
-   *  Wrench package's full runtime binds its own. */
+  /** The optional seams the app's code reaches (the build's choice). */
   readonly bindings: readonly SingleAppBinding[];
   /** The OS clipboard, for the clipboard binding (absent: none). */
   readonly clipboard?: ClipboardHost | null;
   /** The appearance the app's windows paint with (the shared settings'
    *  accent and Light/Dark over macOS's), for code that reads it directly. */
   readonly preferences: AppearancePreferences;
-}
-
-/** What the session's runtime gives it, whichever composition it is. */
-export interface PackagedRuntime {
-  readonly windows: Awaited<ReturnType<typeof createSingleAppRuntime>>["windows"];
-  readonly signal: AbortSignal;
-  open(): Promise<void>;
-  requestQuit(): Promise<boolean>;
-  dispose(): Promise<void>;
 }
 
 /** The seams every packaged native app is given: Copy Link's web address. */
@@ -59,7 +48,6 @@ function packagedBindings(platform: DesktopHostPlatform): SingleAppBinding[] {
 export async function startPackagedSession(
   pkg: AppPackage,
   files: FileSystemHost,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
   options: PackagedSessionOptions,
 ) {
   const cleanup: Array<() => Promise<void> | void> = [];
@@ -97,22 +85,16 @@ export async function startPackagedSession(
     );
     cleanup.push(bindSeam("bindPreferences", () => bindPreferences(options.preferences)));
     const manifest = pkg.catalog[pkg.initialApp];
-    let runtime: PackagedRuntime;
-    if (pkg.bundledWaps.length) {
-      if (!pkg.wrenchRuntime) throw new Error("The Wrench package has no runtime to start");
-      runtime = await pkg.wrenchRuntime(pkg, files, readAsset, options);
-    } else {
-      if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
-      runtime = await createSingleAppRuntime({
-        app: { id: pkg.initialApp, manifest },
-        environment: options.environment,
-        root: options.root ?? environmentRootHost(options.environment),
-        files,
-        platform: options.platform,
-        clipboard: options.clipboard ?? null,
-        bindings: [...packagedBindings(options.platform), ...options.bindings],
-      });
-    }
+    if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
+    const runtime = await createSingleAppRuntime({
+      app: { id: pkg.initialApp, manifest },
+      environment: options.environment,
+      root: options.root ?? environmentRootHost(options.environment),
+      files,
+      platform: options.platform,
+      clipboard: options.clipboard ?? null,
+      bindings: [...packagedBindings(options.platform), ...options.bindings],
+    });
     cleanup.push(() => runtime.dispose());
     return {
       windows: runtime.windows,

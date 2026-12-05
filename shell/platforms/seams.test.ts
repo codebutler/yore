@@ -129,10 +129,6 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
   const home = join(profile, "home");
   await mkdir(join(home, "Documents"), { recursive: true });
   const ops = { ...bunRealFileOperations(() => Promise.resolve(null)), homeDirectory: () => home };
-  const readAsset = async (asset: string) => {
-    const bytes = await readFile(resolve(repository, asset));
-    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  };
   const storage = createNativeStorage(profile);
   const screen = recordingWindowEnvironment(800, 600);
   const environment = new UiEnvironment(
@@ -156,7 +152,7 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     });
     // Every optional binding: a seam the macOS app binds only for an app
     // that reaches it is bound here, as the `owner` column says it can be.
-    const session = await startPackagedSession(appPackage, files, readAsset, {
+    const session = await startPackagedSession(appPackage, files, {
       environment,
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},

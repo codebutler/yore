@@ -1,0 +1,33 @@
+version: 13
+project:
+  name: Waits On Prompt
+  description: A form whose Load waits on a prompt, so the program is parked in a host call.
+  defaultTarget: waits-on-prompt
+  app:
+    entries:
+      - id: waits-on-prompt
+        label: Waits On Prompt
+        kind: app
+        category: accessories
+        startup: f_main
+forms:
+  - id: f_main
+    form:
+      name: MainForm
+      text: Waits On Prompt
+      width: 240
+      height: 120
+      handlers:
+        Load: formLoad
+    controls: []
+    commands: []
+    code: |
+      import "gui/form" for Form, FormLoadEvent
+      import "system/dialog" for Dialog
+
+      class MainForm is Form {
+        formLoad(e as FormLoadEvent) {
+          var name = Dialog.prompt("Your name?")
+          text = name == null ? "nobody" : name
+        }
+      }

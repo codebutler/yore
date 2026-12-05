@@ -820,7 +820,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
     `VectorCanvas`'s `checker` appearance draws no backdrop of its own — the
     Artboard is the backdrop.
   - **Wrench uses both (F3).** Its Toolbox is a 2-up `ToolPalette({ label:
-    "Toolbox", … })` — a Pointer tool plus one tool per `CONTROL_TYPES` entry,
+    "Toolbox", … })` — a Pointer tool plus one tool per `controlTypes()` entry,
     `bindValue` over `store.tool`, `onLock`/`bindLocked` for the sticky
     (double-clicked) tool — and its form sits in an `Artboard`
     (`.resizable({ snap: GRID, min: FORM_MIN })`, backdrop tinted because the

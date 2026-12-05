@@ -31,6 +31,8 @@ import {
   type SessionHost,
 } from "../../../sdk/gui/internal/host-services.ts";
 import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
+import { providePictureThread } from "../../../sdk/gui/internal/picture-thread.ts";
+import { pictureReplayThread } from "../../../sdk/platform/drawing/picture-replay.ts";
 import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
 import {
   TOPIC_PROCESSES_CHANGED,
@@ -258,6 +260,9 @@ export async function createSingleAppRuntime(
       setShortcutPlatform("other");
     });
     releases.push(bindSeam("bindFilePanelHost", () => bindFilePanelHost(platform.filePanels)));
+    // A retained picture (a Shape, a Line) goes straight to the window
+    // renderer, which replays whole pictures; there is no picture worker.
+    releases.push(providePictureThread(pictureReplayThread()));
     releases.push(
       shellViewport.install({
         read: () => environment.services.geometry.read(),

@@ -10,6 +10,8 @@ import type {
 } from "../../../platform/drawing/thread.ts";
 import { canvasPicture, type PictureCommand } from "../../canvas-surface.ts";
 import { setWindowDrawing } from "../window-drawing.ts";
+import { providePictureThread } from "../picture-thread.ts";
+import { pictureReplayThread } from "../../../platform/drawing/picture-replay.ts";
 import { Canvas, type CanvasPaintEvent, type CanvasUpdateEvent } from "./canvas.ts";
 
 function fakeThread() {
@@ -448,4 +450,52 @@ test("a canvas printed as paper draws in software; one on screen keeps WebGL", a
   expect(options).toEqual([{ software: false }, { software: true }]);
   printHost.dispose();
   screen.dispose();
+});
+
+test("a thread that draws nothing refuses a Paint handler and never takes the surface", () => {
+  const host = recordingEnvironment();
+  const t = fakeThread();
+  const thread: DrawingThread = { ...t.thread, unavailable: "No drawing here" };
+  const canvas = new Canvas();
+  expect(() => canvas.onPaint(() => {}, thread)).toThrow("No drawing here");
+  // The window's thread says the same for a handler given none.
+  const windowed = new Canvas();
+  setWindowDrawing(windowed, thread);
+  expect(() => windowed.onPaint(() => {})).toThrow("No drawing here");
+  widgetKernel(canvas).mount(host.renderer, "refused", host.environment);
+  for (const width of [200, 240])
+    expect(() => {
+      host.renderer.emit({ type: "resize", id: canvas.id, width, height: 100 });
+    }).not.toThrow();
+  expect(t.log).toEqual([]);
+});
+
+test("a picture on a window whose thread draws nothing is drawn by the host's picture thread", () => {
+  const host = recordingEnvironment();
+  const release = providePictureThread(pictureReplayThread());
+  try {
+    const t = fakeThread();
+    const canvas = new Canvas();
+    setWindowDrawing(canvas, { ...t.thread, unavailable: "No drawing here" });
+    const picture: readonly PictureCommand[] = [{ op: "clear", args: ["#123456"] }];
+    canvasPicture(canvas, picture);
+    widgetKernel(canvas).mount(host.renderer, "shape", host.environment);
+    host.renderer.commandResults.push({
+      type: "canvas-drawing",
+      target: { type: "drawing-command-stream", displayPaced: true },
+    });
+    host.renderer.emit({ type: "resize", id: canvas.id, width: 40, height: 30 });
+    // The window's thread is never asked; the renderer gets the whole
+    // picture and its commit.
+    expect(t.log).toEqual([]);
+    const actions = host.renderer.commands.flatMap((command) =>
+      "action" in command ? [command.action] : [],
+    );
+    const drawn = actions.find((action) => action.type === "drawing-picture");
+    expect(drawn).toMatchObject({ type: "drawing-picture", value: { frame: 1, picture } });
+    expect(actions.at(-1)).toMatchObject({ type: "worker-frame-committed" });
+    canvas.dispose();
+  } finally {
+    release();
+  }
 });

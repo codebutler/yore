@@ -1,27 +1,159 @@
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   writeFileSync,
   symlinkSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
+import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 
-/** Produce literal module imports for just the selected native catalog entry.
- * Wrench entries use the same package bytes and decoder as an installed .wap. */
-async function packageEntry(id: string) {
+/** A `.wap` a package can be built from: where the desktop lists it, and
+ *  its file. */
+export interface PackagedWapFile {
+  /** Its path in the desktop's `/Apps` (the made app's installed path). */
+  readonly path: string;
+  /** Its file, as a `file:` URL. */
+  readonly url: string;
+}
+
+/** What `writeAppPackage` wrote. */
+export interface WrittenPackage {
+  readonly id: string;
+  readonly kind: "manifest" | "wap";
+  /** Repository files the bundle carries beside the executable. */
+  readonly assets: readonly string[];
+  /** The repository-relative modules whose import graph chooses the
+   *  package's service bindings (service-bindings.ts): a native app's
+   *  manifest; a Wrench package's carried host adapters and its run time. */
+  readonly bindingEntries: readonly string[];
+}
+
+/** A Wrench package's run time as the emitted package reaches it: the
+ *  `.wap` → manifest rows the package registers, whose module loads the
+ *  made app (sdk/wren/runtime/made-app.ts). */
+const WREN_RUN_ENTRIES = ["shell/wrap-app-manifest.ts"];
+
+/** Why a `.wap` entry is not packaged. */
+const APPS_ONLY = "standalone packages run apps only";
+
+/** The `.wap` whose entries include `id`, from `waps`. */
+function findWap(id: string, waps: readonly PackagedWapFile[]) {
+  for (const wap of waps) {
+    const body = readFileSync(fileURLToPath(wap.url), "utf8");
+    const project = parseProject(body);
+    if (project.project.app.entries.some((entry) => entry.id === id)) return { wap, body, project };
+  }
+  return null;
+}
+
+/** The package module of a `.wap` app: its rows (`installedWrapRows`, over
+ *  the project text the package carries) as the catalog. Writes the reduced
+ *  bindings source beside it (`wren-bindings.ts`). */
+async function writeWapPackage(
+  id: string,
+  destination: string,
+  { wap, body, project }: NonNullable<ReturnType<typeof findWap>>,
+): Promise<WrittenPackage> {
+  const entries = project.project.app.entries;
+  const own = entries.find((entry) => entry.id === id);
+  if (own && own.kind !== "app") throw new Error(`${id} is a ${own.kind}: ${APPS_ONLY}`);
+  for (const entry of entries)
+    if (entry.kind === "wallpaper" || entry.kind === "saver")
+      console.log(`skipped ${entry.id} (${entry.kind}): ${APPS_ONLY}`);
+  const modules = closeWrenModules(await programWrenImports(project));
+  // The host adapters of the carried generated modules (a module whose
+  // classes have no host side, generated so, has none).
+  const library = GENERATED_MODULES.map((module) => module.path);
+  const carried = modules.filter((module) => library.includes(module));
+  const hosts = carried
+    .map((module) => `sdk/wren/generated/${module}/host.ts`)
+    .filter((host) => existsSync(join(repository, host)));
+  writeFileSync(
+    join(dirname(destination), "wren-bindings.ts"),
+    [
+      `// The Wren bindings ${JSON.stringify(own?.label ?? id)} carries: the generated modules its`,
+      "// program reaches (wren-modules.ts), their descriptors, and only their host",
+      "// adapters. The desktop library's other modules are named, never imported.",
+      "import type { GeneratedBindingsSource } from " +
+        JSON.stringify(join(repository, "sdk/wren/generated-bindings-source.ts")) +
+        ";",
+      ...carried.map(
+        (module, i) =>
+          `import { MODULE as m${String(i)} } from ${JSON.stringify(join(repository, `sdk/wren/generated/${module}/index.ts`))};`,
+      ),
+      "export const wrenBindings: GeneratedBindingsSource = {",
+      `  name: ${JSON.stringify(own?.label ?? id)},`,
+      "  complete: false,",
+      `  modules: ${JSON.stringify(modules)},`,
+      `  generated: [${carried.map((_, i) => `m${String(i)}`).join(", ")}],`,
+      `  libraryModules: ${JSON.stringify(library)},`,
+      "  async load() {",
+      "    const hosts = await Promise.all([",
+      ...hosts.map((host) => `      import(${JSON.stringify(join(repository, host))}),`),
+      "    ]);",
+      "    return hosts.flatMap((host) => host.bindings);",
+      "  },",
+      "};",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    destination,
+    [
+      "import { parseProject } from " +
+        JSON.stringify(join(repository, "sdk/wren/runtime/project-model.ts")) +
+        ";",
+      "import { installedWrapRows } from " +
+        JSON.stringify(join(repository, "shell/wrap-app-manifest.ts")) +
+        ";",
+      "import type { AppPackage } from " +
+        JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
+        ";",
+      "// The project the app runs, carried in the executable.",
+      `const body = ${JSON.stringify(body)};`,
+      "const source = () => Promise.resolve(body);",
+      "export const appPackage: AppPackage = {",
+      `  initialApp: ${JSON.stringify(id)},`,
+      "  catalog: Object.fromEntries(",
+      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), source).filter(`,
+      `      ([entry]) => entry === ${JSON.stringify(id)},`,
+      "    ),",
+      "  ),",
+      "};",
+      "",
+    ].join("\n"),
+  );
+  return {
+    id,
+    kind: "wap",
+    assets: ["vendor/wren/wren.wasm"],
+    bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
+  };
+}
+
+/** Writes the package module of app `id` to `destination`: a native app's
+ *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
+ *  `waps`, the shipped ones unless given). */
+export async function writeAppPackage(
+  id: string,
+  destination: string,
+  { waps = SHIPPED_WRAP_PROJECTS }: { waps?: readonly PackagedWapFile[] } = {},
+): Promise<WrittenPackage> {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error("Invalid app ID: " + id);
   const manifest = APP_TABLE[id];
   if (manifest) {
@@ -34,53 +166,22 @@ async function packageEntry(id: string) {
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
-    return {
-      kind: "manifest" as const,
-      imports: "import { manifest } from " + JSON.stringify(source) + ";",
-      catalog: `{${JSON.stringify(id)}:manifest}`,
-      waps: "[]",
-      runtime: null,
-      assets: [],
-    };
+    writeFileSync(
+      destination,
+      [
+        "import { manifest } from " + JSON.stringify(source) + ";",
+        "import type { AppPackage } from " +
+          JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
+          ";",
+        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${JSON.stringify(id)}:manifest}};`,
+        "",
+      ].join("\n"),
+    );
+    return { id, kind: "manifest", assets: [], bindingEntries: [`apps/${id}/manifest.ts`] };
   }
-  for (const wap of SHIPPED_WRAP_PROJECTS) {
-    const path = fileURLToPath(wap.url);
-    const body = readFileSync(path, "utf8");
-    if (!parseProject(body).project.app.entries.some((entry) => entry.id === id)) continue;
-    const asset = relative(repository, path);
-    return {
-      kind: "wap" as const,
-      imports:
-        "import { parseProject } from " +
-        JSON.stringify(join(repository, "sdk/wren/runtime/project-read.ts")) +
-        ";\nimport { wapPresentation } from " +
-        JSON.stringify(join(repository, "shell/wap-presentation.ts")) +
-        ";\nimport { startWrenchRuntime } from " +
-        JSON.stringify(join(repository, "shell/platforms/macos-app/wrench-runtime.ts")) +
-        ";",
-      runtime: "startWrenchRuntime",
-      catalog: "{}",
-      waps: `[{path:${JSON.stringify(wap.path)},url:${JSON.stringify(asset)},icon:${JSON.stringify(wap.icon)},present:(body:string)=>wapPresentation(parseProject(body),${JSON.stringify(wap.icon)})}]`,
-      assets: [asset, "vendor/wren/wren.wasm"],
-    };
-  }
+  const wap = findWap(id, waps);
+  if (wap) return writeWapPackage(id, destination, wap);
   throw new Error("Unknown packaged app: " + id);
-}
-
-export async function writeAppPackage(id: string, destination: string) {
-  const selected = await packageEntry(id);
-  writeFileSync(
-    destination,
-    [
-      selected.imports,
-      "import type { AppPackage } from " +
-        JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
-        ";",
-      `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:${selected.catalog},bundledWaps:${selected.waps}${selected.runtime ? `,wrenchRuntime:${selected.runtime}` : ""}};`,
-      "",
-    ].join("\n"),
-  );
-  return { kind: selected.kind, assets: selected.assets };
 }
 
 function sharedUiAssets() {
@@ -130,33 +231,41 @@ function bundleFlags(args: readonly string[]) {
 }
 
 /** The packaged app's entry (main.ts): its package, the launcher, and the
- *  optional bindings its own code reaches (service-bindings.ts), imported
- *  by path; a Wrench package's full runtime binds its own. */
+ *  optional bindings its code reaches (service-bindings.ts), imported by
+ *  path. A Wrench package's entry also binds its reduced bindings source
+ *  and its Wren worker. */
 export async function mainEntrySource(
-  id: string,
-  { bun, wren }: { bun: boolean; wren: boolean },
+  written: WrittenPackage,
+  { bun }: { bun: boolean },
 ): Promise<string> {
-  const bindings = wren
-    ? []
-    : [
-        ...new Set(
-          (await reachedBindings(`apps/${id}/manifest.ts`, SERVICE_BINDINGS)).map((row) =>
-            join(repository, row.binding),
-          ),
-        ),
-      ];
+  const wren = written.kind === "wap";
+  const bindings = [
+    ...new Set(
+      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)).map((row) =>
+        join(repository, row.binding),
+      ),
+    ),
+  ];
   return bun
     ? [
         // The resource root is set before any module that reads it loads.
         `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
         'const { appPackage } = await import("./package.ts");',
+        ...(wren
+          ? [
+              'const { wrenBindings } = await import("./wren-bindings.ts");',
+              "const { bindPackagedWren } = await import(" +
+                JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
+                ");",
+            ]
+          : []),
         "const { runBunPackagedApp } = await import(" +
           JSON.stringify(fileURLToPath(new URL("./bun-launcher.ts", import.meta.url))) +
           ");",
         "const bindings = (await Promise.all([" +
           bindings.map((path) => `import(${JSON.stringify(path)})`).join(",") +
           "])).map((module) => module.default);",
-        "await runBunPackagedApp(appPackage, bindings);",
+        `await runBunPackagedApp(appPackage, bindings${wren ? ", (createWorker) => bindPackagedWren(createWorker, wrenBindings)" : ""});`,
         "",
       ].join("\n")
     : [
@@ -166,10 +275,11 @@ export async function mainEntrySource(
         ...bindings.map((path, i) => `import binding${String(i)} from ${JSON.stringify(path)};`),
         ...(wren
           ? [
+              'import { wrenBindings } from "./wren-bindings.ts";',
               "import { bindPackagedWren } from " +
                 JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
                 ";",
-              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)));',
+              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings);',
               "try {",
             ]
           : []),
@@ -179,6 +289,38 @@ export async function mainEntrySource(
         ...(wren ? ["} finally { await release(); }"] : []),
         "",
       ].join("\n");
+}
+
+/** Bundles the Bun build's Wren worker (bun-wren-worker.ts) into
+ *  `<source>/wren-worker.mjs`. A worker is a realm of its own, so its entry
+ *  sets the resource root before anything that reads it loads, as main.ts
+ *  does; its modules read their resources (wren.wasm, the hand-written
+ *  library modules) from that root. */
+async function bundleBunWrenWorker(source: string) {
+  const entry = join(source, "wren-worker-entry.ts");
+  writeFileSync(
+    entry,
+    [
+      `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
+      "await import(" +
+        JSON.stringify(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url))) +
+        ");",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [entry],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "wren-worker.mjs",
+    plugins: [compiledResourcePaths(repository)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  // One file: the bundle carries only it, so a split-off chunk would be lost.
+  if (build.outputs.length !== 1)
+    throw new Error(`The Wren worker bundled to ${String(build.outputs.length)} files, not one`);
+  return join(source, "wren-worker.mjs");
 }
 
 /** Writes the app's source tree (its package, workers and entry) under
@@ -196,7 +338,6 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   }
   const selected = await writeAppPackage(id, join(source, "package.ts"));
   const wren = selected.kind === "wap";
-  if (bun && wren) throw new Error("--bun builds native apps only: " + id);
   const worker = fileURLToPath(new URL("./bidi-worker.ts", import.meta.url));
   execFileSync(
     process.execPath,
@@ -209,14 +350,21 @@ async function writeSource(id: string, destination: string, bun: boolean) {
     ],
     { stdio: "inherit" },
   );
-  if (wren)
+  // What the bundle carries beside its executable: the bidi worker, and a
+  // Bun-built Wrench package's Wren worker.
+  const resources = join(resolve(destination), "resources");
+  mkdirSync(resources, { recursive: true });
+  copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (wren && bun)
+    copyFileSync(await bundleBunWrenWorker(source), join(resources, "wren-worker.mjs"));
+  else if (wren)
     writeFileSync(
       join(source, "wren-worker.ts"),
       "import " +
         JSON.stringify(fileURLToPath(new URL("./wren-worker.ts", import.meta.url))) +
         ";\n",
     );
-  writeFileSync(entry, await mainEntrySource(id, { bun, wren }));
+  writeFileSync(entry, await mainEntrySource(selected, { bun }));
   writeFileSync(
     join(source, "tsconfig.json"),
     JSON.stringify({
@@ -224,10 +372,6 @@ async function writeSource(id: string, destination: string, bun: boolean) {
       files: ["main.ts"],
     }),
   );
-  // What the bundle carries beside its executable: the bidi worker.
-  const resources = join(resolve(destination), "resources");
-  mkdirSync(resources, { recursive: true });
-  copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   return { resources, entry, wren, assets: selected.assets };
 }
 

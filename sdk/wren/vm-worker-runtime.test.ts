@@ -20,5 +20,8 @@ test("the shared Wren worker runtime leaves drawing realization to its entry", a
     expect(file).not.toBe("sdk/platform/drawing/surface-host.ts");
     expect(file).not.toBe("sdk/platform/worker-frame-publisher.ts");
     expect(file).not.toBe("sdk/platform/engine-wasm.ts");
+    // YoreOS's entry (vm-worker.ts) hands in the debugger; a packaged app's
+    // worker carries none.
+    expect(file).not.toBe("sdk/wren/debug-engine.ts");
   }
 });

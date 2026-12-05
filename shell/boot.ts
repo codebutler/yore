@@ -9,6 +9,7 @@ import { initWindowSwitcher } from "./window-switcher.ts";
 import { initVirtualDesktops } from "../sdk/system/desktops.ts";
 import { initRunDialog } from "./run-dialog.ts";
 import { providePickerBrowseView } from "../sdk/system/dialog/internal/file-picker-browse.ts";
+import { provideOpenWithChooser } from "../sdk/system/files/internal/open-with-chooser.ts";
 import { runStartupItems } from "./startup.ts";
 import { startAppProviders } from "../sdk/system/apps.ts";
 import { initScreensaver } from "../sdk/system/screensaver/internal/policy.ts";
@@ -113,6 +114,13 @@ export async function startDesktop(
     own(
       providePickerBrowseView(() =>
         import("./file-manager/file-browse-view.ts").then((m) => m.createPickerBrowseView),
+      ),
+    );
+    // Opening a file nothing claims asks with the file manager's Open With
+    // dialog: shell chrome too, handed to the file opener the same way.
+    own(
+      provideOpenWithChooser(() =>
+        import("./file-manager/open-with-dialog.ts").then((m) => m.openWithDialog),
       ),
     );
 

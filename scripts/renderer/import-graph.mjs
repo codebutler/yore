@@ -106,6 +106,34 @@ export function inspectImportGraph({
     };
     /** @param {TypescriptApiTypes.Node | undefined} node */
     const literal = (node) => (node && ts.isStringLiteralLike(node) ? node.text : null);
+    /** A dynamic import's module: a literal, or a module URL named relative
+     *  to this module (`new URL("./x.ts?retry=1", import.meta.url)`, or its
+     *  `.href`), whose query and hash do not change the file.
+     * @param {TypescriptApiTypes.Node | undefined} node */
+    const importTarget = (node) => {
+      if (
+        node &&
+        ts.isPropertyAccessExpression(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "href"
+      )
+        node = node.expression;
+      if (
+        node &&
+        ts.isNewExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "URL" &&
+        node.arguments?.length === 2 &&
+        ts.isPropertyAccessExpression(node.arguments[1]) &&
+        ts.isMetaProperty(node.arguments[1].expression) &&
+        node.arguments[1].expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+        node.arguments[1].name.text === "url"
+      ) {
+        const relative = literal(node.arguments[0]);
+        return relative?.startsWith(".") ? relative.replace(/[?#].*$/, "") : null;
+      }
+      return literal(node);
+    };
     /** @param {TypescriptApiTypes.Node} node */
     const walk = (node) => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier)
@@ -144,7 +172,12 @@ export function inspectImportGraph({
         (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
           (ts.isIdentifier(node.expression) && node.expression.text === "require"))
       )
-        edge(literal(node.arguments[0]), node);
+        edge(
+          node.expression.kind === ts.SyntaxKind.ImportKeyword
+            ? importTarget(node.arguments[0])
+            : literal(node.arguments[0]),
+          node,
+        );
       ts.forEachChild(node, walk);
     };
     walk(source);

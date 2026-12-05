@@ -1,4 +1,3 @@
-import { defined as checkedInvariant } from "./invariants.ts";
 // The Wren desktop library a VM gets with `createVM({ stdlib: true })`.
 //
 // Two parts:
@@ -21,7 +20,11 @@ import { defined as checkedInvariant } from "./invariants.ts";
 // or answer a descriptor itself (stdlibBindings).
 
 import { hostSource } from "./host-source.ts";
-import { generatedBindingsSource } from "./generated-bindings-source.ts";
+import {
+  generatedBindingsSource,
+  type GeneratedBindingsSource,
+  type GeneratedModule,
+} from "./generated-bindings-source.ts";
 import * as registry from "../system/apps.ts";
 import { synthesizeAppClasses } from "../system/scripting/dictionary.ts";
 import { STDLIB_FILES, STDLIB_MODULE_FILES } from "./stdlib-files.ts";
@@ -35,10 +38,8 @@ import {
   bindingRuntimeSource,
   debugDump,
   emitWrenModule,
-  PLUMBING,
   reachable,
 } from "./bindings/emit-wren.ts";
-import { GENERATED_MODULES } from "./generated/index.ts";
 import { DESIGNER_CONTROLS } from "./generated/designer/index.ts";
 
 /** `localStorage["yore.wren.bindingsDebug"]="1"` dumps the bootstrap and
@@ -47,8 +48,6 @@ const bindingsDebug = () => readLocalStorage("yore.wren.bindingsDebug") === "1";
 
 /** The module of the per-app verb classes (`import "apps" for Calc`). */
 export const APPS_MODULE = "apps";
-/** FolderAction's module: its file's path, like a generated module's. */
-export const FOLDER_ACTION_MODULE = "wren/stdlib/folder-action";
 /** JSON's module (sdk/std/json.wren). */
 export const JSON_MODULE = "std/json";
 /** Signal's module (sdk/std/signal.wren): the reactive values widgets bind to. */
@@ -62,52 +61,128 @@ const fetchText = (path: string) =>
     return r.text();
   });
 
-let cachedSource: string | null = null;
-let cachedModules: Record<string, string> | null = null;
+/** Each bootstrap and module table made so far, by carried set (`cacheKey`):
+ *  a realm makes VMs from one source, but a test realm may make both kinds. */
+const cachedSources = new Map<string, string>();
+const cachedModules = new Map<string, Record<string, string>>();
 
-/** Every importable module a stdlib program may name (Runtime.modules). */
-export function stdlibModuleNames(): string[] {
+/** What a standalone app's program is told when it imports a module the
+ *  package does not carry. */
+const notCarried = (name: string) => `${name} is not available in a standalone app`;
+
+/** The generated modules a carried set names (GeneratedBindingsSource
+ *  .modules), out of those `source` serves: every one when it is absent. A
+ *  hand-written module in the set is fine (they always come along); any
+ *  other name is a mistake. */
+function carriedGenerated(
+  modules: readonly string[] | undefined,
+  source: GeneratedBindingsSource,
+): readonly GeneratedModule[] {
+  if (!modules) return source.generated;
+  const wanted = new Set(modules);
+  const generated = new Set<string>(source.libraryModules);
+  for (const name of wanted)
+    if (!generated.has(name) && !Object.hasOwn(STDLIB_MODULE_FILES, name))
+      throw new Error(`No Wren module "${name}" is generated or written`);
+  const served = source.generated.filter((m) => wanted.has(m.path));
+  // A carried module this source has no descriptors for would compile as
+  // nothing: say so rather than serve an empty module.
+  const missing = [...wanted].filter(
+    (name) => generated.has(name) && !served.some((m) => m.path === name),
+  );
+  if (missing.length)
+    throw new Error(`${source.name} serves no descriptors for ${missing.join(", ")}`);
+  return served;
+}
+
+/** "*" for every module; else the carried generated modules, one per line
+ *  (a set of hand-written modules only is the empty line, not "*"). */
+const cacheKey = (generated: readonly { readonly path: string }[], modules?: readonly string[]) =>
+  modules ? `\n${generated.map((m) => m.path).join("\n")}` : "*";
+
+/** Every importable module a stdlib program may name (Runtime.modules):
+ *  with `modules`, only those generated modules, the hand-written ones, and
+ *  not "apps", whose verbs reach other apps. */
+export function stdlibModuleNames(
+  modules?: readonly string[],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
+): string[] {
   return [
-    ...GENERATED_MODULES.map((m) => m.path),
+    ...carriedGenerated(modules, source).map((m) => m.path),
     ...Object.keys(STDLIB_MODULE_FILES),
-    APPS_MODULE,
+    ...(modules ? [] : [APPS_MODULE]),
   ].sort();
 }
 
-export async function loadStdlibSource(): Promise<string> {
-  if (cachedSource) return cachedSource;
+/** The bootstrap compiled into every stdlib VM's "main" module. With
+ *  `modules`, a class arrives only as one of the carried modules' classes
+ *  (ClassModules_ loads no other module). */
+export async function loadStdlibSource(
+  modules?: readonly string[],
+  bindings: GeneratedBindingsSource = generatedBindingsSource(),
+): Promise<string> {
+  const generated = carriedGenerated(modules, bindings);
+  const key = cacheKey(generated, modules);
+  const cached = cachedSources.get(key);
+  if (cached) return cached;
   const parts = await Promise.all(STDLIB_FILES.map(fetchText));
-  const modules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames())} }\n}\n`;
+  const runtimeModules = `class RuntimeModules_ {\n  static list { ${JSON.stringify(stdlibModuleNames(modules, bindings))} }\n}\n`;
   const classModules: Record<string, string> = {};
-  for (const m of GENERATED_MODULES)
+  for (const m of generated)
     for (const d of m.descriptors) if (d.kind !== "topic") classModules[d.name] = m.path;
-  cachedSource = [hostSource(true), ...parts, bindingRuntimeSource(classModules), modules].join(
-    "\n",
-  );
-  if (bindingsDebug()) console.debug(`[wren-bindings] bootstrap\n${debugDump(cachedSource)}`);
-  return cachedSource;
+  const source = [
+    hostSource(true),
+    ...parts,
+    bindingRuntimeSource(classModules),
+    runtimeModules,
+  ].join("\n");
+  if (bindingsDebug()) console.debug(`[wren-bindings] bootstrap\n${debugDump(source)}`);
+  cachedSources.set(key, source);
+  return source;
 }
 
-/** The modules a stdlib VM may import, by name. */
-export async function loadStdlibModules(): Promise<Record<string, string>> {
-  if (cachedModules) return withAppsModule(cachedModules);
+/** The modules a stdlib VM may import, by name. With `modules`, only the
+ *  carried generated modules and the hand-written ones: an import of any
+ *  other finds no module, and `standaloneErrors` says why. */
+export async function loadStdlibModules(
+  modules?: readonly string[],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
+): Promise<Record<string, string>> {
+  const generated = carriedGenerated(modules, source);
+  const key = cacheKey(generated, modules);
+  const cached = cachedModules.get(key);
+  if (cached) return modules ? cached : withAppsModule(cached);
   const out: Record<string, string> = {};
-  for (const m of GENERATED_MODULES) out[m.path] = emitWrenModule(m.descriptors, m.path);
-  out[FOLDER_ACTION_MODULE] =
-    `import "main" for ${PLUMBING.join(", ")}\nimport "system/scripting/bus" for Bus\n\n` +
-    (await fetchText(
-      checkedInvariant(
-        STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE],
-        "required STDLIB_MODULE_FILES[FOLDER_ACTION_MODULE]",
-      ),
-    ));
-  for (const [name, file] of Object.entries(STDLIB_MODULE_FILES))
-    if (name !== FOLDER_ACTION_MODULE) out[name] = await fetchText(file);
+  for (const m of generated) out[m.path] = emitWrenModule(m.descriptors, m.path);
+  for (const [name, file] of Object.entries(STDLIB_MODULE_FILES)) out[name] = await fetchText(file);
   if (bindingsDebug())
     for (const [name, source] of Object.entries(out))
       console.debug(`[wren-bindings] module "${name}"\n${debugDump(source)}`);
-  cachedModules = out;
-  return withAppsModule(out);
+  cachedModules.set(key, out);
+  return modules ? out : withAppsModule(out);
+}
+
+/** A carried set's runtime error messages, as its program should read them:
+ *  Wren's "Could not load module" for a module the desktop library has (a
+ *  generated one, or "apps") but the set does not carry says it is not
+ *  available in a standalone app. Wren keeps no module that failed to load,
+ *  so every later import of it, bare or not, says so again. `embedded`
+ *  names the embedder's own modules (`VMOptions.modules`), which are never
+ *  the library's. */
+export function standaloneErrors(
+  modules: readonly string[],
+  embedded: readonly string[] = [],
+  source: GeneratedBindingsSource = generatedBindingsSource(),
+): (message: string) => string {
+  const carried = new Set<string>(carriedGenerated(modules, source).map((m) => m.path));
+  const own = new Set(embedded);
+  const refused = new Set(
+    [...source.libraryModules, APPS_MODULE].filter((name) => !carried.has(name) && !own.has(name)),
+  );
+  return (message) => {
+    const module = /^Could not load module '([^']*)'\.$/.exec(message)?.[1];
+    return module !== undefined && refused.has(module) ? notCarried(module) : message;
+  };
 }
 
 /** The "apps" module is made for each VM: apps come and go (a made app is
@@ -316,17 +391,19 @@ export async function stdlibBindings(
     vmRef?: VmRefLike;
     hosts?: VMHosts;
     program?: VMProgram;
+    /** The source the VM captured (default: the realm's). */
+    source?: GeneratedBindingsSource;
   } = {},
 ): Promise<HostBindings> {
   const vmRef = opts.vmRef;
-  const source = generatedBindingsSource();
+  const source = opts.source ?? generatedBindingsSource();
   const GENERATED_BINDINGS = await source.load();
   const given = opts.hosts?.bindings ?? [];
   const mode = opts.hosts?.refuseUnfaked ?? null;
   const unavailable: Array<{ desc: ServiceBinding["desc"]; reason: string }> = [];
   if (!source.complete) {
     const descriptors: AnyDesc[] = [];
-    for (const module of GENERATED_MODULES) descriptors.push(...module.descriptors);
+    for (const module of source.generated) descriptors.push(...module.descriptors);
     if (mode) {
       for (const binding of given) {
         if (
@@ -365,6 +442,9 @@ export async function stdlibBindings(
     : null;
   const bindings = bindHost([...defaults, ...own], {
     unavailable,
+    ...(source.modules
+      ? { carriedModules: new Set(carriedGenerated(source.modules, source).map((m) => m.path)) }
+      : {}),
     ...(refused
       ? {
           refuse: (desc: object) => (refused.has(desc) ? `is not available in ${context}` : null),

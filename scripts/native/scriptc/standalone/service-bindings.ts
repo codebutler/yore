@@ -2,9 +2,10 @@
 // presence in the app's own import graph needs a binding, and the binding
 // (a module under shell/platforms/macos-app/services/ whose default export
 // is a `SingleAppBinding`). The build reads the app's graph from its
-// manifest, keeps the rows it reaches and emits a main.ts that imports just
-// those bindings (build-app.ts); the session gives them to the app's
-// runtime (shell/platforms/macos-app/runtime.ts).
+// manifest (a Wrench package's from the generated host adapters its
+// program reaches, and its run time), keeps the rows it reaches and emits a
+// main.ts that imports just those bindings (build-app.ts); the session
+// gives them to the app's runtime (shell/platforms/macos-app/runtime.ts).
 //
 // The rows are what the YoreOS desktop's composition (createDesktopRuntime
 // and its host services) gives every app, that an app's code can reach:
@@ -74,26 +75,31 @@ function names(row: ServiceBinding, file: string): boolean {
     : file === row.service;
 }
 
-/** The rows of `table` whose service the app at `entry` (a repo-relative
- *  path, its manifest) reaches through value imports: one row per binding,
+/** The rows of `table` whose service the app reaches through value imports
+ *  from `entries` (repo-relative paths: a native app's manifest; a Wrench
+ *  package's carried host adapters and its run time): one row per binding,
  *  the first that matched, in table order. A graph that cannot be read
  *  (a computed import, a missing file) throws, since it could hide a
  *  service the app needs. */
 export function reachedBindings(
-  entry: string,
+  entries: string | readonly string[],
   table: readonly ServiceBinding[],
 ): Promise<ServiceBinding[]> {
+  const from = typeof entries === "string" ? [entries] : [...entries];
   return Promise.resolve().then(() => {
+    if (!from.length) throw new Error("No entry to read an import graph from");
     const graph = inspectImportGraph({
       root: repository,
-      entries: [entry],
+      entries: from,
       traverseTypeOnly: false,
       // Vendored code and packages reach no Yore service.
       trusted: (name: string) =>
         name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../"),
     });
     if (graph.failures.length)
-      throw new Error(`Cannot read ${entry}'s import graph:\n${graph.failures.join("\n")}`);
+      throw new Error(
+        `Cannot read ${from.join(", ")}'s import graph:\n${graph.failures.join("\n")}`,
+      );
     const files = graph.files.map((file) => file.replaceAll("\\", "/"));
     const reached: ServiceBinding[] = [];
     const bindings = new Set<string>();

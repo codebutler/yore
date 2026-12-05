@@ -97,23 +97,18 @@ test("standalone Glyphs carries fewer than 800 files", async () => {
 // Calc was 1,673 / 12.26 MB while every module's came along) plus about 8%.
 const FORM_APPS = [
   // 1,108 files, 11.13 MB.
-  { id: "calc", bound: 1200, leaks: false },
+  { id: "calc", bound: 1200 },
   // 1,237 files, 11.52 MB.
-  { id: "tasks", bound: 1350, leaks: false },
-  // 1,402 files, 12.59 MB. A known leak (it predates the reduced bindings:
-  // Telnet's 1,771-file graph had it too): Bun keeps droplets.ts's "Open in
-  // Wrench" item for a made app in Telnet's bundle, whose
-  // `import("…/file-opener.ts")` reaches shell/file-manager/open-with-dialog.ts
-  // (package.ts -> shell/wrap-app-manifest.ts ~> sdk/wren/droplets.ts ~>
-  // sdk/system/files/internal/file-opener.ts ~> open-with-dialog.ts). The
-  // test fails until it is cut, and then must lose its `failing`.
-  { id: "telnet", bound: 1500, leaks: true },
+  { id: "tasks", bound: 1350 },
+  // 1,400 files, 12.58 MB (2026-12-04, after the Open With dialog left the
+  // file opener: the desktop provides it at boot).
+  { id: "telnet", bound: 1500 },
   // 1,315 files, 12.03 MB.
-  { id: "porthole", bound: 1425, leaks: false },
+  { id: "porthole", bound: 1425 },
 ] as const;
 
-for (const { id, bound, leaks } of FORM_APPS) {
-  (leaks ? test.failing : test)(
+for (const { id, bound } of FORM_APPS) {
+  test(
     `standalone ${id} ships without the desktop`,
     async () => {
       const { inputs, files, main } = await appGraph(id, { bun: true });

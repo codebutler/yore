@@ -36,15 +36,24 @@ import type { DesktopInfo } from "../../desktops.ts";
 
 /** `customizeToolbar`: the window host's Customize Toolbar sheet (none: the
  *  host has none). */
-function fixture(transients = false, customizeToolbar?: WindowHost["customizeToolbar"]) {
-  const host = customizeToolbar
-    ? recordingEnvironment(320, 240, {
-        host: {
-          windows: { ...recordingWindowHost().host, customizeToolbar },
-          widgetState: memoryWidgetState(),
-        },
-      })
-    : recordingEnvironment();
+function fixture(
+  transients = false,
+  customizeToolbar?: WindowHost["customizeToolbar"],
+  showAbout?: WindowHost["showAbout"],
+) {
+  const host =
+    customizeToolbar || showAbout
+      ? recordingEnvironment(320, 240, {
+          host: {
+            windows: {
+              ...recordingWindowHost().host,
+              ...(customizeToolbar ? { customizeToolbar } : {}),
+              ...(showAbout ? { showAbout } : {}),
+            },
+            widgetState: memoryWidgetState(),
+          },
+        })
+      : recordingEnvironment();
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged: () => {},
     windowOpened: () => {},
@@ -154,7 +163,11 @@ test("every mounted window has the Window commands", async () => {
       { app: "probe", title: "App", body: new Box() },
       null,
     );
-    expect(app.commands().map((command) => command.id)).toEqual([...WINDOW_IDS, ...EDIT_IDS]);
+    expect(app.commands().map((command) => command.id)).toEqual([
+      ...WINDOW_IDS,
+      ...EDIT_IDS,
+      "app.about",
+    ]);
     const frame = app.commands().filter((command) => command.id.startsWith("window."));
     expect(frame.every((command) => command.getGroup() === "Window")).toBe(true);
     expect(frame.every((command) => command.isEnabled())).toBe(true);
@@ -525,6 +538,7 @@ test("the Toolbar commands come with a declared toolbar, and toggle the strip", 
     expect(win.commands().map((command) => command.id)).toEqual([
       ...WINDOW_IDS,
       ...EDIT_IDS,
+      "app.about",
       "bold",
       "toolbar.show",
       "toolbar.customize",
@@ -603,5 +617,30 @@ test("a failed sheet warns, and so does a window host with no Customize Toolbar"
     host.dispose();
     bare.dispose();
     release();
+  }
+});
+
+test("every app window carries About and invokes WindowHost.showAbout", async () => {
+  const opened: Window[] = [];
+  const host = fixture(true, undefined, (win) => {
+    opened.push(win);
+    return Promise.resolve();
+  });
+  try {
+    const win = await host.mounts.mountWindow({ app: "probe", title: "App" }, null);
+    const about = requireFixture(win.command("app.about"), "expected app.about command");
+    expect(about.getLabel()).toBe("About");
+    expect(about.getIcon()).toBe("info-box");
+    expect(about.isEnabled()).toBe(true);
+    // About is not part of the titlebar right-click menu.
+    const frameMenuLabels = requireFixture(windowFrameMenu(win), "expected windowFrameMenu(win)")
+      .items()
+      .map((row) => row.getText());
+    expect(frameMenuLabels).not.toContain("About");
+    // Running it delegates to WindowHost.showAbout.
+    expect(about.run()).toBe(true);
+    expect(opened).toEqual([win]);
+  } finally {
+    host.dispose();
   }
 });

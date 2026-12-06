@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Calendar",
   kind: "app",
   category: "personal",
   icon: "px-calendar-2",
   description: "Calendar with events and reminders.",
+  credits: [CREDITS.trystero],
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
   help: "apps/calendar/help.md",
   mailKinds: [

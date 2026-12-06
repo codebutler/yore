@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Viewer",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-sunglasses",
   fileIcon: "px-file-text",
   description: "PDF document and 3D model viewer.",
+  credits: [CREDITS.pdfjs],
   keywords: [
     "pdf",
     "document",

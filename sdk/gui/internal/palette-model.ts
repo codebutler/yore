@@ -74,6 +74,10 @@ export interface PaletteHit {
 /** The command that opens the palette: it is never one of its rows. */
 export const COMMAND_PALETTE_ID = "window.command-palette";
 
+/** The system About command: shown directly at the bottom of the palette root
+ *  (never wrapped in an "Other" group page), and searchable from anywhere. */
+export const APP_ABOUT_ID = "app.about";
+
 /** The page of the commands that name no group. */
 const OTHER_GROUP = "Other";
 const PATH_JOIN = " ▸ ";
@@ -107,9 +111,10 @@ function systemGroupOf(id: string) {
   );
 }
 
-/** Whether the command is the window system's Edit or Window command, which
- *  the palette keeps in its page even when a title list names it. */
+/** Whether the command is a window-system command (Edit, Window, or About),
+ *  which the palette places itself even when a title list names it. */
 export function isSystemCommand(command: Command): boolean {
+  if (command.id === APP_ABOUT_ID) return true;
   const group = systemGroupOf(command.id);
   return group !== undefined && group.title !== "File";
 }
@@ -188,6 +193,9 @@ export function paletteGroups(window: PaletteWindow): PaletteGroup[] {
   const app = new Map<string, Command[]>();
   const system = new Map<string, Command[]>();
   for (const command of topLevel(listed(window))) {
+    // About sits directly at the foot of the palette root (not in a group page,
+    // and not duplicated into a standalone menu bar where the OS app menu owns it).
+    if (command.id === APP_ABOUT_ID) continue;
     // The window system's group by id; else the command's own group, which
     // joins a system page of that name (an app's Find in Edit).
     const title = systemGroupOf(command.id)?.title ?? (command.getGroup() || OTHER_GROUP);
@@ -242,7 +250,9 @@ export function curatedList(window: PaletteWindow): PaletteList {
   const pages = paletteGroups(window)
     .filter((group) => group.rows.some((row) => row.kind === "command" && !placed.has(row.command)))
     .map((group): PaletteRow => ({ kind: "group", group }));
-  return { title: null, rows: tidy([...picks, { kind: "separator" }, ...pages]) };
+  const about = commands.find((c) => c.id === APP_ABOUT_ID);
+  const footer: PaletteRow[] = about ? [{ kind: "separator" }, commandRow(about)] : [];
+  return { title: null, rows: tidy([...picks, { kind: "separator" }, ...pages, ...footer]) };
 }
 
 /** A group's page: its commands, after a back row. */

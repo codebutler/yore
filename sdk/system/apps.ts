@@ -8,7 +8,8 @@ export let APPS: Record<string, AppManifest> = Object.create(null) as Record<str
 export function bindAppRuntime(value: AppRuntime): () => void {
   if (runtime) throw new Error("Application runtime already bound");
   runtime = value;
-  APPS = value.APPS;
+  const runtimeApps = (value as { APPS?: Record<string, AppManifest> }).APPS;
+  APPS = runtimeApps ?? (Object.create(null) as Record<string, AppManifest>);
   let active = true;
   return () => {
     if (!active) return;
@@ -28,6 +29,7 @@ export {
 } from "./apps/internal/app-runtime-events.ts";
 
 export type {
+  AppCredit,
   AppFactoryContext,
   AppCreateSpec,
   AppInstance,

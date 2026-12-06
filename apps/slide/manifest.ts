@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Slide",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-presentation",
   fileIcon: "px-card",
   description: "HyperCard-style stack of cards.",
+  credits: [CREDITS.wren, CREDITS.yjs],
   help: "apps/slide/help.md",
   keywords: [
     "slide",

@@ -46,6 +46,9 @@ export interface WindowHost {
    *  `toolbar.customize` command); settles when the sheet closes. Absent: the
    *  host has no such sheet, and the command says so. */
   customizeToolbar?(win: Window): Promise<void>;
+  /** Open the About dialog for `win`'s app (its `app.about` command); settles
+   *  when the dialog closes. Absent: the host has no About dialog. */
+  showAbout?(win: Window): Promise<void>;
 }
 
 /** The files a FileList, FolderList or `Image.file` reads. Either call may

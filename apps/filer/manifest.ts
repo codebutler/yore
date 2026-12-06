@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // Filer is a launchable System app. The desktop and Start menu's separate
 // "Yore Computer" shortcuts still open the VFS root through Filer.
 export const manifest = {
@@ -7,6 +9,7 @@ export const manifest = {
   icon: "px-folder",
   fileIcon: "px-folder", // folder-entry glyph
   description: "File browser for Yore.",
+  credits: [CREDITS.fileLibmagic],
   help: "apps/filer/help.md",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],

@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Sheet",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-data-table",
   fileIcon: "px-data-table",
   description: "Spreadsheet with cells and formulas.",
+  credits: [CREDITS.yjs, CREDITS.jsPdf],
   help: "apps/sheet/help.md",
   keywords: ["spreadsheet", "cells", "excel", "table", "numbers", "formulas", "rows", "columns"],
   opens: ["sheet"],

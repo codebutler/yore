@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // Executor — classic Mac OS (System 6/7-era) API reimplementation running
 // 68k Mac apps with NO Apple ROM or system software, via the vendored
 // Executor 2000 wasm build (vendor/executor/). The Wine of classic Mac OS:
@@ -11,6 +13,7 @@ export const manifest = {
   icon: "px-apple-finder",
   description:
     "Runs classic 68k Mac OS programs without a ROM — Executor 2000, the Wine of classic Mac OS, in WebAssembly.",
+  credits: [CREDITS.executor, CREDITS.executorApps],
   keywords: [
     "mac",
     "macintosh",

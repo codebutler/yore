@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Burst",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-zap",
   fileIcon: "px-shapes",
   description: "Vector + bitmap graphics studio.",
+  credits: [CREDITS.polygonClipping, CREDITS.yjs],
   keywords: ["burst", "draw", "vector", "fireworks", "icon", "svg", "design", "graphics"],
   opens: ["burst"],
   creates: [

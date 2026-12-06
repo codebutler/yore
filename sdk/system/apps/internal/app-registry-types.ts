@@ -155,6 +155,33 @@ export interface CreatableFile extends AppCreateSpec {
   readonly icon: string | null;
 }
 
+export interface AppCredit {
+  /** Project or library name (e.g. "Chocolate Doom", "PDF.js", "Ruffle"). */
+  readonly name: string;
+  /** Optional version or release string (e.g. "2.9.1", "5.7.284"). */
+  readonly version?: string;
+  /** Short role or description of how this app uses the component. */
+  readonly description?: string;
+  /** SPDX or human-readable license identifier (e.g. "MIT", "GPL-2.0-or-later"). */
+  readonly license: string;
+  /** Copyright notice line(s) required by the license. */
+  readonly copyright?: string;
+  /** Upstream homepage or source repository URL. */
+  readonly url?: string;
+  /** Corresponding source URL when a modified fork or patched build is shipped. */
+  readonly sourceUrl?: string;
+  /** Brief compliance or modification note (e.g. GPL source offer / no-warranty notice). */
+  readonly note?: string;
+  /**
+   * Relative repository asset path(s) to verbatim license / NOTICE files
+   * (e.g. "vendor/ruffle/LICENSE_MIT", "vendor/pico/NOTICE").
+   * Loaded on demand when the user opens the full license text.
+   */
+  readonly licenseFiles?: readonly string[];
+  /** Inline verbatim license text when no standalone license file is vendored. */
+  readonly licenseText?: string;
+}
+
 export interface AppManifest {
   label: string;
   /** Previous labels after a rename; old `.app` paths still stat. */
@@ -166,6 +193,8 @@ export interface AppManifest {
   icon?: string;
   fileIcon?: string;
   description?: string;
+  /** Open-source components directly used by this app, shown in its About dialog. */
+  credits?: readonly AppCredit[];
   keywords?: string[];
   module: () => Promise<AppModule>;
   /** Custom Mail envelope kinds this app can preview. */

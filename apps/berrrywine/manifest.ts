@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // Berrrywine — runs Windows 98 (Win32 PE) executables via the vendored
 // berrry-wine interpreter (vendor/berrry-wine/, MIT). One app: a catalog
 // window that browses ~110 programs (games, accessories, screensavers,
@@ -14,6 +16,7 @@ export const manifest = {
   icon: "px-wine",
   description:
     "Runs Windows 98 programs (.exe) and classic WinHelp files (.hlp) — browse & download classic demos or open your own; an x86 PE interpreter in WebAssembly (berrry-wine).",
+  credits: [CREDITS.berrryWine, CREDITS.wineFonts, CREDITS.webaudioTinysynth],
   keywords: [
     "windows",
     "win98",

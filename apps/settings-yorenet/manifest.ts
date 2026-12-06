@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "YoreNet",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-modem",
   description:
     "YoreNet settings — fabric status, system identity, file sharing, web site, remote shell.",
+  credits: [CREDITS.trystero, CREDITS.sshServer],
   keywords: [
     "yorenet",
     "network",

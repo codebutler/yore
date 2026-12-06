@@ -28,6 +28,7 @@ import type {
 } from "../../../platform/renderer/window-effects.ts";
 import type { Menu, Window } from "../../../gui/toolkit.ts";
 import {
+  addAboutCommand,
   addToolbarCommands,
   addWindowCommands,
   windowFrameMenu,
@@ -580,6 +581,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     // Undo, Redo, Cut, Copy, Paste and Select All, which act on the focus.
     const removeEditCommands = bindEditCommands(win);
     const removeToolbarCommands = addToolbarCommands(win);
+    const removeAboutCommand = addAboutCommand(win);
     const stopMenu = frameSystem(win).onFrameMenu(({ x, y }) => {
       openMenuAt(windowFrameMenu(win), x, y);
     });
@@ -589,6 +591,7 @@ export function createWindowActions(windowSystem: DesktopWindowSystem) {
     return () => {
       stopMenu();
       stopToolbarMenu();
+      removeAboutCommand();
       removeToolbarCommands();
       removeEditCommands();
       removeCommands();

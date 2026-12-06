@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Brush",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-paint-brush",
   fileIcon: "px-image",
   description: "Pixel image editor.",
+  credits: [CREDITS.yjs, CREDITS.jsPdf],
   keywords: [
     "paint",
     "brush",

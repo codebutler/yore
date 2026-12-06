@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Page",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-pen-square",
   fileIcon: "px-file-text",
   description: "Rich-text word processor.",
+  credits: [CREDITS.yjs, CREDITS.codemirrorState, CREDITS.jsPdf],
   help: "apps/page/help.md",
   keywords: [
     "word processor",

@@ -1,9 +1,12 @@
+import { CREDITS, SPEECH_CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Butler",
   kind: "app",
   category: "personal",
   icon: "px-robot",
   description: "AI assistant that can open apps and answer questions.",
+  credits: [CREDITS.webLlm, CREDITS.vercelAiSdk, ...SPEECH_CREDITS],
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
   help: "apps/butler/help.md",
   module: () => import("./index.ts"),

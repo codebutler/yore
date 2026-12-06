@@ -273,3 +273,30 @@ test("a child placed on its own in the title list is still its own row", () => {
     "group:Window",
   ]);
 });
+
+test("app.about sits directly at the foot of the palette root, never in a group page, and is searchable", () => {
+  const about = cmd("app.about", "About Text", "App");
+  const commands = [
+    ...windowCommands(),
+    cmd("edit.copy", "Copy", "Edit"),
+    cmd("wrap", "Word Wrap", "View"),
+    about,
+  ];
+  const win = windowOf(commands, ["wrap", "app.about"]);
+  // Excluded from paletteGroups (no "App" or "Other" page) and from picks.
+  expect(paletteGroups(win).map((g) => g.title)).toEqual(["View", "Edit", "Window"]);
+  // Placed at the bottom of the root list after a rule.
+  expect(shapes(curatedList(win))).toEqual([
+    "command:wrap",
+    "separator",
+    "group:Edit",
+    "group:Window",
+    "separator",
+    "command:app.about",
+  ]);
+  // Search finds it both from "everything" and from the root list.
+  expect(searchRows("about", "everything", win).map((hit) => hit.label)).toEqual(["About Text"]);
+  expect(searchRows("about", curatedList(win), win).map((hit) => hit.label)).toEqual([
+    "About Text",
+  ]);
+});

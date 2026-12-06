@@ -111,429 +111,470 @@ interface Mirror {
   unwire: (() => void) | null;
 }
 
-let nextSession = 1;
-
 export async function startSession(opts: SessionOptions): Promise<Session> {
   const held = await acquireResourceLock("yore.champagne.root");
   if (!held) throw new Error("Champagne is already running in another tab.");
   const lock = held;
-  const started = performance.now();
-  const group = `champagne-${String(nextSession++)}`;
-  const area = windowWorkArea();
-  const width = Math.max(640, Math.floor(area.width));
-  const height = Math.max(480, Math.floor(area.height));
-  const ring: InputRing = createInputRing();
-  const channel = new MessageChannel();
-  const painter = new Worker(new URL("./painter-worker.ts", import.meta.url), { type: "module" });
-  const engine = new Worker(new URL("./engine-worker.ts", import.meta.url), { type: "module" });
-  const mirrors = new Map<number, Mirror>();
-  const stderr: string[] = [];
-  let exited = false;
-  let ready = false;
-  let menuBar: Mirror | null = null;
-  // The window whose canvas takes the keys: the guest sends them on to its
-  // key window, so any of the program's canvases will do while it has focus.
-  let focused: Mirror | null = null;
-  let resolveExit: () => void = () => {};
-  const exitedPromise = new Promise<void>((resolve) => {
-    resolveExit = resolve;
-  });
+  // What to undo if setting up fails before the session is running.
+  const undo: (() => void)[] = [() => void lock.release()];
+  try {
+    const started = performance.now();
+    const group = `champagne-${crypto.randomUUID().slice(0, 8)}`;
+    const area = windowWorkArea();
+    const width = Math.max(640, Math.floor(area.width));
+    const height = Math.max(480, Math.floor(area.height));
+    const ring: InputRing = createInputRing();
+    const channel = new MessageChannel();
+    const painter = new Worker(new URL("./painter-worker.ts", import.meta.url), { type: "module" });
+    undo.push(() => {
+      painter.terminate();
+    });
+    const engine = new Worker(new URL("./engine-worker.ts", import.meta.url), { type: "module" });
+    undo.push(() => {
+      engine.terminate();
+    });
+    const mirrors = new Map<number, Mirror>();
+    const stderr: string[] = [];
+    let exited = false;
+    let ready = false;
+    let menuBar: Mirror | null = null;
+    // Guest windows closed from Yore: their later updates are ignored, so a
+    // window the guest still has does not mount again.
+    const dismissed = new Set<number>();
+    // The window whose canvas takes the keys: the guest sends them on to its
+    // key window, so any of the program's canvases will do while it has focus.
+    let focused: Mirror | null = null;
+    let resolveExit: () => void = () => {};
+    const exitedPromise = new Promise<void>((resolve) => {
+      resolveExit = resolve;
+    });
 
-  const toPainter = (message: PainterInbound): void => {
-    painter.postMessage(message);
-  };
-  // The port moves to the painter: a transfer list, which toPainter has not.
-  const portMessage: PainterInbound = { type: "port", port: channel.port2 };
-  painter.postMessage(portMessage, [channel.port2]);
+    const toPainter = (message: PainterInbound): void => {
+      painter.postMessage(message);
+    };
+    // The port moves to the painter: a transfer list, which toPainter has not.
+    const portMessage: PainterInbound = { type: "port", port: channel.port2 };
+    painter.postMessage(portMessage, [channel.port2]);
 
-  // ── pop-up menus: canvases on one desktop surface above every window ──
-  const popups = new Surface({ shadow: false }).fixed().inset(0).z(800).pointerEvents("none");
-  popups.open(desktopEnvironment());
+    // ── pop-up menus: canvases on one desktop surface above every window ──
+    const popups = new Surface({ shadow: false, layer: "menu" })
+      .fixed()
+      .inset(0)
+      .pointerEvents("none");
+    popups.open(desktopEnvironment());
+    undo.push(() => {
+      popups.dispose();
+    });
 
-  // ── input ──
-  const isMac = shortcutPlatform() === "mac";
-  const flagsOf = (m: { shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }): number =>
-    0x100 |
-    (m.shift ? SHIFT : 0) |
-    (m.alt ? OPTION : 0) |
-    (m.meta || (!isMac && m.ctrl) ? COMMAND : 0) |
-    (isMac && m.ctrl ? CONTROL : 0);
-  const guestX = (clientX: number): number => clientX - area.left;
-  const guestY = (clientY: number): number => clientY - area.top;
-  // The characters a key that types none sends (NSEvent's function-key range).
-  const SPECIAL: Record<string, number> = {
-    Enter: 13,
-    NumpadEnter: 3,
-    Tab: 9,
-    Backspace: 127,
-    Escape: 27,
-    ArrowLeft: 0xf702,
-    ArrowRight: 0xf703,
-    ArrowDown: 0xf701,
-    ArrowUp: 0xf700,
-    Delete: 0xf728,
-    Home: 0xf729,
-    End: 0xf72b,
-    PageUp: 0xf72c,
-    PageDown: 0xf72d,
-  };
-  let dragging = false;
-  const pointerActions = desktopEnvironment().services.pointerAction;
-  if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
-  // A drag that leaves its canvas (a window being moved, a menu being
-  // tracked) keeps reporting through the desktop's pointer stream.
-  const offPointer = pointerActions.subscribe((e) => {
-    if (!dragging) return undefined;
-    if (e.phase === "move") {
-      ring.mouse(LEFT_DRAGGED, guestX(e.x), guestY(e.y), 0, 0x100);
-      return "prevent-default";
-    }
-    if (e.phase === "up" || e.phase === "cancel") {
-      dragging = false;
-      ring.mouse(LEFT_UP, guestX(e.x), guestY(e.y), e.detail ?? 1, 0x100);
-      return "prevent-default";
-    }
-    return undefined;
-  });
-
-  function wireInput(m: Mirror, canvas: Canvas): () => void {
-    canvas.onPointer((e) => {
-      const flags = flagsOf(e.modifiers);
-      const x = guestX(e.clientX),
-        y = guestY(e.clientY);
-      if (e.phase === "down") {
-        canvas.focus();
-        if (!m.popup) focused = m;
-        if (e.button === 2) ring.mouse(RIGHT_DOWN, x, y, e.detail ?? 1, flags);
-        else {
-          ring.mouse(LEFT_DOWN, x, y, e.detail ?? 1, flags);
-          dragging = true;
-        }
-        return { type: "prevent-default" };
+    // ── input ──
+    const isMac = shortcutPlatform() === "mac";
+    const flagsOf = (m: { shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }): number =>
+      0x100 |
+      (m.shift ? SHIFT : 0) |
+      (m.alt ? OPTION : 0) |
+      (m.meta || (!isMac && m.ctrl) ? COMMAND : 0) |
+      (isMac && m.ctrl ? CONTROL : 0);
+    const guestX = (clientX: number): number => clientX - area.left;
+    const guestY = (clientY: number): number => clientY - area.top;
+    // The characters a key that types none sends (NSEvent's function-key range).
+    const SPECIAL: Record<string, number> = {
+      Enter: 13,
+      NumpadEnter: 3,
+      Tab: 9,
+      Backspace: 127,
+      Escape: 27,
+      ArrowLeft: 0xf702,
+      ArrowRight: 0xf703,
+      ArrowDown: 0xf701,
+      ArrowUp: 0xf700,
+      Delete: 0xf728,
+      Home: 0xf729,
+      End: 0xf72b,
+      PageUp: 0xf72c,
+      PageDown: 0xf72d,
+    };
+    let dragging = false;
+    const pointerActions = desktopEnvironment().services.pointerAction;
+    if (!pointerActions) throw new Error("Desktop pointer actions are unavailable");
+    // A drag that leaves its canvas (a window being moved, a menu being
+    // tracked) keeps reporting through the desktop's pointer stream.
+    const offPointer = pointerActions.subscribe((e) => {
+      if (!dragging) return undefined;
+      if (e.phase === "move") {
+        ring.mouse(LEFT_DRAGGED, guestX(e.x), guestY(e.y), 0, flagsOf(e));
+        return "prevent-default";
       }
-      if (e.phase === "up" && e.button === 2) ring.mouse(RIGHT_UP, x, y, e.detail ?? 1, flags);
-      else if (e.phase === "move" && !dragging) ring.mouse(MOVED, x, y, 0, flags);
+      if (e.phase === "up" || e.phase === "cancel") {
+        dragging = false;
+        ring.mouse(LEFT_UP, guestX(e.x), guestY(e.y), e.detail ?? 1, flagsOf(e));
+        return "prevent-default";
+      }
       return undefined;
     });
-    canvas.onRightClick(() => ({ type: "prevent-default" }));
-    canvas.onWheel((e) => {
-      const lines = e.unit === "line" ? 1 : e.unit === "page" ? 10 : 1 / 40;
-      ring.scroll(
-        guestX(e.clientX),
-        guestY(e.clientY),
-        -e.deltaY * lines,
-        -e.deltaX * lines,
-        -e.deltaY,
-        -e.deltaX,
-        e.unit === "pixel",
+    undo.push(offPointer);
+
+    function wireInput(m: Mirror, canvas: Canvas): () => void {
+      canvas.onPointer((e) => {
+        const flags = flagsOf(e.modifiers);
+        const x = guestX(e.clientX),
+          y = guestY(e.clientY);
+        if (e.phase === "down") {
+          canvas.focus();
+          if (!m.popup) focused = m;
+          if (e.button === 2) ring.mouse(RIGHT_DOWN, x, y, e.detail ?? 1, flags);
+          else {
+            ring.mouse(LEFT_DOWN, x, y, e.detail ?? 1, flags);
+            dragging = true;
+          }
+          return { type: "prevent-default" };
+        }
+        if (e.phase === "up" && e.button === 2) ring.mouse(RIGHT_UP, x, y, e.detail ?? 1, flags);
+        else if (e.phase === "move" && !dragging) ring.mouse(MOVED, x, y, 0, flags);
+        return undefined;
+      });
+      canvas.onRightClick(() => ({ type: "prevent-default" }));
+      canvas.onWheel((e) => {
+        const lines = e.unit === "line" ? 1 : e.unit === "page" ? 10 : 1 / 40;
+        ring.scroll(
+          guestX(e.clientX),
+          guestY(e.clientY),
+          -e.deltaY * lines,
+          -e.deltaX * lines,
+          -e.deltaY,
+          -e.deltaX,
+          e.unit === "pixel",
+        );
+        return { type: "prevent-default" };
+      });
+      canvas.onKeyStroke((e) => {
+        const code = toMacKeyCode(e.code);
+        if (code === null) return undefined;
+        const command = e.meta || (!isMac && e.ctrl);
+        const ch =
+          SPECIAL[e.code] ??
+          (command
+            ? e.key.toLowerCase().charCodeAt(0)
+            : e.key.length === 1
+              ? e.key.charCodeAt(0)
+              : 0);
+        ring.key(code, ch || 0, e.kind === "down", flagsOf(e));
+        return { type: "consume" };
+      });
+      return () => {};
+    }
+
+    // ── windows ──
+    const desktopLeft = (m: Mirror): number => area.left + m.info.x;
+    const desktopTop = (m: Mirror): number => area.top + m.info.y;
+
+    function makeCanvas(m: Mirror): Canvas {
+      const canvas = new Canvas()
+        .absolute()
+        .left(0)
+        .top(0)
+        .display("block")
+        .noOutline()
+        .noSelect()
+        .tabIndex(0)
+        .w(m.info.width)
+        .h(m.info.height);
+      // The guest's own title bar moves the window: never Yore's window drag.
+      canvas.noDrag();
+      return canvas;
+    }
+
+    function attach(m: Mirror, canvas: Canvas): void {
+      const transfer = transferCanvasToWorker(
+        canvas,
+        Math.max(1, m.info.width),
+        Math.max(1, m.info.height),
       );
-      return { type: "prevent-default" };
-    });
-    canvas.onKeyStroke((e) => {
-      const code = toMacKeyCode(e.code);
-      if (code === null) return undefined;
-      const command = e.meta || (!isMac && e.ctrl);
-      const ch =
-        SPECIAL[e.code] ??
-        (command
-          ? e.key.toLowerCase().charCodeAt(0)
-          : e.key.length === 1
-            ? e.key.charCodeAt(0)
-            : 0);
-      ring.key(code, ch || 0, e.kind === "down", flagsOf(e));
-      return { type: "consume" };
-    });
-    return () => {};
-  }
-
-  // ── windows ──
-  const desktopLeft = (m: Mirror): number => area.left + m.info.x;
-  const desktopTop = (m: Mirror): number => area.top + m.info.y;
-
-  function makeCanvas(m: Mirror): Canvas {
-    const canvas = new Canvas()
-      .absolute()
-      .left(0)
-      .top(0)
-      .display("block")
-      .noOutline()
-      .noSelect()
-      .tabIndex(0)
-      .w(m.info.width)
-      .h(m.info.height);
-    // The guest's own title bar moves the window: never Yore's window drag.
-    canvas.noDrag();
-    return canvas;
-  }
-
-  function attach(m: Mirror, canvas: Canvas): void {
-    const transfer = transferCanvasToWorker(
-      canvas,
-      Math.max(1, m.info.width),
-      Math.max(1, m.info.height),
-    );
-    const message: PainterInbound = {
-      type: "attach",
-      id: m.id,
-      displayPaced: transfer.displayPaced,
-    };
-    postCanvasToWorker(painter, transfer, message);
-  }
-
-  /** Raises the window and gives its canvas the keys. */
-  function focusMirror(m: Mirror): void {
-    if (!m.window || m.popup) return;
-    m.window.setActive(true);
-    m.canvas?.focus();
-    focused = m;
-  }
-
-  function place(m: Mirror): void {
-    const { info } = m;
-    if (m.popup) {
-      m.canvas
-        ?.left(desktopLeft(m))
-        .top(desktopTop(m))
-        .w(info.width)
-        .h(info.height)
-        .display(info.visible ? "block" : "none")
-        .opacity(info.alpha);
-      return;
+      const message: PainterInbound = {
+        type: "attach",
+        id: m.id,
+        displayPaced: transfer.displayPaced,
+      };
+      postCanvasToWorker(painter, transfer, message);
     }
-    const window = m.window;
-    if (!window) return;
-    m.canvas?.w(info.width).h(info.height).opacity(info.alpha);
-    window.setBodySize(info.width, info.height);
-    window.setGeometry({ left: desktopLeft(m), top: desktopTop(m) });
-    if (m === menuBar) syncMenuBar();
-    else if (window.isVisible() !== info.visible) window.setVisibility(info.visible);
-    if (info.visible && info.restack > 0) focusMirror(m);
-  }
 
-  // The menu bar shows while the user works in this program (one of its
-  // windows is active) or one of its menus is open, like the Mac's, which
-  // shows only the front application's.
-  let menuBarTimer: ReturnType<typeof setTimeout> | null = null;
-  function programActive(): boolean {
-    for (const m of mirrors.values()) {
-      if (m.popup && m.info.visible) return true;
-      if (m.window?.isActive()) return true;
+    /** Raises the window and gives its canvas the keys. */
+    function focusMirror(m: Mirror): void {
+      if (!m.window || m.popup) return;
+      m.window.setActive(true);
+      m.canvas?.focus();
+      focused = m;
     }
-    return false;
-  }
-  function syncMenuBar(): void {
-    if (menuBarTimer) clearTimeout(menuBarTimer);
-    // Focus moves between this program's windows through a moment where none
-    // is active: decide a beat later, so the bar does not flicker.
-    menuBarTimer = setTimeout(() => {
-      menuBarTimer = null;
-      const bar = menuBar?.window;
-      if (!bar || !menuBar) return;
-      const want = menuBar.info.visible && programActive();
-      if (bar.isVisible() !== want) bar.setVisibility(want);
-    }, 120);
-  }
 
-  function mountPopup(m: Mirror): void {
-    const canvas = makeCanvas(m).pointerEvents("auto");
-    m.canvas = canvas;
-    popups.child(canvas);
-    attach(m, canvas);
-    m.unwire = wireInput(m, canvas);
-    place(m);
-  }
-
-  function mountWindow(m: Mirror): void {
-    const lead = m.info.level === MENU_BAR_LEVEL;
-    if (lead) menuBar = m;
-    void mountToolkitWindow(
-      {
-        app: "champagne",
-        group,
-        title: `champagne-${group}-${String(m.id)}`,
-        label: opts.app.name,
-        width: Math.max(1, m.info.width),
-        height: Math.max(1, m.info.height),
-        noResize: true,
-        noMaximize: true,
-        minimized: true,
-        // The guest's Aqua frame is the frame; its buttons act in the guest.
-        noTitlebar: true,
-      },
-      (window) => {
-        m.window = window;
-        const view = buildGuestView(window);
-        const canvas = makeCanvas(m);
-        view.host.child(canvas);
-        m.canvas = canvas;
-        // Transfer at once: the painter may already hold this window's frame.
-        attach(m, canvas);
-        return view;
-      },
-    ).then(({ win }) => {
-      if (m.dead || exited) {
-        void closeWindow(win);
+    function place(m: Mirror): void {
+      const { info } = m;
+      if (m.popup) {
+        m.canvas
+          ?.left(desktopLeft(m))
+          .top(desktopTop(m))
+          .w(info.width)
+          .h(info.height)
+          .display(info.visible ? "block" : "none")
+          .opacity(info.alpha);
         return;
       }
-      onWindowClose(win, () => {
-        // Closed from Yore (the taskbar): the program ends with its windows.
-        retire(m);
-        if (lead && !exited) void quit();
-      });
-      win.appearance({
-        clientDecorated: true,
-        independentStack: true,
-        detached: true,
-        group,
-        groupLead: lead,
-        taskLabel: opts.app.name,
-      });
-      win.onActiveChange(() => {
-        syncMenuBar();
-      });
-      if (m.canvas) m.unwire = wireInput(m, m.canvas);
-      showWindowGroup(win, { bringToFront: m.info.visible });
-      place(m);
-      if (!m.info.visible) win.setVisibility(false);
-      else if (!lead) focusMirror(m);
-    });
-  }
-
-  function retire(m: Mirror): void {
-    m.dead = true;
-    m.unwire?.();
-    m.unwire = null;
-    mirrors.delete(m.id);
-    if (m === menuBar) menuBar = null;
-  }
-
-  function closeMirror(m: Mirror): void {
-    const window = m.window;
-    retire(m);
-    if (focused === m) {
-      // The keys go on to the newest window still showing (a panel that
-      // replaced a sheet, the document under a closed dialog).
-      focused = null;
-      const next = [...mirrors.values()]
-        .reverse()
-        .find((o) => !o.popup && o !== menuBar && o.window && o.info.visible);
-      if (next) focusMirror(next);
+      const window = m.window;
+      if (!window) return;
+      m.canvas?.w(info.width).h(info.height).opacity(info.alpha);
+      window.setBodySize(info.width, info.height);
+      window.setGeometry({ left: desktopLeft(m), top: desktopTop(m) });
+      if (m === menuBar) syncMenuBar();
+      else if (window.isVisible() !== info.visible) window.setVisibility(info.visible);
+      if (info.visible && info.restack > 0) focusMirror(m);
     }
-    toPainter({ type: "detach", id: m.id });
-    if (m.popup) m.canvas?.dispose();
-    else if (window) void closeWindow(window);
-  }
 
-  function onWindowInfo(info: WindowInfo): void {
-    let m = mirrors.get(info.id);
-    if (!m) {
-      if (!info.visible && !info.framed) return; // nothing to show yet
-      m = {
-        id: info.id,
-        popup: info.level >= POPUP_LEVEL,
-        info,
-        window: null,
-        canvas: null,
-        dead: false,
-        unwire: null,
-      };
-      mirrors.set(info.id, m);
-      log("window", info.id, "level", info.level, `${String(info.width)}x${String(info.height)}`);
-      if (m.popup) mountPopup(m);
-      else mountWindow(m);
-      return;
-    }
-    m.info = info;
-    place(m);
-    if (m.popup) syncMenuBar();
-  }
-
-  painter.onmessage = (event: MessageEvent<PainterOutbound>) => {
-    const message = event.data;
-    if (message.type === "window") onWindowInfo(message.info);
-    else if (message.type === "close") {
-      const m = mirrors.get(message.id);
-      if (m) closeMirror(m);
-    } else {
-      const m = mirrors.get(message.id);
-      if (m?.canvas) commitCanvasWorkerFrame(m.canvas);
-      if (!ready && m && !m.popup && m.info.level !== MENU_BAR_LEVEL) {
-        ready = true;
-        opts.onReady(performance.now() - started);
+    // The menu bar shows while the user works in this program (one of its
+    // windows is active) or one of its menus is open, like the Mac's, which
+    // shows only the front application's.
+    let menuBarTimer: ReturnType<typeof setTimeout> | null = null;
+    function programActive(): boolean {
+      for (const m of mirrors.values()) {
+        if (m.popup && m.info.visible) return true;
+        if (m.window?.isActive()) return true;
       }
+      return false;
     }
-  };
-
-  // ── engine ──
-  function finish(status: number, message: string | null): void {
-    if (exited) return;
-    exited = true;
-    offPointer();
-    for (const m of mirrors.values()) closeMirror(m);
-    popups.dispose();
-    engine.terminate();
-    painter.terminate();
-    void lock.release();
-    log("exit", status, message ?? "");
-    opts.onExit(status, message);
-    resolveExit();
-  }
-
-  engine.onmessage = (event: MessageEvent<EngineMessage>) => {
-    const message = event.data;
-    if (message.type === "stderr") {
-      stderr.push(message.text);
-      if (stderr.length > 200) stderr.shift();
-      log(message.text);
-    } else if (message.type === "progress") {
-      opts.onStatus({ text: "Getting Mac OS X ready", done: message.done, total: message.total });
-    } else if (message.type === "mark") {
-      if (message.label === "ready") opts.onStatus({ text: `Starting ${opts.app.name}` });
-    } else if (message.type === "overlay") {
-      opts.onOverlay(message.changes);
-    } else if (message.type === "exit") {
-      const failure =
-        message.status === 0 ? null : (stderr.at(-1) ?? `exit status ${String(message.status)}`);
-      finish(message.status, failure);
+    function syncMenuBar(): void {
+      if (menuBarTimer) clearTimeout(menuBarTimer);
+      // Focus moves between this program's windows through a moment where none
+      // is active: decide a beat later, so the bar does not flicker.
+      menuBarTimer = setTimeout(() => {
+        menuBarTimer = null;
+        const bar = menuBar?.window;
+        if (!bar || !menuBar) return;
+        const want = menuBar.info.visible && programActive();
+        if (bar.isVisible() !== want) bar.setVisibility(want);
+      }, 120);
     }
-  };
-  engine.onerror = (event) => {
-    finish(125, event.message || "The engine stopped");
-  };
 
-  markChampagneRootLaunched(opts.root.version);
-  opts.onStatus({ text: "Getting Mac OS X ready" });
-  const boot: EngineBoot = {
-    type: "boot",
-    root: opts.root.url,
-    rootCache: opts.root.cache,
-    ...(opts.prefetch ? { prefetch: opts.prefetch } : {}),
-    seed: opts.overlay.length ? null : opts.root.seed,
-    overlay: opts.overlay,
-    arguments: ["--root", "/guest", "--overlay", "/overlay", "--window", opts.app.path],
-    port: channel.port1,
-    input: ring.buffer,
-    width,
-    height,
-  };
-  engine.postMessage(boot, [channel.port1]);
+    function mountPopup(m: Mirror): void {
+      const canvas = makeCanvas(m).pointerEvents("auto");
+      m.canvas = canvas;
+      popups.child(canvas);
+      attach(m, canvas);
+      m.unwire = wireInput(m, canvas);
+      place(m);
+    }
 
-  async function quit(): Promise<void> {
-    if (exited) return exitedPromise;
-    ring.end();
-    const timer = setTimeout(() => {
-      finish(0, null);
-    }, QUIT_GRACE_MS);
-    await exitedPromise;
-    clearTimeout(timer);
+    function mountWindow(m: Mirror): void {
+      const lead = m.info.level === MENU_BAR_LEVEL;
+      if (lead) menuBar = m;
+      void mountToolkitWindow(
+        {
+          app: "champagne",
+          group,
+          title: `champagne-${group}-${String(m.id)}`,
+          label: opts.app.name,
+          width: Math.max(1, m.info.width),
+          height: Math.max(1, m.info.height),
+          noResize: true,
+          noMaximize: true,
+          minimized: true,
+          // The guest's Aqua frame is the frame; its buttons act in the guest.
+          noTitlebar: true,
+        },
+        (window) => {
+          m.window = window;
+          const view = buildGuestView(window);
+          const canvas = makeCanvas(m);
+          view.host.child(canvas);
+          m.canvas = canvas;
+          // Transfer at once: the painter may already hold this window's frame.
+          attach(m, canvas);
+          return view;
+        },
+      ).then(({ win }) => {
+        if (m.dead || exited) {
+          void closeWindow(win);
+          return;
+        }
+        if (!lead) {
+          // Only the program closes its own windows (its close button, ⌘W):
+          // the window system cannot ask a guest to close one window yet, so
+          // Yore's Close brings it to the front instead.
+          win.onCloseRequest(() => {
+            focusMirror(m);
+          });
+        }
+        onWindowClose(win, () => {
+          // Closed from Yore anyway (the taskbar's Close on the group): the
+          // menu bar ends the program; another window stops being shown.
+          retire(m);
+          if (lead) {
+            if (!exited) void quit();
+          } else {
+            dismissed.add(m.id);
+            toPainter({ type: "detach", id: m.id });
+          }
+        });
+        win.appearance({
+          clientDecorated: true,
+          independentStack: true,
+          detached: true,
+          group,
+          groupLead: lead,
+          taskLabel: opts.app.name,
+        });
+        win.onActiveChange(() => {
+          syncMenuBar();
+        });
+        if (m.canvas) m.unwire = wireInput(m, m.canvas);
+        showWindowGroup(win, { bringToFront: m.info.visible });
+        place(m);
+        if (!m.info.visible) win.setVisibility(false);
+        else if (!lead) focusMirror(m);
+      });
+    }
+
+    function retire(m: Mirror): void {
+      m.dead = true;
+      m.unwire?.();
+      m.unwire = null;
+      mirrors.delete(m.id);
+      if (m === menuBar) menuBar = null;
+    }
+
+    function closeMirror(m: Mirror): void {
+      const window = m.window;
+      retire(m);
+      if (focused === m) {
+        // The keys go on to the newest window still showing (a panel that
+        // replaced a sheet, the document under a closed dialog).
+        focused = null;
+        const next = [...mirrors.values()]
+          .reverse()
+          .find((o) => !o.popup && o !== menuBar && o.window && o.info.visible);
+        if (next) focusMirror(next);
+      }
+      toPainter({ type: "detach", id: m.id });
+      if (m.popup) m.canvas?.dispose();
+      else if (window) void closeWindow(window);
+    }
+
+    function onWindowInfo(info: WindowInfo): void {
+      if (dismissed.has(info.id)) return;
+      let m = mirrors.get(info.id);
+      if (!m) {
+        if (!info.visible && !info.framed) return; // nothing to show yet
+        m = {
+          id: info.id,
+          popup: info.level >= POPUP_LEVEL,
+          info,
+          window: null,
+          canvas: null,
+          dead: false,
+          unwire: null,
+        };
+        mirrors.set(info.id, m);
+        log("window", info.id, "level", info.level, `${String(info.width)}x${String(info.height)}`);
+        if (m.popup) mountPopup(m);
+        else mountWindow(m);
+        return;
+      }
+      m.info = info;
+      place(m);
+      if (m.popup) syncMenuBar();
+    }
+
+    painter.onmessage = (event: MessageEvent<PainterOutbound>) => {
+      const message = event.data;
+      if (message.type === "window") onWindowInfo(message.info);
+      else if (message.type === "close") {
+        dismissed.delete(message.id); // the guest window is gone: its id may come back
+        const m = mirrors.get(message.id);
+        if (m) closeMirror(m);
+      } else {
+        const m = mirrors.get(message.id);
+        if (m?.canvas) commitCanvasWorkerFrame(m.canvas);
+        if (!ready && m && !m.popup && m.info.level !== MENU_BAR_LEVEL) {
+          ready = true;
+          opts.onReady(performance.now() - started);
+        }
+      }
+    };
+
+    // ── engine ──
+    function finish(status: number, message: string | null): void {
+      if (exited) return;
+      exited = true;
+      offPointer();
+      for (const m of mirrors.values()) closeMirror(m);
+      popups.dispose();
+      engine.terminate();
+      painter.terminate();
+      void lock.release();
+      log("exit", status, message ?? "");
+      opts.onExit(status, message);
+      resolveExit();
+    }
+
+    engine.onmessage = (event: MessageEvent<EngineMessage>) => {
+      const message = event.data;
+      if (message.type === "stderr") {
+        stderr.push(message.text);
+        if (stderr.length > 200) stderr.shift();
+        log(message.text);
+      } else if (message.type === "progress") {
+        opts.onStatus({ text: "Getting Mac OS X ready", done: message.done, total: message.total });
+      } else if (message.type === "mark") {
+        if (message.label === "ready") opts.onStatus({ text: `Starting ${opts.app.name}` });
+      } else if (message.type === "overlay") {
+        opts.onOverlay(message.changes);
+      } else if (message.type === "exit") {
+        const failure =
+          message.status === 0 ? null : (stderr.at(-1) ?? `exit status ${String(message.status)}`);
+        finish(message.status, failure);
+      }
+    };
+    engine.onerror = (event) => {
+      finish(125, event.message || "The engine stopped");
+    };
+    // Without the painter no window can be drawn: end the program and say so.
+    painter.onerror = (event) => {
+      finish(125, `The window painter stopped (${event.message || "no reason given"})`);
+    };
+
+    markChampagneRootLaunched(opts.root.version);
+    opts.onStatus({ text: "Getting Mac OS X ready" });
+    const boot: EngineBoot = {
+      type: "boot",
+      root: opts.root.url,
+      rootCache: opts.root.cache,
+      ...(opts.prefetch ? { prefetch: opts.prefetch } : {}),
+      seed: opts.overlay.length ? null : opts.root.seed,
+      overlay: opts.overlay,
+      arguments: ["--root", "/guest", "--overlay", "/overlay", "--window", opts.app.path],
+      port: channel.port1,
+      input: ring.buffer,
+      width,
+      height,
+    };
+    engine.postMessage(boot, [channel.port1]);
+
+    async function quit(): Promise<void> {
+      if (exited) return exitedPromise;
+      ring.end();
+      const timer = setTimeout(() => {
+        finish(0, null);
+      }, QUIT_GRACE_MS);
+      await exitedPromise;
+      clearTimeout(timer);
+    }
+
+    return {
+      app: opts.app,
+      front() {
+        for (const m of mirrors.values())
+          if (m.window && m.info.visible && !m.popup) m.window.setActive(true);
+      },
+      quit,
+    };
+  } catch (error) {
+    for (const step of undo.reverse()) step();
+    throw error;
   }
-
-  return {
-    app: opts.app,
-    front() {
-      for (const m of mirrors.values())
-        if (m.window && m.info.visible && !m.popup) m.window.setActive(true);
-    },
-    quit,
-  };
 }

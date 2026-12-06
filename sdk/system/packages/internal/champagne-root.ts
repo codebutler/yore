@@ -149,13 +149,15 @@ export async function makeChampagneRootOffline(): Promise<void> {
       await import("../../../platform/vendors/champagne/prefetch.ts");
     await requestPersistence();
     const root = await resolveChampagneRoot();
-    await removeChampagneRootPieces(root.cache);
     const job = notifyProgress("Downloading Mac OS X for offline use", { title: "Champagne" });
     try {
       await prefetchChampagneRoot(root.url, root.cache, (value, max) => {
         job.update({ value, max });
       });
       writeLocalStorage(offlineVersionKey, root.version);
+      // Other versions go only once this one is complete: a failed download
+      // leaves the copy that was offline before.
+      await removeChampagneRootPieces(root.cache);
       job.done("Mac OS X is available offline");
     } catch (error) {
       job.done("The Mac OS X download failed");

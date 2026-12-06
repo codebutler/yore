@@ -17,10 +17,31 @@ import { alertDialog } from "../../sdk/system/dialog.ts";
 import { resolveChampagneRoot, ChampagneRootUnavailableError } from "../../sdk/lib/champagne.ts";
 import { GUEST_APPS, type GuestApp } from "./apps.ts";
 import { buildHubView, type HubStatus, type HubView } from "./hub-view.ts";
-import { createOverlayStore } from "./overlay-store.ts";
+import { createOverlayStore, type OverlayFiles } from "./overlay-store.ts";
+import * as files from "../../sdk/system/files.ts";
 import type { Session } from "./session.ts";
 
 const READY: HubStatus = { text: "Choose a program to open.", progress: null };
+
+// The overlay store's view of YoreFS.
+const overlayFiles: OverlayFiles = {
+  stat: (path) => files.stat(path),
+  mkdir: (path) => files.mkdir(path),
+  remove: (path) => files.remove(path),
+  readText: (path) => files.readText(path),
+  writeText: (path, text) => files.writeText(path, text),
+  readBytes: async (path) => new Uint8Array(await (await files.readBlob(path)).arrayBuffer()),
+  writeBytes: (path, bytes) => {
+    const blob = new Blob([bytes as Uint8Array<ArrayBuffer>]);
+    return files.write(path, {
+      type: "file",
+      blob,
+      size: blob.size,
+      mime: "application/octet-stream",
+      versioning: false,
+    });
+  },
+};
 
 async function loadHints(url: string | null): Promise<readonly number[] | null> {
   if (!url) return null;
@@ -39,9 +60,13 @@ async function loadHints(url: string | null): Promise<readonly number[] | null> 
 export function create(context: ToolkitAppContext) {
   const status = signal<HubStatus>(READY);
   const running = signal<string | null>(null);
-  const store = createOverlayStore();
+  const store = createOverlayStore(overlayFiles, files.appDataFolder("champagne"));
   let session: Session | null = null;
   let launching = false;
+  // Set once the app quits: a launch still waiting on the network or storage
+  // stops there instead of starting a session nobody owns.
+  let quitting = false;
+  const quitRequested = (): boolean => quitting;
 
   async function launch(app: GuestApp, hub: HubView): Promise<void> {
     if (session) {
@@ -63,14 +88,19 @@ export function create(context: ToolkitAppContext) {
     try {
       status.set({ text: `Opening ${app.name}…`, progress: null });
       const root = await resolveChampagneRoot();
+      if (quitRequested()) return;
       const loadStart = performance.now();
       const [overlay, prefetch] = await Promise.all([store.load(), loadHints(root.hints)]);
+      if (quitRequested()) return;
       console.info(
         `[champagne] overlay: ${String(overlay.length)} entries read in ${String(Math.round(performance.now() - loadStart))} ms`,
       );
       const { startSession } = await import("./session.ts");
+      if (quitRequested()) return;
       const started = performance.now();
-      session = await startSession({
+      let ended = false;
+      const hasEnded = (): boolean => ended;
+      const opened = await startSession({
         app,
         root,
         overlay,
@@ -93,6 +123,7 @@ export function create(context: ToolkitAppContext) {
           status.set({ text: `${app.name} is running.`, progress: null });
         },
         onExit: (code, message) => {
+          ended = true;
           session = null;
           running.set(null);
           status.set(READY);
@@ -108,8 +139,17 @@ export function create(context: ToolkitAppContext) {
           );
         },
       });
-      running.set(app.id);
+      if (quitRequested()) {
+        await opened.quit();
+        return;
+      }
+      // A program that already ended (a failed start) is not the running one.
+      if (!hasEnded()) {
+        session = opened;
+        running.set(app.id);
+      }
     } catch (error) {
+      if (quitRequested()) return;
       status.set(READY);
       const reason =
         error instanceof ChampagneRootUnavailableError
@@ -157,6 +197,7 @@ export function create(context: ToolkitAppContext) {
   return {
     ...app,
     async onQuit(): Promise<void> {
+      quitting = true;
       const ending = session;
       session = null;
       await ending?.quit();

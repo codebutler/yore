@@ -64,7 +64,6 @@
   "apps/executor/index.ts -> sdk/platform/storage.ts",
   "apps/executor/index.ts -> sdk/system/files/internal/plugins/classic-mac/index.ts",
   "apps/executor/index.ts -> sdk/system/files/internal/type-detect.ts",
-  "apps/executor/mac-volume-backing.ts -> sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts",
   "apps/executor/mac-volume-backing.ts -> sdk/system/kernel/internal/wasi/sync-vfs.ts",
   "apps/executor/mac-volume-servicer.ts -> sdk/system/kernel/internal/wasi/sync-vfs.ts",
   "apps/executor/mactcp-servicer.ts -> sdk/system/kernel/internal/wasi/net-bridge.ts",

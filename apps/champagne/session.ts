@@ -62,6 +62,7 @@ import type {
 } from "./protocol.ts";
 import { buildGuestView } from "./view.ts";
 import type { GuestApp } from "./apps.ts";
+import { pushChanges, serveVolumes, type Volume } from "../../vendor/champagne/volume-host.mjs";
 
 /** How long a program may take to end once asked before its worker is stopped. */
 const QUIT_GRACE_MS = 5000;
@@ -90,6 +91,10 @@ export interface SessionOptions {
   readonly overlay: readonly OverlayChange[];
   /** Pieces to fetch before a first launch (the package's hints). */
   readonly prefetch: readonly number[] | null;
+  /** Yore's files, shown to the guest as /Volumes/Yore. */
+  readonly volume: Volume;
+  /** A document to open, by its YoreFS path (also its path on that volume), or null. */
+  readonly document: string | null;
   /** The overlay's changes, as the launcher reports them. */
   onOverlay(changes: readonly OverlayChange[]): void;
   onStatus(status: LaunchStatus): void;
@@ -100,6 +105,8 @@ export interface SessionOptions {
 
 export interface Session {
   readonly app: GuestApp;
+  /** Tells the guest that these paths of /Volumes/Yore changed outside it. */
+  notify(paths: readonly string[]): void;
   /** Brings the program's windows to the front. */
   front(): void;
   /** Asks the program to end; resolves once its workers are gone. */
@@ -160,6 +167,27 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
     // The port moves to the painter: a transfer list, which toPainter has not.
     const portMessage: PainterInbound = { type: "port", port: channel.port2 };
     painter.postMessage(portMessage, [channel.port2]);
+    // Yore's files: each guest call on /Volumes/Yore is a message here, answered
+    // from YoreFS while the engine worker waits (yore-volume.ts).
+    // The channel is made by hand (not createVolumeChannel) so the page keeps
+    // its own port, to close when the session ends. Sizes as the fork's
+    // docs/volumes.md gives them: 16 bytes of header, then the largest reply
+    // (1 MiB) or the change ring (64 KiB).
+    const volumePort = new MessageChannel();
+    const volumeReplies = new SharedArrayBuffer(16 + (1 << 20));
+    const volumeChanges = new SharedArrayBuffer(16 + (1 << 16));
+    const volumes = {
+      config: {
+        names: ["Yore"],
+        port: volumePort.port2,
+        buffer: volumeReplies,
+        changes: volumeChanges,
+      },
+      counts: serveVolumes(volumePort.port1, volumeReplies, { Yore: opts.volume }).counts,
+    };
+    undo.push(() => {
+      volumePort.port1.close();
+    });
 
     // ── pop-up menus: canvases on one desktop surface above every window ──
     const popups = new Surface({ shadow: false, layer: "menu" })
@@ -513,6 +541,8 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       painter.terminate();
       void lock.release();
       log("exit", status, message ?? "");
+      log("volume calls", JSON.stringify(volumes.counts));
+      volumePort.port1.close();
       opts.onExit(status, message);
       resolveExit();
     }
@@ -556,17 +586,26 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       ...(opts.prefetch ? { prefetch: opts.prefetch } : {}),
       seed: opts.overlay.length ? null : opts.root.seed,
       overlay: opts.overlay,
-      arguments: ["--root", "/guest", "--overlay", "/overlay", "--window", opts.app.path],
+      arguments: [
+        "--root",
+        "/guest",
+        "--overlay",
+        "/overlay",
+        "--window",
+        opts.app.path,
+        ...(opts.document ? ["/Volumes/Yore" + opts.document] : []),
+      ],
       // localStorage["yore.champagne.log"]="task,sched" turns on the kernel's
       // log categories (the fork's docs/development.md, CHAMPAGNE_LOG); its
       // lines appear with the debug flag's.
       env: logCategories() ? { CHAMPAGNE_LOG: logCategories() ?? "" } : {},
       port: channel.port1,
       input: ring.buffer,
+      volumes: volumes.config,
       width,
       height,
     };
-    engine.postMessage(boot, [channel.port1]);
+    engine.postMessage(boot, [channel.port1, volumePort.port2]);
 
     async function quit(): Promise<void> {
       if (exited) return exitedPromise;
@@ -580,6 +619,9 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
 
     return {
       app: opts.app,
+      notify(paths) {
+        if (!exited && paths.length) pushChanges(volumeChanges, 0, paths);
+      },
       front() {
         for (const m of mirrors.values())
           if (m.window && m.info.visible && !m.popup) m.window.setActive(true);

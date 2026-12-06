@@ -225,8 +225,14 @@ export function watch(prefix: string, fn: VfsListener, options: WatchOptions = {
  * }
  * ```
  */
-export async function list(path: string): Promise<FileEntry[]> {
-  return fileOperation("list")(path);
+export async function list(path: string, options: ListOptions = {}): Promise<FileEntry[]> {
+  return fileOperation("list")(path, options);
+}
+
+/** How `Files.list` lists a folder. */
+export interface ListOptions {
+  /** Include entries marked hidden, which a listing leaves out (a program's own dot files). */
+  hidden?: boolean;
 }
 
 /**

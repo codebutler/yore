@@ -10,45 +10,10 @@
 // The Executor driver materializes these sidecars when seeding/pushing
 // records into the guest and folds guest-side sidecar writes back into
 // the owning record's forks/macType fields. These helpers are the pure
-// half: path mapping + FInfo encode/decode. Bun-tested; no VFS imports.
+// half: path mapping. Bun-tested; no VFS imports.
 
-// FInfo (classic, big-endian): fdType(4) fdCreator(4) fdFlags(2)
-// fdLocation(2+2: v,h) fdFldr(2) = 16 bytes.
-export const FINFO_SIZE = 16;
-
-export interface FinderInfo {
-  macType: string;
-  macCreator: string;
-  finderFlags: number;
-}
-
-export function encodeFInfo(info: FinderInfo): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(FINFO_SIZE);
-  for (let i = 0; i < 4; i++) {
-    out[i] = (info.macType.charCodeAt(i) || 0x20) & 0xff;
-    out[4 + i] = (info.macCreator.charCodeAt(i) || 0x20) & 0xff;
-  }
-  out[8] = (info.finderFlags >> 8) & 0xff;
-  out[9] = info.finderFlags & 0xff;
-  return out;
-}
-
-export function decodeFInfo(bytes: Uint8Array | null): FinderInfo | null {
-  if (!bytes || bytes.length < 10) return null;
-  const byteAt = (offset: number) => {
-    const byte = bytes[offset];
-    if (byte === undefined)
-      throw new RangeError(`Finder info offset ${String(offset)} is out of range`);
-    return byte;
-  };
-  const cc = (o: number) =>
-    String.fromCharCode(byteAt(o), byteAt(o + 1), byteAt(o + 2), byteAt(o + 3));
-  return {
-    macType: cc(0),
-    macCreator: cc(4),
-    finderFlags: (byteAt(8) << 8) | byteAt(9),
-  };
-}
+// The FInfo itself (encodeFInfo/decodeFInfo) is shared with every Mac
+// that sees Yore files: sdk/system/files/mac.ts.
 
 // "Sub/File" → { rsrc: "Sub/.rsrc/File", finf: "Sub/.finf/File" }.
 // Paths are mirror-relative (no leading slash), matching the driver's

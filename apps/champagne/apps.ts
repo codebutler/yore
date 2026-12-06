@@ -2,6 +2,8 @@
 // 10.6.7 system, launched by path inside the guest. Only programs verified to
 // reach their windows and take input are listed.
 
+import { TEXTEDIT_DOCUMENTS } from "./manifest.ts";
+
 export interface GuestApp {
   readonly id: string;
   readonly name: string;
@@ -10,6 +12,8 @@ export interface GuestApp {
   readonly description: string;
   /** The program's icon, extracted from its bundle (apps/champagne/icons/). */
   readonly icon: string;
+  /** The document extensions it opens (Open With, through /Volumes/Yore). */
+  readonly opens?: readonly string[];
 }
 
 const bundle = (name: string): string => `/Applications/${name}.app/Contents/MacOS/${name}`;
@@ -22,6 +26,7 @@ export const GUEST_APPS: readonly GuestApp[] = [
     path: bundle("TextEdit"),
     description: "Rich text and plain text documents.",
     icon: icon("TextEdit"),
+    opens: TEXTEDIT_DOCUMENTS,
   },
   {
     id: "calculator",
@@ -38,3 +43,9 @@ export const GUEST_APPS: readonly GuestApp[] = [
     icon: icon("Stickies"),
   },
 ];
+
+/** The program that opens the file at `path`, by its extension, or null. */
+export function programFor(path: string): GuestApp | null {
+  const ext = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase();
+  return (ext && GUEST_APPS.find((app) => app.opens?.includes(ext))) || null;
+}

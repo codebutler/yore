@@ -41,6 +41,7 @@ scope.onmessage = (event: MessageEvent<EngineBoot>) => {
         boot.port && boot.input
           ? { port: boot.port, input: boot.input, width: boot.width, height: boot.height }
           : undefined,
+      ...(boot.volumes ? { volumes: boot.volumes } : {}),
       post,
     },
     arguments: boot.arguments,

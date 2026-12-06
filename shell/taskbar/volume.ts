@@ -20,6 +20,8 @@ import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/s
 import { audioProp } from "../../sdk/system/audio/internal/volume.ts";
 
 import { getEdge } from "./edge.ts";
+import { isMobile } from "../../sdk/system/environment/internal/mobile.ts";
+import { desktopWorkArea } from "../../sdk/platform/desktop-area.ts";
 import {
   Menu,
   Box,
@@ -126,6 +128,7 @@ function openFlyout(
   >,
 ) {
   closeFlyout({ instant: true });
+  const edge = getEdge();
   const widget = widgetKernel(
     widgetKernel(
       new Surface({ shadow: false })
@@ -142,7 +145,7 @@ function openFlyout(
           { color: accentColor(0.03), position: px(1) },
           { color: accentColor(0.03), position: px(2) },
         ])
-        .transformOrigin("center", "bottom"),
+        .transformOrigin("center", edge === "top" || isMobile() ? "top" : "bottom"),
     ).interactions({ outsidePress: true }),
   )
     .onOutsidePressEvent((event) => {
@@ -161,8 +164,9 @@ function openFlyout(
   const clampY = (v: number) => Math.max(8, Math.min(viewportHeight - fh - 8, v));
   // Pop the flyout away from the taskbar's docked edge so it never
   // overlaps the bar: above for a bottom bar, below for a top bar, and
-  // to the side for a vertical bar.
-  const edge = getEdge();
+  // to the side for a vertical bar. On mobile the tray popup closes when an
+  // icon is tapped, so hang the flyout directly below the top bar instead of
+  // leaving a gap where the popup used to be.
   let left, top;
   if (edge === "left") {
     left = a.right + 6;
@@ -170,9 +174,10 @@ function openFlyout(
   } else if (edge === "right") {
     left = a.left - fw - 6;
     top = clampY(a.top + a.height / 2 - fh / 2);
-  } else if (edge === "top") {
+  } else if (edge === "top" || isMobile()) {
     left = clampX(a.left + a.width / 2 - fw / 2);
-    top = a.bottom + 6;
+    const barBottom = isMobile() ? desktopWorkArea()?.top : undefined;
+    top = clampY((barBottom ?? a.bottom) + 6);
   } else {
     left = clampX(a.left + a.width / 2 - fw / 2);
     top = Math.max(8, a.top - fh - 6);

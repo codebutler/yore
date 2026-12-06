@@ -20,21 +20,91 @@ import {
   Box,
   Canvas,
   Icon,
+  Surface,
   accentColor,
   computed,
   each,
   effect,
   foregroundColor,
+  px,
   rgbColor,
   signal,
+  transparentColor,
   untrack,
+  windowColor,
   type CanvasPixels,
   type ReadSignal,
   Style,
 } from "../../sdk/gui/toolkit.ts";
+import type { Dispose } from "../../sdk/std/signal.ts";
 import { prefersReducedMotion } from "../../sdk/gui/internal/motion-preference.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
+import { Z_LAYERS } from "../../sdk/platform/z-bands.ts";
+
+const MOBILE_MINI_CELL = 14;
+const MOBILE_MINI_GLYPH = 12;
+const MOBILE_MINI_GAP = 2;
+const MOBILE_MINI_MAX_COLS = 4;
+const MOBILE_MINI_MAX_SLOTS = MOBILE_MINI_MAX_COLS * 2;
+
+const MOBILE_POPUP_TILE = 40;
+const MOBILE_POPUP_GLYPH = 24;
+const MOBILE_POPUP_GAP = 6;
+const MOBILE_POPUP_MAX_COLS = 4;
+const MOBILE_POPUP_PAD_X = 10;
+const MOBILE_POPUP_PAD_Y = 8;
+const MOBILE_POPUP_OFFSET = 4;
+const MOBILE_POPUP_MARGIN = 8;
+const MOBILE_POPUP_ANIM_MS = 140;
+
+type IconVisualSizing = {
+  readonly glyphSize: number;
+  readonly dotSize: number;
+  readonly dotOffset: number;
+  readonly barWidth: number;
+  readonly barGap: number;
+  readonly barPadX: number;
+  readonly barPadY: number;
+};
+
+const DESKTOP_VISUAL: IconVisualSizing = {
+  glyphSize: 16,
+  dotSize: 6,
+  dotOffset: 1,
+  barWidth: 4,
+  barGap: 2,
+  barPadX: 1,
+  barPadY: 2,
+};
+
+const MOBILE_MINI_VISUAL: IconVisualSizing = {
+  glyphSize: MOBILE_MINI_GLYPH,
+  dotSize: 4,
+  dotOffset: 0,
+  barWidth: 2,
+  barGap: 1,
+  barPadX: 1,
+  barPadY: 1,
+};
+
+const MOBILE_POPUP_VISUAL: IconVisualSizing = {
+  glyphSize: MOBILE_POPUP_GLYPH,
+  dotSize: 6,
+  dotOffset: 5,
+  barWidth: 5,
+  barGap: 2,
+  barPadX: 8,
+  barPadY: 8,
+};
+
+class TrayPopupSurface extends Surface {
+  constructor() {
+    super({ shadow: false });
+    this.fixed().z(Z_LAYERS.taskbar).uiFont().foreground(foregroundColor(0.9));
+  }
+}
 
 type TrayView = {
   readonly icon: TrayIcon;
@@ -80,16 +150,22 @@ export function createTrayInstance({
   const rendered = signal<readonly TrayIcon[]>([]);
   const leaving = new Set<TrayIcon>();
   const bootstrapping = signal(true);
+  const popupOpen = signal(false);
   let trayHost: Box | null = null;
   let trayGeneration = 0;
+  let activePopup: {
+    surface: TrayPopupSurface;
+    disposeBindings: () => void;
+  } | null = null;
+  const exitingPopups = new Set<TrayPopupSurface>();
 
   const snapshot = (icon: TrayIcon): TrayIconState => untrack(() => icon.spec.get());
 
   function glyphWidget(
     source: ReadSignal<string | null | undefined>,
     pixels: ReadSignal<CanvasPixels | null | undefined>,
+    size: number,
   ): Box {
-    const size = isMobile() ? 22 : 16;
     const slot = new Box().inlineFlex().items("center").justify("center").w(size).h(size);
     const content = bindWidget(() => {
       const image = pixels.get();
@@ -114,30 +190,30 @@ export function createTrayInstance({
     return slot.child(content);
   }
 
-  function makeView(icon: TrayIcon): TrayView {
-    const size = isMobile() ? 32 : 18;
+  function makeIconVisual(icon: TrayIcon, sizing: IconVisualSizing) {
     const attention = computed(() => !!icon.spec.get().attention);
     const playing = computed(() => !!icon.spec.get().playing);
     const glyph = glyphWidget(
       computed(() => icon.spec.get().icon),
       computed(() => icon.spec.get().pixels),
+      sizing.glyphSize,
     )
       .motion(["opacity"], 120, "ease-out")
       .bindOpacity(computed(() => (playing.get() ? 0 : 1)));
     const dot = new Box()
       .absolute()
-      .top(1)
-      .right(1)
-      .w(6)
-      .h(6)
-      .rounded(3)
+      .top(sizing.dotOffset)
+      .right(sizing.dotOffset)
+      .w(sizing.dotSize)
+      .h(sizing.dotSize)
+      .rounded(sizing.dotSize / 2)
       .background(rgbColor(255, 68, 68))
       .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
       .pointerEvents("none")
       .bindVisible(attention)
       .attentionPulse(1400);
     const bars = [1, 2, 3].map((i) => {
-      const bar = new Box().w(4).hFull().background(accentColor(0.95));
+      const bar = new Box().w(sizing.barWidth).hFull().background(accentColor(0.95));
       bar.own(
         effect(() => {
           const level = icon.spec.get().equalizer?.[i - 1] ?? 0.2;
@@ -152,14 +228,46 @@ export function createTrayInstance({
       .flexRow()
       .items("end")
       .justify("center")
-      .gap(2)
-      .padX(1)
-      .padY(2)
+      .gap(sizing.barGap)
+      .padX(sizing.barPadX)
+      .padY(sizing.barPadY)
       .boxBorder()
       .pointerEvents("none")
       .motion(["opacity"], 120, "ease-out")
       .bindOpacity(computed(() => (playing.get() ? 1 : 0)))
       .children(bars);
+    return { attention, glyph, dot, eq };
+  }
+
+  function wireActivityPulse(owner: Box, icon: TrayIcon, glyph: Box): void {
+    // flashActivity() in the model bumps `activity`; each bump is one pulse.
+    let flashes = untrack(() => icon.activity.get());
+    owner.own(
+      effect(() => {
+        const next = icon.activity.get();
+        if (next === flashes) return;
+        flashes = next;
+        untrack(() => {
+          pulse(glyph);
+        });
+      }),
+    );
+  }
+
+  function makeInteractiveIcon(
+    icon: TrayIcon,
+    opts: {
+      size: number;
+      visual: IconVisualSizing;
+      hoverBg?: boolean;
+      publishAnchor: boolean;
+      onActivate?: () => void;
+    },
+  ): Box {
+    const { attention, glyph, dot, eq } = makeIconVisual(icon, opts.visual);
+    const hoverStyle = opts.hoverBg
+      ? new Style().foreground(accentColor(0.95)).background(accentColor(0.08))
+      : new Style().foreground(accentColor(0.95));
     const root = new Box()
       .controlId(icon.id)
       .relative()
@@ -167,14 +275,14 @@ export function createTrayInstance({
       .items("center")
       .justify("center")
       .flexNone()
-      .w(size)
-      .h(size)
+      .w(opts.size)
+      .h(opts.size)
       .overflow("hidden")
       .cursor("pointer")
       .foreground(foregroundColor(0.85))
       .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
       .motion(["width", "opacity", "marginRight"], 180, "ease-out")
-      .hover(new Style().foreground(accentColor(0.95)))
+      .hover(hoverStyle)
       .bindPressed(attention)
       .selectedStyle(new Style().foreground(accentColor(0.95)))
       .bindTooltip(computed(() => snapshot(icon).label || icon.id))
@@ -185,6 +293,7 @@ export function createTrayInstance({
           const menu = snapshot(icon).menu;
           if (menu) openIconMenu(menu, sample.x, sample.y);
         }
+        opts.onActivate?.();
       })
       .onRightClick((sample) => {
         const open = untrack(() => icon.handlers.get().contextMenu);
@@ -192,12 +301,16 @@ export function createTrayInstance({
         if (open) open(sample);
         else if (menu) openIconMenu(menu, sample.x, sample.y);
         else return;
+        opts.onActivate?.();
         // The taskbar menu listens on the bar and opens after this handler.
         // A second openMenu() bumps the menu sequence and drops this icon's
         // menu, so a handled right-click has to stop here.
         return { type: "consume" };
       })
       .children([glyph, dot, eq]);
+    if (opts.hoverBg) {
+      root.active(new Style().background(accentColor(0.18)));
+    }
     // Enter or Space does what a click does, at the icon's own box.
     taskbarButton(root, () => {
       const box = root.measure();
@@ -228,27 +341,311 @@ export function createTrayInstance({
         const menu = snapshot(icon).menu;
         if (menu) openIconMenu(menu, box.left, box.bottom);
       }
+      opts.onActivate?.();
     });
     root.own(
       effect(() => {
         root.ariaLabel(icon.spec.get().label || icon.id);
       }),
     );
-    // A tray-resident window (mounted with this `trayId`) minimizes here.
-    root.own(publishTrayAnchor(icon.id, root));
-    // flashActivity() in the model bumps `activity`; each bump is one pulse.
-    let flashes = untrack(() => icon.activity.get());
-    root.own(
+    if (opts.publishAnchor) {
+      // A tray-resident window (mounted with this `trayId`) minimizes here.
+      root.own(publishTrayAnchor(icon.id, root));
+    }
+    wireActivityPulse(root, icon, glyph);
+    return root;
+  }
+
+  function makeView(icon: TrayIcon): TrayView {
+    return {
+      icon,
+      root: makeInteractiveIcon(icon, {
+        size: 18,
+        visual: DESKTOP_VISUAL,
+        publishAnchor: true,
+      }),
+    };
+  }
+
+  function makeMiniView(icon: TrayIcon): Box {
+    const { glyph, dot, eq } = makeIconVisual(icon, MOBILE_MINI_VISUAL);
+    const cell = new Box()
+      .relative()
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .w(MOBILE_MINI_CELL)
+      .h(MOBILE_MINI_CELL)
+      .overflow("hidden")
+      .pointerEvents("none")
+      .foreground(foregroundColor(0.85))
+      .bindForeground(computed(() => icon.spec.get().color ?? foregroundColor(0.85)))
+      .children([glyph, dot, eq]);
+    cell.own(publishTrayAnchor(icon.id, cell));
+    wireActivityPulse(cell, icon, glyph);
+    return cell;
+  }
+
+  function makeOverflowCell(hasAttention: ReadSignal<boolean>): Box {
+    const glyph = new Icon("more-horizontal").w(MOBILE_MINI_GLYPH).h(MOBILE_MINI_GLYPH);
+    const dot = new Box()
+      .absolute()
+      .top(0)
+      .right(0)
+      .w(MOBILE_MINI_VISUAL.dotSize)
+      .h(MOBILE_MINI_VISUAL.dotSize)
+      .rounded(MOBILE_MINI_VISUAL.dotSize / 2)
+      .background(rgbColor(255, 68, 68))
+      .shadow(rgbColor(255, 80, 80, 0.7), 0, 0, 4)
+      .pointerEvents("none")
+      .bindVisible(hasAttention)
+      .attentionPulse(1400);
+    return new Box()
+      .relative()
+      .inlineFlex()
+      .items("center")
+      .justify("center")
+      .w(MOBILE_MINI_CELL)
+      .h(MOBILE_MINI_CELL)
+      .overflow("hidden")
+      .pointerEvents("none")
+      .foreground(accentColor(0.85))
+      .children([glyph, dot]);
+  }
+
+  function closePopup(opts: { instant?: boolean } = {}): void {
+    const current = activePopup;
+    activePopup = null;
+    popupOpen.set(false);
+    if (!current) return;
+    current.disposeBindings();
+    if (opts.instant) {
+      current.surface.dispose();
+      return;
+    }
+    const surface = current.surface;
+    exitingPopups.add(surface);
+    const finish = surface
+      .exit({ opacity: 0, translateY: px(-4) }, MOBILE_POPUP_ANIM_MS)
+      .then(() => {
+        exitingPopups.delete(surface);
+        if (surface.lifecycle !== "disposed") surface.dispose();
+      });
+    desktopEnvironment().retirement.own(finish);
+  }
+
+  function positionPopup(surface: TrayPopupSurface, host: Box, count: number): void {
+    const cols = Math.min(MOBILE_POPUP_MAX_COLS, Math.max(1, count));
+    const gridW = cols * MOBILE_POPUP_TILE + (cols - 1) * MOBILE_POPUP_GAP;
+    const measuredPopup = surface.measure();
+    const popupW =
+      measuredPopup.width > 0 ? measuredPopup.width : gridW + MOBILE_POPUP_PAD_X * 2 + 2;
+    const anchor = host.measure();
+    const { width: viewportW } = desktopEnvironment().services.geometry.read();
+    const rawLeft = anchor.left + anchor.width / 2 - popupW / 2;
+    const maxLeft = Math.max(MOBILE_POPUP_MARGIN, viewportW - popupW - MOBILE_POPUP_MARGIN);
+    const left = Math.max(MOBILE_POPUP_MARGIN, Math.min(maxLeft, rawLeft));
+    const top = anchor.bottom + MOBILE_POPUP_OFFSET;
+    surface.left(left).top(top);
+  }
+
+  function openPopup(host: Box): void {
+    if (activePopup) {
+      closePopup();
+      return;
+    }
+    const initial = trayIcons.get();
+    if (initial.length === 0) return;
+
+    const surface = new TrayPopupSurface()
+      .controlId("yore-tray-popup")
+      .padX(MOBILE_POPUP_PAD_X)
+      .padY(MOBILE_POPUP_PAD_Y)
+      .background(windowColor())
+      .border(accentColor(0.6))
+      .shadow(accentColor(0.2), 2, 2, 0)
+      .repeatingLinearGradient(0, [
+        { color: transparentColor(), position: px(0) },
+        { color: transparentColor(), position: px(1) },
+        { color: accentColor(0.03), position: px(1) },
+        { color: accentColor(0.03), position: px(2) },
+      ]);
+
+    const grid = new Box().flow("grid").gap(MOBILE_POPUP_GAP);
+    each(
+      trayIcons,
+      (icon) =>
+        makeInteractiveIcon(icon, {
+          size: MOBILE_POPUP_TILE,
+          visual: MOBILE_POPUP_VISUAL,
+          hoverBg: true,
+          publishAnchor: false,
+          onActivate: () => {
+            closePopup();
+          },
+        }),
+      grid,
+    );
+    surface.child(grid);
+
+    widgetKernel(surface)
+      .onOutsidePressEvent((event) => {
+        if (event.targetWidgets.includes(host.id)) return;
+        closePopup();
+      })
+      .open(desktopEnvironment());
+
+    const cleanups: Dispose[] = [];
+    cleanups.push(
       effect(() => {
-        const next = icon.activity.get();
-        if (next === flashes) return;
-        flashes = next;
+        const count = trayIcons.get().length;
+        if (count === 0) {
+          untrack(() => {
+            closePopup();
+          });
+          return;
+        }
+        const cols = Math.min(MOBILE_POPUP_MAX_COLS, Math.max(1, count));
+        const gridW = cols * MOBILE_POPUP_TILE + (cols - 1) * MOBILE_POPUP_GAP;
+        grid.gridColumns(cols).w(gridW);
         untrack(() => {
-          pulse(glyph);
+          positionPopup(surface, host, count);
         });
       }),
     );
-    return { icon, root };
+    cleanups.push(
+      desktopEnvironment().services.keyboard.push("tray-popup", (event) => {
+        if (event.kind !== "down" || event.key !== "Escape") return;
+        closePopup();
+        return true;
+      }),
+    );
+    cleanups.push(
+      desktopEnvironment().services.geometry.subscribe(() => {
+        if (!activePopup || activePopup.surface !== surface) return;
+        positionPopup(surface, host, trayIcons.get().length);
+      }),
+    );
+
+    activePopup = {
+      surface,
+      disposeBindings: () => {
+        for (const dispose of cleanups.splice(0)) dispose();
+      },
+    };
+    popupOpen.set(true);
+    surface.enter({ opacity: 0, translateY: px(-4) }, MOBILE_POPUP_ANIM_MS);
+  }
+
+  function createMobileTray(generation: number): Box {
+    const OVERFLOW = { kind: "overflow" } as const;
+    type MiniItem = TrayIcon | typeof OVERFLOW;
+    const miniItems = computed<readonly MiniItem[]>(() => {
+      const live = trayIcons.get();
+      if (live.length <= MOBILE_MINI_MAX_SLOTS) return live;
+      return [...live.slice(0, MOBILE_MINI_MAX_SLOTS - 1), OVERFLOW];
+    });
+    const overflowAttention = computed(() =>
+      trayIcons
+        .get()
+        .slice(MOBILE_MINI_MAX_SLOTS - 1)
+        .some((icon) => !!icon.spec.get().attention),
+    );
+    const grid = new Box()
+      .controlId("yore-tray-grid")
+      .flow("grid")
+      .gap(MOBILE_MINI_GAP)
+      .pointerEvents("none");
+    each(
+      miniItems,
+      (item) => ("kind" in item ? makeOverflowCell(overflowAttention) : makeMiniView(item)),
+      grid,
+    );
+
+    const host = new Box()
+      .controlId("yore-tray")
+      .inlineFlex()
+      .flexNone()
+      .items("center")
+      .justify("center")
+      .h("100%")
+      .borderLeft(accentColor(0.35))
+      .overflow("hidden")
+      .cursor("pointer")
+      .hover(new Style().background(accentColor(0.08)))
+      .bindSelected(popupOpen)
+      .bindPressed(popupOpen)
+      .selectedStyle(new Style().background(accentColor(0.18)))
+      .tooltip("System tray")
+      .motion(["padding", "borderLeft", "opacity"], 180, "ease-out")
+      .child(grid)
+      .onClick(() => {
+        openPopup(host);
+      });
+    taskbarButton(host, () => {
+      openPopup(host);
+    });
+
+    const overflowAnchors = new Map<string, Dispose>();
+    host.own(
+      effect(() => {
+        const live = trayIcons.get();
+        const count = live.length;
+        const present = count > 0;
+        const shown = Math.min(count, MOBILE_MINI_MAX_SLOTS);
+        const cols =
+          shown <= 1 ? 1 : Math.min(MOBILE_MINI_MAX_COLS, Math.max(2, Math.ceil(shown / 2)));
+        const gridW = present ? cols * MOBILE_MINI_CELL + (cols - 1) * MOBILE_MINI_GAP : 0;
+        grid.gridColumns(cols).w(gridW);
+        host
+          .minW(present ? 40 : 0)
+          .padL(present ? 7 : 0)
+          .padR(present ? 7 : 0)
+          .borderLeft(accentColor(0.35), present ? 1 : 0)
+          .opacity(present ? 1 : 0)
+          .ariaLabel(
+            present
+              ? `System tray (${String(count)} icon${count === 1 ? "" : "s"})`
+              : "System tray",
+          );
+
+        const overflowed =
+          count > MOBILE_MINI_MAX_SLOTS ? live.slice(MOBILE_MINI_MAX_SLOTS - 1) : [];
+        const overflowIds = new Set(overflowed.map((icon) => icon.id));
+        for (const [id, release] of overflowAnchors) {
+          if (!overflowIds.has(id)) {
+            release();
+            overflowAnchors.delete(id);
+          }
+        }
+        for (const icon of overflowed) {
+          if (!overflowAnchors.has(icon.id)) {
+            overflowAnchors.set(icon.id, publishTrayAnchor(icon.id, host));
+          }
+        }
+      }),
+    );
+
+    trayHost = host;
+    host.own(() => {
+      for (const release of overflowAnchors.values()) release();
+      overflowAnchors.clear();
+      closePopup({ instant: true });
+      for (const surface of exitingPopups) {
+        if (surface.lifecycle !== "disposed") surface.dispose();
+      }
+      exitingPopups.clear();
+      if (trayHost === host && trayGeneration === generation) {
+        trayHost = null;
+        ++trayGeneration;
+        bootstrapping.set(true);
+        leaving.clear();
+        for (const cancel of pending) cancel();
+        pending.clear();
+        rendered.set([]);
+      }
+    });
+    return host;
   }
 
   /** An icon's own menu (its spec's `menu`), read as it is now. */
@@ -274,10 +671,7 @@ export function createTrayInstance({
       view.root.motion(["width", "opacity"], 180, "ease-out").w(0).opacity(0).mR(-4);
       scheduleFrame(() => {
         if (view.root.lifecycle === "disposed") return;
-        view.root
-          .w(isMobile() ? 32 : 18)
-          .opacity(1)
-          .mR(0);
+        view.root.w(18).opacity(1).mR(0);
       });
     }
     view.root.own(() => {
@@ -322,6 +716,7 @@ export function createTrayInstance({
     if (trayHost) return trayHost;
     bootstrapping.set(true);
     const generation = ++trayGeneration;
+    if (isMobile()) return createMobileTray(generation);
     const host = new Box()
       .controlId("yore-tray")
       .inlineFlex()

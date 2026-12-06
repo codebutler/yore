@@ -3,7 +3,7 @@ title: "Snow Leopard on the desktop: Champagne's windows become Yore's"
 date: 2026-12-06T02:49:14Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo agent 88a44090-62f8-4b84-b8c7-f41d90720097 (Claude Code session 620b97c2-1921-491a-b36e-6480c1dc0124)"
-tags: [champagne, mac-os-x, wasm, workers, rootless, packages]
+tags: [champagne, mac-os-x, wasm, workers, rootless, packages, launchservices, volumes]
 summary: >
   TextEdit, Calculator and Stickies from Mac OS X 10.6, running on Apple's own
   libraries over a reimplemented Darwin kernel, now open as ordinary Yore
@@ -195,6 +195,91 @@ The rest is honest gaps:
 - no clipboard and no network;
 - the guest's cursor shapes and window shadows are not drawn yet.
 
+## Afterword: the database that forgot it was seeded
+
+The package did get published (v1, then v2, whose seed carries a *seeded*
+LaunchServices database so a first launch skips a minute of registration).
+Then a regression showed up. An overlay that a session had saved came back
+with the database unseeded. Every later launch re-registered CoreTypes.bundle
+and ran two extra `lsregister`s. The field that flips is a single 16-bit word
+at offset 102434 of the `.csstore`: `0x1067` sealed, `0` after any wasm
+session, and still `0x1067` after a native one.
+
+The first theory was wrong, and it took two rounds to bury. The `[task]` log
+printed `lsregister -seed` natively and no arguments under wasm, which looked
+like `execve` losing argv on wasm32. A debug print inside `sys_execve`
+showed the same argv pointers and `n=2` on both builds. One more run then
+printed `-seed` under wasm too. The arguments had never gone missing.
+
+What did differ was in the same log, one line further down: coreservicesd
+starts **two** `lsregister -seed` processes, and under wasm the second never
+exits. Its syscalls diverge right after `geteuid`. It opens the old-format
+store, prints `ThrottleProcessIO: throttling disk i/o` and settles in to
+re-seed everything, which the session's end then cuts off. Disassembling
+lsregister's `-seed` path explained why a second seeder is dangerous:
+
+```
+status = _LSGetStatus();
+LSInit(0x100);              // mark the database unseeded
+if (status & 0x100) {       // it was seeded:
+    LSInit(0x80);           //   mark it seeded again, notify, exit
+}
+```
+
+Breakpoints on `_LSInit` and `_LSGetStatus` caught it. The first seeder
+read `0x102` (seeded) and flipped the database to false and back to true.
+The second seeder's status request was answered between the two, so it read
+`0x82` and took the full path. Wasm timing hit that window every run;
+natively it showed up once, with a different scheduler slice.
+
+That's a race, but not Apple's. A breakpoint on `_vfork` named who starts
+the second seeder: `_LSNoteSessionBirth`, for a *root* session, which a root
+client's check-in creates. The only client was the first seeder, which
+coreservicesd had started with `setuid(501)`. In our kernel `setuid`,
+`seteuid`, `setgid` and `setegid` were stubs that returned 0, so
+"user 501's seeder" ran as root, checked in as root, and summoned a second
+seeder on the same store. Implementing Darwin's set\*id rules (real,
+effective and saved ids, inherited on fork) fixed it in the fork. The user
+then gets one session, one seeder and a store that stays sealed. Measured
+in Chrome, relaunches from saved overlays take 7.1 s against 6.7 s from
+the seed (and 5.9 s on the next engine). The store moved to
+`/Library/Caches/com.apple.LaunchServices-025501.csstore`, LaunchServices'
+fallback when there's no Directory Services to name a per-user cache
+directory, so the seed had to be made again.
+
+## /Volumes/Yore
+
+The last gap in the list above is closed. The fork grew volumes: a page
+answers the guest's file calls for a disk at `/Volumes/<name>`, one
+`Atomics.wait` round trip per call. Champagne now serves all of YoreFS as
+**Yore**. It shows under Devices in every Open and Save panel, and Filer's
+Open With ▸ Champagne starts TextEdit on the file where it already is.
+
+Three things mattered:
+
+- **Ids.** The guest names files by 32-bit numbers that must survive renames
+  and sessions. YoreFS ids are UUIDs, so a persisted counter map gives out
+  numbers and never reuses one. A hash would have been shorter, and one
+  collision would point an alias at the wrong document.
+- **Safe save.** TextEdit saves by writing a copy and renaming it over the
+  document. A plain rename would give Yore a new file each time. Instead, a
+  rename over a file writes the copy's bytes and attributes *into* the
+  existing record, so the document keeps its id, icon, desktop position and
+  history. TextEdit wants a `.TemporaryItems` at the top of the disk, which
+  is read-only here. It falls back to a folder beside the document and
+  removes it afterwards, so nothing special was needed.
+- **Times.** YoreFS stamps every write with its own clock, and TextEdit
+  sets times with `utimes` before it renames. Those are kept in a record
+  field and reported while the record is unchanged since the write that
+  stored them, judged on YoreFS's own clock. The first version compared
+  against `Date.now()`, and the test's fake clock caught it.
+
+A shared test suite now runs against both this adapter and the fork's
+`MemoryVolume`, the reference implementation, so the two can't drift on
+what rename-over, exchange or `EPERM` mean. Change notifications closed the
+loop: `Files.watch` feeds the channel's `notify`, and a file Filer creates
+appears in TextEdit's open panel about three seconds later.
+
 ## Lessons
 
 - **Find the one constraint that decides everything, early.** "The worker never
@@ -209,3 +294,12 @@ The rest is honest gaps:
   system callback.
 - **A shared toolchain is shared state.** Building one Emscripten port changed
   every other project's CMake results on the machine.
+- **When a log line disagrees between two builds, read the next line too.**
+  The argv difference was noise. The real difference, a second process that
+  never exits, was printed beside it the whole time.
+- **A stubbed syscall returning 0 is a lie the guest builds on.** `setuid`
+  "succeeding" without doing anything didn't fail loudly. It created a
+  second login session three processes away.
+- **Run the reference implementation through your tests.** The fork's
+  `MemoryVolume` caught that a folder removed with `remove` must give
+  `EPERM`, not `EISDIR`, before a guest ever tried.

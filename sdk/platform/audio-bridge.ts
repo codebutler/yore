@@ -8,13 +8,14 @@ import { onDesktopPointer, onGlobalKeys, type Dispose } from "./input.ts";
 import { ensureAudio } from "./audio.ts";
 import { getAudioCtx, getMasterGain } from "./web-audio.ts";
 
-export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan";
-export type AudioBridgeParam = "gain" | "frequency" | "pan" | "playbackRate";
+export type AudioBridgeNodeKind = "gain" | "osc" | "src" | "pan" | "convolver" | "compressor";
+export type AudioBridgeParam = "gain" | "frequency" | "detune" | "pan" | "playbackRate";
 export type AudioBridgeParamMethod =
   | "value"
   | "setValueAtTime"
   | "linearRampToValueAtTime"
   | "exponentialRampToValueAtTime"
+  | "setTargetAtTime"
   | "cancelScheduledValues";
 
 export type AudioBridgeOperation =
@@ -26,6 +27,14 @@ export type AudioBridgeOperation =
       readonly channels: readonly Float32Array<ArrayBuffer>[];
     }
   | { readonly op: "srcbuf"; readonly id: number; readonly buf: number }
+  | { readonly op: "convbuf"; readonly id: number; readonly buf: number }
+  | {
+      readonly op: "wave";
+      readonly id: number;
+      readonly real: Float32Array<ArrayBuffer>;
+      readonly imag: Float32Array<ArrayBuffer>;
+    }
+  | { readonly op: "osc-wave"; readonly id: number; readonly wave: number }
   | {
       readonly op: "prop";
       readonly id: number;
@@ -40,10 +49,22 @@ export type AudioBridgeOperation =
       readonly args: readonly number[];
     }
   | { readonly op: "connect"; readonly id: number; readonly target: number }
-  | { readonly op: "disconnect"; readonly id: number }
+  | {
+      readonly op: "connect-param";
+      readonly id: number;
+      readonly target: number;
+      readonly param: AudioBridgeParam;
+    }
+  | {
+      readonly op: "disconnect";
+      readonly id: number;
+      readonly target?: number;
+      readonly param?: AudioBridgeParam;
+    }
   | { readonly op: "start"; readonly id: number; readonly when: number | null }
   | { readonly op: "stop"; readonly id: number; readonly when: number | null }
   | { readonly op: "watch-ended"; readonly id: number }
+  | { readonly op: "release"; readonly id: number }
   | { readonly op: "resume" };
 
 export interface AudioBridgeTime {
@@ -65,16 +86,37 @@ export interface AudioBridgeOptions {
 function nodeParam(node: AudioNode | undefined, name: AudioBridgeParam): AudioParam | null {
   if (node instanceof GainNode && name === "gain") return node.gain;
   if (node instanceof OscillatorNode && name === "frequency") return node.frequency;
+  if (node instanceof OscillatorNode && name === "detune") return node.detune;
   if (node instanceof StereoPannerNode && name === "pan") return node.pan;
   if (node instanceof AudioBufferSourceNode && name === "playbackRate") return node.playbackRate;
+  if (node instanceof AudioBufferSourceNode && name === "detune") return node.detune;
   return null;
+}
+
+function createNode(context: AudioContext, kind: AudioBridgeNodeKind): AudioNode {
+  switch (kind) {
+    case "gain":
+      return context.createGain();
+    case "osc":
+      return context.createOscillator();
+    case "src":
+      return context.createBufferSource();
+    case "convolver":
+      return context.createConvolver();
+    case "compressor":
+      return context.createDynamicsCompressor();
+    case "pan":
+      return typeof context.createStereoPanner === "function"
+        ? context.createStereoPanner()
+        : context.createGain();
+  }
 }
 
 export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBridge {
   const nodes = new Map<number, AudioNode>();
   const buffers = new Map<number, AudioBuffer>();
   const watched = new Set<number>();
-  const sourceBuffers = new Map<number, number>();
+  const waves = new Map<number, PeriodicWave>();
   let master: GainNode | null = null;
   let timeTimer: ReturnType<typeof setInterval> | null = null;
   let removeUnlock: Dispose | null = null;
@@ -130,8 +172,8 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
     master = null;
     nodes.clear();
     buffers.clear();
+    waves.clear();
     watched.clear();
-    sourceBuffers.clear();
   };
 
   const apply = (operations: readonly AudioBridgeOperation[]): void => {
@@ -141,23 +183,14 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
       try {
         switch (operation.op) {
           case "node": {
-            const node =
-              operation.kind === "gain"
-                ? context.createGain()
-                : operation.kind === "osc"
-                  ? context.createOscillator()
-                  : operation.kind === "src"
-                    ? context.createBufferSource()
-                    : typeof context.createStereoPanner === "function"
-                      ? context.createStereoPanner()
-                      : context.createGain();
+            const node = createNode(context, operation.kind);
             nodes.set(operation.id, node);
             if (node instanceof AudioScheduledSourceNode) {
               node.onended = () => {
+                // A source plays once, so it is done. Its buffer may be
+                // shared (a synth's noise for every drum hit): the worker
+                // releases buffers when it drops them.
                 nodes.delete(operation.id);
-                const bufferId = sourceBuffers.get(operation.id);
-                sourceBuffers.delete(operation.id);
-                if (bufferId !== undefined) buffers.delete(bufferId);
                 if (watched.delete(operation.id)) options.onEnded(operation.id);
               };
             }
@@ -179,10 +212,22 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
           case "srcbuf": {
             const source = nodes.get(operation.id);
             const buffer = buffers.get(operation.buf);
-            if (source instanceof AudioBufferSourceNode && buffer) {
-              source.buffer = buffer;
-              sourceBuffers.set(operation.id, operation.buf);
-            }
+            if (source instanceof AudioBufferSourceNode && buffer) source.buffer = buffer;
+            break;
+          }
+          case "convbuf": {
+            const convolver = nodes.get(operation.id);
+            const buffer = buffers.get(operation.buf);
+            if (convolver instanceof ConvolverNode && buffer) convolver.buffer = buffer;
+            break;
+          }
+          case "wave":
+            waves.set(operation.id, context.createPeriodicWave(operation.real, operation.imag));
+            break;
+          case "osc-wave": {
+            const oscillator = nodes.get(operation.id);
+            const wave = waves.get(operation.wave);
+            if (oscillator instanceof OscillatorNode && wave) oscillator.setPeriodicWave(wave);
             break;
           }
           case "prop": {
@@ -214,6 +259,12 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
                 Math.max(1e-4, operation.args[0] ?? 0),
                 operation.args[1] ?? 0,
               );
+            } else if (operation.method === "setTargetAtTime") {
+              parameter.setTargetAtTime(
+                operation.args[0] ?? 0,
+                operation.args[1] ?? 0,
+                Math.max(1e-4, operation.args[2] ?? 0),
+              );
             } else {
               parameter.cancelScheduledValues(operation.args[0] ?? 0);
             }
@@ -225,9 +276,33 @@ export function createWineAudioBridge(options: AudioBridgeOptions): WineAudioBri
             if (from && to) from.connect(to);
             break;
           }
-          case "disconnect":
-            nodes.get(operation.id)?.disconnect();
+          case "connect-param": {
+            const from = nodes.get(operation.id);
+            const to = nodeParam(nodes.get(operation.target), operation.param);
+            if (from && to) from.connect(to);
+            break;
+          }
+          case "disconnect": {
+            // A disconnected node may be connected again (a synth rebinds its
+            // output), so it stays until the worker releases it.
+            const from = nodes.get(operation.id);
+            if (!from) break;
+            if (operation.target === undefined) {
+              from.disconnect();
+              break;
+            }
+            const node = operation.target === 0 ? master : nodes.get(operation.target);
+            if (!node) break;
+            const parameter = operation.param ? nodeParam(node, operation.param) : null;
+            if (parameter) from.disconnect(parameter);
+            else if (!operation.param) from.disconnect(node);
+            break;
+          }
+          case "release":
             nodes.delete(operation.id);
+            buffers.delete(operation.id);
+            waves.delete(operation.id);
+            watched.delete(operation.id);
             break;
           case "start": {
             const source = nodes.get(operation.id);

@@ -32,12 +32,12 @@ export default async function (driver: RecorderDriver): Promise<void> {
   }
   const mirc = await files.stat(`${dir}/mirc.exe`);
   if (!mirc) throw new Error("mIRC was not staged");
-  const wine = await apps.loadAppModule("wine");
+  const wine = await apps.loadAppModule("berrrywine");
   if (!wine.openFile) throw new Error("Wine has no file launcher");
   await wine.openFile(mirc);
   await driver.until(
     "mIRC guest window",
-    () => titles("wine").some((title) => /mIRC/i.test(title)),
+    () => titles("berrrywine").some((title) => /mIRC/i.test(title)),
     120_000,
   );
 
@@ -57,7 +57,7 @@ export default async function (driver: RecorderDriver): Promise<void> {
 
   console.log("[busy-shutdown-smoke] windows", {
     buzz: titles("buzz"),
-    wine: titles("wine"),
+    wine: titles("berrrywine"),
     executor: titles("executor"),
   });
   const screenshot =

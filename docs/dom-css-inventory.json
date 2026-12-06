@@ -1353,7 +1353,7 @@
       ]
     },
     {
-      "path": "apps/wine/wine-common.ts",
+      "path": "apps/berrrywine/wine-common.ts",
       "owner": "shared-policy-or-data",
       "findings": {
         "style-property": [
@@ -1364,15 +1364,15 @@
         ]
       },
       "literalConsumers": [
-        "apps/wine/hlp-open.ts",
-        "apps/wine/index.ts",
-        "apps/wine/wine-common.test.ts",
-        "apps/wine/wine-worker-shell.ts",
-        "apps/wine/worker/guest-main.ts"
+        "apps/berrrywine/hlp-open.ts",
+        "apps/berrrywine/index.ts",
+        "apps/berrrywine/wine-common.test.ts",
+        "apps/berrrywine/wine-worker-shell.ts",
+        "apps/berrrywine/worker/guest-main.ts"
       ]
     },
     {
-      "path": "apps/wine/worker/guest-main.ts",
+      "path": "apps/berrrywine/worker/guest-main.ts",
       "owner": "shared-policy-or-data",
       "findings": {
         "style-property": [
@@ -1380,7 +1380,7 @@
         ]
       },
       "literalConsumers": [
-        "apps/wine/worker/guest-worker.ts"
+        "apps/berrrywine/worker/guest-worker.ts"
       ]
     },
     {
@@ -7533,8 +7533,8 @@
         ]
       },
       "literalConsumers": [
-        "apps/wine/worker/shim.test.ts",
-        "apps/wine/worker/shim.ts"
+        "apps/berrrywine/worker/shim.test.ts",
+        "apps/berrrywine/worker/shim.ts"
       ]
     },
     {
@@ -7596,7 +7596,7 @@
         ]
       },
       "literalConsumers": [
-        "apps/wine/worker/guest-main.ts",
+        "apps/berrrywine/worker/guest-main.ts",
         "sdk/platform/vendors/classicube-worker-host.ts",
         "sdk/platform/vendors/dosbox-worker-host.ts",
         "sdk/platform/vendors/gecko-worker-host.ts",

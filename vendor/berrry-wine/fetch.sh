@@ -16,10 +16,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 FORK_URL="${BERRRY_WINE_FORK_URL:-https://github.com/codebutler/berrry-wine}"
-FORK_REF="e75da4ee83de8fb82d683be41b8b77771c8e2af3"
+FORK_REF="92193eea51e7d87d4a897780f6d2792f8e94838d"
 
 # The classic scripts the worker importScripts, in load order
-# (js/apps/wine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
+# (apps/berrrywine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
 # hlp-parser.js, which pc's own .hlp tests import.
 LIB_FILES=(
   region-map.generated.js mem-utils.js dib.js gdi-surface.js surface.js
@@ -36,6 +36,10 @@ LIB_FILES=(
   worker-imports.js vfs-seed.js shared-heap.js host-imports.js thread-manager.js
   hlp-parser.js
 )
+# Third-party libraries the engine looks up by global name: TinySynth, the
+# General MIDI synthesizer MIDI output plays through (without it the engine
+# falls back to plain oscillators).
+VENDOR_LIB_FILES=(webaudio-tinysynth.js)
 # The shared render Worker the GPU stream (Direct3D, OpenGL, Glide) draws in,
 # the adapters it importScripts by name, and the host-import signatures its
 # manager fetches.
@@ -66,10 +70,11 @@ echo "Building the engine (tools/build-compile-wat.js)…"
 ( cd "$SRC" && node tools/build-compile-wat.js --out="$TMP/wine-assembly.wasm" >/dev/null )
 
 rm -rf lib src build fonts icons
-mkdir -p lib build src fonts/subset fonts/liberation fonts/comic-relief icons/system
+mkdir -p lib/vendor build src fonts/subset fonts/liberation fonts/comic-relief icons/system
 cp "$SRC/host.js" host.js
 cp "$SRC/LICENSE" LICENSE
 for f in "${LIB_FILES[@]}" "${RENDER_FILES[@]}"; do cp "$SRC/lib/$f" "lib/$f"; done
+for f in "${VENDOR_LIB_FILES[@]}"; do cp "$SRC/lib/vendor/$f" "lib/vendor/$f"; done
 cp "$TMP/wine-assembly.wasm" build/wine-assembly.wasm
 cp "$TMP/wine-assembly.compat.wasm" build/wine-assembly.compat.wasm
 cp "$SRC/src/api_table.json" src/api_table.json

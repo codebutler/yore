@@ -39,6 +39,22 @@ export function pickDistro(index: DistroIndex, name: string, abi: number): Distr
   return { file, size, sha256 };
 }
 
+/**
+ * The GitHub repositories whose releases may carry the image: upstream
+ * unkernel's, and our fork's, which builds the sid image upstream does not
+ * publish (KW_DEBIAN_SUITE=sid in guest/distro/debian/pins.sh).
+ */
+export const RELEASE_REPOS = ["pithings/unkernel", "codebutler/unkernel"] as const;
+export type ReleaseRepo = (typeof RELEASE_REPOS)[number];
+
+export function isReleaseRepo(value: string): value is ReleaseRepo {
+  return (RELEASE_REPOS as readonly string[]).includes(value);
+}
+
+export function releaseUrl(repo: ReleaseRepo, tag: string): string {
+  return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`;
+}
+
 export function pointerFor(entry: DistroImage & { abi: number }, base: string): LatestPointer {
   const version = entry.sha256.slice(0, 16);
   const directory = `${base.replace(/\/$/, "")}/${version}`;
@@ -135,13 +151,13 @@ async function upload(path: string, key: string, contentType: string): Promise<v
     throw new Error(`rclone upload of ${key} exited with status ${String(exitCode)}`);
 }
 
-async function mirror(tag: string, publish: boolean): Promise<void> {
+async function mirror(repo: ReleaseRepo, tag: string, publish: boolean): Promise<void> {
   const source = await Bun.file(new URL("../../vendor/unkernel/SOURCE.md", import.meta.url)).text();
   const abi = Number(/^KERNEL_ABI=(\d+)$/m.exec(source)?.[1]);
   if (!Number.isSafeInteger(abi))
     throw new Error("Missing or invalid KERNEL_ABI in vendor/unkernel/SOURCE.md");
 
-  const release = `https://github.com/pithings/unkernel/releases/download/${encodeURIComponent(tag)}`;
+  const release = releaseUrl(repo, tag);
   const index = parseIndex(await (await download(`${release}/distros.json`)).json());
   const entry = pickDistro(index, "debian", abi);
   if (
@@ -197,13 +213,17 @@ if (import.meta.main) {
   const { values } = parseArgs({
     options: {
       tag: { type: "string" },
+      repo: { type: "string", default: "pithings/unkernel" },
       publish: { type: "boolean", default: false },
     },
   });
   if (!values.tag?.trim() || values.tag === "." || values.tag === "..") {
     throw new Error(
-      "Usage: bun scripts/linux/mirror-unkernel-distro.ts --tag <release-tag> [--publish]",
+      "Usage: bun scripts/linux/mirror-unkernel-distro.ts --tag <release-tag> [--repo <owner/name>] [--publish]",
     );
   }
-  await mirror(values.tag, values.publish);
+  if (!isReleaseRepo(values.repo)) {
+    throw new Error(`--repo must be one of ${RELEASE_REPOS.join(", ")}`);
+  }
+  await mirror(values.repo, values.tag, values.publish);
 }

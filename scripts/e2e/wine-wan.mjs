@@ -22,10 +22,11 @@
 
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildGuestExe } from "./lib/mingw.mjs";
 
 /** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
@@ -46,18 +47,9 @@ if (!exePath) {
   const src = path.join(HERE, "fixtures", "httpget.c");
   exePath = path.join(SHOTS, "httpget.exe");
   console.log("[e2e] building the guest exe with mingw…");
-  const cc = spawnSync(
-    "i686-w64-mingw32-gcc",
-    ["-O2", "-mwindows", src, "-o", exePath, "-lws2_32"],
-    {
-      encoding: "utf8",
-    },
-  );
-  if (cc.status !== 0) {
-    console.error(
-      "FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):",
-      cc.stderr || cc.error,
-    );
+  const cc = buildGuestExe(src, exePath, ["-lws2_32"]);
+  if (!cc.ok) {
+    console.error("FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):", cc.error);
     process.exit(1);
   }
 }
@@ -218,7 +210,7 @@ await page.evaluate(async () => {
 
 // The guest fetches before it opens its window, so the transcript is the
 // signal; the window only has to exist (its canvas is renderer-private).
-await page.waitForFunction(() => document.querySelector('.yore-window[app="wine"]'), null, {
+await page.waitForFunction(() => document.querySelector('.yore-window[app="berrrywine"]'), null, {
   timeout: 120000,
   polling: 300,
 });
@@ -243,7 +235,7 @@ await page.waitForTimeout(1200);
 await page.screenshot({ path: path.join(SHOTS, "wine-httpget.png") });
 try {
   const box = await page.evaluate(() => {
-    const win = document.querySelector('.yore-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="berrrywine"]');
     const r = win.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });

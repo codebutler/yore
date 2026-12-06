@@ -6,8 +6,8 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
-import { WINE_DEMOS } from "../apps/wine/catalog.ts";
-import { WINE_LOCAL_DEMOS } from "../apps/wine/catalog-local.ts";
+import { WINE_DEMOS } from "../apps/berrrywine/catalog.ts";
+import { WINE_LOCAL_DEMOS } from "../apps/berrrywine/catalog-local.ts";
 
 const require = createRequire(import.meta.url);
 /** @typedef {{w:number,h:number,pixels:Uint8Array|Uint8ClampedArray}} ExtractedIcon */
@@ -41,18 +41,18 @@ const extractIconRgba = (bytes) => extract("extractIconRgba", bytes);
 /** @param {Uint8Array} bytes */
 const extractIcoFileRgba = (bytes) => extract("extractIcoFileRgba", bytes);
 const root = resolve(import.meta.dir, "..");
-const output = join(root, "apps/wine/icons");
+const output = join(root, "apps/berrrywine/icons");
 const previewBase = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
 const demos = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
 // A program without an icon of its own shows its family's: the DirectX SDK
-// samples the SDK's directx.ico (apps/wine/icons/sources/README.md). Any
+// samples the SDK's directx.ico (apps/berrrywine/icons/sources/README.md). Any
 // other program falls back to the runtime's stock IDI_APPLICATION icon.
 /** @type {Record<string, string>} */
 const GROUP_FALLBACK_ICONS = { "DirectX SDK Samples": "sources/directx.ico" };
 /** @type {Map<string, NonNullable<ReturnType<typeof extractIcoFileRgba>>>} */
 const groupFallbacks = new Map();
 for (const [group, file] of Object.entries(GROUP_FALLBACK_ICONS)) {
-  const icon = extractIcoFileRgba(await readFile(join(root, "apps/wine/icons", file)));
+  const icon = extractIcoFileRgba(await readFile(join(root, "apps/berrrywine/icons", file)));
   if (!icon) throw new Error(`Cannot decode ${file}`);
   groupFallbacks.set(group, icon);
 }

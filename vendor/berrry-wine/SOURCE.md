@@ -11,8 +11,21 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `e75da4ee83de8fb82d683be41b8b77771c8e2af3` (2026-12-05).
-- **Since the previous pin (`c28fcdc3`, 2026-11-25):**
+- **Vendored snapshot:** fork commit `92193eea51e7d87d4a897780f6d2792f8e94838d` (2026-12-05).
+- **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
+  (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
+  General MIDI synthesizer the engine plays MIDI output through. Without it
+  the engine falls back to plain oscillators. `fetch.sh` copies it with
+  `VENDOR_LIB_FILES`.
+- **Since the previous pin (`e75da4ee`, 2026-12-05):**
+  - MIDI SysEx is received instead of refused. `midiOutLongMsg` and
+    `MEVT_LONGMSG` stream events used to throw and end the process, so
+    Winamp's MIDI plug-in died on any song that opens with a GM System On or
+    GS reset (8 of Amp's 14). The device now acts on the GM, GM2, GS and XG
+    resets and discards other exclusive messages; the stream parser steps
+    over long events' bytes and keeps their time. Only `lib/host-audio.js`
+    changed; the engine wasm is byte-identical.
+- **Before that (`c28fcdc3` → `e75da4ee`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
     down from the fork's 4096 (the memory map cannot place more); mIRC's
@@ -68,7 +81,7 @@ audio, threading and network imports.
     masked artwork (XOR, mask, XOR) came out in the wrong colours.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
-    pc's replacement in `apps/wine/worker/guest-main.ts` records none, since
+    pc's replacement in `apps/berrrywine/worker/guest-main.ts` records none, since
     it paints per-window views.
 - **Upstream base:** the fork's `main` merges upstream at `941a3678`
   (2026-12-04), 1,599 upstream commits past the previous base `796e017d`.
@@ -88,7 +101,7 @@ artifacts it writes.
 | `build/wine-assembly.wasm` | engine, tail calls |
 | `build/wine-assembly.compat.wasm` | engine, no tail calls (host.js picks at runtime) |
 | `host.js` | the `WineAssembly` host class |
-| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`apps/wine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
+| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`apps/berrrywine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
 | `lib/d3d-render-worker.js`, `lib/gpu-stream-render-worker.js`, `lib/d3dim-render-worker.js`, `lib/host-import-sigs.generated.json` | the GPU stream's shared render Worker, its adapters and the import signatures it is built with |
 | `lib/region-map.generated.js` | guest memory layout; must come from the same commit as the wasm (host.js refuses a mismatched layout hash) |
 | `src/api_table.json` | ordinal → API resolution, fetched by `init()` |
@@ -104,7 +117,7 @@ media import, LAN lobby), guest threads, the recorder, and
 
 ## How pc drives it
 
-All of it runs in one dedicated worker (`js/apps/wine/worker/guest-main.ts`,
+All of it runs in one dedicated worker (`apps/berrrywine/worker/guest-main.ts`,
 issue #594); the shell (`wine-worker-shell.ts`) owns the Yore windows.
 
 - **Boot.** The worker sets `WINE_SOURCE_VERSION`, resolves the runtime's
@@ -330,7 +343,7 @@ and each verified with the fork's runner:
   the message moved right of it.
 - A USER trace: `set_user_trace(mask)` narrates non-client presses and
   system commands (1) and menus (2) through the `user_trace` host import. In
-  pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
+  pc, `localStorage["yore.berrrywine.userTrace"]="1"` turns it on together with the
   renderer's input-routing trace (`[wine-input]`), in the guest worker's
   console.
 - TreeView items sit where comctl32 puts them (16px rows, 19px columns, the

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pickDistro, pointerFor } from "./mirror-unkernel-distro.ts";
+import { isReleaseRepo, pickDistro, pointerFor, releaseUrl } from "./mirror-unkernel-distro.ts";
 
 const abi = 7;
 const sha256 = "0123456789abcdef".repeat(4);
@@ -42,4 +42,16 @@ test("pointer url is under /packages/linux-debian/<version>/", () => {
     },
     packages: "/packages/linux-debian/0123456789abcdef/packages.txt",
   });
+});
+
+test("only upstream unkernel and our fork are release sources", () => {
+  expect(isReleaseRepo("pithings/unkernel")).toBe(true);
+  expect(isReleaseRepo("codebutler/unkernel")).toBe(true);
+  expect(isReleaseRepo("someone/unkernel")).toBe(false);
+});
+
+test("release url names the repository and escapes the tag", () => {
+  expect(releaseUrl("codebutler/unkernel", "debian-sid/20261123")).toBe(
+    "https://github.com/codebutler/unkernel/releases/download/debian-sid%2F20261123",
+  );
 });

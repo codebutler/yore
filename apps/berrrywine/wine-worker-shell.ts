@@ -467,6 +467,21 @@ export function createWineWorkerDriver(
     syncHostFocus();
   });
 
+  // Win32 gives the keyboard to the window holding focus. When the guest's
+  // keyboard window changes (Notepad opens Save As, the dialog closes again),
+  // move keyboard focus to that view's canvas, or typed keys reach no canvas at all
+  // until the user clicks: a dialog is a Yore window of its own, and opening it
+  // left focus on the page. Only while this program's windows are the active
+  // ones, so it never takes the keyboard from another app.
+  let keyboardHwnd = 0;
+  function focusKeyboardView(): void {
+    if (!hostFocused) return;
+    const canvas = views.get(keyboardHwnd)?.canvas;
+    if (focusDebug)
+      console.log(`[wine-focus] keyboard ${keyboardHwnd.toString(16)} canvas=${String(!!canvas)}`);
+    canvas?.focus();
+  }
+
   function adoptPrimary(view: ShellView): void {
     primaryAssigned = true;
     const canvas = makeViewCanvas(view);
@@ -561,6 +576,8 @@ export function createWineWorkerDriver(
       positionNative(view);
       showWindowGroup(el);
       syncHostFocus();
+      // The guest may have given this window the keyboard before it mounted.
+      if (hwnd === keyboardHwnd) focusKeyboardView();
     });
   }
 
@@ -1221,6 +1238,10 @@ export function createWineWorkerDriver(
         break;
       case "view-restore":
         onViewRestore(m.hwnd);
+        break;
+      case "view-keyboard":
+        keyboardHwnd = m.hwnd;
+        focusKeyboardView();
         break;
       case "cursor":
         onCursor(m.name);

@@ -37,26 +37,37 @@ export interface BootSibling {
 // (routed through Yore's master gain so volume/mute apply). Node ids are
 // worker-allocated ints; target 0 is the driver's master gain.
 
-export type AudioNodeKind = "gain" | "osc" | "src" | "pan";
-export type AudioParamName = "gain" | "frequency" | "pan" | "playbackRate";
+export type AudioNodeKind = "gain" | "osc" | "src" | "pan" | "convolver" | "compressor";
+export type AudioParamName = "gain" | "frequency" | "detune" | "pan" | "playbackRate";
 export type AudioParamMethod =
   | "value"
   | "setValueAtTime"
   | "linearRampToValueAtTime"
   | "exponentialRampToValueAtTime"
+  | "setTargetAtTime"
   | "cancelScheduledValues";
 
 export type AudioOp =
   | { op: "node"; id: number; kind: AudioNodeKind }
   | { op: "buffer"; id: number; rate: number; channels: Float32Array<ArrayBuffer>[] }
   | { op: "srcbuf"; id: number; buf: number }
+  /** A convolver's impulse response. */
+  | { op: "convbuf"; id: number; buf: number }
+  /** createPeriodicWave(real, imag), kept under `id` for osc-wave. */
+  | { op: "wave"; id: number; real: Float32Array<ArrayBuffer>; imag: Float32Array<ArrayBuffer> }
+  | { op: "osc-wave"; id: number; wave: number }
   | { op: "prop"; id: number; prop: "type" | "loop"; value: string | boolean }
   | { op: "param"; id: number; param: AudioParamName; method: AudioParamMethod; args: number[] }
   | { op: "connect"; id: number; target: number }
-  | { op: "disconnect"; id: number }
+  /** Connect a node to another node's AudioParam (modulation). */
+  | { op: "connect-param"; id: number; target: number; param: AudioParamName }
+  /** Disconnect all outputs, or only those to `target` (its `param` if given). */
+  | { op: "disconnect"; id: number; target?: number; param?: AudioParamName }
   | { op: "start"; id: number; when: number | null }
   | { op: "stop"; id: number; when: number | null }
   | { op: "watch-ended"; id: number }
+  /** The worker dropped its last reference to node or buffer `id`. */
+  | { op: "release"; id: number }
   | { op: "resume" };
 
 // ── main → worker ──────────────────────────────────────────────────────────
@@ -426,6 +437,15 @@ export interface ViewRestoreMessage {
   hwnd: number;
 }
 
+/** The guest top-level window that owns the keyboard changed (the one
+ *  holding keyboard focus, else the frontmost): a dialog opened or closed.
+ *  The shell moves keyboard focus to that view's canvas while this program's
+ *  windows are the active ones. 0 when there is none. */
+export interface ViewKeyboardMessage {
+  type: "view-keyboard";
+  hwnd: number;
+}
+
 /** The primary view's guest window is gone and the program has no other
  *  visible top-level window, but it is still running from the notification
  *  area (it has a Shell_NotifyIcon icon): hide the primary Yore window rather than leave
@@ -575,6 +595,7 @@ export type WorkerToMain =
   | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
+  | ViewKeyboardMessage
   | ViewHideMessage
   | ViewFrameMessage
   | DropdownFrameMessage

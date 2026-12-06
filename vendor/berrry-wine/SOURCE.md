@@ -12,6 +12,11 @@ audio, threading and network imports.
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
 - **Vendored snapshot:** fork commit `92193eea51e7d87d4a897780f6d2792f8e94838d` (2026-12-05).
+- **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
+  (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
+  General MIDI synthesizer the engine plays MIDI output through. Without it
+  the engine falls back to plain oscillators. `fetch.sh` copies it with
+  `VENDOR_LIB_FILES`.
 - **Since the previous pin (`e75da4ee`, 2026-12-05):**
   - MIDI SysEx is received instead of refused. `midiOutLongMsg` and
     `MEVT_LONGMSG` stream events used to throw and end the process, so

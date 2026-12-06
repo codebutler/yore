@@ -663,3 +663,11 @@ test("Z: a guest CreateFile open of a listed file reads its real bytes (real Vir
     ),
   ).toEqual(Array.from(midi));
 });
+
+// GetLogicalDrives (and so the Open dialog's drive list) enumerates C:, D:
+// and the VirtualFS's driveTypes; a Z: known only as a directory is invisible.
+test("Z: is a fixed drive Win32 programs enumerate (real VirtualFS)", () => {
+  const vfs = loadVirtualFs();
+  wrapLiveFs(vfs, { host: makeHostClient() });
+  expect(vfs.driveTypes?.get("z")).toBe(3);
+});

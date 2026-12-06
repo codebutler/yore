@@ -102,6 +102,10 @@ export const WORKER_RUNTIME_SCRIPTS = [
   "lib/storage.js",
   "lib/filesystem.js",
   "lib/font-substitutions.js",
+  // TinySynth (fetch.sh's VENDOR_LIB_FILES): the General MIDI synthesizer
+  // MIDI output plays through. It defines a global the engine looks up when
+  // a program opens a MIDI device, through the worker's AudioContext proxy.
+  "lib/vendor/webaudio-tinysynth.js",
   "lib/host-audio.js",
   "lib/host-window.js",
   // The GPU stream (Direct3D, OpenGL, Glide): the guest's frontend, and the
@@ -209,6 +213,8 @@ export interface WineExports {
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
+  /** The guest window with keyboard focus (0 if none). */
+  get_focus_hwnd?(): number;
   opendlg_refresh_listbox?(dlgHwnd: number): void;
   hittest_sync?(hwnd: number, x: number, y: number): number;
   get_capture_hwnd?(): number;

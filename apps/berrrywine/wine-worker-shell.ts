@@ -115,8 +115,8 @@ interface GuestPointer {
   readonly detail?: number;
 }
 
-// Each guest's tray ids are "wine:<driver>:<hwnd>:<id>" — the "wine:" prefix
-// makes them the Wine app's icons in the process registry.
+// Each guest's tray ids are "berrrywine:<driver>:<hwnd>:<id>" — the app-id prefix
+// makes them Berrrywine's icons in the process registry.
 let nextTrayDriver = 1;
 
 // Keys the browser/OS keeps even while the guest has focus (close tab, reload,
@@ -228,7 +228,7 @@ export function createWineWorkerDriver(
   cb: WineCallbacks,
   mode: WineDecorations = "managed",
   /** Per-instance WM group (taskbar cluster + independent-stack siblings). */
-  group = "wine",
+  group = "berrrywine",
 ): WineDriver {
   const host = hostWidget;
   const retirement = environmentOf(hostWidget).retirement;
@@ -256,7 +256,7 @@ export function createWineWorkerDriver(
   // each one a connection through Yore's shared vnet / Wisp seam.
   const uplinkStreams = new Map<number, SocketModule.Connection | null>();
   // The guest's Shell_NotifyIcon icons, mirrored into Yore's tray.
-  const trayPrefix = `wine:${String(nextTrayDriver++)}:`;
+  const trayPrefix = `berrrywine:${String(nextTrayDriver++)}:`;
   const trayIds = new Set<string>();
 
   function onTrayIcons(icons: readonly TrayIconState[]): void {
@@ -510,7 +510,7 @@ export function createWineWorkerDriver(
     const hwnd = view.hwnd;
     void mountToolkitWindow(
       {
-        app: "wine",
+        app: "berrrywine",
         group,
         // `title` is the yore-window's unique `name` attribute — keep it
         // internal-unique; the visible label is set via window.setTitle.
@@ -722,7 +722,7 @@ export function createWineWorkerDriver(
   function wireViewInput(view: ShellView): () => void {
     const cv = view.canvas;
     if (!cv) throw new Error("Wine view has no input canvas");
-    if (readLocalStorage("yore.wine.inputDebug") === "1")
+    if (readLocalStorage("yore.berrrywine.inputDebug") === "1")
       console.log("[wine-input] wire", view.hwnd, cv.measure());
     const hwnd = view.hwnd;
 
@@ -783,7 +783,7 @@ export function createWineWorkerDriver(
     });
 
     cv.onPointer((e) => {
-      if (readLocalStorage("yore.wine.inputDebug") === "1" && e.phase !== "move")
+      if (readLocalStorage("yore.berrrywine.inputDebug") === "1" && e.phase !== "move")
         console.log("[wine-input] canvas pointer", hwnd, e.phase, e.clientX, e.clientY);
       if (e.phase === "down") {
         cv.focus();
@@ -806,7 +806,7 @@ export function createWineWorkerDriver(
       return { type: "prevent-default" };
     });
     cv.onKeyStroke((e) => {
-      if (readLocalStorage("yore.wine.inputDebug") === "1")
+      if (readLocalStorage("yore.berrrywine.inputDebug") === "1")
         console.log("[wine-input] canvas key", hwnd, e.kind, e.key, e.keyCode);
       const vk = e.keyCode;
       const mods = { shift: e.shift, ctrl: e.ctrl, alt: e.alt };
@@ -950,7 +950,12 @@ export function createWineWorkerDriver(
       // another desktop; openDialog then falls back to a screen modal.
       const end = await confirmDialog(
         `${exeName} is not responding. End the program? Unsaved work will be lost.`,
-        { parent: cb.getPrimaryWin(), title: "Wine", okLabel: "End Program", cancelLabel: "Wait" },
+        {
+          parent: cb.getPrimaryWin(),
+          title: "Berrrywine",
+          okLabel: "End Program",
+          cancelLabel: "Wait",
+        },
       );
       if (exited || tornDown) return; // resolved itself / closed while asking
       if (end) terminateFrozen();
@@ -1033,7 +1038,7 @@ export function createWineWorkerDriver(
     // to sheet onto — this one stays a centered screen modal.
     const w = cb.getPrimaryWin();
     if (w) w.detach();
-    void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Wine" });
+    void alertDialog(`Couldn’t start ${exeName}.\n\n${reason}`, { title: "Berrrywine" });
   }
 
   // The guest hit an unimplemented Win32 entry point (issue #797). This message
@@ -1050,7 +1055,7 @@ export function createWineWorkerDriver(
     // parent window goes away — the `failed` guard then suppresses the
     // follow-on exit alert, so the only notice naming the missing API would
     // vanish before it could be read.
-    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Wine" });
+    void alertDialog(unimplementedApiMessage(exeName, api), { title: "Berrrywine" });
   }
 
   // ── Audio bridge (worker proxy ops → the real shared AudioContext) ───────
@@ -1332,7 +1337,7 @@ export function createWineWorkerDriver(
       };
       // A worker-script error that escapes the guest-main harness is a crash.
       w.onerror = (e: ErrorEvent) => {
-        onFatal(e.message ? `Worker error: ${e.message}` : "The Wine worker crashed.");
+        onFatal(e.message ? `Worker error: ${e.message}` : "Berrrywine crashed.");
       };
 
       const dropdownTransfer = createDropdownFloat();
@@ -1383,8 +1388,8 @@ export function createWineWorkerDriver(
       }
 
       // Absolute URL bases: the worker's fetches resolve against ITS script
-      // URL (apps/wine/worker/), not the page, so hand it page-anchored
-      // absolute bases. This module lives at apps/wine/ → three levels up
+      // URL (apps/berrrywine/worker/), not the page, so hand it page-anchored
+      // absolute bases. This module lives at apps/berrrywine/ → three levels up
       // to the repo root (mirrors wine-window.ts's runtimeDllBase).
       const msg: Omit<BootMessage, "dropdownCanvas"> = {
         type: "boot",
@@ -1410,8 +1415,8 @@ export function createWineWorkerDriver(
         vendorBase: new URL("../../vendor/berrry-wine/", import.meta.url).href,
         runtimeDllBase: new URL("../../vendor/wine-runtime/", import.meta.url).href,
         dropdownDisplayPaced: dropdownTransfer.displayPaced,
-        // Opt-in guest/host API tracing: localStorage["yore.wine.verbose"]="1"
-        verbose: readLocalStorage("yore.wine.verbose") === "1",
+        // Opt-in guest/host API tracing: localStorage["yore.berrrywine.verbose"]="1"
+        verbose: readLocalStorage("yore.berrrywine.verbose") === "1",
         cursorDebug,
         userTrace: wineUserTrace(),
       };

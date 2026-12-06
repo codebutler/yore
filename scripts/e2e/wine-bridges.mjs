@@ -53,7 +53,7 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
 });
 // Managed decorations: the menu bar sits at the top of the view canvas.
 await page.evaluate(() => {
-  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.berrrywine.decorations", "managed");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
@@ -98,7 +98,7 @@ await page.evaluate(async (name) => {
 
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.yore-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="berrrywine"]');
     const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
@@ -111,7 +111,7 @@ await page.waitForTimeout(1500);
 
 const cvBox = async () =>
   page.evaluate(() => {
-    const win = document.querySelector('.yore-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="berrrywine"]');
     const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
     if (!cv) throw new Error("Wine canvas is unavailable");
     const r = cv.getBoundingClientRect();
@@ -146,7 +146,7 @@ await page.screenshot({ path: path.join(SHOTS, "2-open-dialog.png") });
 // right edge (Open / Cancel / Upload…). Probe down that column until the pc
 // picker appears (guest hit targets are bitmap, not DOM).
 const dlgBox = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="berrrywine"]')];
   const cvs = wins
     .map((w) => window.__pcE2E?.root(w)?.querySelector("canvas"))
     .filter((cv) => cv !== null && cv !== undefined)
@@ -167,7 +167,7 @@ for (let yy = 78; yy <= 118 && !pickerSeen; yy += 8) {
   // A stray hit on Open/Cancel dismisses the dialog — stop early if it died.
   if (!pickerSeen) {
     const alive = await page.evaluate(
-      (n) => document.querySelectorAll('.yore-window[app="wine"]').length >= n,
+      (n) => document.querySelectorAll('.yore-window[app="berrrywine"]').length >= n,
       2,
     );
     if (!alive) break;
@@ -213,7 +213,7 @@ console.log("[e2e] picked upload-me.txt through the pc picker ✓");
 // possible from here; instead confirm the dialog is still alive and the pick
 // round-trip didn't crash the worker — the heartbeat/window still present).
 const stillAlive = await page.evaluate(
-  () => document.querySelectorAll('.yore-window[app="wine"]').length >= 1,
+  () => document.querySelectorAll('.yore-window[app="berrrywine"]').length >= 1,
 );
 if (!stillAlive) fail("wine windows vanished after the upload round-trip (worker crash?)");
 console.log("[e2e] guest survived the upload round-trip ✓");

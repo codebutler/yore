@@ -24,7 +24,7 @@ function harness() {
       out.push(
         requiredFixtureValue(
           decodeFrame(f),
-          "apps/wine/worker/uplink.test.ts requires decodeFrame(f)",
+          "apps/berrrywine/worker/uplink.test.ts requires decodeFrame(f)",
         ),
       );
       up.wire.commit();

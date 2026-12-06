@@ -81,7 +81,7 @@ audio, threading and network imports.
     masked artwork (XOR, mask, XOR) came out in the wrong colours.
   - The runtime file list is unchanged. The renderer's `_repaintOnce` now
     records the windows a composite showed (`selection.displayWindows`);
-    pc's replacement in `apps/wine/worker/guest-main.ts` records none, since
+    pc's replacement in `apps/berrrywine/worker/guest-main.ts` records none, since
     it paints per-window views.
 - **Upstream base:** the fork's `main` merges upstream at `941a3678`
   (2026-12-04), 1,599 upstream commits past the previous base `796e017d`.
@@ -101,7 +101,7 @@ artifacts it writes.
 | `build/wine-assembly.wasm` | engine, tail calls |
 | `build/wine-assembly.compat.wasm` | engine, no tail calls (host.js picks at runtime) |
 | `host.js` | the `WineAssembly` host class |
-| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`apps/wine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
+| `lib/*.js` | the classic scripts the guest worker `importScripts`, in `WORKER_RUNTIME_SCRIPTS` order (`apps/berrrywine/wine-common.ts`), plus `hlp-parser.js` for pc's `.hlp` tests |
 | `lib/d3d-render-worker.js`, `lib/gpu-stream-render-worker.js`, `lib/d3dim-render-worker.js`, `lib/host-import-sigs.generated.json` | the GPU stream's shared render Worker, its adapters and the import signatures it is built with |
 | `lib/region-map.generated.js` | guest memory layout; must come from the same commit as the wasm (host.js refuses a mismatched layout hash) |
 | `src/api_table.json` | ordinal → API resolution, fetched by `init()` |
@@ -117,7 +117,7 @@ media import, LAN lobby), guest threads, the recorder, and
 
 ## How pc drives it
 
-All of it runs in one dedicated worker (`js/apps/wine/worker/guest-main.ts`,
+All of it runs in one dedicated worker (`apps/berrrywine/worker/guest-main.ts`,
 issue #594); the shell (`wine-worker-shell.ts`) owns the Yore windows.
 
 - **Boot.** The worker sets `WINE_SOURCE_VERSION`, resolves the runtime's
@@ -343,7 +343,7 @@ and each verified with the fork's runner:
   the message moved right of it.
 - A USER trace: `set_user_trace(mask)` narrates non-client presses and
   system commands (1) and menus (2) through the `user_trace` host import. In
-  pc, `localStorage["yore.wine.userTrace"]="1"` turns it on together with the
+  pc, `localStorage["yore.berrrywine.userTrace"]="1"` turns it on together with the
   renderer's input-routing trace (`[wine-input]`), in the guest worker's
   console.
 - TreeView items sit where comctl32 puts them (16px rows, 19px columns, the

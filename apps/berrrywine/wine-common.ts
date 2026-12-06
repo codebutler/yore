@@ -392,8 +392,8 @@ export function unimplementedApiMessage(exeName: string, api: string): string {
   const name = (api || "").trim();
   const named = name && name !== "(null/ordinal)" && !name.startsWith("(ordinal");
   const what = named
-    ? `a Windows function Yore’s Wine doesn’t implement yet:\n\n${name}`
-    : `a Windows function Yore’s Wine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
+    ? `a Windows function Berrrywine doesn’t implement yet:\n\n${name}`
+    : `a Windows function Berrrywine doesn’t implement yet — imported by ordinal, so the program doesn’t name it${name ? ` (${name})` : ""}.`;
   return (
     `${exeName} stopped: it called ${what}\n\n` +
     `Please report it at github.com/codebutler/pc/issues — the browser console has the full register dump.`

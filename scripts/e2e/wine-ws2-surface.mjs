@@ -18,10 +18,10 @@
 
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildGuestExe } from "./lib/mingw.mjs";
 
 /** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
@@ -38,16 +38,9 @@ await mkdir(SHOTS, { recursive: true });
 const exePath = arg("exe", "") || path.join(SHOTS, "ws2probe.exe");
 if (!arg("exe", "")) {
   console.log("[e2e] building the guest exe with mingw…");
-  const cc = spawnSync(
-    "i686-w64-mingw32-gcc",
-    ["-O2", "-mwindows", path.join(HERE, "fixtures", "ws2probe.c"), "-o", exePath, "-lws2_32"],
-    { encoding: "utf8" },
-  );
-  if (cc.status !== 0) {
-    console.error(
-      "FAIL: could not build ws2probe.exe (need i686-w64-mingw32-gcc):",
-      cc.stderr || cc.error,
-    );
+  const cc = buildGuestExe(path.join(HERE, "fixtures", "ws2probe.c"), exePath, ["-lws2_32"]);
+  if (!cc.ok) {
+    console.error("FAIL: could not build ws2probe.exe (need i686-w64-mingw32-gcc):", cc.error);
     process.exit(1);
   }
 }

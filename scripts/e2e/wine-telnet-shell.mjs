@@ -35,14 +35,14 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.berrrywine.decorations", "managed");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem(
     "yore.vnet.wan",
     JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }),
   );
   localStorage.setItem("yore.shellServer.serving", "1");
-  localStorage.setItem("yore.wine.verbose", "1");
+  localStorage.setItem("yore.berrrywine.verbose", "1");
 });
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {

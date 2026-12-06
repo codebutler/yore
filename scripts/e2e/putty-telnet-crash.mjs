@@ -27,10 +27,10 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.berrrywine.decorations", "managed");
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
-  localStorage.setItem("yore.wine.verbose", "1");
+  localStorage.setItem("yore.berrrywine.verbose", "1");
   localStorage.setItem(
     "yore.vnet.wan",
     JSON.stringify({ enabled: true, provider: "wisp-cloudflare" }),
@@ -81,7 +81,7 @@ await page.evaluate(async () => {
 for (let i = 0; i < 12; i++) {
   await page.waitForTimeout(1000);
   const s = await page.evaluate(async () => {
-    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map(
+    const wins = [...document.querySelectorAll('.yore-window[app="berrrywine"]')].map(
       (w) => w.querySelector(".yore-title-label")?.textContent,
     );
     const { getStatus } = await import("/sdk/system/shell-server.ts");

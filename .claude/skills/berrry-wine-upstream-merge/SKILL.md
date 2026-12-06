@@ -129,7 +129,7 @@ The grep must find nothing before you push.
    `BERRRY_WINE_FORK_URL=<path>`.
 2. If the runtime now loads new `lib/` scripts, add them to `LIB_FILES` or
    `RENDER_FILES` in `fetch.sh`, and to `RUNTIME_SCRIPTS` in
-   `apps/wine/wine-common.ts`, in load order.
+   `apps/berrrywine/wine-common.ts`, in load order.
 3. Update the provenance block in `vendor/berrry-wine/SOURCE.md`: the vendored
    snapshot sha and date, the new upstream base sha and date, the number of
    commits merged, and what changed for pc.
@@ -137,7 +137,7 @@ The grep must find nothing before you push.
    `bun scripts/build-wine-catalog.mjs --fork=<checkout>`, then
    `bun scripts/extract-wine-catalog-icons.mjs --missing`. Do not drop
    programs.
-5. Run the gates: `bun test apps/wine`, then
+5. Run the gates: `bun test apps/berrrywine`, then
    `bun run lint && bun run format:check && bun run typecheck`.
 6. Look at the result, per CLAUDE.md:
    - Run `scripts/e2e/wine-ws2-surface.mjs`.

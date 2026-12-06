@@ -1,4 +1,4 @@
-// Wine — runs Windows 98 (Win32 PE) executables via the vendored
+// Berrrywine — runs Windows 98 (Win32 PE) executables via the vendored
 // berrry-wine interpreter (vendor/berrry-wine/, MIT). One app: a catalog
 // window that browses ~110 programs (games, accessories, screensavers,
 // DirectX samples) and downloads+runs them, plus an "Open…" for a local .exe,
@@ -8,7 +8,7 @@
 // Microsoft winhlp32.exe under berrry-wine. Guest windows render with their
 // own Win98 frames (native/CSD) by default.
 export const manifest = {
-  label: "Wine",
+  label: "Berrrywine",
   kind: "app",
   category: "legacy",
   icon: "px-wine",
@@ -32,6 +32,6 @@ export const manifest = {
     "pinball",
   ],
   openExts: ["exe", "scr", "hlp"],
-  help: "apps/wine/help.md",
+  help: "apps/berrrywine/help.md",
   module: () => import("./index.ts"),
 };

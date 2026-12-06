@@ -48,7 +48,7 @@ test("Wine bootstrap preserves queued message and native scope identity", async 
   });
   const urls: string[] = [];
   const fixture = bootstrap(
-    { href: "https://wine.test/apps/wine/worker/guest-worker.ts" },
+    { href: "https://wine.test/apps/berrrywine/worker/guest-worker.ts" },
     (url) => {
       urls.push(url);
       return moduleReady;
@@ -73,7 +73,7 @@ test("Wine bootstrap preserves queued message and native scope identity", async 
   });
   await moduleReady;
   required(fixture.scope.onmessage, "bootstrap installs its live handler")({ data: third });
-  expect(urls).toEqual(["https://wine.test/apps/wine/worker/guest-main.ts"]);
+  expect(urls).toEqual(["https://wine.test/apps/berrrywine/worker/guest-main.ts"]);
   expect(seen).toEqual([first, second, third]);
   expect(seen[0]).toBe(first);
   expect(seen[1]).toBe(second);

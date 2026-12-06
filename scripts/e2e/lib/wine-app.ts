@@ -1,10 +1,10 @@
 import { loadAppModule } from "../../../sdk/system/apps.ts";
-import type { create } from "../../../apps/wine/index.ts";
+import type { create } from "../../../apps/berrrywine/index.ts";
 
 /** The fixed Wine registry entry is the maintained factory instance; checking
  * its executable capability preserves the actual object and receiver. */
 export async function loadWineApp(): Promise<ReturnType<typeof create>> {
-  const instance: unknown = await loadAppModule("wine");
+  const instance: unknown = await loadAppModule("berrrywine");
   if (
     instance === null ||
     typeof instance !== "object" ||

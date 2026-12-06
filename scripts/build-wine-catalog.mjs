@@ -1,4 +1,4 @@
-// Regenerate apps/wine/catalog.ts from berrry-wine's own app registry.
+// Regenerate apps/berrrywine/catalog.ts from berrry-wine's own app registry.
 //
 // The registry is the engine's `lib/apps.js` (what every program is made of:
 // its exe, DLLs, data files and launch settings). It is read from a checkout
@@ -30,7 +30,7 @@ import { z } from "zod";
 
 /** The asset host the registry's relative paths resolve against. */
 const ASSET_HOST = "https://berrry.wine/";
-const OUT = new URL("../apps/wine/catalog.ts", import.meta.url);
+const OUT = new URL("../apps/berrrywine/catalog.ts", import.meta.url);
 
 const forkArg = process.argv.find((a) => a.startsWith("--fork="));
 const FORK = forkArg ? forkArg.slice("--fork=".length) : process.env.BERRRY_WINE_SRC;
@@ -252,7 +252,7 @@ function pathsOf(f) {
   );
 }
 
-/** @import {WineDemo, WineDemoFile} from "../apps/wine/catalog.ts" */
+/** @import {WineDemo, WineDemoFile} from "../apps/berrrywine/catalog.ts" */
 
 /**
  * @param {z.infer<typeof FileSchema>} f
@@ -420,7 +420,7 @@ const unserved = [];
 // that worked.
 const previous = new Map(
   /** @type {{ WINE_DEMOS: WineDemo[] }} */ (
-    await import("../apps/wine/catalog.ts")
+    await import("../apps/berrrywine/catalog.ts")
   ).WINE_DEMOS.map((d) => [d.id, d]),
 );
 for (const [id, label, group] of wanted) {

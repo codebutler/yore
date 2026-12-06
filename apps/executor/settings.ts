@@ -2,7 +2,7 @@
 // flags the hub Settings tab exposes. Persisted through the platform storage
 // capability so the module stays bun-importable and no-DOM-gate clean.
 //
-// Window mode mirrors Wine's settings seam (apps/wine/settings.ts):
+// Window mode mirrors Wine's settings seam (apps/berrrywine/settings.ts):
 //
 //   "frameless" — (default) rootless: every Mac window is a real Yore window
 //                 with its own Platinum frame (CSD), the menubar is a strip

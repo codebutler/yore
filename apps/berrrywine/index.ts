@@ -213,7 +213,7 @@ export function create() {
     // there is no Wine window yet to attach a sheet to.
     const blob = await readBlob(entry.path).catch(() => null);
     if (!blob) {
-      await alertDialog(`Can’t read “${name}”.`, { title: "Wine" });
+      await alertDialog(`Can’t read “${name}”.`, { title: "Berrrywine" });
       return;
     }
     const fileBytes = new Uint8Array(await blob.arrayBuffer());
@@ -226,7 +226,7 @@ export function create() {
       try {
         viewer = await loadWinHlp32();
       } catch {
-        await alertDialog(`Help viewer isn’t available.`, { title: "Wine" });
+        await alertDialog(`Help viewer isn’t available.`, { title: "Berrrywine" });
         return;
       }
       const boot = hlpBootInput(name, fileBytes, viewer.exe, viewer.companions);
@@ -251,7 +251,9 @@ export function create() {
         return;
       }
       if (kind === "unknown") {
-        await alertDialog(`“${name}” doesn’t look like a Windows program.`, { title: "Wine" });
+        await alertDialog(`“${name}” doesn’t look like a Windows program.`, {
+          title: "Berrrywine",
+        });
         return;
       }
       siblings = await gatherSiblings(entry);
@@ -279,12 +281,12 @@ export function create() {
     const native = mode === "native";
     // Per-instance group so Calc + Notepad don't share one taskbar cluster /
     // z-stack, and sibling guest windows can independent-stack within it.
-    const group = "wine-" + wineInstanceToken(String(entry.id ?? entry.path));
+    const group = "berrrywine-" + wineInstanceToken(String(entry.id ?? entry.path));
     let primaryWindow: Window | null = null;
     let instRef: WineWindowInstance | null = null;
     const { win, value } = await mountToolkitInstanceWindow<WineWindowInstance>(
       {
-        app: "wine",
+        app: "berrrywine",
         instanceKey: String(entry.id ?? entry.path),
         title: labelName,
         label: labelName,
@@ -312,7 +314,7 @@ export function create() {
         // Native/CSD hands the frame to the guest at adoption and never
         // updates the Yore title after that, so keep it the bare program label —
         // it's what the taskbar button shows for the rest of the session.
-        window.title(native ? labelName : labelName + " — Wine");
+        window.title(native ? labelName : labelName + " — Berrrywine");
         const view = buildWineView(window, native, labelName, "Starting…");
         const cbs = {
           onStatus: (m: string) => {
@@ -331,7 +333,7 @@ export function create() {
             // The guest window is destroyed on the line above, so this
             // failure notice has nothing left to sheet onto.
             if (primaryWindow) destroyWindowGroup(primaryWindow);
-            retirement.own(alertDialog(message, { title: "Wine" }));
+            retirement.own(alertDialog(message, { title: "Berrrywine" }));
           },
           setTitle: (t: string) => window.title(t),
           getPrimaryWin: () => primaryWindow,
@@ -371,8 +373,8 @@ export function create() {
   // The desktop's document dialog: programs only, with the programs run
   // lately on its Recent tab.
   const programs: DocumentCfg = {
-    app: "wine",
-    appLabel: "Wine",
+    app: "berrrywine",
+    appLabel: "Berrrywine",
     fileIcon: "px-wine",
     canCreate: false,
     fileAccept: ".exe,.scr",
@@ -448,7 +450,10 @@ export function create() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       view.handle.setStatus(`Failed: ${msg}`);
-      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, { parent: from, title: "Wine" });
+      await alertDialog(`Couldn’t get “${demo.label}” — ${msg}`, {
+        parent: from,
+        title: "Berrrywine",
+      });
     } finally {
       view.handle.setProgress(null);
       busy = false;
@@ -462,7 +467,7 @@ export function create() {
   ): Promise<void> {
     const ok = await confirmDialog(`Move “${demo.label}” to the Trash?`, {
       parent: from,
-      title: "Wine",
+      title: "Berrrywine",
       okLabel: "Remove",
     });
     if (!ok) return;
@@ -475,10 +480,10 @@ export function create() {
   async function showCatalog(): Promise<void> {
     const { win, value } = await mountToolkitInstanceWindow<DemosViewHandle>(
       {
-        app: "wine",
-        instanceKey: "wine:catalog",
-        title: "Wine",
-        label: "Wine",
+        app: "berrrywine",
+        instanceKey: "berrrywine:catalog",
+        title: "Berrrywine",
+        label: "Berrrywine",
         minimized: true,
         width: 680,
         height: 460,
@@ -486,7 +491,7 @@ export function create() {
         minHeight: 300,
       },
       (window) => {
-        window.title("Wine");
+        window.title("Berrrywine");
         let viewRef: DemosViewHandle | undefined;
         function catalogView(): DemosViewHandle {
           if (!viewRef) throw new Error("Wine catalog is not initialized");
@@ -512,11 +517,11 @@ export function create() {
   }
 
   function hide(): void {
-    for (const w of getAllInstanceWindows("wine")) hideWindowGroup(w);
+    for (const w of getAllInstanceWindows("berrrywine")) hideWindowGroup(w);
   }
 
   function isVisible(): boolean {
-    return isAppWindowVisible("wine");
+    return isAppWindowVisible("berrrywine");
   }
 
   return {
@@ -528,7 +533,7 @@ export function create() {
     async openExe(path: string, opts: WineLaunchOptions = {}): Promise<void> {
       const entry = (await vfsStat(path)) as WineEntry | null;
       if (!entry) {
-        await alertDialog(`“${path}” isn’t there any more.`, { title: "Wine" });
+        await alertDialog(`“${path}” isn’t there any more.`, { title: "Berrrywine" });
         return;
       }
       await openExeEntry(entry, opts);

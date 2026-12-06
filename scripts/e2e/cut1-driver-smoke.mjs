@@ -97,7 +97,7 @@ const URL_PARAMS = "?user=CutOne&saver=0&welcome=0&mocknet=1";
 // The full 35-app driver set captured by this regression harness.
 const SOLO = ["classicube", "doom", "machines", "scummvm", "tic80"]; // exclusive emscripten slot
 const PACKAGE = ["atlas", "butler", "omnia"]; // pull discs/models on open
-const HEAVY = ["wine", "executor"]; // hub-first; guest boot is a bonus check
+const HEAVY = ["berrrywine", "executor"]; // hub-first; guest boot is a bonus check
 const MAIN = [
   "amp",
   "brush",

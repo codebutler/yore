@@ -14,6 +14,15 @@
 # The asset names must be exactly `<pkg>.iso` and `<pkg>.iso.json` (the report
 # written by the disc's build script: { bytes, sha256, … }). Delete the
 # release once the run has published.
+#
+# Manifest mode: a package that is more than one ISO (a piece image, a seed,
+# a hints list…) attaches its files plus `<pkg>.publish.json`, which names
+# each file's asset, R2 key under <pkg>/<version>/, bytes, sha256 and content
+# type, and says whether the package provides its own `latest.json` or gets
+# the standard pointer. The format and every check are in
+# scripts/publish-staged.mjs. Every file is verified before anything is
+# uploaded, and the pointer goes last, so a failed run never flips it.
+# A release asset must be under 2 GiB (GitHub's limit).
 name: Publish staged disc
 
 on:
@@ -32,13 +41,20 @@ concurrency: publish-staged-disc-${{ inputs.package }}
 
 jobs:
   publish:
-    runs-on: [self-hosted, linux, ARM64, lima]
-    timeout-minutes: 30
+    # A manifest package can be ~2 GB down and up: past the 15-minute line
+    # that puts a job on the heavy runner (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 120
     steps:
       # The pointer step runs `node -e`; the runner's ambient node is v20.
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # For scripts/publish-staged.mjs (manifest mode).
+      - uses: actions/checkout@v4.2.2
+        with:
+          path: src
 
       - name: Check the package id
         env:
@@ -46,15 +62,26 @@ jobs:
         run: |
           [[ "$PKG" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "bad package id: $PKG"; exit 1; }
 
-      - name: Download the staged disc
+      - name: Read the staging release
+        id: mode
         env:
           PKG: ${{ inputs.package }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           mkdir -p staged
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$REPO/releases/tags/disc-$PKG" > staged/release.json
+          node src/scripts/publish-staged.mjs assets "$PKG" staged/release.json | tee -a "$GITHUB_OUTPUT"
+
+      - name: Download the staged disc
+        if: steps.mode.outputs.mode == 'iso'
+        env:
+          PKG: ${{ inputs.package }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
           api="https://api.github.com/repos/$REPO"
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$api/releases/tags/disc-$PKG" > staged/release.json
           for name in "$PKG.iso" "$PKG.iso.json"; do
             id=$(NAME="$name" node -pe 'const r = JSON.parse(require("fs").readFileSync("staged/release.json", "utf8")); const a = r.assets.find((x) => x.name === process.env.NAME); if (!a) throw new Error("no asset " + process.env.NAME); a.id')
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" \
@@ -63,6 +90,7 @@ jobs:
           ls -l staged
 
       - name: Verify against the build report
+        if: steps.mode.outputs.mode == 'iso'
         env:
           PKG: ${{ inputs.package }}
         run: |
@@ -82,7 +110,45 @@ jobs:
             console.log(`verified ${pkg}: ${bytes} bytes, sha256 ${sha256}`);
           '
 
+      - name: Download and verify the staged files
+        if: steps.mode.outputs.mode == 'manifest'
+        env:
+          PKG: ${{ inputs.package }}
+          MANIFEST_ID: ${{ steps.mode.outputs.manifest }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          api="https://api.github.com/repos/$REPO"
+          fetch() {
+            curl -fsSL --retry 3 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/octet-stream" "$api/releases/assets/$1" -o "staged/$2"
+          }
+          fetch "$MANIFEST_ID" "$PKG.publish.json"
+          node src/scripts/publish-staged.mjs ids "$PKG" staged staged/release.json > staged/ids.tsv
+          while IFS=$'\t' read -r name id <&3; do fetch "$id" "$name"; done 3< staged/ids.tsv
+          ls -l staged
+          node src/scripts/publish-staged.mjs verify "$PKG" staged | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve channel version (manifest)
+        if: steps.mode.outputs.mode == 'manifest'
+        id: manifest_params
+        env:
+          PKG: ${{ inputs.package }}
+        run: |
+          # A missing pointer (404) is a first publish; any other failure stops.
+          status=$(curl -sS -o staged/live.json -w '%{http_code}' \
+            "https://pc-previews.eric-c6b.workers.dev/packages/$PKG/latest.json")
+          case "$status" in
+            200) live=staged/live.json ;;
+            404) live="" ;;
+            *) echo "live pointer: HTTP $status"; exit 1 ;;
+          esac
+          version=$(node src/scripts/publish-staged.mjs version "$PKG" staged "$live")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publishing $PKG v$version"
+
       - name: Resolve channel version
+        if: steps.mode.outputs.mode == 'iso'
         id: params
         env:
           PKG: ${{ inputs.package }}
@@ -99,6 +165,7 @@ jobs:
           rclone version
 
       - name: Upload to R2 + publish channel pointer
+        if: steps.mode.outputs.mode == 'iso'
         env:
           PKG: ${{ inputs.package }}
           VERSION: ${{ steps.params.outputs.version }}
@@ -127,3 +194,35 @@ jobs:
           rclone copyto staged/latest.json "r2:pc-packages/$PKG/latest.json" \
             --no-check-dest --s3-no-check-bucket -v
           curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$PKG/latest.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the staged files to R2, then the pointer
+        if: steps.mode.outputs.mode == 'manifest'
+        env:
+          PKG: ${{ inputs.package }}
+          VERSION: ${{ steps.manifest_params.outputs.version }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+        run: |
+          set -euo pipefail
+          host=https://pc-previews.eric-c6b.workers.dev/packages
+          node src/scripts/publish-staged.mjs pointer "$PKG" staged "$VERSION" "$host"
+          node src/scripts/publish-staged.mjs uploads "$PKG" staged "$VERSION" > staged/uploads.tsv
+          # The pointer is the plan's last row: upload and check every file
+          # first, so any failure leaves the live pointer as it was.
+          head -n -1 staged/uploads.tsv > staged/files.tsv
+          tail -n 1 staged/uploads.tsv > staged/pointer.tsv
+          # fd 3, so nothing in the loop body can read the list off stdin.
+          while IFS=$'\t' read -r file key type <&3; do
+            rclone copyto "staged/$file" "r2:pc-packages/$key" \
+              --header-upload "Content-Type: $type" \
+              --no-check-dest --s3-no-check-bucket --s3-chunk-size 64M -v
+            curl -fsI "$host/$key" | grep -iE "^(http/|content-type|cross-origin-resource-policy|access-control-allow-origin)"
+          done 3< staged/files.tsv
+          IFS=$'\t' read -r file key type < staged/pointer.tsv
+          rclone copyto "staged/$file" "r2:pc-packages/$key" \
+            --header-upload "Content-Type: $type" --no-check-dest --s3-no-check-bucket -v
+          curl -fsS "$host/$key" | tee -a "$GITHUB_STEP_SUMMARY"

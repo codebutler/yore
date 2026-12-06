@@ -77,7 +77,8 @@ idle heavy runner.) Before this, `MAX_RUNNERS=1` let one Omnia rebuild queue
 every PR's checks for hours. **Any job that can run longer than ~15 minutes
 goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
 workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
-`machines-tools-discs`, `mirror-winxp-disc`) and `busybox-rebuild`. Each
+`machines-tools-discs`, `mirror-winxp-disc`, `publish-staged-disc`) and
+`busybox-rebuild`. Each
 runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
 VM. (The heavy runner's container has 8 GB since 2026-11-20, as stated
 when the Atlas shapefile workflow was written; check
@@ -175,9 +176,12 @@ Pinned to Node 22:
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
   default `false`), on the heavy pool, concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
-- `publish-staged-disc.yml` — `node -e` verify + pointer steps (publishes a
-  disc built outside CI from a `disc-<pkg>` prerelease's `<pkg>.iso` +
-  `<pkg>.iso.json`, checked by length and sha256; rclone to R2)
+- `publish-staged-disc.yml` — `node -e` verify + pointer steps, and
+  `node scripts/publish-staged.mjs` in manifest mode (publishes a disc built
+  outside CI from a `disc-<pkg>` prerelease: `<pkg>.iso` + `<pkg>.iso.json`,
+  or any files listed in `<pkg>.publish.json`, checked by length and sha256;
+  rclone to R2, the pointer last). Manual only, on the heavy pool (a 2 GB
+  package runs past 15 minutes)
 - `linux-debian-mirror.yml` — Node 22 before Bun setup. Manual only, on the
   heavy pool, with its own `linux-debian-mirror` concurrency group and
   `cancel-in-progress: false`. Verifies the selected unkernel release by

@@ -10,6 +10,13 @@ import type { WindowInfo } from "../../vendor/champagne/display-painter.mjs";
 
 export type { HostMessage, OverlayChange, WindowInfo };
 
+/** volume-host.mjs's channel, as the launcher takes it (its `volumes`). */
+export interface VolumeChannelConfig {
+  readonly names: string[];
+  readonly port: MessagePort;
+  readonly buffer: SharedArrayBuffer;
+}
+
 /** Page → engine worker, once: everything the launcher needs before main. */
 export interface EngineBoot {
   readonly type: "boot";
@@ -32,6 +39,8 @@ export interface EngineBoot {
   readonly port: MessagePort | null;
   /** The input ring's buffer. */
   readonly input: SharedArrayBuffer | null;
+  /** The disks the page serves (/Volumes/<name>): volume-host.mjs's channel. */
+  readonly volumes: VolumeChannelConfig | null;
   readonly width: number;
   readonly height: number;
 }

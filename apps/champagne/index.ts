@@ -15,10 +15,12 @@ import { toolkitApp, type ToolkitAppContext } from "../../sdk/system/windows/too
 import { signal } from "../../sdk/std/signal.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { resolveChampagneRoot, ChampagneRootUnavailableError } from "../../sdk/lib/champagne.ts";
-import { GUEST_APPS, type GuestApp } from "./apps.ts";
+import { GUEST_APPS, programFor, type GuestApp } from "./apps.ts";
 import { buildHubView, type HubStatus, type HubView } from "./hub-view.ts";
 import { createOverlayStore, type OverlayFiles } from "./overlay-store.ts";
+import { createYoreVolume, type VolumeFiles } from "./yore-volume.ts";
 import * as files from "../../sdk/system/files.ts";
+import { storage } from "../../sdk/system/prefs/app-state.ts";
 import type { Session } from "./session.ts";
 
 const READY: HubStatus = { text: "Choose a program to open.", progress: null };
@@ -43,6 +45,22 @@ const overlayFiles: OverlayFiles = {
   },
 };
 
+// The Yore volume's view of YoreFS.
+const volumeFiles: VolumeFiles = {
+  stat: (path) => files.stat(path),
+  list: (path) => files.list(path),
+  readBlob: (path) => files.readBlob(path),
+  write: (path, record) => files.write(path, record),
+  patchById: (id, partial) => files.patchById(id, partial),
+  mkdir: (path) => files.mkdir(path),
+  remove: (path) => files.remove(path),
+  move: (from, to) => files.move(from, to),
+  pathFor: (id) => files.pathFor(id),
+  isWritablePath: (path) => files.isWritablePath(path),
+  readText: (path) => files.readText(path),
+  writeText: (path, text) => files.writeText(path, text),
+};
+
 async function loadHints(url: string | null): Promise<readonly number[] | null> {
   if (!url) return null;
   try {
@@ -61,6 +79,19 @@ export function create(context: ToolkitAppContext) {
   const status = signal<HubStatus>(READY);
   const running = signal<string | null>(null);
   const store = createOverlayStore(overlayFiles, files.appDataFolder("champagne"));
+  // localStorage["yore.champagne.volumeDebug"]="1" logs each call the guest
+  // makes on /Volumes/Yore, with its path and time.
+  const volume = createYoreVolume(
+    volumeFiles,
+    files.appDataFolder("champagne"),
+    storage.get("yore.champagne.volumeDebug") === "1"
+      ? {
+          trace: (op: string, path: string, ms: number) => {
+            console.log(`[champagne-volume] ${op} ${path} ${ms.toFixed(1)} ms`);
+          },
+        }
+      : {},
+  );
   let session: Session | null = null;
   let launching = false;
   // Set once the app quits: a launch still waiting on the network or storage
@@ -68,8 +99,20 @@ export function create(context: ToolkitAppContext) {
   let quitting = false;
   const quitRequested = (): boolean => quitting;
 
-  async function launch(app: GuestApp, hub: HubView): Promise<void> {
+  async function launch(
+    app: GuestApp,
+    hub: HubView,
+    document: string | null = null,
+  ): Promise<void> {
     if (session) {
+      if (document) {
+        // Nothing can hand a running program another document yet.
+        await alertDialog(
+          `Quit ${session.app.name} first: Champagne can't give a running program another document yet.`,
+          { parent: hub.root, title: "Champagne" },
+        );
+        return;
+      }
       if (session.app.id === app.id) {
         session.front();
         return;
@@ -105,6 +148,8 @@ export function create(context: ToolkitAppContext) {
         root,
         overlay,
         prefetch,
+        volume,
+        document,
         onOverlay: (changes) => {
           store.apply(changes);
         },
@@ -194,14 +239,33 @@ export function create(context: ToolkitAppContext) {
     },
   );
 
+  // Open With ▸ Champagne: the program for the file's kind opens it where it
+  // is, on /Volumes/Yore.
+  async function openFile(entry: { path?: unknown } | null | undefined): Promise<void> {
+    const path = typeof entry?.path === "string" ? entry.path : null;
+    const hub = await app.show();
+    if (!path || !hub) return;
+    const program = programFor(path);
+    if (!program) {
+      await alertDialog("None of Champagne's programs opens this kind of file.", {
+        parent: hub.root,
+        title: "Champagne",
+      });
+      return;
+    }
+    await launch(program, hub, path);
+  }
+
   return {
     ...app,
+    openFile,
     async onQuit(): Promise<void> {
       quitting = true;
       const ending = session;
       session = null;
       await ending?.quit();
       await store.flush();
+      await volume.flush();
       await app.onQuit();
     },
   };

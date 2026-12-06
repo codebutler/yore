@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
+import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
 import { createYoreVolume, errno, type VolumeFiles } from "./yore-volume.ts";
 
 // A small YoreFS: records by UUID, each with a parent and a name; `write`
@@ -272,3 +273,97 @@ describe("the Yore volume", () => {
     expect((await volume.stat("/Home/Documents/new.txt")).id).not.toBe(id);
   });
 });
+
+// The same calls against the fork's MemoryVolume (the reference for what a
+// volume must do) and against this one: they must agree.
+interface Contract {
+  stat(path: string): Promise<{ id: number | bigint; size: number }>;
+  list(path: string): Promise<{ name: string }[]>;
+  read(path: string, offset: number, length: number): Promise<Uint8Array>;
+  write(path: string, offset: number, data: Uint8Array): Promise<unknown>;
+  create(path: string, mode: number): Promise<void>;
+  mkdir(path: string, mode: number): Promise<void>;
+  rmdir(path: string): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
+  exchange(a: string, b: string): Promise<void>;
+  getxattr(path: string, name: string): Promise<Uint8Array>;
+  setxattr(path: string, name: string, data: Uint8Array): Promise<void>;
+  listxattr(path: string): Promise<string[]>;
+  removexattr(path: string, name: string): Promise<void>;
+  pathOf(id: bigint): Promise<string>;
+}
+
+const contracts: [string, () => Promise<{ volume: Contract; base: string }>][] = [
+  ["MemoryVolume", () => Promise.resolve({ volume: new MemoryVolume("Work"), base: "" })],
+  ["the Yore volume", async () => ({ volume: (await setup()).volume, base: "/Home/Documents" })],
+];
+
+for (const [label, make] of contracts) {
+  describe(`volume contract: ${label}`, () => {
+    test("files are made, written and read; a name is taken once", async () => {
+      const { volume, base } = await make();
+      await volume.create(base + "/a", 0o644);
+      await volume.write(base + "/a", 0, enc("abc"));
+      expect((await volume.stat(base + "/a")).size).toBe(3);
+      expect(dec(await volume.read(base + "/a", 1, 5))).toBe("bc");
+      expect(await rejects(volume.create(base + "/a", 0o644))).toBe(errno.EEXIST);
+      expect(await rejects(volume.stat(base + "/missing"))).toBe(errno.ENOENT);
+    });
+
+    test("a rename keeps the id; over a file, the file there keeps its own", async () => {
+      const { volume, base } = await make();
+      await volume.create(base + "/doc", 0o644);
+      await volume.write(base + "/doc", 0, enc("old"));
+      await volume.create(base + "/tmp", 0o644);
+      await volume.write(base + "/tmp", 0, enc("new"));
+      const doc = (await volume.stat(base + "/doc")).id;
+      const tmp = (await volume.stat(base + "/tmp")).id;
+      await volume.rename(base + "/tmp", base + "/doc");
+      expect((await volume.stat(base + "/doc")).id).toBe(doc);
+      expect(dec(await volume.read(base + "/doc", 0, 10))).toBe("new");
+      expect(await rejects(volume.stat(base + "/tmp"))).toBe(errno.ENOENT);
+      await volume.rename(base + "/doc", base + "/moved");
+      expect((await volume.stat(base + "/moved")).id).toBe(doc);
+      expect(await volume.pathOf(BigInt(doc))).toBe(base + "/moved");
+      expect(doc).not.toBe(tmp);
+    });
+
+    test("exchange swaps contents and each file keeps its id", async () => {
+      const { volume, base } = await make();
+      for (const [n, text] of [
+        ["x", "X"],
+        ["y", "Y"],
+      ] as const) {
+        await volume.create(base + "/" + n, 0o644);
+        await volume.write(base + "/" + n, 0, enc(text));
+      }
+      const x = (await volume.stat(base + "/x")).id;
+      await volume.exchange(base + "/x", base + "/y");
+      expect(dec(await volume.read(base + "/x", 0, 1))).toBe("Y");
+      expect((await volume.stat(base + "/x")).id).toBe(x);
+    });
+
+    test("extended attributes are set, listed, read and removed", async () => {
+      const { volume, base } = await make();
+      await volume.create(base + "/f", 0o644);
+      await volume.setxattr(base + "/f", "com.apple.TextEncoding", enc("utf-8;134217984"));
+      expect(await volume.listxattr(base + "/f")).toEqual(["com.apple.TextEncoding"]);
+      expect(dec(await volume.getxattr(base + "/f", "com.apple.TextEncoding"))).toBe(
+        "utf-8;134217984",
+      );
+      await volume.removexattr(base + "/f", "com.apple.TextEncoding");
+      expect(await volume.listxattr(base + "/f")).toEqual([]);
+      expect(await rejects(volume.getxattr(base + "/f", "com.apple.TextEncoding"))).toBe(
+        errno.ENOATTR,
+      );
+    });
+
+    test("a folder with something in it is not removed", async () => {
+      const { volume, base } = await make();
+      await volume.mkdir(base + "/d", 0o755);
+      await volume.create(base + "/d/f", 0o644);
+      expect(await rejects(volume.rmdir(base + "/d"))).toBe(errno.ENOTEMPTY);
+      expect((await volume.list(base + "/d")).map((e) => e.name)).toEqual(["f"]);
+    });
+  });
+}

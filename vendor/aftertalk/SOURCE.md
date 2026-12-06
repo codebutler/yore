@@ -12,7 +12,19 @@ Engine fixes go to the source repository first; there is no `patches/`.
 - Repository: https://github.com/codebutler/ClassicShare — **private** until it
   is renamed `codebutler/AfterTalk` and published, so the build is local-only
   for now (`AFTERTALK_REPO` in `build.sh` changes with the rename).
-- Commit:  `35fc66c5d84a0046f8363f1659418284c98176cf` — `main`, the merge of
+- Commit:  `82168b81d8ce8ff205d79e8bb5f20de29c17fb3d` — `main`, the merge of
+  codebutler/ClassicShare PR #32 (`fix/atp-response-completion`), on PR #31
+  (`fix/real-mac-findings`). What moved since `35fc66c`:
+  - **ATP response completion by request bitmap (PR #32).** Classic Mac
+    Personal File Sharing answers `ASP OpenSess` (and full-bitmap replies)
+    without the ATP EOM bit. `OpenSess`, `CloseSess` and `Tickle` now send
+    bitmap `0x01`, and `ATPResponseAssembler` completes once all requested
+    packets arrive as well as on EOM. Abandoned `OpenSess` transactions also
+    clean up late replies with `TRel` + `CloseSess`.
+  - **Real-Mac server fixes (PR #31).** AFP names accept `/` (only `:` and
+    NUL are invalid), every host volume-call status is honoured, and a
+    stopping server sends each in-flight command reply before `CloseSess`.
+  Before that, `35fc66c5d84a0046f8363f1659418284c98176cf` — `main`, the merge of
   codebutler/ClassicShare PR #30 (`feature/client-abi`), on PR #29
   (`feature/server-polish-client-abi`). What moved since `068eb94`:
   - **Sessions bound to a verified hardware address.** After a Mac's
@@ -67,9 +79,10 @@ Engine fixes go to the source repository first; there is no `patches/`.
   client ops 14/14).
 
 Artifact:
-- `aftertalk.wasm` — 9,178,152 bytes (2.38 MB brotli; 24,495,737 raw before
-  `wasm-opt`), sha256
-  `a3d6e32e3931dd4eabf35b8795e62280bdcf4433e338560c819bd5c90721c624`.
+- `aftertalk.wasm` — 9,241,298 bytes (from `Swift CI` `AfterTalkEmbed`
+  artifact on `82168b81d8ce8ff205d79e8bb5f20de29c17fb3d`, `Embed/build.sh`
+  with `wasm-opt -Oz --strip-debug --strip-producers`), sha256
+  `28d3f4194054a3452c7d68527d3e875f61b61cf8c8e501d522a03cdd45714d56`.
 
 There is no JavaScript glue. `sdk/system/appletalk/internal/wasm.ts` loads the
 module through the realm's wasm host (`sdk/platform/wasm.ts`) and implements

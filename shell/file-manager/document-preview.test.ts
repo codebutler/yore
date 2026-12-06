@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { decodeRichTextDocument, encodeRichTextDocument } from "../../sdk/gui/rich-text-codec.ts";
 import { wordProcessorPolicy } from "../../sdk/platform/renderer/rich-text-policy.ts";
 import { richTextDocumentExcerpt } from "../../sdk/gui/rich-text-preview.ts";
-import { documentPreview, documentVersionPair } from "./document-preview.ts";
+import {
+  decodeTextPreview,
+  documentPreview,
+  documentVersionPair,
+  normalizeLineEndings,
+} from "./document-preview.ts";
 
 const policy = wordProcessorPolicy(() => false);
 
@@ -62,4 +67,31 @@ test("Version History compares admitted markup across legacy and versioned Page 
     "raw <p>one</p>",
     "raw <p>two</p>",
   ]);
+});
+
+test("Quick Look normalizes classic Mac CR and Windows CRLF line endings", () => {
+  expect(normalizeLineEndings("Line 1\rLine 2\r\rLine 3")).toBe("Line 1\nLine 2\n\nLine 3");
+  expect(normalizeLineEndings("Win\r\nMac\rUnix\nEnd")).toBe("Win\nMac\nUnix\nEnd");
+});
+
+test("Quick Look decodes classic Mac MacRoman text and CR newlines", () => {
+  // "• System 7.5 — Read Me\r• Tip\r" in MacRoman (0xA5 bullet, 0xD1 em-dash, 0x0D CR)
+  const macRoman = new Uint8Array([
+    0xa5, 0x20, 0x53, 0x79, 0x73, 0x74, 0x65, 0x6d, 0x20, 0x37, 0x2e, 0x35, 0x20, 0xd1, 0x20, 0x52,
+    0x65, 0x61, 0x64, 0x20, 0x4d, 0x65, 0x0d, 0xa5, 0x20, 0x54, 0x69, 0x70, 0x0d,
+  ]);
+  expect(decodeTextPreview(macRoman, { classicMac: true })).toBe("• System 7.5 — Read Me\n• Tip\n");
+});
+
+test("Quick Look preserves valid UTF-8 on classic Mac files, even when truncated mid-character", () => {
+  const utf8 = new TextEncoder().encode("Café\r• item");
+  expect(decodeTextPreview(utf8, { classicMac: true })).toBe("Café\n• item");
+  // Slice right after the lead byte of '•' (E2 80 A2) so the trailing bytes are incomplete UTF-8.
+  const truncated = utf8.subarray(0, utf8.length - " item".length - 1);
+  expect(decodeTextPreview(truncated, { classicMac: true, truncated: true })).toBe("Café\n");
+});
+
+test("Quick Look normalizes CR newlines on non-classic-Mac UTF-8 files", () => {
+  const bytes = new TextEncoder().encode("First\rSecond\r\nThird");
+  expect(decodeTextPreview(bytes)).toBe("First\nSecond\nThird");
 });

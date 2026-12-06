@@ -45,7 +45,7 @@ import { glyphForEntry, upgradeGlyphSpecWhenDetected } from "../../sdk/system/ic
 // semantic toolkit instances.
 import { detectEntry, type Detection } from "../../sdk/system/files/internal/type-detect.ts";
 import { pushHandler } from "../../sdk/system/keyboard.ts";
-import { documentPreview } from "./document-preview.ts";
+import { decodeTextPreview, documentPreview, normalizeLineEndings } from "./document-preview.ts";
 
 // The slice of a VFS entry Quick Look reads (structural — entries come from
 // stat/list/desktop items with looser shapes than any single record type).
@@ -61,6 +61,7 @@ type QlEntry = {
   duration?: unknown;
   size?: number;
   file?: string;
+  macType?: string;
 };
 
 // What libmagic detection hands back (sdk/system/files/internal/type-detect.ts's Detection).
@@ -389,7 +390,7 @@ function buildDocBox(tk: Engine, text: string) {
     .lineHeight(1.4)
     .foreground(fg(0.9))
     .maxH("60vh")
-    .text(text);
+    .text(normalizeLineEndings(text));
 }
 
 function buildMetaLine(tk: Engine, text: string) {
@@ -468,10 +469,15 @@ async function renderDetectedImage(entry: QlEntry, det: QlDetection, tk: Engine)
 async function renderDetectedText(entry: QlEntry, det: QlDetection, tk: Engine) {
   const { Box } = tk;
   const blob = await readBlob(entry.path as string);
-  const text = await blob.slice(0, TEXT_PREVIEW_BYTES).text();
+  const truncated = blob.size > TEXT_PREVIEW_BYTES;
+  const bytes = new Uint8Array(await blob.slice(0, TEXT_PREVIEW_BYTES).arrayBuffer());
+  const text = decodeTextPreview(bytes, {
+    classicMac: typeof entry.macType === "string",
+    truncated,
+  });
   const wrap = new Box().flexCol().gap(8);
   wrap.child(detectionMeta(entry, det, tk));
-  wrap.child(buildDocBox(tk, blob.size > TEXT_PREVIEW_BYTES ? text + "\n…" : text));
+  wrap.child(buildDocBox(tk, truncated ? text + "\n…" : text));
   return wrap;
 }
 
@@ -491,7 +497,9 @@ function renderDetectionCard(entry: QlEntry, det: QlDetection, tk: Engine) {
     const glyph = new Icon(det.icon, { box: 40, icon: 40, accent: 1 });
     wrap.child(glyph);
   }
-  const desc = new Box().size(18).foreground(fg(0.9)).maxW("60ch");
+  // 60 characters of the 18px face: the toolkit takes pixel lengths only
+  // ("60ch" threw, and every classic Mac file's card failed with it).
+  const desc = new Box().size(18).foreground(fg(0.9)).maxW(540);
   desc.wordBreak("break-word");
   desc.text(det.description);
   wrap.child(desc);

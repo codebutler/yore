@@ -192,4 +192,32 @@ describe("app icon resolution", () => {
     expect(app.rgba[0]).toBe(255); // white → the id-128 family
     expect(resolveMacIcon(fork, {})).toBeNull(); // plain doc: no raster
   });
+
+  test("BNDL/FREF matches bundled non-APPL types like control panels (cdev) and extensions", () => {
+    const fork = buildResourceFork([
+      { type: "BNDL", id: 128, bytes: bndl() },
+      { type: "FREF", id: 401, bytes: fref("cdev", 0) },
+      { type: "icl8", id: 400, bytes: icl8(255) },
+      { type: "icl8", id: 128, bytes: icl8(0) },
+    ]);
+    expect(appIconFamilyId(fork, "cdev")).toBe(400);
+    const decoded = requireFixture(
+      resolveMacIcon(fork, { hasBundle: true, macType: "cdev" }),
+      "expected bundled cdev icon",
+    );
+    expect(decoded.rgba[0]).toBe(0);
+  });
+
+  test("Control Panel (cdev) falls back to standard -4064 icon id when no BNDL is present", () => {
+    const fork = buildResourceFork([
+      { type: "icl8", id: -4064, bytes: icl8(255) },
+      { type: "icl8", id: 128, bytes: icl8(0) },
+    ]);
+    expect(appIconFamilyId(fork, "cdev")).toBe(-4064);
+    const decoded = requireFixture(
+      resolveMacIcon(fork, { macType: "cdev" }),
+      "expected standard -4064 cdev icon",
+    );
+    expect(decoded.rgba[0]).toBe(0);
+  });
 });

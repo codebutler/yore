@@ -23,7 +23,11 @@ import {
   closeQuickLook,
   isQuickLookOpen,
 } from "../../shell/file-manager/quick-look.ts";
-import { glyphForEntry, glyphForPath } from "../../sdk/system/icons.ts";
+import {
+  glyphForEntry,
+  glyphForPath,
+  upgradeGlyphSpecWhenDetected,
+} from "../../sdk/system/icons.ts";
 import { createFolderView, type FolderViewHandle } from "../../shell/file-manager/folder-view.ts";
 import { PathField } from "../../sdk/system/files/path-field.ts";
 import { Box, Icon, Image, Text, effect, type Window } from "../../sdk/gui/toolkit.ts";
@@ -243,6 +247,7 @@ export async function openFiler(
       return;
     }
     const glyph = glyphForEntry(entry) ?? "px-file";
+    const previewIcon = new Icon(glyph, { box: 64, icon: 48 }).w(64).h(64);
     const picture =
       entry.type === "image" || entry.mime?.startsWith("image/")
         ? new Image()
@@ -252,6 +257,11 @@ export async function openFiler(
             .wFull()
             .h(150)
         : null;
+    if (!picture) {
+      upgradeGlyphSpecWhenDetected(entry, (spec) => {
+        if (token === previewToken && live() && tab === current()) previewIcon.spec(spec);
+      });
+    }
     const excerpt =
       typeof entry.body === "string" && entry.type === "note"
         ? entry.body.slice(0, 600)
@@ -272,11 +282,7 @@ export async function openFiler(
         : []),
     ];
     preview.replaceChildren([
-      picture ??
-        new Box()
-          .flexRow()
-          .justify("center")
-          .child(new Icon(glyph, { box: 64, icon: 48 }).w(64).h(64)),
+      picture ?? new Box().flexRow().justify("center").child(previewIcon),
       new Text(entry.name ?? pathLabel(selectedPath)).weight(600).wordBreak("break-all"),
       ...(excerpt ? [new Text(excerpt).size(13).wordBreak("break-all")] : []),
       ...rows.map(([label, value]) =>

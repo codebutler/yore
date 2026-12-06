@@ -1,4 +1,3 @@
-import { promiseFrom } from "../../../std/promise.ts";
 // Neighbor sources: everything /Neighbors lists. A source finds hosts (YoreNet
 // finds peers through its lobby; a later source will find classic Macs over
 // AppleTalk) and serves each host's files. The /Neighbors backend is a
@@ -81,6 +80,12 @@ export interface NeighborHost {
   /** Always connected, its volumes always mounted and not ejectable (this
    *  desktop's own entry). */
   readonly permanent?: boolean;
+  /** The state panel's line instead of the state's own ("File Sharing is
+   *  off on Quadra 650."), for a host whose state needs explaining. */
+  readonly headline?: string;
+  /** What the user can do about it, in order (shown as a numbered list
+   *  under the headline). At most a few short lines. */
+  readonly steps?: readonly string[];
 }
 
 /** A way into a host. */
@@ -152,6 +157,9 @@ export interface NeighborHostStatus {
   readonly signIn: readonly NeighborSignIn[];
   /** Always connected, volumes always mounted; nothing to connect or eject. */
   readonly permanent: boolean;
+  /** The source's own line for the state panel, and its steps. */
+  readonly headline: string | null;
+  readonly steps: readonly string[];
 }
 
 /** What a connect came to. */
@@ -225,12 +233,21 @@ export interface NeighborHostFs {
   /** Ranged reads of a large file (Quick Look, uploads); readBlob is the
    *  fallback when absent. */
   openReadSource?(host: string, remote: string): Promise<NeighborReadSource>;
+  /** A named fork of a file whose records say its length but do not carry
+   *  its bytes (`forkLengths`): a classic Mac's resource fork. Null when
+   *  the file has no such fork. */
+  readFork?(host: string, remote: string, name: string): Promise<Blob | null>;
   /** Within one host only; a move between hosts is refused before this. */
   move?(host: string, srcRemote: string, dstRemote: string): Promise<NeighborRecord | null>;
   /** Synchronous, from what the source already holds (the VFS asks per
    *  record while reshaping a listing), asked only inside a mounted,
    *  writable volume. Absent: nothing of the source's is writable. */
   isWritablePath?(remote: string, host: string): boolean;
+  /** Edits by id (an editor saving the file it opened, a rename by id) go
+   *  to this source's path calls, at the path the id names now, with the
+   *  same checks. Absent: id-keyed changes are refused (YoreNet's drop box
+   *  takes new files only). */
+  readonly writesById?: boolean;
 }
 
 /** A ranged reader over one file. */
@@ -259,6 +276,10 @@ export interface NeighborSource {
   /** Hosts, a host's state or a host's contents changed; `host` narrows it
    *  to one host. */
   onChange?(listener: (host?: string) => void): () => void;
+  /** Things the user should hear that nobody asked for (a Mac's file
+   *  server shutting down in 5 minutes). The composite passes them to the
+   *  desktop's notice. */
+  onNotice?(listener: (text: string) => void): () => void;
   /** Brings a host to "connected". Called only by an explicit connect
    *  (NeighborsFs.connect), never by a listing, stat, read or id lookup. */
   connect(host: string, credentials?: NeighborCredentials): Promise<NeighborSourceConnect>;
@@ -404,6 +425,8 @@ export type NeighborsFs = BackendFs & {
   readsBytes(sub: string): boolean;
   readBlob(sub: string): Promise<Blob>;
   openReadSource(sub: string): Promise<NeighborReadSource>;
+  /** A named fork through a source that streams forks (null: none). */
+  readFork(sub: string, name: string): Promise<Blob | null>;
   /** The status of the host whose folder is `segment`, or null. Never
    *  waits and never dials. */
   hostAt(segment: string): NeighborHostStatus | null;
@@ -459,6 +482,7 @@ interface SourceState {
   generation: number;
   warned: boolean;
   unsubscribe: (() => void) | null;
+  unnotice: (() => void) | null;
 }
 
 interface Placed {
@@ -548,7 +572,13 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       generation: 0,
       warned: false,
       unsubscribe: null,
+      unnotice: null,
     };
+    if (source.onNotice) {
+      state.unnotice = source.onNotice((text) => {
+        if (states.includes(state)) options.notice?.(text);
+      });
+    }
     if (source.onChange) {
       state.unsubscribe = source.onChange((host) => {
         if (!states.includes(state)) return;
@@ -577,6 +607,7 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       .filter((p) => p.state === state)
       .map((p) => p.segment);
     state.unsubscribe?.();
+    state.unnotice?.();
     states.splice(states.indexOf(state), 1);
     for (const key of sticky.keys()) if (key.startsWith(source.id + "\0")) sticky.delete(key);
     return segments;
@@ -1004,6 +1035,8 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       message: placed.host.message ?? null,
       signIn: placed.host.signIn ?? [],
       permanent: !!placed.host.permanent,
+      headline: placed.host.headline ?? null,
+      steps: placed.host.steps ?? [],
     };
   }
 
@@ -1280,6 +1313,16 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
     return segment ? { segment, remote: parsed.remote } : null;
   }
 
+  // The path an id names now, for an id-keyed change: only for a source
+  // that takes them (writesById); every other id stays read-only.
+  async function byIdTarget(id: string): Promise<string> {
+    const state = stateForId(id);
+    if (!state?.source.fs.writesById) throwErofs("id " + id);
+    const t = await idTarget(id);
+    if (!t) throw new YoreError(`No file with id ${id}`, "ENOENT");
+    return localPath(t.segment, t.remote);
+  }
+
   async function statById(id: string): Promise<object | null> {
     if (id === NEIGHBORS_ROOT_ID || id === "netfs") return rootEntry();
     const t = await idTarget(id);
@@ -1377,25 +1420,25 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
       return r;
     },
 
-    writeById(id: string) {
-      return promiseFrom(() => {
-        throwErofs("id " + id);
-      });
+    async writeById(id: string, record?: object) {
+      const sub = await byIdTarget(id);
+      return this.write(sub, record ?? {});
     },
-    patchById(id: string) {
-      return promiseFrom(() => {
-        throwErofs("id " + id);
-      });
+    async patchById(id: string, partial?: object) {
+      const sub = await byIdTarget(id);
+      return this.patch(sub, partial);
     },
-    removeById(id: string) {
-      return promiseFrom(() => {
-        throwErofs("id " + id);
-      });
+    async removeById(id: string) {
+      await this.remove(await byIdTarget(id));
     },
-    renameById(id: string) {
-      return promiseFrom(() => {
+    async renameById(id: string, opts?: object) {
+      const sub = await byIdTarget(id);
+      const o = (opts ?? {}) as { name?: unknown; parentId?: unknown };
+      // A rename in place only: a move by id names a parent this composite
+      // would have to resolve too, and nothing asks for it yet.
+      if (typeof o.name !== "string" || !o.name || o.name.includes("/") || o.parentId != null)
         throwErofs("id " + id);
-      });
+      return this.move(sub, sub.slice(0, sub.lastIndexOf("/") + 1) + o.name);
     },
 
     async pathFor(id: string) {
@@ -1434,6 +1477,12 @@ export function createNeighborsFs(options: NeighborsFsOptions): NeighborsFs {
         },
         async close() {},
       };
+    },
+
+    async readFork(sub: string, name: string) {
+      const t = await readTarget(sub);
+      const fs = t.state.source.fs;
+      return fs.readFork ? fs.readFork(t.host.id, t.remote, name) : null;
     },
 
     sourceOf(segment: string) {

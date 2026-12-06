@@ -33,7 +33,7 @@ set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="${WORK:-$VENDOR_DIR/.build}"
 CHAMPAGNE_REPO="${CHAMPAGNE_REPO:-https://github.com/codebutler/Champagne.git}"
-CHAMPAGNE_REF="${CHAMPAGNE_REF:-d0e79d1df717b808adc262a29bb7724bd422e66b}"
+CHAMPAGNE_REF="${CHAMPAGNE_REF:-17d59755b288e88fa18839ad257fc4a306d7ce8b}"
 
 if ! command -v emcmake >/dev/null; then
   if [ -n "${EMSDK:-}" ] && [ -f "$EMSDK/emsdk_env.sh" ]; then
@@ -78,7 +78,9 @@ cp "$SRC/third_party/unicorn/qemu/LICENSE" "$VENDOR_DIR/LICENSE.qemu"
 cp "$WORK/build/unicorn-js/LICENSE" "$VENDOR_DIR/LICENSE.unicorn-js"
 
 # SOURCE.md records exactly what was built.
-build_digest=$(sed -n 's/^#define TCI_WASM_BUILD "\(.*\)"/\1/p' "$WORK"/build/unicorn-tci-*/qemu/tcg/tci-wasm-build.h | head -1)
+# The Unicorn tree this build used (the work dir keeps earlier ones too).
+unicorn_tree=$(sed -n 's/^CHAMPAGNE_UNICORN_SOURCE:PATH=//p' "$WORK/build/CMakeCache.txt")
+build_digest=$(sed -n 's/^#define TCI_WASM_BUILD "\(.*\)"/\1/p' "$unicorn_tree/qemu/tcg/tci-wasm-build.h")
 cat > "$VENDOR_DIR/SOURCE.md" <<SOURCE
 # Champagne (vendored browser launcher)
 

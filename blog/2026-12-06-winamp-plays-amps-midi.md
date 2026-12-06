@@ -184,15 +184,34 @@ Z-order alone was the wrong signal: Winamp's Open dialog sits below
 Winamp's own windows. Notepad's Save As now takes typing with no click, and
 the keyboard comes back to Notepad when it closes.
 
-The second problem is the engine's, and it is still open. Winamp's Open
-dialog gets the keys (the trace shows them arriving at its canvas), but its
-File name field never shows them, while Notepad's identical dialog does.
-Winamp has several top-level windows and threads; the engine's keyboard
-routing picks the owner differently for it. That one needs an engine-side
-oracle, not more guessing from pc.
+The second problem was the engine's. Winamp's Open dialog got the keys (the
+trace showed them arriving at its canvas), but its File name field never
+showed them, while Notepad's identical dialog did. The obvious guess was
+thread routing: Winamp has several threads, and the engine's keyboard owner
+is per process. A `[wine-keys]` trace (now in-tree behind
+`yore.berrrywine.keyDebug`) showed focus, owner and edit target all
+correct, and a named-function build of the engine showed the dialog's own
+modal pump taking every key. So it wasn't routing.
 
-It no longer blocks the user, though. With Z: listed, the dialog reaches
-the songs by mouse: double-click `[-z-]`, then `home`, `music`, and a song.
+Logging inside that pump settled it: WM_KEYDOWN and WM_KEYUP reached the
+edit, and WM_CHAR never did. `$input_route_to_owner` throws away WM_CHAR for
+a thread that has never called TranslateMessage, which is Win98's rule:
+WM_CHAR only exists because TranslateMessage posts it. Notepad translates;
+Winamp never does. Dialog controls are exempt, because IsDialogMessage
+translates for them, but the exemption looked for a dialog record, and
+only dialogs the guest creates have one. The open/save dialog is built
+natively by the engine, so it had none. On real Windows GetOpenFileName
+runs USER's own modal loop, which translates whatever the program does.
+The fix in the fork (`$in_system_modal`) recognises that case: the
+window's top level is the running modal dialog, and that dialog's
+procedure is the native one. A guest's own dialogs and every other window
+keep the Win98 rule.
+
+![Winamp's Open dialog with a path typed into File name](./assets/winamp-plays-amps-midi/open-dialog-typed.png)
+
+Typing a path and pressing Enter now opens and plays the song. The
+dialog also reaches the songs by mouse: double-click `[-z-]`, then
+`home`, `music`, and a song.
 
 ![Winamp's Open dialog listing Amp's songs under Z:\home\music](./assets/winamp-plays-amps-midi/open-dialog-z-music.png)
 
@@ -241,6 +260,9 @@ path, which shares the bridge, still plays.
 - **Before blaming a control that ignores keys, ask where DOM focus is.**
   The File name field looked broken in the engine; for Notepad it was a
   focus that never left the page body.
+- **Trace each message kind, not "the keys".** "Keys arrive" was true for
+  WM_KEYDOWN and false for WM_CHAR, and the bug lived entirely in that
+  difference.
 - **Count the corpus before sizing the fix.** One song that played and one
   that crashed was not a picture. Parsing all fourteen showed most of the
   library had SysEx, which made the engine fix the job instead of a footnote.

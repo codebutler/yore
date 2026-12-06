@@ -1331,6 +1331,23 @@
     <content type="text/markdown" src="2026-11-13-every-neighbor-knocks.md"/>
   </entry>
   <entry>
+    <title>The Mac that never said EOM</title>
+    <id>2026-11-13-the-mac-that-never-said-eom</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-the-mac-that-never-said-eom.md"/>
+    <published>2026-11-13T06:10:00Z</published>
+    <updated>2026-11-13T06:10:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="neighbors"/>
+    <category term="filer"/>
+    <category term="machines"/>
+    <category term="classic-mac"/>
+    <category term="wasm"/>
+    <summary>A classic Mac running in Machines now shows up in Filer ▸ Neighbors by its Macintosh Name, connects over AppleTalk AFP, mounts its shared disks, and reads, previews, edits, and copies files (resource forks included) straight between Yore and System 7.5 — after tracking down two real-Mac wire quirks along the way.</summary>
+    <content type="text/markdown" src="2026-11-13-the-mac-that-never-said-eom.md"/>
+  </entry>
+  <entry>
     <title>The Mac that had to answer</title>
     <id>2026-11-13-the-mac-that-had-to-answer</id>
     <link rel="alternate" type="text/markdown" href="2026-11-13-the-mac-that-had-to-answer.md"/>

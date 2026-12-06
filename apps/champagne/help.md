@@ -17,17 +17,29 @@ The first time, Champagne downloads the parts of Mac OS X the program needs
 To download the whole system for offline use, open **Settings ▸ Add/Remove
 Programs** and choose **Make Available Offline** next to *Mac OS X 10.6*.
 
-## Your documents
+## Your files
 
-Documents you save from a program, and its preferences, are kept in
-**Home ▸ Library ▸ champagne ▸ Mac**, at the same paths the Mac uses. A
-TextEdit document saved to *Documents* is in `Mac/Users/alpine/Documents`.
+Your whole desktop's files are a disk on the Mac named **Yore**, under
+*Devices* in every Open and Save panel (`/Volumes/Yore`). Its *Home* folder is
+your Home: a TextEdit document saved to **Yore ▸ Home ▸ Documents** is in your
+Documents folder, where Filer and your other programs see it. Saving keeps
+the file the same file, so its name, icon, place on the desktop and version
+history stay. Only what your desktop lets programs change can be changed;
+the rest of the disk is read-only.
+
+To open a file of yours in TextEdit, right-click it and choose **Open With ▸
+Champagne** (plain text, RTF, HTML, Word and OpenDocument files).
+
+Documents saved inside the Mac itself (its own *Documents* folder), and the
+programs' preferences, are kept in **Home ▸ Library ▸ champagne ▸ Mac**, at
+the same paths the Mac uses.
 
 ## Limits
 
-- One program runs at a time.
-- Opening and saving use the Mac's own panels; they don't reach your desktop's
-  folders yet. Copy and paste with other programs, and the network, are not
-  available yet.
+- One program runs at a time, and **Open With** can't hand a program that is
+  already running another document: quit it first.
+- A file you have open in one of your desktop's own editors doesn't show what
+  TextEdit saved until you open it again.
+- Copy and paste with other programs, and the network, are not available yet.
 - Quitting from the taskbar ends the program at once, without asking to save.
   Use the program's own **Quit** (⌘Q) to be asked.

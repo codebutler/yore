@@ -280,6 +280,29 @@ what rename-over, exchange or `EPERM` mean. Change notifications closed the
 loop: `Files.watch` feeds the channel's `notify`, and a file Filer creates
 appears in TextEdit's open panel about three seconds later.
 
+## The yellow button
+
+One last gap was small and visible: the yellow button did nothing, and
+TextEdit logged `minimize failed (-4959)`. A Mac minimizes through the Dock.
+AppKit sends `com.apple.dock.server` a `DSMinimizeWindowWithTitle` and waits
+up to two seconds for the Dock's `TransactionComplete`; only then does it
+order the window out. There was no Dock, so it never heard back.
+
+Reading HIServices' two MIG subsystems gave the whole protocol in five
+messages, and the fork now answers them with a small Dock service. It
+records each app's client port, marks the window minimized in the
+WindowServer, and completes the transaction. Window updates now carry
+`minimized`, so the page minimizes the matching Yore window to the taskbar.
+Clicking it there sends the guest `SelectWindow`, the message a Dock-tile
+click sends, and AppKit restores the window itself.
+
+The pc side found one more trap. The first restore crashed the desktop:
+the guest's next update tried to size a window Yore was still revealing.
+A debug log of each placement, with the window's state, showed the update
+landing between Yore's restore and the guest's, and also a hide that made
+the window blink. Sizing now waits for the next update, and a window the
+guest minimized is never hidden by an update.
+
 ## Lessons
 
 - **Find the one constraint that decides everything, early.** "The worker never

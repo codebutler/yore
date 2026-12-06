@@ -12,6 +12,9 @@ click **Open**. Each of the program's windows becomes a window of your desktop,
 drawn in Snow Leopard's Aqua style. Its menu bar appears across the top of the
 desktop while you work in it.
 
+A window's yellow button (or **Window ▸ Minimize**, ⌘M) minimizes it to the
+taskbar, like any window of your desktop; click it there to bring it back.
+
 The first time, Champagne downloads the parts of Mac OS X the program needs
 (about 80 MB for TextEdit). Later launches read them from your computer.
 To download the whole system for offline use, open **Settings ▸ Add/Remove

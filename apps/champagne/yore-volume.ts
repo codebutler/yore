@@ -6,30 +6,41 @@
 // document TextEdit saves to /Volumes/Yore/Home/Documents is the same file
 // Filer and Yore's own editors show, with its id, its version history and its
 // Mac metadata. Paths are YoreFS paths: the volume's "/" is Yore's "/". Only
-// what YoreFS lets a program change is writable (EROFS elsewhere).
+// what YoreFS lets a program change is writable: EROFS elsewhere, EACCES
+// where the user's own rules forbid it (the Trash).
 //
 // What the volume must keep, and how:
 //
-// * **File ids.** The guest names files by a 32-bit id (FSRefs, aliases,
-//   /.vol paths) and expects it to survive renames and sessions. YoreFS ids
-//   are UUIDs, so a counter map (`volume-ids.json` in the app's data folder)
-//   gives each one a number the first time the guest sees it, never reused.
-//   Entries with no YoreFS id (read-only mounts) are keyed by path.
+// * **File ids.** A persistent map gives each YoreFS id a 32-bit number the
+//   first time the guest sees it, never reused (volume-ids.ts). Entries with
+//   no YoreFS id (read-only mounts) are keyed by path.
 // * **Saving keeps the document.** TextEdit saves by writing a copy beside
 //   the document and renaming it over the original; a rename over a file
 //   writes the copy's bytes and attributes INTO the original record (its id,
 //   icon, desktop position and history stay) and removes the copy. Exchange
-//   swaps two records' contents the same way.
+//   swaps two records' contents the same way, putting the first back if the
+//   second fails.
+// * **Bytes are kept the way the record keeps them.** A text record (`body`)
+//   stays text while the bytes are UTF-8; its size is its text's byte length,
+//   never a stored `size` (editors that save `body` don't update one).
+// * **Writes cost what they write.** The guest's writes to a file splice into
+//   a lazy Blob (slices of the old content around the new bytes, nothing
+//   copied but the new bytes), and the record is patched once, when the
+//   guest next does anything else with the file, or 300 ms after its last
+//   write. A stat or read in between is answered from those bytes.
 // * **Extended attributes** are the record's Mac fields and forks, as
-//   sdk/system/files/mac.ts lays them out (shared with Executor).
+//   sdk/system/files/mac.ts lays them out (shared with Executor). A folder's
+//   FinderInfo is a FolderInfo (a window rectangle, not type and creator), so
+//   it is kept as given.
 // * **Times.** YoreFS stamps every write with its own time, so the times the
-//   guest sets (utimes) are kept in a `macTimes` field and reported while the
-//   record is unchanged since (its modifiedAt is the one that write left).
-//   No creation time is kept apart: it is the guest's, or the modification time.
-//
-// Writes go straight through (each call is one patch), so there is nothing
-// to flush and a stat after a write sees it. That costs a read of the whole
-// file per write call, which is fine for documents.
+//   guest sets (utimes), and a write's own time, are kept in a `macTimes`
+//   field and reported while the record is unchanged since (judged on
+//   YoreFS's clock). No creation time is kept apart.
+// * **Names** match whether composed (NFC, Yore's usual) or decomposed (NFD,
+//   the Mac's): a lookup tries both, then compares the folder's names.
+// * **Dot files** the Mac makes (.TemporaryItems, .Trashes) are hidden from
+//   YoreFS listings, and a rename sets it by the new name; the guest still
+//   lists them.
 //
 // The file operations are injected (index.ts passes sdk/system/files.ts), so
 // the adapter runs headless under bun test (yore-volume.test.ts).
@@ -42,6 +53,7 @@ import {
   xattrFork,
   xattrNames,
 } from "../../sdk/system/files/mac.ts";
+import { createIdMap, type IdMap } from "./volume-ids.ts";
 
 /** Darwin errno numbers the launcher passes to the guest. */
 export const errno = {
@@ -49,14 +61,19 @@ export const errno = {
   ENOENT: 2,
   EIO: 5,
   EACCES: 13,
+  EBUSY: 16,
   EEXIST: 17,
+  EXDEV: 18,
   ENOTDIR: 20,
   EISDIR: 21,
   EINVAL: 22,
+  ENOSPC: 28,
   EROFS: 30,
   ENOTEMPTY: 66,
   ENOATTR: 93,
 } as const;
+
+const ERRNO_BY_CODE: Readonly<Record<string, number>> = errno;
 
 /** A refused call: the launcher answers the guest with `errno`. */
 export class VolumeFault extends Error {
@@ -65,6 +82,18 @@ export class VolumeFault extends Error {
     super(message);
     this.errno = code;
   }
+}
+
+/** A YoreFS error as the guest's errno: its `code`, or the code its message starts with. */
+export function errnoOf(error: unknown): number {
+  if (error instanceof VolumeFault) return error.errno;
+  const code =
+    error && typeof error === "object" && "code" in error && typeof error.code === "string"
+      ? error.code
+      : error instanceof Error
+        ? (/^(E[A-Z]+)\b/.exec(error.message)?.[1] ?? "")
+        : "";
+  return ERRNO_BY_CODE[code] ?? errno.EIO;
 }
 
 /** A file's attributes, as the launcher wants them. */
@@ -90,8 +119,9 @@ type Entry = { [key: string]: unknown };
 /** The YoreFS operations the volume uses (sdk/system/files.ts). */
 export interface VolumeFiles {
   stat(path: string): Promise<Entry | null>;
-  list(path: string): Promise<Entry[]>;
+  list(path: string, options: { hidden?: boolean }): Promise<Entry[]>;
   readBlob(path: string): Promise<Blob>;
+  readText(path: string): Promise<string>;
   write(path: string, record: object): Promise<Entry>;
   patchById(id: string, partial: object): Promise<Entry>;
   mkdir(path: string): Promise<Entry>;
@@ -99,36 +129,50 @@ export interface VolumeFiles {
   move(from: string, to: string): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
   isWritablePath(path: string): boolean;
-  readText(path: string): Promise<string>;
-  writeText(path: string, text: string): Promise<unknown>;
+  isUserReadOnly(path: string): boolean;
 }
 
-const FIRST_ID = 16; // ids below are HFS+'s own (the root is 2)
-const LAST_ID = 0xffff0000;
 const TIMES_WINDOW_MS = 2000;
+const FLUSH_DELAY_MS = 300;
+const OWN_CHANGE_MS = 3000;
 const NS_PER_MS = 1_000_000n;
+// A new file with one of these names starts as text, as Yore's editors make
+// them, so a Yore editor's save of it (`body`) replaces its bytes.
+const TEXT_NAME = /\.(txt|text|md|markdown|rtf|html?|xml|csv|tsv|json|log|ya?ml|ini|conf)$/i;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const encoder = new TextEncoder();
 
 function isDir(e: Entry): boolean {
   return e.type === "folder";
 }
 
-function normal(path: string): string {
-  const p = path.normalize("NFC").replace(/\/+$/, "");
+function trim(path: string): string {
+  const p = path.replace(/\/+$/, "");
   return p === "" ? "/" : p;
-}
-
-// A dot file or folder the Mac makes (.TemporaryItems, .Trashes) is hidden in
-// YoreFS too, so Filer doesn't show it; the guest still reaches it by path.
-function dotted(path: string): boolean {
-  return path.slice(path.lastIndexOf("/") + 1).startsWith(".");
 }
 
 function parentOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i <= 0 ? "/" : path.slice(0, i);
+}
+
+function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+function join(dir: string, name: string): string {
+  return (dir === "/" ? "" : dir) + "/" + name;
+}
+
+function within(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(prefix === "/" ? "/" : prefix + "/");
+}
+
+// A dot file or folder the Mac makes is hidden in YoreFS, so Filer doesn't show it.
+function dotted(path: string): boolean {
+  return nameOf(path).startsWith(".");
 }
 
 function fault(code: number, what: string, path: string): VolumeFault {
@@ -144,27 +188,51 @@ function utf8(bytes: Uint8Array): string | null {
   }
 }
 
-/** The patch that gives `rec` these bytes, kept the way it already keeps them. */
-function contentPatch(rec: Entry, bytes: Uint8Array): Record<string, unknown> {
-  const body = str(rec.body);
-  const bodyBacked =
+/** Whether the record keeps its bytes as text (`body`, no blob parts). */
+function textBacked(e: Entry): boolean {
+  const body = str(e.body);
+  return (
     body !== null &&
     !body.startsWith("data:") &&
-    !(rec.blob instanceof Blob) &&
-    !Array.isArray(rec.blobs);
-  if (bodyBacked) {
-    const text = utf8(bytes);
-    if (text !== null) return { body: text, size: bytes.byteLength };
-  }
-  const mime = str(rec.mime) ?? "application/octet-stream";
-  return { blob: new Blob([bytes.slice()], { type: mime }), blobs: null, size: bytes.byteLength };
+    !(e.blob instanceof Blob) &&
+    !Array.isArray(e.blobs)
+  );
 }
 
-/** The persistent YoreFS-id → guest-id map. */
-interface IdMap {
-  idFor(key: string): number;
-  keyOf(id: number): string | null;
-  forget(key: string): void;
+/** The patch that gives `rec` these bytes, kept the way it already keeps them. */
+async function contentPatch(rec: Entry, content: Blob): Promise<Record<string, unknown>> {
+  if (textBacked(rec)) {
+    const text = utf8(new Uint8Array(await content.arrayBuffer()));
+    if (text !== null) return { body: text };
+  }
+  const mime = str(rec.mime) ?? "application/octet-stream";
+  return { blob: new Blob([content], { type: mime }), blobs: null, size: content.size };
+}
+
+/** `content` with `data` at `offset` (zeros fill a gap); only `data` is copied. */
+function splice(content: Blob, offset: number, data: Uint8Array): Blob {
+  const parts: BlobPart[] = [content.slice(0, offset)];
+  if (offset > content.size) parts.push(new Uint8Array(offset - content.size));
+  parts.push(data.slice());
+  if (offset + data.length < content.size) parts.push(content.slice(offset + data.length));
+  return new Blob(parts);
+}
+
+/** `content` cut or zero-filled to `size`. */
+function resize(content: Blob, size: number): Blob {
+  if (size <= content.size) return content.slice(0, size);
+  return new Blob([content, new Uint8Array(size - content.size)]);
+}
+
+/** A file the guest is writing: its bytes so far, not yet in YoreFS. */
+interface Pending {
+  readonly path: string;
+  readonly id: string;
+  entry: Entry;
+  content: Blob;
+  mtimeNs: bigint;
+  timer: ReturnType<typeof setTimeout> | null;
+  flushing: Promise<void> | null;
 }
 
 /** How the volume is set up. */
@@ -175,6 +243,8 @@ export interface YoreVolumeOptions {
   now?: () => number;
   /** Told of each call the guest makes, with its path (debugging). */
   trace?: (op: string, path: string, ms: number) => void;
+  /** Delay before saving the id map after a change (500 ms). */
+  saveDelayMs?: number;
 }
 
 /** The volume over `files`; its id map is kept in `folder`/volume-ids.json. */
@@ -187,81 +257,44 @@ export function createYoreVolume(
   const now = options.now ?? Date.now;
   const trace = options.trace;
   const mapPath = folder + "/volume-ids.json";
-  let ids: Map<string, number> | null = null;
-  const keys = new Map<number, string>();
-  let next = FIRST_ID;
-  let saving: Promise<void> = Promise.resolve();
-  let dirty = false;
+  const ids = createIdMap(
+    {
+      read: async () => ((await files.stat(mapPath)) ? files.readText(mapPath) : null),
+      write: async (text) => {
+        await files.mkdir(folder);
+        await files.write(mapPath, { type: "txt", body: text, versioning: false });
+      },
+    },
+    options.saveDelayMs,
+  );
+  const pending = new Map<string, Pending>();
+  const own = new Map<string, number>(); // path → when the volume last changed it
+  let pruned = false;
 
-  async function loadIds(): Promise<IdMap> {
-    if (!ids) {
-      const loaded = new Map<string, number>();
-      try {
-        const value: unknown = JSON.parse(await files.readText(mapPath));
-        if (
-          value &&
-          typeof value === "object" &&
-          "ids" in value &&
-          value.ids &&
-          typeof value.ids === "object"
-        ) {
-          for (const [k, v] of Object.entries(value.ids)) {
-            const n = num(v);
-            if (n !== null && n >= FIRST_ID && n < LAST_ID) loaded.set(k, n);
-          }
-          const n = "next" in value ? num(value.next) : null;
-          if (n !== null) next = n;
-        }
-      } catch {
-        // First use, or unreadable: start over (the guest's ids for this session).
-      }
-      for (const [k, v] of loaded) {
-        keys.set(v, k);
-        if (v >= next) next = v + 1;
-      }
-      ids = loaded;
-    }
-    const map = ids;
-    return {
-      idFor(key) {
-        let id = map.get(key);
-        if (id === undefined) {
-          if (next >= LAST_ID) throw new VolumeFault(errno.EIO, "out of file ids");
-          id = next++;
-          map.set(key, id);
-          keys.set(id, key);
-          dirty = true;
-        }
-        return id;
-      },
-      keyOf: (id) => keys.get(id) ?? null,
-      forget(key) {
-        const id = map.get(key);
-        if (id === undefined) return;
-        map.delete(key);
-        keys.delete(id);
-        dirty = true;
-      },
-    };
+  function touched(...paths: string[]): void {
+    const at = now();
+    for (const p of paths) own.set(p, at);
   }
 
-  // Writes the map after the call that changed it (in the background, in order).
-  function saveIds(): void {
-    if (!dirty || !ids) return;
-    dirty = false;
-    const text = JSON.stringify({ version: 1, next, ids: Object.fromEntries(ids) });
-    saving = saving.then(() =>
-      files
-        .mkdir(folder)
-        .then(() => files.writeText(mapPath, text))
-        .then(
-          () => undefined,
-          (error: unknown) => {
-            dirty = true;
-            console.warn("[champagne] could not save the volume's file ids:", error);
-          },
-        ),
-    );
+  async function idMap(): Promise<IdMap> {
+    const map = await ids.ready();
+    if (!pruned && map.persistent) {
+      pruned = true;
+      void prune(map);
+    }
+    return map;
+  }
+
+  // Lets go of numbers whose YoreFS files are gone (in the background).
+  async function prune(map: IdMap): Promise<void> {
+    for (const key of map.keys()) {
+      if (!key.startsWith("i:")) continue;
+      try {
+        if ((await files.pathFor(key.slice(2))) === null) map.forget(key);
+      } catch {
+        // Unknown: keep it.
+      }
+    }
   }
 
   const keyFor = (e: Entry, path: string): string => {
@@ -269,24 +302,75 @@ export function createYoreVolume(
     return id ? "i:" + id : "p:" + path;
   };
 
-  async function entryAt(path: string): Promise<Entry> {
-    const e = await files.stat(path);
-    if (!e) throw fault(errno.ENOENT, "no such file", path);
-    return e;
+  // ── finding entries, whichever form their names are in ──
+
+  async function find(raw: string): Promise<{ path: string; e: Entry } | null> {
+    const path = trim(raw);
+    const direct = await files.stat(path);
+    if (direct) return { path, e: direct };
+    // eslint-disable-next-line no-control-regex -- ASCII names have one form
+    if (/^[\x00-\x7f]*$/.test(path) || path === "/") return null;
+    for (const form of ["NFC", "NFD"] as const) {
+      const other = path.normalize(form);
+      if (other === path) continue;
+      const e = await files.stat(other);
+      if (e) return { path: other, e };
+    }
+    const parent = await find(parentOf(path));
+    if (!parent || !isDir(parent.e)) return null;
+    const leaf = nameOf(path).normalize("NFC");
+    for (const child of await files.list(parent.path, { hidden: true })) {
+      const childName = str(child.name);
+      if (childName && childName.normalize("NFC") === leaf)
+        return { path: join(parent.path, childName), e: child };
+    }
+    return null;
+  }
+
+  async function entryAt(raw: string): Promise<{ path: string; e: Entry }> {
+    const found = await find(raw);
+    if (!found) throw fault(errno.ENOENT, "no such file", raw);
+    return found;
+  }
+
+  // Where a new entry named by `raw` goes: its folder, and its name composed.
+  async function newEntry(raw: string): Promise<string> {
+    const parent = await find(parentOf(trim(raw)));
+    if (!parent) throw fault(errno.ENOENT, "no such folder", parentOf(raw));
+    if (!isDir(parent.e)) throw fault(errno.ENOTDIR, "not a folder", parent.path);
+    const path = join(parent.path, nameOf(trim(raw)).normalize("NFC"));
+    writable(path);
+    if (await find(raw)) throw fault(errno.EEXIST, "exists", path);
+    return path;
   }
 
   function writable(path: string): void {
     if (!files.isWritablePath(path)) throw fault(errno.EROFS, "read-only", path);
+    if (files.isUserReadOnly(path)) throw fault(errno.EACCES, "locked", path);
   }
+
+  function locked(path: string): boolean {
+    return !files.isWritablePath(path) || files.isUserReadOnly(path);
+  }
+
+  function idOf(e: Entry, path: string): string {
+    const id = str(e.id);
+    if (!id) throw fault(errno.EROFS, "not a YoreFS file", path);
+    return id;
+  }
+
+  // ── sizes and times ──
 
   async function sizeOf(e: Entry, path: string): Promise<number> {
     if (isDir(e)) return 0;
-    const size = num(e.size);
-    if (size !== null) return size;
+    if (Array.isArray(e.blobs))
+      return e.blobs.reduce((n: number, b) => n + (b instanceof Blob ? b.size : 0), 0);
+    if (e.blob instanceof Blob) return e.blob.size;
+    if (textBacked(e)) return encoder.encode(str(e.body) ?? "").byteLength;
     return (await files.readBlob(path)).size;
   }
 
-  // The times the guest last set, while the record is as that left it.
+  // The times the guest last set (or a write's own time), while the record is as that left it.
   function guestTimes(e: Entry): { atime: bigint; mtime: bigint } | null {
     const t = e.macTimes;
     if (!t || typeof t !== "object" || !("setAt" in t) || !("mtime" in t) || !("atime" in t))
@@ -300,18 +384,24 @@ export function createYoreVolume(
     return { atime: BigInt(a), mtime: BigInt(m) };
   }
 
+  function timesFrom(e: Entry): object | null {
+    const t = guestTimes(e);
+    return t ? { atime: String(t.atime), mtime: String(t.mtime), setAt: now() } : null;
+  }
+
   async function statOf(e: Entry, path: string, map: IdMap): Promise<VolumeStat> {
+    const writing = pending.get(path);
     const modified = BigInt(Math.round(num(e.modifiedAt) ?? 0)) * NS_PER_MS;
     const guest = guestTimes(e);
-    const mtime = guest?.mtime ?? modified;
-    const atime = guest?.atime ?? modified;
+    const mtime = writing?.mtimeNs ?? guest?.mtime ?? modified;
+    const atime = writing?.mtimeNs ?? guest?.atime ?? modified;
     const dir = isDir(e);
-    const locked = !files.isWritablePath(path);
+    const lock = locked(path);
     return {
       id: map.idFor(keyFor(e, path)),
       dir,
-      mode: dir ? (locked ? 0o40555 : 0o40755) : locked ? 0o100444 : 0o100644,
-      size: await sizeOf(e, path),
+      mode: dir ? (lock ? 0o40555 : 0o40755) : lock ? 0o100444 : 0o100644,
+      size: writing ? writing.content.size : await sizeOf(e, path),
       atimeNs: atime,
       mtimeNs: mtime,
       ctimeNs: mtime,
@@ -319,54 +409,88 @@ export function createYoreVolume(
     };
   }
 
-  async function bytesOf(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await (await files.readBlob(path)).arrayBuffer());
-  }
+  // ── writes in progress ──
 
-  function idOf(e: Entry, path: string): string {
-    const id = str(e.id);
-    if (!id) throw fault(errno.EROFS, "not a YoreFS file", path);
-    return id;
-  }
-
-  async function setBytes(path: string, change: (old: Uint8Array) => Uint8Array): Promise<void> {
-    writable(path);
-    const e = await entryAt(path);
+  async function startWriting(raw: string): Promise<Pending> {
+    const known = pending.get(trim(raw));
+    if (known) {
+      if (known.flushing) await known.flushing;
+      const still = pending.get(known.path);
+      if (still) return still;
+    }
+    const { path, e } = await entryAt(raw);
     if (isDir(e)) throw fault(errno.EISDIR, "a folder", path);
-    const bytes = change(await bytesOf(path));
-    await files.patchById(idOf(e, path), contentPatch(e, bytes));
+    writable(path);
+    const p: Pending = {
+      path,
+      id: idOf(e, path),
+      entry: e,
+      content: await files.readBlob(path),
+      mtimeNs: BigInt(now()) * NS_PER_MS,
+      timer: null,
+      flushing: null,
+    };
+    pending.set(path, p);
+    return p;
   }
 
-  // A file's guest times, stamped again for the record they move to.
-  function timesFrom(e: Entry): object | null {
-    const t = guestTimes(e);
-    return t ? { atime: String(t.atime), mtime: String(t.mtime), setAt: now() } : null;
+  function wrote(p: Pending): void {
+    p.mtimeNs = BigInt(now()) * NS_PER_MS;
+    touched(p.path);
+    if (p.timer) clearTimeout(p.timer);
+    p.timer = setTimeout(() => {
+      p.timer = null;
+      void flushOne(p).catch((error: unknown) => {
+        console.warn(`[champagne] could not save ${p.path}:`, error);
+      });
+    }, FLUSH_DELAY_MS);
+  }
+
+  // Puts a file's written bytes into YoreFS: one patch for the whole burst.
+  function flushOne(p: Pending): Promise<void> {
+    if (p.timer) {
+      clearTimeout(p.timer);
+      p.timer = null;
+    }
+    p.flushing ??= (async () => {
+      try {
+        const mtime = String(p.mtimeNs);
+        await files.patchById(p.id, {
+          ...(await contentPatch(p.entry, p.content)),
+          macTimes: { atime: mtime, mtime, setAt: now() },
+        });
+        touched(p.path);
+      } finally {
+        pending.delete(p.path);
+      }
+    })();
+    return p.flushing;
+  }
+
+  /** Puts any bytes written under `prefix` (a file or folder) into YoreFS. */
+  async function settle(...prefixes: string[]): Promise<void> {
+    const due = [...pending.values()].filter((p) =>
+      prefixes.some((prefix) => within(p.path, trim(prefix))),
+    );
+    for (const p of due) await flushOne(p);
   }
 
   // The fields that carry one file's contents and attributes onto another
   // record: its bytes, its forks (the attributes), its Mac fields and times.
-  async function carried(
-    from: Entry,
-    fromPath: string,
-    onto: Entry,
-  ): Promise<Record<string, unknown>> {
+  async function carried(from: Entry, fromPath: string, onto: Entry, ontoPath: string) {
     return {
-      ...contentPatch(onto, await bytesOf(fromPath)),
+      ...(await contentPatch(onto, await files.readBlob(fromPath))),
       forks: recordForks(from),
       macType: from.macType,
       macCreator: from.macCreator,
       finderFlags: from.finderFlags,
       macTimes: timesFrom(from),
+      hidden: dotted(ontoPath),
     };
   }
 
   async function withIds<T>(work: (map: IdMap) => Promise<T>): Promise<T> {
-    const map = await loadIds();
-    try {
-      return await work(map);
-    } finally {
-      saveIds();
-    }
+    return work(await idMap());
   }
 
   const impl = {
@@ -374,202 +498,223 @@ export function createYoreVolume(
 
     stat: (raw: string) =>
       withIds(async (map) => {
-        const path = normal(raw);
-        return statOf(await entryAt(path), path, map);
+        const { path, e } = await entryAt(raw);
+        return statOf(pending.get(path)?.entry ?? e, path, map);
       }),
 
     list: (raw: string) =>
       withIds(async (map) => {
-        const path = normal(raw);
-        const dir = await entryAt(path);
+        const { path, e: dir } = await entryAt(raw);
         if (!isDir(dir)) throw fault(errno.ENOTDIR, "not a folder", path);
         const out: VolumeEntry[] = [];
-        for (const e of await files.list(path)) {
+        for (const e of await files.list(path, { hidden: true })) {
           const entryName = str(e.name);
-          if (!entryName || e.hidden === true) continue;
-          const child = (path === "/" ? "" : path) + "/" + entryName;
-          out.push({ name: entryName, ...(await statOf(e, child, map)) });
+          if (!entryName) continue;
+          // Yore's own hidden entries stay hidden; the Mac's dot files show.
+          if (e.hidden === true && !entryName.startsWith(".")) continue;
+          out.push({ name: entryName, ...(await statOf(e, join(path, entryName), map)) });
         }
         return out;
       }),
 
     open: async (raw: string, write: boolean) => {
-      const path = normal(raw);
-      const e = await entryAt(path);
+      const { path, e } = await entryAt(raw);
       if (write && isDir(e)) throw fault(errno.EISDIR, "a folder", path);
       if (write) writable(path);
     },
 
     read: async (raw: string, offset: number, length: number) => {
-      const path = normal(raw);
-      const e = await entryAt(path);
+      const writing = pending.get(trim(raw));
+      if (writing)
+        return new Uint8Array(await writing.content.slice(offset, offset + length).arrayBuffer());
+      const { path, e } = await entryAt(raw);
       if (isDir(e)) throw fault(errno.EISDIR, "a folder", path);
       const blob = await files.readBlob(path);
       return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
     },
 
     write: async (raw: string, offset: number, data: Uint8Array) => {
-      await setBytes(normal(raw), (old) => {
-        const out = new Uint8Array(Math.max(old.length, offset + data.length));
-        out.set(old);
-        out.set(data, offset);
-        return out;
-      });
+      const p = await startWriting(raw);
+      p.content = splice(p.content, offset, data);
+      wrote(p);
       return data.length;
     },
 
-    truncate: (raw: string, size: number) =>
-      setBytes(normal(raw), (old) => {
-        const out = new Uint8Array(size);
-        out.set(old.subarray(0, Math.min(size, old.length)));
-        return out;
-      }),
+    truncate: async (raw: string, size: number) => {
+      const p = await startWriting(raw);
+      p.content = resize(p.content, size);
+      wrote(p);
+    },
 
     setTimes: async (raw: string, atimeNs: bigint, mtimeNs: bigint) => {
-      const path = normal(raw);
+      await settle(raw);
+      const { path, e } = await entryAt(raw);
       writable(path);
-      const e = await entryAt(path);
       await files.patchById(idOf(e, path), {
         macTimes: { atime: String(atimeNs), mtime: String(mtimeNs), setAt: now() },
       });
+      touched(path);
     },
 
     create: async (raw: string) => {
-      const path = normal(raw);
-      writable(path);
-      if (await files.stat(path)) throw fault(errno.EEXIST, "exists", path);
-      const parent = await files.stat(parentOf(path));
-      if (!parent) throw fault(errno.ENOENT, "no such folder", parentOf(path));
-      if (!isDir(parent)) throw fault(errno.ENOTDIR, "not a folder", parentOf(path));
+      const path = await newEntry(raw);
+      const text = TEXT_NAME.test(path);
       await files.write(path, {
-        type: "file",
+        ...(text ? { type: "txt", body: "" } : { type: "file", blob: new Blob([]), size: 0 }),
         creator: "champagne",
-        blob: new Blob([]),
-        size: 0,
         ...(dotted(path) ? { hidden: true } : {}),
       });
+      touched(path, parentOf(path));
     },
 
     mkdir: async (raw: string) => {
-      const path = normal(raw);
-      writable(path);
-      if (await files.stat(path)) throw fault(errno.EEXIST, "exists", path);
-      const parent = await files.stat(parentOf(path));
-      if (!parent) throw fault(errno.ENOENT, "no such folder", parentOf(path));
+      const path = await newEntry(raw);
       const made = await files.mkdir(path);
       const id = str(made.id);
       if (dotted(path) && id) await files.patchById(id, { hidden: true });
+      touched(path, parentOf(path));
     },
 
     remove: (raw: string) =>
       withIds(async (map) => {
-        const path = normal(raw);
+        const { path, e } = await entryAt(raw);
+        if (path === "/" || isDir(e)) throw fault(errno.EPERM, "a folder", path);
         writable(path);
-        const e = await entryAt(path);
-        if (isDir(e)) throw fault(errno.EPERM, "a folder", path);
+        const writing = pending.get(path);
+        if (writing?.timer) clearTimeout(writing.timer);
+        pending.delete(path);
         await files.remove(path);
         map.forget(keyFor(e, path));
+        touched(path, parentOf(path));
       }),
 
     rmdir: (raw: string) =>
       withIds(async (map) => {
-        const path = normal(raw);
-        writable(path);
-        const e = await entryAt(path);
+        const { path, e } = await entryAt(raw);
+        if (path === "/") throw fault(errno.EPERM, "the disk", path);
         if (!isDir(e)) throw fault(errno.ENOTDIR, "not a folder", path);
-        if ((await files.list(path)).length) throw fault(errno.ENOTEMPTY, "not empty", path);
+        writable(path);
+        if ((await files.list(path, { hidden: true })).length)
+          throw fault(errno.ENOTEMPTY, "not empty", path);
         await files.remove(path);
         map.forget(keyFor(e, path));
+        touched(path, parentOf(path));
       }),
 
     rename: (rawFrom: string, rawTo: string) =>
       withIds(async (map) => {
-        const from = normal(rawFrom);
-        const to = normal(rawTo);
+        await settle(rawFrom, rawTo);
+        const { path: from, e: src } = await entryAt(rawFrom);
+        if (from === "/") throw fault(errno.EPERM, "the disk", from);
         writable(from);
+        const found = await find(rawTo);
+        const to =
+          found?.path ??
+          join((await entryAt(parentOf(trim(rawTo)))).path, nameOf(trim(rawTo)).normalize("NFC"));
         writable(to);
-        const src = await entryAt(from);
-        const dst = await files.stat(to);
-        if (dst && str(dst.id) !== null && str(dst.id) === str(src.id)) {
-          await files.move(from, to); // the same file in another case
-          return;
-        }
-        if (!dst) {
+        const dst = found?.e ?? null;
+        const srcId = str(src.id);
+        const reHide = async (path: string) => {
+          if (srcId && (src.hidden === true) !== dotted(path))
+            await files.patchById(srcId, { hidden: dotted(path) });
+        };
+        if (dst && srcId !== null && str(dst.id) === srcId) {
+          await files.move(from, to); // the same file, its name in another case or form
+          await reHide(to);
+        } else if (!dst) {
           const parent = await files.stat(parentOf(to));
           if (!parent || !isDir(parent)) throw fault(errno.ENOENT, "no such folder", parentOf(to));
           await files.move(from, to);
-          return;
-        }
-        if (isDir(dst)) {
+          await reHide(to);
+        } else if (isDir(dst)) {
           if (!isDir(src)) throw fault(errno.EISDIR, "a folder", to);
-          if ((await files.list(to)).length) throw fault(errno.ENOTEMPTY, "not empty", to);
+          if ((await files.list(to, { hidden: true })).length)
+            throw fault(errno.ENOTEMPTY, "not empty", to);
           await files.remove(to);
           map.forget(keyFor(dst, to));
           await files.move(from, to);
-          return;
+          await reHide(to);
+        } else {
+          if (isDir(src)) throw fault(errno.ENOTDIR, "not a folder", to);
+          // Over a file: the file at `to` takes the copy's contents and keeps its id.
+          await files.patchById(idOf(dst, to), await carried(src, from, dst, to));
+          await files.remove(from);
+          map.forget(keyFor(src, from));
         }
-        if (isDir(src)) throw fault(errno.ENOTDIR, "not a folder", to);
-        // Over a file: the file at `to` takes the copy's contents and keeps its id.
-        await files.patchById(idOf(dst, to), await carried(src, from, dst));
-        await files.remove(from);
-        map.forget(keyFor(src, from));
+        touched(from, to, parentOf(from), parentOf(to));
       }),
 
     exchange: async (rawA: string, rawB: string) => {
-      const a = normal(rawA);
-      const b = normal(rawB);
+      await settle(rawA, rawB);
+      const { path: a, e: ea } = await entryAt(rawA);
+      const { path: b, e: eb } = await entryAt(rawB);
       writable(a);
       writable(b);
-      const ea = await entryAt(a);
-      const eb = await entryAt(b);
       if (isDir(ea) || isDir(eb)) throw fault(errno.EINVAL, "a folder", isDir(ea) ? a : b);
-      const intoA = await carried(eb, b, ea);
-      const intoB = await carried(ea, a, eb);
+      const intoA = await carried(eb, b, ea, a);
+      const intoB = await carried(ea, a, eb, b);
+      const undoA = await carried(ea, a, ea, a); // a as it is, to put back
       await files.patchById(idOf(ea, a), intoA);
-      await files.patchById(idOf(eb, b), intoB);
+      try {
+        await files.patchById(idOf(eb, b), intoB);
+      } catch (error) {
+        await files.patchById(idOf(ea, a), undoA);
+        throw error;
+      }
+      touched(a, b);
     },
 
     getxattr: async (raw: string, attr: string) => {
-      const path = normal(raw);
-      const e = await entryAt(path);
-      if (attr === FINDER_INFO_XATTR) {
+      await settle(raw);
+      const { path, e } = await entryAt(raw);
+      const fork = recordForks(e)[xattrFork(attr)];
+      if (attr === FINDER_INFO_XATTR && !isDir(e)) {
         const info = await finderInfoOf(e);
         if (!info) throw fault(errno.ENOATTR, attr, path);
         return info;
       }
-      const fork = recordForks(e)[xattrFork(attr)];
       if (!fork) throw fault(errno.ENOATTR, attr, path);
       return new Uint8Array(await fork.arrayBuffer());
     },
 
     setxattr: async (raw: string, attr: string, data: Uint8Array) => {
-      const path = normal(raw);
+      await settle(raw);
+      const { path, e } = await entryAt(raw);
       writable(path);
-      const e = await entryAt(path);
       const forks = { ...recordForks(e), [xattrFork(attr)]: new Blob([data.slice()]) };
-      await files.patchById(
-        idOf(e, path),
-        attr === FINDER_INFO_XATTR ? { forks, ...finderInfoFields(data) } : { forks },
-      );
+      // A file's FinderInfo sets its type and creator; a folder's is a FolderInfo.
+      const fields = attr === FINDER_INFO_XATTR && !isDir(e) ? finderInfoFields(data) : {};
+      await files.patchById(idOf(e, path), { forks, ...fields });
+      touched(path);
     },
 
-    listxattr: async (raw: string) => xattrNames(await entryAt(normal(raw))),
+    listxattr: async (raw: string) => {
+      await settle(raw);
+      const { e } = await entryAt(raw);
+      return isDir(e)
+        ? Object.keys(recordForks(e)).flatMap((fork) =>
+            fork.startsWith("xattr:") ? [fork.slice(6)] : [],
+          )
+        : xattrNames(e);
+    },
 
     removexattr: async (raw: string, attr: string) => {
-      const path = normal(raw);
+      await settle(raw);
+      const { path, e } = await entryAt(raw);
       writable(path);
-      const e = await entryAt(path);
       const fork = xattrFork(attr);
       const all = recordForks(e);
-      const had = fork in all || (attr === FINDER_INFO_XATTR && xattrNames(e).includes(attr));
+      const fileInfo = attr === FINDER_INFO_XATTR && !isDir(e);
+      const had = fork in all || (fileInfo && xattrNames(e).includes(attr));
       if (!had) throw fault(errno.ENOATTR, attr, path);
-      const forks = Object.fromEntries(Object.entries(all).filter(([name]) => name !== fork));
+      const forks = Object.fromEntries(Object.entries(all).filter(([n]) => n !== fork));
       await files.patchById(
         idOf(e, path),
-        attr === FINDER_INFO_XATTR
+        fileInfo
           ? { forks, macType: undefined, macCreator: undefined, finderFlags: undefined }
           : { forks },
       );
+      touched(path);
     },
 
     pathOf: (id: bigint | number) =>
@@ -583,21 +728,19 @@ export function createYoreVolume(
         if (!path) throw new VolumeFault(errno.ENOENT, `no file with id ${String(id)}`);
         return path;
       }),
-
-    /** Resolves once the id map's pending writes are done. */
-    flush: async () => {
-      saveIds();
-      await saving;
-    },
   };
 
   async function call<T>(op: string, path: string, work: () => Promise<T>): Promise<T> {
-    if (!trace) return work();
-    const started = performance.now();
+    const started = trace ? performance.now() : 0;
     try {
       return await work();
+    } catch (error) {
+      if (error instanceof VolumeFault) throw error;
+      const code = errnoOf(error);
+      if (code === errno.EIO) console.warn(`[champagne] volume ${op} ${path}:`, error);
+      throw new VolumeFault(code, error instanceof Error ? error.message : String(error));
     } finally {
-      trace(op, path, performance.now() - started);
+      trace?.(op, path, performance.now() - started);
     }
   }
 
@@ -626,7 +769,21 @@ export function createYoreVolume(
     removexattr: (p: string, attr: string) =>
       call("removexattr", p, () => impl.removexattr(p, attr)),
     pathOf: (id: bigint | number) => call("pathOf", String(id), () => impl.pathOf(id)),
-    flush: impl.flush,
+
+    /** Whether the volume itself changed `path` just now (so a watcher need not tell the guest). */
+    changedByGuest(path: string): boolean {
+      const at = own.get(path);
+      if (at === undefined) return false;
+      if (now() - at <= OWN_CHANGE_MS) return true;
+      own.delete(path);
+      return false;
+    },
+
+    /** Puts every write in progress into YoreFS and saves the id map. */
+    async flush(): Promise<void> {
+      await settle("/");
+      await ids.flush();
+    },
   };
 }
 

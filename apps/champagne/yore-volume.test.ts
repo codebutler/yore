@@ -1,16 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { decodeFInfo, encodeFInfo } from "../../sdk/system/files/mac.ts";
 import { MemoryVolume } from "../../vendor/champagne/volume-host.mjs";
-import { createYoreVolume, errno, type VolumeFiles } from "./yore-volume.ts";
+import { createYoreVolume, errno, errnoOf, type VolumeFiles } from "./yore-volume.ts";
 
-// A small YoreFS: records by UUID, each with a parent and a name; `write`
-// replaces a record (keeping the id of one already at the path), `patchById`
-// merges at the top level, every write stamps modifiedAt. Writable: /Home.
+// A small YoreFS, as the real one behaves for the volume: records by UUID,
+// each with a parent and a name; `write` replaces a record (keeping the id of
+// one already at the path); `patchById` merges at the top level, and a patch
+// with new text drops blob parts and size (user-fs-core's `patched`); every
+// write stamps modifiedAt; stat returns the record's `blob`/`body`; `list`
+// leaves hidden entries out unless asked. Writable: /Home; the Trash is the
+// user's own read-only folder.
 function fakeYore() {
   type Rec = { [key: string]: unknown; id: string; parentId: string | null; name: string };
   const recs = new Map<string, Rec>();
   let clock = 1_000;
   let seq = 0;
+  const calls: string[] = [];
+  let failPatch: string | null = null;
   const now = () => (clock += 10);
   const newId = () => `uuid-${String(++seq)}`;
   recs.set("root", { id: "root", parentId: null, name: "", type: "folder", modifiedAt: now() });
@@ -45,16 +51,22 @@ function fakeYore() {
       const r = resolve(path);
       return Promise.resolve(r ? view(r) : null);
     },
-    list: (path) => {
+    list: (path, options) => {
       const r = resolve(path);
-      if (!r) return Promise.reject(new Error("ENOENT"));
-      return Promise.resolve([...recs.values()].filter((c) => c.parentId === r.id).map(view));
+      if (!r) return Promise.reject(new Error("ENOENT: " + path));
+      return Promise.resolve(
+        [...recs.values()]
+          .filter((c) => c.parentId === r.id && (options.hidden || c.hidden !== true))
+          .map(view),
+      );
     },
     readBlob: (path) => {
       const r = resolve(path);
-      return r ? Promise.resolve(blobOf(r)) : Promise.reject(new Error("ENOENT"));
+      return r ? Promise.resolve(blobOf(r)) : Promise.reject(new Error("ENOENT: " + path));
     },
+    readText: async (path) => (await files.readBlob(path)).text(),
     write: (path, record) => {
+      calls.push("write " + path);
       const { parent, name } = split(path);
       const p = resolve(parent);
       if (!p) return Promise.reject(new Error("ENOENT: parent"));
@@ -64,16 +76,30 @@ function fakeYore() {
       return Promise.resolve(view(r));
     },
     patchById: (id, partial) => {
+      calls.push("patch " + (pathOf(id) ?? id));
+      if (failPatch !== null && pathOf(id) === failPatch) {
+        failPatch = null;
+        return Promise.reject(Object.assign(new Error("storage full"), { code: "ENOSPC" }));
+      }
       const r = recs.get(id);
       if (!r) return Promise.reject(new Error("ENOENT"));
-      const next: Rec = { ...r, ...partial, id, modifiedAt: now() };
+      const p = partial as Record<string, unknown>;
+      let next: Rec = { ...r, ...p, id, modifiedAt: now() };
+      if (typeof p.body === "string" && !("blob" in p) && !("blobs" in p)) {
+        const { blob: _b, blobs: _bs, size: _s, ...rest } = next;
+        next = rest as Rec;
+      }
       recs.set(id, next);
       return Promise.resolve(view(next));
     },
-    mkdir: (path) => files.write(path, { type: "folder" }),
+    mkdir: async (path) => (await files.stat(path)) ?? files.write(path, { type: "folder" }),
     remove: (path) => {
       const r = resolve(path);
-      if (r) recs.delete(r.id);
+      const drop = (id: string) => {
+        for (const c of recs.values()) if (c.parentId === id) drop(c.id);
+        recs.delete(id);
+      };
+      if (r) drop(r.id);
       return Promise.resolve();
     },
     move: (from, to) => {
@@ -86,25 +112,31 @@ function fakeYore() {
     },
     pathFor: (id) => Promise.resolve(recs.has(id) ? pathOf(id) : null),
     isWritablePath: (path) => path === "/Home" || path.startsWith("/Home/"),
-    readText: async (path) => (await files.readBlob(path)).text(),
-    writeText: (path, text) => files.write(path, { type: "txt", body: text }),
+    isUserReadOnly: (path) => path === "/Home/Trash" || path.startsWith("/Home/Trash/"),
   };
-  return { files, recs, resolve, clock: () => clock };
+  return {
+    files,
+    recs,
+    resolve,
+    calls,
+    clock: () => clock,
+    failNextPatch: (path: string) => {
+      failPatch = path;
+    },
+  };
 }
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
 const LIB = "/Home/Library/champagne";
+const text = (path: string, body: string) => ({ type: "txt", body, path });
 
 async function setup() {
   const y = fakeYore();
-  await y.files.mkdir("/Home");
-  await y.files.mkdir("/Home/Library");
-  await y.files.mkdir(LIB);
-  await y.files.mkdir("/Home/Documents");
-  await y.files.mkdir("/System");
-  await y.files.writeText("/Home/Documents/note.txt", "Hello\n");
-  return { ...y, volume: createYoreVolume(y.files, LIB, { now: y.clock }) };
+  for (const dir of ["/Home", "/Home/Library", LIB, "/Home/Documents", "/Home/Trash", "/System"])
+    await y.files.mkdir(dir);
+  await y.files.write("/Home/Documents/note.txt", text("note.txt", "Hello\n"));
+  return { ...y, volume: createYoreVolume(y.files, LIB, { now: y.clock, saveDelayMs: 0 }) };
 }
 
 async function rejects(p: Promise<unknown>): Promise<number> {
@@ -132,39 +164,96 @@ describe("the Yore volume", () => {
     expect((await again.stat("/Home/Documents")).id).toBe(docs.id);
   });
 
-  test("a listing gives each entry's stat and leaves hidden ones out", async () => {
-    const { files, volume } = await setup();
-    await files.write("/Home/Documents/.secret", {
-      type: "file",
-      blob: new Blob(["x"]),
-      hidden: true,
-    });
-    const names = (await volume.list("/Home/Documents")).map((e) => e.name);
-    expect(names).toEqual(["note.txt"]);
+  test("a text record's size is its text's, not a stored size an editor left stale", async () => {
+    const { files, volume, resolve } = await setup();
+    const id = resolve("/Home/Documents/note.txt")?.id ?? "";
+    await files.patchById(id, { body: "hello", size: 5 });
+    // Yore's Text saves only `body`.
+    await files.patchById(id, { body: "twenty-three bytes long" });
+    const rec = resolve("/Home/Documents/note.txt");
+    if (rec) rec.size = 5; // as a store that kept the old field would
+    expect((await volume.stat("/Home/Documents/note.txt")).size).toBe(23);
+    await files.patchById(id, { body: "caf\u00e9" });
+    expect((await volume.stat("/Home/Documents/note.txt")).size).toBe(5);
   });
 
-  test("dot files and folders the Mac makes are hidden from YoreFS listings", async () => {
-    const { volume, resolve } = await setup();
+  test("a text file the guest makes is text, so a Yore editor's save of it lands", async () => {
+    const { files, volume, resolve } = await setup();
+    await volume.create("/Home/Documents/new.txt", 0o644);
+    await volume.write("/Home/Documents/new.txt", 0, enc("from the Mac"));
+    await volume.flush();
+    const id = resolve("/Home/Documents/new.txt")?.id ?? "";
+    expect(resolve("/Home/Documents/new.txt")?.body).toBe("from the Mac");
+    await files.patchById(id, { body: "edited in Text" });
+    expect(dec(await volume.read("/Home/Documents/new.txt", 0, 100))).toBe("edited in Text");
+    expect((await volume.stat("/Home/Documents/new.txt")).size).toBe(14);
+    // Other kinds of file start as bytes.
+    await volume.create("/Home/Documents/data.bin", 0o644);
+    expect(resolve("/Home/Documents/data.bin")?.blob).toBeInstanceOf(Blob);
+  });
+
+  test("writes cost what they write: one patch for a burst, read back before it", async () => {
+    const { volume, resolve, calls } = await setup();
+    await volume.create("/Home/Documents/big.bin", 0o644);
+    calls.length = 0;
+    const chunk = new Uint8Array(1024).fill(7);
+    for (let i = 0; i < 64; i++) await volume.write("/Home/Documents/big.bin", i * 1024, chunk);
+    expect(calls.filter((c) => c.startsWith("patch"))).toEqual([]); // nothing stored yet
+    expect((await volume.stat("/Home/Documents/big.bin")).size).toBe(65536);
+    expect((await volume.read("/Home/Documents/big.bin", 65535, 10))[0]).toBe(7);
+    await volume.write("/Home/Documents/big.bin", 4, enc("ABCD"));
+    await volume.truncate("/Home/Documents/big.bin", 6);
+    await volume.flush();
+    expect(calls.filter((c) => c.startsWith("patch"))).toEqual(["patch /Home/Documents/big.bin"]);
+    const blob = resolve("/Home/Documents/big.bin")?.blob;
+    expect(blob instanceof Blob ? [...new Uint8Array(await blob.arrayBuffer())] : null).toEqual([
+      7, 7, 7, 7, 65, 66,
+    ]);
+  });
+
+  test("a write's time is the file's time, before and after it is stored", async () => {
+    const { volume } = await setup();
+    await volume.write("/Home/Documents/note.txt", 0, enc("J"));
+    const during = (await volume.stat("/Home/Documents/note.txt")).mtimeNs;
+    await volume.flush();
+    expect((await volume.stat("/Home/Documents/note.txt")).mtimeNs).toBe(during);
+  });
+
+  test("the Mac's dot files are hidden from Yore, shown to the Mac, and count", async () => {
+    const { files, volume, resolve } = await setup();
     await volume.mkdir("/Home/Documents/.TemporaryItems", 0o755);
     await volume.create("/Home/Documents/.DS_Store", 0o644);
     expect(resolve("/Home/Documents/.TemporaryItems")?.hidden).toBe(true);
     expect(resolve("/Home/Documents/.DS_Store")?.hidden).toBe(true);
-    expect((await volume.stat("/Home/Documents/.DS_Store")).size).toBe(0);
-    await volume.create("/Home/Documents/visible.txt", 0o644);
-    expect(resolve("/Home/Documents/visible.txt")?.hidden).toBeUndefined();
+    const yore = (await files.list("/Home/Documents", {})).map((e) => e.name);
+    expect(yore).toEqual(["note.txt"]);
+    const mac = (await volume.list("/Home/Documents")).map((e) => e.name).sort();
+    expect(mac).toEqual([".DS_Store", ".TemporaryItems", "note.txt"]);
+    // A folder holding only a dot file is not empty.
+    await volume.mkdir("/Home/Documents/d", 0o755);
+    await volume.create("/Home/Documents/d/.hidden", 0o644);
+    expect(await rejects(volume.rmdir("/Home/Documents/d"))).toBe(errno.ENOTEMPTY);
+    expect(await rejects(volume.create("/Home/Documents/d/.hidden", 0o644))).toBe(errno.EEXIST);
+    // Yore's own hidden entries stay hidden from the Mac.
+    await files.write("/Home/Documents/secret", {
+      type: "file",
+      blob: new Blob(["x"]),
+      hidden: true,
+    });
+    expect((await volume.list("/Home/Documents")).map((e) => e.name)).not.toContain("secret");
   });
 
-  test("reads and range writes; a text record stays text", async () => {
+  test("a rename hides or shows a file by its new name", async () => {
     const { volume, resolve } = await setup();
-    expect(dec(await volume.read("/Home/Documents/note.txt", 1, 3))).toBe("ell");
-    await volume.write("/Home/Documents/note.txt", 6, enc("World\n"));
-    expect(dec(await volume.read("/Home/Documents/note.txt", 0, 100))).toBe("Hello\nWorld\n");
-    expect(resolve("/Home/Documents/note.txt")?.body).toBe("Hello\nWorld\n");
-    await volume.truncate("/Home/Documents/note.txt", 5);
-    expect(dec(await volume.read("/Home/Documents/note.txt", 0, 100))).toBe("Hello");
-    // Bytes that are not UTF-8 go in a blob.
-    await volume.write("/Home/Documents/note.txt", 0, new Uint8Array([0xff, 0xfe]));
-    expect(resolve("/Home/Documents/note.txt")?.blob).toBeInstanceOf(Blob);
+    await volume.create("/Home/Documents/.tmpA1B2", 0o644);
+    await volume.rename("/Home/Documents/.tmpA1B2", "/Home/Documents/Report.txt");
+    expect(resolve("/Home/Documents/Report.txt")?.hidden).toBe(false);
+    await volume.rename("/Home/Documents/Report.txt", "/Home/Documents/.old");
+    expect(resolve("/Home/Documents/.old")?.hidden).toBe(true);
+    // Over a file: the file there takes the new name's visibility too.
+    await volume.create("/Home/Documents/.tmpC3", 0o644);
+    await volume.rename("/Home/Documents/.tmpC3", "/Home/Documents/note.txt");
+    expect(resolve("/Home/Documents/note.txt")?.hidden).toBe(false);
   });
 
   test("a safe save (copy, attributes, times, rename over) keeps the document's ids", async () => {
@@ -187,7 +276,7 @@ describe("the Yore volume", () => {
     const after = await volume.stat("/Home/Documents/note.txt");
     expect(after.id).toBe(before.id);
     expect(resolve("/Home/Documents/note.txt")?.id).toBe(uuid);
-    expect(dec(await volume.read("/Home/Documents/note.txt", 0, 100))).toBe("Saved\n");
+    expect(resolve("/Home/Documents/note.txt")?.body).toBe("Saved\n");
     expect(dec(await volume.getxattr("/Home/Documents/note.txt", "com.apple.TextEncoding"))).toBe(
       "macintosh;0",
     );
@@ -199,19 +288,17 @@ describe("the Yore volume", () => {
     const { files, volume, resolve } = await setup();
     await volume.setTimes("/Home/Documents/note.txt", 1n, 2_000_000n);
     expect((await volume.stat("/Home/Documents/note.txt")).mtimeNs).toBe(2_000_000n);
-    // Much later, another program writes the file.
     const id = resolve("/Home/Documents/note.txt")?.id ?? "";
-    const rec = resolve("/Home/Documents/note.txt");
-    await files.patchById(id, { body: "edited", modifiedAt: 0 });
+    await files.patchById(id, { body: "edited" });
     const late = resolve("/Home/Documents/note.txt");
-    if (rec && late) late.modifiedAt = Number(rec.modifiedAt) + 60_000;
+    if (late) late.modifiedAt = Number(late.modifiedAt) + 60_000;
     const stat = await volume.stat("/Home/Documents/note.txt");
     expect(stat.mtimeNs).toBe(BigInt(Number(late?.modifiedAt)) * 1_000_000n);
   });
 
-  test("exchange swaps contents; each file keeps its id", async () => {
-    const { files, volume } = await setup();
-    await files.writeText("/Home/Documents/b.txt", "B");
+  test("exchange swaps contents; each file keeps its id; a failure puts the first back", async () => {
+    const { files, volume, resolve, failNextPatch } = await setup();
+    await files.write("/Home/Documents/b.txt", text("b.txt", "B"));
     const a = (await volume.stat("/Home/Documents/note.txt")).id;
     const b = (await volume.stat("/Home/Documents/b.txt")).id;
     await volume.exchange("/Home/Documents/note.txt", "/Home/Documents/b.txt");
@@ -219,9 +306,15 @@ describe("the Yore volume", () => {
     expect(dec(await volume.read("/Home/Documents/b.txt", 0, 10))).toBe("Hello\n");
     expect((await volume.stat("/Home/Documents/note.txt")).id).toBe(a);
     expect((await volume.stat("/Home/Documents/b.txt")).id).toBe(b);
+    failNextPatch("/Home/Documents/b.txt");
+    expect(
+      await rejects(volume.exchange("/Home/Documents/note.txt", "/Home/Documents/b.txt")),
+    ).toBe(errno.ENOSPC);
+    expect(resolve("/Home/Documents/note.txt")?.body).toBe("B");
+    expect(resolve("/Home/Documents/b.txt")?.body).toBe("Hello\n");
   });
 
-  test("FinderInfo sets the record's type and creator, and comes back whole", async () => {
+  test("a file's FinderInfo sets its type and creator, and comes back whole", async () => {
     const { volume, resolve } = await setup();
     const info = new Uint8Array(32);
     info.set(encodeFInfo({ macType: "TEXT", macCreator: "ttxt", finderFlags: 0x0100 }));
@@ -240,13 +333,29 @@ describe("the Yore volume", () => {
     );
   });
 
-  test("only what YoreFS lets a program change is writable", async () => {
-    const { volume } = await setup();
+  test("a folder's FinderInfo is a FolderInfo: kept as given, no type or creator", async () => {
+    const { volume, resolve } = await setup();
+    const info = new Uint8Array(32);
+    info.set([0, 10, 0, 20, 1, 44, 1, 144]); // a window rectangle, not a type
+    await volume.setxattr("/Home/Documents", "com.apple.FinderInfo", info);
+    const rec = resolve("/Home/Documents");
+    expect(rec?.macType).toBeUndefined();
+    expect(await volume.getxattr("/Home/Documents", "com.apple.FinderInfo")).toEqual(info);
+    expect(await volume.listxattr("/Home/Documents")).toEqual(["com.apple.FinderInfo"]);
+  });
+
+  test("only what YoreFS lets a program change is writable; the Trash is locked", async () => {
+    const { files, volume } = await setup();
     expect(await rejects(volume.create("/System/x", 0o644))).toBe(errno.EROFS);
     expect(await rejects(volume.mkdir("/x", 0o755))).toBe(errno.EROFS);
     expect(await rejects(volume.open("/System", true))).toBe(errno.EISDIR);
     expect((await volume.stat("/System")).mode).toBe(0o40555);
     expect((await volume.stat("/Home/Documents/note.txt")).mode).toBe(0o100644);
+    await files.write("/Home/Trash/old.txt", text("old.txt", "gone"));
+    expect((await volume.stat("/Home/Trash/old.txt")).mode).toBe(0o100444);
+    expect(await rejects(volume.write("/Home/Trash/old.txt", 0, enc("x")))).toBe(errno.EACCES);
+    expect(await rejects(volume.create("/Home/Trash/new.txt", 0o644))).toBe(errno.EACCES);
+    expect(await rejects(volume.remove("/Home/Trash/old.txt"))).toBe(errno.EACCES);
   });
 
   test("the errors a file system gives", async () => {
@@ -255,15 +364,33 @@ describe("the Yore volume", () => {
     expect(await rejects(volume.create("/Home/Documents/note.txt", 0o644))).toBe(errno.EEXIST);
     expect(await rejects(volume.rmdir("/Home/Documents"))).toBe(errno.ENOTEMPTY);
     expect(await rejects(volume.remove("/Home/Documents"))).toBe(errno.EPERM);
+    expect(await rejects(volume.rmdir("/"))).toBe(errno.EPERM);
     expect(await rejects(volume.list("/Home/Documents/note.txt"))).toBe(errno.ENOTDIR);
     expect(await rejects(volume.create("/Home/nope/x", 0o644))).toBe(errno.ENOENT);
   });
 
-  test("decomposed names from the guest find composed ones", async () => {
+  test("YoreFS's own errors reach the guest as their errnos", () => {
+    expect(errnoOf(new Error("EXDEV: across volumes"))).toBe(errno.EXDEV);
+    expect(errnoOf(Object.assign(new Error("nope"), { code: "EEXIST" }))).toBe(errno.EEXIST);
+    expect(errnoOf(new Error("ENOTEMPTY: /a"))).toBe(errno.ENOTEMPTY);
+    expect(errnoOf(new Error("something else"))).toBe(errno.EIO);
+  });
+
+  test("names match whether composed or decomposed, both ways", async () => {
     const { files, volume } = await setup();
-    await files.writeText("/Home/Documents/Café.txt", "x");
-    const nfd = "/Home/Documents/Café.txt";
-    expect((await volume.stat(nfd)).size).toBe(1);
+    const nfc = "Caf\u00e9.txt";
+    const nfd = "Cafe\u0301.txt";
+    await files.write("/Home/Documents/" + nfc, text(nfc, "x"));
+    expect((await volume.stat("/Home/Documents/" + nfd)).size).toBe(1);
+    // A Yore file whose name is decomposed: listed as stored, and found by it.
+    await files.write("/Home/Documents/" + "Re\u0301sume\u0301.txt", text("r", "yy"));
+    const listed = (await volume.list("/Home/Documents")).map((e) => e.name);
+    expect(listed).toContain("Re\u0301sume\u0301.txt");
+    expect((await volume.stat("/Home/Documents/R\u00e9sum\u00e9.txt")).size).toBe(2);
+    expect((await volume.stat("/Home/Documents/Re\u0301sume\u0301.txt")).size).toBe(2);
+    // A new file from the guest gets a composed name.
+    await volume.create("/Home/Documents/Na\u0308ive.txt", 0o644);
+    expect(await files.stat("/Home/Documents/N\u00e4ive.txt")).not.toBeNull();
   });
 
   test("an id finds its file after a move made outside the guest", async () => {
@@ -282,6 +409,32 @@ describe("the Yore volume", () => {
     await volume.remove("/Home/Documents/renamed.txt");
     await volume.create("/Home/Documents/new.txt", 0o644);
     expect((await volume.stat("/Home/Documents/new.txt")).id).not.toBe(id);
+  });
+
+  test("numbers whose files are gone are let go", async () => {
+    const y = fakeYore();
+    for (const dir of ["/Home", "/Home/Library", LIB, "/Home/Documents"]) await y.files.mkdir(dir);
+    await y.files.write("/Home/Documents/kept.txt", text("kept.txt", "k"));
+    const kept = y.resolve("/Home/Documents/kept.txt")?.id ?? "";
+    await y.files.write(LIB + "/volume-ids.json", {
+      type: "txt",
+      body: JSON.stringify({ version: 1, next: 42, ids: { "i:ghost": 40, ["i:" + kept]: 41 } }),
+    });
+    const volume = createYoreVolume(y.files, LIB, { now: y.clock, saveDelayMs: 0 });
+    expect((await volume.stat("/Home/Documents/kept.txt")).id).toBe(41);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(await rejects(volume.pathOf(40n))).toBe(errno.ENOENT);
+    await volume.flush();
+    const saved = String(y.resolve(LIB + "/volume-ids.json")?.body);
+    expect(saved).not.toContain("ghost");
+    expect(saved).toContain('"next":42');
+  });
+
+  test("the volume knows the paths it just changed, so a watcher can skip them", async () => {
+    const { volume } = await setup();
+    await volume.create("/Home/Documents/mine.txt", 0o644);
+    expect(volume.changedByGuest("/Home/Documents/mine.txt")).toBe(true);
+    expect(volume.changedByGuest("/Home/Documents/note.txt")).toBe(false);
   });
 });
 

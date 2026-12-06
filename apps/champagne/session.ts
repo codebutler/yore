@@ -62,7 +62,7 @@ import type {
 } from "./protocol.ts";
 import { buildGuestView } from "./view.ts";
 import type { GuestApp } from "./apps.ts";
-import { createVolumeChannel, type Volume } from "../../vendor/champagne/volume-host.mjs";
+import { pushChanges, serveVolumes, type Volume } from "../../vendor/champagne/volume-host.mjs";
 
 /** How long a program may take to end once asked before its worker is stopped. */
 const QUIT_GRACE_MS = 5000;
@@ -169,9 +169,24 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
     painter.postMessage(portMessage, [channel.port2]);
     // Yore's files: each guest call on /Volumes/Yore is a message here, answered
     // from YoreFS while the engine worker waits (yore-volume.ts).
-    const volumes = createVolumeChannel({ Yore: opts.volume });
+    // The channel is made by hand (not createVolumeChannel) so the page keeps
+    // its own port, to close when the session ends. Sizes as the fork's
+    // docs/volumes.md gives them: 16 bytes of header, then the largest reply
+    // (1 MiB) or the change ring (64 KiB).
+    const volumePort = new MessageChannel();
+    const volumeReplies = new SharedArrayBuffer(16 + (1 << 20));
+    const volumeChanges = new SharedArrayBuffer(16 + (1 << 16));
+    const volumes = {
+      config: {
+        names: ["Yore"],
+        port: volumePort.port2,
+        buffer: volumeReplies,
+        changes: volumeChanges,
+      },
+      counts: serveVolumes(volumePort.port1, volumeReplies, { Yore: opts.volume }).counts,
+    };
     undo.push(() => {
-      volumes.config.port.close();
+      volumePort.port1.close();
     });
 
     // ── pop-up menus: canvases on one desktop surface above every window ──
@@ -527,7 +542,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       void lock.release();
       log("exit", status, message ?? "");
       log("volume calls", JSON.stringify(volumes.counts));
-      volumes.config.port.close();
+      volumePort.port1.close();
       opts.onExit(status, message);
       resolveExit();
     }
@@ -590,7 +605,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       width,
       height,
     };
-    engine.postMessage(boot, [channel.port1, ...volumes.transfer]);
+    engine.postMessage(boot, [channel.port1, volumePort.port2]);
 
     async function quit(): Promise<void> {
       if (exited) return exitedPromise;
@@ -605,7 +620,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
     return {
       app: opts.app,
       notify(paths) {
-        if (!exited && paths.length) volumes.notify("Yore", paths);
+        if (!exited && paths.length) pushChanges(volumeChanges, 0, paths);
       },
       front() {
         for (const m of mirrors.values())

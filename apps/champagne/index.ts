@@ -21,6 +21,7 @@ import { createOverlayStore, type OverlayFiles } from "./overlay-store.ts";
 import { createYoreVolume, type VolumeFiles } from "./yore-volume.ts";
 import * as files from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { onPageHide } from "../../sdk/system/host-lifecycle.ts";
 import type { Session } from "./session.ts";
 
 const READY: HubStatus = { text: "Choose a program to open.", progress: null };
@@ -48,7 +49,7 @@ const overlayFiles: OverlayFiles = {
 // The Yore volume's view of YoreFS.
 const volumeFiles: VolumeFiles = {
   stat: (path) => files.stat(path),
-  list: (path) => files.list(path),
+  list: (path, options) => files.list(path, options),
   readBlob: (path) => files.readBlob(path),
   write: (path, record) => files.write(path, record),
   patchById: (id, partial) => files.patchById(id, partial),
@@ -57,8 +58,8 @@ const volumeFiles: VolumeFiles = {
   move: (from, to) => files.move(from, to),
   pathFor: (id) => files.pathFor(id),
   isWritablePath: (path) => files.isWritablePath(path),
+  isUserReadOnly: (path) => files.isUserReadOnly(path),
   readText: (path) => files.readText(path),
-  writeText: (path, text) => files.writeText(path, text),
 };
 
 async function loadHints(url: string | null): Promise<readonly number[] | null> {
@@ -92,6 +93,10 @@ export function create(context: ToolkitAppContext) {
         }
       : {},
   );
+  // A page closed mid-session still keeps what the guest wrote, and its file ids.
+  const stopPageHide = onPageHide(() => {
+    void volume.flush();
+  });
   let session: Session | null = null;
   // Changes to Yore made outside the guest, for the running session.
   let stopWatching: AbortController | null = null;
@@ -110,10 +115,13 @@ export function create(context: ToolkitAppContext) {
     files.watch(
       "/",
       (change) => {
+        // Bookkeeping (a Trash stamp) changes nothing the guest sees, and its
+        // own changes it knows: telling it again only fills the change ring.
+        if (change.bookkeeping) return;
         const paths = [change.path, change.from, change.to].filter(
-          (p): p is string => typeof p === "string" && !ours(p),
+          (p): p is string => typeof p === "string" && !ours(p) && !volume.changedByGuest(p),
         );
-        running.notify([...new Set(paths)]);
+        if (paths.length) running.notify([...new Set(paths)]);
       },
       { signal: controller.signal },
     );
@@ -290,6 +298,7 @@ export function create(context: ToolkitAppContext) {
     async onQuit(): Promise<void> {
       quitting = true;
       stopWatching?.abort();
+      stopPageHide();
       const ending = session;
       session = null;
       await ending?.quit();

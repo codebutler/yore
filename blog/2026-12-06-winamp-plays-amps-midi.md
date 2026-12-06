@@ -209,7 +209,17 @@ keep the Win98 rule.
 
 ![Winamp's Open dialog with a path typed into File name](./assets/winamp-plays-amps-midi/open-dialog-typed.png)
 
-Typing a path and pressing Enter now opens and plays the song. The
+Typing a path and pressing Enter now opens and plays the song.
+
+One leak was left: the Enter that closed Notepad's Save As also typed a
+line break into Notepad. It is the same split seen from the other side. On
+Windows the dialog's loop takes Enter with IsDialogMessage, TranslateMessage
+never runs on it, and no WM_CHAR exists. Here the host had already queued
+the character behind the key, and once the dialog was gone Notepad's own
+loop picked it up. Now IsDialogMessage and the native modal pump mark a
+key they consume, and the hardware input poll drops that key's character.
+Tab and Esc have no host character, so the next key down clears the mark
+instead of eating an innocent letter. The
 dialog also reaches the songs by mouse: double-click `[-z-]`, then
 `home`, `music`, and a song.
 

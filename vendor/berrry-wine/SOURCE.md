@@ -11,13 +11,20 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `e7ef074335b32668a8b3c8a94868c0d720056bce` (2026-12-06).
+- **Vendored snapshot:** fork commit `d4ffea7979d47671b622c8544050e7cb7f590205` (2026-12-06).
 - **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
   (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
   General MIDI synthesizer the engine plays MIDI output through. Without it
   the engine falls back to plain oscillators. `fetch.sh` copies it with
   `VENDOR_LIB_FILES`.
-- **Since the previous pin (`92193eea`, 2026-12-05):**
+- **Since the previous pin (`e7ef0743`, 2026-12-06):**
+  - A keystroke a dialog consumed has no character. The host queues each
+    typed character as its own WM_CHAR behind the key, and it used to be
+    delivered after the dialog closed: the Enter that closed Notepad's Save
+    As typed a line break into Notepad. IsDialogMessage and the native modal
+    pump now mark the keystroke, and the hardware input poll drops its
+    character.
+- **Before that (`92193eea` → `e7ef0743`, 2026-12-06):**
   - A system modal dialog translates for its controls. The host delivers
     each typed character as its own WM_CHAR, and a thread that never calls
     TranslateMessage drops it (Win98's rule). GetOpenFileName's dialog and

@@ -777,3 +777,15 @@ to fetch every piece; Remove deletes the piece caches (the user's overlay in
   the real URL with an empty profile, TextEdit's first window took 33.3 s, with
   91.1 MB fetched in 310 requests (pieces, seed and hints); a warm relaunch
   took 14.4 s, with 0.2 MB fetched in 8 requests.
+- **Version 2** published 2026-12-06 (run 47606581656): the pointer reuses v1's
+  `1/root.pieces` (same image, so the piece cache, named after the image's
+  sha256, carries over) with a new seed, `2/seed.json` 20,395,034 bytes
+  (sha256 `114d3b3f0b27c23eb88b7eff35d3bc0305794fdf2650edd88f2a78a9b0b16e7a`),
+  built by the fork's `tools/make-warm-overlay.sh` at `9e2aa72`, so its
+  LaunchServices database is *seeded*; and hints measured with it,
+  `2/hints.json` 5,949 bytes (sha256 `4c83a700…`). A launch from it reaches
+  TextEdit's window about 25 % sooner than from v1's seed (fork harness,
+  10.4/9.9 s vs 13.9/13.4 s). Known issue: the overlay a session saves loses
+  that state, so later launches re-register LaunchServices (and, after a long
+  session, rebuild the font database); being investigated in the fork.
+

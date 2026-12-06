@@ -143,6 +143,17 @@ describe("the Yore volume", () => {
     expect(names).toEqual(["note.txt"]);
   });
 
+  test("dot files and folders the Mac makes are hidden from YoreFS listings", async () => {
+    const { volume, resolve } = await setup();
+    await volume.mkdir("/Home/Documents/.TemporaryItems", 0o755);
+    await volume.create("/Home/Documents/.DS_Store", 0o644);
+    expect(resolve("/Home/Documents/.TemporaryItems")?.hidden).toBe(true);
+    expect(resolve("/Home/Documents/.DS_Store")?.hidden).toBe(true);
+    expect((await volume.stat("/Home/Documents/.DS_Store")).size).toBe(0);
+    await volume.create("/Home/Documents/visible.txt", 0o644);
+    expect(resolve("/Home/Documents/visible.txt")?.hidden).toBeUndefined();
+  });
+
   test("reads and range writes; a text record stays text", async () => {
     const { volume, resolve } = await setup();
     expect(dec(await volume.read("/Home/Documents/note.txt", 1, 3))).toBe("ell");
@@ -233,7 +244,7 @@ describe("the Yore volume", () => {
     const { volume } = await setup();
     expect(await rejects(volume.create("/System/x", 0o644))).toBe(errno.EROFS);
     expect(await rejects(volume.mkdir("/x", 0o755))).toBe(errno.EROFS);
-    expect(await rejects(volume.open("/System", false))).toBe(errno.EISDIR);
+    expect(await rejects(volume.open("/System", true))).toBe(errno.EISDIR);
     expect((await volume.stat("/System")).mode).toBe(0o40555);
     expect((await volume.stat("/Home/Documents/note.txt")).mode).toBe(0o100644);
   });
@@ -243,7 +254,7 @@ describe("the Yore volume", () => {
     expect(await rejects(volume.stat("/Home/nope"))).toBe(errno.ENOENT);
     expect(await rejects(volume.create("/Home/Documents/note.txt", 0o644))).toBe(errno.EEXIST);
     expect(await rejects(volume.rmdir("/Home/Documents"))).toBe(errno.ENOTEMPTY);
-    expect(await rejects(volume.remove("/Home/Documents"))).toBe(errno.EISDIR);
+    expect(await rejects(volume.remove("/Home/Documents"))).toBe(errno.EPERM);
     expect(await rejects(volume.list("/Home/Documents/note.txt"))).toBe(errno.ENOTDIR);
     expect(await rejects(volume.create("/Home/nope/x", 0o644))).toBe(errno.ENOENT);
   });
@@ -283,6 +294,8 @@ interface Contract {
   write(path: string, offset: number, data: Uint8Array): Promise<unknown>;
   create(path: string, mode: number): Promise<void>;
   mkdir(path: string, mode: number): Promise<void>;
+  open(path: string, write: boolean): Promise<void>;
+  remove(path: string): Promise<void>;
   rmdir(path: string): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   exchange(a: string, b: string): Promise<void>;
@@ -363,6 +376,9 @@ for (const [label, make] of contracts) {
       await volume.mkdir(base + "/d", 0o755);
       await volume.create(base + "/d/f", 0o644);
       expect(await rejects(volume.rmdir(base + "/d"))).toBe(errno.ENOTEMPTY);
+      expect(await rejects(volume.remove(base + "/d"))).toBe(errno.EPERM);
+      expect(await rejects(volume.open(base + "/d", true))).toBe(errno.EISDIR);
+      await volume.open(base + "/d/f", true);
       expect((await volume.list(base + "/d")).map((e) => e.name)).toEqual(["f"]);
     });
   });

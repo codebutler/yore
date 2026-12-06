@@ -5,17 +5,14 @@
 // messages (HostMessage) and window updates (WindowInfo) are the fork's
 // types, from vendor/champagne/*.d.mts.
 
-import type { HostMessage, OverlayChange } from "../../vendor/champagne/champagne-browser.mjs";
+import type {
+  HostMessage,
+  LauncherVolumes,
+  OverlayChange,
+} from "../../vendor/champagne/champagne-browser.mjs";
 import type { WindowInfo } from "../../vendor/champagne/display-painter.mjs";
 
 export type { HostMessage, OverlayChange, WindowInfo };
-
-/** volume-host.mjs's channel, as the launcher takes it (its `volumes`). */
-export interface VolumeChannelConfig {
-  readonly names: string[];
-  readonly port: MessagePort;
-  readonly buffer: SharedArrayBuffer;
-}
 
 /** Page → engine worker, once: everything the launcher needs before main. */
 export interface EngineBoot {
@@ -40,7 +37,7 @@ export interface EngineBoot {
   /** The input ring's buffer. */
   readonly input: SharedArrayBuffer | null;
   /** The disks the page serves (/Volumes/<name>): volume-host.mjs's channel. */
-  readonly volumes: VolumeChannelConfig | null;
+  readonly volumes: LauncherVolumes | null;
   readonly width: number;
   readonly height: number;
 }

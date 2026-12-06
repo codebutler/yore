@@ -105,6 +105,8 @@ export interface SessionOptions {
 
 export interface Session {
   readonly app: GuestApp;
+  /** Tells the guest that these paths of /Volumes/Yore changed outside it. */
+  notify(paths: readonly string[]): void;
   /** Brings the program's windows to the front. */
   front(): void;
   /** Asks the program to end; resolves once its workers are gone. */
@@ -602,6 +604,9 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
 
     return {
       app: opts.app,
+      notify(paths) {
+        if (!exited && paths.length) volumes.notify("Yore", paths);
+      },
       front() {
         for (const m of mirrors.values())
           if (m.window && m.info.visible && !m.popup) m.window.setActive(true);

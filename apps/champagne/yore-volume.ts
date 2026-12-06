@@ -45,6 +45,7 @@ import {
 
 /** Darwin errno numbers the launcher passes to the guest. */
 export const errno = {
+  EPERM: 1,
   ENOENT: 2,
   EIO: 5,
   EACCES: 13,
@@ -93,7 +94,7 @@ export interface VolumeFiles {
   readBlob(path: string): Promise<Blob>;
   write(path: string, record: object): Promise<Entry>;
   patchById(id: string, partial: object): Promise<Entry>;
-  mkdir(path: string): Promise<unknown>;
+  mkdir(path: string): Promise<Entry>;
   remove(path: string): Promise<unknown>;
   move(from: string, to: string): Promise<unknown>;
   pathFor(id: string): Promise<string | null>;
@@ -117,6 +118,12 @@ function isDir(e: Entry): boolean {
 function normal(path: string): string {
   const p = path.normalize("NFC").replace(/\/+$/, "");
   return p === "" ? "/" : p;
+}
+
+// A dot file or folder the Mac makes (.TemporaryItems, .Trashes) is hidden in
+// YoreFS too, so Filer doesn't show it; the guest still reaches it by path.
+function dotted(path: string): boolean {
+  return path.slice(path.lastIndexOf("/") + 1).startsWith(".");
 }
 
 function parentOf(path: string): string {
@@ -389,7 +396,7 @@ export function createYoreVolume(
     open: async (raw: string, write: boolean) => {
       const path = normal(raw);
       const e = await entryAt(path);
-      if (isDir(e)) throw fault(errno.EISDIR, "a folder", path);
+      if (write && isDir(e)) throw fault(errno.EISDIR, "a folder", path);
       if (write) writable(path);
     },
 
@@ -439,6 +446,7 @@ export function createYoreVolume(
         creator: "champagne",
         blob: new Blob([]),
         size: 0,
+        ...(dotted(path) ? { hidden: true } : {}),
       });
     },
 
@@ -448,7 +456,9 @@ export function createYoreVolume(
       if (await files.stat(path)) throw fault(errno.EEXIST, "exists", path);
       const parent = await files.stat(parentOf(path));
       if (!parent) throw fault(errno.ENOENT, "no such folder", parentOf(path));
-      await files.mkdir(path);
+      const made = await files.mkdir(path);
+      const id = str(made.id);
+      if (dotted(path) && id) await files.patchById(id, { hidden: true });
     },
 
     remove: (raw: string) =>
@@ -456,7 +466,7 @@ export function createYoreVolume(
         const path = normal(raw);
         writable(path);
         const e = await entryAt(path);
-        if (isDir(e)) throw fault(errno.EISDIR, "a folder", path);
+        if (isDir(e)) throw fault(errno.EPERM, "a folder", path);
         await files.remove(path);
         map.forget(keyFor(e, path));
       }),

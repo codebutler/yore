@@ -93,6 +93,31 @@ export function create(context: ToolkitAppContext) {
       : {},
   );
   let session: Session | null = null;
+  // Changes to Yore made outside the guest, for the running session.
+  let stopWatching: AbortController | null = null;
+  const dataFolder = files.appDataFolder("champagne");
+
+  // The guest hears of files Filer and the other programs create, remove,
+  // change or move, as on a Mac's own disk (its Open panel and Finder
+  // update). Champagne's own data folder is left out: the overlay is saved
+  // into it every few seconds and is the guest's system disk, not a document.
+  function watchYore(running: Session): void {
+    stopWatching?.abort();
+    const controller = new AbortController();
+    stopWatching = controller;
+    const ours = (path: string): boolean =>
+      path === dataFolder || path.startsWith(dataFolder + "/");
+    files.watch(
+      "/",
+      (change) => {
+        const paths = [change.path, change.from, change.to].filter(
+          (p): p is string => typeof p === "string" && !ours(p),
+        );
+        running.notify([...new Set(paths)]);
+      },
+      { signal: controller.signal },
+    );
+  }
   let launching = false;
   // Set once the app quits: a launch still waiting on the network or storage
   // stops there instead of starting a session nobody owns.
@@ -169,6 +194,8 @@ export function create(context: ToolkitAppContext) {
         },
         onExit: (code, message) => {
           ended = true;
+          stopWatching?.abort();
+          stopWatching = null;
           session = null;
           running.set(null);
           status.set(READY);
@@ -192,6 +219,7 @@ export function create(context: ToolkitAppContext) {
       if (!hasEnded()) {
         session = opened;
         running.set(app.id);
+        watchYore(opened);
       }
     } catch (error) {
       if (quitRequested()) return;
@@ -261,6 +289,7 @@ export function create(context: ToolkitAppContext) {
     openFile,
     async onQuit(): Promise<void> {
       quitting = true;
+      stopWatching?.abort();
       const ending = session;
       session = null;
       await ending?.quit();

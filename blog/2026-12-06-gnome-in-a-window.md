@@ -40,11 +40,13 @@ made it a measurement opportunity:
 
 During the downloads the guest's load average was 0.01 and the page's main
 thread ran at 60 fps with no long tasks, so neither the emulator nor the
-desktop was the bottleneck. A raw Wisp stream opened straight from the page
-to the same file on deb.debian.org got **477 kB/s**. `curl` on the host got
-**22 MB/s**. The ceiling is the free public Wisp proxy the guest's Internet
-uplink rides on, and a guest download simply uses all of it. Opening three
-WebSockets instead of one only raised it to ~730 kB/s. The remedy is a Wisp
+desktop was the bottleneck. With the network otherwise idle, a raw Wisp
+stream opened straight from the page to the same file on deb.debian.org got
+**532 kB/s**. Three streams on one socket got 466 kB/s in total, and three
+separate sockets 488 kB/s. `curl` on the host got **22 MB/s**. So the
+ceiling is the free public Wisp proxy the guest's Internet uplink rides on,
+and it is a total cap, not a per-connection one: a guest download already
+uses all of it, and parallel downloads would not help. The remedy is a Wisp
 endpoint we host, not anything inside the guest. The dpkg phase is the
 emulator's real cost: the CPU is pegged and it runs at a couple of packages a
 second.
@@ -60,8 +62,9 @@ seventeen gnome-settings-daemon plugins. It opened in the overview at
 ![The Yore desktop with a window titled GNOME-SHELL holding a GNOME Text Editor window that reads "hello from yore"](./assets/gnome-in-a-window/x11-detour-text-editor.png)
 
 But mutter's nested backend is an **X11 client**. The whole thing ran as a
-window of the guest's Xwayland, behind xwayland-satellite. It was rejected:
-this should be pure Wayland. The rejection was also right on the numbers.
+window of the guest's Xwayland, behind xwayland-satellite. Eric sent it back:
+the goal was a pure Wayland stack, with X11 nowhere in it. The numbers agreed
+with him.
 Every process in that session mapped libLLVM and none held a `/dev/dri` fd.
 Mutter, GTK and Xwayland were all rasterizing in software (llvmpipe) inside
 the emulated CPU. Xwayland's own log explained why: `Xwayland glamor: GBM
@@ -174,10 +177,11 @@ gpu: gpu && {
 Yore's Wayland scene composes surfaces in pixel arrays, the wl_shm model. So
 a GPU commit is drawn into a worker OffscreenCanvas, and only its damaged
 rectangles are read back (premultiplied, the way wl_shm layers hold them)
-into the same per-surface layer. That costs one readback per frame, in the
-worker and off the page's main thread. It is the simplest change that keeps
-one compositor, and the obvious next step is to compose GPU layers with
-`drawImage` and skip the readback.
+into the same per-surface layer. That costs one readback per frame. It
+happens off the page's main thread, but in the same worker that runs the
+guest kernel, so a busy GPU client takes CPU from the guest. It is the
+simplest change that keeps one compositor, and the obvious next step is to
+compose GPU layers with `drawImage` and skip the readback.
 
 After a reload, the guest's `eglinfo` reported virgl on the Wayland platform,
 the registry carried `zwp_linux_dmabuf_v1` version 4, and the devkit showed
@@ -190,8 +194,8 @@ Editor), launching an app, pointer and keyboard. The editor even restored the
 unsaved draft from the X11 attempt, because the guest's home lives on the
 persistent disk. Idle, the whole session sat at **0.3% guest CPU and 401 MB**.
 The X11/llvmpipe session idled with gnome-shell alone near 30%. The virtual
-monitor also follows the viewer: shrinking the window resized GNOME's screen
-to 1024×722.
+monitor follows the viewer: it started at 1280×800 and came up at 1024×722 to
+fit the window. GNOME's animation frame rate is not measured yet.
 
 ## It wasn't only GNOME
 
@@ -204,8 +208,11 @@ Gears demo as a standalone Yore window:
 
 That's **29.6 fps on virgl against 5.4 fps** with `LIBGL_ALWAYS_SOFTWARE=1`,
 which is the path every GL client was on before. `foot`, a wl_shm client,
-still draws exactly as before. The help page's line "Wayland apps that require
-OpenGL … are unsupported" is gone.
+still draws exactly as before. X11 apps changed too: with dmabuf on offer,
+Xwayland's glamor now initializes on virgl (it holds `/dev/dri` fds and no
+longer logs "Failed to initialize glamor"), and `xeyes` and a ticking
+`xclock` draw through the same GPU path. The help page's line "Wayland apps
+that require OpenGL … are unsupported" is gone.
 
 ## How to run it
 
@@ -214,22 +221,32 @@ On a Yore build with this change, in the Linux terminal:
 ```sh
 echo "deb http://deb.debian.org/debian sid main" | sudo tee /etc/apt/sources.list.d/sid.list
 sudo apt update && sudo apt full-upgrade
-sudo apt install --no-install-recommends mutter-dev-bin pipewire wireplumber
-# save the launcher above as ~/bin/gnome-window, chmod +x, then:
+sudo apt install --no-install-recommends gnome-shell mutter-dev-bin pipewire wireplumber gnome-text-editor
+mkdir -p ~/bin   # save the launcher above as ~/bin/gnome-window, then:
+chmod +x ~/bin/gnome-window
 ~/bin/gnome-window
 ```
 
-The first launch takes a while under emulation; after that the viewer
-appears in about 40 seconds. Three honest gaps:
+Run verbatim on a fresh guest, the installs took 18 minutes: 49 s for
+`apt update`, 9 min 11 s for the sid upgrade (150 MB) and 8 min 8 s for
+GNOME (124 MB), nearly all of it the 0.5 MB/s proxy and dpkg. The viewer
+window appeared 47 seconds after launching, with GNOME in it shortly after.
+
+Four honest gaps:
 
 - **No gnome-session.** GNOME 49+ needs the systemd user manager, which
   pulls in `libpam-systemd` → `systemd-sysv`. Our kw layer pins `systemd-sysv`
   to −1, because PID 1 is `kw-init`. Running `systemd --user` by hand refuses:
   `Trying to run as user instance, but the system has not been booted with
-  systemd.` So this is gnome-shell on its own, without the session manager.
-  Making systemd PID 1 would be a guest-image change.
+  systemd.` So this is gnome-shell on its own, without the session manager
+  or the settings daemons it would start. Making systemd PID 1 would be a
+  guest-image change.
 - **The orange screencast indicator** in the top bar is GNOME telling the
   truth: the devkit viewer is a screencast.
+- **Maximized Linux windows look soft.** The Wayland host tells clients the
+  output is a fixed 1024×768, so a maximized window renders at that size and
+  the page scales it up. This predates the change (shared-memory windows do
+  the same) and is its own fix.
 - **Sid is opt-in.** Making it the default Debian is the next piece of work.
   It changes what we mirror and publish, not just a sources line.
 

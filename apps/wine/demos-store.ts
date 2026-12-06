@@ -155,6 +155,13 @@ async function fetchParts(base: string, remote: string): Promise<Blob | null> {
 }
 
 export async function fetchAssetBlob(base: string, remote: string): Promise<Blob> {
+  // A file the desktop serves itself (catalog-local's extra files) names its
+  // whole URL; it is fetched as is, not from the program's asset host.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(remote)) {
+    const resp = await fetch(remote);
+    if (!resp.ok) throw new Error(`HTTP ${String(resp.status)}`);
+    return resp.blob();
+  }
   const names = remote.includes(" ") ? [remote, remote.replace(/ /g, "_")] : [remote];
   for (const name of names) {
     const resp = await fetch(assetUrl(base, name));

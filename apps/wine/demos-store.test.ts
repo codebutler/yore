@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { WINE_DEMOS, type WineDemo } from "./catalog.ts";
-import { demoMounts, demoSetup, planFiles } from "./demos-store.ts";
+import { withLocalExtraFiles } from "./catalog-local.ts";
+import { demoMounts, demoSetup, fetchAssetBlob, planFiles } from "./demos-store.ts";
 
 const base: WineDemo = { id: "t", label: "T", group: "G", exe: "bin/t.exe" };
 
@@ -78,5 +79,47 @@ describe("the generated catalog", () => {
     for (const id of ["wep16_rodent", "dxball", "winamp", "quake2_demo", "aoe1", "scr_corbis"]) {
       expect(ids.has(id)).toBe(true);
     }
+  });
+});
+
+describe("the desktop's extra files", () => {
+  const winamp = WINE_DEMOS.find((d) => d.id === "winamp");
+
+  test("Winamp installs the MIDI plug-in beside its own plug-ins", () => {
+    if (!winamp) throw new Error("the catalog has no Winamp");
+    const plan = planFiles(withLocalExtraFiles(winamp)).find(
+      (p) => p.rel === "plugins/in_midi.dll",
+    );
+    expect(plan?.guestPaths).toEqual(["c:\\plugins\\in_midi.dll"]);
+    expect(plan?.remote).toEndWith("/vendor/wine-demos/winamp/in_midi.dll");
+    expect(new URL(plan?.remote ?? "").protocol).toBe("file:");
+  });
+
+  test("an extra file keeps the program on its own asset host", () => {
+    if (!winamp) throw new Error("the catalog has no Winamp");
+    const merged = withLocalExtraFiles(winamp);
+    expect(merged.localBase).toBeUndefined();
+    expect(demoSetup(merged).registryDlls).toBe(true);
+  });
+
+  test("a whole URL is fetched as is, not under the asset host", async () => {
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      (input: string | URL | Request): Promise<Response> => {
+        asked.push(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        return Promise.resolve(new Response("MZ"));
+      },
+      { preconnect: realFetch.preconnect },
+    );
+    try {
+      const blob = await fetchAssetBlob("https://host.example/base/", "https://app.example/x.dll");
+      expect(await blob.text()).toBe("MZ");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(asked).toEqual(["https://app.example/x.dll"]);
   });
 });

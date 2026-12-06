@@ -89,3 +89,44 @@ export function compose(layers: Layer[], box: Box): DamageRect {
   toStraightAlpha(data);
   return { x, y, w, h, data };
 }
+/** Straight RGBA (what getImageData gives) to the premultiplied colour wl_shm layers hold. */
+export function toPremultipliedAlpha(data: Uint8ClampedArray) {
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3];
+    if (alpha === 255) continue;
+    for (let c = 0; c < 3; c++) data[i + c] = Math.round(((data[i + c] ?? 0) * (alpha ?? 0)) / 255);
+  }
+}
+/** Straight RGBA of a rectangle of a drawn GPU buffer, rows from the top; null when unreadable. */
+export type GpuImageRead = (
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) => Uint8ClampedArray<ArrayBuffer> | null;
+/**
+ * A GPU buffer's commit (wland format "gpu": the client rendered into a
+ * virgl resource and the engine's `gpu.resolve` drew it) as the damage
+ * rects a wl_shm commit carries: premultiplied RGBA, buffer coordinates.
+ * The same malformed damage that empties an shm commit empties this one.
+ */
+export function gpuDamageRects(
+  width: number,
+  height: number,
+  damage: Int32Array,
+  read: GpuImageRead,
+): DamageRect[] {
+  const rects: DamageRect[] = [];
+  for (let i = 0; i < damage.length; i += 4) {
+    const x = damage[i] ?? -1,
+      y = damage[i + 1] ?? -1,
+      w = damage[i + 2] ?? 0,
+      h = damage[i + 3] ?? 0;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) return [];
+    const data = read(x, y, w, h);
+    if (!data || data.length !== w * h * 4) return [];
+    toPremultipliedAlpha(data);
+    rects.push({ x, y, w, h, data });
+  }
+  return rects;
+}

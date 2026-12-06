@@ -348,6 +348,7 @@ export const ICON_ASSETS = {
   easel: "img/icons/pixelarticons-pro/easel.picon",
   tic80: "img/icons/yore/tic80.svg",
   wasm4: "img/icons/yore/wasm4.svg",
+  pumpkin: "img/icons/yore/pumpkin.svg",
   trash: "img/icons/hackernoon/regular/trash.svg",
   "trash-filled": "img/icons/hackernoon/solid/trash-solid.svg",
   card: "img/icons/pixelarticons/card.svg",

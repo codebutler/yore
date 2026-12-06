@@ -571,6 +571,42 @@ prerelease tagged `disc-<pkg>` (`gh release create disc-<pkg> --prerelease
 checks the ISO against the report's `bytes` and `sha256`, uploads it as the
 next channel version and flips `latest.json`. Delete the release afterwards.
 
+A staged package that is **more than one ISO** (a piece image read by range,
+a seed bundle, a hints list: the Champagne app's `champagne-root`) uses the
+same workflow in manifest mode. Attach every file plus `<pkg>.publish.json`
+(the format and every check are in `scripts/publish-staged.mjs`):
+
+```json
+{ "pointer": "provided", "version": "1", "pointerAsset": "latest.json",
+  "files": [
+    { "name": "root.pieces", "key": "root.pieces", "bytes": 1945675598,
+      "sha256": "…", "contentType": "application/octet-stream", "image": true },
+    { "name": "seed.json", "key": "seed.json", "bytes": 19593498,
+      "sha256": "…", "contentType": "application/json" } ] }
+```
+
+Each file goes to `<pkg>/<version>/<key>` with its Content-Type. The
+pointer always goes last to `<pkg>/latest.json`, so a failed run never
+flips it. `"provided"` uploads the package's own pointer byte for byte
+(relative URLs, extra fields its resolver reads). Its `version` must
+equal the manifest's, and the run refuses a version that is already live:
+versioned objects are cached immutable for a year. `"standard"` takes the
+live version + 1 and writes `{ version, image: { url, bytes, sha256 } }` for
+the one file marked `image`. Before anything is uploaded, every file is
+checked by length and sha256, and names, keys, versions and content types
+are checked against narrow patterns. A release asset must be under
+**2 GiB** (GitHub's limit), so a bigger file has to be split by its build. A
+release without a manifest keeps the single-ISO mode unchanged. Both modes
+run on the heavy runner, because a 2 GB package takes well past 15 minutes
+down and up.
+
+**Hosting is a separate step.** The preview Worker's `/packages` route
+answers a `Range` request with the whole object (200), and production
+(`yore.computer`) routes only `/packages/linux-debian/` to the bucket. So
+a package read by byte range (`champagne-root`) also needs a Worker route
+that serves it with 206, as `infra/production/package-route.js` does for
+linux-debian.
+
 ## Deploy gotchas (learned the hard way)
 
 - **`wrangler r2 object put` defaults to the LOCAL sim.** Always pass `--remote`.

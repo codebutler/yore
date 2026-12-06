@@ -41,6 +41,33 @@ export function defineUserFsConformance(
       }
     });
 
+    test("a patch with new text replaces a blob-backed file's bytes", async () => {
+      const fs = createBackend();
+      try {
+        await fs.init();
+        await fs.mkdir("/Documents");
+        const made = await fs.write("/Documents/made.txt", {
+          type: "file",
+          blob: new Blob(["hello"]),
+          size: 5,
+        });
+        // An editor saves text by id, without a size.
+        await fs.patchById(made.id, { body: "a longer saved text" });
+        const byId = await fs.readById(made.id);
+        expect(byId.body).toBe("a longer saved text");
+        expect(byId.blob).toBeUndefined();
+        expect(byId.size).toBeUndefined();
+        await fs.patch("/Documents/made.txt", { blob: new Blob(["bytes"]), size: 5 });
+        await fs.patch("/Documents/made.txt", { body: "text again" });
+        const byPath = await fs.read("/Documents/made.txt");
+        expect(byPath.body).toBe("text again");
+        expect(byPath.blob).toBeUndefined();
+        expect(byPath.blobs).toBeUndefined();
+      } finally {
+        await fs.dispose();
+      }
+    });
+
     test("preserves Blob parts and named forks in live and version records", async () => {
       const fs = createBackend();
       try {

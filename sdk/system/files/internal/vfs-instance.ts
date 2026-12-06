@@ -299,6 +299,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
     partial: Record<string, unknown> | null | undefined,
   ) {
     if (!existing || !partial) return false;
+    // New text over blob parts replaces them (user-fs-core's `patched`),
+    // even when a stale `body` already says the same.
+    if (
+      typeof partial.body === "string" &&
+      (existing.blob instanceof Blob || Array.isArray(existing.blobs))
+    )
+      return false;
     for (const k of Object.keys(partial))
       if (!samePatchValue(existing[k], partial[k])) return false;
     return true;
@@ -493,13 +500,13 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // ── Public API: read ─────────────────────────────────────────────────
 
-  async function list(path: string): Promise<FileEntry[]> {
+  async function list(path: string, options: { hidden?: boolean } = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const backend = backendFor(path);
     if (backend) {
       const sub = subPathFor(backend, path);
       const items = reshape(backend, await backend.fs.list(sub));
-      const visible = items.filter((item) => !item.hidden);
+      const visible = options.hidden ? items : items.filter((item) => !item.hidden);
       return mergeDerived(path, visible).map(withListingId);
     }
     // No backend → treat path as an intermediate folder synthesized

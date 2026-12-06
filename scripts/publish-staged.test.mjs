@@ -129,6 +129,9 @@ describe("versions and uploads", () => {
     expect(publishVersion(m, null)).toBe("1");
     expect(publishVersion(m, { version: "0" })).toBe("1");
     expect(() => publishVersion(m, { version: "1" })).toThrow(/already live/);
+    expect(() => publishVersion(m, { version: "2" })).toThrow(/older than the live 2/);
+    expect(() => publishVersion(m, { version: 3 })).toThrow(/older/);
+    expect(publishVersion(m, { version: "3287d779063081d0" })).toBe("1");
   });
 
   test("a standard pointer takes the live version + 1", () => {

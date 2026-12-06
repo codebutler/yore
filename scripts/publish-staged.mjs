@@ -210,6 +210,7 @@ export function verifyStaged(manifest, dir) {
  * objects are cached as immutable for a year, so a republish under the same
  * version would serve stale bytes). A retry after a run that failed before
  * the pointer flipped is allowed: the live pointer is still the old one.
+ * Numeric versions must also be newer than the live one.
  * @param {StagedManifest} manifest
  * @param {unknown} live the live pointer, or null when none is published
  */
@@ -225,6 +226,13 @@ export function publishVersion(manifest, live) {
   const version = /** @type {string} */ (manifest.version);
   if (current !== undefined && String(current) === version)
     throw new Error(`version ${version} is already live; bump the manifest's version`);
+  // Channel numbers only move forward: an older number would overwrite that
+  // version's immutable objects and roll the pointer back. (A content-hash
+  // version has no order; it only must not be the live one.)
+  const integer = /^\d+$/;
+  if (current !== undefined && integer.test(String(current)) && integer.test(version))
+    if (Number(version) <= Number(current))
+      throw new Error(`version ${version} is older than the live ${String(current)}`);
   return version;
 }
 

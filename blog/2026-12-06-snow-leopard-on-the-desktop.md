@@ -249,7 +249,7 @@ directory, so the seed had to be made again.
 
 ## /Volumes/Yore
 
-The last gap in the list above is closed. The fork grew volumes: a page
+The second gap in the list above, Yore's files out of the guest's reach, is closed. The fork grew volumes: a page
 answers the guest's file calls for a disk at `/Volumes/<name>`, one
 `Atomics.wait` round trip per call. Champagne now serves all of YoreFS as
 **Yore**. It shows under Devices in every Open and Save panel, and Filer's

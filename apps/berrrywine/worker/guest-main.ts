@@ -193,6 +193,10 @@ interface Renderer {
   _notifyIconMessage(icon: NotifyIcon, mouseMessage: number): void;
   _mouseX?: number;
   _mouseY?: number;
+  /** The window USER last activated (SetForegroundWindow / activate_window). */
+  _foregroundWindow?: GuestWin | null;
+  /** The EDIT a typed character would go to directly, or 0 (it is queued). */
+  _findWatEditTarget?(): number;
 }
 
 interface NotifyIcon {
@@ -485,6 +489,33 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
   // are silently DROPPED.
   let cursorDebug = false;
+  // localStorage["yore.berrrywine.keyDebug"]="1" (rides BootMessage): one
+  // [wine-keys] line per key the renderer routes, before and after.
+  let keyDebug = false;
+  function keyState(r: Renderer): string {
+    const instances: Array<{ exports: WineExports }> = [];
+    for (const w of Object.values(r.windows)) {
+      if (w.wasm && !instances.includes(w.wasm)) instances.push(w.wasm);
+    }
+    if (r.wasm && !instances.includes(r.wasm)) instances.push(r.wasm);
+    const hex = (n: number): string => (n >>> 0).toString(16);
+    const focus = instances
+      .map((inst, i) => `#${String(i)}:${hex(inst.exports.get_focus_hwnd?.() ?? 0)}`)
+      .join(",");
+    const owner = r.wasm ? instances.indexOf(r.wasm) : -1;
+    const fg = r._foregroundWindow;
+    const fgInst = fg?.wasm ? instances.indexOf(fg.wasm) : -1;
+    let edit = "?";
+    try {
+      edit = hex(r._findWatEditTarget?.() ?? 0);
+    } catch (e) {
+      edit = `threw ${String(e)}`;
+    }
+    return (
+      `owner=#${String(owner)} focus=[${focus}] fg=${fg ? hex(fg.hwnd) : "0"}(#${String(fgInst)})` +
+      ` modal=${hex(r._modalDialogHwnd())} edit=${edit} queue=${String(r.inputQueue.length)}`
+    );
+  }
   const cdbg = (...args: unknown[]): void => {
     if (cursorDebug) console.log("[wine-cursor:worker]", ...args);
   };
@@ -1178,7 +1209,9 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
         r.handleKeyUp(msg.vk ?? 0);
         break;
       case "keypress":
+        if (keyDebug) console.log(`[wine-keys] char ${String(msg.ch)} before ${keyState(r)}`);
         r.handleKeyPress(msg.ch ?? 0);
+        if (keyDebug) console.log(`[wine-keys] char ${String(msg.ch)} after ${keyState(r)}`);
         break;
     }
   }
@@ -1402,6 +1435,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (setup.ansiCodePage) w.ansiCodePage = setup.ansiCodePage;
       w.verbose = !!msg.verbose;
       cursorDebug = !!msg.cursorDebug;
+      keyDebug = !!msg.keyDebug;
       cdbg("cursor debug ON (worker runner)");
       // Upstream narrates every run slice to a #log element (shimmed to null
       // here, but skip the work) — keep only the crash/error line, the

@@ -76,6 +76,7 @@ import * as tray from "../../sdk/system/tray.ts";
 import {
   wineCursorDebug,
   wineFocusDebug,
+  wineKeyDebug,
   wineUserTrace,
   type WineDecorations,
 } from "./settings.ts";
@@ -1418,6 +1419,7 @@ export function createWineWorkerDriver(
         // Opt-in guest/host API tracing: localStorage["yore.berrrywine.verbose"]="1"
         verbose: readLocalStorage("yore.berrrywine.verbose") === "1",
         cursorDebug,
+        keyDebug: wineKeyDebug(),
         userTrace: wineUserTrace(),
       };
       // Transfer the exe + sibling payloads instead of cloning (a game folder

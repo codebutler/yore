@@ -11,13 +11,22 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `92193eea51e7d87d4a897780f6d2792f8e94838d` (2026-12-05).
+- **Vendored snapshot:** fork commit `e7ef074335b32668a8b3c8a94868c0d720056bce` (2026-12-06).
 - **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
   (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
   General MIDI synthesizer the engine plays MIDI output through. Without it
   the engine falls back to plain oscillators. `fetch.sh` copies it with
   `VENDOR_LIB_FILES`.
-- **Since the previous pin (`e75da4ee`, 2026-12-05):**
+- **Since the previous pin (`92193eea`, 2026-12-05):**
+  - A system modal dialog translates for its controls. The host delivers
+    each typed character as its own WM_CHAR, and a thread that never calls
+    TranslateMessage drops it (Win98's rule). GetOpenFileName's dialog and
+    MessageBox are WAT-native and run USER's own loop, which translates
+    whatever the program does, so their controls now keep WM_CHAR. Winamp
+    never translates, and its Open dialog's File name field took no typing.
+  - The callback-ownership census gained the review the SysEx change was
+    missing, so the fork's `tools/build.sh` passes again.
+- **Before that (`e75da4ee` → `92193eea`, 2026-12-05):**
   - MIDI SysEx is received instead of refused. `midiOutLongMsg` and
     `MEVT_LONGMSG` stream events used to throw and end the process, so
     Winamp's MIDI plug-in died on any song that opens with a GM System On or

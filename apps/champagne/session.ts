@@ -25,7 +25,12 @@
 
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
-import { closeWindow, showWindowGroup, windowWorkArea } from "../../sdk/system/windows.ts";
+import {
+  closeWindow,
+  minimizeWindow,
+  showWindowGroup,
+  windowWorkArea,
+} from "../../sdk/system/windows.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
@@ -75,6 +80,15 @@ const logCategories = (): string | null => storage.get("yore.champagne.log");
 function log(...args: unknown[]): void {
   if (debug()) console.log("[champagne]", ...args);
 }
+// localStorage["yore.champagne.windowDebug"]="1": each guest window's
+// placement and minimize/restore, with the Yore window's state.
+const windowDebug = (): boolean => storage.get("yore.champagne.windowDebug") === "1";
+function wlog(...args: unknown[]): void {
+  if (windowDebug()) console.log("[champagne-window]", ...args);
+}
+function windowState(w: Window): string {
+  return `minimized=${String(w.isMinimized())} suspended=${String(w.isSuspended())} visible=${String(w.isVisible())}`;
+}
 
 /** What a launch reports while it gets ready. */
 export interface LaunchStatus {
@@ -121,6 +135,10 @@ interface Mirror {
   canvas: Canvas | null;
   dead: boolean;
   unwire: (() => void) | null;
+  /** Placed while nobody could see it (minimized, mid-restore): size it once shown. */
+  stale: boolean;
+  /** Restored in Yore; the guest has been asked for it and has not answered yet. */
+  restoring: boolean;
 }
 
 export async function startSession(opts: SessionOptions): Promise<Session> {
@@ -352,11 +370,36 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       }
       const window = m.window;
       if (!window) return;
+      if (!info.minimized) m.restoring = false;
       m.canvas?.w(info.width).h(info.height).opacity(info.alpha);
-      window.setBodySize(info.width, info.height);
-      window.setGeometry({ left: desktopLeft(m), top: desktopTop(m) });
+      // A window nobody can see has no laid-out body to size: size it once
+      // it shows again (onSuspendedChange).
+      wlog(
+        "place",
+        m.id,
+        `visible=${String(info.visible)} minimized=${String(info.minimized)}`,
+        windowState(window),
+      );
+      m.stale = window.isSuspended();
+      if (!m.stale) {
+        try {
+          window.setBodySize(info.width, info.height);
+          window.setGeometry({ left: desktopLeft(m), top: desktopTop(m) });
+        } catch (error) {
+          // Not laid out yet: a restore from the taskbar is still revealing
+          // it. The guest's next update (it orders the window in) sizes it.
+          m.stale = true;
+          wlog("not sized yet", m.id, windowState(window), error);
+        }
+      }
       if (m === menuBar) syncMenuBar();
-      else if (window.isVisible() !== info.visible) window.setVisibility(info.visible);
+      else if (info.minimized) {
+        // The guest minimized it (its yellow button, Window ▸ Minimize): it
+        // is a minimized Yore window, kept in the taskbar with its last frame.
+        // Once restored in Yore it stays shown while the guest catches up.
+        if (!window.isVisible()) window.setVisibility(true);
+        if (!m.restoring && !window.isMinimized()) minimizeWindow(window);
+      } else if (window.isVisible() !== info.visible) window.setVisibility(info.visible);
       if (info.visible && info.restack > 0) focusMirror(m);
     }
 
@@ -455,10 +498,28 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
         win.onActiveChange(() => {
           syncMenuBar();
         });
+        // Restored from the taskbar while the guest still has it minimized:
+        // ask the guest for it back, as clicking its Dock tile does.
+        win.onSuspendedChange((suspended) => {
+          wlog(
+            "suspended",
+            m.id,
+            suspended,
+            windowState(win),
+            `guest minimized=${String(m.info.minimized)}`,
+          );
+          if (suspended) return;
+          if (m.info.minimized && !m.restoring && !win.isMinimized()) {
+            log("restore", m.id);
+            m.restoring = true;
+            ring.restore(m.id);
+          }
+          if (m.stale) place(m);
+        });
         if (m.canvas) m.unwire = wireInput(m, m.canvas);
         showWindowGroup(win, { bringToFront: m.info.visible });
         place(m);
-        if (!m.info.visible) win.setVisibility(false);
+        if (!m.info.visible && !m.info.minimized) win.setVisibility(false);
         else if (!lead) focusMirror(m);
       });
     }
@@ -500,6 +561,8 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
           window: null,
           canvas: null,
           dead: false,
+          stale: false,
+          restoring: false,
           unwire: null,
         };
         mirrors.set(info.id, m);

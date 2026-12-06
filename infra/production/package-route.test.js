@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { serveLinuxPackage } from "./package-route.js";
+import { isRangePackagePath, serveLinuxPackage } from "./package-route.js";
 
 function fakeBucket(bytes = "0123456789") {
   const calls = [];
@@ -171,4 +171,21 @@ test("always fetches fresh metadata for latest.json", async () => {
   expect(response.headers.get("Content-Range")).toBe("bytes 0-1/5");
   expect(await response.text()).toBe("fr");
   expect(bucket.calls[0]).toEqual(["head", key]);
+});
+
+test("routes every remote-image package and nothing else", () => {
+  expect(isRangePackagePath("/packages/linux-debian/1/debian.erofs")).toBe(true);
+  expect(isRangePackagePath("/packages/champagne-root/latest.json")).toBe(true);
+  expect(isRangePackagePath("/packages/omnia/3.iso")).toBe(false);
+  expect(isRangePackagePath("/packages/champagne-rooted/x")).toBe(false);
+});
+
+test("serves a champagne-root piece range as immutable", async () => {
+  const bucket = fakeBucket();
+  const key = "champagne-root/1/root.pieces";
+  const response = await request(bucket, key, "GET", { Range: "bytes=2-4" });
+  expect(response.status).toBe(206);
+  expect(response.headers.get("Content-Range")).toBe("bytes 2-4/10");
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+  expect(await response.text()).toBe("234");
 });

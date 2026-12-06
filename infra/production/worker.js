@@ -1,6 +1,6 @@
 // Cloudflare serves matching static assets before invoking this handler.
 import largeAssets from "./large-assets.json";
-import { serveLinuxPackage } from "./package-route.js";
+import { isRangePackagePath, serveLinuxPackage } from "./package-route.js";
 import { parseRange } from "./range.js";
 
 export default {
@@ -19,7 +19,7 @@ export default {
     } catch {
       if (read) return new Response(null, { status: 400, headers });
     }
-    if (path?.startsWith("/packages/linux-debian/") && (read || request.method === "OPTIONS")) {
+    if (path && isRangePackagePath(path) && (read || request.method === "OPTIONS")) {
       return serveLinuxPackage(request, env.PACKAGES, path.slice("/packages/".length), headers);
     }
     if (!read) {

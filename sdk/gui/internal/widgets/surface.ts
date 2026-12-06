@@ -20,10 +20,12 @@ export interface SurfaceOptions {
    * Where it sits. `desktop`: on the desktop, beneath every window, instead
    * of over them. `presentation`: a full-screen presentation (a slide show,
    * full-screen video or visuals), over every window, the taskbar and the
-   * vignette, under dialogs and menus. Left out, it sits wherever its own
-   * `z()` puts it. Placement only: input and isolation are unchanged.
+   * vignette, under dialogs and menus. `menu`: with the desktop's menus, over
+   * every window and dialog (a guest program's own pop-up menus). Left out, it
+   * sits wherever its own `z()` puts it. Placement only: input and isolation
+   * are unchanged.
    */
-  readonly layer?: "desktop" | "presentation";
+  readonly layer?: "desktop" | "presentation" | "menu";
 }
 
 /**
@@ -53,6 +55,7 @@ export class Surface extends Widget {
       },
     });
     if (options.layer === "presentation") this.z(Z_LAYERS.presentation);
+    if (options.layer === "menu") this.z(Z_LAYERS.menu);
   }
 
   /** Puts the surface up on the desktop. */

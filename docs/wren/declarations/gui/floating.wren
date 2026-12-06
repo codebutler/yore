@@ -7,7 +7,7 @@ record OverlayOptions {
   dismissOnEscape as Bool or Null
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or "presentation" or Null
+  layer as "desktop" or "presentation" or "menu" or Null
 }
 
 record PopoverOptions {
@@ -24,7 +24,7 @@ record PopoverOptions {
 record SurfaceOptions {
   shadow as Bool or Null
   marker as "context-menu" or "desktop" or Null
-  layer as "desktop" or "presentation" or Null
+  layer as "desktop" or "presentation" or "menu" or Null
 }
 
 // A layer over the desktop, above every window — a full-screen canvas, a

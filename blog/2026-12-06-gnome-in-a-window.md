@@ -217,23 +217,26 @@ that require OpenGL … are unsupported" is gone.
 
 ## How to run it
 
-On a Yore build with this change, in the Linux terminal:
+Yore's Debian image is now sid itself (built by our unkernel fork at the
+2026-11-23 snapshot), so there is no upgrade step. In the Linux terminal:
 
 ```sh
-echo "deb http://deb.debian.org/debian sid main" | sudo tee /etc/apt/sources.list.d/sid.list
-sudo apt update && sudo apt full-upgrade
+sudo apt update   # sid moves daily: the image's baked lists go stale fast
 sudo apt install --no-install-recommends gnome-shell mutter-dev-bin pipewire wireplumber gnome-text-editor
-mkdir -p ~/bin   # save the launcher above as ~/bin/gnome-window, then:
+mkdir -p ~/bin    # save the launcher above as ~/bin/gnome-window, then:
 chmod +x ~/bin/gnome-window
 ~/bin/gnome-window
 ```
 
-Run verbatim on a fresh guest, the installs took 18 minutes: 49 s for
-`apt update`, 9 min 11 s for the sid upgrade (150 MB) and 8 min 8 s for
-GNOME (124 MB), nearly all of it the 0.5 MB/s proxy and dpkg. The viewer
-window appeared 47 seconds after launching, with GNOME in it shortly after.
+Skip the `apt update` and the install can fail in the first minutes after
+a fresh boot: some of the `.deb` files the snapshot's lists name have
+already been replaced on the mirror, and the guest only refreshes its lists
+on its own a little after boot. On a trixie guest upgraded to sid by hand,
+the same steps took 18 minutes (49 s of `apt update`, a 9 min 11 s
+upgrade of 150 MB, 8 min 8 s for GNOME's 124 MB), and the viewer window
+appeared 47 seconds after launching.
 
-Four honest gaps:
+Three honest gaps:
 
 - **No gnome-session.** GNOME 49+ needs the systemd user manager, which
   pulls in `libpam-systemd` → `systemd-sysv`. Our kw layer pins `systemd-sysv`
@@ -248,8 +251,6 @@ Four honest gaps:
   output is a fixed 1024×768, so a maximized window renders at that size and
   the page scales it up. This predates the change (shared-memory windows do
   the same) and is its own fix.
-- **Sid is opt-in.** Making it the default Debian is the next piece of work.
-  It changes what we mirror and publish, not just a sources line.
 
 ## What we'd tell the next person
 

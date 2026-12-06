@@ -192,8 +192,13 @@ export function wrapLiveFs(
 
   // ── Write-through wrappers (both drives) ────────────────────────────────────
 
-  const oCreate = vfs.createFile.bind(vfs);
-  vfs.createFile = (path, access, creation) => {
+  // Every open goes through createFileResult: the guest's CreateFileA/W import
+  // calls it directly, and VirtualFS.createFile is `this.createFileResult(…)
+  // .handle`. Wrapping createFile alone missed every guest open once the
+  // engine's import moved to createFileResult: a Z: file listed by the open
+  // dialog stayed an empty stub, so Winamp read Amp's songs as 0 bytes.
+  const oCreate = vfs.createFileResult.bind(vfs);
+  vfs.createFileResult = (path, access, creation) => {
     const norm = resolve(path);
     // Z:\ live read: an open of an existing host file pulls its real bytes into
     // the Map so the vendored read path (readFile / MapViewOfFile) sees them.
@@ -204,7 +209,8 @@ export function wrapLiveFs(
       });
     }
     const existed = vfs.files.has(norm);
-    const h = oCreate(path, access, creation);
+    const result = oCreate(path, access, creation);
+    const h = result.handle;
     // Content changed (so an immediate close must persist) when the call created
     // a new file or truncated an existing one — NOT a plain open, which would
     // re-persist unchanged bytes and spam version history.
@@ -217,7 +223,7 @@ export function wrapLiveFs(
       const fh = vfs.handles.get(h >>> 0);
       if (fh) dirty.add(fh.path);
     }
-    return h;
+    return result;
   };
 
   const oWrite = vfs.writeFile.bind(vfs);

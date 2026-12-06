@@ -90,8 +90,10 @@ export interface LanState {
 
 export interface SharingState {
   readonly on: boolean;
-  /** /Home-relative shared folders, as sharing stores them. */
+  /** Shared folders relative to `home`, as sharing stores them. */
   readonly folders: readonly string[];
+  /** The home folder the shared folders are relative to. */
+  readonly home: string;
   readonly name: string;
 }
 
@@ -280,8 +282,12 @@ export class AppleTalkService {
         void this.reconcile();
       }),
     );
-    this.#unsubscribe.push(this.#deps.sharing.onChange(() => this.reconcile()));
-    this.reconcile();
+    this.#unsubscribe.push(
+      this.#deps.sharing.onChange(() => {
+        void this.reconcile();
+      }),
+    );
+    void this.reconcile();
   }
 
   /** Stops the server and the station and stops following changes. */
@@ -317,7 +323,9 @@ export class AppleTalkService {
     return (
       this.#deps.timers ?? {
         setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
-        clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>),
+        clearTimeout: (h: unknown) => {
+          clearTimeout(h as ReturnType<typeof setTimeout>);
+        },
       }
     );
   }
@@ -366,7 +374,7 @@ export class AppleTalkService {
     const blocker = this.#serverBlocker(lan, sharing);
     const volumes = blocker
       ? []
-      : volumeSpecs(sharing.folders, (p) => this.#deps.vfs.isWritablePath(p));
+      : volumeSpecs(sharing.folders, (p) => this.#deps.vfs.isWritablePath(p), sharing.home);
     const name = toMacName(sharing.name.trim());
     const key = JSON.stringify({ name, volumes });
     const station = this.#station;
@@ -427,30 +435,34 @@ export class AppleTalkService {
         volumeCall: (record) => {
           const host = station?.server?.host;
           if (!host) return;
-          void host.handle(decodeRecord(record)).then((reply) => client.volumeReply(reply));
+          void host.handle(decodeRecord(record)).then((reply) => {
+            client.volumeReply(reply);
+          });
         },
         log: (level, text) => {
-          dbg(`engine${level}`, text);
+          dbg(`engine${String(level)}`, text);
           if (engineLogShown(level, text)) console.warn("[appletalk] engine:", text);
         },
-        turn: (stats) => dbg("turn", stats),
+        turn: (stats) => {
+          dbg("turn", stats);
+        },
         sessionOpened: (session) => {
           const server = station?.server;
           if (!server || server.dead) return;
-          dbg("session", "opened", session.id, `${session.net}.${session.node}`);
+          dbg("session", "opened", session.id, `${String(session.net)}.${String(session.node)}`);
           server.sessions.set(session.id, session);
           this.#publishMacs(server);
         },
         sessionClosed: (id, reason) => {
           const server = station?.server;
           if (!server) return;
-          dbg("session", "closed", id, `reason ${reason}`);
+          dbg("session", "closed", id, `reason ${String(reason)}`);
           server.sessions.delete(id);
           if (!server.dead) this.#publishMacs(server);
         },
         clientLost: (handle, reason) => {
           if (!station || station.dead) return;
-          dbg("client", "sessionLost", handle, `reason ${reason}`);
+          dbg("client", "sessionLost", handle, `reason ${String(reason)}`);
           this.#client?.sessionLost(handle, reason);
         },
         clientAttention: (handle, attention) => {
@@ -458,7 +470,9 @@ export class AppleTalkService {
           dbg("client", "attention", handle, attention);
           this.#client?.attention(handle, attention);
         },
-        died: (error) => this.#died(station, error),
+        died: (error) => {
+          this.#died(station, error);
+        },
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -484,11 +498,15 @@ export class AppleTalkService {
       dbg("worker", "open", STATION_MAC);
       client.setTrace(debugOn());
       await client.open(STATION_MAC_BYTES, engineLogLevel());
-      const port = this.#deps.lan!.attach(
+      const lan = this.#deps.lan;
+      if (!lan) throw new Error("virtual network is not bound");
+      const port = lan.attach(
         {
           readable,
           writable: new WritableStream<Uint8Array>({
-            write: (frame) => client.sendFrame(frame),
+            write: (frame) => {
+              client.sendFrame(frame);
+            },
           }),
         },
         STATION_MAC,
@@ -515,14 +533,19 @@ export class AppleTalkService {
     const host = new VolumeHost({
       vfs: this.#deps.vfs,
       volumes,
-      log: (line) => dbg("volume", line),
-      warn: (line) => console.warn("[appletalk] volume:", line),
+      log: (line) => {
+        dbg("volume", line);
+      },
+      warn: (line) => {
+        console.warn("[appletalk] volume:", line);
+      },
       // Asked at every call: a folder unshared mid-session stops serving at
       // once, before the restart the change also causes.
       isShared: (path) => {
         const sharing = this.#deps.sharing.state();
         return (
-          sharing.on && sharing.folders.some((f) => (f === "/" ? "/Home" : "/Home" + f) === path)
+          sharing.on &&
+          sharing.folders.some((f) => (f === "/" ? sharing.home : sharing.home + f) === path)
         );
       },
     });
@@ -541,17 +564,17 @@ export class AppleTalkService {
         "request",
         "serverStart",
         name,
-        volumes.map((v) => `${v.volumeID}:${v.name}${v.readOnly ? " (ro)" : ""}`),
+        volumes.map((v) => `${String(v.volumeID)}:${v.name}${v.readOnly ? " (ro)" : ""}`),
       );
       const response = await station.client.request(OP.serverStart, payload);
       if (response.status !== 0)
         throw new Error(
-          `the server did not start (${response.status}: ${new TextDecoder().decode(response.payload)})`,
+          `the server did not start (${String(response.status)}: ${new TextDecoder().decode(response.payload)})`,
         );
       const r = new RecordReader(response.payload);
       const network = r.u16();
       const node = r.u8();
-      server.address = `${network}.${node}`;
+      server.address = `${String(network)}.${String(node)}`;
       this.#failures = 0;
       this.#set({
         state: "serving",
@@ -635,7 +658,7 @@ export class AppleTalkService {
       const graceful = macs > 0 && !!lan?.enabled && lan.guests > 0 && why !== null;
       const grace = this.#deps.stopGraceS ?? STOP_GRACE_S;
       if (macs > 0 && why !== null) {
-        const who = macs === 1 ? "1 Mac is" : `${macs} Macs are`;
+        const who = macs === 1 ? "1 Mac is" : `${String(macs)} Macs are`;
         this.#deps.notify?.(
           `${who} connected to “${server.serverName}” and ${graceful ? "being" : "was"} disconnected. ${why}`,
         );
@@ -644,8 +667,8 @@ export class AppleTalkService {
       dbg(
         "request",
         "serverStop",
-        graceful ? `grace ${grace} s: ${why}` : "at once",
-        `${macs} Macs`,
+        graceful ? `grace ${String(grace)} s: ${why}` : "at once",
+        `${String(macs)} Macs`,
       );
       // serverStop completes once the engine has closed every session's
       // forks (one at a time) and the host has answered every volume call;
@@ -723,7 +746,7 @@ export class AppleTalkService {
       "worker",
       "flushed",
       station.frames.desiredSize,
-      `${Date.now() - station.lastFrameAt} ms quiet`,
+      `${String(Date.now() - station.lastFrameAt)} ms quiet`,
     );
   }
 
@@ -783,5 +806,9 @@ export class AppleTalkService {
 function macsOf(sessions: ReadonlyMap<number, ServerSession>): AppleTalkMac[] {
   return [...sessions.values()]
     .sort((a, b) => a.since - b.since || a.id - b.id)
-    .map((s) => ({ session: s.id, address: `${s.net}.${s.node}`, since: s.since }));
+    .map((s) => ({
+      session: s.id,
+      address: `${String(s.net)}.${String(s.node)}`,
+      since: s.since,
+    }));
 }

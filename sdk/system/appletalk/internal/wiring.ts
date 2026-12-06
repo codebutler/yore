@@ -67,7 +67,7 @@ export async function wireAppleTalk(
         return {
           enabled: status.enabled,
           guests: attached.length,
-          ports: attached.map((p) => String(p.id)),
+          ports: attached.map((p) => p.id),
         };
       },
       onChange: (fn) => busOn(vnet.TOPIC_VNET_STATE, fn),

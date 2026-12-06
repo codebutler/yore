@@ -180,15 +180,15 @@ the protocol working and stay in the trace.
 
 ## Client ops and events
 
-Yore runs only the server role, but the module is one AppleTalk node that
-can also hold client sessions (the headless tests use them as the Mac).
+The station is one AppleTalk node that runs both roles on the same port: the
+AFP server (when File Sharing is on) and the Neighbors client role
+(`neighbors-source.ts` + `afp.ts`, active whenever a guest is attached).
 Every client op after `clientConnect` starts with the u32 session handle
 `clientConnect` answered. `host_event` carries `responseReady` (0x80),
 `sessionLost` (0x81), `serverSessionOpened` (0x82), `serverSessionClosed`
 (0x83) and `clientAttention` (0x84): the pump switches on the op (an
-unknown or malformed one is a problem line). The server events feed the
-status's `macs`; `sessionLost` and `clientAttention` are debug lines, since
-Yore opens no client sessions of its own.
+unknown or malformed one is a problem line). Server session events feed the
+status's `macs`; `sessionLost` and `clientAttention` route to the client role.
 
 Every session is bound to a hardware address the server verifies with an
 AARP Request at OpenSess (a System 7.5 guest answers in ~15 ms; the window
@@ -196,17 +196,12 @@ is 300 ms). A station back at the same AppleTalk address with another MAC
 is refused for 5 minutes — which is why Machines gives each VM a stable MAC
 and node hint. pc sees nothing of a refusal (the engine answers the Mac).
 
-Known engine gaps on the CLIENT side (reported, not worked around):
-**clientConnect to a real System 7.5 Mac times out (-5)** — its
-OpenSessReply comes without EOM and the engine's ATP assembler waits for
-EOM (request bitmap 0xFF); every client op against a real Mac is blocked on
-it. `clientVolumes` reads HasPassword from bit 0 (the spec and Macs use bit
+Known engine gap on the CLIENT side (reported, not worked around):
+`clientVolumes` reads HasPassword from bit 0 (the spec and Macs use bit
 7), so a volume password is learned when mounting is refused.
-
-Known engine gaps (reported, not worked around): a name containing `/`
-(a Yore `:`) is listed but refused; a failed `volumeInfo` reply is answered
-to the Mac as success with zeros; an in-progress command's reply is lost
-when a stop closes its session.
+(Fixed in `82168b8` / PR #31 + PR #32: `clientConnect` ATP completion by
+request bitmap for System 7.5 `OpenSessReply` without EOM, `/` in AFP names,
+honouring host volume-call statuses, and replying before `CloseSess`.)
 
 ## Tests
 

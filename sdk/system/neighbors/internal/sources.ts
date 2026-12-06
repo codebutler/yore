@@ -1,4 +1,3 @@
-import { promiseFrom } from "../../../std/promise.ts";
 // Neighbor sources: everything /Neighbors lists. A source finds hosts (YoreNet
 // finds peers through its lobby; a later source will find classic Macs over
 // AppleTalk) and serves each host's files. The /Neighbors backend is a

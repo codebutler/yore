@@ -66,7 +66,8 @@ export class MacVolumeHost {
         let parent = 2;
         for (let i = 0; i < parts.length; i++) {
           const last = i === parts.length - 1;
-          const name = parts[i]!;
+          const name = parts[i];
+          if (name === undefined) continue;
           const existing = [...nodes.values()].find((n) => n.parent === parent && n.name === name);
           if (existing) {
             parent = existing.id;
@@ -86,7 +87,7 @@ export class MacVolumeHost {
             modified: now,
           };
           if (last && !isDir) {
-            const v = value as Exclude<typeof value, "">;
+            const v = value;
             const asBytes = (x: string | Uint8Array) =>
               typeof x === "string" ? new TextEncoder().encode(x) : new Uint8Array(x);
             if (typeof v === "string" || v instanceof Uint8Array) node.data = asBytes(v);
@@ -109,10 +110,13 @@ export class MacVolumeHost {
 
   /** A node by volume and slash path ("" the root). */
   find(vol: number, path: string): MacNode | null {
-    const nodes = this.volumes.get(vol)!;
-    let at = nodes.get(2)!;
+    const nodes = this.volumes.get(vol);
+    const root = nodes?.get(2);
+    if (!nodes || !root) return null;
+    let at: MacNode = root;
     for (const part of path.split("/").filter(Boolean)) {
-      const next = [...nodes.values()].find((n) => n.parent === at.id && n.name === part);
+      const parentId = at.id;
+      const next = [...nodes.values()].find((n) => n.parent === parentId && n.name === part);
       if (!next) return null;
       at = next;
     }
@@ -131,7 +135,7 @@ export class MacVolumeHost {
   }
 
   #info(w: RecordWriter, vol: number, n: MacNode): void {
-    const nodes = this.volumes.get(vol)!;
+    const nodes = this.volumes.get(vol);
     w.u32(n.id)
       .u32(n.parent)
       .u8(n.dir ? 1 : 0)
@@ -141,12 +145,16 @@ export class MacVolumeHost {
       .bytes(n.finderInfo)
       .u64(n.data.length)
       .u64(n.rsrc.length)
-      .u16(n.dir ? [...nodes.values()].filter((c) => c.parent === n.id).length : 0)
+      .u16(n.dir && nodes ? [...nodes.values()].filter((c) => c.parent === n.id).length : 0)
       .str(n.name);
   }
 
   /** Answers one volume call: the reply record. */
-  async handle(call: AtRecord): Promise<Uint8Array> {
+  handle(call: AtRecord): Promise<Uint8Array> {
+    return Promise.resolve(this.#handleSync(call));
+  }
+
+  #handleSync(call: AtRecord): Uint8Array {
     const reply = (status: number, payload: Uint8Array = new Uint8Array(0)) =>
       encodeRecord({ id: call.id, op: call.op, status, payload });
     const forced = this.override?.(call);
@@ -170,8 +178,9 @@ export class MacVolumeHost {
           const vol = r.u16();
           const dir = r.u32();
           const at = this.#child(vol, dir, r.str());
-          if (!at?.dir) return reply(AFP.objectNotFound);
-          const kids = [...this.volumes.get(vol)!.values()].filter((n) => n.parent === at.id);
+          const nodes = this.volumes.get(vol);
+          if (!at?.dir || !nodes) return reply(AFP.objectNotFound);
+          const kids = [...nodes.values()].filter((n) => n.parent === at.id);
           w.u16(kids.length);
           for (const k of kids) this.#info(w, vol, k);
           return reply(0, w.done());
@@ -205,15 +214,17 @@ export class MacVolumeHost {
             created: now,
             modified: now,
           };
-          this.volumes.get(vol)!.set(node.id, node);
+          const nodes = this.volumes.get(vol);
+          if (!nodes) return reply(AFP.objectNotFound);
+          nodes.set(node.id, node);
           this.calls.push(`create ${name}`);
           return call.op === OP.volumeCreateDirectory ? reply(0, w.u32(node.id).done()) : reply(0);
         }
         case OP.volumeDelete: {
           const vol = r.u16();
           const at = this.#child(vol, r.u32(), r.str());
-          if (!at) return reply(AFP.objectNotFound);
-          const nodes = this.volumes.get(vol)!;
+          const nodes = this.volumes.get(vol);
+          if (!at || !nodes) return reply(AFP.objectNotFound);
           if (at.dir && [...nodes.values()].some((n) => n.parent === at.id))
             return reply(AFP.dirNotEmpty);
           nodes.delete(at.id);

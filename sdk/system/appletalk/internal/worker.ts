@@ -33,7 +33,9 @@ async function open(mac: readonly number[], logLevel: number): Promise<void> {
     sendFrame: (frame) => inbox.frames.push(frame),
     event: (record) => inbox.events.push(record),
     volumeCall: (record) => inbox.volumeCalls.push(record),
-    log: (level, text) => send({ t: "log", level, text }),
+    log: (level, text) => {
+      send({ t: "log", level, text });
+    },
   });
   const station = new StationPump(wasm, inbox, {
     frame(frame) {
@@ -107,7 +109,9 @@ function handle(message: ToStation): void {
           const payload = ownBuffer(response.payload);
           send({ t: "response", rid, status: response.status, payload }, [payload]);
         },
-        () => send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) }),
+        () => {
+          send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) });
+        },
       );
       return;
     }

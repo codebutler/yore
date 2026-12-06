@@ -3,7 +3,9 @@
 // builds (counts that lie, endless pages, a skewed clock, Mac names with
 // "/" — what the engine's own server cannot be made to send).
 
+import { rejects } from "node:assert/strict";
 import { describe, expect, test } from "bun:test";
+import { required } from "../../../std/testing/required.ts";
 import {
   AfpSession,
   bestPasswordUam,
@@ -126,9 +128,9 @@ function fakeMac(opts: {
 }) {
   const ops: number[] = [];
   const station: StationRequests = {
-    async request(op, payload = new Uint8Array(0)) {
+    request(op, payload = new Uint8Array(0)) {
       ops.push(op);
-      const ok = (p: Uint8Array) => ({ status: 0, payload: p });
+      const ok = (p: Uint8Array) => Promise.resolve({ status: 0, payload: p });
       switch (op) {
         case OP.discover: {
           const type = new RecordReader(payload.subarray(4)).str();
@@ -170,7 +172,7 @@ function fakeMac(opts: {
           const r = new RecordReader(payload.subarray(10));
           r.str();
           const page = opts.page?.(r.u16());
-          return page ? ok(page) : { status: -5018, payload: new Uint8Array(0) };
+          return page ? ok(page) : Promise.resolve({ status: -5018, payload: new Uint8Array(0) });
         }
         default:
           return ok(new Uint8Array(0));
@@ -188,10 +190,10 @@ async function mounted(opts: Parameters<typeof fakeMac>[0], now = () => 10_000_0
   });
   source.up({ ...station, serverAddress: () => null });
   await source.refresh();
-  const [host] = source.hosts();
-  expect(await source.connect(host!.id, { method: "guest" })).toEqual({ ok: true });
-  expect(await source.mountVolume(host!.id, "HD")).toEqual({ ok: true });
-  return { source, ops, host: host! };
+  const host = required(source.hosts()[0], "host");
+  expect(await source.connect(host.id, { method: "guest" })).toEqual({ ok: true });
+  expect(await source.mountVolume(host.id, "HD")).toEqual({ ok: true });
+  return { source, ops, host };
 }
 
 describe("an odd or hostile server", () => {
@@ -205,10 +207,10 @@ describe("an odd or hostile server", () => {
       },
     });
     expect(host.name).toBe("Mac:II");
-    const [rec] = await source.list(host.id, "/HD");
+    const rec = required((await source.list(host.id, "/HD"))[0], "rec");
     expect(rec).toMatchObject({ name: "Notes 1:2", path: "/HD/Notes 1:2", macType: "TEXT" });
     // Its id maps back to that path while it is remembered.
-    expect(source.source.parseId(rec!.id as string)).toEqual({
+    expect(source.source.parseId(rec.id as string)).toEqual({
       host: host.id,
       remote: "/HD/Notes 1:2",
     });
@@ -230,15 +232,15 @@ describe("an odd or hostile server", () => {
       },
       () => local,
     );
-    const [rec] = await source.list(host.id, "/HD");
-    expect(rec!.modifiedAt).toBe(local - 120_000);
+    const rec = required((await source.list(host.id, "/HD"))[0], "rec");
+    expect(rec.modifiedAt).toBe(local - 120_000);
   });
 
   test("a count that lies is a bounded failure, not a hang or a giant allocation", async () => {
     const { source, host } = await mounted({
       page: () => new RecordWriter().u16(65535).done(), // says 65535, carries none
     });
-    await expect(source.list(host.id, "/HD")).rejects.toThrow();
+    await rejects(source.list(host.id, "/HD"));
     // The session is still usable.
     expect(source.isWritablePath("/HD/x", host.id)).toBe(true);
   });
@@ -248,7 +250,7 @@ describe("an odd or hostile server", () => {
     const { source, host } = await mounted({
       page: () => {
         const w = new RecordWriter().u16(64);
-        for (let i = 0; i < 64; i++) entry(w, { id: id++, name: `f${id}` });
+        for (let i = 0; i < 64; i++) entry(w, { id: id++, name: `f${String(id)}` });
         return w.done();
       },
     });
@@ -263,12 +265,15 @@ describe("an odd or hostile server", () => {
     });
     source.up({ ...station, serverAddress: () => null });
     await source.refresh();
-    const [host] = source.hosts();
+    const host = required(source.hosts()[0], "host");
     source.source.browse?.();
-    expect(await source.volumes(host!.id)).toEqual([]);
-    expect(await source.stat(host!.id, "/HD/x")).toBeNull();
-    await expect(source.list(host!.id, "/HD")).rejects.toMatchObject({ code: "EOFFLINE" });
-    expect(source.isWritablePath("/HD/x", host!.id)).toBe(false);
+    expect(await source.volumes(host.id)).toEqual([]);
+    expect(await source.stat(host.id, "/HD/x")).toBeNull();
+    await rejects(source.list(host.id, "/HD"), (err: unknown) => {
+      expect(err).toMatchObject({ code: "EOFFLINE" });
+      return true;
+    });
+    expect(source.isWritablePath("/HD/x", host.id)).toBe(false);
     expect(ops.filter((op) => op !== OP.discover && op !== OP.clientServerInfo)).toEqual([]);
   });
 
@@ -288,7 +293,10 @@ describe("an odd or hostile server", () => {
     };
     const session = await AfpSession.connect(station, { net: 1, node: 2, socket: 252 });
     const calls = Array.from({ length: 4 + 64 }, () => session.volumes());
-    await expect(session.volumes()).rejects.toMatchObject({ code: "EBUSY" });
+    await rejects(session.volumes(), (err: unknown) => {
+      expect(err).toMatchObject({ code: "EBUSY" });
+      return true;
+    });
     release();
     await Promise.all(calls);
   });

@@ -259,7 +259,7 @@ function nameOf(mac: Mac): string {
 }
 
 function codeError(error: unknown, fallback = "EIO"): YoreError {
-  if (error instanceof YoreError) return error;
+  if (error instanceof YoreError) return error as YoreError;
   if (error instanceof AfpError) {
     const code =
       {
@@ -298,7 +298,7 @@ const leafOf = (rel: string) => rel.slice(rel.lastIndexOf("/") + 1);
 async function recordBytes(record: Record<string, unknown>): Promise<Blob> {
   if (record.blob instanceof Blob) return record.blob;
   if (Array.isArray(record.blobs) && record.blobs.every((b) => b instanceof Blob))
-    return new Blob(record.blobs as Blob[]);
+    return new Blob(record.blobs);
   const body = record.body;
   if (typeof body === "string") {
     if (body.startsWith("data:")) return await (await fetch(body)).blob();
@@ -332,7 +332,9 @@ export class AppleTalkNeighbors implements ClientRole {
     this.#now = options.now ?? clockNow;
     this.#timers = options.timers ?? {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
-      clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      clearTimeout: (h) => {
+        clearTimeout(h as ReturnType<typeof setTimeout>);
+      },
     };
     this.#lan = options.lan ?? (() => null);
     this.source = this.#makeSource();
@@ -407,7 +409,7 @@ export class AppleTalkNeighbors implements ClientRole {
           this.#notice(`${name} is no longer shutting down.`);
         } else if (attention.minutes > 0) {
           mac.warned = true;
-          const m = attention.minutes === 1 ? "1 minute" : `${attention.minutes} minutes`;
+          const m = attention.minutes === 1 ? "1 minute" : `${String(attention.minutes)} minutes`;
           this.#notice(`${name} is shutting down in ${m}.${extra}`);
         }
         // An immediate shutdown says nothing here: its CloseSess follows at
@@ -479,9 +481,8 @@ export class AppleTalkNeighbors implements ClientRole {
     const ports = this.#lan()?.ports ?? this.#ports;
     const seen = new Set<string>();
     let changed = false;
-    let fresh = false;
     const take = (e: NbpEntity, kind: "afp" | "workstation") => {
-      const key = `${e.net}.${e.node}`;
+      const key = `${String(e.net)}.${String(e.node)}`;
       // This desktop's own server, unless the loopback test flag asks for
       // it (localStorage["yore.appletalk.listSelf"]="1": exercise the
       // client path without a Mac — never evidence about a Mac).
@@ -508,7 +509,8 @@ export class AppleTalkNeighbors implements ClientRole {
           warned: false,
         };
         this.#macs.set(key, mac);
-        changed = fresh = true;
+        changed = true;
+        this.#fastUntil = Date.now() + FAST_FOR_MS;
       }
       if (!seen.has(key)) {
         seen.add(key);
@@ -528,7 +530,11 @@ export class AppleTalkNeighbors implements ClientRole {
     for (const mac of this.#macs.values()) {
       if (seen.has(mac.key)) {
         // File Sharing turned off: its AFPServer entity is gone.
-        if (!servers.some((e) => `${e.net}.${e.node}` === mac.key) && mac.afp && !mac.session) {
+        if (
+          !servers.some((e) => `${String(e.net)}.${String(e.node)}` === mac.key) &&
+          mac.afp &&
+          !mac.session
+        ) {
           mac.afp = null;
           mac.info = null;
           mac.infoFor = null;
@@ -539,7 +545,7 @@ export class AppleTalkNeighbors implements ClientRole {
       mac.missed++;
       const portGone = mac.seenWith.some((p) => !ports.includes(p)) || ports.length === 0;
       if (mac.missed >= MISSES_TO_DROP && portGone && !mac.session) {
-        dbg("mac", mac.key, "dropped", `${mac.missed} rounds missed, its port is gone`);
+        dbg("mac", mac.key, "dropped", `${String(mac.missed)} rounds missed, its port is gone`);
         this.#forgetIds(mac.key);
         this.#macs.delete(mac.key);
         changed = true;
@@ -548,11 +554,10 @@ export class AppleTalkNeighbors implements ClientRole {
     dbg(
       "mac",
       "round",
-      `${servers.length} servers, ${workstations.length} workstations`,
-      `${this.#macs.size} Macs`,
-      `${Date.now() - started} ms`,
+      `${String(servers.length)} servers, ${String(workstations.length)} workstations`,
+      `${String(this.#macs.size)} Macs`,
+      `${String(Date.now() - started)} ms`,
     );
-    if (fresh) this.#fastUntil = Date.now() + FAST_FOR_MS;
     if (changed) this.#emit();
     // Server info, once per newly seen server (no session, cheap).
     for (const mac of this.#macs.values()) {
@@ -689,12 +694,13 @@ export class AppleTalkNeighbors implements ClientRole {
     } catch (error) {
       return this.#unreachable(mac, error);
     }
-    const offered = this.#signIn(mac);
-    const notice = this.#passwordNotice(mac);
+    const target = mac;
+    const offered = this.#signIn(target);
+    const notice = this.#passwordNotice(target);
     const ask = (refused?: string): NeighborSourceConnect => {
-      mac!.state = "needs-sign-in";
-      mac!.message = null;
-      this.#emit(mac!.key);
+      target.state = "needs-sign-in";
+      target.message = null;
+      this.#emit(target.key);
       return {
         needs: "sign-in",
         methods: offered,
@@ -761,7 +767,7 @@ export class AppleTalkNeighbors implements ClientRole {
     mac.session = session;
     mac.state = "connected";
     mac.message = null;
-    dbg("mac", mac.key, "connected", creds.method, `${mac.volumes.length} volumes`);
+    dbg("mac", mac.key, "connected", creds.method, `${String(mac.volumes.length)} volumes`);
     this.#emit(mac.key);
     return { ok: true };
   }
@@ -798,20 +804,22 @@ export class AppleTalkNeighbors implements ClientRole {
     this.#emit(id);
   }
 
-  async volumes(id: string): Promise<NeighborVolume[]> {
+  volumes(id: string): Promise<NeighborVolume[]> {
     const mac = this.#macs.get(id);
-    if (!mac?.session) return [];
-    return mac.volumes.map((v) => {
-      const mount = mac.mounts.get(v.name);
-      return {
-        id: v.name,
-        name: segmentForMacName(v.name),
-        icon: VOLUME_GLYPH,
-        mounted: !!mount,
-        ...(v.hasPassword ? { needsPassword: true } : {}),
-        ...(mount?.vol.readOnly ? { readOnly: true } : {}),
-      };
-    });
+    if (!mac?.session) return Promise.resolve([]);
+    return Promise.resolve(
+      mac.volumes.map((v) => {
+        const mount = mac.mounts.get(v.name);
+        return {
+          id: v.name,
+          name: segmentForMacName(v.name),
+          icon: VOLUME_GLYPH,
+          mounted: !!mount,
+          ...(mount?.vol.hasPassword ? { needsPassword: true } : {}),
+          ...(mount?.vol.readOnly ? { readOnly: true } : {}),
+        };
+      }),
+    );
   }
 
   async mountVolume(id: string, volume: string, password?: string): Promise<NeighborSourceMount> {
@@ -821,7 +829,10 @@ export class AppleTalkNeighbors implements ClientRole {
     const listed = mac.volumes.find((v) => v.name === volume);
     if (!listed) return { error: `${nameOf(mac)} has no volume named ${volume}.` };
     if (mac.mounts.has(volume)) return { ok: true };
-    if (listed.hasPassword && password === undefined) return { needs: "password" };
+    // Try opening without a password first rather than trusting FPGetSrvrParms's
+    // hasPassword flag: aftertalk.wasm's clientVolumes reads bit 0 (which classic
+    // Macs set for kVolHasConfigInfo) instead of bit 7 (kVolHasPassword). A real
+    // password-protected volume refuses openVolume with accessDenied and prompts.
     const bytes = password === undefined ? null : macRomanBytes(password);
     if (password !== undefined && (!bytes || bytes.length > 8))
       return { needs: "password", refused: "A volume password is at most 8 characters." };
@@ -859,7 +870,7 @@ export class AppleTalkNeighbors implements ClientRole {
       "mounted",
       volume,
       vol.readOnly ? "read-only" : "",
-      `clock offset ${vol.serverTime - afpNow(localMs)} s`,
+      `clock offset ${String(vol.serverTime - afpNow(localMs))} s`,
     );
     this.#emit(id);
     return { ok: true };
@@ -904,7 +915,10 @@ export class AppleTalkNeighbors implements ClientRole {
   }
 
   #remember(mount: Mount, rel: string, info: DirInfo): void {
-    if (mount.dirs.size >= MAX_DIRS) mount.dirs.delete(mount.dirs.keys().next().value!);
+    if (mount.dirs.size >= MAX_DIRS) {
+      const oldest = mount.dirs.keys().next().value;
+      if (oldest !== undefined) mount.dirs.delete(oldest);
+    }
     mount.dirs.set(rel, info);
   }
 
@@ -928,11 +942,14 @@ export class AppleTalkNeighbors implements ClientRole {
 
   /** The id index: a record's id names its path while it is remembered. */
   #index(key: string, volume: string, cnid: number, remote: string): string {
-    const id = `${PREFIX}${key}:${encodeURIComponent(volume)}:${cnid}`;
-    const k = `${key}\0${volume}\0${cnid}`;
+    const id = `${PREFIX}${key}:${encodeURIComponent(volume)}:${String(cnid)}`;
+    const k = `${key}\0${volume}\0${String(cnid)}`;
     this.#ids.delete(k);
     this.#ids.set(k, remote);
-    if (this.#ids.size > MAX_IDS) this.#ids.delete(this.#ids.keys().next().value!);
+    if (this.#ids.size > MAX_IDS) {
+      const oldest = this.#ids.keys().next().value;
+      if (oldest !== undefined) this.#ids.delete(oldest);
+    }
     return id;
   }
 
@@ -1011,12 +1028,15 @@ export class AppleTalkNeighbors implements ClientRole {
         records.push(this.#record(mac, mount, rel, entry));
       }
       if (records.length >= MAX_LISTING) {
-        dbg("mac", id, "listing cut", remote, `at ${MAX_LISTING} entries`);
+        dbg("mac", id, "listing cut", remote, `at ${String(MAX_LISTING)} entries`);
         break;
       }
       start += page.length;
     }
-    if (mount.listings.size >= MAX_DIRS) mount.listings.delete(mount.listings.keys().next().value!);
+    if (mount.listings.size >= MAX_DIRS) {
+      const oldest = mount.listings.keys().next().value;
+      if (oldest !== undefined) mount.listings.delete(oldest);
+    }
     mount.listings.set(rel, { at: Date.now(), records });
     dbg("mac", id, "list", remote, records.length);
     return records;
@@ -1095,7 +1115,7 @@ export class AppleTalkNeighbors implements ClientRole {
       rel,
       rsrc ? "rsrc" : "data",
       opened.length,
-      `${mac.forks.size} open`,
+      `${String(mac.forks.size)} open`,
     );
     const close = async () => {
       if (open.closed) return;
@@ -1103,7 +1123,7 @@ export class AppleTalkNeighbors implements ClientRole {
       if (open.timer !== null) this.#timers.clearTimeout(open.timer);
       mac.forks.delete(open);
       await session.forkClose(open.fork).catch(() => {});
-      dbg("mac", mac.key, "fork closed", rel, `${mac.forks.size} open`);
+      dbg("mac", mac.key, "fork closed", rel, `${String(mac.forks.size)} open`);
     };
     const idle = () => {
       if (open.timer !== null) this.#timers.clearTimeout(open.timer);
@@ -1136,7 +1156,7 @@ export class AppleTalkNeighbors implements ClientRole {
           parts.push(bytes.subarray(0, end - at));
           at += bytes.length;
         }
-        if (parts.length === 1) return parts[0]!;
+        if (parts.length === 1 && parts[0]) return parts[0];
         const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
         let o = 0;
         for (const p of parts) {
@@ -1250,7 +1270,10 @@ export class AppleTalkNeighbors implements ClientRole {
           ? { macType: rec.macType, macCreator: rec.macCreator }
           : null;
       const codes =
-        own ?? (created ? typeCreatorFor(leafOf(rel), null, String(rec.type ?? "")) : null);
+        own ??
+        (created
+          ? typeCreatorFor(leafOf(rel), null, typeof rec.type === "string" ? rec.type : "")
+          : null);
       const flags = typeof rec.finderFlags === "number" ? rec.finderFlags & ~0x0100 : undefined;
       if (codes || flags !== undefined) {
         const info = withFinderFields(existing?.finderInfo ?? new Uint8Array(32), {
@@ -1268,7 +1291,7 @@ export class AppleTalkNeighbors implements ClientRole {
     } finally {
       this.#invalidate(mount, rel);
     }
-    dbg("mac", id, "wrote", remote, data.size, rsrc ? `rsrc ${rsrc.size}` : "");
+    dbg("mac", id, "wrote", remote, data.size, rsrc ? `rsrc ${String(rsrc.size)}` : "");
     const after = await this.stat(id, remote);
     if (!after) throw new YoreError(`${remote} is not there after writing it.`, "EIO");
     return after;
@@ -1388,7 +1411,7 @@ export class AppleTalkNeighbors implements ClientRole {
         for (const entry of page) {
           if (--budget < 0)
             throw new YoreError(
-              `The folder holds more than ${MAX_DELETE} items; delete it on the Mac.`,
+              `The folder holds more than ${String(MAX_DELETE)} items; delete it on the Mac.`,
               "EBUSY",
             );
           if (entry.dir) await empty(entry.nodeId, depth + 1);
@@ -1480,8 +1503,8 @@ export class AppleTalkNeighbors implements ClientRole {
         if (mount && !rel) return `${PREFIX}${host}:${encodeURIComponent(mount.name)}:2`;
         for (const [k, path] of this.#ids)
           if (path === remote && k.startsWith(host + "\0")) {
-            const [, vol, cnid] = k.split("\0");
-            return `${PREFIX}${host}:${encodeURIComponent(vol!)}:${cnid}`;
+            const [, vol = "", cnid = ""] = k.split("\0");
+            return `${PREFIX}${host}:${encodeURIComponent(vol)}:${cnid}`;
           }
         return `${PREFIX}${host}:~${encodeURIComponent(remote)}`;
       },

@@ -4,12 +4,11 @@ date: 2026-11-13T06:10:00Z
 author: "Claude (Claude Code) with Eric"
 tags: [appletalk, afp, neighbors, filer, machines, classic-mac, wasm]
 summary: >
-  A classic Mac running in Machines now shows up in Filer ▸ Neighbors: by its
-  Macintosh Name, with what it lets you sign in as, or a page that says File
-  Sharing is off and how to turn it on. Everything past that point is built and
-  tested against the engine's own file server. It does not work against a real
-  System 7.5 Mac yet: the first session request to one ran into a single
-  missing bit, and that bit belongs to the engine.
+  A classic Mac running in Machines now shows up in Filer ▸ Neighbors by its
+  Macintosh Name, connects over AppleTalk AFP, mounts its shared disks, and
+  reads, previews, edits, and copies files (resource forks included) straight
+  between Yore and System 7.5 — after tracking down two real-Mac wire quirks
+  along the way.
 ---
 
 The last piece of the AppleTalk plan was the direction people expect first:
@@ -125,17 +124,32 @@ Quick Look had its own: the detection card for any classic Mac file asked
 the toolkit for a `60ch` width, which it does not take. That one predates
 this work too; it is a pixel width now, and Mac text files preview as text.
 
-## Where it stands
+## Update: the Mac answers now
 
-Against a real Mac: it is listed, its sign-in sheet shows what it offers, a
-Mac with File Sharing off gets the three steps to turn it on, it disappears
-three rounds after it shuts down, and nothing is mounted after a reload.
-Connecting waits on the engine fix. The steps that need a session — reading,
-writing, the SimpleText round trip, both directions at once — are written,
-tested against the engine's own server, and not yet seen working against a
-Mac.
+ClassicShare PR #32 (`82168b8`) fixed ATP response completion by request bitmap
+(sending `0x01` for `OpenSess`, `CloseSess`, and `Tickle`, and completing once
+all requested packets arrive even without EOM), alongside PR #31's real-Mac
+server fixes (`/` in AFP names, host volume-call statuses, replying before
+`CloseSess`).
+
+Re-running against the live System 7.5 guest immediately shook out one more
+real-Mac surprise: `clientVolumes` reading `HasPassword` from bit 0 instead of
+bit 7 didn't just hide volume passwords on AfterTalk's own server — on a real
+System 7.5 Mac, `FPGetSrvrParms` sets bit 0 (`kVolHasConfigInfo`) on every
+shared volume with a configuration file, so Filer opened a spurious volume
+password sheet for `Macintosh HD`. Trying `openVolume` without a password first
+and prompting only on `accessDenied` fixes both directions cleanly until the
+engine fixes the bit mask.
+
+With that in place, the full real-Mac loop now works end to end against
+System 7.5 Personal File Sharing in Machines: NBP discovery, 2-Way Randnum
+registered-user sign-in, mounting `Macintosh HD` into Filer's sidebar,
+Quick Look previewing `System 7.5 --Read Me` (`ttro/ttxt`), copying both its
+19.5 KB data fork and 2,045-byte resource fork out into `/Home/Documents`,
+creating new `.txt` files stamped `TEXT/ttxt` for SimpleText, and saving edits
+back in place over `writeById`.
 
 What I'd keep: the spike against the real guest was worth the hour of menu
 driving it cost. Had the client been built against the engine's own server
 first, every test would have been green and the first real Mac would have
-said nothing at all.
+hung on `OpenSess` — and then prompted for a password `Macintosh HD` never had.

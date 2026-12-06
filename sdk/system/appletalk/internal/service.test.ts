@@ -2,6 +2,7 @@
 // sharing settings. No wasm, no worker.
 
 import { expect, test } from "bun:test";
+import { required } from "../../../std/testing/required.ts";
 import type { StationClient, StationHandlers } from "./client.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import {
@@ -54,7 +55,7 @@ const mac = (id: number, node: number, since: number): ServerSession => ({
 
 function harness(extra: Partial<ServiceDeps> = {}) {
   let lan: LanState = { enabled: true, guests: 0 };
-  let sharing: SharingState = { on: true, folders: ["/Shared"], name: "Loft" };
+  let sharing: SharingState = { on: true, folders: ["/Shared"], home: "/Home", name: "Loft" };
   const lanFns = new Set<() => void>();
   const sharingFns = new Set<() => void>();
   const statuses: AppleTalkStatus[] = [];
@@ -112,10 +113,10 @@ function harness(extra: Partial<ServiceDeps> = {}) {
         sendFrame: () => {},
         volumeReply: (reply) => {
           const r = decodeRecord(reply);
-          events.push(`reply ${r.op} ${r.status}`);
+          events.push(`reply ${String(r.op)} ${String(r.status)}`);
         },
         setTrace: () => {},
-        async request(op, payload = new Uint8Array(0)) {
+        request(op, payload = new Uint8Array(0)) {
           const name = op === OP.serverStart ? new RecordReader(payload).str() : undefined;
           record.requests.push({ op, name });
           if (op === OP.serverStop) {
@@ -126,15 +127,17 @@ function harness(extra: Partial<ServiceDeps> = {}) {
             for (const frame of framesAtStop) handlers.frame(frame);
             for (const call of callsAtStop) handlers.volumeCall(call);
           }
-          if (op === OP.serverSessions) return { status: 0, payload: encodeSessions(sessions) };
+          if (op === OP.serverSessions)
+            return Promise.resolve({ status: 0, payload: encodeSessions(sessions) });
           const reply =
             op === OP.serverStart ? new RecordWriter().u16(65280).u8(42).done() : new Uint8Array(0);
-          return { status: 0, payload: reply };
+          return Promise.resolve({ status: 0, payload: reply });
         },
-        async close() {
+        close() {
           events.push("close");
           record.closed = true;
           (client as { alive: boolean }).alive = false;
+          return Promise.resolve();
         },
       };
       return client;
@@ -200,7 +203,9 @@ test("off until a guest joins; then serves under the computer's name", async () 
     volumes: ["Shared"],
   });
   expect(h.attached).toEqual([{ mac: STATION_MAC, detached: false }]);
-  expect(h.clients[0]!.requests).toEqual([{ op: OP.serverStart, name: "Loft" }]);
+  expect(required(h.clients[0], "client 0").requests).toEqual([
+    { op: OP.serverStart, name: "Loft" },
+  ]);
   expect(h.statuses.map((s) => s.state)).toEqual(["off", "starting", "serving"]);
 });
 
@@ -212,8 +217,9 @@ test("a new name or folder list restarts the server on the same station; sharing
   // The station stays up through a server restart (a Mac mounted in
   // Neighbors is not dropped because a Yore folder was shared).
   expect(h.clients).toHaveLength(1);
-  expect(h.clients[0]!.closed).toBe(false);
-  expect(h.clients[0]!.requests.map((r) => r.op)).toEqual([
+  const firstClient = required(h.clients[0], "client 0");
+  expect(firstClient.closed).toBe(false);
+  expect(firstClient.requests.map((r) => r.op)).toEqual([
     OP.serverStart,
     OP.serverSessions,
     OP.serverStop,
@@ -222,24 +228,25 @@ test("a new name or folder list restarts the server on the same station; sharing
   // Nobody connected: stopped at once, and no notice.
   expect(h.stops).toEqual(["at once"]);
   expect(h.notices).toEqual([]);
-  expect(h.attached[0]!.detached).toBe(false);
+  expect(required(h.attached[0], "attached 0").detached).toBe(false);
   expect(h.state).toMatchObject({ state: "serving", serverName: "Studio" });
   await h.setSharing({ folders: ["/Shared", "/Photos"] });
   expect(h.state.volumes).toEqual(["Shared", "Photos"]);
   await h.setSharing({ on: false });
   expect(h.state).toMatchObject({ state: "off", reason: "File Sharing is off." });
-  expect(h.clients.at(-1)!.requests.at(-1)!.op).toBe(OP.serverStop);
-  expect(h.clients.at(-1)!.closed).toBe(false);
+  const lastClient = required(h.clients.at(-1), "last client");
+  expect(required(lastClient.requests.at(-1), "last request").op).toBe(OP.serverStop);
+  expect(lastClient.closed).toBe(false);
   expect(h.attached.every((p) => !p.detached)).toBe(true);
   // Unchanged settings do not restart.
   await h.setSharing({ on: true });
-  const count = h.clients[0]!.requests.length;
+  const count = firstClient.requests.length;
   await h.service.reconcile();
-  expect(h.clients[0]!.requests.length).toBe(count);
+  expect(firstClient.requests.length).toBe(count);
   // The network off stops the station too.
   await h.setLan({ enabled: false, guests: 1 });
-  expect(h.clients[0]!.closed).toBe(true);
-  expect(h.attached[0]!.detached).toBe(true);
+  expect(firstClient.closed).toBe(true);
+  expect(required(h.attached[0], "attached 0").detached).toBe(true);
 });
 
 test("the station runs with no server: a guest attached and File Sharing off", async () => {
@@ -248,7 +255,7 @@ test("the station runs with no server: a guest attached and File Sharing off", a
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
   expect(h.clients).toHaveLength(1);
-  expect(h.clients[0]!.requests).toEqual([]);
+  expect(required(h.clients[0], "client 0").requests).toEqual([]);
   expect(h.attached).toEqual([{ mac: STATION_MAC, detached: false }]);
   expect(h.state).toMatchObject({ state: "off", reason: "File Sharing is off." });
 });
@@ -273,9 +280,9 @@ test("a stop answers the engine's last volume calls before the volumes close", a
   );
   await h.setLan({ enabled: false, guests: 1 });
   expect(h.events.at(-1)).toBe("close");
-  expect(h.events.slice(0, -1).toSorted()).toEqual([
-    `reply ${OP.volumeInfo} -5014`,
-    `reply ${OP.forkClose} -5019`,
+  expect(h.events.slice(0, -1).sort((a, b) => a.localeCompare(b))).toEqual([
+    `reply ${String(OP.volumeInfo)} -5014`,
+    `reply ${String(OP.forkClose)} -5019`,
   ]);
 });
 
@@ -286,7 +293,7 @@ test("a station stop's last frames (the engine's CloseSess to each Mac) reach th
   h.frameAtStop(Uint8Array.of(1, 2, 3));
   h.frameAtStop(Uint8Array.of(4, 5, 6));
   await h.setLan({ enabled: false, guests: 1 });
-  expect(h.attached[0]!.detached).toBe(true);
+  expect(required(h.attached[0], "attached 0").detached).toBe(true);
   expect(h.wire).toEqual([
     { bytes: [1, 2, 3], detached: false },
     { bytes: [4, 5, 6], detached: false },
@@ -315,12 +322,12 @@ test("a dead worker is an error, then a retry serves again", async () => {
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
-  h.clients[0]!.handlers.died(new Error("wasm trap"));
+  required(h.clients[0], "client 0").handlers.died(new Error("wasm trap"));
   await h.service.reconcile();
   expect(h.state.state).toBe("error");
   expect(h.state.reason).toContain("wasm trap");
-  expect(h.attached[0]!.detached).toBe(true);
-  h.timers.at(-1)!(); // the retry
+  expect(required(h.attached[0], "attached 0").detached).toBe(true);
+  required(h.timers.at(-1), "retry timer")(); // the retry
   await h.service.reconcile();
   expect(h.state.state).toBe("serving");
   expect(h.clients).toHaveLength(2);
@@ -339,7 +346,10 @@ test("no LAN on this host: unavailable", () => {
   const statuses: AppleTalkStatus[] = [];
   const service = new AppleTalkService({
     lan: null,
-    sharing: { state: () => ({ on: true, folders: [], name: "x" }), onChange: () => () => {} },
+    sharing: {
+      state: () => ({ on: true, folders: [], home: "/Home", name: "x" }),
+      onChange: () => () => {},
+    },
     vfs: memoryVfs({}),
     spawn: () => {
       throw new Error("never");
@@ -362,14 +372,14 @@ test("the engine's session events are the status's Macs, oldest first", async ()
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 2 });
-  const handlers = h.clients[0]!.handlers;
-  handlers.sessionOpened!(mac(2, 43, 2000));
-  handlers.sessionOpened!(mac(1, 123, 1000));
+  const handlers = required(h.clients[0], "client 0").handlers;
+  handlers.sessionOpened?.(mac(2, 43, 2000));
+  handlers.sessionOpened?.(mac(1, 123, 1000));
   expect(h.state.macs).toEqual([
     { session: 1, address: "65280.123", since: 1000 },
     { session: 2, address: "65280.43", since: 2000 },
   ]);
-  handlers.sessionClosed!(1, 1);
+  handlers.sessionClosed?.(1, 1);
   expect(h.state.macs.map((m) => m.session)).toEqual([2]);
 });
 
@@ -377,7 +387,7 @@ test("Macs connected: warned with the reason, given a grace period, and the user
   const h = harness();
   h.service.start();
   await h.setLan({ enabled: true, guests: 2 });
-  h.clients[0]!.handlers.sessionOpened!(mac(1, 123, 1000));
+  required(h.clients[0], "client 0").handlers.sessionOpened?.(mac(1, 123, 1000));
   h.sessions([mac(1, 123, 1000), mac(2, 43, 2000)]); // the server's own list wins
   await h.setSharing({ on: false });
   expect(h.stops).toEqual([[1, "File Sharing is off."]]);
@@ -417,11 +427,15 @@ function role() {
   const heard: string[] = [];
   const r: ClientRole = {
     up: () => void heard.push("up"),
-    stopping: async (lanUp) => void heard.push(`stopping ${lanUp}`),
+    stopping: (lanUp) => {
+      heard.push(`stopping ${String(lanUp)}`);
+      return Promise.resolve();
+    },
     down: () => void heard.push("down"),
-    sessionLost: (h, reason) => void heard.push(`lost ${h} ${reason}`),
-    attention: (h, a) => void heard.push(`attention ${h} ${a.minutes} ${a.flags}`),
-    lanChanged: (lan) => void heard.push(`lan ${lan.guests}`),
+    sessionLost: (h, reason) => void heard.push(`lost ${String(h)} ${String(reason)}`),
+    attention: (h, a) =>
+      void heard.push(`attention ${String(h)} ${String(a.minutes)} ${String(a.flags)}`),
+    lanChanged: (lan) => void heard.push(`lan ${String(lan.guests)}`),
   };
   return { r, heard };
 }
@@ -433,14 +447,19 @@ test("the client role hears the station come up, its events, and go (sessions cl
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
   expect(heard).toEqual(["lan 1", "up"]);
-  h.clients[0]!.handlers.clientLost!(3, 1);
-  h.clients[0]!.handlers.clientAttention!(3, { code: 0x8005, minutes: 5, flags: 1 });
+  const client0 = required(h.clients[0], "client 0");
+  client0.handlers.clientLost?.(3, 1);
+  client0.handlers.clientAttention?.(3, {
+    code: 0x8005,
+    minutes: 5,
+    flags: 1,
+  });
   // File Sharing off stops the server only: the role keeps its station.
   await h.setSharing({ on: false });
   expect(heard).toEqual(["lan 1", "up", "lost 3 1", "attention 3 5 1"]);
   await h.setLan({ enabled: false, guests: 1 });
   expect(heard.slice(4)).toEqual(["lan 1", "stopping false", "down"]);
-  expect(h.clients[0]!.closed).toBe(true);
+  expect(client0.closed).toBe(true);
 });
 
 test("the last guest leaving keeps the station for the linger, then stops it", async () => {
@@ -452,11 +471,12 @@ test("the last guest leaving keeps the station for the linger, then stops it", a
   await h.setLan({ enabled: true, guests: 0 });
   // The server stops at once (no Mac to serve); the station lingers.
   expect(h.state.reason).toContain("No virtual machine");
-  expect(h.clients[0]!.closed).toBe(false);
+  const client0 = required(h.clients[0], "client 0");
+  expect(client0.closed).toBe(false);
   await new Promise((resolve) => setTimeout(resolve, 60));
-  h.timers.at(-1)!(); // the linger's reconcile
+  required(h.timers.at(-1), "linger timer")(); // the linger's reconcile
   await h.service.reconcile();
-  expect(h.clients[0]!.closed).toBe(true);
+  expect(client0.closed).toBe(true);
   expect(heard).toContain("down");
 });
 
@@ -466,10 +486,10 @@ test("a dead worker takes the client role's sessions with it", async () => {
   h.service.setClientRole(r);
   h.service.start();
   await h.setLan({ enabled: true, guests: 1 });
-  h.clients[0]!.handlers.died(new Error("wasm trap"));
+  required(h.clients[0], "client 0").handlers.died(new Error("wasm trap"));
   await h.service.reconcile();
   expect(heard).toContain("down");
-  h.timers.at(-1)!(); // the retry
+  required(h.timers.at(-1), "retry timer")(); // the retry
   await h.service.reconcile();
   expect(heard.filter((x) => x === "up")).toHaveLength(2);
 });

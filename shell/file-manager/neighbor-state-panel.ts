@@ -112,7 +112,9 @@ export function neighborStatePanel(host: NeighborHostStatus, spec: NeighborPanel
   if (spec.steps?.length) {
     const list = new Box().flexCol().gap(4).mT(4).maxW(420);
     spec.steps.forEach((step, i) =>
-      list.child(new Text(`${i + 1}. ${step}`).style("caption").foreground(foregroundColor(0.75))),
+      list.child(
+        new Text(`${String(i + 1)}. ${step}`).style("caption").foreground(foregroundColor(0.75)),
+      ),
     );
     panel.child(list);
   }

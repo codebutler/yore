@@ -5,7 +5,9 @@
 // the other is Yore's station, its client role the source under test, read
 // through the real Neighbors composite (neighbors/internal/sources.ts).
 
+import { rejects } from "node:assert/strict";
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { required } from "../../../std/testing/required.ts";
 import { wasmHost } from "../../../platform/wasm.ts";
 import { now as clockNow } from "../../../std/time.ts";
 import { writeLocalStorage } from "../../../platform/storage.ts";
@@ -33,7 +35,7 @@ const stations: Station[] = [];
 const sameMac = (a: Uint8Array, b: Uint8Array) => a.every((x, i) => x === b[i]);
 function route(from: Station, frame: Uint8Array): void {
   const dst = frame.subarray(0, 6);
-  const multicast = (dst[0]! & 1) === 1;
+  const multicast = ((dst[0] ?? 0) & 1) === 1;
   for (const to of stations)
     if (to !== from && (multicast || sameMac(dst, to.mac))) to.pump.receiveFrame(frame.slice());
 }
@@ -54,13 +56,22 @@ async function station(
     volumeCall: (r) => inbox.volumeCalls.push(r),
     log: (_level, text) => engineLines.push(text),
   });
-  const self: Station = { mac: Uint8Array.from(mac), pump: null! };
-  self.pump = new StationPump(wasm, inbox, {
-    frame: (f) => route(self, f),
-    volumeCall: (call) => out.volumeCall?.(call, self),
-    sessionLost: (h, r) => out.sessionLost?.(h, r),
-    clientAttention: (h, c, m, f) => out.attention?.(h, c, m, f),
+  let self: Station | null = null;
+  const pump = new StationPump(wasm, inbox, {
+    frame: (f) => {
+      if (self) route(self, f);
+    },
+    volumeCall: (call) => {
+      if (self) out.volumeCall?.(call, self);
+    },
+    sessionLost: (h, r) => {
+      out.sessionLost?.(h, r);
+    },
+    clientAttention: (h, c, m, f) => {
+      out.attention?.(h, c, m, f);
+    },
   });
+  self = { mac: Uint8Array.from(mac), pump };
   self.pump.open(self.mac, 1);
   stations.push(self);
   return self;
@@ -104,7 +115,9 @@ function memoryStorage() {
     get: (k: string) => map.get(k) ?? null,
     set: (k: string, v: string) => void map.set(k, v),
     delete: (k: string) => void map.delete(k),
-    clear: () => map.clear(),
+    clear: () => {
+      map.clear();
+    },
     entries: (prefix = "") => [...map].filter(([k]) => k.startsWith(prefix)),
   };
 }
@@ -134,7 +147,7 @@ beforeAll(async () => {
         ...Object.fromEntries(
           Array.from({ length: 150 }, (_, i) => [
             `Many/File ${String(i).padStart(3, "0")}`,
-            `${i}`,
+            String(i),
           ]),
         ),
       },
@@ -143,12 +156,20 @@ beforeAll(async () => {
     { id: 3, name: "Payroll", files: { "March.txt": "Totals only." } },
   ]);
   mac = await station([0x02, 0x00, 0x00, 0x00, 0x00, 0x0a], {
-    volumeCall: (call, s) => void host.handle(call).then((reply) => s.pump.volumeReply(reply)),
+    volumeCall: (call, s) => {
+      void host.handle(call).then((reply) => {
+        s.pump.volumeReply(reply);
+      });
+    },
   });
   source = new AppleTalkNeighbors({ timers: still });
   yore = await station([0x02, 0x79, 0x6f, 0x72, 0x65, 0x01], {
-    sessionLost: (h, r) => source.sessionLost(h, r),
-    attention: (h, code, minutes, flags) => source.attention(h, { code, minutes, flags }),
+    sessionLost: (h, r) => {
+      source.sessionLost(h, r);
+    },
+    attention: (h, code, minutes, flags) => {
+      source.attention(h, { code, minutes, flags });
+    },
   });
   const access: StationAccess = {
     async request(op, payload) {
@@ -189,8 +210,8 @@ describe("discovery and hosts", () => {
     await source.refresh();
     const listed = (await fs.list("/")) as { name: string; icon: string }[];
     expect(listed.map((h) => h.name)).toEqual(["Quadra 650"]);
-    expect(listed[0]!.icon).toBe("px-retro-pc");
-    const status = fs.hostAt("Quadra 650")!;
+    expect(required(listed[0], "listed[0]").icon).toBe("px-retro-pc");
+    const status = required(fs.hostAt("Quadra 650"), "Quadra 650 status");
     expect(status.state).toBe("available");
     expect(status.signIn).toEqual(["guest", "password"]);
     // Listing, stat and reads of a host that is not connected never connect.
@@ -219,9 +240,12 @@ describe("a guest session", () => {
     const m = await fs.mountVolume("Quadra 650", "/Apple Extras");
     expect(m).toEqual({ ok: true, path: "/Neighbors/Quadra 650/Apple Extras" });
     const root = (await fs.list("/Quadra 650/Apple Extras")) as Record<string, unknown>[];
-    const names = root.map((r) => r.name).toSorted();
+    const names = root.map((r) => String(r.name)).sort((a, b) => a.localeCompare(b));
     expect(names).toEqual(["Big.bin", "Folder", "Many", "Read Me", "SimpleText"]);
-    const readMe = root.find((r) => r.name === "Read Me")!;
+    const readMe = required(
+      root.find((r) => r.name === "Read Me"),
+      "Read Me",
+    );
     expect(readMe).toMatchObject({
       type: "file",
       path: "/Quadra 650/Apple Extras/Read Me",
@@ -232,7 +256,10 @@ describe("a guest session", () => {
     });
     // Dates are in the desktop's clock (std/time: the year pinned to 2003).
     expect(Math.abs((readMe.modifiedAt as number) - clockNow())).toBeLessThan(120_000);
-    const app = root.find((r) => r.name === "SimpleText")!;
+    const app = required(
+      root.find((r) => r.name === "SimpleText"),
+      "SimpleText",
+    );
     expect(app).toMatchObject({ macType: "APPL", forkLengths: { rsrc: RSRC.length } });
     expect(root.find((r) => r.name === "Folder")).toMatchObject({ type: "folder", count: 1 });
     // 150 entries: three FPEnumerate pages.
@@ -257,8 +284,8 @@ describe("a guest session", () => {
     const tail = await reader.read(BIG.length - 10, 100);
     expect(tail).toEqual(BIG.subarray(BIG.length - 10));
     await reader.close();
-    const fork = await fs.readFork("/Quadra 650/Apple Extras/SimpleText", "rsrc");
-    expect(new Uint8Array(await fork!.arrayBuffer())).toEqual(RSRC);
+    const fork = required(await fs.readFork("/Quadra 650/Apple Extras/SimpleText", "rsrc"), "rsrc");
+    expect(new Uint8Array(await fork.arrayBuffer())).toEqual(RSRC);
     expect(await fs.readFork("/Quadra 650/Apple Extras/Read Me", "rsrc")).toBeNull();
   }, 60_000);
 
@@ -267,17 +294,20 @@ describe("a guest session", () => {
     expect(fs.isWritablePath(`${at}/Note.txt`)).toBe(true);
     const made = await fs.write(`${at}/Note.txt`, { type: "note", body: "Hi from Yore" });
     expect(made).toMatchObject({ name: "Note.txt", macType: "TEXT", macCreator: "ttxt", size: 12 });
-    expect(new TextDecoder().decode(host.find(1, "Note.txt")!.data)).toBe("Hi from Yore");
+    expect(new TextDecoder().decode(required(host.find(1, "Note.txt"), "Note.txt").data)).toBe(
+      "Hi from Yore",
+    );
     // Replace: the data fork is rewritten, the Finder info kept.
     await fs.write(`${at}/Note.txt`, { type: "file", blob: new Blob(["shorter"]) });
-    expect(new TextDecoder().decode(host.find(1, "Note.txt")!.data)).toBe("shorter");
-    expect(String.fromCharCode(...host.find(1, "Note.txt")!.finderInfo.subarray(0, 4))).toBe(
-      "TEXT",
-    );
+    const note = required(host.find(1, "Note.txt"), "Note.txt");
+    expect(new TextDecoder().decode(note.data)).toBe("shorter");
+    expect(String.fromCharCode(...note.finderInfo.subarray(0, 4))).toBe("TEXT");
     // An editor saving in place (Text's patchById) and a rename by id.
     const id = (made as { id: string }).id;
     await fs.patchById(id, { body: "edited in Text" });
-    expect(new TextDecoder().decode(host.find(1, "Note.txt")!.data)).toBe("edited in Text");
+    expect(new TextDecoder().decode(required(host.find(1, "Note.txt"), "Note.txt").data)).toBe(
+      "edited in Text",
+    );
     // Saving the same text again (Text saves on close) sends nothing.
     const writes = ops.filter((op) => op === OP.clientForkWrite).length;
     await fs.patchById(id, { body: "edited in Text" });
@@ -308,7 +338,7 @@ describe("a guest session", () => {
       blob: new Blob([]),
       forks: { rsrc: fork },
     });
-    const back = host.find(1, "SimpleText copy")!;
+    const back = required(host.find(1, "SimpleText copy"), "SimpleText copy");
     expect(back.rsrc).toEqual(RSRC);
     expect(String.fromCharCode(...back.finderInfo.subarray(0, 8))).toBe("APPLttxt");
   }, 60_000);
@@ -317,15 +347,17 @@ describe("a guest session", () => {
     expect(await fs.mountVolume("Quadra 650", "/Infinite HD")).toMatchObject({ ok: true });
     await fs.list("/Quadra 650/Infinite HD");
     expect(fs.isWritablePath("/Quadra 650/Infinite HD/New.txt")).toBe(false);
-    await expect(fs.write("/Quadra 650/Infinite HD/New.txt", { body: "x" })).rejects.toMatchObject({
-      code: "EROFS",
+    await rejects(fs.write("/Quadra 650/Infinite HD/New.txt", { body: "x" }), (err: unknown) => {
+      expect(err).toMatchObject({ code: "EROFS" });
+      return true;
     });
     const asked: (string | null)[] = [];
     const answers = ["wrong", "ledger"];
     const m = await fs.mountVolume("Quadra 650", "/Payroll", {
-      ask: async (request) => {
+      ask: (request) => {
         asked.push(request.refused);
-        return { method: "password", password: answers.shift()! };
+        const password = required(answers.shift(), "password");
+        return Promise.resolve({ method: "password", password });
       },
     });
     expect(m).toMatchObject({ ok: true });
@@ -336,7 +368,7 @@ describe("a guest session", () => {
   test("Eject: unmounting the last volume logs out", async () => {
     for (const v of ["/Apple Extras", "/Infinite HD", "/Payroll"])
       await fs.unmountVolume("Quadra 650", v);
-    expect(fs.hostAt("Quadra 650")!.state).toBe("available");
+    expect(required(fs.hostAt("Quadra 650"), "Quadra 650").state).toBe("available");
     const sessions = await yore.pump.request(OP.clientSessions);
     // The handle is released: no session is listed.
     const r = new RecordReader(sessions.payload);
@@ -355,7 +387,8 @@ describe("a guest session", () => {
 describe("registered users", () => {
   test("each password UAM the server offers logs in", async () => {
     const info = source.dump() as { key: string; afp: { socket: number } }[];
-    const [net, node] = info[0]!.key.split(".").map(Number) as [number, number];
+    const first = required(info[0], "first mac");
+    const [net, node] = first.key.split(".").map(Number) as [number, number];
     for (const uam of [UAM.cleartext, UAM.randnum, UAM.twoWay] as const) {
       const access: StationAccess = {
         request: async (op, payload) => {
@@ -364,7 +397,7 @@ describe("registered users", () => {
         },
         serverAddress: () => null,
       };
-      const session = await AfpSession.connect(access, { net, node, socket: info[0]!.afp.socket });
+      const session = await AfpSession.connect(access, { net, node, socket: first.afp.socket });
       await session.login(uam, "alice", new TextEncoder().encode(PASSWORD));
       expect((await session.volumes()).length).toBe(3);
       await session.disconnect();
@@ -381,10 +414,10 @@ describe("registered users", () => {
       const answers = [alice("nope"), alice()];
       const c = await fs.connect("Quadra 650", {
         signInAs: true,
-        ask: async (request) => {
+        ask: (request) => {
           refusals.push(request.refused);
           users.push(request.user);
-          return answers.shift() ?? null;
+          return Promise.resolve(answers.shift() ?? null);
         },
       });
       expect(c).toEqual({ ok: true });
@@ -411,7 +444,7 @@ describe("registered users", () => {
     // Connecting asks the server what it offers now: no guests any more.
     const c = await fs.connect("Quadra 650", { credentials: guest });
     expect(c).toEqual({ needs: "sign-in", methods: ["password"] });
-    expect(fs.hostAt("Quadra 650")!.signIn).toEqual(["password"]);
+    expect(required(fs.hostAt("Quadra 650"), "Quadra 650").signIn).toEqual(["password"]);
     await mac.pump.request(OP.serverStop);
     expect((await start({ guests: true })).status).toBe(0);
     await source.refresh();
@@ -425,10 +458,10 @@ describe("the Mac going away", () => {
       await fs.mountVolume("Quadra 650", "/Apple Extras", { credentials: guest }),
     ).toMatchObject({ ok: true });
     notices.length = 0;
-    // serverStop with a grace answers only when the grace ends.
+    // serverStop with a grace answers only when the grace ends (120 s → 2 minutes).
     const graceful = mac.pump.request(
       OP.serverStop,
-      new RecordWriter().u32(90).str("Back at noon.").done(),
+      new RecordWriter().u32(120).str("Back at noon.").done(),
     );
     const until = Date.now() + 20_000;
     while (!notices.length && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
@@ -439,7 +472,7 @@ describe("the Mac going away", () => {
     while (fs.mountedVolumes().length && Date.now() < until + 20_000)
       await new Promise((r) => setTimeout(r, 50));
     expect(fs.mountedVolumes()).toEqual([]);
-    expect(fs.hostAt("Quadra 650")!.state).toBe("available");
+    expect(required(fs.hostAt("Quadra 650"), "Quadra 650").state).toBe("available");
     expect(notices.filter((n) => n.includes("closed the connection"))).toHaveLength(1);
     expect((await start({ guests: true })).status).toBe(0);
   }, 60_000);

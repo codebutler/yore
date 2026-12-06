@@ -121,8 +121,7 @@ Mac goes away in the middle, it is left part-written. A file is at most
 2 GB.
 
 A file opened from a Mac in Text, Viewer or Quick Look reads straight from
-the Mac. Editors cannot yet save back to a Mac in place; save to Home and
-copy the file onto the Mac in Filer.
+the Mac, and saving in Text writes back to the Mac in place.
 
 A link of the form `afp://Quadra%20650/Apple%20Extras/Read%20Me` opens that
 file's folder in Filer, connecting and mounting first.
@@ -130,12 +129,6 @@ file's folder in Filer, connecting and mounting first.
 When a Mac shuts down or turns File Sharing off, you get a notice with its
 warning, its volumes leave the sidebar, and it goes back to being
 available, or disappears once its machine is off.
-
-**Known limit (November 2026):** the AppleTalk engine currently cannot finish
-opening a session with a real System 7.5 Mac (the Mac's reply is valid; the
-engine waits for a flag the Mac does not send). The Mac is listed and its
-sign-in options shown, but connecting fails with "did not answer" until the
-engine update lands.
 
 ### This desktop in the Mac's Chooser
 

@@ -55,7 +55,7 @@ export const AFP_ERR = {
 export class AfpError extends Error {
   readonly status: number;
   constructor(op: number, status: number, message: string) {
-    super(`${opName(op)} failed (${status})${message ? `: ${message}` : ""}`);
+    super(`${opName(op)} failed (${String(status)})${message ? `: ${message}` : ""}`);
     this.status = status;
   }
 }
@@ -213,7 +213,11 @@ export function finderFields(info: Uint8Array): {
   finderFlags: number;
 } {
   const code = (at: number) => String.fromCharCode(...info.subarray(at, at + 4));
-  return { macType: code(0), macCreator: code(4), finderFlags: (info[8]! << 8) | info[9]! };
+  return {
+    macType: code(0),
+    macCreator: code(4),
+    finderFlags: ((info[8] ?? 0) << 8) | (info[9] ?? 0),
+  };
 }
 
 /** Finder info with type, creator and flags set (the rest kept). */
@@ -263,7 +267,7 @@ async function call(
   try {
     response = await station.request(op, payload);
   } catch (error) {
-    dbg("afp", opName(op), handle ?? "-", `${size} B`, "station error", String(error));
+    dbg("afp", opName(op), handle ?? "-", `${String(size)} B`, "station error", String(error));
     throw new YoreError("The AppleTalk station stopped.", "EOFFLINE");
   }
   const ms = Math.round(performance.now() - started);
@@ -271,10 +275,10 @@ async function call(
     "afp",
     opName(op),
     handle ?? "-",
-    `${size} B`,
+    `${String(size)} B`,
     response.status,
-    `${response.payload.length} B`,
-    `${ms} ms`,
+    `${String(response.payload.length)} B`,
+    `${String(ms)} ms`,
   );
   if (response.status !== 0)
     throw new AfpError(
@@ -379,8 +383,10 @@ export class AfpSession {
     if (this.#running >= SESSION_INFLIGHT) {
       if (this.#waiting.length >= SESSION_QUEUE)
         throw new YoreError("Too many requests are waiting for this Mac.", "EBUSY");
-      await new Promise<void>((resume) => this.#waiting.push(resume));
-      if (this.#closed) throw new YoreError("The session is closed.", "EOFFLINE");
+      await new Promise<void>((resume) => {
+        this.#waiting.push(resume);
+      });
+      if (this.closed) throw new YoreError("The session is closed.", "EOFFLINE");
     }
     this.#running++;
     try {

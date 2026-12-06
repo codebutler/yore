@@ -165,9 +165,14 @@ export function segmentForMacName(name: string): string {
  *  MacRoman lacks, more than `max` bytes, a control character). */
 export function macNameForSegment(segment: string, max = MAC_NAME_MAX): string | null {
   const mac = swapSeparators(segment.normalize("NFC"), ":", "/");
-  const chars = [...mac];
-  if (!chars.length || chars.length > max) return null;
-  if (!chars.every((c) => inMacRoman(c.codePointAt(0)!))) return null;
+  let count = 0;
+  for (const c of mac) {
+    const cp = c.codePointAt(0);
+    if (cp === undefined || !inMacRoman(cp)) return null;
+    count++;
+    if (count > max) return null;
+  }
+  if (!count) return null;
   return mac;
 }
 
@@ -176,7 +181,8 @@ export function macNameForSegment(segment: string, max = MAC_NAME_MAX): string |
 export function macRomanBytes(text: string): Uint8Array | null {
   const out: number[] = [];
   for (const c of text.normalize("NFC")) {
-    const cp = c.codePointAt(0)!;
+    const cp = c.codePointAt(0);
+    if (cp === undefined) return null;
     if (cp < 0x80) out.push(cp);
     else {
       const at = HIGH.indexOf(cp);

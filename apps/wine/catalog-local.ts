@@ -2,7 +2,7 @@
 // Merged into the catalog at runtime (see index.ts). Keep this hand-edited —
 // `scripts/build-wine-catalog.mjs` only regenerates catalog.ts from upstream.
 
-import type { WineDemo } from "./catalog.ts";
+import type { WineDemo, WineDemoFile } from "./catalog.ts";
 
 /** Same shape as WineDemo, plus a same-origin base for install fetches. */
 export type LocalWineDemo = WineDemo & {
@@ -239,5 +239,26 @@ export const WINE_LOCAL_DEMOS: LocalWineDemo[] = [
     localBase: new URL("../../vendor/wine-demos/miranda/", import.meta.url).href,
   },
 ];
+
+/** Files the desktop adds to an upstream program's install, served beside the
+ *  app. Each `url` is absolute, so the installer fetches it here while the
+ *  rest of the program still comes from the asset host. */
+export const WINE_LOCAL_EXTRA_FILES: Partial<Record<string, WineDemoFile[]>> = {
+  // Winamp 2.91's MIDI input plug-in ("Nullsoft MIDI player 3.01"), from the
+  // same release's full installer; the asset host ships only in_mp3. Provenance:
+  // vendor/wine-demos/README.md.
+  winamp: [
+    {
+      url: new URL("../../vendor/wine-demos/winamp/in_midi.dll", import.meta.url).href,
+      vfsPath: "c:\\plugins\\in_midi.dll",
+    },
+  ],
+};
+
+/** `demo` with the desktop's extra files appended, when it has any. */
+export function withLocalExtraFiles(demo: WineDemo): WineDemo {
+  const extra = WINE_LOCAL_EXTRA_FILES[demo.id];
+  return extra ? { ...demo, files: [...(demo.files ?? []), ...extra] } : demo;
+}
 
 export const WINE_LOCAL_DEMO_GROUPS: string[] = [...new Set(WINE_LOCAL_DEMOS.map((d) => d.group))];

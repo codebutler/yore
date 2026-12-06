@@ -147,6 +147,8 @@ export interface BootMessage {
   runtimeDllBase: string;
   /** Narrate the cursor pipeline to the console (settings.ts wineCursorDebug). */
   cursorDebug?: boolean;
+  /** settings.ts wineKeyDebug: trace keyboard routing ([wine-keys]). */
+  keyDebug?: boolean;
   /** Input-routing and USER trace categories (settings.ts wineUserTrace); 0 = off. */
   userTrace?: number;
   /** The dropdown-menu float surface (transferred). */

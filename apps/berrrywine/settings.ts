@@ -42,6 +42,15 @@ export function wineCursorDebug(): boolean {
   return readLocalStorage("yore.berrrywine.cursorDebug") === "1";
 }
 
+// localStorage["yore.berrrywine.keyDebug"] = "1" → [wine-keys] lines from the
+// guest worker for every key the renderer routes: which WASM instance owns the
+// keyboard, each instance's focus HWND, the foreground and modal windows, the
+// EDIT the renderer would type into, and whether the key was queued instead.
+// For "I typed and nothing appeared".
+export function wineKeyDebug(): boolean {
+  return readLocalStorage("yore.berrrywine.keyDebug") === "1";
+}
+
 // localStorage["yore.berrrywine.userTrace"] = "1" (or a category mask) → narrate a
 // press from the renderer's routing decision ([wine-input] lines: which
 // window, which branch, which hit code) through USER inside the engine

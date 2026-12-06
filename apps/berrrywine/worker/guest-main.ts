@@ -479,7 +479,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
 
   // ── Guest cursor ──────────────────────────────────────────────────────────
 
-  // localStorage["yore.wine.cursorDebug"]="1" (rides BootMessage): narrate the
+  // localStorage["yore.berrrywine.cursorDebug"]="1" (rides BootMessage): narrate the
   // whole cursor pipeline. `q` in the lines below is the guest post-queue
   // depth out of its hard 64-slot cap — at 64, posts (incl. WM_SETCURSOR)
   // are silently DROPPED.
@@ -1241,7 +1241,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       post({ type: "status", text: "Loading runtime…" });
       // The runtime names its own assets relative to its root (build/*.wasm,
       // src/api_table.json, fonts/*.fon, lib/*.json) the way its page does;
-      // in this worker a relative URL would resolve against apps/wine/worker/.
+      // in this worker a relative URL would resolve against apps/berrrywine/worker/.
       // Resolve those against the vendored tree instead. The cache key rides
       // WINE_SOURCE_VERSION (host.js appends ?v= to every asset it fetches).
       const g = globalThis as unknown as { WINE_SOURCE_VERSION?: string; fetch: typeof fetch };
@@ -1397,7 +1397,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       post({ type: "status", text: "Booting…" });
       await w.init(undefined);
 
-      // localStorage["yore.wine.userTrace"] (settings.ts wineUserTrace): the
+      // localStorage["yore.berrrywine.userTrace"] (settings.ts wineUserTrace): the
       // renderer's routing of each press, then USER's handling of it.
       if (msg.userTrace) {
         r.onInputTrace = (what) => {

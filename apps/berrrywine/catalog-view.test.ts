@@ -68,7 +68,7 @@ test("catalog command surfaces preserve callback receiver, eager order, and exac
   });
   const own = spyOn(f.host.environment.retirement, "own");
   try {
-    for (const id of ["wine.open", "wine.run", "wine.remove"]) {
+    for (const id of ["berrrywine.open", "berrrywine.run", "berrrywine.remove"]) {
       const button = required(f.window.command(id), id).toolButton();
       f.window.child(button);
       f.press(button);
@@ -133,7 +133,7 @@ test("catalog table keyboard activation owns its original run completion and pre
     const toggle = required(
       f.window
         .toolbarItems()
-        .find((item) => item.id === "wine.view")
+        .find((item) => item.id === "berrrywine.view")
         ?.getContent(),
       "catalog view toggle",
     );

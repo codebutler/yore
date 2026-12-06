@@ -44,7 +44,7 @@ routes each socket (LAN via the bridge, off-LAN out the wan0 Wisp terminator) an
   (DNS-over-TCP, universal across relays). A literal dotted-quad host skips it.
 - **Optimistic connect**: Wisp has no connect-ack, so `connect()` "succeeds"
   when the stream opens; an unreachable host surfaces as a reset on first recv
-  (same model as the Wine winsock bridge, `js/apps/wine/worker/winsock.ts`).
+  (same model as the Wine winsock bridge, `apps/berrrywine/worker/winsock.ts`).
 
 The editable source is under `wasi-compat/`:
 - **`yore_net.c`** — the sockets → `yore.sock_*` bridge (the `__wrap_*` functions).

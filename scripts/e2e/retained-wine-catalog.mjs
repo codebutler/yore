@@ -22,10 +22,12 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   const open = () =>
-    page.evaluate(() => import("/sdk/system/apps.ts").then((registry) => registry.openApp("wine")));
+    page.evaluate(() =>
+      import("/sdk/system/apps.ts").then((registry) => registry.openApp("berrrywine")),
+    );
   await open();
 
-  let win = page.locator('.yore-window[app="wine"]');
+  let win = page.locator('.yore-window[app="berrrywine"]');
   let rail = win.getByRole("navigation");
   let search = win.getByRole("textbox", { name: "Search programs" });
   await win.getByText("PuTTY", { exact: true }).waitFor({ timeout: 30_000 });
@@ -108,13 +110,13 @@ try {
 
   // A fresh retained tree restores semantic preferences and splitter geometry.
   await open();
-  win = page.locator('.yore-window[app="wine"]');
+  win = page.locator('.yore-window[app="berrrywine"]');
   rail = win.getByRole("navigation");
   search = win.getByRole("textbox", { name: "Search programs" });
   await search.waitFor();
   await page.waitForFunction(
     (selector) => getComputedStyle(document.querySelector(selector)).opacity === "1",
-    '.yore-window[app="wine"]',
+    '.yore-window[app="berrrywine"]',
   );
   const reopenedRailWidth = await rail.evaluate((element) => element.getBoundingClientRect().width);
   assert.ok(

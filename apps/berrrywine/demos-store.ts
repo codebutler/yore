@@ -6,9 +6,18 @@
 // Layout: each demo installs to <Wine data folder>/Programs/<label>/ —
 //   exe / dlls / bare data files → <dir>/<basename>   (guest: c:\<basename>)
 //   {url, vfsPath} data files    → <dir>/<relpath>    (guest: c:\<relpath>)
-// which is exactly the mapping apps/wine/index.ts gatherSiblings applies.
+// which is exactly the mapping apps/berrrywine/index.ts gatherSiblings applies.
 
-import { stat, mkdir, write, moveToTrash, appDataFolder, folder } from "../../sdk/system/files.ts";
+import {
+  stat,
+  list,
+  move,
+  mkdir,
+  write,
+  moveToTrash,
+  appDataFolder,
+  folder,
+} from "../../sdk/system/files.ts";
 import type { WineDemo } from "./catalog.ts";
 import type { WineLaunchSetup, WineMount } from "./worker/protocol.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
@@ -18,11 +27,72 @@ import { readLocalStorage } from "../../sdk/platform/storage.ts";
 // (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies
 // it with both stamped on (infra/preview-worker). Overridable for tests/dev.
 const DEFAULT_BASE = "https://pc-previews.eric-c6b.workers.dev/wine-assembly/";
-const BASE_OVERRIDE_KEY = "yore.wineDemos.base";
+const BASE_OVERRIDE_KEY = "yore.berrrywineDemos.base";
 
-/** Where the demos install: Wine's data folder. */
+/** Where the demos install: Berrrywine's data folder. */
 export function demosDir(): string {
-  return `${appDataFolder("wine")}/Programs`;
+  return `${appDataFolder("berrrywine")}/Programs`;
+}
+
+/** The file operations moving the old data folder needs. */
+export interface LegacyFolderFs {
+  stat(path: string): Promise<{ type?: string } | null>;
+  list(path: string): Promise<readonly { name?: string; path?: string | null; type?: string }[]>;
+  move(from: string, to: string): Promise<unknown>;
+}
+
+function isFolder(entry: { type?: string }): boolean {
+  return entry.type === "folder";
+}
+
+/**
+ * Moves everything under `from` into `to`. When `to` does not exist yet the
+ * folder moves whole; otherwise each entry `to` lacks moves in, a folder both
+ * have is merged the same way, and a file both have stays where it is.
+ * Returns how many entries moved.
+ */
+export async function moveLegacyFolder(
+  fs: LegacyFolderFs,
+  from: string,
+  to: string,
+): Promise<number> {
+  if (!(await fs.stat(from).catch(() => null))) return 0;
+  if (!(await fs.stat(to).catch(() => null))) {
+    await fs.move(from, to);
+    return 1;
+  }
+  let moved = 0;
+  for (const entry of await fs.list(from)) {
+    const name = entry.name ?? entry.path?.slice(entry.path.lastIndexOf("/") + 1);
+    if (!name) continue;
+    const there = await fs.stat(`${to}/${name}`).catch(() => null);
+    if (!there) {
+      await fs.move(`${from}/${name}`, `${to}/${name}`);
+      moved++;
+    } else if (entry.type === "folder" && isFolder(there)) {
+      moved += await moveLegacyFolder(fs, `${from}/${name}`, `${to}/${name}`);
+    }
+  }
+  return moved;
+}
+
+// The app was "Wine" (id `wine`) until it took upstream's name, and its data
+// folder came with the id. Programs installed before the rename move across
+// once, the first time anything asks where the programs are.
+let legacyMove: Promise<void> | null = null;
+
+/** Moves programs installed under the app's old id into its data folder, once. */
+export function adoptLegacyData(): Promise<void> {
+  return (legacyMove ||= moveLegacyFolder(
+    { stat, list, move },
+    appDataFolder("wine"),
+    appDataFolder("berrrywine"),
+  ).then(
+    () => undefined,
+    (error: unknown) => {
+      console.warn("[berrrywine] couldn't move the old Wine data folder:", error);
+    },
+  ));
 }
 
 export function demoBaseUrl(): string {
@@ -104,6 +174,7 @@ export function demoMounts(demo: WineDemo): WineMount[] {
 }
 
 export async function isInstalled(demo: WineDemo): Promise<boolean> {
+  await adoptLegacyData();
   return !!(await stat(exePath(demo)).catch(() => null));
 }
 
@@ -177,6 +248,7 @@ export async function installDemo(
   demo: WineDemo,
   onProgress?: (p: InstallProgress) => void,
 ): Promise<void> {
+  await adoptLegacyData();
   const base = installBase(demo);
   const dir = demoDir(demo);
   const plans = planFiles(demo);

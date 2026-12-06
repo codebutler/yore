@@ -162,7 +162,7 @@ jobs:
               - *shared
               - 'scripts/e2e/wine-ws2-surface.mjs'
               - 'scripts/e2e/fixtures/ws2probe.c'
-              - 'apps/wine/**'
+              - 'apps/berrrywine/**'
               - 'vendor/berrry-wine/**'
             wrench:
               - *shared

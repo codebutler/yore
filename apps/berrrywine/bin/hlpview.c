@@ -4,7 +4,7 @@
  * viewer). Used by pc's Wine app when the user double-clicks a .hlp in Filer.
  *
  * Rebuild (from repo root):
- *   bash js/apps/wine/bin/build.sh
+ *   bash js/apps/berrrywine/bin/build.sh
  *
  * Lookup order for the help file:
  *   1. WinMain lpCmdLine (first argument — path or bare name)

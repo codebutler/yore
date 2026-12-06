@@ -787,5 +787,21 @@ to fetch every piece; Remove deletes the piece caches (the user's overlay in
   TextEdit's window about 25 % sooner than from v1's seed (fork harness,
   10.4/9.9 s vs 13.9/13.4 s). Known issue: the overlay a session saves loses
   that state, so later launches re-register LaunchServices (and, after a long
-  session, rebuild the font database); being investigated in the fork.
+  session, rebuild the font database). Fixed in v3.
+- **Version 3** published 2026-12-06 (run 47647242226), for engine `17d5975`
+  and later. It reuses `1/root.pieces` with a new seed, `3/seed.json`
+  20,391,904 bytes (sha256
+  `b47ddc05a604c89715a8af960017ce4bf7ce98320350f52b13a960637d2234b3`), and
+  hints, `3/hints.json` 6,172 bytes (sha256 `663b5841…`, 978 pieces measured
+  in Chrome with TextEdit, Calculator and Stickies).
+  - The fix: the fork's #26 honours `setuid`. The user's lsregister had run
+    as root and opened a second LaunchServices session, whose seeder left
+    the saved database unseeded.
+  - The user's database now lives at
+    `Library/Caches/com.apple.LaunchServices-025501.csstore`, so v2's seed
+    (store at root's `/var/folders/zz/…`) misses it with the new engine, and
+    v3's misses it with the old one. Ship the engine and v3 together.
+  - Measured in Chrome against the v3 files: TextEdit's first window after a
+    saved session (quitApp, ⌘Q, 10 minutes) is within 7 % of the seed path,
+    with one lsregister per launch and the store sealed (0x1067).
 

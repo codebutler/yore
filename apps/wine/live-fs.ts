@@ -63,6 +63,9 @@ export interface LiveGuestFs extends GuestFs {
   _resolvePath(p: string): string;
   _parentDir(p: string): string;
   _fileName(p: string): string;
+  /** Drive letter → GetDriveType value for drives beyond C: and D:; what
+   *  GetLogicalDrives and the Open dialog's drive list enumerate. */
+  driveTypes?: Map<string, number>;
 }
 
 export interface LiveFsHandle {
@@ -74,6 +77,7 @@ export interface LiveFsHandle {
 
 const EMPTY = new Uint8Array(0);
 const FILE_ATTR = 0x20; // FILE_ATTRIBUTE_ARCHIVE (what VirtualFS uses for real files)
+const DRIVE_FIXED = 3; // GetDriveType
 
 /** Where a routed guest path persists: which client + the client-relative path. */
 interface Route {
@@ -293,10 +297,13 @@ export function wrapLiveFs(
     return r;
   };
 
-  // Register the Z: drive root so the dialog / drive combo recognizes it.
+  // Register the Z: drive: its root, so paths under it resolve, and its
+  // drive type, so GetLogicalDrives reports it and the Open dialog lists it
+  // ("[-z-]") beside C: and D:. Fixed, as Wine's own Z: is.
   if (host) {
     vfs.dirs.add("z:");
     vfs.dirs.add("z:\\");
+    (vfs.driveTypes ??= new Map()).set("z", DRIVE_FIXED);
   }
 
   return {

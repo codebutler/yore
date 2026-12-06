@@ -22,10 +22,11 @@
 
 import { chromium } from "playwright";
 import { readFile, mkdir } from "node:fs/promises";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildGuestExe } from "./lib/mingw.mjs";
 
 /** @param {string} n @param {string} d @returns {string} */
 const arg = (n, d) => {
@@ -46,18 +47,9 @@ if (!exePath) {
   const src = path.join(HERE, "fixtures", "httpget.c");
   exePath = path.join(SHOTS, "httpget.exe");
   console.log("[e2e] building the guest exe with mingw…");
-  const cc = spawnSync(
-    "i686-w64-mingw32-gcc",
-    ["-O2", "-mwindows", src, "-o", exePath, "-lws2_32"],
-    {
-      encoding: "utf8",
-    },
-  );
-  if (cc.status !== 0) {
-    console.error(
-      "FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):",
-      cc.stderr || cc.error,
-    );
+  const cc = buildGuestExe(src, exePath, ["-lws2_32"]);
+  if (!cc.ok) {
+    console.error("FAIL: could not build httpget.exe (need i686-w64-mingw32-gcc):", cc.error);
     process.exit(1);
   }
 }

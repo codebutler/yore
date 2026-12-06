@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Flash",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-zap",
   description:
     "Runs .swf Flash movies/games — browse the Internet Archive's Flash Games catalog or open your own; Ruffle (Flash Player emulator) in WebAssembly.",
+  credits: [CREDITS.ruffle],
   keywords: [
     "flash",
     "swf",

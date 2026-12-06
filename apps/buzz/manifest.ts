@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Buzz",
   kind: "app",
   category: "internet",
   icon: "px-buzz",
   description: "Instant messenger for chatting with peers.",
+  credits: [CREDITS.trystero, CREDITS.nobleSecp],
   keywords: [
     "chat",
     "im",

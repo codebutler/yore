@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Scribe",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-script",
   fileIcon: "px-script",
   description: "Edit and run Wren scripts. Editor + REPL in one window.",
+  credits: [CREDITS.wren, CREDITS.codemirror],
   help: "apps/scribe/help.md",
   keywords: ["scribe", "script", "wren", "editor", "repl", "code", "run", "applescript"],
   opens: ["wren"],

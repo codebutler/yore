@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // Champagne — Mac OS X 10.6 Snow Leopard programs, on a reimplemented Darwin
 // kernel running Apple's own 10.6.7 libraries (vendor/champagne). The Mac OS X
 // counterpart of Executor (classic Mac OS) and Wine (Win32).
@@ -12,6 +14,7 @@ export const manifest = {
   icon: "px-wine-glass",
   description:
     "Runs Mac OS X 10.6 Snow Leopard programs — TextEdit, Calculator, Stickies — on Apple's own system libraries, in WebAssembly.",
+  credits: [CREDITS.champagne, CREDITS.champagneUnicornQemu, CREDITS.champagneTinf],
   keywords: [
     "mac",
     "os x",

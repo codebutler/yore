@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Text",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-file-text",
   fileIcon: "px-file-text",
   description: "Plain-text editor.",
+  credits: [CREDITS.codemirror, CREDITS.yjs, CREDITS.yCodemirror, CREDITS.marked, CREDITS.jsPdf],
   help: "apps/text/help.md",
   keywords: ["editor", "text", "txt", "notepad", "plain text", "code", "edit"],
   opens: ["txt"],

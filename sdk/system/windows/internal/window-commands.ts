@@ -13,10 +13,11 @@ import { batch, effect, root, untrack, type Dispose } from "../../../std/signal.
 import { Command } from "../../../gui/commands.ts";
 import { Menu, type Window } from "../../../gui/toolkit.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
-import { COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
+import { APP_ABOUT_ID, COMMAND_PALETTE_ID } from "../../../gui/internal/palette-model.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { hostServicesOf } from "../../../gui/internal/host-services.ts";
 import { TOOLBAR_SPACERS } from "../../../gui/internal/toolbar-arrangement.ts";
+import { APPS } from "../../apps.ts";
 import type { DesktopInfo } from "../../desktops.ts";
 
 /** The group the Window commands are filed under. */
@@ -24,6 +25,9 @@ export const WINDOW_COMMAND_GROUP = "Window";
 
 /** The group the Toolbar commands (Show/Hide Toolbar, Customize Toolbar…) are filed under. */
 export const TOOLBAR_COMMAND_GROUP = "Toolbar";
+
+/** The group app-wide system commands (About) are filed under. */
+export const APP_COMMAND_GROUP = "App";
 
 /**
  * The command groups the titlebar's right-click menu lists, in order, with a
@@ -290,6 +294,39 @@ export function addToolbarCommands(win: Window): Dispose {
     stop();
     place([]);
     made?.stop();
+  };
+}
+
+/**
+ * Gives `win` the system About command (`app.about`) shown at the foot of its
+ * Command Palette. Its label names the app (`About <Label>`) when the window's
+ * app is registered in `APPS`, else `About`. Running it asks the window's host
+ * (`WindowHost.showAbout`) to open the About dialog.
+ */
+export function addAboutCommand(win: Window): Dispose {
+  const system = frameSystem(win);
+  const appId = win.app();
+  const appLabel = appId ? APPS[appId]?.label : undefined;
+  const label = appLabel ? `About ${appLabel}` : "About";
+  const about = new Command(APP_ABOUT_ID, label)
+    .icon("info-box")
+    .group(APP_COMMAND_GROUP)
+    .onRun(() => {
+      const environment = widgetKernel(win).environment;
+      const windows = environment ? hostServicesOf(environment).windows : undefined;
+      if (!windows?.showAbout) {
+        console.warn(
+          "[about] About has no dialog: the window's host has no About dialog (WindowHost.showAbout)",
+        );
+        return;
+      }
+      windows.showAbout(win).catch((error: unknown) => {
+        console.warn("[about] the About dialog failed", error);
+      });
+    });
+  system.addCommand(about);
+  return () => {
+    if (win.command(about.id) === about) win.removeCommand(about.id);
   };
 }
 

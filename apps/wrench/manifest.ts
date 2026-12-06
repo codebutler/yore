@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Wrench",
   kind: "app",
   category: "studio",
   icon: "px-wrench",
   description: "Visual Basic–style form designer.",
+  credits: [CREDITS.wren, CREDITS.codemirror, CREDITS.yjs, CREDITS.yCodemirror, CREDITS.yaml],
   help: "apps/wrench/help.md",
   keywords: ["wrench", "visual basic", "vb", "form", "designer", "rad", "gui builder", "ide"],
   opens: ["wrench"],

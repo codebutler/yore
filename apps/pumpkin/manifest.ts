@@ -2,6 +2,7 @@
 // to WebAssembly. Single windowed app: Desktop mode (800×600) by default with
 // a title-palette toggle to Handheld PDA mode (320×544 with Graffiti DIA).
 import type { AppManifest } from "../../sdk/system/apps.ts";
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
 
 export const manifest: AppManifest = {
   label: "Pumpkin",
@@ -10,6 +11,7 @@ export const manifest: AppManifest = {
   icon: "px-pumpkin",
   description:
     "Palm OS in WebAssembly — PumpkinOS reimplementation with 68k emulation, Launcher, and Graffiti DIA.",
+  credits: [CREDITS.pumpkinOs],
   keywords: [
     "palm",
     "palmos",

@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Mail",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-mail",
   fileIcon: "px-mail",
   description: "Email client.",
+  credits: [CREDITS.trystero, CREDITS.nobleSecp],
   keywords: ["email", "mail", "inbox", "messages", "gmail", "outlook"],
   opens: ["mail"],
   help: "apps/mail/help.md",

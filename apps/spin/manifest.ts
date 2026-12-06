@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Spin",
   // Renamed from Weave: old `/Apps/Studio/Weave.app` aliases + Quick Launch pins
@@ -11,6 +13,7 @@ export const manifest = {
   icon: "px-spin-web", // corner spider web — you Spin the web, others Surf it (px-globe)
   fileIcon: "px-file-text",
   description: "Build your web site.",
+  credits: [CREDITS.marked],
   help: "apps/spin/help.md",
   keywords: [
     "web",

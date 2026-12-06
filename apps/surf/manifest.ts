@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Surf",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-globe", // launcher glyph
   fileIcon: "px-file-text", // page-file glyph
   description: "Browse YoreNet, local documents, and the web.",
+  credits: [CREDITS.gecko, CREDITS.wispJs, CREDITS.zstddec],
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   packages: ["gecko"],
   opens: ["webpage"],

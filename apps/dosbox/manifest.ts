@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // DOSBox — DOSBox compiled to wasm (js-dos 6.22, vendored under
 // vendor/dosbox/). Single windowed app: boots straight to a C:\> prompt
 // on a virtual disk. engine.ts owns the wasm + canvas binding; this
@@ -8,6 +10,7 @@ export const manifest = {
   category: "legacy",
   icon: "px-dosbox",
   description: "DOS prompt — DOSBox (MS-DOS emulator) compiled to WebAssembly.",
+  credits: [CREDITS.dosbox],
   keywords: ["dos", "dosbox", "ms-dos", "emulator", "prompt", "retro", "command", "game"],
   // Secondary handler for .zip archives: openFile extracts onto C: and
   // drops to the prompt. Not a default opener (zips otherwise download) —

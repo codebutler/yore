@@ -51,7 +51,10 @@ export const Files = defineService("Files", {
       },
     ),
     list: method(
-      { path: t.string },
+      {
+        path: t.string,
+        options: t.optional(t.record({ hidden: t.optional(t.bool) }, "ListOptions")),
+      },
       t.list(t.value(FileEntry)),
       "The files and folders in the folder at path, as FileEntry values.",
       {

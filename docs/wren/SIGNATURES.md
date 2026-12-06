@@ -7154,6 +7154,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `system/files.Files.list` — `list(path as String) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
+- `static list(_,_)` → `system/files.Files.list` — `list(path as String, options as ListOptions) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static stat(_)` → `system/files.Files.stat` — `stat(path as String) as FileEntry or Null`. The entry at path, or null if nothing is there.
 - `static isUserReadOnly(_)` → `system/files.Files.isUserReadOnly` — `isUserReadOnly(path as String) as Bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
 - `static exists(_)` → `system/files.Files.exists` — `exists(path as String) as Bool`. Whether a file or folder is at path.

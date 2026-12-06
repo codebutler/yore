@@ -32,6 +32,10 @@ record FileRecord {
   creator as String or Null
 }
 
+record ListOptions {
+  hidden as Bool or Null
+}
+
 record MkdirOptions {
   icon as FileIcon or Null
 }
@@ -82,6 +86,9 @@ class Files {
 
   // The files and folders in the folder at path, as FileEntry values.
   static list(path as String) as List(of FileEntry)
+
+  // The files and folders in the folder at path, as FileEntry values.
+  static list(path as String, options as ListOptions) as List(of FileEntry)
 
   // The entry at path, or null if nothing is there.
   static stat(path as String) as FileEntry or Null

@@ -766,5 +766,14 @@ to fetch every piece; Remove deletes the piece caches (the user's overlay in
   `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`;
   `1/seed.json` 19,593,498 bytes (sha256 `0e67fb4f…`); `1/hints.json` 5,955
   bytes (sha256 `831c9981…`). The preview host serves them (200, CORS, CORP,
-  no ranges); yore.computer serves them with ranges once the production
-  Worker's `RANGE_PACKAGES` route is deployed.
+  no ranges); yore.computer serves them with ranges since #2679 deployed.
+- **Verified on yore.computer** (2026-12-06, after #2679's deploy): `curl -I`
+  on `latest.json` and the three `1/` objects gives 200, the expected lengths,
+  `access-control-allow-origin: *`, `cross-origin-resource-policy:
+  cross-origin`, `accept-ranges: bytes`, `immutable` on the versioned objects
+  and `no-store` on the pointer. A range read of the header returns 206, and
+  piece 1234 fetched by range (90,481 bytes) matches the local build's sha256
+  and inflates to the image's own bytes. In Chrome 158 on an M1 Pro, against
+  the real URL with an empty profile, TextEdit's first window took 33.3 s, with
+  91.1 MB fetched in 310 requests (pieces, seed and hints); a warm relaunch
+  took 14.4 s, with 0.2 MB fetched in 8 requests.

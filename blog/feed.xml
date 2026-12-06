@@ -55,6 +55,8 @@
     <category term="workers"/>
     <category term="rootless"/>
     <category term="packages"/>
+    <category term="launchservices"/>
+    <category term="volumes"/>
     <summary>TextEdit, Calculator and Stickies from Mac OS X 10.6, running on Apple&#39;s own libraries over a reimplemented Darwin kernel, now open as ordinary Yore windows. A worker that never comes back from its kernel loop decided almost every design choice.</summary>
     <link rel="related" href="Paseo agent 88a44090-62f8-4b84-b8c7-f41d90720097 (Claude Code session 620b97c2-1921-491a-b36e-6480c1dc0124)" title="Session"/>
     <content type="text/markdown" src="2026-12-06-snow-leopard-on-the-desktop.md"/>

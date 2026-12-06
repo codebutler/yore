@@ -5,6 +5,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 // so we can assert exactly what lands on the Yore side.
 
 import { test, expect } from "bun:test";
+import { createRequire } from "node:module";
 import {
   wrapVfsWriteThrough,
   wrapLiveFs,
@@ -87,37 +88,47 @@ function makeVfs(): LiveGuestFs {
       }
       return results.length ? { handle: 1, entry: results[0] } : { handle: 0, entry: null };
     },
+    // VirtualFS.createFile is a thin wrapper over createFileResult, which the
+    // guest's CreateFile import calls directly; the fake keeps that shape so a
+    // wrapper on the wrong one of the two fails here.
     createFile(path: string, access: number, creation: number): number {
+      return vfs.createFileResult(path, access, creation).handle;
+    },
+    createFileResult(
+      path: string,
+      _access: number,
+      creation: number,
+    ): { handle: number; error: number } {
       const n = norm(path);
       const exists = files.has(n);
       switch (creation) {
         case 1:
-          if (exists) return 0;
+          if (exists) return { handle: 0, error: 80 };
           files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
           break;
         case 2:
           files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
           break;
         case 3:
-          if (!exists) return 0;
+          if (!exists) return { handle: 0, error: 2 };
           break;
         case 4:
           if (!exists) files.set(n, { data: new Uint8Array(0), attrs: 0x80 });
           break;
         case 5:
-          if (!exists) return 0;
+          if (!exists) return { handle: 0, error: 2 };
           requiredFixtureValue(
             files.get(n),
             "apps/berrrywine/live-fs.test.ts requires files.get(n)",
           ).data = new Uint8Array(0);
           break;
         default:
-          return 0;
+          return { handle: 0, error: 87 };
       }
       const h = nextH++;
       handles.set(h, { path: n, pos: 0 });
       dirs.add(parentDir(n));
-      return h;
+      return { handle: h, error: 0 };
     },
     writeFile(handle: number, data: Uint8Array, n: number): { ok: boolean; bytesWritten: number } {
       const fh = handles.get(handle >>> 0);
@@ -617,4 +628,38 @@ test("C: and Z: route to separate clients", () => {
   expect(exe.store.has("host.cfg")).toBe(false);
   expect(host.store.has("host.cfg")).toBe(true);
   expect(host.store.has("prog.cfg")).toBe(false);
+});
+
+// The real vendored VirtualFS, so the hooks are checked against the methods the
+// engine actually calls (a fake reproduces only what its author knew about).
+function loadVirtualFs(): LiveGuestFs {
+  const mod: unknown = createRequire(import.meta.url)("../../vendor/berrry-wine/lib/filesystem.js");
+  if (typeof mod !== "object" || mod === null || !("VirtualFS" in mod)) {
+    throw new Error("filesystem.js exports no VirtualFS");
+  }
+  const Ctor: unknown = mod.VirtualFS;
+  if (typeof Ctor !== "function") throw new Error("VirtualFS is not a constructor");
+  return new (Ctor as new () => LiveGuestFs)();
+}
+
+// Winamp lists Amp's songs through its Open dialog (a stub per file), then the
+// MIDI plug-in opens one with CreateFileA, which reaches createFileResult.
+test("Z: a guest CreateFile open of a listed file reads its real bytes (real VirtualFS)", () => {
+  const vfs = loadVirtualFs();
+  const host = makeHostClient();
+  const midi = new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6]); // "MThd"…
+  host.seedFile("Home/Music/Numb.mid", midi);
+  wrapLiveFs(vfs, { host });
+
+  vfs.findFirstFile("z:\\home\\music\\*"); // the dialog's listing leaves a stub
+  const { handle } = vfs.createFileResult("Z:\\Home\\Music\\Numb.mid", 0x80000000, 3);
+  expect(handle).not.toBe(0);
+  expect(
+    Array.from(
+      requiredFixtureValue(
+        vfs.files.get("z:\\home\\music\\numb.mid"),
+        "the opened file is in the guest Map",
+      ).data,
+    ),
+  ).toEqual(Array.from(midi));
 });

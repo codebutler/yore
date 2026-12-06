@@ -14,7 +14,7 @@ import {
   ROLE_SUBSURFACE,
   ROLE_NONE,
 } from "../../../../vendor/unkernel/wland/engine.mjs";
-import { toStraightAlpha } from "./wland-scene.ts";
+import { gpuDamageRects, toStraightAlpha, type GpuImageRead } from "./wland-scene.ts";
 import { WlandDisplay } from "./wland-display.ts";
 import { unkernelLog } from "./debug.ts";
 import type { LayerCommit } from "./wland-display.ts";
@@ -78,7 +78,52 @@ type Event =
       height: number;
       damage: Int32Array;
       pixels: Uint8Array;
+      /** Format "gpu": what `gpu.resolve` drew of the client's GPU buffer (an ImageBitmap), or null. */
+      image?: unknown;
     };
+
+/** A guest GPU buffer wland names in a commit (its GpuRef): a virgl resource. */
+interface GpuBufferRef {
+  resource: number;
+  /** DRM fourcc */
+  format: number;
+  /** zwp_linux_buffer_params_v1 flags: 1 is y_invert */
+  flags: number;
+}
+// XRGB8888 and XBGR8888: their fourth byte is undefined, so draw them opaque.
+const OPAQUE_FOURCCS = new Set([0x34325258, 0x34324258]);
+
+/**
+ * Reads a GPU buffer's picture back as straight RGBA, in this worker. The
+ * scene composes surfaces in pixel arrays (wl_shm's model), so a GPU
+ * buffer joins it as the rectangles its commit damaged. Null when the
+ * image is not a drawable bitmap or this worker cannot draw one.
+ */
+export function canvasGpuImage(): (
+  image: unknown,
+  width: number,
+  height: number,
+) => GpuImageRead | null {
+  let canvas: OffscreenCanvas | undefined;
+  let context: OffscreenCanvasRenderingContext2D | null = null;
+  return (image, width, height) => {
+    if (typeof ImageBitmap === "undefined" || !(image instanceof ImageBitmap)) return null;
+    if (typeof OffscreenCanvas === "undefined") return null;
+    if (!canvas) {
+      canvas = new OffscreenCanvas(width, height);
+      context = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (!context) return null;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = context;
+    ctx.globalCompositeOperation = "copy";
+    ctx.drawImage(image, 0, 0, width, height);
+    return (x, y, w, h) => ctx.getImageData(x, y, w, h).data;
+  };
+}
 
 export async function attachWland(
   vm: KernelInstance,
@@ -86,6 +131,7 @@ export async function attachWland(
   makeEngine = createEngine,
   // `[linux-unkernel-wayland]`: surface open, destroy, bind and visibility.
   logWayland = unkernelLog("wayland", false),
+  drawGpuImage = canvasGpuImage(),
 ) {
   const shm = vm.shm;
   if (!shm || !vm.vsock) throw Error("Wayland requires vsock and kwshm");
@@ -276,11 +322,19 @@ export async function attachWland(
         break;
       }
       case "commit": {
-        if (e.format !== "rgba" || e.width <= 0 || e.height <= 0) {
+        // A GPU buffer (the client rendered with virgl) arrives drawn as
+        // `image`; null when it could not be, which keeps the last content.
+        const read =
+          e.format === "gpu" && e.image != null && e.width > 0 && e.height > 0
+            ? drawGpuImage(e.image, e.width, e.height)
+            : null;
+        if ((e.format !== "rgba" && !read) || e.width <= 0 || e.height <= 0) {
           if (e.role !== ROLE_CURSOR) displays.get(e.conn)?.frameRequested(e.surface);
           return;
         }
-        const rects = damageRects(e.width, e.height, e.damage, e.pixels);
+        const rects = read
+          ? gpuDamageRects(e.width, e.height, e.damage, read)
+          : damageRects(e.width, e.height, e.damage, e.pixels);
         if (e.role === ROLE_CURSOR) {
           if (e.width > 256 || e.height > 256) return;
           let image = cursors.get(id);
@@ -381,8 +435,22 @@ export async function attachWland(
       }
     }
   }
+  // With a GPU renderer, wland offers clients linux-dmabuf in front of the
+  // relay's virtgpu buffers, so guest GL apps render with virgl on the host
+  // GPU; without one they fall back to wl_shm (Mesa's llvmpipe).
+  const gpu = vm.gl?.gpu;
   const engine = await makeEngine({
     link: createStreamLink(listener),
+    gpu: gpu && {
+      resolve: (ref: GpuBufferRef) =>
+        gpu.image(ref.resource, {
+          flipY: (ref.flags & 1) !== 0,
+          opaque: OPAQUE_FOURCCS.has(ref.format),
+        }),
+      release: (image: unknown) => {
+        if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+      },
+    },
     rgba: true,
     decorations: "server",
     buffers: {

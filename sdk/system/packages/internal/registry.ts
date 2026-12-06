@@ -156,6 +156,31 @@ const PACKAGES: Record<string, PackageEntry> = {
     bytes: 0,
     version: "0",
   },
+  "champagne-root": {
+    pkgId: "champagne-root",
+    title: "Mac OS X 10.6 (Snow Leopard)",
+    icon: "px-wine-glass",
+    kind: "remote-image",
+    resolve: async (fetchImpl) => {
+      const { resolveChampagneRoot, ChampagneRootUnavailableError } =
+        await import("./champagne-root.ts");
+      try {
+        return await resolveChampagneRoot(fetchImpl);
+      } catch (error) {
+        return error instanceof ChampagneRootUnavailableError && error.reason === "unpublished"
+          ? { unpublished: true }
+          : { unreachable: true };
+      }
+    },
+    status: async (version) => (await import("./champagne-root.ts")).champagneRootStatus(version),
+    makeOffline: async () => (await import("./champagne-root.ts")).makeChampagneRootOffline(),
+    remove: async () => (await import("./champagne-root.ts")).removeChampagneRoot(),
+    removalNote:
+      "This deletes the downloaded system. Documents and settings made in Champagne stay in its folder.",
+    channel: true,
+    bytes: 0,
+    version: "0",
+  },
   sample: {
     pkgId: "sample",
     title: "Sample Disc",

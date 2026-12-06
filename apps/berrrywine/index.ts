@@ -41,7 +41,7 @@ import type { WineLaunchSetup } from "./worker/protocol.ts";
 import { sniffExeKind } from "./pe.ts";
 import { wineDecorations } from "./settings.ts";
 import { WINE_DEMOS, WINE_DEMO_GROUPS, type WineDemo } from "./catalog.ts";
-import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS } from "./catalog-local.ts";
+import { WINE_LOCAL_DEMOS, WINE_LOCAL_DEMO_GROUPS, withLocalExtraFiles } from "./catalog-local.ts";
 import {
   installDemo,
   isInstalled,
@@ -59,8 +59,9 @@ import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
 /** Upstream demos + Yore-local entries (PuTTY, mIRC, …). Locals first so Internet
- *  shows up near the top of the category rail. */
-const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS];
+ *  shows up near the top of the category rail. Upstream entries carry any files
+ *  the desktop adds to them (Winamp's MIDI plug-in). */
+const ALL_DEMOS: WineDemo[] = [...WINE_LOCAL_DEMOS, ...WINE_DEMOS.map(withLocalExtraFiles)];
 const ALL_DEMO_GROUPS: string[] = [
   ...WINE_LOCAL_DEMO_GROUPS,
   ...WINE_DEMO_GROUPS.filter((g) => !WINE_LOCAL_DEMO_GROUPS.includes(g)),

@@ -724,3 +724,68 @@ installed package and version. The version is the first 16 hex characters
 of the image SHA-256. The workflow uploads both files before updating
 `linux-debian/latest.json`, whose URLs are site-relative under
 `/packages/linux-debian/<version>/`.
+
+## `champagne-root` — Mac OS X 10.6.7, read in place in pieces
+
+The system the Champagne app runs Snow Leopard programs on. A `remote-image`
+row like `linux-debian` (`sdk/system/packages/internal/champagne-root.ts`):
+nothing is installed up front. The vendored launcher (`vendor/champagne`, the
+fork's `docs/browser-display.md`) reads one **piece image** with range
+requests: the 4.76 GB root (`champagne --pack-root`) in 256 KiB zlib pieces
+behind an offset table, 1.95 GB. Each piece is fetched when a program first
+reads it and kept in the origin-private file system (`champagne-root-<version>`),
+so a TextEdit launch downloads about 80 MB and later launches read locally.
+Make Available Offline (`makeOffline`) runs the launcher with `prefetchOnly`
+to fetch every piece; Remove deletes the piece caches (the user's overlay in
+`/Home/Library/champagne/` stays).
+
+- **Channel:** `/packages/champagne-root/latest.json` =
+  `{ version, image: { url, bytes, sha256 }, seed, hints }`, URLs relative to it.
+  `seed` is the warm overlay bundle (font and LaunchServices caches; without it
+  a first launch spends about 100 s building them); `hints` lists the pieces the
+  bundled programs read, prefetched in parallel before a launch.
+- **Integrity:** each piece is a zlib stream whose Adler-32 the launcher checks
+  as it inflates; the header and table are bounds-checked. The sha256 names the
+  published file; nothing hashes the whole image on a client.
+- **Serving needs ranges.** The production Worker routes `/packages/champagne-root/`
+  through the range-capable `serveLinuxPackage` (`RANGE_PACKAGES` in
+  `infra/production/package-route.js`). The preview Worker's `/packages/*` has no
+  range support (it returns the whole object, gzipped), so it cannot serve this
+  package.
+- **Build:** `node scripts/build-champagne-root-package.mjs --fork <Champagne checkout>
+  --image root.img --overlay <warm overlay> --hints hints.json --version N --out OUT`.
+  Upload `OUT/N/root.pieces` with rclone (over wrangler's 300 MiB limit;
+  `--no-check-dest`), then `seed.json` and `hints.json`, then `latest.json` last.
+- **Local fixture:** put the build in `test-fixtures/champagne-root/` (git-ignored)
+  and set `localStorage["yore.champagne.rootBase"] = "/test-fixtures/champagne-root/"`
+  on a localhost page (the dev server serves ranges).
+- **Publish log:** version 1 published 2026-12-06 to `pc-packages` by
+  `publish-staged-disc.yml` (run 47601813367, files verified by length and
+  sha256 before upload, `latest.json` last): `champagne-root/1/root.pieces`
+  1,945,675,598 bytes, sha256
+  `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`;
+  `1/seed.json` 19,593,498 bytes (sha256 `0e67fb4f…`); `1/hints.json` 5,955
+  bytes (sha256 `831c9981…`). The preview host serves them (200, CORS, CORP,
+  no ranges); yore.computer serves them with ranges since #2679 deployed.
+- **Verified on yore.computer** (2026-12-06, after #2679's deploy): `curl -I`
+  on `latest.json` and the three `1/` objects gives 200, the expected lengths,
+  `access-control-allow-origin: *`, `cross-origin-resource-policy:
+  cross-origin`, `accept-ranges: bytes`, `immutable` on the versioned objects
+  and `no-store` on the pointer. A range read of the header returns 206, and
+  piece 1234 fetched by range (90,481 bytes) matches the local build's sha256
+  and inflates to the image's own bytes. In Chrome 158 on an M1 Pro, against
+  the real URL with an empty profile, TextEdit's first window took 33.3 s, with
+  91.1 MB fetched in 310 requests (pieces, seed and hints); a warm relaunch
+  took 14.4 s, with 0.2 MB fetched in 8 requests.
+- **Version 2** published 2026-12-06 (run 47606581656): the pointer reuses v1's
+  `1/root.pieces` (same image, so the piece cache, named after the image's
+  sha256, carries over) with a new seed, `2/seed.json` 20,395,034 bytes
+  (sha256 `114d3b3f0b27c23eb88b7eff35d3bc0305794fdf2650edd88f2a78a9b0b16e7a`),
+  built by the fork's `tools/make-warm-overlay.sh` at `9e2aa72`, so its
+  LaunchServices database is *seeded*; and hints measured with it,
+  `2/hints.json` 5,949 bytes (sha256 `4c83a700…`). A launch from it reaches
+  TextEdit's window about 25 % sooner than from v1's seed (fork harness,
+  10.4/9.9 s vs 13.9/13.4 s). Known issue: the overlay a session saves loses
+  that state, so later launches re-register LaunchServices (and, after a long
+  session, rebuild the font database); being investigated in the fork.
+

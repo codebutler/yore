@@ -8,7 +8,12 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-01 (**Debian /mnt/yore growth reads and X11 tray menus**).
+> **Last updated:** 2026-12-05 (**Debian Wayland GL clients render on the host GPU**).
+> The kernel worker's wland host resolves the relay's virtgpu buffers through the
+> unkernel GPU renderer (`GpuRenderer.image()`), so wland offers clients
+> `zwp_linux_dmabuf_v1` and Mesa's Wayland platform picks virgl (WebGL2) instead of
+> llvmpipe. A GPU buffer's commit is read back in the worker into the same per-surface
+> pixel layers wl_shm uses. Verified with GTK 4 (GNOME's devkit viewer) and `eglinfo`.
 > A missing or invalid engine preference defaults to Debian. The Debian preference boots
 > unkernel with a persistent changes disk. Explicit MMU and NOMMU choices use nix-wasm.
 > The Linux tray reads Debian's live `/usr/share/applications` and launches the selected

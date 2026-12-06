@@ -723,7 +723,12 @@ to fetch every piece; Remove deletes the piece caches (the user's overlay in
 - **Local fixture:** put the build in `test-fixtures/champagne-root/` (git-ignored)
   and set `localStorage["yore.champagne.rootBase"] = "/test-fixtures/champagne-root/"`
   on a localhost page (the dev server serves ranges).
-- **Publish log:** version 1 (root.pieces 1,945,675,598 bytes, sha256
-  `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`) is built
-  but **not yet uploaded**, and the production Worker route is not yet deployed
-  (both await Eric's go-ahead and R2 credentials).
+- **Publish log:** version 1 published 2026-12-06 to `pc-packages` by
+  `publish-staged-disc.yml` (run 47601813367, files verified by length and
+  sha256 before upload, `latest.json` last): `champagne-root/1/root.pieces`
+  1,945,675,598 bytes, sha256
+  `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`;
+  `1/seed.json` 19,593,498 bytes (sha256 `0e67fb4f…`); `1/hints.json` 5,955
+  bytes (sha256 `831c9981…`). The preview host serves them (200, CORS, CORP,
+  no ranges); yore.computer serves them with ranges once the production
+  Worker's `RANGE_PACKAGES` route is deployed.

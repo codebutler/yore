@@ -154,25 +154,77 @@ bugs did:
 Once keys reached the page, Notepad's edit control took them, and its Save
 landed in YoreFS byte for byte. The File name field of the common Open and
 Save dialogs did not: the caret vanished and nothing appeared, in Winamp and
-in Notepad alike. That is a real gap in the dialog's keyboard path, not the
-harness, and it is still open.
+in Notepad alike. That was a real gap, not the harness (the follow-up
+below found where).
 
 So the songs were loaded through Winamp's own startup playlist,
 `winamp.m3u`, pointing at `Z:\Home\Music\…`. CDP mouse clicks worked
 throughout, so playlist double-clicks and the transport buttons were real
 input.
 
-## What's still different
+## The follow-up: closing the gaps
 
-Winamp's songs do not sound like Amp's. The engine looks for a
-`WebAudioTinySynth` global, pc's worker does not load one, and the engine
-falls back to its oscillator synthesizer. The notes and timing are right; the
-instruments are square waves. Amp uses a soundfont. Loading TinySynth in the
-worker is the obvious next step.
+The first PR shipped with three gaps written down. A second pass closed two
+of them.
 
-Opening a song from Winamp's Open dialog does not work yet either. Its
-list shows no Z: entry, and its File name field takes no keys (above). Today
-the playlist is the way in. Both are still open.
+**Z: was invisible to Win32.** The dialog lists drives from
+`GetLogicalDrives`, which reports C:, D: and whatever is in the VirtualFS's
+`driveTypes` map. The live drive only put `z:` in the directory set, so no
+program could see it. Registering it as a fixed drive (as Wine's own Z: is)
+put `[-z-]` in the list.
+
+**Keys had nowhere to go.** The dialog's "dead" File name field turned out
+to be two problems. The first was pc's: a guest dialog is a Yore window of
+its own, and opening one left DOM focus on the page body, so the keys
+reached no canvas at all. Clicking into the dialog fixed it, which is why it
+looked like a dialog bug. The worker now tells the shell which top-level
+owns the guest's keyboard (the window holding focus, else the frontmost),
+and the shell focuses that window's canvas while the program is active.
+Z-order alone was the wrong signal: Winamp's Open dialog sits below
+Winamp's own windows. Notepad's Save As now takes typing with no click, and
+the keyboard comes back to Notepad when it closes.
+
+The second problem is the engine's, and it is still open. Winamp's Open
+dialog gets the keys (the trace shows them arriving at its canvas), but its
+File name field never shows them, while Notepad's identical dialog does.
+Winamp has several top-level windows and threads; the engine's keyboard
+routing picks the owner differently for it. That one needs an engine-side
+oracle, not more guessing from pc.
+
+It no longer blocks the user, though. With Z: listed, the dialog reaches
+the songs by mouse: double-click `[-z-]`, then `home`, `music`, and a song.
+
+![Winamp's Open dialog listing Amp's songs under Z:\home\music](./assets/winamp-plays-amps-midi/open-dialog-z-music.png)
+
+**Square waves.** The engine plays MIDI through a `WebAudioTinySynth`
+global when one exists, and pc never vendored it. Loading it was one line;
+running it was not. pc's worker has no AudioContext, only a proxy that
+serializes a narrow slice of Web Audio to the main thread, and TinySynth
+needs more of it:
+
+- convolvers, compressors and periodic waves,
+- `detune` and `setTargetAtTime`,
+- connecting an LFO into an oscillator's `detune` AudioParam rather than
+  into a node.
+
+Two lifetime rules broke too. The main side dropped a node when it was
+disconnected, but the engine disconnects TinySynth's compressor and
+connects it again. It also dropped a buffer when the source playing it
+ended, but TinySynth plays one noise buffer for every drum hit. Now the
+worker decides when an object is gone: each proxy is registered with a
+`FinalizationRegistry`, and when the guest drops one the main side drops its
+copy. (Bun's test runner never runs those callbacks, which made the first
+version of the test pass vacuously; the registry is injectable now, and the
+test collects by hand.)
+
+TinySynth also declares a custom element when `customElements` exists, and
+pc's worker shim stubs `customElements` so engine code can call `define()`.
+So the synth's script failed to load with `HTMLElement is not defined`, and
+Winamp refused to start. The shim now supplies a base for the declaration.
+
+During playback the page now creates one convolver, one periodic wave and
+hundreds of oscillators: TinySynth's graph, not the fallback's. Winamp's MP3
+path, which shares the bridge, still plays.
 
 ## Lessons
 
@@ -186,6 +238,9 @@ the playlist is the way in. Both are still open.
 - **Know when the music starts before calling silence a failure.** A
   file whose first note is 14 seconds in reads exactly like a broken synth
   over a 10-second window.
+- **Before blaming a control that ignores keys, ask where DOM focus is.**
+  The File name field looked broken in the engine; for Notepad it was a
+  focus that never left the page body.
 - **Count the corpus before sizing the fix.** One song that played and one
   that crashed was not a picture. Parsing all fourteen showed most of the
   library had SysEx, which made the engine fix the job instead of a footnote.

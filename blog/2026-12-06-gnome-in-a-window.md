@@ -27,6 +27,15 @@ had been costing every graphical Linux app the GPU all along.
 
 ![The Yore desktop with a window titled "Mutter Development Kit" containing GNOME Shell's activities overview: a search field, a workspace thumbnail with the Debian wallpaper, and a dash holding Files, Text Editor and Calculator](./assets/gnome-in-a-window/gnome-overview.png)
 
+A two-minute recording on yore.computer, from typing the launcher in the
+Linux Terminal to Calculator and Text Editor running inside GNOME. The long
+emulator waits (start-up and each app's first launch) are sped up 8×, and
+the text editor's first keystrokes 4×; the screen says when.
+
+[Video: GNOME Shell in one Yore window, launching Calculator and Text Editor](./assets/gnome-in-a-window/demo.mp4)
+
+<video controls src="./assets/gnome-in-a-window/demo.mp4"></video>
+
 ## First, how fast is the pipe?
 
 Before anything graphical, `apt install gnome-shell` meant 401 packages, which

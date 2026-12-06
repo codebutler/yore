@@ -360,6 +360,8 @@ export const ICON_ASSETS = {
   "wrench-textarea": "img/icons/pixelarticons/article.svg",
   edit: "img/icons/pixelarticons/magic-edit.svg",
   "apple-finder": "img/icons/pixelarticons-pro/apple-finder.picon",
+  // Champagne (Mac OS X programs) and its system package.
+  "wine-glass": "img/icons/pixelarticons-pro/wine-glass-2.picon",
   earth: "img/icons/pixelarticons/earth.svg",
   "library-2": "img/icons/pixelarticons-pro/library-2.picon",
   vpn: "img/icons/pixelarticons-pro/vpn.picon",

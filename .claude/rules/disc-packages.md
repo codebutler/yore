@@ -688,3 +688,42 @@ installed package and version. The version is the first 16 hex characters
 of the image SHA-256. The workflow uploads both files before updating
 `linux-debian/latest.json`, whose URLs are site-relative under
 `/packages/linux-debian/<version>/`.
+
+## `champagne-root` — Mac OS X 10.6.7, read in place in pieces
+
+The system the Champagne app runs Snow Leopard programs on. A `remote-image`
+row like `linux-debian` (`sdk/system/packages/internal/champagne-root.ts`):
+nothing is installed up front. The vendored launcher (`vendor/champagne`, the
+fork's `docs/browser-display.md`) reads one **piece image** with range
+requests: the 4.76 GB root (`champagne --pack-root`) in 256 KiB zlib pieces
+behind an offset table, 1.95 GB. Each piece is fetched when a program first
+reads it and kept in the origin-private file system (`champagne-root-<version>`),
+so a TextEdit launch downloads about 80 MB and later launches read locally.
+Make Available Offline (`makeOffline`) runs the launcher with `prefetchOnly`
+to fetch every piece; Remove deletes the piece caches (the user's overlay in
+`/Home/Library/champagne/` stays).
+
+- **Channel:** `/packages/champagne-root/latest.json` =
+  `{ version, image: { url, bytes, sha256 }, seed, hints }`, URLs relative to it.
+  `seed` is the warm overlay bundle (font and LaunchServices caches; without it
+  a first launch spends about 100 s building them); `hints` lists the pieces the
+  bundled programs read, prefetched in parallel before a launch.
+- **Integrity:** each piece is a zlib stream whose Adler-32 the launcher checks
+  as it inflates; the header and table are bounds-checked. The sha256 names the
+  published file; nothing hashes the whole image on a client.
+- **Serving needs ranges.** The production Worker routes `/packages/champagne-root/`
+  through the range-capable `serveLinuxPackage` (`RANGE_PACKAGES` in
+  `infra/production/package-route.js`). The preview Worker's `/packages/*` has no
+  range support (it returns the whole object, gzipped), so it cannot serve this
+  package.
+- **Build:** `node scripts/build-champagne-root-package.mjs --fork <Champagne checkout>
+  --image root.img --overlay <warm overlay> --hints hints.json --version N --out OUT`.
+  Upload `OUT/N/root.pieces` with rclone (over wrangler's 300 MiB limit;
+  `--no-check-dest`), then `seed.json` and `hints.json`, then `latest.json` last.
+- **Local fixture:** put the build in `test-fixtures/champagne-root/` (git-ignored)
+  and set `localStorage["yore.champagne.rootBase"] = "/test-fixtures/champagne-root/"`
+  on a localhost page (the dev server serves ranges).
+- **Publish log:** version 1 (root.pieces 1,945,675,598 bytes, sha256
+  `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`) is built
+  but **not yet uploaded**, and the production Worker route is not yet deployed
+  (both await Eric's go-ahead and R2 credentials).

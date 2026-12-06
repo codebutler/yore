@@ -209,6 +209,8 @@ export interface WineExports {
   menu_paint_dropdown?(hwnd: number, top: number, x: number, y: number, hover: number): void;
   menu_dropdown_height?(hwnd: number, top: number): number;
   wnd_top_level?(hwnd: number): number;
+  /** The guest window with keyboard focus (0 if none). */
+  get_focus_hwnd?(): number;
   opendlg_refresh_listbox?(dlgHwnd: number): void;
   hittest_sync?(hwnd: number, x: number, y: number): number;
   get_capture_hwnd?(): number;

@@ -370,6 +370,7 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
   // Last guest frontmost top-level — compose diffs this so opening/closing a
   // dialog (Help → About) re-paints both captions (survivor goes active again).
   let lastFrontHwnd = 0;
+  let lastKeyboardHwnd = 0;
   const views = new Map<number, View>();
   // The renderer's own guest-screen surface. Nothing presents it; compose()
   // retargets r.surface/r.ctx per view and falls back to these when no view
@@ -573,6 +574,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       if (top && renderer?.windows[top]) return top;
     }
     return hwnd;
+  }
+
+  /** The top-level window holding the guest's keyboard focus, else `front`. */
+  function keyboardTopLevelHwnd(front: number): number {
+    const focus = (exports()?.get_focus_hwnd?.() ?? 0) >>> 0;
+    if (!focus) return front;
+    const top = topLevelOf(focus);
+    const win = renderer ? propertyAt(renderer.windows, String(top)) : undefined;
+    return win && win.visible && !win._minimized ? top : front;
   }
 
   /** Frontmost visible top-level hwnd by guest zOrder (0 if none). */
@@ -875,6 +885,15 @@ export function createGuestMain(scope: unknown): (data: unknown) => void {
       lastFrontHwnd = front;
       if (prev && propertyAt(r.windows, String(prev))) r.invalidate(prev);
       if (front && propertyAt(r.windows, String(front))) r.invalidate(front);
+    }
+
+    // The window the keyboard belongs to: the top-level holding the guest's
+    // keyboard focus (a dialog's edit control), else the frontmost. Z-order
+    // alone is not it: Winamp's Open dialog sits below Winamp's own windows.
+    const keyboard = keyboardTopLevelHwnd(front);
+    if (keyboard !== lastKeyboardHwnd) {
+      lastKeyboardHwnd = keyboard;
+      post({ type: "view-keyboard", hwnd: keyboard });
     }
 
     composeDropdown(r);

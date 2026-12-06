@@ -426,6 +426,15 @@ export interface ViewRestoreMessage {
   hwnd: number;
 }
 
+/** The guest top-level window that owns the keyboard changed (the one
+ *  holding keyboard focus, else the frontmost): a dialog opened or closed.
+ *  The shell moves keyboard focus to that view's canvas while this program's
+ *  windows are the active ones. 0 when there is none. */
+export interface ViewKeyboardMessage {
+  type: "view-keyboard";
+  hwnd: number;
+}
+
 /** The primary view's guest window is gone and the program has no other
  *  visible top-level window, but it is still running from the notification
  *  area (it has a Shell_NotifyIcon icon): hide the primary Yore window rather than leave
@@ -575,6 +584,7 @@ export type WorkerToMain =
   | ViewRebindMessage
   | ViewMinimizeMessage
   | ViewRestoreMessage
+  | ViewKeyboardMessage
   | ViewHideMessage
   | ViewFrameMessage
   | DropdownFrameMessage

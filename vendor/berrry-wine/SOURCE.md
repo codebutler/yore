@@ -11,8 +11,16 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `e75da4ee83de8fb82d683be41b8b77771c8e2af3` (2026-12-05).
-- **Since the previous pin (`c28fcdc3`, 2026-11-25):**
+- **Vendored snapshot:** fork commit `92193eea51e7d87d4a897780f6d2792f8e94838d` (2026-12-05).
+- **Since the previous pin (`e75da4ee`, 2026-12-05):**
+  - MIDI SysEx is received instead of refused. `midiOutLongMsg` and
+    `MEVT_LONGMSG` stream events used to throw and end the process, so
+    Winamp's MIDI plug-in died on any song that opens with a GM System On or
+    GS reset (8 of Amp's 14). The device now acts on the GM, GM2, GS and XG
+    resets and discards other exclusive messages; the stream parser steps
+    over long events' bytes and keeps their time. Only `lib/host-audio.js`
+    changed; the engine wasm is byte-identical.
+- **Before that (`c28fcdc3` → `e75da4ee`, 2026-11-25):**
   - The fork merged 1,599 more upstream commits. Upstream now keeps each
     window's update region inline, so the window table holds 768 windows,
     down from the fork's 4096 (the memory map cannot place more); mIRC's

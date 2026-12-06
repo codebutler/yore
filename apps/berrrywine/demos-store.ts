@@ -36,15 +36,20 @@ export function demosDir(): string {
 
 /** The file operations moving the old data folder needs. */
 export interface LegacyFolderFs {
-  stat(path: string): Promise<unknown>;
-  list(path: string): Promise<readonly { name?: string; path?: string | null }[]>;
+  stat(path: string): Promise<{ type?: string } | null>;
+  list(path: string): Promise<readonly { name?: string; path?: string | null; type?: string }[]>;
   move(from: string, to: string): Promise<unknown>;
+}
+
+function isFolder(entry: { type?: string }): boolean {
+  return entry.type === "folder";
 }
 
 /**
  * Moves everything under `from` into `to`. When `to` does not exist yet the
- * folder moves whole; otherwise each entry `to` lacks moves in, and an entry
- * both have stays where it is. Returns how many entries moved.
+ * folder moves whole; otherwise each entry `to` lacks moves in, a folder both
+ * have is merged the same way, and a file both have stays where it is.
+ * Returns how many entries moved.
  */
 export async function moveLegacyFolder(
   fs: LegacyFolderFs,
@@ -60,9 +65,13 @@ export async function moveLegacyFolder(
   for (const entry of await fs.list(from)) {
     const name = entry.name ?? entry.path?.slice(entry.path.lastIndexOf("/") + 1);
     if (!name) continue;
-    if (await fs.stat(`${to}/${name}`).catch(() => null)) continue;
-    await fs.move(`${from}/${name}`, `${to}/${name}`);
-    moved++;
+    const there = await fs.stat(`${to}/${name}`).catch(() => null);
+    if (!there) {
+      await fs.move(`${from}/${name}`, `${to}/${name}`);
+      moved++;
+    } else if (entry.type === "folder" && isFolder(there)) {
+      moved += await moveLegacyFolder(fs, `${from}/${name}`, `${to}/${name}`);
+    }
   }
   return moved;
 }

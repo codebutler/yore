@@ -2,7 +2,7 @@
 
 Local Windows programs for the Wine catalog that are not hosted on the
 upstream berrry-wine demo site. Each subdirectory is one program;
-`js/apps/wine/catalog-local.ts` points at them via `localBase`.
+`apps/berrrywine/catalog-local.ts` points at them via `localBase`.
 
 - `putty/` — PuTTY 0.60 (MIT). Config dialog exercised under berrry-wine.
 - `mirc/` — mIRC 6.35 (shareware). IRC client; default server seeds Buzz

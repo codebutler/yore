@@ -19,7 +19,7 @@ FORK_URL="${BERRRY_WINE_FORK_URL:-https://github.com/codebutler/berrry-wine}"
 FORK_REF="e75da4ee83de8fb82d683be41b8b77771c8e2af3"
 
 # The classic scripts the worker importScripts, in load order
-# (js/apps/wine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
+# (apps/berrrywine/wine-common.ts RUNTIME_SCRIPTS mirrors this list), plus
 # hlp-parser.js, which pc's own .hlp tests import.
 LIB_FILES=(
   region-map.generated.js mem-utils.js dib.js gdi-surface.js surface.js

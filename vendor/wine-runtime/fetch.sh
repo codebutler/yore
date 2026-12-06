@@ -4,7 +4,7 @@
 # These are the classic Win9x/NT4-era runtime libraries that berrry-wine apps
 # (mspaint, wordpad, and other MFC/VB6 programs) import but the interpreter does
 # not implement natively — it implements the Win32 *core* (kernel32/user32/…),
-# not the shipped C/C++/MFC runtime. See js/apps/wine/worker/guest-main.ts
+# not the shipped C/C++/MFC runtime. See apps/berrrywine/worker/guest-main.ts
 # (NEEDS_DLL_FILE + the bundled-runtime fallback).
 #
 # Source + recipe are winetricks' `vcrun6` verb, verbatim: download Microsoft's

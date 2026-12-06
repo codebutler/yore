@@ -1,5 +1,6 @@
 # DocumentLayout — split and multi-window document tabs
 
+**Issue:** #2699
 Status: design, awaiting review. Supersedes the single-strip `DocumentTabs`
 as the public tab well.
 

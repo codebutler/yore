@@ -1,5 +1,6 @@
 # Wrench — a Visual Basic–style form designer and runtime
 
+**Issue:** #2700
 **Status:** draft, awaiting review
 **Date:** 2026-09-19
 **Origin:** new app; no existing issue (searched `visual basic`, `form designer`, `RAD`, `hypercard` — nothing open or closed)
@@ -723,9 +724,8 @@ move into a new UserControl, along with the handler code that refers only to
 them, which becomes the component's class. You pick which of their
 properties the component exposes. The selection is replaced by one instance
 of the component, as one undo step. A UserControl is always visual (no
-invisible controls). **Slice plan and decisions (2026-09-30):**
-[2026-09-30-wrench-f15.md](./2026-09-30-wrench-f15.md) — a UserControl is
-a form whose surface is embedded instead of windowed; the command becomes
+invisible controls). **Shipped (2026-09-30, `blog/2026-10-01-a-card-with-room-inside.md`):**
+a UserControl is a form whose surface is embedded instead of windowed; the command becomes
 Make UserControl; the component tray moves to F16.
 
 **F16 — Data binding and document view** (rewritten 2026-09-23; code and
@@ -2503,9 +2503,8 @@ resizable demo.
 ### 2026-09-24 — Bindings are generated from TypeScript; the Coverage track is resequenced (Eric)
 
 - **The directive: no bespoke API wrappers — every Wren binding is
-  generated from the TypeScript source.** Three rules follow, recorded in
-  [2026-09-23-wren-bindings-generation.md](./2026-09-23-wren-bindings-generation.md)
-  § 0 and restated in the Coverage track's principles: (1) **no backwards
+  generated from the TypeScript source.** Three rules follow (`blog/2026-09-24-wren-bindings-generated.md`),
+  restated in the Coverage track's principles: (1) **no backwards
   compatibility**, including Scribe droplet signatures — the
   `bindings.test.ts` droplet golden set is deleted and samples, Help
   examples and droplets are rewritten to the generated API; (2) **JSDoc

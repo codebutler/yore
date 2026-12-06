@@ -19,8 +19,7 @@ Read `.claude/rules/wren.md` (the language, typing, bindings) and
 
 ## Reach for these first
 
-Before writing code, ask which of these the behaviour is. The F16 design is
-`docs/superpowers/plans/2026-10-01-f16-reactive-binding-design.md`; the
+Before writing code, ask which of these the behaviour is. The F16 reactive-binding architecture shipped in PR #1475 (`blog/2026-10-07-live-cords-and-shared-stores.md`); the
 reference projects are `test-fixtures/wrench/todo-form.wrench` (tray Signal,
 Computed, Repeater, two-way binding), `test-fixtures/wrench/rolodex.wrench`
 (Store, selection, Record rules), `test-fixtures/wrench/no-code-lists.wrench`

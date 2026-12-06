@@ -1,5 +1,6 @@
 # A synchronous VFS API for guest filesystems (ticket #660 substrate)
 
+**Issue:** #2710
 Status: **plan / pre-code**. Branch `claude/vfs-sync-api-ticket-660`.
 
 ## The problem

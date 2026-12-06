@@ -1,5 +1,7 @@
 # Desktop/Calc slice: S.1 and S.2 boundaries
 
+**Issue:** #2266
+
 The slice now has a separate entry, `slice-session.ts`, for the real desktop
 shell and Calc's installed Wrench app. It is **not yet a compiled or runnable
 scriptc desktop**. Its default host binding throws

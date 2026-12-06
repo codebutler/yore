@@ -1,5 +1,7 @@
 # Portable Glyphs factory boundary
 
+**Issue:** #2266
+
 `apps/glyphs/index.ts` is the real factory. It consumes `ToolkitAppContext`
 from `sdk/system/windows/toolkit.ts`: an app ID and process-scoped window
 services. The full desktop `AppFactoryContext` extends this contract. Native

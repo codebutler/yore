@@ -1,5 +1,6 @@
 # VFS incremental writes, Machines persistent disks, and app storage hygiene
 
+**Issues:** #2558, #2559
 **Date:** 2026-07-25  
 **Status:** IN PROGRESS — Phase 1 done (#754); Phase 2 done (#757); Phase 5 (persistent disks) in flight 
 **Related:** Machines persistent disks (conversation), image-store (#605 / #611),

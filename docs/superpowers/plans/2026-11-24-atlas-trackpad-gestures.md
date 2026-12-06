@@ -1,5 +1,7 @@
 # Atlas trackpad gestures (Apple Maps feel)
 
+**Issue:** #2705
+
 Goal: Atlas's map answers a Mac trackpad the way Apple Maps does. Two-finger
 scroll pans 1:1 (momentum included, since macOS sends it as scroll events),
 pinch zooms continuously around the cursor, a physical mouse wheel zooms

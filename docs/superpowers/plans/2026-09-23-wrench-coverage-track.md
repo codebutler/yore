@@ -1,5 +1,6 @@
 # Wrench — the Coverage track
 
+**Issue:** #2700
 **Status:** plan, revised 2026-09-24 around the bindings generator;
 awaiting Eric's review of the few open questions in § 5.2. Nothing is built
 by this document.
@@ -7,11 +8,9 @@ by this document.
 **Branch of record:** `wrench-integration` at `760d768cc` — M2 + M3b
 (#1111), the code-editor/language-service work (#1106/#1107), #1108 and
 #1109 merged on 2026-09-24.
-**Companion:** the generator that this track is now built around is
-designed in [2026-09-23-wren-bindings-generation.md](./2026-09-23-wren-bindings-generation.md)
-(§ 4–§ 9, revised the same day). This file schedules; that one specifies.
-**Supersedes for scheduling:** the gap analysis
-[2026-09-23-wrench-app-coverage-gaps.md](./2026-09-23-wrench-app-coverage-gaps.md)
+**Companion:** the generator that this track is now built around shipped
+(`sdk/wren/gen/`, `blog/2026-09-24-wren-bindings-generated.md`).
+**Supersedes for scheduling:** the earlier gap analysis
 (ranks, does not schedule) and the previous revision of this plan
 (`754e7535f`: ten hand-descriptor C-phases in four parallel waves).
 
@@ -207,8 +206,7 @@ Notify/Timer; App/Win/Bus + the deletions and the workflow).
 **Kind:** generator capability + runtime work + annotation pass over the
 whole toolkit.
 
-**Rescoped 2026-09-25** (rulings recorded in the executable plan,
-[2026-09-25-wrench-g1.md](./2026-09-25-wrench-g1.md) § 0): by the end of G1
+**Rescoped 2026-09-25** (shipped, `blog/2026-10-01-every-member-or-a-reason.md`): by the end of G1
 **every** toolkit widget is a generated Wren class exposing its whole
 public TypeScript API — layout and paint included, so Wren builds UI with
 the same fluent chains TypeScript does (`Box.new().flow("column").gap(6).children([…])`,
@@ -1888,8 +1886,8 @@ bulk) rather than as its own phase; listed here so the detectors are named.
   (both touch `vendor/wren/wren_host.c`; G4's `__Host.local` slot foreign lands first)
   and after G3 (`prelude.ts` module assembly). Fork-first for any C-API gap.
 - **F15 — UserControls + Make Component** — after **G2** and **F12**: the
-  chrome controls are what a component is made of.
-  Slice plan: [2026-09-30-wrench-f15.md](./2026-09-30-wrench-f15.md). Only
+  chrome controls are what a component is made of
+  (shipped, `blog/2026-10-01-a-card-with-room-inside.md`). Only
   F15.6 (container UserControls, a slot) waits on G2; F15.1–F15.5 start
   after F12.
 - **F16 — reactive data binding + Document view** — after **G2**: the

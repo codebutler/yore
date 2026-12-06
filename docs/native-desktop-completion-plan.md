@@ -1,7 +1,7 @@
 # Native desktop completion plan
 
-Status: full-effort acceptance plan; current status is tracked in
-[master epic #1264](https://github.com/codebutler/pc/issues/1264).
+**Issue:** #2706 (related: #2247, #2266, #2558, #2650)
+Status: remaining M4 (browser-to-native profile migration) and M12 (distributable signed/notarized release & hardware parity) work after [master epic #1264](https://github.com/codebutler/pc/issues/1264) closed is tracked in #2706.
 
 The original evidence and milestone inventory below started at the historical
 baseline. Architecture decisions in this update supersede its early host
@@ -14,10 +14,7 @@ Historical baseline: `origin/main` / `6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2`
 
 First target: macOS arm64, one SDL3 window with Metal presentation, Bun runtime
 
-Objective: **Complete the full native desktop effort through reviewed milestones tracked by the epic.**
-
-Accepted checkpoints and remaining verification limits are tracked in
-[implementation evidence](./native-desktop-progress.md).
+Objective: **Complete the full native desktop effort through reviewed milestones.**
 
 ## Authority, scope, and completion rule
 
@@ -28,9 +25,8 @@ macOS process whose desktop host is not a browser page or webview and does not
 depend on a service worker. It also means every exit gate in this document has
 passed and the implementation PR is open.
 
-The earlier [renderer reorientation](./renderer-reorientation-20260919.md) and
-[capability matrix](./renderer-capability-matrix.md) remain current-source
-evidence. Their capability-admission and “supported UI” stages are safe interim
+The earlier [renderer reorientation](./renderer-reorientation-20260919.md)
+remains current-source evidence. Its capability-admission and “supported UI” stages are safe interim
 steps only. They do not permit final completion to be declared while required
 features or roster applications are hidden, disabled, silently replaced, or
 left on a browser-only path. Scope reduction requires the user's explicit
@@ -92,8 +88,8 @@ live input, editing, accessibility, persistence, workers, or any other app.
 
 ## Historical baseline evidence and gaps
 
-These statements describe the original baseline, not the current branch. Use
-[implementation evidence](./native-desktop-progress.md) and the epic for current
+These statements describe the original baseline, not the current branch. See
+`blog/2026-10-17-ninety-one-windows.md` and `#2706` for current
 completion status. Retained requirements still apply unless explicitly replaced:
 
 | Area | Current evidence | Consequence for this plan |
@@ -1060,7 +1056,6 @@ can complete.
 ## Durable verification resources
 
 - [Renderer reorientation](./renderer-reorientation-20260919.md)
-- [Current renderer capability matrix](./renderer-capability-matrix.md)
 - [Platform-layering rule](../.claude/rules/platform-layering.md)
 - [`shell/main.ts`](../js/main.ts), [`shell/boot-session.ts`](../js/boot-session.ts),
   [`boot.js`](../boot.js), and [`sw.js`](../sw.js)

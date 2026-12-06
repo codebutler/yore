@@ -1,5 +1,7 @@
 # Single-file native desktop on scriptc — Implementation Plan
 
+**Issue:** #2266
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the native macOS desktop as ONE executable, compiled ahead of time by scriptc. It runs from any directory with every filesystem write denied except its profile directory: no Bun, no adjacent libraries or resources, no extraction.

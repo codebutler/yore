@@ -5,9 +5,7 @@ changed, the way a Wayland compositor does (wlroots' `wlr_scene` and damage
 tracking). It runs on every host: browser WebGL, browser software, native
 Metal, native headless/recording and static `frame:` targets.
 
-The measured effect, the method and every number are in
-`docs/perf/2026-11-skia-output-damage.md`. The plan and its rulings are in
-`docs/superpowers/plans/2026-11-03-skia-output-damage.md`. This page is how it
+Background and measurements are in `blog/2026-11-03-the-plan-we-paused.md`. This page is how it
 works, what forces a full frame, and what a change to the renderer has to do.
 
 ## The model

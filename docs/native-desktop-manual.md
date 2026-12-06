@@ -84,8 +84,8 @@ First-run launch shows the shared Log On panel. Accept the saved/generated name
 or choose another with Shuffle; ordinary native text editing is tracked separately.
 Start → **Log Off…** now supports awaited Log Off, Restart and confirmed Factory
 Reset. The launcher waits for natural exit before starting the next session or
-erasing the selected profile. See [session lifetimes](native-session-lifecycle.md)
-for reset scope, profile locking and verification.
+erasing the selected profile. See `blog/2026-10-05-ending-a-session.md`
+for reset scope and profile locking.
 
 Click Start, hover a category, then select an app. The same desktop startup
 provides icons, wallpaper, taskbar, tray, startup items and window policy on both
@@ -116,8 +116,7 @@ Without an explicit profile, `--app <id>` selects `<id>-profile`.
 `bun run native:brush` boots the same desktop and requests Brush using its
 separate `brush-profile`. Brush now mounts through the shared document-window
 transaction. Real Metal tests cover pointer drawing, save/quit and fresh-process
-reopen with exact file identity and PNG bytes; see the [Brush status](native-brush-manual.md)
-and [presentation evidence](native-window-presentation.md).
+reopen with exact file identity and PNG bytes; see the [Brush status](native-brush-manual.md).
 
 ## Diagnostics and limits
 
@@ -139,9 +138,8 @@ GPU-synchronised, context loss handled); see [native WebGL](native-webgl.md) for
 
 Recorded WAV/MP3 files can now play in Amp through the shared transport and native
 AudioToolbox/SDL adapters. The bundled MIDI library uses the shared synthesizers
-through a Bun worker graph. See [native MIDI playback](native-midi.md) and
-[audio-file playback](native-audio-files.md) for verified behavior, commands and
-remaining limits.
+through a Bun worker graph. See `blog/2026-10-05-amp-keeps-its-synths.md` and
+`blog/2026-10-05-amp-two-audio-hosts.md` for background.
 
 ## Record a video, headless
 

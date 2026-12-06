@@ -1,5 +1,7 @@
 # Grid contract and conformance inventory
 
+**Issue:** #2714
+
 This inventory describes the current semantic contract, not the entire CSS Grid
 specification. Source: `LayoutState` in `sdk/platform/renderer/types.ts:377`,
 fluent authoring in `sdk/gui/internal/widgets/widget.ts:655`, and DOM lowering in

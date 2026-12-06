@@ -1,10 +1,11 @@
 # Atlas: catalogue of digital map products on disc, 1984–2008
 
+**Issues:** #2509, #2510
 Status: research (2026-11-24; second pass the same day). The initial survey used catalogue records. Later disc investigations are linked in the ranking. The catalogue lists street atlases, route planners, car-navigation discs, digital topographic series, GIS data and map-bearing directories released on CD-ROM, DVD, floppy or cassette, worldwide. Its purpose is to find street-level data for years and countries the open data cannot give Atlas. Licences are not a criterion; obtainability without an account is.
 
 Two related documents cover parts of this ground and are cross-referenced rather than repeated:
 
-- [`2026-11-24-atlas-nas-maps.md`](2026-11-24-atlas-nas-maps.md): the discs on the owner's NAS, including ABI's 1996 street disc (decoded);
+- [`blog/2026-11-24-the-1996-map-that-wasnt.md`](../../../blog/2026-11-24-the-1996-map-that-wasnt.md): the discs on the owner's NAS, including ABI's 1996 street disc (decoded);
 - [`2026-11-22-atlas-phonebook-sources.md`](2026-11-22-atlas-phonebook-sources.md): phone and business directories on disc.
 
 ## Contents

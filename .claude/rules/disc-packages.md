@@ -403,7 +403,7 @@ builds read the mirror:
   meta.json says `format: "pmtiles"`, or says no `format`, is stale
   (`isRetiredDisc` in `apps/atlas/editions.ts`): Layers offers its update
   and loading it says the disc is out of date.
-  - **`street` (`docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+  - **`street` (`blog/2026-11-18-atlas-fits-on-a-cd.md`, `blog/2026-11-22-atlas-retires-pmtiles.md`)**
     — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
     `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
     tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,

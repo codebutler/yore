@@ -1,5 +1,6 @@
 # Atlas: complete the years
 
+**Issues:** #2511, #2513, #2539, #2544
 Status: draft design for review (2026-11-18). This document adds to
 `docs/superpowers/specs/2026-11-11-atlas-directions-design.md` (called "the
 Atlas design" below) and changes it in the one place it names: §

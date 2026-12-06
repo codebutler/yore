@@ -1,5 +1,7 @@
 # TIGER territory coverage
 
+**Issue:** #2539
+
 ## Source inventory
 
 The Census release listings, checked on 2026-11-29 with the UChicago and local mirrors for nested EDGES files, gave the same county-equivalent FIPS sets for all five inhabited territories in the following Atlas sources. The counts refer to source geography. Each edition needs separate checks for coordinate reference systems, usable streets, addresses and national ISO size before publication.

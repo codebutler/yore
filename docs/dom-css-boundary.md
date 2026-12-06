@@ -10,15 +10,15 @@ Apps, shell and toolkit code express layout and paint as toolkit values and inte
 
 ## Inventory and owners
 
-[dom-css-inventory.json](dom-css-inventory.json) records every audited production path, operation categories with line locations, and exact literal consumers (including tests). The inventory is deliberately broader than violations: a chat message's `style`, a pixel matcher, Wren `classNames`, typed widget paint and serialized document HTML are not DOM styling. The typed enforcement gate distinguishes those from DOM operations. Literal consumer resolution is not proof about computed runtime imports; browser and native checks complement it.
+The typed enforcement gate (`scripts/check-dom-css-boundary.mjs`) enforces this boundary in CI with zero legacy ledger: a chat message's `style`, a pixel matcher, Wren `classNames`, typed widget paint and serialized document HTML are not DOM styling. Literal consumer resolution (`scripts/renderer/inventory-css.mjs`) is not proof about computed runtime imports; browser and native checks complement it.
 
-Generate it with:
+Generate a fresh syntax inventory with:
 
 ```sh
-bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
+bun scripts/renderer/inventory-css.mjs --out /tmp/dom-css-inventory.json
 ```
 
-[dom-css-moves.json](dom-css-moves.json) records old and new source paths, including co-located tests. The reference revision is `b6dec88e3bfe2a0862332f81699b44fc51cc17e0`; the implementation branch starts from `8c0c369fd` (the subsequent blog-feed rebuild).
+The DOM relocation moved files cleanly out of shared directories starting from `8c0c369fd` (the subsequent blog-feed rebuild; reference pre-move revision `b6dec88e3bfe2a0862332f81699b44fc51cc17e0`).
 
 | Family / owner | Backend modules | Actual callers / contract |
 | --- | --- | --- |
@@ -183,7 +183,7 @@ The mobile dialog test paints the same shared Window through actual native Skia 
 Inventory reproduction:
 
 ```sh
-bun scripts/renderer/inventory-css.mjs --out docs/dom-css-inventory.json
+bun scripts/renderer/inventory-css.mjs --out /tmp/dom-css-inventory.json
 bun scripts/build-theme-colors.mjs --check
 ```
 

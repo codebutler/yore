@@ -1,5 +1,7 @@
 # Run and dialog special-case audit
 
+**Issue:** #2713
+
 > **Superseded for current planning (2026-09-19).** This dated audit preserves
 > the evidence that led to later fixes, but item 3's pending sheet assessment was
 > completed by #994. Use the

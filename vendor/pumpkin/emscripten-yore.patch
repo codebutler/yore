@@ -1,0 +1,312 @@
+diff --git a/src/Command/Makefile b/src/Command/Makefile
+index 1226103d..f168bc79 100644
+--- a/src/Command/Makefile
++++ b/src/Command/Makefile
+@@ -1,9 +1,15 @@
+-SOURCE=command.c deploy.c
++include ../common.mak
++include ../commonp.mak
++
+ RCP=resource.rcp
+ RCPDEP=command.lua form.lua command.js form.js
+ APPNAME=Command
+ APPID=CmdP
+ 
+-include ../common.mak
+-include ../commonp.mak
++ifeq ($(OSNAME),Emscripten)
++STATIC=2
++else
++SOURCE=command.c deploy.c
++endif
++
+ include ../app.mak
+diff --git a/src/Command/command.c b/src/Command/command.c
+index f63f4759..2dd6ceed 100644
+--- a/src/Command/command.c
++++ b/src/Command/command.c
+@@ -623,7 +623,7 @@ static void command_update(command_internal_data_t *idata, Int16 row1, Int16 col
+   FntSetFont(old);
+ }
+ 
+-void command_drag(command_internal_data_t *idata, Int16 x, Int16 y, Int16 type) {
++static void command_drag(command_internal_data_t *idata, Int16 x, Int16 y, Int16 type) {
+   UInt32 swidth, sheight;
+   Int16 col, row;
+ 
+@@ -985,7 +985,7 @@ static Boolean ApplicationHandleEvent(EventType *event) {
+   return handled;
+ }
+ 
+-Int32 read_file(char *name, char *b, Int32 max) {
++Int32 command_read_file(char *name, char *b, Int32 max) {
+   command_internal_data_t *idata = command_get_data();
+   UInt32 nread;
+   FileRef fr;
+@@ -2347,7 +2347,11 @@ static void StopApplication(void) {
+   sys_free(data);
+ }
+ 
++#if defined(EMSCRIPTEN)
++UInt32 CommandPilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags) {
++#else
+ UInt32 PilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags) {
++#endif
+   switch (cmd) {
+     case sysAppLaunchCmdNormalLaunch:
+       break;
+diff --git a/src/Command/deploy.c b/src/Command/deploy.c
+index 70e30f7f..bdae7209 100644
+--- a/src/Command/deploy.c
++++ b/src/Command/deploy.c
+@@ -41,7 +41,7 @@ Err command_app_deploy(char *name, UInt32 creator, char *script) {
+ 
+   if (name) {
+     if ((buf = MemPtrNew(MAX_SCRIPT)) != NULL) {
+-      if ((len = read_file(script, buf, MAX_SCRIPT)) > 0) {
++      if ((len = command_read_file(script, buf, MAX_SCRIPT)) > 0) {
+         if ((dbID = DmFindDatabase(0, name)) != 0) {
+           DmDeleteDatabase(0, dbID);
+         }
+diff --git a/src/Command/file.h b/src/Command/file.h
+index 85d03bcc..8e191d70 100644
+--- a/src/Command/file.h
++++ b/src/Command/file.h
+@@ -1 +1 @@
+-Int32 read_file(char *name, char *b, Int32 max);
++Int32 command_read_file(char *name, char *b, Int32 max);
+diff --git a/src/Makefile b/src/Makefile
+index 638e1770..5d10a42d 100755
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -55,7 +55,7 @@ ifeq ($(wildcard $(EMCC)),)
+ ERROR=make_error
+ ERROR_MSG=Emscripten compiler (emcc) was not found in your PATH
+ endif
+-BASE_MODULES=pilrc prcbuild libpit lua libpumpkin libos BOOT Launcher
++BASE_MODULES=pilrc prcbuild libpit lua libpumpkin libos BOOT Launcher Preferences Command compat
+ EXTRA_MODULES=liblsdl2 emscripten
+ 
+ endif
+diff --git a/src/Preferences/Makefile b/src/Preferences/Makefile
+index 5c79e1ce..2c3e752f 100644
+--- a/src/Preferences/Makefile
++++ b/src/Preferences/Makefile
+@@ -1,8 +1,14 @@
+-SOURCE=Preferences.c
++include ../common.mak
++include ../commonp.mak
++
+ RCP=resource.rcp
+ APPNAME=Preferences
+ APPID=Pref
+ 
+-include ../common.mak
+-include ../commonp.mak
++ifeq ($(OSNAME),Emscripten)
++STATIC=2
++else
++SOURCE=Preferences.c
++endif
++
+ include ../app.mak
+diff --git a/src/Preferences/Preferences.c b/src/Preferences/Preferences.c
+index 7ff85f58..641f3d22 100644
+--- a/src/Preferences/Preferences.c
++++ b/src/Preferences/Preferences.c
+@@ -1116,7 +1116,11 @@ static void FinishData(void) {
+   xfree(data);
+ }
+ 
++#if defined(EMSCRIPTEN)
++UInt32 PreferencesPilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags) {
++#else
+ UInt32 PilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags) {
++#endif
+   switch (cmd) {
+     case sysAppLaunchCmdNormalLaunch:
+       break;
+diff --git a/src/common.mak b/src/common.mak
+index 35ae62e1..c942d381 100644
+--- a/src/common.mak
++++ b/src/common.mak
+@@ -19,6 +19,12 @@ STUBS=syscalls_stubs
+ SYSNAME=pit
+ VERSION=1.0
+ 
++ifeq ($(OSNAME),Emscripten)
++SYS_CPU=1
++SYS_ENDIAN=1
++BITS=32
++MBITS=
++else
+ ifeq ($(MACHINE),)
+ MACHINE := $(shell uname -m)
+ endif
+@@ -72,6 +78,8 @@ else
+ $(error Unknown CPU $(MACHINE))
+ endif
+ 
++endif
++
+ ifeq ($(BITS),32)
+ SYS_SIZE=1
+ else ifeq ($(BITS),64)
+diff --git a/src/emscripten/Makefile b/src/emscripten/Makefile
+index 4114db63..a54a649f 100644
+--- a/src/emscripten/Makefile
++++ b/src/emscripten/Makefile
+@@ -8,12 +8,22 @@ SOURCE=main.c
+ OBJS=$(SOURCE:%.c=%.wasm)
+ MODULES=libpit.a libpumpkin.a libscriptlua.a liblsdl2.a libos.a
+ 
+-$(PROGRAM).zip: $(PROGRAM).html coi-serviceworker.js
+-	zip $(PROGRAM).zip $(PROGRAM).wasm $(PROGRAM).data $(PROGRAM).html $(PROGRAM).js coi-serviceworker.js
++all: $(PROGRAM).mjs
+ 
+-$(PROGRAM).html: $(OBJS) $(MODULES) template.html vfs/pumpkin.lua
+-	$(EM_CC) -o $(PROGRAM).js -s ALLOW_MEMORY_GROWTH=1 -s USE_SDL=2 -s ENVIRONMENT=web,worker -s PTHREAD_POOL_SIZE=4 -s EXPORTED_FUNCTIONS=_main,_cmain,_cexit,_pumpkin_send_deploy -s EXPORTED_RUNTIME_METHODS=ccall -s EXIT_RUNTIME -pthread -lidbfs.js --preload-file vfs $(OBJS) $(MODULES)
+-	cp template.html $(PROGRAM).html
++$(PROGRAM).mjs: $(OBJS) $(MODULES)
++	$(EM_CC) -o $(PROGRAM).mjs \
++	  -s MODULARIZE=1 \
++	  -s EXPORT_ES6=1 \
++	  -s EXPORT_NAME=createPumpkinModule \
++	  -s ALLOW_MEMORY_GROWTH=1 \
++	  -s USE_SDL=2 \
++	  -s ENVIRONMENT=web,worker \
++	  -s PTHREAD_POOL_SIZE=8 \
++	  -s EXIT_RUNTIME \
++	  -s EXPORTED_FUNCTIONS=_main,_cmain,_cexit,_pumpkin_send_deploy,_pumpkin_request_finish \
++	  -s EXPORTED_RUNTIME_METHODS=FS,ccall,PThread \
++	  -pthread -O2 \
++	  $(OBJS) $(MODULES)
+ 
+ clean:
+-	rm -f $(OBJS) $(PROGRAM).zip $(PROGRAM).wasm $(PROGRAM).data $(PROGRAM).html $(PROGRAM).js
++	rm -f $(OBJS) $(PROGRAM).wasm $(PROGRAM).mjs
+diff --git a/src/emscripten/main.c b/src/emscripten/main.c
+index 7de2b72d..35c6fe38 100644
+--- a/src/emscripten/main.c
++++ b/src/emscripten/main.c
+@@ -2,6 +2,7 @@
+ #include <emscripten.h>
+ 
+ #include "main.h"
++#include "thread.h"
+ 
+ void cmain(void) {
+   char *args[] = {
+@@ -20,22 +21,12 @@ void cmain(void) {
+   // cleanup is handled by libos.
+ }
+ 
++void pumpkin_request_finish(void) {
++  thread_set_flags(FLAG_FINISH);
++}
++
+ int main(int argc, char *argv[]) {
+-  EM_ASM(
+-    FS.mkdir('/vfs/app_storage');
+-    FS.mkdir('/vfs/app_card');
+-    FS.mount(IDBFS, {}, '/vfs/app_storage');
+-    FS.mount(IDBFS, {}, '/vfs/app_card');
+-    console.log('load IndexedDB');
+-    FS.syncfs(true, function (err) {
+-      console.log('call main');
+-      ccall('cmain', 'v');
+-    });
+-  );
+-
+-  // main will exit here, but cmain will be called asynchronously
+-  // after IndexedDB is loaded, so leave the runtime running.
++  cmain();
+   emscripten_exit_with_live_runtime();
+-
+   return 0;
+ }
+diff --git a/src/libos/libos.c b/src/libos/libos.c
+index 6d7e3873..4ad83c80 100644
+--- a/src/libos/libos.c
++++ b/src/libos/libos.c
+@@ -126,13 +126,7 @@ static void callback(void *_data) {
+     thread_close();
+     debug_close();
+ 
+-    // call cexit after IndexedDB is saved
+-    EM_ASM(
+-      FS.syncfs(false, function (err) {
+-        console.log('save IndexedDB');
+-        ccall('cexit', 'v');
+-      });
+-    );
++    cexit();
+   }
+ }
+ #endif
+diff --git a/src/libpumpkin/Makefile b/src/libpumpkin/Makefile
+index 3743dde3..541614ff 100644
+--- a/src/libpumpkin/Makefile
++++ b/src/libpumpkin/Makefile
+@@ -52,11 +52,22 @@ LAUNCHER=$(SRC)/Launcher
+ LAUNCHER_SOURCE=$(LAUNCHER)/Launcher.c $(LAUNCHER)/editstr.c $(LAUNCHER)/editbmp.c $(LAUNCHER)/editform.c $(LAUNCHER)/editbin.c $(LAUNCHER)/editsurf.c $(LAUNCHER)/editreg.c
+ LAUNCHER_OBJS=$(LAUNCHER_SOURCE:%.c=%.wasm)
+ 
++PREFS_OBJ=$(SRC)/Preferences/Preferences.wasm
++CMD_OBJS=$(SRC)/Command/command.wasm $(SRC)/Command/deploy.wasm
++
+ PROGRAM=$(BIN)/libpumpkin.a
+ OBJS=$(SOURCE:%.c=%.wasm)
+-$(PROGRAM): $(OBJS) $(LAUNCHER_OBJS)
++$(PROGRAM): $(OBJS) $(LAUNCHER_OBJS) $(PREFS_OBJ) $(CMD_OBJS)
+ 	@echo Creating libpumpkin.a
+-	@$(EM_AR) -cru $(PROGRAM) $(OBJS) $(LAUNCHER_OBJS)
++	@$(EM_AR) -cru $(PROGRAM) $(OBJS) $(LAUNCHER_OBJS) $(PREFS_OBJ) $(CMD_OBJS)
++
++$(PREFS_OBJ): $(SRC)/Preferences/Preferences.c
++	@echo Compiling $<
++	@$(EM_CC) $(CFLAGS) -I$(SRC)/Preferences -c $< -o $@
++
++$(SRC)/Command/%.wasm: $(SRC)/Command/%.c
++	@echo Compiling $<
++	@$(EM_CC) $(CFLAGS) -I$(SRC)/Command -c $< -o $@
+ 
+ emulation/systrap.wasm: emulation/systrap.c emulation/sc_case.c
+ 	@echo Compiling $<
+@@ -132,4 +143,4 @@ trapArgs_SONY_HR_LIB.c: traps.txt gen_log.sh
+ 	@./gen_log.sh SONY_HR_LIB
+ 
+ clean:
+-	@rm -f $(PROGRAM) $(OBJS) $(LAUNCHER_OBJS) notif_serde.h notif_serde.c emulation/emu_notif_serde.h emulation/emu_notif_serde.c launch_serde.h launch_serde.c emulation/emu_launch_serde.h emulation/emu_launch_serde.c trapArgs.c trapArgs_SONY_HR_LIB.c
++	@rm -f $(PROGRAM) $(OBJS) $(LAUNCHER_OBJS) $(PREFS_OBJ) $(CMD_OBJS) notif_serde.h notif_serde.c emulation/emu_notif_serde.h emulation/emu_notif_serde.c launch_serde.h launch_serde.c emulation/emu_launch_serde.h emulation/emu_launch_serde.c trapArgs.c trapArgs_SONY_HR_LIB.c
+diff --git a/src/libpumpkin/pumpkin.c b/src/libpumpkin/pumpkin.c
+index 31a34ae3..288be009 100644
+--- a/src/libpumpkin/pumpkin.c
++++ b/src/libpumpkin/pumpkin.c
+@@ -1833,6 +1833,26 @@ static uint32_t pumpkin_launch_sub(launch_request_t *request, int opendb) {
+             }
+           } else {
+             debug(DEBUG_INFO, PUMPKINOS, "dlib resource not loaded");
++#if defined(EMSCRIPTEN)
++            switch (creator) {
++              case 'lnch': {
++                extern UInt32 LauncherPilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags);
++                pilot_main = LauncherPilotMain;
++                break;
++              }
++              case 'Pref': {
++                extern UInt32 PreferencesPilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags);
++                pilot_main = PreferencesPilotMain;
++                break;
++              }
++              case 'CmdP': {
++                extern UInt32 CommandPilotMain(UInt16 cmd, MemPtr cmdPBP, UInt16 launchFlags);
++                pilot_main = CommandPilotMain;
++                break;
++              }
++            }
++            if (pilot_main == NULL)
++#endif
+             if ((h = DmGet1Resource(pumpkin_script_engine_id(), 1)) != NULL) {
+               pilot_main = pumpkin_script_main;
+               opendb = 1;

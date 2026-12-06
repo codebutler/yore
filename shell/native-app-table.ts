@@ -68,6 +68,7 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   executor: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   champagne: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   dosbox: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
+  pumpkin: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   flash: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   scummvm: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   tic80: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

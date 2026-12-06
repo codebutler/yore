@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-06T04:22:44Z</updated>
+  <updated>2026-12-06T15:33:01Z</updated>
+  <entry>
+    <title>Running Palm OS inside Yore with PumpkinOS and WebAssembly</title>
+    <id>2026-12-06-pumpkin-palmos-wasm</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-pumpkin-palmos-wasm.md"/>
+    <published>2026-12-06T15:33:01Z</published>
+    <updated>2026-12-06T15:33:01Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="pumpkinos"/>
+    <category term="palmos"/>
+    <category term="wasm"/>
+    <category term="emscripten"/>
+    <category term="68k"/>
+    <category term="emulation"/>
+    <category term="vfs"/>
+    <summary>Bringing PumpkinOS and its built-in Motorola 68k emulator into Yore inside an ES module worker — static PilotMain dispatch, synchronous VFSFS persistence, and an Emscripten 7 async-poll deadlock caught on the very first frame.</summary>
+    <content type="text/markdown" src="2026-12-06-pumpkin-palmos-wasm.md"/>
+  </entry>
   <entry>
     <title>Winamp plays Amp&#39;s songs</title>
     <id>2026-12-06-winamp-plays-amps-midi</id>

@@ -1,5 +1,6 @@
 # Dropbox-style folder sync over P2P
 
+**Issue:** #2696
 **Date:** 2026-07-25  
 **Status:** IMPLEMENTED (v1) — see `js/folder-sync/` + Settings → Sync  
 **Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.

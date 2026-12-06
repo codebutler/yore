@@ -1,5 +1,7 @@
 # Atlas: street-address autocomplete
 
+**Issue:** #2543
+
 Find and the Directions stop fields suggest streets while an address is
 typed: "199 cow" offers "199 Cow Hill Rd · Clinton, CT 06413". Approved by
 the owner on 2026-11-24.

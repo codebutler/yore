@@ -1,5 +1,7 @@
 # First scriptc app: Glyphs acceptance
 
+**Issue:** #2266
+
 The milestone is **the real Glyphs factory, view, lifecycle and assets in one
 native window produced by scriptc**. First prove an interactive toolkit
 textfield/button window. Then prove Glyphs. The full desktop, Wren/Calc,

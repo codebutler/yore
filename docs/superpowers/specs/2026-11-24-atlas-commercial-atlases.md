@@ -1,5 +1,6 @@
 # Atlas: commercial street-atlas CD-ROMs, surveyed and ranked
 
+**Issues:** #2510, #2526, #2528, #2551, #2582, #2630
 Status: survey (Phase A) done 2026-11-24. Phase B decoded MapPoint Europe
 2006, Streets & Trips 2005 and Expedia Streets 98, including the street
 labels' link to their roads (§ 5). The 1997 and 2004 US street editions use these readers. This document records what each disc holds, how that was established,

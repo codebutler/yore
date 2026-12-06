@@ -1,5 +1,7 @@
 # DocumentLayout Phase 3a — Across Windows (Terminal) — Implementation Plan
 
+**Issue:** #2699
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Tabs move between DocumentLayouts in different windows by dragging, and tear off into new windows; Terminal moves onto DocumentLayout and the old public `DocumentTabs` is deleted.

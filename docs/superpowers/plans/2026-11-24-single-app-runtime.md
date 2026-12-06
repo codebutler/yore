@@ -1,5 +1,7 @@
 # Single-App Runtime Implementation Plan
 
+**Issues:** #2650, #2266, #2704
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A packaged TypeScript app carries and boots only what it uses — the window system, its own app record, the real-file backend and the services its code imports — and all standalone apps share one Yore settings and identity store.

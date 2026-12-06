@@ -223,8 +223,7 @@ roots and hard cache-outcome guards. Opus's follow-up caught the distinction
 between damage and visibility clips; Fable's resize guard caught a no-op frame
 resize. Those discarded measurements are not desktop-window baselines.
 
-[Recorded measurements from this session](skia-performance-results.md) include
-the per-process values and noise caveats.
+See `blog/2026-10-31-the-benchmark-that-stopped-scrolling.md` and `blog/2026-11-03-the-plan-we-paused.md` for session results.
 
 ## Next measurement matrix
 
@@ -461,8 +460,7 @@ cost even if no large app is opened. Chrome attributed 7.2 MiB of JavaScript
 memory to the idle worker in the measured configuration; the same page's
 total fell by 7.9 MiB after ending it. This is browser API accounting, not
 total OS residency. Once used, the worker follows the ordinary 30-second
-idle reaper. Layout mode `off` disables preload too. Results and limitations
-are recorded in [the measurements](skia-performance-results.md#layout-worker-preload--2026-11-01).
+idle reaper. Layout mode `off` disables preload too. See `blog/2026-11-03-the-plan-we-paused.md` for preload measurement context.
 
 ### Pending bulk layout
 

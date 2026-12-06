@@ -1,5 +1,6 @@
 # Wrench roadmap — shared infrastructure first, proven on existing apps
 
+**Issue:** #2700
 **Status:** draft, awaiting review
 **Date:** 2026-09-19
 **Sequencing decision (Eric, 2026-09-19):** build every reusable piece Wrench

@@ -1,5 +1,6 @@
 # Wrench — VB6 feature parity checklist
 
+**Issue:** #2700
 **Status:** draft, companion to [the Wrench plan](./2026-09-19-wrench-visual-basic-app.md)
 **Date:** 2026-09-19
 **Modernization (2026-09-23):** VB6 is copied only where its design is still the best one. Rows touched by that decision say **Kept**, **Replaced** or **Dropped**, with the reason. The phases are M1 (runtime API), M2 (per-form names) and M3 (designer), detailed in [the Wrench plan § Modernization](./2026-09-19-wrench-visual-basic-app.md#modernization-m-phases-decided-2026-09-23). Two standing rules: **no invisible form controls** (non-visual services are code APIs), and **no backwards compatibility** (Wrench is a new product: replaced APIs are deleted, nothing is migrated).

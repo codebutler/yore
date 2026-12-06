@@ -1,5 +1,6 @@
 # Spec: inter-app isolation + the cross-app ABI
 
+**Issue:** #2712
 Status: **draft** · Owner: Eric · Supersedes the ad-hoc cross-app patterns in
 `CLAUDE.md` ("No cross-app imports" / "launching another app") and extends
 `docs/cross-app-scripting.md`.

@@ -1,5 +1,7 @@
 # Legacy engines on Skia: web and desktop
 
+**Issue:** #2715
+
 Planning baseline: `e81f1e9a6`, inspected 2026-10-15. This is an implementation
 plan based on source inspection, not a claim that the engines were exercised on
 either Skia host. Older renderer matrices and completion plans are useful

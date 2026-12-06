@@ -1,5 +1,6 @@
 # Executor Platinum Appearance Manager — full port plan
 
+**Issue:** #2707
 **Status (2026-07-27):** M0/M1 implementation in progress on
 `cursor/platinum-am-port-plan-9ca9`. Scaffold + native WDEF/CDEF paint +
 `0xAA74` DrawTheme\* subset + Settings `platinum` option.

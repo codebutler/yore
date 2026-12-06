@@ -1,5 +1,6 @@
 # One YoreFS API across browser and native storage
 
+**Issues:** #2558, #2650
 **Design decision for #2558.** Keep the existing YoreFS/VFS contract for TypeScript, Wren and virtual mounts. In the browser, OPFS owns ordinary filenames, directories, file sizes and bytes. IndexedDB holds extra Yore metadata. On native/Bun, the host filesystem owns names and bytes, and the real-file backend uses filesystem extended attributes for small Yore metadata on volumes that support them. A future browser facility for attributes could replace the IndexedDB adapter without changing callers. Production rollout is a separate decision.
 
 ## Where each fact lives

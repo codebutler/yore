@@ -1,5 +1,7 @@
 # Standalone apps: one Yore app as a real Mac app
 
+**Issues:** #2650, #2266, #2704
+
 ## Intent
 
 A packaged single app (`build-app.ts` today on the Bun host, a ScriptC

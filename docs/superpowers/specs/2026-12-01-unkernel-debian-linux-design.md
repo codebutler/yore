@@ -1,5 +1,6 @@
 # Linux on unkernel with Debian
 
+**Issues:** #2616, #2617, #2619 (deferred: #2562, #2559)
 **Status:** approved by Eric (2026-12-01)
 
 ## Why

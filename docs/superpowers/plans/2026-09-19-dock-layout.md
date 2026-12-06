@@ -1,5 +1,6 @@
 # DockLayout — Visual Studio–style dockable panels for the toolkit
 
+**Issue:** #2698
 **Status:** draft, awaiting review
 **Date:** 2026-09-19
 **Origin:** Wrench planning ([2026-09-19-wrench-visual-basic-app.md](./2026-09-19-wrench-visual-basic-app.md)); survey of 23 apps' panel layouts

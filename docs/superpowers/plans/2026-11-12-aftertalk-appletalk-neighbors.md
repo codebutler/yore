@@ -1,6 +1,7 @@
 # AfterTalk in the browser: classic Macs in Neighbors
 
-**Status:** plan, nothing built. Three spikes (§3) decide whether it goes ahead as written.
+**Issue:** #2695
+**Status:** Phase 2 (Yore in the Chooser) shipped (#2413, #2422, #2423); Phase 1 (Classic Macs in Neighbors / AFP client) remains unbuilt and is tracked in #2695.
 
 > **Status as of the engine-server-features PR (2026-11-13; this block is
 > current, the sections below are history).**

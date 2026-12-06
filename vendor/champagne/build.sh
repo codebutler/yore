@@ -33,7 +33,7 @@ set -euo pipefail
 VENDOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK="${WORK:-$VENDOR_DIR/.build}"
 CHAMPAGNE_REPO="${CHAMPAGNE_REPO:-https://github.com/codebutler/Champagne.git}"
-CHAMPAGNE_REF="${CHAMPAGNE_REF:-2dc173548313407b9b889dc147c385c07af1bbc0}"
+CHAMPAGNE_REF="${CHAMPAGNE_REF:-9e2aa72edca48e79c42c93270a52e7217f1f06f9}"
 
 if ! command -v emcmake >/dev/null; then
   if [ -n "${EMSDK:-}" ] && [ -f "$EMSDK/emsdk_env.sh" ]; then

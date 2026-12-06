@@ -26,6 +26,8 @@ export interface EngineBoot {
   /** The overlay as last saved (applied in order). */
   readonly overlay: readonly OverlayChange[];
   readonly arguments: readonly string[];
+  /** Environment for the launcher (CHAMPAGNE_LOG for debugging). */
+  readonly env: Record<string, string>;
   /** Where window updates go: the painter worker's end of a channel. */
   readonly port: MessagePort | null;
   /** The input ring's buffer. */

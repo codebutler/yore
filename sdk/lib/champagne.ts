@@ -9,6 +9,7 @@
 export {
   resolveChampagneRoot,
   markChampagneRootLaunched,
+  pruneChampagneRootCaches,
   ChampagneRootUnavailableError,
   type ChampagneRoot,
 } from "../system/packages/internal/champagne-root.ts";

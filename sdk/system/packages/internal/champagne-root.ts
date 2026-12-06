@@ -29,6 +29,9 @@ import { allowsImageOriginOverride } from "./linux-debian-channel.ts";
 const PRODUCTION_ORIGIN = "https://yore.computer";
 export const offlineVersionKey = "yore.champagne.root.offlineVersion";
 export const launchedVersionKey = "yore.champagne.root.launchedVersion";
+// The image (by its cache name) Make Available Offline completed: a later
+// version that keeps the same image (a new seed or hints) is still offline.
+export const offlineCacheKey = "yore.champagne.root.offlineCache";
 
 export interface ChampagneRoot {
   readonly version: string;
@@ -40,7 +43,9 @@ export interface ChampagneRoot {
   readonly seed: string | null;
   /** The pieces to fetch before a first launch. */
   readonly hints: string | null;
-  /** The origin-private directory this version's pieces are kept in. */
+  /** The origin-private directory the image's pieces are kept in: named
+   *  after the image's sha256, so a version that changes only the seed or
+   *  the hints keeps the pieces already fetched. */
   readonly cache: string;
 }
 
@@ -119,7 +124,7 @@ export async function resolveChampagneRoot(
     sha256: image.sha256,
     seed: optionalUrl(seed, base),
     hints: optionalUrl(hints, base),
-    cache: "champagne-root-" + version,
+    cache: "champagne-root-" + image.sha256.slice(0, 16),
   };
 }
 
@@ -130,8 +135,18 @@ export function markChampagneRootLaunched(version: string): void {
 
 export async function champagneRootStatus(version?: number | string): Promise<PackageStatus> {
   const offline = readLocalStorage(offlineVersionKey);
-  if (offline)
-    return { state: offline === version ? "current" : "stale", rec: { pkgVersion: offline } };
+  if (offline) {
+    let current = offline === version;
+    if (!current && version !== undefined) {
+      // Still current when the offered version keeps the image that was made offline.
+      try {
+        current = (await resolveChampagneRoot()).cache === readLocalStorage(offlineCacheKey);
+      } catch {
+        current = false;
+      }
+    }
+    return { state: current ? "current" : "stale", rec: { pkgVersion: offline } };
+  }
   const { hasChampagneRootPieces } =
     await import("../../../platform/vendors/champagne/prefetch.ts");
   const partial = readLocalStorage(launchedVersionKey) || (await hasChampagneRootPieces());
@@ -155,6 +170,7 @@ export async function makeChampagneRootOffline(): Promise<void> {
         job.update({ value, max });
       });
       writeLocalStorage(offlineVersionKey, root.version);
+      writeLocalStorage(offlineCacheKey, root.cache);
       // Other versions go only once this one is complete: a failed download
       // leaves the copy that was offline before.
       await removeChampagneRootPieces(root.cache);
@@ -177,8 +193,18 @@ export async function removeChampagneRoot(): Promise<void> {
       await import("../../../platform/vendors/champagne/prefetch.ts");
     await removeChampagneRootPieces();
     removeLocalStorage(offlineVersionKey);
+    removeLocalStorage(offlineCacheKey);
     removeLocalStorage(launchedVersionKey);
   } finally {
     await lock.release();
   }
+}
+
+/** Deletes the piece caches of images other than `keep` (an older version's,
+ *  left behind once a launch uses a newer image). Call it while holding the
+ *  "yore.champagne.root" lock, as a session does. */
+export async function pruneChampagneRootCaches(keep: string): Promise<void> {
+  const { removeChampagneRootPieces } =
+    await import("../../../platform/vendors/champagne/prefetch.ts");
+  await removeChampagneRootPieces(keep);
 }

@@ -33,7 +33,11 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { shortcutPlatform } from "../../sdk/gui/shortcuts.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { acquireResourceLock } from "../../sdk/system/locks.ts";
-import { markChampagneRootLaunched, type ChampagneRoot } from "../../sdk/lib/champagne.ts";
+import {
+  markChampagneRootLaunched,
+  pruneChampagneRootCaches,
+  type ChampagneRoot,
+} from "../../sdk/lib/champagne.ts";
 import {
   COMMAND,
   CONTROL,
@@ -66,6 +70,7 @@ const MENU_BAR_LEVEL = 24;
 const POPUP_LEVEL = 100;
 
 const debug = (): boolean => storage.get("yore.champagne.debug") === "1";
+const logCategories = (): string | null => storage.get("yore.champagne.log");
 function log(...args: unknown[]): void {
   if (debug()) console.log("[champagne]", ...args);
 }
@@ -539,6 +544,10 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
     };
 
     markChampagneRootLaunched(opts.root.version);
+    // An older image's pieces are dead weight now (this session holds the lock).
+    void pruneChampagneRootCaches(opts.root.cache).catch((error: unknown) => {
+      log("could not prune old piece caches:", error);
+    });
     opts.onStatus({ text: "Getting Mac OS X ready" });
     const boot: EngineBoot = {
       type: "boot",
@@ -548,6 +557,10 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
       seed: opts.overlay.length ? null : opts.root.seed,
       overlay: opts.overlay,
       arguments: ["--root", "/guest", "--overlay", "/overlay", "--window", opts.app.path],
+      // localStorage["yore.champagne.log"]="task,sched" turns on the kernel's
+      // log categories (the fork's docs/development.md, CHAMPAGNE_LOG); its
+      // lines appear with the debug flag's.
+      env: logCategories() ? { CHAMPAGNE_LOG: logCategories() ?? "" } : {},
       port: channel.port1,
       input: ring.buffer,
       width,

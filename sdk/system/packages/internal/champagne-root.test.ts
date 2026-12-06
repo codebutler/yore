@@ -29,7 +29,7 @@ test("resolves latest.json, its URLs relative to the pointer", async () => {
     sha256: "b".repeat(64),
     seed: base + "1/seed.json",
     hints: base + "1/hints.json",
-    cache: "champagne-root-1",
+    cache: "champagne-root-" + "b".repeat(16),
   });
 });
 
@@ -37,7 +37,7 @@ test("seed and hints are optional", async () => {
   const root = await get({ version: "2", image: pointer.image });
   expect(root.seed).toBeNull();
   expect(root.hints).toBeNull();
-  expect(root.cache).toBe("champagne-root-2");
+  expect(root.cache).toBe("champagne-root-" + "b".repeat(16));
 });
 
 test("a 404 pointer is an unpublished system", async () => {

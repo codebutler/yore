@@ -1,10 +1,15 @@
 import { test, expect, mock } from "bun:test";
 import { WlandDisplay, type LayerCommit } from "./wland-display.ts";
-import { compose, orderedLayers } from "./wland-scene.ts";
+import { compose, gpuDamageRects, orderedLayers, type GpuImageRead } from "./wland-scene.ts";
 import { attachWland } from "./wland-host.ts";
 import type { PageToWl, WlToPage } from "./wayland-protocol.ts";
 
-async function setup() {
+async function setup(
+  opts: {
+    gl?: unknown;
+    draw?: (image: unknown, width: number, height: number) => GpuImageRead | null;
+  } = {},
+) {
   const messages: WlToPage[] = [];
   let emit!: (e: unknown) => void;
   const engine = {
@@ -23,7 +28,7 @@ async function setup() {
     keyboardLeave: mock(),
   };
   const listener = { close: mock() };
-  const vm = { vsock: { listen: () => listener }, shm: {} };
+  const vm = { vsock: { listen: () => listener }, shm: {}, gl: opts.gl };
   const port = {
     postMessage: (m: WlToPage) => {
       messages.push(m);
@@ -31,11 +36,19 @@ async function setup() {
     close: mock(),
     onmessage: (_: { data: PageToWl }) => {},
   };
-  const make = ({ onEvent }: { onEvent: typeof emit }) => {
-    emit = onEvent;
+  let options: { gpu?: { resolve(ref: unknown): unknown; release?(image: unknown): void } } = {};
+  const make = (o: { onEvent: typeof emit } & typeof options) => {
+    emit = o.onEvent;
+    options = o;
     return Promise.resolve(engine);
   };
-  const stop = await attachWland(vm as never, port as never, make as never);
+  const stop = await attachWland(
+    vm as never,
+    port as never,
+    make as never,
+    undefined,
+    opts.draw ?? (() => null),
+  );
   const post = (data: PageToWl) => {
     port.onmessage({ data });
   };
@@ -61,7 +74,7 @@ async function setup() {
       pixels: Uint8Array.of(1, 2, 3, 255),
     });
   };
-  return { messages, engine, emit, post, stop, commit };
+  return { messages, engine, emit, post, stop, commit, options: () => options };
 }
 test("maximized CSD keeps control of its titlebar when GTK removes the shadow", async () => {
   const t = await setup();
@@ -400,4 +413,80 @@ test("pointer motion gets a tick on the worker's next frame, which sends it", as
   } finally {
     t.stop();
   }
+});
+
+test("a guest GPU buffer is resolved through the renderer, flipped and opaque as its client said", async () => {
+  const image = mock((_resource: number, _opts: unknown) => "bitmap");
+  const t = await setup({ gl: { gpu: { image } } });
+  try {
+    const gpu = t.options().gpu;
+    expect(gpu).toBeDefined();
+    expect(gpu?.resolve({ resource: 7, format: 0x34325258, flags: 1 })).toBe("bitmap");
+    expect(image).toHaveBeenLastCalledWith(7, { flipY: true, opaque: true });
+    gpu?.resolve({ resource: 8, format: 0x34325241, flags: 0 });
+    expect(image).toHaveBeenLastCalledWith(8, { flipY: false, opaque: false });
+  } finally {
+    t.stop();
+  }
+});
+test("without a GPU renderer wland offers no GPU buffers", async () => {
+  const t = await setup();
+  try {
+    expect(t.options().gpu).toBeUndefined();
+  } finally {
+    t.stop();
+  }
+});
+test("a GPU buffer's commit maps its window from the drawn picture, and a missing picture waits", async () => {
+  const reads: number[][] = [];
+  const draw = mock(
+    (_image: unknown, _w: number, _h: number): GpuImageRead =>
+      (x, y, w, h) => {
+        reads.push([x, y, w, h]);
+        return new Uint8ClampedArray(w * h * 4).fill(255);
+      },
+  );
+  const t = await setup({ draw });
+  try {
+    const gpuCommit = (image: unknown) => {
+      t.emit({
+        type: "commit",
+        conn: 2,
+        surface: 9,
+        root: 9,
+        maximized: false,
+        parent: 0,
+        role: 1,
+        x: 0,
+        y: 0,
+        z: 0,
+        geometry: { x: 0, y: 0, width: 64, height: 64 },
+        width: 64,
+        height: 64,
+        logicalWidth: 64,
+        logicalHeight: 64,
+        format: "gpu",
+        damage: Int32Array.of(0, 0, 64, 64),
+        pixels: new Uint8Array(0),
+        image,
+      });
+    };
+    gpuCommit(null);
+    expect(draw).not.toHaveBeenCalled();
+    expect(t.messages.filter((m) => m.w === "open")).toEqual([]);
+    gpuCommit("bitmap");
+    expect(draw).toHaveBeenCalledWith("bitmap", 64, 64);
+    expect(reads).toEqual([[0, 0, 64, 64]]);
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(1);
+  } finally {
+    t.stop();
+  }
+});
+test("GPU damage rects carry premultiplied colour and malformed damage reads nothing", () => {
+  const read = (_x: number, _y: number, w: number, h: number) =>
+    Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 128 : 200));
+  const [rect] = gpuDamageRects(4, 4, Int32Array.of(1, 1, 2, 1), read);
+  expect(rect).toMatchObject({ x: 1, y: 1, w: 2, h: 1 });
+  expect(Array.from(rect?.data ?? [])).toEqual([100, 100, 100, 128, 100, 100, 100, 128]);
+  expect(gpuDamageRects(4, 4, Int32Array.of(3, 3, 2, 2), read)).toEqual([]);
 });

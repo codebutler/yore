@@ -88,13 +88,14 @@ async function writeSeed() {
   try {
     await fs.init();
     await fs.mkdir("/Documents");
+    const parts = [
+      new Blob([new Uint8Array([1, 2])], { type: "application/octet-stream" }),
+      new Blob([new Uint8Array([3])], { type: "application/octet-stream" }),
+    ];
     const created = await fs.write("/Documents/native.bin", {
       type: "file",
       body: "before",
-      blobs: [
-        new Blob([new Uint8Array([1, 2])], { type: "application/octet-stream" }),
-        new Blob([new Uint8Array([3])], { type: "application/octet-stream" }),
-      ],
+      blobs: parts,
       forks: {
         rsrc: new Blob([new Uint8Array([4, 5])], {
           type: "application/x-mac-resource-fork",
@@ -108,7 +109,9 @@ async function writeSeed() {
     // and restoring known content rather than depending on burst timing.
     const checkpoint = await fs.checkpointById(created.id);
     if (!checkpoint) throw new Error("Seed history checkpoint was not retained");
-    const updated = await fs.patchById(created.id, { body: "after" });
+    // New text alone would replace the blob parts (user-fs-core's `patched`);
+    // this probe keeps them, to check that both survive a reopen.
+    const updated = await fs.patchById(created.id, { body: "after", blobs: parts });
     const versions = await fs.listVersionsById(created.id);
     await fs.dispose();
     send("closed", {

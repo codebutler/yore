@@ -1,12 +1,13 @@
 // The byte tree (tree-store.ts) over the Origin Private File System, rooted at
 // one directory of it (`yorefs/` for /Home). Reads, listings, moves and
-// removals use the async handle API; byte writes go to a worker that holds a
-// synchronous access handle, so an append writes in place. Where sync
-// handles are missing the writes fall back to `createWritable`.
+// removals use the async handle API; appends and non-`createWritable`
+// replacements go to a worker that holds a synchronous access handle.
 //
 // A replacement is atomic: `createWritable` writes a swap file and swaps it
-// in on close. Appends go through the writer worker's sync access handle,
-// in place.
+// in on close; where `createWritable` is unavailable (Safari 18), replacements
+// write through the writer worker into `swapDir` (`private/stage`) and swap
+// in via `FileSystemFileHandle.move()`. Appends go through the writer worker's
+// sync access handle, in place.
 //
 // Debug: localStorage["yore.files.opfsDebug"]="1" → `[vfs-opfs]` lines,
 // including which write path this browser got (once).
@@ -41,6 +42,22 @@ function domError(name: string, message: string): Error {
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "";
+}
+
+function isUnder(parts: readonly string[], prefix: readonly string[]): boolean {
+  return (
+    prefix.length > 0 &&
+    parts.length > prefix.length &&
+    prefix.every((segment, index) => parts[index] === segment)
+  );
+}
+
+function fileHandleSupportsCreateWritable(): boolean | null {
+  const proto: unknown = (
+    globalThis as { readonly FileSystemFileHandle?: { readonly prototype?: unknown } }
+  ).FileSystemFileHandle?.prototype;
+  if (typeof proto !== "object" || proto === null) return null;
+  return typeof Reflect.get(proto, "createWritable") === "function";
 }
 
 type MovableFile = FileSystemFileHandle & {
@@ -166,10 +183,19 @@ export interface OpfsTree extends ByteTree {
   adoptFile(handle: FileSystemFileHandle, to: string): Promise<void>;
 }
 
+export interface OpfsTreeOptions {
+  /** Directory under `root` for staging replacements when `createWritable`
+   *  is unavailable. */
+  readonly swapDir?: readonly string[];
+  /** Override for whether file handles support `createWritable` (tests). */
+  readonly supportsCreateWritable?: boolean | null;
+}
+
 export function createOpfsTree(
   root: FileSystemDirectoryHandle,
   rootPath: readonly string[],
   writer: OpfsWriter,
+  options: OpfsTreeOptions = {},
 ): OpfsTree {
   // Every change to the tree passes through here (one owner per profile), so
   // handles and stats can be cached and invalidated exactly.
@@ -269,26 +295,53 @@ export function createOpfsTree(
       forget(path);
       await dir(segments(path), true);
     },
-    async write(path, data, options) {
+    async write(path, data, writeOptions) {
       forget(path);
       const parts = segments(path);
-      if (options?.append) {
+      if (writeOptions?.append) {
         // In place, through a sync access handle (no copy of the file).
         await writer.write([...rootPath, ...parts], data, true);
         return;
       }
-      // createWritable writes a swap file and swaps it in on close: the
-      // replacement lands whole, with no temporary of our own to move.
       const { dir: parent, name } = await parentOf(path);
-      const file = await parent.getFileHandle(name, { create: true });
-      const stream = await file.createWritable({ keepExistingData: false });
-      try {
-        await stream.write(data);
-        await stream.close();
-      } catch (error) {
-        await stream.abort().catch(() => undefined);
-        throw error;
+      const supportsWritable = options.supportsCreateWritable ?? fileHandleSupportsCreateWritable();
+      if (supportsWritable !== false) {
+        // createWritable writes a swap file and swaps it in on close: the
+        // replacement lands whole, with no temporary of our own to move.
+        const file = await parent.getFileHandle(name, { create: true });
+        if (typeof file.createWritable === "function") {
+          const stream = await file.createWritable({ keepExistingData: false });
+          try {
+            await stream.write(data);
+            await stream.close();
+          } catch (error) {
+            await stream.abort().catch(() => undefined);
+            throw error;
+          }
+          return;
+        }
       }
+      if (writer.kind !== "sync-handle")
+        throw domError("NotSupportedError", "This browser cannot write OPFS files");
+      const swapDir = options.swapDir;
+      if (swapDir && swapDir.length > 0 && !isUnder(parts, swapDir)) {
+        const swapParent = await dir([...swapDir], true);
+        const swapName = `.opfs-write-${crypto.randomUUID()}`;
+        const swapParts = [...swapDir, swapName];
+        let moved = false;
+        try {
+          await writer.write([...rootPath, ...swapParts], data, false);
+          const staged = (await swapParent.getFileHandle(swapName)) as MovableFile;
+          if (typeof staged.move === "function") {
+            await staged.move(parent, name);
+            moved = true;
+            return;
+          }
+        } finally {
+          if (!moved) await swapParent.removeEntry(swapName).catch(() => undefined);
+        }
+      }
+      await writer.write([...rootPath, ...parts], data, false);
     },
     async truncate(path, size) {
       forget(path);

@@ -282,6 +282,7 @@ mock.module(root + "sdk/platform/browser-page-host.ts", () => ({
   browserPageHost: {},
   showProfileNotice: () => ({ onRequest(fn) { click = fn; }, wait() {}, close() {} }),
   checkProfileWorker: async () => { probes++; return "reloading"; },
+  onProfilePageCache: () => () => {},
 }));
 mock.module(root + "sdk/platform/browser-storage.ts", () => ({
   browserStorage: {session: {get: () => null}}
@@ -330,5 +331,112 @@ registration.active = controller;
 assert.equal(await checkProfileWorker(), "reloading");
 assert.equal(unregisters, 1);
 assert.equal(reloads, 2);
+`);
+});
+
+test("fatal boot failure releases the profile Web Lock so a second tab can enter", async () => {
+  await runIsolated(`
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { createMemoryLockManager, acquireResourceLock } = await import(root + "sdk/system/locks.ts");
+Object.defineProperty(navigator, "locks", { value: createMemoryLockManager() });
+mock.module(root + "sdk/platform/browser-page-host.ts", () => ({
+  browserPageHost: {},
+  showProfileNotice() { throw new Error("unexpected profile notice"); },
+  checkProfileWorker: async () => "ready",
+  onProfilePageCache: () => () => {},
+}));
+mock.module(root + "sdk/platform/browser-storage.ts", () => ({
+  browserStorage: { session: { get: () => null, delete() {} } },
+}));
+let handoffs = 0;
+mock.module(root + "shell/browser-desktop.ts", () => ({
+  boot: async () => { throw new Error("vfs boom"); },
+  stopForHandoff: async () => { handoffs++; },
+}));
+const error = await import(root + "shell/main.ts").catch((e) => e);
+assert.equal(error?.message, "vfs boom");
+assert.equal(handoffs, 0);
+const nextOwner = await acquireResourceLock("yore.profile");
+assert.notEqual(nextOwner, null);
+await nextOwner.release();
+process.exit(0);
+`);
+});
+
+test("profile page cache releases lock on persist and reloads on restore", async () => {
+  await runIsolated(`
+import { mock } from "bun:test";
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const { createMemoryLockManager, acquireResourceLock } = await import(root + "sdk/system/locks.ts");
+Object.defineProperty(navigator, "locks", { value: createMemoryLockManager() });
+let cacheHandlers = null;
+let reloads = 0;
+mock.module(root + "sdk/platform/browser-page-host.ts", () => ({
+  browserPageHost: { reload() { reloads++; } },
+  showProfileNotice() { throw new Error("unexpected profile notice"); },
+  checkProfileWorker: async () => "ready",
+  onProfilePageCache(handlers) {
+    cacheHandlers = handlers;
+    return () => {};
+  },
+}));
+mock.module(root + "sdk/platform/browser-storage.ts", () => ({
+  browserStorage: { session: { get: () => null, delete() {} } },
+}));
+const { enterBrowserProfile } = await import(root + "shell/browser-profile.ts");
+const owner = await enterBrowserProfile();
+assert.ok(cacheHandlers);
+assert.equal(await acquireResourceLock("yore.profile"), null);
+cacheHandlers.onPersist();
+await new Promise(resolve => setTimeout(resolve, 0));
+const nextOwner = await acquireResourceLock("yore.profile");
+assert.notEqual(nextOwner, null);
+await nextOwner.release();
+owner(async () => { throw new Error("handoff must stay unarmed after release"); });
+cacheHandlers.onRestore();
+assert.equal(reloads, 1);
+process.exit(0);
+`);
+
+  await runIsolated(`
+import { strict as assert } from "node:assert";
+const root = ${JSON.stringify(root)};
+const listeners = new Map();
+globalThis.window = {
+  addEventListener(type, fn) {
+    const set = listeners.get(type) ?? new Set();
+    set.add(fn);
+    listeners.set(type, set);
+  },
+  removeEventListener(type, fn) {
+    listeners.get(type)?.delete(fn);
+  },
+};
+const dispatch = (type, persisted) => {
+  for (const fn of [...(listeners.get(type) ?? [])]) fn({ persisted });
+};
+const { onProfilePageCache } = await import(root + "sdk/platform/browser-page-host.ts");
+let persistedCount = 0;
+let restoredCount = 0;
+const stop = onProfilePageCache({
+  onPersist() { persistedCount++; },
+  onRestore() { restoredCount++; },
+});
+dispatch("pagehide", false);
+dispatch("pageshow", false);
+assert.equal(persistedCount, 0);
+assert.equal(restoredCount, 0);
+dispatch("pagehide", true);
+dispatch("pageshow", true);
+assert.equal(persistedCount, 1);
+assert.equal(restoredCount, 1);
+stop();
+dispatch("pagehide", true);
+dispatch("pageshow", true);
+assert.equal(persistedCount, 1);
+assert.equal(restoredCount, 1);
 `);
 });

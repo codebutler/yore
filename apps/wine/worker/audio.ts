@@ -32,7 +32,14 @@ type PostFn = (msg: WorkerToMain, transfer?: Transferable[]) => void;
 export type WorkerAudio = ReturnType<typeof createWorkerAudio>;
 export type WorkerAudioContextValue = InstanceType<WorkerAudio["AudioContextClass"]>;
 
-export function createWorkerAudio(post: PostFn) {
+/** Calls `release(id)` once a registered proxy is collected. */
+export type ProxyFinalizer = (release: (id: number) => void) => {
+  register(target: object, id: number): void;
+};
+
+const finalizationRegistry: ProxyFinalizer = (release) => new FinalizationRegistry(release);
+
+export function createWorkerAudio(post: PostFn, finalizer: ProxyFinalizer = finalizationRegistry) {
   let nextId = 1; // node + buffer id space; 0 = the main-side master gain
   let queue: AudioOp[] = [];
   let transfers: Transferable[] = [];
@@ -66,6 +73,14 @@ export function createWorkerAudio(post: PostFn) {
     }
   }
 
+  // The main side keeps a node or buffer for as long as the guest may use it
+  // again: a synth reconnects its output, and plays one noise buffer for
+  // every drum hit. When the proxy here is collected, the guest is done with
+  // it, so the main side may drop its copy.
+  const released = finalizer((id) => {
+    op({ op: "release", id });
+  });
+
   function currentTime(): number {
     if (!synced) return 0;
     return baseCtxTime + (performance.now() - baseAt) / 1000;
@@ -74,8 +89,8 @@ export function createWorkerAudio(post: PostFn) {
   class ParamProxy {
     private _value: number;
     constructor(
-      private node: number,
-      private name: AudioParamName,
+      readonly node: number,
+      readonly name: AudioParamName,
       defaultValue: number,
     ) {
       this._value = defaultValue;
@@ -98,6 +113,10 @@ export function createWorkerAudio(post: PostFn) {
     exponentialRampToValueAtTime(v: number, t: number): void {
       this._value = v;
       this.call("exponentialRampToValueAtTime", [v, t]);
+    }
+    setTargetAtTime(v: number, t: number, timeConstant: number): void {
+      this._value = v;
+      this.call("setTargetAtTime", [v, t, timeConstant]);
     }
     cancelScheduledValues(t: number): void {
       this.call("cancelScheduledValues", [t]);
@@ -131,6 +150,7 @@ export function createWorkerAudio(post: PostFn) {
       this.channels = remote
         ? null
         : Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+      released.register(this, this.id);
     }
     /** Main-side decoded buffer: only the duration is known worker-side. */
     static remote(id: number, duration: number): BufferProxy {
@@ -158,15 +178,28 @@ export function createWorkerAudio(post: PostFn) {
     constructor(kind: AudioNodeKind) {
       this.id = nextId++;
       op({ op: "node", id: this.id, kind });
+      released.register(this, this.id);
     }
     connect(target: unknown): unknown {
+      if (target instanceof ParamProxy) {
+        op({ op: "connect-param", id: this.id, target: target.node, param: target.name });
+        return undefined;
+      }
       const t =
         target instanceof NodeProxy ? target.id : target instanceof DestinationProxy ? 0 : null;
       if (t !== null) op({ op: "connect", id: this.id, target: t });
       return target;
     }
-    disconnect(): void {
-      op({ op: "disconnect", id: this.id });
+    disconnect(target?: unknown): void {
+      if (target instanceof ParamProxy) {
+        op({ op: "disconnect", id: this.id, target: target.node, param: target.name });
+      } else if (target instanceof NodeProxy) {
+        op({ op: "disconnect", id: this.id, target: target.id });
+      } else if (target instanceof DestinationProxy) {
+        op({ op: "disconnect", id: this.id, target: 0 });
+      } else {
+        op({ op: "disconnect", id: this.id });
+      }
     }
     protected watchEnded(cb: (() => void) | null): void {
       if (!cb) {
@@ -202,10 +235,16 @@ export function createWorkerAudio(post: PostFn) {
 
   class OscillatorProxy extends NodeProxy {
     readonly frequency: ParamProxy;
+    readonly detune: ParamProxy;
     private _type = "sine";
     constructor() {
       super("osc");
       this.frequency = new ParamProxy(this.id, "frequency", 440);
+      this.detune = new ParamProxy(this.id, "detune", 0);
+    }
+    setPeriodicWave(wave: PeriodicWaveProxy): void {
+      this._type = "custom";
+      op({ op: "osc-wave", id: this.id, wave: wave.id });
     }
     get type(): string {
       return this._type;
@@ -227,11 +266,13 @@ export function createWorkerAudio(post: PostFn) {
 
   class BufferSourceProxy extends NodeProxy {
     readonly playbackRate: ParamProxy;
+    readonly detune: ParamProxy;
     private _buffer: BufferProxy | null = null;
     private _loop = false;
     constructor() {
       super("src");
       this.playbackRate = new ParamProxy(this.id, "playbackRate", 1);
+      this.detune = new ParamProxy(this.id, "detune", 0);
     }
     get buffer(): BufferProxy | null {
       return this._buffer;
@@ -258,6 +299,40 @@ export function createWorkerAudio(post: PostFn) {
     }
     stop(when?: number): void {
       op({ op: "stop", id: this.id, when: when ?? null });
+    }
+  }
+
+  class ConvolverProxy extends NodeProxy {
+    private _buffer: BufferProxy | null = null;
+    constructor() {
+      super("convolver");
+    }
+    get buffer(): BufferProxy | null {
+      return this._buffer;
+    }
+    set buffer(b: BufferProxy | null) {
+      this._buffer = b;
+      if (b) {
+        b.ensureUploaded();
+        op({ op: "convbuf", id: this.id, buf: b.id });
+      }
+    }
+  }
+
+  /** Its settings stay the browser's defaults; nothing here changes them. */
+  class DynamicsCompressorProxy extends NodeProxy {
+    constructor() {
+      super("compressor");
+    }
+  }
+
+  class PeriodicWaveProxy {
+    readonly id = nextId++;
+    constructor(real: ArrayLike<number>, imag: ArrayLike<number>) {
+      const re = Float32Array.from(real);
+      const im = Float32Array.from(imag);
+      op({ op: "wave", id: this.id, real: re, imag: im }, [re.buffer, im.buffer]);
+      released.register(this, this.id);
     }
   }
 
@@ -288,6 +363,15 @@ export function createWorkerAudio(post: PostFn) {
     }
     createBufferSource(): BufferSourceProxy {
       return new BufferSourceProxy();
+    }
+    createConvolver(): ConvolverProxy {
+      return new ConvolverProxy();
+    }
+    createDynamicsCompressor(): DynamicsCompressorProxy {
+      return new DynamicsCompressorProxy();
+    }
+    createPeriodicWave(real: ArrayLike<number>, imag: ArrayLike<number>): PeriodicWaveProxy {
+      return new PeriodicWaveProxy(real, imag);
     }
     createBuffer(channels: number, length: number, rate: number): BufferProxy {
       return new BufferProxy(channels, length, rate);

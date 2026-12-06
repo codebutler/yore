@@ -158,4 +158,96 @@ describe("worker audio proxy", () => {
     audio.onEnded(osc.id); // one-shot — a second reply is ignored
     expect(ended).toBe(1);
   });
+
+  // TinySynth's graph: an LFO into each voice's detune, FM into a gain's
+  // param, a periodic wave, a reverb convolver, and a compressor it rebinds.
+  test("synth graph: param connections, waves, convolver, compressor", async () => {
+    const { AC, flush, ops } = harness();
+    const ac = new AC({ sampleRate: 44100 });
+    const lfo = ac.createOscillator();
+    const voice = ac.createOscillator();
+    const mod = ac.createGain();
+    lfo.connect(mod);
+    mod.connect(voice.detune);
+    mod.disconnect(voice.detune);
+    voice.detune.setTargetAtTime(0, 1, 0.05);
+    const wave = ac.createPeriodicWave(new Float32Array(3), Float32Array.from([0, 1, 0.5]));
+    voice.setPeriodicWave(wave);
+    const conv = ac.createConvolver();
+    const ir = ac.createBuffer(2, 4, 44100);
+    conv.buffer = ir;
+    const comp = ac.createDynamicsCompressor();
+    const master = ac.createGain();
+    comp.connect(master);
+    comp.disconnect();
+    comp.connect(master);
+    await flush();
+    const o = ops();
+    expect(o).toContainEqual({
+      op: "connect-param",
+      id: mod.id,
+      target: voice.id,
+      param: "detune",
+    });
+    expect(o).toContainEqual({
+      op: "disconnect",
+      id: mod.id,
+      target: voice.id,
+      param: "detune",
+    });
+    expect(o).toContainEqual({
+      op: "param",
+      id: voice.id,
+      param: "detune",
+      method: "setTargetAtTime",
+      args: [0, 1, 0.05],
+    });
+    const waveOp = o.find((x) => x.op === "wave");
+    expect(waveOp && "imag" in waveOp ? Array.from(waveOp.imag) : null).toEqual([0, 1, 0.5]);
+    expect(o).toContainEqual({ op: "osc-wave", id: voice.id, wave: wave.id });
+    expect(o.filter((x) => x.op === "node").map((x) => ("kind" in x ? x.kind : ""))).toEqual([
+      "osc",
+      "osc",
+      "gain",
+      "convolver",
+      "compressor",
+      "gain",
+    ]);
+    expect(o).toContainEqual({ op: "convbuf", id: conv.id, buf: ir.id });
+    // A disconnect with no target is not the end of the node: it connects again.
+    expect(o.filter((x) => x.op === "connect" && x.id === comp.id)).toHaveLength(2);
+    expect(o.some((x) => x.op === "release")).toBe(false);
+  });
+
+  // The main side keeps nodes, buffers and waves until the worker drops them.
+  // (bun test never runs FinalizationRegistry callbacks, so the test
+  // collects by hand.)
+  test("a collected node, buffer or wave is released on the main side", async () => {
+    const registered = new Map<object, number>();
+    let collect = (_id: number): void => {};
+    const posted: WorkerToMain[] = [];
+    const audio = createWorkerAudio(
+      (msg) => posted.push(msg),
+      (release) => {
+        collect = release;
+        return {
+          register: (target, id) => {
+            registered.set(target, id);
+          },
+        };
+      },
+    );
+    const ac = new audio.AudioContextClass({ sampleRate: 44100 });
+    const gain = ac.createGain();
+    const buffer = ac.createBuffer(1, 4, 44100);
+    const wave = ac.createPeriodicWave([0, 0], [0, 1]);
+    const byNumber = (a: number, b: number): number => a - b;
+    expect([...registered.values()].sort(byNumber)).toEqual(
+      [gain.id, buffer.id, wave.id].sort(byNumber),
+    );
+    collect(buffer.id);
+    await Promise.resolve();
+    const ops = posted.flatMap((msg) => (msg.type === "audio-ops" ? msg.ops : []));
+    expect(ops.at(-1)).toEqual({ op: "release", id: buffer.id });
+  });
 });

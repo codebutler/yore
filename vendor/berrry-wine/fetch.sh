@@ -36,6 +36,10 @@ LIB_FILES=(
   worker-imports.js vfs-seed.js shared-heap.js host-imports.js thread-manager.js
   hlp-parser.js
 )
+# Third-party libraries the engine looks up by global name: TinySynth, the
+# General MIDI synthesizer MIDI output plays through (without it the engine
+# falls back to plain oscillators).
+VENDOR_LIB_FILES=(webaudio-tinysynth.js)
 # The shared render Worker the GPU stream (Direct3D, OpenGL, Glide) draws in,
 # the adapters it importScripts by name, and the host-import signatures its
 # manager fetches.
@@ -66,10 +70,11 @@ echo "Building the engine (tools/build-compile-wat.js)…"
 ( cd "$SRC" && node tools/build-compile-wat.js --out="$TMP/wine-assembly.wasm" >/dev/null )
 
 rm -rf lib src build fonts icons
-mkdir -p lib build src fonts/subset fonts/liberation fonts/comic-relief icons/system
+mkdir -p lib/vendor build src fonts/subset fonts/liberation fonts/comic-relief icons/system
 cp "$SRC/host.js" host.js
 cp "$SRC/LICENSE" LICENSE
 for f in "${LIB_FILES[@]}" "${RENDER_FILES[@]}"; do cp "$SRC/lib/$f" "lib/$f"; done
+for f in "${VENDOR_LIB_FILES[@]}"; do cp "$SRC/lib/vendor/$f" "lib/vendor/$f"; done
 cp "$TMP/wine-assembly.wasm" build/wine-assembly.wasm
 cp "$TMP/wine-assembly.compat.wasm" build/wine-assembly.compat.wasm
 cp "$SRC/src/api_table.json" src/api_table.json

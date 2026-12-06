@@ -88,7 +88,11 @@ export function installWineWorkerShim(opts: WineWorkerShimOpts): void {
   };
   Object.assign(g, {
     open,
+    // A library may declare a custom element whenever customElements exists
+    // (TinySynth's <webaudio-tinysynth>). Declaring one needs a base class;
+    // define() then ignores it, since a worker has no document to put it in.
     customElements: { define() {}, get: () => undefined },
+    HTMLElement: function HTMLElement() {},
     AudioContext: opts.audioContextClass,
   });
 }

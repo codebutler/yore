@@ -2,7 +2,7 @@
 // starts: the registry and INI values its installer would have written, its
 // process environment, and the files the engine mounts itself (aliases at
 // several guest paths, images it decodes). Generic: every value comes from
-// the catalog entry (apps/wine/catalog.ts), never from which program it is.
+// the catalog entry (apps/berrrywine/catalog.ts), never from which program it is.
 //
 // Pure over injected engine surfaces, so it is bun-tested without the
 // vendored runtime (launch-setup.test.ts).

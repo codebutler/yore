@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { WINE_DEMOS, type WineDemo } from "./catalog.ts";
-import { demoMounts, demoSetup, planFiles } from "./demos-store.ts";
+import {
+  demoMounts,
+  demoSetup,
+  moveLegacyFolder,
+  planFiles,
+  type LegacyFolderFs,
+} from "./demos-store.ts";
 
 const base: WineDemo = { id: "t", label: "T", group: "G", exe: "bin/t.exe" };
 
@@ -78,5 +84,58 @@ describe("the generated catalog", () => {
     for (const id of ["wep16_rodent", "dxball", "winamp", "quake2_demo", "aoe1", "scr_corbis"]) {
       expect(ids.has(id)).toBe(true);
     }
+  });
+});
+
+describe("moveLegacyFolder", () => {
+  function fakeFs(paths: string[]): LegacyFolderFs & { paths: Set<string>; moves: string[] } {
+    const set = new Set(paths);
+    const moves: string[] = [];
+    return {
+      paths: set,
+      moves,
+      stat: (path) => Promise.resolve(set.has(path) ? { path } : null),
+      list: (path) =>
+        Promise.resolve(
+          [...set]
+            .filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"))
+            .map((p) => ({ name: p.slice(path.length + 1) })),
+        ),
+      move: (from, to) => {
+        moves.push(`${from} -> ${to}`);
+        const moving = [...set].filter((p) => p === from || p.startsWith(`${from}/`));
+        for (const p of moving) {
+          set.delete(p);
+          set.add(to + p.slice(from.length));
+        }
+        return Promise.resolve({});
+      },
+    };
+  }
+
+  test("does nothing when the old folder is absent", async () => {
+    const fs = fakeFs(["/L/new"]);
+    expect(await moveLegacyFolder(fs, "/L/old", "/L/new")).toBe(0);
+    expect(fs.moves).toEqual([]);
+  });
+
+  test("moves the whole folder when the new one does not exist", async () => {
+    const fs = fakeFs(["/L/old", "/L/old/Programs", "/L/old/Programs/FreeCell"]);
+    expect(await moveLegacyFolder(fs, "/L/old", "/L/new")).toBe(1);
+    expect(fs.moves).toEqual(["/L/old -> /L/new"]);
+    expect(fs.paths.has("/L/new/Programs/FreeCell")).toBe(true);
+  });
+
+  test("merges into an existing folder, leaving entries both have", async () => {
+    const fs = fakeFs([
+      "/L/old",
+      "/L/old/Programs",
+      "/L/old/prefix.reg",
+      "/L/new",
+      "/L/new/Programs",
+    ]);
+    expect(await moveLegacyFolder(fs, "/L/old", "/L/new")).toBe(1);
+    expect(fs.moves).toEqual(["/L/old/prefix.reg -> /L/new/prefix.reg"]);
+    expect(fs.paths.has("/L/old/Programs")).toBe(true);
   });
 });

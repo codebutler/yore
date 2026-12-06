@@ -2,7 +2,7 @@
 
 `vendor/berrry-wine/` is an x86 + Win32 interpreter written in WAT (the
 project was called wine-assembly until upstream renamed it). pc runs
-real Win32 PE executables on it (`apps/wine/`). Two rules dominate everything
+real Win32 PE executables on it (`apps/berrrywine/`). Two rules dominate everything
 else in this area, and both were learned the expensive way (PR #802):
 
 1. **The `codebutler/berrry-wine` fork is the source of record. Generic fixes
@@ -43,7 +43,7 @@ else in this area, and both were learned the expensive way (PR #802):
   stack.** The fork owns the whole `ws2_32` surface and carries connections
   as vln/1 frames on a virtual LAN wire; its optional uplink
   (`ctx.netUplink` + `ctx.vlanWire`) is where pc plugs in, and
-  `apps/wine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
+  `apps/berrrywine/worker/uplink.ts` relays those streams to Yore's vnet/Wisp
   seam. Keep
   `vendor/berrry-wine/patches/` absent. If standalone behavior must change,
   change the fork first.
@@ -55,7 +55,7 @@ else in this area, and both were learned the expensive way (PR #802):
   Rich tracing already exists — `--trace-api`, `--trace-gdi`, `--trace-dc`,
   `--trace-host=`, `--count=`, `--break-api=` — **use it before adding any
   `console.log`**.
-- **In the browser, `localStorage["yore.wine.userTrace"]="1"`** (or a
+- **In the browser, `localStorage["yore.berrrywine.userTrace"]="1"`** (or a
   category mask: 1 = non-client presses, system commands and window icons
   set, 2 = menus, 4 = every window-icon lookup, 8 = a canary on the class-slot
   table right after the paint scratch ring) turns
@@ -70,7 +70,7 @@ else in this area, and both were learned the expensive way (PR #802):
 
 The emulator's job is to implement x86 + Win32 semantics correctly. It must
 behave identically no matter which program is loaded. **Banned outright**, in
-both `vendor/berrry-wine/` and pc's `apps/wine/`:
+both `vendor/berrry-wine/` and pc's `apps/berrrywine/`:
 
 - Matching on a window title, class name, or module/exe name to change behavior
   (`/Comic Chat/i.test(win.title)`, `if (exe === "putty.exe")`, …).
@@ -110,7 +110,7 @@ done.
 - **Emulator (`vendor/berrry-wine/`, the fork):** x86 execution, Win32/GDI/
   comctl32 semantics, the WAT-native controls, the renderer's window model.
   Knows nothing about pc.
-- **pc's app layer (`apps/wine/`):** the pc window, canvas transfer/
+- **pc's app layer (`apps/berrrywine/`):** the pc window, canvas transfer/
   compositing, input, lifecycle, VFS/registry/clipboard/socket bridges.
   Knows nothing about which guest program is running.
 
@@ -141,7 +141,7 @@ ListView** their *own* per-control canvases (`_usesOwnWindowSurface` in
 `_repaintOnce` via `_compositeChildSurfaces(parent, transform)`.
 
 pc **replaces `_repaintOnce` wholesale** with its managed compositor (`compose()`
-in `apps/wine/worker/guest-main.ts`), because pc fans each guest top-level out
+in `apps/berrrywine/worker/guest-main.ts`), because pc fans each guest top-level out
 to its own pc window canvas. The renderer draws through `r.surface` (a
 `CanvasSurface` over `r.ctx`) in guest-screen coordinates, so `compose()` points
 both at each view, translated to the window's crop, and must run every

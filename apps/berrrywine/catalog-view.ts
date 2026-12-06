@@ -97,14 +97,14 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
 
   // Open, Run and Remove are the catalog's own commands. Run and Remove name
   // the selected program, so their labels follow the selection.
-  const openCommand = new Command("wine.open", "Open Windows Program…")
+  const openCommand = new Command("berrrywine.open", "Open Windows Program…")
     .icon("folder")
     .group("Program")
     .shortcut("mod+o")
     .onRun(() => {
       ownAction(() => opts.onOpen());
     });
-  const runCommand = new Command("wine.run", "Run Program")
+  const runCommand = new Command("berrrywine.run", "Run Program")
     .icon("play")
     .group("Program")
     .bindEnabled(computed(() => selectedRow.get() !== null))
@@ -112,7 +112,7 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
       const r = selectedRow.get();
       if (r) ownAction(() => opts.onRun(r.demo));
     });
-  const removeCommand = new Command("wine.remove", "Remove Program")
+  const removeCommand = new Command("berrrywine.remove", "Remove Program")
     .icon("trash")
     .group("Program")
     .bindEnabled(computed(() => selectedRow.get()?.installed === true))
@@ -134,7 +134,7 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
   ];
   // The category filter is a submenu of radio rows; the command reads as
   // checked while a category (not "All categories") is chosen.
-  const categoryCommand = new Command("wine.category", "Category")
+  const categoryCommand = new Command("berrrywine.category", "Category")
     .icon("filter")
     .group("View")
     .bindChecked(computed(() => group.get() !== ""))
@@ -182,17 +182,21 @@ function demosView(window: Window, opts: DemosViewOpts): DemosViewControls {
       viewMode.set(value);
     });
 
-  window.addToolbarItem(new ToolbarItem("wine.search", "Search").icon("search").content(search));
-  window.addToolbarItem(new ToolbarItem("wine.view", "View").icon("grid-2x2").content(viewToggle));
+  window.addToolbarItem(
+    new ToolbarItem("berrrywine.search", "Search").icon("search").content(search),
+  );
+  window.addToolbarItem(
+    new ToolbarItem("berrrywine.view", "View").icon("grid-2x2").content(viewToggle),
+  );
   window.toolbar(
     [
-      "wine.open",
-      "wine.run",
-      "wine.remove",
+      "berrrywine.open",
+      "berrrywine.run",
+      "berrrywine.remove",
       "flexible-space",
-      "wine.category",
-      "wine.search",
-      "wine.view",
+      "berrrywine.category",
+      "berrrywine.search",
+      "berrrywine.view",
     ],
     { id: "main" },
   );

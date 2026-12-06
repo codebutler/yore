@@ -38,10 +38,10 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.berrrywine.decorations", "managed");
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
-  localStorage.setItem("yore.wine.cursorDebug", "1");
-  localStorage.setItem("yore.wine.verbose", "0");
+  localStorage.setItem("yore.berrrywine.cursorDebug", "1");
+  localStorage.setItem("yore.berrrywine.verbose", "0");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem("yore.tips.showOnStartup", "0");
 });
@@ -114,7 +114,7 @@ console.log("launchResult", launchResult);
 for (let i = 0; i < 45; i++) {
   await page.waitForTimeout(1000);
   const state = await page.evaluate(() => {
-    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+    const wins = [...document.querySelectorAll('.yore-window[app="berrrywine"]')];
     const dlg = document.querySelector("dialog.yore-dialog, .yore-dialog");
     return {
       wins: wins.map((w) => {
@@ -169,7 +169,7 @@ await page.screenshot({ path: path.join(SHOTS, "putty-after-launch.png"), fullPa
 console.log("Screenshot →", path.join(SHOTS, "putty-after-launch.png"));
 
 const info = await page.evaluate(() => {
-  const wins = [...document.querySelectorAll('.yore-window[app="wine"]')];
+  const wins = [...document.querySelectorAll('.yore-window[app="berrrywine"]')];
   return wins.map((w) => {
     if (!(w instanceof HTMLElement)) throw new Error("Wine window is not an HTML element");
     const root = window.__pcE2E?.root(w);

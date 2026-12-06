@@ -16,11 +16,16 @@ import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.
 
 export type WineDecorations = "managed" | "native";
 
-const KEY = "yore.wine.decorations";
+const KEY = "yore.berrrywine.decorations";
+// The app was "Wine" until it took upstream's name; a choice saved under the
+// old key still counts until the next write.
+const LEGACY_KEY = "yore.wine.decorations";
 const DEFAULT: WineDecorations = "native";
 
 export function wineDecorations(): WineDecorations {
-  return readLocalStorage(KEY) === "managed" ? "managed" : DEFAULT;
+  return (readLocalStorage(KEY) ?? readLocalStorage(LEGACY_KEY)) === "managed"
+    ? "managed"
+    : DEFAULT;
 }
 
 export function setWineDecorations(mode: WineDecorations): void {
@@ -28,16 +33,16 @@ export function setWineDecorations(mode: WineDecorations): void {
 }
 
 // ── Cursor-pipeline debug logging ───────────────────────────────────────────
-// localStorage["yore.wine.cursorDebug"] = "1" → both drivers narrate the whole
+// localStorage["yore.berrrywine.cursorDebug"] = "1" → both drivers narrate the whole
 // cursor path to the console ([wine-cursor] lines): per-move hit-test codes,
 // guest post-queue depth, every set_cursor from the guest, transition resets,
 // and post drops. For diagnosing "the cursor didn't change" reports.
 
 export function wineCursorDebug(): boolean {
-  return readLocalStorage("yore.wine.cursorDebug") === "1";
+  return readLocalStorage("yore.berrrywine.cursorDebug") === "1";
 }
 
-// localStorage["yore.wine.userTrace"] = "1" (or a category mask) → narrate a
+// localStorage["yore.berrrywine.userTrace"] = "1" (or a category mask) → narrate a
 // press from the renderer's routing decision ([wine-input] lines: which
 // window, which branch, which hit code) through USER inside the engine
 // ([user-trace] lines: non-client presses, system commands and icons set = 1,
@@ -46,15 +51,15 @@ export function wineCursorDebug(): boolean {
 // For "I clicked it and nothing happened": the two halves meet where the
 // renderer hands the press to WAT.
 export function wineUserTrace(): number {
-  const raw = readLocalStorage("yore.wine.userTrace");
+  const raw = readLocalStorage("yore.berrrywine.userTrace");
   if (!raw || raw === "0") return 0;
   if (raw === "1") return 0xffffffff;
   const mask = Number(raw);
   return Number.isFinite(mask) ? mask >>> 0 : 0xffffffff;
 }
 
-// localStorage["yore.wine.focusDebug"] = "1" → narrate host-focus edges
+// localStorage["yore.berrrywine.focusDebug"] = "1" → narrate host-focus edges
 // ([wine-focus] lines) when the Wine group loses/gains Yore activation.
 export function wineFocusDebug(): boolean {
-  return readLocalStorage("yore.wine.focusDebug") === "1";
+  return readLocalStorage("yore.berrrywine.focusDebug") === "1";
 }

@@ -1,15 +1,15 @@
-# Wine
+# Berrrywine
 
-Wine runs real **Windows 98 programs** — unmodified Win32 and 16-bit Windows
+Berrrywine runs real **Windows 98 programs** — unmodified Win32 and 16-bit Windows
 `.exe` files — right
 on the desktop. There's no machine emulator underneath: an x86 interpreter
 written in WebAssembly ([berrry-wine](https://github.com/vgrichina/berrry-wine))
 decodes the program's machine code and services its Win32 API calls, drawing
-authentic Win98 windows.
+authentic Win98 windows. The app takes its name from that engine.
 
-## The Wine window
+## The Berrrywine window
 
-Launching **Wine** from the Start menu opens a catalog of classic Windows 98
+Launching **Berrrywine** from the Start menu opens a catalog of classic Windows 98
 programs — every program on the [berrry.wine](https://berrry.wine) desktop
 (accessories, Entertainment Pack games, Plus! 98 screen savers, freeware and
 game demos such as StarCraft, Quake II and Age of Empires), plus DirectX
@@ -18,7 +18,7 @@ From here you can:
 
 - **Browse by category** in the left rail, or sort the table by name/category/status.
 - **Double-click a program** (or select it and press **Run**): the first run
-  downloads its files into `/Home/Library/wine/Programs/`, then launches it.
+  downloads its files into `/Home/Library/berrrywine/Programs/`, then launches it.
   After that it runs offline from your disk.
 - **Open…** runs a Windows program (`.exe` or `.scr`) straight from your own
   files.
@@ -26,10 +26,10 @@ From here you can:
 
 ## Running your own programs
 
-- **Double-click any `.exe`** (or `.scr` screensaver) in Filer — Wine runs it.
+- **Double-click any `.exe`** (or `.scr` screensaver) in Filer — Berrrywine runs it.
   16-bit Windows programs run here too; DOS programs are detected by their
   header and handed to DOSBox instead, so the right machine always starts.
-- **Double-click a `.hlp`** (classic WinHelp) — Wine opens it with Microsoft's
+- **Double-click a `.hlp`** (classic WinHelp) — Berrrywine opens it with Microsoft's
   `winhlp32.exe`.
 - Everything sitting next to the `.exe` in its folder is mapped into the
   program's `C:\` drive, so data files, level packs, and DLLs it needs are
@@ -43,7 +43,7 @@ the session).
 
 By default each program wears its **own Win98 titlebar and frame** floating
 directly on the desktop — the authentic look. You can switch to pc-style
-frames (each program in a pc window) via the `yore.wine.decorations` preference
+frames (each program in a pc window) via the `yore.berrrywine.decorations` preference
 (`native` ↔ `managed`).
 
 ## Good first picks

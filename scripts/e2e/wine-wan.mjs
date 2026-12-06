@@ -218,7 +218,7 @@ await page.evaluate(async () => {
 
 // The guest fetches before it opens its window, so the transcript is the
 // signal; the window only has to exist (its canvas is renderer-private).
-await page.waitForFunction(() => document.querySelector('.yore-window[app="wine"]'), null, {
+await page.waitForFunction(() => document.querySelector('.yore-window[app="berrrywine"]'), null, {
   timeout: 120000,
   polling: 300,
 });
@@ -243,7 +243,7 @@ await page.waitForTimeout(1200);
 await page.screenshot({ path: path.join(SHOTS, "wine-httpget.png") });
 try {
   const box = await page.evaluate(() => {
-    const win = document.querySelector('.yore-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="berrrywine"]');
     const r = win.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   });

@@ -108,7 +108,7 @@ function makeVfs(): LiveGuestFs {
           if (!exists) return 0;
           requiredFixtureValue(
             files.get(n),
-            "apps/wine/live-fs.test.ts requires files.get(n)",
+            "apps/berrrywine/live-fs.test.ts requires files.get(n)",
           ).data = new Uint8Array(0);
           break;
         default:

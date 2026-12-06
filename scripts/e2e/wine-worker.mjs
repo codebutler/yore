@@ -56,7 +56,7 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
 
 // Decoration mode under test, then reload so the app picks it up fresh.
 await page.evaluate((mode) => {
-  localStorage.setItem("yore.wine.decorations", mode);
+  localStorage.setItem("yore.berrrywine.decorations", mode);
 }, MODE);
 await page.reload();
 await page.waitForFunction(() => navigator.serviceWorker.controller != null, null, {
@@ -95,7 +95,7 @@ await page.evaluate(async (name) => {
 // Adoption appends the view canvas; wait until it has a non-trivial CSS size.
 await page.waitForFunction(
   () => {
-    const win = document.querySelector('.yore-window[app="wine"]');
+    const win = document.querySelector('.yore-window[app="berrrywine"]');
     const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
     if (!cv) return false;
     const r = cv.getBoundingClientRect();
@@ -121,7 +121,7 @@ console.log("[e2e] guest window painted; runtime confined to the worker ✓");
 
 // ── Exercise input: click inside the client area + type ────────────────────
 const cvBox = await page.evaluate(() => {
-  const win = document.querySelector('.yore-window[app="wine"]');
+  const win = document.querySelector('.yore-window[app="berrrywine"]');
   const cv = window.__pcE2E?.root(win)?.querySelector("canvas");
   if (!cv) throw new Error("Wine canvas is unavailable");
   const r = cv.getBoundingClientRect();
@@ -151,7 +151,7 @@ await page.keyboard.press("Escape");
 // ── Freeze the worker and prove the watchdog ───────────────────────────────
 console.log("[e2e] forcing a worker freeze…");
 await page.evaluate(async () => {
-  const shell = await import("/apps/wine/wine-worker-shell.ts");
+  const shell = await import("/apps/berrrywine/wine-worker-shell.ts");
   shell.debugHangGuests();
 });
 
@@ -191,7 +191,7 @@ await page.evaluate(() => {
 });
 await page
   .waitForFunction(
-    () => document.querySelectorAll('.yore-window[app="wine"] canvas').length === 0,
+    () => document.querySelectorAll('.yore-window[app="berrrywine"] canvas').length === 0,
     null,
     { timeout: 10000, polling: 250 },
   )

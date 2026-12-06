@@ -45,8 +45,8 @@ function build() {
 test("the catalog declares its commands, an empty title list and the old toolbar", () => {
   const { win, done } = build();
   const open = requiredFixtureValue(
-    win.command("wine.open"),
-    'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.open")',
+    win.command("berrrywine.open"),
+    'the catalog declares its commands, an empty title list and the old toolbar requires win.command("berrrywine.open")',
   );
   expect([open.getLabel(), open.getIcon(), open.getShortcuts()]).toEqual([
     "Open Windows Program…",
@@ -55,33 +55,33 @@ test("the catalog declares its commands, an empty title list and the old toolbar
   ]);
   expect(
     requiredFixtureValue(
-      win.command("wine.run"),
-      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.run")',
+      win.command("berrrywine.run"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("berrrywine.run")',
     ).getIcon(),
   ).toBe("play");
   expect(
     requiredFixtureValue(
-      win.command("wine.remove"),
-      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.remove")',
+      win.command("berrrywine.remove"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("berrrywine.remove")',
     ).getIcon(),
   ).toBe("trash");
   expect(
     requiredFixtureValue(
-      win.command("wine.category"),
-      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("wine.category")',
+      win.command("berrrywine.category"),
+      'the catalog declares its commands, an empty title list and the old toolbar requires win.command("berrrywine.category")',
     ).getIcon(),
   ).toBe("filter");
   expect(win.getTitleCommands()).toEqual([]);
   expect(win.toolbarEntries()).toEqual([
-    "wine.open",
-    "wine.run",
-    "wine.remove",
+    "berrrywine.open",
+    "berrrywine.run",
+    "berrrywine.remove",
     "flexible-space",
-    "wine.category",
-    "wine.search",
-    "wine.view",
+    "berrrywine.category",
+    "berrrywine.search",
+    "berrrywine.view",
   ]);
-  expect(win.toolbarItems().map((i) => i.id)).toEqual(["wine.search", "wine.view"]);
+  expect(win.toolbarItems().map((i) => i.id)).toEqual(["berrrywine.search", "berrrywine.view"]);
   const seen = new Map<string, string>();
   for (const command of win.commands())
     for (const chord of command.getShortcuts()) {
@@ -94,12 +94,12 @@ test("the catalog declares its commands, an empty title list and the old toolbar
 test("Run and Remove name the selected program and follow its installed state", () => {
   const { win, view, calls, done } = build();
   const run = requiredFixtureValue(
-    win.command("wine.run"),
-    'Run and Remove name the selected program and follow its installed state requires win.command("wine.run")',
+    win.command("berrrywine.run"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("berrrywine.run")',
   );
   const remove = requiredFixtureValue(
-    win.command("wine.remove"),
-    'Run and Remove name the selected program and follow its installed state requires win.command("wine.remove")',
+    win.command("berrrywine.remove"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("berrrywine.remove")',
   );
   // The first row (an installed program) is selected once the rows land.
   expect([run.getLabel(), run.isEnabled()]).toEqual(["Run Notepad", true]);
@@ -107,8 +107,8 @@ test("Run and Remove name the selected program and follow its installed state", 
   run.run();
   remove.run();
   requiredFixtureValue(
-    win.command("wine.open"),
-    'Run and Remove name the selected program and follow its installed state requires win.command("wine.open")',
+    win.command("berrrywine.open"),
+    'Run and Remove name the selected program and follow its installed state requires win.command("berrrywine.open")',
   ).run();
   expect(calls).toEqual(["run:notepad", "remove:notepad", "open"]);
   expect(view.handle.selectedDemo()?.id).toBe("notepad");
@@ -127,8 +127,8 @@ test("Run and Remove name the selected program and follow its installed state", 
 test("the category command is a radio submenu, checked once a category is chosen", async () => {
   const { win, done } = build();
   const category = requiredFixtureValue(
-    win.command("wine.category"),
-    'the category command is a radio submenu, checked once a category is chosen requires win.command("wine.category")',
+    win.command("berrrywine.category"),
+    'the category command is a radio submenu, checked once a category is chosen requires win.command("berrrywine.category")',
   );
   expect(category.isChecked()).toBe(false);
   const menu = requiredFixtureValue(
@@ -147,8 +147,8 @@ test("the category command is a radio submenu, checked once a category is chosen
   // The selected program (Notepad) is filtered out, so nothing is selected.
   expect(
     requiredFixtureValue(
-      win.command("wine.run"),
-      'the category command is a radio submenu, checked once a category is chosen requires win.command("wine.run")',
+      win.command("berrrywine.run"),
+      'the category command is a radio submenu, checked once a category is chosen requires win.command("berrrywine.run")',
     ).getLabel(),
   ).toBe("Run Program");
   items[0].click();

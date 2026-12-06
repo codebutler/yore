@@ -72,8 +72,8 @@ const results = [];
     const launch = await page.evaluate(
       async ({ demoId }) => {
         const { loadWineApp } = await import("/scripts/e2e/lib/wine-app.ts");
-        const { installDemo, exePath, demoDlls } = await import("/apps/wine/demos-store.ts");
-        const { WINE_DEMOS } = await import("/apps/wine/catalog.ts");
+        const { installDemo, exePath, demoDlls } = await import("/apps/berrrywine/demos-store.ts");
+        const { WINE_DEMOS } = await import("/apps/berrrywine/catalog.ts");
         const demo = WINE_DEMOS.find((d) => d.id === demoId);
         if (!demo) return { ok: false, err: "demo missing" };
         await installDemo(demo);
@@ -95,7 +95,7 @@ const results = [];
     while (Date.now() - t0 < 120000) {
       // Assembly adopts a .yore-window titled WordPad.
       const asmWin = await page.evaluate(() =>
-        [...document.querySelectorAll('.yore-window[app="wine"]')].some((w) => {
+        [...document.querySelectorAll('.yore-window[app="berrrywine"]')].some((w) => {
           if (w.classList.contains("minimized")) return false;
           const t =
             w.getAttribute("name") ||

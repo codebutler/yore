@@ -712,7 +712,12 @@ The generic xorriso flow ("Adding a new package" above) still applies to
 
 ## `linux-debian` — unkernel Debian image
 
-Dispatch `linux-debian-mirror.yml` with an unkernel release tag. The default
+Dispatch `linux-debian-mirror.yml` with an unkernel release tag and the
+repository that published it (`repo`: `pithings/unkernel`, upstream's
+trixie image, or `codebutler/unkernel`, our fork's). The published image is
+Debian sid, built by our fork with `KW_DEBIAN_SUITE=sid
+guest/build.sh distro debian` (pins in `guest/distro/debian/pins.sh`) and
+attached to a fork release with its `distros.json`. The default
 run checks the release's Debian image against the vendored kernel ABI and
 release hash, reads the installed package versions from the image's dpkg
 status, and prints the output sizes. Publishing requires Eric's go-ahead

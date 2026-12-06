@@ -1,7 +1,7 @@
 # Linux
 
-Open Linux to boot Debian (aarch64) in a Terminal window. Use `apt update` and
-`apt install <package>` to install Debian packages. Installed packages and
+Open Linux to boot Debian unstable (sid, aarch64) in a Terminal window. Run `sudo apt update`
+before `sudo apt install <package>`: sid changes daily. Installed packages and
 home files persist across shutdowns.
 
 The tray's **Engine** menu also offers **nix-wasm (MMU)** and **nix-wasm (NOMMU)**.

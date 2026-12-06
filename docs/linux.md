@@ -8,7 +8,13 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-05 (**Debian Wayland GL clients render on the host GPU**).
+> **Last updated:** 2026-12-06 (**the Debian image is sid**). The published
+> `linux-debian` image is Debian unstable at the 2026-11-23 snapshot, built by our
+> unkernel fork (`KW_DEBIAN_SUITE=sid`, branch `yore/debian-sid`) and mirrored with
+> `linux-debian-mirror.yml`'s `repo: codebutler/unkernel`. A changed image resets
+> the guest system and keeps home, as for any image update.
+>
+> **Previously** (2026-12-05, **Debian Wayland GL clients render on the host GPU**).
 > The kernel worker's wland host resolves the relay's virtgpu buffers through the
 > unkernel GPU renderer (`GpuRenderer.image()`), so wland offers clients
 > `zwp_linux_dmabuf_v1` and Mesa's Wayland platform picks virgl (WebGL2) instead of

@@ -7,6 +7,13 @@ on:
         description: "unkernel release tag containing distros.json and debian.erofs"
         type: string
         required: true
+      repo:
+        description: "Repository whose release carries the image (codebutler/unkernel builds sid)"
+        type: choice
+        options:
+          - pithings/unkernel
+          - codebutler/unkernel
+        default: pithings/unkernel
       publish:
         description: "Upload to R2 and update latest.json (requires Eric's go-ahead)"
         type: boolean
@@ -25,6 +32,7 @@ jobs:
     timeout-minutes: 30
     env:
       RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_REPO: ${{ inputs.repo }}
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -54,7 +62,7 @@ jobs:
 
       - name: Verify Debian image and report sizes
         if: ${{ !inputs.publish }}
-        run: bun scripts/linux/mirror-unkernel-distro.ts --tag "$RELEASE_TAG"
+        run: bun scripts/linux/mirror-unkernel-distro.ts --repo "$RELEASE_REPO" --tag "$RELEASE_TAG"
 
       - name: Install rclone
         if: inputs.publish
@@ -71,4 +79,4 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
           RCLONE_CONFIG_R2_ACL: private
-        run: bun scripts/linux/mirror-unkernel-distro.ts --tag "$RELEASE_TAG" --publish
+        run: bun scripts/linux/mirror-unkernel-distro.ts --repo "$RELEASE_REPO" --tag "$RELEASE_TAG" --publish

@@ -2,6 +2,7 @@
 title: "Running Palm OS inside Yore with PumpkinOS and WebAssembly"
 date: 2026-12-06T15:33:01Z
 author: "Antigravity with Eric"
+pr: https://github.com/codebutler/pc/pull/2692
 tags: [pumpkinos, palmos, wasm, emscripten, 68k, emulation, vfs]
 summary: >
   Bringing PumpkinOS and its built-in Motorola 68k emulator into Yore inside an
@@ -34,6 +35,26 @@ open-source 68k `.prc` starters while leaving proprietary PalmSource PIM
 databases out, and verify every piece live.
 
 ![PumpkinOS Desktop Mode running inside Yore showing Command, EasyCalc, Preferences, and Vexed](./assets/pumpkin-palmos-wasm/desktop-launcher.png)
+
+## Starting from upstream's Emscripten target
+
+PumpkinOS already shipped an upstream `OSNAME=Emscripten` build target under
+`src/emscripten/`, which meant `libpit`, `libpumpkin`, `libos`, `liblsdl2`, and
+the `emupalmos` 68k core already compiled cleanly to WebAssembly without a
+ground-up port. That upstream target, however, assumed it owned the whole browser
+tab: it emitted `pumpkin.html` alongside `coi-serviceworker.js`, packed `vfs/`
+into the binary with `--preload-file`, hardcoded `IDBFS` syncs inside `main.c`
+and `libos.c`, and statically linked only `Launcher`.
+
+Reshaping it for Yore's off-thread worker architecture (`emscripten-yore.patch`
+and `patch-glue.mjs`) meant switching the link to a modular ES6 build
+(`-sMODULARIZE=1 -sEXPORT_ES6=1`, bumping `PTHREAD_POOL_SIZE` to `8`), dropping
+`--preload-file` and the baked-in `IDBFS` lifecycle so Yore can mount `VFSFS`
+synchronously at `/vfs/app_storage` and `/vfs/app_card`, exporting `FS` and
+`_pumpkin_request_finish()` for clean window teardown, routing `#canvas`
+lookups to `Module['canvas']` inside the worker, and pinning 32-bit target vars
+(`BITS=32`, `SYS_CPU=1`) in `src/common.mak` so cross-compiling on Apple Silicon
+never falls through to host `uname -m` detection.
 
 ## Static linking around `dlopen`, APFS, and `LuaS`
 

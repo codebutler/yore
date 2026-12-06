@@ -59,7 +59,7 @@ Copying the same song onto C: (Winamp's own folder) and loading it from
 there gave "numb, 3:05", and Play produced sound. So the plug-in and the
 synthesizer worked; reading from Z: did not.
 
-pc's live drive (`apps/wine/live-fs.ts`) wraps the vendored `VirtualFS`. When
+pc's live drive (`apps/berrrywine/live-fs.ts`) wraps the vendored `VirtualFS`. When
 the guest opens a Z: file, the wrapper pulls the file's real bytes from
 YoreFS into the emulator's in-memory map. Before that, the open dialog's
 directory listing has already put an empty placeholder there for every

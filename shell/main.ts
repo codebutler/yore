@@ -8,7 +8,16 @@ const desktop = import("./browser-desktop.ts");
 const started = desktop.then((module) => module.boot(startup.signal));
 own(async () => {
   startup.abort();
-  await started;
+  try {
+    await started;
+  } catch {
+    return;
+  }
   await (await desktop).stopForHandoff();
 });
-await started;
+try {
+  await started;
+} catch (error) {
+  await own.release();
+  throw error;
+}

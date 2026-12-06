@@ -6,6 +6,7 @@ import {
 import {
   browserPageHost,
   checkProfileWorker,
+  onProfilePageCache,
   showProfileNotice,
 } from "../sdk/platform/browser-page-host.ts";
 import { browserStorage } from "../sdk/platform/browser-storage.ts";
@@ -14,9 +15,13 @@ const reclaim = "yore.profile.reclaim";
 type ProfileMessage = MessageEvent<{ request?: string; type?: string } | null>;
 const name = "yore.profile";
 
+export type BrowserProfileOwnership = ((stop: () => Promise<void>) => void) & {
+  release(): Promise<void>;
+};
+
 /** A blocked document imports no desktop modules. The Web Lock, shared by
  * every path and user name on the origin, is the only authority to boot. */
-export async function enterBrowserProfile() {
+export async function enterBrowserProfile(): Promise<BrowserProfileOwnership> {
   if (!resourceLocksSupported()) throw new Error("Yore needs Web Locks to open this profile.");
   const channel = new BroadcastChannel(name);
   const requested = browserStorage.session.get(reclaim);
@@ -85,7 +90,24 @@ export async function enterBrowserProfile() {
     });
   }
   const held = lock;
-  return (stop: () => Promise<void>) => {
+  let released: Promise<void> | undefined;
+  const release = () => {
+    released ??= (async () => {
+      channel.onmessage = null;
+      await held.release();
+    })();
+    return released;
+  };
+  onProfilePageCache({
+    onPersist() {
+      void release();
+    },
+    onRestore() {
+      browserPageHost.reload();
+    },
+  });
+  const registerHandoff = (stop: () => Promise<void>) => {
+    if (released) return;
     let closing: Promise<void> | undefined;
     channel.onmessage = ({ data }: ProfileMessage) => {
       if (data?.type !== "request" || typeof data.request !== "string") return;
@@ -109,8 +131,7 @@ export async function enterBrowserProfile() {
           browserStorage.session.set(reclaim, "1");
           browserPageHost.reload();
         });
-        await held.release();
-        channel.onmessage = null;
+        await release();
       });
       void closing.then(
         () => {
@@ -123,4 +144,5 @@ export async function enterBrowserProfile() {
       );
     };
   };
+  return Object.assign(registerHandoff, { release });
 }

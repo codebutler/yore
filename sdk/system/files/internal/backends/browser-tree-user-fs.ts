@@ -54,7 +54,7 @@ export async function openBrowserHome(storage: Pick<StorageManager, "getDirector
 export async function createBrowserTreeUserFs(root: FileSystemDirectoryHandle) {
   const ownerId = crypto.randomUUID();
   const writer = await createOpfsWriter();
-  const tree = createOpfsTree(root, [TREE_OPFS_ROOT], writer);
+  const tree = createOpfsTree(root, [TREE_OPFS_ROOT], writer, { swapDir: ["private", "stage"] });
   const storage = createTreeUserFsStorage({
     tree,
     meta: createMirroredMetaStore(createIdbMetaStore()),

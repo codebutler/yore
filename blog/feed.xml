@@ -21,6 +21,7 @@
     <category term="emulation"/>
     <category term="vfs"/>
     <summary>Bringing PumpkinOS and its built-in Motorola 68k emulator into Yore inside an ES module worker — static PilotMain dispatch, synchronous VFSFS persistence, and an Emscripten 7 async-poll deadlock caught on the very first frame.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2692" title="Pull request"/>
     <content type="text/markdown" src="2026-12-06-pumpkin-palmos-wasm.md"/>
   </entry>
   <entry>

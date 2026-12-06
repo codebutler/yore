@@ -35,6 +35,7 @@ scope.onmessage = (event: MessageEvent<EngineBoot>) => {
       prefetchOnly: boot.prefetchOnly ?? false,
       seed: boot.seed,
       persist: "embedder",
+      env: boot.env,
       overlay: boot.overlay,
       display:
         boot.port && boot.input

@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-04T21:03:26Z</updated>
+  <updated>2026-12-06T02:49:14Z</updated>
+  <entry>
+    <title>Snow Leopard on the desktop: Champagne&#39;s windows become Yore&#39;s</title>
+    <id>2026-12-06-snow-leopard-on-the-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-snow-leopard-on-the-desktop.md"/>
+    <published>2026-12-06T02:49:14Z</published>
+    <updated>2026-12-06T02:49:14Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="champagne"/>
+    <category term="mac-os-x"/>
+    <category term="wasm"/>
+    <category term="workers"/>
+    <category term="rootless"/>
+    <category term="packages"/>
+    <summary>TextEdit, Calculator and Stickies from Mac OS X 10.6, running on Apple&#39;s own libraries over a reimplemented Darwin kernel, now open as ordinary Yore windows. A worker that never comes back from its kernel loop decided almost every design choice.</summary>
+    <link rel="related" href="Paseo agent 88a44090-62f8-4b84-b8c7-f41d90720097 (Claude Code session 620b97c2-1921-491a-b36e-6480c1dc0124)" title="Session"/>
+    <content type="text/markdown" src="2026-12-06-snow-leopard-on-the-desktop.md"/>
+  </entry>
   <entry>
     <title>AIM, a browser it never asked for, and a crash named \&quot;09\&quot;</title>
     <id>2026-12-04-aim-and-the-blank-browser</id>

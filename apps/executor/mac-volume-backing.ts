@@ -28,10 +28,7 @@
 
 import { normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
 import { vfsSyncBacking, type VfsSyncBacking, type VfsBackingApi } from "../../sdk/lib/wasm-fs.ts";
-import {
-  encodeFInfo,
-  decodeFInfo,
-} from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
+import { encodeFInfo, decodeFInfo } from "../../sdk/system/files/mac.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),

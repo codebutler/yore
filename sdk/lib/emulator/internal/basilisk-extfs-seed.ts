@@ -39,10 +39,8 @@
 // whose fork cannot be read, is left out, so a flush can never write it back
 // without its fork.
 
+import { FINFO_SIZE, decodeFInfo, encodeFInfo } from "../../../system/files/mac.ts";
 import {
-  FINFO_SIZE,
-  decodeFInfo,
-  encodeFInfo,
   sidecarOwnerOf,
   sidecarPathsFor,
 } from "../../../system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";

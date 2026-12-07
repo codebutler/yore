@@ -89,7 +89,7 @@ export type DispatchWm<W extends DispatchWin = Window> = {
   clampToViewport?(win: W, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
-type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };
+type VerbDeclLike = { args?: Record<string, unknown>; raises?: boolean };
 type DictionaryLike = {
   getVerbDecl(
     apps: Record<string, DispatchAppEntry>,
@@ -614,11 +614,8 @@ function buildAppDispatcher<W extends DispatchWin>({
 
   // ── Generic tell ───────────────────────────────────────────────────
   // Standard Suite checked first so an app can't shadow `launch`/`quit`
-  // with an identically-named intent method. Then the dictionary: if the
-  // manifest declares this verb, validate args against the schema and
-  // route to the JS method (verb name or jsMethod override). Otherwise
-  // fall back to PR A's behavior — call any callable method by name —
-  // so apps with intent methods but no manifest dictionary still work.
+  // with an identically-named intent verb. Then `scripting.ts` `verbs.<verb>`
+  // (Zod input + output schemas) or legacy handler / instance method fallback.
   // `opts` (optional, 4th arg) carries:
   //   timeout — ms: the verb call is raced against setTimeout and TIMEOUT is
   //     thrown on expiry (issue #64, AppleScript's `with timeout`). No
@@ -732,13 +729,12 @@ function buildAppDispatcher<W extends DispatchWin>({
     } else {
       const pick = (name: string) =>
         typeof handlers?.[name] === "function" ? handlers[name] : mod[name];
-      const jsMethod = decl?.jsMethod || verb;
-      const fn = pick(jsMethod);
+      const fn = pick(verb);
       if (typeof fn !== "function") {
         fail(
           decl ? "VERB_NOT_IMPLEMENTED" : "UNKNOWN_VERB",
           decl
-            ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`
+            ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${verb}()`
             : `${id} doesn't respond to "${verb}"`,
         );
       }

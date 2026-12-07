@@ -249,12 +249,10 @@ export async function loadScript(
         consoleAppend(name, `query: no peer named "${nick}"`, true);
         return "null";
       }
-      // Route through the running app instance's openIm verb (the registry
-      // seam) rather than reaching into a view module — the toolkit views own
-      // no cross-module entry points.
-      const { loadAppModule } = await import("../../../sdk/system/apps.ts");
-      const buzz = await loadAppModule("buzz");
-      buzz.openIm?.(match.pubkey);
+      // Route through Buzz's typed scripting client rather than reaching into
+      // a view module or loading the app instance directly.
+      const { Buzz } = await import("../../../sdk/system/scripting/clients.ts");
+      await Buzz.openIm({ pubkey: match.pubkey });
       return "null";
     },
     "chat.registerTransform": () => {

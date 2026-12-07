@@ -17,7 +17,8 @@ import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
-import { toggleAppVisibility, loadAppModule } from "../../sdk/system/apps.ts";
+import { toggleAppVisibility } from "../../sdk/system/apps.ts";
+import { ensureMailPreviewOwner } from "../../sdk/system/mail/previews.ts";
 import { Cards } from "../../sdk/system/scripting/clients.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { moveToTrash, pathFor, removeById, appDataFolder } from "../../sdk/system/files.ts";
@@ -137,8 +138,7 @@ export function create(context: AppFactoryContext) {
       preview = createMailPreview(v.handle.previewBodyHost, async (kind) => {
         const owner = context.catalog.list().find((app) => app.mailKinds?.includes(kind));
         if (!owner) return;
-        const instance = await loadAppModule(owner.id);
-        await instance.registerMailPreviews?.();
+        await ensureMailPreviewOwner(owner.id);
       });
       mailWin = window;
       const me = currentIdentity();

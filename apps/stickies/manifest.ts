@@ -23,7 +23,8 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     newNote: {
       description: "Create a new sticky on the desktop, optionally pre-filled with text.",

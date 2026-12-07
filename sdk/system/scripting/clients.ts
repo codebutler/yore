@@ -38,8 +38,8 @@ export const Butler = {
     await tell("butler", "stop", undefined, options);
   },
   /** Return the list of animation names play() accepts (the Microsoft Agent Standard Animation Set). */
-  async animations(options?: TellOptions): Promise<JsonValue[]> {
-    return (await tell("butler", "animations", undefined, options)) as JsonValue[];
+  async animations(options?: TellOptions): Promise<string[]> {
+    return (await tell("butler", "animations", undefined, options)) as string[];
   },
 } as const;
 
@@ -149,6 +149,17 @@ export const Chirp = {
   },
 } as const;
 
+/** Typed cross-app client for `dosbox`. */
+export const DOSBox = {
+  /** Boot a DOS executable or archive at the given VFS path in a transient C: drive. */
+  async openProgram(
+    args: { path: string; name?: string; origName?: string },
+    options?: TellOptions,
+  ): Promise<void> {
+    await tell("dosbox", "openProgram", args as JsonValue, options);
+  },
+} as const;
+
 /** Typed cross-app client for `filer`. */
 export const Filer = {
   /** Minimise every visible window so the desktop is uncovered. */
@@ -222,8 +233,16 @@ export const Stickies = {
     return (await tell("stickies", "count", undefined, options)) as number;
   },
   /** Return every sticky as a record: {path, name, text, color, pinned}. */
-  async notes(options?: TellOptions): Promise<Record<string, JsonValue>[]> {
-    return (await tell("stickies", "notes", undefined, options)) as Record<string, JsonValue>[];
+  async notes(
+    options?: TellOptions,
+  ): Promise<{ path: string; text: string; color: string; pinned: boolean; name?: string }[]> {
+    return (await tell("stickies", "notes", undefined, options)) as {
+      path: string;
+      text: string;
+      color: string;
+      pinned: boolean;
+      name?: string;
+    }[];
   },
 } as const;
 
@@ -322,7 +341,7 @@ export const Wrench = {
   },
   /** Set a property of a control (by name), or of the form when no object is given, as the Properties window would. */
   async setProperty(
-    args: { object?: string; property: string; value: JsonValue; form?: string },
+    args: { property: string; value: JsonValue; object?: string; form?: string },
     options?: TellOptions,
   ): Promise<void> {
     await tell("wrench", "setProperty", args as JsonValue, options);

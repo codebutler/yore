@@ -17,7 +17,8 @@
 // machine" regardless of which app the extension routed to. `.hlp` files boot
 // the vendored Microsoft winhlp32.exe under berrry-wine.
 
-import { isAppWindowVisible, loadAppModule } from "../../sdk/system/apps.ts";
+import { isAppWindowVisible } from "../../sdk/system/apps.ts";
+import { Dosbox } from "../../sdk/system/scripting/clients.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
@@ -244,10 +245,11 @@ export function create() {
       bytes = fileBytes;
       const kind = sniffExeKind(bytes);
       if (kind === "dos") {
-        const dos = (await loadAppModule("dosbox")) as
-          | { openFile?: (e: WineEntry) => Promise<void> | void }
-          | undefined;
-        if (typeof dos?.openFile === "function") return dos.openFile(entry);
+        await Dosbox.openProgram({
+          path: entry.path,
+          ...(typeof entry.name === "string" ? { name: entry.name } : {}),
+          ...(typeof entry.origName === "string" ? { origName: entry.origName } : {}),
+        });
         return;
       }
       if (kind === "unknown") {

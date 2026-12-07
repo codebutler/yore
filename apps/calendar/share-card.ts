@@ -1,6 +1,6 @@
 import { Box, Button, Text, type Widget } from "../../sdk/gui/toolkit.ts";
 import { Color } from "../../sdk/std/color.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { openApp } from "../../sdk/system/apps.ts";
 import { parseSharePayload } from "./calendar-share.ts";
 import { joinCalendarLink } from "./sharing.ts";
 
@@ -22,8 +22,7 @@ export function renderShareCard(raw: unknown): Widget {
           status.text("Already synced outside Calendar. Move its folder into Calendar to see it.");
           return;
         }
-        const app = await loadAppModule("calendar");
-        await app.show?.();
+        await openApp("calendar");
         status.text(result === "added" ? "Calendar added." : "Calendar already joined.");
       })
       .catch((error: unknown) => {

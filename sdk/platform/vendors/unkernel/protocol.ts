@@ -12,6 +12,7 @@ export interface Boot {
   dataDisk: { name: string; backend: "opfs" | "idb" };
   cmdline: string;
   memoryMiB: number;
+  cpus?: number;
 }
 
 export type ToWorker =

@@ -2,6 +2,7 @@ import { afterEach, expect, test, mock } from "bun:test";
 import { registerCanvasWorkerBinding } from "../../../platform/canvas-worker-bridge.ts";
 import { attachUnkernelWayland } from "./unkernel-wayland.ts";
 import type {
+  WaylandKeySample,
   WaylandWindowHost,
   WaylandPointerSample,
 } from "../../../platform/vendors/wayland/contract.ts";
@@ -15,6 +16,8 @@ afterEach(() => {
 function setup() {
   let close = () => {},
     settle = () => {},
+    contentResize = (_w: number, _h: number) => {},
+    keyEvent = (_e: WaylandKeySample) => {},
     active = false;
   let pointer = (_: WaylandPointerSample) => {},
     activation = (_: boolean) => {};
@@ -25,6 +28,9 @@ function setup() {
     },
     onGeometrySettled: (fn: () => void) => {
       settle = fn;
+    },
+    onContentResize: (fn: (width: number, height: number) => void) => {
+      contentResize = fn;
     },
     activate: mock(),
     frame: () => ({ left: 50, top: 60, width: 80, height: 40 }),
@@ -49,7 +55,9 @@ function setup() {
     onPointer: (fn: typeof pointer) => {
       pointer = fn;
     },
-    onKey: mock(),
+    onKey: (fn: typeof keyEvent) => {
+      keyEvent = fn;
+    },
     clientRect: () => ({ left: 50, top: 60, width: 80, height: 40 }),
     backingSize: () => ({ width: 60, height: 30 }),
     setBacking: mock(),
@@ -79,7 +87,7 @@ function setup() {
       close = fn;
     },
     close: mock(),
-    setBodySize: mock(),
+    setBodySize: mock(() => true),
     isResizing: () => false,
     workingArea: () => ({ width: 800, height: 600 }),
     frameState: () => ({ active, maximized: false }),
@@ -125,6 +133,17 @@ function setup() {
     },
     settle: () => {
       settle();
+    },
+    contentResize: (width: number, height: number) => {
+      contentResize(width, height);
+    },
+    key: (sample: Partial<WaylandKeySample> & Pick<WaylandKeySample, "kind" | "code" | "key">) => {
+      keyEvent({
+        location: 0,
+        repeat: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        ...sample,
+      });
     },
     pointer: (phase: WaylandPointerSample["phase"], x = 54, y = 66) => {
       pointer({ phase, clientX: x, clientY: y, pointerId: 1, button: 0 });
@@ -340,4 +359,39 @@ test("without a tray hint a toplevel keeps its own frame and place", async () =>
     expect.objectContaining({ clientDecorated: false }),
   );
   expect(t.win.setFrame).not.toHaveBeenCalled();
+});
+
+test("programmatic resize configures the guest and a fixed-size guest snaps the body back", async () => {
+  const t = setup();
+  await t.open();
+  await t.send(menuFrame(1280, 846));
+  expect(t.host.setBodySize).toHaveBeenCalledTimes(1);
+  expect(t.host.setBodySize).toHaveBeenLastCalledWith(t.win, 1280, 846);
+  // Shell resizes body (e.g. setGeometry or maximize); guest is configured after settle.
+  t.contentResize(1024, 740);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 1024, height: 740 });
+  // If the guest declines the resize and re-commits its original buffer, body snaps back to 1:1.
+  await t.send(menuFrame(1280, 846));
+  expect(t.host.setBodySize).toHaveBeenCalledTimes(2);
+  expect(t.host.setBodySize).toHaveBeenLastCalledWith(t.win, 1280, 846);
+});
+
+test("pre-first-frame placeholder resize does not shrink a newly mapped guest", async () => {
+  const t = setup();
+  await t.open();
+  // Initial mountToplevel placeholder (320x240) fires before the guest's first frame arrives.
+  t.contentResize(320, 240);
+  await t.send(menuFrame(1024, 768));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(t.posted.filter((m) => m.w === "resize")).toEqual([]);
+});
+
+test("keyboard events forward key alongside code for empty-code synthetic input", async () => {
+  const t = setup();
+  await t.open();
+  t.key({ kind: "down", code: "", key: "A" });
+  t.key({ kind: "up", code: "", key: "A" });
+  expect(t.posted).toContainEqual({ w: "key", id, code: "", key: "A", down: true });
+  expect(t.posted).toContainEqual({ w: "key", id, code: "", key: "A", down: false });
 });

@@ -1,11 +1,17 @@
 import { postCanvasToWorker } from "../../../platform/canvas-worker-bridge.ts";
 import { computeResizeGeometry } from "../../../platform/vendors/wayland/resize.ts";
+import {
+  applyWaylandBodySize,
+  shellResizedBody,
+  type WaylandReframeRecord,
+} from "../../../platform/vendors/wayland/window-body-size.ts";
 import { waylandWindowHost } from "./wayland-window-host.ts";
 import type {
   WaylandMountedWindow,
   WaylandPopupView,
   WaylandSurfaceView,
   WaylandRect,
+  WaylandWindow,
   WaylandWindowHost,
 } from "../../../platform/vendors/wayland/contract.ts";
 import type { WlToPage, PageToWl } from "../../../platform/vendors/unkernel/wayland-protocol.ts";
@@ -40,14 +46,20 @@ export interface UnkernelWayland {
 }
 
 const TRAY_POPUP_MS = 5000;
+const SHELL_RESIZE_SETTLE_MS = 120;
 const isMenuSized = (width: number, height: number) =>
   width >= 64 && height >= 48 && width <= 600 && height <= 600;
+
+interface ToplevelSizeRecord extends WaylandReframeRecord<WaylandWindow> {
+  shellResizeTimer?: ReturnType<typeof setTimeout>;
+}
 
 export function attachUnkernelWayland(
   port: MessagePort,
   host: WaylandWindowHost = waylandWindowHost,
 ): UnkernelWayland {
   const windows = new Map<string, WaylandMountedWindow>();
+  const sizeRecords = new Map<string, ToplevelSizeRecord>();
   const dismissing = new Set<string>();
   const popups = new Map<string, Popup>();
   let hovered = "",
@@ -174,6 +186,13 @@ export function attachUnkernelWayland(
     visibilityChanged();
     limits.delete(id);
     anchors.delete(id);
+    const sizeRec = sizeRecords.get(id);
+    if (sizeRec) {
+      sizeRec.destroying = true;
+      clearTimeout(sizeRec.shellResizeTimer);
+      sizeRec.shellResizeTimer = undefined;
+      sizeRecords.delete(id);
+    }
     if (grab?.id === id) grab = undefined;
     const item = windows.get(id);
     if (item) {
@@ -322,6 +341,10 @@ export function attachUnkernelWayland(
           return;
         }
         windows.set(id, item);
+        const sizeRec: ToplevelSizeRecord = { win: frame };
+        sizeRecords.set(id, sizeRec);
+        const resizeInProgress = () =>
+          host.isResizing(frame) || (grab?.id === id && Boolean(grab.edges));
         stopPresentation.set(id, host.onPresentationChange(frame, visibilityChanged));
         input(id, surface, surface.clientRect);
         host.setCloseAction(frame, () => {
@@ -347,15 +370,42 @@ export function attachUnkernelWayland(
         });
         if (host.frameState(frame).active) focus();
         surface.onKey((e) => {
-          send({ w: "key", id, code: e.code, down: e.kind === "down" });
+          send({ w: "key", id, code: e.code, key: e.key, down: e.kind === "down" });
         });
         frame.onGeometrySettled(() => {
+          clearTimeout(sizeRec.shellResizeTimer);
+          sizeRec.shellResizeTimer = undefined;
           const { width, height, left, top } = surface.clientRect();
           send({ w: "position", id, x: left, y: top });
           const backing = surface.backingSize();
-          if (width > 0 && height > 0 && (width !== backing.width || height !== backing.height))
+          if (width > 0 && height > 0 && (width !== backing.width || height !== backing.height)) {
+            sizeRec._framedSize = undefined;
             send({ w: "resize", id, width, height });
+          }
           for (const p of popups.values()) place(p);
+        });
+        frame.onContentResize((width, height) => {
+          if (sizeRec.destroying || sizeRec._bufW === undefined || sizeRec._bufH === undefined)
+            return;
+          clearTimeout(sizeRec.shellResizeTimer);
+          sizeRec.shellResizeTimer = undefined;
+          if (resizeInProgress()) return;
+          sizeRec.shellResizeTimer = setTimeout(() => {
+            sizeRec.shellResizeTimer = undefined;
+            if (sizeRec.destroying) return;
+            const size = shellResizedBody(
+              sizeRec,
+              { width, height },
+              { isResizing: resizeInProgress },
+            );
+            if (!size) return;
+            // Forget the framed size so if a fixed-size client declines the
+            // configure and re-commits its existing buffer, its acked commit
+            // reframes the host window back to 1:1 instead of stretching.
+            sizeRec._framedSize = undefined;
+            send({ w: "resize", id, width: size.width, height: size.height });
+            for (const p of popups.values()) place(p);
+          }, SHELL_RESIZE_SETTLE_MS);
         });
       }
       return;
@@ -428,13 +478,18 @@ export function attachUnkernelWayland(
           view?.blitPixels({ width: r.w, height: r.h, data: r.data }, r.x, r.y);
         // A shell can refuse an exact body size (e.g. its minimum size exceeds
         // the guest's request). The canvas must still retain all of this damage.
-        if (
-          changed &&
-          item &&
-          !host.isResizing(item.window) &&
-          !host.frameState(item.window).maximized
-        )
-          host.setBodySize(item.window, m.width, m.height);
+        const sizeRec = sizeRecords.get(id);
+        if (item && sizeRec) {
+          clearTimeout(sizeRec.shellResizeTimer);
+          sizeRec.shellResizeTimer = undefined;
+          sizeRec._bufW = m.width;
+          sizeRec._bufH = m.height;
+          applyWaylandBodySize(sizeRec, m.width, m.height, {
+            setBodySize: host.setBodySize,
+            isMaximized: (win) => host.frameState(win).maximized,
+            isResizing: (win) => host.isResizing(win) || (grab?.id === id && Boolean(grab.edges)),
+          });
+        }
         const anchor = anchors.get(id);
         if (item && anchor && !anchor.placed) {
           anchor.placed = true;

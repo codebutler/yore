@@ -48,7 +48,7 @@ export type PageToWl =
   | { w: "output"; width: number; height: number }
   | { w: "position"; id: string; x: number; y: number }
   | { w: "blur" | "leave"; id: string }
-  | { w: "key"; id: string; code: string; down: boolean }
+  | { w: "key"; id: string; code: string; key?: string; down: boolean }
   | {
       w: "pointer";
       id: string;
@@ -91,4 +91,97 @@ export function damageRects(
     offset = end;
   }
   return rects;
+}
+
+const UNSHIFTED_KEY_CODES: Record<string, string> = {
+  " ": "Space",
+  "-": "Minus",
+  "=": "Equal",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  "\\": "Backslash",
+  ";": "Semicolon",
+  "'": "Quote",
+  "`": "Backquote",
+  ",": "Comma",
+  ".": "Period",
+  "/": "Slash",
+};
+
+const SHIFTED_KEY_CODES: Record<string, string> = {
+  "!": "Digit1",
+  "@": "Digit2",
+  "#": "Digit3",
+  $: "Digit4",
+  "%": "Digit5",
+  "^": "Digit6",
+  "&": "Digit7",
+  "*": "Digit8",
+  "(": "Digit9",
+  ")": "Digit0",
+  _: "Minus",
+  "+": "Equal",
+  "{": "BracketLeft",
+  "}": "BracketRight",
+  "|": "Backslash",
+  ":": "Semicolon",
+  '"': "Quote",
+  "~": "Backquote",
+  "<": "Comma",
+  ">": "Period",
+  "?": "Slash",
+};
+
+const NAMED_KEY_CODES: Record<string, string> = {
+  Enter: "Enter",
+  Backspace: "Backspace",
+  Tab: "Tab",
+  Escape: "Escape",
+  Delete: "Delete",
+  Insert: "Insert",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  ArrowUp: "ArrowUp",
+  ArrowDown: "ArrowDown",
+  ArrowLeft: "ArrowLeft",
+  ArrowRight: "ArrowRight",
+  Shift: "ShiftLeft",
+  Control: "ControlLeft",
+  Alt: "AltLeft",
+  Meta: "MetaLeft",
+  F1: "F1",
+  F2: "F2",
+  F3: "F3",
+  F4: "F4",
+  F5: "F5",
+  F6: "F6",
+  F7: "F7",
+  F8: "F8",
+  F9: "F9",
+  F10: "F10",
+  F11: "F11",
+  F12: "F12",
+};
+
+/**
+ * Maps a DOM `KeyboardEvent.key` value to a US-QWERTY `KeyboardEvent.code`
+ * (and whether Shift is needed) when synthetic input (CDP, soft keyboards,
+ * accessibility tools) dispatches key events with an empty `code`.
+ */
+export function domKeyToCode(key: string): { code: string; shift?: boolean } | undefined {
+  if (key.length === 1) {
+    const ch = key.charCodeAt(0);
+    if (ch >= 97 && ch <= 122) return { code: "Key" + key.toUpperCase() };
+    if (ch >= 65 && ch <= 90) return { code: "Key" + key, shift: true };
+    if (ch >= 48 && ch <= 57) return { code: "Digit" + key };
+    const unshifted = UNSHIFTED_KEY_CODES[key];
+    if (unshifted) return { code: unshifted };
+    const shifted = SHIFTED_KEY_CODES[key];
+    if (shifted) return { code: shifted, shift: true };
+    return undefined;
+  }
+  const named = NAMED_KEY_CODES[key];
+  return named ? { code: named } : undefined;
 }

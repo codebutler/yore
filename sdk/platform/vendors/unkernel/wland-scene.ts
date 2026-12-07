@@ -9,6 +9,10 @@ export interface Box {
   width: number;
   height: number;
 }
+export interface GpuLayerSurface {
+  canvas: OffscreenCanvas;
+  context: OffscreenCanvasRenderingContext2D;
+}
 export interface Layer extends Box {
   surface: number;
   role: number;
@@ -19,6 +23,7 @@ export interface Layer extends Box {
   logicalWidth: number;
   logicalHeight: number;
   pixels: Uint8ClampedArray<ArrayBuffer>;
+  gpu?: GpuLayerSurface;
 }
 export function updatePixels(layer: Layer, rects: DamageRect[]) {
   for (const r of rects)
@@ -104,6 +109,19 @@ export type GpuImageRead = (
   w: number,
   h: number,
 ) => Uint8ClampedArray<ArrayBuffer> | null;
+/** Validates wland damage tuples against a buffer size; empty on malformed rects. */
+export function damageBoxes(width: number, height: number, damage: Int32Array): Box[] {
+  const boxes: Box[] = [];
+  for (let i = 0; i < damage.length; i += 4) {
+    const x = damage[i] ?? -1,
+      y = damage[i + 1] ?? -1,
+      w = damage[i + 2] ?? 0,
+      h = damage[i + 3] ?? 0;
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) return [];
+    boxes.push({ x, y, width: w, height: h });
+  }
+  return boxes;
+}
 /**
  * A GPU buffer's commit (wland format "gpu": the client rendered into a
  * virgl resource and the engine's `gpu.resolve` drew it) as the damage
@@ -117,16 +135,11 @@ export function gpuDamageRects(
   read: GpuImageRead,
 ): DamageRect[] {
   const rects: DamageRect[] = [];
-  for (let i = 0; i < damage.length; i += 4) {
-    const x = damage[i] ?? -1,
-      y = damage[i + 1] ?? -1,
-      w = damage[i + 2] ?? 0,
-      h = damage[i + 3] ?? 0;
-    if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > width || y + h > height) return [];
-    const data = read(x, y, w, h);
-    if (!data || data.length !== w * h * 4) return [];
+  for (const box of damageBoxes(width, height, damage)) {
+    const data = read(box.x, box.y, box.width, box.height);
+    if (!data || data.length !== box.width * box.height * 4) return [];
     toPremultipliedAlpha(data);
-    rects.push({ x, y, w, h, data });
+    rects.push({ x: box.x, y: box.y, w: box.width, h: box.height, data });
   }
   return rects;
 }

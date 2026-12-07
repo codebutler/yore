@@ -8,7 +8,20 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-06 (**the Debian image is sid**). The published
+> **Last updated:** 2026-12-07 (**Debian SMP, zero-readback GPU compositing, Wayland resize & key fallback**).
+> The Debian engine now boots with SMP (`guestCpuCount()` in `guest-memory.ts`: up to 4 vCPUs on
+> desktops, 2 on touch or ≤2 GiB devices, falling back to 1 when cross-origin isolation or shared
+> memory is unavailable). In `wland-host.ts` / `wland-display.ts`, virgl GPU commits stay
+> GPU-resident on per-layer `OffscreenCanvas` backings via `drawImage` (eliminating synchronous
+> `getImageData` readbacks and alpha round-trips on the kernel worker), and in-place `wl_shm`
+> buffers use zero-copy `buffers.view`. `unkernel-wayland.ts` now wires `onContentResize` via
+> `applyWaylandBodySize` / `shellResizedBody` (matching the nix-wasm compositor) and `wland-host.ts`
+> tracks `acked` configures, so programmatic `setGeometry`, maximize, snap, and tile configure the
+> guest instead of CSS-stretching it and fixed-size clients snap back to 1:1. Keyboard events with
+> an empty `KeyboardEvent.code` (CDP, soft keyboards) fall back to `KeyboardEvent.key` with
+> synthetic Shift handling.
+>
+> **Previously** (2026-12-06, **the Debian image is sid**). The published
 > `linux-debian` image is Debian unstable at the 2026-11-23 snapshot, built by our
 > unkernel fork (`KW_DEBIAN_SUITE=sid`, branch `yore/debian-sid`) and mirrored with
 > `linux-debian-mirror.yml`'s `repo: codebutler/unkernel`. A changed image resets
@@ -770,12 +783,12 @@ instead of checking which engine runs.
 | File | Role |
 |---|---|
 | `sdk/lib/linux/internal/unkernel-service.ts` | The Debian `LinuxKernelService`. Takes the cross-tab lock, resolves the image, derives the guest user and host name (`guest-identity.ts`), attaches the NIC when the virtual network is on, starts sound, Wayland, `/mnt/yore` (and the GPU when `yore.linux.glScanout` is set) before boot, then the vsock services (`/Ctl`, `/Linux`, tray) after it. Every attach is injectable and stops on shutdown, reset, worker death and a failed boot. A new image version boots with `yore.reset=system` once and keeps the home folder; older image pieces are pruned after the guest is ready, without holding boot. |
-| `sdk/lib/linux/internal/guest-memory.ts` | Guest RAM: 2048 MiB on desktops, 1024 MiB on touch devices or at 4 GiB of `navigator.deviceMemory`, 512 MiB at 2 GiB or less. The guest has no swap. |
-| `sdk/lib/linux/internal/unkernel-wayland.ts` | The page side of the guest's Wayland windows: mounts toplevels and popups, forwards input, binds each surface's canvas to the worker. Nothing runs per display frame: visibility is recomputed on window events (minimize, desktop, roll-up, show) and sent when it changes, and a display-paced surface's frame dues go to the worker, coalesced per frame. |
+| `sdk/lib/linux/internal/guest-memory.ts` | Guest RAM and vCPU sizing: 2048 MiB / up to 4 vCPUs on desktops, 1024 MiB on touch devices or at 4 GiB of `navigator.deviceMemory`, 512 MiB at 2 GiB or less, and up to 2 vCPUs on touch or ≤2 GiB devices. The guest has no swap; unkernel falls back to 1 vCPU if `SharedArrayBuffer` / COOP+COEP is unavailable. |
+| `sdk/lib/linux/internal/unkernel-wayland.ts` | The page side of the guest's Wayland windows: mounts toplevels and popups, forwards input (including `KeyboardEvent.key` for empty-`code` fallback), binds each surface's canvas to the worker, and reconciles shell resizes (`setGeometry`, maximize, snap, tile) via `onContentResize` + `shellResizedBody` / `applyWaylandBodySize`. Nothing runs per display frame: visibility is recomputed on window events (minimize, desktop, roll-up, show) and sent when it changes, and a display-paced surface's frame dues go to the worker, coalesced per frame. |
 | `sdk/lib/linux/internal/unkernel-gpu.ts` | The GPU scanout window, behind `yore.linux.glScanout` (off by default). |
 | `sdk/system/packages/internal/linux-debian-channel.ts` | Resolves `packages/linux-debian/latest.json`. A 404 is `DebianImageUnavailableError("unpublished")`, an ABI other than the kernel's is `"abi"`, and any other failure falls back to the last good pointer, else `"unreachable"`. The Linux app offers nix-wasm for the session on any of these, as it does (saved) for a browser without JSPI. `yore.linux.debianImageOrigin` reads the image from another origin, on localhost and PR previews only. |
-| `sdk/platform/vendors/unkernel/engine-worker.ts` | The engine worker: boot, ptys, detached launches, sync and shutdown. |
-| `sdk/platform/vendors/unkernel/wland-host.ts`, `wland-display.ts` | Decodes the guest's Wayland stream and composites each surface into its canvas. A display-paced surface paints and ticks the guest's frame callbacks when its due arrives; a commit that drew nothing still gets one page commit, so frame callbacks never starve. A surface the browser presents itself is ticked by the worker's own clock while visible. |
+| `sdk/platform/vendors/unkernel/engine-worker.ts` | The engine worker: boot (with SMP `cpus` and RAM), ptys, detached launches, sync and shutdown. |
+| `sdk/platform/vendors/unkernel/wland-host.ts`, `wland-display.ts` | Decodes the guest's Wayland stream and composites each surface into its canvas. Virgl GPU surfaces (`format: "gpu"`) composite GPU-to-GPU via `drawImage` on per-layer `OffscreenCanvas` backings without `getImageData` readbacks; in-place `wl_shm` buffers use zero-copy `buffers.view`. Tracks `acked` configures so fixed-size clients reframe cleanly, and maps empty-`code` keyboard events via `domKeyToCode`. A display-paced surface paints and ticks the guest's frame callbacks when its due arrives; a commit that drew nothing still gets one page commit, so frame callbacks never starve. A surface the browser presents itself is ticked by the worker's own clock while visible. |
 | `sdk/platform/vendors/unkernel/yore-fs.ts` | `/mnt/yore`: the guest's 9P view of the desktop filesystem, served on the page. |
 | `sdk/platform/vendors/unkernel/vsock-bridge.ts`, `net-bridge.ts`, `sound-bridge.ts` | The vsock, network and sound ports between the worker and the page. |
 | `sdk/platform/vendors/unkernel/debug.ts` | The `yore.linux.unkernelDebug` trace (see the top of this document). |

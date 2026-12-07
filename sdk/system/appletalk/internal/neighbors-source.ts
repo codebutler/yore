@@ -815,7 +815,7 @@ export class AppleTalkNeighbors implements ClientRole {
           name: segmentForMacName(v.name),
           icon: VOLUME_GLYPH,
           mounted: !!mount,
-          ...(mount?.vol.hasPassword ? { needsPassword: true } : {}),
+          ...(v.hasPassword || mount?.vol.hasPassword ? { needsPassword: true } : {}),
           ...(mount?.vol.readOnly ? { readOnly: true } : {}),
         };
       }),
@@ -829,10 +829,7 @@ export class AppleTalkNeighbors implements ClientRole {
     const listed = mac.volumes.find((v) => v.name === volume);
     if (!listed) return { error: `${nameOf(mac)} has no volume named ${volume}.` };
     if (mac.mounts.has(volume)) return { ok: true };
-    // Try opening without a password first rather than trusting FPGetSrvrParms's
-    // hasPassword flag: aftertalk.wasm's clientVolumes reads bit 0 (which classic
-    // Macs set for kVolHasConfigInfo) instead of bit 7 (kVolHasPassword). A real
-    // password-protected volume refuses openVolume with accessDenied and prompts.
+    if (listed.hasPassword && password === undefined) return { needs: "password" };
     const bytes = password === undefined ? null : macRomanBytes(password);
     if (password !== undefined && (!bytes || bytes.length > 8))
       return { needs: "password", refused: "A volume password is at most 8 characters." };

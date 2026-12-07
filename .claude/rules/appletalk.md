@@ -196,10 +196,9 @@ is 300 ms). A station back at the same AppleTalk address with another MAC
 is refused for 5 minutes — which is why Machines gives each VM a stable MAC
 and node hint. pc sees nothing of a refusal (the engine answers the Mac).
 
-Known engine gap on the CLIENT side (reported, not worked around):
-`clientVolumes` reads HasPassword from bit 0 (the spec and Macs use bit
-7), so a volume password is learned when mounting is refused.
-(Fixed in `82168b8` / PR #31 + PR #32: `clientConnect` ATP completion by
+(Fixed in `d9785a0` / PR #34: `clientVolumes` decodes `HasPassword` from bit 7
+`0x80` per Inside AppleTalk 13-99 instead of bit 0 `0x01` `HasConfigInfo`.
+Fixed in `82168b8` / PR #31 + PR #32: `clientConnect` ATP completion by
 request bitmap for System 7.5 `OpenSessReply` without EOM, `/` in AFP names,
 honouring host volume-call statuses, and replying before `CloseSess`.)
 

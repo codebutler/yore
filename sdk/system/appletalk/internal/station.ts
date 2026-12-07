@@ -148,6 +148,11 @@ export class StationPump {
     const failed = { id: 0, op: 0, status: -3, payload: new Uint8Array(0) };
     for (const settle of this.#waiting.values()) settle(failed);
     this.#waiting.clear();
+    try {
+      this.#wasm.close?.();
+    } catch {
+      /* module already trapped or closed */
+    }
   }
 
   #schedule(ms: number): void {

@@ -12,7 +12,17 @@ Engine fixes go to the source repository first; there is no `patches/`.
 - Repository: https://github.com/codebutler/ClassicShare — **private** until it
   is renamed `codebutler/AfterTalk` and published, so the build is local-only
   for now (`AFTERTALK_REPO` in `build.sh` changes with the rename).
-- Commit:  `82168b81d8ce8ff205d79e8bb5f20de29c17fb3d` — `main`, the merge of
+- Commit:  `d9785a021cb25b603c95d2e1e87744de6a96aa60` — `main`, including
+  codebutler/ClassicShare PR #34 (`fix/srvr-parms-has-password-bit`) and
+  PR #33 (`codebase-full-audit-review`). What moved since `82168b8`:
+  - **`FPGetSrvrParms` `HasPassword` flag bit 7 (PR #34).** `clientVolumes`
+    now decodes `HasPassword` from bit 7 (`0x80`) per Inside AppleTalk
+    13-99 instead of bit 0 (`0x01`, `HasConfigInfo`). Unencrypted System 7.5
+    volumes with `HasConfigInfo` set report `hasPassword: false`, and
+    password-protected volumes report `hasPassword: true` up front.
+  - **Codebase audit & WASI fixes (PR #33, PR #21).** Full audit remediation
+    across subsystems and WASI build fixes.
+  Before that, `82168b81d8ce8ff205d79e8bb5f20de29c17fb3d` — `main`, the merge of
   codebutler/ClassicShare PR #32 (`fix/atp-response-completion`), on PR #31
   (`fix/real-mac-findings`). What moved since `35fc66c`:
   - **ATP response completion by request bitmap (PR #32).** Classic Mac
@@ -79,10 +89,10 @@ Engine fixes go to the source repository first; there is no `patches/`.
   client ops 14/14).
 
 Artifact:
-- `aftertalk.wasm` — 9,241,298 bytes (from `Swift CI` `AfterTalkEmbed`
-  artifact on `82168b81d8ce8ff205d79e8bb5f20de29c17fb3d`, `Embed/build.sh`
+- `aftertalk.wasm` — 9,298,206 bytes (from `Swift CI` `AfterTalkEmbed`
+  artifact on `d9785a021cb25b603c95d2e1e87744de6a96aa60`, `Embed/build.sh`
   with `wasm-opt -Oz --strip-debug --strip-producers`), sha256
-  `28d3f4194054a3452c7d68527d3e875f61b61cf8c8e501d522a03cdd45714d56`.
+  `2362b62ca9b11832e1e13670875ea4672032e1c2fe277f6c8a3b62f888269d9a`.
 
 There is no JavaScript glue. `sdk/system/appletalk/internal/wasm.ts` loads the
 module through the realm's wasm host (`sdk/platform/wasm.ts`) and implements

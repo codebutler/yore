@@ -230,12 +230,7 @@ describe("a guest session", () => {
     expect(vols.map((v) => [v.name, !!v.needsPassword, v.mounted])).toEqual([
       ["Apple Extras", false, false],
       ["Infinite HD", false, false],
-      // KNOWN ENGINE GAP (35fc66c): the client reads FPGetSrvrParms'
-      // HasPassword from bit 0; the spec (and the engine's own server, and a
-      // Mac) put it in bit 7. So a volume's password is learned only when
-      // mounting it is refused, which the source turns into the same
-      // password prompt. When fixed this is `true`.
-      ["Payroll", false, false],
+      ["Payroll", true, false],
     ]);
     const m = await fs.mountVolume("Quadra 650", "/Apple Extras");
     expect(m).toEqual({ ok: true, path: "/Neighbors/Quadra 650/Apple Extras" });

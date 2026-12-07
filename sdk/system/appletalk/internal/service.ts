@@ -26,7 +26,9 @@
 
 import type { StationClient, StationHandlers } from "./client.ts";
 import { dbg, debugOn, engineLogLevel } from "./debug.ts";
+import type { DesktopDb } from "./desktop-db.ts";
 import { toMacName } from "./names.ts";
+import type { PeerStationHost } from "./peer-gateway.ts";
 import {
   decodeRecord,
   OP,
@@ -103,6 +105,17 @@ export interface StationAccess {
   /** This station's own server, "net.node", while it serves (discovery
    *  leaves its own registration out); null otherwise. */
   serverAddress(): string | null;
+  /** Additional local server addresses owned by this desktop (e.g. YoreNet
+   *  peer-proxy stations in Chooser) so discovery never lists them as Macs. */
+  isOwnAddress?(address: string): boolean;
+}
+
+/** Secondary role: exposes YoreNet peers as AFP servers in Chooser. */
+export interface PeerGatewayRole {
+  up(host: PeerStationHost): void;
+  stopping(lanUp: boolean): Promise<void>;
+  down(): void;
+  ownAddresses(): ReadonlySet<string>;
 }
 
 /** What a client session's server said (the clientAttention event). */
@@ -144,6 +157,8 @@ export interface ServiceDeps {
     onChange(fn: () => void): () => void;
   };
   vfs: VolumeVfs;
+  /** Persistent Desktop database (FPOpenDT / dt* calls 0x50–0x57). */
+  desktopDb?: DesktopDb;
   /** A station worker client; throws when this host binds no workers. */
   spawn(handlers: StationHandlers): StationClient;
   setStatus(status: AppleTalkStatus): void;
@@ -239,6 +254,7 @@ export class AppleTalkService {
   #status: AppleTalkStatus = OFF;
   #station: Station | null = null;
   #client: ClientRole | null = null;
+  #peerGateway: PeerGatewayRole | null = null;
   #chain: Promise<void> = Promise.resolve();
   #unsubscribe: (() => void)[] = [];
   #failures = 0;
@@ -266,6 +282,16 @@ export class AppleTalkService {
     this.#client = role;
     const station = this.#station;
     if (role && station && !station.dead) role.up(this.#access(station));
+  }
+
+  /** Attaches the YoreNet-neighbors-in-Chooser gateway. */
+  setPeerGateway(gateway: PeerGatewayRole | null): void {
+    this.#peerGateway = gateway;
+    const station = this.#station;
+    if (gateway && station && !station.dead) {
+      const peerHost = this.#peerHost(station);
+      if (peerHost) gateway.up(peerHost);
+    }
   }
 
   /** Starts following the LAN and sharing; reconciles at once. */
@@ -411,6 +437,30 @@ export class AppleTalkService {
         return station.client.request(op, payload);
       },
       serverAddress: () => station.server?.address ?? null,
+      isOwnAddress: (address) =>
+        station.server?.address === address ||
+        (this.#peerGateway?.ownAddresses().has(address) ?? false),
+    };
+  }
+
+  #peerHost(station: Station): PeerStationHost | null {
+    const c = station.client;
+    if (!c.openPeer || !c.closePeer || !c.requestStation || !c.volumeReplyStation) return null;
+    return {
+      openPeer: (id, mac, logLevel, onVolumeCall) =>
+        c.openPeer
+          ? c.openPeer(id, mac, logLevel, onVolumeCall)
+          : Promise.reject(new Error("peer stations not supported")),
+      closePeer: (id) => {
+        c.closePeer?.(id);
+      },
+      requestStation: (id, op, payload) =>
+        c.requestStation
+          ? c.requestStation(id, op, payload)
+          : Promise.reject(new Error("peer stations not supported")),
+      volumeReplyStation: (id, record) => {
+        c.volumeReplyStation?.(id, record);
+      },
     };
   }
 
@@ -520,6 +570,8 @@ export class AppleTalkService {
       return null;
     }
     this.#client?.up(this.#access(station));
+    const peerHost = this.#peerHost(station);
+    if (peerHost) this.#peerGateway?.up(peerHost);
     return station;
   }
 
@@ -533,6 +585,7 @@ export class AppleTalkService {
     const host = new VolumeHost({
       vfs: this.#deps.vfs,
       volumes,
+      desktopDb: this.#deps.desktopDb,
       log: (line) => {
         dbg("volume", line);
       },
@@ -559,7 +612,9 @@ export class AppleTalkService {
     };
     station.server = server;
     try {
-      const payload = VolumeHost.encodeServerStart(name, volumes);
+      const payload = VolumeHost.encodeServerStart(name, volumes, {
+        hostsDesktop: !!this.#deps.desktopDb,
+      });
       dbg(
         "request",
         "serverStart",
@@ -706,9 +761,18 @@ export class AppleTalkService {
     if (station) {
       if (station.server) await this.#stopServer(station, why ?? reason);
       const lan = this.#deps.lan?.state();
+      const lanUp = !!lan?.enabled && lan.guests > 0;
+      if (station.client.alive && !station.dead && this.#peerGateway) {
+        try {
+          await this.#peerGateway.stopping(lanUp);
+        } catch (error) {
+          dbg("peer-gateway", "stopping failed", String(error));
+        }
+        if (station.port) await this.#flushFrames(station);
+      }
       if (station.client.alive && !station.dead && this.#client) {
         try {
-          await this.#client.stopping(!!lan?.enabled && lan.guests > 0);
+          await this.#client.stopping(lanUp);
         } catch (error) {
           dbg("client", "stopping failed", String(error));
         }
@@ -716,6 +780,7 @@ export class AppleTalkService {
       }
       station.dead = true;
       this.#station = null;
+      this.#peerGateway?.down();
       this.#client?.down(reason ?? why ?? "The AppleTalk station stopped.");
       station.detached = true;
       station.port?.detach();
@@ -757,6 +822,7 @@ export class AppleTalkService {
     // client role's sessions are gone with it.
     station.dead = true;
     if (station.server) station.server.dead = true;
+    this.#peerGateway?.down();
     this.#client?.down(`The AppleTalk station stopped: ${error.message}`);
     void this.#enqueue(async () => {
       if (this.#station !== station) return;

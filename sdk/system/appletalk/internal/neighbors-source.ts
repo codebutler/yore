@@ -483,10 +483,12 @@ export class AppleTalkNeighbors implements ClientRole {
     let changed = false;
     const take = (e: NbpEntity, kind: "afp" | "workstation") => {
       const key = `${String(e.net)}.${String(e.node)}`;
-      // This desktop's own server, unless the loopback test flag asks for
-      // it (localStorage["yore.appletalk.listSelf"]="1": exercise the
-      // client path without a Mac — never evidence about a Mac).
-      if (key === own && !listSelf()) return;
+      // This desktop's own server (and its YoreNet-peer Chooser proxies),
+      // unless the loopback test flag asks for it
+      // (localStorage["yore.appletalk.listSelf"]="1": exercise the client path
+      // without a Mac — never evidence about a Mac).
+      const isOwn = station.isOwnAddress ? station.isOwnAddress(key) : key === own;
+      if (isOwn && !listSelf()) return;
       let mac = this.#macs.get(key);
       if (!mac) {
         if (this.#macs.size >= MAX_MACS) return;
@@ -815,7 +817,7 @@ export class AppleTalkNeighbors implements ClientRole {
           name: segmentForMacName(v.name),
           icon: VOLUME_GLYPH,
           mounted: !!mount,
-          ...(mount?.vol.hasPassword ? { needsPassword: true } : {}),
+          ...(v.hasPassword || mount?.vol.hasPassword ? { needsPassword: true } : {}),
           ...(mount?.vol.readOnly ? { readOnly: true } : {}),
         };
       }),
@@ -829,10 +831,7 @@ export class AppleTalkNeighbors implements ClientRole {
     const listed = mac.volumes.find((v) => v.name === volume);
     if (!listed) return { error: `${nameOf(mac)} has no volume named ${volume}.` };
     if (mac.mounts.has(volume)) return { ok: true };
-    // Try opening without a password first rather than trusting FPGetSrvrParms's
-    // hasPassword flag: aftertalk.wasm's clientVolumes reads bit 0 (which classic
-    // Macs set for kVolHasConfigInfo) instead of bit 7 (kVolHasPassword). A real
-    // password-protected volume refuses openVolume with accessDenied and prompts.
+    if (listed.hasPassword && password === undefined) return { needs: "password" };
     const bytes = password === undefined ? null : macRomanBytes(password);
     if (password !== undefined && (!bytes || bytes.length > 8))
       return { needs: "password", refused: "A volume password is at most 8 characters." };

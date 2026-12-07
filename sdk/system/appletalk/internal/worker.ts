@@ -1,7 +1,13 @@
-// The AppleTalk station worker: owns the AfterTalk module instance and its
-// run loop (./station.ts), so AppleTalk, AFP parsing and file transfer never
-// run on the page's thread (.claude/rules/workers.md). The page's thin client
-// is ./client.ts; the protocol is ./protocol.ts.
+// The AppleTalk station worker: owns the primary AfterTalk station ("main")
+// and any secondary peer-proxy stations (YoreNet-neighbors-in-Chooser), so
+// AppleTalk, AFP parsing and file transfer never run on the page's thread
+// (.claude/rules/workers.md). The page's thin client is ./client.ts; the
+// protocol is ./protocol.ts.
+//
+// All stations inside this worker share the single LAN port through a small
+// L2 frame switch: frames from the LAN are delivered to matching stations, and
+// frames from any station go to the LAN plus any other local station whose
+// MAC (or multicast) matches.
 //
 // The worker owns no files: a volume call goes to the page as a record and
 // comes back as a reply record, so the VFS stays where it is bound.
@@ -17,57 +23,99 @@ import { loadAfterTalk } from "./wasm.ts";
 bindWasmHost(engineWasmHost);
 const scope = webWorkerScope<ToStation, FromStation>();
 
-let pump: StationPump | null = null;
+const MAIN_STATION = "main";
+
+interface WorkerStation {
+  readonly id: string;
+  readonly mac: Uint8Array;
+  readonly pump: StationPump;
+}
+
+const stations = new Map<string, WorkerStation>();
+const openingPeers = new Set<string>();
 let trace = false;
-/** Messages that arrive while the module is still loading. */
+/** Messages that arrive while the primary station is still loading. */
 const early: ToStation[] = [];
-let opening = false;
+let openingMain = false;
 
 function send(message: FromStation, transfer: ArrayBuffer[] = []): void {
   scope.postMessage(message, transfer);
 }
 
-async function open(mac: readonly number[], logLevel: number): Promise<void> {
+function sameMac(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length < 6 || b.length < 6) return false;
+  for (let i = 0; i < 6; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function isGroupMac(frame: Uint8Array): boolean {
+  return frame.length >= 6 && ((frame[0] ?? 0) & 1) === 1;
+}
+
+function deliverLocal(fromId: string | null, frame: Uint8Array): void {
+  const multicast = isGroupMac(frame);
+  for (const st of stations.values()) {
+    if (st.id === fromId) continue;
+    if (multicast || sameMac(frame, st.mac)) st.pump.receiveFrame(frame.slice());
+  }
+}
+
+async function openStation(
+  id: string,
+  mac: readonly number[],
+  logLevel: number,
+): Promise<WorkerStation> {
   const inbox = createInbox();
+  const isMain = id === MAIN_STATION;
   const wasm = await loadAfterTalk(wasmHost(), {
     sendFrame: (frame) => inbox.frames.push(frame),
     event: (record) => inbox.events.push(record),
     volumeCall: (record) => inbox.volumeCalls.push(record),
     log: (level, text) => {
-      send({ t: "log", level, text });
+      send({ t: "log", level, text: isMain ? text : `[${id}] ${text}` });
     },
   });
-  const station = new StationPump(wasm, inbox, {
+  const macBytes = Uint8Array.from(mac);
+  const pump = new StationPump(wasm, inbox, {
     frame(frame) {
+      if (stations.size > 1) deliverLocal(id, frame);
       const bytes = ownBuffer(frame);
       send({ t: "frame", bytes }, [bytes]);
     },
     volumeCall(call) {
       const record = ownBuffer(encodeRecord(call));
-      send({ t: "volumeCall", record }, [record]);
+      send(isMain ? { t: "volumeCall", record } : { t: "volumeCall", station: id, record }, [
+        record,
+      ]);
     },
     turn(stats) {
-      if (trace) send({ t: "turn", ...stats });
+      if (trace && isMain) send({ t: "turn", ...stats });
     },
     problem(text) {
-      send({ t: "log", level: 3, text });
+      send({ t: "log", level: 3, text: isMain ? text : `[${id}] ${text}` });
     },
-    // The Neighbors source's AFP sessions (neighbors-source.ts).
+    // Client events belong to the primary station (neighbors-source.ts).
     sessionLost(handle, reason) {
-      send({ t: "clientLost", handle, reason });
+      if (isMain) send({ t: "clientLost", handle, reason });
     },
     serverSessionOpened(session) {
-      send({ t: "sessionOpened", session });
+      send(isMain ? { t: "sessionOpened", session } : { t: "sessionOpened", station: id, session });
     },
-    serverSessionClosed(id, reason) {
-      send({ t: "sessionClosed", id, reason });
+    serverSessionClosed(sessionId, reason) {
+      send(
+        isMain
+          ? { t: "sessionClosed", id: sessionId, reason }
+          : { t: "sessionClosed", station: id, id: sessionId, reason },
+      );
     },
     clientAttention(handle, code, minutes, flags) {
-      send({ t: "clientAttention", handle, code, minutes, flags });
+      if (isMain) send({ t: "clientAttention", handle, code, minutes, flags });
     },
   });
-  station.open(Uint8Array.from(mac), logLevel);
-  pump = station;
+  pump.open(macBytes, logLevel);
+  const entry: WorkerStation = { id, mac: macBytes, pump };
+  stations.set(id, entry);
+  return entry;
 }
 
 function handle(message: ToStation): void {
@@ -76,41 +124,97 @@ function handle(message: ToStation): void {
     return;
   }
   if (message.t === "open") {
-    if (opening || pump) return;
-    opening = true;
-    open(message.mac, message.logLevel).then(
+    if (openingMain || stations.has(MAIN_STATION)) return;
+    openingMain = true;
+    openStation(MAIN_STATION, message.mac, message.logLevel).then(
       () => {
-        opening = false;
+        openingMain = false;
         send({ t: "ready" });
         for (const queued of early.splice(0)) handle(queued);
       },
       (error: unknown) => {
-        opening = false;
+        openingMain = false;
         send({ t: "failed", message: error instanceof Error ? error.message : String(error) });
       },
     );
     return;
   }
-  if (!pump) {
+  if (!stations.has(MAIN_STATION)) {
     early.push(message);
     return;
   }
   switch (message.t) {
+    case "openPeer": {
+      const id = message.station;
+      if (!id || id === MAIN_STATION || stations.has(id) || openingPeers.has(id)) return;
+      openingPeers.add(id);
+      openStation(id, message.mac, message.logLevel).then(
+        () => {
+          openingPeers.delete(id);
+          send({ t: "peerReady", station: id });
+        },
+        (error: unknown) => {
+          openingPeers.delete(id);
+          send({
+            t: "peerFailed",
+            station: id,
+            message: error instanceof Error ? error.message : String(error),
+          });
+        },
+      );
+      return;
+    }
+    case "closePeer": {
+      const st = stations.get(message.station);
+      if (!st || st.id === MAIN_STATION) return;
+      stations.delete(st.id);
+      st.pump.close("peer station closed");
+      return;
+    }
     case "frame":
-      pump.receiveFrame(new Uint8Array(message.bytes));
+      deliverLocal(null, new Uint8Array(message.bytes));
       return;
-    case "volumeReply":
-      pump.volumeReply(new Uint8Array(message.record));
+    case "volumeReply": {
+      const st = stations.get(message.station ?? MAIN_STATION);
+      st?.pump.volumeReply(new Uint8Array(message.record));
       return;
+    }
     case "request": {
       const rid = message.rid;
-      void pump.request(message.op, new Uint8Array(message.payload)).then(
+      const stationId = message.station ?? MAIN_STATION;
+      const st = stations.get(stationId);
+      if (!st) {
+        send({
+          t: "response",
+          ...(message.station ? { station: message.station } : {}),
+          rid,
+          status: -3,
+          payload: new ArrayBuffer(0),
+        });
+        return;
+      }
+      void st.pump.request(message.op, new Uint8Array(message.payload)).then(
         (response) => {
           const payload = ownBuffer(response.payload);
-          send({ t: "response", rid, status: response.status, payload }, [payload]);
+          send(
+            {
+              t: "response",
+              ...(message.station ? { station: message.station } : {}),
+              rid,
+              status: response.status,
+              payload,
+            },
+            [payload],
+          );
         },
         () => {
-          send({ t: "response", rid, status: -3, payload: new ArrayBuffer(0) });
+          send({
+            t: "response",
+            ...(message.station ? { station: message.station } : {}),
+            rid,
+            status: -3,
+            payload: new ArrayBuffer(0),
+          });
         },
       );
       return;

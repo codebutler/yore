@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-06T15:33:01Z</updated>
+  <updated>2026-12-07T00:46:30Z</updated>
+  <entry>
+    <title>A 1994 Mac browsing WebRTC peers from the Chooser</title>
+    <id>2026-12-06-yorenet-in-the-chooser</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-yorenet-in-the-chooser.md"/>
+    <published>2026-12-07T00:46:30Z</published>
+    <updated>2026-12-07T00:46:30Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="yorenet"/>
+    <category term="neighbors"/>
+    <category term="classic-mac"/>
+    <category term="wasm"/>
+    <summary>Wrapping up the AfterTalk AppleTalk plan: re-vendoring the upstream HasPassword bit-7 fix, persisting the AFP Desktop DB across restarts, and exposing online YoreNet peers as AppleShare file servers right inside a classic Mac&#39;s Chooser.</summary>
+    <content type="text/markdown" src="2026-12-06-yorenet-in-the-chooser.md"/>
+  </entry>
   <entry>
     <title>Running Palm OS inside Yore with PumpkinOS and WebAssembly</title>
     <id>2026-12-06-pumpkin-palmos-wasm</id>

@@ -46,7 +46,15 @@ import {
   type ReuseOverlay,
 } from "./data-source.ts";
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
-import { FLAG, type MapFrame, type MapInk, type MapOverlay, type MapStep } from "./map-frame.ts";
+import {
+  FLAG,
+  type MapFrame,
+  type MapInk,
+  type MapOverlay,
+  type MapShift,
+  type MapStep,
+  type MapZoom,
+} from "./map-frame.ts";
 import {
   circlePoints,
   formatMiles,
@@ -81,7 +89,7 @@ import type { Hit } from "./search-index.ts";
 import { createPerfRecorder, type DrawTrigger } from "./perf.ts";
 import { createPanTrace } from "./pan-trace.ts";
 import { StreetSource } from "./street-source.ts";
-import { createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
+import { canPreviewZoom, createDrawQueue, planDraw, type BuiltView } from "./draw-queue.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { now } from "../../sdk/std/time.ts";
 import { WheelClassifier, pinchStep, zoomAround, type FingerPair } from "./map-gestures.ts";
@@ -115,6 +123,8 @@ const MARGIN = 0.5;
 /** How long the view rests after a build of the screen alone before it is
  *  built again with the pan margin (ms). */
 const PREBUILD_MS = 250;
+/** How long interactive zoom rests on a scaled layer preview before rebuilding crisp tiles (ms). */
+const ZOOM_SETTLE_MS = 180;
 /** A Changes row's stretch as the map tints it (route-changes.ts ChangeRow). */
 export interface ChangeStroke {
   path: [number, number][];
@@ -640,6 +650,8 @@ export function mountAtlasEngine(
     stuck = null;
     if (prebuild) clearTimeout(prebuild);
     prebuild = null;
+    if (zoomSettle) clearTimeout(zoomSettle);
+    zoomSettle = null;
   });
 
   const view = { scale: 1, cx: 0, cy: 0 }; // cx/cy = world coords at canvas center
@@ -929,8 +941,10 @@ export function mountAtlasEngine(
   // When draw() was entered, while it runs (the pan trace's "input" stage:
   // callout, overviews and tool preview before the build).
   let drawEntered = 0;
-  function draw(trigger: DrawTrigger): void {
-    drawEntered = panDebug ? performance.now() : 0;
+  let zoomSettle: ReturnType<typeof setTimeout> | null = null;
+  let pendingZoomPreview = false;
+  let nextZoomMargin = 0;
+  function syncChrome(trigger: DrawTrigger): void {
     // A zoom (or any view change but a pan) re-bases the callout's
     // pan-dismiss anchor: the pan is measured from where it is now.
     if (callout && trigger !== "pan") calloutAt = project(callout.lon, callout.lat);
@@ -943,6 +957,27 @@ export function mountAtlasEngine(
     // The preview line starts at a point that moves with the view.
     if (measuring || tool) toolPreview();
     syncOverviews();
+    if (data && state.scale.get() !== view.scale) state.scale.set(view.scale);
+  }
+  function scheduleZoomPreview(): void {
+    if (zoomSettle) clearTimeout(zoomSettle);
+    zoomSettle = setTimeout(() => {
+      zoomSettle = null;
+      if (!isDisposed()) draw("zoom");
+    }, ZOOM_SETTLE_MS);
+    syncChrome("zoom");
+    pendingZoomPreview = true;
+    const next = queue.ask("zoom", performance.now());
+    if (next) drawNow(next.trigger, next.askedAt);
+  }
+  function draw(trigger: DrawTrigger): void {
+    drawEntered = panDebug ? performance.now() : 0;
+    if (zoomSettle) {
+      clearTimeout(zoomSettle);
+      zoomSettle = null;
+    }
+    pendingZoomPreview = false;
+    syncChrome(trigger);
     const next = queue.ask(trigger, performance.now());
     if (next) drawNow(next.trigger, next.askedAt);
     drawEntered = 0;
@@ -1015,10 +1050,7 @@ export function mountAtlasEngine(
       H,
     ]);
   }
-  function post(
-    message: MapFrame | { seq: number; offset: [number, number] },
-    asked: number,
-  ): void {
+  function post(message: MapFrame | MapShift | MapZoom, asked: number): void {
     painter.post(message);
     if (perfDebug) askedAt.set(message.seq, asked);
     canvasEl.refresh();
@@ -1033,6 +1065,27 @@ export function mountAtlasEngine(
     const d = data;
     const { width: W, height: H } = size;
     const span = perf.begin(trigger);
+    const zoomPreviewWanted = pendingZoomPreview && trigger === "zoom";
+    pendingZoomPreview = false;
+    if (zoomPreviewWanted && canPreviewZoom(built, view, W, H, contentSignature(d))) {
+      const bar = layers.scaleBar
+        ? scaleBar(
+            isRegionalView(d) ? (view.scale * factor) / longitudeScale(-view.cy) : view.scale,
+          )
+        : null;
+      post(
+        {
+          seq: queue.posted(),
+          scale: view.scale,
+          origin: [view.cx * view.scale, view.cy * view.scale],
+          ...(bar ? { scaleBar: bar } : {}),
+        },
+        asked,
+      );
+      span.mark("post");
+      span.end({ vertices: 0, bytes: 32 });
+      return;
+    }
     if (panDebug) {
       stageAt = performance.now();
       stages = drawEntered ? { input: stageAt - drawEntered } : {};
@@ -1097,7 +1150,9 @@ export function mountAtlasEngine(
     let reason: string = plan.reason;
     if (reason === "content" && builtTiled !== tiledBefore) reason = "content:tiled";
     const signature = plan.signature;
-    margin = trigger === "pan" ? MARGIN : 0;
+    const zMargin = nextZoomMargin;
+    nextZoomMargin = 0;
+    margin = trigger === "pan" ? MARGIN : trigger === "zoom" ? zMargin : 0;
     built = { scale: view.scale, cx: view.cx, cy: view.cy, W, H, signature, margin };
     // A build of the screen alone (a zoom, a resize, new data) is built again
     // with the pan margin once the view rests, so the worker can draw the
@@ -1225,7 +1280,7 @@ export function mountAtlasEngine(
     const world = d.world ?? (political ? baseMap?.world : undefined);
     if (world && (!landSrc || alpha < 1))
       for (const f of world.land) drawRings(f.rings, "land", 0.5);
-    if (landSrc && alpha > 0) for (const f of landSrc.land) drawRings(f.rings, "land", 0.5, alpha);
+    if (landSrc && alpha > 0) pushBatchedRings(landSrc.land, "land", 0.5, alpha);
     if (!political && world && (!d.region || layers.stateLines)) {
       for (const f of world.countries) drawRings(f.rings, null, 0.5);
     }
@@ -1260,8 +1315,7 @@ export function mountAtlasEngine(
       for (const lk of d.lakes) drawRings(lk.rings, "water", 0.6);
       for (const o of overlays) {
         const a = alphaOf(o.src);
-        if (o.provides.includes("water") && a > 0)
-          for (const w of o.src.water) drawRings(w.rings, "water", 0.6, a);
+        if (o.provides.includes("water") && a > 0) pushBatchedRings(o.src.water, "water", 0.6, a);
       }
 
       // rivers — line water does NOT compose (two sources double-stroke the
@@ -1272,9 +1326,19 @@ export function mountAtlasEngine(
       const riverAlpha = alphaOf(riverSrc);
       const riverList = riverSrc ? riverSrc.rivers : world ? world.rivers : null;
       if (riverList && riverList.length) {
+        const xy: number[] = [];
+        const starts: number[] = [0];
+        for (const r of riverList) {
+          for (const pt of r.pts) {
+            const [px, py] = project(pt[0], pt[1]);
+            xy.push(px, py);
+          }
+          starts.push(xy.length / 2);
+        }
         steps.push({
           op: "line",
-          lines: riverList.map((r) => linePoints(r.pts)),
+          lines: [],
+          flat: { xy, starts },
           ink: "water",
           width: Math.max(0.6, Math.min(2, view.scale / 200)),
           ...(riverAlpha < 1 ? { alpha: riverAlpha } : {}),
@@ -1573,6 +1637,39 @@ export function mountAtlasEngine(
     });
   }
 
+  function pushBatchedRings(
+    features: readonly RingFeature[],
+    fill: MapInk | null,
+    width: number,
+    alpha = 1,
+  ): void {
+    if (!features.length) return;
+    const xy: number[] = [];
+    const starts: number[] = [0];
+    const polyStarts: number[] = [0];
+    for (const f of features) {
+      for (const ring of f.rings) {
+        if (ring.length < 2) continue;
+        for (const pt of ring) {
+          const [px, py] = project(pt[0], pt[1]);
+          xy.push(px, py);
+        }
+        starts.push(xy.length / 2);
+      }
+      polyStarts.push(starts.length - 1);
+    }
+    if (starts.length <= 1) return;
+    steps.push({
+      op: "rings",
+      rings: [],
+      flat: { xy, starts, polyStarts },
+      fillRule: "winding",
+      fill,
+      width,
+      ...(alpha < 1 ? { alpha } : {}),
+    });
+  }
+
   function linePoints(points: [number, number, ...number[]][]): number[] {
     const flat: number[] = [];
     for (const p of points) flat.push(...project(p[0], p[1]));
@@ -1834,6 +1931,15 @@ export function mountAtlasEngine(
     // clamps its tile zoom to maxZoom and just draws the finest tiles larger
     // past that, so overzooming stays cheap.
     Object.assign(view, zoomAround(view, size, sx, sy, factor, 2, 60000));
+    if (
+      data &&
+      !isDisposed() &&
+      canPreviewZoom(built, view, size.width, size.height, contentSignature(data))
+    ) {
+      scheduleZoomPreview();
+      return;
+    }
+    nextZoomMargin = factor < 1 ? MARGIN : 0;
     draw("zoom");
   }
 
@@ -2573,6 +2679,15 @@ export function mountAtlasEngine(
         return;
       }
     }
+    if (
+      zoomSettle !== null &&
+      data &&
+      !isDisposed() &&
+      canPreviewZoom(built, view, size.width, size.height, contentSignature(data))
+    ) {
+      scheduleZoomPreview();
+      return;
+    }
     draw("pan");
   }
 
@@ -2817,7 +2932,7 @@ export function mountAtlasEngine(
     return data ? baseSignature(data, size.width, size.height) : "";
   }
   function drawSettled(layers = true): boolean {
-    return queue.outstanding() === 0 && !(layers && layerBusy);
+    return queue.outstanding() === 0 && zoomSettle === null && !(layers && layerBusy);
   }
 
   // ---- the overview ---------------------------------------------------------
@@ -3002,6 +3117,14 @@ export function mountAtlasEngine(
   function onQuit(): void {
     quitting = true;
     if (stuck) clearTimeout(stuck);
+    if (zoomSettle) {
+      clearTimeout(zoomSettle);
+      zoomSettle = null;
+    }
+    if (prebuild) {
+      clearTimeout(prebuild);
+      prebuild = null;
+    }
     if (changeTimer) clearInterval(changeTimer);
     changeTimer = null;
     calloutKeys?.();
@@ -3138,8 +3261,10 @@ function roadKind(road: string | undefined): string {
 function frameSize(steps: readonly MapStep[]): { vertices: number; bytes: number } {
   let nums = 0;
   for (const st of steps) {
-    if (st.op === "rings") for (const r of st.rings) nums += r.length;
-    else if (st.op === "line") {
+    if (st.op === "rings") {
+      for (const r of st.rings) nums += r.length;
+      nums += st.flat?.xy.length ?? 0;
+    } else if (st.op === "line") {
       for (const l of st.lines) nums += l.length;
       nums += st.flat?.xy.length ?? 0;
     } else if (st.op === "cities") nums += st.cities.length * 3;

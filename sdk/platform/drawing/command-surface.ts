@@ -1,10 +1,15 @@
 // A worker records whole frames; the presentation renderer owns their pixels.
-import type { DrawingBackend, DrawingSurface, PictureCommand } from "./surfaces.ts";
+import {
+  replayPicture,
+  type DrawingBackend,
+  type DrawingSurface,
+  type PictureCommand,
+} from "./surfaces.ts";
 import type { DrawingAppearance, DrawingSurfaceSize, DrawingPicture } from "./thread.ts";
 import {
-  invert,
   layerGeometry,
   layerPlacement,
+  layerScaledPlacement,
   multiply,
   sameLayer,
   TransformStack,
@@ -12,14 +17,20 @@ import {
   type LayerGeometry,
 } from "./layers.ts";
 
-/** A layer as a command stream keeps it: its drawing, replayed in place
- *  wherever it is drawn. The renderer that presents the frames keeps no
- *  state between them, so a layer cannot be rasterized there once and
- *  reused; replaying it puts the same pixels on the same device pixels
- *  (layers.ts), at the cost of drawing it every frame. */
+/** One `beginLayer`..`endLayer` slice recorded on a command stream, kept so a
+ *  cold surface readback (`replayLast`) can reconstruct prior persistent layers. */
+interface LayerSegment {
+  readonly cssMatrix: Affine;
+  readonly beginArgs: readonly [string, number, number, number, number];
+  readonly commands: PictureCommand[];
+}
+
+/** A persistent offscreen layer tracked across command-stream frames: the
+ *  stream emits `beginLayer`/`endLayer`/`drawLayer`/`dropLayer` directly so the
+ *  presenting renderer caches the raster across frames. */
 interface CommandLayer {
   readonly geometry: LayerGeometry;
-  readonly commands: PictureCommand[];
+  readonly segments: LayerSegment[];
 }
 
 export class CommandSurface implements DrawingSurface {
@@ -31,15 +42,44 @@ export class CommandSurface implements DrawingSurface {
   readonly #resourceNamespace = crypto.randomUUID();
   readonly #resourceKeys = new WeakMap<object, string>();
   #nextResource = 0;
-  /** The last frame presented, so a read can draw it again. */
+  /** The last frame presented and the layers alive at its start, so a cold
+   *  readback can draw it again. */
   #last: DrawingPicture | null = null;
+  #frameStartLayers = new Map<string, readonly LayerSegment[]>();
+  #lastPriorLayers = new Map<string, readonly LayerSegment[]>();
   readonly #transform = new TransformStack();
   readonly #layers = new Map<string, CommandLayer>();
-  #active: { readonly name: string; readonly layer: CommandLayer; depth: number } | null = null;
+  #active: { readonly name: string; readonly segment: LayerSegment; depth: number } | null = null;
   #depth = 0;
 
   get lastPicture(): DrawingPicture | null {
     return this.#last;
+  }
+
+  /** Replays the last presented picture onto a fresh target surface, restoring
+   *  any persistent layers that existed before that frame. */
+  replayLast(target: DrawingSurface): void {
+    const last = this.#last;
+    if (!last) {
+      target.begin(1);
+      return;
+    }
+    if (this.#lastPriorLayers.size === 0) {
+      replayPicture(target.begin(1), last.picture);
+      return;
+    }
+    const setup = target.begin(1);
+    for (const segments of this.#lastPriorLayers.values()) {
+      for (const seg of segments) {
+        setup.save();
+        setup.concat(...seg.cssMatrix);
+        setup.beginLayer(...seg.beginArgs);
+        replayPicture(setup, seg.commands);
+        setup.endLayer();
+        setup.restore();
+      }
+    }
+    replayPicture(target.begin(2), last.picture);
   }
 
   /** The size the surface draws at now. */
@@ -64,7 +104,8 @@ export class CommandSurface implements DrawingSurface {
     const record = (command: PictureCommand) => {
       const commands = this.#commands;
       if (!commands) throw new Error("Drawing commands require an active frame");
-      (this.#active?.layer.commands ?? commands).push(command);
+      commands.push(command);
+      this.#active?.segment.commands.push(command);
     };
     const t = this.#transform;
     this.#backend = {
@@ -160,27 +201,35 @@ export class CommandSurface implements DrawingSurface {
       },
       beginLayer: (name, x, y, width, height) => {
         if (this.#active) throw new Error("Painter: layers do not nest; end the open layer first");
+        const commands = this.#commands;
+        if (!commands) throw new Error("Drawing commands require an active frame");
         const geometry = layerGeometry(t.current, x, y, width, height);
         let layer = this.#layers.get(name);
         const continued = !!layer && sameLayer(layer.geometry, geometry);
+        const segment: LayerSegment = {
+          cssMatrix: this.#css(t.current),
+          beginArgs: [name, x, y, width, height],
+          commands: [],
+        };
         if (!layer || !continued) {
-          layer = { geometry, commands: [] };
+          layer = { geometry, segments: [segment] };
           this.#layers.set(name, layer);
+        } else {
+          layer.segments.push(segment);
         }
-        this.#active = { name, layer, depth: this.#depth };
+        commands.push({ op: "beginLayer", args: [name, x, y, width, height] });
+        this.#active = { name, segment, depth: this.#depth };
         this.#depth = 0;
         t.save();
-        // The layer's commands replay with the transform they were made under.
-        layer.commands.push({ op: "save", args: [] });
-        const [a, b, c, d, e, f] = this.#css(t.current);
-        layer.commands.push({ op: "concat", args: [a, b, c, d, e, f] });
         return continued;
       },
       endLayer: () => {
         const active = this.#active;
         if (!active) throw new Error("Painter: endLayer without a beginLayer");
         while (this.#depth > 0) this.#backend.restore();
-        active.layer.commands.push({ op: "restore", args: [] });
+        const commands = this.#commands;
+        if (!commands) throw new Error("Drawing commands require an active frame");
+        commands.push({ op: "endLayer", args: [] });
         t.restore();
         this.#depth = active.depth;
         this.#active = null;
@@ -190,35 +239,23 @@ export class CommandSurface implements DrawingSurface {
           throw new Error("Painter: a layer cannot be drawn into itself");
         const layer = this.#layers.get(name);
         if (!layer) return false;
-        const now = t.current;
-        const at = layerPlacement(layer.geometry, now, dx, dy);
-        const g = layer.geometry;
-        const density = this.size.density;
-        record({ op: "save", args: [] });
-        // To the frame's own (CSS pixel) coordinates: clip to the layer's
-        // pixels where they land, as a blit of them would cover.
-        const toBase = multiply(invert(now), [density, 0, 0, density, 0, 0]);
-        record({ op: "concat", args: [...toBase] });
-        record({
-          op: "clipRect",
-          args: [at.x / density, at.y / density, g.width / density, g.height / density, false],
-        });
-        // Each layer command's replay transform starts from its own concat,
-        // made relative to the frame's base: undo the base, move by the
-        // whole device pixels the placement rounded to.
-        const moved: Affine = [1, 0, 0, 1, at.x - g.x, at.y - g.y];
-        const shift = multiply(
-          [1 / density, 0, 0, 1 / density, 0, 0],
-          multiply(moved, [density, 0, 0, density, 0, 0]),
-        );
-        record({ op: "concat", args: [...shift] });
-        for (const command of layer.commands) record(command);
-        record({ op: "restore", args: [] });
+        layerPlacement(layer.geometry, t.current, dx, dy);
+        record({ op: "drawLayer", args: [name, dx, dy] });
+        return true;
+      },
+      drawLayerScaled: (name, dx, dy) => {
+        if (this.#active?.name === name)
+          throw new Error("Painter: a layer cannot be drawn into itself");
+        const layer = this.#layers.get(name);
+        if (!layer) return false;
+        layerScaledPlacement(layer.geometry, t.current, dx, dy);
+        record({ op: "drawLayerScaled", args: [name, dx, dy] });
         return true;
       },
       dropLayer: (name) => {
         if (this.#active?.name === name) throw new Error("Painter: end a layer before dropping it");
         this.#layers.delete(name);
+        record({ op: "dropLayer", args: [name] });
       },
       clipRect: (...args) => {
         record({ op: "clipRect", args });
@@ -238,6 +275,9 @@ export class CommandSurface implements DrawingSurface {
     if (frame !== this.#frame) {
       if (this.#active) this.#backend.endLayer();
       this.#frame = frame;
+      this.#frameStartLayers = new Map(
+        Array.from(this.#layers, ([name, layer]) => [name, layer.segments.slice()]),
+      );
       this.#commands = [];
       this.#depth = 0;
       this.#transform.reset([this.size.density, 0, 0, this.size.density, 0, 0]);
@@ -246,9 +286,11 @@ export class CommandSurface implements DrawingSurface {
   }
   flush(): boolean {
     if (!this.#commands) return false;
+    if (this.#active) this.#backend.endLayer();
     const picture = this.#commands;
     this.#commands = null;
     this.#presented = this.#frame;
+    this.#lastPriorLayers = this.#frameStartLayers;
     this.#last = {
       frame: this.#frame,
       size: this.size,
@@ -279,6 +321,8 @@ export class CommandSurface implements DrawingSurface {
   }
   dispose(): void {
     this.#layers.clear();
+    this.#frameStartLayers.clear();
+    this.#lastPriorLayers.clear();
     this.#active = null;
     this.#commands = null;
     this.#last = null;

@@ -391,6 +391,8 @@ export const bindings: readonly ServiceBinding[] = [
         revive(M.Painter, a.self).endLayer();
       },
       drawLayer: (a, _c) => revive(M.Painter, a.self).drawLayer(a.name, opt(a.dx), opt(a.dy)),
+      drawLayerScaled: (a, _c) =>
+        revive(M.Painter, a.self).drawLayerScaled(a.name, opt(a.dx), opt(a.dy)),
       dropLayer: (a, _c) => {
         revive(M.Painter, a.self).dropLayer(a.name);
       },

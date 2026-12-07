@@ -188,3 +188,30 @@ export function layerPlacement(
     y: geometry.y + Math.round(nowY - geometry.matrix[5]),
   };
 }
+
+/**
+ * Where a layer's pixels land (linearly resampled) when drawn under `matrix`
+ * moved by (dx, dy). Throws when `matrix` rotates or skews, or when either
+ * transform scales non-positively.
+ */
+export function layerScaledPlacement(
+  geometry: LayerGeometry,
+  matrix: Affine,
+  dx: number,
+  dy: number,
+): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
+  const [a, b, c, d, e, f] = matrix;
+  const [ga, gb, gc, gd, ge, gf] = geometry.matrix;
+  if (b !== 0 || c !== 0 || gb !== 0 || gc !== 0)
+    throw new Error("Painter: drawLayerScaled needs a transform that neither rotates nor skews");
+  if (!(a > 0) || !(d > 0) || !(ga > 0) || !(gd > 0))
+    throw new Error("Painter: drawLayerScaled needs a positive scale");
+  const sx = a / ga;
+  const sy = d / gd;
+  return {
+    x: sx * (geometry.x - ge) + a * dx + e,
+    y: sy * (geometry.y - gf) + d * dy + f,
+    width: sx * geometry.width,
+    height: sy * geometry.height,
+  };
+}

@@ -153,6 +153,12 @@ export type PainterCommand =
     }
   | { readonly op: "endLayer" }
   | { readonly op: "drawLayer"; readonly name: string; readonly dx: number; readonly dy: number }
+  | {
+      readonly op: "drawLayerScaled";
+      readonly name: string;
+      readonly dx: number;
+      readonly dy: number;
+    }
   | { readonly op: "dropLayer"; readonly name: string };
 
 /** A surface whose frames are lists of PainterCommands. */
@@ -285,6 +291,10 @@ export class RecordingSurface implements DrawingSurface {
         push({ op: "drawLayer", name, dx, dy });
         return this.#layers.has(name);
       },
+      drawLayerScaled: (name, dx, dy) => {
+        push({ op: "drawLayerScaled", name, dx, dy });
+        return this.#layers.has(name);
+      },
       dropLayer: (name) => {
         push({ op: "dropLayer", name });
         this.#layers.delete(name);
@@ -403,6 +413,9 @@ export function replayCommands(backend: DrawingBackend, commands: readonly Paint
         break;
       case "drawLayer":
         backend.drawLayer(c.name, c.dx, c.dy);
+        break;
+      case "drawLayerScaled":
+        backend.drawLayerScaled(c.name, c.dx, c.dy);
         break;
       case "dropLayer":
         backend.dropLayer(c.name);

@@ -7,7 +7,7 @@ export const manifest = {
   icon: "px-modem",
   description:
     "YoreNet settings — fabric status, system identity, file sharing, web site, remote shell.",
-  credits: [CREDITS.trystero, CREDITS.sshServer],
+  credits: [CREDITS.trystero, CREDITS.sshServer, CREDITS.nobleHashes],
   keywords: [
     "yorenet",
     "network",

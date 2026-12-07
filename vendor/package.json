@@ -32,6 +32,7 @@
     "@marijn/find-cluster-break": "1.0.2",
     "@mapbox/vector-tile": "2.0.3",
     "@mlc-ai/web-llm": "0.2.83",
+    "@noble/hashes": "2.5.0",
     "@noble/secp256k1": "3.1.0",
     "@nostr-dev-kit/cache-dexie": "2.7.8",
     "@nostr-dev-kit/messages": "2.0.0",

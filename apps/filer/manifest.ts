@@ -9,7 +9,7 @@ export const manifest = {
   icon: "px-folder",
   fileIcon: "px-folder", // folder-entry glyph
   description: "File browser for Yore.",
-  credits: [CREDITS.fileLibmagic],
+  credits: [CREDITS.fileLibmagic, CREDITS.nobleHashes],
   help: "apps/filer/help.md",
   keywords: ["files", "folders", "browser", "finder", "explorer", "pc", "filer", "directory"],
   opens: ["folder"],

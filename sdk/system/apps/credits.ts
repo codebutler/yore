@@ -425,6 +425,15 @@ export const CREDITS = {
     url: "https://github.com/paulmillr/noble-secp256k1",
     licenseFiles: ["vendor/noble-secp/LICENSE"],
   },
+  nobleHashes: {
+    name: "@noble/hashes",
+    version: "2.5.0",
+    description: "Audited cryptographic hash functions and HMAC (MD5 / HMAC-MD5 for NTLMv2).",
+    license: "MIT",
+    copyright: "Copyright (c) 2022 Paul Miller",
+    url: "https://github.com/paulmillr/noble-hashes",
+    licenseFiles: ["vendor/noble-hashes/LICENSE"],
+  },
   tcpip: {
     name: "tcpip.js & lwIP",
     version: "0.4.0",

@@ -1,0 +1,5 @@
+{
+  "packages": ["@noble/hashes"],
+  "expects": ["md5", "hmac"],
+  "tsNoCheck": true
+}

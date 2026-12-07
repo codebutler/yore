@@ -1,6 +1,7 @@
 import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
 import { promiseFrom } from "../../../../std/promise.ts";
 import { propertyAt } from "../../../../std/record.ts";
+import type { JsonValue } from "../../../../std/json-value.ts";
 // app-worker-client.ts — main's side of an app that runs in a worker
 // (#1973 § 2.2, § 6, § 7). `spawnAppWorker` starts the worker, binds the
 // services it calls (windows, vfs, apps, storage…) to this process's
@@ -59,6 +60,7 @@ import {
 } from "./frame-patch-mailbox.ts";
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
+import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
@@ -85,6 +87,14 @@ export interface AppWorkerApps {
   killApp(id: string): unknown;
   openApp(id: string, ...args: unknown[]): Promise<void>;
   isAppWindowVisible(id: string): boolean;
+  /** Optional override for `scripting.tell` RPCs (tests); defaults to `tell()`
+   *  from `sdk/system/scripting/apps.ts` with the worker's trusted `Program`. */
+  tellApp?(
+    id: string,
+    verb: string,
+    args: JsonValue | null,
+    opts?: { readonly timeout?: number; readonly window?: string },
+  ): Promise<JsonValue>;
 }
 
 export interface AppWorkerOptions {
@@ -669,6 +679,23 @@ export function spawnAppWorker(
     "apps.killApp": (id) => options.apps.killApp(id as string),
     "apps.openApp": (id, ...args) => options.apps.openApp(id as string, ...args),
     "apps.isAppWindowVisible": (id) => options.apps.isAppWindowVisible(id as string),
+    "scripting.tell": async (id, verb, args, opts) => {
+      const o = (opts as { timeout?: number; window?: string } | null | undefined) ?? undefined;
+      if (options.apps.tellApp) {
+        return await options.apps.tellApp(
+          id as string,
+          verb as string,
+          (args ?? null) as JsonValue,
+          o,
+        );
+      }
+      const handler = mainTellHandler();
+      if (!handler) throw new Error("scripting.tell is not available in this host");
+      return await handler(id as string, verb as string, (args ?? null) as JsonValue, {
+        ...o,
+        program: context.program,
+      });
+    },
     "storage.set": (key, value) =>
       (storageHost().local as RpcStorage).set(key as string, value as string),
     "storage.delete": (key) => (storageHost().local as RpcStorage).delete(key as string),

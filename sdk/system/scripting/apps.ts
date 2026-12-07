@@ -42,6 +42,7 @@ import { programSpec, type Program } from "../program/internal/program.ts";
 import { appControlGate } from "./internal/app-control.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { provideAppWindows } from "./internal/app-windows.ts";
+import { scriptingTellTransport } from "./internal/tell-transport.ts";
 
 /** Who is asking: permission answered "Once" lasts as long as this signal.
  *  A Wren script's binding supplies an untrusted `program` and is asked before
@@ -270,11 +271,16 @@ export async function tell(
   args?: JsonValue,
   options: TellOptions = {},
 ): Promise<JsonValue> {
-  const d = await dispatcher(options);
-  const opts: Record<string, JsonValue> = {};
+  const opts: { timeout?: number; window?: string } = {};
   if (options.timeout !== undefined) opts.timeout = options.timeout;
   if (options.window !== undefined) opts.window = options.window;
-  return json(await d.tell(id, verb, args ?? null, Object.keys(opts).length ? opts : null));
+  const wireOpts = Object.keys(opts).length ? opts : null;
+  const remote = scriptingTellTransport();
+  if (remote && !isUntrustedProgram(options.program)) {
+    return json(await remote(id, verb, args ?? null, wireOpts));
+  }
+  const d = await dispatcher(options);
+  return json(await d.tell(id, verb, args ?? null, wireOpts));
 }
 
 // ── Windows ──────────────────────────────────────────────────────────────

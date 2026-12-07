@@ -18,7 +18,7 @@
 // the vendored Microsoft winhlp32.exe under berrry-wine.
 
 import { isAppWindowVisible } from "../../sdk/system/apps.ts";
-import { Dosbox } from "../../sdk/system/scripting/clients.ts";
+import { DOSBox } from "../../sdk/system/scripting/clients.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
@@ -245,7 +245,7 @@ export function create() {
       bytes = fileBytes;
       const kind = sniffExeKind(bytes);
       if (kind === "dos") {
-        await Dosbox.openProgram({
+        await DOSBox.openProgram({
           path: entry.path,
           ...(typeof entry.name === "string" ? { name: entry.name } : {}),
           ...(typeof entry.origName === "string" ? { origName: entry.origName } : {}),

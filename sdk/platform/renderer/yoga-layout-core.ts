@@ -89,6 +89,7 @@ function track(
   if (value.unit === "percent") return { type: GridTrackType.Percent, value: value.value };
   if (value.unit === "fill") return { type: GridTrackType.Percent, value: 100 };
   if (value.unit === "auto") return { type: GridTrackType.Auto };
+  if (value.unit === "min-content") return { type: GridTrackType.MinContent };
   if (value.unit === "max-content") return { type: GridTrackType.MaxContent };
   if (value.unit === "calculation") {
     const linearize = (candidate: Length): { percentage: number; points: number } => {
@@ -197,7 +198,11 @@ export class EngineLayoutBox {
     this.#applied = null;
     this.#applyStyle(layout, paint, metrics, gutter);
     const ownsMinimum =
-      layout.minWidth?.unit === "min-content" || layout.minHeight?.unit === "min-content";
+      layout.minWidth?.unit === "min-content" ||
+      layout.minHeight?.unit === "min-content" ||
+      (layout.mode === "grid" &&
+        layout.columnSubgrid !== true &&
+        (layout.columnTracks?.some((value) => value.unit === "min-content") ?? false));
     if (ownsMinimum !== this.#ownsContentMinimum) {
       this.#ownsContentMinimum = ownsMinimum;
       this.#adjustMinimumCount(ownsMinimum ? 1 : -1);
@@ -245,7 +250,6 @@ export class EngineLayoutBox {
     };
 
     const node = this.#node;
-    if (layout.mode === "stack") throw new Error("Stack layout is not implemented yet");
     const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
     if (autoFillWidth !== undefined && (!Number.isFinite(autoFillWidth) || autoFillWidth <= 0))
       throw new Error("Grid auto-fill track width must be finite and greater than zero");
@@ -267,12 +271,15 @@ export class EngineLayoutBox {
     // CSS positioning: a box is static unless it says otherwise, so an
     // absolute box is placed against its nearest positioned ancestor (Page's
     // object bar sits in a static layer inside a relative host), not against
-    // whatever its parent happens to be. A sticky box is positioned too (a
-    // DataTable header holds its column's resize strip).
+    // whatever its parent happens to be. A sticky box or a stack container is
+    // positioned too (a DataTable header holds its column's resize strip; a
+    // Stack layers its absolute children over its own padding box).
     node.setPositionType(
       layout.position === "absolute" || layout.position === "fixed"
         ? PositionType.Absolute
-        : layout.position === "relative" || layout.stickyTop !== undefined
+        : layout.position === "relative" ||
+            layout.stickyTop !== undefined ||
+            layout.mode === "stack"
           ? PositionType.Relative
           : PositionType.Static,
     );
@@ -423,10 +430,17 @@ export class EngineLayoutBox {
     // Yoga's track-list setters mark the node dirty whatever they are
     // given, so a list is set only when it changed: a restyle that keeps
     // every Yoga input (a hover) must leave the tree clean (#2014).
+    // Yoga's column-track bindings reject native MinContent tracks because
+    // Yoga has no minimum-inline measurement mode; calculate() probes item
+    // min-content contributions and supplies resolved Points widths instead.
     const tracks = {
       columns:
         layout.mode === "grid"
-          ? (layout.columnTracks?.map((value) => track(value, metrics, "x", GridTrackType)) ??
+          ? (layout.columnTracks?.map((value) =>
+              value.unit === "min-content"
+                ? { type: GridTrackType.Points, value: 0 }
+                : track(value, metrics, "x", GridTrackType),
+            ) ??
             Array.from({ length: columns }, () => ({
               type: GridTrackType.Minmax,
               min: { type: GridTrackType.Points, value: 0 },
@@ -434,21 +448,20 @@ export class EngineLayoutBox {
             })))
           : [],
       rows: layout.rowTracks?.map((value) => track(value, metrics, "y", GridTrackType)) ?? [],
-      autoRows:
-        layout.autoRowTrack === "min-content"
-          ? [{ type: GridTrackType.MinContent }]
-          : layout.autoRowTrack
-            ? [
-                track(
-                  layout.autoRowTrack === "max-content"
-                    ? { unit: "max-content" }
-                    : layout.autoRowTrack,
-                  metrics,
-                  "y",
-                  GridTrackType,
-                ),
-              ]
-            : [],
+      autoRows: layout.autoRowTrack
+        ? [
+            track(
+              layout.autoRowTrack === "min-content"
+                ? { unit: "min-content" }
+                : layout.autoRowTrack === "max-content"
+                  ? { unit: "max-content" }
+                  : layout.autoRowTrack,
+              metrics,
+              "y",
+              GridTrackType,
+            ),
+          ]
+        : [],
     };
     const set = this.#tracks;
     if (!set || !plainEqual(set.columns, tracks.columns))
@@ -552,33 +565,185 @@ export class EngineLayoutBox {
         this.#calculatedSize?.[0] !== width ||
         this.#calculatedSize?.[1] !== height)
     ) {
-      const minima: EngineLayoutBox[] = [];
+      const heightMinima: EngineLayoutBox[] = [];
       const visit = (box: EngineLayoutBox) => {
         if (!box.#contentMinimumCount) return;
         for (const child of box.#children) visit(child);
         const layout = box.#applied?.layout;
-        if (layout?.minWidth?.unit === "min-content") {
+        if (
+          layout?.mode === "grid" &&
+          layout.columnSubgrid !== true &&
+          layout.columnTracks?.some((value) => value.unit === "min-content")
+        )
+          box.#resolveMinContentColumns();
+        if (layout?.minWidth?.unit === "min-content")
           box.#node.setMinWidth(box.#contentMinimum("width"));
-          minima.push(box);
-        } else if (layout?.minHeight?.unit === "min-content") minima.push(box);
-        if (layout?.minHeight?.unit === "min-content") box.#node.setMinHeight(undefined);
+        if (layout?.minHeight?.unit === "min-content") {
+          box.#node.setMinHeight(undefined);
+          heightMinima.push(box);
+        }
       };
       visit(this);
-      // Inline minima must settle before measuring wrapping at the actual
-      // allocated width. Block minima then prevent flex/grid compression.
-      this.#node.calculateLayout(width, height, Direction.LTR);
-      for (const box of minima)
-        if (box.#applied?.layout.minHeight?.unit === "min-content")
-          box.#node.setMinHeight(box.#contentMinimum("height"));
+      if (heightMinima.length) {
+        // Inline minima must settle before measuring wrapping at the actual
+        // allocated width. Block minima then prevent flex/grid compression.
+        this.#node.calculateLayout(width, height, Direction.LTR);
+        for (const box of heightMinima) box.#node.setMinHeight(box.#contentMinimum("height"));
+      }
     }
     this.#node.calculateLayout(width, height, Direction.LTR);
     this.#calculatedSize = [width, height];
   }
 
+  /** Resolve `min-content` column tracks from placed items' min-content inline
+   *  contributions (CSS Grid Level 1 §11.5), then supply them to Yoga as
+   *  definite point tracks. Non-`min-content` tracks keep their native forms. */
+  #resolveMinContentColumns(): void {
+    const applied = this.#applied;
+    if (!applied) return;
+    const { layout, metrics } = applied;
+    const rawTracks = layout.columnTracks;
+    if (!rawTracks?.length) return;
+    const { GridTrackType } = this.#engine.values;
+    const count = rawTracks.length;
+    const colGap = layout.columnGap ?? layout.gap ?? 0;
+
+    interface PlacedItem {
+      readonly box: EngineLayoutBox;
+      readonly start: number;
+      readonly span: number;
+      readonly extraEdge: number;
+    }
+    const placed: PlacedItem[] = [];
+    const placeInto = (
+      children: readonly EngineLayoutBox[],
+      origin: number,
+      columns: number,
+      startEdge: number,
+      endEdge: number,
+    ) => {
+      let col = 0;
+      for (const child of children) {
+        const childLayout = child.#applied?.layout;
+        if (
+          childLayout?.hidden ||
+          childLayout?.position === "absolute" ||
+          childLayout?.position === "fixed"
+        )
+          continue;
+        const span = Math.min(columns, Math.max(1, childLayout?.columnSpan ?? 1));
+        if (col + span > columns) col = 0;
+        const itemStart = origin + col;
+        const itemEnd = itemStart + span;
+        const edge = (col === 0 ? startEdge : 0) + (col + span === columns ? endEdge : 0);
+        if (childLayout?.mode === "grid" && childLayout.columnSubgrid === true) {
+          const left =
+            (childLayout.paddingLeft ?? childLayout.padding?.left ?? 0) +
+            (child.#applied?.borders[4] ?? child.#applied?.borders[0] ?? 0) +
+            child.#horizontalMarginSide("left");
+          const right =
+            (childLayout.paddingRight ?? childLayout.padding?.right ?? 0) +
+            (child.#applied?.borders[2] ?? child.#applied?.borders[0] ?? 0) +
+            child.#horizontalMarginSide("right");
+          placeInto(
+            child.#children,
+            itemStart,
+            span,
+            (col === 0 ? startEdge : 0) + left,
+            (col + span === columns ? endEdge : 0) + right,
+          );
+        } else {
+          placed.push({ box: child, start: itemStart, span: itemEnd - itemStart, extraEdge: edge });
+        }
+        col += span;
+        if (col >= columns) col = 0;
+      }
+    };
+    placeInto(this.#children, 0, count, 0, 0);
+
+    const baseSizes = rawTracks.map((value) => {
+      if (value.unit === "min-content") return 0;
+      const resolved = track(value, metrics, "x", GridTrackType);
+      return resolved.type === GridTrackType.Points ? (resolved.value ?? 0) : 0;
+    });
+    const contributions = new Map<EngineLayoutBox, number>();
+    const measureItem = (item: PlacedItem): number => {
+      let value = contributions.get(item.box);
+      if (value === undefined) {
+        value = item.box.#contentMinimum("width", true);
+        contributions.set(item.box, value);
+      }
+      return value + item.extraEdge;
+    };
+
+    for (const item of placed) {
+      if (item.span !== 1) continue;
+      const unit = rawTracks[item.start]?.unit;
+      if (unit === "min-content" || unit === "max-content" || unit === "auto") {
+        const contribution = measureItem(item);
+        if (contribution > (baseSizes[item.start] ?? 0)) baseSizes[item.start] = contribution;
+      }
+    }
+
+    const spanning = placed
+      .filter((item) => {
+        if (item.span <= 1) return false;
+        let hasMinContent = false;
+        for (let i = item.start; i < item.start + item.span; i++) {
+          const unit = rawTracks[i]?.unit;
+          if (unit === "fraction") return false;
+          if (unit === "min-content") hasMinContent = true;
+        }
+        return hasMinContent;
+      })
+      .sort((a, b) => a.span - b.span);
+
+    for (const item of spanning) {
+      const contribution = measureItem(item);
+      let existing = colGap * (item.span - 1);
+      const targets: number[] = [];
+      for (let i = item.start; i < item.start + item.span; i++) {
+        existing += baseSizes[i] ?? 0;
+        const unit = rawTracks[i]?.unit;
+        if (unit === "min-content" || unit === "max-content") targets.push(i);
+      }
+      const extra = contribution - existing;
+      if (extra > 0 && targets.length > 0) {
+        const share = extra / targets.length;
+        for (const index of targets) baseSizes[index] = (baseSizes[index] ?? 0) + share;
+      }
+    }
+
+    const resolvedColumns = rawTracks.map((value, index) =>
+      value.unit === "min-content"
+        ? { type: GridTrackType.Points, value: baseSizes[index] ?? 0 }
+        : track(value, metrics, "x", GridTrackType),
+    );
+    if (!this.#tracks || !plainEqual(this.#tracks.columns, resolvedColumns)) {
+      this.#node.setGridTemplateColumns(resolvedColumns);
+      this.#tracks = {
+        columns: resolvedColumns,
+        rows: this.#tracks?.rows ?? [],
+        autoRows: this.#tracks?.autoRows ?? [],
+      };
+    }
+  }
+
+  #horizontalMarginSide(side: "left" | "right"): number {
+    const applied = this.#applied;
+    if (!applied) return 0;
+    const { layout, metrics } = applied;
+    const explicit = side === "left" ? layout.marginLeft : layout.marginRight;
+    if (explicit) return explicit.unit === "auto" ? 0 : resolveLayoutLength(explicit, metrics, "x");
+    return layout.margin?.[side] ?? 0;
+  }
+
   /** Measure on a private tree so intrinsic probes never disturb the live
    * tree's allocated sizes or Yoga measurement cache. Yoga still owns row,
-   * column, grid, padding, border and gap composition. */
-  #contentMinimum(axis: "width" | "height"): number {
+   * column, grid, padding, border and gap composition. When `contribution` is
+   * true, returns the item's outer margin-box min-content contribution for
+   * grid track sizing, preserving any definite authored width/maxWidth. */
+  #contentMinimum(axis: "width" | "height", contribution = false): number {
     const { Direction, Edge, FlexDirection, PositionType } = this.#engine.values;
     const clone = (source: EngineLayoutBox, root: boolean): EngineLayoutBox => {
       const box = new EngineLayoutBox(this.#engine);
@@ -592,7 +757,11 @@ export class EngineLayoutBox {
         if (layout?.minWidth?.unit === "min-content") box.#node.setMinWidth(undefined);
         if (layout?.minHeight?.unit === "min-content") box.#node.setMinHeight(undefined);
         if (axis === "width") {
-          if (root || layout?.width?.unit === "percent" || layout?.width?.unit === "fill")
+          if (
+            (root && !contribution) ||
+            layout?.width?.unit === "percent" ||
+            layout?.width?.unit === "fill"
+          )
             box.#node.setWidth("auto");
           // Every item of a wrapping row may take its own line at min-content.
           if (layout?.mode === "row" && layout.wrap)
@@ -614,8 +783,10 @@ export class EngineLayoutBox {
         }
         if (root) {
           box.#node.setPositionType(PositionType.Static);
-          if (axis === "width") box.#node.setMaxWidth(undefined);
-          else box.#node.setMaxHeight(undefined);
+          if (!contribution) {
+            if (axis === "width") box.#node.setMaxWidth(undefined);
+            else box.#node.setMaxHeight(undefined);
+          }
         }
         if (source.#measureCallback) {
           const measure = source.#measureCallback;
@@ -645,6 +816,8 @@ export class EngineLayoutBox {
       probe.#node.calculateLayout(undefined, undefined, Direction.LTR);
       const size =
         axis === "width" ? probe.#node.getComputedWidth() : probe.#node.getComputedHeight();
+      if (contribution)
+        return size + this.#horizontalMarginSide("left") + this.#horizontalMarginSide("right");
       if (this.#applied?.layout.boxSizing !== "content-box") return size;
       const edges = axis === "width" ? [Edge.Left, Edge.Right] : [Edge.Top, Edge.Bottom];
       return Math.max(

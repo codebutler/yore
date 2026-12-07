@@ -7,6 +7,7 @@ import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { signal } from "../../std/signal.ts";
 import type { LayoutState, Length, RenderPatch } from "./types.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Stack } from "../../gui/internal/widgets/stack.ts";
 import { hexColor } from "../../gui/internal/widgets/widget.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
@@ -51,6 +52,7 @@ function mountGrid(root: Box) {
   const tree = renderer.tree(root.id);
   return {
     renderer,
+    surface,
     text,
     tree,
     dispose: () => {
@@ -567,6 +569,95 @@ test("min-content automatic rows follow wrapped content without stretching into 
     expect(tree.rect(label.id).height).toBe(20);
     expect(tree.rect(below.id).top).toBe(24);
     renderer.draw(tree);
+  } finally {
+    dispose();
+  }
+});
+
+test("min-content columnTracks and rowTracks wrap text and update on content and track changes", () => {
+  const label = new Text("alpha beta").size(20).lineHeight(1).minW(0).minH(0);
+  const value = new Text("detail").size(20).lineHeight(1).minW(0).minH(0);
+  const below = new Box().flow("column").h(10);
+  const root = new Box()
+    .flow("grid")
+    .gridTracks([{ unit: "min-content" }, { unit: "fraction", value: 1 }])
+    .gridRows([{ unit: "min-content" }, { unit: "min-content" }])
+    .w(200)
+    .h(120)
+    .gap(4)
+    .child(label)
+    .child(value)
+    .child(below);
+  const { renderer, tree, text, dispose } = mountGrid(root);
+  try {
+    renderer.draw(tree);
+    // "alpha beta": min-content = 40px ("alpha"), max-content = 80px.
+    // Col 0 takes 40px -> text wraps to 2 lines (40px tall) and row 0 does not stretch.
+    expect(tree.rect(label.id)).toMatchObject({ left: 0, top: 0, width: 40, height: 40 });
+    expect(tree.rect(value.id)).toMatchObject({ left: 44, top: 0, width: 156, height: 40 });
+    expect(tree.rect(below.id)).toMatchObject({ left: 0, top: 44, width: 40, height: 10 });
+
+    // Resize container: min-content col stays 40px, 1fr col shrinks.
+    root.w(120);
+    root.flush();
+    expect(tree.rect(label.id)).toMatchObject({ width: 40, height: 40 });
+    expect(tree.rect(value.id)).toMatchObject({ left: 44, width: 76 });
+
+    // Content change grows and shrinks the min-content column and updates row height.
+    root.w(180);
+    label.text("alphabetical");
+    root.flush();
+    expect(tree.rect(label.id)).toMatchObject({ width: 96, height: 20 });
+    expect(tree.rect(value.id)).toMatchObject({ left: 100, width: 80 });
+    expect(tree.rect(below.id)).toMatchObject({ top: 24, width: 96, height: 10 });
+
+    // Switching away from min-content tracks restores flexible distribution.
+    root.gridTracks([
+      { unit: "fraction", value: 1 },
+      { unit: "fraction", value: 1 },
+    ]);
+    root.w(240);
+    root.flush();
+    expect(tree.rect(label.id).width).toBe(118);
+    expect(tree.rect(value.id)).toMatchObject({ left: 122, width: 118 });
+    renderer.draw(tree);
+  } finally {
+    dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("Stack widget layers overlapping children in Skia paint and hit order", () => {
+  const bottom = new Box().background(hexColor("#cc2222"));
+  const top = new Box().background(hexColor("#2244cc"));
+  const stack = new Stack().w(80).h(50).child(bottom).child(top);
+  const root = new Box().flow("column").p(10).w(120).h(90).child(stack);
+  const { renderer, surface, tree, dispose } = mountGrid(root);
+  const pixelAt = (x: number, y: number) =>
+    Array.from(
+      requireFixture(
+        surface.getCanvas().readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "expected pixel",
+      ),
+    );
+  try {
+    renderer.draw(tree);
+    expect(tree.rect(stack.id)).toMatchObject({ left: 10, top: 10, width: 80, height: 50 });
+    expect(tree.rect(bottom.id)).toMatchObject({ left: 10, top: 10, width: 80, height: 50 });
+    expect(tree.rect(top.id)).toMatchObject({ left: 10, top: 10, width: 80, height: 50 });
+    // Top child paints over bottom child.
+    expect(pixelAt(40, 30)).toEqual([34, 68, 204, 255]);
+    // Hiding the top layer reveals the bottom layer.
+    top.hidden(true);
+    root.flush();
+    renderer.draw(tree);
+    expect(pixelAt(40, 30)).toEqual([204, 34, 34, 255]);
   } finally {
     dispose();
   }

@@ -991,7 +991,9 @@ export class EngineSceneLayout implements LaidOutScene {
             scene.get(checkedInvariant(node.children[0], "required node.children[0]")).children
               .length === 0;
           if (
-            (resolved.layout.mode === undefined || resolved.layout.mode === "block") &&
+            (resolved.layout.mode === undefined ||
+              resolved.layout.mode === "block" ||
+              resolved.layout.mode === "stack") &&
             !withinInline &&
             !node.state.content.text &&
             node.children.length > 0 &&
@@ -1075,7 +1077,9 @@ export class EngineSceneLayout implements LaidOutScene {
           else if (
             parentStyle &&
             !withinInline &&
-            (parentStyle.layout.mode === undefined || parentStyle.layout.mode === "block") &&
+            (parentStyle.layout.mode === undefined ||
+              parentStyle.layout.mode === "block" ||
+              parentStyle.layout.mode === "stack") &&
             (resolved.layout.alignSelf === undefined || resolved.layout.alignSelf === "auto") &&
             inlineFormattingChild(node)
           ) {
@@ -2411,7 +2415,8 @@ export class EngineSceneLayout implements LaidOutScene {
         layout.alignSelf && layout.alignSelf !== "auto" ? layout.alignSelf : outer.align;
       return (align ?? "stretch") !== "stretch" || outward();
     }
-    if (outer && (outer.mode === undefined || outer.mode === "block")) return outward();
+    if (outer && (outer.mode === undefined || outer.mode === "block" || outer.mode === "stack"))
+      return outward();
     return false;
   }
 
@@ -2724,7 +2729,7 @@ export class EngineSceneLayout implements LaidOutScene {
 function keepsBlockSize(parent: LayoutState, child: LayoutState): boolean {
   if (child.position === "absolute" || child.position === "fixed") return false;
   const mode = parent.mode;
-  if (mode === undefined || mode === "block" || mode === "flow") return true;
+  if (mode === undefined || mode === "block" || mode === "flow" || mode === "stack") return true;
   if (mode !== "column") return false;
   const auto = (value: LayoutState["height"]) => value === undefined || value.unit === "auto";
   return (

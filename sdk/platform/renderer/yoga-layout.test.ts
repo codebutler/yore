@@ -668,3 +668,176 @@ test("a content minimum includes borders once with content-box sizing", () => {
     root.dispose();
   }
 });
+
+test("min-content column and row tracks size from intrinsic contributions and clean up probes", () => {
+  const live = YogaLayoutBox.liveCount;
+  const root = new YogaLayoutBox();
+  const label = new YogaLayoutBox();
+  const detail = new YogaLayoutBox();
+  const span = new YogaLayoutBox();
+  let labelMin = 40;
+  let probes = 0;
+  try {
+    root.update(
+      {
+        mode: "grid",
+        width: px(200),
+        height: px(120),
+        columnGap: 8,
+        rowGap: 4,
+        columnTracks: [{ unit: "min-content" }, { unit: "fraction", value: 1 }],
+        rowTracks: [{ unit: "min-content" }, { unit: "min-content" }],
+      },
+      {},
+      metrics,
+    );
+    label.update(
+      { minWidth: px(0), minHeight: px(0), margin: { top: 0, right: 4, bottom: 0, left: 2 } },
+      {},
+      metrics,
+    );
+    label.measure(
+      (width) => ({ width: 80, height: width !== undefined && width < 80 ? 36 : 18 }),
+      () => {
+        probes++;
+        return labelMin;
+      },
+    );
+    detail.update({ height: px(12) }, {}, metrics);
+    span.update({ columnSpan: 2, height: px(14) }, {}, metrics);
+    span.measure(
+      () => ({ width: 140, height: 14 }),
+      () => 140,
+    );
+    root.children([label, detail, span]);
+    root.calculate();
+    // Col 0 = labelMin(40) + margins(6) = 46; spanning across 1fr does not grow min-content col.
+    expect(label.bounds()).toMatchObject({ left: 2, top: 0, width: 40, height: 36 });
+    expect(detail.bounds()).toMatchObject({ left: 54, top: 0, width: 146, height: 12 });
+    expect(span.bounds()).toMatchObject({ left: 0, top: 40, width: 200, height: 14 });
+    expect(YogaLayoutBox.liveCount).toBe(live + 4);
+
+    // Clean re-calculation and equal style re-application skip re-probing.
+    const countAfterFirst = probes;
+    root.update(
+      {
+        mode: "grid",
+        width: px(200),
+        height: px(120),
+        columnGap: 8,
+        rowGap: 4,
+        columnTracks: [{ unit: "min-content" }, { unit: "fraction", value: 1 }],
+        rowTracks: [{ unit: "min-content" }, { unit: "min-content" }],
+      },
+      {},
+      metrics,
+    );
+    expect(root.dirty).toBe(false);
+    root.calculate();
+    expect(probes).toBe(countAfterFirst);
+
+    // Updating measured content updates the min-content column and row height.
+    labelMin = 90;
+    label.invalidateMeasurement();
+    root.calculate();
+    expect(label.bounds()).toMatchObject({ left: 2, top: 0, width: 90, height: 18 });
+    expect(detail.bounds()).toMatchObject({ left: 104, top: 0, width: 96, height: 12 });
+    expect(span.bounds()).toMatchObject({ left: 0, top: 22, width: 200, height: 14 });
+
+    // Spanning across two min-content columns distributes extra width evenly.
+    root.update(
+      {
+        mode: "grid",
+        width: px(200),
+        columnGap: 10,
+        columnTracks: [{ unit: "min-content" }, { unit: "min-content" }],
+        rowTracks: [{ unit: "min-content" }, { unit: "min-content" }],
+      },
+      {},
+      metrics,
+    );
+    labelMin = 20;
+    label.update({ minWidth: px(0), minHeight: px(0) }, {}, metrics);
+    label.invalidateMeasurement();
+    detail.update({ width: px(30), height: px(20) }, {}, metrics);
+    span.update({ columnSpan: 2, height: px(14) }, {}, metrics);
+    root.calculate();
+    // Base = 20 + 30 + gap(10) = 60; span needs 140 -> extra 80 split 40 each -> 60 and 70.
+    // detail keeps its authored 30px width inside its 70px column track starting at x=70.
+    expect(label.bounds()).toMatchObject({ left: 0, width: 60 });
+    expect(detail.bounds()).toMatchObject({ left: 70, width: 30 });
+    expect(span.bounds()).toMatchObject({ left: 0, width: 140 });
+  } finally {
+    root.dispose();
+  }
+  expect(YogaLayoutBox.liveCount).toBe(live);
+});
+
+test("stack layout acts as a relative positioning container for overlapping and in-flow children", () => {
+  const outer = new YogaLayoutBox();
+  const stack = new YogaLayoutBox();
+  const back = new YogaLayoutBox();
+  const front = new YogaLayoutBox();
+  const positionedStack = new YogaLayoutBox();
+  const overlay = new YogaLayoutBox();
+  try {
+    outer.update(
+      {
+        mode: "column",
+        width: px(300),
+        height: px(200),
+        padding: { top: 20, right: 0, bottom: 0, left: 30 },
+      },
+      {},
+      metrics,
+    );
+    stack.update(
+      { mode: "stack", width: px(120), height: px(80) },
+      { border: { width: 2, pattern: "solid", color: { rgb: [0, 0, 0], opacity: 1 } } },
+      metrics,
+    );
+    back.update(
+      { position: "absolute", inset: { top: 0, right: 0, bottom: 0, left: 0 } },
+      {},
+      metrics,
+    );
+    front.update(
+      { position: "absolute", inset: { top: 4, right: 6, bottom: 4, left: 6 } },
+      {},
+      metrics,
+    );
+    stack.children([back, front]);
+
+    positionedStack.update(
+      {
+        mode: "stack",
+        position: "absolute",
+        left: px(10),
+        top: px(15),
+        width: px(50),
+        height: px(40),
+      },
+      {},
+      metrics,
+    );
+    overlay.update(
+      { position: "absolute", inset: { top: 0, right: 0, bottom: 0, left: 0 } },
+      {},
+      metrics,
+    );
+    positionedStack.children([overlay]);
+
+    outer.children([stack, positionedStack]);
+    outer.calculate();
+
+    // Stack sits at (30, 20) inside outer; absolute children resolve against stack's padding box.
+    expect(stack.bounds()).toMatchObject({ left: 30, top: 20, width: 120, height: 80 });
+    expect(back.bounds()).toMatchObject({ left: 2, top: 2, width: 116, height: 76 });
+    expect(front.bounds()).toMatchObject({ left: 8, top: 6, width: 104, height: 68 });
+    // Explicit position:"absolute" on a stack keeps absolute placement and still anchors its children.
+    expect(positionedStack.bounds()).toMatchObject({ left: 10, top: 15, width: 50, height: 40 });
+    expect(overlay.bounds()).toMatchObject({ left: 0, top: 0, width: 50, height: 40 });
+  } finally {
+    outer.dispose();
+  }
+});

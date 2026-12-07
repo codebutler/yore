@@ -10,11 +10,12 @@ paths:
 
 The desktop is an AppleShare file server on the Yore LAN: a classic Mac in
 Machines (System 7.5 on Basilisk II) sees it in **Chooser ▸ AppleShare** and
-mounts the shared folders. The other way round, a Mac with File Sharing on
+mounts the shared folders (and online YoreNet peers with shared folders appear
+in Chooser alongside it as read-only AppleShare servers via
+`internal/peer-gateway.ts`). The other way round, a Mac with File Sharing on
 appears in **Filer ▸ Neighbors** (the station's client role,
 `internal/neighbors-source.ts`). The protocol engine is **AfterTalk** (AppleTalk +
 AFP in Swift), built to WebAssembly and vendored as `vendor/aftertalk/aftertalk.wasm`.
-The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`.
 
 ## The engine repo
 
@@ -51,11 +52,12 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
 | Loader | `sdk/system/appletalk/internal/wasm.ts` | Typed imports + a minimal WASI shim through the realm's wasm host. `wasm.test.ts` pins the exact import and export lists. |
 | Records | `…/internal/records.ts` | The ABI's record codec. |
 | Run loop | `…/internal/station.ts` | Turns: hand in input, `at_poll`, take responses, schedule by `at_poll`'s answer. Never calls into the module from an import. Shared by the worker and the tests. |
-| Thread | `…/internal/worker.ts`, `client.ts`, `protocol.ts` | Module worker owns the instance; page client with death handling. |
-| Volumes | `…/internal/volumes.ts`, `names.ts`, `types.ts` | Page-side answers to volume calls from the VFS. |
-| Service | `…/internal/service.ts`, `wiring.ts`, public `sdk/system/appletalk.ts` | One station, two roles: when the station and the server run; `appleTalkStatus` bus property. |
+| Thread | `…/internal/worker.ts`, `client.ts`, `protocol.ts` | Module worker owns the primary station plus any secondary peer-proxy stations behind an in-worker L2 frame switch; page client with death handling. |
+| Volumes | `…/internal/volumes.ts`, `desktop-db.ts`, `names.ts`, `types.ts` | Page-side answers to volume calls from the VFS and persistent Desktop DB (`FPOpenDT` / `0x50`–`0x57` in `/Home/Library/appletalk/desktop-db.json`). |
+| Service | `…/internal/service.ts`, `wiring.ts`, public `sdk/system/appletalk.ts` | One station, three roles: server, client, and peer gateway; `appleTalkStatus` bus property. |
 | AFP client | `…/internal/afp.ts` | Typed client ops over one `request`; per-session queue; traces sizes, never payloads. |
 | Neighbors source | `…/internal/neighbors-source.ts` | Discovery, hosts, sessions, volumes, files. Registered by `wiring.ts`. |
+| Peer Chooser gateway | `…/internal/peer-gateway.ts` | Exposes online YoreNet peers with shared folders as read-only AFP servers in Chooser (secondary stations inside the worker; own addresses excluded from Mac discovery). |
 | UI | `apps/settings-yorenet/sharing-view.ts` | One status line; Help in `apps/settings-yorenet/help.md`, `apps/machines/help.md`. |
 
 ## One station, two roles
@@ -133,9 +135,11 @@ The plan is `docs/superpowers/plans/2026-11-12-aftertalk-appletalk-neighbors.md`
   alert happen in the service's stop, so every trigger gets them.
 - **serverStart says everything**: guests on (deliberately — sharing has no
   users), no users, every volume guest-open, the engine's session timing.
-  Volume flags ask for neither the dt calls (the engine keeps the Desktop
-  database, so no `Desktop` file appears in a share) nor `volumeMove` (the
-  drop box has nothing a Mac may move).
+  Volume flags ask for `VOLUME_FLAG.hostsDesktop` when a `DesktopDb` store is
+  attached (icons, APPL bindings and Get Info comments persist in
+  `/Home/Library/appletalk/desktop-db.json`, keyed by VFS record id, so no
+  `Desktop` file appears in a share and data survives restarts and renames),
+  and decline `volumeMove` (the drop box has nothing a Mac may move).
 - **A guest is untrusted input.** Every Mac name becomes a path only through
   `childPath()` (valid Mac name, one plain segment, no leading '.');
   existence before a create or rename is asked of the VFS (`stat` + a fresh

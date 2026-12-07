@@ -26,12 +26,12 @@ import {
   selfPeerId,
   type PeerTarget,
 } from "../../sdk/net/chat/lobby.ts";
-import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/internal/chat-bridge.ts";
-import { signAsMe, type Body } from "../../sdk/net/chat/internal/protocol.ts";
+import { deliverLocalImToGuest } from "../../sdk/system/chat-proxy/bridge.ts";
+import { signAsMe, type Body } from "../../sdk/net/chat/protocol.ts";
 import { createImProof, refreshedImProof } from "../../sdk/system/chat-proof.ts";
 import type { SignedProof } from "../../sdk/system/proof.ts";
 import { outgoingMessageStyle, type MessageStyle } from "../../sdk/net/chat/message.ts";
-import { messageDing } from "../../sdk/net/chat/internal/sounds.ts";
+import { messageDing } from "../../sdk/net/chat/protocol.ts";
 import {
   addMessage,
   updateMessage,

@@ -54,7 +54,7 @@ import {
   activeWindowGroup,
   bringToFront,
   workingArea,
-} from "../../sdk/system/windows/internal/index.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   alertDialog,
   confirmDialog,
@@ -92,7 +92,7 @@ import {
 } from "./wine-common.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type * as SocketModule from "../../sdk/net/socket.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,

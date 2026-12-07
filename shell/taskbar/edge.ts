@@ -22,7 +22,8 @@ interface TaskbarBounds {
   rect(): { readonly width: number; readonly height: number };
 }
 
-export const TOPIC_EDGE = "yore.taskbar.edge";
+import { TOPIC_EDGE } from "../../sdk/system/windows/state.ts";
+export { TOPIC_EDGE };
 const KEY = "yore.taskbar.edge";
 export type TaskbarEdge = "bottom" | "top" | "left" | "right";
 const VALID: readonly TaskbarEdge[] = ["bottom", "top", "left", "right"];

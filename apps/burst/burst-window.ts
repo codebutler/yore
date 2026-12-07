@@ -77,8 +77,8 @@ import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import type { BurstViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory } from "../../sdk/system/windows/state.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type {

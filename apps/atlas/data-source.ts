@@ -21,7 +21,7 @@
 import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
-import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
+import { readMaybeGzText } from "../../sdk/system/packages/gz.ts";
 import { readBlob, stat as vfsStat, isEjectable, appDataFolder } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";

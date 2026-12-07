@@ -21,15 +21,15 @@ import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
-import { openEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { openEntry } from "../../sdk/system/files/opener.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { createLinuxService } from "../../sdk/lib/linux.ts";
-import { presentLinuxBootProgress } from "../../sdk/lib/linux/internal/boot-progress.ts";
+import { presentLinuxBootProgress } from "../../sdk/lib/linux/boot.ts";
 import {
   collectApplications,
   groupApplications,
-} from "../../sdk/lib/linux/internal/desktop-entries.ts";
+} from "../../sdk/lib/linux/boot.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
 import { confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import {
@@ -37,7 +37,7 @@ import {
   loadLinuxMode,
   saveLinuxMode,
   type LinuxEngineChoice,
-} from "../../sdk/lib/linux/internal/mode.ts";
+} from "../../sdk/lib/linux/boot.ts";
 
 const TRAY_ID = "linux";
 

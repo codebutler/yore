@@ -29,7 +29,7 @@ const PRESETS = [
   { name: "worms", F: 0.039, k: 0.058 },
 ];
 
-import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { ToyHost } from "../../sdk/lib/toy-shell.ts";
 import type { KeySample } from "../../sdk/platform/input.ts";
 import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
 

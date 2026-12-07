@@ -46,11 +46,11 @@ import type * as ShareModule from "./share.ts";
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
-} from "../../sdk/system/documents/internal/document-history.ts";
+} from "../../sdk/system/documents/history.ts";
 import {
   peerReadOnlyBanner,
   peerSessionEditable,
-} from "../../sdk/net/yorelink/internal/collab-gate.ts";
+} from "../../sdk/net/yorelink/collab.ts";
 import {
   isDraftPath,
   launchDocumentDialog,
@@ -109,11 +109,11 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard } from "./store.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";

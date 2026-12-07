@@ -50,7 +50,7 @@ import {
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
-import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
+import { autogenScreenName } from "../../sdk/system/identity/screen-names.ts";
 import { active as screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
   getLobby,
@@ -84,7 +84,7 @@ import {
   traceChatSignatureReject,
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
-} from "../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/protocol.ts";
 import { createImProof, storedChatSigvMatches } from "../../sdk/system/chat-proof.ts";
 import { verifyProof } from "../../sdk/system/proof.ts";
 import type { ImMsg, RoomMsg } from "./store.ts";
@@ -99,10 +99,10 @@ import type {
   TypingPayload,
   InvitePayload,
   InviteInner,
-} from "../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/protocol.ts";
 import { sanitizeMessageBody } from "../../sdk/net/chat/message.ts";
-import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
-import { log, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
+import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/protocol.ts";
+import { log, dbg, shortPub } from "../../sdk/net/chat/protocol.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
 import { rooms as chatRooms } from "../../sdk/net/chat.ts";

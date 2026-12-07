@@ -18,8 +18,8 @@ import { mountGuestScreen } from "./screen.ts";
 import {
   startBasiliskEngine,
   type BasiliskExtfsFile,
-} from "../../../sdk/lib/emulator/internal/basilisk-host.ts";
-import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/internal/basilisk-protocol.ts";
+} from "../../../sdk/lib/emulator/basilisk.ts";
+import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/basilisk.ts";
 import {
   EXTFS_HIDDEN_FOLDER,
   collectExtfsSeed,
@@ -29,14 +29,14 @@ import {
   keepsFinderInfo,
   mergeExtfsSeeds,
   type MacFinderInfo,
-} from "../../../sdk/lib/emulator/internal/basilisk-extfs-seed.ts";
+} from "../../../sdk/lib/emulator/basilisk.ts";
 import { acquireSlot, releaseSlot } from "../../../sdk/lib/emscripten.ts";
 import { createActivityEmitter } from "./device-activity.ts";
 import { bootDiskImage, packDiskOverlay } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { createNetBridge } from "./v86-net-bridge.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
+import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import {
   exists as vfsExists,
   list as vfsList,

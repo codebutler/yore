@@ -7,8 +7,8 @@ import {
   signAsMe,
   verify,
   traceChatSignatureReject,
-} from "../../sdk/net/chat/internal/protocol.ts";
-import type { WarnEnvelope, WarnPayload } from "../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/protocol.ts";
+import type { WarnEnvelope, WarnPayload } from "../../sdk/net/chat/protocol.ts";
 import { getLobbyActions } from "../../sdk/net/chat/lobby.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 

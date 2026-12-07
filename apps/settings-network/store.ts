@@ -20,9 +20,9 @@ import {
   maskToPrefix,
   parseDnsRecords,
   GATEWAY_CIDR6_AUTO,
-} from "../../sdk/system/vnet/internal/config.ts";
-import type { VnetConfig } from "../../sdk/system/vnet/internal/config.ts";
-import { formatProxyNodeUrl } from "../../sdk/system/vnet/internal/proxy/dns.ts";
+} from "../../sdk/system/vnet/config.ts";
+import type { VnetConfig } from "../../sdk/system/vnet/config.ts";
+import { formatProxyNodeUrl } from "../../sdk/system/vnet/proxy.ts";
 import { loadWanPrefs, type WanPrefs } from "../../sdk/system/vnet/wan/config.ts";
 import {
   CUSTOM_PROVIDER_ID,
@@ -30,7 +30,7 @@ import {
   getProvider,
   udpCapability,
   type WanProvider,
-} from "../../sdk/system/vnet/internal/wan/providers.ts";
+} from "../../sdk/system/vnet/wan/providers.ts";
 
 export interface DnsRecord {
   name: string;

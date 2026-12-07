@@ -77,7 +77,7 @@ import {
 } from "./slide-model.ts";
 import type { SlideViewHandle } from "./view.ts";
 import { measureImage } from "../../sdk/platform/canvas.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { ScriptSession } from "./script.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";

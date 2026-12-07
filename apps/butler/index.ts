@@ -278,7 +278,7 @@ export function create(context: AppFactoryContext) {
       case "open_network_status":
         try {
           // The tray owns the Status window's lazy handle.
-          const net = await import("../../shell/tray/yorenet.ts");
+          const net = await import("../../sdk/system/yorenet/status.ts");
           await net.openNetworkStatus();
         } catch (e) {
           console.error("[butler] tip open_network_status failed", e);

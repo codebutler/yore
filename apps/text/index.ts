@@ -42,7 +42,7 @@ import {
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import * as share from "./share.ts";
 import { textRetirement } from "./share-retirement.ts";
 import {
@@ -62,12 +62,12 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";

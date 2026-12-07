@@ -26,8 +26,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
-import { activeWindowGroup, workingArea } from "../../sdk/system/windows/internal/index.ts";
-import { toMacKeyCode } from "../../sdk/lib/emulator/internal/keymap.ts";
+import { activeWindowGroup, workingArea } from "../../sdk/system/windows/state.ts";
+import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
 import { buildExecutorView } from "./view.ts";
 import { onWindowResize } from "../../sdk/platform/display.ts";
 import { onGlobalKeys } from "../../sdk/platform/input.ts";

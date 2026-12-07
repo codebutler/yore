@@ -52,11 +52,11 @@ import {
   type MacMount,
 } from "./mac-volume-servicer.ts";
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
-import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import { getSharedNetProvider } from "../../sdk/system/kernel/wasi.ts";
 import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { createPcmPlayer } from "../../sdk/platform/audio.ts";
-import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { workingArea } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import type { Dispose } from "../../sdk/platform/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";

@@ -16,7 +16,7 @@
 
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { viewport } from "../../sdk/platform/viewport.ts";
 import { windowWorkArea } from "../../sdk/system/windows.ts";

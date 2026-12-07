@@ -64,7 +64,7 @@ import {
   codeTokens,
   diffSequence,
   tokenSplices,
-} from "../../sdk/net/yorelink/internal/text-diff.ts";
+} from "../../sdk/net/yorelink/collab.ts";
 import { renameFormClass } from "../../sdk/wren/runtime/code-model.ts";
 import { parseRecordUnit, type RecordUnit } from "../../sdk/wren/runtime/record-model.ts";
 import { trayItemRecord } from "../../sdk/wren/runtime/tray-model.ts";

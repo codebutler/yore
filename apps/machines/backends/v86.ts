@@ -38,7 +38,7 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
+import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
 import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
 import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
@@ -398,8 +398,8 @@ export const v86Backend: Backend = {
         // every guest connection answered with RST and nothing in the console.
         lifetime.own(
           Promise.all([
-            import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-            import("../../../sdk/system/vnet/internal/guest-services.ts"),
+            import("../../../sdk/lib/emulator/vsock.ts"),
+            import("../../../sdk/system/vnet/guest-services.ts"),
           ])
             .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
               if (lifetime.isActive()) stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
@@ -584,7 +584,7 @@ export const v86Backend: Backend = {
       // await can't open a gap where early worker messages are dropped.
       if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
         const { getNinePServer, allocCid } =
-          await import("../../../sdk/system/vnet/internal/guest-services.ts");
+          await import("../../../sdk/system/vnet/guest-services.ts");
         const server = getNinePServer();
         const makeBridge = (dev: number) =>
           ninepBridges.set(

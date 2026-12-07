@@ -39,11 +39,11 @@ import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import { documentSaveFailing, type DocumentCfg } from "../../sdk/system/documents.ts";

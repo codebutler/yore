@@ -74,13 +74,13 @@ export async function pickRemoteServer(parent: Window | null = null): Promise<st
   let rosterTopic = "";
   try {
     const { listRemoteShells } =
-      await import("../../sdk/system/shell-server/internal/p2p-client.ts");
+      await import("../../sdk/system/shell-server/p2p-client.ts");
     const { ensureOnline } = await import("../../sdk/system/yorenet.ts");
     const {
       start: startLobby,
       isStarted,
       TOPIC_ROSTER_CHANGED,
-    } = await import("../../sdk/system/shell-server/internal/lobby.ts");
+    } = await import("../../sdk/system/shell-server/lobby.ts");
     rosterTopic = TOPIC_ROSTER_CHANGED;
     refresh = () => {
       servers.set(

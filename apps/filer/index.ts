@@ -9,7 +9,7 @@ import {
   moveToTrash as domMoveToTrash,
   showDesktop as domShowDesktop,
 } from "./filer-window.ts";
-import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { openEntry as openFileEntry } from "../../sdk/system/files/opener.ts";
 import { stat } from "../../sdk/system/files.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { filePathOfUrl } from "./file-url.ts";

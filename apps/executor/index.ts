@@ -42,7 +42,7 @@ import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/st
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
 // The classic-mac VFS plugin routes Mac software here (folded records'
-// creator, detection openWith — see sdk/system/files/internal/plugins.ts). A file already in
+// creator, detection openWith — see sdk/system/files/plugins.ts). A file already in
 // the Mac folder just boots/raises the Mac. Anything else gets a prompt to
 // MOVE it in (one record — type/creator + forks.rsrc ride the move; move,
 // not copy, so there's no diverging duplicate). Disk images land in Disks/
@@ -84,7 +84,7 @@ async function foldRawMacBinary(vfs: typeof VfsModule, path: string) {
     const blob = await vfs.readBlob(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const { foldIngest } =
-      await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+      await import("../../sdk/system/files/classic-mac.ts");
     return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
   } catch {
     return null;
@@ -221,7 +221,7 @@ function appNameFromPath(p: string): string {
 async function iconForApp(appVfsPath: string): Promise<string> {
   try {
     const [{ detectEntry }, vfs] = await Promise.all([
-      import("../../sdk/system/files/internal/type-detect.ts"),
+      import("../../sdk/system/files/detect.ts"),
       import("../../sdk/system/files.ts"),
     ]);
     const rec = await vfs.stat(appVfsPath).catch(() => null);
@@ -440,7 +440,7 @@ function createManager() {
     if (!res.ok) throw new Error(`fetch ${String(res.status)}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { foldIngest } =
-      await import("../../sdk/system/files/internal/plugins/classic-mac/index.ts");
+      await import("../../sdk/system/files/classic-mac.ts");
     const plan = foldIngest(app.name, bytes);
     if (!plan) throw new Error("not MacBinary");
     return plan.record;

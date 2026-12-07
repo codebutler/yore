@@ -17,11 +17,11 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";

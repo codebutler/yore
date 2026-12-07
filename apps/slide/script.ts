@@ -99,7 +99,7 @@ export function createScriptSession(
     },
     openFile: async (path: string) => {
       const { stat } = await import("../../sdk/system/files.ts");
-      const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
+      const { openEntry } = await import("../../sdk/system/files/opener.ts");
       const entry = await stat(path.trim()).catch(() => null);
       if (entry) await openEntry(entry);
     },

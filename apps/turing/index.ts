@@ -3,7 +3,7 @@
 
 import { makeWallpaperHost } from "../../sdk/lib/toy-shell.ts";
 import { createGame } from "./game.ts";
-import type { ToyHost } from "../../sdk/lib/toy-shell/internal/types.ts";
+import type { ToyHost } from "../../sdk/lib/toy-shell.ts";
 
 export function create() {
   let host: ToyHost | null = null;

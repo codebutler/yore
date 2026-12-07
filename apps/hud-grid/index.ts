@@ -5,9 +5,9 @@
 import { desktopVisual } from "../../sdk/system/wallpaper/worker.ts";
 import type { PainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import { cursorPosition } from "../../sdk/system/appearance.ts";
-import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { workingArea } from "../../sdk/system/windows/state.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
-import { TOPIC_EDGE } from "../../shell/taskbar/edge.ts";
+import { TOPIC_EDGE } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
 import { onViewportResize } from "../../sdk/platform/viewport.ts";
 import type { HudAreaMessage, HudPointerMessage } from "./layer.ts";

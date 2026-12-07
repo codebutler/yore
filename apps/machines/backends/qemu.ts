@@ -31,7 +31,7 @@
 
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
+import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { audioDebugOn, mouseDbg } from "./mouse-debug.ts";
@@ -350,8 +350,8 @@ export const qemuBackend: Backend = {
         // this resolves.
         lifetime.own(
           Promise.all([
-            import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-            import("../../../sdk/system/vnet/internal/guest-services.ts"),
+            import("../../../sdk/lib/emulator/vsock.ts"),
+            import("../../../sdk/system/vnet/guest-services.ts"),
           ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
             if (lifetime.isActive()) stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
           }),

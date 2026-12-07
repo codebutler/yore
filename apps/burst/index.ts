@@ -31,7 +31,7 @@ import {
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
-} from "../../sdk/system/documents/internal/document-history.ts";
+} from "../../sdk/system/documents/history.ts";
 import { onPageHide } from "../../sdk/platform/lifecycle.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
@@ -48,11 +48,11 @@ import type * as Share from "./share.ts";
 import {
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 

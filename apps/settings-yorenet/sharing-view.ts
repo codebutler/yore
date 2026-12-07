@@ -48,6 +48,7 @@ import {
   confirmMacWritesStop,
   type AppleTalkStatus,
 } from "../../sdk/system/appletalk.ts";
+import { smbStatus, confirmSmbWritesStop, type SmbStatus } from "../../sdk/system/smb.ts";
 import {
   remoteDesktopEnabled,
   setRemoteDesktopEnabled,
@@ -264,6 +265,36 @@ export function appleTalkMacsLine(status: AppleTalkStatus, timeOf: (ms: number) 
   return `Connected: ${status.macs.map((m) => `${m.address} (since ${timeOf(m.since)})`).join(", ")}`;
 }
 
+/** The SMB file server's status line under the shared folders. */
+export function smbLine(status: SmbStatus): string {
+  const name = status.serverName ? `\\\\${status.serverName}` : "this computer";
+  switch (status.state) {
+    case "serving": {
+      const n = status.shares.length;
+      const c = status.clients.length;
+      const to = c ? ` to ${String(c)} ${c === 1 ? "client" : "clients"}` : "";
+      const addr = status.address ? ` (${status.address})` : "";
+      return `Also visible over SMB as ${name}${addr} — serving ${String(n)} ${n === 1 ? "share" : "shares"}${to}.`;
+    }
+    case "starting":
+      return `Also visible over SMB as ${name} — starting…`;
+    case "error":
+      return `Windows / SMB on the Yore LAN: error — ${status.reason ?? "the server stopped"}`;
+    case "unavailable":
+      return `Windows / SMB on the Yore LAN: unavailable — ${status.reason ?? "no SMB here"}`;
+    case "off":
+      return status.reason
+        ? `Windows / SMB on the Yore LAN: off — ${status.reason}`
+        : "Windows / SMB on the Yore LAN: off — starts when a virtual machine joins the Yore LAN.";
+  }
+}
+
+/** Active SMB connections line, "" when none. */
+export function smbClientsLine(status: SmbStatus, timeOf: (ms: number) => string): string {
+  if (status.state !== "serving" || !status.clients.length) return "";
+  return `Connected: ${status.clients.map((c) => `:${String(c.port)} (since ${timeOf(c.since)})`).join(", ")}`;
+}
+
 const hint = (text: string): Text =>
   new Text().style("inline").size(13).lineHeight(1.45).foreground(fg(0.55)).text(text);
 
@@ -368,7 +399,11 @@ export function buildSharingTabs(): SharingTabsHandle {
   // ── actions ──
 
   async function toggleSharing(on: boolean): Promise<void> {
-    if (!on && !(await confirmMacWritesStop("Turn File Sharing Off"))) {
+    if (
+      !on &&
+      (!(await confirmMacWritesStop("Turn File Sharing Off")) ||
+        !(await confirmSmbWritesStop("Turn File Sharing Off")))
+    ) {
       // Cancelled: put the header's checkbox back (it follows `enabled`,
       // which never changed, so nudge it through a change and back).
       enabled.set(false);
@@ -460,6 +495,7 @@ export function buildSharingTabs(): SharingTabsHandle {
     // A new folder restarts the AppleShare server (Macs see the new volume
     // list only then): ask first if a Mac is copying a file here.
     if (!(await confirmMacWritesStop("Share Folder"))) return;
+    if (!(await confirmSmbWritesStop("Share Folder"))) return;
     const result = await addSharedFolder(picked);
     if (result === "reserved") {
       notify("Can't share " + picked + ".");
@@ -475,6 +511,7 @@ export function buildSharingTabs(): SharingTabsHandle {
 
   async function removeFolder(path: string): Promise<void> {
     if (!(await confirmMacWritesStop("Stop Sharing"))) return;
+    if (!(await confirmSmbWritesStop("Stop Sharing"))) return;
     await removeSharedFolder(path);
     await refreshFolders();
     notify("Removed " + path + ".");
@@ -565,13 +602,45 @@ export function buildSharingTabs(): SharingTabsHandle {
         ),
     );
 
+  const smb = signal(smbStatus.get());
+  onCleanup(
+    smbStatus.on((next) => {
+      smb.set(next);
+    }),
+  );
+  const smbConnsLine = computed(() =>
+    smbClientsLine(smb.get(), (ms) =>
+      new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    ),
+  );
+  const smbRow = new Box()
+    .flexNone()
+    .flexRow()
+    .gap(6)
+    .padX(14)
+    .padB(10)
+    .child(new Icon("server").flexNone().foreground(fg(0.55)))
+    .child(
+      new Box()
+        .flexCol()
+        .grow()
+        .minW(0)
+        .child(hint("").bindText(computed(() => smbLine(smb.get()))))
+        .child(
+          hint("")
+            .bindText(smbConnsLine)
+            .bindVisible(computed(() => smbConnsLine.get() !== "")),
+        ),
+    );
+
   const fileSharingWidget = new Box()
     .flexCol()
     .grow()
     .minH(0)
     .child(fileSharingHeader)
     .child(foldersBlock)
-    .child(appleTalkRow);
+    .child(appleTalkRow)
+    .child(smbRow);
 
   // ── Remote Shell tab ──
 

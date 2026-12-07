@@ -193,6 +193,12 @@ Two 68k Macintosh engines sit next to the x86/RISC-V machines:
     shows "The file server is closing down" with the reason, then "The file
     server's connection has unexpectedly closed down" a few seconds later.
     Connect again from the Chooser.
+  - **Windows / SMB** — Windows (95/98/ME/NT4/2000/XP/10/11) and Linux VMs on
+    the Yore LAN see this desktop in Network Neighborhood / My Network Places
+    (or `\\10.0.2.1` / `mount -t cifs //10.0.2.1/Shared /mnt -o guest`) with
+    the same folders shared in Settings ▸ YoreNet ▸ File Sharing. Guests with
+    File Sharing turned on also appear in **Filer ▸ Neighbors** (and open via
+    `smb://` links).
   - **CD-ROM** — use the status-bar CD indicator to Insert / Eject an `.iso`
     (up to 32 MB).
   - **Audio** — Mac system beeps and sound play through the desktop mixer.

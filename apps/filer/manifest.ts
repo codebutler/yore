@@ -17,7 +17,8 @@ export const manifest = {
   // `file:///Home/…` shows that file, selected, in its folder (a file dropped
   // on Page links to it); a link never runs what it names.
   // afp://<Mac>/<volume>/<path> — a classic Mac's file in Neighbors.
-  schemes: ["yfp", "file", "afp"],
+  // smb://<host>/<share>/<path> — a Windows/Samba share in Neighbors.
+  schemes: ["yfp", "file", "afp", "smb"],
   creates: [
     {
       label: "Folder",

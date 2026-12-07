@@ -1,0 +1,408 @@
+// SMB server transport multiplexer:
+//   - TCP :445 (Direct TCP, [MS-SMB2] §2.1) & TCP :139 (NBT Session Service, [RFC1002] §4.3)
+//   - Multi-protocol dispatch: SMB2/3 (0xFE 'S' 'M' 'B'), SMB1->SMB2 Negotiate upgrade,
+//     and SMB1/CIFS (0xFF 'S' 'M' 'B').
+//   - UDP :137 NBNS Name Query & NBSTAT Node Status responder ([RFC1002] §4.2).
+//   - UDP :138 NetBIOS Datagram / CIFS Browser responder & announcer ([MS-BRWS] §2.2).
+
+import {
+  BROWSER_OPCODE,
+  buildBrowserDatagram,
+  buildGetBackupListResponseFrame,
+  buildHostAnnouncementFrame,
+  buildNbnsPositiveResponse,
+  buildNbstatResponse,
+  encodeDirectTcpFrame,
+  encodeNbtSessionPacket,
+  NB_SUFFIX,
+  NBDGM_TYPE,
+  NBNS_TYPE,
+  NBT_SESSION_TYPE,
+  parseBrowserDatagram,
+  parseNbnsQuery,
+  parseNbtSessionRequest,
+  SmbStreamFramer,
+  SV_TYPE,
+} from "./netbios.ts";
+import type { RpcServerInfo } from "./rpc.ts";
+import { isSmb1Packet, parseSmb1NegotiateDialects, Smb1ServerConnection } from "./smb1.ts";
+import { SMB2_PROTOCOL_ID, Smb2ServerConnection, type SmbServerBackend } from "./smb2.ts";
+
+export interface SmbServerIdentity {
+  readonly serverName: string;
+  readonly workgroup: string;
+  readonly ip: string;
+  readonly comment: string;
+  /** Additional NetBIOS names hosted on this gateway (YoreNet Peer Gateway virtual servers). */
+  readonly virtualNames?: () => readonly { readonly name: string; readonly comment: string }[];
+}
+
+export interface BrowserAnnouncementEvent {
+  readonly ip: string;
+  readonly serverName: string;
+  readonly workgroup: string;
+  readonly comment: string;
+  readonly serverType: number;
+}
+
+/**
+ * Per-TCP-connection SMB multiplexer handling both Direct TCP (:445) and
+ * NetBIOS Session Service (:139) framing, automatic SMB1 -> SMB2 upgrade,
+ * and serialized in-order message processing per connection.
+ */
+export class SmbConnectionMux {
+  readonly #directTcp: boolean;
+  readonly #backend: SmbServerBackend;
+  readonly #connId: string;
+  readonly #serversForBrowser?: () => readonly RpcServerInfo[];
+  readonly #framer: SmbStreamFramer;
+  readonly #send: (bytes: Uint8Array) => void;
+  readonly #onFatal?: () => void;
+
+  #calledServerName: string | null = null;
+  #smb2: Smb2ServerConnection | null = null;
+  #smb1: Smb1ServerConnection | null = null;
+  #queue: Promise<void> = Promise.resolve();
+  #closed = false;
+
+  constructor(opts: {
+    readonly directTcp: boolean;
+    readonly backend: SmbServerBackend;
+    readonly connId: string;
+    readonly send: (bytes: Uint8Array) => void;
+    readonly onFatal?: () => void;
+    readonly serversForBrowser?: () => readonly RpcServerInfo[];
+  }) {
+    this.#directTcp = opts.directTcp;
+    this.#backend = opts.backend;
+    this.#connId = opts.connId;
+    this.#send = opts.send;
+    this.#onFatal = opts.onFatal;
+    this.#serversForBrowser = opts.serversForBrowser;
+    this.#framer = new SmbStreamFramer({
+      directTcp: opts.directTcp,
+      maxBytes: 1024 * 1024,
+    });
+  }
+
+  get calledServerName(): string | null {
+    return this.#calledServerName;
+  }
+
+  /** Feed raw TCP stream bytes into the framer and queue processing. */
+  pushBytes(chunk: Uint8Array): void {
+    if (this.#closed) return;
+    let frames;
+    try {
+      frames = this.#framer.push(chunk);
+    } catch {
+      this.#closed = true;
+      this.#onFatal?.();
+      return;
+    }
+    for (const f of frames) {
+      this.#queue = this.#queue
+        .then(() => this.#handleFrame(f.type, f.payload))
+        .catch(() => {
+          this.#closed = true;
+          this.#onFatal?.();
+        });
+    }
+  }
+
+  /** Wait for queued frames to drain and close underlying SMB1/SMB2 session state. */
+  async close(abortWrites = true): Promise<void> {
+    this.#closed = true;
+    await this.#queue.catch(() => {});
+    if (this.#smb2) await this.#smb2.close(abortWrites).catch(() => {});
+    if (this.#smb1) await this.#smb1.close(abortWrites).catch(() => {});
+  }
+
+  async #handleFrame(type: number, payload: Uint8Array): Promise<void> {
+    if (this.#closed) return;
+
+    // [RFC1002] §4.3: NetBIOS Session Service control packets on TCP :139.
+    if (!this.#directTcp) {
+      if (type === NBT_SESSION_TYPE.REQUEST) {
+        const parsed = parseNbtSessionRequest(payload);
+        if (!parsed) {
+          this.#send(
+            encodeNbtSessionPacket(NBT_SESSION_TYPE.NEGATIVE_RESPONSE, Uint8Array.from([0x82])),
+          );
+          return;
+        }
+        const called = parsed.called.name.trim();
+        this.#calledServerName = called === "*SMBSERVER" ? this.#backend.serverName : called;
+        this.#send(encodeNbtSessionPacket(NBT_SESSION_TYPE.POSITIVE_RESPONSE));
+        return;
+      }
+      if (type === NBT_SESSION_TYPE.KEEP_ALIVE) {
+        return;
+      }
+      if (type !== NBT_SESSION_TYPE.MESSAGE) {
+        return;
+      }
+    }
+
+    if (payload.length < 4) return;
+    const magic = new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0, true);
+
+    let reply: Uint8Array | null = null;
+    if (magic === SMB2_PROTOCOL_ID) {
+      if (!this.#smb2) {
+        this.#smb2 = new Smb2ServerConnection({
+          backend: this.#backend,
+          connId: this.#connId,
+          calledServerName: this.#calledServerName,
+        });
+      }
+      reply = await this.#smb2.handleMessage(payload);
+    } else if (isSmb1Packet(payload)) {
+      // [MS-SMB2] §3.3.5.3: Multi-protocol SMB1 NEGOTIATE offering SMB 2.??? or SMB 2.002
+      // upgrades the connection directly into SMB2 mode.
+      if (!this.#smb2 && !this.#smb1) {
+        const dialects = parseSmb1NegotiateDialects(payload);
+        if (dialects && (dialects.includes("SMB 2.???") || dialects.includes("SMB 2.002"))) {
+          const smb2 = new Smb2ServerConnection({
+            backend: this.#backend,
+            connId: this.#connId,
+            calledServerName: this.#calledServerName,
+          });
+          const upg = smb2.handleSmb1UpgradeNegotiate(dialects);
+          if (upg) {
+            this.#smb2 = smb2;
+            reply = upg;
+          }
+        }
+      }
+      if (reply === null) {
+        if (!this.#smb1) {
+          this.#smb1 = new Smb1ServerConnection({
+            backend: this.#backend,
+            connId: this.#connId,
+            calledServerName: this.#calledServerName,
+            serversForBrowser: this.#serversForBrowser,
+          });
+        }
+        reply = await this.#smb1.handleMessage(payload);
+      }
+    }
+
+    if (reply) {
+      this.#send(
+        this.#directTcp
+          ? encodeDirectTcpFrame(reply)
+          : encodeNbtSessionPacket(NBT_SESSION_TYPE.MESSAGE, reply),
+      );
+    }
+  }
+}
+
+/**
+ * Handle an incoming NBNS / NBSTAT UDP :137 datagram ([RFC1002] §4.2).
+ * Returns the reply datagram bytes if this query matches our server name,
+ * workgroup Local Master Browser `<1D>`, any YoreNet Peer Gateway virtual name,
+ * or is a wildcard NBSTAT (`*<00>`) status probe.
+ */
+export function handleNbnsDatagram(
+  datagram: Uint8Array,
+  identity: SmbServerIdentity,
+): Uint8Array | null {
+  const q = parseNbnsQuery(datagram);
+  if (!q || q.isResponse) return null;
+
+  const rawQuestionName = datagram.subarray(12, q.questionName.nextOffset);
+  const localName = identity.serverName.toUpperCase().slice(0, 15);
+  const wg = identity.workgroup.toUpperCase().slice(0, 15);
+  const virtuals = identity.virtualNames?.() ?? [];
+
+  // NBSTAT (Node Status Query, QTYPE = 0x0021)
+  if (q.questionType === NBNS_TYPE.NBSTAT) {
+    const target = q.questionName.name.toUpperCase();
+    const isWildcard = target === "*" || target === localName;
+    const isVirtual = virtuals.some((v) => v.name.toUpperCase().slice(0, 15) === target);
+    if (!isWildcard && !isVirtual) return null;
+    const entries = [
+      { name: localName, suffix: NB_SUFFIX.WORKSTATION, group: false, active: true },
+      { name: localName, suffix: NB_SUFFIX.FILE_SERVER, group: false, active: true },
+      { name: wg, suffix: NB_SUFFIX.WORKSTATION, group: true, active: true },
+      { name: wg, suffix: NB_SUFFIX.LOCAL_MASTER_BROWSER, group: false, active: true },
+      ...virtuals.map((v) => ({
+        name: v.name.toUpperCase().slice(0, 15),
+        suffix: NB_SUFFIX.FILE_SERVER,
+        group: false,
+        active: true,
+      })),
+    ];
+    return buildNbstatResponse({
+      trnId: q.trnId,
+      encodedName: rawQuestionName,
+      entries,
+    });
+  }
+
+  // Standard NB Name Query (QTYPE = 0x0020)
+  if (q.questionType === NBNS_TYPE.NB) {
+    const qName = q.questionName.name.toUpperCase();
+    const suf = q.questionName.suffix;
+
+    // Our own computer name (<00> Workstation or <20> File Server)
+    if (qName === localName && (suf === NB_SUFFIX.WORKSTATION || suf === NB_SUFFIX.FILE_SERVER)) {
+      return buildNbnsPositiveResponse({
+        trnId: q.trnId,
+        encodedName: rawQuestionName,
+        ip: identity.ip,
+        group: false,
+      });
+    }
+
+    // Workgroup Local Master Browser (<1D>) or Master Browser (<1E>)
+    if (
+      qName === wg &&
+      (suf === NB_SUFFIX.LOCAL_MASTER_BROWSER || suf === NB_SUFFIX.BROWSER_ELECTION)
+    ) {
+      return buildNbnsPositiveResponse({
+        trnId: q.trnId,
+        encodedName: rawQuestionName,
+        ip: identity.ip,
+        group: suf === NB_SUFFIX.BROWSER_ELECTION,
+      });
+    }
+
+    // Special "\x01\x02__MSBROWSE__\x02<01>" group name
+    if (q.questionName.name.includes("__MSBROWSE__")) {
+      return buildNbnsPositiveResponse({
+        trnId: q.trnId,
+        encodedName: rawQuestionName,
+        ip: identity.ip,
+        group: true,
+      });
+    }
+
+    // YoreNet Peer Gateway virtual NetBIOS names
+    if (
+      (suf === NB_SUFFIX.FILE_SERVER || suf === NB_SUFFIX.WORKSTATION) &&
+      virtuals.some((v) => v.name.toUpperCase().slice(0, 15) === qName)
+    ) {
+      return buildNbnsPositiveResponse({
+        trnId: q.trnId,
+        encodedName: rawQuestionName,
+        ip: identity.ip,
+        group: false,
+      });
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Handle an incoming UDP :138 NetBIOS Datagram / CIFS Browser frame ([MS-BRWS]).
+ * - Reports peer HostAnnouncement / LocalMasterAnnouncement to `onAnnouncement`
+ *   (feeding passive discovery in `SmbNeighbors`).
+ * - Responds to `GetBackupListRequest` (so Windows Network Neighborhood queries
+ *   us for the browse list via RAP `NetServerEnum2`) and `RequestAnnouncement`.
+ */
+export function handleBrowserDatagram(
+  datagram: Uint8Array,
+  identity: SmbServerIdentity,
+  onAnnouncement?: (ev: BrowserAnnouncementEvent) => void,
+): {
+  readonly replyTo: { readonly host: string; readonly port: number; readonly data: Uint8Array }[];
+} {
+  const parsed = parseBrowserDatagram(datagram);
+  if (!parsed) return { replyTo: [] };
+
+  const replies: { readonly host: string; readonly port: number; readonly data: Uint8Array }[] = [];
+
+  if (parsed.frame.kind === "host-announcement") {
+    onAnnouncement?.({
+      ip: parsed.sourceIp,
+      serverName: parsed.frame.serverName,
+      workgroup: parsed.destName.name,
+      comment: parsed.frame.comment,
+      serverType: parsed.frame.serverType,
+    });
+  } else if (parsed.frame.kind === "get-backup-list-request") {
+    const respFrame = buildGetBackupListResponseFrame(parsed.frame.token, [identity.serverName]);
+    const respDgm = buildBrowserDatagram({
+      msgType: NBDGM_TYPE.DIRECT_UNIQUE,
+      dgmId: Math.floor(Math.random() * 0xffff) + 1,
+      sourceIp: identity.ip,
+      sourceName: identity.serverName,
+      sourceSuffix: NB_SUFFIX.WORKSTATION,
+      destName: parsed.sourceName.name,
+      destSuffix: parsed.sourceName.suffix,
+      browserFrame: respFrame,
+    });
+    replies.push({ host: parsed.sourceIp, port: 138, data: respDgm });
+  } else {
+    for (const dgm of buildAllBrowserAnnouncements(identity)) {
+      replies.push({ host: parsed.sourceIp, port: 138, data: dgm });
+    }
+  }
+
+  return { replyTo: replies };
+}
+
+/**
+ * Build periodic CIFS Browser announcement datagrams ([MS-BRWS] §2.2.1 & §2.2.11)
+ * for this desktop plus any active YoreNet Peer Gateway virtual servers.
+ */
+export function buildAllBrowserAnnouncements(identity: SmbServerIdentity): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  const dgmIdBase = (Math.floor(Date.now() / 1000) & 0x7fff) + 1;
+
+  // Local server: announce as Workstation + Server + NT + Potential/Master Browser
+  const localAnn = buildHostAnnouncementFrame({
+    opcode: BROWSER_OPCODE.LOCAL_MASTER_ANNOUNCEMENT,
+    periodicityMs: 60_000,
+    serverName: identity.serverName,
+    serverType:
+      SV_TYPE.WORKSTATION |
+      SV_TYPE.SERVER |
+      SV_TYPE.NT |
+      SV_TYPE.POTENTIAL_BROWSER |
+      SV_TYPE.MASTER_BROWSER,
+    comment: identity.comment,
+  });
+  out.push(
+    buildBrowserDatagram({
+      msgType: NBDGM_TYPE.DIRECT_GROUP,
+      dgmId: dgmIdBase,
+      sourceIp: identity.ip,
+      sourceName: identity.serverName,
+      sourceSuffix: NB_SUFFIX.WORKSTATION,
+      destName: identity.workgroup,
+      destSuffix: NB_SUFFIX.BROWSER_ELECTION,
+      browserFrame: localAnn,
+    }),
+  );
+
+  // Also send HostAnnouncement for each YoreNet Peer Gateway virtual server
+  const virtuals = identity.virtualNames?.() ?? [];
+  for (let i = 0; i < virtuals.length; i++) {
+    const v = virtuals[i];
+    if (!v) continue;
+    const peerAnn = buildHostAnnouncementFrame({
+      opcode: BROWSER_OPCODE.HOST_ANNOUNCEMENT,
+      periodicityMs: 60_000,
+      serverName: v.name,
+      serverType: SV_TYPE.WORKSTATION | SV_TYPE.SERVER | SV_TYPE.NT,
+      comment: v.comment,
+    });
+    out.push(
+      buildBrowserDatagram({
+        msgType: NBDGM_TYPE.DIRECT_GROUP,
+        dgmId: (dgmIdBase + 1 + i) & 0xffff,
+        sourceIp: identity.ip,
+        sourceName: v.name,
+        sourceSuffix: NB_SUFFIX.WORKSTATION,
+        destName: identity.workgroup,
+        destSuffix: NB_SUFFIX.LOCAL_MASTER_BROWSER,
+        browserFrame: peerAnn,
+      }),
+    );
+  }
+  return out;
+}

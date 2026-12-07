@@ -76,6 +76,23 @@ export async function openUrl(url: URL | string): Promise<void> {
     void openFiler(path);
     return;
   }
+  if (u.protocol === "smb:") {
+    // smb://<host>/<share>/<path>: Windows/Samba host in Neighbors.
+    const raw = u.href.slice("smb://".length);
+    const [hostPart = "", ...segments] = raw.split("/");
+    const decode = (part: string) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    };
+    const { smbPath } = await import("../../sdk/system/neighbors.ts");
+    const path = smbPath(decode(hostPart), segments.map(decode));
+    if (path !== "/Neighbors" && !(await readyNeighborPath(path))) return;
+    void openFiler(path);
+    return;
+  }
   const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");
   let rest = decodeURIComponent(u.pathname || "/");
   if (!rest.startsWith("/")) rest = "/" + rest;

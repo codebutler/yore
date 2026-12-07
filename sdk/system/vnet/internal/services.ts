@@ -65,6 +65,7 @@ interface UdpServiceEntry {
   listenStarting: boolean;
   listenEpoch: number;
   socket: UdpSocket | null;
+  writer: WritableStreamDefaultWriter<UdpDatagram> | null;
 }
 
 /**
@@ -160,7 +161,11 @@ export function registerUdpService({
   port: number;
   label: string;
   onDatagram: (datagram: UdpServiceDatagram) => void | Promise<void>;
-}): { port: number; unregister: () => void } {
+}): {
+  port: number;
+  send: (host: string, port: number, data: Uint8Array) => Promise<void>;
+  unregister: () => void;
+} {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`vnet UDP service: invalid port ${String(port)}`);
   }
@@ -178,6 +183,7 @@ export function registerUdpService({
     listenStarting: false,
     listenEpoch: 0,
     socket: null,
+    writer: null,
   };
   udpServices.set(port, entry);
   if (liveStack) {
@@ -187,11 +193,17 @@ export function registerUdpService({
   }
   return {
     port,
+    async send(host: string, dstPort: number, data: Uint8Array): Promise<void> {
+      const w = entry.writer;
+      if (!w) return;
+      await w.write({ host, port: dstPort, data });
+    },
     unregister() {
       if (udpServices.get(port) !== entry) return;
       udpServices.delete(port);
       entry.listenEpoch++;
       entry.listening = false;
+      entry.writer = null;
       const socket = entry.socket;
       entry.socket = null;
       void socket?.close().catch(() => {});
@@ -264,6 +276,7 @@ async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen
   entry.socket = socket;
   entry.listening = true;
   const writer = socket.writable.getWriter();
+  entry.writer = writer;
   void (async () => {
     try {
       for await (const datagram of streamValues(socket.readable)) {
@@ -289,6 +302,7 @@ async function startUdpListener(stack: ServiceStack, entry: UdpServiceEntry, gen
         console.warn(`vnet: UDP service ${entry.label} receive loop ended:`, err);
       }
     } finally {
+      if (entry.writer === writer) entry.writer = null;
       writer.releaseLock();
       if (gen === generation && entry.listenEpoch === epoch) {
         entry.listening = false;
@@ -371,6 +385,7 @@ export function detachAll() {
   for (const entry of udpServices.values()) {
     entry.listenEpoch++;
     entry.listening = false;
+    entry.writer = null;
     const socket = entry.socket;
     entry.socket = null;
     void socket?.close().catch(() => {});

@@ -41,8 +41,8 @@ import {
 import type { LinuxKernelService, LinuxActivity } from "./service.ts";
 import { unixUserName, unixHostName } from "./guest-identity.ts";
 import type { UnkernelWayland } from "./unkernel-wayland.ts";
-import { guestMemoryMiB } from "./guest-memory.ts";
-import { deviceMemory } from "../../../platform/system-info.ts";
+import { guestCpuCount, guestMemoryMiB } from "./guest-memory.ts";
+import { deviceMemory, hardwareConcurrency } from "../../../platform/system-info.ts";
 import { isTouch } from "../../../system/environment.ts";
 import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
 
@@ -116,6 +116,8 @@ export function createUnkernelService(
     attach?: DebianAttaches;
     /** Guest RAM in MiB; sized by device when absent. */
     memoryMiB?: () => number;
+    /** Guest vCPU count; sized by device when absent. */
+    cpus?: () => number;
     shutdownTimeoutMs?: number;
   } = {},
 ): LinuxKernelService {
@@ -125,6 +127,14 @@ export function createUnkernelService(
   const attach = opts.attach ?? defaultAttaches;
   const memoryMiB =
     opts.memoryMiB ?? (() => guestMemoryMiB({ deviceMemoryGiB: deviceMemory(), touch: isTouch() }));
+  const cpus =
+    opts.cpus ??
+    (() =>
+      guestCpuCount({
+        hardwareConcurrency: hardwareConcurrency(),
+        deviceMemoryGiB: deviceMemory(),
+        touch: isTouch(),
+      }));
   const services = opts.services ?? guestServices;
   const stopServices: (() => void | Promise<void>)[] = [];
   let detachNetwork: (() => void) | undefined;
@@ -318,6 +328,7 @@ export function createUnkernelService(
               reset: needsReset ? "system" : undefined,
             }),
             memoryMiB: memoryMiB(),
+            cpus: cpus(),
             networkEnabled: !!detachNetwork,
           });
         },

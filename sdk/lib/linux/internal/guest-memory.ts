@@ -10,8 +10,24 @@ export interface GuestMemoryDevice {
   touch: boolean;
 }
 
+export interface GuestCpuDevice extends GuestMemoryDevice {
+  /** `navigator.hardwareConcurrency`, or null when unknown. */
+  hardwareConcurrency: number | null;
+}
+
 export function guestMemoryMiB({ deviceMemoryGiB, touch }: GuestMemoryDevice): number {
   if (deviceMemoryGiB !== null && deviceMemoryGiB <= 2) return 512;
   if (touch || (deviceMemoryGiB !== null && deviceMemoryGiB <= 4)) return 1024;
   return 2048;
+}
+
+/** Guest vCPU count for the Debian SMP kernel (capped at 4 on desktops, 2 on small/touch devices). */
+export function guestCpuCount({
+  hardwareConcurrency,
+  deviceMemoryGiB,
+  touch,
+}: GuestCpuDevice): number {
+  const cap = touch || (deviceMemoryGiB !== null && deviceMemoryGiB <= 2) ? 2 : 4;
+  if (hardwareConcurrency === null || !Number.isFinite(hardwareConcurrency)) return cap;
+  return Math.max(1, Math.min(cap, Math.floor(hardwareConcurrency)));
 }

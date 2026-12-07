@@ -25,7 +25,7 @@ import {
   type DecorationMode,
   shouldMapToplevel,
 } from "../wayland/map-policy.ts";
-import { damageRects, type PageToWl, type WlToPage } from "./wayland-protocol.ts";
+import { damageRects, domKeyToCode, type PageToWl, type WlToPage } from "./wayland-protocol.ts";
 
 type Event =
   | { type: "decoration"; conn: number; surface: number; decorated: boolean }
@@ -57,6 +57,7 @@ type Event =
   | { type: "surface"; conn: number; surface: number; role: number; root: number }
   | { type: "selection" | "disconnect"; conn: number }
   | { type: "configure"; conn: number; surface: number; width: number; height: number }
+  | { type: "acked"; conn: number; surface: number; serial: number; width: number; height: number }
   | { type: "position"; conn: number; surface: number; x: number; y: number; z: number }
   | {
       type: "commit";
@@ -131,12 +132,14 @@ export async function attachWland(
   makeEngine = createEngine,
   // `[linux-unkernel-wayland]`: surface open, destroy, bind and visibility.
   logWayland = unkernelLog("wayland", false),
-  drawGpuImage = canvasGpuImage(),
+  drawGpuImage?: (image: unknown, width: number, height: number) => GpuImageRead | null,
 ) {
+  const readGpuImage = drawGpuImage ?? canvasGpuImage();
   const shm = vm.shm;
   if (!shm || !vm.vsock) throw Error("Wayland requires vsock and kwshm");
   const listener = vm.vsock.listen(1023);
   const surfaces = new Map<string, string | undefined>();
+  const acked = new Set<string>();
 
   const cursors = new Map<
     string,
@@ -172,6 +175,15 @@ export async function attachWland(
     focus = "",
     buttons = 0,
     selection = 0;
+  const shiftHeld = new Set<number>();
+  let synthShift = false;
+  const KEY_LEFTSHIFT = 42;
+  const KEY_RIGHTSHIFT = 54;
+  function clearSynthShift(conn: number, time: number) {
+    if (!synthShift) return;
+    synthShift = false;
+    engine.key(conn, time, KEY_LEFTSHIFT, false);
+  }
   function send(m: WlToPage, transfer: Transferable[] = []) {
     port.postMessage(m, transfer);
   }
@@ -180,6 +192,7 @@ export async function attachWland(
       logWayland("destroy", id);
       send({ w: "destroy", id });
     }
+    acked.delete(id);
     metadata.delete(id);
     const [c, n] = id.split("-").map(Number);
     if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
@@ -188,7 +201,11 @@ export async function attachWland(
       hover = "";
       buttons = 0;
     }
-    if (focus === id) focus = "";
+    if (focus === id) {
+      focus = "";
+      shiftHeld.clear();
+      synthShift = false;
+    }
   }
   // attach(NULL) + commit: wland reports role none and keeps the surface.
   // Close the page window (or popup) now; the next commit with content opens
@@ -299,10 +316,14 @@ export async function attachWland(
         for (const key of [...surfaces.keys(), ...metadata.keys(), ...cursors.keys()])
           if (key.startsWith(String(e.conn) + "-")) remove(key);
         hotspots.delete(e.conn);
+        displays.get(e.conn)?.clear();
         displays.delete(e.conn);
         break;
       case "configure":
         if (surfaces.has(id)) send({ w: "configure", id, width: e.width, height: e.height });
+        break;
+      case "acked":
+        if (surfaces.has(id)) acked.add(id);
         break;
       case "position": {
         displays.get(e.conn)?.position(e.surface, e.x, e.y, e.z);
@@ -324,19 +345,30 @@ export async function attachWland(
       case "commit": {
         // A GPU buffer (the client rendered with virgl) arrives drawn as
         // `image`; null when it could not be, which keeps the last content.
+        // Window/popup/subsurface GPU commits stay GPU-resident via drawImage
+        // on a per-layer OffscreenCanvas (avoiding synchronous getImageData).
+        const directGpu =
+          !drawGpuImage &&
+          e.format === "gpu" &&
+          e.role !== ROLE_CURSOR &&
+          typeof OffscreenCanvas !== "undefined" &&
+          typeof ImageBitmap !== "undefined" &&
+          e.image instanceof ImageBitmap &&
+          e.width > 0 &&
+          e.height > 0;
         const read =
-          e.format === "gpu" && e.image != null && e.width > 0 && e.height > 0
-            ? drawGpuImage(e.image, e.width, e.height)
+          !directGpu && e.format === "gpu" && e.image != null && e.width > 0 && e.height > 0
+            ? readGpuImage(e.image, e.width, e.height)
             : null;
-        if ((e.format !== "rgba" && !read) || e.width <= 0 || e.height <= 0) {
+        if ((!directGpu && e.format !== "rgba" && !read) || e.width <= 0 || e.height <= 0) {
           if (e.role !== ROLE_CURSOR) displays.get(e.conn)?.frameRequested(e.surface);
           return;
         }
-        const rects = read
-          ? gpuDamageRects(e.width, e.height, e.damage, read)
-          : damageRects(e.width, e.height, e.damage, e.pixels);
         if (e.role === ROLE_CURSOR) {
           if (e.width > 256 || e.height > 256) return;
+          const rects = read
+            ? gpuDamageRects(e.width, e.height, e.damage, read)
+            : damageRects(e.width, e.height, e.damage, e.pixels);
           let image = cursors.get(id);
           if (!image || image.width !== e.width || image.height !== e.height) {
             image = {
@@ -368,7 +400,17 @@ export async function attachWland(
           logicalWidth: e.logicalWidth || e.width,
           logicalHeight: e.logicalHeight || e.height,
         };
-        d.commit(layer, rects);
+        if (directGpu) {
+          if (!d.commitGpu(layer, e.image as ImageBitmap, e.damage)) {
+            d.frameRequested(e.surface);
+            return;
+          }
+        } else {
+          const rects = read
+            ? gpuDamageRects(e.width, e.height, e.damage, read)
+            : damageRects(e.width, e.height, e.damage, e.pixels);
+          d.commit(layer, rects);
+        }
         if (e.role === ROLE_SUBSURFACE) {
           const owner = d.owner(e.surface);
           if (owner !== undefined) d.paint(owner);
@@ -428,7 +470,9 @@ export async function attachWland(
           delete m.initialRequests;
         } else if (m.csd !== csd && !popup) send({ w: "decoration", id, clientDecorated: csd });
         m.csd = csd;
-        if (changed) send({ w: "frame", id, width: geom.width, height: geom.height, rects: [] });
+        const ack = acked.delete(id);
+        if (changed || ack)
+          send({ w: "frame", id, width: geom.width, height: geom.height, rects: [] });
         d.paint(e.surface);
         d.frameRequested(e.surface);
         break;
@@ -456,6 +500,8 @@ export async function attachWland(
     buffers: {
       open: ({ id }: { id: number }) => shm.openId(id),
       close: (file: ShmFile) => file.close(),
+      view: (file: ShmFile, offset: number, length: number) =>
+        file.inPlace ? file.views(offset, length) : null,
       read: async (file: ShmFile, offset: number, dst: Uint8Array) => {
         dst.set(await file.read(offset, dst.length));
       },
@@ -587,6 +633,8 @@ export async function attachWland(
         break;
       case "blur":
         if (focus === m.id) {
+          clearSynthShift(conn, time);
+          shiftHeld.clear();
           engine.keyboardLeave(conn);
           focus = "";
         }
@@ -605,13 +653,52 @@ export async function attachWland(
       case "key":
         if (metadata.get(m.id)?.minimized) engine.setMinimized(conn, surface, false);
         if (focus !== m.id) {
-          if (focus) engine.keyboardLeave(Number(focus.split("-")[0]));
+          if (focus) {
+            const prevConn = Number(focus.split("-")[0]);
+            clearSynthShift(prevConn, time);
+            shiftHeld.clear();
+            engine.keyboardLeave(prevConn);
+          }
           engine.keyboardEnter(conn, surface);
           focus = m.id;
         }
         if (m.w === "key") {
-          const code = domCodeToLinux(m.code);
-          if (code !== undefined) engine.key(conn, time, code, m.down);
+          const direct = domCodeToLinux(m.code);
+          if (direct !== undefined) {
+            if (m.down) clearSynthShift(conn, time);
+            if (direct === KEY_LEFTSHIFT || direct === KEY_RIGHTSHIFT) {
+              if (m.down) shiftHeld.add(direct);
+              else shiftHeld.delete(direct);
+            }
+            engine.key(conn, time, direct, m.down);
+          } else if (m.key) {
+            const fallback = domKeyToCode(m.key);
+            const code = fallback ? domCodeToLinux(fallback.code) : undefined;
+            if (code !== undefined) {
+              if (code === KEY_LEFTSHIFT || code === KEY_RIGHTSHIFT) {
+                if (m.down) {
+                  clearSynthShift(conn, time);
+                  shiftHeld.add(code);
+                } else {
+                  shiftHeld.delete(code);
+                }
+                engine.key(conn, time, code, m.down);
+              } else {
+                if (m.down) {
+                  if (fallback?.shift) {
+                    if (!shiftHeld.size && !synthShift) {
+                      engine.key(conn, time, KEY_LEFTSHIFT, true);
+                      synthShift = true;
+                    }
+                  } else {
+                    clearSynthShift(conn, time);
+                  }
+                }
+                engine.key(conn, time, code, m.down);
+                if (!m.down && fallback?.shift) clearSynthShift(conn, time);
+              }
+            }
+          }
         }
         break;
       case "pointer": {
@@ -649,7 +736,9 @@ export async function attachWland(
   };
   return () => {
     clearInterval(safety);
+    for (const d of displays.values()) d.clear();
     displays.clear();
+    acked.clear();
     metadata.clear();
     selection++;
     port.close();

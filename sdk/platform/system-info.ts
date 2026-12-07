@@ -11,6 +11,7 @@ export interface HeapStats {
 export interface SystemInfoHost {
   heapStats(): HeapStats | null;
   deviceMemory(): number | null;
+  hardwareConcurrency?(): number | null;
   isMobileUserAgent(): boolean;
   isApplePlatform(): boolean;
 }
@@ -38,6 +39,10 @@ export function heapPct(): number {
 
 export function deviceMemory(): number | null {
   return selected?.deviceMemory() ?? null;
+}
+
+export function hardwareConcurrency(): number | null {
+  return selected?.hardwareConcurrency?.() ?? null;
 }
 
 export function isMobileUserAgent(): boolean {

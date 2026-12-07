@@ -77,3 +77,29 @@ so plainly.
 The mechanical gate is `sdk/lib/linux/internal/no-typed-guest-env.test.ts` (the host) and
 `apps/linux/no-typed-guest-env.test.ts` (the app). Do not weaken either to
 make a workaround compile.
+
+## Driving Debian / Wayland GUI apps & recording demos in `agent-browser`
+
+- **Persist OPFS across runs with `--profile <dir>` and a consistent origin.**
+  Never install Debian packages (GNOME, GTK, X11 apps) in an ephemeral browser
+  session; an OPFS data disk under `--profile` survives restarts and avoids
+  repeating multi-minute `apt install` runs. OPFS is origin-scoped, so always
+  reopen the exact same host and port (e.g. `http://localhost:8765`, not
+  alternating with `http://127.0.0.1:8765`).
+- **Use the local Wisp relay for fast `apt` downloads.** Start
+  `node scripts/e2e/wisp-local-relay.mjs` and point YoreNet's Wisp URL at it
+  rather than pulling hundreds of megabytes through a remote public Wisp relay.
+- **Redirect background daemon/compositor output away from the interactive PTY.**
+  Launch nested compositors or daemons with `cmd >/tmp/cmd.log 2>&1 &` (never
+  bare `&` attached to `pts/0`): a stray `Ctrl+S` in the terminal sends PTY XOFF
+  and deadlocks any process (`dbus-daemon`, `gnome-shell`) writing to stderr on
+  that PTY.
+- **Verify 1:1 Wayland canvas aspect ratio before recording.** After opening or
+  repositioning a Wayland window, check `canvas.width === Math.round(clientWidth)`
+  and `canvas.height === Math.round(clientHeight)` (or DPR-scaled equivalents)
+  and inspect a full-resolution screenshot so a squished/stretched canvas is
+  caught before recording.
+- **Close Yore document windows before mutating VFS fixtures programmatically.**
+  Apps like Text flush on close; close open `text`/`filer` windows first, wait
+  briefly, then write fixtures with `files.writeText(path, text)` (not
+  `files.write()`, which expects a `FileRecord`).

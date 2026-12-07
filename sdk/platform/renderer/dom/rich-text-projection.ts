@@ -17,6 +17,53 @@ import type {
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 
+export interface SelectionEndpoints {
+  readonly anchorNode: Node;
+  readonly anchorOffset: number;
+  readonly focusNode: Node;
+  readonly focusOffset: number;
+}
+
+/** Resolve selection endpoints inside `host`, falling back to standard
+ * `Selection.getComposedRanges` when a browser (Safari/WebKit) retargets
+ * `anchorNode`/`focusNode` outside an enclosing shadow root. */
+export function readSelectionEndpoints(
+  selection: Selection,
+  host: Node,
+  shadowRoots: readonly ShadowRoot[] = [],
+): SelectionEndpoints | null {
+  if (
+    selection.anchorNode &&
+    selection.focusNode &&
+    host.contains(selection.anchorNode) &&
+    host.contains(selection.focusNode)
+  ) {
+    return {
+      anchorNode: selection.anchorNode,
+      anchorOffset: selection.anchorOffset,
+      focusNode: selection.focusNode,
+      focusOffset: selection.focusOffset,
+    };
+  }
+  if (!shadowRoots.length || typeof selection.getComposedRanges !== "function") return null;
+  const range = selection.getComposedRanges({ shadowRoots: [...shadowRoots] })[0];
+  if (!range || !host.contains(range.startContainer) || !host.contains(range.endContainer))
+    return null;
+  return selection.direction === "backward"
+    ? {
+        anchorNode: range.endContainer,
+        anchorOffset: range.endOffset,
+        focusNode: range.startContainer,
+        focusOffset: range.startOffset,
+      }
+    : {
+        anchorNode: range.startContainer,
+        anchorOffset: range.startOffset,
+        focusNode: range.endContainer,
+        focusOffset: range.endOffset,
+      };
+}
+
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
   if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
@@ -365,6 +412,7 @@ export async function buildRichTextProjection(
     },
     readSelection(
       selection: Selection,
+      shadowRoots: readonly ShadowRoot[] = [],
     ):
       | { readonly type: "echo" | "outside" }
       | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
@@ -372,24 +420,19 @@ export async function buildRichTextProjection(
       if (!installed) throw new Error("Rich projection is not installed");
       const host = nodes.get(root);
       if (!host || !host.isConnected) throw new Error("Rich selection host is not mounted");
-      if (
-        !selection.anchorNode ||
-        !selection.focusNode ||
-        !host.contains(selection.anchorNode) ||
-        !host.contains(selection.focusNode)
-      )
-        return { type: "outside" };
+      const endpoints = readSelectionEndpoints(selection, host, shadowRoots);
+      if (!endpoints) return { type: "outside" };
 
       const observed = {
-        anchor: point(selection.anchorNode, selection.anchorOffset),
-        focus: point(selection.focusNode, selection.focusOffset),
+        anchor: point(endpoints.anchorNode, endpoints.anchorOffset),
+        focus: point(endpoints.focusNode, endpoints.focusOffset),
       };
       if (
         echo &&
-        echo.anchorNode === selection.anchorNode &&
-        echo.anchorOffset === selection.anchorOffset &&
-        echo.focusNode === selection.focusNode &&
-        echo.focusOffset === selection.focusOffset
+        echo.anchorNode === endpoints.anchorNode &&
+        echo.anchorOffset === endpoints.anchorOffset &&
+        echo.focusNode === endpoints.focusNode &&
+        echo.focusOffset === endpoints.focusOffset
       )
         return { type: "echo" };
       echo = null;

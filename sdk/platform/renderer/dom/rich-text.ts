@@ -397,6 +397,7 @@ export class RichTextSurface {
             // shadow root. Selection.modify may move focus to the projection;
             // restore whichever element owned it before navigation.
             const focused = this.root.activeElement ?? this.editor.ownerDocument.activeElement;
+            let touchedSelection: Selection | null = null;
             try {
               // Chromium's scoped Selection has no endpoints for the inert
               // projection. Enable its selection geometry only for this single
@@ -405,20 +406,29 @@ export class RichTextSurface {
               this.editor.setAttribute("contenteditable", "true");
               const selection = rootSelection(this.root);
               if (!selection) throw new Error("Rich text host has no selection service");
+              touchedSelection = selection;
               projection.select(selection, value.selection);
               selection.modify(extend ? "extend" : "move", direction, granularity);
               projection.releaseSelectionEcho();
               const current = rootSelection(this.root);
               if (!current) throw new Error("Rich text host has no selection service");
-              const observed = projection.readSelection(current);
+              const observed = projection.readSelection(current, this.shadowRoots());
               if (observed.type !== "selection")
                 throw new Error("Rich navigation left its surface");
               return observed.selection;
             } finally {
+              // Clear the temporary DOM selection from the inert projection and
+              // restore the receiver's own selection: WebKit shares one Selection
+              // across the DOM and form controls, so focus() alone leaves a
+              // textarea unable to receive beforeinput/input after navigation.
+              touchedSelection?.removeAllRanges();
               if (editable === null) this.editor.removeAttribute("contenteditable");
               else this.editor.setAttribute("contenteditable", editable);
-              if (focused instanceof HTMLElement && focused.isConnected)
+              if (focused instanceof HTMLElement && focused.isConnected) {
                 focused.focus({ preventScroll: true });
+                if (focused instanceof HTMLTextAreaElement || focused instanceof HTMLInputElement)
+                  focused.setSelectionRange(focused.selectionStart, focused.selectionEnd);
+              }
             }
           }),
         ),
@@ -452,13 +462,7 @@ export class RichTextSurface {
       drag: { start: { x: number; y: number }; drop: RichTextTreePoint | null } | null;
     } | null = null;
     const hit = (event: PointerEvent): RichTextTreePoint | null => {
-      const shadowRoots: ShadowRoot[] = [];
-      for (
-        let root = this.editor.getRootNode();
-        root instanceof ShadowRoot;
-        root = root.host.getRootNode()
-      )
-        shadowRoots.push(root);
+      const shadowRoots = this.shadowRoots();
       const doc: CaretDocument = this.editor.ownerDocument;
       // oxlint-disable-next-line typescript/no-deprecated -- Safari caret fallback; preserve native hit testing where the replacement is absent.
       if (!doc.caretPositionFromPoint && !doc.caretRangeFromPoint)
@@ -663,8 +667,6 @@ export class RichTextSurface {
       });
       if (this.isDisposed()) throw this.retiredError;
       if (signal.aborted) throw signal.reason;
-      const selection = rootSelection(this.root);
-      if (!selection) throw new Error("Rich text host has no selection service");
       projection.install(this.editor);
       this.editor.toggleAttribute("data-empty-document", isEmptyRichPage(value.root));
       richTextDebug("projection:installed", {
@@ -677,7 +679,15 @@ export class RichTextSurface {
       this.embedById.clear();
       this.embedIds = new WeakMap();
       this.clearEmbedSelection();
-      projection.select(selection, value.selection);
+      // When the hidden textarea receiver owns input, paintSharedSelection and
+      // presentCaret own selection/caret presentation. Calling projection.select
+      // on the inert projection steals WebKit's single document Selection away
+      // from the focused textarea, suppressing beforeinput/input when typing.
+      if (!this.sharedInput) {
+        const selection = rootSelection(this.root);
+        if (!selection) throw new Error("Rich text host has no selection service");
+        projection.select(selection, value.selection);
+      }
       richTextDebug("projection:selected", {
         revision: value.revision,
         active: richTextActiveElement(this.editor.ownerDocument),
@@ -786,10 +796,21 @@ export class RichTextSurface {
     if (!this.sharedView) throw new Error("Rich text surface has no shared presentation");
     const selection = rootSelection(this.root);
     if (!selection) return null;
-    const observed = this.sharedView.projection.readSelection(selection);
+    const observed = this.sharedView.projection.readSelection(selection, this.shadowRoots());
     return observed.type === "selection"
       ? { revision: this.sharedView.revision, selection: observed.selection }
       : null;
+  }
+
+  private shadowRoots(): ShadowRoot[] {
+    const roots: ShadowRoot[] = [];
+    for (
+      let root = this.editor.getRootNode();
+      root instanceof ShadowRoot;
+      root = root.host.getRootNode()
+    )
+      roots.push(root);
+    return roots;
   }
 
   // Resolved on every read, never cached: the renderer builds the surface

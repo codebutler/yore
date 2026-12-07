@@ -5,7 +5,26 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T08:25:20Z</updated>
+  <updated>2026-12-07T09:44:00Z</updated>
+  <entry>
+    <title>Pure-TypeScript SMB client and server, tested live against Windows XP</title>
+    <id>2026-12-07-smb-client-and-server</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-smb-client-and-server.md"/>
+    <published>2026-12-07T09:44:00Z</published>
+    <updated>2026-12-07T09:44:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="smb"/>
+    <category term="cifs"/>
+    <category term="networking"/>
+    <category term="machines"/>
+    <category term="windows"/>
+    <category term="filer"/>
+    <category term="vnet"/>
+    <category term="protocols"/>
+    <summary>Yore now speaks SMB 1.0/CIFS through SMB 3.1.1 as both server and client, implemented from scratch in TypeScript against twelve Microsoft Open Specifications and five RFCs with verbatim spec comments inline. Both sides were verified live against Windows XP Professional running in Machines, which caught three real-world protocol quirks that unit tests missed.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, flying-seahorse" title="Session"/>
+    <content type="text/markdown" src="2026-12-07-smb-client-and-server.md"/>
+  </entry>
   <entry>
     <title>Closing the Cross-App Heap: Typed Clients, verb(), and Worker RPC</title>
     <id>2026-12-07-typed-cross-app-abi-and-isolation</id>

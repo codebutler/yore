@@ -1030,6 +1030,175 @@ test("styled preformatted text keeps spaces, breaks and tab stops across its ran
   }
 });
 
+test("wordBreak break-all fills lines to the edge and preserves index mapping", () => {
+  const { fonts, text } = makeText();
+  const surface = requireFixture(kit.MakeSurface(120, 120), "expected kit.MakeSurface(120, 120)");
+  const breakAll = { family: "ui", size: 20, lineHeight: 1, wordBreak: "break-all" } as const;
+  const breakWord = { family: "ui", size: 20, lineHeight: 1, wordBreak: "break-word" } as const;
+  try {
+    // "a bcdef" (8px/char) in 48px: break-word moves "bcdef" whole (width 40),
+    // while break-all fills line 1 with "a bcde" (width 48) and wraps "f".
+    expect(text.measure("a bcdef", breakWord, 48)).toMatchObject({ lines: 2, width: 40 });
+    expect(text.measure("a bcdef", breakAll, 48)).toMatchObject({
+      lines: 2,
+      width: 48,
+      minContentWidth: 8,
+      maxContentWidth: 56,
+    });
+    // "ab cdefg hi" in 48px: break-word needs 3 lines; break-all packs into 2 ("ab cde" / "fg hi").
+    expect(text.measure("ab cdefg hi", breakWord, 48)).toMatchObject({ lines: 3, width: 40 });
+    expect(text.measure("ab cdefg hi", breakAll, 48)).toMatchObject({ lines: 2, width: 48 });
+    // Narrower than a single character still advances one cluster per line.
+    expect(text.measure("ab", breakAll, 2)).toMatchObject({ lines: 2, width: 8 });
+    // Index queries (offsetAt, wordAt, linkAt, preparePaint glyphs) stay in original index space.
+    expect(text.offsetAt("a bcdef", breakAll, 48, null, 2, 30)).toBe(6);
+    expect(text.offsetAt("a bcdef", breakAll, 48, null, 20, 30)).toBe(7);
+    expect(text.wordAt("ab cdefg hi", breakAll, 48, null, 4, 30)).toBe("cdefg");
+    const linked = {
+      state: {
+        text: "ab cdefg hi",
+        ranges: [{ start: 3, end: 8, format: { underline: true }, link: 0 }],
+        links: [{ href: "https://example.test" }],
+      },
+    };
+    expect(text.linkAt("ab cdefg hi", breakAll, 48, linked, 28, 10)).toBe(0);
+    expect(text.linkAt("ab cdefg hi", breakAll, 48, linked, 4, 30)).toBe(0);
+    expect(text.linkAt("ab cdefg hi", breakAll, 48, linked, 28, 30)).toBeNull();
+
+    const prepared = text.preparePaint("ab cdefg hi", breakAll, 48, kit.BLACK, linked);
+    try {
+      const lineTwo = prepared
+        .glyphs({ left: 0, top: 21, width: 48, height: 18 })
+        .map((g) => ({ from: g.from, to: g.to, link: g.link }));
+      expect(lineTwo).toEqual([
+        { from: 6, to: 7, link: 0 },
+        { from: 7, to: 8, link: 0 },
+        { from: 8, to: 9, link: null },
+        { from: 9, to: 10, link: null },
+        { from: 10, to: 11, link: null },
+      ]);
+    } finally {
+      prepared.dispose();
+    }
+
+    // Selection highlight on line 2 works on both initial and cached draws.
+    const highlight = kit.Color4f(0, 0, 1, 1);
+    const canvas = surface.getCanvas();
+    for (let pass = 0; pass < 2; pass++) {
+      canvas.clear(kit.WHITE);
+      text.draw(canvas, "a bcdef", breakAll, 0, 0, 48, kit.BLACK, null, null, null, false, {
+        from: 6,
+        to: 7,
+        color: highlight,
+      });
+      const lineTwoSelected = Array.from(
+        requireFixture(
+          canvas.readPixels(4, 21, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "expected selected pixel on line 2",
+        ),
+      );
+      expect(lineTwoSelected).toEqual([0, 0, 255, 255]);
+    }
+    // pre-wrap + break-all preserves hard breaks and fills wrapped lines.
+    expect(text.measure("a bcdef\nxy", { ...breakAll, preWrap: true }, 48)).toMatchObject({
+      lines: 3,
+      width: 48,
+    });
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
+test("wrapped pre-wrap and RTL lines measure tab stops from their own line start edge", () => {
+  const { fonts, text } = makeText();
+  const surface = requireFixture(kit.MakeSurface(300, 200), "expected kit.MakeSurface(300, 200)");
+  const preWrap = { family: "ui", size: 20, lineHeight: 1, preWrap: true } as const;
+  const preRtl = { family: "ui", size: 20, lineHeight: 1, pre: true, direction: "rtl" } as const;
+  const preWrapRtl = {
+    family: "ui",
+    size: 20,
+    lineHeight: 1,
+    preWrap: true,
+    direction: "rtl",
+  } as const;
+  try {
+    // "alpha beta gamma\tdelta": unwrapped "alpha beta gamma" is 128px (exact 64px multiple),
+    // so an unwrapped tab would be 64px and push "delta" to line 3 at width 112.
+    // Wrapped at 112px, line 2 starts with "gamma" (40px) -> tab is 24px -> "delta" fits at x=64.
+    const wrapped = text.measure("alpha beta gamma\tdelta", preWrap, 112);
+    expect(wrapped).toMatchObject({ lines: 2, width: 104 });
+
+    // An icon after the wrapped tab lands at the wrapped line's first tab stop (x = 64).
+    const withIcon = "alpha beta gamma\t\uFFFC";
+    const icons: { left: number; top: number }[] = [];
+    text.draw(
+      surface.getCanvas(),
+      withIcon,
+      preWrap,
+      0,
+      0,
+      112,
+      kit.BLACK,
+      {
+        state: {
+          text: withIcon,
+          ranges: [{ start: 17, end: 18, format: {}, icon: "info" }],
+          links: [],
+        },
+      },
+      {
+        color: () => kit.BLACK,
+        icon: (_name, rect) => icons.push({ left: rect.left, top: rect.top }),
+      },
+    );
+    expect(icons).toHaveLength(1);
+    expect(icons[0]?.left).toBe(64);
+    expect(icons[0]?.top).toBeGreaterThanOrEqual(18);
+    expect(icons[0]?.top).toBeLessThanOrEqual(22);
+
+    // pre-wrap + break-all + tab computes the tab stop against the break-all wrapped line.
+    expect(text.measure("alpha b\tc", { ...preWrap, wordBreak: "break-all" }, 72)).toMatchObject({
+      lines: 1,
+      width: 72,
+    });
+    expect(text.measure("a bcdefg\tx", { ...preWrap, wordBreak: "break-all" }, 72)).toMatchObject({
+      lines: 2,
+      width: 72,
+    });
+
+    // RTL unwrapped tabs measure from the right (start) edge:
+    // 3 chars (24px) + tab (40px to 64px stop) + 2 chars (16px) = 80px.
+    expect(text.measure("\u05D0\u05D1\u05D2\t\u05D3\u05D4", preRtl).width).toBe(80);
+    // Leading tab in RTL starts at 0 from the right edge -> 64px + 16px = 80px.
+    expect(text.measure("\t\u05D0\u05D1", preRtl).width).toBe(80);
+    // Two tabs on one RTL line: 8 + 56 + 8 + 56 + 8 = 136px.
+    expect(text.measure("\u05D0\t\u05D1\t\u05D2", preRtl).width).toBe(136);
+
+    // RTL wrapped pre-wrap tab measures from the wrapped line's right edge:
+    // Line 1: 5+1+4+1 chars -> 80px; Line 2: 3 chars (24px) + tab (40px) + 2 chars (16px) = 80px.
+    const rtlWrapped = text.measure(
+      "\u05D0\u05D1\u05D2\u05D3\u05D4 \u05D5\u05D6\u05D7\u05D8 \u05D9\u05DB\u05DC\t\u05DE\u05E0",
+      preWrapRtl,
+      96,
+    );
+    expect(rtlWrapped).toMatchObject({ lines: 2, width: 80 });
+  } finally {
+    surface.delete();
+    text.dispose();
+    fonts.dispose();
+  }
+  expect(text.resourceCount).toBe(0);
+});
+
 test("lazy fixed-strut blocks match full shaped rows, carets and hits at fractional sizes", () => {
   const { fonts, text } = makeText();
   const source =

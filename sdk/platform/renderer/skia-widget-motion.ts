@@ -110,7 +110,6 @@ function transform(
   b: TransformState | undefined,
   t: number,
 ): TransformState | undefined {
-  if (a?.rotateYDegrees || b?.rotateYDegrees) return undefined;
   const x = length(a?.translateX ?? 0, b?.translateX ?? 0, t);
   const y = length(a?.translateY ?? 0, b?.translateY ?? 0, t);
   if (x === undefined || y === undefined) return undefined;
@@ -121,6 +120,7 @@ function transform(
     scaleX: number(a?.scaleX ?? 1, b?.scaleX ?? 1, t),
     scaleY: number(a?.scaleY ?? a?.scaleX ?? 1, b?.scaleY ?? b?.scaleX ?? 1, t),
     rotateDegrees: number(a?.rotateDegrees ?? 0, b?.rotateDegrees ?? 0, t),
+    rotateYDegrees: number(a?.rotateYDegrees ?? 0, b?.rotateYDegrees ?? 0, t),
     originX: b?.originX ?? a?.originX,
     originY: b?.originY ?? a?.originY,
   };

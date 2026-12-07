@@ -419,3 +419,79 @@ test("Skia paints the brightness transition's presented value", () => {
     surface.dispose();
   }
 });
+
+test("Skia interpolates rotateY transform transitions and renders foreshortened geometry", () => {
+  const surface = requireFixture(kit.MakeSurface(40, 20), "expected kit.MakeSurface(40, 20)");
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const card = new Box().w(20).h(20).background(Color.hex("#cc2222"));
+  const root = new Box().w(40).h(20).background(Color.hex("#ffffff")).child(card);
+  const clock = {
+    time: 0,
+    now() {
+      return this.time;
+    },
+  };
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    clock,
+    reducedMotion: false,
+    scale: 1,
+    palette: themePalette("light"),
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 40,
+        viewportHeight: 20,
+        containingWidth: 40,
+        containingHeight: 20,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const pixelAt = (x: number, y: number) =>
+    Array.from(
+      requireFixture(
+        surface.getCanvas().readPixels(x, y, {
+          width: 1,
+          height: 1,
+          colorType: kit.ColorType.RGBA_8888,
+          alphaType: kit.AlphaType.Unpremul,
+          colorSpace: kit.ColorSpace.SRGB,
+        }),
+        "expected pixel",
+      ),
+    );
+  try {
+    const tree = renderer.tree(root.id);
+    mounted.flush();
+    tree.flush();
+    card.rotateY(0).motion(["transform"], 180, "linear").rotateY(180);
+    mounted.flush();
+    tree.flush();
+    expect(tree.widgetMotion.active).toBe(true);
+    // At t = 60ms -> 60deg -> cos(60deg) = 0.5 -> visual X spans [5, 15].
+    clock.time = 60;
+    renderer.draw(tree);
+    expect(tree.layout.get(card.id).transform[0]).toBeCloseTo(0.5);
+    const visual = tree.visualRect(card.id);
+    expect(visual.left).toBeCloseTo(5);
+    expect(visual.right).toBeCloseTo(15);
+    expect(pixelAt(2, 10)).toEqual([255, 255, 255, 255]);
+    expect(pixelAt(10, 10)).toEqual([204, 34, 34, 255]);
+    expect(pixelAt(17, 10)).toEqual([255, 255, 255, 255]);
+    // At t = 180ms -> 180deg -> mirrored full width [0, 20].
+    clock.time = 180;
+    renderer.draw(tree);
+    expect(tree.layout.get(card.id).transform[0]).toBe(-1);
+    expect(pixelAt(2, 10)).toEqual([204, 34, 34, 255]);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

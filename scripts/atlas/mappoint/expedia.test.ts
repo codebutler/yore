@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { TILE_DEG } from "../../../apps/atlas/tiger/format.ts";
+import { BUCKET_DEG } from "../tiger/buckets.ts";
+import { TigerDiscBuild } from "../tiger/disc.ts";
 import { MadError } from "./mad.ts";
-import { expediaRoadCode, labelFeature, rangeAt } from "./expedia.ts";
+import { expediaRoadCode, labelFeature, rangeAt, streetWriter } from "./expedia.ts";
 
 describe("Expedia 98 road categories", () => {
   // The 21 road categories Expedia Streets 98's GeoObjGrid names (spec § 5.5).
@@ -58,5 +64,77 @@ describe("a piece cut from an address run", () => {
     // Ends of mixed parity: plain rounding, never below the range.
     expect(rangeAt(1, 0, 1)).toBe(0);
     expect(rangeAt(0, 7, 0.5)).toBe(4);
+  });
+});
+
+describe("streetWriter overview ordering under global maxPending", () => {
+  test("partial flushes with setOverviewBatchRank match unbounded batch bytes identically", () => {
+    // Three states mapped by longitude band so interleaved segments trigger partial flushes across states.
+    const counties = {
+      stateAt: (lon: number) => (lon < -80 ? "17" : lon < -73 ? "36" : "09"),
+    };
+    const work = mkdtempSync(join(tmpdir(), "expedia-pending-"));
+    try {
+      const feed = (opts: { batch: number; maxPending?: number }) => {
+        const disc = join(work, opts.maxPending === undefined ? "unbounded" : "bounded");
+        const build = new TigerDiscBuild({
+          year: 1997,
+          work: join(work, opts.maxPending === undefined ? "w-u" : "w-b"),
+          codes: "expedia",
+          bucketDeg: BUCKET_DEG,
+          tileDeg: TILE_DEG,
+        });
+        const w = streetWriter(
+          counties,
+          (b) => {
+            build.addAssembled(b.state, b.slot, b.assembled, b.overviewBaseSeq);
+          },
+          {
+            batch: opts.batch,
+            ...(opts.maxPending !== undefined
+              ? {
+                  maxPending: opts.maxPending,
+                  onOverviewOrder: ({ batchSize, rank }) => {
+                    build.setOverviewBatchRank(rank, batchSize);
+                  },
+                }
+              : {}),
+          },
+          ["", "Town"],
+        );
+        const feedSeg = (lonBase: number, idx: number, named = `Route ${String(idx % 2)}`) => {
+          w.part(
+            [
+              [Math.round(lonBase * 1e6) + idx * 100, 41_500_000],
+              [Math.round(lonBase * 1e6) + idx * 100 + 80, 41_500_000],
+            ],
+            idx % 3 === 0 ? "EXP-P" : "EXP-S",
+            "US Highway",
+            { dirp: "", name: named, type: "", dirs: "" },
+            [],
+          );
+        };
+        // Interleave across states: 17 finishes a full batch while 09 and 36 get partially flushed and left trailing.
+        for (let i = 0; i < 9; i++) {
+          feedSeg(-72, i, "I-95");
+          if (i < 5) feedSeg(-75, i, "I-87");
+          feedSeg(-88, i * 2, "I-90");
+          feedSeg(-88, i * 2 + 1, "I-90");
+        }
+        w.finish();
+        build.endCounties();
+        build.buildStreets(disc, ["09", "17", "36"]);
+        return {
+          lines: readFileSync(join(disc, "routing/lines.bin")),
+          streets: readFileSync(join(disc, "streets.bin")),
+        };
+      };
+      const unbounded = feed({ batch: 5 });
+      const bounded = feed({ batch: 5, maxPending: 4 });
+      expect(bounded.lines.equals(unbounded.lines)).toBe(true);
+      expect(bounded.streets.equals(unbounded.streets)).toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });

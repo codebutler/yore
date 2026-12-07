@@ -8,6 +8,7 @@
 //
 // USA_CD/USA_HD are required for 2004, USS_CD/USS_HD for 1996 and 1997.
 
+/** @import { ExpediaBatch } from "./mappoint/expedia.ts" */
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,15 @@ import { basename, dirname, join, resolve } from "node:path";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { STATE_FIPS } from "../../apps/atlas/states.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
-import { TigerDiscBuild, cdVerdict, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import {
+  TigerDiscBuild,
+  cdVerdict,
+  collectGarbage,
+  discMeta,
+  gzip,
+  peakRssMb,
+  sampleRss,
+} from "./tiger/disc.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { sha256File } from "./tiger/archive.mjs";
 import { readStreets2004 } from "./mappoint/streets2004.ts";
@@ -71,7 +80,6 @@ function main() {
   console.log(
     `[${String(year)}] sources ${sources.map((s) => `${s.file} ${s.sha256.slice(0, 12)}`).join(", ")}`,
   );
-  const counties = new CountyStates(countyBase);
   const build = new TigerDiscBuild({
     year,
     work,
@@ -81,28 +89,36 @@ function main() {
   });
   /** @type {Set<string>} */
   const states = new Set();
-  const reader = modern ? readStreets2004 : readExpedia;
-  const stats = reader(
-    madDir,
-    counties,
-    (b) => {
-      if (!Object.hasOwn(STATE_FIPS, b.state) && b.state !== "72")
-        throw new Error(`state ${b.state}`);
-      build.addAssembled(b.state, b.slot, b.assembled);
-      states.add(b.state);
-      console.log(
-        `[${String(year)}] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`,
-      );
-    },
-    {
+  /** @param {ExpediaBatch} b */
+  const onBatch = (b) => {
+    if (!Object.hasOwn(STATE_FIPS, b.state) && b.state !== "72")
+      throw new Error(`state ${b.state}`);
+    build.addAssembled(b.state, b.slot, b.assembled, b.overviewBaseSeq);
+    states.add(b.state);
+    collectGarbage();
+    console.log(
+      `[${String(year)}] ${b.slot} state ${b.state}: ${String(b.assembled.chains.length)} parts; rss ${mb(sampleRss())}`,
+    );
+  };
+  const stats = (() => {
+    const counties = new CountyStates(countyBase);
+    if (modern) {
+      return readStreets2004(madDir, counties, onBatch, {
+        ...(bboxArg ? { bbox: /** @type {[number,number,number,number]} */ (bboxArg) } : {}),
+        ...(keep ? { keep } : {}),
+        ...(onlyState !== undefined ? { state: onlyState } : {}),
+      });
+    }
+    return readExpedia(madDir, counties, onBatch, {
       ...(automap ? { version: /** @type {const} */ (2) } : {}),
-      ...(modern && bboxArg
-        ? { bbox: /** @type {[number,number,number,number]} */ (bboxArg) }
-        : {}),
+      maxPending: 100_000,
+      onOverviewOrder: ({ batchSize, rank }) => {
+        build.setOverviewBatchRank(rank, batchSize);
+      },
       ...(keep ? { keep } : {}),
       ...(onlyState !== undefined ? { state: onlyState } : {}),
-    },
-  );
+    });
+  })();
   build.endCounties();
 
   const disc = join(work, "disc");

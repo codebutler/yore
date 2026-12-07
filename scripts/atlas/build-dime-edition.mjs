@@ -70,6 +70,9 @@ function addCounts(into, from) {
   for (const [k, n] of Object.entries(from)) into[k] = (into[k] ?? 0) + n;
 }
 
+/** Copy a sliced string out of a raw DIME text buffer so it does not pin the whole file. @param {string} s */
+const copyStr = (s) => Buffer.from(s, "utf8").toString("utf8");
+
 function main() {
   const argv = process.argv.slice(2);
   /** @param {string} k */
@@ -125,7 +128,7 @@ function main() {
     // differs for three datasets (dime-source.ts).
     const first = text.split("\n").find((l) => l.trim() !== "" && !l.startsWith("XX"));
     if (!first) throw new Error(`${d.ds}/${d.file}: no segment records`);
-    const fileCode = first.slice(80, 84);
+    const fileCode = copyStr(first.slice(80, 84));
     const read = readDimeFile(text, fileCode, `${d.ds}/${d.file}`);
     const a = assembleDime(read, d, fileCode);
     addCounts(quirks, a.quirks);
@@ -141,7 +144,7 @@ function main() {
       lines,
       manifestCode: d.code,
       fileCode,
-      headers: read.headers.map((h) => h.text),
+      headers: read.headers.map((h) => copyStr(h.text)),
       streets: a.streets,
     });
     if (a.streets === 0) {

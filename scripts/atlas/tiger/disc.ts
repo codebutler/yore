@@ -19,11 +19,13 @@
 
 import { atIndex, must } from "../../../apps/atlas/must.ts";
 import {
+  appendFileSync,
   closeSync,
   existsSync,
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   rmSync,
   writeFileSync,
@@ -47,10 +49,14 @@ import {
   isExpediaCode,
   isGhpCode,
 } from "../../../apps/atlas/tiger/classes.ts";
-import { stitchOverview, type OverviewSegment } from "./dime-overview.ts";
+import {
+  stitchOverviewOrdered,
+  type SequencedOverviewLine,
+  type SequencedOverviewSegment,
+} from "./dime-overview.ts";
 import { AddressShard3Builder, type AddressPosting } from "../../../apps/atlas/tiger/address3.ts";
 import { encodeGraph3 } from "../../../apps/atlas/tiger/graph3.ts";
-import { encodeLines, encodeLineSet } from "../../../apps/atlas/tiger/lines.ts";
+import { encodeLines, encodeLineSet, type LineClass } from "../../../apps/atlas/tiger/lines.ts";
 import { STREET_Q, streetCm } from "../../../apps/atlas/tiger/street-length.ts";
 import {
   BUCKET_TILES,
@@ -426,6 +432,131 @@ export interface StreetResult {
   classes: StreetClass[];
 }
 
+const OVERVIEW_SHARDS = 32;
+const OVERVIEW_FLUSH_BYTES = 65_536;
+const OVERVIEW_CLASSES: readonly LineClass[] = ["P", "S", "A", "L", "O"];
+const OVERVIEW_CLASS_BYTE: Record<LineClass, number> = { P: 0, S: 1, A: 2, L: 3, O: 4 };
+
+function fnv1a32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Disk-backed 32-shard overview spool for draw-only builds (`1980`, `1994`, `1997 Streets`). */
+class OverviewSpool {
+  readonly #dir: string;
+  readonly #bufs: (Buffer | null)[] = Array.from({ length: OVERVIEW_SHARDS }, () => null);
+  readonly #used = new Int32Array(OVERVIEW_SHARDS);
+  count = 0;
+
+  constructor(dir: string) {
+    this.#dir = dir;
+  }
+
+  #path(shard: number): string {
+    return join(this.#dir, `${String(shard).padStart(2, "0")}.bin`);
+  }
+
+  #flushShard(shard: number): void {
+    const used = atIndex(this.#used, shard);
+    if (used === 0) return;
+    const buf = atIndex(this.#bufs, shard);
+    if (buf) appendFileSync(this.#path(shard), buf.subarray(0, used));
+    this.#used[shard] = 0;
+    this.#bufs[shard] = null;
+  }
+
+  add(key: string, cls: LineClass, pts: readonly [number, number][], seqOverride?: number): void {
+    const seq = seqOverride ?? this.count;
+    this.count++;
+    if (!Number.isInteger(seq) || seq < 0 || seq > 0xffff_ffff) {
+      throw new Error(`overview sequence out of range: ${String(seq)}`);
+    }
+    const keyLen = Buffer.byteLength(key, "utf8");
+    if (keyLen > 0xffff) throw new Error(`overview key too long (${String(keyLen)} bytes)`);
+    const recLen = 11 + keyLen + pts.length * 8;
+    const shard = fnv1a32(key) & (OVERVIEW_SHARDS - 1);
+    const writeRecord = (buf: Buffer, at: number): void => {
+      buf.writeUInt32LE(seq, at);
+      buf[at + 4] = OVERVIEW_CLASS_BYTE[cls];
+      buf.writeUInt16LE(keyLen, at + 5);
+      buf.write(key, at + 7, keyLen, "utf8");
+      const nOff = at + 7 + keyLen;
+      buf.writeUInt32LE(pts.length, nOff);
+      let pOff = nOff + 4;
+      for (const pt of pts) {
+        buf.writeInt32LE(pt[0], pOff);
+        buf.writeInt32LE(pt[1], pOff + 4);
+        pOff += 8;
+      }
+    };
+    if (recLen > OVERVIEW_FLUSH_BYTES) {
+      this.#flushShard(shard);
+      const rec = Buffer.allocUnsafe(recLen);
+      writeRecord(rec, 0);
+      appendFileSync(this.#path(shard), rec);
+      return;
+    }
+    let used = atIndex(this.#used, shard);
+    if (used + recLen > OVERVIEW_FLUSH_BYTES) {
+      this.#flushShard(shard);
+      used = 0;
+    }
+    let buf = atIndex(this.#bufs, shard);
+    if (!buf) {
+      buf = Buffer.allocUnsafe(OVERVIEW_FLUSH_BYTES);
+      this.#bufs[shard] = buf;
+    }
+    writeRecord(buf, used);
+    this.#used[shard] = used + recLen;
+  }
+
+  flush(): void {
+    for (let s = 0; s < OVERVIEW_SHARDS; s++) this.#flushShard(s);
+  }
+
+  stitchAll(rank?: (seq: number) => number): SequencedOverviewLine[] {
+    this.flush();
+    const stitched: SequencedOverviewLine[] = [];
+    for (let s = 0; s < OVERVIEW_SHARDS; s++) {
+      const path = this.#path(s);
+      if (!existsSync(path)) continue;
+      const raw = readFileSync(path);
+      const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      const segs: SequencedOverviewSegment[] = [];
+      let off = 0;
+      while (off < raw.length) {
+        const seq = view.getUint32(off, true);
+        const cls = atIndex(OVERVIEW_CLASSES, raw[off + 4] ?? 0);
+        const keyLen = view.getUint16(off + 5, true);
+        const keyStart = off + 7;
+        const key = raw.toString("utf8", keyStart, keyStart + keyLen);
+        const nOff = keyStart + keyLen;
+        const nPts = view.getUint32(nOff, true);
+        let pOff = nOff + 4;
+        const pts: [number, number][] = [];
+        for (let i = 0; i < nPts; i++) {
+          pts.push([view.getInt32(pOff, true), view.getInt32(pOff + 4, true)]);
+          pOff += 8;
+        }
+        segs.push({ seq, cls, key, pts });
+        off = pOff;
+      }
+      for (const line of stitchOverviewOrdered(segs)) {
+        if (rank) line.first = rank(line.first);
+        stitched.push(line);
+      }
+      collectGarbageIfGrown();
+    }
+    stitched.sort((a, b) => a.first - b.first);
+    return stitched;
+  }
+}
+
 export class TigerDiscBuild {
   readonly #year: DiscYear | null;
   readonly #codes: "cfcc" | "mtfcc" | "regional" | DrawOnlyCodes;
@@ -447,8 +578,9 @@ export class TigerDiscBuild {
   readonly #postcodeDistricts = new Map<string, Set<string>>();
   readonly #countyFips: string[] = [];
   readonly #landmarks: Landmark[] = [];
-  /** A draw-only build's streets selected for its overview (dime-overview.ts). */
-  readonly #overview: OverviewSegment[] = [];
+  /** A draw-only build's streets selected for its overview, sharded on disk (dime-overview.ts). */
+  readonly #overview: OverviewSpool;
+  #overviewRank?: (seq: number) => number;
   #bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   readonly totals: StatTotals = {
     chains: 0,
@@ -504,10 +636,11 @@ export class TigerDiscBuild {
     this.#keepStages = o.keepStages ?? false;
     this.#o = { bucketDeg: o.bucketDeg, tileDeg: o.tileDeg };
     // Appends must start from nothing: clear what an earlier run left.
-    for (const d of ["buckets", "address"]) {
+    for (const d of ["buckets", "address", "overview"]) {
       rmSync(join(o.work, d), { recursive: true, force: true });
       mkdirSync(join(o.work, d), { recursive: true });
     }
+    this.#overview = new OverviewSpool(join(o.work, "overview"));
   }
 
   /** The drawn roads' bbox, degrees. */
@@ -560,13 +693,19 @@ export class TigerDiscBuild {
     for (const row of rows) this.#localities.push(row);
   }
 
+  /** Remaps virtual batch sequence numbers back into unbounded batch flush order for draw-only overviews. */
+  setOverviewBatchRank(rank: readonly number[], batchSize: number): void {
+    this.#overviewRank = (seq) =>
+      atIndex(rank, Math.floor(seq / batchSize)) * batchSize + (seq % batchSize);
+  }
+
   /**
    * One assembled county (any order): its county pass appended to the
    * bucket files, and its places, counties, ZIPs, landmarks and
    * stats collected. Throws on a county added twice or a chain whose code is
    * not of the build's `codes`.
    */
-  addAssembled(state: string, county: string, a: AssembledCounty): void {
+  addAssembled(state: string, county: string, a: AssembledCounty, overviewBaseSeq?: number): void {
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const mtfcc = this.#codes === "mtfcc";
@@ -599,18 +738,18 @@ export class TigerDiscBuild {
     );
     // A draw-only build's streets selected for its overview.
     if (drawOnly)
-      for (const c of a.chains) {
+      for (let ci = 0; ci < a.chains.length; ci++) {
+        const c = atIndex(a.chains, ci);
         const cls = drawClass(null, c.cfcc);
         if (cls === "L" || (cls === "O" && !this.#unclassifiedOverview)) continue;
         const f = c.primary;
-        this.#overview.push({
+        this.#overview.add(
           // Unnamed: a line of its own.
-          key: f
-            ? `${state}|${c.cfcc}|${f.dirp}|${f.name}|${f.type}|${f.dirs}`
-            : `#${String(c.tlid)}`,
+          f ? `${state}|${c.cfcc}|${f.dirp}|${f.name}|${f.type}|${f.dirs}` : `#${String(c.tlid)}`,
           cls,
-          pts: c.pts,
-        });
+          c.pts,
+          overviewBaseSeq === undefined ? undefined : overviewBaseSeq + ci,
+        );
       }
     // The RT7 point landmarks, for places.json.gz.
     for (const l of a.landmarks)
@@ -673,6 +812,7 @@ export class TigerDiscBuild {
    * unnamed P83 chain, in MO 29175; there is no A83.)
    */
   endCounties(): Record<string, number> {
+    this.#overview.flush();
     collectGarbage();
     memWorstReport("county pass");
     memProbe("county pass done");
@@ -784,20 +924,23 @@ export class TigerDiscBuild {
         const highways = gzip(utf8.encode("[]"));
         writeFileSync(join(disc, "find", "highways.json.gz"), highways);
         // The overview (z4–z9) stitches the selected streets into lines.
-        const overview = this.clock.time("lines encode", () => stitchOverview(this.#overview));
+        const segCount = this.#overview.count;
+        const overview = this.clock.time("lines encode", () => {
+          const out = this.#overview.stitchAll(this.#overviewRank);
+          this.#drop(join(this.#work, "overview"));
+          return out;
+        });
         mkdirSync(join(disc, "routing"), { recursive: true });
         const linesBin = this.clock.time("lines encode", () =>
           encodeLineSet(
             overview.length,
-            (e) => atIndex(overview, e).cls,
-            (e) => atIndex(overview, e).pts,
+            (e) => atIndex(overview, e).line.cls,
+            (e) => atIndex(overview, e).line.pts,
             deflateRaw9,
           ),
         );
         writeFileSync(join(disc, "routing", "lines.bin"), linesBin);
-        log(
-          `overview: ${String(this.#overview.length)} street segments in ${String(overview.length)} lines`,
-        );
+        log(`overview: ${String(segCount)} street segments in ${String(overview.length)} lines`);
         return {
           stats: null,
           graph: 0,

@@ -221,6 +221,8 @@ export interface ExpediaBatch {
   state: string;
   slot: string;
   assembled: AssembledCounty;
+  /** Starting sequence within virtual `batch`-sized batches when `maxPending` flushes early. */
+  overviewBaseSeq?: number;
 }
 
 /**
@@ -234,6 +236,8 @@ export function readExpedia(
   onBatch: (b: ExpediaBatch) => void,
   opts: {
     batch?: number;
+    maxPending?: number;
+    onOverviewOrder?: (order: { batchSize: number; rank: number[] }) => void;
     keep?: (lon: number, lat: number) => boolean;
     state?: string;
     version?: 2 | 3;
@@ -242,195 +246,218 @@ export function readExpedia(
   const hd = readFileSync(`${dir}/USS_HD.mad`);
   const hdd: MadDirectory = readDirectory(hd.subarray(0, 0x10000));
   const fd = openSync(`${dir}/USS_CD.mad`, "r");
-  const rd = (o: number, n: number): Uint8Array => {
-    const b = new Uint8Array(n);
-    let got = 0;
-    while (got < n) {
-      const k = readSync(fd, b, got, n - got, o + got);
-      if (k <= 0) throw new Error("short read");
-      got += k;
-    }
-    return b;
-  };
-  const cdd = readDirectory(rd(0, 0x10000));
-  const H = (n: string) => {
-    const s = stream(hdd, n);
-    return hd.subarray(s.offset, s.offset + s.size);
-  };
-  const C = (n: string) => {
-    const s = stream(cdd, n);
-    return { data: rd(s.offset, s.size), flags: s.flags };
-  };
-  const inflate = (b: Uint8Array) => {
-    const r = inflateRawSync(b, { info: true }) as unknown as {
-      buffer: Buffer;
-      engine: { bytesWritten: number };
+  try {
+    const rd = (o: number, n: number): Uint8Array => {
+      const b = new Uint8Array(n);
+      let got = 0;
+      while (got < n) {
+        const k = readSync(fd, b, got, n - got, o + got);
+        if (k <= 0) throw new Error("short read");
+        got += k;
+      }
+      return b;
     };
-    return { out: new Uint8Array(r.buffer), used: r.engine.bytesWritten };
-  };
-  const version = opts.version ?? 3;
-  if (cdd.tag !== `MOBB - Version ${String(version)}.0` || hdd.tag !== cdd.tag)
-    throw new MadError("MAD files do not match the requested edition");
-  const levels = readLevels97(H("GeoFaceScale"));
-  const kinds = readDrawKinds(H("GeoDraw"), version === 2 ? 31 : 41);
-  const gem = C("GeoGemGrid").data;
-  const tables = version === 2 ? [] : readTables97(gem).tables;
-  const gl = readLookup(H("GeoGemLookup"));
-  const tag = C("GeoTag").data;
-  const tl = readLookup(H("GeoTagLookup"));
-  const dirType = readTagDirType97(C("GeoTagDirType").data);
-  const obj = C("GeoObjGrid").data;
-  const ol = readLookup(H("GeoObjLookup"));
-  const sf = C("GeoStreetFind").data;
-  const find = readStreetFindLookup97(C("GeoStreetFindLookup").data, sf.length, version);
-  closeSync(fd);
+    const cdd = readDirectory(rd(0, 0x10000));
+    const H = (n: string) => {
+      const s = stream(hdd, n);
+      return hd.subarray(s.offset, s.offset + s.size);
+    };
+    const C = (n: string) => {
+      const s = stream(cdd, n);
+      return { data: rd(s.offset, s.size), flags: s.flags };
+    };
+    const inflate = (b: Uint8Array) => {
+      const r = inflateRawSync(b, { info: true }) as unknown as {
+        buffer: Buffer;
+        engine: { bytesWritten: number };
+      };
+      return { out: new Uint8Array(r.buffer), used: r.engine.bytesWritten };
+    };
+    const version = opts.version ?? 3;
+    if (cdd.tag !== `MOBB - Version ${String(version)}.0` || hdd.tag !== cdd.tag)
+      throw new MadError("MAD files do not match the requested edition");
+    const levels = readLevels97(H("GeoFaceScale"));
+    const kinds = readDrawKinds(H("GeoDraw"), version === 2 ? 31 : 41);
+    const gemStream = stream(cdd, "GeoGemGrid");
+    const tagStream = stream(cdd, "GeoTag");
+    const objStream = stream(cdd, "GeoObjGrid");
+    const readGemTables = (): Uint8Array => {
+      let o = 0;
+      const parts: Uint8Array[] = [];
+      for (let i = 0; i < 4; i++) {
+        const hdr = rd(gemStream.offset + o, 4);
+        const size = new DataView(hdr.buffer, hdr.byteOffset, 4).getUint32(0, true);
+        if (size > gemStream.size - o - 4)
+          throw new MadError(`table ${String(i)} runs past its data`);
+        parts.push(hdr, rd(gemStream.offset + o + 4, size));
+        o += 4 + size;
+      }
+      return new Uint8Array(Buffer.concat(parts));
+    };
+    const tables = version === 2 ? [] : readTables97(readGemTables()).tables;
+    const gl = readLookup(H("GeoGemLookup"));
+    const tl = readLookup(H("GeoTagLookup"));
+    const dirType = readTagDirType97(C("GeoTagDirType").data);
+    const ol = readLookup(H("GeoObjLookup"));
+    const sf = C("GeoStreetFind").data;
+    const find = readStreetFindLookup97(C("GeoStreetFindLookup").data, sf.length, version);
 
-  // GeoStreetFind is ordered by street; the build walks cells. Each street's
-  // sub-chunks stand alone, so index them by cell (sorted) and read a cell's
-  // runs when the walk reaches it.
-  let nSub = 0;
-  const chunkOf = (i: number) => {
-    const o = find.streets.offset[i] ?? 0;
-    return { o, data: sf.subarray(o, o + (find.streets.length[i] ?? 0)) };
-  };
-  for (let i = 0; i < find.streets.names.length; i++)
-    forEachStreetFindSub97(chunkOf(i).data, () => nSub++);
-  const subCell = new Int32Array(nSub);
-  const subStreet = new Int32Array(nSub);
-  const subStart = new Uint32Array(nSub);
-  const subEnd = new Uint32Array(nSub);
-  {
-    let k = 0;
-    for (let i = 0; i < find.streets.names.length; i++) {
-      const { o, data } = chunkOf(i);
-      forEachStreetFindSub97(data, (cell, start, end) => {
-        subCell[k] = cell;
-        subStreet[k] = i;
-        subStart[k] = o + start;
-        subEnd[k] = o + end;
-        k++;
-      });
+    // GeoStreetFind is ordered by street; the build walks cells. Each street's
+    // sub-chunks stand alone, so index them by cell (sorted) and read a cell's
+    // runs when the walk reaches it.
+    let nSub = 0;
+    const chunkOf = (i: number) => {
+      const o = find.streets.offset[i] ?? 0;
+      return { o, data: sf.subarray(o, o + (find.streets.length[i] ?? 0)) };
+    };
+    for (let i = 0; i < find.streets.names.length; i++)
+      forEachStreetFindSub97(chunkOf(i).data, () => nSub++);
+    const subCell = new Int32Array(nSub);
+    const subStreet = new Int32Array(nSub);
+    const subStart = new Uint32Array(nSub);
+    const subEnd = new Uint32Array(nSub);
+    {
+      let k = 0;
+      for (let i = 0; i < find.streets.names.length; i++) {
+        const { o, data } = chunkOf(i);
+        forEachStreetFindSub97(data, (cell, start, end) => {
+          subCell[k] = cell;
+          subStreet[k] = i;
+          subStart[k] = o + start;
+          subEnd[k] = o + end;
+          k++;
+        });
+      }
     }
-  }
-  const subOrder = new Uint32Array(nSub);
-  for (let k = 0; k < nSub; k++) subOrder[k] = k;
-  subOrder.sort((x, y) => (subCell[x] ?? 0) - (subCell[y] ?? 0) || x - y);
-  let subAt = 0;
-  /** The runs of `cell` (cells must be asked for in ascending order), each with its street. */
-  const runsOf = (cell: number): Array<AddressRun97 & { street: number }> => {
-    while (subAt < nSub && (subCell[subOrder[subAt] ?? 0] ?? 0) < cell) subAt++;
-    const out: Array<AddressRun97 & { street: number }> = [];
-    while (subAt < nSub && subCell[subOrder[subAt] ?? 0] === cell) {
-      const k = subOrder[subAt++] ?? 0;
-      const street = subStreet[k] ?? 0;
-      for (const r of readStreetFindRecords97(sf, subStart[k] ?? 0, subEnd[k] ?? 0, cell))
-        out.push({ ...r, street });
-    }
-    return out;
-  };
-  const findIndex = new Map(
-    find.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
-  );
-  const runFeature = (r: AddressRun97 & { street: number }): Feature => ({
-    dirp: find.dirs[r.prefix] ?? "",
-    name: find.streets.names[r.street] ?? "",
-    type: find.types[r.type] ?? "",
-    dirs: find.dirs[r.suffix] ?? "",
-  });
-  const rowsCache = new Map<number, ObjectRow97[]>();
-  const rowName = (o: number, s: number): string => {
-    let r = rowsCache.get(o);
-    if (!r) {
-      const b = ol.cells.get(o);
-      r = b
-        ? readObjectCell97(
-            inflateBlock97(obj.subarray(b.offset, b.offset + b.size), inflate),
-            version,
-          )
-        : [];
-      rowsCache.set(o, r);
-    }
-    return (r[s]?.name ?? "").replace("{RESERVED} Anonymous Road - ", ROAD);
-  };
-  const codeOf = new Map<string, string | null>();
-  const roadCode = (o: number, s: number): string | null => {
-    const k = `${String(o)}/${String(s)}`;
-    let c = codeOf.get(k);
-    if (c === undefined) {
-      const n = rowName(o, s);
-      c = n.startsWith(ROAD) ? expediaRoadCode(n) : null;
-      codeOf.set(k, c);
-    }
-    return c;
-  };
-  const level9 = levels[9];
-  if (!level9) throw new MadError("no level 9");
-
-  const writer = streetWriter(counties, onBatch, opts, find.places);
-  const stats = writer.stats;
-  const cells = [...gl.cells.keys()]
-    .filter((c) => c >= level9.first && c <= level9.last)
-    .sort((a, b) => a - b);
-  for (const cell of cells) {
-    const b = gl.cells.get(cell);
-    if (!b) continue;
-    const place = placeCell(levels, cell);
-    const data = gem.subarray(b.offset, b.offset + b.size);
-    const g =
-      version === 2
-        ? readGeometryCell96(kinds, inflateBlock97(data, inflate))
-        : readGeometryCell97(tables, kinds, data);
-    // The cell's labels: per geometry key, part index → feature.
-    const names = new Map<string, Map<number, Feature>>();
-    const tb = tl.cells.get(cell);
-    if (tb)
-      for (const grp of readLabelCell97(
-        inflateBlock97(tag.subarray(tb.offset, tb.offset + tb.size), inflate),
-      )) {
-        const t = dirType.groups[grp.group];
-        if (!t) throw new MadError(`label group ${String(grp.group)} past GeoTagDirType`);
-        const key = `${String(t.object)}/${String(t.sub)}`;
-        let m = names.get(key);
-        if (!m) names.set(key, (m = new Map<number, Feature>()));
-        for (const l of grp.labels) {
-          // Route shields carry control codes; they name a route, not the street.
-          if (hasControl(l.text)) continue;
-          const f = labelFeature(dirType.words, l);
-          for (const r of l.refs) if (!m.has(r)) m.set(r, f);
+    const subOrder = new Uint32Array(nSub);
+    for (let k = 0; k < nSub; k++) subOrder[k] = k;
+    subOrder.sort((x, y) => (subCell[x] ?? 0) - (subCell[y] ?? 0) || x - y);
+    let subAt = 0;
+    /** The runs of `cell` (cells must be asked for in ascending order), each with its street. */
+    const runsOf = (cell: number): Array<AddressRun97 & { street: number }> => {
+      while (subAt < nSub && (subCell[subOrder[subAt] ?? 0] ?? 0) < cell) subAt++;
+      const out: Array<AddressRun97 & { street: number }> = [];
+      while (subAt < nSub && subCell[subOrder[subAt] ?? 0] === cell) {
+        const k = subOrder[subAt++] ?? 0;
+        const street = subStreet[k] ?? 0;
+        for (const r of readStreetFindRecords97(sf, subStart[k] ?? 0, subEnd[k] ?? 0, cell))
+          out.push({ ...r, street });
+      }
+      return out;
+    };
+    const findIndex = new Map(
+      find.geometries.map((g, i) => [`${String(g.object)}/${String(g.sub)}`, i]),
+    );
+    const runFeature = (r: AddressRun97 & { street: number }): Feature => ({
+      dirp: find.dirs[r.prefix] ?? "",
+      name: find.streets.names[r.street] ?? "",
+      type: find.types[r.type] ?? "",
+      dirs: find.dirs[r.suffix] ?? "",
+    });
+    const rowsCache = new Map<number, ObjectRow97[]>();
+    const rowName = (o: number, s: number): string => {
+      let r = rowsCache.get(o);
+      if (r) {
+        rowsCache.delete(o);
+        rowsCache.set(o, r);
+      } else {
+        const b = ol.cells.get(o);
+        r = b
+          ? readObjectCell97(
+              inflateBlock97(rd(objStream.offset + b.offset, b.size), inflate),
+              version,
+            )
+          : [];
+        if (rowsCache.size >= 64) {
+          const oldest = rowsCache.keys().next().value;
+          if (oldest !== undefined) rowsCache.delete(oldest);
         }
+        rowsCache.set(o, r);
       }
-    stats.cells++;
-    // The cell's address runs, by (geometry, part).
-    const byPart = new Map<string, Array<AddressRun97 & { street: number }>>();
-    for (const r of runsOf(cell)) {
-      const k = `${String(r.geometry)}/${String(r.part)}`;
-      const a = byPart.get(k);
-      if (a) a.push(r);
-      else byPart.set(k, [r]);
-    }
-    const index = new Map<string, number>();
-    for (const p of g.parts) {
-      const key = `${String(p.object)}/${String(p.sub)}`;
-      const i = index.get(key) ?? 0;
-      index.set(key, i + 1);
-      const code = roadCode(p.object, p.sub);
-      if (code === null) continue;
-      const n = p.xy.length / 2;
-      if (n < 2) continue;
-      const verts: [number, number][] = [];
-      for (let k = 0; k < n; k++) {
-        const [lon, lat] = toLonLat97(place, p.xy[2 * k] ?? 0, p.xy[2 * k + 1] ?? 0);
-        verts.push([Math.round(lon * 1e6), Math.round(lat * 1e6)]);
+      return (r[s]?.name ?? "").replace("{RESERVED} Anonymous Road - ", ROAD);
+    };
+    const codeOf = new Map<string, string | null>();
+    const roadCode = (o: number, s: number): string | null => {
+      const k = `${String(o)}/${String(s)}`;
+      let c = codeOf.get(k);
+      if (c === undefined) {
+        const n = rowName(o, s);
+        c = n.startsWith(ROAD) ? expediaRoadCode(n) : null;
+        codeOf.set(k, c);
       }
-      const label = names.get(key)?.get(i) ?? null;
-      const fi = findIndex.get(key);
-      const runs = (fi === undefined ? [] : (byPart.get(`${String(fi)}/${String(i)}`) ?? [])).map(
-        (r) => ({ ...r, right: r.a, left: r.b, feature: runFeature(r) }),
-      );
-      writer.part(verts, code, rowName(p.object, p.sub).slice(ROAD.length), label, runs);
+      return c;
+    };
+    const level9 = levels[9];
+    if (!level9) throw new MadError("no level 9");
+
+    const writer = streetWriter(counties, onBatch, opts, find.places);
+    const stats = writer.stats;
+    const cells = [...gl.cells.keys()]
+      .filter((c) => c >= level9.first && c <= level9.last)
+      .sort((a, b) => a - b);
+    for (const cell of cells) {
+      const b = gl.cells.get(cell);
+      if (!b) continue;
+      const place = placeCell(levels, cell);
+      const data = rd(gemStream.offset + b.offset, b.size);
+      const g =
+        version === 2
+          ? readGeometryCell96(kinds, inflateBlock97(data, inflate))
+          : readGeometryCell97(tables, kinds, data);
+      // The cell's labels: per geometry key, part index → feature.
+      const names = new Map<string, Map<number, Feature>>();
+      const tb = tl.cells.get(cell);
+      if (tb)
+        for (const grp of readLabelCell97(
+          inflateBlock97(rd(tagStream.offset + tb.offset, tb.size), inflate),
+        )) {
+          const t = dirType.groups[grp.group];
+          if (!t) throw new MadError(`label group ${String(grp.group)} past GeoTagDirType`);
+          const key = `${String(t.object)}/${String(t.sub)}`;
+          let m = names.get(key);
+          if (!m) names.set(key, (m = new Map<number, Feature>()));
+          for (const l of grp.labels) {
+            // Route shields carry control codes; they name a route, not the street.
+            if (hasControl(l.text)) continue;
+            const f = labelFeature(dirType.words, l);
+            for (const r of l.refs) if (!m.has(r)) m.set(r, f);
+          }
+        }
+      stats.cells++;
+      // The cell's address runs, by (geometry, part).
+      const byPart = new Map<string, Array<AddressRun97 & { street: number }>>();
+      for (const r of runsOf(cell)) {
+        const k = `${String(r.geometry)}/${String(r.part)}`;
+        const a = byPart.get(k);
+        if (a) a.push(r);
+        else byPart.set(k, [r]);
+      }
+      const index = new Map<string, number>();
+      for (const p of g.parts) {
+        const key = `${String(p.object)}/${String(p.sub)}`;
+        const i = index.get(key) ?? 0;
+        index.set(key, i + 1);
+        const code = roadCode(p.object, p.sub);
+        if (code === null) continue;
+        const n = p.xy.length / 2;
+        if (n < 2) continue;
+        const verts: [number, number][] = [];
+        for (let k = 0; k < n; k++) {
+          const [lon, lat] = toLonLat97(place, p.xy[2 * k] ?? 0, p.xy[2 * k + 1] ?? 0);
+          verts.push([Math.round(lon * 1e6), Math.round(lat * 1e6)]);
+        }
+        const label = names.get(key)?.get(i) ?? null;
+        const fi = findIndex.get(key);
+        const runs = (fi === undefined ? [] : (byPart.get(`${String(fi)}/${String(i)}`) ?? [])).map(
+          (r) => ({ ...r, right: r.a, left: r.b, feature: runFeature(r) }),
+        );
+        writer.part(verts, code, rowName(p.object, p.sub).slice(ROAD.length), label, runs);
+      }
     }
+    return writer.finish();
+  } finally {
+    closeSync(fd);
   }
-  return writer.finish();
 }
 
 export interface StreetRun {
@@ -443,9 +470,15 @@ export interface StreetRun {
 }
 
 export function streetWriter(
-  counties: CountyStates,
+  counties: Pick<CountyStates, "stateAt">,
   onBatch: (b: ExpediaBatch) => void,
-  opts: { batch?: number; keep?: (lon: number, lat: number) => boolean; state?: string },
+  opts: {
+    batch?: number;
+    maxPending?: number;
+    onOverviewOrder?: (order: { batchSize: number; rank: number[] }) => void;
+    keep?: (lon: number, lat: number) => boolean;
+    state?: string;
+  },
   places: string[],
 ) {
   const featureKey = (f: Feature) => `${f.dirp}|${f.name}|${f.type}|${f.dirs}`.toUpperCase();
@@ -470,22 +503,46 @@ export function streetWriter(
     categories: {},
   };
   const max = opts.batch ?? 200_000;
+  const maxPending = opts.maxPending;
   const pending = new Map<string, TigerChain[]>();
+  const vBatchId = new Map<string, number>();
+  const vCount = new Map<string, number>();
+  const vBaseOffset = new Map<string, number>();
+  const vTailQueue = new Set<string>();
+  const vRank: number[] = [];
+  let nextVbId = 0;
+  let nextFlushRank = 0;
+  let totalPending = 0;
   let seq = 0;
   let tlid = 0;
-  const flush = (state: string) => {
+  const flush = (state: string, closeVirtual: boolean) => {
     const chains = pending.get(state);
-    if (!chains?.length) return;
-    pending.delete(state);
-    const s = emptyStats();
-    s.chains = chains.length;
-    s.roads = chains.length;
-    for (const c of chains) s.byCfcc[c.cfcc] = (s.byCfcc[c.cfcc] ?? 0) + 1;
-    onBatch({
-      state,
-      slot: `X${String(++seq).padStart(4, "0")}`,
-      assembled: { chains, landmarks: [], localities: [], counties: {}, stats: s },
-    });
+    const vbId = vBatchId.get(state);
+    const baseOffset = vBaseOffset.get(state) ?? 0;
+    if (chains?.length) {
+      pending.delete(state);
+      totalPending -= chains.length;
+      vBaseOffset.set(state, baseOffset + chains.length);
+      const s = emptyStats();
+      s.chains = chains.length;
+      s.roads = chains.length;
+      for (const c of chains) s.byCfcc[c.cfcc] = (s.byCfcc[c.cfcc] ?? 0) + 1;
+      onBatch({
+        state,
+        slot: `X${String(++seq).padStart(4, "0")}`,
+        assembled: { chains, landmarks: [], localities: [], counties: {}, stats: s },
+        ...(maxPending !== undefined && vbId !== undefined
+          ? { overviewBaseSeq: vbId * max + baseOffset }
+          : {}),
+      });
+    }
+    if (closeVirtual) {
+      if (vbId !== undefined) vRank[vbId] = nextFlushRank++;
+      vTailQueue.delete(state);
+      vCount.delete(state);
+      vBatchId.delete(state);
+      vBaseOffset.delete(state);
+    }
   };
 
   function part(
@@ -627,11 +684,31 @@ export function streetWriter(
       const list = pending.get(state);
       if (list) list.push(chain);
       else pending.set(state, [chain]);
-      if ((pending.get(state)?.length ?? 0) >= max) flush(state);
+      totalPending++;
+      const vc = (vCount.get(state) ?? 0) + 1;
+      vCount.set(state, vc);
+      if (vc === 1) {
+        vBatchId.set(state, nextVbId++);
+        vBaseOffset.set(state, 0);
+        vTailQueue.add(state);
+      }
+      if (vc >= max) flush(state, true);
+      else if (maxPending !== undefined && totalPending >= maxPending) {
+        let bestState = state;
+        let bestLen = pending.get(state)?.length ?? 0;
+        for (const [ps, plist] of pending) {
+          if (plist.length > bestLen) {
+            bestLen = plist.length;
+            bestState = ps;
+          }
+        }
+        flush(bestState, false);
+      }
     }
   }
   function finish() {
-    for (const s of Array.from(pending.keys())) flush(s);
+    for (const s of Array.from(vTailQueue)) flush(s, true);
+    opts.onOverviewOrder?.({ batchSize: max, rank: vRank });
     // The towns, one batch per state: a town is its places-list name, at the
     // middle of the chains whose ranges name it.
     const byState = new Map<string, Locality[]>();

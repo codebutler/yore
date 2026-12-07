@@ -35,7 +35,6 @@
 //   codebook's Appendix A ("AV" → "AVENUE"); a type it does not list is
 //   kept as filed and counted.
 
-import { STATE_FIPS } from "../../../apps/atlas/states.ts";
 import { DIME_CODE } from "../../../apps/atlas/tiger/classes.ts";
 import { parseRoute } from "../../../apps/atlas/tiger/names.ts";
 import type { Feature } from "../../../apps/atlas/tiger/names.ts";
@@ -44,8 +43,12 @@ import { localityPoint } from "./county.ts";
 import { inHawaiiGrid, nad27ToNad83Covered, oldHawaiianToNad83 } from "./datum.ts";
 import type { DimeDataset } from "./dime-source.ts";
 import { dimeDictionary, type DimeFile, type DimeRange, type DimeRecord } from "./dime-reader.ts";
+import { ALL_STATES } from "./states.ts";
 
 export { DIME_CODE };
+
+/** 50 states and DC covered by GBF/DIME state fields (excludes placeholder territory digits). */
+const DIME_STATES = new Set(ALL_STATES);
 
 /** NONSTCO codes that are streets. */
 const STREETS = new Set([" ", "9", "W"]);
@@ -105,7 +108,7 @@ export function assembleDime(file: DimeFile, dataset: DimeDataset, fileCode: str
     quirks[reason] = (quirks[reason] ?? 0) + 1;
   };
   const byCode: Record<string, number> = {};
-  const isState = (s: string): boolean => s !== "" && Object.hasOwn(STATE_FIPS, s);
+  const isState = (s: string): boolean => s !== "" && DIME_STATES.has(s);
 
   // The file's most common state, for streets that name none.
   const stateCount = new Map<string, number>();

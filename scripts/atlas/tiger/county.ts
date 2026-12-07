@@ -566,7 +566,7 @@ export function placeLocalities(
 }
 
 /** Ruling 5: the midpoint (µdeg) of the chain nearest the length-weighted mean of the chains' midpoints. */
-export function localityPoint(list: TigerChain[]): [number, number] {
+export function localityPoint(list: readonly Pick<TigerChain, "tlid" | "pts">[]): [number, number] {
   const k = Math.cos(((atIndex(atIndex(list, 0).pts, 0)[1] / 1e6) * Math.PI) / 180);
   const mids = list.map((c) => ({ tlid: c.tlid, ...midpoint(c.pts, k) }));
   const total = mids.reduce((s, m) => s + m.len, 0);

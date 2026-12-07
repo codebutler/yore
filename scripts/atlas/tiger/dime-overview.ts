@@ -23,22 +23,32 @@ export interface OverviewLine {
   pts: [number, number][];
 }
 
+export interface SequencedOverviewSegment extends OverviewSegment {
+  seq: number;
+}
+
+export interface SequencedOverviewLine {
+  first: number;
+  line: OverviewLine;
+}
+
 const pk = (p: [number, number]): string => `${String(p[0])},${String(p[1])}`;
 
 /**
- * The segments joined into lines, per key. Each segment is used once; a
- * line runs through every point where its key's segments meet exactly two
- * at a time. Output order follows the input (first segment of each line),
- * so the same input gives the same lines.
+ * Joins `segments` into lines per key while preserving each stitched line's
+ * minimum input `seq`, so key-sharded passes can re-merge into global input
+ * order without holding every segment in memory at once.
  */
-export function stitchOverview(segments: readonly OverviewSegment[]): OverviewLine[] {
+export function stitchOverviewOrdered(
+  segments: readonly SequencedOverviewSegment[],
+): SequencedOverviewLine[] {
   const byKey = new Map<string, number[]>();
   segments.forEach((s, i) => {
     const list = byKey.get(s.key);
     if (list) list.push(i);
     else byKey.set(s.key, [i]);
   });
-  const out: { first: number; line: OverviewLine }[] = [];
+  const out: SequencedOverviewLine[] = [];
   for (const ids of byKey.values()) {
     const at = new Map<string, number[]>();
     for (const i of ids) {
@@ -84,9 +94,19 @@ export function stitchOverview(segments: readonly OverviewSegment[]): OverviewLi
         }
         pts.reverse();
       }
-      out.push({ first: i, line: { cls: s.cls, pts } });
+      out.push({ first: s.seq, line: { cls: s.cls, pts } });
     }
   }
   out.sort((a, b) => a.first - b.first);
-  return out.map((o) => o.line);
+  return out;
+}
+
+/**
+ * The segments joined into lines, per key. Each segment is used once; a
+ * line runs through every point where its key's segments meet exactly two
+ * at a time. Output order follows the input (first segment of each line),
+ * so the same input gives the same lines.
+ */
+export function stitchOverview(segments: readonly OverviewSegment[]): OverviewLine[] {
+  return stitchOverviewOrdered(segments.map((s, seq) => ({ ...s, seq }))).map((o) => o.line);
 }

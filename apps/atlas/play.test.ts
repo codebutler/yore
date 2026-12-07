@@ -3,6 +3,7 @@ import {
   PLAY_BEAT_MS,
   createPlayback,
   createPlayer,
+  historyPlayYears,
   playBlockedReason,
   playNote,
   playYears,
@@ -260,6 +261,18 @@ test("nothing to step through: Play does not start", () => {
 
 test("the Directions note while Play shows a year", () => {
   expect(playNote(2006)).toBe("Driving the 2006 map — the trip keeps its own year.");
+  expect(playNote(1850, true)).toBe("Showing 1850 history — the trip keeps its own year.");
+});
+
+test("historyPlayYears steps over pre-1980 History decades when installed", () => {
+  expect(historyPlayYears(false, 1850)).toEqual([]);
+  expect(historyPlayYears(true, 1850, "europe")).toEqual([]);
+  expect(historyPlayYears(true, 1850).slice(0, 3)).toEqual([1860, 1870, 1880]);
+  expect(historyPlayYears(true, 1850).at(-1)).toBe(1970);
+  expect(historyPlayYears(true, 1855).slice(0, 2)).toEqual([1860, 1870]);
+  const full = historyPlayYears(true, 1970);
+  expect(full[0]).toBe(1790);
+  expect(full.at(-1)).toBe(1970);
 });
 
 test("Play Years says why it cannot start, in order", () => {
@@ -274,4 +287,35 @@ test("Play Years says why it cannot start, in order", () => {
   expect(playBlockedReason({ ...ok, request: "blocked" })).toBe("Some stops aren't on this map");
   expect(playBlockedReason({ ...ok, request: "pending" })).toBe("Get directions first");
   expect(playBlockedReason({ ...ok, playable: 1 })).toBe("Install a second edition first");
+  expect(
+    playBlockedReason({
+      ...ok,
+      started: false,
+      request: "noRoads",
+      playable: 0,
+      preRoad: true,
+      historyPlay: true,
+    }),
+  ).toBeNull();
+  expect(
+    playBlockedReason({
+      ...ok,
+      started: false,
+      request: "noRoads",
+      playable: 0,
+      preRoad: true,
+      historyPlay: false,
+    }),
+  ).toBe("Install History in Layers first");
+  expect(
+    playBlockedReason({
+      ...ok,
+      editable: false,
+      started: false,
+      request: "noRoads",
+      playable: 0,
+      preRoad: true,
+      historyPlay: true,
+    }),
+  ).toBe("This trip is read-only");
 });

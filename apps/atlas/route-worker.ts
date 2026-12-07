@@ -756,6 +756,9 @@ async function answer(m: Request): Promise<void> {
         };
         const result = await planTiger(src, { states: us.states, cities: [] }, m.req, {
           trace,
+          onPreview: (coords) => {
+            scope.postMessage({ id: m.id, preview: coords });
+          },
         });
         scope.postMessage({
           id: m.id,

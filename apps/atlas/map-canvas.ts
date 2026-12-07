@@ -195,7 +195,13 @@ interface TiledSource {
   cities: TiledCityFeature[];
   /** A street disc's roads (street-source.ts): µdeg lines by draw class. */
   batches?: readonly LineBatch[];
-  roadLabels?: readonly { lon: number; lat: number; name: string; primary: boolean }[];
+  roadLabels?: readonly {
+    lon: number;
+    lat: number;
+    name: string;
+    primary: boolean;
+    angle?: number;
+  }[];
   /** Ends what the source holds (a street disc's worker); the engine calls it when it stops showing the dataset. */
   dispose?(): void;
   /** Shows an answer the source held back (street-source.ts); the engine calls it before a
@@ -396,6 +402,8 @@ export interface AtlasEngine {
   goTo(target: { lon: number; lat: number; extent?: [number, number, number, number] }): void;
   /** Paints this plan's route (null clears it). */
   setPlan(plan: PlanResult | null): void;
+  /** Paints a coarse preview polyline while full route geometry stitches (null clears it). */
+  setRoutePreview(coords: [number, number][] | null): void;
   /** Overdraws this itinerary step's stretch of the route (null: none). */
   setSelectedStep(step: number | null): void;
   /** Paints another year's route faint and dashed under the route (Compare,
@@ -664,6 +672,7 @@ export function mountAtlasEngine(
   // The plan's stop flags (none at overnight restarts).
   let markers: StopMarker[] = [];
   let routePath: RoutePath | null = null;
+  let routePreview: [number, number][] | null = null;
   /** Compare's other year (or Play's year before), drawn dashed under the route. */
   let otherPath: [number, number][] | null = null;
   /** A Changes row's stretch, overdrawn. */
@@ -1034,6 +1043,9 @@ export function mountAtlasEngine(
       markers,
       callout,
       routePath?.coords.length ?? 0,
+      routePreview
+        ? `${String(routePreview.length)}:${String(routePreview[0]?.[0] ?? "")}:${String(routePreview.at(-1)?.[0] ?? "")}`
+        : "",
       layers,
     ]);
   }
@@ -1440,7 +1452,18 @@ export function mountAtlasEngine(
       steps.push({ op: "line", lines: line, ink: "plate", width: 5 });
       steps.push({ op: "line", lines: line, ink: "compare", width: 2.6, dash: [7, 5] });
     }
-    if (routePath && layers.route) {
+    if (routePreview && routePreview.length > 1 && layers.route) {
+      const line = [linePoints(routePreview)];
+      steps.push({ op: "line", lines: line, ink: "casing", width: 5, alpha: 0.65 });
+      steps.push({
+        op: "line",
+        lines: line,
+        ink: "route",
+        width: 2.8,
+        dash: [8, 6],
+        alpha: 0.8,
+      });
+    } else if (routePath && layers.route) {
       const line = [linePoints(routePath.coords)];
       steps.push({ op: "line", lines: line, ink: "casing", width: 5.6 });
       steps.push({ op: "line", lines: line, ink: "route", width: 3.2 });
@@ -1482,13 +1505,15 @@ export function mountAtlasEngine(
     const biz = composeBusinesses(d);
     if (biz.step) steps.push(biz.step);
     stage("businesses");
-    // Former places are labelled as towns are: not at all with City labels Off.
-    const roadLabels = (d.tiled?.roadLabels ?? [])
-      .filter((l) => (l.primary ? layers.interstates : layers.highways))
-      .map((l) => {
-        const [x, y] = project(l.lon, l.lat);
-        return { x, y, name: l.name };
-      });
+    // Street-name lettering aligned along segments at z15+, and horizontal road labels at z14 / from annotation tiles.
+    const streetLabels: [number, number, number, string][] = [];
+    const roadLabels: { x: number; y: number; name: string }[] = [];
+    for (const l of d.tiled?.roadLabels ?? []) {
+      if (!(l.primary ? layers.interstates : layers.highways)) continue;
+      const [x, y] = project(l.lon, l.lat);
+      if (typeof l.angle === "number") streetLabels.push([x, y, l.angle, l.name]);
+      else roadLabels.push({ x, y, name: l.name });
+    }
     if (layers.highways && view.scale >= 6000 && d.annotationTiles) {
       const occupied = new Set<string>();
       for (const text of d.annotationTiles.annotations) {
@@ -1500,6 +1525,7 @@ export function mountAtlasEngine(
         }
       }
     }
+    if (streetLabels.length) steps.push({ op: "streetLabels", labels: streetLabels });
     if (layers.cityLabels !== "off" || roadLabels.length)
       drawCities(d, [
         ...(layers.cityLabels === "off" ? [] : [...history.labels, ...pois.labels, ...biz.labels]),
@@ -1855,11 +1881,18 @@ export function mountAtlasEngine(
   }
 
   // ---- the plan (routed in the worker by the chrome; painted here) --------
+  function setRoutePreview(coords: [number, number][] | null): void {
+    const next = coords && coords.length > 1 ? coords : null;
+    if (next === routePreview) return;
+    routePreview = next;
+    draw("route");
+  }
   function setPlan(plan: PlanResult | null): void {
     const steps = plan?.itinerary.steps ?? [];
     planSteps = steps;
     planBoxes = stepBoxes(steps);
     selectedStep = null;
+    routePreview = null;
     if (!steps.length) {
       routePath = null;
       markers = [];
@@ -2767,6 +2800,7 @@ export function mountAtlasEngine(
       fitView(ds);
     }
     routePath = null;
+    routePreview = null;
     draw("other");
     state.edition.set(ds.edition || "base");
   }
@@ -3200,6 +3234,7 @@ export function mountAtlasEngine(
     centerOn,
     goTo,
     setPlan,
+    setRoutePreview,
     setSelectedStep,
     setOtherPlan,
     setChangeHighlight,

@@ -338,4 +338,33 @@ describe("street-draw", () => {
     const superseded = await drawer.view(box, 12, () => false);
     expect(superseded).toBeNull();
   });
+
+  test("street-name lettering extracts angled labels at z15+ on US street discs and keeps z14 gated", async () => {
+    const files = await ct();
+    const box = [-72.69, 41.755, -72.665, 41.775] as const;
+
+    const usDrawer = await openStreetDrawer({ ...files, labelRoads: false });
+    const us14 = await usDrawer.view(box, 14);
+    expect(us14?.roadLabels).toEqual([]);
+
+    const us15 = await usDrawer.view(box, 15);
+    expect(us15).not.toBeNull();
+    expect(us15?.roadLabels.length).toBeGreaterThan(5);
+    for (const label of us15?.roadLabels ?? []) {
+      expect(typeof label.angle).toBe("number");
+      expect(label.angle).toBeGreaterThanOrEqual(-90);
+      expect(label.angle).toBeLessThan(90);
+      expect(label.name.length).toBeGreaterThan(0);
+    }
+
+    const us16 = await usDrawer.view(box, 16);
+    expect(us16?.roadLabels.length).toBeGreaterThan(10);
+    expect(us16?.roadLabels.some((l) => l.angle !== undefined && l.angle !== 0)).toBe(true);
+
+    // Regional discs with labelRoads: true still get horizontal (unangled) labels at z14.
+    const regionalDrawer = await openStreetDrawer({ ...files, labelRoads: true });
+    const reg14 = await regionalDrawer.view(box, 14);
+    expect(reg14?.roadLabels.length).toBeGreaterThan(0);
+    expect(reg14?.roadLabels.every((l) => l.angle === undefined)).toBe(true);
+  });
 });

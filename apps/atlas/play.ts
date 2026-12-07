@@ -12,14 +12,17 @@ import { signal, type ReadSignal } from "../../sdk/std/signal.ts";
 import { ALL_EDITIONS, type AtlasRegion, type EditionDetail } from "./catalog.ts";
 import type { DiscStatus } from "./layers.ts";
 import type { PublishedLookup } from "./map-choice.ts";
+import { HISTORY_YEARS } from "./map-picker.ts";
 
 /** How long Play holds each year once its route is on the map (ms). */
 export const PLAY_BEAT_MS = 1500;
 
 /** The Directions panel's note while Play shows `year`: in place of the
  *  trip's edition note, which describes the trip's map, not this one. */
-export function playNote(year: number): string {
-  return `Driving the ${String(year)} map — the trip keeps its own year.`;
+export function playNote(year: number, historyOnly = false): string {
+  return historyOnly
+    ? `Showing ${String(year)} history — the trip keeps its own year.`
+    : `Driving the ${String(year)} map — the trip keeps its own year.`;
 }
 
 /** Whether an edition can take part in Play: installed and current, routable
@@ -68,6 +71,20 @@ export function playYears(
   const years = playableYears(current, detail, region);
   const at = years.indexOf(from);
   return at >= 0 && at < years.length - 1 ? years.slice(at + 1) : years;
+}
+
+/**
+ * Pre-1980 US decades for History-only playback: steps forward past `from`,
+ * wrapping to the full `HISTORY_YEARS` sweep when already at or past 1970.
+ */
+export function historyPlayYears(
+  historyInstalled: boolean,
+  from: number,
+  region?: AtlasRegion,
+): number[] {
+  if (!historyInstalled || region !== undefined) return [];
+  const after = HISTORY_YEARS.filter((y) => y > from);
+  return after.length > 0 ? after : [...HISTORY_YEARS];
 }
 
 /** How a Play run ended. */
@@ -261,12 +278,17 @@ export interface PlayGate {
   readonly request: string;
   /** How many editions of the shown detail could play. */
   readonly playable: number;
+  /** Pre-1980 US map with no road edition: Play steps through History overlays instead of routes. */
+  readonly preRoad?: boolean;
+  /** History overlay is installed and provides years to step through in pre-road mode. */
+  readonly historyPlay?: boolean;
 }
 
 /** Why Play Years cannot start now, or null when it can. */
 export function playBlockedReason(g: PlayGate): string | null {
   if (!g.editable) return "This trip is read-only";
   if (!g.byYear) return "Choose a year's map first";
+  if (g.preRoad) return g.historyPlay ? null : "Install History in Layers first";
   if (!g.started) return "Get directions first";
   if (g.request === "blocked") return "Some stops aren't on this map";
   if (g.request !== "ready") return "Get directions first";

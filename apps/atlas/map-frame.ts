@@ -107,6 +107,12 @@ export type MapStep =
       readonly plate: MapInk;
       readonly plateBorder: MapInk;
     }
+  /** Street-name lettering aligned along road segments at street zoom (z15+):
+   *  x, y (centre in frame px), angleDeg (clockwise degrees in [-90, 90)), name. */
+  | {
+      readonly op: "streetLabels";
+      readonly labels: [number, number, number, string][];
+    }
   /** Pushpins: x, y, label (on the label plate). */
   | { readonly op: "pins"; readonly pins: [number, number, string][] }
   /** The stops' lettered flags on their poles: x, y (the pole's foot),
@@ -244,4 +250,20 @@ export function boxesOverlap(
   b: readonly [number, number, number, number],
 ): boolean {
   return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+}
+
+/** Axis-aligned bounding box `[x, y, width, height]` of a rotated label centred at `(cx, cy)`. */
+export function rotatedBox(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  angleDeg: number,
+): [number, number, number, number] {
+  const rad = (angleDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const bw = w * c + h * s;
+  const bh = w * s + h * c;
+  return [cx - bw / 2, cy - bh / 2, bw, bh];
 }

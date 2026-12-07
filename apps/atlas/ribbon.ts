@@ -40,6 +40,8 @@ import { stopLetter } from "./directions-model.ts";
 import { roadLabel, shieldSpec } from "./shields.ts";
 
 export const MI = 1609.344;
+/** The elevation profile column's width when present, px. */
+export const PROFILE_W = 36;
 /** Space above the first item and below the last. */
 export const PAD = 18;
 /** The least gap between two items (a label's height plus air). */
@@ -260,10 +262,11 @@ export function layoutRibbonRange(
   fromStep: number,
   toStep: number,
   height: number,
+  marks: readonly RibbonMark[] = [],
 ): RibbonItem[] {
   const first = it.steps[fromStep];
   if (!first || toStep <= fromStep) return [];
-  const all = candidates(it).filter((c) => c.step >= fromStep && c.step < toStep);
+  const all = candidates(it, marks).filter((c) => c.step >= fromStep && c.step < toStep);
   if (!all.length) return [];
   const start = first.totalMeters / MI;
   const lastStep = must(
@@ -280,11 +283,11 @@ export function layoutRibbonRange(
   const bottom = height - PAD;
   let kept = all.slice();
   let items = place(kept, start, end - start, height);
-  // Towns give way, the most crowded first.
+  // Towns (and passes/summits) give way, the most crowded first.
   while ((items.at(-1)?.y ?? 0) > bottom) {
     const towns = kept
       .map((c, i) => ({ c, i }))
-      .filter(({ c }) => c.kind === "town")
+      .filter(({ c }) => yields(c.kind))
       .map(({ c, i }) => {
         const prev = kept[i - 1]?.miles ?? start;
         const next = kept[i + 1]?.miles ?? end;
@@ -325,9 +328,29 @@ function anchors(items: readonly RibbonItem[]): Anchor[] {
   return out;
 }
 
-/** Where `miles` sits on the ribbon: linear between the items around it. */
-export function milesToY(items: readonly RibbonItem[], miles: number): number {
-  const as = anchors(items);
+function anchorsRange(
+  items: readonly RibbonItem[],
+  startMiles: number,
+  endMiles: number,
+  bottomY: number,
+): Anchor[] {
+  const out: Anchor[] = [{ miles: startMiles, top: PAD, bottom: PAD }];
+  for (const it of items) {
+    if (it.miles < startMiles - 1e-9) continue;
+    const last = must(out.at(-1), "out.at(-1)");
+    if (Math.abs(it.miles - last.miles) <= 1e-9) last.bottom = Math.max(last.bottom, it.y);
+    else out.push({ miles: it.miles, top: it.y, bottom: it.y });
+  }
+  const last = must(out.at(-1), "out.at(-1)");
+  if (endMiles > last.miles + 1e-9 && bottomY > last.bottom) {
+    out.push({ miles: endMiles, top: bottomY, bottom: bottomY });
+  } else if (Math.abs(endMiles - last.miles) <= 1e-9) {
+    last.bottom = Math.max(last.bottom, bottomY);
+  }
+  return out;
+}
+
+function interpolateY(as: readonly Anchor[], miles: number): number {
   if (miles <= atIndex(as, 0).miles) return atIndex(as, 0).top;
   for (let i = 1; i < as.length; i++) {
     const a = atIndex(as, i - 1);
@@ -338,6 +361,61 @@ export function milesToY(items: readonly RibbonItem[], miles: number): number {
     }
   }
   return must(as.at(-1), "as.at(-1)").bottom;
+}
+
+function sampleElevationAt(
+  samples: readonly [number, number | null][],
+  miles: number,
+): number | null {
+  for (const [m, v] of samples) if (Math.abs(m - miles) <= 1e-9) return v;
+  for (let i = 1; i < samples.length; i++) {
+    const a = atIndex(samples, i - 1);
+    const b = atIndex(samples, i);
+    if (a[0] < miles && b[0] > miles) {
+      if (a[1] === null || b[1] === null) return null;
+      return a[1] + ((miles - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+    }
+  }
+  return null;
+}
+
+/** Slices whole-trip elevation samples to one booklet strip page `[startMiles, endMiles]`,
+ *  interpolating endpoints cleanly across page breaks and mapping miles to ribbon `y`. */
+export function profilePointsForRange(
+  samples: readonly [number, number | null][],
+  items: readonly RibbonItem[],
+  startMiles: number,
+  endMiles: number,
+  bottomY: number,
+): [number, number | null][] {
+  if (!samples.length || endMiles < startMiles) return [];
+  const as = anchorsRange(items, startMiles, endMiles, bottomY);
+  const firstM = atIndex(samples, 0)[0];
+  const lastM = must(samples.at(-1), "samples.at(-1)")[0];
+  const ranged: [number, number | null][] = [];
+  let hasStart = false;
+  let hasEnd = false;
+  for (const [m, v] of samples) {
+    if (m < startMiles - 1e-9 || m > endMiles + 1e-9) continue;
+    if (Math.abs(m - startMiles) <= 1e-9) hasStart = true;
+    if (Math.abs(m - endMiles) <= 1e-9) hasEnd = true;
+    ranged.push([m, v]);
+  }
+  if (!hasStart && startMiles >= firstM - 1e-9 && startMiles <= lastM + 1e-9)
+    ranged.unshift([startMiles, sampleElevationAt(samples, startMiles)]);
+  if (
+    !hasEnd &&
+    endMiles > startMiles + 1e-9 &&
+    endMiles >= firstM - 1e-9 &&
+    endMiles <= lastM + 1e-9
+  )
+    ranged.push([endMiles, sampleElevationAt(samples, endMiles)]);
+  return ranged.map(([m, v]) => [interpolateY(as, m), v]);
+}
+
+/** Where `miles` sits on the ribbon: linear between the items around it. */
+export function milesToY(items: readonly RibbonItem[], miles: number): number {
+  return interpolateY(anchors(items), miles);
 }
 
 /** The mileage at ribbon height `y` (the inverse of milesToY). */

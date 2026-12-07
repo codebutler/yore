@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T00:46:30Z</updated>
+  <updated>2026-12-07T00:59:00Z</updated>
+  <entry>
+    <title>Finishing Executor&#39;s Platinum Appearance Manager and Flipping the Default</title>
+    <id>2026-12-07-executor-platinum-appearance-manager</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-executor-platinum-appearance-manager.md"/>
+    <published>2026-12-07T00:59:00Z</published>
+    <updated>2026-12-07T00:59:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="executor"/>
+    <category term="platinum"/>
+    <category term="mac-os"/>
+    <category term="wasm"/>
+    <category term="emscripten"/>
+    <category term="quickdraw"/>
+    <category term="reverse-engineering"/>
+    <summary>Completing milestones M2 through M4 of Executor&#39;s native Platinum Appearance Manager port — WDEF 63–67, the full CDEF 2–31 control zoo, 21 color schemes, 18 highlight colors, and a pixel-exact visual diff harness — and flipping Yore&#39;s default Executor appearance from System 7 to Platinum.</summary>
+    <content type="text/markdown" src="2026-12-07-executor-platinum-appearance-manager.md"/>
+  </entry>
   <entry>
     <title>A 1994 Mac browsing WebRTC peers from the Chooser</title>
     <id>2026-12-06-yorenet-in-the-chooser</id>

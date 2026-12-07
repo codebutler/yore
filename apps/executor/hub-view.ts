@@ -106,9 +106,9 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     });
 
   const appearanceSelect = new Select([
+    { value: "platinum", label: "Platinum (Mac OS 8/9, default)" },
     { value: "mac", label: "Mac (System 7)" },
     { value: "windows", label: "Windows (blue title bars)" },
-    { value: "platinum", label: "Platinum (Mac OS 8/9)" },
   ])
     .grow()
     .value(prefs.appearance)

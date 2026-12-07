@@ -9,10 +9,11 @@ export interface ExecutorFs extends MountFs {
   writeFile(path: string, bytes: Uint8Array): void;
   mount(type: unknown, options: object, path: string): unknown;
   syncfs(populate: boolean, done: (error?: unknown) => void): void;
-  filesystems: { IDBFS: unknown };
+  filesystems?: { IDBFS?: unknown };
 }
 export interface ExecutorRuntime {
   FS: ExecutorFs;
+  IDBFS?: unknown;
   ENV: Record<string, string>;
   readonly HEAPU8: Uint8Array<SharedArrayBuffer>;
   addRunDependency(name: string): void;
@@ -44,6 +45,10 @@ function requireMethod(value: Record<string, unknown>, key: string): void {
   if (typeof value[key] !== "function") throw new TypeError(`Executor module is missing ${key}`);
 }
 
+export function executorIdbfs(runtime: ExecutorRuntime): unknown {
+  return runtime.IDBFS ?? runtime.FS.filesystems?.IDBFS;
+}
+
 export function executorRuntime(value: unknown): ExecutorRuntime {
   if (!record(value) || !record(value.FS) || !record(value.ENV)) {
     throw new TypeError("Executor runtime is missing FS or ENV");
@@ -61,7 +66,12 @@ export function executorRuntime(value: unknown): ExecutorRuntime {
   ]) {
     requireMethod(value.FS, key);
   }
-  if (!record(value.FS.filesystems) || !("IDBFS" in value.FS.filesystems)) {
+  const hasIdbfs =
+    (value.IDBFS !== undefined && value.IDBFS !== null) ||
+    (record(value.FS.filesystems) &&
+      value.FS.filesystems.IDBFS !== undefined &&
+      value.FS.filesystems.IDBFS !== null);
+  if (!hasIdbfs) {
     throw new TypeError("Executor runtime is missing IDBFS");
   }
   if (

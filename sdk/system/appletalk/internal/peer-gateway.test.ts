@@ -27,8 +27,7 @@ function createWasmHub() {
   const route = (from: WasmNode, frame: Uint8Array) => {
     const multicast = ((frame[0] ?? 0) & 1) === 1;
     for (const to of nodes.values()) {
-      if (to !== from && (multicast || sameMac(frame, to.mac)))
-        to.pump.receiveFrame(frame.slice());
+      if (to !== from && (multicast || sameMac(frame, to.mac))) to.pump.receiveFrame(frame.slice());
     }
   };
   async function spawnNode(
@@ -49,8 +48,12 @@ function createWasmHub() {
       id,
       mac: macBytes,
       pump: new StationPump(wasm, inbox, {
-        frame: (f) => route(node, f),
-        volumeCall: (call) => onVolumeCall?.(encodeRecord(call)),
+        frame: (f) => {
+          route(node, f);
+        },
+        volumeCall: (call) => {
+          onVolumeCall?.(encodeRecord(call));
+        },
       }),
     };
     node.pump.open(macBytes, logLevel);
@@ -105,9 +108,7 @@ describe("YoreNet-neighbors-in-Chooser (PeerChooserGateway)", () => {
     expect(decoded).toEqual(png);
     expect(await peerRecordToBlob({ blob: new Blob(["raw"]) }).text()).toBe("raw");
     expect(
-      new Uint8Array(
-        await peerRecordToBlob({ blob: Uint8Array.from([1, 2, 3]) }).arrayBuffer(),
-      ),
+      new Uint8Array(await peerRecordToBlob({ blob: Uint8Array.from([1, 2, 3]) }).arrayBuffer()),
     ).toEqual(Uint8Array.from([1, 2, 3]));
     expect(peerRecordToBlob(null).size).toBe(0);
   });
@@ -139,8 +140,18 @@ describe("YoreNet-neighbors-in-Chooser (PeerChooserGateway)", () => {
         }
         if (remotePath === "/Shared") {
           return Promise.resolve([
-            { name: "Notes.txt", type: "note", path: "/Shared/Notes.txt", modifiedAt: 1_700_000_000_000 },
-            { name: "Logo.png", type: "image", path: "/Shared/Logo.png", modifiedAt: 1_700_000_000_000 },
+            {
+              name: "Notes.txt",
+              type: "note",
+              path: "/Shared/Notes.txt",
+              modifiedAt: 1_700_000_000_000,
+            },
+            {
+              name: "Logo.png",
+              type: "image",
+              path: "/Shared/Logo.png",
+              modifiedAt: 1_700_000_000_000,
+            },
           ]);
         }
         return Promise.resolve([]);

@@ -56,7 +56,12 @@ export type FromStation =
   /** A Mac opened a session with the server. */
   | { readonly t: "sessionOpened"; readonly station?: string; readonly session: ServerSession }
   /** A server session ended (records.ts SESSION_CLOSED). */
-  | { readonly t: "sessionClosed"; readonly station?: string; readonly id: number; readonly reason: number }
+  | {
+      readonly t: "sessionClosed";
+      readonly station?: string;
+      readonly id: number;
+      readonly reason: number;
+    }
   /** A client session was lost: 1 its server closed it, 2 timed out. */
   | { readonly t: "clientLost"; readonly handle: number; readonly reason: number }
   /** An ASP Attention from a client session's server. */

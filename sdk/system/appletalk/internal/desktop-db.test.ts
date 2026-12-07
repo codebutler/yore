@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { DesktopDb, MAX_COMMENT_BYTES, MAX_ICON_BYTES, type DesktopDbStorage } from "./desktop-db.ts";
+import {
+  DesktopDb,
+  MAX_COMMENT_BYTES,
+  MAX_ICON_BYTES,
+  type DesktopDbStorage,
+} from "./desktop-db.ts";
 import { memoryVfs } from "./memory-vfs.fixture.ts";
 import { AFP, OP, RecordReader, RecordWriter, VOLUME_FLAG, decodeRecord } from "./records.ts";
 import { VolumeHost, volumeSpecs } from "./volumes.ts";
@@ -22,11 +27,12 @@ function memoryStorage(): DesktopDbStorage & { raw: string | null; saves: number
 
 function fourCC(s: string): number {
   return (
-    ((s.charCodeAt(0) & 0xff) << 24) |
-    ((s.charCodeAt(1) & 0xff) << 16) |
-    ((s.charCodeAt(2) & 0xff) << 8) |
-    (s.charCodeAt(3) & 0xff)
-  ) >>> 0;
+    (((s.charCodeAt(0) & 0xff) << 24) |
+      ((s.charCodeAt(1) & 0xff) << 16) |
+      ((s.charCodeAt(2) & 0xff) << 8) |
+      (s.charCodeAt(3) & 0xff)) >>>
+    0
+  );
 }
 
 async function call(host: VolumeHost, op: number, payload: Uint8Array) {
@@ -207,13 +213,8 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
 
     // Out-of-range index -> itemNotFound
     expect(
-      (
-        await call(
-          host2,
-          OP.dtGetIconInfo,
-          new RecordWriter().u16(1).u32(creator).u16(3).done(),
-        )
-      ).status,
+      (await call(host2, OP.dtGetIconInfo, new RecordWriter().u16(1).u32(creator).u16(3).done()))
+        .status,
     ).toBe(AFP.itemNotFound);
     await host2.close();
   });
@@ -307,13 +308,8 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
     const rec = vfs.records.get("/Home/Shared/Apps/SimpleText 1.3");
     if (rec) rec.hidden = true;
     expect(
-      (
-        await call(
-          host2,
-          OP.dtGetAppl,
-          new RecordWriter().u16(1).u32(creator).u16(1).done(),
-        )
-      ).status,
+      (await call(host2, OP.dtGetAppl, new RecordWriter().u16(1).u32(creator).u16(1).done()))
+        .status,
     ).toBe(AFP.itemNotFound);
     await host2.close();
   });
@@ -404,13 +400,8 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
       ).status,
     ).toBe(0);
     const droppedCnid = new RecordReader(
-      (
-        await call(
-          host2,
-          OP.volumeGetInfo,
-          new RecordWriter().u16(1).u32(2).str("Dropped").done(),
-        )
-      ).payload,
+      (await call(host2, OP.volumeGetInfo, new RecordWriter().u16(1).u32(2).str("Dropped").done()))
+        .payload,
     ).u32();
     const droppedId = vfs.records.get("/Home/Shared/Dropped")?.id ?? "";
     expect(
@@ -418,22 +409,13 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
         await call(
           host2,
           OP.dtSetComment,
-          new RecordWriter()
-            .u16(1)
-            .u32(droppedCnid)
-            .bytes(new TextEncoder().encode("bye"))
-            .done(),
+          new RecordWriter().u16(1).u32(droppedCnid).bytes(new TextEncoder().encode("bye")).done(),
         )
       ).status,
     ).toBe(0);
     expect(
-      (
-        await call(
-          host2,
-          OP.volumeDelete,
-          new RecordWriter().u16(1).u32(2).str("Dropped").done(),
-        )
-      ).status,
+      (await call(host2, OP.volumeDelete, new RecordWriter().u16(1).u32(2).str("Dropped").done()))
+        .status,
     ).toBe(0);
     await host2.close();
 
@@ -457,13 +439,8 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
       warn: () => {},
     });
     const cnid1 = new RecordReader(
-      (
-        await call(
-          host1,
-          OP.volumeGetInfo,
-          new RecordWriter().u16(1).u32(2).str("Doc").done(),
-        )
-      ).payload,
+      (await call(host1, OP.volumeGetInfo, new RecordWriter().u16(1).u32(2).str("Doc").done()))
+        .payload,
     ).u32();
     await call(
       host1,
@@ -480,13 +457,8 @@ describe("persistent Desktop DB (FPOpenDT / dt* 0x50–0x57)", () => {
       warn: () => {},
     });
     const cnid2 = new RecordReader(
-      (
-        await call(
-          host2,
-          OP.volumeGetInfo,
-          new RecordWriter().u16(1).u32(2).str("Doc").done(),
-        )
-      ).payload,
+      (await call(host2, OP.volumeGetInfo, new RecordWriter().u16(1).u32(2).str("Doc").done()))
+        .payload,
     ).u32();
 
     // Read succeeds

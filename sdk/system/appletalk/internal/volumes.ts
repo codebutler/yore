@@ -895,7 +895,10 @@ export class VolumeHost {
     const currentPath = await this.#vfs.pathFor(recordId);
     const root = volume.spec.path;
     if (!currentPath || !currentPath.startsWith(root + "/")) return null;
-    const segments = currentPath.slice(root.length + 1).split("/").filter(Boolean);
+    const segments = currentPath
+      .slice(root.length + 1)
+      .split("/")
+      .filter(Boolean);
     if (!segments.length) return null;
     let dir = volume.root;
     for (let i = 0; i < segments.length - 1; i++) {

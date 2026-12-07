@@ -446,15 +446,20 @@ export class AppleTalkService {
   #peerHost(station: Station): PeerStationHost | null {
     const c = station.client;
     if (!c.openPeer || !c.closePeer || !c.requestStation || !c.volumeReplyStation) return null;
-    const { openPeer, closePeer, requestStation, volumeReplyStation } = c;
     return {
-      openPeer: (id, mac, logLevel, onVolumeCall) => openPeer(id, mac, logLevel, onVolumeCall),
+      openPeer: (id, mac, logLevel, onVolumeCall) =>
+        c.openPeer
+          ? c.openPeer(id, mac, logLevel, onVolumeCall)
+          : Promise.reject(new Error("peer stations not supported")),
       closePeer: (id) => {
-        closePeer(id);
+        c.closePeer?.(id);
       },
-      requestStation: (id, op, payload) => requestStation(id, op, payload),
+      requestStation: (id, op, payload) =>
+        c.requestStation
+          ? c.requestStation(id, op, payload)
+          : Promise.reject(new Error("peer stations not supported")),
       volumeReplyStation: (id, record) => {
-        volumeReplyStation(id, record);
+        c.volumeReplyStation?.(id, record);
       },
     };
   }

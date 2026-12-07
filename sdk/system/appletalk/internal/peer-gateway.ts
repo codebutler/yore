@@ -389,7 +389,7 @@ export class PeerChooserGateway {
     const wanted = new Map(candidates.map((p) => [p.pubkey, p]));
 
     // Stop stations for peers that left the roster.
-    for (const [pubkey, running] of [...this.#running]) {
+    for (const [pubkey, running] of this.#running) {
       if (!wanted.has(pubkey)) {
         this.#running.delete(pubkey);
         await this.#stopPeer(host, running, true);
@@ -402,14 +402,17 @@ export class PeerChooserGateway {
         }
       }
     }
-    if (gen !== this.#generation || !this.#stationHost) return;
+    if (gen !== this.#generation) return;
 
     // Assign collision-free Chooser server names against Yore's own computer name.
     const ownName = toMacName(this.#deps.hostName() || "Yore", MAC_NAME_MAX);
-    const names = macNamesFor([ownName, ...candidates.map((c) => c.hostname || "Yore")], MAC_NAME_MAX);
+    const names = macNamesFor(
+      [ownName, ...candidates.map((c) => c.hostname || "Yore")],
+      MAC_NAME_MAX,
+    );
 
     for (let i = 0; i < candidates.length; i++) {
-      if (gen !== this.#generation || !this.#stationHost) return;
+      if (gen !== this.#generation) return;
       const peer = candidates[i];
       if (!peer) continue;
       const serverName = names[i + 1] ?? toMacName(peer.hostname || "Yore", MAC_NAME_MAX);
@@ -432,7 +435,7 @@ export class PeerChooserGateway {
         }
         continue;
       }
-      if (gen !== this.#generation || !this.#stationHost) return;
+      if (gen !== this.#generation) return;
 
       if (!shares.length) {
         const prev = this.#running.get(peer.pubkey);
@@ -456,7 +459,7 @@ export class PeerChooserGateway {
         this.#running.delete(peer.pubkey);
         await this.#stopPeer(host, existing, true);
       }
-      if (gen !== this.#generation || !this.#stationHost) return;
+      if (gen !== this.#generation) return;
 
       await this.#startPeer(host, peer, serverName, shares, volumes, key);
     }

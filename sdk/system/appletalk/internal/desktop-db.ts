@@ -174,16 +174,18 @@ export class DesktopDb {
       return;
     }
     if (!parsed || typeof parsed !== "object") return;
-    const doc = parsed as Partial<SerializedDb>;
+    const doc = parsed as { v?: unknown; volumes?: unknown };
     if (doc.v !== SCHEMA_VERSION || !doc.volumes || typeof doc.volumes !== "object") return;
-    for (const [volKey, sv] of Object.entries(doc.volumes)) {
-      if (!sv || typeof sv !== "object") continue;
+    for (const [volKey, rawVol] of Object.entries(doc.volumes as Record<string, unknown>)) {
+      if (!rawVol || typeof rawVol !== "object") continue;
+      const sv = rawVol as { icons?: unknown; appls?: unknown; comments?: unknown };
       const vol = emptyVolume();
       if (Array.isArray(sv.icons)) {
-        for (const item of sv.icons) {
+        for (const rawItem of sv.icons) {
           if (vol.icons.size >= MAX_ICONS_PER_VOLUME) break;
+          if (!rawItem || typeof rawItem !== "object") continue;
+          const item = rawItem as Partial<SerializedIcon>;
           if (
-            !item ||
             !isUint32(item.c) ||
             !isUint32(item.t) ||
             !isUint8(item.i) ||
@@ -204,15 +206,17 @@ export class DesktopDb {
       }
       if (sv.appls && typeof sv.appls === "object") {
         let totalAppls = 0;
-        for (const [creatorKey, list] of Object.entries(sv.appls)) {
+        for (const [creatorKey, list] of Object.entries(sv.appls as Record<string, unknown>)) {
           const creator = Number(creatorKey);
           if (!isUint32(creator) || !Array.isArray(list)) continue;
           const entries: DesktopApplEntry[] = [];
           const seen = new Set<string>();
-          for (const item of list) {
+          for (const rawItem of list) {
             if (entries.length >= MAX_APPLS_PER_CREATOR || totalAppls >= MAX_APPLS_PER_VOLUME)
               break;
-            if (!item || !isUint32(item.g) || typeof item.r !== "string" || !item.r) continue;
+            if (!rawItem || typeof rawItem !== "object") continue;
+            const item = rawItem as Partial<SerializedAppl>;
+            if (!isUint32(item.g) || typeof item.r !== "string" || !item.r) continue;
             if (seen.has(item.r)) continue;
             seen.add(item.r);
             entries.push({ tag: item.g, recordId: item.r });
@@ -222,7 +226,7 @@ export class DesktopDb {
         }
       }
       if (sv.comments && typeof sv.comments === "object") {
-        for (const [recordId, encoded] of Object.entries(sv.comments)) {
+        for (const [recordId, encoded] of Object.entries(sv.comments as Record<string, unknown>)) {
           if (vol.comments.size >= MAX_COMMENTS_PER_VOLUME) break;
           if (!recordId || typeof encoded !== "string") continue;
           const bytes = decodeBase64(encoded);

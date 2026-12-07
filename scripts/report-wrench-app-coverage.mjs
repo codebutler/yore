@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-// Informational report (NEVER a gate — Decision 7, § 4.3 of
-// docs/superpowers/plans/2026-09-23-wrench-coverage-track.md): how many of
-// the 64 in-scope apps could be rebuilt as Wrench projects today, and what
-// each remaining phase (§ 6) still needs to close.
+// Informational report (NEVER a gate): how many of the 61 in-scope apps could
+// be rebuilt as Wrench projects today, and what each remaining phase still
+// needs to close.
 //
 // Supersedes scripts/report-wren-binding-coverage.mjs (renamed here in G8):
 // that script's widget/service tables answered "what can Wren reach" from a

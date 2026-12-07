@@ -166,7 +166,7 @@
       "args": [
         "Toolbar",
         "StatusBar",
-        "ToolButton",
+        "Button",
         "Spacer",
         "ToolbarSeparator"
       ]
@@ -186,7 +186,6 @@
       "phase": "G2",
       "detector": "controls",
       "args": [
-        "Tabs",
         "TabbedPane",
         "Segmented",
         "DocumentLayout"
@@ -221,7 +220,7 @@
       "phase": "G2",
       "detector": "controls",
       "args": [
-        "VirtualList",
+        "ListView",
         "IconGrid"
       ]
     },
@@ -283,14 +282,6 @@
       "args": [
         "AudioPlayer",
         "VideoPlayer"
-      ]
-    },
-    {
-      "id": "C12",
-      "phase": "G2",
-      "detector": "generatedClasses",
-      "args": [
-        "CardTable"
       ]
     },
     {
@@ -633,9 +624,7 @@
       "app": "hearts",
       "kind": "app",
       "bucket": "in-scope",
-      "gaps": [
-        "C12"
-      ]
+      "gaps": []
     },
     {
       "app": "help",
@@ -946,9 +935,7 @@
       "app": "solitaire",
       "kind": "app",
       "bucket": "in-scope",
-      "gaps": [
-        "C12"
-      ]
+      "gaps": []
     },
     {
       "app": "sonar",

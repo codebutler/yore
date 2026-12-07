@@ -1,5 +1,4 @@
-// Mechanical detectors for the Wrench app-coverage report (G8,
-// docs/superpowers/plans/2026-09-23-wrench-coverage-track.md § 4.3 / § G8).
+// Mechanical detectors for the Wrench app-coverage report (G8).
 //
 // Each detector answers one yes/no question by reading the GENERATED tree
 // (sdk/wren/generated/**, produced by scripts/build-wren-bindings.mjs), the

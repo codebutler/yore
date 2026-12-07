@@ -763,12 +763,12 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
  *  Wren editor's `code.<name>`), in the toolkit keymap's chord syntax
  *  (`formatShortcut` turns it into "Shift+F5"). The commands take their
  *  chords from here, and tooltips their hints. VB6's keys where it had them:
- *  F5 Start, F7 / Shift+F7 View Code / Object, F8 Step Into, Shift+F8 Step
- *  Over, Ctrl+Shift+F8 Step Out, Ctrl+F8 Run To Cursor, F9 Toggle
- *  Breakpoint, Ctrl+Shift+F9 Clear All Breakpoints, Ctrl+F9 Set Next
- *  Statement, Shift+F9 Quick Watch, Ctrl+Break Break, Ctrl+J / Ctrl+K Bring
- *  to Front / Send to Back. A second key a command also takes is in
- *  `WRENCH_ALSO`. */
+ *  F5 Start, F7 / Shift+F7 View Code / Object, Ctrl+Shift+F2 Last Position,
+ *  F8 Step Into, Shift+F8 Step Over, Ctrl+Shift+F8 Step Out, Ctrl+F8 Run To
+ *  Cursor, F9 Toggle Breakpoint, Ctrl+Shift+F9 Clear All Breakpoints,
+ *  Ctrl+F9 Set Next Statement, Shift+F9 Quick Watch, Ctrl+Break Break,
+ *  Ctrl+J / Ctrl+K Bring to Front / Send to Back. A second key a command also
+ *  takes is in `WRENCH_ALSO`. */
 export const WRENCH_SHORTCUTS: Readonly<Record<string, string>> = {
   run: "f5",
   restart: "shift+f5",
@@ -776,6 +776,7 @@ export const WRENCH_SHORTCUTS: Readonly<Record<string, string>> = {
   "show-bindings": "ctrl+alt+b",
   "view-object": "shift+f7",
   "go-to-definition": "f12",
+  "last-position": "ctrl+shift+f2",
   "find-references": "shift+f12",
   "rename-symbol": "f2",
   "next-problem": "alt+f8",

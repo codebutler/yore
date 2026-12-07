@@ -217,7 +217,7 @@ import {
 } from "./language-provider.ts";
 import { NEW_HANDLER_COMMAND } from "../../sdk/wren/language/actions.ts";
 import { FORM_OBJECT, suggestedHandlerName } from "../../sdk/wren/runtime/code-model.ts";
-import { navDebug } from "./code-nav.ts";
+import { createNavHistory, navDebug, type CodePosition, type CodeTarget } from "./code-nav.ts";
 import { codeOutlineTree as codeOutlineTreeOf } from "../../sdk/wren/code-outline-view.ts";
 import {
   MAIN_WINDOW,
@@ -933,6 +933,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     const tab = activeTabInfo.get();
     if (tab?.kind === "decl") void declViews.get(tab.unit)?.goToDefinition();
     else void codeCaret()?.view.goToDefinition();
+  });
+  // Ctrl+Shift+F2: return to the previous code position (VB6's Last Position).
+  cx.action("last-position", () => {
+    goToLastPosition();
   });
   cx.action("tab-order", () => {
     tabOrderMode.set(!tabOrderMode.get());
@@ -4127,13 +4131,66 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     unitLabel: (unit: string) => unitName(unit),
     apply: (plan: Parameters<typeof refactor.apply>[0]) => refactor.apply(plan),
   };
+  // ── Last Position (VB6's View ▸ Last Position, Ctrl+Shift+F2) ───────────
+  const navHistory = createNavHistory();
+  const navTick = signal(0);
+  const bumpNav = () => {
+    navTick.set(untrack(() => navTick.get()) + 1);
+  };
+  const canGoBack = computed(() => {
+    navTick.get();
+    return navHistory.canGoBack();
+  });
+  function hasCodePosition(pos: CodePosition): boolean {
+    if (pos.kind === "decl") return language.declaration(pos.unit) !== null;
+    return (
+      !!project.storeOf(pos.unit) ||
+      project.modules.get().some((m) => m.id === pos.unit) ||
+      project.tests.get().some((t) => t.id === pos.unit)
+    );
+  }
+  effect(() => {
+    project.project.get();
+    untrack(() => {
+      if (navHistory.prune(hasCodePosition)) bumpNav();
+    });
+  });
+  function currentCodePosition(): CodePosition | null {
+    const tab = untrack(() => activeTabInfo.get());
+    if (tab?.kind === "code") {
+      const view = codeViews.get(tab.unit);
+      return view ? { kind: "code", unit: tab.unit, ...view.caret() } : null;
+    }
+    if (tab?.kind === "decl") {
+      const view = declViews.get(tab.unit);
+      return view ? { kind: "decl", unit: tab.unit, ...view.caret() } : null;
+    }
+    return null;
+  }
+  function recordNavPosition(target?: CodeTarget): void {
+    const from = currentCodePosition();
+    if (from && navHistory.record(from, target)) bumpNav();
+  }
+  function goToLastPosition(): boolean {
+    const pos = navHistory.pop({ current: currentCodePosition(), isValid: hasCodePosition });
+    bumpNav();
+    if (!pos) return false;
+    navDebug("lastPosition", pos);
+    const caret = { line: pos.line, col: pos.col };
+    if (pos.kind === "decl") openDeclaration(pos.unit)?.reveal(caret);
+    else openCode(pos.unit)?.reveal(caret);
+    return true;
+  }
+
   const references = createReferencesView({
     unitLabel: (unit) => unitName(unit),
     query: (symbol) => language.referencesOf(symbol),
     reveal(ref, focus) {
       const caret = { line: ref.line, col: ref.col };
-      if (focus) openCode(ref.unit)?.reveal(caret);
-      else {
+      if (focus) {
+        recordNavPosition({ kind: "code", unit: ref.unit, line: ref.line });
+        openCode(ref.unit)?.reveal(caret);
+      } else {
         project.openCode(ref.unit);
         codeViews.get(ref.unit)?.reveal(caret, false);
       }
@@ -4151,8 +4208,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   // the project has been still for a moment.
   function revealProblem(p: Problem, focus: boolean): void {
     const caret = { line: p.line, col: p.col };
-    if (focus) openCode(p.unit)?.reveal(caret);
-    else {
+    if (focus) {
+      recordNavPosition({ kind: "code", unit: p.unit, line: p.line });
+      openCode(p.unit)?.reveal(caret);
+    } else {
       project.openCode(p.unit);
       codeViews.get(p.unit)?.reveal(caret, false);
     }
@@ -4240,26 +4299,43 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           opts.onOpenLibrary(lib.path, { ...definition, moduleId: lib.moduleId });
           return;
         }
-        (definition.unit.startsWith("decl:")
-          ? openDeclaration(definition.unit.slice(5))
-          : openCode(definition.unit)
-        )?.reveal({ line: definition.line, col: definition.col });
+        const isDecl = definition.unit.startsWith("decl:");
+        const targetUnit = isDecl ? definition.unit.slice(5) : definition.unit;
+        recordNavPosition({
+          kind: isDecl ? "decl" : "code",
+          unit: targetUnit,
+          line: definition.line,
+        });
+        (isDecl ? openDeclaration(targetUnit) : openCode(targetUnit))?.reveal({
+          line: definition.line,
+          col: definition.col,
+        });
         return;
       }
       case "declaration": {
-        const view = openDeclaration(definition.className);
         const decl = language.declaration(definition.className);
-        if (decl) view?.reveal(declarationCaret(decl, definition));
+        const caret = decl ? declarationCaret(decl, definition) : null;
+        recordNavPosition({
+          kind: "decl",
+          unit: definition.className,
+          ...(caret ? { line: caret.line } : {}),
+        });
+        const view = openDeclaration(definition.className);
+        if (caret) view?.reveal(caret);
         return;
       }
       case "provider": {
         const control = parseControlRef(definition.ref);
         if (control) {
+          recordNavPosition();
           project.openDesign(control.formId);
           project.storeOf(control.formId)?.selectOnly(control.controlId);
           return;
         }
-        if (definition.ref.startsWith("form:")) project.openDesign(definition.ref.slice(5));
+        if (definition.ref.startsWith("form:")) {
+          recordNavPosition();
+          project.openDesign(definition.ref.slice(5));
+        }
       }
     }
   }
@@ -4343,6 +4419,12 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       rename: renameOpts,
       runCommand: runLanguageCommand,
       formatOnSave: computed(() => opts.settings.get().formatOnSave),
+      canGoBack,
+      onNavigate: (targetLine) => {
+        recordNavPosition(
+          targetLine !== undefined ? { kind: "code", unit, line: targetLine } : undefined,
+        );
+      },
     });
     effect(() => {
       code.setDiagnostics(unitDiagnostics.get().get(unit) ?? []);
@@ -4443,6 +4525,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       const tab = untrack(() => codeOutlineTab.get());
       if (!tab) return;
       const caret = { line, col: 1 };
+      if (focus) recordNavPosition({ kind: tab.kind, unit: tab.unit, line });
       if (tab.kind === "decl") {
         if (focus) openDeclaration(tab.unit)?.reveal(caret);
         else declViews.get(tab.unit)?.reveal(caret, false);
@@ -5857,6 +5940,10 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
     icon: "arrow-right",
     enabled: textActive,
   });
+  declare("last-position", "Last Position", "Code", {
+    icon: "arrow-left",
+    enabled: canGoBack,
+  });
   declare("find-references", "Find All References", "Code", {
     icon: "bulletlist",
     enabled: textActive,
@@ -6190,6 +6277,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       project.focusWindow(MAIN_WINDOW);
     });
   function showCodeAt(unit: string, line: number): void {
+    recordNavPosition({ kind: "code", unit, line });
     openCode(unit)?.reveal({ line, col: 1 });
   }
   return {

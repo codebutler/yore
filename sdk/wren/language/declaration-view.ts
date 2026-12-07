@@ -32,6 +32,8 @@ export interface DeclarationView {
   reveal(caret: Caret, focus?: boolean): void;
   /** The caret's line (the code Outline follows it). */
   caretLine(): number;
+  /** The caret's line and column. */
+  caret(): Caret;
   goToDefinition(): boolean;
   /** Find All References of the member (or class) on the caret's line. */
   findReferences(): boolean;
@@ -66,9 +68,9 @@ export function buildDeclarationView(
   // the caret.
   const tree = outline(decl.source);
   editor.foldRanges(foldRegions(tree)).separators(separatorLines(tree, decl.source));
-  const caretLine = signal(1);
-  editor.onSelectionChange(({ line }) => {
-    caretLine.set(line);
+  const caret = signal<Caret>({ line: 1, col: 1 });
+  editor.onSelectionChange(({ line, col }) => {
+    caret.set({ line, col });
   });
   const language = wireCodeLanguage(editor, {
     service: opts.language,
@@ -112,12 +114,13 @@ export function buildDeclarationView(
   return {
     pane,
     editor,
-    reveal(caret, focus = true) {
-      editor.setSelection(caret);
-      caretLine.set(caret.line);
+    reveal(next, focus = true) {
+      editor.setSelection(next);
+      caret.set(next);
       if (focus) editor.focus();
     },
-    caretLine: () => caretLine.get(),
+    caretLine: () => caret.get().line,
+    caret: () => caret.get(),
     goToDefinition: () => language.goToDefinition(),
     findReferences: () => language.findReferences(),
     renameSymbol: () => {

@@ -14,7 +14,7 @@ so the desktop boots from nothing.
   "Executor 2000" fork of ARDI's Executor, open-sourced 2008, MIT — see
   LICENSE; the optional cxmon debugger is GPLv2+, which makes the combined
   binary GPL-terms in practice, same as vendor/doom).
-- Pinned revision: `f10e0e02616050bcd7e55394aae0c68adfc22709` (codebutler/executor —
+- Pinned revision: `f48f516b732a1ae1fde801291e732b7bc2e5451f` (codebutler/executor —
   `master`; [#8](https://github.com/codebutler/executor/pull/8) publishes the
   MacTCP resolver in a discoverable System Folder resource file;
   [#9](https://github.com/codebutler/executor/pull/9) retargets screen drawing
@@ -28,11 +28,18 @@ so the desktop boots from nothing.
   already changed the view rectangle;
   [#13](https://github.com/codebutler/executor/pull/13) publishes a live
   rootless grow outline without resizing app pixels during synchronous
-  `GrowWindow` tracking — rootless bridge ABI v5)
+  `GrowWindow` tracking — rootless bridge ABI v5;
+  [#14](https://github.com/codebutler/executor/pull/14) completes the Platinum
+  Appearance Manager port M2–M4: WDEF 63/65/66/67, full SDK 1.0.4 `DrawTheme*`/
+  `SetTheme*`/`GetTheme*`/registration APIs, beveled menu bar & dividers,
+  full CDEF 2..31 control zoo, 21 color schemes & 18 highlight colors, 1-bit
+  degradation, and visual diff harness;
+  [#15](https://github.com/codebutler/executor/pull/15) exports `IDBFS` in
+  `EXPORTED_RUNTIME_METHODS` for Emscripten 4+/7 compatibility)
   + the submodule SHAs recorded by that revision.
-- Built with emscripten 3.1.74, boost 1.86.0, SDL2 source 2.32.10. The
-  build script uses Emscripten's local-port override to keep that SDL source
-  pinned even though emscripten 3.1.74's default SDL port names 2.30.9.
+- Built with emscripten 7.0.0-git (Homebrew), boost 1.86.0, SDL2 source 2.32.10.
+  The build script uses Emscripten's local-port override to keep that SDL source
+  pinned across Emscripten versions.
 - **No app-specific hacks.** An emulator must behave the same no matter which
   program is loaded — no creator/title matching, no per-app engine carve-outs,
   no guest-binary patches that dodge missing Toolbox behaviour.

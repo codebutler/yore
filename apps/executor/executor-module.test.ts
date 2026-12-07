@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { executorModule, executorRuntime, type ExecutorFs } from "./executor-module.ts";
+import {
+  executorIdbfs,
+  executorModule,
+  executorRuntime,
+  type ExecutorFs,
+} from "./executor-module.ts";
 
 function runtimeFixture() {
   const fs: ExecutorFs = {
@@ -74,4 +79,13 @@ test("Executor rejects missing runtime capabilities and preserves original FS er
     received = error;
   }
   expect(received).toBe(failure);
+});
+
+test("Executor accepts top-level Module.IDBFS without FS.filesystems", () => {
+  const { runtime } = runtimeFixture();
+  const idbfs = { mount() {} };
+  delete runtime.FS.filesystems;
+  const em7 = Object.assign(runtime, { IDBFS: idbfs });
+  const admitted = executorRuntime(em7);
+  expect(executorIdbfs(admitted)).toBe(idbfs);
 });

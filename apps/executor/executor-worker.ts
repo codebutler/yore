@@ -3,6 +3,7 @@ import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 import { SyncVfsClient, I_TURN } from "../../sdk/system/kernel/futex.ts";
 import { createVfsFs, wasiErrno } from "../../sdk/lib/emscripten-vfs-fs.ts";
 import {
+  executorIdbfs,
   executorRuntime,
   executorModule,
   loadExecutorFactory,
@@ -278,7 +279,7 @@ async function boot(msg: BootMessage) {
             });
         };
         if (!msg.nativeProfileDir) {
-          m.FS.mount(m.FS.filesystems.IDBFS, {}, idbfsDir);
+          m.FS.mount(executorIdbfs(m), {}, idbfsDir);
           m.addRunDependency("executor-idbfs");
           m.FS.syncfs(true, (err) => {
             if (err) console.warn("[executor-worker] IDBFS restore failed:", err);

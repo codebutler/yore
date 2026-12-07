@@ -79,7 +79,7 @@ const DEFAULT_DECOR: ExecutorDecorations = "frameless";
 export const DEFAULT_SYSTEM = "7.0.0";
 
 export const DEFAULT_PREFS: ExecutorPrefs = {
-  appearance: "mac",
+  appearance: "platinum",
   bpp: "auto",
   system: DEFAULT_SYSTEM,
   applzone: null,
@@ -141,7 +141,7 @@ function parsePrefs(raw: string | null): ExecutorPrefs {
   try {
     const j = JSON.parse(raw) as Partial<ExecutorPrefs>;
     const appearance: ExecutorAppearance =
-      j.appearance === "windows" || j.appearance === "platinum" ? j.appearance : "mac";
+      j.appearance === "mac" || j.appearance === "windows" ? j.appearance : "platinum";
     const bpp: ExecutorBpp = j.bpp === "1" || j.bpp === "32" ? j.bpp : "auto";
     const system =
       typeof j.system === "string" && /^\d+\.\d+(\.\d+)?$/.test(j.system)

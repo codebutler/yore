@@ -34,7 +34,7 @@ function fakeDacToneBus() {
   };
 }
 
-const registration1 = mock.module("../../../sdk/platform/audio.ts", () => ({
+const registration1 = mock.module("../../../sdk/system/audio/device.ts", () => ({
   createDacToneBus: fakeDacToneBus,
 }));
 if (registration1) await registration1;

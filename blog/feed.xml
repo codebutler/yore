@@ -5,7 +5,25 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T09:44:00Z</updated>
+  <updated>2026-12-07T13:18:00Z</updated>
+  <entry>
+    <title>Bringing Macromedia Fireworks MX back to Burst: live bevels, zoom, pan, eyedropper, and auto shapes</title>
+    <id>2026-12-07-burst-fireworks-live-effects-and-tools</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-burst-fireworks-live-effects-and-tools.md"/>
+    <published>2026-12-07T13:18:00Z</published>
+    <updated>2026-12-07T13:18:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="burst"/>
+    <category term="vector"/>
+    <category term="graphics"/>
+    <category term="skia"/>
+    <category term="svg"/>
+    <category term="fireworks"/>
+    <category term="toolkit"/>
+    <summary>Completed Burst&#39;s remaining v1 spec items from #2711 — live Bevel effects across both SVG and Skia with zero new native Skia bindings, plus Eyedropper, Hand, and Zoom tools — and filled out the rest of the Macromedia Fireworks MX studio loop with Star/Polygon auto shapes, inner shadows, contrast, preset styles, smart alignment guides, subselect inside groups, and a canvas context menu.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, spotless-bobcat" title="Session"/>
+    <content type="text/markdown" src="2026-12-07-burst-fireworks-live-effects-and-tools.md"/>
+  </entry>
   <entry>
     <title>Pure-TypeScript SMB client and server, tested live against Windows XP</title>
     <id>2026-12-07-smb-client-and-server</id>

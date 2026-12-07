@@ -1,7 +1,5 @@
 /**
  * App-accessible local storage and persisted settings helpers.
- *
- * @wren-hidden
  */
 
 export {

@@ -1,7 +1,5 @@
 /**
  * Hook for opening the YoreNet Status window without apps importing shell tray chrome.
- *
- * @wren-hidden
  */
 
 let opener: (() => Promise<void>) | null = null;

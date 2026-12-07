@@ -1,7 +1,5 @@
 /**
  * Audio device, analyser, PCM stream, audio bridge, drum synth, and media playback helpers.
- *
- * @wren-hidden
  */
 
 export * from "../../platform/audio.ts";

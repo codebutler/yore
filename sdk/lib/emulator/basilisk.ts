@@ -1,7 +1,5 @@
 /**
  * Basilisk II emulator host bridge, protocol constants, and ExtFS seeding.
- *
- * @wren-hidden
  */
 
 export * from "./internal/basilisk-extfs-seed.ts";

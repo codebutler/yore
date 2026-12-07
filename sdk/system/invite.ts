@@ -3,8 +3,6 @@
  * Shared by YoreLink sessions (`sdk/net/yorelink/invite.ts`) and folder-sync
  * (`sdk/system/sync/invite.ts`). Leaf module: WebCrypto + URL/btoa globals
  * only — no DOM, no transport, no storage, safe under `bun test`.
- *
- * @wren-hidden
  */
 
 const enc = new TextEncoder();

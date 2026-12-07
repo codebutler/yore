@@ -1,8 +1,6 @@
 /**
  * Collaborative document bindings, diffing, edit-gating, and shared undo history
  * for YoreLink-enabled toolkit apps.
- *
- * @wren-hidden
  */
 
 export * from "./internal/yorelink-doc.ts";

@@ -1,8 +1,6 @@
 /**
  * Classify an external or extracted `File` into a typed VFS ingest record
  * using plugin folds and magic-byte sniffing.
- *
- * @wren-hidden
  */
 
 import type { FileIcon } from "./internal/entries.ts";

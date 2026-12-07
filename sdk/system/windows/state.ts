@@ -1,7 +1,5 @@
 /**
  * Program-facing window state, instance metadata, policy hooks, and layout helpers.
- *
- * @wren-hidden
  */
 
 export {

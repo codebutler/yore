@@ -1,7 +1,5 @@
 /**
  * File opening and filename helpers for apps.
- *
- * @wren-hidden
  */
 
 export * from "./internal/file-opener.ts";

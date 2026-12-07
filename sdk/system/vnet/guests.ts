@@ -1,7 +1,5 @@
 /**
  * Virtual network guest naming, reachability policy, and address-learning types.
- *
- * @wren-hidden
  */
 
 export { registerVmName } from "./internal/vm-names.ts";

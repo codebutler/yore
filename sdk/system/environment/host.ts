@@ -1,7 +1,5 @@
 /**
  * Host display, viewport, input, system-info, color-scheme, scheduling, and font readiness helpers.
- *
- * @wren-hidden
  */
 
 export { onWindowResize } from "../../platform/display.ts";

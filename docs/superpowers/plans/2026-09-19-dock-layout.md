@@ -3,8 +3,8 @@
 **Issue:** #2698
 **Status:** draft, awaiting review
 **Date:** 2026-09-19
-**Origin:** Wrench planning ([2026-09-19-wrench-visual-basic-app.md](./2026-09-19-wrench-visual-basic-app.md)); survey of 23 apps' panel layouts
-**Sequencing:** [wrench-roadmap.md](./2026-09-19-wrench-roadmap.md) — D0 = roadmap I6, T0 = I5, D1/D2 = I11.
+**Origin:** Wrench planning; survey of 23 apps' panel layouts
+**Sequencing:** D0 = roadmap I6, T0 = I5, D1/D2 = I11.
 **Consumers (decision, Eric, 2026-09-19):** Burst and Wrench only. The other panel apps are intentionally simpler and stay on `SplitView`; nothing else migrates.
 **Blocks:** Wrench F1 (decision, Eric, 2026-09-19: DockLayout lands first)
 

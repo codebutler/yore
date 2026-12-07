@@ -400,7 +400,8 @@ instead of controls: see **Commands and the toolbar** below.
   Code) and their keys.
 - **A Code tab** has its own toolbar: the object and procedure lists, **View
   Object** (Shift+F7), **Toggle Breakpoint** (F9), **Quick Watch**
-  (Shift+F9, in break mode), **Go to Definition** (F12), **Collapse All**,
+  (Shift+F9, in break mode), **Last Position** (Ctrl+Shift+F2), **Go to
+  Definition** (F12), **Collapse All**,
   **Expand All**, **Add Procedure…**, **Insert File…** and **Bookmarks▾**.
   Find is Ctrl/⌘+F (or the right-click menu).
 - A toolbar too narrow for its buttons moves the last ones into a **»**
@@ -499,8 +500,11 @@ called anything.
   stopped, a hover shows the value instead (see Debugging).
 - **Go to Definition** (F12, or right-click a name) jumps to one of your own
   methods or classes — `refresh_()`, `this.total`, `Contacts.load()` in a
-  module, `Forms.Card`. It opens that file's Code tab. The right-click menu
-  also has **Open in Help**, **Toggle Breakpoint** and **Toggle Bookmark**.
+  module, `Forms.Card`. It opens that file's Code tab. **Last Position**
+  (Ctrl+Shift+F2, the Code toolbar's back arrow, or the right-click menu) jumps
+  back to where you came from, across files, declarations and controls. The
+  right-click menu also has **Open in Help**, **Toggle Breakpoint** and
+  **Toggle Bookmark**.
 - **Signature help**: typing `(` or `,` in a call shows how it is called
   above the line — every way it can be called (Wren tells methods apart by
   how many arguments they take, so `face.line(x1, y1, x2, y2)` and

@@ -153,6 +153,8 @@ export interface CodeView {
   bindCollaboration(collaboration: CodeCollaboration | null): void;
   /** The caret's line in the file. */
   caretLine(): number;
+  /** The caret's line and column in the file. */
+  caret(): Caret;
   /** The selection, or the expression at the caret (Quick Watch). */
   expression(): string;
   /** Go to Definition of the expression at the caret; false when it has
@@ -226,6 +228,11 @@ export interface CodeViewOpts {
   readonly formatOnSave: ReadSignal<boolean>;
   /** The project's type checking level (Code ▸ Type Checking). */
   readonly typing: { get(): TypingLevel; set(level: TypingLevel): void };
+  /** Whether Last Position has a previous place to jump back to. */
+  readonly canGoBack: ReadSignal<boolean>;
+  /** Called right before an in-file jump (Object/Procedure dropdown) so the
+   *  IDE can record the caret's current position for Last Position. */
+  readonly onNavigate?: (targetLine?: number) => void;
   /** Whether this editor takes the window's Code commands now (its tab is
    *  in front). */
   readonly active?: { get(): boolean };
@@ -235,7 +242,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   // The last text this view put in the store, so an echo is not re-applied.
   let lastSet: string | null = null;
   const diagnostics = signal<readonly CodeEditorDiagnostic[]>([]);
-  const caretLine = signal(1);
+  const caret = signal<Caret>({ line: 1, col: 1 });
+  const caretLine = computed(() => caret.get().line);
 
   const tree = computed(() => outline(store.code.get()));
   const formName = store.className;
@@ -259,12 +267,16 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       // VB6: choosing an object jumps to (or stubs) its default event.
       if (object === GENERAL) {
         procedureValue.set(DECLARATIONS);
+        opts.onNavigate?.(1);
         reveal({ line: 1, col: 1 });
         return;
       }
       const target = store.eventObjects.get().find((o) => o.name === object);
       const event = target?.events[0];
-      if (event) showHandler(object, event);
+      if (event) {
+        opts.onNavigate?.();
+        showHandler(object, event);
+      }
     })
     // Shrinks before the buttons do: a narrow Code pane keeps every button.
     .w(200)
@@ -291,15 +303,20 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       procedureValue.set(procedure);
       const object = objectValue.get();
       if (object !== GENERAL) {
+        opts.onNavigate?.();
         showHandler(object, procedure);
         return;
       }
       if (procedure === DECLARATIONS) {
+        opts.onNavigate?.(1);
         reveal({ line: 1, col: 1 });
         return;
       }
       const member = generalMemberBySignature(tree.get(), formName.get(), procedure);
-      if (member) reveal({ line: member.startLine, col: 1 });
+      if (member) {
+        opts.onNavigate?.(member.startLine);
+        reveal({ line: member.startLine, col: 1 });
+      }
     })
     // Shrinks before the buttons do: a narrow Code pane keeps every button.
     .w(200)
@@ -386,6 +403,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       ideButton("search", "Quick Watch", "debug-quick-watch").bindEnabled(
         computed(() => paused?.get() === true),
       ),
+      ideButton("arrow-left", "Last Position", "last-position").bindEnabled(opts.canGoBack),
       ideButton("arrow-right", "Go to Definition", "go-to-definition"),
       new ToolbarSeparator(),
       ...foldCommands(editor).map((c) => editorButton(c.icon, c.label, c.run)),
@@ -413,8 +431,8 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     lastSet = text;
     store.setCode(text);
   });
-  editor.onSelectionChange(({ line }) => {
-    caretLine.set(line);
+  editor.onSelectionChange(({ line, col }) => {
+    caret.set({ line, col });
   });
 
   // An edit from elsewhere (a handler stub, a rename, an undo of one, a
@@ -484,6 +502,11 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
     unitLabel: opts.rename.unitLabel,
     ...(debug ? { values: { paused: debug.paused, tip: (e: string) => debug.tip(e) } } : {}),
     moreMenuItems: () => [
+      new Menu("Last Position")
+        .icon("arrow-left")
+        .shortcutHint(opts.shortcut("last-position"))
+        .enabled(opts.canGoBack.get())
+        .onClick(() => opts.command("last-position")),
       new Menu().separator(),
       ...(debug
         ? [
@@ -510,11 +533,11 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
   }
 
   // ── Navigation ──────────────────────────────────────────────────────────
-  function reveal(caret: Caret, focus = true): void {
+  function reveal(next: Caret, focus = true): void {
     opts.onShow();
     show(store.code.get());
-    editor.setSelection(caret);
-    caretLine.set(caret.line);
+    editor.setSelection(next);
+    caret.set(next);
     if (focus) editor.focus();
   }
 
@@ -614,6 +637,7 @@ export function buildCodeView(store: CodeSource, opts: CodeViewOpts): CodeView {
       solo.changed();
     },
     caretLine: () => caretLine.get(),
+    caret: () => caret.get(),
     expression: () => editor.expressionAtCaret(),
     goToDefinition: () => language.goToDefinition(),
     findReferences: () => language.findReferences(),

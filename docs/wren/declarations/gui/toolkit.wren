@@ -1743,7 +1743,7 @@ class Widget is WidgetNode {
   bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // The pointer's look over the widget.
-  cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
+  cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
 
   // A pointer drawn from an image over the widget: its address, the hotspot
   // (the pixel that points) and a fallback look.
@@ -2738,7 +2738,7 @@ class Style {
   underline(color as Color) as Style
 
   // Sets the pointer's shape over the widget ("pointer", "text", "move"…).
-  cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Style
+  cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Style
 }
 
 // A search box: a magnifier, a bare text field and a clear button. It keeps

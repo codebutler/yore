@@ -24,15 +24,28 @@ function opts(calls: string[] = [], over: Partial<BurstViewOpts> = {}): BurstVie
   return {
     onToolPick: (tool) => calls.push(`tool:${tool}`),
     onSnapToggle: () => calls.push("snap"),
+    onGridToggle: () => calls.push("grid"),
     onPlace: () => calls.push("place"),
     onExitSymbol: () => calls.push("exit-symbol"),
     onDelete: () => calls.push("delete"),
+    onDuplicate: () => calls.push("duplicate"),
+    onFlip: (axis) => calls.push(`flip:${axis}`),
+    onCopy: () => calls.push("copy"),
+    onCut: () => calls.push("cut"),
+    onPaste: () => calls.push("paste"),
     onGroup: () => calls.push("group"),
     onUngroup: () => calls.push("ungroup"),
     onReorder: (where) => calls.push(`reorder:${where}`),
     onSelectAll: () => calls.push("select-all"),
     onUndo: () => calls.push("undo"),
     onRedo: () => calls.push("redo"),
+    onZoomIn: () => calls.push("zoom-in"),
+    onZoomOut: () => calls.push("zoom-out"),
+    onZoomSet: (z) => calls.push(`zoom:${String(z)}`),
+    onZoomFit: () => calls.push("zoom-fit"),
+    onFillColor: (c) => calls.push(`fill:${c}`),
+    onStrokeColor: (c) => calls.push(`stroke:${c}`),
+    onSwapColors: () => calls.push("swap-colors"),
     onShare: () => calls.push("share"),
     canShare: true,
     onShareStatusClick() {},
@@ -60,19 +73,43 @@ function press(renderer: RecordingRenderer, id: number, key: string, mods = {}, 
 
 const TOOL_CHORDS: Record<string, string | undefined> = {
   select: "v",
+  subselect: "a",
   rect: "r",
   ellipse: "o",
+  polygon: "s",
   line: "l",
   pen: "p",
-  subselect: "a",
   text: "t",
-  slice: undefined,
+  slice: "k",
+  eyedropper: "i",
+  hand: "h",
+  zoom: "z",
 };
+
+const READ_ONLY_ENABLED = new Set([
+  "burst.share",
+  "burst.snap",
+  "burst.grid",
+  "burst.tool-hand",
+  "burst.tool-zoom",
+  "burst.zoom-in",
+  "burst.zoom-out",
+  "burst.zoom-actual",
+  "burst.zoom-fit",
+]);
 
 const COMMAND_IDS = [
   ...Object.keys(TOOL_CHORDS).map((id) => `burst.tool-${id}`),
   "burst.place-image",
   "burst.snap",
+  "burst.grid",
+  "burst.zoom-in",
+  "burst.zoom-out",
+  "burst.zoom-actual",
+  "burst.zoom-fit",
+  "burst.duplicate",
+  "burst.flip-h",
+  "burst.flip-v",
   "burst.group",
   "burst.ungroup",
   "burst.bring-forward",
@@ -202,25 +239,34 @@ test("Delete and Backspace delete once, but not while typing", () => {
   expect(calls).toEqual([]);
 });
 
-test("a read-only window greys the editing commands out and ignores their chords", () => {
+test("a read-only window greys the editing commands out and keeps view tools active", () => {
   const renderer = new RecordingRenderer();
   const calls: string[] = [];
   const view = buildBurstView(recordingWindow(renderer), opts(calls));
   view.setEditable(false);
-  for (const id of COMMAND_IDS.filter((c) => c !== "burst.share" && c !== "burst.snap"))
-    expect(view.root.command(id)?.isEnabled()).toBe(false);
+  for (const id of COMMAND_IDS)
+    expect(view.root.command(id)?.isEnabled()).toBe(READ_ONLY_ENABLED.has(id));
   press(renderer, view.canvas.id, "r");
   press(renderer, view.canvas.id, "Delete");
   press(renderer, view.canvas.id, "g", { ctrl: true });
   expect(calls).toEqual([]);
+  // Hand and Zoom stay usable in a read-only peer window.
+  press(renderer, view.canvas.id, "h");
+  press(renderer, view.canvas.id, "z");
+  expect(calls).toEqual(["tool:hand", "tool:zoom"]);
   view.setEditable(true);
   expect(view.root.command("burst.delete")?.isEnabled()).toBe(true);
 });
 
-test("the canvas declares select-all, undo and redo as edit operations", () => {
+test("the canvas declares select-all, clipboard, undo and redo as edit operations", () => {
   const calls: string[] = [];
   const view = buildBurstView(recordingWindow(), opts(calls));
   expect(view.canvas.getEditOperations()).toEqual(["select-all"]);
+  view.setClipboardState(true, false);
+  expect(view.canvas.getEditOperations()).toEqual(["select-all", "copy", "cut"]);
+  view.setClipboardState(true, true);
+  expect(view.canvas.getEditOperations()).toEqual(["select-all", "copy", "cut", "paste"]);
+  view.setClipboardState(false, false);
   view.setHistoryState(true, false);
   expect(view.canvas.getEditOperations()).toEqual(["select-all", "undo"]);
   view.setHistoryState(true, true);
@@ -500,3 +546,171 @@ for (const route of ["command", "palette"] as const) {
     }
   });
 }
+
+test("driver supports zoom (with 1x SVG export), eyedropper sampling, hand panning and duplicate", async () => {
+  const host = recordingEnvironment(800);
+  const window = new Window({ frame: { name: "burst-tools-integration" } });
+  host.environment.mount(window);
+  const view = buildBurstView(window, opts());
+  const entry: BurstEntry = {
+    win: window,
+    view,
+    driver: null,
+    path: null,
+    id: null,
+    doc: null,
+    panels: null,
+    tool: "select",
+    snap: true,
+    selectedId: null,
+    selectedIds: new Set(),
+    activeLayerId: null,
+    saveTimer: null,
+    history: null,
+    unfollow: null,
+    drag: null,
+    marquee: null,
+    pen: null,
+    editing: null,
+    symbolEdit: null,
+    share: null,
+    shareMod: null,
+    shareInfo: null,
+    readOnly: false,
+    isPeer: false,
+    serializeDoc: null,
+  };
+  try {
+    const driver = createBurstDriver(
+      {
+        artboard: view.artboard,
+        canvas: view.canvas,
+        props: view.propsHost,
+        layers: view.layersHost,
+        layerTools: view.layerToolsHost,
+      },
+      entry,
+    );
+    await driver.ready;
+    const doc = requiredFixtureValue(driver.getDoc(), "loaded Burst doc");
+    doc.layers[0].objects.push(
+      {
+        id: 10,
+        kind: "rect",
+        name: "Source",
+        x: 10,
+        y: 10,
+        w: 40,
+        h: 40,
+        fill: { type: "solid", color: "#e63946" },
+        stroke: { color: "#1d3557", width: 2 },
+        effects: [],
+      },
+      {
+        id: 11,
+        kind: "rect",
+        name: "Target",
+        x: 80,
+        y: 10,
+        w: 40,
+        h: 40,
+        fill: { type: "solid", color: "#4a90d9" },
+        stroke: { color: "#1f3a5f", width: 1 },
+        effects: [],
+      },
+    );
+    doc.nextId = 12;
+
+    // Select Target, switch to Eyedropper, click Source → applies #e63946 to Target fill!
+    entry.selectedIds = new Set([11]);
+    entry.selectedId = 11;
+    driver.pickTool("eyedropper");
+    host.renderer.emit({
+      type: "vector-canvas-pointer",
+      id: view.canvas.id,
+      sample: {
+        phase: "down",
+        x: 20,
+        y: 20,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: 0,
+        buttons: 1,
+        pressure: 0.5,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        hit: null,
+      },
+    });
+    expect(doc.layers[0].objects[1]?.fill).toEqual({ type: "solid", color: "#e63946" });
+    expect(entry.activeFill).toBe("#e63946");
+
+    // Duplicate creates a third object shifted by (10, 10).
+    driver.duplicateSelection();
+    expect(doc.layers[0].objects).toHaveLength(3);
+    expect(doc.layers[0].objects[2]?.x).toBe(90);
+
+    // Zoom in scales the scene and Artboard, while exportSvg still outputs logical 1x doc dimensions.
+    driver.setZoom(2);
+    expect(view.canvas.getScene().width).toBe(doc.width * 2);
+    expect(view.canvas.getScene().viewBox).toEqual({
+      x: 0,
+      y: 0,
+      width: doc.width,
+      height: doc.height,
+    });
+    const svg = driver.exportSvg();
+    expect(svg).toContain(`width="${String(doc.width)}" height="${String(doc.height)}"`);
+    expect(view.canvas.getScene().width).toBe(doc.width * 2);
+
+    // Hand tool sets grab cursor and pans the artboard via scrollTo.
+    driver.pickTool("hand");
+    expect(view.canvas.getScene().cursor).toBe("grab");
+    host.renderer.emit({
+      type: "pointer",
+      id: view.artboard.id,
+      phase: "down",
+      pointerId: 2,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 1,
+      clientX: 100,
+      clientY: 100,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(view.canvas.getScene().cursor).toBe("grabbing");
+    const boxRect = {
+      type: "rect" as const,
+      rect: { left: 0, top: 0, right: 7, bottom: 7, width: 7, height: 7 },
+    };
+    host.renderer.commandResults.push(boxRect, boxRect, boxRect);
+    host.renderer.emit({
+      type: "pointer",
+      id: view.artboard.id,
+      phase: "move",
+      pointerId: 2,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 1,
+      clientX: 70,
+      clientY: 60,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(entry.scrollPos).toEqual({ left: 30, top: 40 });
+    host.renderer.emit({
+      type: "pointer",
+      id: view.artboard.id,
+      phase: "up",
+      pointerId: 2,
+      pointerType: "mouse",
+      button: 0,
+      buttons: 0,
+      clientX: 70,
+      clientY: 60,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(view.canvas.getScene().cursor).toBe("grab");
+  } finally {
+    window.dispose();
+    host.environment.dispose();
+  }
+});

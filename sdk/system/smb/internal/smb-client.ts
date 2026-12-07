@@ -396,7 +396,7 @@ async function handshakeSmb2(
       if (signingRequired && !guestOrNull && !isGuest) {
         signingKey =
           dialect >= SMB2_DIALECT.V300
-            ? sp800108Kdf(
+            ? await sp800108Kdf(
                 exportedSessionKey,
                 encodeOem("SMB2AESCMAC\0"),
                 encodeOem("SmbSign\0"),
@@ -411,7 +411,7 @@ async function handshakeSmb2(
         const copy = req.slice();
         const dv = new DataView(copy.buffer);
         dv.setUint32(16, (dv.getUint32(16, true) | SMB2_FLAG.SIGNED) >>> 0, true);
-        const sig = computeSmb2Signature(dialect, signingKey, copy);
+        const sig = await computeSmb2Signature(dialect, signingKey, copy);
         copy.set(sig, 48);
         return await transport.roundTrip(copy);
       }

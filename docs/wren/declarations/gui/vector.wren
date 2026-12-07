@@ -218,8 +218,8 @@ class VectorCanvasState {
   // Selection outlines and handles, drawn above the artwork (never exported).
   overlay as List(of VectorCanvasNode)
 
-  // The pointer's look over the scene: "default" or "crosshair".
-  cursor as "default" or "crosshair" or Null
+  // The pointer's look over the scene.
+  cursor as "default" or "crosshair" or "grab" or "grabbing" or "zoom-in" or "zoom-out" or "move" or "copy" or "pointer" or "text" or Null
 
   // A text field editing a text shape in place.
   textEditor as VectorCanvasTextEditor or Null
@@ -375,10 +375,10 @@ class VectorCanvasStroke {
   dash as List(of Num) or Null
 }
 
-// A visual effect on a shape: a drop shadow, a glow, a blur, or a colour
-// adjustment.
+// A visual effect on a shape: a drop/inner shadow, a glow, a bevel, a blur,
+// or a colour adjustment.
 class VectorCanvasEffect {
-  // "shadow", "glow", "blur" or "adjust".
+  // "shadow", "glow", "bevel", "blur" or "adjust".
   type as String
 
   // A shadow's or glow's colour.
@@ -393,11 +393,30 @@ class VectorCanvasEffect {
   // A shadow's vertical offset.
   dy as Num or Null
 
+  // Cast the shadow inside the shape instead of behind it.
+  inner as Bool or Null
+
+  // Bevel style: "inner" (default, raised inner rim), "outer" (raised outer
+  // rim) or "inset" (sunken inner rim).
+  mode as "inner" or "outer" or "inset" or Null
+
+  // The bevel rim's thickness, in scene units.
+  depth as Num or Null
+
+  // How softly the bevel rim blends, in scene units.
+  soft as Num or Null
+
+  // Light source angle, in degrees (135: top-left).
+  angle as Num or Null
+
   // A blur's radius.
   amount as Num or Null
 
   // An adjustment's brightness (1: unchanged).
   brightness as Num or Null
+
+  // An adjustment's contrast (1: unchanged).
+  contrast as Num or Null
 
   // An adjustment's saturation (1: unchanged).
   saturation as Num or Null

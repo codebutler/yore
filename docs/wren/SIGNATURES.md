@@ -3620,7 +3620,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Slants the text (on), or sets it upright.
 - `italic(_)` → `gui/toolkit.Widget.italic` — `italic(on as Bool)`. Slants the text (on), or sets it upright.
 - `bindItalic(_)` (Wren) — `bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is italic.
-- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
+- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
 - `cursorImage(_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
@@ -3937,7 +3937,7 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
-- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## SearchField (class is Widget, import "gui/toolkit")
 
@@ -5882,7 +5882,7 @@ A vector scene: its size, its shapes, an overlay of handles, and an open text fi
 - `viewBox` — `viewBox as VectorCanvasBounds or Null`. Optional logical coordinates independent of the painted pixel size.
 - `content` — `content as List(of VectorCanvasNode)`. The artwork, back to front (export writes it).
 - `overlay` — `overlay as List(of VectorCanvasNode)`. Selection outlines and handles, drawn above the artwork (never exported).
-- `cursor` — `cursor as "default" or "crosshair" or Null`. The pointer's look over the scene: "default" or "crosshair".
+- `cursor` — `cursor as "default" or "crosshair" or "grab" or "grabbing" or "zoom-in" or "zoom-out" or "move" or "copy" or "pointer" or "text" or Null`. The pointer's look over the scene.
 - `textEditor` — `textEditor as VectorCanvasTextEditor or Null`. A text field editing a text shape in place.
 - `appearance` — `appearance as "plain" or "checker" or Null`. `checker` (default): the artwork at its own size on a transparency checkerboard, flush at the widget's top-left — the host supplies any backdrop and scrolling (Burst hosts it on an `Artboard`). `plain`: no checkerboard, stretched to the widget.
 
@@ -5962,15 +5962,21 @@ A shape's outline.
 
 ## VectorCanvasEffect (value, import "gui/vector")
 
-A visual effect on a shape: a drop shadow, a glow, a blur, or a colour adjustment.
+A visual effect on a shape: a drop/inner shadow, a glow, a bevel, a blur, or a colour adjustment.
 
-- `type` — `type as String`. "shadow", "glow", "blur" or "adjust".
+- `type` — `type as String`. "shadow", "glow", "bevel", "blur" or "adjust".
 - `color` — `color as Color or Null`. A shadow's or glow's colour.
 - `blur` — `blur as Num or Null`. How far a shadow or glow spreads, or a blur's radius.
 - `dx` — `dx as Num or Null`. A shadow's horizontal offset.
 - `dy` — `dy as Num or Null`. A shadow's vertical offset.
+- `inner` — `inner as Bool or Null`. Cast the shadow inside the shape instead of behind it.
+- `mode` — `mode as "inner" or "outer" or "inset" or Null`. Bevel style: "inner" (default, raised inner rim), "outer" (raised outer rim) or "inset" (sunken inner rim).
+- `depth` — `depth as Num or Null`. The bevel rim's thickness, in scene units.
+- `soft` — `soft as Num or Null`. How softly the bevel rim blends, in scene units.
+- `angle` — `angle as Num or Null`. Light source angle, in degrees (135: top-left).
 - `amount` — `amount as Num or Null`. A blur's radius.
 - `brightness` — `brightness as Num or Null`. An adjustment's brightness (1: unchanged).
+- `contrast` — `contrast as Num or Null`. An adjustment's contrast (1: unchanged).
 - `saturation` — `saturation as Num or Null`. An adjustment's saturation (1: unchanged).
 
 ## VectorCanvasTransform (value, import "gui/vector")

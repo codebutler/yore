@@ -169,10 +169,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       bindDesktopWindowSystem(desktopWindows),
     );
     cleanup.splice(1, 0, unbindWindows);
-    // Cross-window drags (DocumentLayout's tabs) ask which window is under
-    // the pointer; the answer is the window system's own stacking.
-    const releaseWindowStack = installWindowStack((x, y) =>
-      frontmostAt(desktopWindows.windows().map(stackedWindow), x, y),
+    // Cross-window drags (DocumentLayout's tabs and DockLayout's panels) ask
+    // which window is under the pointer; the answer is the window system's
+    // own stacking.
+    const releaseWindowStack = installWindowStack((x, y, exclude) =>
+      frontmostAt(desktopWindows.windows().map(stackedWindow), x, y, exclude),
     );
     cleanup.unshift(releaseWindowStack);
     const windowMounts = createDesktopWindowMounts({

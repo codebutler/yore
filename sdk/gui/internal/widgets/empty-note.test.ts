@@ -5,7 +5,6 @@ import { describe, expect, test } from "bun:test";
 import { DataTable } from "./data-table.ts";
 import { makeDesignSurface } from "./design-surface.ts";
 import { DockLayout } from "./dock-layout.ts";
-import { DocumentTabs } from "./document-tabs.ts";
 import { EmptyState } from "./empty-state.ts";
 import { IconGrid } from "./icon-grid.ts";
 import { Text } from "./text.ts";
@@ -45,7 +44,6 @@ describe("a record-driven widget's empty note", () => {
   test("is not a child until it has text: a widget keeps the tree it had", () => {
     for (const widget of [
       new PropertyGrid(),
-      new DocumentTabs(),
       new ToolPalette(),
       new DataTable(),
       new Tree(),
@@ -89,13 +87,6 @@ describe("a record-driven widget's empty note", () => {
     expect(shown(table)).toBe("No rows");
     table.data([{ id: "r1", cells: ["Ada"] }]);
     expect(shown(table)).toBeNull();
-  });
-
-  test("DocumentTabs: a widget given to emptyState wins", () => {
-    const tabs = new DocumentTabs().empty("No tabs");
-    expect(shown(tabs)).toBe("No tabs");
-    tabs.emptyState(new Text("Open a file"));
-    expect(shown(tabs)).toBeNull();
   });
 
   test("ToolPalette and DockLayout: gone once they have tools, a panel or a center", () => {

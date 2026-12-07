@@ -111,6 +111,18 @@ export const desktopWindowHost: WindowHost = {
     requireDesktop();
     await (await import("../sdk/system/windows/internal/about-sheet.ts")).showAbout(win);
   },
+  // A single-line prompt sheet on `win` (loaded on first use).
+  async prompt(win, request) {
+    requireDesktop();
+    return await (
+      await import("../sdk/system/dialog.ts")
+    ).promptDialog(request.message, {
+      title: request.title,
+      defaultValue: request.defaultValue,
+      okLabel: request.okLabel,
+      parent: win,
+    });
+  },
 };
 
 /** The bound file system; a reader treats a rejection (none bound, a file

@@ -9,7 +9,7 @@ import { itemAt } from "../std/array.ts";
 // in client pixels in, a `Window.frameId()` (or null over the bare desktop)
 // out — never a window or a native node.
 
-export type FrontmostWindowAt = (x: number, y: number) => string | null;
+export type FrontmostWindowAt = (x: number, y: number, excludeFrameId?: string) => string | null;
 
 const sources: FrontmostWindowAt[] = [];
 
@@ -23,9 +23,16 @@ export function installWindowStack(source: FrontmostWindowAt): () => void {
   };
 }
 
+/** Whether a desktop window stack is installed (false in headless tests). */
+export function hasWindowStack(): boolean {
+  return sources.length > 0;
+}
+
 /** The frame id of the frontmost shown window containing (x, y), or null —
- *  also null when no desktop is installed (a headless host). */
-export function frontmostWindowAt(x: number, y: number): string | null {
+ *  also null when no desktop is installed (a headless host). Pass
+ *  `excludeFrameId` to look beneath a window being dragged (e.g. a floating
+ *  dock tool window). */
+export function frontmostWindowAt(x: number, y: number, excludeFrameId?: string): string | null {
   const source = itemAt(sources, sources.length - 1);
-  return source ? source(x, y) : null;
+  return source ? source(x, y, excludeFrameId) : null;
 }

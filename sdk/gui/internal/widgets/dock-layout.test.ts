@@ -22,7 +22,13 @@ import {
 } from "../dock-layout-model.ts";
 import { computed, signal } from "../../../std/signal.ts";
 import { Box } from "./box.ts";
-import { DOCK_DEFAULT_MODE, DockLayout, dockPanelMenuRows } from "./dock-layout.ts";
+import {
+  DOCK_DEFAULT_MODE,
+  DockLayout,
+  dockPanelMenuRows,
+  type DockPanelAdoptRequest,
+} from "./dock-layout.ts";
+import { installWindowStack } from "../../../platform/window-stack.ts";
 import { Window } from "./window.ts";
 import type { DockFloatHost, DockFloatRequest } from "../dock-float-host.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
@@ -47,7 +53,7 @@ function useFloatHost(dock: DockLayout, host: TestFloat): void {
 }
 import { DockPanelFrame } from "./dock-panel-frame.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
-import { Menu, sourceRows } from "../menu-tree.ts";
+import { Menu, menuOpening, sourceRows } from "../menu-tree.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
@@ -644,7 +650,7 @@ test("a closed panel's content is not built until it is first shown", () => {
   expect(built.output).toBe(1);
 });
 
-test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
+test("viewMenuItems lists panels with checkmarks, Layouts, then Reset Layout", () => {
   const { dock } = fixture();
   dock.close("layers");
   const items = dock.viewMenuItems();
@@ -652,13 +658,14 @@ test("viewMenuItems lists panels with checkmarks, then Reset Layout", () => {
     "Properties",
     "Layers",
     "-",
+    "Layouts",
     "Reset Layout",
   ]);
-  expect(items.map((item) => item.isChecked())).toEqual([true, false, false, false]);
+  expect(items.map((item) => item.isChecked())).toEqual([true, false, false, false, false]);
   items[1].click();
   expect(dock.isPanelVisible("layers")).toBe(true);
   dock.close("props");
-  items[3].click();
+  items[4].click();
   expect(dock.isPanelVisible("props")).toBe(true);
 });
 
@@ -705,8 +712,11 @@ test("a dock panel is a View command that toggles it", () => {
     "Layers",
     "History",
     "-",
+    "Layouts",
     "Reset Layout",
   ]);
+  expect(win.command("view.layouts")?.getLabel()).toBe("Layouts");
+  expect(win.command("view.save-layout")?.getLabel()).toBe("Save Layout…");
   // A panel declared once the layout is in its window is a command too, and
   // a title change follows.
   dock.panel({ id: "output", title: "Output" });
@@ -728,6 +738,8 @@ test("a dock panel is a View command that toggles it", () => {
   expect(win.command("view.panel.history")).toBe(history);
   dock.dispose();
   expect(win.command("view.panel.history")).toBeNull();
+  expect(win.command("view.layouts")).toBeNull();
+  expect(win.command("view.save-layout")).toBeNull();
   expect(win.command("view.reset-layout")).toBeNull();
 });
 
@@ -2146,4 +2158,476 @@ test("a float closes through the host that opened it, even once floating is off"
   dock.floating(false);
   dock.dispose();
   expect(closed).toEqual([windows[0]]);
+});
+
+test("D5 named layouts: save, switch (retaining live content), delete, and persist", () => {
+  const values = store();
+  const first = mounted({ persistKey: "d5.dock" });
+  expect(first.dock.savedLayouts()).toEqual([]);
+  expect(first.dock.activeLayout()).toBeNull();
+
+  // Save default as "Full", then close Layers and save as "Compact".
+  first.dock.saveLayout("Full");
+  expect(first.dock.activeLayout()).toBe("Full");
+  first.dock.close("layers");
+  expect(first.dock.activeLayout()).toBeNull(); // modified clears active mark
+  first.dock.saveLayout("  Compact  ");
+  expect(first.dock.savedLayouts()).toEqual(["Full", "Compact"]);
+  expect(first.dock.activeLayout()).toBe("Compact");
+  expect(values.has("yore-dock.d5.dock:layouts")).toBe(true);
+
+  // Blank names are ignored.
+  first.dock.saveLayout("   ");
+  expect(first.dock.savedLayouts()).toEqual(["Full", "Compact"]);
+
+  // Switch back to "Full": Layers reopens with the exact same live widget.
+  first.dock.applyLayout("Full");
+  expect(first.dock.isPanelVisible("layers")).toBe(true);
+  expect(first.dock.activeLayout()).toBe("Full");
+  expect(within(first.layers, first.dock)).toBe(true);
+
+  // Unknown layout name is a safe no-op.
+  first.dock.applyLayout("Nonexistent");
+  expect(first.dock.activeLayout()).toBe("Full");
+
+  // A second mount sharing storage sees the saved layouts and applies them.
+  const second = mounted({ persistKey: "d5.dock" });
+  expect(second.dock.savedLayouts()).toEqual(["Full", "Compact"]);
+  second.dock.applyLayout("Compact");
+  expect(second.dock.isPanelVisible("layers")).toBe(false);
+  expect(second.dock.activeLayout()).toBe("Compact");
+
+  // Deleting in one layout removes it from storage so the other sees it gone.
+  second.dock.deleteLayout("Compact");
+  expect(second.dock.savedLayouts()).toEqual(["Full"]);
+  expect(second.dock.activeLayout()).toBeNull();
+  expect(first.dock.savedLayouts()).toEqual(["Full"]);
+
+  // Deleting the last layout cleans up the storage key.
+  second.dock.deleteLayout("Full");
+  expect(values.has("yore-dock.d5.dock:layouts")).toBe(false);
+});
+
+test("D5 Layouts submenu lists saved layouts, Save Layout… prompt, and Delete Layout", async () => {
+  const values = store();
+  const prompted: { message: string; title?: string; defaultValue?: string }[] = [];
+  let nextAnswer: string | null = "Minimal";
+  const env = recordingEnvironment(320, true, {
+    host: {
+      windows: {
+        ...recordingWindowHost().host,
+        prompt: (_win, request) => {
+          prompted.push(request);
+          return Promise.resolve(nextAnswer);
+        },
+      },
+      widgetState: memoryWidgetState(values),
+    },
+  });
+  const { dock } = fixture({ persistKey: "d5-menu.dock" });
+  const win = new Window({ frame: { name: "owner" } }).child(dock);
+  env.environment.mount(win);
+
+  const openLayouts = () => {
+    const menu = dock.layoutsMenu();
+    menuOpening(menu);
+    return menu.items();
+  };
+
+  // Initially only "Save Layout…" (no Delete Layout when empty).
+  expect(openLayouts().map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
+    "Save Layout…",
+  ]);
+
+  // Clicking "Save Layout…" prompts and saves the current arrangement.
+  dock.close("layers");
+  const saveItem = openLayouts()[0];
+  saveItem.click();
+  await settle();
+  expect(prompted).toEqual([
+    { message: "Layout name:", title: "Save Layout", okLabel: "Save", defaultValue: "" },
+  ]);
+  expect(dock.savedLayouts()).toEqual(["Minimal"]);
+  expect(dock.activeLayout()).toBe("Minimal");
+
+  // Opening Layouts now lists "Minimal" (checked radio), separator, Save Layout…, Delete Layout ▸.
+  const rows = openLayouts();
+  expect(rows.map((item) => (item.isSeparator() ? "-" : item.getText()))).toEqual([
+    "Minimal",
+    "-",
+    "Save Layout…",
+    "Delete Layout",
+  ]);
+  expect(rows[0].getIndicator()).toBe("radio");
+  expect(rows[0].isChecked()).toBe(true);
+
+  // Reset Layout restores Layers and clears the radio mark; clicking "Minimal" switches back.
+  dock.reset();
+  expect(dock.isPanelVisible("layers")).toBe(true);
+  const afterReset = openLayouts();
+  expect(afterReset[0].isChecked()).toBe(false);
+  afterReset[0].click();
+  expect(dock.isPanelVisible("layers")).toBe(false);
+  expect(dock.activeLayout()).toBe("Minimal");
+
+  // Delete Layout ▸ removes "Minimal".
+  const deleteMenu = openLayouts()[3];
+  expect(deleteMenu.items().map((item) => item.getText())).toEqual(["Minimal"]);
+  deleteMenu.items()[0].click();
+  expect(dock.savedLayouts()).toEqual([]);
+  expect(openLayouts().map((item) => item.getText())).toEqual(["Save Layout…"]);
+
+  // Cancelling the prompt saves nothing.
+  nextAnswer = null;
+  openLayouts()[0].click();
+  await settle();
+  expect(dock.savedLayouts()).toEqual([]);
+});
+
+/** Map-backed measure responder for multi-window drag tests (by WidgetId). */
+function bindMeasureRects(renderer: RecordingRenderer, rects: Map<WidgetId, Rect>): void {
+  const base = renderer.command.bind(renderer);
+  const zero: Rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  renderer.command = (tree, command) => {
+    if (command.type === "measure") {
+      return { type: "rect", rect: rects.get(command.id) ?? zero };
+    }
+    return base(tree, command);
+  };
+}
+
+test("D6 cross-window header drag transfers a unique panel live between two same-key windows", () => {
+  const env = hostEnvironment();
+  const count = signal(1);
+  let liveInspector: Box | null = null;
+  const inspectorTool = new Box();
+
+  const dockA = new DockLayout({
+    key: "app.dock",
+    defaultLayout: dockLayout(dockSplit("x", [dockCenter(), dockTabs(["inspector"])], [1, 200])),
+  });
+  dockA
+    .onPanelNeeded((id) => {
+      if (id !== "inspector") return;
+      liveInspector = new Box().bindText(computed(() => `count:${String(count.get())}`));
+      dockA.panelContent(id, liveInspector);
+    })
+    .panel({ id: "inspector", title: "Inspector", headerTools: [inspectorTool] })
+    .center(new Box());
+
+  const dockB = new DockLayout({
+    key: "app.dock",
+    defaultLayout: dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 200])),
+  })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .center(new Box());
+
+  const adopted: DockPanelAdoptRequest[] = [];
+  dockB.onPanelAdopt((req) => adopted.push(req));
+
+  const winA = new Window({ frame: { name: "win-a" } }).child(dockA);
+  const winB = new Window({ frame: { name: "win-b" } }).child(dockB);
+  env.environment.mount(winA);
+  env.environment.mount(winB);
+
+  const frameA = String(windowSystem(winA).frameId());
+  const frameB = String(windowSystem(winB).frameId());
+  const uninstall = installWindowStack((x) =>
+    x < 450 ? frameA : x >= 500 && x < 900 ? frameB : null,
+  );
+
+  try {
+    const rects = new Map<WidgetId, Rect>([
+      [dockA.id, { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }],
+      [dockB.id, { left: 500, top: 0, right: 900, bottom: 400, width: 400, height: 400 }],
+      [
+        frames(dockA)[0].id,
+        { left: 200, top: 0, right: 400, bottom: 400, width: 200, height: 400 },
+      ],
+      [
+        frames(dockB)[0].id,
+        { left: 700, top: 0, right: 900, bottom: 400, width: 200, height: 400 },
+      ],
+    ]);
+    bindMeasureRects(env.renderer, rects);
+
+    const grip = band(frames(dockA)[0]);
+    const treeA = env.renderer.mounts[0];
+    // Lift from Window A, drag to Window B's left outer-edge guide (520, 200), drop.
+    env.renderer.emit(pointer(grip.id, "down", 300, 12), treeA);
+    env.renderer.emit(pointer(grip.id, "move", 520, 200), treeA);
+    env.renderer.emit(pointer(grip.id, "up", 520, 200), treeA);
+
+    expect(shape(dockA.value().root)).toBe("C");
+    expect(dockA.getPanelNames()).toEqual([]);
+    expect(winA.command("view.panel.inspector")).toBeNull();
+
+    expect(shape(dockB.value().root)).toEqual({ x: ["inspector", "C", "props"] });
+    expect(dockB.getPanelNames()).toEqual(["props", "inspector"]);
+    expect(winB.command("view.panel.inspector")?.getLabel()).toBe("Inspector");
+    expect(adopted).toEqual([{ panel: "inspector", from: winA, transferred: true }]);
+
+    // The exact same live widget + tool moved into Window B.
+    const moved = requiredFixtureValue(liveInspector, "expected liveInspector");
+    expect(within(moved, dockB)).toBe(true);
+    expect(within(inspectorTool, dockB)).toBe(true);
+
+    // Disposing Window A leaves the transferred panel and its reactive scope alive in B.
+    winA.dispose();
+    expect(moved.lifecycle).toBe("mounted");
+    count.set(42);
+    expect(widgetKernel(moved).state.content.text).toBe("count:42");
+  } finally {
+    uninstall();
+    if (winA.lifecycle !== "disposed") winA.dispose();
+    winB.dispose();
+  }
+});
+
+test("D6 cross-window header drag between two same-app windows closes source copy and docks target's own copy", () => {
+  const env = hostEnvironment();
+  const layersA = new Box();
+  const layersB = new Box();
+
+  const dockA = new DockLayout({ persistKey: "burst.dock", defaultLayout: burstDefault() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers", content: layersA })
+    .center(new Box());
+
+  const dockB = new DockLayout({ persistKey: "burst.dock", defaultLayout: burstDefault() })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .panel({ id: "layers", title: "Layers", content: layersB })
+    .center(new Box());
+
+  const adopted: DockPanelAdoptRequest[] = [];
+  dockB.onPanelAdopt((req) => adopted.push(req));
+
+  const winA = new Window({ frame: { name: "burst-a" } }).child(dockA);
+  const winB = new Window({ frame: { name: "burst-b" } }).child(dockB);
+  env.environment.mount(winA);
+  env.environment.mount(winB);
+  dockB.close("layers");
+  expect(dockB.isPanelVisible("layers")).toBe(false);
+
+  const frameA = String(windowSystem(winA).frameId());
+  const frameB = String(windowSystem(winB).frameId());
+  const uninstall = installWindowStack((x) =>
+    x < 450 ? frameA : x >= 500 && x < 900 ? frameB : null,
+  );
+
+  try {
+    const rects = new Map<WidgetId, Rect>([
+      [dockA.id, { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }],
+      [dockB.id, { left: 500, top: 0, right: 900, bottom: 400, width: 400, height: 400 }],
+      [
+        frames(dockA)[0].id,
+        { left: 200, top: 0, right: 400, bottom: 200, width: 200, height: 200 },
+      ],
+      [
+        frames(dockA)[1].id,
+        { left: 200, top: 200, right: 400, bottom: 400, width: 200, height: 200 },
+      ],
+      [
+        frames(dockB)[0].id,
+        { left: 700, top: 0, right: 900, bottom: 400, width: 200, height: 400 },
+      ],
+    ]);
+    bindMeasureRects(env.renderer, rects);
+
+    const grip = band(frames(dockA)[1]); // layers in A
+    const treeA = env.renderer.mounts[0];
+    env.renderer.emit(pointer(grip.id, "down", 300, 210), treeA);
+    env.renderer.emit(pointer(grip.id, "move", 520, 200), treeA); // B's left outer-edge guide
+    env.renderer.emit(pointer(grip.id, "up", 520, 200), treeA);
+
+    // Source closed its copy (keeping its own layersA parked for reopen); target docked its own layersB.
+    expect(dockA.isPanelVisible("layers")).toBe(false);
+    expect(within(layersA, dockA)).toBe(true);
+    expect(shape(dockB.value().root)).toEqual({ x: ["layers", "C", "props"] });
+    expect(within(layersB, dockB)).toBe(true);
+    expect(adopted).toEqual([{ panel: "layers", from: winA, transferred: false }]);
+  } finally {
+    uninstall();
+    winA.dispose();
+    winB.dispose();
+  }
+});
+
+test("D6 dragging a floating tool window over a same-key peer docks into that peer", async () => {
+  const env = hostEnvironment();
+  const { host, windows, closed } = floatHost(env);
+  const inspector = new Box();
+
+  const dockA = new DockLayout({
+    key: "ide.dock",
+    defaultLayout: dockLayout(dockSplit("x", [dockCenter(), dockTabs(["inspector"])], [1, 200])),
+  })
+    .panel({ id: "inspector", title: "Inspector", content: inspector })
+    .center(new Box())
+    .floating();
+
+  const dockB = new DockLayout({
+    key: "ide.dock",
+    defaultLayout: dockLayout(dockSplit("x", [dockCenter(), dockTabs(["props"])], [1, 200])),
+  })
+    .panel({ id: "props", title: "Properties", content: new Box() })
+    .center(new Box())
+    .floating();
+
+  const winA = new Window({ frame: { name: "ide-a" } }).child(dockA);
+  const winB = new Window({ frame: { name: "ide-b" } }).child(dockB);
+  env.environment.mount(winA);
+  env.environment.mount(winB);
+  useFloatHost(dockA, host);
+
+  dockA.float("inspector", floatRect);
+  await settle();
+  expect(windows).toHaveLength(1);
+  const floatWin = windows[0];
+  const floatFrameId = String(windowSystem(floatWin).frameId());
+  const frameA = String(windowSystem(winA).frameId());
+  const frameB = String(windowSystem(winB).frameId());
+
+  // The floating tool window sits on top of everything; excluding it reveals winB underneath.
+  const uninstall = installWindowStack((x, _y, exclude) => {
+    if (exclude !== floatFrameId) return floatFrameId;
+    return x < 450 ? frameA : x >= 500 && x < 900 ? frameB : null;
+  });
+
+  try {
+    const rects = new Map<WidgetId, Rect>([
+      [dockA.id, { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }],
+      [dockB.id, { left: 500, top: 0, right: 900, bottom: 400, width: 400, height: 400 }],
+      [
+        frames(dockB)[0].id,
+        { left: 700, top: 0, right: 900, bottom: 400, width: 200, height: 400 },
+      ],
+    ]);
+    bindMeasureRects(env.renderer, rects);
+
+    const floatTree = requiredFixtureValue(env.renderer.mounts.at(-1), "float window mount");
+    const frame = { left: 100, top: 100, width: 220, height: 320 };
+    env.renderer.emit(
+      {
+        type: "window-frame",
+        id: windowSystem(floatWin).frameId(),
+        event: { type: "drag-start", gesture: { pointer: { x: 110, y: 110 }, frame } },
+      },
+      floatTree,
+    );
+    env.renderer.emit(
+      {
+        type: "window-frame",
+        id: windowSystem(floatWin).frameId(),
+        event: {
+          type: "drag-move",
+          gesture: { frame, delta: { x: 410, y: 90 }, scale: 1 }, // (520, 200) -> B's left guide
+        },
+      },
+      floatTree,
+    );
+    env.renderer.emit(
+      {
+        type: "window-frame",
+        id: windowSystem(floatWin).frameId(),
+        event: { type: "drag-end", gesture: { frame } },
+      },
+      floatTree,
+    );
+
+    expect(closed).toEqual([floatWin]);
+    expect(dockA.value().floating).toEqual([]);
+    expect(dockA.getPanelNames()).toEqual([]);
+    expect(shape(dockB.value().root)).toEqual({ x: ["inspector", "C", "props"] });
+    expect(within(inspector, dockB)).toBe(true);
+  } finally {
+    uninstall();
+    winA.dispose();
+    winB.dispose();
+  }
+});
+
+test("D6 ignores peers with a different key and Escape cancels a cross-window drag", () => {
+  const env = hostEnvironment();
+  const dockA = new DockLayout({
+    key: "burst.dock",
+    defaultLayout: dockLayout(dockSplit("x", [dockCenter(), dockTabs(["layers"])], [1, 200])),
+  })
+    .panel({ id: "layers", title: "Layers", content: new Box() })
+    .center(new Box());
+
+  const dockOther = new DockLayout({
+    key: "wrench.dock",
+    defaultLayout: dockLayout(dockCenter()),
+  }).center(new Box());
+
+  const dockSame = new DockLayout({
+    key: "burst.dock",
+    defaultLayout: dockLayout(dockCenter()),
+  }).center(new Box());
+
+  const winA = new Window({ frame: { name: "a" } }).child(dockA);
+  const winOther = new Window({ frame: { name: "other" } }).child(dockOther);
+  const winSame = new Window({ frame: { name: "same" } }).child(dockSame);
+  env.environment.mount(winA);
+  env.environment.mount(winOther);
+  env.environment.mount(winSame);
+
+  const frameA = String(windowSystem(winA).frameId());
+  const frameOther = String(windowSystem(winOther).frameId());
+  const frameSame = String(windowSystem(winSame).frameId());
+  const uninstall = installWindowStack((x) =>
+    x < 400 ? frameA : x < 800 ? frameOther : x < 1200 ? frameSame : null,
+  );
+
+  try {
+    const rects = new Map<WidgetId, Rect>([
+      [dockA.id, { left: 0, top: 0, right: 400, bottom: 400, width: 400, height: 400 }],
+      [dockOther.id, { left: 400, top: 0, right: 800, bottom: 400, width: 400, height: 400 }],
+      [dockSame.id, { left: 800, top: 0, right: 1200, bottom: 400, width: 400, height: 400 }],
+      [
+        frames(dockA)[0].id,
+        { left: 200, top: 0, right: 400, bottom: 400, width: 200, height: 400 },
+      ],
+    ]);
+    bindMeasureRects(env.renderer, rects);
+
+    const grip = band(frames(dockA)[0]);
+    const treeA = env.renderer.mounts[0];
+
+    // Drop on different-key window: refused (no transfer).
+    env.renderer.emit(pointer(grip.id, "down", 300, 12), treeA);
+    env.renderer.emit(pointer(grip.id, "move", 420, 200), treeA);
+    env.renderer.emit(pointer(grip.id, "up", 420, 200), treeA);
+    expect(dockA.getPanelNames()).toEqual(["layers"]);
+    expect(dockOther.getPanelNames()).toEqual([]);
+
+    // Drag over same-key window, then press Escape: cancelled.
+    env.renderer.emit(pointer(grip.id, "down", 300, 12), treeA);
+    env.renderer.emit(pointer(grip.id, "move", 820, 200), treeA);
+    env.keyboard.dispatch({
+      kind: "down",
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault: () => {},
+      consume: () => {},
+    });
+    env.renderer.emit(pointer(grip.id, "up", 820, 200), treeA);
+    expect(dockA.getPanelNames()).toEqual(["layers"]);
+    expect(dockSame.getPanelNames()).toEqual([]);
+  } finally {
+    uninstall();
+    winA.dispose();
+    winOther.dispose();
+    winSame.dispose();
+  }
 });

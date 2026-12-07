@@ -946,7 +946,22 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   test) there is no Float row and a drag released outside the layout cancels. The drag guides are a
   body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
   the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
-  paint over floats. `DockPanelFrame` (internal: DockLayout's own part, not a
+  paint over floats. **Named layouts (D5)** let users save, switch, and delete
+  custom arrangements (`saveLayout(name)`, `applyLayout(name)`,
+  `deleteLayout(name)`, `savedLayouts()`, `activeLayout()`, `layoutsMenu()`):
+  persisted under `yore-dock.<persistKey>:layouts` (shared across windows of
+  the same app), surfaced in `viewMenuItems()` (`Layouts ▸` above `Reset
+  Layout`) and as `view.layouts` / `view.save-layout` window commands
+  (`Save Layout…` prompts through `WindowHost.prompt`). **Cross-window panel
+  dragging (D6)** lets a panel header drag or a floating tool window drag dock
+  into any other mounted `DockLayout` in the same UI environment that shares
+  its drag key (`options.key ?? options.persistKey`, coordinated by
+  `sdk/gui/internal/dock-drag.ts` over `frontmostWindowAt(x, y, excludeFrameId)`):
+  if the target does not declare that panel id, the live panel entry (host,
+  tools, reactive scope) transfers without rebuilding; if the target already
+  declares that id (two windows of the same app), the source closes its copy
+  and the target docks its own copy at the drop target (`onPanelAdopt` notifies
+  the receiving layout). `DockPanelFrame` (internal: DockLayout's own part, not a
   program widget) is the titled frame around one dock group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
   pushpin, close), several get a `subtle` reorderable tab strip. It replaces
   hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`
@@ -1065,8 +1080,8 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   new look is opt-in, never a changed default.) Every variant is ONE Tab stop with
   Left/Right/Home/End moving the selection (WAI-ARIA tabs). Connected tabs
   never scroll — a scroll container would clip the overhang — they shrink and
-  ellipsize their labels instead. **Overflow** (every variant, and
-  `DocumentTabs`): when the tabs still do not fit (connected ones only once
+  ellipsize their labels instead. **Overflow** (every variant):
+  when the tabs still do not fit (connected ones only once
   they are at their minimum width), the strip shows one contiguous run and a
   » menu button (`Button.menu()`, the Toolbar's glyph and caret) lists
   the hidden tabs; the selected tab always shows, so choosing one from the
@@ -1075,23 +1090,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   hand-roll a tab chevron; `localStorage["yore.tabs.overflowDebug"]="1"`
   traces it (`[tabs-overflow]`). The document dialog (`sdk/system/documents/internal/document-dialog.ts`) is
   the reference use — these are FIXED option strips, not
-  document/session tabs), `DocumentTabs` (the DYNAMIC tab well
-  `TabbedPane` is NOT: a reorderable strip over an app-owned tab list of
-  plain records (`{ id, title, icon?, dirty?, closable?, tooltip? }`, rows
-  kept by id — a new record for an id updates its row in place, so a live
-  title is a new list, not a signal) PLUS the panes it hosts —
-  `tabs`/`bindTabs`, `activeTab`/`bindActiveTab` with `onActivate` (the
-  strip puts a pressed tab in front itself and reports it; mirror it into
-  your signal), panes built on request (`onPaneNeeded(id)` →
-  `paneContent(id, widget)`: once per id, hidden not disposed when
-  inactive, disposed when the id leaves), `onClose`/`onReorder`/
-  `dragMime(mime)` + `onAdopt`/`onContextMenu`/`trailing`/`emptyState`, plus
-  `releaseContent(id)` to hand a LIVE pane to another window. `onClose` is a
-  REQUEST — the widget never removes a tab, so dirty-close prompts stay app
-  policy. Tabs past the strip's edge go into the shared » menu (above; it
-  lists the hidden tabs, and the active tab always shows). It is the
-  Wren-scriptable strip (`import "gui/tools" for DocumentTabs`); TypeScript
-  apps with document tabs use `DocumentLayout`), `DocumentLayout`
+  document/session tabs), `DocumentLayout`
   (`gui/tools` in Wren as in TypeScript, which may also import it from
   `sdk/gui/document-layout.ts`; the grid form of the dynamic tab well: document tabs over an app-owned, identity-retained tab
   list, arranged in a grid of GROUPS the user splits side by side or stacked —
@@ -1132,7 +1131,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   `document-layout-model.ts`, the splits Phase 1's `split-tree.ts` /
   `split-shell.ts`, shared with `DockLayout`), `Widget.reorderable` / `.reorderItem`
   / `.noDrag` + `applyReorder` (HTML5 drag-to-reorder for an `each()`-driven
-  strip — `DocumentTabs`'s and `DockPanelFrame`'s strips are built on it; put the primitive on the host
+  strip — `DockPanelFrame`'s strip is built on it; put the primitive on the host
   + each item, mutate the signal in `onItemReorder` (`onItemAdopt` takes items from
   strips sharing its `mime`), don't hand-roll DnD),
   `WebView` (a renderer-owned sandboxed document surface with typed

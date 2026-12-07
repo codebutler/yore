@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { DocumentTabs } from "./document-tabs.ts";
 import { DockLayout } from "./dock-layout.ts";
 import { Segmented } from "./segmented.ts";
 import { StructuralInputLimitError } from "./structural-input-limit-error.ts";
@@ -18,12 +17,6 @@ test("structural controls reject oversized lists before replacing normal content
     "TabbedPane accepts at most 128 items; received 129",
   );
   expect(pane.getTabLabels()).toEqual(["one", "two"]);
-
-  const docs = new DocumentTabs().tabs([{ id: "one", title: "One" }]);
-  expect(() => docs.tabs(labels.map((id) => ({ id, title: id })))).toThrow(
-    StructuralInputLimitError,
-  );
-  expect(docs.getTabs()).toHaveLength(1);
 
   const tools = new ToolPalette().groups([{ items: [{ id: "one", label: "One", icon: "file" }] }]);
   expect(() =>

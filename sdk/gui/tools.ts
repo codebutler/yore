@@ -93,6 +93,7 @@ export {
   DOCK_DEFAULT_MODE,
   DockLayout,
   type DockLayoutOptions,
+  type DockPanelAdoptRequest,
   type DockPanelSpec,
 } from "./internal/widgets/dock-layout.ts";
 export {
@@ -116,7 +117,6 @@ export {
   type DockTree,
 } from "./internal/dock-layout-model.ts";
 export { DesignSurface } from "./internal/widgets/design-surface.ts";
-export { DocumentTabs, type DocumentTab } from "./internal/widgets/document-tabs.ts";
 export {
   DocumentLayout,
   type DocumentAdoptRequest,

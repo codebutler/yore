@@ -114,4 +114,17 @@ bool NormalizeSdlWheel(SDL_MouseWheelDirection direction, double x, double y,
   return std::isfinite(*normalizedX) && std::isfinite(*normalizedY);
 }
 
+bool NormalizeSdlPinch(double scale, double *normalizedDeltaY) {
+  constexpr double kPinchDeltaRate = 100.0;
+  if (!normalizedDeltaY || !std::isfinite(scale) || scale <= 0.0)
+    return false;
+  double deltaY = -kPinchDeltaRate * std::log(scale);
+  if (deltaY == 0.0)
+    deltaY = 0.0;
+  if (!std::isfinite(deltaY) || std::abs(deltaY) > 16.0 * 1024 * 1024)
+    return false;
+  *normalizedDeltaY = deltaY;
+  return true;
+}
+
 } // namespace yore::native::input

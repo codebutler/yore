@@ -18,6 +18,7 @@ import {
   invert,
   layerGeometry,
   layerPlacement,
+  layerScaledPlacement,
   multiply,
   sameLayer,
   TransformStack,
@@ -78,10 +79,11 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   readonly #paths = new Map<PathSpec | string, { path: KitPath; cost: number }>();
   // The numbers in every cached path's recipe (PATH_CACHE_NUMBERS bounds it).
   #pathNumbers = 0;
-  // Paths drawn in this frame and the one before: the cache keeps at least
-  // a frame's worth (PATH_CACHE_MIN … PATH_CACHE_MAX).
+  // Paths drawn in this frame and high-water budget while layers remain
+  // active (PATH_CACHE_MIN … PATH_CACHE_MAX).
   #pathsThisFrame = 0;
-  #pathsLastFrame = 0;
+  #pathsBudget = 256;
+  #usedLayerThisFrame = false;
   readonly #images = new Map<Uint8Array | string, KitImage | null>();
   #surface: KitSurfaceHandle;
   #size: DrawingSurfaceSize;
@@ -158,8 +160,18 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       // A layer left open by the last frame ends with it.
       if (this.#active) this.endLayer();
       this.#frame = frame;
-      this.#pathsLastFrame = this.#pathsThisFrame;
+      if (this.#usedLayerThisFrame || this.#layers.size > 0)
+        this.#pathsBudget = Math.min(
+          PATH_CACHE_MAX,
+          Math.max(this.#pathsBudget, this.#pathsThisFrame + PATH_CACHE_MIN),
+        );
+      else
+        this.#pathsBudget = Math.max(
+          PATH_CACHE_MIN,
+          Math.max(this.#pathsThisFrame, Math.floor(this.#pathsBudget * 0.9)),
+        );
       this.#pathsThisFrame = 0;
+      this.#usedLayerThisFrame = false;
       this.#transform.reset([this.#size.density, 0, 0, this.#size.density, 0, 0]);
       const c = this.#c;
       c.restoreToCount(1);
@@ -423,20 +435,24 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
     this.#paths.set(key, { path, cost });
     this.#pathNumbers += cost;
     // Oldest first, until both bounds hold; the path just built always stays.
+    // Count-only eviction is bounded per draw so transitioning to a blit
+    // frame never deletes thousands of Skia paths in a single paint.
     const count = Math.min(
       PATH_CACHE_MAX,
-      Math.max(PATH_CACHE_MIN, this.#pathsLastFrame, this.#pathsThisFrame),
+      Math.max(PATH_CACHE_MIN, this.#pathsBudget, this.#pathsThisFrame),
     );
-    while (
-      this.#paths.size > 1 &&
-      (this.#paths.size > count || this.#pathNumbers > PATH_CACHE_NUMBERS)
-    ) {
+    let evicted = 0;
+    while (this.#paths.size > 1) {
+      const overMemory = this.#pathNumbers > PATH_CACHE_NUMBERS;
+      const overCount = this.#paths.size > count;
+      if (!overMemory && (!overCount || evicted >= 64)) break;
       const first = this.#paths.entries().next();
       if (first.done) throw new Error("Nonempty paths cache lost its oldest entry");
       const [oldest, gone] = first.value;
       this.#paths.delete(oldest);
       this.#pathNumbers -= gone.cost;
       gone.path.delete();
+      evicted++;
     }
     return path;
   }
@@ -717,6 +733,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
 
   beginLayer(name: string, x: number, y: number, width: number, height: number): boolean {
     if (this.#active) throw new Error("Painter: layers do not nest; end the open layer first");
+    this.#usedLayerThisFrame = true;
     const geometry = layerGeometry(this.#transform.current, x, y, width, height);
     let layer = this.#layers.get(name);
     const continued = !!layer && sameLayer(layer.geometry, geometry);
@@ -765,6 +782,7 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
   drawLayer(name: string, dx: number, dy: number): boolean {
     if (this.#active?.name === name)
       throw new Error("Painter: a layer cannot be drawn into itself");
+    this.#usedLayerThisFrame = true;
     const layer = this.#layers.get(name);
     if (!layer) return false;
     const matrix = this.#transform.current;
@@ -781,6 +799,31 @@ export class SkiaDrawingSurface implements DrawingSurface, DrawingBackend {
       kit.XYWHRect(0, 0, layer.geometry.width, layer.geometry.height),
       kit.XYWHRect(at.x, at.y, layer.geometry.width, layer.geometry.height),
       kit.FilterMode.Nearest,
+      kit.MipmapMode.None,
+      null,
+    );
+    c.restore();
+    return true;
+  }
+
+  drawLayerScaled(name: string, dx: number, dy: number): boolean {
+    if (this.#active?.name === name)
+      throw new Error("Painter: a layer cannot be drawn into itself");
+    this.#usedLayerThisFrame = true;
+    const layer = this.#layers.get(name);
+    if (!layer) return false;
+    const matrix = this.#transform.current;
+    const dst = layerScaledPlacement(layer.geometry, matrix, dx, dy);
+    layer.image ??= layer.surface.makeImageSnapshot();
+    const kit = this.#kit;
+    const c = this.#c;
+    c.save();
+    c.concat(kitMatrix(invert(matrix)));
+    c.drawImageRectOptions(
+      layer.image,
+      kit.XYWHRect(0, 0, layer.geometry.width, layer.geometry.height),
+      kit.XYWHRect(dst.x, dst.y, dst.width, dst.height),
+      kit.FilterMode.Linear,
       kit.MipmapMode.None,
       null,
     );

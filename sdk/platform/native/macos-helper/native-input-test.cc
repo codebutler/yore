@@ -7,6 +7,7 @@
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_mouse.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
@@ -289,6 +290,20 @@ void TestSdlNormalization() {
   EXPECT(x == 2.5 && y == -3);
   EXPECT(input::NormalizeSdlWheel(SDL_MOUSEWHEEL_FLIPPED, 2.5, -3, &x, &y));
   EXPECT(x == -2.5 && y == 3);
+
+  double pinchDeltaY = 0;
+  EXPECT(input::NormalizeSdlPinch(1.25, &pinchDeltaY));
+  EXPECT(std::abs(pinchDeltaY - (-100.0 * std::log(1.25))) < 1e-12);
+  EXPECT(input::NormalizeSdlPinch(0.8, &pinchDeltaY));
+  EXPECT(std::abs(pinchDeltaY - (-100.0 * std::log(0.8))) < 1e-12);
+  EXPECT(input::NormalizeSdlPinch(1.0, &pinchDeltaY));
+  EXPECT(pinchDeltaY == 0.0 && !std::signbit(pinchDeltaY));
+  EXPECT(!input::NormalizeSdlPinch(0.0, &pinchDeltaY));
+  EXPECT(!input::NormalizeSdlPinch(-1.0, &pinchDeltaY));
+  EXPECT(!input::NormalizeSdlPinch(std::numeric_limits<double>::quiet_NaN(),
+                                  &pinchDeltaY));
+  EXPECT(!input::NormalizeSdlPinch(std::numeric_limits<double>::infinity(),
+                                  &pinchDeltaY));
 }
 
 void TestCodecBoundsAndCanonicalEncoding() {
@@ -359,6 +374,43 @@ void TestCodecBoundsAndCanonicalEncoding() {
   EXPECT(command.geometry.surfaceGeneration == 7);
   activation.resyncToken = 1;
   EXPECT(input::EncodeCoordinatorCommand(activation, &bytes) ==
+         input::CodecError::InvalidValue);
+
+  batch = {};
+  batch.session = 10;
+  batch.count = 1;
+  input::InputEvent &pinch = batch.events[0];
+  pinch.kind = input::EventKind::Wheel;
+  pinch.epoch = 2;
+  pinch.firstSequence = pinch.lastSequence = 1;
+  pinch.timestampNanoseconds = 5000;
+  pinch.geometry = Geometry(3, 7);
+  pinch.wheel = {50, 60, 0.0, -22.314355131420977, input::WheelUnit::Pixel,
+                 input::ModifierMeta, 1, true};
+  EXPECT(input::EncodeInputBatch(batch, &bytes) == input::CodecError::None);
+  EXPECT(bytes[input::kInputBatchHeaderBytes + 132] == 1);
+  EXPECT(input::DecodeInputBatch(bytes, &decoded) == input::CodecError::None);
+  EXPECT(decoded.events[0].wheel.pinch);
+  EXPECT(decoded.events[0].wheel.unit == input::WheelUnit::Pixel);
+  EXPECT(decoded.events[0].wheel.modifiers == input::ModifierMeta);
+
+  bytes[input::kInputBatchHeaderBytes + 132] = 2;
+  EXPECT(input::DecodeInputBatch(bytes, &decoded) ==
+         input::CodecError::InvalidValue);
+
+  pinch.wheel.pinch = false;
+  EXPECT(input::EncodeInputBatch(batch, &bytes) == input::CodecError::None);
+  EXPECT(bytes[input::kInputBatchHeaderBytes + 132] == 0);
+  EXPECT(input::DecodeInputBatch(bytes, &decoded) == input::CodecError::None);
+  EXPECT(!decoded.events[0].wheel.pinch);
+
+  pinch.wheel.pinch = true;
+  pinch.wheel.unit = input::WheelUnit::Line;
+  EXPECT(input::EncodeInputBatch(batch, &bytes) ==
+         input::CodecError::InvalidValue);
+  pinch.wheel.unit = input::WheelUnit::Pixel;
+  pinch.wheel.deltaX = 1.0;
+  EXPECT(input::EncodeInputBatch(batch, &bytes) ==
          input::CodecError::InvalidValue);
 }
 
@@ -486,6 +538,27 @@ void TestActivationBarrierAndCoalescing() {
   EXPECT(batch.events[4].wheel.deltaY == 3);
   Transfer(&host, &bun);
   EXPECT(bun.live());
+
+  input::WheelValue pinch1{30, 40, 0.0, -10.0, input::WheelUnit::Pixel,
+                           input::ModifierShift, 1, true};
+  input::WheelValue pinch2{30, 40, 0.0, -12.0, input::WheelUnit::Pixel,
+                           input::ModifierShift, 1, true};
+  input::WheelValue pixelScroll{30, 40, 0.0, 5.0, input::WheelUnit::Pixel,
+                                input::ModifierShift, 1, false};
+  EXPECT(host.ObserveWheel(pinch1, 19) == input::StateError::None);
+  EXPECT(host.ObserveWheel(pinch2, 20) == input::StateError::None);
+  EXPECT(host.ObserveWheel(pixelScroll, 21) == input::StateError::None);
+  batch = Peek(&host);
+  EXPECT(batch.count == 2);
+  EXPECT(batch.events[0].kind == input::EventKind::Wheel);
+  EXPECT(batch.events[0].wheel.pinch);
+  EXPECT(batch.events[0].wheel.sampleCount == 2);
+  EXPECT(batch.events[0].wheel.deltaY == -22.0);
+  EXPECT(batch.events[1].kind == input::EventKind::Wheel);
+  EXPECT(!batch.events[1].wheel.pinch);
+  EXPECT(batch.events[1].wheel.sampleCount == 1);
+  EXPECT(batch.events[1].wheel.deltaY == 5.0);
+  Transfer(&host, &bun);
 
   EXPECT(host.ObserveCapture(1, input::CaptureState::Lost, 19) ==
          input::StateError::None);

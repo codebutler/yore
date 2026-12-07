@@ -8,7 +8,6 @@ import { createQueuedSurfaceHost } from "../../sdk/platform/drawing/queued-surfa
 import { SurfaceManager } from "../../sdk/platform/drawing/surface-manager.ts";
 import { CommandSurface } from "../../sdk/platform/drawing/command-surface.ts";
 import { SkiaDrawingSurface } from "../../sdk/platform/drawing/skia-surface.ts";
-import { replayPicture } from "../../sdk/platform/drawing/surfaces.ts";
 import { CORE_FONT_FACES } from "../../sdk/platform/font-assets.ts";
 import type { NativeSurfaceRequest } from "./command-surface-request.ts";
 import { createSkiaDrawingText } from "./skia-drawing-text.ts";
@@ -148,7 +147,7 @@ export function createNativeSurfaceHost(
                   text,
                 );
                 try {
-                  replayPicture(raster.begin(1), last?.picture ?? []);
+                  surface.replayLast(raster);
                   raster.flush();
                   return raster.pixels();
                 } finally {

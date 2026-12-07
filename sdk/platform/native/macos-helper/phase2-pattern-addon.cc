@@ -537,7 +537,8 @@ bool EmitInputValue(napi_env env, napi_value value,
            SetNumber(env, value, "unit",
                      static_cast<uint16_t>(event.wheel.unit)) &&
            SetNumber(env, value, "modifiers", event.wheel.modifiers) &&
-           SetNumber(env, value, "sampleCount", event.wheel.sampleCount);
+           SetNumber(env, value, "sampleCount", event.wheel.sampleCount) &&
+           SetBool(env, value, "pinch", event.wheel.pinch);
   case input::EventKind::Key:
     return SetNumber(env, value, "phase",
                      static_cast<uint16_t>(event.key.phase)) &&

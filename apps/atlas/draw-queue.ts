@@ -53,6 +53,37 @@ export function canReuse(
   return [dx, dy];
 }
 
+/**
+ * Whether an interactive zoom step can preview by scaling the last build's
+ * offscreen layer rather than re-projecting and re-stroking every feature.
+ */
+export function canPreviewZoom(
+  built: BuiltView | null,
+  view: View,
+  W: number,
+  H: number,
+  signature: string,
+): boolean {
+  if (!built || built.W !== W || built.H !== H || W <= 0 || H <= 0) return false;
+  if (built.signature !== signature) return false;
+  const ratio = view.scale / built.scale;
+  if (!(ratio >= 0.45 && ratio <= 2.2)) return false;
+  const reach = built.margin > 0 ? Math.max(W, H) * 0.25 : 0;
+  const padX = Math.min(reach, W * built.margin) * 0.9;
+  const padY = Math.min(reach, H * built.margin) * 0.9;
+  const invRatio = built.scale / view.scale;
+  const cx = W / 2 + (view.cx - built.cx) * built.scale;
+  const cy = H / 2 + (view.cy - built.cy) * built.scale;
+  const halfW = (W / 2) * invRatio;
+  const halfH = (H / 2) * invRatio;
+  return (
+    cx - halfW >= -padX + 1 &&
+    cx + halfW <= W + padX - 1 &&
+    cy - halfH >= -padY + 1 &&
+    cy + halfH <= H + padY - 1
+  );
+}
+
 /** Why `canReuse` refused (for `[atlas-perf]`): a trigger other than a pan,
  *  no build yet, a new scale or size, changed content, or a pan past the
  *  margin. Null when the build may be reused. */

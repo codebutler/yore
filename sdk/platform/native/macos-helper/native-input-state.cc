@@ -35,7 +35,8 @@ bool SamePointerCoalescingIdentity(const InputEvent &event,
 bool SameWheelCoalescingIdentity(const InputEvent &event,
                                  const WheelValue &value) {
   return event.kind == EventKind::Wheel && event.wheel.unit == value.unit &&
-         event.wheel.modifiers == value.modifiers;
+         event.wheel.modifiers == value.modifiers &&
+         event.wheel.pinch == value.pinch;
 }
 
 bool SameCommand(const CoordinatorCommand &left,

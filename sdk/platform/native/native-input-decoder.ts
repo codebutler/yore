@@ -51,6 +51,8 @@ export function decodeNativePointer(value: NativePointerValue): DesktopPointerSa
   });
 }
 export function decodeNativeWheel(value: NativeWheelValue, lineStep?: number): DesktopWheelSample {
+  if (value.pinch && (value.unit !== 1 || value.deltaX !== 0))
+    throw new Error("Native pinch wheel must use pixel units with zero deltaX");
   if (value.unit === 2 && (!Number.isFinite(lineStep) || (lineStep ?? 0) <= 0))
     throw new Error("Native line wheel policy returned an invalid step");
   return Object.freeze({
@@ -61,5 +63,44 @@ export function decodeNativeWheel(value: NativeWheelValue, lineStep?: number): D
     unit: value.unit === 1 ? "pixel" : "line",
     ...(value.unit === 2 ? { lineStep } : {}),
     modifiers: nativeInputModifiers(value.modifiers),
+    ...(value.pinch ? { pinch: true } : {}),
   });
+}
+
+/** Decodes an SDL `kind === 5` wheel/pinch record emitted by `metal.mm`. */
+export function decodeNativeSdlWheelRecord(
+  read: (index: number) => number,
+  lineStep = 16,
+): DesktopWheelSample {
+  const pinchFlag = read(14);
+  if (pinchFlag !== 0 && pinchFlag !== 1) throw new Error("Invalid native wheel pinch flag");
+  const x = read(2);
+  const y = read(3);
+  const modifiers = read(8);
+  if (pinchFlag === 1) {
+    return decodeNativeWheel({
+      kind: 4,
+      x,
+      y,
+      deltaX: 0,
+      deltaY: read(11),
+      unit: 1,
+      modifiers,
+      sampleCount: 1,
+      pinch: true,
+    });
+  }
+  return decodeNativeWheel(
+    {
+      kind: 4,
+      x,
+      y,
+      deltaX: -read(10),
+      deltaY: -read(11),
+      unit: 2,
+      modifiers,
+      sampleCount: 1,
+    },
+    lineStep,
+  );
 }

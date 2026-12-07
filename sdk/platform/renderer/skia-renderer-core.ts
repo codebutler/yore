@@ -15,7 +15,12 @@ import { prepareCopiedText, prepareCopiedRichText, preparePastedText } from "../
 import { interactionKeyIsLocal } from "../local-keys.ts";
 import type { TypographyState } from "./types.ts";
 import { SkiaDrawingSurface } from "../drawing/skia-surface.ts";
-import { replayPicture, type FontSpec } from "../drawing/surfaces.ts";
+import {
+  hasLayerMutation,
+  replayLayerMutations,
+  replayPicture,
+  type FontSpec,
+} from "../drawing/surfaces.ts";
 import type { DrawingPicture } from "../drawing/thread.ts";
 import { heldMouseButton } from "../terminal/term-protocol.ts";
 import { continuesClickSequence, withinClickSlop } from "./click-sequence.ts";
@@ -880,7 +885,7 @@ interface SkiaDrawingCanvas {
   surface: SkiaDrawingSurface | null;
   image: Image | null;
   due: boolean;
-  pending: DrawingPicture | null;
+  pending: DrawingPicture[];
 }
 
 /** A worker-owned Canvas surface (see `SkiaTree.workerCanvases`). */
@@ -4628,13 +4633,16 @@ export class SkiaTree {
   }
 
   /** Replay only inside a display paint: a native host lends its GPU canvas
-   * for the duration of that frame. At most one complete picture is waiting. */
+   * for the duration of that frame. Queued superseded frames with layer
+   * mutations keep persistent offscreen layers up to date before the final
+   * frame paints onto the canvas. */
   drawingImage(id: WidgetId): Image | null {
     const drawing = this.drawingCanvases.get(id);
     if (!drawing) return null;
-    const value = drawing.pending;
+    if (drawing.pending.length === 0) return drawing.image;
+    const queue = drawing.pending.splice(0);
+    const value = queue[queue.length - 1];
     if (!value) return drawing.image;
-    drawing.pending = null;
     const { kit, text } = this.target;
     const style = (font: FontSpec | null): TypographyState => ({
       family:
@@ -4679,6 +4687,10 @@ export class SkiaTree {
       );
     else drawing.surface.resize(value.size);
     drawing.surface.appearance(value.appearance);
+    for (let i = 0; i < queue.length - 1; i++) {
+      const prev = queue[i];
+      if (prev) replayLayerMutations(drawing.surface.begin(prev.frame), prev.picture);
+    }
     replayPicture(drawing.surface.begin(value.frame), value.picture);
     drawing.surface.flush();
     const next = drawing.surface.image();
@@ -8548,7 +8560,7 @@ export class SkiaWidgetRenderer
             surface: null,
             image: null,
             due: false,
-            pending: null,
+            pending: [],
           });
           return {
             type: "canvas-drawing",
@@ -8558,7 +8570,24 @@ export class SkiaWidgetRenderer
         if (command.action.type === "drawing-picture") {
           const drawing = tree.drawingCanvases.get(command.id);
           if (!drawing) throw new Error("Canvas: no drawing stream");
-          drawing.pending = command.action.value;
+          const value = command.action.value;
+          const tail = drawing.pending[drawing.pending.length - 1];
+          if (
+            tail &&
+            (tail.size.width !== value.size.width ||
+              tail.size.height !== value.size.height ||
+              tail.size.density !== value.size.density ||
+              JSON.stringify(tail.appearance) !== JSON.stringify(value.appearance))
+          ) {
+            drawing.pending.length = 0;
+          } else {
+            while (drawing.pending.length > 0) {
+              const lastQueued = drawing.pending[drawing.pending.length - 1];
+              if (!lastQueued || hasLayerMutation(lastQueued.picture)) break;
+              drawing.pending.pop();
+            }
+          }
+          drawing.pending.push(value);
           return { type: "none" };
         }
         if (command.action.type === "blit-pixels") {

@@ -30,7 +30,7 @@ import { FONT_FAMILIES } from "../../std/font/families.ts";
 import { SurfaceManager } from "./surface-manager.ts";
 import { CommandSurface } from "./command-surface.ts";
 import type { DrawingAppearance, DrawingSurfaceSize, DrawingPicture } from "./thread.ts";
-import { replayPicture, type FontSpec } from "./surfaces.ts";
+import type { FontSpec } from "./surfaces.ts";
 
 /** Where this thread fetches CanvasKit and fonts from: the site's root URL
  *  (a Blob-shim worker has no base URL of its own). */
@@ -280,7 +280,7 @@ export async function attachSurface(
             fonts,
           );
           try {
-            replayPicture(raster.begin(1), last?.picture ?? []);
+            surface.replayLast(raster);
             raster.flush();
             return raster.pixels();
           } finally {

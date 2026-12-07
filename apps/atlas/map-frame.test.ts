@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { boxesOverlap, isMapFrame, isMapOverlay, isMapShift, type MapStep } from "./map-frame.ts";
+import {
+  boxesOverlap,
+  isMapFrame,
+  isMapOverlay,
+  isMapShift,
+  isMapZoom,
+  type MapStep,
+} from "./map-frame.ts";
 import { INKS } from "./map-inks.ts";
 
 test("label boxes overlap only when they share area", () => {
@@ -36,4 +43,13 @@ test("an overlay is told apart from a frame and a shift", () => {
   expect(isMapFrame({ overlay: [] })).toBe(false);
   expect(isMapShift({ overlay: [] })).toBe(false);
   expect(isMapOverlay({ seq: 1, steps: [] })).toBe(false);
+});
+
+test("a map zoom preview is told apart from frames, shifts and overlays", () => {
+  const z = { seq: 4, scale: 20, origin: [100, -50], scaleBar: { px: 42, label: "5 mi" } };
+  expect(isMapZoom(z)).toBe(true);
+  expect(isMapFrame(z)).toBe(false);
+  expect(isMapShift(z)).toBe(false);
+  expect(isMapOverlay(z)).toBe(false);
+  expect(isMapZoom({ seq: 4, offset: [1, 2] })).toBe(false);
 });

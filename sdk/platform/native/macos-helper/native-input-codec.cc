@@ -143,6 +143,7 @@ void EncodeRecord(const InputEvent &value, std::span<uint8_t> output) {
     wire::StoreU16(output, 120, static_cast<uint16_t>(value.wheel.unit));
     wire::StoreU32(output, 124, value.wheel.modifiers);
     wire::StoreU32(output, 128, value.wheel.sampleCount);
+    output[132] = value.wheel.pinch ? 1 : 0;
     break;
   case EventKind::Key:
     wire::StoreU16(output, 88, static_cast<uint16_t>(value.key.phase));
@@ -221,6 +222,9 @@ CodecError DecodeRecord(std::span<const uint8_t> input, InputEvent *value) {
     decoded.wheel.unit = static_cast<WheelUnit>(wire::LoadU16(input, 120));
     decoded.wheel.modifiers = wire::LoadU32(input, 124);
     decoded.wheel.sampleCount = wire::LoadU32(input, 128);
+    if (input[132] > 1)
+      return CodecError::InvalidValue;
+    decoded.wheel.pinch = input[132] != 0;
     break;
   case EventKind::Key:
     decoded.key.phase = static_cast<KeyPhase>(wire::LoadU16(input, 88));
@@ -413,7 +417,9 @@ CodecError ValidateInputEvent(const InputEvent &value) {
         !ValidWheelUnit(value.wheel.unit) ||
         (value.wheel.modifiers & ~kAllModifiers) != 0 ||
         value.wheel.sampleCount == 0 ||
-        value.wheel.sampleCount != sequenceCount)
+        value.wheel.sampleCount != sequenceCount ||
+        (value.wheel.pinch &&
+         (value.wheel.unit != WheelUnit::Pixel || value.wheel.deltaX != 0.0)))
       return CodecError::InvalidValue;
     return CodecError::None;
   case EventKind::Key:

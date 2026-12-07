@@ -1254,6 +1254,32 @@ export class Painter {
     return this.draw().drawLayer(textValue(name), dx, dy);
   }
 
+  /**
+   * Draws the layer named name where its picture would land if drawn now moved by dx, dy under the current scale (linearly resampled for interactive previews such as zooming); false when the canvas has no such layer.
+   *
+   * Unlike `drawLayer` (which insists on 1:1 device pixels and never resamples), `drawLayerScaled` lets a layer drawn at one scale stand in smoothly under another scale before being redrawn crisp at rest. Throws when the transform rotates or skews.
+   *
+   * @example
+   * ```wren
+   * import "gui/pictures" for Canvas
+   * import "gui/drawing" for Paint
+   * import "std/color" for Color
+   * Canvas.new().onPaint {|e|
+   *   var p = e.painter
+   *   p.beginLayer("grid", 0, 0, p.width, p.height)
+   *   p.drawRect(10, 10, 40, 40, Paint.new().color(Color.accent))
+   *   p.endLayer()
+   *   p.save()
+   *   p.scale(1.5)
+   *   p.drawLayerScaled("grid", 0, 0)
+   *   p.restore()
+   * }
+   * ```
+   */
+  drawLayerScaled(name: string, dx = 0, dy = 0): boolean {
+    return this.draw().drawLayerScaled(textValue(name), dx, dy);
+  }
+
   /** Lets the layer named name go (nothing happens when there is none). */
   dropLayer(name: string): void {
     this.draw().dropLayer(textValue(name));

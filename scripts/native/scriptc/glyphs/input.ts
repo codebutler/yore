@@ -9,7 +9,7 @@ import { DesktopInputRouter } from "../../../../sdk/system/windows/internal/desk
 import type { DesktopWindowSystem } from "../../../../sdk/system/windows/internal/desktop-window-system.ts";
 import {
   decodeNativePointer,
-  decodeNativeWheel,
+  decodeNativeSdlWheelRecord,
 } from "../../../../sdk/platform/native/native-input-decoder.ts";
 import {
   mapSdlShortcutKey,
@@ -95,19 +95,7 @@ export function createSingleAppInput(
       if (kind === 4 && buttons === 0) native.capture(false);
     } else if (kind === 5) {
       router.wheel(
-        decodeNativeWheel(
-          {
-            kind: 4,
-            x: value(v, 2),
-            y: value(v, 3),
-            deltaX: -value(v, 10),
-            deltaY: -value(v, 11),
-            unit: 2,
-            modifiers: 0,
-            sampleCount: 1,
-          },
-          16,
-        ),
+        decodeNativeSdlWheelRecord((index) => value(v, index), 16),
         admission,
       );
     } else if (kind === 6 || kind === 7) {

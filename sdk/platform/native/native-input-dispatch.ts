@@ -6,6 +6,7 @@
 // renderer and the single-window loop), so a decoding fix lands once.
 
 import type { NativeSkiaEvent } from "./skia/objects.ts";
+import { decodeNativeSdlWheelRecord } from "./native-input-decoder.ts";
 import { mapSdlShortcutKey, nativeShortcutModifiers } from "./native-sdl-shortcut-key.ts";
 import type { SkiaPointerSample, SkiaWheelSample } from "../renderer/skia-renderer-core.ts";
 import type { EditingInput } from "../renderer/editing-contract.ts";
@@ -116,17 +117,8 @@ export function dispatchNativeInput<Tree>(
     return true;
   }
   if (kind === 5) {
-    const x = eventValue(v, 2);
-    const y = eventValue(v, 3);
-    renderer.wheel(hitTree(window, x, y) ?? window.root, {
-      x,
-      y,
-      deltaX: -eventValue(v, 10),
-      deltaY: -eventValue(v, 11),
-      unit: "line",
-      lineStep: 16,
-      modifiers: nativeShortcutModifiers(eventValue(v, 8)),
-    });
+    const sample = decodeNativeSdlWheelRecord((index) => eventValue(v, index), 16);
+    renderer.wheel(hitTree(window, sample.x, sample.y) ?? window.root, sample);
     return true;
   }
   if (kind === 6 || kind === 7) {

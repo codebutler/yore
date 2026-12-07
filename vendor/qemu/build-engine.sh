@@ -23,9 +23,10 @@ ARCHES=("$@")
   exit 2
 }
 WORK="${QEMU_WASM_WORK:-$(mktemp -d)}"
-QEMU_REPO="https://github.com/ktock/qemu-wasm.git"
-# Pinned fork commit (QEMU 8.2.0 + the wasm TCG backend). Bump deliberately.
-QEMU_COMMIT="0ef7b4e2814b231705d8371dd7997f5b72e70baf"
+QEMU_REPO="https://github.com/codebutler/qemu-wasm.git"
+# Pinned fork commit (QEMU 8.2.0 + wasm TCG batched JIT, x86-64 lookup cache,
+# and bounded wasmTable slot recycling, forked from ktock/qemu-wasm@0ef7b4e2).
+QEMU_COMMIT="3719ea9069066b7a93faa8c3c8bd2d36cfb7acd0"
 IMAGE="qemu-wasm-buildenv"
 CONTAINER="build-qemu-wasm-pc-$(
   IFS=-
@@ -107,8 +108,8 @@ fetch_subproject() {
   [ -d "$dir" ] && return 0
   local wrap="$WORK/qemu-wasm/subprojects/$name.wrap"
   local url rev
-  url=$(grep -oP 'url = \K.*' "$wrap")
-  rev=$(grep -oP 'revision = \K.*' "$wrap")
+  url=$(sed -n 's/^url = //p' "$wrap")
+  rev=$(sed -n 's/^revision = //p' "$wrap")
   git clone "$url" "$dir"
   git -C "$dir" checkout "$rev"
   if [ -d "$WORK/qemu-wasm/subprojects/packagefiles/$name" ]; then

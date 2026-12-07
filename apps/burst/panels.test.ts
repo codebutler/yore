@@ -2,7 +2,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 import { expect, test, spyOn } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
-import { ColorPicker, Button } from "../../sdk/gui/toolkit.ts";
+import { ColorPicker, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import { createRect, newDoc } from "./model.ts";
 import {
@@ -227,6 +227,35 @@ test("an icon button still consumes a callback's scalar reply", () => {
     });
     expect(called).toBe(1);
     expect(response).toEqual({ type: "consume" });
+  } finally {
+    environment.dispose();
+    releaseStorage();
+  }
+});
+
+function findText(node: WidgetNode, text: string): Text | null {
+  if (node instanceof Text && node.getText() === text) return node;
+  for (const child of node.childNodes) {
+    const found = findText(child, text);
+    if (found) return found;
+  }
+  return null;
+}
+
+test("Property inspector renders bevel controls, geometry, corner radius and preset styles", () => {
+  const releaseStorage = bindTestStorage(new Map<string, string>());
+  const { environment } = recordingEnvironment();
+  try {
+    const doc = newDoc();
+    const rect = createRect(doc, 10, 20, 80, 40, 8);
+    rect.effects = [{ type: "bevel", mode: "inner", depth: 4, soft: 2, angle: 135 }];
+    doc.layers[0].objects.push(rect);
+    const view = createPanelsView(callbacks(rect, doc));
+    environment.mount(view.props);
+    view.renderProps([rect], doc);
+    expect(findText(view.props, "Aqua Gel")).not.toBeNull();
+    expect(findText(view.props, "Chrome Bevel")).not.toBeNull();
+    expect(findButton(view.props, "Disable effect")).not.toBeNull();
   } finally {
     environment.dispose();
     releaseStorage();

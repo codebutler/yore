@@ -31,6 +31,7 @@ export interface VectorSurfaceBuilder {
 export interface VectorSurfaceStateOptions {
   readonly width?: number;
   readonly height?: number;
+  readonly viewBox?: VectorCanvasState["viewBox"];
   readonly cursor?: VectorCanvasState["cursor"];
   readonly textEditor?: VectorCanvasState["textEditor"];
 }
@@ -71,6 +72,7 @@ class Surface implements VectorSurfaceBuilder {
     return {
       width,
       height,
+      ...(options.viewBox === undefined ? {} : { viewBox: options.viewBox }),
       content: this.#content.nodes,
       overlay: this.#overlay.nodes,
       ...(options.cursor === undefined ? {} : { cursor: options.cursor }),

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { renderDoc, renderObject, sceneColor } from "./render.ts";
+import { drawSelection, renderDoc, renderObject, sceneColor } from "./render.ts";
 import { createVectorSurface } from "./vector-surface.ts";
+import { createPolygon, newDoc } from "./model.ts";
 import type { BurstDoc, BurstObj } from "./burst-types.ts";
 
 test("a document colour reaches the scene as a live Color, not a frozen hex", () => {
@@ -66,4 +67,36 @@ test("a text object is drawn from its box: its top, and the edge or centre its a
   expect(text("left")).toMatchObject({ kind: "text", x: 40, y: 100, verticalOrigin: "line-top" });
   expect(text("center")).toMatchObject({ x: 80, y: 100 });
   expect(text("right")).toMatchObject({ x: 120, y: 100 });
+});
+
+test("bevel, inner shadow, contrast, disabled effects, polygons and guides render cleanly", () => {
+  const doc = newDoc(64, 64);
+  const star = createPolygon(doc, 8, 8, 40, 40, 5, true, 0.45);
+  star.effects = [
+    { type: "bevel", mode: "inner", depth: 4, soft: 2, angle: 135 },
+    { type: "shadow", color: "#000000", blur: 2, dx: 1, dy: 1, inner: true },
+    { type: "blur", amount: 3, enabled: false },
+    { type: "adjust", brightness: 1, contrast: 1.2, saturation: 1 },
+  ];
+  const node = renderObject(star);
+  expect(node).toMatchObject({
+    kind: "path",
+    closed: true,
+    effects: [
+      { type: "bevel", mode: "inner", depth: 4, soft: 2, angle: 135 },
+      { type: "shadow", blur: 2, dx: 1, dy: 1, inner: true },
+      { type: "adjust", brightness: 1, contrast: 1.2, saturation: 1 },
+    ],
+  });
+
+  const surface = createVectorSurface();
+  drawSelection(surface, doc, [], null, 4, null, [{ axis: "x", at: 32, from: 0, to: 64 }], true);
+  // Overlay contains pixel grid lines + the magenta guide line.
+  expect(surface.overlay.nodes.length).toBeGreaterThan(100);
+  expect(
+    surface.overlay.nodes.some(
+      (n) =>
+        n.kind === "line" && n.x1 === 32 && n.x2 === 32 && String(n.stroke?.color) === "#ff2e93",
+    ),
+  ).toBe(true);
 });

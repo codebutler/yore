@@ -13,6 +13,8 @@ import {
   hitBox,
   createRect,
   createEllipse,
+  createPolygon,
+  polygonVertices,
   createLine,
   createPath,
   createText,
@@ -42,6 +44,15 @@ import {
   alignObjects,
   distributeObjects,
   normalizeBox,
+  constrainBox,
+  constrainLineAngle,
+  constrainResizeBox,
+  computeSnapGuides,
+  cloneObject,
+  flipObjects,
+  sampleColorAt,
+  topmostDeepAt,
+  syncAncestors,
   addObject,
   findById,
   removeById,
@@ -402,10 +413,99 @@ test("reorder moves an object within its layer", () => {
 test("history step names for objects and z-order", () => {
   expect(objectStepName({ kind: "rect" })).toBe("Rectangle");
   expect(objectStepName({ kind: "rect", name: "Logo" })).toBe("Logo");
+  expect(objectStepName({ kind: "polygon" })).toBe("Polygon");
   expect(objectStepName({ kind: "bitmap" })).toBe("Image");
   expect(objectStepName({ kind: "mystery" })).toBe("Object");
   expect(objectsStepName([{ kind: "ellipse" }])).toBe("Ellipse");
   expect(objectsStepName([{ kind: "ellipse" }, { kind: "text" }])).toBe("2 objects");
   expect(reorderStepName("front")).toBe("Bring to Front");
   expect(reorderStepName("down")).toBe("Send Backward");
+});
+
+test("bevel, inner-shadow and contrast adjust effects have sane defaults", () => {
+  const bevel = makeEffect("bevel");
+  expect(bevel).toEqual({ type: "bevel", mode: "inner", depth: 4, soft: 2, angle: 135 });
+  const inner = makeEffect("inner-shadow");
+  expect(inner).toMatchObject({ type: "shadow", inner: true });
+  const adjust = makeEffect("adjust");
+  expect(adjust).toEqual({ type: "adjust", brightness: 1, contrast: 1, saturation: 1 });
+});
+
+test("createPolygon builds stars and regular polygons with expected vertex counts", () => {
+  const doc = newDoc();
+  const star = createPolygon(doc, 0, 0, 100, 100, 5, true, 0.5);
+  expect(star.kind).toBe("polygon");
+  expect(polygonVertices(star)).toHaveLength(10);
+  const hex = createPolygon(doc, 0, 0, 80, 80, 6, false);
+  expect(polygonVertices(hex)).toHaveLength(6);
+});
+
+test("subselect finds nested group children and syncs parent bounds", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 10, 10, 20, 20));
+  const b = addObject(doc, createRect(doc, 40, 10, 20, 20));
+  const g = requiredFixtureValue(groupObjects(doc, [a, b]), "group");
+  expect(topmostDeepAt(doc, 15, 15)).toBe(a);
+  const found = requiredFixtureValue(findById(doc, a.id), "nested child");
+  expect(found.parents).toEqual([g]);
+  moveObj(a, -10, 0);
+  syncAncestors(found.parents);
+  expect(g.x).toBe(0);
+  expect(g.w).toBe(60);
+});
+
+test("sampleColorAt reads solid fills, gradient stops, strokes and canvas bg", () => {
+  const doc = newDoc(100, 100);
+  doc.bg = "#fefefe";
+  const r = addObject(doc, createRect(doc, 10, 10, 20, 20));
+  r.fill = { type: "solid", color: "#cc3300" };
+  const l = addObject(doc, createLine(doc, 50, 10, 80, 10));
+  l.stroke = { color: "#112233", width: 2 };
+  expect(sampleColorAt(doc, 15, 15)).toEqual({ color: "#cc3300", source: "Rectangle" });
+  expect(sampleColorAt(doc, 60, 10)).toEqual({ color: "#112233", source: "Line" });
+  expect(sampleColorAt(doc, 95, 95)).toEqual({ color: "#fefefe", source: "Canvas" });
+});
+
+test("cloneObject allocates fresh ids for nested children and shifts coordinates", () => {
+  const doc = newDoc();
+  const a = addObject(doc, createRect(doc, 0, 0, 10, 10));
+  const b = addObject(doc, createRect(doc, 20, 0, 10, 10));
+  const g = requiredFixtureValue(groupObjects(doc, [a, b]), "group");
+  const copy = cloneObject(doc, g, 15, 5);
+  expect(copy.id).not.toBe(g.id);
+  expect(copy.children?.[0]?.id).not.toBe(a.id);
+  expect(copy.children?.[0]?.x).toBe(15);
+  expect(copy.children?.[0]?.y).toBe(5);
+});
+
+test("flipObjects mirrors objects horizontally and vertically", () => {
+  const doc = newDoc();
+  const a = createRect(doc, 0, 0, 10, 10);
+  const b = createRect(doc, 30, 0, 10, 10);
+  flipObjects([a, b], "h");
+  expect(a.x).toBe(30);
+  expect(b.x).toBe(0);
+  const line = createLine(doc, 0, 0, 10, 20);
+  flipObjects([line], "v");
+  expect([line.y, line.y2]).toEqual([20, 0]);
+});
+
+test("constrain helpers and smart snap guides compute exact geometry", () => {
+  expect(constrainBox(10, 10, 30, 60)).toEqual({ x: 10, y: 10, w: 50, h: 50 });
+  const diag = constrainLineAngle(0, 0, 100, 10);
+  expect(Math.round(diag.y)).toBe(0);
+  const resized = constrainResizeBox({ x: 0, y: 0, w: 40, h: 20 }, "se", {
+    x: 0,
+    y: 0,
+    w: 80,
+    h: 25,
+  });
+  expect(resized).toEqual({ x: 0, y: 0, w: 80, h: 40 });
+
+  const doc = newDoc(200, 100);
+  const stationary = addObject(doc, createRect(doc, 40, 20, 40, 20));
+  const moving = addObject(doc, createRect(doc, 42, 60, 40, 20));
+  const snap = computeSnapGuides(doc, new Set([moving.id]), bbox(moving), 5);
+  expect(snap.dx).toBe(-2); // aligns left edge to stationary.x = 40
+  expect(snap.guides.some((g) => g.axis === "x" && g.at === stationary.x)).toBe(true);
 });

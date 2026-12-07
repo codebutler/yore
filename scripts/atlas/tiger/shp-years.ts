@@ -47,6 +47,8 @@ export interface ShpYearSpec {
   prefix: string;
   /** Flat trees: where the per-state PLACE, COUSUB and COUNTY layers sit. */
   stateDirs?: { place: string; cousub: string; county: string };
+  /** States/territories omitted from the national COUNTY file, whose county names come from per-state COUNTY zips instead (2010: AS, GU, MP, VI). */
+  nationalCountyOmits?: readonly string[];
   /**
    * Whether the year is read from the UChicago mirror first (Census then
    * samples it). False where UChicago has no copy (2025): such a year comes
@@ -140,6 +142,9 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
     tree: "flat",
     prefix: "tl_2010",
     stateDirs: { place: "PLACE/2010/", cousub: "COUSUB/2010/", county: "COUNTY/2010/" },
+    // tl_2010_us_county10.dbf holds 3,221 rows (50 states, DC and Puerto Rico);
+    // AS (60), GU (66), MP (69) and VI (78) sit in per-state tl_2010_<st>_county10.zip.
+    nationalCountyOmits: ["60", "66", "69", "78"],
     uchicago: true,
     tnid: true,
     fields: {
@@ -165,12 +170,20 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
   2011: { ...flat(2011, "09007"), dpMeters: 8 },
   2012: { ...flat(2012, "09007"), dpMeters: 8 },
   2013: { ...flat(2013, "09007"), dpMeters: 8 },
-  2014: flat(2014, "09007"),
-  2015: flat(2015, "09007"),
-  2016: flat(2016, "09007"),
-  2017: flat(2017, "09007"),
-  2018: flat(2018, "09007"),
-  2019: flat(2019, "09007"),
+  // Measured nationally by the vintage workflow (2026-11-22), over the CD at
+  // 4 m and fitting at 8 m:
+  //   2014: 705,888,256 -> 664,797,184 (run 44963709248)
+  //   2015: 706,805,760 -> 665,714,688 (run 44977139162)
+  //   2016: 692,322,304 -> 651,231,232 (run 44989506667)
+  //   2017: 691,142,656 -> 650,117,120 (run 45001471249)
+  //   2018: 684,589,056 -> 644,022,272 (run 45014420561)
+  //   2019: 682,360,832 -> 641,990,656 (run 45028563780)
+  2014: { ...flat(2014, "09007"), dpMeters: 8 },
+  2015: { ...flat(2015, "09007"), dpMeters: 8 },
+  2016: { ...flat(2016, "09007"), dpMeters: 8 },
+  2017: { ...flat(2017, "09007"), dpMeters: 8 },
+  2018: { ...flat(2018, "09007"), dpMeters: 8 },
+  2019: { ...flat(2019, "09007"), dpMeters: 8 },
   2020: {
     year: 2020,
     root: "TIGER2020/",
@@ -192,7 +205,9 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
       county: { state: "STATEFP", county: "COUNTYFP", name: "NAME" },
     },
     haddam: "09007",
-    dpMeters: 4,
+    // Measured nationally with the five territories (#2539): 684,720,128 bytes
+    // at 4 m (over the CD); ships at 8 m (644,087,808 bytes).
+    dpMeters: 8,
     released: null,
   },
   2021: flat(2021, "09007"),

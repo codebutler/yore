@@ -13,18 +13,23 @@
 #      against Census before any upload, scripts/atlas/tiger/build-oracle.mjs)
 #      or the Census archive itself — with our own readers (no GDAL), and
 #      build the disc's parts (scripts/atlas/build-tiger-edition.mjs --states
-#      all|<fips,fips>). A record year reads the
+#      all,60,66,69,72,78|<fips,fips>). A record year reads the
 #      per-county RT/F5x files and classes roads by CFCC. A shapefile year
 #      reads, per county, the EDGES, FEATNAMES, ADDR and FACES layers (only
-#      FACES's .dbf), and per state its PLACE, COUSUB and COUNTY names, and
-#      classes roads by MTFCC; 2025, which UChicago lacks, always reads
-#      Census (scripts/atlas/tiger/vintage-params.ts resolves the source).
+#      FACES's .dbf), and per state its PLACE, COUSUB and COUNTY names (or
+#      per-state COUNTY where the national COUNTY file omits a territory, such as
+#      2010 AS/GU/MP/VI), and classes roads by MTFCC; 2025, which UChicago
+#      lacks, always reads Census at ATLAS_NET=1
+#      (scripts/atlas/tiger/vintage-params.ts resolves the source, pool and net).
 #   2. pack data/atlas/_dist/atlas-<year>.iso in the compact "street"
 #      layout — streets.bin, graph.bin v3, lines.bin and v3 address shards —
 #      aimed at a 650 MiB CD.
-#   3. (only with publish=true) upload it to R2 at
+#   3. when the build includes all five territories (60,66,69,72,78), verify
+#      territory find, island routes and the San Juan 00901 block lookup via
+#      scripts/atlas/verify-territories.ts (before any Census oracle or upload).
+#   4. (only with publish=true) upload it to R2 at
 #      pc-packages/atlas-<year>/<version>.iso, and
-#   4. (only with publish=true) publish the channel pointer
+#   5. (only with publish=true) publish the channel pointer
 #      pc-packages/atlas-<year>/latest.json — so the app resolves the live
 #      version/digest at runtime (no commit-back, #297).
 # Publishing is OFF by default: a dispatch builds and reports sizes only.
@@ -33,7 +38,7 @@
 # leaving its <iso>.json (reported) and no ISO. A shapefile year climbs the
 # Douglas-Peucker ladder (scripts/atlas/tiger/dp-ladder.ts) in the build
 # step, as the local driver (shp-national.mjs) does: it builds at its row's
-# `dpMeters` (2010–2013 at 8 m, the rest at 4 m), and a disc the CD gate
+# `dpMeters` (2010–2020 at 8 m, the rest at 4 m), and a disc the CD gate
 # refuses is built again at the next rung (8 m); a disc still over fails the
 # step (scripts/atlas/tiger/vintage-ladder.ts). The step summary lists every
 # rung with its size, and the digest the disc's tolerance. A second rung
@@ -104,15 +109,19 @@ on:
             "all",
           ]
         default: "all"
+      years:
+        description: 'Optional JSON array of years to (re)build (e.g. ["1992","1999"]); overrides year when non-empty'
+        type: string
+        default: ""
       source:
         description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself (2025 always reads Census)"
         type: choice
         options: ["uchicago", "census"]
         default: "uchicago"
       states:
-        description: 'Which states to build: "all", or comma-separated FIPS codes (e.g. "09")'
+        description: 'Which states to build: "all,60,66,69,72,78" (50 states, DC and five territories), "all" (50 states and DC), or comma-separated FIPS codes (e.g. "09")'
         type: string
-        default: "all"
+        default: "all,60,66,69,72,78"
       publish:
         description: "Upload to R2 and flip the channel pointer (needs an explicit go-ahead)"
         type: boolean
@@ -137,7 +146,7 @@ jobs:
         # The year choice builds the matrix, so unselected years never occupy
         # a lima runner slot. (The matrix context is not available in a
         # job-level `if:` — a workflow using it fails to load.)
-        year: ${{ fromJSON(inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"]' || format('["{0}"]', inputs.year)) }}
+        year: ${{ fromJSON(inputs.years != '' && inputs.years || (inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"]' || format('["{0}"]', inputs.year))) }}
     steps:
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so
@@ -150,8 +159,8 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
 
-      # The year's source and ATLAS_POOL, from its row (vintage-params.ts):
-      # 2025 reads Census; shapefile years run at pool 4.
+      # The year's source, ATLAS_POOL and ATLAS_NET, from its row (vintage-params.ts):
+      # 2025 reads Census at net=1; shapefile years run at pool 4.
       - name: Resolve the year's parameters
         id: plan
         env:
@@ -192,6 +201,8 @@ jobs:
           SOURCE: ${{ steps.plan.outputs.source }}
           # Empty for a record year: the build's default (6).
           ATLAS_POOL: ${{ steps.plan.outputs.pool }}
+          # Empty for UChicago-first: the build's default (3); 1 for Census-only runs.
+          ATLAS_NET: ${{ steps.plan.outputs.net }}
         run: |
           start=$(date +%s)
           status=0
@@ -228,6 +239,12 @@ jobs:
           fi
           bun scripts/atlas/tiger/digest.ts "$record" "$(cat "$RUNNER_TEMP/build-seconds")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify US territories
+        if: contains(inputs.states, '60') && contains(inputs.states, '66') && contains(inputs.states, '69') && contains(inputs.states, '72') && contains(inputs.states, '78')
+        env:
+          YEAR: ${{ matrix.year }}
+        run: bun scripts/atlas/verify-territories.ts "data/atlas/_dist/atlas-${YEAR}.iso" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # A UChicago-first build read the UChicago copy of the Census archive
       # with no oracle. Before anything is uploaded, a sample of the archives

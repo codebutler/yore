@@ -137,10 +137,9 @@ import {
 } from "./tiger/archive.mjs";
 import { isRtYear, namArchive, oracleRefusal, sourceFromArgs } from "./tiger/sources.ts";
 
-// Counties in flight, and concurrent connections to the Census archive (it
-// throttles a single IP on sustained volume).
+// Counties in flight; concurrent connections to Census (`ATLAS_NET`, or 1
+// for Census-only years such as 2025) are configured in `main()`.
 const POOL = Number(process.env.ATLAS_POOL || 6);
-const NET = Number(process.env.ATLAS_NET || 3);
 const LOG_EVERY = 150;
 
 /** Runs `worker` over `items`, at most `limit` at a time.
@@ -158,8 +157,6 @@ async function pool(items, limit, worker) {
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
-
-const net = semaphore(NET);
 
 // Progress written synchronously to ATLAS_PROGRESS: bun block-buffers stdout
 // to a pipe, so a file append is the only live signal during a long build.
@@ -274,6 +271,8 @@ async function main() {
     );
     process.exit(2);
   }
+  const netLimit = Number(process.env.ATLAS_NET || (shp && !shpYear(year).uchicago ? 1 : 3));
+  const net = semaphore(netLimit);
   const ucFirst =
     !shp && source.kind === "uchicago" ? openUchicagoFirst({ year, net, log: logp }) : null;
   const shpUcFirst =
@@ -308,7 +307,7 @@ async function main() {
   const zipDir = (st) => (cache ? join(cache, String(year), st) : join(work, "zips", st));
   const sourceName = source.kind === "dir" ? `dir:${source.path}` : source.kind;
   logp(
-    `[${String(year)}] work ${work}; format street; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(NET)}`,
+    `[${String(year)}] work ${work}; format street; states ${states.join(",")}; source ${sourceName}; pool ${String(POOL)}, net ${String(netLimit)}`,
   );
 
   const tileDeg = TILE_DEG;
@@ -480,7 +479,11 @@ async function main() {
       await pool(states, POOL, async (st) => {
         const found = await sa.counties(st);
         const s = sa.state(st);
-        const counties = nationalTable ?? (await table(st, shpStateCountyPath(spec, st, null, s)));
+        const countyPath = shpStateCountyPath(spec, st, national, s);
+        const counties =
+          countyPath === national && nationalTable !== null
+            ? nationalTable
+            : await table(st, countyPath);
         countyTables.set(st, counties);
         const place = await table(st, s.place);
         // A state with no COUSUB file of its own (the nested years) reads

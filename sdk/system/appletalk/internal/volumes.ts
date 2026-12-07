@@ -53,11 +53,12 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   marks invisible is invisible on the Mac and an ordinary file in Filer;
 //   a Mac can neither hide a file from Yore nor reveal one Yore hides
 //   (hidden records are never listed to it).
-// - Desktop database: kept by the engine, per volume, in memory while the
-//   server runs (serverStart asks for no dt calls), so a Finder's FPOpenDT
-//   succeeds and it never makes a "Desktop" file in the share. Nothing a
-//   Finder stores there (icons, application mappings, comments) outlives
-//   the server run.
+// - Desktop database: when a `DesktopDb` store is attached, serverStart sets
+//   VOLUME_FLAG.hostsDesktop and dt* calls (0x50–0x57) persist Finder icons,
+//   APPL bindings and Get Info comments keyed by VFS record id in the app
+//   data folder (/Home/Library/appletalk/desktop-db.json) — never as a
+//   "Desktop" file in the share. Without one, the engine keeps an in-memory
+//   database per volume while the server runs.
 // - Calls are answered ONE AT A TIME, in arrival order (`#queue`): the caps
 //   below are checked and reserved with nothing else in flight, and create,
 //   rename and write cannot interleave. Each call is bounded by
@@ -72,6 +73,7 @@ import { requiredValue as checkedInvariant } from "../../../platform/required-va
 //   offset, and a resource fork is a record field it does not reach.)
 
 import type { FileEntry, FileRecord } from "../../files.ts";
+import { DesktopDbError, type DesktopDb } from "./desktop-db.ts";
 import {
   AFP,
   OP,
@@ -193,7 +195,7 @@ const fail = (code: number, message: string): never => {
 
 /** A VFS error's code ("ENOENT: …") as an AFP result. */
 function afpCodeOf(error: unknown): number {
-  if (error instanceof AfpError) return error.code;
+  if (error instanceof AfpError || error instanceof DesktopDbError) return error.code;
   // A malformed or out-of-range field from the wire (RecordReader).
   if (error instanceof RangeError) return AFP.paramErr;
   const text = error instanceof Error ? error.message : String(error);
@@ -415,6 +417,9 @@ export interface VolumeHostOptions {
   /** Whether the folder at this VFS path is still shared (asked at every
    *  call). Absent: the volumes are fixed for the run. */
   isShared?: (path: string) => boolean;
+  /** Persistent AFP Desktop database (FPOpenDT / dt* calls 0x50–0x57). Absent:
+   *  the host declines dt calls and the engine keeps an in-memory database. */
+  desktopDb?: DesktopDb;
 }
 
 interface Limits {
@@ -436,6 +441,7 @@ export class VolumeHost {
   readonly #limits: Limits;
   readonly #callTimeout: number;
   readonly #isShared: (path: string) => boolean;
+  readonly #desktopDb: DesktopDb | null;
   #queue: Promise<void> = Promise.resolve();
   /** Set by stopping()/close(): only fork calls for forks already open are taken. */
   #closing = false;
@@ -454,6 +460,7 @@ export class VolumeHost {
     };
     this.#callTimeout = options.callTimeoutMs ?? CALL_TIMEOUT_MS;
     this.#isShared = options.isShared ?? (() => true);
+    this.#desktopDb = options.desktopDb ?? null;
     this.#vfs = options.vfs;
     for (const spec of options.volumes) this.#volumes.set(spec.volumeID, new Volume(spec));
     this.#log = options.log ?? (() => {});
@@ -484,12 +491,17 @@ export class VolumeHost {
    * dropped sits at the top level, the only place it may be).
    * Session timing is the engine's default, sent explicitly.
    */
-  static encodeServerStart(name: string, volumes: readonly VolumeSpec[]): Uint8Array {
+  static encodeServerStart(
+    name: string,
+    volumes: readonly VolumeSpec[],
+    options: { hostsDesktop?: boolean } = {},
+  ): Uint8Array {
+    const desktopFlag = options.hostsDesktop ? VOLUME_FLAG.hostsDesktop : 0;
     const writer = new RecordWriter().str(name).u16(volumes.length);
     for (const v of volumes)
       writer
         .u16(v.volumeID)
-        .u8(v.readOnly ? VOLUME_FLAG.readOnly : 0)
+        .u8((v.readOnly ? VOLUME_FLAG.readOnly : 0) | desktopFlag)
         .str(v.name);
     writer.u16(SERVER_OPTION_GUESTS).u16(0); // guests allowed; no users
     writer.u16(volumes.length);
@@ -587,7 +599,10 @@ export class VolumeHost {
       // A refusal the host decided (not found, the drop box's access
       // denied, exists, …) is the protocol working; anything that is not
       // one — a VFS error, a write the VFS did not keep — is a fault.
-      if (!(error instanceof AfpError) || (status === AFP.miscErr && !error.quiet))
+      if (
+        !(error instanceof AfpError || error instanceof DesktopDbError) ||
+        (status === AFP.miscErr && !(error instanceof AfpError && error.quiet))
+      )
         this.#warn(`${opName(call.op)} failed: ${message}`);
     }
     this.#log(
@@ -700,6 +715,7 @@ export class VolumeHost {
     const sessions = [...this.#sessions.values()];
     this.#sessions.clear();
     await Promise.allSettled(sessions.map(async (s) => (await s).end()));
+    await this.#desktopDb?.flush();
   }
 
   /**
@@ -795,6 +811,10 @@ export class VolumeHost {
         const gone = await this.#vfs.statById(id);
         await this.#vfs.removeById(id);
         volume.dropped.delete(node.cnid);
+        if (this.#desktopDb) {
+          const volKey = await this.#volumeKey(volume);
+          await this.#desktopDb.removeRecord(volKey, id);
+        }
         if (gone) volume.adjustUsed(-(dataSize(gone) + rsrcSize(gone)));
         volume.invalidate(node.parent);
         return node.path;
@@ -844,8 +864,160 @@ export class VolumeHost {
       }
       case OP.volumeSetInfo:
         return this.#setInfo(volume, r);
+      case OP.dtGetIcon:
+      case OP.dtGetIconInfo:
+      case OP.dtAddIcon:
+      case OP.dtAddAppl:
+      case OP.dtRemoveAppl:
+      case OP.dtGetAppl:
+      case OP.dtGetComment:
+      case OP.dtSetComment:
+        return this.#dtOp(op, volume, r, out);
       default:
         return fail(AFP.paramErr, `unknown volume op ${opName(op)}`);
+    }
+  }
+
+  /** Stable Desktop DB key for a shared volume: its root folder's VFS id
+   *  (falls back to its path if the VFS gave the root no id). */
+  async #volumeKey(volume: Volume): Promise<string> {
+    const root = await this.#vfs.stat(volume.spec.path);
+    return typeof root?.id === "string" && root.id ? root.id : volume.spec.path;
+  }
+
+  /** Resolves a stored VFS record id inside `volume` back to its live parent
+   *  directory CNID and Mac name, verifying no hidden ancestor. Returns null
+   *  when the record is gone, moved outside the volume, hidden, or a folder. */
+  async #resolveApplTarget(
+    volume: Volume,
+    recordId: string,
+  ): Promise<{ dirID: number; name: string } | null> {
+    const currentPath = await this.#vfs.pathFor(recordId);
+    const root = volume.spec.path;
+    if (!currentPath || !currentPath.startsWith(root + "/")) return null;
+    const segments = currentPath.slice(root.length + 1).split("/").filter(Boolean);
+    if (!segments.length) return null;
+    let dir = volume.root;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const seg = checkedInvariant(segments[i], "required segment");
+      const children = await this.#children(volume, dir);
+      const child = children.find((c) => c.node.path === `${dir.path}/${seg}`);
+      if (!child || !child.node.dir) return null;
+      dir = child.node;
+    }
+    const leafSeg = checkedInvariant(segments.at(-1), "required leaf segment");
+    const children = await this.#children(volume, dir);
+    const leaf = children.find(
+      (c) => c.node.vfsId === recordId || c.node.path === `${dir.path}/${leafSeg}`,
+    );
+    if (!leaf || leaf.node.dir) return null;
+    try {
+      await this.#validate(volume, leaf.node);
+    } catch {
+      return null;
+    }
+    return { dirID: dir.cnid, name: leaf.macName };
+  }
+
+  /** Persistent Desktop database calls (0x50–0x57, Embed/README.md). */
+  async #dtOp(op: number, volume: Volume, r: RecordReader, out: RecordWriter): Promise<string> {
+    const db = this.#desktopDb;
+    if (!db) return fail(AFP.callNotSupported, "desktop database not hosted");
+    await this.#validate(volume, volume.root);
+    const volKey = await this.#volumeKey(volume);
+    switch (op) {
+      case OP.dtGetIcon: {
+        const creator = r.u32();
+        const fileType = r.u32();
+        const iconType = r.u8();
+        const icon = await db.getIcon(volKey, creator, fileType, iconType);
+        if (!icon) return fail(AFP.itemNotFound, "icon not found");
+        out.u32(icon.tag).bytes(icon.bitmap);
+        return `${volume.spec.name} icon ${creator.toString(16)}/${fileType.toString(16)}`;
+      }
+      case OP.dtGetIconInfo: {
+        const creator = r.u32();
+        const index = r.u16();
+        const info = await db.getIconInfo(volKey, creator, index);
+        if (!info) return fail(AFP.itemNotFound, "icon info not found");
+        out.u32(info.tag).u32(info.fileType).u8(info.iconType).u16(info.size);
+        return `${volume.spec.name} iconInfo ${creator.toString(16)} #${String(index)}`;
+      }
+      case OP.dtAddIcon: {
+        if (volume.spec.readOnly) return fail(AFP.volLocked, `${volume.spec.name} is read-only`);
+        const creator = r.u32();
+        const fileType = r.u32();
+        const iconType = r.u8();
+        const tag = r.u32();
+        const bitmap = r.rest();
+        await db.addIcon(volKey, creator, fileType, iconType, tag, bitmap);
+        return `${volume.spec.name} addIcon ${creator.toString(16)}/${fileType.toString(16)}`;
+      }
+      case OP.dtAddAppl: {
+        if (volume.spec.readOnly) return fail(AFP.volLocked, `${volume.spec.name} is read-only`);
+        const creator = r.u32();
+        const tag = r.u32();
+        const dirID = r.u32();
+        const name = r.str();
+        const node = await this.#resolve(volume, dirID, name);
+        if (node.dir) return fail(AFP.objectTypeErr, `${node.path} is a folder`);
+        const id = node.vfsId ?? fail(AFP.miscErr, `${node.path} has no record id`);
+        await db.addAppl(volKey, creator, tag, id);
+        return `${volume.spec.name} addAppl ${creator.toString(16)} → ${node.path}`;
+      }
+      case OP.dtRemoveAppl: {
+        if (volume.spec.readOnly) return fail(AFP.volLocked, `${volume.spec.name} is read-only`);
+        const creator = r.u32();
+        const dirID = r.u32();
+        const name = r.str();
+        const node = await this.#resolve(volume, dirID, name);
+        const id = node.vfsId ?? fail(AFP.itemNotFound, `${node.path} has no record id`);
+        if (!(await db.removeAppl(volKey, creator, id)))
+          return fail(AFP.itemNotFound, "APPL mapping not found");
+        return `${volume.spec.name} removeAppl ${creator.toString(16)} ${node.path}`;
+      }
+      case OP.dtGetAppl: {
+        const creator = r.u32();
+        const index = r.u16();
+        if (index < 1) return fail(AFP.itemNotFound, "APPL index < 1");
+        const entries = await db.getAppls(volKey, creator);
+        let found = 0;
+        for (const entry of entries) {
+          const target = await this.#resolveApplTarget(volume, entry.recordId);
+          if (!target) {
+            await db.removeAppl(volKey, creator, entry.recordId);
+            continue;
+          }
+          found++;
+          if (found === index) {
+            out.u32(entry.tag).u32(target.dirID).str(target.name);
+            return `${volume.spec.name} getAppl ${creator.toString(16)} #${String(index)} → ${target.name}`;
+          }
+        }
+        return fail(AFP.itemNotFound, "APPL mapping not found");
+      }
+      case OP.dtGetComment: {
+        const nodeID = r.u32();
+        const node = await this.#resolve(volume, nodeID, "");
+        const id = node === volume.root ? volKey : (node.vfsId ?? fail(AFP.itemNotFound, "no id"));
+        const bytes = await db.getComment(volKey, id);
+        if (!bytes) return fail(AFP.itemNotFound, "comment not found");
+        out.bytes(bytes);
+        return `${node.path} getComment (${String(bytes.length)} B)`;
+      }
+      case OP.dtSetComment: {
+        if (volume.spec.readOnly) return fail(AFP.volLocked, `${volume.spec.name} is read-only`);
+        const nodeID = r.u32();
+        const bytes = r.rest();
+        const node = await this.#resolve(volume, nodeID, "");
+        const id =
+          node === volume.root ? volKey : (node.vfsId ?? fail(AFP.miscErr, "record has no id"));
+        const existed = await db.setComment(volKey, id, bytes);
+        if (bytes.length === 0 && !existed) return fail(AFP.itemNotFound, "comment not found");
+        return `${node.path} setComment (${String(bytes.length)} B)`;
+      }
+      default:
+        return fail(AFP.callNotSupported, `unknown dt op ${opName(op)}`);
     }
   }
 

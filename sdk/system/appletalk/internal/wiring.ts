@@ -13,6 +13,7 @@ import {
 } from "../../neighbors/identity.ts";
 import { createStationClient } from "./client.ts";
 import { installDump } from "./debug.ts";
+import { DesktopDb } from "./desktop-db.ts";
 import { registerNeighborSource } from "../../neighbors/internal/sources.ts";
 import { AppleTalkNeighbors } from "./neighbors-source.ts";
 import { AppleTalkService, type AppleTalkStatus, type ServiceDeps } from "./service.ts";
@@ -80,6 +81,27 @@ export async function wireAppleTalk(
   await getIdentity().catch((error: unknown) => {
     console.warn("[appletalk] the sharing settings did not load:", error);
   });
+  const desktopDb = new DesktopDb({
+    storage: {
+      async load() {
+        const path = `${files.appDataFolder("appletalk")}/desktop-db.json`;
+        const entry = await files.stat(path);
+        if (!entry) return null;
+        return (await files.readBlob(path)).text();
+      },
+      async save(json) {
+        const dir = files.appDataFolder("appletalk");
+        if (!(await files.stat(dir))) await files.mkdir(dir);
+        const blob = new Blob([json], { type: "application/json" });
+        await files.write(`${dir}/desktop-db.json`, {
+          type: "file",
+          mime: "application/json",
+          blob,
+          size: blob.size,
+        });
+      },
+    },
+  });
   const service = new AppleTalkService({
     lan,
     sharing: {
@@ -109,6 +131,7 @@ export async function wireAppleTalk(
       },
     },
     vfs,
+    desktopDb,
     spawn: (handlers) => createStationClient(handlers),
     setStatus,
     notify: (text) => notify(text, { title: "AppleShare", timeout: 8000 }),

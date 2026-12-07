@@ -26,6 +26,7 @@
 
 import type { StationClient, StationHandlers } from "./client.ts";
 import { dbg, debugOn, engineLogLevel } from "./debug.ts";
+import type { DesktopDb } from "./desktop-db.ts";
 import { toMacName } from "./names.ts";
 import {
   decodeRecord,
@@ -144,6 +145,8 @@ export interface ServiceDeps {
     onChange(fn: () => void): () => void;
   };
   vfs: VolumeVfs;
+  /** Persistent Desktop database (FPOpenDT / dt* calls 0x50–0x57). */
+  desktopDb?: DesktopDb;
   /** A station worker client; throws when this host binds no workers. */
   spawn(handlers: StationHandlers): StationClient;
   setStatus(status: AppleTalkStatus): void;
@@ -533,6 +536,7 @@ export class AppleTalkService {
     const host = new VolumeHost({
       vfs: this.#deps.vfs,
       volumes,
+      desktopDb: this.#deps.desktopDb,
       log: (line) => {
         dbg("volume", line);
       },
@@ -559,7 +563,9 @@ export class AppleTalkService {
     };
     station.server = server;
     try {
-      const payload = VolumeHost.encodeServerStart(name, volumes);
+      const payload = VolumeHost.encodeServerStart(name, volumes, {
+        hostsDesktop: !!this.#deps.desktopDb,
+      });
       dbg(
         "request",
         "serverStart",

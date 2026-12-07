@@ -19,7 +19,6 @@ import { ConsoleDesign } from "./Console.ts";
 import { DataTableDesign } from "./DataTable.ts";
 import { DockLayoutDesign } from "./DockLayout.ts";
 import { DocumentLayoutDesign } from "./DocumentLayout.ts";
-import { DocumentTabsDesign } from "./DocumentTabs.ts";
 import { EmptyStateDesign } from "./EmptyState.ts";
 import { EngineSurfaceDesign } from "./EngineSurface.ts";
 import { FileListDesign } from "./FileList.ts";
@@ -92,7 +91,6 @@ export const DESIGNER_CONTROLS: readonly DesignerControl[] = [
   DataTableDesign,
   DockLayoutDesign,
   DocumentLayoutDesign,
-  DocumentTabsDesign,
   EmptyStateDesign,
   EngineSurfaceDesign,
   FileListDesign,

@@ -46,7 +46,6 @@ describe("designer metadata", () => {
       "DataTable",
       "DockLayout",
       "DocumentLayout",
-      "DocumentTabs",
       "EmptyState",
       "EngineSurface",
       "FileList",

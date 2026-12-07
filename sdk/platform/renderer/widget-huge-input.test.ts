@@ -162,8 +162,6 @@ function fill(widget: Toolkit.Widget, value: string) {
   });
 }
 const rowAdapters: Record<string, (widget: Toolkit.Widget, labels: string[]) => void> = {
-  DocumentTabs: (widget, labels) =>
-    (widget as Toolkit.DocumentTabs).tabs(labels.map((s) => ({ id: s, title: s }))),
   PropertyGrid: (widget, labels) =>
     (widget as Toolkit.PropertyGrid).sections([
       { id: "all", specs: labels.map((s) => ({ key: s, label: s, kind: "text" as const })) },

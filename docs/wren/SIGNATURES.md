@@ -5221,40 +5221,6 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `onPreview(_)` → `gui/tools.DesignSurface.onPreview` — `onPreview(fn as Fn(DesignSurfacePreviewEvent))`. A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).
 - `onConnect(_)` → `gui/tools.DesignSurface.onConnect` — `onConnect(fn as Fn(DesignConnect))`. A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.
 
-## DocumentTabs (class is Widget, import "gui/tools")
-
-A strip of document tabs over the panes they show, as in an editor: the app owns the list (`tabs`), the strip reports presses, closes and drags as requests, and each tab's pane is built the first time it is in front (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
-
-- `static new()` (Wren) — `new()`. An empty strip: give it `tabs`.
-- `tabs` (Wren) — `tabs as List(of DocumentTab)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `activeTab` (Wren) — `activeTab as String or Null`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab=(_)` (Wren) — `activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Puts the tab `id` in front (null: none), showing its pane.
-- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
-- `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `getTabs()` → `gui/tools.DocumentTabs.getTabs` — `getTabs() as List(of DocumentTab)`. The tabs shown.
-- `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. Follows a signal of the tab list (see `tabs`).
-- `activeTab()` → `gui/tools.DocumentTabs.activeTab` — `activeTab()`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab(_)` → `gui/tools.DocumentTabs.activeTab` — `activeTab(id as String)`. Puts the tab `id` in front (null: none), showing its pane.
-- `getActiveTab()` → `gui/tools.DocumentTabs.getActiveTab` — `getActiveTab() as String or Null`. The id of the tab in front, or null.
-- `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.
-- `paneContent(_,_)` → `gui/tools.DocumentTabs.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)
-- `empty(_)` → `gui/tools.DocumentTabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
-- `getEmpty()` → `gui/tools.DocumentTabs.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
-- `emptyState(_)` → `gui/tools.DocumentTabs.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while the tab list is empty.
-- `trailing()` → `gui/tools.DocumentTabs.trailing` — `trailing()`. A widget pinned at the right end of the bar (Terminal's "+").
-- `trailing(_)` → `gui/tools.DocumentTabs.trailing` — `trailing(widget as Widget)`. A widget pinned at the right end of the bar (Terminal's "+").
-- `dragMime(_)` → `gui/tools.DocumentTabs.dragMime` — `dragMime(mime as String)`. Lets tabs be dragged between strips that share `mime` (Terminal's windows). A strip with no `onAdopt` still rejects foreign drags.
-- `releaseContent(_)` → `gui/tools.DocumentTabs.releaseContent` — `releaseContent(id as String) as Widget or Null`. Hand a live pane back to the app WITHOUT disposing it: the widget forgets the id, unparents the pane and returns it. The cross-window move ("lift this tab out alive") calls this before the tab leaves the list; the receiving strip's `pane()` factory returns that same widget.
-- `paneFor(_)` → `gui/tools.DocumentTabs.paneFor` — `paneFor(id as String) as Widget or Null`. The live pane for a tab id, if one has been built.
-- `onPaneNeeded(_)` → `gui/tools.DocumentTabs.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentTabsPaneNeededEvent))`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
-- `onClose(_)` → `gui/tools.DocumentTabs.onClose` — `onClose(fn as Fn(DocumentTabsCloseEvent))`. A close REQUEST — the widget never removes the tab itself.
-- `onReorder(_)` → `gui/tools.DocumentTabs.onReorder` — `onReorder(fn as Fn(DocumentTabsReorderEvent))`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
-
 ## DocumentLayout (class is Widget, import "gui/tools")
 
 Document tabs in a grid of groups that split side by side or stacked, as in an editor: the app owns the tab list (`tabs`) and every close (a request), the layout owns where each tab sits (`value`). A tab dragged to a group's edge, or split from its menu, starts a new group; each tab's pane is built the first time it shows (`onPaneNeeded` → `paneContent`) and kept, moving with its tab, while it is hidden.
@@ -5424,17 +5390,6 @@ A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag from an
 - `over` — `over as String or Null`. The item under the pointer (not `from`), or null.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## DocumentTab (value, import "gui/tools")
-
-One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a changed record for the same id (a shell's OSC title, an editor's dirty bit) updates that row in place, and any drag in flight survives.
-
-- `id` — `id as String`. The tab's id: what every event reports.
-- `title` — `title as String`. The tab's label.
-- `icon` — `icon as String or Null`. `px-` icon name (bare names work too, like every Icon consumer).
-- `dirty` — `dirty as Bool or Null`. Shows the unsaved-changes dot.
-- `closable` — `closable as Bool or Null`. Default true. A non-closable tab shows no close affordance and ignores middle-click.
-- `tooltip` — `tooltip as String or Null`. Shown when the pointer rests on the tab.
-
 ## DocumentAdoptRequest (value, import "gui/tools")
 
 A tab dropped here from another layout with the same key: the app moves its record from `from`'s list to this window's (its pane follows).
@@ -5586,45 +5541,6 @@ What a DesignSurface's Gesture event carries.
 
 What a DesignSurface's Preview event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsPaneNeededEvent (value, import "gui/tools")
-
-What a DocumentTabs's PaneNeeded event carries.
-
-- `id` — `id as String`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsCloseEvent (value, import "gui/tools")
-
-What a DocumentTabs's Close event carries.
-
-- `id` — `id as String`. A close REQUEST — the widget never removes the tab itself.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsReorderEvent (value, import "gui/tools")
-
-What a DocumentTabs's Reorder event carries.
-
-- `srcId` — `srcId as String`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `targetId` — `targetId as String`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `after` — `after as Bool`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsAdoptEvent (value, import "gui/tools")
-
-What a DocumentTabs's Adopt event carries.
-
-- `srcId` — `srcId as String`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `targetId` — `targetId as String or Null`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `after` — `after as Bool`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsActivateEvent (value, import "gui/tools")
-
-What a DocumentTabs's Activate event carries.
-
-- `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutPaneNeededEvent (value, import "gui/tools")

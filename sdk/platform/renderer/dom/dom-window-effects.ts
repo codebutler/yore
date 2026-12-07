@@ -66,25 +66,55 @@ function native(window: WindowHandle): HTMLElement {
   return window._platformElement();
 }
 
-function flip(
+export interface FlipDeps {
+  readonly hostsEnabled?: () => boolean;
+  readonly animationDuration?: (baseMs: number) => number;
+  readonly scaleOverlay?: (
+    windows: readonly WindowHandle[],
+    target: WindowEffectRect,
+    direction: "minimize" | "restore",
+    duration: number,
+  ) => Promise<void>;
+}
+
+export function flip(
   windows: readonly WindowHandle[],
   target: WindowEffectRect,
   direction: "minimize" | "restore",
   onComplete: () => void,
+  deps?: FlipDeps,
 ): void {
+  const hostsEnabled = deps?.hostsEnabled ?? windowEffectsCompositor.hostsEnabled;
+  const animationDuration = deps?.animationDuration ?? windowEffectsCompositor.animationDuration;
+  const runScaleOverlay = deps?.scaleOverlay ?? scaleOverlay;
   for (const window of windows) window.setFlags({ animating: true });
-  const duration = windowEffectsCompositor.animationDuration(SHRINK_MS);
-  const run = windowEffectsCompositor.hostsEnabled()
-    ? scaleOverlay(windows, target, direction, duration)
-    : Promise.all(
-        windows.map((window) =>
-          window.runFrameAnimation({ target, direction, durationMs: duration }),
-        ),
-      );
-  void run.then(() => {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
     for (const window of windows) window.setFlags({ animating: false });
     onComplete();
-  });
+  };
+  const started: Array<Promise<unknown>> = [];
+  let run: Promise<unknown>;
+  try {
+    const duration = animationDuration(SHRINK_MS);
+    if (hostsEnabled()) {
+      run = Promise.resolve(runScaleOverlay(windows, target, direction, duration));
+    } else {
+      for (const window of windows) {
+        started.push(
+          Promise.resolve(window.runFrameAnimation({ target, direction, durationMs: duration })),
+        );
+      }
+      run = Promise.all(started);
+    }
+  } catch {
+    for (const pending of started) void pending.catch(() => {});
+    finish();
+    return;
+  }
+  void run.then(finish, finish);
 }
 
 function setHidden(windows: readonly WindowHandle[], hidden: boolean): void {
@@ -190,35 +220,46 @@ async function scaleOverlay(
     const { animated } = restoreAnimationMembers(windows, (window) =>
       minimizeSnapshots.has(window),
     );
-    const canvases = animated.map((window) => {
-      const snapshot = minimizeSnapshots.get(window);
-      if (!snapshot) return Promise.resolve(null);
-      const destination = restoreOverlayBox(revealRect(window), snapshot.rect);
-      return scaleSnapshot(snapshot, target, "restore", duration, destination);
-    });
-    // Companions with no snapshot stay on the live frame. Hiding them for
-    // the whole scale would pop them in only when the overlay comes down.
-    setHidden(animated, true);
-    const shown = (await Promise.all(canvases)).filter(
-      (canvas): canvas is HTMLCanvasElement => !!canvas,
-    );
-    // Unskip under the overlay, then wait a paint before removing it. Dropping
-    // the canvas in the same turn leaves a blank frame — the screen composite
-    // has not drawn the live host yet. runGenie waits the same way.
-    setHidden(animated, false);
-    await nextFrame();
-    for (const canvas of shown) releaseOverlay(canvas);
-    forgetMinimizedSnapshots(minimizeSnapshots, windows);
+    const overlays: HTMLCanvasElement[] = [];
+    let hidden = false;
+    try {
+      const canvases = animated.map((window) => {
+        const snapshot = minimizeSnapshots.get(window);
+        if (!snapshot) return Promise.resolve(null);
+        const destination = restoreOverlayBox(revealRect(window), snapshot.rect);
+        overlays.push(snapshot.canvas);
+        return scaleSnapshot(snapshot, target, "restore", duration, destination);
+      });
+      // Companions with no snapshot stay on the live frame. Hiding them for
+      // the whole scale would pop them in only when the overlay comes down.
+      setHidden(animated, true);
+      hidden = true;
+      await Promise.all(canvases);
+      // Unskip under the overlay, then wait a paint before removing it. Dropping
+      // the canvas in the same turn leaves a blank frame — the screen composite
+      // has not drawn the live host yet. runGenie waits the same way.
+      setHidden(animated, false);
+      hidden = false;
+      await nextFrame();
+    } finally {
+      if (hidden) setHidden(animated, false);
+      for (const canvas of overlays) releaseOverlay(canvas);
+      forgetMinimizedSnapshots(minimizeSnapshots, windows);
+    }
     return;
   }
   const shots = await Promise.all(windows.map((window) => captureMinimizeSnapshot(window)));
   setHidden(windows, true);
-  await Promise.all(
-    shots.map((shot) =>
-      shot ? scaleSnapshot(shot, target, "minimize", duration, shot.rect) : Promise.resolve(null),
-    ),
-  );
-  setHidden(windows, false);
+  try {
+    await Promise.all(
+      shots.map((shot) =>
+        shot ? scaleSnapshot(shot, target, "minimize", duration, shot.rect) : Promise.resolve(null),
+      ),
+    );
+  } finally {
+    setHidden(windows, false);
+    for (const shot of shots) if (shot) releaseOverlay(shot.canvas);
+  }
 }
 
 function scaleSnapshot(
@@ -254,36 +295,69 @@ function scaleSnapshot(
   });
 }
 
-async function genieMinimize(
+export interface GenieMinimizeDeps {
+  readonly captureSnapshot?: (member: WindowHandle) => Promise<WindowSnapshot | null>;
+  readonly runGenie?: typeof runGenie;
+  readonly cancelWobble?: typeof cancelWobble;
+  readonly skip?: typeof windowEffectsCompositor.skip;
+}
+
+export async function genieMinimize(
   lead: WindowHandle,
   target: WindowEffectRect,
   members: readonly WindowHandle[],
   onComplete: () => void,
+  deps?: GenieMinimizeDeps,
 ): Promise<boolean> {
+  const captureSnapshot = deps?.captureSnapshot ?? captureMinimizeSnapshot;
+  const runGenieEffect = deps?.runGenie ?? runGenie;
+  const cancelMemberWobble = deps?.cancelWobble ?? cancelWobble;
+  const skipMember = deps?.skip ?? windowEffectsCompositor.skip;
   // The mesh only warps the lead, but a later plain-scale restore (genie
   // turned off while the cluster is minimized) reads a snapshot per member.
-  const stored = await Promise.all(
-    minimizeSnapshotTargets(lead, members).map((member) => captureMinimizeSnapshot(member)),
-  );
+  const targets = minimizeSnapshotTargets(lead, members);
+  let stored: Array<WindowSnapshot | null>;
+  try {
+    stored = await Promise.all(targets.map((member) => captureSnapshot(member)));
+  } catch {
+    forgetMinimizedSnapshots(minimizeSnapshots, targets);
+    return false;
+  }
   const snapshot = stored[0];
-  if (!snapshot) return false;
-  const warped = await runGenie(target, "minimize", {
-    snapshot,
-    rect: snapshot.rect,
-    onPrimed: () => {
-      for (const member of members) {
-        // Genie owns these pixels now; a settling wobble must not keep
-        // drawing them, nor hand the host back mid-warp when it finishes.
-        cancelWobble(native(member), false);
-        native(member).style.visibility = "hidden";
-        windowEffectsCompositor.skip(member, true);
-      }
-    },
-  }).catch(() => false);
-  if (!warped) return false;
-  for (const member of members) {
-    native(member).style.visibility = "";
-    windowEffectsCompositor.skip(member, false);
+  if (!snapshot) {
+    forgetMinimizedSnapshots(minimizeSnapshots, targets);
+    return false;
+  }
+  const hidden: WindowHandle[] = [];
+  let warped = false;
+  try {
+    warped = Boolean(
+      await runGenieEffect(target, "minimize", {
+        snapshot,
+        rect: snapshot.rect,
+        onPrimed: () => {
+          for (const member of members) {
+            // Genie owns these pixels now; a settling wobble must not keep
+            // drawing them, nor hand the host back mid-warp when it finishes.
+            cancelMemberWobble(native(member), false);
+            hidden.push(member);
+            native(member).style.visibility = "hidden";
+            skipMember(member, true);
+          }
+        },
+      }),
+    );
+  } catch {
+    warped = false;
+  } finally {
+    for (const member of hidden) {
+      native(member).style.visibility = "";
+      skipMember(member, false);
+    }
+  }
+  if (!warped) {
+    forgetMinimizedSnapshots(minimizeSnapshots, targets);
+    return false;
   }
   onComplete();
   return true;

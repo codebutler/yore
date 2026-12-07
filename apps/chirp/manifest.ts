@@ -22,4 +22,13 @@ export const manifest = {
   help: "apps/chirp/help.md",
   schemes: ["nostr"],
   module: () => import("./index.ts"),
+
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
+  verbs: {
+    openDm: {
+      description: "Open direct messages with the given Nostr pubkey.",
+      args: { pubkey: { type: "string" } },
+    },
+  },
 };

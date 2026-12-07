@@ -39,11 +39,20 @@ export const manifest = {
   // Chat`); the Wren editors read it too.
   wrenModule: () => import("./scripts/prelude.ts").then((m) => m.PRELUDE),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     openIm: {
       description: "Open an IM window with the given peer.",
       args: { pubkey: { type: "string" } },
+    },
+    openRoom: {
+      description: "Join and open a Buzz chat room window.",
+      args: {
+        slug: { type: "string" },
+        password: { type: "string", optional: true },
+        topic: { type: "string", optional: true },
+      },
     },
   },
 

@@ -22,4 +22,18 @@ export const manifest = {
   secondaryOpens: [{ type: "file", ext: ["zip", "exe"] }],
   help: "apps/dosbox/help.md",
   module: () => import("./index.ts"),
+
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
+  verbs: {
+    openProgram: {
+      description:
+        "Boot a DOS executable or archive at the given VFS path in a transient C: drive.",
+      args: {
+        path: { type: "string" },
+        name: { type: "string", optional: true },
+        origName: { type: "string", optional: true },
+      },
+    },
+  },
 };

@@ -9,7 +9,8 @@ export const manifest = {
   help: "apps/cards/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     openContact: {
       description:
@@ -27,6 +28,10 @@ export const manifest = {
         mailPubkey: { type: "string", optional: true },
       },
       returns: { type: "string", description: "the new card id" },
+    },
+    focusCard: {
+      description: "Show the rolodex focused on the card with the given id.",
+      args: { id: { type: "string" } },
     },
   },
 

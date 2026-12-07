@@ -69,14 +69,14 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Editing verbs
+  // Scriptable surface — see docs/app-isolation.md §4. Editing verbs
   // (insertText / content / save) act on the frontmost open text window.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     new: {
       description: "Open a fresh draft window, optionally seeded with text.",
       args: { text: { type: "string", optional: true } },
       returns: { type: "string", description: "VFS path of the new draft" },
-      jsMethod: "newDoc", // `new` is a Wren keyword-adjacent name kept off the instance
     },
     insertText: {
       description:

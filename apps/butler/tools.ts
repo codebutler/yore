@@ -11,6 +11,7 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 
 import { tool, z } from "../../vendor/ai/ai.mjs";
 import { now } from "../../sdk/std/time.ts";
+import type { JsonValue } from "../../sdk/std/json-value.ts";
 
 export const TOOLS = {
   get_time: tool({
@@ -46,18 +47,20 @@ export const TOOLS = {
       "List what is CURRENTLY OPEN on the desktop — each running app with its open windows: {id, title, minimized}. Call this to see the current state before opening or editing something, so you don't open a second window or duplicate work. Pass a window's id or title as tell_app's `window` argument to drive that exact window. Returns [] when nothing is open.",
     inputSchema: z.object({}),
     execute: async () => {
-      const { listRunningProcesses, appWindows } = await import("../../sdk/system/apps.ts");
-      const { ensureWindowId } = await import("../../sdk/wren/app-dispatch.ts");
-      const open = listRunningProcesses()
-        .filter((p) => p.id !== "butler" && p.windowCount > 0)
-        .map((p) => {
-          const windows = appWindows(p.id).map((w) => ({
-            id: ensureWindowId(w),
-            title: w.label() || w.name() || p.label,
-            minimized: w.isMinimized(),
-          }));
-          return { app: p.id, label: p.label, windows };
-        });
+      const { listRunningProcesses } = await import("../../sdk/system/apps.ts");
+      const { windows: appScriptWindows } = await import("../../sdk/system/scripting/apps.ts");
+      const open = await Promise.all(
+        listRunningProcesses()
+          .filter((p) => p.id !== "butler" && p.windowCount > 0)
+          .map(async (p) => {
+            const wins = (await appScriptWindows(p.id)).map((w) => ({
+              id: w.id,
+              title: w.label || p.label,
+              minimized: w.minimized,
+            }));
+            return { app: p.id, label: p.label, windows: wins };
+          }),
+      );
       return JSON.stringify(open);
     },
   }),
@@ -159,28 +162,13 @@ export const TOOLS = {
         ),
     }),
     execute: async ({ app, verb, args, window: windowSel }) => {
-      const registry = await import("../../sdk/system/apps.ts");
-      const { activateWindow } = await import("../../sdk/system/windows/internal/index.ts");
-      const { restoreWindow } = await import("../../sdk/system/windows.ts");
-      const { frontmostAppWindow } = await import("../../sdk/system/windows/toolkit-app.ts");
-      const { createAppDispatcher } = await import("../../sdk/wren/app-dispatch.ts");
-      const dictionary = await import("../../sdk/system/scripting/dictionary.ts");
-      const { safeJsonable } = await import("../../sdk/system/scripting.ts");
-      const dispatch = createAppDispatcher({
-        registry,
-        wm: { activateWindow, restoreWindow, frontmostWindow: frontmostAppWindow },
-        serialize: safeJsonable,
-        dictionary: {
-          getVerbDecl: dictionary.getVerbDecl,
-          validateArgs: dictionary.validateArgs,
-        },
-      });
+      const { tellApp } = await import("../../sdk/system/scripting.ts");
       try {
-        const result = await dispatch.tell(
+        const result = await tellApp(
           app,
           verb,
-          args || null,
-          windowSel ? { window: windowSel } : null,
+          (args ?? null) as JsonValue,
+          windowSel ? { window: windowSel } : undefined,
         );
         if (result == null) return `OK: ${app}.${verb} succeeded.`;
         return JSON.stringify(result);

@@ -4,8 +4,15 @@ import { required as requireFixture } from "../../../../std/testing/required.ts"
 // on request, for app-worker-client.test.ts.
 
 import type { AppFactoryContext } from "../app-registry-types.ts";
-import { appWindows, isAppWindowVisible, killApp, listRunningProcesses } from "../../../apps.ts";
+import {
+  appWindows,
+  isAppWindowVisible,
+  killApp,
+  listRunningProcesses,
+  loadAppModule,
+} from "../../../apps.ts";
 import { on as busOn } from "../../../bus.ts";
+import { Mail } from "../../../scripting/clients.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import { SplitView } from "../../../../gui/internal/widgets/split-view.ts";
 import { Command } from "../../../../gui/commands.ts";
@@ -111,6 +118,8 @@ export function create(context: AppFactoryContext) {
       windows: appWindows(context.appId).length,
     }),
     unsupportedRuntime: () => listRunningProcesses(),
+    directLoad: () => loadAppModule("mail"),
+    tellMail: () => Mail.compose({ to: "alice", subject: "From worker" }),
     catalog: () => context.catalog.list(),
     suspend: () => context.lifecycle.onSuspend(() => {}),
     bus: () => busOn("yore.test", () => {}),

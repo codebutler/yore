@@ -20,4 +20,13 @@ export const manifest = {
   ],
   keywords: ["terminal", "shell", "cli", "bash", "console", "command", "prompt"],
   module: () => import("./index.ts"),
+
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
+  verbs: {
+    openWith: {
+      description: "Open a new Terminal window running the given shell provider (e.g. 'linux').",
+      args: { shell: { type: "string", optional: true } },
+    },
+  },
 };

@@ -512,12 +512,8 @@ export function create() {
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
-    const { loadAppModule } = await import("../../sdk/system/apps.ts");
-    // "cards" isn't statically typed on the app-registry seam (loadAppModule
-    // resolves any app id), so this stays implicit-any at the dynamic-import
-    // boundary — same posture as currentIdentity()'s untyped-JS calls below.
-    const cardsMod = await loadAppModule("cards");
-    await cardsMod.show?.({ focusCardId: card.id });
+    const { Cards } = await import("../../sdk/system/scripting/clients.ts");
+    await Cards.focusCard({ id: card.id });
   }
 
   // `from` is the window the action was invoked from (the buddy list, or the

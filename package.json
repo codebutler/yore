@@ -21,6 +21,7 @@
     "check:help-index": "bun run build:help-index && git diff --exit-code apps/help/sdk-index.json",
     "build:blog-feed": "bun scripts/build-blog-feed.mjs",
     "build:wren-bindings": "bun scripts/build-wren-bindings.mjs",
+    "build:app-clients": "bun scripts/build-app-clients.mjs",
     "check:blog-feed": "bun run build:blog-feed && git diff --exit-code blog/feed.xml",
     "check:blog-index": "bun run check:blog-feed",
     "migrate:toolkit-classes": "bun scripts/migrate-toolkit-class-imports.mjs",

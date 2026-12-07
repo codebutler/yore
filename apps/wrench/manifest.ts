@@ -24,12 +24,12 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
+  scripting: () => import("./scripting.ts"),
   verbs: {
     new: {
       description: "Open a fresh Wrench project (a blank Form1) in a new window.",
       args: {},
       returns: { type: "string", description: "VFS path of the new draft" },
-      jsMethod: "newProject",
     },
     content: {
       description: "Return the frontmost project's document as JSON text.",
@@ -47,7 +47,6 @@ export const manifest = {
       description: "Open the Wrench project at a path in its own window.",
       args: { path: { type: "string" } },
       returns: { type: "string", description: "The project's path" },
-      jsMethod: "openPath",
     },
     addControl: {
       description:
@@ -82,12 +81,10 @@ export const manifest = {
     run: {
       description: "Start the frontmost project (as F5 does).",
       args: {},
-      jsMethod: "startProject",
     },
     end: {
       description: "End the frontmost project's run.",
       args: {},
-      jsMethod: "endProject",
     },
   },
 };

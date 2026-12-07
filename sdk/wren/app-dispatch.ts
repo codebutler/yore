@@ -89,7 +89,7 @@ export type DispatchWm<W extends DispatchWin = Window> = {
   clampToViewport?(win: W, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
-type VerbDeclLike = { args?: Record<string, unknown>; jsMethod?: string; raises?: boolean };
+type VerbDeclLike = { args?: Record<string, unknown>; raises?: boolean };
 type DictionaryLike = {
   getVerbDecl(
     apps: Record<string, DispatchAppEntry>,
@@ -99,10 +99,18 @@ type DictionaryLike = {
   validateArgs(decl: VerbDeclLike, args: unknown, ctx?: string): unknown;
 };
 
-// A lazily-loaded scripting module: named verb handlers plus an optional
-// `schemas` table of Zod-like validators.
+// A lazily-loaded scripting module: either `verbs` records built with
+// `verb(input, output, run)` (preferred — validates both args and return
+// values) or legacy named verb handlers plus an optional `schemas` table.
+type VerbSchemaLike = { safeParse?: unknown };
+type VerbRecordLike = {
+  input?: VerbSchemaLike;
+  output?: VerbSchemaLike;
+  run?: unknown;
+};
 type ScriptingModuleLike = {
-  schemas?: Record<string, { safeParse?: unknown } | undefined>;
+  verbs?: Record<string, VerbRecordLike | undefined>;
+  schemas?: Record<string, VerbSchemaLike | undefined>;
 } & Record<string, unknown>;
 
 class DispatchError extends YoreError {
@@ -606,11 +614,8 @@ function buildAppDispatcher<W extends DispatchWin>({
 
   // ── Generic tell ───────────────────────────────────────────────────
   // Standard Suite checked first so an app can't shadow `launch`/`quit`
-  // with an identically-named intent method. Then the dictionary: if the
-  // manifest declares this verb, validate args against the schema and
-  // route to the JS method (verb name or jsMethod override). Otherwise
-  // fall back to PR A's behavior — call any callable method by name —
-  // so apps with intent methods but no manifest dictionary still work.
+  // with an identically-named intent verb. Then `scripting.ts` `verbs.<verb>`
+  // (Zod input + output schemas) or legacy handler / instance method fallback.
   // `opts` (optional, 4th arg) carries:
   //   timeout — ms: the verb call is raced against setTimeout and TIMEOUT is
   //     thrown on expiry (issue #64, AppleScript's `with timeout`). No
@@ -669,6 +674,30 @@ function buildAppDispatcher<W extends DispatchWin>({
     }
   }
 
+  function runSchema(
+    schema: VerbSchemaLike,
+    value: unknown,
+    code: "BAD_ARGS" | "BAD_RESULT",
+    prefix: string,
+  ): unknown {
+    if (typeof schema.safeParse !== "function") {
+      throw new TypeError(`${prefix}: schema has no safeParse()`);
+    }
+    const r: unknown = Reflect.apply(schema.safeParse, schema, [value]);
+    if (
+      r === null ||
+      typeof r !== "object" ||
+      !("success" in r) ||
+      typeof r.success !== "boolean"
+    ) {
+      throw new TypeError("Scripting schema returned no validation result");
+    }
+    if (!r.success) {
+      fail(code, `${prefix}: ${formatZodIssues("error" in r ? r.error : undefined)}`);
+    }
+    return "data" in r ? r.data : undefined;
+  }
+
   async function intentCall(
     id: string,
     verb: string,
@@ -686,40 +715,41 @@ function buildAppDispatcher<W extends DispatchWin>({
     if (targetWin) await raiseWindow(targetWin);
     const mod = (await registry.loadAppModule(id)) as Record<string, unknown>;
     const handlers = (await loadScripting(id)) as ScriptingModuleLike | null;
-    const pick = (name: string) =>
-      typeof handlers?.[name] === "function" ? handlers[name] : mod[name];
     const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
-    const jsMethod = decl?.jsMethod || verb;
-    const fn = pick(jsMethod);
-    if (typeof fn !== "function") {
-      fail(
-        decl ? "VERB_NOT_IMPLEMENTED" : "UNKNOWN_VERB",
-        decl
-          ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${jsMethod}()`
-          : `${id} doesn't respond to "${verb}"`,
-      );
+    const verbDef = handlers?.verbs?.[verb];
+    let result: unknown;
+    if (verbDef && typeof verbDef.run === "function") {
+      const validatedArgs = verbDef.input
+        ? runSchema(verbDef.input, args ?? {}, "BAD_ARGS", `${id}.${verb}`)
+        : args;
+      const rawResult: unknown = await Reflect.apply(verbDef.run, undefined, [validatedArgs]);
+      result = verbDef.output
+        ? runSchema(verbDef.output, rawResult, "BAD_RESULT", `${id}.${verb}`)
+        : rawResult;
+    } else {
+      const pick = (name: string) =>
+        typeof handlers?.[name] === "function" ? handlers[name] : mod[name];
+      const fn = pick(verb);
+      if (typeof fn !== "function") {
+        fail(
+          decl ? "VERB_NOT_IMPLEMENTED" : "UNKNOWN_VERB",
+          decl
+            ? `${id}'s manifest declares "${verb}" but neither its scripting module nor instance exports ${verb}()`
+            : `${id} doesn't respond to "${verb}"`,
+        );
+      }
+      // Validate args: a Zod schema on the scripting module (`schemas.<verb>`)
+      // wins; else the manifest's verb declaration. Duck-typed so the dispatcher
+      // never imports zod (the scripting module owns it, lazily).
+      const schema = handlers?.schemas?.[verb];
+      let validatedArgs = args;
+      if (schema && typeof schema.safeParse === "function") {
+        validatedArgs = runSchema(schema, args ?? {}, "BAD_ARGS", `${id}.${verb}`);
+      } else if (decl && dictionary) {
+        validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
+      }
+      result = await Reflect.apply(fn, undefined, [validatedArgs]);
     }
-    // Validate args: a Zod schema on the scripting module (`schemas.<verb>`)
-    // wins; else the manifest's verb declaration. Duck-typed so the dispatcher
-    // never imports zod (the scripting module owns it, lazily).
-    const schema = handlers?.schemas?.[verb];
-    let validatedArgs = args;
-    if (schema && typeof schema.safeParse === "function") {
-      const r: unknown = Reflect.apply(schema.safeParse, schema, [args ?? {}]);
-      if (
-        r === null ||
-        typeof r !== "object" ||
-        !("success" in r) ||
-        typeof r.success !== "boolean"
-      )
-        throw new TypeError("Scripting schema returned no validation result");
-      if (!r.success)
-        fail("BAD_ARGS", `${id}.${verb}: ${formatZodIssues("error" in r ? r.error : undefined)}`);
-      validatedArgs = "data" in r ? r.data : undefined;
-    } else if (decl && dictionary) {
-      validatedArgs = dictionary.validateArgs(decl, args, `${id}.${verb}`);
-    }
-    const result: unknown = await Reflect.apply(fn, undefined, [validatedArgs]);
     // Raise the target so the effect is visible (issue #440) — no invisible
     // edits into a minimized/background window. Only after SUCCESS (a failed
     // verb changes nothing worth showing); skipped for verbs declared

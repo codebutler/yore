@@ -35,11 +35,12 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Verbs act on
+  // Scriptable surface — see docs/app-isolation.md §4. Verbs act on
   // the frontmost open stack window. Names mirror the in-stack button-script
   // API (apps/slide/script.js) so authors learn one vocabulary; the two
   // run in separate VMs (button scripts in the stack's own VM, these in
   // Scribe's), so the identical class name doesn't collide.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     next: {
       description: "Go to the next card in the frontmost stack.",

@@ -37,8 +37,6 @@
   "apps/butler/llm.ts -> sdk/platform/make-worker.ts",
   "apps/butler/models.ts -> sdk/platform/system-info.ts",
   "apps/butler/store.ts -> sdk/platform/storage.ts",
-  "apps/butler/tools.ts -> sdk/system/windows/internal/index.ts",
-  "apps/butler/tools.ts -> sdk/wren/app-dispatch.ts",
   "apps/buzz/index.ts -> sdk/net/chat/internal/debug.ts",
   "apps/buzz/index.ts -> sdk/net/chat/internal/protocol.ts",
   "apps/buzz/index.ts -> sdk/net/chat/internal/sounds.ts",

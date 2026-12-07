@@ -18,5 +18,12 @@ export {
   type SavedPermission,
   type SavedDecisionSubject,
 } from "./scripting/internal/permissions.ts";
+export { tell as tellApp, type TellOptions } from "./scripting/apps.ts";
+export {
+  verb,
+  type InferVerbSchema,
+  type VerbDefinition,
+  type VerbSchema,
+} from "./scripting/verb.ts";
 export { safeJsonable } from "./scripting/internal/safe-jsonable.ts";
 export { madeAppNameProblem } from "./scripting/internal/droplet-manifest.ts";

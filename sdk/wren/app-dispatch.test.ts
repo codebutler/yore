@@ -495,6 +495,70 @@ test("tell validates args against the scripting module's Zod schema", async () =
   }
 });
 
+test("tell validates input and output on verb() records in scripting.verbs", async () => {
+  const { z } = await import("../../vendor/zod/zod.mjs");
+  const { verb } = await import("../system/scripting/verb.ts");
+  const seen: Array<{ key: string; repeat: number }> = [];
+  let badReturn = false;
+  const { dispatch } = makeFixture({
+    apps: {
+      calc: {
+        label: "Calc",
+        kind: "app",
+        scripting: () =>
+          Promise.resolve({
+            verbs: {
+              press: verb(
+                z.object({ key: z.string().min(1), repeat: z.number().int().default(1) }),
+                z.object({ display: z.string() }),
+                (args) => {
+                  seen.push(args);
+                  if (badReturn) return { display: 123 } as unknown as { display: string };
+                  return { display: args.key.repeat(args.repeat), extra: "dropped" } as {
+                    display: string;
+                  };
+                },
+              ),
+            },
+          }),
+      },
+    },
+    instances: {
+      calc: {
+        // Instance method must be shadowed by scripting.verbs.press.
+        press: () => {
+          throw new Error("instance press() should not be called");
+        },
+      },
+    },
+  });
+
+  // Valid input applies defaults and output schema strips undeclared fields.
+  const ok = await dispatch.tell("calc", "press", { key: "7" });
+  expect(ok).toEqual({ display: "7" });
+  expect(seen).toEqual([{ key: "7", repeat: 1 }]);
+
+  // Invalid input fails with BAD_ARGS before run() executes.
+  let badArgsErr: unknown = null;
+  try {
+    await dispatch.tell("calc", "press", { key: "" });
+  } catch (err) {
+    badArgsErr = err;
+  }
+  expect(badArgsErr).toMatchObject({ code: "BAD_ARGS" });
+  expect(seen).toHaveLength(1);
+
+  // Invalid output fails with BAD_RESULT.
+  badReturn = true;
+  let badResultErr: unknown = null;
+  try {
+    await dispatch.tell("calc", "press", { key: "9" });
+  } catch (err) {
+    badResultErr = err;
+  }
+  expect(badResultErr).toMatchObject({ code: "BAD_RESULT" });
+});
+
 test("tell falls back to the instance when the scripting module lacks the verb", async () => {
   const { dispatch } = makeFixture({
     apps: {

@@ -4,6 +4,7 @@
 import { signal } from "../../sdk/std/signal.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
@@ -75,10 +76,7 @@ async function openTerminalLink(url: string): Promise<void> {
     return;
   }
   if (/^https?:\/\//i.test(url)) {
-    const surf = (await loadAppModule("surf")) as {
-      show?: (options: { url: string }) => Promise<void>;
-    };
-    await surf.show?.({ url });
+    await Surf.openWindow({ url });
   }
 }
 

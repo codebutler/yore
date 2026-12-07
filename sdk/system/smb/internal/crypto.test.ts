@@ -94,27 +94,35 @@ describe("SMB/NTLM crypto primitives", () => {
     expect([...res.lmChallengeResponse]).toEqual([0]);
   });
 
-  test("SHA-256 and HMAC-SHA256 match FIPS 180-4 / RFC 4231", () => {
-    expect(hex(sha256(enc.encode("abc")))).toBe(
+  test("SHA-256 and HMAC-SHA256 match FIPS 180-4 / RFC 4231", async () => {
+    expect(hex(await sha256(enc.encode("abc")))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
-    expect(hex(hmacSha256(enc.encode("Jefe"), enc.encode("what do ya want for nothing?")))).toBe(
-      "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+    expect(
+      hex(await hmacSha256(enc.encode("Jefe"), enc.encode("what do ya want for nothing?"))),
+    ).toBe("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    // Empty key & non-zero byteOffset subarrays
+    expect(hex(await hmacSha256(new Uint8Array(0), enc.encode("abc")))).toBe(
+      hex(await hmacSha256(new Uint8Array(64), enc.encode("abc"))),
+    );
+    const padded = enc.encode("xxabcxx");
+    expect(hex(await sha256(padded.subarray(2, 5)))).toBe(
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
   });
 
-  test("AES-128-CMAC matches RFC 4493 §4 official test vectors", () => {
+  test("AES-128-CMAC matches RFC 4493 §4 official test vectors", async () => {
     const key = fromHex("2b7e151628aed2a6abf7158809cf4f3c");
     // Example 1: len = 0
-    expect(hex(aes128Cmac(key, new Uint8Array(0)))).toBe("bb1d6929e95937287fa37d129b756746");
+    expect(hex(await aes128Cmac(key, new Uint8Array(0)))).toBe("bb1d6929e95937287fa37d129b756746");
     // Example 2: len = 16
-    expect(hex(aes128Cmac(key, fromHex("6bc1bee22e409f96e93d7e117393172a")))).toBe(
+    expect(hex(await aes128Cmac(key, fromHex("6bc1bee22e409f96e93d7e117393172a")))).toBe(
       "070a16b46b4d4144f79bdd9dd04a287c",
     );
     // Example 3: len = 40
     expect(
       hex(
-        aes128Cmac(
+        await aes128Cmac(
           key,
           fromHex(
             "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
@@ -125,7 +133,7 @@ describe("SMB/NTLM crypto primitives", () => {
     // Example 4: len = 64
     expect(
       hex(
-        aes128Cmac(
+        await aes128Cmac(
           key,
           fromHex(
             "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51" +
@@ -136,23 +144,28 @@ describe("SMB/NTLM crypto primitives", () => {
     ).toBe("51f0bebf7e3b9d92fc49741779363cfe");
   });
 
-  test("SMB2/3 signature and SP800-108 KDF produce expected lengths and zero header signature slot", () => {
+  test("SMB2/3 signature and SP800-108 KDF produce expected lengths and zero header signature slot", async () => {
     const msg = new Uint8Array(64);
     msg.set([0xfe, 0x53, 0x4d, 0x42], 0);
     msg.fill(0xaa, 48, 64); // non-zero signature bytes must be zeroed before hashing
     const key = fromHex("000102030405060708090a0b0c0d0e0f");
-    const sig2 = computeSmb2Signature(0x0210, key, msg);
-    const sig3 = computeSmb2Signature(0x0300, key, msg);
+    const sig2 = await computeSmb2Signature(0x0210, key, msg);
+    const sig3 = await computeSmb2Signature(0x0300, key, msg);
     expect(sig2.length).toBe(16);
     expect(sig3.length).toBe(16);
     expect(hex(sig2)).not.toBe(hex(sig3));
     // Recomputing with zeroed signature slot yields identical signatures
     const zeroed = msg.slice();
     zeroed.fill(0, 48, 64);
-    expect(hex(computeSmb2Signature(0x0210, key, zeroed))).toBe(hex(sig2));
-    expect(hex(computeSmb2Signature(0x0300, key, zeroed))).toBe(hex(sig3));
+    expect(hex(await computeSmb2Signature(0x0210, key, zeroed))).toBe(hex(sig2));
+    expect(hex(await computeSmb2Signature(0x0300, key, zeroed))).toBe(hex(sig3));
 
-    const derived = sp800108Kdf(key, enc.encode("SMB2AESCMAC\0"), enc.encode("SmbSign\0"), 128);
+    const derived = await sp800108Kdf(
+      key,
+      enc.encode("SMB2AESCMAC\0"),
+      enc.encode("SmbSign\0"),
+      128,
+    );
     expect(derived.length).toBe(16);
   });
 });

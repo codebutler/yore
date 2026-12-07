@@ -1611,21 +1611,34 @@ export class Smb2ServerConnection {
         treeId,
         sessionId,
       });
-      const pkt = concatBytes(rHdr, respBody);
+      return { packet: concatBytes(rHdr, respBody), status, sessionId, treeId, fileId };
+    };
+
+    const signIfNeeded = async (result: {
+      packet: Uint8Array | null;
+      status: number;
+      sessionId: bigint;
+      treeId: number;
+      fileId: Smb2FileId | null;
+    }) => {
       // Sign response if the request was signed and the session has a signing key.
-      const sess = this.#sessions.get(sessionId);
-      if ((hdr.flags & SMB2_FLAG.SIGNED) !== 0 && sess?.signingKey) {
-        new DataView(pkt.buffer).setUint32(16, (baseFlags | SMB2_FLAG.SIGNED) >>> 0, true);
-        const sig = computeSmb2Signature(this.#dialect, sess.signingKey, pkt);
-        pkt.set(sig, 48);
+      const sess = this.#sessions.get(result.sessionId);
+      if (result.packet && (hdr.flags & SMB2_FLAG.SIGNED) !== 0 && sess?.signingKey) {
+        new DataView(result.packet.buffer, result.packet.byteOffset).setUint32(
+          16,
+          (baseFlags | SMB2_FLAG.SIGNED) >>> 0,
+          true,
+        );
+        const sig = await computeSmb2Signature(this.#dialect, sess.signingKey, result.packet);
+        result.packet.set(sig, 48);
       }
-      return { packet: pkt, status, sessionId, treeId, fileId };
+      return result;
     };
 
     try {
       switch (hdr.command) {
         case SMB2_CMD.NEGOTIATE:
-          return this.#handleNegotiate(hdr, packet, body);
+          return await this.#handleNegotiate(hdr, packet, body);
 
         case SMB2_CMD.SESSION_SETUP:
           return this.#handleSessionSetup(hdr, packet, body, baseFlags, credits);
@@ -1648,16 +1661,20 @@ export class Smb2ServerConnection {
           }
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return makeReply(NTSTATUS.SUCCESS, resp);
+          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
         }
 
         case SMB2_CMD.TREE_CONNECT:
-          return await this.#handleTreeConnect(hdr, packet, body, ctx.sessionId, makeReply);
+          return await signIfNeeded(
+            await this.#handleTreeConnect(hdr, packet, body, ctx.sessionId, makeReply),
+          );
 
         case SMB2_CMD.TREE_DISCONNECT: {
           const tree = this.#trees.get(ctx.treeId);
           if (!tree || tree.sessionId !== ctx.sessionId) {
-            return makeReply(NTSTATUS.NETWORK_NAME_DELETED, encodeSmb2ErrorBody());
+            return await signIfNeeded(
+              makeReply(NTSTATUS.NETWORK_NAME_DELETED, encodeSmb2ErrorBody()),
+            );
           }
           for (const [fid, open] of this.#opens) {
             if (open.treeId !== tree.id) continue;
@@ -1669,49 +1686,61 @@ export class Smb2ServerConnection {
           this.#trees.delete(tree.id);
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return makeReply(NTSTATUS.SUCCESS, resp);
+          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
         }
 
         case SMB2_CMD.CREATE:
-          return await this.#handleCreate(packet, body, ctx.sessionId, ctx.treeId, makeReply);
+          return await signIfNeeded(
+            await this.#handleCreate(packet, body, ctx.sessionId, ctx.treeId, makeReply),
+          );
 
         case SMB2_CMD.CLOSE:
-          return await this.#handleClose(body, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(await this.#handleClose(body, ctx.compoundFileId, makeReply));
 
         case SMB2_CMD.FLUSH: {
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return makeReply(NTSTATUS.SUCCESS, resp);
+          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
         }
 
         case SMB2_CMD.READ:
-          return await this.#handleRead(body, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(await this.#handleRead(body, ctx.compoundFileId, makeReply));
 
         case SMB2_CMD.WRITE:
-          return await this.#handleWrite(packet, body, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(
+            await this.#handleWrite(packet, body, ctx.compoundFileId, makeReply),
+          );
 
         case SMB2_CMD.IOCTL:
-          return await this.#handleIoctl(packet, body, ctx.treeId, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(
+            await this.#handleIoctl(packet, body, ctx.treeId, ctx.compoundFileId, makeReply),
+          );
 
         case SMB2_CMD.QUERY_DIRECTORY:
-          return await this.#handleQueryDirectory(packet, body, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(
+            await this.#handleQueryDirectory(packet, body, ctx.compoundFileId, makeReply),
+          );
 
         case SMB2_CMD.QUERY_INFO:
-          return await this.#handleQueryInfo(body, ctx.treeId, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(
+            await this.#handleQueryInfo(body, ctx.treeId, ctx.compoundFileId, makeReply),
+          );
 
         case SMB2_CMD.SET_INFO:
-          return await this.#handleSetInfo(packet, body, ctx.compoundFileId, makeReply);
+          return await signIfNeeded(
+            await this.#handleSetInfo(packet, body, ctx.compoundFileId, makeReply),
+          );
 
         case SMB2_CMD.ECHO: {
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return makeReply(NTSTATUS.SUCCESS, resp);
+          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
         }
 
         case SMB2_CMD.LOCK: {
           const resp = new Uint8Array(4);
           new DataView(resp.buffer).setUint16(0, 4, true);
-          return makeReply(NTSTATUS.SUCCESS, resp);
+          return await signIfNeeded(makeReply(NTSTATUS.SUCCESS, resp));
         }
 
         case SMB2_CMD.CANCEL:
@@ -1725,14 +1754,14 @@ export class Smb2ServerConnection {
           };
 
         case SMB2_CMD.CHANGE_NOTIFY:
-          return makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody());
+          return await signIfNeeded(makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody()));
 
         default:
-          return makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody());
+          return await signIfNeeded(makeReply(NTSTATUS.NOT_SUPPORTED, encodeSmb2ErrorBody()));
       }
     } catch (err) {
       const status = err instanceof SmbStatusError ? err.status : NTSTATUS.UNSUCCESSFUL;
-      return makeReply(status, encodeSmb2ErrorBody());
+      return await signIfNeeded(makeReply(status, encodeSmb2ErrorBody()));
     }
   }
 
@@ -1740,17 +1769,17 @@ export class Smb2ServerConnection {
    * [MS-SMB2] Section 3.3.5.4 Receiving an SMB2 NEGOTIATE Request:
    * Select the highest common dialect among { 0x0311, 0x0302, 0x0300, 0x0210, 0x0202 }.
    */
-  #handleNegotiate(
+  async #handleNegotiate(
     hdr: Smb2Header,
     packet: Uint8Array,
     body: Uint8Array,
-  ): {
+  ): Promise<{
     packet: Uint8Array;
     status: number;
     sessionId: bigint;
     treeId: number;
     fileId: Smb2FileId | null;
-  } {
+  }> {
     if (body.length < 36) {
       throw new SmbStatusError(NTSTATUS.INVALID_PARAMETER, "truncated negotiate");
     }
@@ -1788,7 +1817,7 @@ export class Smb2ServerConnection {
     if (chosen === SMB2_DIALECT.V311) {
       // Track transcript for informational completeness (Guest sessions do not sign).
       const init = new Uint8Array(32);
-      this.#preauthHash = sha256(concatBytes(init, packet, resp));
+      this.#preauthHash = await sha256(concatBytes(init, packet, resp));
     }
     return { packet: resp, status: NTSTATUS.SUCCESS, sessionId: 0n, treeId: 0, fileId: null };
   }

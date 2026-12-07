@@ -24,7 +24,7 @@ The desktop is an SMB file server on the Yore virtual LAN: Windows (95/98/ME/NT4
 
 | Piece | File | Notes |
 |---|---|---|
-| Primitives & crypto | `internal/types.ts`, `crypto.ts` | NTSTATUS, FILETIME, MD4/MD5/HMAC-MD5/RC4/NTLMv2, SHA-256, AES-128-CMAC, SP800-108 KDF, SMB2/3 signatures. |
+| Primitives & crypto | `internal/types.ts`, `crypto.ts` | NTSTATUS, FILETIME, SHA-256 / HMAC-SHA256 / AES-128-CMAC / SP800-108 KDF via Web Crypto (`crypto.subtle`), MD5 / HMAC-MD5 via vendored `@noble/hashes`, plus MD4 / RC4 / NTLMv2. |
 | Auth | `internal/ntlm.ts` | SPNEGO (`[RFC4178]`/`[MS-SPNG]`) + NTLMSSP Type 1/2/3 (`[MS-NLMP]`). |
 | NetBIOS & Browser | `internal/netbios.ts` | RFC 1002 Name Encoding, NBT `:139` / Direct TCP `:445` framing, NBNS/NBSTAT `:137`, Browser `:138`. |
 | RPC / RAP | `internal/rpc.ts` | DCE/RPC `\PIPE\srvsvc` (`[MS-SRVS]`) + `\PIPE\LANMAN` RAP (`[MS-RAP]`). |

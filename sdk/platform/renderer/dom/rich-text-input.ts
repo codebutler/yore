@@ -7,11 +7,13 @@ import { writeRichClipboard } from "./rich-text-clipboard.ts";
 import { projectiveCoordinates } from "./projective-coordinates.ts";
 import { hostsEnabled } from "./compositor.ts";
 import { PRINT_HIDDEN_CLASS } from "./print-styles.ts";
+import { editorClipboardChord, type EditorKeyboardPlatform } from "../editor-key.ts";
 import {
   richEditorKeyCommand,
   richEditorNavigation,
   type RichEditorNavigation,
 } from "../rich-editor-key.ts";
+import type { EventModifiers } from "../types.ts";
 import { richInputSample } from "../rich-text-input-type.ts";
 import { richTextActiveElement, richTextDebug } from "./rich-text-debug.ts";
 import type { RichEditingHost } from "../rich-editing-host.ts";
@@ -21,6 +23,26 @@ import type {
   RichTextPasteSample,
   RichTextPasteVerdict,
 } from "../rich-text-contract.ts";
+
+const CLIPBOARD_SENTINEL = "\u200b";
+
+/** Whether a keydown should arm the empty hidden textarea with a transient
+ * selection so the browser dispatches a native copy/cut event to our listener. */
+export function shouldArmRichClipboardReceiver(
+  key: string,
+  modifiers: EventModifiers,
+  platform: EditorKeyboardPlatform,
+  state: {
+    readonly readOnly: boolean;
+    readonly collapsed: boolean;
+    readonly pendingInputs: number;
+  },
+): boolean {
+  if (modifiers.shift) return false;
+  const chord = editorClipboardChord(key, modifiers, platform);
+  if (chord !== "copy" && !(chord === "cut" && !state.readOnly)) return false;
+  return state.pendingInputs > 0 || !state.collapsed;
+}
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -178,12 +200,30 @@ export class RichTextInputReceiver {
           this.#observe(this.move(navigation.direction, navigation.extend, navigation.granularity));
           return;
         }
-        const command = richEditorKeyCommand(
-          event.key,
-          { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
-          platform,
-        );
+        const modifiers: EventModifiers = {
+          meta: event.metaKey,
+          ctrl: event.ctrlKey,
+          alt: event.altKey,
+          shift: event.shiftKey,
+        };
+        const command = richEditorKeyCommand(event.key, modifiers, platform);
         if (!command) {
+          if (
+            shouldArmRichClipboardReceiver(event.key, modifiers, platform, {
+              readOnly: input.readOnly,
+              collapsed: this.#lastCaret?.collapsed ?? true,
+              pendingInputs: this.#pendingInputs,
+            })
+          ) {
+            // The browser fires copy/cut only over a non-collapsed selection;
+            // arm the hidden receiver for this chord so the event reaches us.
+            input.value = CLIPBOARD_SENTINEL;
+            input.select();
+            setTimeout(() => {
+              if (!this.#composing && input.value === CLIPBOARD_SENTINEL) input.value = "";
+            }, 0);
+            return;
+          }
           // Chromium's nested html-in-canvas host can replay a printable
           // keydown indefinitely without delivering beforeinput. Prevent its
           // native text action and use the shared owner already responsible
@@ -231,6 +271,7 @@ export class RichTextInputReceiver {
       input.addEventListener(
         type,
         (event) => {
+          if (input.value === CLIPBOARD_SENTINEL) input.value = "";
           event.preventDefault();
           event.stopPropagation();
           this.copy(type === "cut");
@@ -383,6 +424,7 @@ export class RichTextInputReceiver {
 
   copy(cut: boolean): void {
     if (cut && this.#input.readOnly) return;
+    if (this.#pendingInputs === 0 && this.#lastCaret?.collapsed) return;
     this.#observe(
       writeRichClipboard(this.owner, this.viewport, cut).then(() => {
         if (cut && !this.#listeners.signal.aborted)
@@ -666,6 +708,12 @@ export class RichTextInputReceiver {
   focus(reveal = true): void {
     if (this.#listeners.signal.aborted) throw this.#retired;
     this.#input.focus({ preventScroll: true });
+    // WebKit shares one Selection across the DOM and form controls, so focus()
+    // alone does not reclaim a prior DOM selection into the hidden textarea.
+    if (!this.#composing && this.#input.matches(":focus")) {
+      const end = this.#input.value.length;
+      this.#input.setSelectionRange(end, end);
+    }
     richTextDebug("receiver:focus", {
       active: richTextActiveElement(this.#input.ownerDocument),
       connected: this.#input.isConnected,

@@ -7,15 +7,20 @@ import { notify } from "../../notify.ts";
 import * as files from "../../files.ts";
 import {
   getIdentity,
+  getIdentitySync,
   hostnameProp,
   sharedPathsProp,
   sharingEnabledProp,
 } from "../../neighbors/identity.ts";
+import * as yfpClient from "../../neighbors/internal/client.ts";
+import { getRoster } from "../../neighbors/internal/lobby.ts";
+import { TOPIC_ROSTER_CHANGED } from "../../neighbors/internal/protocol.ts";
 import { createStationClient } from "./client.ts";
 import { installDump } from "./debug.ts";
 import { DesktopDb } from "./desktop-db.ts";
 import { registerNeighborSource } from "../../neighbors/internal/sources.ts";
 import { AppleTalkNeighbors } from "./neighbors-source.ts";
+import { PeerChooserGateway } from "./peer-gateway.ts";
 import { AppleTalkService, type AppleTalkStatus, type ServiceDeps } from "./service.ts";
 import type { VolumeVfs } from "./volumes.ts";
 
@@ -142,8 +147,34 @@ export async function wireAppleTalk(
   const macs = new AppleTalkNeighbors({ lan: () => lan?.state() ?? null });
   service.setClientRole(macs);
   registerNeighborSource(macs.source);
+  // YoreNet-neighbors-in-Chooser: each online YoreNet peer with shared folders
+  // appears as an AppleShare server to classic Macs on the Yore LAN.
+  const peerGateway = new PeerChooserGateway({
+    peers: {
+      list: () => getRoster().map((p) => ({ pubkey: p.pubkey, hostname: p.hostname })),
+      onChange: (fn) => busOn(TOPIC_ROSTER_CHANGED, fn),
+      onShareListChange: (fn) => yfpClient.onShareListChange(fn),
+    },
+    peerFs: {
+      list: (pubkey, path) => yfpClient.list(pubkey, path),
+      stat: (pubkey, path) => yfpClient.stat(pubkey, path),
+      read: (pubkey, path) => yfpClient.read(pubkey, path),
+      watchOpen: (pubkey, path) => {
+        yfpClient.watchOpen(pubkey, path);
+      },
+      watchClose: (pubkey, path) => yfpClient.watchClose(pubkey, path),
+    },
+    selfPubkey: () => getIdentitySync()?.pubkey ?? null,
+    hostName: () => hostnameProp.get(),
+  });
+  service.setPeerGateway(peerGateway);
   installDump(
-    () => ({ server: service.status, station: service.stationRunning, macs: macs.dump() }),
+    () => ({
+      server: service.status,
+      station: service.stationRunning,
+      macs: macs.dump(),
+      peers: peerGateway.activePeers(),
+    }),
     (op, payload) => service.debugRequest(op, payload),
   );
   service.start();

@@ -483,10 +483,12 @@ export class AppleTalkNeighbors implements ClientRole {
     let changed = false;
     const take = (e: NbpEntity, kind: "afp" | "workstation") => {
       const key = `${String(e.net)}.${String(e.node)}`;
-      // This desktop's own server, unless the loopback test flag asks for
-      // it (localStorage["yore.appletalk.listSelf"]="1": exercise the
-      // client path without a Mac — never evidence about a Mac).
-      if (key === own && !listSelf()) return;
+      // This desktop's own server (and its YoreNet-peer Chooser proxies),
+      // unless the loopback test flag asks for it
+      // (localStorage["yore.appletalk.listSelf"]="1": exercise the client path
+      // without a Mac — never evidence about a Mac).
+      const isOwn = station.isOwnAddress ? station.isOwnAddress(key) : key === own;
+      if (isOwn && !listSelf()) return;
       let mac = this.#macs.get(key);
       if (!mac) {
         if (this.#macs.size >= MAX_MACS) return;

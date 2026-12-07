@@ -85,3 +85,25 @@ export function afpPath(host: string, segments: readonly string[] = []): string 
     .join("");
   return mac.path + rest;
 }
+
+/**
+ * The /Neighbors path an `smb://<host>/<share>/<path>` link names: the SMB
+ * host whose name or address matches `host` (case-insensitive), plus the path
+ * inside it. Returns `/Neighbors` if no such SMB host is listed right now.
+ */
+export function smbPath(host: string, segments: readonly string[] = []): string {
+  const wanted = host.trim().toLowerCase();
+  const srv = netFS
+    .hostStatuses()
+    .find(
+      (h) =>
+        h.sourceId === "smb" &&
+        (h.name.toLowerCase() === wanted || h.hostId.toLowerCase() === wanted),
+    );
+  if (!srv) return "/Neighbors";
+  const rest = segments
+    .filter(Boolean)
+    .map((s) => "/" + s)
+    .join("");
+  return srv.path + rest;
+}

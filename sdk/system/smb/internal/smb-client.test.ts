@@ -1,0 +1,279 @@
+// Loopback integration tests: SmbClient <-> SmbConnectionMux (both SMB2/3 :445
+// and SMB1 :139 NBT Session Service) plus hostile-server safety checks.
+
+import { describe, expect, test } from "bun:test";
+import type { FileEntry, WriteRecord } from "../../files.ts";
+import { ShareHost, shareSpecs, type ShareVfs } from "./shares.ts";
+import { STYPE, type SmbServerBackend } from "./smb2.ts";
+import { SmbConnectionMux } from "./server-dispatch.ts";
+import { connectSmbClient, type SmbByteStream } from "./smb-client.ts";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+function makeLoopbackPair(mux: SmbConnectionMux): SmbByteStream {
+  let closed = false;
+  const clientSide: SmbByteStream = {
+    onData: null,
+    onClose: null,
+    send(bytes) {
+      if (closed) return;
+      queueMicrotask(() => {
+        mux.pushBytes(bytes);
+      });
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      void mux.close(true);
+      clientSide.onClose?.(false);
+    },
+  };
+  return clientSide;
+}
+
+function makeTestBackend(): {
+  backend: SmbServerBackend;
+  files: Map<string, FileEntry & { _bytes?: Uint8Array }>;
+} {
+  let nextId = 1;
+  const byId = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
+  const byPath = new Map<string, FileEntry & { _bytes?: Uint8Array }>();
+  const seed = (path: string, type: "folder" | "file", body?: string) => {
+    const id = `id-${String(nextId++)}`;
+    const bytes = body !== undefined ? enc.encode(body) : undefined;
+    const rec: FileEntry & { _bytes?: Uint8Array } = {
+      id,
+      name: path.slice(path.lastIndexOf("/") + 1) || "/",
+      path,
+      parent: path.slice(0, path.lastIndexOf("/")) || "/",
+      type,
+      size: bytes?.length ?? 0,
+      modifiedAt: 1_700_000_000_000,
+      createdAt: 1_700_000_000_000,
+      _bytes: bytes,
+    };
+    byId.set(id, rec);
+    byPath.set(path, rec);
+  };
+  seed("/Home/Shared", "folder");
+  seed("/Home/Shared/Note.txt", "file", "loopback hello");
+
+  const vfs: ShareVfs = {
+    list: (path) =>
+      Promise.resolve([...byPath.values()].filter((r) => r.parent === path && r.path !== path)),
+    stat: (path) => Promise.resolve(byPath.get(path) ?? null),
+    readBlob: (path) => {
+      const r = byPath.get(path);
+      if (!r) return Promise.reject(new Error("ENOENT"));
+      return Promise.resolve(new Blob([r._bytes ? r._bytes.slice() : new Uint8Array(0)]));
+    },
+    async write(path, record: WriteRecord) {
+      const bytes = new Uint8Array(
+        await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
+      );
+      const id = `id-${String(nextId++)}`;
+      const rec: FileEntry & { _bytes?: Uint8Array } = {
+        id,
+        name: path.slice(path.lastIndexOf("/") + 1),
+        path,
+        parent: path.slice(0, path.lastIndexOf("/")) || "/",
+        type: "file",
+        size: bytes.length,
+        modifiedAt: 1_700_000_000_000,
+        createdAt: 1_700_000_000_000,
+        _bytes: bytes,
+      };
+      byId.set(id, rec);
+      byPath.set(path, rec);
+      return rec;
+    },
+    renameById: (id, to) => {
+      const r = byId.get(id);
+      if (!r) return Promise.reject(new Error("ENOENT"));
+      if (r.path) byPath.delete(r.path);
+      const next = `${r.parent ?? ""}/${to.name}`;
+      const upd = { ...r, name: to.name, path: next };
+      byId.set(id, upd);
+      byPath.set(next, upd);
+      return Promise.resolve(upd);
+    },
+    removeById: (id) => {
+      const r = byId.get(id);
+      if (r) {
+        byId.delete(id);
+        if (r.path) byPath.delete(r.path);
+      }
+      return Promise.resolve();
+    },
+    isWritablePath: () => true,
+    beginSession: () => Promise.resolve({ id: "s1", end: () => Promise.resolve() }),
+    pathFor: (id) => Promise.resolve(byId.get(id)?.path ?? null),
+    statById: (id) => Promise.resolve(byId.get(id) ?? null),
+    async writeById(id, record: WriteRecord) {
+      const r = byId.get(id);
+      if (!r) throw new Error("ENOENT");
+      const bytes = new Uint8Array(
+        await (record.blob instanceof Blob ? record.blob : new Blob([])).arrayBuffer(),
+      );
+      r._bytes = bytes;
+      r.size = bytes.length;
+      return r;
+    },
+  };
+
+  const host = new ShareHost({
+    vfs,
+    shares: shareSpecs(["/Shared"], () => true, "/Home"),
+    isShared: () => true,
+  });
+
+  const backend: SmbServerBackend = {
+    serverName: "YORE",
+    workgroup: "WORKGROUP",
+    serverGuid: new Uint8Array(16).fill(0x77),
+    comment: "Yore Desktop",
+    listShares: () =>
+      Promise.resolve([
+        ...host.shares.map((s) => ({ name: s.name, type: STYPE.DISKTREE, remark: s.remark })),
+        { name: "IPC$", type: STYPE.IPC_SPECIAL, remark: "IPC Service" },
+      ]),
+    findShare: (_s, name) => Promise.resolve(host.findShare(name)),
+    open: (p) => host.open(p),
+    read: (h, o, l) => host.read(h, o, l),
+    write: (h, o, d) => host.write(h, o, d),
+    setEndOfFile: (h, s) => host.setEndOfFile(h, s),
+    setMtime: (h, m) => host.setBasicInfo(h, m),
+    setDeleteOnClose: (h, f) => host.setDeleteOnClose(h, f),
+    rename: (h, t, r) => host.rename(h, t, r),
+    statHandle: (h) => host.statHandle(h),
+    queryDirectory: (h, pat, o) => host.queryDirectory(h, pat, o),
+    fsSpace: (_s, name) => host.fsSpace(name),
+    closeHandle: (h, a) => host.closeHandle(h, a),
+    closeSession: (k) => host.closeSessionHandles(k),
+  };
+
+  return { backend, files: byPath };
+}
+
+describe("Unified SMB Client <-> Server loopback", () => {
+  test("SMB2/3 over Direct TCP :445 lists shares, lists directory, reads, writes, and renames", async () => {
+    const { backend, files } = makeTestBackend();
+    const client = await connectSmbClient({
+      host: "10.0.2.1",
+      serverName: "YORE",
+      credentials: { kind: "guest" },
+      connectTcp: (_host, port) => {
+        if (port !== 445) return Promise.reject(new Error("refused"));
+        let stream: SmbByteStream | null = null;
+        const mux = new SmbConnectionMux({
+          directTcp: true,
+          backend,
+          connId: "loop-smb2",
+          send: (bytes) => {
+            queueMicrotask(() => {
+              stream?.onData?.(bytes);
+            });
+          },
+        });
+        stream = makeLoopbackPair(mux);
+        return Promise.resolve(stream);
+      },
+    });
+
+    expect(client.dialect).toBe("smb2");
+    const shares = await client.listShares();
+    expect(shares.some((s) => s.name === "Shared")).toBe(true);
+
+    const share = await client.connectShare("Shared");
+    const list = await share.listDir("");
+    expect(list.map((e) => e.name)).toEqual(["Note.txt"]);
+
+    const body = await share.readAll("Note.txt");
+    expect(dec.decode(body)).toBe("loopback hello");
+
+    await share.writeAll("Upload.txt", enc.encode("uploaded by smb2 client"));
+    expect(dec.decode(files.get("/Home/Shared/Upload.txt")?._bytes)).toBe(
+      "uploaded by smb2 client",
+    );
+
+    await share.rename("Upload.txt", "Renamed.txt");
+    expect(dec.decode(files.get("/Home/Shared/Renamed.txt")?._bytes)).toBe(
+      "uploaded by smb2 client",
+    );
+
+    await share.disconnect();
+    await client.close();
+  });
+
+  test("Automatic fallback to SMB1 over NetBIOS Session :139 when :445 is refused (Win95/98/ME)", async () => {
+    const { backend, files } = makeTestBackend();
+    const client = await connectSmbClient({
+      host: "10.0.2.100",
+      serverName: "YORE",
+      credentials: { kind: "guest" },
+      connectTcp: (_host, port) => {
+        if (port === 445) return Promise.reject(new Error("ECONNREFUSED"));
+        let stream: SmbByteStream | null = null;
+        const mux = new SmbConnectionMux({
+          directTcp: false,
+          backend,
+          connId: "loop-smb1",
+          send: (bytes) => {
+            queueMicrotask(() => {
+              stream?.onData?.(bytes);
+            });
+          },
+        });
+        stream = makeLoopbackPair(mux);
+        return Promise.resolve(stream);
+      },
+    });
+
+    expect(client.dialect).toBe("smb1");
+    expect(client.port).toBe(139);
+    const shares = await client.listShares();
+    expect(shares.some((s) => s.name === "Shared")).toBe(true);
+
+    const share = await client.connectShare("Shared");
+    const list = await share.listDir("");
+    expect(list.map((e) => e.name)).toEqual(["Note.txt"]);
+    expect(dec.decode(await share.readAll("Note.txt"))).toBe("loopback hello");
+
+    await share.writeAll("FromClient.txt", enc.encode("smb1 payload"));
+    expect(dec.decode(files.get("/Home/Shared/FromClient.txt")?._bytes)).toBe("smb1 payload");
+
+    await share.disconnect();
+    await client.close();
+  });
+
+  test("Hostile server sending oversized frame fails cleanly without hanging", async () => {
+    let failed = false;
+    try {
+      await connectSmbClient({
+        host: "10.0.2.99",
+        serverName: "EVIL",
+        credentials: { kind: "guest" },
+        forceDialect: "smb2",
+        timeoutMs: 300,
+        connectTcp: () => {
+          const s: SmbByteStream = {
+            onData: null,
+            onClose: null,
+            send() {
+              // Claim a 10 MiB Direct TCP frame (exceeds 1 MiB cap)
+              queueMicrotask(() => {
+                s.onData?.(Uint8Array.from([0x00, 0x98, 0x96, 0x80]));
+              });
+            },
+            close() {},
+          };
+          return Promise.resolve(s);
+        },
+      });
+    } catch {
+      failed = true;
+    }
+    expect(failed).toBe(true);
+  });
+});

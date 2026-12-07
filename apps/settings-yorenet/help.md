@@ -113,6 +113,23 @@ file copied in from a Mac and back again is unchanged.
   how much one copy may use ("available": at most 64 MB, less when this
   computer's storage is nearly full).
 
+### Windows / SMB on the Yore LAN
+
+The same shared folders are also offered over **SMB** (SMB 2.0.2–3.1.1 on TCP
+445 and SMB1/CIFS on TCP 445/139, with NetBIOS name resolution on UDP 137 and
+Browser announcements on UDP 138) so Windows (95/98/ME/NT4/2000/XP/10/11),
+Linux (`mount -t cifs`), and macOS virtual machines in Machines can browse this
+computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
+**Guest** with the same drop-box rule.
+
+- **YoreNet neighbors in Network Neighborhood:** while YoreNet is online, peers
+  sharing folders also appear as read-only SMB servers (`\\<peer>\<share>`) on
+  the Yore LAN.
+- **Browsing guests from Filer:** Windows and Linux/Samba VMs with File Sharing
+  turned on appear automatically in **Filer ▸ Neighbors** (and can be opened
+  with `smb://<host>/<share>` links). If a guest has File Sharing turned off,
+  its Neighbors card shows how to enable it.
+
 ## Web Site
 
 Turn Serving on to publish this computer's site — authored in Spin under

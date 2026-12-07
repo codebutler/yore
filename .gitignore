@@ -130,3 +130,8 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 # Champagne: the local champagne-root channel fixture (multi-GB piece image; see
 # scripts/build-champagne-root-package.mjs)
 /test-fixtures/champagne-root/
+
+# SMB protocol reference specifications fetched by research/smb-specs/fetch.sh
+# (Microsoft Open Specifications PDFs + IETF RFCs + extracted text) — never committed.
+/research/smb-specs/*.pdf
+/research/smb-specs/*.txt

@@ -57,7 +57,11 @@ export interface RouteClient {
   /** Resolves Superseded when a newer plan in the same `lane` (default
    *  "plan", the window's own) was sent first: a script's plans go in lanes
    *  of their own, so neither cancels the other. */
-  plan(req: PlanRequest, lane?: string): Promise<PlanResult | Superseded>;
+  plan(
+    req: PlanRequest,
+    lane?: string,
+    onPreview?: (coords: [number, number][]) => void,
+  ): Promise<PlanResult | Superseded>;
   /** A visiting order for the stops (first and last stay), as indexes into
    *  `stops`, timed on the roads plans on `edition` use. */
   optimize(
@@ -145,6 +149,7 @@ interface Pending {
   reject(e: Error): void;
   /** What a newer request supersedes it by: "plan", "address:<lane>", "suggest:<lane>", "former:<lane>", or null. */
   lane: string | null;
+  onPreview?: (coords: [number, number][]) => void;
 }
 
 /**
@@ -196,6 +201,7 @@ export function createRouteClient(
       const m = e.data as {
         id: number;
         result?: unknown;
+        preview?: [number, number][];
         error?: string;
         ms?: number;
         buildMs?: number;
@@ -203,6 +209,10 @@ export function createRouteClient(
         addressTrace?: string[];
       };
       const p = pending.get(m.id);
+      if (m.preview !== undefined) {
+        p?.onPreview?.(m.preview);
+        return;
+      }
       dbg(
         "reply",
         m.id,
@@ -281,11 +291,16 @@ export function createRouteClient(
       }
   }
 
-  function send<T>(message: object, lane: string | null, after?: Promise<void> | null): Promise<T> {
+  function send<T>(
+    message: object,
+    lane: string | null,
+    after?: Promise<void> | null,
+    onPreview?: (coords: [number, number][]) => void,
+  ): Promise<T> {
     const w = ensure();
     const id = nextId++;
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (v: never) => void, reject, lane });
+      pending.set(id, { resolve: resolve as (v: never) => void, reject, lane, onPreview });
       dbg("send", id, (message as { type: string }).type, pending.size, "in flight");
       if (!after) {
         w.postMessage({ id, ...message });
@@ -299,13 +314,14 @@ export function createRouteClient(
   }
 
   return {
-    plan(req, lane = "plan") {
+    plan(req, lane = "plan", onPreview) {
       // Older plans in the lane are no longer wanted: answer them now.
       supersede(lane);
       return send<PlanResult | Superseded>(
         { type: "plan", req, lane },
         lane,
         roadsFor(req.edition),
+        onPreview,
       );
     },
     optimize(stops, edition = "base", avoid = NO_AVOID) {

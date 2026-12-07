@@ -66,7 +66,7 @@ import {
   type SearchStats,
   type StopWindow,
 } from "./graph-router.ts";
-import { decodeGraph3 } from "./graph3.ts";
+import { decodeGraph3Blob } from "./graph3.ts";
 import { geometryCache, stitchEdge, streetTileReader } from "./street-routing.ts";
 import { openStreetStore } from "./streets.ts";
 import { splitChainId } from "./codec.ts";
@@ -189,16 +189,20 @@ function cachedTiles(
 /** streets.bin's directory read, graph.bin v3 decoded. */
 export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   const t0 = performance.now();
-  const [graphBuf, store, placesText, highwaysText] = await Promise.all([
-    files.graph?.arrayBuffer() ?? null,
+  let decodeMs = 0;
+  const decodeGraph = async (blob: Blob | null): Promise<TigerGraph> => {
+    if (blob === null) return emptyGraph();
+    const start = performance.now();
+    const g = await decodeGraph3Blob(blob);
+    decodeMs = performance.now() - start;
+    return g;
+  };
+  const [graph, store, placesText, highwaysText] = await Promise.all([
+    decodeGraph(files.graph),
     openStreetStore(files.streets, files.classes),
     inflate(files.places),
     inflate(files.highways),
   ]);
-  const t1 = performance.now();
-  // A disc with no routing has no graph: it is opened for Find and addresses.
-  const graph = graphBuf === null ? emptyGraph() : await decodeGraph3(new Uint8Array(graphBuf));
-  const decodeMs = performance.now() - t1;
   const counters: SourceCounters = { tilesRead: 0, bytesRead: 0 };
   const geometry = geometryCache(store);
   const nameFile = files.streetNames;
@@ -287,6 +291,43 @@ export interface TigerPlanOptions {
    * false is for the test that says so.
    */
   trim?: boolean;
+  /** Called with a coarse degree polyline right after path search finishes and
+   *  before contracted graph edges are stitched from tile geometry. */
+  onPreview?: (coords: [number, number][]) => void;
+}
+
+/**
+ * Coarse polyline `[lon, lat][]` directly from solved graph-edge endpoints
+ * and window-local edges, for previewing while contracted geometry stitches.
+ */
+export function previewCoords(graph: TigerGraph, legs: readonly LegRoute[]): [number, number][] {
+  const out: [number, number][] = [];
+  const pushPt = (lon: number, lat: number): void => {
+    const prev = out.at(-1);
+    if (prev && prev[0] === lon && prev[1] === lat) return;
+    out.push([lon, lat]);
+  };
+  for (const leg of legs) {
+    for (const s of leg.path.steps) {
+      if (s.graph) {
+        const u = s.forward ? atIndex(graph.edgeA, s.edge) : atIndex(graph.edgeB, s.edge);
+        const v = s.forward ? atIndex(graph.edgeB, s.edge) : atIndex(graph.edgeA, s.edge);
+        pushPt(atIndex(graph.nodeLon, u) / 1e6, atIndex(graph.nodeLat, u) / 1e6);
+        pushPt(atIndex(graph.nodeLon, v) / 1e6, atIndex(graph.nodeLat, v) / 1e6);
+      } else {
+        const edge = atIndex(leg.local.net.edges, s.edge);
+        const pts = atIndex(leg.local.net.roads, edge.road).pts;
+        const [i0, i1] = edge.seg;
+        const dir = i1 >= i0 ? 1 : -1;
+        for (let i = i0; ; i += dir) {
+          const pt = atIndex(pts, i);
+          pushPt(pt[0], pt[1]);
+          if (i === i1) break;
+        }
+      }
+    }
+  }
+  return out;
 }
 
 const citiesOf = new WeakMap<PlacesFile, City[]>();
@@ -371,6 +412,11 @@ export async function planTiger(
     legs.push(opts.trim === false ? leg : trimLeg(leg, [wa.chains, wb.chains]));
   }
   const searchMs = performance.now() - t0;
+
+  if (opts.onPreview && legs.length && legs.some((l) => l.path.steps.some((s) => s.graph))) {
+    const coords = previewCoords(src.graph, legs);
+    if (coords.length > 1) opts.onPreview(coords);
+  }
 
   const lines = new Map<number, [number, number][]>();
   for (const leg of legs)

@@ -12,7 +12,7 @@ import { atIndex } from "../must.ts";
 import { ByteWriter, chainId, hilbertIndex, writeStreetHeader } from "./codec.ts";
 import { decodeLine, TILE_DEG, type GraphRoad, type TigerGraph } from "./format.ts";
 import { encodeGraph } from "../../../scripts/atlas/tiger/routing-codecs.ts";
-import { canonicalGraph, decodeGraph3, encodeGraph3 } from "./graph3.ts";
+import { canonicalGraph, decodeGraph3, decodeGraph3Blob, encodeGraph3 } from "./graph3.ts";
 import { layerChains, topoInput, type TopoChain } from "./topology.ts";
 
 const deflate = (b: Uint8Array): Uint8Array => new Uint8Array(deflateRawSync(b));
@@ -229,11 +229,16 @@ describe("graph.bin v3", () => {
       .finish();
     const bytes = new Uint8Array([...writeStreetHeader("ATG3"), ...deflate(raw)]);
     await rejects(decodeGraph3(bytes), /^graph\.bin members of edge 0: none$/);
+    await rejects(decodeGraph3Blob(new Blob([bytes])), /^graph\.bin members of edge 0: none$/);
   });
 
   test("corrupt and truncated streams throw naming the file and where", async () => {
     const bytes = encodeGraph3(g, deflate);
     await rejects(decodeGraph3(bytes.subarray(0, bytes.length - 40)), /^graph\.bin: /);
+    await rejects(
+      decodeGraph3Blob(new Blob([bytes.subarray(0, bytes.length - 40)])),
+      /^graph\.bin: /,
+    );
     // A stream that inflates but stops inside the members.
     const raw = new Uint8Array((await import("node:zlib")).inflateRawSync(bytes.subarray(12)));
     const short = new Uint8Array([
@@ -241,5 +246,28 @@ describe("graph.bin v3", () => {
       ...deflate(raw.subarray(0, Math.floor(raw.length * 0.8))),
     ]);
     await rejects(decodeGraph3(short), /^graph\.bin (members of edge|roads)\b/);
+    await rejects(decodeGraph3Blob(new Blob([short])), /^graph\.bin (members of edge|roads)\b/);
+  });
+
+  test("decodeGraph3Blob streams parity with decodeGraph3 across chunked Blobs", async () => {
+    const bytes = encodeGraph3(g, deflate);
+    const want = await decodeGraph3(bytes);
+    // Split into small irregular chunks to exercise StreamByteReader compaction across varints & roads.
+    const parts: BlobPart[] = [];
+    for (let i = 0; i < bytes.length; i += 17) parts.push(bytes.slice(i, i + 17));
+    const streamed = await decodeGraph3Blob(new Blob(parts));
+    expect(streamed).toEqual(want);
+
+    const raw = new Uint8Array((await import("node:zlib")).inflateRawSync(bytes.subarray(12)));
+    const withTrailing = new Uint8Array([
+      ...writeStreetHeader("ATG3"),
+      ...deflate(new Uint8Array([...raw, 0x7f])),
+    ]);
+    await rejects(decodeGraph3Blob(new Blob([withTrailing])), /trailing bytes after the roads/);
+    const legacy = encodeGraph(g);
+    await rejects(decodeGraph3Blob(new Blob([legacy])), /graph\.bin: magic ATG1 is not ATG3/);
+    const codec7 = bytes.slice();
+    codec7.set(writeStreetHeader("ATG3", 7), 0);
+    await rejects(decodeGraph3Blob(new Blob([codec7])), /graph\.bin: codec 7 is not supported/);
   });
 });

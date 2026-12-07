@@ -351,7 +351,11 @@ describe("choosing a suggestion", () => {
 });
 
 describe("createDirections", () => {
-  type Pending = { req: PlanRequest; resolve(r: PlanResult | Superseded): void };
+  type Pending = {
+    req: PlanRequest;
+    resolve(r: PlanResult | Superseded): void;
+    onPreview?: (coords: [number, number][]) => void;
+  };
   function harness(extra: Partial<Parameters<typeof createDirections>[0]> = {}) {
     const sent: Pending[] = [];
     const timers: { fn: () => void; ms: number; live: boolean }[] = [];
@@ -360,8 +364,8 @@ describe("createDirections", () => {
     const optimizeAvoid: unknown[] = [];
     const edition = signal("base");
     const client = {
-      plan: (req: PlanRequest) =>
-        new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve })),
+      plan: (req: PlanRequest, _lane?: string, onPreview?: (coords: [number, number][]) => void) =>
+        new Promise<PlanResult | Superseded>((resolve) => sent.push({ req, resolve, onPreview })),
       optimize: (pts: { lon: number; lat: number }[], e?: string, avoid?: unknown) => {
         optimizeEditions.push(e);
         optimizeAvoid.push(avoid);
@@ -737,6 +741,49 @@ describe("createDirections", () => {
     requiredFixtureValue(h.sent[0], "expected h.sent[0]").resolve(result(100, 0));
     await flush();
     expect(h.d.answered.get()).toBe(h.d.requestKey.get());
+  });
+
+  test("previewRoute shows an in-flight preview, clears on settlement, and drops stale generations", async () => {
+    const h = harness();
+    const [a, b] = h.stops.stops.get();
+    const aid = requiredFixtureValue(a, "expected a").id;
+    const bid = requiredFixtureValue(b, "expected b").id;
+    h.point(aid, 1);
+    h.point(bid, 2);
+    h.d.getDirections();
+    expect(h.d.previewRoute.get()).toBeNull();
+    const first = requiredFixtureValue(h.sent[0], "sent[0]");
+    first.onPreview?.([
+      [-72.6, 41.5],
+      [-72.5, 41.6],
+    ]);
+    expect(h.d.previewRoute.get()).toEqual([
+      [-72.6, 41.5],
+      [-72.5, 41.6],
+    ]);
+    first.resolve(result(100));
+    await flush();
+    expect(h.d.previewRoute.get()).toBeNull();
+
+    // Re-plan: stale generation's preview is ignored.
+    h.point(bid, 3);
+    h.fire();
+    const second = requiredFixtureValue(h.sent[1], "sent[1]");
+    first.onPreview?.([
+      [0, 0],
+      [1, 1],
+    ]);
+    expect(h.d.previewRoute.get()).toBeNull();
+    second.onPreview?.([
+      [-72.6, 41.5],
+      [-72.3, 41.4],
+    ]);
+    expect(h.d.previewRoute.get()).toEqual([
+      [-72.6, 41.5],
+      [-72.3, 41.4],
+    ]);
+    h.d.stopRoute();
+    expect(h.d.previewRoute.get()).toBeNull();
   });
 });
 

@@ -22,6 +22,7 @@ import {
   isMapShift,
   isMapZoom,
   NOTE_WIDTH,
+  rotatedBox,
   type FlagTone,
   type MapFrame,
   type MapStep,
@@ -150,6 +151,36 @@ function plateText(p: Painter, text: string, lx: number, ly: number): void {
   p.drawRect(lx - 2, ly - 7, tw + 4, 14, fill(INKS.plate));
   p.drawRect(lx - 1.5, ly - 6.5, tw + 3, 13, new Paint().stroke(1).color(INKS.plateBorder));
   p.drawText(text, lx, middle(ly, LABEL), fill(INKS.ink), LABEL);
+}
+
+/** Draws road-aligned street lettering at z15+, avoiding overlaps with rotated AABBs. */
+function drawStreetLabels(
+  p: Painter,
+  list: readonly [number, number, number, string][],
+  ox = 0,
+  oy = 0,
+  scale = 1,
+): void {
+  const occupied: [number, number, number, number][] = [];
+  const platePaint = fill(faded(INKS.plate, 0.84));
+  const inkPaint = fill(INKS.ink);
+  for (const [sx, sy, angleDeg, name] of list) {
+    const x = scale * sx + ox;
+    const y = scale * sy + oy;
+    if (x < -120 || x > p.width + 120 || y < -60 || y > p.height + 60) continue;
+    const tw = p.measureText(name, LETTER);
+    const w = tw + 6;
+    const h = 13;
+    const box = rotatedBox(x, y, w + 4, h + 4, angleDeg);
+    if (occupied.some((o) => boxesOverlap(o, box))) continue;
+    occupied.push(box);
+    p.save();
+    p.translate(x, y);
+    if (angleDeg !== 0) p.rotate(angleDeg);
+    p.drawRect(-w / 2, -h / 2, w, h, platePaint);
+    p.drawText(name, -tw / 2, middle(0, LETTER), inkPaint, LETTER);
+    p.restore();
+  }
 }
 
 function cities(
@@ -769,6 +800,12 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         for (const c of chunks) p.drawPath(c.path, paint);
         break;
       }
+      case "streetLabels":
+        p.save();
+        p.translate(-t[0], -t[1]);
+        drawStreetLabels(p, step.labels, t[0], t[1]);
+        p.restore();
+        break;
       case "cities":
         p.save();
         p.translate(-t[0], -t[1]);
@@ -1220,6 +1257,9 @@ function drawZoomLiveSteps(
         p.restore();
         break;
       }
+      case "streetLabels":
+        drawStreetLabels(p, step.labels, ftx, fty, r);
+        break;
       case "cities":
         cities(
           p,

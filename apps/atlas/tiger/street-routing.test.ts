@@ -19,6 +19,8 @@ import {
   type TigerGraph,
   type TileChain,
 } from "./format.ts";
+import { haversineMeters } from "../network.ts";
+import { planTiger, type TigerSource } from "./plan.ts";
 import { decodeGraph3, encodeGraph3 } from "./graph3.ts";
 import { STREET_BLOCK_COST, STREET_CHAIN_COST, streetTileCost } from "./graph-router.ts";
 import type { Feature } from "./names.ts";
@@ -628,4 +630,87 @@ describe("chain ids past 2^32", () => {
     const hits = await shard.lookup("MAIN");
     expect(hits.map((h) => [h.tlid, h.tile])).toEqual([[L, [TX, TY]]]);
   }, 60_000);
+});
+
+describe("progressive route preview", () => {
+  test("planTiger fires onPreview before src.line finishes stitching graph edges", async () => {
+    const fx = await streetRoutingFixture(2006);
+    expect(fx.graph.edgeA.length).toBeGreaterThan(10);
+    const mains = fx.all
+      .filter((c) => (c.cls === "A2" || c.cls === "A3") && c.road.name !== "")
+      .sort((x, y) => atIndex(x.pts, 0)[0] - atIndex(y.pts, 0)[0]);
+    const a = must(mains[0], "west main road");
+    const b = must(mains.at(-1), "east main road");
+    expect(
+      haversineMeters(
+        atIndex(a.pts, 0)[0] / 1e6,
+        atIndex(a.pts, 0)[1] / 1e6,
+        atIndex(b.pts, 0)[0] / 1e6,
+        atIndex(b.pts, 0)[1] / 1e6,
+      ),
+    ).toBeGreaterThan(10_000);
+    let stitchedCalls = 0;
+    const src: TigerSource = {
+      year: 2006,
+      graph: fx.graph,
+      tiles: {
+        tile: (tx, ty) => Promise.resolve(fx.load(tx, ty)),
+        bytes: (tx, ty) => fx.blockBytes.get(tileKey(tx, ty)) ?? 0,
+      },
+      line: (edge) => {
+        stitchedCalls++;
+        return Promise.resolve(must(fx.lines.get(edge), "line"));
+      },
+      places: { landmarks: [], localities: [] },
+      highways: [],
+      counters: { tilesRead: 0, bytesRead: 0 },
+      openMs: 0,
+      decodeMs: 0,
+    };
+    const previews: { coords: [number, number][]; stitchedSoFar: number }[] = [];
+    const res = await planTiger(
+      src,
+      { states: [], cities: [] },
+      {
+        edition: "atlas-2006",
+        stops: [
+          { lon: atIndex(a.pts, 0)[0] / 1e6, lat: atIndex(a.pts, 0)[1] / 1e6, label: "Start" },
+          { lon: atIndex(b.pts, 0)[0] / 1e6, lat: atIndex(b.pts, 0)[1] / 1e6, label: "End" },
+        ],
+        options: { objective: "quickest", avoidTolls: false, avoidFerries: false },
+        trip: { departHour: 8, departMinute: 0, mpg: 25, fuelPrice: 3.5, hoursPerDay: 8 },
+        roundTrip: false,
+        departDate: 0,
+      },
+      {
+        // Tight tile budget keeps the middle leg on contracted graph edges so `src.line` stitches them.
+        budget: { cost: () => 1, limit: 1 },
+        onPreview: (coords) => {
+          previews.push({ coords, stitchedSoFar: stitchedCalls });
+        },
+      },
+    );
+    expect(res.failedLeg).toBeUndefined();
+    expect(stitchedCalls).toBeGreaterThan(0);
+    expect(previews).toHaveLength(1);
+    const firstPreview = must(previews[0], "firstPreview");
+    expect(firstPreview.stitchedSoFar).toBe(0);
+    expect(firstPreview.coords.length).toBeGreaterThan(2);
+    expect(
+      haversineMeters(
+        atIndex(a.pts, 0)[0] / 1e6,
+        atIndex(a.pts, 0)[1] / 1e6,
+        atIndex(firstPreview.coords, 0)[0],
+        atIndex(firstPreview.coords, 0)[1],
+      ),
+    ).toBeLessThan(1000);
+    expect(
+      haversineMeters(
+        atIndex(b.pts, 0)[0] / 1e6,
+        atIndex(b.pts, 0)[1] / 1e6,
+        must(firstPreview.coords.at(-1), "last")[0],
+        must(firstPreview.coords.at(-1), "last")[1],
+      ),
+    ).toBeLessThan(1000);
+  }, 120_000);
 });

@@ -56,10 +56,10 @@ export interface VectorCanvasStroke {
   readonly dash?: readonly number[];
 }
 
-/** A visual effect on a shape: a drop shadow, a glow, a blur, or a colour adjustment. */
+/** A visual effect on a shape: a drop/inner shadow, a glow, a bevel, a blur, or a colour adjustment. */
 export type VectorCanvasEffect =
   | {
-      /** "shadow", "glow", "blur" or "adjust". */
+      /** "shadow", "glow", "bevel", "blur" or "adjust". */
       readonly type: "shadow";
       /** A shadow's or glow's colour. */
       readonly color: Color;
@@ -69,8 +69,21 @@ export type VectorCanvasEffect =
       readonly dx: number;
       /** A shadow's vertical offset. */
       readonly dy: number;
+      /** Cast the shadow inside the shape instead of behind it. */
+      readonly inner?: boolean;
     }
   | { readonly type: "glow"; readonly color: Color; readonly blur: number }
+  | {
+      readonly type: "bevel";
+      /** Bevel style: "inner" (default, raised inner rim), "outer" (raised outer rim) or "inset" (sunken inner rim). */
+      readonly mode?: "inner" | "outer" | "inset";
+      /** The bevel rim's thickness, in scene units. */
+      readonly depth: number;
+      /** How softly the bevel rim blends, in scene units. */
+      readonly soft: number;
+      /** Light source angle, in degrees (135: top-left). */
+      readonly angle?: number;
+    }
   | {
       readonly type: "blur";
       /** A blur's radius. */
@@ -80,6 +93,8 @@ export type VectorCanvasEffect =
       readonly type: "adjust";
       /** An adjustment's brightness (1: unchanged). */
       readonly brightness: number;
+      /** An adjustment's contrast (1: unchanged). */
+      readonly contrast?: number;
       /** An adjustment's saturation (1: unchanged). */
       readonly saturation: number;
     };
@@ -369,8 +384,18 @@ export interface VectorCanvasState {
   readonly content: readonly VectorCanvasNode[];
   /** Selection outlines and handles, drawn above the artwork (never exported). */
   readonly overlay: readonly VectorCanvasNode[];
-  /** The pointer's look over the scene: "default" or "crosshair". */
-  readonly cursor?: "default" | "crosshair";
+  /** The pointer's look over the scene. */
+  readonly cursor?:
+    | "default"
+    | "crosshair"
+    | "grab"
+    | "grabbing"
+    | "zoom-in"
+    | "zoom-out"
+    | "move"
+    | "copy"
+    | "pointer"
+    | "text";
   /** A text field editing a text shape in place. */
   readonly textEditor?: VectorCanvasTextEditor;
   /** `checker` (default): the artwork at its own size on a transparency

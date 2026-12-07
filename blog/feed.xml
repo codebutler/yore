@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T00:59:00Z</updated>
+  <updated>2026-12-07T08:25:20Z</updated>
+  <entry>
+    <title>Closing the Cross-App Heap: Typed Clients, verb(), and Worker RPC</title>
+    <id>2026-12-07-typed-cross-app-abi-and-isolation</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-typed-cross-app-abi-and-isolation.md"/>
+    <published>2026-12-07T08:25:20Z</published>
+    <updated>2026-12-07T08:25:20Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="architecture"/>
+    <category term="scripting"/>
+    <category term="isolation"/>
+    <category term="typescript"/>
+    <category term="workers"/>
+    <summary>Turned the July app-isolation draft spec into the real cross-app ABI: trusted desktop gating on tellApp, Zod-validated verb() records with output checking, generated typed app clients across all 15 scriptable apps, retirement of jsMethod and direct loadAppModule calls, and a worker-realm RPC bridge.</summary>
+    <content type="text/markdown" src="2026-12-07-typed-cross-app-abi-and-isolation.md"/>
+  </entry>
   <entry>
     <title>Finishing Executor&#39;s Platinum Appearance Manager and Flipping the Default</title>
     <id>2026-12-07-executor-platinum-appearance-manager</id>

@@ -11,8 +11,8 @@
 //
 //   bun scripts/atlas/tiger/vintage-params.ts --year 2025 --source uchicago
 //
-// Prints `source=<s>` and `pool=<n or empty>`, one per line, for
-// $GITHUB_OUTPUT, and a note on stderr when the source was changed.
+// Prints `source=<s>`, `pool=<n or empty>`, and `net=<n or empty>`, one per
+// line, for $GITHUB_OUTPUT, and a note on stderr when the source was changed.
 
 import { isShpYear, shpYear } from "./shp-years.ts";
 import { isSourceYear } from "./sources.ts";
@@ -35,6 +35,8 @@ export interface VintageParams {
   source: "uchicago" | "census";
   /** ATLAS_POOL, or null for the build's default. */
   pool: number | null;
+  /** ATLAS_NET (`1` when reading Census directly, else null for the build's default). */
+  net: number | null;
   /** Why the source differs from the one asked for, or null. */
   note: string | null;
 }
@@ -43,11 +45,14 @@ export function vintageParams(year: number, source: string): VintageParams {
   if (!isSourceYear(year)) throw new Error(`${String(year)} is not a TIGER source year`);
   if (source !== "uchicago" && source !== "census")
     throw new Error(`source ${JSON.stringify(source)} is not uchicago or census`);
-  if (!isShpYear(year)) return { source, pool: null, note: null };
+  if (!isShpYear(year))
+    return { source, pool: null, net: source === "census" ? 1 : null, note: null };
   const census = source === "uchicago" && !shpYear(year).uchicago;
+  const effectiveSource = census ? "census" : source;
   return {
-    source: census ? "census" : source,
+    source: effectiveSource,
     pool: SHP_WORKFLOW_POOL,
+    net: effectiveSource === "census" ? 1 : null,
     note: census
       ? `${String(year)} has no UChicago copy (shp-years.ts: uchicago false); reading Census`
       : null,
@@ -65,6 +70,7 @@ if (import.meta.main) {
     if (p.note) console.error(p.note);
     console.log(`source=${p.source}`);
     console.log(`pool=${p.pool === null ? "" : String(p.pool)}`);
+    console.log(`net=${p.net === null ? "" : String(p.net)}`);
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
     console.error(

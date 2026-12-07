@@ -71,6 +71,11 @@ describe("shapefile listings (flat, 2010)", () => {
     expect(() => shpStateCountyPath(Y2010, "09", null, { ...state, county: null })).toThrow(
       /no national county file and none for the state/,
     );
+    const state60 = { ...state, county: "TIGER2010/COUNTY/2010/tl_2010_60_county10.zip" };
+    expect(shpStateCountyPath(Y2010, "60", national, state60)).toBe(state60.county);
+    expect(() => shpStateCountyPath(Y2010, "60", national, { ...state, county: null })).toThrow(
+      /no national county file and none for the state/,
+    );
   });
 
   test("a county with names but no EDGES throws, naming it", () => {
@@ -150,6 +155,10 @@ describe("shapefile listings (flat, 2010)", () => {
     ]);
     for (const x of p) expect(x.endsWith("_48")).toBe(true);
     expect(shpListPrefixes(Y2010, "48", p)).toEqual([]);
+    const p60 = shpListPrefixes(Y2010, "60");
+    expect(p60).toHaveLength(7);
+    expect(p60.at(-1)).toBe("TIGER2010/COUNTY/2010/tl_2010_60");
+    expect(shpListPrefixes(Y2010, "72")).toHaveLength(6);
     expect(shpListPrefixes(shpYear(2020), "09")[4]).toBe("TIGER2020/PLACE/tl_2020_09");
   });
 });

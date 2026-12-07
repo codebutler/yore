@@ -92,11 +92,13 @@ export function shpListPrefixes(
     const dirs = spec.stateDirs;
     if (!dirs) throw new Error(`${spec.root}: a flat tree needs its stateDirs`);
     const filter = `${spec.prefix}_${st}`;
-    return [
+    const out = [
       ...SHP_COUNTY_LAYERS.map((l) => `${spec.root}${l.toUpperCase()}/${filter}`),
       `${spec.root}${dirs.place}${filter}`,
       `${spec.root}${dirs.cousub}${filter}`,
     ];
+    if (spec.nationalCountyOmits?.includes(st)) out.push(`${spec.root}${dirs.county}${filter}`);
+    return out;
   }
   const under = (dir: string) => listed.some((p) => p !== dir && p.startsWith(dir));
   if (!under(spec.root)) return [spec.root];
@@ -214,7 +216,7 @@ export function shpCountyListPath(spec: ShpYearSpec, paths: readonly string[]): 
 
 /**
  * The COUNTY file a state's names are read from: the national one when the
- * year has it, else the state's own; throws when neither is listed.
+ * year has it and does not omit `st`, else the state's own; throws when neither is listed.
  */
 export function shpStateCountyPath(
   spec: ShpYearSpec,
@@ -222,7 +224,7 @@ export function shpStateCountyPath(
   national: string | null,
   state: ShpStatePaths,
 ): string {
-  const p = national ?? state.county;
+  const p = spec.nationalCountyOmits?.includes(st) ? state.county : (national ?? state.county);
   if (p === null)
     throw new Error(`${spec.root} ${st}: no national county file and none for the state`);
   return p;

@@ -45,4 +45,25 @@ The combined territory ISOs measured 3,670,016 bytes for 2000 (88 counties) and 
 
 The other three territories also passed within-island routes on both discs. Pago Pago to Tafuna took 27 steps in 2000 and 54 in 2020, Garapan to San Vicente took 16 and 9, and Cruz Bay to Coral Bay took 8 and 11.
 
-To repeat the city searches, five island routes, known San Juan block match and byte ceiling on any combined 2000 or 2020 ISO, run `bun scripts/atlas/verify-territories.ts path/to/disc.iso`. The byte check applies to that exact ISO.
+Follow-up five-territory probe builds verified every format era (`88` counties through `2007` where `60030`, `60040`, and `69085` remain unprojected; all `91` counties in NAD83 from `2008` onward):
+
+| Edition | Counties | Roads | San Juan match | PR address entries | ISO bytes |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 1992 | 88 | 272,679 | `50 Calle Fortaleza` | 16,433 | 2,949,120 |
+| 1999 | 88 | 383,705 | `104 Calle Fortaleza` | 36,172 | 3,670,016 |
+| 2002 | 88 | 376,544 | `104 Calle Fortaleza` | 35,939 | 3,670,016 |
+| 2003 | 88 | 376,549 | `104 Calle Fortaleza` | 35,935 | 3,670,016 |
+| 2005 | 88 | 381,491 | `104 Calle Fortaleza` | 39,218 | 3,735,552 |
+| 2006 | 88 | 443,819 | `104 Calle Fortaleza` | 39,751 | 4,063,232 |
+| 2007 | 88 | 443,709 | `104 Cll Fortaleza` | 40,304 | 3,997,696 |
+| 2008 | 91 | 456,122 | `104 Cll Fortaleza` | 40,472 | 4,063,232 |
+| 2010 | 91 | 480,483 | `104 Cll Fortaleza` | 44,270 | 4,063,232 |
+| 2015 | 91 | 446,384 | `104 Cll De La Fortaleza` | 44,252 | 4,259,840 |
+| 2022 | 91 | 429,417 | `104 Cll De La Fortaleza` | 144,029 | 4,849,664 |
+| 2025 | 91 | 399,631 | `104 Cll De La Fortaleza` | 155,908 | 4,587,520 |
+
+Two source quirks found during those builds are encoded in the vintage builder and planner:
+- **2010 county DBF:** `tl_2010_us_county10.zip` contains 3,221 rows (50 states, DC, and `72`) and omits `60`, `66`, `69`, and `78`. `shp-years.ts` marks `nationalCountyOmits: ["60", "66", "69", "78"]` on `2010` so `shpListPrefixes` and `shpStateCountyPath` read per-state `tl_2010_<st>_county10.zip` for those four FIPS prefixes.
+- **2025 Census rate limit:** `--source census` defaults to `ATLAS_NET=1` to avoid HTTP 429 from `www2.census.gov` (`2022` added `11,737` Guam and `2,379` USVI address entries; `2025` had `13,544` Guam, `7` Northern Mariana Islands, and `3,042` USVI entries).
+
+To repeat the city searches, five island routes, known San Juan block match and byte ceiling on any TIGER territory-only ISO (or territory checks on a national ISO across all 26 editions via `scripts/atlas/tiger/territory-checks.ts`), run `bun scripts/atlas/verify-territories.ts path/to/disc.iso`. `.github/workflows/atlas-vintage-disc.yml` runs this check before the Census oracle and R2 upload.

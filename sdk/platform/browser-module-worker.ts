@@ -3,11 +3,22 @@
 // Production cannot send COOP/COEP headers, so sw.js re-serves scripts with
 // them. Chromium blocks a top-level module-worker script fetched through that
 // reconstructed response, while a Blob worker can import it as a subresource.
-// The shim is needed only on a service-worker-controlled browser page.
+// Firefox does the opposite: Blob workers bypass the page's service worker
+// (so .ts imports are never transpiled), while a direct module Worker URL is
+// intercepted by sw.js and loads normally.
+// The shim is needed only on a service-worker-controlled non-Gecko browser page.
+
+export function shouldUseBlobModuleWorkerShim(
+  browser: Pick<Partial<Navigator>, "serviceWorker" | "userAgent"> = navigator,
+): boolean {
+  if (!browser.serviceWorker?.controller) return false;
+  const ua = browser.userAgent ?? "";
+  const isGecko = /\bGecko\//.test(ua) && !/\blike Gecko\b/i.test(ua);
+  return !isGecko;
+}
 
 export function createBrowserModuleWorker(url: string | URL): Worker {
-  const browser: Partial<Navigator> = navigator;
-  if (!browser.serviceWorker?.controller) return new Worker(url, { type: "module" });
+  if (!shouldUseBlobModuleWorkerShim(navigator)) return new Worker(url, { type: "module" });
 
   const boot = `import ${JSON.stringify(String(url))};`;
   const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));

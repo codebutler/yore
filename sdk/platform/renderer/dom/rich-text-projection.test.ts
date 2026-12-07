@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   DOM_RICH_UNBROKEN_CAPACITY,
   measureRichUnbrokenRun,
+  normalizeRootBlockHit,
   readSelectionEndpoints,
 } from "./rich-text-projection.ts";
 
@@ -102,4 +103,45 @@ test("readSelectionEndpoints falls back to getComposedRanges for shadow-retarget
   } as unknown as Selection;
   expect(readSelectionEndpoints(outsideComposed, host, [shadowRoot])).toBeNull();
   expect(readSelectionEndpoints(forward, host, [])).toBeNull();
+});
+
+test("normalizeRootBlockHit descends root-level hits into child blocks", () => {
+  const text = (data: string) => ({ nodeType: 3, length: data.length, data }) as unknown as Text;
+  const el = (tagName: string, childNodes: Node[], bottom = 40) =>
+    ({
+      nodeType: 1,
+      tagName,
+      childNodes,
+      getBoundingClientRect: () => ({ bottom }),
+    }) as unknown as Element;
+
+  // Empty <p><br></p>: (editor, 0) descends into (<p>, 0).
+  const br = el("BR", []);
+  const emptyP = el("P", [br], 30);
+  const emptyEditor = el("DIV", [emptyP]);
+  expect(normalizeRootBlockHit(emptyEditor, emptyEditor, 0, 200)).toEqual({
+    node: emptyP,
+    offset: 0,
+  });
+
+  // Two paragraphs: clicking below the last paragraph (clientY > bottom) lands at end of last text.
+  const t1 = text("First");
+  const t2 = text("Second");
+  const p1 = el("P", [t1], 20);
+  const p2 = el("P", [t2], 40);
+  const editor = el("DIV", [p1, p2]);
+  expect(normalizeRootBlockHit(editor, editor, 0, 200)).toEqual({ node: t2, offset: 6 });
+  // Keyboard collapse to (editor, 0) with no clientY descends to start of first paragraph.
+  expect(normalizeRootBlockHit(editor, editor, 0)).toEqual({ node: t1, offset: 0 });
+  // Keyboard collapse to (editor, 2) descends to end of last paragraph.
+  expect(normalizeRootBlockHit(editor, editor, 2)).toEqual({ node: t2, offset: 6 });
+  // Hits already inside a child node pass through unchanged.
+  expect(normalizeRootBlockHit(editor, t1, 3, 200)).toEqual({ node: t1, offset: 3 });
+
+  // Inline-only editor (no block children) passes through unchanged.
+  const inlineOnly = el("DIV", [t1]);
+  expect(normalizeRootBlockHit(inlineOnly, inlineOnly, 0, 200)).toEqual({
+    node: inlineOnly,
+    offset: 0,
+  });
 });

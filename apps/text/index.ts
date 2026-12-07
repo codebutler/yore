@@ -57,7 +57,7 @@ import {
 } from "../../sdk/system/speech.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
@@ -204,7 +204,7 @@ export function create() {
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "txt" || format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromText } = await import("../../sdk/lib/pdf.ts");
         return pdfFromText(text);
       },
     },

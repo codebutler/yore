@@ -62,7 +62,7 @@ import type {
   BurstStyle,
   BurstSymbol,
 } from "./burst-types.ts";
-import type { VectorCanvasNode } from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+import type { VectorCanvasNode } from "../../sdk/gui/canvas.ts";
 import {
   type Box,
   type VectorCanvas,
@@ -71,7 +71,7 @@ import {
   type VectorCanvasTextEdit,
   type WindowKeySample,
 } from "../../sdk/gui/toolkit.ts";
-import { measureImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/system/canvas.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";

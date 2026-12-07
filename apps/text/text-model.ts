@@ -4,7 +4,7 @@
 // consumes these, index.ts drives them.
 
 import { wrapMarkdownHtml } from "../../sdk/lib/markdown.ts";
-import type { CodeEditorLanguage } from "../../sdk/platform/renderer/types.ts";
+import type { CodeEditorLanguage } from "../../sdk/gui/canvas.ts";
 import { looksBinaryContent } from "../../sdk/system/files/binary.ts";
 
 // Editor/preview split, stored as the editor's fraction of the row width so it

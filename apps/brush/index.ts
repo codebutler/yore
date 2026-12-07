@@ -14,14 +14,8 @@
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import {
-  getWindowInstance,
-  setWindowInstance,
-} from "../../sdk/system/windows/state.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/state.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import { buildBrushView, type BrushViewHandle, type BrushViewOpts } from "./view.ts";
@@ -172,7 +166,7 @@ export function create(context: AppFactoryContext) {
         const driver = getWindowInstance(win, brushWindowInstanceKey)?.driver;
         if (!driver) return null;
         if (format === "png") return driver.snapshotPng();
-        const { pdfFromImageSources } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromImageSources } = await import("../../sdk/lib/pdf.ts");
         const { width, height } = driver.canvasSize();
         return pdfFromImageSources([{ img: await driver.snapshot(), width, height }]);
       },

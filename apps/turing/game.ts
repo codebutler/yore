@@ -30,8 +30,8 @@ const PRESETS = [
 ];
 
 import type { ToyHost } from "../../sdk/lib/toy-shell.ts";
-import type { KeySample } from "../../sdk/platform/input.ts";
-import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { KeySample } from "../../sdk/system/environment/host.ts";
+import type { CanvasPixels } from "../../sdk/gui/canvas.ts";
 
 export function createGame(host: ToyHost) {
   let paused = false;

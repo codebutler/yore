@@ -38,7 +38,7 @@ import {
   type ExecutorDecorations,
   type ExecutorPrefs,
 } from "./settings.ts";
-import { readLocalStorageResult, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorageResult, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 // ── openFile: bring a classic Mac file to the Mac, then run it ──
 // The classic-mac VFS plugin routes Mac software here (folded records'
@@ -83,8 +83,7 @@ async function foldRawMacBinary(vfs: typeof VfsModule, path: string) {
   try {
     const blob = await vfs.readBlob(path);
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const { foldIngest } =
-      await import("../../sdk/system/files/classic-mac.ts");
+    const { foldIngest } = await import("../../sdk/system/files/classic-mac.ts");
     return foldIngest(path.slice(path.lastIndexOf("/") + 1), bytes);
   } catch {
     return null;
@@ -439,8 +438,7 @@ function createManager() {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`fetch ${String(res.status)}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const { foldIngest } =
-      await import("../../sdk/system/files/classic-mac.ts");
+    const { foldIngest } = await import("../../sdk/system/files/classic-mac.ts");
     const plan = foldIngest(app.name, bytes);
     if (!plan) throw new Error("not MacBinary");
     return plan.record;

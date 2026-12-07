@@ -23,7 +23,7 @@ import type {
   VectorCanvasPathPoint,
   VectorCanvasStroke,
   VectorCanvasTransform,
-} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+} from "../../sdk/gui/canvas.ts";
 import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {

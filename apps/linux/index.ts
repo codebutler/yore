@@ -18,7 +18,7 @@ import { Terminal } from "../../sdk/system/scripting/clients.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { engineMenuModel } from "./engine-menu.ts";
 import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { openEntry } from "../../sdk/system/files/opener.ts";
@@ -26,10 +26,7 @@ import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
 import { notify, notifyProgress } from "../../sdk/system/notify.ts";
 import { createLinuxService } from "../../sdk/lib/linux.ts";
 import { presentLinuxBootProgress } from "../../sdk/lib/linux/boot.ts";
-import {
-  collectApplications,
-  groupApplications,
-} from "../../sdk/lib/linux/boot.ts";
+import { collectApplications, groupApplications } from "../../sdk/lib/linux/boot.ts";
 import { HVC_CONSOLES } from "../../vendor/linux-wasm/runtime/index.ts";
 import { confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import {

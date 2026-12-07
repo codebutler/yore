@@ -5,7 +5,7 @@
 // service's (sdk/wren/language/, with Wrench's provider in
 // language-provider.ts).
 
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 export { foldRegions, memberHead } from "../../sdk/wren/outline.ts";
 

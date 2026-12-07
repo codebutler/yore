@@ -7,7 +7,7 @@
 
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 /** The reactive record the `DocumentLayout` strips render (it satisfies the
  *  toolkit's `DocumentLayoutTab` shape: id + live title + icon + tooltip). */

@@ -17,7 +17,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 
 import { signal } from "../../sdk/std/signal.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { reserveDesktopIconTop } from "../../sdk/system/desktop-icon-area.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import {

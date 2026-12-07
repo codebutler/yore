@@ -17,7 +17,7 @@
 // appearance / system / applzone / refresh / sticky / nosound. Applied as
 // boot args by executor-window.ts on the next engine launch.
 
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { appDataFolder } from "../../sdk/system/files.ts";
 
 export type ExecutorDecorations = "frameless" | "framed";

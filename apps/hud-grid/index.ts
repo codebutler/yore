@@ -9,7 +9,7 @@ import { workingArea } from "../../sdk/system/windows/state.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { TOPIC_EDGE } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
-import { onViewportResize } from "../../sdk/platform/viewport.ts";
+import { onViewportResize } from "../../sdk/system/environment/host.ts";
 import type { HudAreaMessage, HudPointerMessage } from "./layer.ts";
 
 export function create() {

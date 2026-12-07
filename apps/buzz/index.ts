@@ -25,7 +25,7 @@ import {
   hideWindowGroup,
   requestAttention,
 } from "../../sdk/system/windows.ts";
-import { onBrowserOffline, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../sdk/system/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
@@ -108,7 +108,7 @@ import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
 import { rooms as chatRooms } from "../../sdk/net/chat.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -140,7 +140,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SCRIPTS_DISABLED_KEY = "yore.buzz.disabledScripts";
 
 // The scripts subsystem's storage capability — a thin ScriptsStorage
-// adapter over sdk/platform/storage.ts's localStorage seam, built here
+// adapter over sdk/system/prefs/storage.ts's localStorage seam, built here
 // (not in sdk/net/chat/internal/) since the app layer is where DOM/platform capabilities
 // get wired for a DOM-free consumer.
 function createScriptsStorage(): ScriptsStorage {

@@ -15,10 +15,7 @@ import type { Box } from "../../../sdk/gui/toolkit.ts";
 import { Canvas } from "../../../sdk/gui/toolkit.ts";
 import { BASILISKII_PROFILES } from "./basiliskii-catalog.ts";
 import { mountGuestScreen } from "./screen.ts";
-import {
-  startBasiliskEngine,
-  type BasiliskExtfsFile,
-} from "../../../sdk/lib/emulator/basilisk.ts";
+import { startBasiliskEngine, type BasiliskExtfsFile } from "../../../sdk/lib/emulator/basilisk.ts";
 import { DISK_BLOCK_SIZE } from "../../../sdk/lib/emulator/basilisk.ts";
 import {
   EXTFS_HIDDEN_FOLDER,
@@ -50,7 +47,7 @@ import {
   type FileRecord,
   folder as namedFolder,
 } from "../../../sdk/system/files.ts";
-import { ensureAudio } from "../../../sdk/platform/audio.ts";
+import { ensureAudio } from "../../../sdk/system/audio/device.ts";
 import {
   getClipboardText as getPcClipboardText,
   readSystemClipboard,

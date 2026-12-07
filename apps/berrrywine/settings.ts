@@ -12,7 +12,7 @@
 //
 // Persisted as a user preference through the platform storage capability.
 
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 export type WineDecorations = "managed" | "native";
 

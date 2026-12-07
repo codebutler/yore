@@ -11,7 +11,7 @@
 // resized through `setGeometry(...)` — neither side of this file names a DOM type.
 
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { viewport } from "../../sdk/system/environment/host.ts";
 import { effect } from "../../sdk/std/signal.ts";
 import type { Box, Window } from "../../sdk/gui/toolkit.ts";
 import type { BootProgress, GuestDisplay, VmHandle } from "./backends/backend-types.ts";

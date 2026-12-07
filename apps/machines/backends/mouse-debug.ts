@@ -10,7 +10,7 @@
 // retargets to the shadow host (see the isLocked() comments in v86.ts and
 // qemu.ts), and nothing in the pipeline said so.
 //
-import { readLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../../sdk/system/prefs/storage.ts";
 
 /** Whether localStorage["yore.machines.audioDebug"] is "1" (the audio
  *  pipeline's trace; a worker cannot read it, so the host passes it on). */

@@ -6,11 +6,7 @@
  */
 
 import type { FileIcon } from "./internal/entries.ts";
-import {
-  pluginsFoldClaiming,
-  loadPlugin,
-  type IngestPlan,
-} from "./internal/plugins.ts";
+import { pluginsFoldClaiming, loadPlugin, type IngestPlan } from "./internal/plugins.ts";
 import { sniffMagic } from "./internal/magic.ts";
 import { SNIFF_HEAD_BYTES } from "./internal/magic-contract.ts";
 

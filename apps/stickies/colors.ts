@@ -9,7 +9,7 @@
 // Headless-importable per the bun-test rule: pure data + lookups.
 
 import type { RgbColor } from "../../sdk/gui/toolkit.ts";
-import type { WindowFramePaperPalette } from "../../sdk/platform/renderer/types.ts";
+import type { WindowFramePaperPalette } from "../../sdk/gui/canvas.ts";
 
 // The window frame's paper palette is renderer paint (RgbColor), not a
 // program colour: stickies hand it straight to the frame.

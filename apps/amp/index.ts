@@ -35,8 +35,8 @@ import {
   audioState,
   resumeAudio,
   readFrequencyData,
-} from "../../sdk/platform/audio.ts";
-import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
+} from "../../sdk/system/audio/device.ts";
+import { createAudioMedia, type AudioMedia } from "../../sdk/system/audio/device.ts";
 import { list as vfsList, stat as vfsStat, folder } from "../../sdk/system/files.ts";
 import type { FileEntry } from "../../sdk/system/files/opener.ts";
 import {

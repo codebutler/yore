@@ -3,10 +3,7 @@
 // The app builds domain shapes and paint values. It never names a renderer
 // element, attribute, namespace, selector, or mutable tree operation.
 
-import type {
-  VectorCanvasNode,
-  VectorCanvasState,
-} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+import type { VectorCanvasNode, VectorCanvasState } from "../../sdk/gui/canvas.ts";
 
 export interface VectorSurfaceRoot {
   readonly nodes: readonly VectorCanvasNode[];

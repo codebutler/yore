@@ -25,7 +25,7 @@ import {
 import type { SlideDesignItem } from "./slide-adapter.ts";
 import { STACK_MAX, STACK_MIN, STACK_SNAP } from "./slide-model.ts";
 
-import { perfPhase, perfTrace } from "../../sdk/platform/perf-debug.ts";
+import { perfPhase, perfTrace } from "../../sdk/system/diagnostics.ts";
 
 interface AuthorState {
   readonly size: DesignSize;

@@ -13,7 +13,7 @@ import * as settings from "./settings.ts";
 import { sniffMagic } from "../../sdk/system/files/detect.ts";
 import { extractMeta } from "./meta.ts";
 import { MAX_FILE_BYTES } from "./protocol.ts";
-import { scheduleIdle } from "../../sdk/platform/scheduling.ts";
+import { scheduleIdle } from "../../sdk/system/environment/host.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 
 const MAX_DEPTH = 4;

@@ -24,15 +24,9 @@ import {
   mountToolkitWindow,
   onAppWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import {
-  getWindowInstance,
-  setWindowInstance,
-} from "../../sdk/system/windows/state.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/state.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildSheetView, type SheetViewHandle, type SheetViewOpts } from "./view.ts";
@@ -165,7 +159,7 @@ export function create() {
         const entry = getWindowInstance(win, sheetWindowInstanceKey);
         if (!entry?.driver) return null;
         if (format === "csv") return toCsv(entry.state);
-        const { pdfFromSheet } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromSheet } = await import("../../sdk/lib/pdf.ts");
         return pdfFromSheet(entry.state, { background: "#ffffff" });
       },
     },

@@ -47,10 +47,7 @@ import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
 } from "../../sdk/system/documents/history.ts";
-import {
-  peerReadOnlyBanner,
-  peerSessionEditable,
-} from "../../sdk/net/yorelink/collab.ts";
+import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
 import {
   isDraftPath,
   launchDocumentDialog,
@@ -103,17 +100,14 @@ import {
   type BreakpointStore,
   type DebugSessions,
 } from "./debug-model.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import * as screen from "../../sdk/system/screen.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
 } from "../../sdk/system/windows/state.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { buildWrenchView, type WrenchViewHandle, type WrenchViewOpts } from "./view.ts";
 import { memoryClipboard } from "./store.ts";
 import { createProjectStore, type ProjectStore } from "./project-store.ts";

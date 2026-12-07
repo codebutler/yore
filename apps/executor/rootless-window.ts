@@ -19,7 +19,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 //
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. Everything element/canvas-DOM lives behind
-// `sdk/platform/input.ts` (typed events), `sdk/platform/display.ts`, and the GUI
+// `sdk/system/environment/host.ts` (typed events), `sdk/system/environment/host.ts`, and the GUI
 // `Canvas` Widget; cursor encoding remains in `dataUrlFromPixels`. This
 // file never names a DOM type
 // or touches `.raw`.
@@ -29,10 +29,10 @@ import { showWindowGroup } from "../../sdk/system/windows.ts";
 import { activeWindowGroup, workingArea } from "../../sdk/system/windows/state.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
 import { buildExecutorView } from "./view.ts";
-import { onWindowResize } from "../../sdk/platform/display.ts";
-import { onGlobalKeys } from "../../sdk/platform/input.ts";
+import { onWindowResize } from "../../sdk/system/environment/host.ts";
+import { onGlobalKeys } from "../../sdk/system/environment/host.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import type { Dispose } from "../../sdk/system/lifecycle.ts";
 
 function byteAt(bytes: Uint8Array, index: number): number {
   const value = bytes[index];
@@ -40,12 +40,12 @@ function byteAt(bytes: Uint8Array, index: number): number {
     throw new RangeError(`Executor shared byte ${String(index)} is out of range`);
   return value;
 }
-import { dataUrlFromPixels } from "../../sdk/platform/canvas.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { dataUrlFromPixels } from "../../sdk/system/canvas.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { cancelFrame, requestFrame } from "../../sdk/lib/frame-clock.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
-import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../sdk/gui/canvas.ts";
 import { blitCanvasPixels } from "../../sdk/gui/canvas-surface.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 

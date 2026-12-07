@@ -118,6 +118,42 @@ test("wheel: SDL's deltas inverted, in lines", () => {
   });
 });
 
+test("wheel pinch: pixel units, unnegated deltaY, pinch flag, and zoom directions", () => {
+  const r = recording();
+  const zoomInDelta = -100 * Math.log(1.25);
+  const zoomOutDelta = -100 * Math.log(0.8);
+  r.send(record(5, { 2: 30, 3: 40, 10: 0, 11: zoomInDelta, 8: META, 14: 1 }));
+  r.send(record(5, { 2: 30, 3: 40, 10: 0, 11: zoomOutDelta, 8: 0, 14: 1 }));
+  const [kind, tree, inSample] = r.calls[0] ?? [];
+  expect([kind, tree]).toEqual(["wheel", "window"]);
+  expect(inSample).toEqual({
+    x: 30,
+    y: 40,
+    deltaX: 0,
+    deltaY: zoomInDelta,
+    unit: "pixel",
+    pinch: true,
+    modifiers: { meta: true, shift: false, alt: false, ctrl: false },
+  });
+  expect((inSample as SkiaWheelSample).lineStep).toBeUndefined();
+  expect(r.calls[1]?.[2]).toEqual({
+    x: 30,
+    y: 40,
+    deltaX: 0,
+    deltaY: zoomOutDelta,
+    unit: "pixel",
+    pinch: true,
+    modifiers: { meta: false, shift: false, alt: false, ctrl: false },
+  });
+});
+
+test("an invalid wheel pinch flag is refused", () => {
+  const r = recording();
+  expect(() => r.send(record(5, { 2: 30, 3: 40, 11: 0, 14: 2 }))).toThrow(
+    "Invalid native wheel pinch flag",
+  );
+});
+
 test("key down and up with modifiers reach the keyboard, in the editor's context", () => {
   const r = recording();
   const a = "a".codePointAt(0) ?? 0;

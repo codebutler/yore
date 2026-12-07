@@ -22,7 +22,7 @@ import {
 } from "../../sdk/platform/service-storage-host.ts";
 import {
   decodeNativePointer,
-  decodeNativeWheel,
+  decodeNativeSdlWheelRecord,
 } from "../../sdk/platform/native/native-input-decoder.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import {
@@ -1878,22 +1878,7 @@ export async function startNativeDesktop(options: {
           revokeRemoteDesktopControl();
           observeInput({ type: "wheel" });
           if (isInputShielded()) continue;
-          router.wheel(
-            decodeNativeWheel(
-              {
-                kind: 4,
-                x: eventValue(2),
-                y: eventValue(3),
-                deltaX: -eventValue(10),
-                deltaY: -eventValue(11),
-                unit: 2,
-                modifiers: 0,
-                sampleCount: 1,
-              },
-              16,
-            ),
-            admission,
-          );
+          router.wheel(decodeNativeSdlWheelRecord(eventValue, 16), admission);
         } else if (kind === 6 || kind === 7) {
           const mapped = mapSdlShortcutKey({
             phase: kind === 6 ? 1 : 2,

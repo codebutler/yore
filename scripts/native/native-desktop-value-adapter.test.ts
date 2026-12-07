@@ -1096,4 +1096,91 @@ describe("native desktop value adapter", () => {
     expect(host.adapter.diagnostics().keyObservationsUnavailable).toBe(1);
     host.dispose();
   });
+
+  test("admits and delivers native pinch wheel observations without querying lineStep", () => {
+    const host = fixture();
+    let lineStepCalls = 0;
+    const adapter = new NativeDesktopValueAdapter({
+      transport: host.transport,
+      router: host.router,
+      windows: { deactivateDesktop: () => {} },
+      lineStep: () => {
+        lineStepCalls++;
+        return 18;
+      },
+    });
+    observe(adapter, 1n);
+    install(adapter, 1n, 1n, host.order);
+    synchronize(adapter, 1n, 1n, 1n);
+    const deltaY = -100 * Math.log(1.25);
+    adapter.consumeInputBatch(
+      admitted({
+        kind: 4,
+        x: 24,
+        y: 36,
+        deltaX: 0,
+        deltaY,
+        unit: 1,
+        modifiers: 0,
+        sampleCount: 1,
+        pinch: true,
+      }),
+    );
+    expect(lineStepCalls).toBe(0);
+    expect(host.roots.wheels).toHaveLength(1);
+    expect(host.roots.wheels[0]).toEqual({
+      x: 24,
+      y: 36,
+      deltaX: 0,
+      deltaY,
+      unit: "pixel",
+      pinch: true,
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    });
+    expect(host.roots.wheels[0]?.lineStep).toBeUndefined();
+    adapter.dispose();
+    host.dispose();
+  });
+
+  test("rejects malformed pinch wheel observations", () => {
+    expect(() =>
+      admitted({
+        kind: 4,
+        x: 1,
+        y: 2,
+        deltaX: 0,
+        deltaY: -10,
+        unit: 2,
+        modifiers: 0,
+        sampleCount: 1,
+        pinch: true,
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      admitted({
+        kind: 4,
+        x: 1,
+        y: 2,
+        deltaX: 1,
+        deltaY: -10,
+        unit: 1,
+        modifiers: 0,
+        sampleCount: 1,
+        pinch: true,
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      admitted({
+        kind: 4,
+        x: 1,
+        y: 2,
+        deltaX: 0,
+        deltaY: -10,
+        unit: 1,
+        modifiers: 0,
+        sampleCount: 1,
+        pinch: 1,
+      }),
+    ).toThrow(TypeError);
+  });
 });

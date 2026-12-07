@@ -157,6 +157,9 @@ struct PatternSdlSurface::Impl {
   uint64_t peakOwnedBytes = 0;
   uint64_t geometryConsistencyCorrections = 0;
   SDL_MouseButtonFlags heldButtons = 0;
+  double lastPointerX = 0;
+  double lastPointerY = 0;
+  bool hasPointerPos = false;
   bool focused = false;
   bool captureConfirmed = false;
   bool tornDown = false;
@@ -1494,6 +1497,9 @@ void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
       return;
     }
     impl_->heldButtons = event.motion.state;
+    impl_->lastPointerX = event.motion.x;
+    impl_->lastPointerY = event.motion.y;
+    impl_->hasPointerPos = true;
     input::integration::RawValue raw;
     raw.kind = input::integration::RawKind::Pointer;
     raw.timestampNanoseconds = event.motion.timestamp;
@@ -1559,6 +1565,9 @@ void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
       impl_->QueueFatal("SDL mouse button-state normalization failed");
       return;
     }
+    impl_->lastPointerX = event.button.x;
+    impl_->lastPointerY = event.button.y;
+    impl_->hasPointerPos = true;
     const input::CaptureState capture =
         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN
             ? impl_->AcquireCapture()
@@ -1630,6 +1639,9 @@ void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
       impl_->QueueFatal("SDL mouse wheel normalization failed");
       return;
     }
+    impl_->lastPointerX = event.wheel.mouse_x;
+    impl_->lastPointerY = event.wheel.mouse_y;
+    impl_->hasPointerPos = true;
     input::integration::RawValue raw;
     raw.kind = input::integration::RawKind::Wheel;
     raw.timestampNanoseconds = event.wheel.timestamp;
@@ -1639,6 +1651,64 @@ void PatternSdlSurface::HandleEvent(const SDL_Event &event) {
     raw.wheel.deltaY = deltaY;
     raw.wheel.unit = input::WheelUnit::Line;
     raw.wheel.modifiers = modifiers;
+    impl_->QueueInput(std::move(raw));
+    return;
+  }
+  if ((event.type == SDL_EVENT_PINCH_BEGIN ||
+       event.type == SDL_EVENT_PINCH_END) &&
+      impl_->OwnWindow(event.pinch.windowID)) {
+    return;
+  }
+  if (event.type == SDL_EVENT_PINCH_UPDATE &&
+      impl_->OwnWindow(event.pinch.windowID)) {
+    const bool fixtureEvent =
+        impl_->inputFixtureActive &&
+        event.pinch.reserved == kInputFixtureReserved;
+    if (!impl_->focused) {
+      if (fixtureEvent)
+        impl_->ignoredBackgroundActivations++;
+      return;
+    }
+    uint32_t modifiers = 0;
+    double deltaY = 0;
+    if (!input::NormalizeSdlModifiers(SDL_GetModState(), &modifiers) ||
+        !input::NormalizeSdlPinch(event.pinch.scale, &deltaY)) {
+      impl_->QueueFatal("SDL pinch normalization failed");
+      return;
+    }
+    double x = impl_->lastPointerX;
+    double y = impl_->lastPointerY;
+    if (!impl_->hasPointerPos) {
+      float mx = 0;
+      float my = 0;
+      if (SDL_GetMouseFocus() == impl_->window) {
+        SDL_GetMouseState(&mx, &my);
+        x = mx;
+        y = my;
+      } else {
+        int wx = 0;
+        int wy = 0;
+        if (SDL_GetWindowPosition(impl_->window, &wx, &wy)) {
+          SDL_GetGlobalMouseState(&mx, &my);
+          x = mx - wx;
+          y = my - wy;
+        } else {
+          x = 0;
+          y = 0;
+        }
+      }
+    }
+    input::integration::RawValue raw;
+    raw.kind = input::integration::RawKind::Wheel;
+    raw.timestampNanoseconds = event.pinch.timestamp;
+    raw.wheel.x = x;
+    raw.wheel.y = y;
+    raw.wheel.deltaX = 0.0;
+    raw.wheel.deltaY = deltaY;
+    raw.wheel.unit = input::WheelUnit::Pixel;
+    raw.wheel.modifiers = modifiers;
+    raw.wheel.sampleCount = 1;
+    raw.wheel.pinch = true;
     impl_->QueueInput(std::move(raw));
     return;
   }
@@ -1779,6 +1849,7 @@ void PatternSdlSurface::Teardown() {
       SDL_CaptureMouse(false);
     impl_->captureConfirmed = false;
     impl_->heldButtons = 0;
+    impl_->hasPointerPos = false;
     SDL_DestroyWindow(impl_->window);
     impl_->window = nullptr;
   }

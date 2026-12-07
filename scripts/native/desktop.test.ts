@@ -711,3 +711,35 @@ test.skipIf(!process.env.YORE_SKIA_FFI_LIBRARY)(
   },
   30_000,
 );
+
+test("native SDL pinch record feeds Atlas WheelClassifier with exact scale factor", async () => {
+  const { decodeNativeSdlWheelRecord } =
+    await import("../../sdk/platform/native/native-input-decoder.ts");
+  const { WheelClassifier } = await import("../../apps/atlas/map-gestures.ts");
+  const classifier = new WheelClassifier();
+  for (const [t, scale] of [
+    [10, 1.25],
+    [20, 0.8],
+  ] as const) {
+    const values = new Float64Array(16);
+    values[0] = 5;
+    values[2] = 30;
+    values[3] = 40;
+    values[11] = -100 * Math.log(scale);
+    values[14] = 1;
+    const sample = decodeNativeSdlWheelRecord((index) => values[index] ?? 0, 16);
+    const action = classifier.classify(
+      {
+        deltaX: sample.deltaX,
+        deltaY: sample.deltaY,
+        unit: sample.unit ?? "pixel",
+        ctrl: sample.modifiers?.ctrl ?? false,
+        shift: sample.modifiers?.shift ?? false,
+        pinch: sample.pinch,
+      },
+      t,
+    );
+    expect(action.kind).toBe("zoom");
+    if (action.kind === "zoom") expect(action.factor).toBeCloseTo(scale, 12);
+  }
+});

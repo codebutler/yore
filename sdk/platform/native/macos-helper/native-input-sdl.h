@@ -17,5 +17,6 @@ bool NormalizeSdlModifiers(SDL_Keymod modifiers, uint32_t *semanticModifiers);
 KeyLocation SdlKeyLocation(SDL_Scancode scancode);
 bool NormalizeSdlWheel(SDL_MouseWheelDirection direction, double x, double y,
                        double *normalizedX, double *normalizedY);
+bool NormalizeSdlPinch(double scale, double *normalizedDeltaY);
 
 } // namespace yore::native::input

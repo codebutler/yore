@@ -529,6 +529,8 @@ struct MetalHost : Host {
   std::deque<std::shared_ptr<Timing>> timings;
   uint32_t revision = 1, active = 0, submitted = 0, completed = 0;
   int width = 0, height = 0, logicalWidth = 0, logicalHeight = 0;
+  double lastMouseX = 0, lastMouseY = 0;
+  bool hasMousePos = false;
   bool failInitialPoll = false;
   // The SDL ID this window is registered under in its app (0 until then).
   SDL_WindowID sdlId = 0;
@@ -700,6 +702,9 @@ SDL_WindowID eventWindow(const SDL_Event &e) {
   case SDL_EVENT_MOUSE_BUTTON_DOWN:
   case SDL_EVENT_MOUSE_BUTTON_UP: return e.button.windowID;
   case SDL_EVENT_MOUSE_WHEEL: return e.wheel.windowID;
+  case SDL_EVENT_PINCH_BEGIN:
+  case SDL_EVENT_PINCH_UPDATE:
+  case SDL_EVENT_PINCH_END: return e.pinch.windowID;
   case SDL_EVENT_KEY_DOWN:
   case SDL_EVENT_KEY_UP: return e.key.windowID;
   case SDL_EVENT_TEXT_INPUT: return e.text.windowID;
@@ -722,10 +727,12 @@ void MetalApp::pump() {
     out.values[1] = e.common.timestamp / 1e6 + eventClockOffset;
     // An event of a window this app does not know (one already destroyed)
     // is dropped; one of no window (quit, gamepads) is app-wide.
+    MetalHost *target = nullptr;
     if (const SDL_WindowID id = eventWindow(e)) {
       auto it = windows.find(id);
       if (it == windows.end()) continue;
-      out.values[15] = it->second->handle;
+      target = it->second;
+      out.values[15] = target->handle;
     }
     switch (e.type) {
     case SDL_EVENT_GAMEPAD_ADDED: {
@@ -769,6 +776,11 @@ void MetalApp::pump() {
       out.values[0] = 1;
       break;
     case SDL_EVENT_MOUSE_MOTION:
+      if (target) {
+        target->lastMouseX = e.motion.x;
+        target->lastMouseY = e.motion.y;
+        target->hasMousePos = true;
+      }
       out.values[0] = 2;
       out.values[2] = e.motion.x;
       out.values[3] = e.motion.y;
@@ -778,18 +790,68 @@ void MetalApp::pump() {
       break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
+      if (target) {
+        target->lastMouseX = e.button.x;
+        target->lastMouseY = e.button.y;
+        target->hasMousePos = true;
+      }
       out.values[0] = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? 3 : 4;
       out.values[2] = e.button.x;
       out.values[3] = e.button.y;
       out.values[4] = e.button.button;
       break;
     case SDL_EVENT_MOUSE_WHEEL:
+      if (target) {
+        target->lastMouseX = e.wheel.mouse_x;
+        target->lastMouseY = e.wheel.mouse_y;
+        target->hasMousePos = true;
+      }
       out.values[0] = 5;
       out.values[2] = e.wheel.mouse_x;
       out.values[3] = e.wheel.mouse_y;
       out.values[10] = e.wheel.x;
       out.values[11] = e.wheel.y;
       break;
+    case SDL_EVENT_PINCH_UPDATE: {
+      if (!target) {
+        if (SDL_Window *focus = SDL_GetMouseFocus()) {
+          auto it = windows.find(SDL_GetWindowID(focus));
+          if (it != windows.end()) target = it->second;
+        }
+        if (!target && windows.size() == 1) target = windows.begin()->second;
+        if (!target) continue;
+        out.values[15] = target->handle;
+      }
+      double deltaY = 0;
+      if (!yore::native::input::NormalizeSdlPinch(e.pinch.scale, &deltaY)) continue;
+      double mx = target->lastMouseX;
+      double my = target->lastMouseY;
+      if (!target->hasMousePos) {
+        float fx = 0, fy = 0;
+        if (SDL_GetMouseFocus() == target->window) {
+          SDL_GetMouseState(&fx, &fy);
+          mx = fx;
+          my = fy;
+        } else {
+          int wx = 0, wy = 0;
+          if (SDL_GetWindowPosition(target->window, &wx, &wy)) {
+            SDL_GetGlobalMouseState(&fx, &fy);
+            mx = fx - wx;
+            my = fy - wy;
+          } else {
+            mx = 0;
+            my = 0;
+          }
+        }
+      }
+      out.values[0] = 5;
+      out.values[2] = mx;
+      out.values[3] = my;
+      out.values[10] = 0;
+      out.values[11] = deltaY;
+      out.values[14] = 1;
+      break;
+    }
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
       if (systemRequests && takenByMenu(e.key)) continue;

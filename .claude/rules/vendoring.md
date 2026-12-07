@@ -80,6 +80,13 @@ fix goes **into the fork**, not into pc's `patches/`:
   `SOURCE.md` is generated; edit its template in `build.sh`. The maintained
   `README.md` documents updating, toolchain changes, and validation.
 - **`vendor/linux-wasm/`** → built by the `nix-wasm` repo (see its `SOURCE.md`).
+- **`vendor/qemu/`** → https://github.com/codebutler/qemu-wasm (forked from
+  `ktock/qemu-wasm`). Generic wasm32 TCG / JIT / engine fixes go into the fork
+  first, then bump `QEMU_COMMIT` in `vendor/qemu/build-engine.sh` and rebuild
+  all three targets (`x86_64`, `aarch64`, `riscv64`). Keep pc-specific display,
+  audio, chardev, net, and vsock integration patches (`wasm-display.patch`,
+  `wasm-audio.patch`) under `vendor/qemu/`. Never contact upstream repos or
+  authors.
 - **`vendor/aftertalk/`** → Eric's AfterTalk repo (`codebutler/ClassicShare`,
   private until it is renamed `codebutler/AfterTalk` and published, so the
   build is local-only for now). `build.sh` pins `AFTERTALK_REPO` +

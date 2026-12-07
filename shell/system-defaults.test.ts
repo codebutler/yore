@@ -21,7 +21,10 @@ import { createDesktopRuntime } from "./desktop-runtime.ts";
 import { testHostPlatform } from "./test-host-platform.ts";
 import { APP_TABLE } from "./app-table.ts";
 import { seedSystemDefaults } from "./system-defaults.ts";
-import { renderPage } from "../sdk/system/web/render.ts";
+import { registerPageVmFactory, renderPage } from "../sdk/system/web/render.ts";
+import { createVM } from "../sdk/wren/index.ts";
+
+registerPageVmFactory(createVM);
 
 function store(): KeyValueStorage {
   const values = new Map<string, string>();

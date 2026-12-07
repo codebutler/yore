@@ -15,7 +15,7 @@ import { unmount } from "../../../system/files.ts";
 import { pageNetStreams, guestMac } from "../../../platform/vendors/unkernel/net-bridge.ts";
 import { on } from "../../../system/bus.ts";
 import * as vnet from "../../../system/vnet.ts";
-import type { CtlSeams } from "../../emulator/internal/guest-ctl/protocol.ts";
+import type { CtlSeams } from "../../../system/vnet/internal/guest-ctl/protocol.ts";
 import type { LinuxBootProgress } from "../../linux.ts";
 import { startEngine, type EngineClient } from "../../../platform/vendors/unkernel/client.ts";
 import { buildCmdline, type FromWorker } from "../../../platform/vendors/unkernel/protocol.ts";

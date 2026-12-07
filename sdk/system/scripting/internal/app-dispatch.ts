@@ -1,4 +1,4 @@
-import { propertyAt } from "../std/record.ts";
+import { propertyAt } from "../../../std/record.ts";
 // Wren↔registry bridge for the `Apps` namespace — pure JS, easier to test in
 // isolation than wedged into stdlib.js. The dispatcher implements the
 // Standard Suite (launch/activate/quit/kill/show/hide/isVisible/isRunning/
@@ -364,7 +364,7 @@ function buildAppDispatcher<W extends DispatchWin>({
     if (state.minimized || state.closed) {
       const restore = wm.restoreWindow;
       if (restore) restore(win);
-      else (await import("../system/windows.ts")).restoreWindow(toolkitWindow(win));
+      else (await import("../../windows.ts")).restoreWindow(toolkitWindow(win));
     } else {
       wm.activateWindow(win);
     }
@@ -555,7 +555,7 @@ function buildAppDispatcher<W extends DispatchWin>({
     // Lazy-load to dodge a startup cycle: the window-actions module
     // depends on a bunch of UI plumbing we don't want at app-dispatch
     // load time.
-    const wa = await import("../system/windows.ts");
+    const wa = await import("../../windows.ts");
     switch (method) {
       case "close":
         await wa.closeWindow(toolkitWindow(win));
@@ -822,5 +822,5 @@ function buildAppDispatcher<W extends DispatchWin>({
 }
 
 export { DispatchError };
-import { YoreError } from "../std/errors.ts";
-import { Window, windowSystem } from "../gui/internal/widgets/window.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { Window, windowSystem } from "../../../gui/internal/widgets/window.ts";

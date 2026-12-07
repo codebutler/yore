@@ -37,7 +37,7 @@
  */
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { createAppDispatcher } from "../../wren/app-dispatch.ts";
+import { createAppDispatcher } from "./internal/app-dispatch.ts";
 import { programSpec, type Program } from "../program/internal/program.ts";
 import { appControlGate } from "./internal/app-control.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";

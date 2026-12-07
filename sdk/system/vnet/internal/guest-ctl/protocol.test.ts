@@ -6,7 +6,7 @@
 // asserts the real device exposes the listen/unlisten API the consumer assumes.
 import { test, expect, describe } from "bun:test";
 import { handleCtlConnection, CTL_PORT, type CtlSeams } from "./protocol.ts";
-import { serveCtlVsock } from "./vsock.ts";
+import { serveCtlVsock } from "../../../../lib/emulator/internal/guest-ctl/vsock.ts";
 import { VsockVirtioDevice } from "../../../../../vendor/linux-wasm/runtime/virtio/vsock-device.ts";
 
 const enc = new TextEncoder();

@@ -20,7 +20,7 @@ import {
   VIRTIO_VSOCK_SHUTDOWN_SEND,
 } from "./vsock-mux.ts";
 import { serveCtlVsock } from "../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts";
-import type { CtlSeams } from "../../../sdk/lib/emulator/internal/guest-ctl/protocol.ts";
+import type { CtlSeams } from "../../../sdk/system/vnet/internal/guest-ctl/protocol.ts";
 import type { VsockConnection } from "./vsock-mux.ts";
 
 const GUEST_PORT = 55000;

@@ -5,11 +5,7 @@
 //   printf 'OPEN 4\ncalc' | nc <gateway> 1024
 // Protocol + seams contract: ./protocol.js. Wired by sdk/system/vnet/internal/guest-services.js.
 
-import {
-  registerService,
-  connSurface,
-  type TcpConn,
-} from "../../../../system/vnet/internal/services.ts";
+import { registerService, connSurface, type TcpConn } from "../services.ts";
 import { CTL_PORT, handleCtlConnection, type CtlSeams } from "./protocol.ts";
 
 /**

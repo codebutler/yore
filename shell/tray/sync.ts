@@ -68,6 +68,15 @@ function apply() {
 
 let unsub: (() => void) | null = null;
 
+export function start(): Promise<void> {
+  syncTray.start();
+  return Promise.resolve();
+}
+
+export function stop(): void {
+  syncTray.stop();
+}
+
 export const syncTray = {
   start() {
     if (unsub) return;

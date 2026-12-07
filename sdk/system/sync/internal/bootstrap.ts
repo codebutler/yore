@@ -4,8 +4,12 @@ import { getState, networkState } from "../../yorenet.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { listShares, inviteUrlFor } from "./store.ts";
 import { startAllSessions, stopAllSessions } from "./engine.ts";
-import { syncTray } from "../../../../shell/tray/sync.ts";
 import * as status from "./status.ts";
+
+async function refreshEnabled(): Promise<void> {
+  const shares = await listShares();
+  status.setEnabled(shares.length > 0);
+}
 
 let booted = false;
 let _unsubNetwork: (() => unknown) | null = null;
@@ -23,18 +27,17 @@ export async function start(): Promise<void> {
     isActive,
     quit: async () => {
       await stopAllSessions();
-      syncTray.stop();
+      status.setEnabled(false);
+      status.setShares([]);
       notifyServicesChanged();
     },
   });
-
-  syncTray.start();
 
   _unsubNetwork = networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online") {
       startAllSessions()
-        .then(() => syncTray.refresh())
+        .then(() => refreshEnabled())
         .catch((e: unknown) => {
           console.warn("[folder-sync] start sessions failed:", e);
         })
@@ -44,7 +47,7 @@ export async function start(): Promise<void> {
     }
     if (prev === "online" && next !== "online") {
       stopAllSessions()
-        .then(() => syncTray.refresh())
+        .then(() => refreshEnabled())
         .catch(() => {})
         .finally(() => {
           notifyServicesChanged();
@@ -66,7 +69,6 @@ export async function start(): Promise<void> {
       paused: !!s.paused,
     })),
   );
-  await syncTray.refresh();
 
   if (getState() === "online" && shares.length) {
     await startAllSessions();
@@ -81,6 +83,7 @@ export async function stop(): Promise<void> {
   booted = false;
   _unsubNetwork?.();
   _unsubNetwork = null;
-  syncTray.stop();
+  status.setEnabled(false);
+  status.setShares([]);
   await stopAllSessions();
 }

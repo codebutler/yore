@@ -4,7 +4,10 @@ import { generateKeypair, signBytes } from "../identity/internal/keys.ts";
 import { postMessage, verifyPost } from "./post-signature.ts";
 import { webPostProofPayload } from "./post-signature.ts";
 import { createProof, verifyProof } from "../proof.ts";
-import { renderPage } from "./render.ts";
+import { registerPageVmFactory, renderPage } from "./render.ts";
+import { createVM } from "../../wren/index.ts";
+
+registerPageVmFactory(createVM);
 
 test("POST identity proof binds site, path, query, fields, name, and time", async () => {
   const { nostrPrivKey, nostrPubkey } = generateKeypair();

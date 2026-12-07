@@ -9,7 +9,7 @@ import {
   listJoinedRooms,
   sign,
   newMsgId,
-} from "../../../net/chat/lobby.ts";
+} from "../../chat/internal/lobby.ts";
 import {
   setRoomList,
   TOPIC_PRESENCE_CHANGED,
@@ -29,10 +29,10 @@ import {
   selfPeerId,
 } from "../../chat-proxy.ts";
 import { current as hostIdentity } from "../../identity/internal/keys.ts";
-import type { PeerTarget } from "../../../net/chat/lobby.ts";
-import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
+import type { PeerTarget } from "../../chat/internal/lobby.ts";
+import type { PresencePayload } from "../../chat/internal/protocol.ts";
 import type { GuestIdentity } from "./guest-identity.ts";
-import { dbg, warn } from "../../../net/chat/internal/debug.ts";
+import { dbg, warn } from "../../chat/internal/debug.ts";
 import type { SignedProof } from "../../proof.ts";
 import { createImProof, createRoomProof } from "../../chat-proof.ts";
 import {
@@ -41,7 +41,7 @@ import {
   senderCandidatesForPeer,
   traceChatSignatureReject,
   proofSigner,
-} from "../../../net/chat/internal/protocol.ts";
+} from "../../chat/internal/protocol.ts";
 import { promiseFrom } from "../../../std/promise.ts";
 
 /** Bus topics consumed by apps/buzz/rooms.ts for local UI ingest. */

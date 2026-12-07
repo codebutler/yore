@@ -122,6 +122,91 @@ const BASELINE_SHIFT = { super: 1 / 3, sub: -1 / 5 } as const;
  *  no tab-size on text, so the UA default applies there too. */
 const TAB_SIZE = 8;
 
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const EMPTY_BREAKS: readonly number[] = Object.freeze([]);
+
+/** Width to the next multiple of `stop` (`TAB_SIZE` spaces) from `position`,
+ *  or the stop after when under half a space remains (matching Chromium). */
+function tabStopWidth(position: number, space: number, stop: number): number {
+  if (stop <= 0) return 0;
+  let width = stop - (((position % stop) + stop) % stop);
+  if (width < space / 2) width += stop;
+  return width;
+}
+
+function tabsEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (Math.abs((a[i] ?? 0) - (b[i] ?? 0)) > 0.01) return false;
+  }
+  return true;
+}
+
+/** Map an index from a paragraph with synthetic `break-all` line breaks back
+ *  to the original collapsed index space. */
+function fromBreakIndex(index: number, breaks: readonly number[]): number {
+  let inserted = 0;
+  for (let i = 0; i < breaks.length; i++) {
+    if ((breaks[i] as number) + i < index) inserted++;
+    else break;
+  }
+  return index - inserted;
+}
+
+/** Map a selection boundary from the original index space to a paragraph with
+ *  synthetic `break-all` line breaks. */
+function toBreakIndex(index: number, breaks: readonly number[], inclusive: boolean): number {
+  let inserted = 0;
+  for (let i = 0; i < breaks.length; i++) {
+    const pos = breaks[i] as number;
+    if (inclusive ? pos <= index : pos < index) inserted++;
+    else break;
+  }
+  return index + inserted;
+}
+
+function insertTextBreaks(text: string, breaks: readonly number[]): string {
+  if (!breaks.length) return text;
+  let out = "";
+  let at = 0;
+  for (const pos of breaks) {
+    out += text.slice(at, pos) + "\n";
+    at = pos;
+  }
+  return out + text.slice(at);
+}
+
+function insertPieceBreaks(pieces: readonly Piece[], breaks: readonly number[]): Piece[] {
+  if (!breaks.length) return [...pieces];
+  const out: Piece[] = [];
+  let at = 0;
+  let bi = 0;
+  for (const piece of pieces) {
+    const len = pieceLength(piece);
+    const end = at + len;
+    if (piece.kind !== "text") {
+      while (bi < breaks.length && (breaks[bi] as number) <= at) {
+        out.push({ text: "\n", range: null, format: {}, kind: "text" });
+        bi++;
+      }
+      out.push(piece);
+    } else {
+      let cursor = 0;
+      while (bi < breaks.length && (breaks[bi] as number) < end) {
+        const local = Math.max(cursor, (breaks[bi] as number) - at);
+        if (local > cursor) out.push({ ...piece, text: piece.text.slice(cursor, local) });
+        out.push({ text: "\n", range: null, format: {}, kind: "text" });
+        cursor = local;
+        bi++;
+      }
+      if (cursor < piece.text.length)
+        out.push(cursor === 0 ? piece : { ...piece, text: piece.text.slice(cursor) });
+    }
+    at = end;
+  }
+  return out;
+}
+
 /**
  * How a paragraph's white space is treated (CSS `white-space`):
  * - `normal` collapses runs of spaces, tabs and line breaks to one space;
@@ -327,6 +412,7 @@ const DRAW_CACHE_HARD_CODE_UNITS = 1_048_576;
 interface DrawEntry {
   readonly paragraph: Paragraph;
   readonly metrics: ParagraphMetrics;
+  readonly breaks: readonly number[];
   readonly cost: number;
   /** The frame that last drew it (`beginFrame`). */
   frame: number;
@@ -501,13 +587,11 @@ export class SkiaParagraphText {
     // (`wrapAnywhere`) and `word-break: break-word` (defined as normal +
     // anywhere) exactly.
     //
-    // `word-break: break-all` takes the same path, which is exact for a
-    // run with no spaces (a key, an address, a path) — what its callers
-    // show. Known gap: break-all also breaks a word that WOULD fit on the
-    // next line, filling the current one to the edge; here such a word
-    // moves to the next line whole, as with break-word. SkParagraph breaks
-    // only at white space (not at U+200B, measured), so the remaining case
-    // needs line breaking of our own.
+    // `word-break: break-all` also permits breaking any word that would fit on
+    // the next line so the current line fills to the box edge. SkParagraph
+    // only breaks at white space (or emergency overflow), so `#breakAllLayout`
+    // computes exact grapheme-cluster wrap points from the shaped line metrics
+    // and maps paragraph indices back to the original index space.
     const emergencyWrap =
       style.wordBreak === "break-word" ||
       style.wordBreak === "break-all" ||
@@ -655,12 +739,17 @@ export class SkiaParagraphText {
       metrics: ParagraphMetrics,
       boxes: readonly Piece[],
       content: string,
+      breaks: readonly number[],
     ) => void,
     paintEllipsis = false,
     styled: StyledParagraph | null = null,
     paint: StyledParagraphPaint | null = null,
     canvasText = false,
-    retain?: (paragraph: Paragraph, metrics: ParagraphMetrics) => boolean,
+    retain?: (
+      paragraph: Paragraph,
+      metrics: ParagraphMetrics,
+      breaks: readonly number[],
+    ) => boolean,
     editing = false,
     range: IndexRange | null = null,
     foreground: PaintedForeground | null = null,
@@ -688,13 +777,14 @@ export class SkiaParagraphText {
     );
     let paragraph: Paragraph | undefined;
     let retained = false;
-    let current: ParagraphBuilder | null = builder;
+    const activeBuilder: { current: ParagraphBuilder | null } = { current: builder };
     const errors: unknown[] = [];
     try {
       const fill = (
         into: ParagraphBuilder,
         missing: ReadonlySet<number> | null,
         tabs: readonly number[] | null,
+        breaks: readonly number[],
       ) => {
         if (foreground)
           into.pushPaintStyle(
@@ -705,7 +795,7 @@ export class SkiaParagraphText {
         if (pieces)
           this.#addPieces(
             into,
-            pieces,
+            breaks.length ? insertPieceBreaks(pieces, breaks) : pieces,
             baseTextStyle,
             style,
             styled,
@@ -714,35 +804,38 @@ export class SkiaParagraphText {
             foreground,
             tabs,
           );
-        else this.#addText(into, content, baseTextStyle, missing);
+        else
+          this.#addText(
+            into,
+            breaks.length ? insertTextBreaks(content, breaks) : content,
+            baseTextStyle,
+            missing,
+          );
       };
-      fill(builder, null, null);
-      paragraph = builder.build();
-      this.#paragraphs++;
-      // This discovery width does not cap intrinsic metrics: CanvasKit reports
-      // max-content beyond it (covered by the 1,040,000px regression probe).
-      const initialParagraph = paragraph;
-      textMeasureLayout(
-        () => {
-          initialParagraph.layout(1e6);
-        },
-        content.length,
-        1e6,
-      );
-      const missing = this.#unresolved(paragraph, family);
-      // Tabs were laid out zero-wide; where each one starts on its unwrapped
-      // line says how far it reaches.
-      const tabs = pieces?.some((piece) => piece.kind === "tab")
-        ? this.#tabWidths(paragraph, pieces, style)
-        : null;
-      if (missing || tabs) {
-        // Rare: lay the paragraph out again with its missing characters in
-        // the face that draws them as boxes, and its tabs at their stops.
-        const replaced = paragraph;
-        paragraph = undefined;
-        this.#deleteParagraph(replaced);
-        current = null;
-        builder.delete();
+      const layoutAt = (target: Paragraph, targetWidth: number) => {
+        textMeasureLayout(
+          () => {
+            target.layout(targetWidth);
+          },
+          content.length,
+          targetWidth,
+        );
+      };
+      const rebuild = (
+        missing: ReadonlySet<number> | null,
+        tabs: readonly number[] | null,
+        breaks: readonly number[],
+      ): Paragraph => {
+        if (paragraph) {
+          const replaced = paragraph;
+          paragraph = undefined;
+          this.#deleteParagraph(replaced);
+        }
+        if (activeBuilder.current) {
+          const replacedBuilder = activeBuilder.current;
+          activeBuilder.current = null;
+          replacedBuilder.delete();
+        }
         const again = this.#prepare(
           value,
           style,
@@ -754,32 +847,35 @@ export class SkiaParagraphText {
           editing,
           range,
         ).builder;
-        current = again;
-        fill(again, missing, tabs);
+        activeBuilder.current = again;
+        fill(again, missing, tabs, breaks);
         paragraph = again.build();
         this.#paragraphs++;
-        const replacementParagraph = paragraph;
-        textMeasureLayout(
-          () => {
-            replacementParagraph.layout(1e6);
-          },
-          content.length,
-          1e6,
-        );
+        return paragraph;
+      };
+      fill(builder, null, null, EMPTY_BREAKS);
+      paragraph = builder.build();
+      this.#paragraphs++;
+      // This discovery width does not cap intrinsic metrics: CanvasKit reports
+      // max-content beyond it (covered by the 1,040,000px regression probe).
+      layoutAt(paragraph, 1e6);
+      const missing = this.#unresolved(paragraph, family);
+      const hasTabs = pieces?.some((piece) => piece.kind === "tab") ?? false;
+      // Tabs were laid out zero-wide; where each one starts on its unwrapped
+      // line says how far it reaches for intrinsic sizing.
+      let tabs: readonly number[] | null =
+        hasTabs && pieces ? this.#tabWidths(paragraph, pieces, style) : null;
+      if (missing || tabs) {
+        // Rare: lay the paragraph out again with its missing characters in
+        // the face that draws them as boxes, and its tabs at their stops.
+        paragraph = rebuild(missing, tabs, EMPTY_BREAKS);
+        layoutAt(paragraph, 1e6);
       }
-      const shapedParagraph = paragraph;
       const maxContentWidth = paragraph.getMaxIntrinsicWidth();
       // break-word permits emergency breaks and includes them in min-content.
       // A zero-width layout asks the shaper for its smallest indivisible runs,
       // preserving clusters and styled placeholders without inserting characters.
-      if (emergencyWrap && !singleLine)
-        textMeasureLayout(
-          () => {
-            shapedParagraph.layout(0);
-          },
-          content.length,
-          0,
-        );
+      if (emergencyWrap && !singleLine) layoutAt(paragraph, 0);
       const minContentWidth = singleLine
         ? maxContentWidth
         : emergencyWrap
@@ -795,13 +891,51 @@ export class SkiaParagraphText {
               (!editing && !emergencyWrap && unbreakable && inlineWidth < minContentWidth)
             ? maxContentWidth
             : inlineWidth;
-      textMeasureLayout(
-        () => {
-          shapedParagraph.layout(layoutWidth);
-        },
-        content.length,
-        layoutWidth,
-      );
+      let breaks: readonly number[] = EMPTY_BREAKS;
+      const breakAll =
+        style.wordBreak === "break-all" &&
+        !singleLine &&
+        !paintEllipsis &&
+        !editing &&
+        inlineWidth !== undefined &&
+        inlineWidth < maxContentWidth;
+      if (breakAll) {
+        // Restore unwrapped line geometry before computing break-all wrap points.
+        layoutAt(paragraph, 1e6);
+        const broken = this.#breakAllLayout(paragraph, pieces, content, style, layoutWidth);
+        breaks = broken.breaks;
+        const tabsChanged = broken.tabs !== null && (!tabs || !tabsEqual(tabs, broken.tabs));
+        if (breaks.length || tabsChanged) {
+          tabs = broken.tabs ?? tabs;
+          paragraph = rebuild(missing, tabs, breaks);
+        }
+        layoutAt(paragraph, layoutWidth);
+      } else if (
+        hasTabs &&
+        pieces &&
+        !singleLine &&
+        inlineWidth !== undefined &&
+        inlineWidth < maxContentWidth
+      ) {
+        // A pre-wrap line that wraps before a tab measures that tab from the
+        // wrapped line's start edge, not the hard line's start. Iterate until
+        // wrapped tab widths reach a fixed point.
+        layoutAt(paragraph, layoutWidth);
+        const maxPasses = Math.min((tabs?.length ?? 0) + 2, 16);
+        const seen = new Set<string>();
+        for (let pass = 0; pass < maxPasses; pass++) {
+          const nextTabs = this.#tabWidths(paragraph, pieces, style);
+          if (tabs && tabsEqual(tabs, nextTabs)) break;
+          const signature = nextTabs.map((w) => Math.round(w * 100)).join(",");
+          if (seen.has(signature)) break;
+          seen.add(signature);
+          tabs = nextTabs;
+          paragraph = rebuild(missing, tabs, EMPTY_BREAKS);
+          layoutAt(paragraph, layoutWidth);
+        }
+      } else {
+        layoutAt(paragraph, layoutWidth);
+      }
       const longestLine = content.length === 0 ? 0 : paragraph.getLongestLine();
       if (!Number.isFinite(longestLine) || longestLine < 0)
         throw new Error("Paragraph returned an invalid line width");
@@ -832,8 +966,9 @@ export class SkiaParagraphText {
         metrics,
         pieces ? pieces.filter((piece) => piece.kind !== "text") : [],
         content,
+        breaks,
       );
-      retained = retain?.(paragraph, metrics) ?? false;
+      retained = retain?.(paragraph, metrics, breaks) ?? false;
       return metrics;
     } catch (error) {
       errors.push(error);
@@ -845,7 +980,7 @@ export class SkiaParagraphText {
         errors.push(error);
       }
       try {
-        current?.delete();
+        activeBuilder.current?.delete();
       } catch (error) {
         errors.push(error);
       }
@@ -880,15 +1015,9 @@ export class SkiaParagraphText {
     return { pieces: pieces.some((piece) => piece.kind === "tab") ? pieces : null, content };
   }
 
-  /** Each tab's width in a paragraph laid out unwrapped with zero-wide tabs:
-   *  to the next multiple of `TAB_SIZE` spaces from its line's start, or the
-   *  stop after when that is under half a space away (as Chromium does).
-   *  Known gaps: a pre-wrap line that wraps before a tab measures from the
-   *  hard line's start, not the wrapped line's; and right-to-left lines are
-   *  measured from the left. */
-  #tabWidths(paragraph: Paragraph, pieces: readonly Piece[], style: ParagraphTypography): number[] {
-    // A space's advance in this style, letter spacing included.
-    const space = this.measure(" ", {
+  /** A space's advance in this style, letter spacing included. */
+  #spaceWidth(style: ParagraphTypography): number {
+    return this.measure(" ", {
       ...style,
       pre: true,
       preWrap: false,
@@ -897,38 +1026,218 @@ export class SkiaParagraphText {
       ellipsis: false,
       vertical: false,
       align: "left",
+      wordBreak: "normal",
+      wrapAnywhere: false,
     }).maxContentWidth;
+  }
+
+  /** Each tab's width from its line's start edge (in both LTR and RTL):
+   *  to the next multiple of `TAB_SIZE` spaces, or the stop after when under
+   *  half a space remains (as Chromium does). Measures each non-tab run on the
+   *  tab's actual line (unwrapped or wrapped `pre-wrap`) via `getRectsForRange`,
+   *  so visual BiDi reordering of placeholders never scrambles tab order. */
+  #tabWidths(paragraph: Paragraph, pieces: readonly Piece[], style: ParagraphTypography): number[] {
+    const space = this.#spaceWidth(style);
     const stop = TAB_SIZE * space;
     const lines = paragraph.getLineMetrics();
-    const rects = paragraph.getRectsForPlaceholders();
+    const sumRange = (from: number, to: number): number => {
+      if (to <= from) return 0;
+      let total = 0;
+      for (const item of paragraph.getRectsForRange(
+        from,
+        to,
+        this.kit.RectHeightStyle.Max,
+        this.kit.RectWidthStyle.Tight,
+      )) {
+        const box = skiaRect(item.rect);
+        total += Math.max(0, box[2] - box[0]);
+      }
+      return total;
+    };
     const widths: number[] = [];
     let at = 0,
-      placeholder = 0,
       line = -1,
-      carry = 0;
+      cursor = 0,
+      position = 0;
     for (const piece of pieces) {
-      if (piece.kind !== "text") {
-        const rect = itemAt(rects, placeholder++);
-        if (piece.kind === "tab") {
-          let index = 0;
-          for (let i = 0; i < lines.length; i++) {
-            const metric = lines[i];
-            if (metric && metric.startIndex <= at) index = i;
-          }
-          if (index !== line) {
-            line = index;
-            carry = 0;
-          }
-          const x = (rect ? skiaRect(rect.rect)[0] : 0) - (lines[index]?.left ?? 0) + carry;
-          let width = stop > 0 ? stop - (((x % stop) + stop) % stop) : 0;
-          if (stop > 0 && width < space / 2) width += stop;
-          widths.push(width);
-          carry += width;
+      if (piece.kind === "tab") {
+        let index = 0;
+        for (let i = 0; i < lines.length; i++) {
+          const metric = lines[i];
+          if (metric && metric.startIndex <= at) index = i;
         }
+        if (index !== line) {
+          line = index;
+          cursor = lines[index]?.startIndex ?? at;
+          position = 0;
+        }
+        position += sumRange(cursor, at);
+        const width = tabStopWidth(position, space, stop);
+        widths.push(width);
+        position += width;
+        cursor = at + 1;
       }
       at += pieceLength(piece);
     }
     return widths;
+  }
+
+  /** Computes synthetic `\n` break positions (and wrapped tab widths when tabs
+   *  are present) for CSS `word-break: break-all` from an unwrapped paragraph. */
+  #breakAllLayout(
+    paragraph: Paragraph,
+    pieces: readonly Piece[] | null,
+    content: string,
+    style: ParagraphTypography,
+    layoutWidth: number,
+  ): { readonly breaks: readonly number[]; readonly tabs: readonly number[] | null } {
+    const hasTabs = pieces?.some((piece) => piece.kind === "tab") ?? false;
+    const space = hasTabs ? this.#spaceWidth(style) : 0;
+    const stop = TAB_SIZE * space;
+    const whitespace = whitespaceOf(style);
+    const lines = paragraph.getLineMetrics();
+    const placeholderRects = pieces ? paragraph.getRectsForPlaceholders() : [];
+
+    interface SpanEntry {
+      readonly kind: Piece["kind"];
+      readonly start: number;
+      readonly end: number;
+      readonly text: string;
+      readonly placeholderIndex: number;
+      readonly tabIndex: number;
+    }
+    const entries: SpanEntry[] = [];
+    let tabCount = 0;
+    if (pieces) {
+      let at = 0;
+      let placeholderIndex = 0;
+      for (const piece of pieces) {
+        const len = pieceLength(piece);
+        entries.push({
+          kind: piece.kind,
+          start: at,
+          end: at + len,
+          text: piece.text,
+          placeholderIndex: piece.kind === "text" ? -1 : placeholderIndex++,
+          tabIndex: piece.kind === "tab" ? tabCount++ : -1,
+        });
+        at += len;
+      }
+    } else {
+      entries.push({
+        kind: "text",
+        start: 0,
+        end: content.length,
+        text: content,
+        placeholderIndex: -1,
+        tabIndex: -1,
+      });
+    }
+
+    const tabs = hasTabs ? Array.from({ length: tabCount }, () => 0) : null;
+    const breaks: number[] = [];
+
+    for (const metric of lines) {
+      if (!hasTabs && metric.width <= layoutWidth + 0.001) continue;
+      interface Cluster {
+        readonly kind: "tab" | "space" | "other";
+        readonly start: number;
+        readonly end: number;
+        readonly width: number;
+        readonly tabIndex: number;
+      }
+      const clusters: Cluster[] = [];
+      for (const entry of entries) {
+        if (entry.end <= metric.startIndex) continue;
+        if (entry.start >= metric.endIndex) break;
+        if (entry.kind !== "text") {
+          const rect = itemAt(placeholderRects, entry.placeholderIndex);
+          const box = rect ? skiaRect(rect.rect) : null;
+          clusters.push({
+            kind: entry.kind === "tab" ? "tab" : "other",
+            start: entry.start,
+            end: entry.end,
+            width: box ? Math.max(0, box[2] - box[0]) : 0,
+            tabIndex: entry.tabIndex,
+          });
+          continue;
+        }
+        const from = Math.max(entry.start, metric.startIndex);
+        const to = Math.min(entry.end, metric.endIndex);
+        if (to <= from) continue;
+        const slice = entry.text.slice(from - entry.start, to - entry.start);
+        for (const { segment, index } of GRAPHEME_SEGMENTER.segment(slice)) {
+          const start = from + index;
+          const end = start + segment.length;
+          const rects = paragraph.getRectsForRange(
+            start,
+            end,
+            this.kit.RectHeightStyle.Max,
+            this.kit.RectWidthStyle.Tight,
+          );
+          let w = 0;
+          for (const item of rects) {
+            const box = skiaRect(item.rect);
+            w += Math.max(0, box[2] - box[0]);
+          }
+          clusters.push({
+            kind: segment === " " ? "space" : "other",
+            start,
+            end,
+            width: w,
+            tabIndex: -1,
+          });
+        }
+      }
+
+      let lineWidth = 0;
+      let hasContent = false;
+      let hangingSpace = false;
+      for (const cluster of clusters) {
+        if (cluster.kind === "tab") {
+          let w = tabStopWidth(lineWidth, space, stop);
+          if (hasContent && (hangingSpace || lineWidth + w > layoutWidth + 0.001)) {
+            breaks.push(cluster.start);
+            lineWidth = 0;
+            hasContent = false;
+            hangingSpace = false;
+            w = tabStopWidth(0, space, stop);
+          }
+          if (tabs) tabs[cluster.tabIndex] = w;
+          lineWidth += w;
+          hasContent = true;
+          hangingSpace = false;
+        } else if (cluster.kind === "space") {
+          if (whitespace === "pre") {
+            if (lineWidth + cluster.width > layoutWidth + 0.001) hangingSpace = true;
+            lineWidth += cluster.width;
+            hasContent = true;
+          } else if (hasContent) {
+            if (lineWidth + cluster.width > layoutWidth + 0.001) {
+              if (cluster.end < metric.endIndex) breaks.push(cluster.end);
+              lineWidth = 0;
+              hasContent = false;
+              hangingSpace = false;
+            } else {
+              lineWidth += cluster.width;
+            }
+          }
+        } else {
+          if (hasContent && (hangingSpace || lineWidth + cluster.width > layoutWidth + 0.001)) {
+            breaks.push(cluster.start);
+            lineWidth = cluster.width;
+            hasContent = true;
+            hangingSpace = false;
+          } else {
+            lineWidth += cluster.width;
+            hasContent = true;
+            hangingSpace = false;
+          }
+        }
+      }
+    }
+
+    return { breaks, tabs };
   }
 
   /** Whether wrap bands apply: a wrapping, horizontal paragraph with a
@@ -975,15 +1284,15 @@ export class SkiaParagraphText {
         style,
         Math.max(lineWidth, floor),
         this.kit.BLACK,
-        (paragraph) => {
+        (paragraph, _metrics, _boxes, _content, breaks) => {
           // Older host paragraphs can omit line metrics; retain the height-only fallback.
           const compatible: { getLineMetrics?: () => ReturnType<Paragraph["getLineMetrics"]> } =
             paragraph;
           const metrics = compatible.getLineMetrics?.();
           lines = metrics
             ? metrics.map((line) => ({
-                start: line.startIndex + from,
-                end: line.endIndex + from,
+                start: fromBreakIndex(line.startIndex, breaks) + from,
+                end: fromBreakIndex(line.endIndex, breaks) + from,
                 height: line.height,
               }))
             : [{ start: from, end: length, height: paragraph.getHeight() }];
@@ -1220,6 +1529,7 @@ export class SkiaParagraphText {
     paint: StyledParagraphPaint | null,
     range: IndexRange | null,
     selection: ParagraphSelection | null,
+    breaks: readonly number[],
     x: number,
     y: number,
   ): void {
@@ -1234,7 +1544,7 @@ export class SkiaParagraphText {
       return;
     }
     const offset = this.#alignOffset(style, width, metrics);
-    if (selection) this.#fillSelection(canvas, paragraph, selection, range, x + offset, y);
+    if (selection) this.#fillSelection(canvas, paragraph, selection, range, breaks, x + offset, y);
     canvas.drawParagraph(paragraph, x + offset, y);
     if (boxes.length && paint)
       this.#drawBoxes(canvas, paragraph, boxes, style, color, styled, paint, x + offset, y);
@@ -1255,6 +1565,7 @@ export class SkiaParagraphText {
       paragraph: Paragraph;
       metrics: ParagraphMetrics;
       boxes: readonly Piece[];
+      breaks: readonly number[];
       left: number;
       top: number;
       width: number;
@@ -1274,8 +1585,8 @@ export class SkiaParagraphText {
         styled,
         paint,
         false,
-        (paragraph, metrics) => {
-          parts.push({ paragraph, metrics, boxes, left, top, width: partWidth, range });
+        (paragraph, metrics, breaks) => {
+          parts.push({ paragraph, metrics, boxes, breaks, left, top, width: partWidth, range });
           return true;
         },
         false,
@@ -1340,16 +1651,26 @@ export class SkiaParagraphText {
                 const start = info?.graphemeClusterTextRange.start ?? index;
                 const end = info?.graphemeClusterTextRange.end ?? index + 1;
                 if (start < index) continue;
-                const absolute = from + start;
+                const absolute = from + fromBreakIndex(start, part.breaks);
                 glyphs.push({
                   from: absolute,
-                  to: from + end,
+                  to: from + fromBreakIndex(end, part.breaks),
                   left: ox + l,
                   top: oy + t,
                   right: ox + r,
                   bottom: oy + b,
-                  leftOffset: from + part.paragraph.getGlyphPositionAtCoordinate(l + 0.01, py).pos,
-                  rightOffset: from + part.paragraph.getGlyphPositionAtCoordinate(r - 0.01, py).pos,
+                  leftOffset:
+                    from +
+                    fromBreakIndex(
+                      part.paragraph.getGlyphPositionAtCoordinate(l + 0.01, py).pos,
+                      part.breaks,
+                    ),
+                  rightOffset:
+                    from +
+                    fromBreakIndex(
+                      part.paragraph.getGlyphPositionAtCoordinate(r - 0.01, py).pos,
+                      part.breaks,
+                    ),
                   link:
                     links.find((link) => absolute >= link.from && absolute < link.to)?.link ?? null,
                 });
@@ -1375,6 +1696,7 @@ export class SkiaParagraphText {
             paint,
             part.range,
             selection,
+            part.breaks,
             x + part.left,
             y + part.top,
           );
@@ -1414,7 +1736,13 @@ export class SkiaParagraphText {
     selection: ParagraphSelection | null,
   ): ParagraphMetrics {
     if (this.#disposed) throw new Error("Paragraph text renderer is disposed");
-    const render = (paragraph: Paragraph, metrics: ParagraphMetrics, boxes: readonly Piece[]) => {
+    const render = (
+      paragraph: Paragraph,
+      metrics: ParagraphMetrics,
+      boxes: readonly Piece[],
+      _content: string,
+      breaks: readonly number[],
+    ) => {
       this.#paintParagraph(
         canvas,
         paragraph,
@@ -1427,6 +1755,7 @@ export class SkiaParagraphText {
         paint,
         range,
         selection,
+        breaks,
         x,
         y,
       );
@@ -1461,7 +1790,7 @@ export class SkiaParagraphText {
       this.#drawnCodeUnits -= hit.cost;
       const errors: unknown[] = [];
       try {
-        render(hit.paragraph, hit.metrics, []);
+        render(hit.paragraph, hit.metrics, [], "", hit.breaks);
         return hit.metrics;
       } catch (error) {
         errors.push(error);
@@ -1493,10 +1822,11 @@ export class SkiaParagraphText {
       canvasText,
       cacheKey === null
         ? undefined
-        : (paragraph, metrics) =>
+        : (paragraph, metrics, breaks) =>
             this.#retainDraw(cacheKey, {
               paragraph,
               metrics: Object.freeze(metrics),
+              breaks,
               cost,
               frame: this.#frame,
             }),
@@ -1853,19 +2183,29 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null = null,
   ): number | null {
-    return this.#at(value, style, width, styled, x, y, wrap, null, (paragraph, px, py, from) => {
-      const index = this.#glyphUnder(paragraph, px, py, Infinity);
-      if (index === null) return null;
-      // A wrap segment's paragraph starts partway into the pieces.
-      const target = index + from;
-      let at = 0;
-      for (const piece of this.#collapse(value, style, styled).pieces ?? []) {
-        const length = pieceLength(piece);
-        if (target < at + length) return piece.range?.link ?? null;
-        at += length;
-      }
-      return null;
-    });
+    return this.#at(
+      value,
+      style,
+      width,
+      styled,
+      x,
+      y,
+      wrap,
+      null,
+      (paragraph, px, py, from, _content, breaks) => {
+        const index = this.#glyphUnder(paragraph, px, py, Infinity);
+        if (index === null) return null;
+        // A wrap segment's paragraph starts partway into the pieces.
+        const target = fromBreakIndex(index, breaks) + from;
+        let at = 0;
+        for (const piece of this.#collapse(value, style, styled).pieces ?? []) {
+          const length = pieceLength(piece);
+          if (target < at + length) return piece.range?.link ?? null;
+          at += length;
+        }
+        return null;
+      },
+    );
   }
 
   /** The word under (x, y), relative to the paragraph's top-left, laid out
@@ -1889,9 +2229,11 @@ export class SkiaParagraphText {
       y,
       wrap,
       "",
-      (paragraph, px, py, _from, content) => {
-        const index = this.#glyphUnder(paragraph, px, py, content.length);
-        return index === null ? "" : wordAround(content, index);
+      (paragraph, px, py, _from, content, breaks) => {
+        const raw = this.#glyphUnder(paragraph, px, py, content.length + breaks.length);
+        if (raw === null) return "";
+        const index = fromBreakIndex(raw, breaks);
+        return index < content.length ? wordAround(content, index) : "";
       },
     );
   }
@@ -1919,9 +2261,15 @@ export class SkiaParagraphText {
       y,
       wrap,
       0,
-      (paragraph, px, py, from, content) =>
+      (paragraph, px, py, from, content, breaks) =>
         from +
-        Math.max(0, Math.min(content.length, paragraph.getGlyphPositionAtCoordinate(px, py).pos)),
+        Math.max(
+          0,
+          Math.min(
+            content.length,
+            fromBreakIndex(paragraph.getGlyphPositionAtCoordinate(px, py).pos, breaks),
+          ),
+        ),
     );
   }
 
@@ -1979,7 +2327,14 @@ export class SkiaParagraphText {
     y: number,
     wrap: readonly WrapBand[] | null,
     fallback: T,
-    use: (paragraph: Paragraph, x: number, y: number, from: number, content: string) => T,
+    use: (
+      paragraph: Paragraph,
+      x: number,
+      y: number,
+      from: number,
+      content: string,
+      breaks: readonly number[],
+    ) => T,
   ): T {
     let range: IndexRange | null = null;
     let lineWidth = width;
@@ -1998,13 +2353,14 @@ export class SkiaParagraphText {
       style,
       lineWidth,
       this.kit.BLACK,
-      (paragraph, metrics, _boxes, content) => {
+      (paragraph, metrics, _boxes, content, breaks) => {
         result = use(
           paragraph,
           px - this.#alignOffset(style, lineWidth, metrics),
           py,
           range?.from ?? 0,
           content,
+          breaks,
         );
       },
       style.ellipsis,
@@ -2025,12 +2381,16 @@ export class SkiaParagraphText {
     paragraph: Paragraph,
     selection: ParagraphSelection,
     range: IndexRange | null,
+    breaks: readonly number[],
     x: number,
     y: number,
   ): void {
     const from = range?.from ?? 0;
-    const start = Math.max(selection.from, from) - from;
-    const end = Math.min(selection.to, range?.to ?? Infinity) - from;
+    const rawStart = Math.max(selection.from, from) - from;
+    const rawEnd = Math.min(selection.to, range?.to ?? Infinity) - from;
+    if (rawEnd <= rawStart) return;
+    const start = breaks.length ? toBreakIndex(rawStart, breaks, true) : rawStart;
+    const end = breaks.length ? toBreakIndex(rawEnd, breaks, false) : rawEnd;
     if (end <= start) return;
     const rects = paragraph.getRectsForRange(
       start,

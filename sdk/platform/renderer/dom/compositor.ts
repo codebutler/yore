@@ -1970,6 +1970,8 @@ export function wrapWindow(handle: WindowHandle): HostCanvas | null {
   // a window is in its own host it is rasterized as part of its parent
   // (`#content`) at full opacity — under hosts the element's alpha lives on
   // the host composite, not on the element.
+  markDrawable(host);
+  markDrawable(win);
   if (_screenHost) {
     _screenHost.appendChild(host);
     host.appendChild(win);
@@ -2115,8 +2117,15 @@ export function installDesktopHost(): HostCanvas | null {
   // body. Include it in the same composite as the desktop and windows:
   // leaving it beside this z=0 host covers the entire composite with wallpaper.
   const background = document.getElementById("grid");
-  if (background && !screen.contains(background)) host.appendChild(background);
-  while (screen.firstChild) host.appendChild(screen.firstChild);
+  if (background && !screen.contains(background)) {
+    markDrawable(background);
+    host.appendChild(background);
+  }
+  while (screen.firstChild) {
+    const child = screen.firstChild;
+    if (child instanceof Element) markDrawable(child);
+    host.appendChild(child);
+  }
   screen.replaceWith(host);
 
   // The backing store follows the viewport in paintScreenHost; a resize only
@@ -2208,6 +2217,7 @@ function adoptTaskbar(host: HostCanvas) {
   barHost._cbHostKind = "taskbar";
   barHost._cbHostChild = bar;
   document.body.appendChild(barHost);
+  markDrawable(bar);
   barHost.appendChild(bar);
   _taskbarHost = barHost;
   if (!_taskbarDock) {
@@ -2486,6 +2496,10 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
     // body-level context menu, tooltip, and some modal surfaces.
     visitCaptureClone(element, clone, () => {});
     if (!mirror) throw new Error("Capture clone requires its mirror canvas");
+    // Chrome 158 only records a paint snapshot for descendants that already
+    // carry `drawable` during the rendering update, so mark before the
+    // two-frame wait below rather than right before drawElementImage.
+    markDrawable(clone);
     mirror.appendChild(clone);
     return clone;
   });
@@ -2568,7 +2582,6 @@ export async function snapshotDesktopComposite(): Promise<HTMLCanvasElement | nu
           if (!mirror || !mirrorCtx || !clone)
             throw new Error("Capture layer has no mirrored surface");
           mirrorCtx.clearRect(0, 0, mirror.width, mirror.height);
-          markDrawable(clone);
           mirrorCtx.drawElementImage(clone, rect.left * dpr, rect.top * dpr);
           ctx.drawImage(mirror, 0, 0);
           const key = leafKeys[i];

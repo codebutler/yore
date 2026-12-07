@@ -260,3 +260,14 @@ test("damage and frame callbacks follow presentation, not window classes", async
   // A live off-desktop host must not recomposite the desktop via changedElements.
   expect(source).toContain("screenPaintIsOffDesktopOnly(ev)");
 });
+
+test("mirror capture clones are marked drawable before waiting for paint records", async () => {
+  const source = await Bun.file(new URL("./compositor.ts", import.meta.url)).text();
+  const body = source.slice(source.indexOf("export async function snapshotDesktopComposite("));
+  const markAt = body.indexOf("markDrawable(clone);");
+  const appendAt = body.indexOf("mirror.appendChild(clone);");
+  const waitAt = body.indexOf("await nextFrame();");
+  expect(markAt).toBeGreaterThan(-1);
+  expect(markAt).toBeLessThan(appendAt);
+  expect(appendAt).toBeLessThan(waitAt);
+});

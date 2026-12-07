@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { assembleGhp, ghpDrawCode, ghpToNad83 } from "./assemble.ts";
+import { GhpAssembler, assembleGhp, ghpDrawCode, ghpToNad83 } from "./assemble.ts";
 import { decodePage, PAGE_BYTES, type GhpItem } from "./ghp.ts";
 
 const item = (o: Partial<GhpItem> & Pick<GhpItem, "pts">): GhpItem => ({
@@ -140,4 +140,29 @@ test("DC assembles: copies merge, no further name is left without its chain", ()
   expect(a.collapsed).toBe(13); // 14 items, one a ZIP copy of another
   expect(a.assembled.chains.every((c) => c.pts.length >= 2)).toBe(true);
   expect(a.byCode["GHP-P"]).toBeGreaterThan(0);
+
+  // Streaming in small chunks matches single-batch assembleGhp identically.
+  const assembler = new GhpAssembler("11");
+  for (let p = 0; p * PAGE_BYTES < b.length; p++) {
+    const r = decodePage(b.subarray(p * PAGE_BYTES, (p + 1) * PAGE_BYTES), p);
+    if (r.ok) for (const it of r.items) assembler.addPrimary(it);
+  }
+  for (let p = 0; p * PAGE_BYTES < b.length; p++) {
+    const r = decodePage(b.subarray(p * PAGE_BYTES, (p + 1) * PAGE_BYTES), p);
+    if (r.ok) for (const it of r.items) assembler.addAlternate(it);
+  }
+  const streamedChains = [];
+  const s = assembler.stream({
+    chunkSize: 500,
+    onChunk: (chunk) => {
+      for (const c of chunk.chains) streamedChains.push(c);
+    },
+  });
+  expect(streamedChains).toEqual(a.assembled.chains);
+  expect(s.totalItems).toBe(items.length);
+  expect(s.items).toEqual(a.items);
+  expect(s.byCode).toEqual(a.byCode);
+  expect(s.copiesMerged).toBe(a.copiesMerged);
+  expect(s.alternates).toBe(a.alternates);
+  expect(s.collapsed).toBe(a.collapsed);
 });

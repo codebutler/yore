@@ -672,7 +672,7 @@ The build is `scripts/atlas/build-expedia-edition.mjs` over
   - Addresses: 9,380,225 chains carry 18,383,636 ranges; 21,532 towns.
   - By draw code: EXP-P 57,287; EXP-S 318,684; EXP-A 1,442,334; EXP 14,546,014.
   - 85 chains lie in no county (offshore, or over the border) and are left out; the six misfit runs (§ 5.9) are dropped.
-  - The disc fits a CD. The build took 15 minutes and peaked at 8.7 GB (9.2 GB resident by `time -l`), so it runs locally, not on the 4.5 GB runners.
+  - The disc fits a CD. The initial macOS build took 15 minutes and peaked at 8.7 GB (9.2 GB resident by `time -l`). Measured 2026-12-07 in the 4,500 MiB `linux/arm64` container (`ubuntu:24.04` + Bun 1.4.2 + xorriso 1.5.6) at **`1,632 MiB` cgroup `anon` peak** (`1,682 MB` kernel peak RSS, 361,496,576 B payload verified byte-identical to `atlas-1997-streets` v2 except gzip OS byte 9) after streaming `GeoGemGrid`/`GeoTag`/`GeoObjGrid` reads, bounding `streetWriter` global `maxPending` at 100,000 chains with `setOverviewBatchRank`, and spooling the overview (#2551).
 - **Fixture and pin:** Connecticut, `test-fixtures/atlas-1997-streets-ct.iso` with `test-fixtures/tiger/pins/atlas-1997-streets-ct.json`. 3.4 MB; two builds are byte-identical. It holds 73,380 road parts as 149,686 chains, 140,682 named (94%), 131,497 with 260,484 ranges, and 238 towns. `expedia-fixture.test.ts` searches "500 Main St, Middletown" and "500 Main St 06457" on it.
 
 ### 5.9 `GeoStreetFind` (1997): the address index

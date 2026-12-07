@@ -35,18 +35,25 @@
 import { VOLUME_LABEL } from "../build-atlas-data-iso.mjs";
 import { TILE_DEG } from "../../apps/atlas/tiger/format.ts";
 import { BUCKET_DEG } from "./tiger/buckets.ts";
-import { TigerDiscBuild, cdVerdict, discMeta, gzip, peakRssMb, sampleRss } from "./tiger/disc.ts";
+import {
+  TigerDiscBuild,
+  cdVerdict,
+  collectGarbage,
+  discMeta,
+  gzip,
+  peakRssMb,
+  sampleRss,
+} from "./tiger/disc.ts";
 import { writeIsoReplacing } from "./tiger/iso-out.mjs";
 import { sha256File } from "./tiger/archive.mjs";
 import { ALL_STATES, STATE_NAMES } from "./tiger/states.ts";
 import { STATE_ABBR } from "../../apps/atlas/states.ts";
 import { decodePage, PAGE_BYTES } from "./tiger94/ghp.ts";
-import { assembleGhp } from "./tiger94/assemble.ts";
+import { GhpAssembler } from "./tiger94/assemble.ts";
 import {
-  chainsByZip,
   indexCityRows,
   mapTownKeys,
-  postalTowns,
+  postalTownsFromIndex,
   readCityTable,
 } from "./tiger94/ctyst.ts";
 import { expandSzdd } from "./tiger94/szdd.ts";
@@ -177,7 +184,8 @@ function main() {
   const states = [];
   /** @type {{state: string, page: number, item: number, vertex: [number, number]}[]} */
   const offGrid = [];
-  for (const st of wanted) {
+  /** @param {string} st */
+  const processState = (st) => {
     const name = `${String(Number(st))}.GHP`;
     const path = join(src, name);
     const x = spawnSync(
@@ -194,8 +202,7 @@ function main() {
       throw new Error(`${name}: its header does not name TIGER 94: ${JSON.stringify(header)}`);
     if (bytes.length % PAGE_BYTES !== 0)
       throw new Error(`${name}: ${String(bytes.length)} bytes, not whole 8 KB blocks`);
-    /** @type {GhpItem[]} */
-    const list = [];
+    const assembler = new GhpAssembler(st);
     let pages = 0;
     for (let p = 0; p * PAGE_BYTES < bytes.length; p++) {
       const r = decodePage(bytes.subarray(p * PAGE_BYTES, (p + 1) * PAGE_BYTES), p);
@@ -204,47 +211,83 @@ function main() {
         continue;
       }
       pages++;
-      for (const it of r.items) list.push(it);
+      for (const it of r.items) assembler.addPrimary(it);
     }
-    const a = assembleGhp(list, st);
-    const byZip = chainsByZip(a.assembled.chains);
+    for (let p = 0; p * PAGE_BYTES < bytes.length; p++) {
+      const r = decodePage(bytes.subarray(p * PAGE_BYTES, (p + 1) * PAGE_BYTES), p);
+      if (!r.ok) continue;
+      for (const it of r.items) assembler.addAlternate(it);
+    }
+    const bytesLen = bytes.length;
+    const fileSha = createHash("sha256").update(bytes).digest("hex");
+    rmSync(path, { force: true });
+
+    let chunkIdx = 0;
+    const streamed = assembler.stream({
+      chunkSize: 100_000,
+      onChunk: (assembled) => {
+        build.addAssembled(st, String(chunkIdx++).padStart(3, "0"), assembled);
+        collectGarbage();
+      },
+    });
     const abbr = STATE_ABBR[STATE_NAMES[st] ?? ""];
     if (abbr === undefined) throw new Error(`state ${st}: no postal abbreviation`);
-    const t = postalTowns(st, abbr, cityIndex, byZip, mapNames);
-    a.assembled.localities = t.localities;
+    const t = postalTownsFromIndex(st, abbr, cityIndex, streamed.zipChains, mapNames);
     towns.localities += t.localities.length;
     towns.displayed += t.localities.filter((l) => l.postalTown).length;
     towns.zipsWithoutTown += t.zipsWithoutTown;
     if (t.crossStateZips.length) towns.crossStateZips[st] = t.crossStateZips;
-    addCounts(items, a.items);
-    addCounts(byCode, a.byCode);
-    totals.chains += a.chains;
-    totals.copiesMerged += a.copiesMerged;
-    totals.railroads += a.railroads;
-    totals.alternates += a.alternates;
-    totals.standalone += a.standalone;
-    totals.repeatedRanges += a.repeatedRanges;
-    totals.collapsed += a.collapsed;
-    totals.collapsedRanges += a.collapsedRanges;
-    for (const o of a.offGrid) offGrid.push({ state: st, ...o });
-    for (const c of a.assembled.chains) totals.ranges += c.ranges.length;
-    build.addAssembled(st, "000", a.assembled);
+    build.addAssembled(st, String(chunkIdx++).padStart(3, "0"), {
+      chains: [],
+      landmarks: [],
+      localities: t.localities,
+      counties: {},
+      stats: {
+        chains: 0,
+        roads: 0,
+        routable: 0,
+        byCfcc: {},
+        a0xRouted: 0,
+        unparsedRouteLike: {},
+        skippedRanges: 0,
+        excludedSides: 0,
+        undocumentedFlags: {},
+        unnamedCodes: {},
+        nameConflicts: {},
+        quirks: {},
+      },
+    });
+    addCounts(items, streamed.items);
+    addCounts(byCode, streamed.byCode);
+    totals.chains += streamed.chains;
+    totals.copiesMerged += streamed.copiesMerged;
+    totals.railroads += streamed.railroads;
+    totals.alternates += streamed.alternates;
+    totals.standalone += streamed.standalone;
+    totals.repeatedRanges += streamed.repeatedRanges;
+    totals.collapsed += streamed.collapsed;
+    totals.collapsedRanges += streamed.collapsedRanges;
+    for (const o of streamed.offGrid) offGrid.push({ state: st, ...o });
+    totals.ranges += streamed.ranges;
     states.push(st);
     files.push({
       file: name,
       state: st,
-      bytes: bytes.length,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
+      bytes: bytesLen,
+      sha256: fileSha,
       header,
       pages,
-      items: list.length,
-      chains: a.chains,
+      items: streamed.totalItems,
+      chains: streamed.chains,
       towns: t.localities.length,
     });
-    rmSync(path, { force: true });
     console.log(
-      `[1994] ${name} ${STATE_NAMES[st] ?? st}: ${String(pages)} pages, ${String(list.length)} items, ${String(a.chains)} chains; rss ${mb(sampleRss())}`,
+      `[1994] ${name} ${STATE_NAMES[st] ?? st}: ${String(pages)} pages, ${String(streamed.totalItems)} items, ${String(streamed.chains)} chains; rss ${mb(sampleRss())}`,
     );
+  };
+  for (const st of wanted) {
+    processState(st);
+    collectGarbage();
   }
   build.endCounties();
 

@@ -560,6 +560,14 @@ builds read the mirror:
   again (96 min at 6), well inside the job's 720 min. The heavy runner's
   container now has 8 GB (per the controller, 2026-11-20); the figures
   above are against the old 4,500 MiB cap.
+  **Draw-only national editions (1980, 1994, 1997 Streets, #2551):**
+  measured 2026-12-07 in `docker run --platform linux/arm64 --memory=4500m
+  --memory-swap=4500m` (`ubuntu:24.04` + Bun 1.4.2 + xorriso 1.5.6,
+  `ATLAS_MEM_DEBUG=1`, NAS sources mounted read-only):
+  - **1980 (`build-dime-edition.mjs`):** `3,864 MiB` `anon` (`3,955 MB` kernel peak) reduced to **`1,458 MiB` `anon`** (`1,549 MB` kernel peak, `76,873,728` B) via 32-shard binary disk overview spool (`disc.ts` `OverviewSpool`) and copying `fileCode`/headers out of DIME text buffers (`copyStr`), restoring `ALL_STATES` in `dime-assemble.ts`.
+  - **1994 (`build-tiger94-edition.mjs`):** OOM at California (`4,139 MiB` `anon`) reduced to **`1,552 MiB` `anon`** (`1,639 MB` kernel peak, `355,270,656` B) via streaming two-pass `GhpAssembler` (`tiger94/assemble.ts` `Int32Slab` + flat `PtHashTable` + 100k chain chunks, `postalTownsFromIndex` in `tiger94/ctyst.ts`) and overview spool.
+  - **1997 Streets (`build-expedia-edition.mjs`):** OOM at `X0025` (`4,184 MiB` `anon`) reduced to **`1,632 MiB` `anon`** (`1,682 MB` kernel peak, `361,496,576` B) via on-demand `pread` of `GeoGemGrid`/`GeoTag`/`GeoObjGrid` and LRU-64 `rowsCache` (`expedia.ts`), scoping `CountyStates`/`readExpedia`, capping `streetWriter` global pending chains at `maxPending: 100_000` with virtual batch overview ranking (`setOverviewBatchRank`), and overview spool.
+  All three container ISOs match their live published R2 images (`atlas-1980` v1, `atlas-1994` v3, `atlas-1997-streets` v2) in total bytes and SHA-256 across all 53 raw streams (`streets.bin`, `routing/lines.bin`, 51 `address/*.bin`), with the three `.gz` JSON payloads (`meta.json`, `places.json.gz`, `find/highways.json.gz`) byte-identical decompressed (differing only at gzip OS byte 9: Linux `0x03` vs macOS `0x13`).
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 

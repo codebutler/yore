@@ -111,6 +111,7 @@ export const Style = defineClass("Style", {
           "not-allowed",
           "none",
           "zoom-in",
+          "zoom-out",
           "col-resize",
           "row-resize",
           "ew-resize",

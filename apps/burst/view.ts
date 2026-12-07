@@ -6,15 +6,19 @@
 // the same two panels as the document, so a second arrangement would only be
 // a demo. The document sits on the toolkit `Artboard` (Brush's sunken,
 // scrolling client area with right/bottom/corner handles); its size is the
-// model's, and a handle drag reports proposals the driver commits. The canvas
-// accepts closed SVG scene values and emits semantic interaction samples; its
-// native SVG and text editor stay private to the renderer.
+// model's scaled by the active zoom, and a handle drag reports proposals the
+// driver commits. The canvas accepts closed SVG scene values and emits semantic
+// interaction samples; its native SVG and text editor stay private to the
+// renderer.
 
 import {
   Artboard,
   Button,
   Box,
+  Color,
+  ColorPicker,
   DockLayout,
+  Menu,
   closePanel,
   dockCenter,
   dockLayout,
@@ -39,32 +43,46 @@ import {
   type Window,
   Text,
 } from "../../sdk/gui/toolkit.ts";
+import { liveMenu } from "../../sdk/gui/menu.ts";
 import { mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
 
-// Tool ids match the classic data-tool values / setTool names. Icons are bare
-// px- names, the same sprites the classic template used. The shortcuts are
-// the `burst.tool-<id>` commands' plain-letter chords; the palette only shows them.
-const TOOLS: ToolPaletteItem[] = [
+// Tool ids match setTool names; grouped in the classic Macromedia Fireworks
+// toolbox order (Select, Vector, Web/Color, View). The shortcuts are the
+// `burst.tool-<id>` commands' plain-letter chords; the palette only shows them.
+const SELECT_TOOLS: ToolPaletteItem[] = [
   { id: "select", icon: "cursor", label: "Select", shortcut: "V" },
+  { id: "subselect", icon: "node", label: "Subselect / Edit points", shortcut: "A" },
+];
+const VECTOR_TOOLS: ToolPaletteItem[] = [
   { id: "rect", icon: "square", label: "Rectangle", shortcut: "R" },
   { id: "ellipse", icon: "circle", label: "Ellipse", shortcut: "O" },
+  { id: "polygon", icon: "star", label: "Star / Polygon", shortcut: "S" },
   { id: "line", icon: "minus", label: "Line", shortcut: "L" },
   { id: "pen", icon: "pen-square", label: "Pen", shortcut: "P" },
-  { id: "subselect", icon: "node", label: "Edit points", shortcut: "A" },
   { id: "text", icon: "text-box", label: "Text", shortcut: "T" },
-  { id: "slice", icon: "scissors", label: "Slice (web export region)" },
 ];
+const WEB_COLOR_TOOLS: ToolPaletteItem[] = [
+  { id: "slice", icon: "scissors", label: "Slice (web export region)", shortcut: "K" },
+  { id: "eyedropper", icon: "paint-eyedropper", label: "Eyedropper", shortcut: "I" },
+];
+const VIEW_TOOLS: ToolPaletteItem[] = [
+  { id: "hand", icon: "hand", label: "Hand (pan)", shortcut: "H" },
+  { id: "zoom", icon: "search", label: "Zoom", shortcut: "Z" },
+];
+const ALL_TOOLS: ToolPaletteItem[] = [
+  ...SELECT_TOOLS,
+  ...VECTOR_TOOLS,
+  ...WEB_COLOR_TOOLS,
+  ...VIEW_TOOLS,
+];
+const READ_ONLY_TOOLS = new Set(["hand", "zoom"]);
+
+export const ZOOM_LEVELS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8] as const;
 
 // Today's arrangement: the tool palette in a narrow left column (wide enough
 // for its header — title, ⋯, pushpin, close — which fits the icon view's
-// 3-up grid), and a 200px rail right of
-// the canvas, Properties over Layers. Properties used to be content-sized; a
-// dock slot cannot be, so the 1:2 weights put the Layers band where it sat
-// (y=171 of 514) for an empty selection at the default window size. The
-// boundary is now a divider. A layout stored before Tools was a panel gets it
-// back here: DockLayout reconciles a newly declared panel into its default
-// spot.
+// 3-up grid), and a 210px rail right of the canvas, Properties over Layers.
 const TOOLS_COLUMN_PX = 112;
 // History (the shared document History panel) is a tab-mate of Layers that
 // starts CLOSED: the default arrangement looks exactly as it did before it
@@ -76,9 +94,9 @@ const BURST_DEFAULT_LAYOUT = closePanel(
       [
         dockTabs(["tools"]),
         dockCenter(),
-        dockSplit("y", [dockTabs(["props"]), dockTabs(["layers", "history"])], [1, 2]),
+        dockSplit("y", [dockTabs(["props"]), dockTabs(["layers", "history"])], [3, 2]),
       ],
-      [TOOLS_COLUMN_PX, 1, 200],
+      [TOOLS_COLUMN_PX, 1, 224],
     ),
   ),
   "history",
@@ -87,10 +105,16 @@ const BURST_DEFAULT_LAYOUT = closePanel(
 export interface BurstViewOpts {
   onToolPick: (tool: string) => unknown;
   onSnapToggle: () => unknown;
+  onGridToggle?: () => unknown;
   onPlace: () => unknown;
   onExitSymbol: () => unknown;
   /** Delete the selected objects. */
   onDelete: () => unknown;
+  onDuplicate?: () => unknown;
+  onFlip?: (axis: "h" | "v") => unknown;
+  onCopy?: () => unknown;
+  onCut?: () => unknown;
+  onPaste?: () => unknown;
   onGroup: () => unknown;
   onUngroup: () => unknown;
   /** Move the selection in the stacking order. */
@@ -99,6 +123,13 @@ export interface BurstViewOpts {
   onSelectAll: () => unknown;
   onUndo: () => unknown;
   onRedo: () => unknown;
+  onZoomIn?: () => unknown;
+  onZoomOut?: () => unknown;
+  onZoomSet?: (zoom: number) => unknown;
+  onZoomFit?: () => unknown;
+  onFillColor?: (color: string) => unknown;
+  onStrokeColor?: (color: string) => unknown;
+  onSwapColors?: () => unknown;
   /** Start or stop YoreLink sharing. */
   onShare: () => unknown;
   /** A joining peer's window cannot start a share of its own. */
@@ -115,6 +146,7 @@ export interface BurstViewOpts {
 
 export interface BurstViewHandle {
   root: Window;
+  artboard: Artboard;
   canvas: VectorCanvas;
   dock: DockLayout;
   /** Filled by the driver once the panels exist (it is built after the view). */
@@ -123,10 +155,15 @@ export interface BurstViewHandle {
   layerToolsHost: Box;
   setActiveTool(tool: string): void;
   setSnap(on: boolean): void;
+  setShowGrid(on: boolean): void;
+  setZoom(zoom: number): void;
+  setActiveColors(fill: string, stroke: string): void;
   /** A read-only (peer) window edits nothing: its editing commands grey out. */
   setEditable(on: boolean): void;
   /** What the current history can undo and redo (the canvas's Edit commands). */
   setHistoryState(canUndo: boolean, canRedo: boolean): void;
+  /** Whether Copy/Cut/Paste are available on the canvas. */
+  setClipboardState(hasSelection: boolean, hasClipboard: boolean): void;
   /** Keep the YoreLink command's label in step with whether the document is shared. */
   setSharing(on: boolean): void;
   setStatus(text: string): void;
@@ -175,6 +212,10 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
 
   const activeTool = signal("select");
   const snap = signal(true);
+  const showGrid = signal(false);
+  const zoom = signal(1);
+  const activeFill = signal(Color.hex("#4a90d9"));
+  const activeStroke = signal(Color.hex("#1f3a5f"));
   const statusText = signal("Ready");
   const coordsText = signal("");
   const editName = signal("");
@@ -182,24 +223,26 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   const editable = signal(true);
   const canUndo = signal(false);
   const canRedo = signal(false);
+  const hasSelection = signal(false);
+  const hasClipboard = signal(false);
   const sharing = signal(false);
 
   // ── Commands ──────────────────────────────────────────────────────────────
   // One per tool (a plain letter, so it never fires while typing), Place Image,
-  // Snap, the arrange set and Delete. The Tools panel below stays the picker;
-  // it and the commands drive the same tool. A peer's read-only window greys
-  // the editing ones out. Shifted brackets arrive as "}" and "{" on a US
-  // layout, so each shifted bracket chord has its produced character as well.
+  // Snap, Grid, Zoom, Duplicate, Flip, the arrange set and Delete. Navigation
+  // tools (Hand, Zoom) and View commands stay enabled even in read-only peer
+  // windows. Shifted brackets arrive as "}" and "{" on a US layout, so each
+  // shifted bracket chord has its produced character as well.
   const editableNow = computed(() => editable.get());
-  const toolCommands = TOOLS.map((tool) => {
+  const toolCommands = ALL_TOOLS.map((tool) => {
     const command = new Command(`burst.tool-${tool.id}`, tool.label)
       .icon(tool.icon)
       .group("Tools")
       .bindChecked(computed(() => activeTool.get() === tool.id))
-      .bindEnabled(editableNow)
       .onRun(() => {
         return opts.onToolPick(tool.id);
       });
+    if (!READ_ONLY_TOOLS.has(tool.id)) command.bindEnabled(editableNow);
     return tool.shortcut ? command.shortcut(tool.shortcut.toLowerCase()) : command;
   });
   const placeCommand = new Command("burst.place-image", "Place Image…")
@@ -216,22 +259,72 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .onRun(() => {
       return opts.onSnapToggle();
     });
+  const gridCommand = new Command("burst.grid", "Show Pixel Grid")
+    .icon("grid-3x3")
+    .group("View")
+    .shortcut("mod+'")
+    .bindChecked(showGrid)
+    .onRun(() => {
+      return opts.onGridToggle?.();
+    });
+  const zoomInCommand = new Command("burst.zoom-in", "Zoom In")
+    .icon("zoom-in")
+    .group("View")
+    .shortcut("mod+=", "mod++")
+    .onRun(() => {
+      return opts.onZoomIn?.();
+    });
+  const zoomOutCommand = new Command("burst.zoom-out", "Zoom Out")
+    .icon("zoom-out")
+    .group("View")
+    .shortcut("mod+-")
+    .onRun(() => {
+      return opts.onZoomOut?.();
+    });
+  const zoomActualCommand = new Command("burst.zoom-actual", "Actual Size (100%)")
+    .icon("search")
+    .group("View")
+    .shortcut("mod+0")
+    .onRun(() => {
+      return opts.onZoomSet?.(1);
+    });
+  const zoomFitCommand = new Command("burst.zoom-fit", "Fit to Window")
+    .icon("expand")
+    .group("View")
+    .shortcut("mod+1")
+    .onRun(() => {
+      return opts.onZoomFit?.();
+    });
   const arrange = (
     id: string,
     label: string,
     icon: string,
-    chords: [string, ...string[]],
+    chords: readonly string[],
     run: () => unknown,
-  ): Command =>
-    new Command(`burst.${id}`, label)
+  ): Command => {
+    const command = new Command(`burst.${id}`, label)
       .icon(icon)
       .group("Arrange")
-      .shortcut(...chords)
       .bindEnabled(editableNow)
       .onRun(run);
+    const [first, ...rest] = chords;
+    if (first) command.shortcut(first, ...rest);
+    return command;
+  };
+  const duplicateCommand = new Command("burst.duplicate", "Duplicate")
+    .icon("copy")
+    .group("Arrange")
+    .shortcut("mod+d")
+    .bindEnabled(editableNow)
+    .onRun(() => {
+      return opts.onDuplicate?.();
+    });
   const arrangeCommands = [
+    duplicateCommand,
     arrange("group", "Group", "box", ["mod+g"], () => opts.onGroup()),
     arrange("ungroup", "Ungroup", "shapes", ["mod+shift+g"], () => opts.onUngroup()),
+    arrange("flip-h", "Flip Horizontal", "flip-horizontal", [], () => opts.onFlip?.("h")),
+    arrange("flip-v", "Flip Vertical", "flip-vertical", [], () => opts.onFlip?.("v")),
     arrange("bring-forward", "Bring Forward", "arrow-up", ["mod+]"], () => opts.onReorder("up")),
     arrange("send-backward", "Send Backward", "arrow-down", ["mod+["], () =>
       opts.onReorder("down"),
@@ -264,6 +357,11 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     ...toolCommands,
     placeCommand,
     snapCommand,
+    gridCommand,
+    zoomInCommand,
+    zoomOutCommand,
+    zoomActualCommand,
+    zoomFitCommand,
     ...arrangeCommands,
     deleteCommand,
     ...(shareCommand ? [shareCommand] : []),
@@ -276,31 +374,95 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // its commands in the title palette. Show Toolbar or Customize Toolbar… adds one.
   window.toolbar([], { id: "main" });
 
-  // ── Tool palette (the Tools panel): the tools, then Place image + Snap ────
+  // ── Classic Fireworks Fill & Stroke swatches in the Tools options slot ────
+  const fillSwatch = new ColorPicker(activeFill.get())
+    .w(24)
+    .h(20)
+    .tooltip("Fill color")
+    .ariaLabel("Fill color")
+    .bindValue(activeFill)
+    .bindEnabled(editableNow)
+    .onChange((change) => {
+      if (change.phase === "commit") {
+        const hex = String(change.value);
+        activeFill.set(change.value);
+        notifyAction(() => opts.onFillColor?.(hex));
+      }
+    });
+  const strokeSwatch = new ColorPicker(activeStroke.get())
+    .w(24)
+    .h(20)
+    .tooltip("Stroke color")
+    .ariaLabel("Stroke color")
+    .bindValue(activeStroke)
+    .bindEnabled(editableNow)
+    .onChange((change) => {
+      if (change.phase === "commit") {
+        const hex = String(change.value);
+        activeStroke.set(change.value);
+        notifyAction(() => opts.onStrokeColor?.(hex));
+      }
+    });
+  const swapColors = new Button("Swap fill and stroke")
+    .look("icon")
+    .iconName("arrows-horizontal")
+    .w(22)
+    .h(20)
+    .minW(0)
+    .padX(0)
+    .padY(0)
+    .iconSize(12)
+    .tooltip("Swap fill & stroke")
+    .bindEnabled(editableNow)
+    .onClick(() => {
+      notifyAction(() => opts.onSwapColors?.());
+    });
+  const colorSwatches = new Box()
+    .flexCol()
+    .gap(3)
+    .padT(4)
+    .borderTop(fg(0.15))
+    .child(
+      new Box()
+        .flexRow()
+        .items("center")
+        .justify("center")
+        .gap(3)
+        .children([fillSwatch, strokeSwatch, swapColors]),
+    );
+
+  // ── Tool palette (the Tools panel): Fireworks-grouped tools + actions ─────
   const toolbox = new ToolPalette({ label: "Tools", views: { persistKey: "burst.tools" } })
     .groups([
-      { items: TOOLS },
+      { items: SELECT_TOOLS },
+      { items: VECTOR_TOOLS },
+      { items: WEB_COLOR_TOOLS },
+      { items: VIEW_TOOLS },
       {
         items: [
           { kind: "action", id: "place", icon: "image", label: "Place image…" },
           // Not grid-2x2: that glyph is the palette's Icons view row.
           { kind: "toggle", id: "snap", icon: "wrench-align-grid", label: "Snap to pixel grid" },
+          { kind: "toggle", id: "grid", icon: "grid-3x3", label: "Show pixel grid" },
         ],
       },
     ])
+    .options(colorSwatches)
     .bindValue(activeTool)
     .onPick((tool) => {
       notifyAction(() => opts.onToolPick(tool));
     })
-    .onAction(() => {
-      notifyAction(() => opts.onPlace());
+    .onAction((id) => {
+      if (id === "place") notifyAction(() => opts.onPlace());
     })
-    .onToggle(() => {
-      notifyAction(() => opts.onSnapToggle());
+    .onToggle((id) => {
+      if (id === "snap") notifyAction(() => opts.onSnapToggle());
+      else if (id === "grid") notifyAction(() => opts.onGridToggle?.());
     })
     .grow()
     .minH(0);
   toolbox.own(effect(() => toolbox.toggled("snap", snap.get())));
+  toolbox.own(effect(() => toolbox.toggled("grid", showGrid.get())));
 
   // ── Symbol-edit banner ────────────────────────────────────────────────────
   const banner = new Box()
@@ -325,9 +487,8 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
 
   // ── Center (the artboard) and the dockable panels ─────────────────────────
   const canvas = new VectorCanvas();
-  // Select All, Undo and Redo while the canvas has the focus; the document
-  // window's history answers Undo and Redo elsewhere. Both are the same
-  // history, and an Edit command goes to exactly one of them.
+  // Select All, Copy/Cut/Paste, Undo and Redo while the canvas has the focus;
+  // the document window's history answers Undo and Redo elsewhere.
   canvas
     .takeFocusOnPress()
     .bindEditOperations(
@@ -335,6 +496,8 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
         const operations: EditOperation[] = [];
         if (!editable.get()) return operations;
         operations.push("select-all");
+        if (hasSelection.get()) operations.push("copy", "cut");
+        if (hasClipboard.get()) operations.push("paste");
         if (canUndo.get()) operations.push("undo");
         if (canRedo.get()) operations.push("redo");
         return operations;
@@ -343,8 +506,11 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     .onEditCommand((operation) => {
       if (!editable.get()) return;
       if (operation === "select-all") notifyAction(() => opts.onSelectAll());
+      else if (operation === "copy") notifyAction(() => opts.onCopy?.());
+      else if (operation === "cut") notifyAction(() => opts.onCut?.());
+      else if (operation === "paste") notifyAction(() => opts.onPaste?.());
       else if (operation === "undo") notifyAction(() => opts.onUndo());
-      else if (operation === "redo") notifyAction(() => opts.onRedo());
+      else notifyAction(() => opts.onRedo());
     });
   const host = () => new Box().flexCol().items("stretch").grow().minH(0);
   const propsHost = host();
@@ -356,13 +522,48 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // window colour would otherwise have no visible border.
   canvas.shadow(fg(0.35), 0, 0, 0, 1);
   let resizable = false;
+  const scaledSurfaceSize = computed(() => {
+    const s = docSize.get();
+    const z = zoom.get();
+    return {
+      width: Math.max(1, Math.round(s.width * z)),
+      height: Math.max(1, Math.round(s.height * z)),
+    };
+  });
   const artboard = new Artboard()
     .background(fg(0.06))
     .surface(canvas)
-    .bindSurfaceSize(docSize)
+    .bindSurfaceSize(scaledSurfaceSize)
     .onSurfaceResize((change) => {
-      notifyAction(() => opts.onDocResize(change));
+      const z = zoom.get();
+      notifyAction(() =>
+        opts.onDocResize({
+          width: Math.max(opts.docMin, Math.min(opts.docMax, Math.round(change.width / z))),
+          height: Math.max(opts.docMin, Math.min(opts.docMax, Math.round(change.height / z))),
+          phase: change.phase,
+        }),
+      );
     });
+  const syncResizable = () => {
+    if (!resizable) {
+      artboard.noResize();
+      return;
+    }
+    const z = zoom.get();
+    artboard.resizable({
+      min: {
+        width: Math.max(1, Math.round(opts.docMin * z)),
+        height: Math.max(1, Math.round(opts.docMin * z)),
+      },
+      max: { width: Math.round(opts.docMax * z), height: Math.round(opts.docMax * z) },
+    });
+  };
+  artboard.own(
+    effect(() => {
+      zoom.get();
+      if (resizable) syncResizable();
+    }),
+  );
 
   const dock = new DockLayout({ persistKey: "burst.dock", defaultLayout: BURST_DEFAULT_LAYOUT })
     .panel({
@@ -400,10 +601,46 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   // ── Statusbar ─────────────────────────────────────────────────────────────
   const status = new Text().bindText(statusText);
   const coords = new Text().bindText(coordsText).mL(autoLength()).tabularNums().selectable();
+  const zoomLabel = computed(() => `${String(Math.round(zoom.get() * 100))}%`);
+  const zoomMenu = liveMenu("", () => {
+    const current = zoom.get();
+    const items: Menu[] = [
+      new Menu("Zoom").header(),
+      ...ZOOM_LEVELS.map((level) =>
+        new Menu(`${String(Math.round(level * 100))}%`)
+          .indicator("radio")
+          .checked(Math.abs(current - level) < 0.005)
+          .onClick(() => {
+            notifyAction(() => opts.onZoomSet?.(level));
+          }),
+      ),
+      new Menu().separator(),
+      new Menu("Fit to Window").onClick(() => {
+        notifyAction(() => opts.onZoomFit?.());
+      }),
+    ];
+    return items;
+  });
+  const zoomButton = new Button()
+    .look("tool")
+    .dropdown()
+    .h(18)
+    .padY(0)
+    .size(13)
+    .tabularNums()
+    .tooltip("Canvas zoom")
+    .ariaLabel("Canvas zoom")
+    .bindText(zoomLabel)
+    .menu(zoomMenu);
   const shareStatus = new ShareStatus().onClick(() => opts.onShareStatusClick());
   // Panels▾ ends the status bar, as in every dock app (the document menu's
   // View has the same list).
-  const statusbar = new StatusBar().items("center").child(status).child(coords);
+  const statusbar = new StatusBar()
+    .items("center")
+    .gap(6)
+    .child(status)
+    .child(coords)
+    .child(zoomButton);
   statusbar.child(shareStatus).child(dock.panelsButton());
 
   // Select All also works with the focus in a docked panel or the banner
@@ -421,6 +658,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
   root.flexCol().fill().background(bgWindow()).foreground(fg()).children([banner, dock, statusbar]);
   return {
     root,
+    artboard,
     canvas,
     dock,
     propsHost,
@@ -432,12 +670,29 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setSnap: (on) => {
       snap.set(on);
     },
+    setShowGrid: (on) => {
+      showGrid.set(on);
+    },
+    setZoom: (z) => {
+      const clamped = Math.max(0.25, Math.min(8, z));
+      if (zoom.get() !== clamped) zoom.set(clamped);
+    },
+    setActiveColors: (fill, stroke) => {
+      const f = Color.parse(fill);
+      const s = Color.parse(stroke);
+      if (f && String(activeFill.get()) !== String(f)) activeFill.set(f);
+      if (s && String(activeStroke.get()) !== String(s)) activeStroke.set(s);
+    },
     setEditable: (on) => {
       editable.set(on);
     },
     setHistoryState: (undo, redo) => {
       canUndo.set(undo);
       canRedo.set(redo);
+    },
+    setClipboardState: (sel, clip) => {
+      hasSelection.set(sel);
+      hasClipboard.set(clip);
     },
     setSharing: (on) => {
       sharing.set(on);
@@ -454,12 +709,7 @@ export function buildBurstView(window: Window, opts: BurstViewOpts): BurstViewHa
     setDocResizable: (on) => {
       if (on === resizable) return;
       resizable = on;
-      if (on)
-        artboard.resizable({
-          min: { width: opts.docMin, height: opts.docMin },
-          max: { width: opts.docMax, height: opts.docMax },
-        });
-      else artboard.noResize();
+      syncResizable();
     },
     setDocSize: (width, height) => {
       const current = docSize.get();

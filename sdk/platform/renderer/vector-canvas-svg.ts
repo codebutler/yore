@@ -506,7 +506,51 @@ class SceneBuilder {
     let previous = "SourceGraphic";
     effects.forEach((effect, index) => {
       const result = `effect-${String(index)}`;
-      if (effect.type === "shadow" || effect.type === "glow") {
+      if (effect.type === "shadow" && effect.inner) {
+        const blurred = `${result}-blur`;
+        const blur = new Element("feGaussianBlur");
+        blur.set("in", previous);
+        blur.set("stdDeviation", Math.max(0, effect.blur));
+        blur.set("result", blurred);
+        filter.children.push(blur);
+
+        const shifted = `${result}-offset`;
+        const offset = new Element("feOffset");
+        offset.set("in", blurred);
+        offset.set("dx", effect.dx);
+        offset.set("dy", effect.dy);
+        offset.set("result", shifted);
+        filter.children.push(offset);
+
+        const cutout = `${result}-cutout`;
+        const out = new Element("feComposite");
+        out.set("in", previous);
+        out.set("in2", shifted);
+        out.set("operator", "out");
+        out.set("result", cutout);
+        filter.children.push(out);
+
+        const floodId = `${result}-flood`;
+        const flood = new Element("feFlood");
+        flood.color("flood-color", effect.color);
+        flood.set("result", floodId);
+        filter.children.push(flood);
+
+        const tinted = `${result}-tinted`;
+        const tint = new Element("feComposite");
+        tint.set("in", floodId);
+        tint.set("in2", cutout);
+        tint.set("operator", "in");
+        tint.set("result", tinted);
+        filter.children.push(tint);
+
+        const merge = new Element("feComposite");
+        merge.set("in", tinted);
+        merge.set("in2", previous);
+        merge.set("operator", "atop");
+        merge.set("result", result);
+        filter.children.push(merge);
+      } else if (effect.type === "shadow" || effect.type === "glow") {
         const node = new Element("feDropShadow");
         node.set("in", previous);
         node.set("dx", effect.type === "glow" ? 0 : effect.dx);
@@ -515,6 +559,144 @@ class SceneBuilder {
         node.color("flood-color", effect.color);
         node.set("result", result);
         filter.children.push(node);
+      } else if (effect.type === "bevel") {
+        const depth = Math.max(0, effect.depth);
+        const soft = Math.max(0, effect.soft);
+        const rad = ((effect.angle ?? 135) * Math.PI) / 180;
+        const dx = Math.round(-Math.cos(rad) * depth * 100) / 100;
+        const dy = Math.round(Math.sin(rad) * depth * 100) / 100;
+        const mode = effect.mode ?? "inner";
+        const hiColor = "rgba(255, 255, 255, 0.7)";
+        const shColor = "rgba(0, 0, 0, 0.55)";
+
+        if (mode === "outer") {
+          const hiBlur = `${result}-hi-blur`;
+          const shBlur = `${result}-sh-blur`;
+          const hiOff = `${result}-hi-off`;
+          const shOff = `${result}-sh-off`;
+          const hiFlood = `${result}-hi-flood`;
+          const shFlood = `${result}-sh-flood`;
+          const hiRim = `${result}-hi-rim`;
+          const shRim = `${result}-sh-rim`;
+
+          const b = new Element("feGaussianBlur");
+          b.set("in", previous);
+          b.set("stdDeviation", soft);
+          b.set("result", hiBlur);
+          filter.children.push(b);
+
+          const off1 = new Element("feOffset");
+          off1.set("in", hiBlur);
+          off1.set("dx", -dx);
+          off1.set("dy", -dy);
+          off1.set("result", hiOff);
+          filter.children.push(off1);
+
+          const f1 = new Element("feFlood");
+          f1.set("flood-color", hiColor);
+          f1.set("result", hiFlood);
+          filter.children.push(f1);
+
+          const c1 = new Element("feComposite");
+          c1.set("in", hiFlood);
+          c1.set("in2", hiOff);
+          c1.set("operator", "in");
+          c1.set("result", hiRim);
+          filter.children.push(c1);
+
+          const off2 = new Element("feOffset");
+          off2.set("in", hiBlur);
+          off2.set("dx", dx);
+          off2.set("dy", dy);
+          off2.set("result", shOff);
+          filter.children.push(off2);
+
+          const f2 = new Element("feFlood");
+          f2.set("flood-color", shColor);
+          f2.set("result", shFlood);
+          filter.children.push(f2);
+
+          const c2 = new Element("feComposite");
+          c2.set("in", shFlood);
+          c2.set("in2", shOff);
+          c2.set("operator", "in");
+          c2.set("result", shRim);
+          filter.children.push(c2);
+
+          void shBlur;
+          const merge = new Element("feMerge");
+          merge.set("result", result);
+          for (const input of [shRim, hiRim, previous]) {
+            const m = new Element("feMergeNode");
+            m.set("in", input);
+            merge.children.push(m);
+          }
+          filter.children.push(merge);
+        } else {
+          const inset = mode === "inset";
+          const hiDx = inset ? -dx : dx;
+          const hiDy = inset ? -dy : dy;
+          const shDx = -hiDx;
+          const shDy = -hiDy;
+
+          const blurred = `${result}-blur`;
+          const b = new Element("feGaussianBlur");
+          b.set("in", previous);
+          b.set("stdDeviation", soft);
+          b.set("result", blurred);
+          filter.children.push(b);
+
+          const makeRim = (tag: string, odx: number, ody: number, fill: string): string => {
+            const offId = `${result}-${tag}-off`;
+            const off = new Element("feOffset");
+            off.set("in", blurred);
+            off.set("dx", odx);
+            off.set("dy", ody);
+            off.set("result", offId);
+            filter.children.push(off);
+
+            const cutId = `${result}-${tag}-cut`;
+            const cut = new Element("feComposite");
+            cut.set("in", previous);
+            cut.set("in2", offId);
+            cut.set("operator", "out");
+            cut.set("result", cutId);
+            filter.children.push(cut);
+
+            const flId = `${result}-${tag}-flood`;
+            const fl = new Element("feFlood");
+            fl.set("flood-color", fill);
+            fl.set("result", flId);
+            filter.children.push(fl);
+
+            const rimId = `${result}-${tag}-rim`;
+            const rim = new Element("feComposite");
+            rim.set("in", flId);
+            rim.set("in2", cutId);
+            rim.set("operator", "in");
+            rim.set("result", rimId);
+            filter.children.push(rim);
+            return rimId;
+          };
+
+          const hiRim = makeRim("hi", hiDx, hiDy, hiColor);
+          const shRim = makeRim("sh", shDx, shDy, shColor);
+
+          const withHi = `${result}-with-hi`;
+          const c1 = new Element("feComposite");
+          c1.set("in", hiRim);
+          c1.set("in2", previous);
+          c1.set("operator", "atop");
+          c1.set("result", withHi);
+          filter.children.push(c1);
+
+          const c2 = new Element("feComposite");
+          c2.set("in", shRim);
+          c2.set("in2", withHi);
+          c2.set("operator", "atop");
+          c2.set("result", result);
+          filter.children.push(c2);
+        }
       } else if (effect.type === "blur") {
         const node = new Element("feGaussianBlur");
         node.set("in", previous);
@@ -532,10 +714,14 @@ class SceneBuilder {
         const brightness = new Element("feComponentTransfer");
         brightness.set("in", saturationResult);
         brightness.set("result", result);
+        const contrast = effect.contrast ?? 1;
+        const slope = Math.round(effect.brightness * contrast * 10000) / 10000;
+        const intercept = Math.round(0.5 * (1 - contrast) * 10000) / 10000;
         for (const channel of ["R", "G", "B"] as const) {
           const transfer = new Element(`feFunc${channel}`);
           transfer.set("type", "linear");
-          transfer.set("slope", effect.brightness);
+          transfer.set("slope", slope);
+          if (contrast !== 1) transfer.set("intercept", intercept);
           brightness.children.push(transfer);
         }
         filter.children.push(brightness);

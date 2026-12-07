@@ -10,7 +10,7 @@ import {
   difference,
   xor,
 } from "../../vendor/polygon-clipping/polygon-clipping.mjs";
-import { bbox, allocId, defaultFill, defaultStroke } from "./model.ts";
+import { bbox, allocId, defaultFill, defaultStroke, polygonVertices } from "./model.ts";
 import type { BurstObj, BurstDoc } from "./burst-types.ts";
 import type { Geometry } from "../../vendor/polygon-clipping/polygon-clipping.mjs";
 
@@ -59,6 +59,12 @@ export function flatten(obj: BurstObj): Ring[] | null {
     }
     return [ring];
   }
+  if (obj.kind === "polygon") {
+    const verts = polygonVertices(obj).map((p) => P(p.x, p.y));
+    const first = verts[0];
+    if (first) verts.push(first);
+    return verts.length >= 4 ? [verts] : null;
+  }
   if (obj.kind === "path") {
     if (obj.subpaths) {
       return obj.subpaths.map((ring: { x: number; y: number }[]) => {
@@ -91,6 +97,7 @@ export function canBoolean(obj: BurstObj) {
   return (
     obj.kind === "rect" ||
     obj.kind === "ellipse" ||
+    obj.kind === "polygon" ||
     (obj.kind === "path" && (obj.subpaths || (obj.points && obj.points.length >= 3)))
   );
 }

@@ -29,6 +29,7 @@ import { calculatedLength, percent, px } from "../../sdk/gui/toolkit.ts";
 import {
   Box,
   Button,
+  Icon,
   PropertyGrid,
   Select,
   type PropertyEdit,
@@ -51,16 +52,24 @@ import {
   Text,
 } from "../../sdk/gui/toolkit.ts";
 import {
+  bbox,
   clampDocSize,
   DOC_MIN_SIZE,
   convertFill,
+  defaultFill,
+  defaultStroke,
   addEffect,
   removeEffect,
   moveEffect,
   alignInDoc,
   alignObjects,
   distributeObjects,
+  moveObj,
+  setBox,
+  findById,
+  syncAncestors,
 } from "./model.ts";
+import { PRESET_STYLES } from "./presets.ts";
 import type { HistoryLabel } from "../../sdk/lib/history.ts";
 
 import type {
@@ -92,6 +101,10 @@ export interface BurstPanelsCallbacks {
   onSelect(id: BurstId | null): unknown;
   addLayer(): undefined;
   deleteLayer(): undefined;
+  moveLayer?(dir: 1 | -1): undefined;
+  renameLayer?(id: BurstId): unknown;
+  renameObject?(id: BurstId): unknown;
+  flipSelection?(axis: "h" | "v"): undefined;
   toggleLayerVisible(id: BurstId): undefined;
   toggleLayerLocked(id: BurstId): undefined;
   activateLayer(id: BurstId): unknown;
@@ -231,6 +244,26 @@ class PropsSink {
     });
   }
 
+  /** A boolean checkbox row; `commit` owns its own undo step. */
+  bool(key: string, label: string, value: boolean, commit: (v: boolean) => void): this {
+    return this.#row({ kind: "boolean", key, label }, value, {
+      live: false,
+      apply: (v) => {
+        commit(Boolean(v));
+      },
+    });
+  }
+
+  /** A single-line text row; `commit` owns its own undo step. */
+  text(key: string, label: string, value: string, commit: (v: string) => void): this {
+    return this.#row({ kind: "text", key, label }, value, {
+      live: false,
+      apply: (v) => {
+        commit(String(v));
+      },
+    });
+  }
+
   describe(): PropsDescription {
     return {
       sections: this.sections,
@@ -335,15 +368,39 @@ function boolButton(label: string, onClick: () => unknown): Button {
     .onClick(onClick);
 }
 
-function fxLabel(type: string): string {
+function fxLabel(type: string, inner?: boolean): string {
+  if (type === "shadow" && inner) return "Inner Shadow";
   const labels: Record<string, string> = {
     shadow: "Drop Shadow",
+    "inner-shadow": "Inner Shadow",
     glow: "Glow",
+    bevel: "Bevel",
     blur: "Blur",
     adjust: "Color Adjust",
   };
   return labels[type] || type;
 }
+
+const FONT_OPTIONS: readonly SelectOption[] = [
+  { value: "VT323, monospace", label: "VT323" },
+  { value: "sans-serif", label: "Sans-serif" },
+  { value: "serif", label: "Serif" },
+  { value: "Georgia, serif", label: "Georgia" },
+  { value: "monospace", label: "Monospace" },
+  { value: "Courier New, monospace", label: "Courier New" },
+];
+
+const KIND_ICONS: Record<string, string> = {
+  rect: "square",
+  ellipse: "circle",
+  polygon: "star",
+  line: "minus",
+  path: "pen-square",
+  text: "text-box",
+  bitmap: "image",
+  group: "box",
+  instance: "shapes",
+};
 
 /** The colour a style's swatch shows: its fill, or its first stop — a theme
  *  colour painted as the token, so it follows the accent and mode. */
@@ -402,6 +459,22 @@ function buildMultiArrange(sink: PropsSink, list: BurstObj[], cb: BurstPanelsCal
     .child(boolButton("Intersect", () => cb.booleanOp("intersect")))
     .child(boolButton("Exclude", () => cb.booleanOp("exclude")));
   sink.section("Combine").add(bbar);
+
+  if (cb.flipSelection) {
+    const fbar = new Box().flexRow().gap(3).mT(4);
+    fbar
+      .child(
+        boolButton("Flip H", () => {
+          cb.flipSelection?.("h");
+        }),
+      )
+      .child(
+        boolButton("Flip V", () => {
+          cb.flipSelection?.("v");
+        }),
+      );
+    sink.section("Transform").add(fbar);
+  }
 }
 
 function buildSymbolButton(sink: PropsSink, isInstance: boolean, cb: BurstPanelsCallbacks): void {
@@ -504,23 +577,196 @@ function buildArrangeSection(
   );
 }
 
+function buildGeometrySection(sink: PropsSink, obj: BurstObj, doc: BurstDoc): void {
+  const b = bbox(obj);
+  const syncParent = () => {
+    const found = findById(doc, obj.id);
+    if (found?.parents.length) syncAncestors(found.parents);
+  };
+  sink.section("Position & Size");
+  sink.num(
+    "obj.x",
+    "X",
+    Math.round(b.x),
+    (n) => {
+      const cur = bbox(obj);
+      moveObj(obj, n - cur.x, 0);
+      syncParent();
+    },
+    { step: 1 },
+  );
+  sink.num(
+    "obj.y",
+    "Y",
+    Math.round(b.y),
+    (n) => {
+      const cur = bbox(obj);
+      moveObj(obj, 0, n - cur.y);
+      syncParent();
+    },
+    { step: 1 },
+  );
+  sink.num(
+    "obj.w",
+    "Width",
+    Math.round(b.w),
+    (n) => {
+      const cur = bbox(obj);
+      setBox(obj, { x: cur.x, y: cur.y, w: Math.max(1, n), h: cur.h });
+      syncParent();
+    },
+    { min: 1, step: 1 },
+  );
+  sink.num(
+    "obj.h",
+    "Height",
+    Math.round(b.h),
+    (n) => {
+      const cur = bbox(obj);
+      setBox(obj, { x: cur.x, y: cur.y, w: cur.w, h: Math.max(1, n) });
+      syncParent();
+    },
+    { min: 1, step: 1 },
+  );
+}
+
+function buildShapeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbacks): void {
+  if (obj.kind === "rect") {
+    sink.section("Rectangle");
+    sink.num(
+      "rect.rx",
+      "Corner Radius",
+      Math.round(obj.rx ?? 0),
+      (n) => {
+        obj.rx = Math.max(0, Math.min(Math.min(obj.w, obj.h) / 2, n));
+      },
+      { min: 0, step: 2 },
+    );
+    return;
+  }
+  if (obj.kind === "polygon") {
+    sink.section(obj.star ? "Star" : "Polygon", { id: "polygon" });
+    sink.num(
+      "poly.sides",
+      "Points",
+      Math.round(obj.sides ?? 5),
+      (n) => {
+        obj.sides = Math.max(3, Math.min(24, Math.round(n)));
+      },
+      { min: 3, step: 1 },
+    );
+    sink.bool("poly.star", "Star", !!obj.star, (v) => {
+      cb.commit(() => {
+        obj.star = v;
+        if (obj.name === "Star" || obj.name === "Polygon") obj.name = v ? "Star" : "Polygon";
+      });
+    });
+    if (obj.star) {
+      sink.num(
+        "poly.inner",
+        "Inner %",
+        Math.round((obj.innerRatio ?? 0.45) * 100),
+        (n) => {
+          obj.innerRatio = Math.max(0.1, Math.min(0.95, n / 100));
+        },
+        { min: 10, step: 5 },
+      );
+    }
+    return;
+  }
+  if (obj.kind === "text") {
+    sink.section("Text");
+    const fontVal = obj.font || "VT323, monospace";
+    const fontOpts = FONT_OPTIONS.some((o) => o.value === fontVal)
+      ? FONT_OPTIONS
+      : [{ value: fontVal, label: fontVal }, ...FONT_OPTIONS];
+    sink.choice("text.font", "Font", fontOpts, fontVal, (v) => {
+      cb.commit(() => (obj.font = v));
+    });
+    sink.num(
+      "text.size",
+      "Size",
+      Math.round(obj.size ?? 18),
+      (n) => (obj.size = Math.max(6, Math.min(256, n))),
+      { min: 6, step: 2 },
+    );
+    sink.choice(
+      "text.weight",
+      "Weight",
+      [
+        { value: "400", label: "Regular" },
+        { value: "700", label: "Bold" },
+      ],
+      String((obj.weight ?? 400) >= 600 ? 700 : 400),
+      (v) => {
+        cb.commit(() => (obj.weight = Number(v)));
+      },
+    );
+    sink.choice(
+      "text.align",
+      "Align",
+      [
+        { value: "left", label: "Left" },
+        { value: "center", label: "Center" },
+        { value: "right", label: "Right" },
+      ],
+      obj.align || "left",
+      (v) => {
+        cb.commit(() => (obj.align = v as "left" | "center" | "right"));
+      },
+    );
+    sink.num(
+      "text.lineHeight",
+      "Line Height",
+      Math.round((obj.lineHeight ?? 1.3) * 10) / 10,
+      (n) => (obj.lineHeight = Math.max(0.8, Math.min(4, Math.round(n * 10) / 10))),
+      { min: 0.8, step: 0.1 },
+    );
+  }
+}
+
+function canHaveFill(obj: BurstObj): boolean {
+  return (
+    obj.kind === "rect" ||
+    obj.kind === "ellipse" ||
+    obj.kind === "polygon" ||
+    obj.kind === "path" ||
+    obj.kind === "text"
+  );
+}
+
+function canHaveStroke(obj: BurstObj): boolean {
+  return (
+    obj.kind === "rect" ||
+    obj.kind === "ellipse" ||
+    obj.kind === "polygon" ||
+    obj.kind === "line" ||
+    obj.kind === "path" ||
+    obj.kind === "text"
+  );
+}
+
 function buildFillSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbacks): void {
+  if (!canHaveFill(obj)) return;
   const fill = obj.fill;
-  if (!fill) return;
   sink.section("Fill");
   sink.choice(
     "fill.type",
     "Type",
     [
+      { value: "none", label: "None" },
       { value: "solid", label: "Solid" },
       { value: "linear", label: "Linear" },
       { value: "radial", label: "Radial" },
     ],
-    fill.type,
+    fill ? fill.type : "none",
     (v) => {
-      cb.commit(() => (obj.fill = convertFill(fill, v)));
+      cb.commit(() => {
+        obj.fill = v === "none" ? null : convertFill(fill ?? defaultFill(), v);
+      });
     },
   );
+  if (!fill) return;
   if (fill.type === "solid") {
     const solid = fill;
     sink.color("fill.color", "Color", solid.color, (c) => (solid.color = c));
@@ -539,9 +785,27 @@ function buildFillSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbac
 }
 
 function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallbacks): void {
+  if (!canHaveStroke(obj)) return;
   const stroke = obj.stroke;
-  if (!stroke) return;
   sink.section("Stroke");
+  sink.choice(
+    "stroke.enabled",
+    "Style",
+    [
+      { value: "none", label: "None" },
+      { value: "solid", label: "Solid" },
+    ],
+    stroke && stroke.width > 0 ? "solid" : "none",
+    (v) => {
+      cb.commit(() => {
+        obj.stroke =
+          v === "none"
+            ? null
+            : { ...(stroke ?? defaultStroke()), width: Math.max(1, stroke?.width ?? 1) };
+      });
+    },
+  );
+  if (!stroke || stroke.width <= 0) return;
   sink.color("stroke.color", "Color", stroke.color, (c) => (stroke.color = c));
   sink.num("stroke.width", "Width", stroke.width, (n) => (stroke.width = Math.max(0, n)), {
     min: 0,
@@ -600,15 +864,61 @@ function buildStrokeSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCallb
   );
 }
 
-function buildEffectParams(sink: PropsSink, fx: BurstEffect, i: number): void {
+function buildEffectParams(
+  sink: PropsSink,
+  fx: BurstEffect,
+  i: number,
+  cb: BurstPanelsCallbacks,
+): void {
   const key = (name: string) => `fx.${String(i)}.${name}`;
   if (fx.type === "shadow" || fx.type === "glow") {
+    if (fx.type === "shadow") {
+      sink.bool(key("inner"), "Inner", !!fx.inner, (v) => {
+        cb.commit(
+          () => {
+            fx.inner = v;
+          },
+          v ? "Switch to Inner Shadow" : "Switch to Drop Shadow",
+        );
+      });
+    }
     sink.color(key("color"), "Color", fx.color, (c) => (fx.color = c));
     sink.num(key("blur"), "Blur", fx.blur, (n) => (fx.blur = Math.max(0, n)), { min: 0, step: 1 });
     if (fx.type === "shadow") {
       sink.num(key("dx"), "Offset X", fx.dx, (n) => (fx.dx = n), { step: 1 });
       sink.num(key("dy"), "Offset Y", fx.dy, (n) => (fx.dy = n), { step: 1 });
     }
+  } else if (fx.type === "bevel") {
+    sink.choice(
+      key("mode"),
+      "Style",
+      [
+        { value: "inner", label: "Inner Bevel" },
+        { value: "outer", label: "Outer Bevel" },
+        { value: "inset", label: "Inset Emboss" },
+      ],
+      fx.mode ?? "inner",
+      (v) => {
+        cb.commit(() => {
+          fx.mode = v as "inner" | "outer" | "inset";
+        });
+      },
+    );
+    sink.num(key("depth"), "Width", fx.depth, (n) => (fx.depth = Math.max(0, Math.min(32, n))), {
+      min: 0,
+      step: 1,
+    });
+    sink.num(key("soft"), "Softness", fx.soft, (n) => (fx.soft = Math.max(0, Math.min(24, n))), {
+      min: 0,
+      step: 1,
+    });
+    sink.num(
+      key("angle"),
+      "Angle",
+      Math.round(fx.angle ?? 135),
+      (n) => (fx.angle = ((n % 360) + 360) % 360),
+      { step: 15 },
+    );
   } else if (fx.type === "blur") {
     sink.num(key("amount"), "Amount", fx.amount, (n) => (fx.amount = Math.max(0, n)), {
       min: 0,
@@ -620,6 +930,13 @@ function buildEffectParams(sink: PropsSink, fx: BurstEffect, i: number): void {
       "Brightness",
       Math.round(fx.brightness * 100),
       (n) => (fx.brightness = Math.max(0, n / 100)),
+      { min: 0, step: 10 },
+    );
+    sink.num(
+      key("contrast"),
+      "Contrast",
+      Math.round((fx.contrast ?? 1) * 100),
+      (n) => (fx.contrast = Math.max(0, n / 100)),
       { min: 0, step: 10 },
     );
     sink.num(
@@ -637,7 +954,9 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
     [
       { value: "", label: "+ Add" },
       { value: "shadow", label: "Drop Shadow" },
+      { value: "inner-shadow", label: "Inner Shadow" },
       { value: "glow", label: "Glow" },
+      { value: "bevel", label: "Bevel" },
       { value: "blur", label: "Blur" },
       { value: "adjust", label: "Color Adjust" },
     ],
@@ -654,42 +973,63 @@ function buildEffectsSection(sink: PropsSink, obj: BurstObj, cb: BurstPanelsCall
   sink.section("Effects", { tools: [addSelect] });
 
   (obj.effects || []).forEach((fx, i) => {
+    const label = fxLabel(fx.type, fx.type === "shadow" ? fx.inner : undefined);
+    const on = fx.enabled !== false;
     const tools = new Box()
       .inlineFlex()
       .gap(1)
       .child(
-        iconButton("chevron-up", "Move up", () => {
+        iconButton(on ? "eye" : "eye-off", on ? "Disable effect" : "Enable effect", () => {
           cb.commit(
             () => {
-              moveEffect(obj, i, -1);
+              fx.enabled = !on;
             },
-            `Move ${fxLabel(fx.type)} up`,
+            `${on ? "Disable" : "Enable"} ${label}`,
           );
+        }),
+      )
+      .child(
+        iconButton("chevron-up", "Move up", () => {
+          cb.commit(() => {
+            moveEffect(obj, i, -1);
+          }, `Move ${label} up`);
         }),
       )
       .child(
         iconButton("chevron-down", "Move down", () => {
-          cb.commit(
-            () => {
-              moveEffect(obj, i, 1);
-            },
-            `Move ${fxLabel(fx.type)} down`,
-          );
+          cb.commit(() => {
+            moveEffect(obj, i, 1);
+          }, `Move ${label} down`);
         }),
       )
       .child(
         iconButton("close", "Remove", () => {
-          cb.commit(
-            () => {
-              removeEffect(obj, i);
-            },
-            `Remove ${fxLabel(fx.type)}`,
-          );
+          cb.commit(() => {
+            removeEffect(obj, i);
+          }, `Remove ${label}`);
         }),
       );
-    sink.section(fxLabel(fx.type), { id: `fx.${String(i)}`, tools: [tools] });
-    buildEffectParams(sink, fx, i);
+    sink.section(label, { id: `fx.${String(i)}`, tools: [tools] });
+    buildEffectParams(sink, fx, i, cb);
   });
+}
+
+function styleChip(st: BurstStyle, active: boolean, onClick: () => unknown): Button {
+  const swatchColor = styleSwatchColor(st.fill);
+  const swatch = new Box()
+    .flexNone()
+    .w(12)
+    .h(12)
+    .border(foregroundColor(0.3))
+    .background(swatchColor ?? transparent());
+  const chip = new Button().look("ghost").inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
+  if (active) chip.border(accentColor(0.8)).background(accentColor(0.15));
+  else chip.border(foregroundColor(0.25)).background(input());
+  return chip
+    .ariaLabel(st.name)
+    .child(swatch)
+    .child(new Text(st.name).style("inline"))
+    .onClick(onClick);
 }
 
 function buildStylesSection(
@@ -705,26 +1045,18 @@ function buildStylesSection(
       .onClick(() => cb.saveStyle()),
   );
   const styles = doc.styles;
-  if (!styles.length) return;
-  const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
-  for (const st of styles) {
-    const swatchColor = styleSwatchColor(st.fill);
-    const swatch = new Box()
-      .flexNone()
-      .w(12)
-      .h(12)
-      .border(foregroundColor(0.3))
-      .background(swatchColor ?? transparent());
-    const chip = new Button().look("ghost").inlineFlex().gap(4).padX(6).padY(2).cursor("pointer");
-    if (obj.styleRef === st.name) chip.border(accentColor(0.8)).background(accentColor(0.15));
-    else chip.border(foregroundColor(0.25)).background(input());
-    chip
-      .child(swatch)
-      .child(new Text(st.name).style("inline"))
-      .onClick(() => cb.applyStyle(st));
-    list.child(chip);
+  if (styles.length) {
+    const list = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
+    for (const st of styles) {
+      list.child(styleChip(st, obj.styleRef === st.name, () => cb.applyStyle(st)));
+    }
+    sink.add(list);
   }
-  sink.add(list);
+  const presets = new Box().flexRow().flexWrap("wrap").gap(4).mT(4);
+  for (const st of PRESET_STYLES) {
+    presets.child(styleChip(st, obj.styleRef === st.name, () => cb.applyStyle(st)));
+  }
+  sink.section("Presets", { id: "style-presets" }).add(presets);
 }
 
 function describeProps(
@@ -746,13 +1078,18 @@ function describeProps(
   }
   const obj = objs[0];
   if (!obj) throw new Error("A single-object panel requires one selected object");
-  buildArrangeSection(sink, obj, doc, cb);
-  if (obj.fill) buildFillSection(sink, obj, cb);
-  if (obj.stroke) buildStrokeSection(sink, obj, cb);
+  buildGeometrySection(sink, obj, doc);
+  buildShapeSection(sink, obj, cb);
+  buildFillSection(sink, obj, cb);
+  buildStrokeSection(sink, obj, cb);
   buildEffectsSection(sink, obj, cb);
   buildStylesSection(sink, obj, doc, cb);
+  buildArrangeSection(sink, obj, doc, cb);
   buildSymbolButton(sink, obj.kind === "instance", cb);
   sink.section("Object");
+  sink.text("obj.name", "Name", obj.name ?? "", (v) => {
+    cb.commit(() => (obj.name = v.trim() || obj.kind), "Rename Object");
+  });
   sink.num(
     "obj.rotation",
     "Rotation",
@@ -767,10 +1104,57 @@ function describeProps(
     (n) => (obj.opacity = Math.max(0, Math.min(1, n / 100))),
     { min: 0, step: 5 },
   );
+  if (cb.flipSelection) {
+    const fbar = new Box().flexRow().gap(3).mT(4);
+    fbar
+      .child(
+        boolButton("Flip H", () => {
+          cb.flipSelection?.("h");
+        }),
+      )
+      .child(
+        boolButton("Flip V", () => {
+          cb.flipSelection?.("v");
+        }),
+      );
+    sink.add(fbar);
+  }
   return sink.describe();
 }
 
 // ── Layers body ──────────────────────────────────────────────────────
+
+function buildObjectRows(
+  container: Box,
+  objects: readonly BurstObj[],
+  depth: number,
+  selectedId: BurstId | null,
+  cb: BurstPanelsCallbacks,
+): void {
+  for (const o of [...objects].reverse()) {
+    const isSelected = o.id === selectedId;
+    const glyph = KIND_ICONS[o.kind] ?? "shapes";
+    const objRow = new Box()
+      .flexRow()
+      .items("center")
+      .gap(4)
+      .padT(1)
+      .padR(6)
+      .padB(1)
+      .padL(24 + depth * 12)
+      .cursor("pointer")
+      .hover(new Style().background(fg(0.06)))
+      .child(new Icon(glyph).size(12).opacity(0.75))
+      .child(new Text(o.name || o.kind).style("inline"))
+      .onClick(() => cb.onSelect(o.id))
+      .onDoubleClick(() => cb.renameObject?.(o.id));
+    if (isSelected) objRow.background(accent(0.2));
+    container.child(objRow);
+    if (o.kind === "group" && o.children?.length) {
+      buildObjectRows(container, o.children, depth + 1, selectedId, cb);
+    }
+  }
+}
 
 function buildLayers(
   container: Box,
@@ -798,24 +1182,12 @@ function buildLayers(
       .child(vis)
       .child(lock)
       .child(name)
-      .onClick(() => cb.activateLayer(layer.id));
+      .onClick(() => cb.activateLayer(layer.id))
+      .onDoubleClick(() => cb.renameLayer?.(layer.id));
     if (layer.id === activeLayerId) head.background(accent(0.18));
     container.child(head);
 
-    for (const o of [...layer.objects].reverse()) {
-      const isSelected = o.id === selectedId;
-      const objRow = new Box()
-        .padT(1)
-        .padR(6)
-        .padB(1)
-        .padL(30)
-        .cursor("pointer")
-        .hover(new Style().background(fg(0.06)))
-        .text(o.name || o.kind)
-        .onClick(() => cb.onSelect(o.id));
-      if (isSelected) objRow.background(accent(0.2));
-      container.child(objRow);
-    }
+    buildObjectRows(container, layer.objects, 0, selectedId, cb);
   }
 }
 
@@ -918,6 +1290,16 @@ export function createPanelsView(cb: BurstPanelsCallbacks): BurstPanelsHandle {
     .child(
       iconButton("plus", "New layer", () => {
         cb.addLayer();
+      }),
+    )
+    .child(
+      iconButton("chevron-up", "Move layer up", () => {
+        cb.moveLayer?.(1);
+      }),
+    )
+    .child(
+      iconButton("chevron-down", "Move layer down", () => {
+        cb.moveLayer?.(-1);
       }),
     )
     .child(

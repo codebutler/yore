@@ -9,7 +9,8 @@ import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
-import { loadAppModule, toggleAppVisibility, openApp } from "../../sdk/system/apps.ts";
+import { toggleAppVisibility, openApp } from "../../sdk/system/apps.ts";
+import { Buzz } from "../../sdk/system/scripting/clients.ts";
 import { alertDialog, confirmDialog, customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Button, Text } from "../../sdk/gui/toolkit.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
@@ -181,19 +182,9 @@ export function create(context: AppFactoryContext) {
     const minutes = meetingPhase(event, now()) === "over";
     traceCalendar("openRoom requested", meeting.room, minutes ? "minutes" : "join");
     try {
-      interface BuzzRooms {
-        openRoom?: (
-          slug: string,
-          password?: string | null,
-          opts?: { topic?: string },
-        ) => Promise<void>;
-      }
-      const buzz = (await loadAppModule("buzz")) as BuzzRooms;
-      if (!buzz.openRoom) {
-        await alertDialog("Buzz can't open meeting rooms yet.", { title: "Meeting room" });
-        return;
-      }
-      await buzz.openRoom(meeting.room, meeting.password, {
+      await Buzz.openRoom({
+        slug: meeting.room,
+        password: meeting.password,
         topic: event.title || "(untitled event)",
       });
     } catch (error) {

@@ -84,6 +84,7 @@ const light = [
   ["bun", ["scripts/check-calculator-imports.mjs"]],
   ["bun", ["scripts/build-theme-colors.mjs", "--check"]],
   ["bun", ["scripts/build-wren-bindings.mjs", "--check"]],
+  ["bun", ["scripts/build-app-clients.mjs", "--check"]],
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],

@@ -18,6 +18,7 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
 import { showWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
 import { toggleAppVisibility, loadAppModule } from "../../sdk/system/apps.ts";
+import { Cards } from "../../sdk/system/scripting/clients.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { moveToTrash, pathFor, removeById, appDataFolder } from "../../sdk/system/files.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -308,11 +309,8 @@ export function create(context: AppFactoryContext) {
     const ab = await import("../../sdk/system/contacts.ts");
     await ab.load();
     const existing = ab.findByMailPubkey(pubkey);
-    const cardsMod = (await loadAppModule("cards")) as {
-      show: (opts?: { focusCardId?: string }) => Promise<void>;
-    };
     if (existing) {
-      await cardsMod.show({ focusCardId: existing.id });
+      await Cards.focusCard({ id: existing.id });
       return;
     }
     const name = await newCardDialog(
@@ -323,7 +321,7 @@ export function create(context: AppFactoryContext) {
     if (name == null) return;
     const title = name || fromName || "(unnamed)";
     const card = await ab.upsert({ title, mailPubkey: pubkey });
-    await cardsMod.show({ focusCardId: card.id });
+    await Cards.focusCard({ id: card.id });
   }
 
   async function refreshUnread(): Promise<void> {

@@ -2,7 +2,7 @@ import { fixturePromise } from "../../sdk/std/testing/promise.ts";
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
-import * as apps from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { Window, MarkdownView } from "../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../sdk/gui/internal/window-system.ts";
@@ -203,19 +203,12 @@ test("article links retain native work when Surf closes Help during the callback
     rejectOperation = reject;
   });
   const calls: string[] = [];
-  const module = {
-    openUrl(url: string) {
-      expect(this).toBe(module);
-      calls.push(url);
-      view.dispose();
-      win.dispose();
-      return operation;
-    },
-    show() {
-      calls.push("unexpected fallback");
-    },
-  };
-  const load = spyOn(apps, "loadAppModule").mockReturnValue(Promise.resolve(module));
+  const openTab = spyOn(Surf, "openTab").mockImplementation(({ url }) => {
+    calls.push(url);
+    view.dispose();
+    win.dispose();
+    return operation;
+  });
   try {
     const article = requiredFixtureValue(findArticle(win), "Help article");
     host.renderer.emit({ type: "link", id: article.id, href: "https://example.test/help" });
@@ -243,7 +236,7 @@ test("article links retain native work when Surf closes Help during the callback
     }
     await observe;
   } finally {
-    load.mockRestore();
+    openTab.mockRestore();
     view.dispose();
     win.dispose();
     host.environment.dispose();

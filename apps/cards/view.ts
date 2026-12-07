@@ -50,7 +50,7 @@ import {
   jumpToLetter,
   navigateId,
 } from "./store.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Buzz, Chirp, Mail } from "../../sdk/system/scripting/clients.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
 export interface CardsView {
@@ -349,24 +349,18 @@ function cardsView(cx: ViewCx): {
   async function sendMailAction(): Promise<void> {
     const card = activeCard.get();
     if (!card?.mailPubkey) return;
-    const mod = await loadAppModule("mail");
-    if (!mod.isVisible?.()) await mod.show?.();
-    await mod.openCompose?.({ to: card.mailPubkey, toName: card.title || "" });
+    await Mail.compose({ to: card.mailPubkey, toName: card.title || "" });
   }
   async function openChatAction(): Promise<void> {
     const card = activeCard.get();
     if (!card?.buddiesPubkey) return;
-    const mod = await loadAppModule("buzz");
-    if (!mod.isVisible?.()) await mod.show?.();
-    mod.openIm?.(card.buddiesPubkey);
+    await Buzz.openIm({ pubkey: card.buddiesPubkey });
   }
   async function openDmAction(): Promise<void> {
     const card = activeCard.get();
     const pk = card?.buddiesPubkey || card?.mailPubkey;
     if (!pk) return;
-    const mod = await loadAppModule("chirp");
-    if (!mod.isVisible?.()) await mod.show?.();
-    await (mod as { openDm?: (pk: string) => Promise<void> }).openDm?.(pk);
+    await Chirp.openDm({ pubkey: pk });
   }
   async function copyAction(btn: Button, field: "buddiesPubkey" | "mailPubkey"): Promise<void> {
     const card = activeCard.get();

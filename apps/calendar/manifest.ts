@@ -27,9 +27,10 @@ export const manifest = {
     },
   ],
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
+  // Scriptable surface — see docs/app-isolation.md §4. Store-backed:
   // verbs work whether or not the window is open. Times are ISO strings
   // ("2026-06-11" or "2026-06-11T09:00"), parsed in local time.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     addEvent: {
       description:

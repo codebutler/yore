@@ -35,7 +35,7 @@ import {
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { alertDialog, confirmDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Buzz } from "../../sdk/system/scripting/clients.ts";
 import { openBrowse } from "./browse-window.ts";
 import { countLabel, fmtBytes, fmtSpeed, fmtTime, statusLabel } from "./wire-model.ts";
 import type { ContactRow, LobbyLine, SearchRow, TransferRow, WireStore } from "./store.ts";
@@ -76,17 +76,9 @@ function wireView(cx: ViewCx, opts: WireViewOpts): { root: Window } {
   const store = opts.store;
 
   // ---- Peer context menu (shared: results user cell + hot list rows) --------
-  // loadAppModule's return is an untyped .js export — cast at the seam to the
-  // slice of Buzz's app-instance surface this call site actually uses.
-  interface BuzzModule {
-    openIm?: (pubkey: string) => void;
-    show?: () => Promise<void> | void;
-  }
   async function openImInBuzz(pubkey: string): Promise<void> {
     try {
-      const buzz = (await loadAppModule("buzz")) as BuzzModule;
-      if (typeof buzz.openIm === "function") buzz.openIm(pubkey);
-      else if (typeof buzz.show === "function") await buzz.show();
+      await Buzz.openIm({ pubkey });
     } catch (e) {
       console.warn("[wire] could not open Buzz IM", e);
     }

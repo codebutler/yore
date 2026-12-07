@@ -13,7 +13,8 @@ export const manifest = {
   help: "apps/mail/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     compose: {
       description: "Open a new compose window, optionally pre-filled.",
@@ -23,8 +24,8 @@ export const manifest = {
         subject: { type: "string", optional: true },
         body: { type: "string", optional: true },
         draftId: { type: "string", optional: true },
+        kind: { type: "string", optional: true },
       },
-      jsMethod: "openCompose", // back-compat with existing intent method
     },
   },
 

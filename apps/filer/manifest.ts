@@ -28,8 +28,9 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
   scriptClass: "Filer",
+  scripting: () => import("./scripting.ts"),
   verbs: {
     showDesktop: {
       description: "Minimise every visible window so the desktop is uncovered.",
@@ -37,6 +38,10 @@ export const manifest = {
       // The dispatcher's raise-after-verb (issue #440) would restore a window
       // right after this verb minimized everything — opting out IS the verb.
       raises: false,
+    },
+    openFolder: {
+      description: "Open a Filer window at the given VFS folder path.",
+      args: { path: { type: "string" } },
     },
   },
 };

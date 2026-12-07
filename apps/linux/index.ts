@@ -13,7 +13,8 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // auto-connect): first use boots the kernel on demand, later uses share it.
 // Kernel boot + console multiplexing live in sdk/lib/linux.js.
 
-import { loadAppModule, registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
+import { registerService, quitApp, openApp, APPS } from "../../sdk/system/apps.ts";
+import { Terminal } from "../../sdk/system/scripting/clients.ts";
 import { openMenu } from "../../sdk/gui/menu.ts";
 import { engineMenuModel } from "./engine-menu.ts";
 import { Box, Checkbox, Menu, Text } from "../../sdk/gui/toolkit.ts";
@@ -387,7 +388,7 @@ export function create() {
   // Open a Terminal window whose first tab runs the Linux shell. Terminal owns
   // the window (app:"terminal") — launcher/tray entry points are just this.
   function openTerminal() {
-    return loadAppModule("terminal").then((terminal) => terminal.openWith?.({ shell: "linux" }));
+    return Terminal.openWith({ shell: "linux" });
   }
 
   // Published intent used by the tray. The selected engine boots on demand

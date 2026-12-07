@@ -2,7 +2,7 @@
 // fresh retained Canvas creation per boot/mode-switch, live `.prc`/`.pdb`
 // deployment, and clean teardown. DOM-free (checked by tsconfig.nodom.json).
 
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Filer } from "../../sdk/system/scripting/clients.ts";
 import { openFileDialog } from "../../sdk/system/dialog.ts";
 import { appDataFolder, readBlob } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -276,8 +276,7 @@ export function createPumpkinDriver(
     if (isClosed()) return;
     const dir = appDataFolder("pumpkin");
     await ensureVfsDir(dir);
-    const filer = await loadAppModule("filer");
-    await filer.openFile?.({ path: dir });
+    await Filer.openFolder({ path: dir });
   }
 
   view.commands.install.onRun(() => openInstallDialog());

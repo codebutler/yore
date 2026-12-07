@@ -51,7 +51,7 @@ import {
 } from "./share-out.ts";
 import { routeLink } from "./links.ts";
 import type { Itinerary } from "./itinerary.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Calendar, Mail } from "../../sdk/system/scripting/clients.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
@@ -1071,15 +1071,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     if (!ok) return;
     let added = 0;
     try {
-      const calendar = await loadAppModule("calendar");
-      if (!calendar.addEvent) {
-        await alertDialog("Calendar isn’t available, so the trip was not added.", {
-          parent: window,
-        });
-        return;
-      }
       for (const day of days) {
-        await calendar.addEvent({ ...day, category: "travel" });
+        await Calendar.addEvent({ ...day, category: "travel" });
         added++;
       }
     } catch (e) {
@@ -1097,8 +1090,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const trip = untrack(() => shareable.get());
     if (!trip) return;
     const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
-    const mail = await loadAppModule("mail");
-    await mail.openCompose?.({
+    await Mail.compose({
       subject: m.title,
       body: directionsMailBody(m),
       kind: DIRECTIONS_KIND,

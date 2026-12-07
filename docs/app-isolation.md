@@ -316,8 +316,14 @@ Incremental, app-by-app, desktop stays working throughout.
    not an app-by-app rewrite.
 
 ### Already shipped (foundation)
-- Zod arg-schema validation in the dispatcher + the calc pilot (§4).
-- `scripting:` manifest field + lazy handler module (`docs/cross-app-scripting.md`
-  §7).
-- The DOM-free calc app (`view.ts`/`engine.ts`/`scripting.ts` pass a no-dom check today).
-- One strict root `tsconfig.json` for all `.ts` (the split in §5 forks from it).
+- **No-DOM compilation gates (§5):** `tsconfig.programs-nodom.json` (`scripts/check-programs-nodom.mjs`), `tsconfig.gui.nodom.json`, `tsconfig.std.nodom.json`, `tsconfig.calc.nodom.json`, and `scripts/check-app-nodom.mjs` enforce DOM-free and native-canvas-free program code across `apps/`, `shell/`, and `sdk/{std,gui,system,net,lib,wren}`.
+- **Public-imports & layer-direction gates:** `scripts/check-public-imports.mjs` and `scripts/check-layer-direction.mjs` statically prevent cross-app imports and upward tier imports.
+- **Unified dispatcher seam & gating policy (§2, §8):** `tell()` (`sdk/system/scripting/apps.ts`, re-exported as `tellApp` from `sdk/system/scripting.ts`) routes desktop TypeScript callers (no `Program` or a `trusted` app-factory `Program`) through a shared trusted dispatcher while gating untrusted script `Program`s via `appControlGate(signal)`. Butler's `tell_app` uses `tellApp` directly.
+- **Typed `verb(input, output, run)` contract (§4):** `sdk/system/scripting/verb.ts` + dispatcher input (`BAD_ARGS`) and output (`BAD_RESULT`) schema validation in `sdk/wren/app-dispatch.ts`.
+- **Code-generated typed app clients + CI gate (§4):** `scripts/build-app-clients.mjs` generates self-contained typed clients in `sdk/system/scripting/clients.ts` (zero cross-app imports) checked by `bun run typecheck` (`--check`).
+- **Migrated cross-app intents & callers (§3, §6):** `calc`, `mail` (`jsMethod` retired), `buzz`, `chirp`, `cards`, `surf`, `calendar`, `filer`, and `terminal` expose `scripting.ts` verbs; cross-app callers in `cards`, `atlas`, `wire`, `calendar`, `mail`, `buzz`, `chirp`, `help`, `terminal`, `pumpkin`, `linux`, and `shell/run-dialog` route through `sdk/system/scripting/clients.ts`.
+
+### Remaining work
+- Migrate remaining manifest-only `verbs:` apps (`butler`, `slide`, `stickies`, `text`, `wrench`) to `scripting.ts` `verb()` records and retire the remaining `jsMethod` fields (`text`, `wrench`).
+- Rethink the remaining live-object / callback handoffs (`terminal → linux.openConsole()`, `wrench → terminal.openWith({ command })`, `mail → registerMailPreviews()`, `berrrywine → dosbox.openFile(entry)`).
+- Introduce the sandbox runtime (§9: worker/realm per app over the serialized boundary).

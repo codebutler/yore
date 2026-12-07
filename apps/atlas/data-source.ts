@@ -21,7 +21,7 @@
 import { worldCities } from "./world-cities.ts";
 import { ensureDisc, packages } from "../../sdk/system/packages.ts";
 import { CancelError } from "../../sdk/system/packages/cancel.ts";
-import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
+import { readMaybeGzText } from "../../sdk/system/packages/gz.ts";
 import { readBlob, stat as vfsStat, isEjectable, appDataFolder } from "../../sdk/system/files.ts";
 import { openTiledSource, TiledSource } from "./tiled-source.ts";
 import { openStreetSource, type StreetSource } from "./street-source.ts";
@@ -31,7 +31,7 @@ import { openBusinessesSource, type BusinessesSource } from "./businesses-source
 import { parseBusinessesMeta } from "./businesses/format.ts";
 import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
-import { readSetting, writeSetting } from "../../sdk/platform/storage.ts";
+import { readSetting, writeSetting } from "../../sdk/system/prefs/storage.ts";
 import type { JsonValue } from "../../sdk/std/json-value.ts";
 import type { CatalogRow } from "./disc-status.ts";
 import { hasDirectionsData } from "./layers.ts";

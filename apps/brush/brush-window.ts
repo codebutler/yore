@@ -22,7 +22,7 @@ import {
 } from "../../sdk/gui/canvas-surface.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import type { AppVfs } from "../../sdk/system/files.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import {
   applyStroke,
   clearBrushSurface,

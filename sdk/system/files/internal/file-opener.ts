@@ -271,7 +271,7 @@ export async function openEntry(
   }
   if (entry.type === "wallpaper") {
     if (entry.appId) {
-      const { setWallpaper } = await import("../../../../shell/desktop/wallpaper.ts");
+      const { setWallpaper } = await import("../../wallpaper/internal/persistence.ts");
       await setWallpaper(entry.appId);
     }
     return;

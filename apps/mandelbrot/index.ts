@@ -26,12 +26,12 @@ import {
   type DesktopLayer,
 } from "../../sdk/system/wallpaper.ts";
 import { pushHandler, isTextInput } from "../../sdk/system/keyboard.ts";
-import { onWindowResize } from "../../sdk/platform/display.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { onWindowResize } from "../../sdk/system/environment/host.ts";
+import { viewport } from "../../sdk/system/environment/host.ts";
+import type { Dispose } from "../../sdk/system/lifecycle.ts";
 import { Canvas } from "../../sdk/gui/toolkit.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
-import type { CanvasPixels } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../sdk/gui/canvas.ts";
 import { prefersDark } from "../../sdk/gui/color-scheme.ts";
 import { canvasBlitTarget, type CanvasBlitTarget } from "../../sdk/gui/canvas-surface.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";

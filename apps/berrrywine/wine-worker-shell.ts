@@ -33,14 +33,14 @@ import {
   type CanvasPixels,
   type Window,
 } from "../../sdk/gui/toolkit.ts";
-import { onWindowResize } from "../../sdk/platform/display.ts";
+import { onWindowResize } from "../../sdk/system/environment/host.ts";
 import { dispatchUrl } from "../../sdk/system/urls.ts";
 import {
   readLocalStorage,
   readLocalStoragePrefix,
   removeLocalStorage,
   writeLocalStorage,
-} from "../../sdk/platform/storage.ts";
+} from "../../sdk/system/prefs/storage.ts";
 import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
@@ -50,20 +50,16 @@ import {
   showSingleWindow,
   showWindowGroup,
 } from "../../sdk/system/windows.ts";
-import {
-  activeWindowGroup,
-  bringToFront,
-  workingArea,
-} from "../../sdk/system/windows/internal/index.ts";
+import { activeWindowGroup, bringToFront, workingArea } from "../../sdk/system/windows/state.ts";
 import {
   alertDialog,
   confirmDialog,
   openFileDialog,
   openFolderDialog,
 } from "../../sdk/system/dialog.ts";
-import { createWineAudioBridge } from "../../sdk/platform/audio-bridge.ts";
+import { createWineAudioBridge } from "../../sdk/system/audio/device.ts";
 import { postCanvasBindingsToWorker, postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
-import type { CanvasWorkerTransfer } from "../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasWorkerTransfer } from "../../sdk/gui/canvas.ts";
 import { readBlob, write as vfsWrite } from "../../sdk/system/files.ts";
 import * as vfs from "../../sdk/system/files.ts";
 import { createSab, createServicer } from "../../sdk/system/kernel/futex.ts";
@@ -92,7 +88,7 @@ import {
 } from "./wine-common.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import type * as SocketModule from "../../sdk/net/socket.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import {
   WATCHDOG_TIMEOUT_MS,
   SHUTDOWN_GRACE_MS,

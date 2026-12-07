@@ -1,4 +1,4 @@
-import { installExecutorWorkerHost } from "../../sdk/platform/vendors/executor-worker-host.ts";
+import { installExecutorWorkerHost } from "../../sdk/lib/emulator/executor-worker-host.ts";
 import { workerFramePublisher } from "../../sdk/lib/worker-frame-publisher.ts";
 import { SyncVfsClient, I_TURN } from "../../sdk/system/kernel/futex.ts";
 import { createVfsFs, wasiErrno } from "../../sdk/lib/emscripten-vfs-fs.ts";
@@ -11,7 +11,7 @@ import {
   type ExecutorFs,
   type ExecutorOptions,
 } from "./executor-module.ts";
-import type { ExecutorCanvasTransfer } from "../../sdk/platform/vendors/executor-worker-host.ts";
+import type { ExecutorCanvasTransfer } from "../../sdk/lib/emulator/executor-worker-host.ts";
 
 // Rejection handlers forward the logger's opaque completion. Console overrides
 // can return values or promises; this declaration preserves runtime lookup.

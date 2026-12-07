@@ -39,7 +39,7 @@ import { confirmMacWritesStop } from "../../sdk/system/appletalk.ts";
 import { confirmSmbWritesStop } from "../../sdk/system/smb.ts";
 import { on } from "../../sdk/system/bus.ts";
 import { TOPIC_VNET_STATE } from "../../sdk/system/vnet.ts";
-import { GATEWAY_CIDR6_AUTO } from "../../sdk/system/vnet/internal/config.ts";
+import { GATEWAY_CIDR6_AUTO } from "../../sdk/system/vnet/config.ts";
 import {
   loadFields,
   saveFields,

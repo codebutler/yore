@@ -70,7 +70,7 @@ import type {
 } from "../../sdk/gui/toolkit.ts";
 import { bookmarkCommands, foldCommands } from "../../sdk/gui/code-editor-commands.ts";
 import { editorHistory, type HistoryLabel, type HistoryTimeline } from "../../sdk/lib/history.ts";
-import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
+import type { CodeEditorCollaborationId } from "../../sdk/gui/canvas.ts";
 
 /** A labeled undo history (the History panel's shape — WindowHistory). */
 export interface CodeHistory {

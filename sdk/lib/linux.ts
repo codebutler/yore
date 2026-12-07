@@ -18,7 +18,7 @@ import {
   ENGINE_ABI,
 } from "../../vendor/linux-wasm/runtime/index.ts";
 import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
-import type { CtlSeams } from "./emulator/internal/guest-ctl/protocol.ts";
+import type { CtlSeams } from "../system/vnet/internal/guest-ctl/protocol.ts";
 import { createGuestAudioSink } from "./linux/internal/guest-audio.ts";
 import { serveGuestFs } from "./linux/internal/guest-fs.ts";
 import { serveGuestTray } from "./linux/internal/guest-tray.ts";

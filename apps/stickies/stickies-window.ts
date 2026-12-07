@@ -16,12 +16,12 @@
 
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
-import { viewport } from "../../sdk/platform/viewport.ts";
+import { viewport } from "../../sdk/system/environment/host.ts";
 import { windowWorkArea } from "../../sdk/system/windows.ts";
-import { prefersDarkMode, onColorSchemeChange } from "../../sdk/platform/preferences.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import { prefersDarkMode, onColorSchemeChange } from "../../sdk/system/environment/host.ts";
+import type { Dispose } from "../../sdk/system/lifecycle.ts";
 import { Color, type Window } from "../../sdk/gui/toolkit.ts";
 import { TITLEBAR_H, DEFAULT_W, DEFAULT_H } from "./store.ts";
 import { paperPalette, PAPER_LINE } from "./colors.ts";

@@ -21,7 +21,7 @@ import {
 import type { WineDemo } from "./catalog.ts";
 import type { WineLaunchSetup, WineMount } from "./worker/protocol.ts";
 import { DEMO_COMPANION_REMOTES } from "./companions.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 // The upstream demo site sends neither CORS nor CORP headers, so the page
 // (COEP require-corp) can't fetch it directly — the Yore preview Worker proxies

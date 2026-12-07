@@ -35,15 +35,9 @@ import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildPageView, type PageViewHandle, type PageViewOpts } from "./view.ts";
 import { createPageDriver, pageWindowInstanceKey, type PageEntry, type PageWin } from "./driver.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import {
-  getWindowInstance,
-  setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { pathLabel } from "./page-model.ts";
 import { clearDocumentContext } from "../../sdk/system/awareness.ts";
 import { documentSaveFailing, type DocumentCfg } from "../../sdk/system/documents.ts";

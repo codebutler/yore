@@ -16,7 +16,7 @@ import {
   closeWindow,
   windowWorkArea,
 } from "../../sdk/system/windows.ts";
-import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { openEntry as openFileEntry } from "../../sdk/system/files/opener.ts";
 import { followById } from "../../sdk/system/files/follow.ts";
 import {
   openQuickLook,

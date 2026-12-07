@@ -18,8 +18,8 @@
 // bringing the LAN up doesn't pull them in.
 
 import { promiseFrom } from "../../../std/promise.ts";
-import { serveCtlTcp } from "../../../lib/emulator/internal/guest-ctl/tcp.ts";
-import { CTL_PORT, type CtlSeams } from "../../../lib/emulator/internal/guest-ctl/protocol.ts";
+import { serveCtlTcp } from "./guest-ctl/tcp.ts";
+import { CTL_PORT, type CtlSeams } from "./guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
 import { APPS } from "../../apps.ts";
 import { getClipboardText } from "../../clipboard.ts";

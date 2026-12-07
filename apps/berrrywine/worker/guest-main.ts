@@ -45,7 +45,7 @@ import {
 } from "../wine-common.ts";
 import { wrapLiveFs, type LiveGuestFs, type LiveFsHandle } from "../live-fs.ts";
 import { SyncVfsClient } from "../../../sdk/system/kernel/futex.ts";
-import { watchCanvasCommits } from "../../../sdk/platform/worker-canvas-commits.ts";
+import { watchCanvasCommits } from "../../../sdk/lib/workers.ts";
 import { workerFramePublisher } from "../../../sdk/lib/worker-frame-publisher.ts";
 import { loadClassicWorkerScripts } from "../../../sdk/lib/classic-worker-scripts.ts";
 import { SoftwareCanvas } from "../../../sdk/std/software-canvas2d.ts";

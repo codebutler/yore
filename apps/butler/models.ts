@@ -19,7 +19,7 @@
 // SmolLM2 was the awkward middle (too big for phones, too weak vs.
 // the 3B); Phi never produced replies that felt as on-brand as Llama
 // at the same ~2 GB tier.
-import { isMobileUserAgent } from "../../sdk/platform/system-info.ts";
+import { isMobileUserAgent } from "../../sdk/system/environment/host.ts";
 
 export interface ButlerModel {
   id: string;
@@ -79,7 +79,7 @@ export const MODELS: ButlerModel[] = [
 // enough that the 2.2 GB Llama 3.2 3B usually can't load — pick a
 // phone-friendly default instead. Qwen3 0.6B at ~400 MB is the
 // smallest model in the list that still gives coherent chat replies.
-// (Detection itself lives in sdk/platform/system-info.ts's isMobileUserAgent —
+// (Detection itself lives in sdk/system/environment/host.ts's isMobileUserAgent —
 // it needs the real Navigator type, which this DOM-free file can't name.)
 export const DEFAULT_MODEL_ID = isMobileUserAgent()
   ? "Qwen3-0.6B-q4f16_1-MLC"

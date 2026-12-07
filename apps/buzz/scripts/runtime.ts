@@ -13,7 +13,7 @@ import { beep } from "../../../sdk/system/audio.ts";
 import { now } from "../../../sdk/std/time.ts";
 import { join as joinChatRoom, rooms as chatRooms, type ChatRoom } from "../../../sdk/net/chat.ts";
 import { getRoster } from "../../../sdk/system/presence.ts";
-import { readLocalStorage, writeLocalStorage } from "../../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../../sdk/system/prefs/storage.ts";
 import { BUZZ_MODULE, missingBuzzImport, PRELUDE } from "./prelude.ts";
 import { append as consoleAppend } from "./console.ts";
 import { hostRecord, hostString, hostStringJson, hostNumber, hostBoolean } from "./host-input.ts";
@@ -139,7 +139,7 @@ export async function loadScript(
   let nextTimerId = 1;
 
   // Per-script persistent KV, backed by one localStorage blob per script
-  // (via the sdk/platform/storage.ts capability — this module stays
+  // (via the sdk/system/prefs/storage.ts capability — this module stays
   // DOM-free / nodom-legal).
   const storageKey = `yore.buzz.storage.${name}`;
   const loadStorage = () => {

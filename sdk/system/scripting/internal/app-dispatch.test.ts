@@ -1,4 +1,4 @@
-import { propertyAt } from "../std/record.ts";
+import { propertyAt } from "../../../std/record.ts";
 import type {
   DispatchWindowBounds,
   DispatchAppEntry,
@@ -15,11 +15,11 @@ interface FixtureOptions {
   wm?: Partial<DispatchWm<StubWindow>>;
   dictionary?: DispatcherDependencies["dictionary"];
 }
-import { fixturePromise } from "../std/testing/promise.ts";
+import { fixturePromise } from "../../../std/testing/promise.ts";
 
 import { test, expect } from "bun:test";
 import { createAppDispatcher, DispatchError, isStandardVerb } from "./app-dispatch.ts";
-import { YoreError } from "../std/errors.ts";
+import { YoreError } from "../../../std/errors.ts";
 
 // Build a minimal stub registry/wm. Each test customises as needed.
 function makeFixture({
@@ -496,8 +496,8 @@ test("tell validates args against the scripting module's Zod schema", async () =
 });
 
 test("tell validates input and output on verb() records in scripting.verbs", async () => {
-  const { z } = await import("../../vendor/zod/zod.mjs");
-  const { verb } = await import("../system/scripting/verb.ts");
+  const { z } = await import("../../../../vendor/zod/zod.mjs");
+  const { verb } = await import("../verb.ts");
   const seen: Array<{ key: string; repeat: number }> = [];
   let badReturn = false;
   const { dispatch } = makeFixture({

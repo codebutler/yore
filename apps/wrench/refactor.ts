@@ -22,7 +22,7 @@
 // `[wrench-rename]` lines (and `yore.history.linkDebug` its undo).
 
 import { parseSpecFormulaKey, specFormulaText } from "../../sdk/wren/runtime/spec-model.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import type { CodeEditorTextEdit } from "../../sdk/gui/toolkit.ts";
 import {
   lastStepId,

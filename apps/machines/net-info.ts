@@ -3,8 +3,8 @@
 // (bun-tested leaf): URL formatting + learned-address picking only; the live
 // wiring (getPortAddrs polling, reach-policy reads/writes) lives in index.ts.
 
-import { formatProxyNodeUrl, sanitizeDnsLabel } from "../../sdk/system/vnet/internal/proxy/dns.ts";
-import type { AddrLearnEntry } from "../../sdk/system/vnet/internal/addr-learn.ts";
+import { formatProxyNodeUrl, sanitizeDnsLabel } from "../../sdk/system/vnet/proxy.ts";
+import type { AddrLearnEntry } from "../../sdk/system/vnet/guests.ts";
 
 /** Everything the view renders for one running VM's Network section. */
 export interface VmNetInfo {
@@ -16,7 +16,7 @@ export interface VmNetInfo {
   ip4: string | null;
   /** `http://<vmlabel>.<host>-<key>.<zone>/`, null when unavailable. */
   url: string | null;
-  /** Reach policy (sdk/system/vnet/internal/reach-policy.ts) — default off. */
+  /** Reach policy (sdk/system/vnet/guests.ts) — default off. */
   reachable: boolean;
   /** Display form of the port allowlist ("" = all ports while reachable). */
   portsText: string;

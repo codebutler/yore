@@ -10,12 +10,12 @@
 import { ENGINE_ABI } from "../../../../vendor/linux-wasm/runtime/index.ts";
 import { installCore, type InstallDeps, type DiscRecord } from "./install.ts";
 import type { PackageEntry } from "./registry.ts";
-import type { NixWasmMode } from "../../../lib/linux/internal/mode.ts";
 import {
   parseStateBaselineManifest,
+  type NixWasmMode,
   type LinuxStateBaseSource,
   type LinuxStateBaseline,
-} from "../../../lib/linux/internal/state-baseline.ts";
+} from "./linux-baseline-manifest.ts";
 import { discPath } from "./discs.ts";
 
 const CHANNEL_URL = "https://pc-previews.eric-c6b.workers.dev/packages/linux/latest.json";

@@ -6,7 +6,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // surface is direct Widget composition; no document/window reads or native
 // node types cross this module.
 
-import { fontsReady } from "../../sdk/platform/fonts.ts";
+import { fontsReady } from "../../sdk/system/environment/host.ts";
 import {
   Box,
   Canvas,
@@ -39,7 +39,7 @@ import {
   type PresetPlaylist,
 } from "./milkdrop-playlist.ts";
 import { applyReorder } from "../../sdk/gui/drag-reorder.ts";
-import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/platform/audio.ts";
+import { hasAnalysers, readFrequencyData, readWaveData } from "../../sdk/system/audio/device.ts";
 import { isMobile } from "../../sdk/system/environment.ts";
 import { createSeekBar } from "../../sdk/gui/seek-bar.ts";
 import { mountSequencer, type SequencerHandle } from "./sequencer.ts";

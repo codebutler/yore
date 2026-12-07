@@ -203,7 +203,10 @@ function onStateChange(next: string) {
 
 // ── Boot ────────────────────────────────────────────────────────────────
 
+import { registerNetworkStatusOpener } from "../../sdk/system/yorenet/status.ts";
+
 export function initNetwork() {
+  registerNetworkStatusOpener(() => openNetworkStatus().then(() => undefined));
   addTray({
     id: TRAY_ID,
     label: LABEL_PER_STATE.offline,

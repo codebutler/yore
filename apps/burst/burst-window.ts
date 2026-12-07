@@ -81,7 +81,7 @@ import type {
   VectorCanvasNode,
   VectorCanvasPngOptions,
   VectorCanvasState,
-} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+} from "../../sdk/gui/canvas.ts";
 import {
   Menu,
   type Artboard,
@@ -92,14 +92,13 @@ import {
   type VectorCanvasTextEdit,
   type WindowKeySample,
 } from "../../sdk/gui/toolkit.ts";
-import { measureImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/system/canvas.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
 import { ZOOM_LEVELS, type BurstViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { createWindowInstanceKey, setWindowHistory } from "../../sdk/system/windows/state.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type {

@@ -5,7 +5,7 @@
 // Omnia disc package (issue #288) and read off the mounted volume via the VFS.
 
 import { ensureDisc } from "../../sdk/system/packages.ts";
-import { readMaybeGzText } from "../../sdk/system/packages/internal/gz.ts";
+import { readMaybeGzText } from "../../sdk/system/packages/gz.ts";
 import { readBlob, stat as vfsStat, appDataFolder } from "../../sdk/system/files.ts";
 import { queryTerms, shardsForTerms, rankDocs } from "../../sdk/std/fts.ts";
 import { parse } from "../../sdk/std/json.ts";

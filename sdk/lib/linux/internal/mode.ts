@@ -1,8 +1,9 @@
 // Linux engine preference. An explicit saved choice wins.
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import type { NixWasmMode } from "../../../system/packages/internal/linux-baseline-manifest.ts";
 
 export type LinuxEngineChoice = "debian" | "mmu" | "nommu";
-export type NixWasmMode = "mmu" | "nommu";
+export type { NixWasmMode };
 
 const MODE_KEY = "yore.linux.mode";
 

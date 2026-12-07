@@ -42,7 +42,7 @@ import {
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
 import { clearDocumentContext, setDocumentContext } from "../../sdk/system/awareness.ts";
-import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/internal/index.ts";
+import { TOPIC_WINDOWS_CHANGED } from "../../sdk/system/windows/state.ts";
 import * as share from "./share.ts";
 import { textRetirement } from "./share-retirement.ts";
 import {
@@ -57,17 +57,17 @@ import {
 } from "../../sdk/system/speech.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
+} from "../../sdk/system/windows/state.ts";
 import {
   isWindowDocumentEdited,
   setWindowHistory,
   setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { signal } from "../../sdk/std/signal.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -204,7 +204,7 @@ export function create() {
       async build(win: WinHandle, format: string) {
         const text = getWindowInstance(win, textWindowInstanceKey)?.view.editor.getValue() ?? "";
         if (format === "txt" || format === "md") return text; // already plain text / markdown
-        const { pdfFromText } = await import("../../sdk/platform/vendors/pdf-export.ts");
+        const { pdfFromText } = await import("../../sdk/lib/pdf.ts");
         return pdfFromText(text);
       },
     },

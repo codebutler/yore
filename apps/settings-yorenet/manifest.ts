@@ -55,6 +55,6 @@ export const manifest = {
     identity: "yore",
     listen: [{ port: 80, protocol: "http" }],
     dns: { zone: "yore.internal" },
-    module: () => import("../../sdk/system/web/internal/proxy.ts"),
+    module: () => import("../../sdk/system/web/proxy.ts"),
   },
 };

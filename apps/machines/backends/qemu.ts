@@ -31,7 +31,7 @@
 
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
+import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import { getInstalledImage } from "../image-store.ts";
 import { MONITOR_CHR_SLOT, QEMU_PROFILES } from "./qemu-catalog.ts";
 import { audioDebugOn, mouseDbg } from "./mouse-debug.ts";
@@ -45,8 +45,8 @@ import { createAudioBridge, type QemuAudioBridge } from "./qemu-audio-bridge.ts"
 import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/system/environment/host.ts";
+import type { Dispose } from "../../../sdk/system/lifecycle.ts";
 import { readSystemClipboard, writeSystemClipboardRaw } from "../../../sdk/system/clipboard.ts";
 import type {
   Backend,
@@ -56,7 +56,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
-import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../../sdk/gui/canvas.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
 import {
   createBackendLifetime,
@@ -350,8 +350,8 @@ export const qemuBackend: Backend = {
         // this resolves.
         lifetime.own(
           Promise.all([
-            import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-            import("../../../sdk/system/vnet/internal/guest-services.ts"),
+            import("../../../sdk/lib/emulator/vsock.ts"),
+            import("../../../sdk/system/vnet/guest-services.ts"),
           ]).then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
             if (lifetime.isActive()) stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
           }),

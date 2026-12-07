@@ -16,7 +16,7 @@ import {
   type FileIcon,
   type FileRecord,
 } from "../../sdk/system/files.ts";
-import { CELL } from "../../sdk/system/windows/internal/state.ts";
+import { CELL } from "../../sdk/system/windows/state.ts";
 
 /** A sticky note's record: a note plus how its window looks. */
 export interface StickyRecord extends FileRecord {

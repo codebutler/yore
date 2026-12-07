@@ -52,16 +52,16 @@ import {
   type MacMount,
 } from "./mac-volume-servicer.ts";
 import { createMacTcpServicer, type MacTcpServicer } from "./mactcp-servicer.ts";
-import { getSharedNetProvider } from "../../sdk/system/kernel/internal/wasi/net-backend.ts";
+import { getSharedNetProvider } from "../../sdk/system/kernel/wasi.ts";
 import { DATA_OFFSET } from "../../sdk/system/kernel/futex.ts";
 import { copyText, getClipboardText } from "../../sdk/system/clipboard.ts";
-import { createPcmPlayer } from "../../sdk/platform/audio.ts";
-import { workingArea } from "../../sdk/system/windows/internal/index.ts";
+import { createPcmPlayer } from "../../sdk/system/audio/device.ts";
+import { workingArea } from "../../sdk/system/windows/state.ts";
 import { onPointer } from "../../sdk/system/screen.ts";
-import type { Dispose } from "../../sdk/platform/lifecycle.ts";
+import type { Dispose } from "../../sdk/system/lifecycle.ts";
 import { Box, Canvas, hexColor as hex } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 

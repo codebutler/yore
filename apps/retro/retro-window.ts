@@ -15,7 +15,7 @@ import {
   type DocumentCfg,
 } from "../../sdk/system/documents.ts";
 import { list, readBlob, stat, watch, folder } from "../../sdk/system/files.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
 import { ROM_EXTS, SYSTEMS, systemForFilename } from "./manifest.ts";
 import { Box, Canvas, IconGrid, hexColor as hex, Text } from "../../sdk/gui/toolkit.ts";

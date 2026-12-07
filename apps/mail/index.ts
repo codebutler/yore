@@ -59,7 +59,7 @@ function currentIdentity(): PublicIdentity {
   if (!me) throw new Error("identity not loaded");
   return me;
 }
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { createMailTray } from "./tray.ts";
 import { composeDraft } from "./compose-draft.ts";
 import { buildMailView, type MailViewHandle, type MailViewOpts } from "./view.ts";

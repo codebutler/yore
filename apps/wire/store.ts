@@ -589,7 +589,7 @@ export function createWireStore(opts: WireStoreOpts = {}): WireStore {
           if (!isLive()) return;
           const entry = await stat(path);
           if (!isLive() || !entry) return;
-          const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
+          const { openEntry } = await import("../../sdk/system/files/opener.ts");
           if (!isLive()) return;
           await openEntry(entry);
         } catch (e) {

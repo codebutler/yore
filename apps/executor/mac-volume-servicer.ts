@@ -32,7 +32,7 @@ import {
   I_TURN,
   TURN_WORKER,
 } from "../../sdk/system/kernel/futex.ts";
-import { VfsError } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { VfsError } from "../../sdk/system/kernel/wasi.ts";
 import { macVolumeBacking, type MacVfsApi } from "./mac-volume-backing.ts";
 
 /** Minimal Atomics.waitAsync typing (lib.dom doesn't yet declare it everywhere).

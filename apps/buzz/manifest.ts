@@ -32,7 +32,7 @@ export const manifest = {
       { port: 5190, protocol: "oscar" },
     ],
     dns: { zone: "buzz.internal" },
-    module: () => import("../../sdk/system/chat-proxy/internal/index.ts"),
+    module: () => import("../../sdk/system/chat-proxy/service.ts"),
   },
 
   // Buzz's own Wren module, what a Buzz script imports (`import "buzz" for

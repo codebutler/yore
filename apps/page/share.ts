@@ -11,8 +11,8 @@
 // editor from an HTML string), so this module never imports the editor's
 // sanitizer directly.
 
-import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
-import { applyTextDiff } from "../../sdk/net/yorelink/internal/text-diff.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
+import { applyTextDiff } from "../../sdk/net/yorelink/collab.ts";
 import { createPageBinding, type PageShareEntry } from "./share-binding.ts";
 
 const collab = createYoreLink<PageShareEntry>({

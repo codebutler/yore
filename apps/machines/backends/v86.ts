@@ -38,10 +38,10 @@ import { createActivityEmitter } from "./device-activity.ts";
 import { VsockMux } from "./vsock-mux.ts";
 import { createV86NetworkStream } from "../../../vendor/tcpip/tcpip.mjs";
 import * as vnet from "../../../sdk/system/vnet.ts";
-import { registerVmName } from "../../../sdk/system/vnet/internal/vm-names.ts";
+import { registerVmName } from "../../../sdk/system/vnet/guests.ts";
 import { createAsyncOperationQueue } from "../media-ops.ts";
-import { onGlobalKeys, type KeySample } from "../../../sdk/platform/input.ts";
-import type { Dispose } from "../../../sdk/platform/lifecycle.ts";
+import { onGlobalKeys, type KeySample } from "../../../sdk/system/environment/host.ts";
+import type { Dispose } from "../../../sdk/system/lifecycle.ts";
 import type {
   Backend,
   ImageAsset,
@@ -50,7 +50,7 @@ import type {
   SettingsField,
   VmHandle,
 } from "./backend-types.ts";
-import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
+import type { CanvasPixels } from "../../../sdk/gui/canvas.ts";
 import { packFromV86State, unpackToV86State } from "../../../sdk/lib/emulator/disk-overlay.ts";
 import { canvasBlitTarget } from "../../../sdk/gui/canvas-surface.ts";
 import {
@@ -133,10 +133,8 @@ function withDefault(choices: number[], def: number): number[] {
 
 // The worker is a Blob worker with no usable base URL; it loads its platform
 // adapter from this absolute URL (see v86-worker.ts `loadHost`).
-const v86WorkerHostUrl = new URL(
-  "../../../sdk/platform/vendors/v86-worker-host.ts",
-  import.meta.url,
-).href;
+const v86WorkerHostUrl = new URL("../../../sdk/lib/emulator/v86-worker-host.ts", import.meta.url)
+  .href;
 const wasmPath = new URL("../../../vendor/v86/v86.wasm", import.meta.url).href;
 const biosUrl = new URL("../../../vendor/v86/bios/seabios.bin", import.meta.url).href;
 const vgaBiosUrl = new URL("../../../vendor/v86/bios/vgabios.bin", import.meta.url).href;
@@ -398,8 +396,8 @@ export const v86Backend: Backend = {
         // every guest connection answered with RST and nothing in the console.
         lifetime.own(
           Promise.all([
-            import("../../../sdk/lib/emulator/internal/guest-ctl/vsock.ts"),
-            import("../../../sdk/system/vnet/internal/guest-services.ts"),
+            import("../../../sdk/lib/emulator/vsock.ts"),
+            import("../../../sdk/system/vnet/guest-services.ts"),
           ])
             .then(([{ serveCtlVsock }, { buildGuestCtlSeams }]) => {
               if (lifetime.isActive()) stopCtlVsock = serveCtlVsock(vsockMux, buildGuestCtlSeams());
@@ -584,7 +582,7 @@ export const v86Backend: Backend = {
       // await can't open a gap where early worker messages are dropped.
       if (config.pc_vfs_9p || config.pc_vfs_9p_extra) {
         const { getNinePServer, allocCid } =
-          await import("../../../sdk/system/vnet/internal/guest-services.ts");
+          await import("../../../sdk/system/vnet/guest-services.ts");
         const server = getNinePServer();
         const makeBridge = (dev: number) =>
           ninepBridges.set(

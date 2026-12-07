@@ -31,7 +31,11 @@ import {
   richParagraphSelection,
   richWordSelection,
 } from "../rich-text-words.ts";
-import { buildRichTextProjection } from "./rich-text-projection.ts";
+import {
+  buildRichTextProjection,
+  normalizeRootBlockHit,
+  readSelectionEndpoints,
+} from "./rich-text-projection.ts";
 import type {
   RichTextTreePoint,
   RichTextTreePresentation,
@@ -412,7 +416,25 @@ export class RichTextSurface {
               projection.releaseSelectionEcho();
               const current = rootSelection(this.root);
               if (!current) throw new Error("Rich text host has no selection service");
-              const observed = projection.readSelection(current, this.shadowRoots());
+              const shadowRoots = this.shadowRoots();
+              if (!extend) {
+                const endpoints = readSelectionEndpoints(current, this.editor, shadowRoots);
+                if (
+                  endpoints &&
+                  endpoints.anchorNode === this.editor &&
+                  endpoints.focusNode === this.editor &&
+                  endpoints.anchorOffset === endpoints.focusOffset
+                ) {
+                  const normalized = normalizeRootBlockHit(
+                    this.editor,
+                    endpoints.focusNode,
+                    endpoints.focusOffset,
+                  );
+                  const point = projection.point(normalized.node, normalized.offset);
+                  return { anchor: point, focus: point };
+                }
+              }
+              const observed = projection.readSelection(current, shadowRoots);
               if (observed.type !== "selection")
                 throw new Error("Rich navigation left its surface");
               return observed.selection;
@@ -473,9 +495,10 @@ export class RichTextSurface {
       const node = position?.offsetNode ?? range?.startContainer;
       if (!node || !this.editor.contains(node)) return null;
       if (!this.sharedView) throw new Error("Rich pointer has no presentation");
-      const offset = position?.offset ?? range?.startOffset;
-      if (offset === undefined) return null;
-      return this.sharedView.projection.point(node, offset);
+      const rawOffset = position?.offset ?? range?.startOffset;
+      if (rawOffset === undefined) return null;
+      const normalized = normalizeRootBlockHit(this.editor, node, rawOffset, event.clientY);
+      return this.sharedView.projection.point(normalized.node, normalized.offset);
     };
     const presses = new EditorClicks();
     const down = (event: PointerEvent) => {

@@ -5,7 +5,23 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T15:05:00Z</updated>
+  <updated>2026-12-07T15:46:30Z</updated>
+  <entry>
+    <title>Street-Name Lettering at z15 and Five US Atlas Follow-Ups</title>
+    <id>2026-12-07-atlas-street-lettering-and-followups</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-atlas-street-lettering-and-followups.md"/>
+    <published>2026-12-07T15:46:30Z</published>
+    <updated>2026-12-07T15:46:30Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="atlas"/>
+    <category term="typography"/>
+    <category term="tiger"/>
+    <category term="routing"/>
+    <category term="printing"/>
+    <category term="streaming"/>
+    <summary>Turned on road-aligned street-name lettering at zoom 15+ across all street discs, streamed graph.bin v3 directly out of deflate Blobs, wired elevation profiles into printed strip-map booklets, unlocked Play Years on pre-1980 history overlays, added progressive route previews while stitching, and moved graph-router tests onto modern street fixtures.</summary>
+    <content type="text/markdown" src="2026-12-07-atlas-street-lettering-and-followups.md"/>
+  </entry>
   <entry>
     <title>Finishing Atlas&#39;s Offscreen Layers and Native Mac Pinch</title>
     <id>2026-12-07-atlas-layers-and-mac-pinch</id>

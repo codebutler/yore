@@ -946,7 +946,22 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   test) there is no Float row and a drag released outside the layout cancels. The drag guides are a
   body-level surface in the `dockGuide` z-band (`sdk/platform/z-bands.ts` —
   the ONE desktop z table; `css/tokens.css` mirrors it under test), so they
-  paint over floats. `DockPanelFrame` (internal: DockLayout's own part, not a
+  paint over floats. **Named layouts (D5)** let users save, switch, and delete
+  custom arrangements (`saveLayout(name)`, `applyLayout(name)`,
+  `deleteLayout(name)`, `savedLayouts()`, `activeLayout()`, `layoutsMenu()`):
+  persisted under `yore-dock.<persistKey>:layouts` (shared across windows of
+  the same app), surfaced in `viewMenuItems()` (`Layouts ▸` above `Reset
+  Layout`) and as `view.layouts` / `view.save-layout` window commands
+  (`Save Layout…` prompts through `WindowHost.prompt`). **Cross-window panel
+  dragging (D6)** lets a panel header drag or a floating tool window drag dock
+  into any other mounted `DockLayout` in the same UI environment that shares
+  its drag key (`options.key ?? options.persistKey`, coordinated by
+  `sdk/gui/internal/dock-drag.ts` over `frontmostWindowAt(x, y, excludeFrameId)`):
+  if the target does not declare that panel id, the live panel entry (host,
+  tools, reactive scope) transfers without rebuilding; if the target already
+  declares that id (two windows of the same app), the source closes its copy
+  and the target docks its own copy at the drop target (`onPanelAdopt` notifies
+  the receiving layout). `DockPanelFrame` (internal: DockLayout's own part, not a
   program widget) is the titled frame around one dock group — tabs on TOP: a lone panel gets a header band (icon, title, tools,
   pushpin, close), several get a `subtle` reorderable tab strip. It replaces
   hand-rolled panel header bands (Burst's old `sectionHead()`); `DockLayout`

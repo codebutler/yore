@@ -25,6 +25,7 @@ record DockFloatRect {
 }
 
 record DockLayoutOptions {
+  key as String or Null
   persistKey as String or Null
   defaultLayout as DockLayoutValue or Null
   modes as Map(of String, DockLayoutValue) or Null
@@ -890,6 +891,26 @@ class DockLayout is Widget {
   // The current mode's name.
   getMode() as String
 
+  // The names of user-saved layouts, in save order.
+  savedLayouts() as List(of String)
+
+  // The saved layout currently applied, or null once modified or reset.
+  activeLayout() as String or Null
+
+  // Save the current arrangement under `name` (overwriting if it exists).
+  saveLayout(name as String) as DockLayout
+
+  // Apply a previously saved named layout, moving live panel content without
+  // rebuilding it. No-op when `name` is not saved.
+  applyLayout(name as String) as DockLayout
+
+  // Delete a saved named layout.
+  deleteLayout(name as String) as DockLayout
+
+  // Ready-made "Layouts" submenu: saved layouts (checked when active), Save
+  // Layout…, and Delete Layout ▸ — rebuilt as it opens.
+  layoutsMenu() as Menu
+
   // Docked, floating or auto-hidden — true until the panel is closed.
   isPanelVisible(id as String) as Bool
 
@@ -898,8 +919,8 @@ class DockLayout is Widget {
 
   // Ready-made "View" items, made fresh: the rows of the panels' View
   // commands (one per closable panel, checked while it is docked, tabbed,
-  // floating or auto-hidden; choosing it toggles the panel), then Reset
-  // Layout — for an app's own View menu to include as it opens.
+  // floating or auto-hidden; choosing it toggles the panel), then Layouts ▸
+  // and Reset Layout — for an app's own View menu to include as it opens.
   viewMenuItems() as List(of Menu)
 
   // The View items as one menu (the Panels▾ button's), rebuilt as it opens.
@@ -926,6 +947,10 @@ class DockLayout is Widget {
   // A panel without `content` is showing for the first time: build it and
   // hand it over with `panelContent(id, widget)`.
   onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))
+
+  // A panel dropped onto this layout from another DockLayout sharing its drag
+  // key (D6). Called after the panel has been docked here.
+  onPanelAdopt(fn as Fn(DockPanelAdoptRequest))
 }
 
 // A dock layout's whole arrangement: what `DockLayout` shows and stores.
@@ -1462,6 +1487,21 @@ class ArtboardResize(of T as Artboard) {
 
   // The height, in pixels.
   height as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// A panel dropped onto this layout from another DockLayout sharing its drag
+// key.
+class DockPanelAdoptRequest(of T as DockLayout) {
+  // The adopted panel's id.
+  panel as String
+
+  // True when this layout took over the source's live panel (it was not
+  // previously declared here); false when this layout already declared the
+  // panel and docked its own copy while the source closed its copy.
+  transferred as Bool
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null

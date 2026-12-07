@@ -93,6 +93,7 @@ export {
   DOCK_DEFAULT_MODE,
   DockLayout,
   type DockLayoutOptions,
+  type DockPanelAdoptRequest,
   type DockPanelSpec,
 } from "./internal/widgets/dock-layout.ts";
 export {

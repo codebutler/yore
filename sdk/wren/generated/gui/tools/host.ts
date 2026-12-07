@@ -501,6 +501,27 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         o.mode(a.name);
       },
       getMode: (_a, _c) => o.getMode(),
+      savedLayouts: (_a, _c) => {
+        const r = o.savedLayouts();
+        return [...r];
+      },
+      activeLayout: (_a, _c) => {
+        const r = o.activeLayout();
+        return nul(r);
+      },
+      saveLayout: (a, _c) => {
+        o.saveLayout(a.name);
+      },
+      applyLayout: (a, _c) => {
+        o.applyLayout(a.name);
+      },
+      deleteLayout: (a, _c) => {
+        o.deleteLayout(a.name);
+      },
+      layoutsMenu: (_a, _c) => {
+        const r = o.layoutsMenu();
+        return wrapMenu.wrap(r);
+      },
       isPanelVisible: (a, _c) => o.isPanelVisible(a.id),
       slidOut: (_a, _c) => {
         const r = o.slidOut();
@@ -539,6 +560,11 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       PanelNeeded: (fire) => {
         o.onPanelNeeded((p0) => {
           fire({ e: { id: p0 } });
+        });
+      },
+      PanelAdopt: (fire) => {
+        o.onPanelAdopt((p0) => {
+          fire({ e: { panel: p0.panel, transferred: p0.transferred } });
         });
       },
     },

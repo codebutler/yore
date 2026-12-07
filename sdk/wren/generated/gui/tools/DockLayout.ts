@@ -6,6 +6,7 @@ import { t } from "../../../bindings/types.ts";
 import { Button } from "../toolkit/Button.ts";
 import { DockLayoutPanelNeededEvent } from "./DockLayoutPanelNeededEvent.ts";
 import { DockLayoutValue } from "./DockLayoutValue.ts";
+import { DockPanelAdoptRequest } from "./DockPanelAdoptRequest.ts";
 import { Menu } from "../toolkit/Menu.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -22,6 +23,7 @@ export const DockLayout = defineClass("DockLayout", {
         options: t.optional(
           t.record(
             {
+              key: t.optional(t.string),
               persistKey: t.optional(t.string),
               defaultLayout: t.optional(t.value(DockLayoutValue)),
               modes: t.optional(t.map(t.value(DockLayoutValue))),
@@ -236,6 +238,33 @@ export const DockLayout = defineClass("DockLayout", {
       { fluent: true, nowait: true },
     ),
     getMode: method({}, t.string, "The current mode's name."),
+    savedLayouts: method({}, t.list(t.string), "The names of user-saved layouts, in save order."),
+    activeLayout: method(
+      {},
+      t.optional(t.string),
+      "The saved layout currently applied, or null once modified or reset.",
+    ),
+    saveLayout: method(
+      { name: t.string },
+      t.void,
+      "Save the current arrangement under `name` (overwriting if it exists).",
+      { fluent: true, nowait: true },
+    ),
+    applyLayout: method(
+      { name: t.string },
+      t.void,
+      "Apply a previously saved named layout, moving live panel content without rebuilding it. No-op when `name` is not saved.",
+      { fluent: true, nowait: true },
+    ),
+    deleteLayout: method({ name: t.string }, t.void, "Delete a saved named layout.", {
+      fluent: true,
+      nowait: true,
+    }),
+    layoutsMenu: method(
+      {},
+      t.handle(Menu),
+      'Ready-made "Layouts" submenu: saved layouts (checked when active), Save Layout…, and Delete Layout ▸ — rebuilt as it opens.',
+    ),
     isPanelVisible: method(
       { id: t.string },
       t.bool,
@@ -245,7 +274,7 @@ export const DockLayout = defineClass("DockLayout", {
     viewMenuItems: method(
       {},
       t.list(t.handle(Menu)),
-      "Ready-made \"View\" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.",
+      "Ready-made \"View\" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Layouts ▸ and Reset Layout — for an app's own View menu to include as it opens.",
     ),
     viewMenu: method(
       {},
@@ -266,6 +295,10 @@ export const DockLayout = defineClass("DockLayout", {
     PanelNeeded: event(
       { e: t.value(DockLayoutPanelNeededEvent) },
       "A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.",
+    ),
+    PanelAdopt: event(
+      { e: t.value(DockPanelAdoptRequest) },
+      "A panel dropped onto this layout from another DockLayout sharing its drag key (D6). Called after the panel has been docked here.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

@@ -5130,14 +5130,21 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `layoutText()` → `gui/tools.DockLayout.layoutText` — `layoutText() as String`. The current mode's arrangement as text, the form `startupLayout` takes: a designer that let the user arrange the panels stores it.
 - `mode(_)` → `gui/tools.DockLayout.mode` — `mode(name as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `getMode()` → `gui/tools.DockLayout.getMode` — `getMode() as String`. The current mode's name.
+- `savedLayouts()` → `gui/tools.DockLayout.savedLayouts` — `savedLayouts() as List(of String)`. The names of user-saved layouts, in save order.
+- `activeLayout()` → `gui/tools.DockLayout.activeLayout` — `activeLayout() as String or Null`. The saved layout currently applied, or null once modified or reset.
+- `saveLayout(_)` → `gui/tools.DockLayout.saveLayout` — `saveLayout(name as String)`. Save the current arrangement under `name` (overwriting if it exists).
+- `applyLayout(_)` → `gui/tools.DockLayout.applyLayout` — `applyLayout(name as String)`. Apply a previously saved named layout, moving live panel content without rebuilding it. No-op when `name` is not saved.
+- `deleteLayout(_)` → `gui/tools.DockLayout.deleteLayout` — `deleteLayout(name as String)`. Delete a saved named layout.
+- `layoutsMenu()` → `gui/tools.DockLayout.layoutsMenu` — `layoutsMenu() as Menu`. Ready-made "Layouts" submenu: saved layouts (checked when active), Save Layout…, and Delete Layout ▸ — rebuilt as it opens.
 - `isPanelVisible(_)` → `gui/tools.DockLayout.isPanelVisible` — `isPanelVisible(id as String) as Bool`. Docked, floating or auto-hidden — true until the panel is closed.
 - `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() as String or Null`. The auto-hidden panel currently slid out, or null.
-- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
+- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Layouts ▸ and Reset Layout — for an app's own View menu to include as it opens.
 - `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() as Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
 - `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `onLayoutChange(_)` → `gui/tools.DockLayout.onLayoutChange` — `onLayoutChange(fn as Fn(DockLayoutValue))`. The arrangement changed: a panel moved, opened, closed, floated, was pinned or resized.
 - `onPanelNeeded(_)` → `gui/tools.DockLayout.onPanelNeeded` — `onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
+- `onPanelAdopt(_)` → `gui/tools.DockLayout.onPanelAdopt` — `onPanelAdopt(fn as Fn(DockPanelAdoptRequest))`. A panel dropped onto this layout from another DockLayout sharing its drag key (D6). Called after the panel has been docked here.
 
 ## DockLayoutValue (value, import "gui/tools")
 
@@ -5321,6 +5328,14 @@ A proposed surface size and where the drag is.
 - `phase` — `phase as "preview" or "commit" or "cancel"`. `preview` while dragging, `commit` on release (possibly the unchanged size), `cancel` — carrying the size the drag started from — when the pointer is lost.
 - `width` — `width as Num`. The width, in pixels.
 - `height` — `height as Num`. The height, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## DockPanelAdoptRequest (value, import "gui/tools")
+
+A panel dropped onto this layout from another DockLayout sharing its drag key.
+
+- `panel` — `panel as String`. The adopted panel's id.
+- `transferred` — `transferred as Bool`. True when this layout took over the source's live panel (it was not previously declared here); false when this layout already declared the panel and docked its own copy while the source closed its copy.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DockAnchor (value, import "gui/tools")

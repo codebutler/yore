@@ -10,11 +10,14 @@ import { structuralLimit } from "./structural-input-limit-error.ts";
 import { widgetStateIn, type WidgetStateStore } from "../host-services.ts";
 import type { Rect } from "../../../platform/renderer/types.ts";
 import { viewport } from "../../../platform/viewport.ts";
+import { hasWindowStack } from "../../../platform/window-stack.ts";
+import { dockDrag, type DockPanelRelease, type DockPeer } from "../dock-drag.ts";
 import {
   DOCK_GUIDE_SIZE,
   DOCK_MIN_PX,
   DOCK_SIDES,
   DOCK_SIZE_POLICY,
+  MAX_NAMED_LAYOUTS,
   activatePanel,
   autoHideExtent,
   autoHideSideOf,
@@ -34,15 +37,18 @@ import {
   nearestSide,
   nodeAt,
   parse,
+  parseNamedLayouts,
   dockCenter,
   dockLayout,
   pathOfPanel,
   pinPanel,
   reconcile,
+  removePanel,
   reorderTab,
   resizeAutoHide,
   resizeSplit,
   serialize,
+  serializeNamedLayouts,
   showPanel,
   unpinPanel,
   type DockFloatRect,
@@ -151,10 +157,27 @@ export interface DockPanelConfig {
   readonly minHeight?: number;
 }
 
+/** A panel dropped onto this layout from another DockLayout sharing its drag key. */
+export interface DockPanelAdoptRequest {
+  /** The adopted panel's id. */
+  readonly panel: string;
+  /** The window the panel was dragged from, or null. */
+  readonly from: Window | null;
+  /** True when this layout took over the source's live panel (it was not
+   *  previously declared here); false when this layout already declared the
+   *  panel and docked its own copy while the source closed its copy. */
+  readonly transferred: boolean;
+}
+
 /** What a DockLayout starts from. */
 export interface DockLayoutOptions {
+  /** Shared cross-window drag key: dock layouts with the same key accept each
+   *  other's panels across windows. Defaults to `persistKey` when set; omit
+   *  both to keep drags inside this layout. */
+  readonly key?: string;
   /** Persist the arrangement under `yore-dock.<persistKey>` (the default
-   *  mode) and `yore-dock.<persistKey>#<mode>` (each named mode). */
+   *  mode), `yore-dock.<persistKey>#<mode>` (each named mode), and
+   *  `yore-dock.<persistKey>:layouts` (user-saved named layouts). */
   readonly persistKey?: string;
   /** The arrangement it starts with and `reset` returns to. Default: the
    *  center alone. */
@@ -178,6 +201,9 @@ interface PanelEntry {
   /** A panel without `content`: `onPanelNeeded` has been asked (or is about
    *  to be), and `panelContent` has not answered yet. */
   asked: boolean;
+  /** Reactive scope owned by lazy content built in `onPanelNeeded`; travels
+   *  with the entry if it transfers to another DockLayout. */
+  disposeScope: Dispose | null;
 }
 
 type SplitShell = SplitShellOf<DockLeaf>;
@@ -242,12 +268,15 @@ interface FloatShell {
   closed: boolean;
 }
 
-/** A titlebar drag of a floating tool window, over this layout. */
+/** A titlebar drag of a floating tool window, over this layout or a peer. */
 interface FloatDragState {
   readonly panel: string;
   readonly startX: number;
   readonly startY: number;
+  readonly excludeFrameId: string | undefined;
   rects: DockHitRects;
+  readonly peerRects: Map<DockPeer, DockHitRects>;
+  targetPeer: DockPeer | null;
   target: DropTarget | null;
   cancelled: boolean;
   releaseEscape: (() => void) | null;
@@ -280,6 +309,8 @@ interface DragState {
   size: { width: number; height: number };
   phase: "armed" | "dragging" | "cancelled";
   rects: DockHitRects | null;
+  readonly peerRects: Map<DockPeer, DockHitRects>;
+  targetPeer: DockPeer | null;
   target: DropTarget | null;
   releaseEscape: (() => void) | null;
 }
@@ -423,12 +454,23 @@ export class DockLayout extends Widget {
     panelRowsOf = (dock, panel) => dock.#panelMenuRows(panel);
   }
   #viewMenu: Menu | null = null;
+  #layoutsMenu: Menu | null = null;
+  #namedLayouts = new Map<string, DockLayoutValue>();
+  readonly #namedLayoutsKey: string | null;
+  readonly #activeLayout = signal<string | null>(null);
   /** Each closable panel's View command (`view.panel.<id>`) and the scope
    *  its checked binding lives in. */
   readonly #panelCommands = new Map<
     string,
     { readonly command: Command; readonly dispose: Dispose }
   >();
+  /** Layouts submenu, as a command. */
+  readonly #layoutsCommand = new Command("view.layouts", "Layouts").group("View");
+  /** Save Layout…, as a command. */
+  readonly #saveLayoutCommand = new Command("view.save-layout", "Save Layout…")
+    .group("View")
+    .icon("save")
+    .onRun(() => this.#promptSaveLayout());
   /** Reset Layout, as a command. */
   readonly #resetCommand = new Command("view.reset-layout", "Reset Layout")
     .group("View")
@@ -438,6 +480,10 @@ export class DockLayout extends Widget {
   #commandWindow: Window | null = null;
   readonly #addedCommands = new Set<Command>();
   readonly #options: DockLayoutOptions;
+  readonly #dragKey: string | null;
+  #peer: DockPeer | null = null;
+  #unregisterPeer: (() => void) | null = null;
+  #onPanelAdopt: ((request: DockPanelAdoptRequest) => void) | null = null;
   readonly #panels = new Map<string, PanelEntry>();
   #startupLayoutText = "";
   /** Whether it has a panel or a center yet. */
@@ -504,6 +550,9 @@ export class DockLayout extends Widget {
   constructor(options: DockLayoutOptions = {}) {
     super("box");
     this.#options = options;
+    this.#dragKey = options.key ?? options.persistKey ?? null;
+    this.#namedLayoutsKey = options.persistKey ? `yore-dock.${options.persistKey}:layouts` : null;
+    this.#layoutsCommand.submenu(this.layoutsMenu());
     this.#asksHeld = !!options.persistKey;
     this.#addMode(DOCK_DEFAULT_MODE, options.defaultLayout ?? dockLayout(dockCenter()), "");
     for (const [name, layout] of Object.entries(options.modes ?? {})) {
@@ -578,6 +627,8 @@ export class DockLayout extends Widget {
       this.#syncFloats(this.value());
     });
     this.own(() => {
+      this.#unregisterPeer?.();
+      this.#unregisterPeer = null;
       this.#withdrawCommands();
       for (const { dispose } of this.#panelCommands.values()) dispose();
       this.#panelCommands.clear();
@@ -585,6 +636,7 @@ export class DockLayout extends Widget {
     this.own(() => {
       for (const shell of this.#floats.values()) this.#closeFloat(shell);
       for (const entry of this.#panels.values()) {
+        entry.disposeScope?.();
         entry.host.dispose();
         for (const tool of entry.tools ?? []) tool.dispose();
       }
@@ -614,6 +666,7 @@ export class DockLayout extends Widget {
       tools: null,
       built: false,
       asked: false,
+      disposeScope: null,
     });
     this.#populated.set(true);
     this.#reconcile();
@@ -737,6 +790,13 @@ export class DockLayout extends Widget {
     // Panels already showing ask now.
     for (const [id, entry] of this.#panels)
       if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    return this;
+  }
+
+  /** A panel dropped onto this layout from another DockLayout sharing its drag
+   *  key (D6). Called after the panel has been docked here. */
+  onPanelAdopt(handler: (request: DockPanelAdoptRequest) => void): this {
+    this.#onPanelAdopt = handler;
     return this;
   }
 
@@ -874,6 +934,7 @@ export class DockLayout extends Widget {
     if (name === untrack(() => this.#mode.get())) return this;
     this.#closeFlyout({ animate: false });
     this.#abandonOpeningFloats();
+    this.#activeLayout.set(null);
     this.#mode.set(name);
     return this;
   }
@@ -881,6 +942,86 @@ export class DockLayout extends Widget {
   /** The current mode's name. */
   getMode(): string {
     return this.#mode.get();
+  }
+
+  // ── Named layouts (D5) ────────────────────────────────────────────────────
+
+  /** The names of user-saved layouts, in save order. */
+  savedLayouts(): string[] {
+    this.#refreshNamedLayouts();
+    return [...this.#namedLayouts.keys()];
+  }
+
+  /** The saved layout currently applied, or null once modified or reset. */
+  activeLayout(): string | null {
+    return this.#activeLayout.get();
+  }
+
+  /** Save the current arrangement under `name` (overwriting if it exists). */
+  saveLayout(name: string): this {
+    const trimmed = name.trim();
+    if (!trimmed) return this;
+    this.#refreshNamedLayouts();
+    if (!this.#namedLayouts.has(trimmed)) {
+      structuralLimit("DockLayout layouts", this.#namedLayouts.size + 1, MAX_NAMED_LAYOUTS);
+    }
+    this.#namedLayouts.set(trimmed, this.value());
+    this.#activeLayout.set(trimmed);
+    this.#persistNamedLayouts();
+    return this;
+  }
+
+  /** Apply a previously saved named layout, moving live panel content without
+   *  rebuilding it. No-op when `name` is not saved. */
+  applyLayout(name: string): this {
+    this.#refreshNamedLayouts();
+    const saved = this.#namedLayouts.get(name);
+    if (!saved) return this;
+    this.#closeFlyout({ animate: false });
+    this.#abandonOpeningFloats();
+    const { defaultLayout } = this.#mode_();
+    this.#apply(() => reconcile(saved, [...this.#panels.keys()], defaultLayout));
+    this.#activeLayout.set(name);
+    return this;
+  }
+
+  /** Delete a saved named layout. */
+  deleteLayout(name: string): this {
+    this.#refreshNamedLayouts();
+    if (!this.#namedLayouts.delete(name)) return this;
+    if (untrack(() => this.#activeLayout.get()) === name) this.#activeLayout.set(null);
+    this.#persistNamedLayouts();
+    return this;
+  }
+
+  /** Ready-made "Layouts" submenu: saved layouts (checked when active),
+   *  Save Layout…, and Delete Layout ▸ — rebuilt as it opens. */
+  layoutsMenu(): Menu {
+    if (this.#layoutsMenu) return this.#layoutsMenu;
+    const menu = new Menu("Layouts");
+    menu.onOpen(() => {
+      const names = this.savedLayouts();
+      const active = untrack(() => this.#activeLayout.get());
+      const rows: Menu[] = names.map((name) =>
+        new Menu(name)
+          .indicator("radio")
+          .checked(active === name)
+          .onClick(() => void this.applyLayout(name)),
+      );
+      if (rows.length) rows.push(new Menu().separator());
+      rows.push(this.#saveLayoutCommand.menuItem());
+      if (names.length) {
+        rows.push(
+          new Menu("Delete Layout")
+            .icon("trash")
+            .replaceItems(
+              names.map((name) => new Menu(name).onClick(() => void this.deleteLayout(name))),
+            ),
+        );
+      }
+      menu.replaceItems(rows);
+    });
+    return (this.#layoutsMenu = menu);
   }
 
   /** Docked, floating or auto-hidden — true until the panel is closed. */
@@ -895,14 +1036,19 @@ export class DockLayout extends Widget {
 
   /** Ready-made "View" items, made fresh: the rows of the panels' View
    *  commands (one per closable panel, checked while it is docked, tabbed,
-   *  floating or auto-hidden; choosing it toggles the panel), then Reset
-   *  Layout — for an app's own View menu to include as it opens. */
+   *  floating or auto-hidden; choosing it toggles the panel), then Layouts ▸
+   *  and Reset Layout — for an app's own View menu to include as it opens. */
   viewMenuItems(): Menu[] {
     const rows = [...this.#panels.keys()].flatMap((id) => {
       const entry = this.#panelCommands.get(id);
       return entry ? [entry.command.menuItem()] : [];
     });
-    return [...rows, new Menu().separator(), this.#resetCommand.menuItem()];
+    return [
+      ...rows,
+      new Menu().separator(),
+      this.#layoutsCommand.menuItem(),
+      this.#resetCommand.menuItem(),
+    ];
   }
 
   // ── Commands on the window ────────────────────────────────────────────────
@@ -952,12 +1098,16 @@ export class DockLayout extends Widget {
     }
     if (!win) return;
     const has = (command: Command) => untrack(() => win.command(command.id)) !== null;
+    const trailing = [this.#layoutsCommand, this.#saveLayoutCommand, this.#resetCommand];
     const missing = [...this.#panelCommands.values()]
       .map(({ command }) => command)
       .filter((command) => !has(command));
-    if (missing.length && this.#addedCommands.has(this.#resetCommand))
-      this.#withdraw(this.#resetCommand);
-    for (const command of [...missing, this.#resetCommand]) {
+    if (missing.length) {
+      for (const command of trailing) {
+        if (this.#addedCommands.has(command)) this.#withdraw(command);
+      }
+    }
+    for (const command of [...missing, ...trailing]) {
       if (has(command)) continue;
       win.addCommand(command);
       this.#addedCommands.add(command);
@@ -979,6 +1129,7 @@ export class DockLayout extends Widget {
   protected override designModeChanged(value: boolean): void {
     super.designModeChanged(value);
     this.#offerCommands();
+    this.#syncPeer();
   }
 
   /** Takes one of the layout's commands off its window, if it put it there. */
@@ -996,6 +1147,125 @@ export class DockLayout extends Widget {
   override _publishLifecycle(): void {
     super._publishLifecycle();
     this.#offerCommands();
+    this.#syncPeer();
+  }
+
+  // ── Cross-window peer (D6) ────────────────────────────────────────────────
+
+  #syncPeer(): void {
+    const active =
+      this.lifecycle === "mounted" && this.#dragKey !== null && !this.#isDesignContent();
+    if (!active) {
+      this.#unregisterPeer?.();
+      this.#unregisterPeer = null;
+      return;
+    }
+    if (this.#unregisterPeer) return;
+    const key = requiredValue(this.#dragKey, "dock-layout.ts: expected drag key");
+    this.#peer ??= {
+      key,
+      window: () => this.#ownerWindow(),
+      frameId: () => {
+        const win = this.#ownerWindow();
+        return win ? String(windowSystem(win).frameId()) : null;
+      },
+      bounds: () => toDockRect(this.measure()),
+      measure: () => this.#measureRects(),
+      hasPanel: (id) => this.#panels.has(id),
+      prepareRelease: (id) => this.#prepareRelease(id),
+      closeForPeer: (id) => {
+        this.close(id);
+      },
+      adoptPanel: (id, target, from) => this.#adoptPanel(id, target, from),
+    };
+    this.#unregisterPeer = dockDrag(this.environment).register(this.#peer);
+  }
+
+  #prepareRelease(id: string): DockPanelRelease | null {
+    const entry = this.#panels.get(id);
+    if (!entry) return null;
+    // Detach header tools before the target builds its frame so they move
+    // cleanly; keep `entry.host` mounted until the target's phase-2 move runs.
+    const path = pathOfPanel(this.value().root, id);
+    const node = path ? nodeAt(this.value().root, path) : null;
+    const shell = node ? this.#shells.get(node) : undefined;
+    if (shell?.kind === "tabs") shell.widget.releaseTools();
+    const pinned = this.#pinned.get(id);
+    if (pinned) pinned.frame.releaseTools();
+    const floated = this.#floats.get(id);
+    if (floated?.toolRow) {
+      for (const tool of entry.tools ?? []) {
+        if (tool.parent === floated.toolRow) floated.toolRow.remove(tool);
+      }
+    }
+    const handoff = {
+      spec: entry.spec,
+      host: entry.host,
+      tools: entry.tools,
+      built: entry.built,
+      disposeScope: entry.disposeScope,
+    };
+    return {
+      handoff,
+      finish: () => {
+        if (this.#panels.get(id) !== entry) return;
+        this.#panels.delete(id);
+        this.#syncPanelCommand(id);
+        if (this.#flyout?.panel === id) this.#closeFlyout({ animate: false });
+        this.#apply((value) => removePanel(value, id));
+        this.#reconcile();
+      },
+    };
+  }
+
+  #adoptPanel(id: string, target: DropTarget, from: DockPeer): boolean {
+    if (this.lifecycle === "disposed") return false;
+    const sourceWindow = from.window();
+    if (this.#panels.has(id)) {
+      from.closeForPeer(id);
+      this.#apply((value) => dockPanel(value, id, target));
+      this.#ownerWindow()?.activate();
+      this.#onPanelAdopt?.({ panel: id, from: sourceWindow, transferred: false });
+      return true;
+    }
+    structuralLimit("DockLayout", this.#panels.size + 1, 64);
+    const release = from.prepareRelease(id);
+    if (!release) return false;
+    const { handoff } = release;
+    this.#panels.set(id, {
+      spec: handoff.spec,
+      host: handoff.host,
+      tools: handoff.tools,
+      built: handoff.built,
+      asked: false,
+      disposeScope: handoff.disposeScope,
+    });
+    this.#populated.set(true);
+    this.#syncPanelCommand(id);
+    this.#apply((value) => dockPanel(value, id, target));
+    release.finish();
+    this.#ownerWindow()?.activate();
+    this.#onPanelAdopt?.({ panel: id, from: sourceWindow, transferred: true });
+    return true;
+  }
+
+  #measurePeerRects(): Map<DockPeer, DockHitRects> {
+    const map = new Map<DockPeer, DockHitRects>();
+    if (!this.#peer || !this.#dragKey) return map;
+    for (const peer of dockDrag(this.environment).peers(this.#dragKey)) {
+      if (peer === this.#peer) continue;
+      map.set(peer, peer.measure());
+    }
+    return map;
+  }
+
+  #rectsForPeer(peer: DockPeer, cache: Map<DockPeer, DockHitRects>): DockHitRects {
+    let rects = cache.get(peer);
+    if (!rects) {
+      rects = peer.measure();
+      cache.set(peer, rects);
+    }
+    return rects;
   }
 
   /** The View items as one menu (the Panels▾ button's), rebuilt as it opens. */
@@ -1062,6 +1332,15 @@ export class DockLayout extends Widget {
    *  remembers, with the changes made before then applied on top of it. */
   #restore(store: WidgetStateStore | null): void {
     this.#restored = true;
+    if (this.#namedLayoutsKey && store) {
+      const stored = parseNamedLayouts(store.read(this.#namedLayoutsKey));
+      if (stored.size) {
+        for (const [name, layout] of this.#namedLayouts) stored.set(name, layout);
+        this.#namedLayouts = stored;
+      } else if (this.#namedLayouts.size) {
+        store.write(this.#namedLayoutsKey, serializeNamedLayouts(this.#namedLayouts));
+      }
+    }
     const ids = [...this.#panels.keys()];
     for (const mode of this.#modes.values()) {
       const early = mode.early.splice(0);
@@ -1126,9 +1405,42 @@ export class DockLayout extends Widget {
     return this;
   }
 
+  #refreshNamedLayouts(): void {
+    if (!this.#namedLayoutsKey || !this.#restored) return;
+    const store = this.#store();
+    if (!store) return;
+    this.#namedLayouts = parseNamedLayouts(store.read(this.#namedLayoutsKey));
+    const active = untrack(() => this.#activeLayout.get());
+    if (active !== null && !this.#namedLayouts.has(active)) this.#activeLayout.set(null);
+  }
+
+  #persistNamedLayouts(): void {
+    if (!this.#namedLayoutsKey) return;
+    this.#store()?.write(
+      this.#namedLayoutsKey,
+      this.#namedLayouts.size ? serializeNamedLayouts(this.#namedLayouts) : null,
+    );
+  }
+
+  async #promptSaveLayout(): Promise<void> {
+    const windows = this.hostServices?.windows;
+    const owner = this.#ownerWindow();
+    if (!windows?.prompt || !owner) return;
+    const answer = await windows.prompt(owner, {
+      message: "Layout name:",
+      title: "Save Layout",
+      okLabel: "Save",
+      defaultValue: untrack(() => this.#activeLayout.get()) ?? "",
+    });
+    if (this.lifecycle === "disposed" || answer === null) return;
+    const name = answer.trim();
+    if (name) this.saveLayout(name);
+  }
+
   #commit(next: DockLayoutValue): void {
     const mode = untrack(() => this.#mode_());
     mode.pristine = false;
+    this.#activeLayout.set(null);
     mode.value.set(next);
     if (mode.storageKey) this.#store()?.write(mode.storageKey, serialize(next));
     this.#onLayoutChange?.(next);
@@ -1328,10 +1640,10 @@ export class DockLayout extends Widget {
     entry.asked = true;
     const ask = () => {
       if (this.lifecycle === "disposed" || entry.host.childNodes.length) return;
-      // Its own reactive scope, as the layout's content lives as long as
-      // the layout (see #entry).
+      // Its own reactive scope, stored on the entry so it travels if the
+      // panel transfers to another window's DockLayout.
       root((dispose) => {
-        this.own(dispose);
+        entry.disposeScope = dispose;
         this.#onPanelNeeded?.(id);
       });
     };
@@ -1828,6 +2140,8 @@ export class DockLayout extends Widget {
         size: FLOAT_DEFAULT,
         phase: "armed",
         rects: null,
+        peerRects: new Map(),
+        targetPeer: null,
         target: null,
         releaseEscape: null,
       };
@@ -1851,11 +2165,13 @@ export class DockLayout extends Widget {
     if (sample.phase === "up") {
       const dragging = drag.phase === "dragging";
       const target = dragging ? drag.target : null;
+      const targetPeer = dragging ? drag.targetPeer : null;
       const floats = dragging && !target && this.#outside(drag.rects, sample.x, sample.y);
       const panel = drag.panel;
       const size = drag.size;
       this.#endDrag();
-      if (target) this.#apply((value) => dockPanel(value, panel, target));
+      if (target && targetPeer && this.#peer) targetPeer.adoptPanel(panel, target, this.#peer);
+      else if (target) this.#apply((value) => dockPanel(value, panel, target));
       else if (floats) {
         this.float(panel, {
           x: sample.x - 30,
@@ -1895,6 +2211,8 @@ export class DockLayout extends Widget {
   #beginDrag(drag: DragState): void {
     drag.phase = "dragging";
     drag.rects = this.#measureRects();
+    drag.peerRects.clear();
+    for (const [peer, rects] of this.#measurePeerRects()) drag.peerRects.set(peer, rects);
     // A panel torn off opens at its group's size.
     const path = pathOfPanel(this.value().root, drag.panel);
     const group = path
@@ -1910,6 +2228,7 @@ export class DockLayout extends Widget {
           if (event.kind !== "down" || event.key !== "Escape") return;
           if (this.#drag === drag) {
             drag.phase = "cancelled";
+            drag.targetPeer = null;
             drag.target = null;
             this.#closeGuides();
           }
@@ -1921,12 +2240,31 @@ export class DockLayout extends Widget {
   }
 
   #trackDrag(drag: DragState, x: number, y: number): void {
-    const rects = drag.rects;
-    if (!rects) return;
+    const ownRects = drag.rects;
+    if (!ownRects) return;
     const ownStrip = drag.strip !== null && inside(drag.strip, x, y, 2);
-    drag.target = ownStrip ? null : hitTest(rects, x, y);
-    const tearing = !drag.target && this.#outside(rects, x, y);
-    this.#paintGuides(rects, ownStrip ? [] : guidesAt(rects, x, y), drag.target, {
+    let activeRects = ownRects;
+    let activePeer: DockPeer | null = null;
+    let showGuides = !ownStrip;
+    if (this.#peer && this.#dragKey && hasWindowStack()) {
+      const hovered = dockDrag(this.environment).peerAt(this.#dragKey, x, y);
+      if (hovered === this.#peer) {
+        activePeer = null;
+        activeRects = ownRects;
+        showGuides = !ownStrip;
+      } else if (hovered) {
+        activePeer = hovered;
+        activeRects = this.#rectsForPeer(hovered, drag.peerRects);
+        showGuides = true;
+      } else {
+        activePeer = null;
+        showGuides = false;
+      }
+    }
+    drag.targetPeer = activePeer;
+    drag.target = showGuides ? hitTest(activeRects, x, y) : null;
+    const tearing = !drag.target && this.#outside(ownRects, x, y);
+    this.#paintGuides(activeRects, showGuides ? guidesAt(activeRects, x, y) : [], drag.target, {
       x,
       y,
       size: tearing ? drag.size : null,
@@ -2312,8 +2650,11 @@ export class DockLayout extends Widget {
           const drag = this.#floatDrag;
           if (drag?.panel !== panel) return;
           const target = drag.cancelled ? null : drag.target;
+          const targetPeer = drag.cancelled ? null : drag.targetPeer;
           this.#endFloatDrag();
-          if (target) {
+          if (target && targetPeer && this.#peer) {
+            targetPeer.adoptPanel(panel, target, this.#peer);
+          } else if (target) {
             this.#apply((value) => dockFloating(value, panel, target, this.#mode_().defaultLayout));
           }
         } else if (event.type === "geometry-settled") {
@@ -2385,11 +2726,15 @@ export class DockLayout extends Widget {
   #beginFloatDrag(panel: string, x: number, y: number): void {
     this.#endFloatDrag();
     if (this.lifecycle !== "mounted") return;
+    const floatWin = this.#floats.get(panel)?.window;
     const drag: FloatDragState = {
       panel,
       startX: x,
       startY: y,
+      excludeFrameId: floatWin ? String(windowSystem(floatWin).frameId()) : undefined,
       rects: this.#measureRects(),
+      peerRects: this.#measurePeerRects(),
+      targetPeer: null,
       target: null,
       cancelled: false,
       releaseEscape: null,
@@ -2402,6 +2747,7 @@ export class DockLayout extends Widget {
         (event) => {
           if (event.kind !== "down" || event.key !== "Escape" || this.#floatDrag !== drag) return;
           drag.cancelled = true;
+          drag.targetPeer = null;
           drag.target = null;
           this.#closeGuides();
           return true;
@@ -2411,17 +2757,34 @@ export class DockLayout extends Widget {
     }
   }
 
-  /** The compass shows while the pointer is over the layout. */
+  /** The compass shows while the pointer is over this layout or a same-key peer. */
   #trackFloatDrag(drag: FloatDragState, x: number, y: number): void {
     if (drag.cancelled) return;
-    const { bounds } = drag.rects;
-    const over =
-      x >= bounds.left &&
-      x < bounds.left + bounds.width &&
-      y >= bounds.top &&
-      y < bounds.top + bounds.height;
-    drag.target = over ? hitTest(drag.rects, x, y) : null;
-    this.#paintGuides(drag.rects, over ? guidesAt(drag.rects, x, y) : [], drag.target, null);
+    let activeRects = drag.rects;
+    let activePeer: DockPeer | null = null;
+    let over = false;
+    if (this.#peer && this.#dragKey && hasWindowStack()) {
+      const hovered = dockDrag(this.environment).peerAt(this.#dragKey, x, y, drag.excludeFrameId);
+      if (hovered === this.#peer) {
+        activePeer = null;
+        activeRects = drag.rects;
+        over = true;
+      } else if (hovered) {
+        activePeer = hovered;
+        activeRects = this.#rectsForPeer(hovered, drag.peerRects);
+        over = true;
+      }
+    } else {
+      const { bounds } = drag.rects;
+      over =
+        x >= bounds.left &&
+        x < bounds.left + bounds.width &&
+        y >= bounds.top &&
+        y < bounds.top + bounds.height;
+    }
+    drag.targetPeer = activePeer;
+    drag.target = over ? hitTest(activeRects, x, y) : null;
+    this.#paintGuides(activeRects, over ? guidesAt(activeRects, x, y) : [], drag.target, null);
   }
 
   #endFloatDrag(): void {

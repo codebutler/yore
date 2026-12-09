@@ -18,9 +18,12 @@
 //   - `ref` — the widget itself, for the imperative calls a prop cannot say
 //     (`focus()`).
 //
-// A JSX file is a `.tsx` that imports `h` (and `Fragment` for `<>…</>`) from
-// here: the transpiler turns JSX into `h(…)` calls (classic runtime), and the
-// typecheck gate allows JSX only in files that do. Render with
+// A JSX file is a `.tsx` that imports `h` (and `Fragment` to group elements
+// with no widget of their own) from here. Write `<Fragment>…</Fragment>`: the
+// `<>…</>` shorthand compiles too, but the linter does not count it as a use
+// of the `Fragment` import. The transpiler turns JSX into `h(…)` calls
+// (classic runtime), and the typecheck gate allows JSX only in files that
+// import this module. Render with
 // `createRoot(box).render(<App />)` inside a toolkit window's build; the
 // widgets are in place when `render` returns.
 //

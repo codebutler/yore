@@ -2120,8 +2120,9 @@ A view may instead be React components over the SAME widgets: a
 instances are toolkit widgets. Fluent views stay the default; React is for
 code that is already React-shaped. `apps/react-todo/` is the reference.
 
-- **JSX** lives in a `.tsx` that imports `h` (and `Fragment` for `<>…</>`)
-  from `sdk/gui/react.ts`; the transpilers compile it to `h(…)` (classic
+- **JSX** lives in a `.tsx` that imports `h` (and `Fragment`, written
+  `<Fragment>…</Fragment>`: oxlint does not count the `<>` shorthand as a use
+  of the import) from `sdk/gui/react.ts`; the transpilers compile it to `h(…)` (classic
   runtime). `scripts/check-jsx-scope.mjs` fails JSX anywhere else. React and
   `react-reconciler` are vendored together in `vendor/react/` with
   hand-written types (not `@types/react`, whose empty global DOM interfaces

@@ -212,6 +212,15 @@ export const CREDITS = {
     url: "https://codemirror.net/",
     licenseFiles: ["vendor/editor-state/LICENSE", "vendor/editor-bidi/LICENSE"],
   },
+  react: {
+    name: "React & react-reconciler",
+    version: "19.3.1",
+    description: "Components and hooks for views written in React (sdk/gui/react.ts).",
+    license: "MIT",
+    copyright: "Copyright (c) Meta Platforms, Inc. and affiliates.",
+    url: "https://react.dev/",
+    licenseFiles: ["vendor/react/LICENSE"],
+  },
   yjs: {
     name: "Yjs & y-protocols",
     version: "13.6.30",

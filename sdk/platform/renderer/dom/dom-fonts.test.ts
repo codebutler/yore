@@ -17,3 +17,13 @@ test("core DOM stacks preserve the ui hook and put symbols before generic fallba
     "'Bitcount Single Ink','Dotto Emoji','VT323','Noto Sans Symbols','Monaspace Krypton','Noto Sans Symbols 2',monospace",
   );
 });
+
+test("every text face's DOM stack puts Dotto's emoji right after the face", () => {
+  expect(domFontFamily("handwriting")).toBe("'Comic Neue','Dotto Emoji','Comic Sans MS',cursive");
+  expect(domFontFamily("chat")).toBe("'Cairo','Dotto Emoji','Monaspace Krypton',sans-serif");
+  expect(domFontFamily("prose")).toBe("'Cairo','Dotto Emoji',sans-serif");
+  expect(domFontFamily("serif")).toBe("'Instrument Serif','Dotto Emoji',serif");
+  expect(domFontFamily("workbench")).toBe("'Workbench','Dotto Emoji',monospace");
+  // A terminal's cell grid has no room for one.
+  expect(domFontFamily("mono")).not.toContain("Dotto Emoji");
+});

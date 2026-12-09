@@ -43,7 +43,7 @@ export const RICH_TEXT_PROFILE_LOOKS: Readonly<Record<RichTextProfile, RichTextP
   },
   // A text box on a card (Slide): the desktop's UI type, edited where it sits.
   "text-box": {
-    fontFamily: "'VT323', monospace",
+    fontFamily: "'VT323', 'Dotto Emoji', monospace",
     initialFamily: "monospace",
     nativeFamily: { name: "VT323", role: "ui" },
     size: 14,

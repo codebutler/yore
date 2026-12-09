@@ -11,8 +11,9 @@ img/icons/dotto/emoji-map.json (emoji → file).
 One art pixel is 100 font units and the em is 1400 units, so at the UI's
 14px one art pixel is one CSS pixel. The vertical metrics are VT323's
 proportions (ascent 0.8 em, descent 0.2 em), so a line holding an emoji
-is no taller than one without; the 16-pixel glyph is centred on that box
-and overhangs it by one pixel above and below.
+is no taller than one without. The 16-pixel art sits 12 pixels above the
+baseline and 4 below (overhanging that box by under a pixel each way), so
+at 14px every art pixel edge lands on a whole pixel from the baseline.
 
 Each colour of an emoji is one COLRv0 layer. Every layer also covers the
 pixels of the layers drawn above it, so a pixel edge that lands between
@@ -21,9 +22,9 @@ device pixels never shows the background through an antialiased seam.
 Sequences (flags, ZWJ sequences) are `ccmp` ligatures: `ccmp` is always
 on, where `liga` is turned off by letter-spacing. HarfBuzz skips FE0F
 when it matches, so the map's keys match with or without it. A component
-Dotto has no art for on its own (a regional indicator, 🌈 in 🏳‍🌈)
-becomes .notdef when no ligature took it, so the shaper falls back to
-another font (the system's emoji) for a flag or sequence Dotto lacks.
+Dotto has no art for on its own (a regional indicator, 🌈 in 🏳‍🌈), and
+a ZWJ, becomes .notdef when no ligature took it, so the shaper falls back
+to another font (the system's emoji) for a flag or sequence Dotto lacks.
 
 Text-presentation characters (❤ ↔ ☀ …: Emoji_Presentation=No) are drawn
 only with FE0F: a cmap format 14 variation sequence picks the colour
@@ -59,7 +60,7 @@ GRID = 16
 UPEM = 1400
 ASCENT = 1120  # 0.8 em, VT323's
 DESCENT = 280  # 0.2 em
-TOP = 1220  # y of the art's top edge: the 1600-unit art centred on the 1400 box
+TOP = 1200  # y of the art's top edge: 12 art pixels above the baseline
 ADVANCE = GRID * PIXEL
 
 FE0F = 0xFE0F
@@ -240,22 +241,21 @@ def main():
 
     # Every component of a sequence needs a glyph to ligate; one Dotto has
     # no art for (🌈 inside 🏳‍🌈) is a blank that the last lookup turns to
-    # .notdef when no ligature took it, so the shaper falls back.
+    # .notdef when no ligature took it, so the shaper falls back. So is a
+    # ZWJ no ligature took: a sequence Dotto lacks (😮‍💨) goes to the
+    # system's emoji whole, not drawn as Dotto's parts.
     fallback_only = []
-    for cp in sorted(used | {u[0] for u in uvs}):
+    for cp in sorted(used | {u[0] for u in uvs} | {ZWJ}):
         if cp not in cmap:
             name = glyph_name((cp,))
             glyphs[name] = TTGlyphPen(None).glyph()
             metrics[name] = (0, 0)
             cmap[cp] = name
-            if cp != ZWJ:
-                fallback_only.append(name)
-    for cp in (FE0F, ZWJ):
-        name = glyph_name((cp,))
-        if name not in glyphs:
-            glyphs[name] = TTGlyphPen(None).glyph()
-            metrics[name] = (0, 0)
-        cmap[cp] = name
+            fallback_only.append(name)
+    name = glyph_name((FE0F,))
+    glyphs[name] = TTGlyphPen(None).glyph()
+    metrics[name] = (0, 0)
+    cmap[FE0F] = name
 
     # A text-default component reaches GSUB as either glyph (FE0F picks the
     # .emoji one in the cmap, before GSUB), so each sequence lists both.

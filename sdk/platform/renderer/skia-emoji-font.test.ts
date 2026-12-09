@@ -97,6 +97,10 @@ test("an emoji Dotto lacks is reported missing for the host's colour fallback", 
   // 🇺🇸: Dotto ligates only its own flags; a leftover indicator is .notdef.
   expect(new Set(render("🇺🇸", stack).missing)).toEqual(new Set([0x1f1f8, 0x1f1fa]));
   expect(render("🦩", stack).missing).toEqual([0x1f9a9]);
+  // A ZWJ sequence Dotto lacks goes to the fallback whole, even when Dotto
+  // draws its parts (😮 and 💨): its ZWJ is .notdef.
+  expect(render("😮", stack).missing).toEqual([]);
+  expect(new Set(render("😮‍💨", stack).missing)).toEqual(new Set([0x1f62e, 0x1f4a8]));
 });
 
 test("Dotto keeps the text face's line metrics, empty lines included", () => {

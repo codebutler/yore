@@ -1014,8 +1014,13 @@ export class SkiaTree {
   /** Images that finished loading since scroll offsets were last
    *  reconciled, and whose natural size may move a scroll extent: their
    *  scroll ancestors are clamped once, at the next frame's observation
-   *  (`reconcileLoadedImages`), not once per image. */
-  readonly #loadedImages = new Set<WidgetId>();
+   *  (`reconcileLoadedImages`), not once per image. Each keeps the size
+   *  layout gave it when it landed (null: not laid out yet), so one whose
+   *  box the load does not change reconciles nothing. */
+  readonly #loadedImages = new Map<
+    WidgetId,
+    { readonly width: number; readonly height: number } | null
+  >();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   /** Video leases owned by this tree; the shared video host also has leases
    *  for other trees, so release needs this tree's complete live set. */
@@ -4543,8 +4548,12 @@ export class SkiaTree {
             return;
           // Only an image's natural size reaches layout (`imageSize`), and
           // only when its box does not fix both sides.
-          if (node.kind === "image" && !imageBoxFixed(node.state.layout))
-            this.#loadedImages.add(node.id);
+          if (
+            node.kind === "image" &&
+            !imageBoxFixed(node.state.layout) &&
+            !this.#loadedImages.has(node.id)
+          )
+            this.#loadedImages.set(node.id, this.#laidOutSize(node.id));
           if (treeStopped(this) || this.imageJobs.get(node.id) !== job) return;
           if (result.state === "error" && !this.reportedImageErrors.has(source)) {
             this.reportedImageErrors.add(source);
@@ -5623,19 +5632,38 @@ export class SkiaTree {
     };
   }
 
+  /** The size the last layout gave `id`, or null when it has none yet. */
+  #laidOutSize(id: WidgetId): { readonly width: number; readonly height: number } | null {
+    if (!this.layout.has(id)) return null;
+    const { width, height } = this.layout.get(id).rect;
+    return { width, height };
+  }
+
   /** Clamp the scroll offsets of the scrollers around images that loaded
-   *  since the last reconcile (once per frame, however many landed). */
+   *  since the last reconcile (once per frame, however many landed), and
+   *  only where an image's laid-out box changed: one that loads at the size
+   *  layout already gave it moves nothing. */
   reconcileLoadedImages(): void {
     if (!this.#loadedImages.size) return;
+    const loaded = [...this.#loadedImages];
+    this.#loadedImages.clear();
+    // Lay out with the new natural sizes (what `scrollTo` would do first).
+    this.flush();
+    if (treeStopped(this)) return;
+    // A layout worker answers later: until it has, no box is known to be
+    // unchanged, so every loaded image counts as changed.
+    const known = !(this.layout instanceof ThreadedSceneLayout) || this.layout.current;
     const scrollers = new Set<WidgetId>();
-    for (const id of this.#loadedImages) {
+    for (const [id, before] of loaded) {
       if (!attachedSceneNode(this, id)) continue;
+      const after = known ? this.#laidOutSize(id) : null;
+      if (before && after && before.width === after.width && before.height === after.height)
+        continue;
       for (let parent = this.scene.get(id).parent; parent !== null; ) {
         if (this.scrollOffsets.has(parent)) scrollers.add(parent);
         parent = this.scene.get(parent).parent;
       }
     }
-    this.#loadedImages.clear();
     // Scroll callbacks may remove nodes, replace assets, or unmount the tree.
     for (const id of scrollers) {
       if (this.stopped) return;

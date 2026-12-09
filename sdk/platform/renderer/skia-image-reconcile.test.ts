@@ -1,6 +1,7 @@
 // An image that finishes loading can move a scroll extent (layout reads its
 // natural size). Its scrollers' offsets are clamped once, at the next frame,
-// however many images landed, and never for an image whose box is fixed.
+// however many images landed, and never for an image whose box is fixed or
+// whose laid-out box the load leaves as it was.
 import { fixturePromise } from "../../std/testing/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
@@ -106,6 +107,76 @@ test("loaded images clamp their scrollers once, at the next frame", async () => 
     reconciled.length = 0;
     renderer.draw(tree);
     expect(reconciled).toEqual([]);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+test("an image that loads at the size layout already gave it reconciles nothing", async () => {
+  const surface = requireFixture(kit.MakeSurface(300, 300), "frame surface");
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  // Each row is 30px tall whatever the picture's natural size, and as wide
+  // as the column: a load changes what layout reads, not the box it gives.
+  const images = Array.from({ length: 12 }, () =>
+    new ImageWidget("short.png").h(30).flexNone().alignSelf("stretch"),
+  );
+  const scroller = new Box().w(100).h(100).scrollY().flexCol().children(images);
+  const root = new Window({ frame: { name: "Images", width: 280, height: 280 } }).child(scroller);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: { read: (path) => fixturePromise(() => requireFixture(assets[path], path)) },
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 300,
+        viewportHeight: 300,
+        containingWidth: 300,
+        containingHeight: 300,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await Bun.sleep(0);
+  };
+  const reconciled: number[] = [];
+  const scrollTo = tree.scrollTo.bind(tree);
+  tree.scrollTo = (id, left, top) => {
+    reconciled.push(id);
+    scrollTo(id, left, top);
+  };
+  try {
+    root.reveal(false);
+    renderer.draw(tree);
+    await settle();
+    renderer.draw(tree);
+    const box = (id: number) => {
+      const { width, height } = tree.rect(id);
+      return { width, height };
+    };
+    const before = images.map((image) => box(image.id));
+    scroller.scrollTo(0, 200);
+    renderer.draw(tree);
+    expect(tree.scrollOffsets.get(scroller.id)?.top).toBe(200);
+    for (const image of images) image.source("tall.png");
+    mounted.flush();
+    reconciled.length = 0;
+    await settle();
+    renderer.draw(tree);
+    expect(images.map((image) => box(image.id))).toEqual(before);
+    expect(reconciled).toEqual([]);
+    expect(tree.scrollOffsets.get(scroller.id)?.top).toBe(200);
   } finally {
     mounted.dispose();
     text.dispose();

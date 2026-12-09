@@ -25,7 +25,8 @@ import {
   type WebResp,
   type WebPageEntry,
 } from "../protocol.ts";
-import { getActions, getRoster } from "./lobby.ts";
+import { getActions, getRoster, type NetWebActions } from "./lobby.ts";
+import { startHostRendezvous, stopHostRendezvous } from "./rendezvous.ts";
 import { noteSharingRequest } from "../../sharing/internal/activity.ts";
 import { publicRoot, getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { ensurePublicIndex } from "./ensure-public.ts";
@@ -68,13 +69,30 @@ interface FileEntry {
 export function start() {
   if (started) return;
   const actions = getActions();
-  if (!actions) return;
-  actions.recvReq(handleRequest);
+  if (actions) {
+    actions.recvReq((payload, peerId) => handleRequestOn(payload, peerId, actions));
+  }
   started = true;
+  // Also join our own pubkey rendezvous room (M8.3) so peers can reach this
+  // site directly by pubkey without relying on the shared lobby.
+  void getWebIdentity()
+    .then((id) => {
+      if (!started || !id.pubkey) return;
+      return startHostRendezvous(id.pubkey, handleRequestOn);
+    })
+    .catch((err: unknown) => {
+      console.warn("[net-web/host] pubkey rendezvous start failed:", err);
+    });
 }
 
 export function stop() {
   started = false;
+  stopHostRendezvous();
+}
+
+/** Run a local request directly without going through the lobby room. */
+export function serveLocal(payload: WebReqPayload | null | undefined): Promise<WebResp> {
+  return serve(payload);
 }
 
 // Core request logic — returns a response object. Shared by the wire
@@ -137,12 +155,11 @@ async function serveProof(signature: string): Promise<WebResp> {
   };
 }
 
-async function handleRequest(
+export async function handleRequestOn(
   payload: WebReqPayload | null | undefined,
   peerId: string | typeof SELF,
+  actions: NetWebActions,
 ) {
-  const actions = getActions();
-  if (!actions) return;
   const reqId = payload && payload.reqId;
   if (!reqId) return;
   // A real neighbor, not this computer viewing its own site.

@@ -14,13 +14,19 @@ import { DockLayoutValue } from "./DockLayoutValue.ts";
 import { DockTree } from "./DockTree.ts";
 import { DesignSurface } from "./DesignSurface.ts";
 import { DocumentLayout } from "./DocumentLayout.ts";
+import { PropertySection } from "./PropertySection.ts";
+import { PropertyBinding } from "./PropertyBinding.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
 import { PropertyValueRequest } from "./PropertyValueRequest.ts";
+import { ToolPaletteGroup } from "./ToolPaletteGroup.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
+import { ArtboardInsets } from "./ArtboardInsets.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
+import { WindowFrameLook } from "./WindowFrameLook.ts";
+import { WindowFrameClientSize } from "./WindowFrameClientSize.ts";
 import { DockPanelAdoptRequest } from "./DockPanelAdoptRequest.ts";
 import { DockAnchor } from "./DockAnchor.ts";
 import { DockAutoHide } from "./DockAutoHide.ts";
@@ -34,8 +40,13 @@ import { DocumentTabMenuRequest } from "./DocumentTabMenuRequest.ts";
 import { DocumentLayoutValue } from "./DocumentLayoutValue.ts";
 import { DocumentLayoutGroup } from "./DocumentLayoutGroup.ts";
 import { DocTree } from "./DocTree.ts";
+import { PropertySpec } from "./PropertySpec.ts";
+import { ToolPaletteItem } from "./ToolPaletteItem.ts";
+import { WindowFrameToolbar } from "./WindowFrameToolbar.ts";
 import { DocumentWindowRect } from "./DocumentWindowRect.ts";
 import { DocumentTearOffRestore } from "./DocumentTearOffRestore.ts";
+import { PropertyOption } from "./PropertyOption.ts";
+import { WindowFrameToolbarEntry } from "./WindowFrameToolbarEntry.ts";
 import { PropertyGridRowContextEvent } from "./PropertyGridRowContextEvent.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
@@ -66,13 +77,19 @@ export {
   DockTree,
   DesignSurface,
   DocumentLayout,
+  PropertySection,
+  PropertyBinding,
   PropertyFormulaRequest,
   PropertyEdit,
   PropertyPathRequest,
   PropertyValueRequest,
+  ToolPaletteGroup,
   ToolPaletteGroupPick,
   ArtboardSize,
+  ArtboardInsets,
   ArtboardResize,
+  WindowFrameLook,
+  WindowFrameClientSize,
   DockPanelAdoptRequest,
   DockAnchor,
   DockAutoHide,
@@ -86,8 +103,13 @@ export {
   DocumentLayoutValue,
   DocumentLayoutGroup,
   DocTree,
+  PropertySpec,
+  ToolPaletteItem,
+  WindowFrameToolbar,
   DocumentWindowRect,
   DocumentTearOffRestore,
+  PropertyOption,
+  WindowFrameToolbarEntry,
   PropertyGridRowContextEvent,
   PropertyGridSelectEvent,
   ToolPalettePickEvent,
@@ -107,7 +129,7 @@ export {
   DocumentLayoutPressEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentLayout, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, PropertyValueRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockPanelAdoptRequest, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, DocumentWindowRect, DocumentTearOffRestore, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentLayout, PropertySection, PropertyBinding, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, PropertyValueRequest, ToolPaletteGroup, ToolPaletteGroupPick, ArtboardSize, ArtboardInsets, ArtboardResize, WindowFrameLook, WindowFrameClientSize, DockPanelAdoptRequest, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, PropertySpec, ToolPaletteItem, WindowFrameToolbar, DocumentWindowRect, DocumentTearOffRestore, PropertyOption, WindowFrameToolbarEntry, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -124,13 +146,19 @@ export const MODULE = {
     DockTree,
     DesignSurface,
     DocumentLayout,
+    PropertySection,
+    PropertyBinding,
     PropertyFormulaRequest,
     PropertyEdit,
     PropertyPathRequest,
     PropertyValueRequest,
+    ToolPaletteGroup,
     ToolPaletteGroupPick,
     ArtboardSize,
+    ArtboardInsets,
     ArtboardResize,
+    WindowFrameLook,
+    WindowFrameClientSize,
     DockPanelAdoptRequest,
     DockAnchor,
     DockAutoHide,
@@ -144,8 +172,13 @@ export const MODULE = {
     DocumentLayoutValue,
     DocumentLayoutGroup,
     DocTree,
+    PropertySpec,
+    ToolPaletteItem,
+    WindowFrameToolbar,
     DocumentWindowRect,
     DocumentTearOffRestore,
+    PropertyOption,
+    WindowFrameToolbarEntry,
     PropertyGridRowContextEvent,
     PropertyGridSelectEvent,
     ToolPalettePickEvent,

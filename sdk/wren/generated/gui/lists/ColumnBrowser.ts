@@ -20,6 +20,10 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
   extends: Widget,
   constructors: { new: ctor({}, "An empty browser.", { host: true }) },
   props: {
+    columnWidth: prop(t.num, "The width of every column (200 by default).", {
+      wren: { get: "return this.getColumnWidth()", set: "this.columnWidth(value)" },
+      reads: t.num,
+    }),
     columns: prop(
       t.list(
         t.record(
@@ -49,6 +53,14 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
         reads: t.list(t.value(ColumnBrowserColumn)),
       },
     ),
+    selectedItems: prop(
+      t.list(t.string),
+      "Marks the chosen entries (highlighted, like the open branches).",
+      {
+        wren: { get: "return this.getSelectedItems()", set: "this.selectedItems(value)" },
+        reads: t.list(t.string),
+      },
+    ),
     focusedItem: prop(
       t.optional(t.string),
       "The entry the arrow keys move from (null: none yet).",
@@ -60,6 +72,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       fluent: true,
       nowait: true,
     }),
+    getColumnWidth: method({}, t.num, "The width of every column, in pixels."),
     columns: method(
       {
         value: t.list(
@@ -96,6 +109,7 @@ export const ColumnBrowser = defineClass("ColumnBrowser", {
       "Marks the chosen entries (highlighted, like the open branches).",
       { fluent: true, nowait: true },
     ),
+    getSelectedItems: method({}, t.list(t.string), "The chosen entries (`selectedItems`)."),
     focusedItem: method(
       { id: t.optional(t.string) },
       t.void,

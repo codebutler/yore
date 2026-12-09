@@ -3,16 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record IconMetrics {
-  box as Num
-  icon as Num
-  overlay as Num or Null
-  overlayOffset as Num or Null
-  inside as Num or Null
-  badge as Num or Null
-  accent as Num or Null
-}
-
 record IconOptions {
   isAlias as Bool or Null
   isShared as Bool or Null
@@ -40,6 +30,28 @@ class Canvas is Widget {
   // given false, only when the picture needs drawing again.
   animate=(value as Bool)
 
+  // Promise that every pixel this canvas presents is fully opaque — a WebGL
+  // context created with `alpha: false`, an emulator framebuffer. By default
+  // a canvas is assumed to have transparent pixels, so a window containing
+  // one never counts as covering the windows behind it. Only declare what is
+  // true: a false claim freezes windows that are still visible.
+  opaque as Bool
+
+  // Promise that every pixel this canvas presents is fully opaque — a WebGL
+  // context created with `alpha: false`, an emulator framebuffer. By default
+  // a canvas is assumed to have transparent pixels, so a window containing
+  // one never counts as covering the windows behind it. Only declare what is
+  // true: a false claim freezes windows that are still visible.
+  opaque=(value as Bool)
+
+  // Keeps the keyboard on the canvas when its window's frame is clicked (a
+  // game's).
+  keepFocused as Bool
+
+  // Keeps the keyboard on the canvas when its window's frame is clicked (a
+  // game's).
+  keepFocused=(value as Bool)
+
   // Asks for a new frame every display frame — an Update, then a Paint — or,
   // given false, only when the picture needs drawing again.
   animate() as Canvas
@@ -64,6 +76,9 @@ class Canvas is Widget {
   // big as the canvas, at the screen's resolution.
   backing(width as Num, height as Num) as Canvas
 
+  // Whether a fixed backing scales up in sharp pixels (`pixelated`).
+  isPixelated() as Bool
+
   // Promise that every pixel this canvas presents is fully opaque — a WebGL
   // context created with `alpha: false`, an emulator framebuffer. By default
   // a canvas is assumed to have transparent pixels, so a window containing
@@ -78,6 +93,10 @@ class Canvas is Widget {
   // true: a false claim freezes windows that are still visible.
   opaque(value as Bool) as Canvas
 
+  // Whether the canvas promised that every pixel it presents is fully opaque
+  // (`opaque`).
+  isOpaque() as Bool
+
   // Keeps the keyboard on the canvas when its window's frame is clicked (a
   // game's).
   keepFocused() as Canvas
@@ -85,6 +104,10 @@ class Canvas is Widget {
   // Keeps the keyboard on the canvas when its window's frame is clicked (a
   // game's).
   keepFocused(value as Bool) as Canvas
+
+  // Whether the canvas keeps the keyboard when its window's frame is clicked
+  // (`keepFocused`).
+  isKeepFocused() as Bool
 
   // Captures the pointer: it disappears and moves report how far it moved (a
   // game's mouselook). Escape gives it back.
@@ -143,6 +166,30 @@ class Icon is Widget {
   // Draws a text-coloured symbol or a composed file/app picture.
   look=(value as "symbol" or "picture")
 
+  // Sets the sizes of a composed icon.
+  metrics as IconMetrics or Null
+
+  // Sets the sizes of a composed icon.
+  metrics=(value as IconMetrics)
+
+  // Tints the main symbol in the surrounding text colour.
+  inheritForeground as Bool or Null
+
+  // Tints the main symbol in the surrounding text colour.
+  inheritForeground=(value as Bool)
+
+  // Changes the picture's shadow without replacing its artwork or badges.
+  pictureShadow as Color or Null
+
+  // Changes the picture's shadow without replacing its artwork or badges.
+  pictureShadow=(value as Color or Null)
+
+  // Shows or hides the syncing badge.
+  syncing as Bool
+
+  // Shows or hides the syncing badge.
+  syncing=(value as Bool)
+
   // Shows a small text-coloured icon by name.
   name(value as String) as Icon
 
@@ -167,6 +214,10 @@ class Icon is Widget {
   // Sets the sizes of a composed icon.
   metrics(value as IconMetrics) as Icon
 
+  // The sizes of the composed picture, or null while the icon is a small
+  // symbol.
+  getMetrics() as IconMetrics or Null
+
   // Shows an icon, image or composite picture (null: none).
   spec() as Icon
 
@@ -179,14 +230,25 @@ class Icon is Widget {
   // Tints the main symbol in the surrounding text colour.
   inheritForeground(value as Bool) as Icon
 
+  // Whether the composed picture's main symbol takes the text colour, or null
+  // where that was never set.
+  isInheritForeground() as Bool or Null
+
   // Changes the picture's shadow without replacing its artwork or badges.
   pictureShadow() as Icon
 
   // Changes the picture's shadow without replacing its artwork or badges.
   pictureShadow(value as Color) as Icon
 
+  // The composed picture's shadow colour, or null where it has none.
+  getPictureShadow() as Color or Null
+
   // Shows or hides the syncing badge.
   syncing(value as Bool) as Icon
+
+  // Whether the composed picture shows the syncing badge (false while the
+  // icon is a small symbol).
+  isSyncing() as Bool
 }
 
 // A picture, from an address (a file path's URL, or a data: URL), or from a
@@ -222,6 +284,12 @@ class Image is Widget {
   // Loads the picture only once it is near the view (or, given false, at
   // once).
   lazy=(value as Bool)
+
+  // Sets the text that describes the picture.
+  alt as String
+
+  // Sets the text that describes the picture.
+  alt=(value as String)
 
   // Sets how the picture fills the widget: "contain" (all of it shows),
   // "cover" (it fills, cropped) or "fill" (it stretches).
@@ -264,6 +332,9 @@ class Image is Widget {
 
   // Sets the text that describes the picture.
   alt(value as String) as Image
+
+  // The text that describes the picture ("" for none).
+  getAlt() as String
 
   // Sets how the picture fills the widget: "contain" (all of it shows),
   // "cover" (it fills, cropped) or "fill" (it stretches).
@@ -365,6 +436,12 @@ class AssistantCharacter is Widget {
   // Dozes off (true) or wakes up (false).
   asleep=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // The unsigned byte speech waveform its mouth follows (null: silent).
+  waveform as List(of Num) or Null
+
+  // The unsigned byte speech waveform its mouth follows (null: silent).
+  waveform=(value as List(of Num) or Null)
+
   // Dozes off (true) or wakes up (false).
   asleep() as AssistantCharacter
 
@@ -388,6 +465,9 @@ class AssistantCharacter is Widget {
 
   // The unsigned byte speech waveform its mouth follows (null: silent).
   waveform(value as List(of Num)) as AssistantCharacter
+
+  // The speech waveform its mouth follows, or null while it is silent.
+  getWaveform() as List(of Num) or Null
 }
 
 // Text values delivered to a focused canvas independently of physical keys.
@@ -427,6 +507,27 @@ class CanvasUpdateEvent(of T as Canvas) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// The sizes of a composed icon, in pixels.
+class IconMetrics {
+  // The square occupied by the icon.
+  box as Num
+
+  // The main picture inside the square.
+  icon as Num
+
+  // A file type mark over the picture.
+  overlay as Num or Null
+
+  overlayOffset as Num or Null
+
+  // A symbol inside a folder.
+  inside as Num or Null
+
+  badge as Num or Null
+
+  accent as Num or Null
 }
 
 // What a Canvas's PointerLockChange event carries.

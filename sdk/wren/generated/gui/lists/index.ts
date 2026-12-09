@@ -21,6 +21,8 @@ import { ColumnBrowserColumn } from "./ColumnBrowserColumn.ts";
 import { ColumnBrowserRowRequest } from "./ColumnBrowserRowRequest.ts";
 import { ColumnBrowserItemPress } from "./ColumnBrowserItemPress.ts";
 import { ColumnBrowserContext } from "./ColumnBrowserContext.ts";
+import { DataTableColumn } from "./DataTableColumn.ts";
+import { DataTableRow } from "./DataTableRow.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
 import { DataTableRowContext } from "./DataTableRowContext.ts";
 import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContextMenuInfo.ts";
@@ -84,6 +86,8 @@ export {
   ColumnBrowserRowRequest,
   ColumnBrowserItemPress,
   ColumnBrowserContext,
+  DataTableColumn,
+  DataTableRow,
   DataTableRowClick,
   DataTableRowContext,
   DataTableBackgroundContextMenuInfo,
@@ -129,7 +133,7 @@ export {
   SidebarChangeEvent,
 };
 
-/** `import "gui/lists" for Lists, ColumnBrowser, DataTable, FileTile, FileList, FolderList, IconGrid, ListView, ListViewRow, Select, Tree, Repeater, RepeaterRow, TileGrid, Sidebar, ColumnBrowserColumn, ColumnBrowserRowRequest, ColumnBrowserItemPress, ColumnBrowserContext, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, RepeaterRowRequest, TreeSelection, TreeContext, TreeKey, TreeReorder, IndexRange, SidebarItemContext, ColumnBrowserItem, ColumnBrowserColumnPressEvent, ColumnBrowserFocusRequestEvent, DataTableSelectionChangeEvent, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridTileNeededEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, SelectChangeEvent, SelectPickEvent, SelectSelectionChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeCheckEvent, TreeRowToggleEvent, RepeaterContentHeightChangeEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, TileGridTileNeededEvent, SidebarChangeEvent` */
+/** `import "gui/lists" for Lists, ColumnBrowser, DataTable, FileTile, FileList, FolderList, IconGrid, ListView, ListViewRow, Select, Tree, Repeater, RepeaterRow, TileGrid, Sidebar, ColumnBrowserColumn, ColumnBrowserRowRequest, ColumnBrowserItemPress, ColumnBrowserContext, DataTableColumn, DataTableRow, DataTableRowClick, DataTableRowContext, DataTableBackgroundContextMenuInfo, IconGridTileContext, IconGridPoint, ListViewItem, RepeaterRowRequest, TreeSelection, TreeContext, TreeKey, TreeReorder, IndexRange, SidebarItemContext, ColumnBrowserItem, ColumnBrowserColumnPressEvent, ColumnBrowserFocusRequestEvent, DataTableSelectionChangeEvent, DataTableRowDblClickEvent, DataTableRowBuiltEvent, FileListChangeEvent, FileListItemDoubleClickEvent, FileListLoadEvent, FolderListChangeEvent, IconGridTileNeededEvent, IconGridSelectionChangeEvent, IconGridOpenEvent, ListViewChangeEvent, ListViewItemDoubleClickEvent, SelectChangeEvent, SelectPickEvent, SelectSelectionChangeEvent, TreeSelectEvent, TreeToggleEvent, TreeMoveEvent, TreeActivateEvent, TreeRenameEvent, TreeCheckEvent, TreeRowToggleEvent, RepeaterContentHeightChangeEvent, RepeaterSelectionChangeEvent, RepeaterItemActivateEvent, TileGridTileNeededEvent, SidebarChangeEvent` */
 export const MODULE = {
   path: "gui/lists",
   file: "sdk/gui/lists.ts",
@@ -153,6 +157,8 @@ export const MODULE = {
     ColumnBrowserRowRequest,
     ColumnBrowserItemPress,
     ColumnBrowserContext,
+    DataTableColumn,
+    DataTableRow,
     DataTableRowClick,
     DataTableRowContext,
     DataTableBackgroundContextMenuInfo,

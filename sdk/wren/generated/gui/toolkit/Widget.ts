@@ -3,6 +3,8 @@
 
 import { classRef, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { AxisSizing } from "../sizing/AxisSizing.ts";
+import { BoxShadow } from "./BoxShadow.ts";
 import { Color } from "../../std/color/Color.ts";
 import { DragEndSample } from "./DragEndSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
@@ -67,6 +69,22 @@ export const Widget = defineClass("Widget", {
         reads: t.string,
       },
     ),
+    capturesInput: prop(
+      t.bool,
+      "Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.",
+      {
+        wren: { get: "return this.isCapturesInput()", set: "this.capturesInput(value)" },
+        reads: t.optional(t.bool),
+      },
+    ),
+    tabKey: prop(
+      t.optional(t.enum(["traverse", "input"])),
+      "Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.",
+      {
+        wren: { get: "return this.getTabKey()", set: "this.tabKey(value)" },
+        docs: '`"traverse"` (the default) is the classic form-control behaviour: shared\nfocus policy moves focus to the next tab stop. `"input"` says the control\nconsumes Tab as text input — it indents, dedents, or accepts a completion\n— so shared policy does not traverse while it is focused, and the\ncontrol\'s own executor is the only one that acts on the key.\n\nFocus is still never trapped: pressing Escape and then Tab traverses out\nof an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always\ntraverses.',
+      },
+    ),
     focusOnPress: prop(
       t.bool,
       "Sets whether a pointer press moves the keyboard focus to the widget (true, the default for a control). With false the press still activates it but the focus stays where it was, as a Mac's buttons take the focus only from the keyboard: a toolbar button acting on the focused editor, a calculator's keys, an on-screen keyboard. Tab still reaches it.",
@@ -95,6 +113,71 @@ export const Widget = defineClass("Widget", {
         reads: t.string,
       },
     ),
+    role: prop(
+      t.optional(
+        t.enum([
+          "tooltip",
+          "button",
+          "checkbox",
+          "dialog",
+          "heading",
+          "group",
+          "grid",
+          "gridcell",
+          "table",
+          "rowgroup",
+          "cell",
+          "columnheader",
+          "list",
+          "listbox",
+          "listitem",
+          "link",
+          "menu",
+          "menuitem",
+          "navigation",
+          "option",
+          "progressbar",
+          "radio",
+          "radiogroup",
+          "row",
+          "search",
+          "separator",
+          "slider",
+          "status",
+          "tab",
+          "tablist",
+          "tabpanel",
+          "toolbar",
+          "textbox",
+          "tree",
+          "treeitem",
+        ]),
+      ),
+      'What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.',
+      { wren: { get: "return this.getRole()", set: "this.role(value)" } },
+    ),
+    ariaHidden: prop(t.bool, "Hides the widget from screen readers (it still shows).", {
+      wren: { get: "return this.isAriaHidden()", set: "this.ariaHidden(value)" },
+      reads: t.optional(t.bool),
+    }),
+    checkedState: prop(
+      t.optional(t.bool),
+      "Tells screen readers the widget is checked (a toggle drawn by hand).",
+      {
+        wren: { get: "return this.isCheckedState()", set: "this.checkedState(value)" },
+        bind: "bindCheckedState",
+      },
+    ),
+    floatSide: prop(
+      t.optional(t.enum(["left", "right"])),
+      "In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
+      { wren: { get: "return this.getFloatSide()", set: "this.floatSide(value)" } },
+    ),
+    clearFloats: prop(
+      t.optional(t.enum(["left", "right", "both"])),
+      "In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
+      { wren: { get: "return this.getClearFloats()", set: "this.clearFloats(value)" } },
+    ),
     items: prop(
       t.enum(["start", "center", "end", "stretch", "baseline"]),
       'Sets how the children line up across the row or column: "start", "center", "end", "stretch" or "baseline".',
@@ -102,6 +185,11 @@ export const Widget = defineClass("Widget", {
         wren: { get: "return this.getItems()", set: "this.items(value)" },
         reads: t.enum(["start", "center", "end", "stretch", "baseline"]),
       },
+    ),
+    alignSelf: prop(
+      t.optional(t.enum(["auto", "start", "center", "end", "stretch", "baseline"])),
+      "Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.",
+      { wren: { get: "return this.getAlignSelf()", set: "this.alignSelf(value)" } },
     ),
     justify: prop(
       t.enum(["start", "center", "end", "between", "around"]),
@@ -111,15 +199,117 @@ export const Widget = defineClass("Widget", {
         reads: t.enum(["start", "center", "end", "between", "around"]),
       },
     ),
+    alignContent: prop(
+      t.optional(t.enum(["start", "center", "end", "stretch", "between", "around"])),
+      'How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around".',
+      { wren: { get: "return this.getAlignContent()", set: "this.alignContent(value)" } },
+    ),
+    widthSizing: prop(
+      t.oneOf(
+        t.enum(["fill", "hug"]),
+        t.record(
+          {
+            mode: t.enum(["fixed", "hug", "fill"]),
+            size: t.optional(t.num),
+            min: t.optional(t.num),
+            max: t.optional(t.num),
+            share: t.optional(t.num),
+          },
+          "AxisSizing",
+        ),
+      ),
+      'How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its content\'s width) or `"fill"` (its container\'s space — a share of the free space along a row, stretched across a column, between its left/right offsets when positioned). The value is resolved against the container again whenever either changes (sdk/gui/sizing.ts).',
+      {
+        wren: { get: "return this.getWidthSizing()", set: "this.widthSizing(value)" },
+        bind: "bindWidthSizing",
+        reads: t.optional(t.value(AxisSizing)),
+      },
+    ),
+    heightSizing: prop(
+      t.oneOf(
+        t.enum(["fill", "hug"]),
+        t.record(
+          {
+            mode: t.enum(["fixed", "hug", "fill"]),
+            size: t.optional(t.num),
+            min: t.optional(t.num),
+            max: t.optional(t.num),
+            share: t.optional(t.num),
+          },
+          "AxisSizing",
+        ),
+      ),
+      "How tall this widget is — see `widthSizing`.",
+      {
+        wren: { get: "return this.getHeightSizing()", set: "this.heightSizing(value)" },
+        bind: "bindHeightSizing",
+        reads: t.optional(t.value(AxisSizing)),
+      },
+    ),
+    shrink: prop(t.num, "Lets the widget shrink when its row or column is too small (0: never).", {
+      wren: { get: "return this.getShrink()", set: "this.shrink(value)" },
+      reads: t.optional(t.num),
+    }),
+    overflow: prop(
+      t.optional(t.enum(["visible", "hidden", "auto", "scroll"])),
+      'What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll".',
+      { wren: { get: "return this.getOverflow()", set: "this.overflow(value)" } },
+    ),
+    overflowY: prop(
+      t.optional(t.enum(["visible", "hidden", "auto", "scroll"])),
+      'What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll".',
+      { wren: { get: "return this.getOverflowY()", set: "this.overflowY(value)" } },
+    ),
+    inset: prop(
+      t.num,
+      "Puts all four edges this far in from the frame a placed widget uses (0: fills it).",
+      {
+        wren: { get: "return this.getInset()", set: "this.inset(value)" },
+        reads: t.optional(t.num),
+      },
+    ),
     top: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       "Sets the top offset (which places a positioned widget): pixels, or a Length.",
       { wren: { get: "return this.getTop()", set: "this.top(value)" }, reads: t.num },
     ),
+    right: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "How far a placed widget's right edge is from its frame's.",
+      {
+        wren: { get: "return this.getRight()", set: "this.right(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    bottom: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "How far a placed widget's bottom edge is from its frame's.",
+      {
+        wren: { get: "return this.getBottom()", set: "this.bottom(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
     left: prop(
       t.oneOf(t.string, t.num, t.value(Length)),
       "Sets the left offset (which places a positioned widget): pixels, or a Length.",
       { wren: { get: "return this.getLeft()", set: "this.left(value)" }, reads: t.num },
+    ),
+    w: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the width: a number of pixels, or a Length.",
+      {
+        wren: { get: "return this.getW()", set: "this.w(value)" },
+        bind: "bindWidth",
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    h: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the height: a number of pixels, or a Length.",
+      {
+        wren: { get: "return this.getH()", set: "this.h(value)" },
+        reads: t.optional(t.value(Length)),
+      },
     ),
     width: prop(t.num, "Makes the width Fixed at this many pixels (keeping its min and max).", {
       wren: {
@@ -135,6 +325,38 @@ export const Widget = defineClass("Widget", {
       },
       reads: t.num,
     }),
+    minW: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the smallest width the widget may have.",
+      {
+        wren: { get: "return this.getMinW()", set: "this.minW(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    minH: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the smallest height the widget may have.",
+      {
+        wren: { get: "return this.getMinH()", set: "this.minH(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    maxW: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the largest width the widget may have.",
+      {
+        wren: { get: "return this.getMaxW()", set: "this.maxW(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    maxH: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "Sets the largest height the widget may have.",
+      {
+        wren: { get: "return this.getMaxH()", set: "this.maxH(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
     gap: prop(t.num, "Sets the space between the children, in pixels.", {
       wren: { get: "return this.getGap()", set: "this.gap(value)" },
       reads: t.num,
@@ -151,6 +373,103 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getPadY()", set: "this.padY(value)" },
       reads: t.num,
     }),
+    padT: prop(t.optional(t.num), "The padding above the content, in pixels.", {
+      wren: { get: "return this.getPadT()", set: "this.padT(value)" },
+    }),
+    padTSafeArea: prop(
+      t.num,
+      "The padding above the content plus the screen's top safe area (a phone's notch).",
+      {
+        wren: { get: "return this.getPadTSafeArea()", set: "this.padTSafeArea(value)" },
+        reads: t.optional(t.num),
+      },
+    ),
+    padB: prop(t.optional(t.num), "The padding below the content, in pixels.", {
+      wren: { get: "return this.getPadB()", set: "this.padB(value)" },
+    }),
+    padBSafeArea: prop(
+      t.optional(t.num),
+      "The padding below the content plus the screen's bottom safe area.",
+      { wren: { get: "return this.getPadBSafeArea()", set: "this.padBSafeArea(value)" } },
+    ),
+    padL: prop(t.optional(t.num), "The padding left of the content, in pixels.", {
+      wren: { get: "return this.getPadL()", set: "this.padL(value)" },
+    }),
+    padR: prop(t.optional(t.num), "The padding right of the content, in pixels.", {
+      wren: { get: "return this.getPadR()", set: "this.padR(value)" },
+    }),
+    margin: prop(
+      t.optional(t.num),
+      "Sets the margin on all four sides, in pixels (the same as m).",
+      { wren: { get: "return this.getMargin()", set: "this.margin(value)" } },
+    ),
+    marginX: prop(t.optional(t.num), "Sets the margin on the left and right, in pixels.", {
+      wren: { get: "return this.getMarginX()", set: "this.marginX(value)" },
+    }),
+    marginY: prop(t.optional(t.num), "Sets the margin on the top and bottom, in pixels.", {
+      wren: { get: "return this.getMarginY()", set: "this.marginY(value)" },
+    }),
+    mT: prop(t.optional(t.num), "The margin above the widget, in pixels.", {
+      wren: { get: "return this.getMT()", set: "this.mT(value)" },
+    }),
+    mR: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "The margin right of the widget (pixels, or a length).",
+      {
+        wren: { get: "return this.getMR()", set: "this.mR(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    mL: prop(
+      t.optional(t.oneOf(t.string, t.num, t.value(Length))),
+      "The margin left of the widget (pixels, or a length).",
+      {
+        wren: { get: "return this.getML()", set: "this.mL(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    mB: prop(t.optional(t.num), "The margin below the widget, in pixels.", {
+      wren: { get: "return this.getMB()", set: "this.mB(value)" },
+    }),
+    colSpan: prop(t.optional(t.num), "How many grid columns the widget spans.", {
+      wren: { get: "return this.getColSpan()", set: "this.colSpan(value)" },
+    }),
+    pageBreakBefore: prop(
+      t.bool,
+      "When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.",
+      {
+        wren: { get: "return this.isPageBreakBefore()", set: "this.pageBreakBefore(value)" },
+        reads: t.optional(t.bool),
+      },
+    ),
+    resize: prop(
+      t.optional(t.enum(["both", "horizontal", "vertical", "none"])),
+      'Lets the user drag the widget\'s corner to resize it: "none", "horizontal", "vertical" or "both".',
+      { wren: { get: "return this.getResize()", set: "this.resize(value)" } },
+    ),
+    aspectRatio: prop(
+      t.optional(t.num),
+      "Keeps the widget's width divided by its height at this ratio.",
+      { wren: { get: "return this.getAspectRatio()", set: "this.aspectRatio(value)" } },
+    ),
+    z: prop(
+      t.optional(t.num),
+      "The widget's stacking order among its siblings (higher draws on top).",
+      { wren: { get: "return this.getZ()", set: "this.z(value)" } },
+    ),
+    sticky: prop(
+      t.num,
+      "Keeps the widget stuck this far from the top of its scrolling container as it scrolls.",
+      {
+        wren: { get: "return this.getSticky()", set: "this.sticky(value)" },
+        reads: t.optional(t.num),
+      },
+    ),
+    lineAlign: prop(
+      t.optional(t.oneOf(t.enum(["top", "middle", "bottom"]), t.num)),
+      "Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.",
+      { wren: { get: "return this.getLineAlign()", set: "this.lineAlign(value)" } },
+    ),
     verticalAlignment: prop(
       t.enum(["top", "middle", "bottom"]),
       "Where this box's content — its text and inline pieces — sits between its top and bottom edges; `textAlign` is the horizontal half. A row/column box places its children with `items`/`justify` instead.",
@@ -163,11 +482,95 @@ export const Widget = defineClass("Widget", {
       wren: { get: "return this.getRounded()", set: "this.rounded(value)" },
       reads: t.num,
     }),
+    flexWrap: prop(
+      t.optional(t.enum(["wrap", "nowrap"])),
+      'Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap").',
+      { wren: { get: "return this.getFlexWrap()", set: "this.flexWrap(value)" } },
+    ),
+    shadows: prop(
+      t.optional(
+        t.list(
+          t.record(
+            {
+              color: t.value(Color),
+              offsetX: t.num,
+              offsetY: t.num,
+              blur: t.num,
+              spread: t.num,
+              inset: t.optional(t.bool),
+            },
+            "BoxShadow",
+          ),
+        ),
+      ),
+      "Several shadows of the box at once, the first on top.",
+      {
+        wren: { get: "return this.getShadows()", set: "this.shadows(value)" },
+        bind: "bindShadows",
+        reads: t.optional(t.list(t.value(BoxShadow))),
+      },
+    ),
+    rotate: prop(t.optional(t.num), "Rotates the widget as it is drawn, in degrees clockwise.", {
+      wren: { get: "return this.getRotate()", set: "this.rotate(value)" },
+    }),
+    rotateY: prop(
+      t.optional(t.num),
+      "Turns the widget about its vertical axis, in degrees (a card flip).",
+      { wren: { get: "return this.getRotateY()", set: "this.rotateY(value)" } },
+    ),
+    backgroundPulse: prop(
+      t.bool,
+      "Pulses the background between its `pulseColors` (on), or stops (off).",
+      {
+        wren: { get: "return this.isBackgroundPulse()", set: "this.backgroundPulse(value)" },
+        bind: "bindBackgroundPulse",
+        reads: t.bool,
+      },
+    ),
     opacity: prop(t.num, "Sets how opaque the widget is, from 0 (invisible) to 1.", {
       wren: { get: "return this.getOpacity()", set: "this.opacity(value)" },
       bind: "bindOpacity",
       reads: t.num,
     }),
+    colorScheme: prop(
+      t.optional(t.enum(["light", "dark"])),
+      "Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.",
+      {
+        wren: { get: "return this.getColorScheme()", set: "this.colorScheme(value)" },
+        bind: "bindColorScheme",
+      },
+    ),
+    visibility: prop(
+      t.optional(t.enum(["visible", "hidden"])),
+      'Hides the widget ("hidden") while keeping its space, or shows it ("visible").',
+      { wren: { get: "return this.getVisibility()", set: "this.visibility(value)" } },
+    ),
+    brightness: prop(
+      t.optional(t.num),
+      "Brightens (above 1) or darkens (below 1) how the widget is drawn.",
+      {
+        wren: { get: "return this.getBrightness()", set: "this.brightness(value)" },
+        bind: "bindBrightness",
+      },
+    ),
+    backdropBlur: prop(
+      t.optional(t.num),
+      "Blurs what shows through behind the widget, by this many pixels (frosted glass).",
+      { wren: { get: "return this.getBackdropBlur()", set: "this.backdropBlur(value)" } },
+    ),
+    size: prop(
+      t.optional(t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length))),
+      'Sets the text size: pixels, a Length, or "inherit".',
+      {
+        wren: { get: "return this.getSize()", set: "this.size(value)" },
+        reads: t.optional(t.value(Length)),
+      },
+    ),
+    weight: prop(
+      t.optional(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)),
+      'Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).',
+      { wren: { get: "return this.getWeight()", set: "this.weight(value)" }, bind: "bindWeight" },
+    ),
     font: prop(
       t.oneOf(t.string, t.value(Font)),
       "Sets the font: a `Font` value (face, size, bold, italic, underline), or a CSS-style family name for the chrome faces.",
@@ -183,6 +586,14 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getTextAlign()", set: "this.textAlign(value)" },
         reads: t.enum(["left", "center", "right", "justify"]),
+      },
+    ),
+    letterSpacing: prop(
+      t.optional(t.oneOf(t.literals(t.string, ["inherit"]), t.num)),
+      'Extra space between letters, in multiples of the text size ("inherit": the parent\'s).',
+      {
+        wren: { get: "return this.getLetterSpacing()", set: "this.letterSpacing(value)" },
+        reads: t.optional(t.oneOf(t.string, t.num)),
       },
     ),
     ellipsis: prop(
@@ -218,6 +629,96 @@ export const Widget = defineClass("Widget", {
       "Keeps the widget's text on one line. A widget that keeps its spaces and line breaks (pre-wrap) keeps them without wrapping (pre). Given false, the text wraps again, with the whitespace mode it had before.",
       { wren: { get: "return this.isNowrap()", set: "this.nowrap(value)" }, reads: t.bool },
     ),
+    wordBreak: prop(
+      t.optional(t.enum(["normal", "break-all", "break-word"])),
+      'How long words break at the edge: "normal", "break-all" or "break-word".',
+      { wren: { get: "return this.getWordBreak()", set: "this.wordBreak(value)" } },
+    ),
+    italic: prop(t.bool, "Slants the text (on), or sets it upright.", {
+      wren: { get: "return this.isItalic()", set: "this.italic(value)" },
+      bind: "bindItalic",
+      reads: t.optional(t.bool),
+    }),
+    cursor: prop(
+      t.optional(
+        t.enum([
+          "default",
+          "pointer",
+          "text",
+          "grab",
+          "grabbing",
+          "move",
+          "cell",
+          "copy",
+          "crosshair",
+          "not-allowed",
+          "none",
+          "zoom-in",
+          "zoom-out",
+          "col-resize",
+          "row-resize",
+          "ew-resize",
+          "ns-resize",
+          "nesw-resize",
+          "nwse-resize",
+        ]),
+      ),
+      "The pointer's look over the widget.",
+      { wren: { get: "return this.getCursor()", set: "this.cursor(value)" } },
+    ),
+    pointerEvents: prop(
+      t.optional(t.enum(["auto", "none"])),
+      'Whether the widget takes presses ("auto") or lets them through ("none").',
+      { wren: { get: "return this.getPointerEvents()", set: "this.pointerEvents(value)" } },
+    ),
+    ownsTouch: prop(
+      t.bool,
+      "Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).",
+      {
+        wren: { get: "return this.isOwnsTouch()", set: "this.ownsTouch(value)" },
+        reads: t.optional(t.bool),
+      },
+    ),
+    imageRendering: prop(
+      t.optional(t.enum(["auto", "pixelated", "crisp-edges"])),
+      'How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".',
+      { wren: { get: "return this.getImageRendering()", set: "this.imageRendering(value)" } },
+    ),
+    objectFit: prop(
+      t.optional(t.enum(["contain", "cover", "fill", "none", "scale-down"])),
+      'How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".',
+      { wren: { get: "return this.getObjectFit()", set: "this.objectFit(value)" } },
+    ),
+    willChange: prop(
+      t.optional(t.literals(t.string, ["transform"])),
+      "Hints that the widget's transform will animate, so it is drawn on its own layer.",
+      {
+        wren: { get: "return this.getWillChange()", set: "this.willChange(value)" },
+        reads: t.optional(t.string),
+      },
+    ),
+    mask: prop(
+      t.optional(t.string),
+      "Shows the widget only where this image is opaque (null: no mask).",
+      { wren: { get: "return this.getMask()", set: "this.mask(value)" } },
+    ),
+    pointerEnabled: prop(
+      t.bool,
+      "Whether the widget takes presses (on) or lets them through to what is under it.",
+      {
+        wren: { get: "return this.isPointerEnabled()", set: "this.pointerEnabled(value)" },
+        bind: "bindPointerEnabled",
+        reads: t.bool,
+      },
+    ),
+    outsidePress: prop(
+      t.optional(t.bool),
+      "Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them.",
+      {
+        wren: { get: "return this.isOutsidePress()", set: "this.outsidePress(value)" },
+        bind: "bindOutsidePress",
+      },
+    ),
     hidden: prop(
       t.bool,
       "Hides the widget (or shows it again, given false). A hidden widget takes no space.",
@@ -251,6 +752,15 @@ export const Widget = defineClass("Widget", {
       {
         wren: { get: "return this.getForeground()", set: "this.foreground(value)" },
         bind: "bindForeground",
+      },
+    ),
+    inert: prop(
+      t.bool,
+      "Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.",
+      {
+        wren: { get: "return this.isInert()", set: "this.inert(value)" },
+        bind: "bindInert",
+        reads: t.optional(t.bool),
       },
     ),
     enabled: prop(
@@ -293,6 +803,11 @@ export const Widget = defineClass("Widget", {
         wren: { get: "return this.getDropFilter()", set: "this.dropFilter(value)" },
         reads: t.enum(["any", "widgets", "files"]),
       },
+    ),
+    tabIndex: prop(
+      t.optional(t.num),
+      "Sets the widget's place in the Tab order; -1 takes it out.",
+      { wren: { get: "return this.getTabIndex()", set: "this.tabIndex(value)" } },
     ),
   },
   methods: {
@@ -368,8 +883,13 @@ export const Widget = defineClass("Widget", {
       "Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.",
       { fluent: true, nowait: true },
     ),
+    isCapturesInput: method(
+      {},
+      t.optional(t.bool),
+      "Whether the widget takes the keyboard for itself (`capturesInput`).",
+    ),
     tabKey: method(
-      { mode: t.enum(["traverse", "input"]) },
+      { mode: t.optional(t.enum(["traverse", "input"])) },
       t.void,
       "Declare who executes an unmodified Tab / Shift+Tab press while this control holds focus.",
       {
@@ -377,6 +897,11 @@ export const Widget = defineClass("Widget", {
         nowait: true,
         docs: '`"traverse"` (the default) is the classic form-control behaviour: shared\nfocus policy moves focus to the next tab stop. `"input"` says the control\nconsumes Tab as text input — it indents, dedents, or accepts a completion\n— so shared policy does not traverse while it is focused, and the\ncontrol\'s own executor is the only one that acts on the key.\n\nFocus is still never trapped: pressing Escape and then Tab traverses out\nof an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always\ntraverses.',
       },
+    ),
+    getTabKey: method(
+      {},
+      t.optional(t.enum(["traverse", "input"])),
+      "Who executes an unmodified Tab while the widget has focus, or null where it never said (Tab traverses).",
     ),
     focusStop: method(
       {},
@@ -464,7 +989,54 @@ export const Widget = defineClass("Widget", {
     ),
     role: method(
       {
-        role: t.enum([
+        role: t.optional(
+          t.enum([
+            "tooltip",
+            "button",
+            "checkbox",
+            "dialog",
+            "heading",
+            "group",
+            "grid",
+            "gridcell",
+            "table",
+            "rowgroup",
+            "cell",
+            "columnheader",
+            "list",
+            "listbox",
+            "listitem",
+            "link",
+            "menu",
+            "menuitem",
+            "navigation",
+            "option",
+            "progressbar",
+            "radio",
+            "radiogroup",
+            "row",
+            "search",
+            "separator",
+            "slider",
+            "status",
+            "tab",
+            "tablist",
+            "tabpanel",
+            "toolbar",
+            "textbox",
+            "tree",
+            "treeitem",
+          ]),
+        ),
+      },
+      t.void,
+      'What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.',
+      { fluent: true, nowait: true },
+    ),
+    getRole: method(
+      {},
+      t.optional(
+        t.enum([
           "tooltip",
           "button",
           "checkbox",
@@ -501,16 +1073,19 @@ export const Widget = defineClass("Widget", {
           "tree",
           "treeitem",
         ]),
-      },
-      t.void,
-      'What the widget is to a screen reader ("list", "link", "grid", "checkbox"…) when its kind does not already say: a Box laid out as a list.',
-      { fluent: true, nowait: true },
+      ),
+      "What the widget is to a screen reader, or null where its kind says.",
     ),
     ariaHidden: method(
       { value: t.optional(t.bool) },
       t.void,
       "Hides the widget from screen readers (it still shows).",
       { fluent: true, nowait: true },
+    ),
+    isAriaHidden: method(
+      {},
+      t.optional(t.bool),
+      "Whether the widget is hidden from screen readers (`ariaHidden`).",
     ),
     dialogNote: method({}, t.void, "Secondary explainer text under a dialog's primary message.", {
       fluent: true,
@@ -545,10 +1120,15 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     checkedState: method(
-      { on: t.bool },
+      { on: t.optional(t.bool) },
       t.void,
       "Tells screen readers the widget is checked (a toggle drawn by hand).",
       { fluent: true, nowait: true },
+    ),
+    isCheckedState: method(
+      {},
+      t.optional(t.bool),
+      "Whether screen readers hear the widget as checked, or null where it is not a toggle.",
     ),
     bindCheckedState: method(
       { signal: t.follows(t.bool) },
@@ -595,11 +1175,21 @@ export const Widget = defineClass("Widget", {
       "In a `textFlow()` container: sit against this side, out of the flow, with the text after it wrapping beside it; null puts it back in the flow.",
       { fluent: true, nowait: true },
     ),
+    getFloatSide: method(
+      {},
+      t.optional(t.enum(["left", "right"])),
+      "The side the widget floats against in a `textFlow()` container, or null in the flow.",
+    ),
     clearFloats: method(
       { side: t.optional(t.enum(["left", "right", "both"])) },
       t.void,
       "In a `textFlow()` container: start below the earlier floats on these sides; null clears nothing. A float that clears its own side stacks under the float before it instead of beside it.",
       { fluent: true, nowait: true },
+    ),
+    getClearFloats: method(
+      {},
+      t.optional(t.enum(["left", "right", "both"])),
+      "The sides whose earlier floats the widget starts below, or null for none.",
     ),
     items: method(
       { value: t.enum(["start", "center", "end", "stretch", "baseline"]) },
@@ -613,10 +1203,15 @@ export const Widget = defineClass("Widget", {
       'How the children line up across the row or column ("stretch" where none was set).',
     ),
     alignSelf: method(
-      { value: t.enum(["auto", "start", "center", "end", "stretch", "baseline"]) },
+      { value: t.optional(t.enum(["auto", "start", "center", "end", "stretch", "baseline"])) },
       t.void,
       "Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.",
       { fluent: true, nowait: true },
+    ),
+    getAlignSelf: method(
+      {},
+      t.optional(t.enum(["auto", "start", "center", "end", "stretch", "baseline"])),
+      "How this widget lines up across its parent's row or column, or null where the parent's `items` decides.",
     ),
     justify: method(
       { value: t.enum(["start", "center", "end", "between", "around"]) },
@@ -630,10 +1225,15 @@ export const Widget = defineClass("Widget", {
       'How the children share the space along the row or column ("start" where none was set).',
     ),
     alignContent: method(
-      { value: t.enum(["start", "center", "end", "stretch", "between", "around"]) },
+      { value: t.optional(t.enum(["start", "center", "end", "stretch", "between", "around"])) },
       t.void,
       'How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around".',
       { fluent: true, nowait: true },
+    ),
+    getAlignContent: method(
+      {},
+      t.optional(t.enum(["start", "center", "end", "stretch", "between", "around"])),
+      "How wrapped rows share the cross-axis space, or null where none was set.",
     ),
     fill: method({}, t.void, "Makes the widget fill its parent's width and height.", {
       fluent: true,
@@ -678,6 +1278,16 @@ export const Widget = defineClass("Widget", {
       t.void,
       "How tall this widget is — see `widthSizing`.",
       { fluent: true, nowait: true },
+    ),
+    getWidthSizing: method(
+      {},
+      t.optional(t.value(AxisSizing)),
+      "How the width is decided (`widthSizing`, `width`), or null where it never was.",
+    ),
+    getHeightSizing: method(
+      {},
+      t.optional(t.value(AxisSizing)),
+      "How the height is decided (`heightSizing`, `height`), or null where it never was.",
     ),
     anchored: method(
       {
@@ -771,6 +1381,11 @@ export const Widget = defineClass("Widget", {
       "Lets the widget shrink when its row or column is too small (0: never).",
       { fluent: true, nowait: true },
     ),
+    getShrink: method(
+      {},
+      t.optional(t.num),
+      "How much the widget shrinks when its row or column is too small, or null where none was set.",
+    ),
     flexNone: method(
       {},
       t.void,
@@ -778,16 +1393,26 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     overflow: method(
-      { value: t.enum(["visible", "hidden", "auto", "scroll"]) },
+      { value: t.optional(t.enum(["visible", "hidden", "auto", "scroll"])) },
       t.void,
       'What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll".',
       { fluent: true, nowait: true },
     ),
+    getOverflow: method(
+      {},
+      t.optional(t.enum(["visible", "hidden", "auto", "scroll"])),
+      "What happens to content that does not fit (the vertical setting, where the two differ), or null where none was set.",
+    ),
     overflowY: method(
-      { value: t.enum(["visible", "hidden", "auto", "scroll"]) },
+      { value: t.optional(t.enum(["visible", "hidden", "auto", "scroll"])) },
       t.void,
       'What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll".',
       { fluent: true, nowait: true },
+    ),
+    getOverflowY: method(
+      {},
+      t.optional(t.enum(["visible", "hidden", "auto", "scroll"])),
+      "What happens to content taller than the widget, or null where none was set.",
     ),
     flex: method(
       { value: t.string },
@@ -831,6 +1456,11 @@ export const Widget = defineClass("Widget", {
       "Puts all four edges this far in from the frame a placed widget uses (0: fills it).",
       { fluent: true, nowait: true },
     ),
+    getInset: method(
+      {},
+      t.optional(t.num),
+      "How far in the edges are from the frame (the top edge's, where they differ), or null where none was set.",
+    ),
     top: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
       t.void,
@@ -838,16 +1468,26 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     right: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "How far a placed widget's right edge is from its frame's.",
       { fluent: true, nowait: true },
     ),
+    getRight: method(
+      {},
+      t.optional(t.value(Length)),
+      "How far a placed widget's right edge is from its frame's, or null where none was set.",
+    ),
     bottom: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "How far a placed widget's bottom edge is from its frame's.",
       { fluent: true, nowait: true },
+    ),
+    getBottom: method(
+      {},
+      t.optional(t.value(Length)),
+      "How far a placed widget's bottom edge is from its frame's, or null where none was set.",
     ),
     left: method(
       { value: t.oneOf(t.string, t.num, t.value(Length)) },
@@ -856,11 +1496,12 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     w: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the width: a number of pixels, or a Length.",
       { fluent: true, nowait: true },
     ),
+    getW: method({}, t.optional(t.value(Length)), "The width `w` set, or null where none was set."),
     bindWidth: method(
       { signal: t.follows(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
@@ -876,10 +1517,15 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     h: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the height: a number of pixels, or a Length.",
       { fluent: true, nowait: true },
+    ),
+    getH: method(
+      {},
+      t.optional(t.value(Length)),
+      "The height `h` set, or null where none was set.",
     ),
     move: method(
       { x: t.num, y: t.num, width: t.optional(t.num), height: t.optional(t.num) },
@@ -938,28 +1584,48 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     minW: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the smallest width the widget may have.",
       { fluent: true, nowait: true },
     ),
+    getMinW: method(
+      {},
+      t.optional(t.value(Length)),
+      "The smallest width the widget may have, or null where none was set.",
+    ),
     minH: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the smallest height the widget may have.",
       { fluent: true, nowait: true },
     ),
+    getMinH: method(
+      {},
+      t.optional(t.value(Length)),
+      "The smallest height the widget may have, or null where none was set.",
+    ),
     maxW: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the largest width the widget may have.",
       { fluent: true, nowait: true },
     ),
+    getMaxW: method(
+      {},
+      t.optional(t.value(Length)),
+      "The largest width the widget may have, or null where none was set.",
+    ),
     maxH: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "Sets the largest height the widget may have.",
       { fluent: true, nowait: true },
+    ),
+    getMaxH: method(
+      {},
+      t.optional(t.value(Length)),
+      "The largest height the widget may have, or null where none was set.",
     ),
     gap: method({ value: t.num }, t.void, "Sets the space between the children, in pixels.", {
       fluent: true,
@@ -1005,72 +1671,149 @@ export const Widget = defineClass("Widget", {
       t.num,
       "The padding above and below, in pixels (the top side's, where the sides differ).",
     ),
-    padT: method({ value: t.num }, t.void, "The padding above the content, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
+    padT: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "The padding above the content, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getPadT: method(
+      {},
+      t.optional(t.num),
+      "The padding above the content this side alone was given, in pixels, or null where the widget's padding decides.",
+    ),
     padTSafeArea: method(
       { value: t.optional(t.num) },
       t.void,
       "The padding above the content plus the screen's top safe area (a phone's notch).",
       { fluent: true, nowait: true },
     ),
-    padB: method({ value: t.num }, t.void, "The padding below the content, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
+    getPadTSafeArea: method(
+      {},
+      t.optional(t.num),
+      "The padding added to the top safe area, or null where the safe area is not padded.",
+    ),
+    padB: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "The padding below the content, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getPadB: method(
+      {},
+      t.optional(t.num),
+      "The padding below the content this side alone was given, in pixels, or null where the widget's padding decides.",
+    ),
     padBSafeArea: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "The padding below the content plus the screen's bottom safe area.",
       { fluent: true, nowait: true },
     ),
-    padL: method({ value: t.num }, t.void, "The padding left of the content, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
-    padR: method({ value: t.num }, t.void, "The padding right of the content, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
+    getPadBSafeArea: method(
+      {},
+      t.optional(t.num),
+      "The padding added to the bottom safe area, or null where the safe area is not padded.",
+    ),
+    padL: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "The padding left of the content, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getPadL: method(
+      {},
+      t.optional(t.num),
+      "The padding left of the content this side alone was given, in pixels, or null where the widget's padding decides.",
+    ),
+    padR: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "The padding right of the content, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getPadR: method(
+      {},
+      t.optional(t.num),
+      "The padding right of the content this side alone was given, in pixels, or null where the widget's padding decides.",
+    ),
     m: method({ value: t.num }, t.void, "Sets the margin on all four sides, in pixels.", {
       fluent: true,
       nowait: true,
     }),
     margin: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "Sets the margin on all four sides, in pixels (the same as m).",
       { fluent: true, nowait: true },
     ),
-    marginX: method({ value: t.num }, t.void, "Sets the margin on the left and right, in pixels.", {
+    getMargin: method(
+      {},
+      t.optional(t.num),
+      "The margin, in pixels (the top side's, where the sides differ), or null where none was set.",
+    ),
+    marginX: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "Sets the margin on the left and right, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getMarginX: method(
+      {},
+      t.optional(t.num),
+      "The margin left and right, in pixels (the left side's), or null where no margin was set.",
+    ),
+    marginY: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "Sets the margin on the top and bottom, in pixels.",
+      { fluent: true, nowait: true },
+    ),
+    getMarginY: method(
+      {},
+      t.optional(t.num),
+      "The margin above and below, in pixels (the top side's), or null where no margin was set.",
+    ),
+    mT: method({ value: t.optional(t.num) }, t.void, "The margin above the widget, in pixels.", {
       fluent: true,
       nowait: true,
     }),
-    marginY: method({ value: t.num }, t.void, "Sets the margin on the top and bottom, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
-    mT: method({ value: t.num }, t.void, "The margin above the widget, in pixels.", {
-      fluent: true,
-      nowait: true,
-    }),
+    getMT: method(
+      {},
+      t.optional(t.num),
+      "The margin above the widget, in pixels, or null where no margin was set.",
+    ),
     mR: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "The margin right of the widget (pixels, or a length).",
       { fluent: true, nowait: true },
     ),
+    getMR: method(
+      {},
+      t.optional(t.value(Length)),
+      "The margin right of the widget (a pixel length where it was given in pixels), or null where none was set.",
+    ),
     mL: method(
-      { value: t.oneOf(t.string, t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.string, t.num, t.value(Length))) },
       t.void,
       "The margin left of the widget (pixels, or a length).",
       { fluent: true, nowait: true },
     ),
-    mB: method({ value: t.num }, t.void, "The margin below the widget, in pixels.", {
+    getML: method(
+      {},
+      t.optional(t.value(Length)),
+      "The margin left of the widget (a pixel length where it was given in pixels), or null where none was set.",
+    ),
+    mB: method({ value: t.optional(t.num) }, t.void, "The margin below the widget, in pixels.", {
       fluent: true,
       nowait: true,
     }),
+    getMB: method(
+      {},
+      t.optional(t.num),
+      "The margin below the widget, in pixels, or null where no margin was set.",
+    ),
     wrap: method({}, t.void, "Lets a row's children wrap onto more lines when they do not fit.", {
       fluent: true,
       nowait: true,
@@ -1124,10 +1867,17 @@ export const Widget = defineClass("Widget", {
       "The height of rows the grid makes as it needs them.",
       { fluent: true, nowait: true },
     ),
-    colSpan: method({ value: t.num }, t.void, "How many grid columns the widget spans.", {
-      fluent: true,
-      nowait: true,
-    }),
+    colSpan: method(
+      { value: t.optional(t.num) },
+      t.void,
+      "How many grid columns the widget spans.",
+      { fluent: true, nowait: true },
+    ),
+    getColSpan: method(
+      {},
+      t.optional(t.num),
+      "How many grid columns the widget spans, or null where none was set (one).",
+    ),
     scrollX: method(
       {},
       t.void,
@@ -1166,23 +1916,43 @@ export const Widget = defineClass("Widget", {
       "When this widget is printed as part of a larger subtree, start it on a new page. Fragmentation only — nothing changes on screen.",
       { fluent: true, nowait: true },
     ),
+    isPageBreakBefore: method(
+      {},
+      t.optional(t.bool),
+      "Whether a print starts this widget on a new page.",
+    ),
     resize: method(
-      { value: t.enum(["both", "horizontal", "vertical", "none"]) },
+      { value: t.optional(t.enum(["both", "horizontal", "vertical", "none"])) },
       t.void,
       'Lets the user drag the widget\'s corner to resize it: "none", "horizontal", "vertical" or "both".',
       { fluent: true, nowait: true },
     ),
+    getResize: method(
+      {},
+      t.optional(t.enum(["both", "horizontal", "vertical", "none"])),
+      "Which way the user may drag the widget's corner to resize it, or null where none was set.",
+    ),
     aspectRatio: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "Keeps the widget's width divided by its height at this ratio.",
       { fluent: true, nowait: true },
     ),
+    getAspectRatio: method(
+      {},
+      t.optional(t.num),
+      "The width-to-height ratio the widget keeps, or null where none was set.",
+    ),
     z: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "The widget's stacking order among its siblings (higher draws on top).",
       { fluent: true, nowait: true },
+    ),
+    getZ: method(
+      {},
+      t.optional(t.num),
+      "The widget's stacking order among its siblings, or null where none was set.",
     ),
     sticky: method(
       { top: t.optional(t.num) },
@@ -1190,11 +1960,21 @@ export const Widget = defineClass("Widget", {
       "Keeps the widget stuck this far from the top of its scrolling container as it scrolls.",
       { fluent: true, nowait: true },
     ),
+    getSticky: method(
+      {},
+      t.optional(t.num),
+      "How far from the top of its scrolling container the widget sticks, or null where it scrolls away.",
+    ),
     lineAlign: method(
-      { value: t.oneOf(t.enum(["top", "middle", "bottom"]), t.num) },
+      { value: t.optional(t.oneOf(t.enum(["top", "middle", "bottom"]), t.num)) },
       t.void,
       "Where this inline box sits on its line, or a table cell's content in its row (an em number shifts a baseline-tuned glyph). To place a box's own text between its top and bottom, use `verticalAlignment`.",
       { fluent: true, nowait: true },
+    ),
+    getLineAlign: method(
+      {},
+      t.optional(t.oneOf(t.enum(["top", "middle", "bottom"]), t.num)),
+      "Where this inline box sits on its line, or null where none was set.",
     ),
     verticalAlignment: method(
       { value: t.enum(["top", "middle", "bottom"]) },
@@ -1230,10 +2010,15 @@ export const Widget = defineClass("Widget", {
     ),
     noBorder: method({}, t.void, "Removes the widget's border.", { fluent: true, nowait: true }),
     flexWrap: method(
-      { value: t.enum(["wrap", "nowrap"]) },
+      { value: t.optional(t.enum(["wrap", "nowrap"])) },
       t.void,
       'Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap").',
       { fluent: true, nowait: true },
+    ),
+    getFlexWrap: method(
+      {},
+      t.optional(t.enum(["wrap", "nowrap"])),
+      "Whether the children wrap onto more rows, or null where none was set.",
     ),
     borderTop: method(
       {
@@ -1314,23 +2099,30 @@ export const Widget = defineClass("Widget", {
     ),
     shadows: method(
       {
-        value: t.list(
-          t.record(
-            {
-              color: t.value(Color),
-              offsetX: t.num,
-              offsetY: t.num,
-              blur: t.num,
-              spread: t.num,
-              inset: t.optional(t.bool),
-            },
-            "BoxShadow",
+        value: t.optional(
+          t.list(
+            t.record(
+              {
+                color: t.value(Color),
+                offsetX: t.num,
+                offsetY: t.num,
+                blur: t.num,
+                spread: t.num,
+                inset: t.optional(t.bool),
+              },
+              "BoxShadow",
+            ),
           ),
         ),
       },
       t.void,
       "Several shadows of the box at once, the first on top.",
       { fluent: true, nowait: true },
+    ),
+    getShadows: method(
+      {},
+      t.optional(t.list(t.value(BoxShadow))),
+      "The box's shadows `shadows` set, the first on top, or null where none were set.",
     ),
     bindShadows: method(
       {
@@ -1379,16 +2171,26 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     rotate: method(
-      { degrees: t.num },
+      { degrees: t.optional(t.num) },
       t.void,
       "Rotates the widget as it is drawn, in degrees clockwise.",
       { fluent: true, nowait: true },
     ),
+    getRotate: method(
+      {},
+      t.optional(t.num),
+      "How far the widget is rotated as it is drawn, in degrees clockwise, or null where it was never rotated.",
+    ),
     rotateY: method(
-      { degrees: t.num },
+      { degrees: t.optional(t.num) },
       t.void,
       "Turns the widget about its vertical axis, in degrees (a card flip).",
       { fluent: true, nowait: true },
+    ),
+    getRotateY: method(
+      {},
+      t.optional(t.num),
+      "How far the widget is turned about its vertical axis, in degrees, or null where it was never turned.",
     ),
     motion: method(
       {
@@ -1485,6 +2287,11 @@ export const Widget = defineClass("Widget", {
       "The two colours the background pulses between, and how long one pulse takes.",
       { fluent: true, nowait: true },
     ),
+    isBackgroundPulse: method(
+      {},
+      t.bool,
+      "Whether the background pulses between its `pulseColors`.",
+    ),
     backgroundPulse: method(
       { on: t.bool },
       t.void,
@@ -1557,6 +2364,11 @@ export const Widget = defineClass("Widget", {
       "Paint this subtree as the desktop would in light or dark mode — theme colours and light/dark pairs resolve for that mode, in the user's current accent — whatever mode the desktop is in; null follows the desktop. For previews (Wrench's designer), not for app chrome.",
       { fluent: true, nowait: true },
     ),
+    getColorScheme: method(
+      {},
+      t.optional(t.enum(["light", "dark"])),
+      "The colour scheme the subtree paints in, or null where it follows the desktop.",
+    ),
     bindColorScheme: method(
       { signal: t.follows(t.enum(["light", "dark"])) },
       t.void,
@@ -1567,10 +2379,15 @@ export const Widget = defineClass("Widget", {
       },
     ),
     visibility: method(
-      { value: t.enum(["visible", "hidden"]) },
+      { value: t.optional(t.enum(["visible", "hidden"])) },
       t.void,
       'Hides the widget ("hidden") while keeping its space, or shows it ("visible").',
       { fluent: true, nowait: true },
+    ),
+    getVisibility: method(
+      {},
+      t.optional(t.enum(["visible", "hidden"])),
+      'Whether the widget is drawn ("visible") or keeps only its space ("hidden"), or null where its parent\'s setting holds.',
     ),
     enter: method(
       {
@@ -1615,10 +2432,15 @@ export const Widget = defineClass("Widget", {
       },
     ),
     brightness: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "Brightens (above 1) or darkens (below 1) how the widget is drawn.",
       { fluent: true, nowait: true },
+    ),
+    getBrightness: method(
+      {},
+      t.optional(t.num),
+      "How bright the widget is drawn (1: as it is), or null where none was set.",
     ),
     bindBrightness: method(
       { signal: t.follows(t.num) },
@@ -1630,10 +2452,15 @@ export const Widget = defineClass("Widget", {
       },
     ),
     backdropBlur: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "Blurs what shows through behind the widget, by this many pixels (frosted glass).",
       { fluent: true, nowait: true },
+    ),
+    getBackdropBlur: method(
+      {},
+      t.optional(t.num),
+      "How many pixels what shows through behind the widget is blurred by, or null where none was set.",
     ),
     bindBackground: method(
       { signal: t.follows(t.value(Color)) },
@@ -1654,16 +2481,26 @@ export const Widget = defineClass("Widget", {
       },
     ),
     size: method(
-      { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length)) },
+      { value: t.optional(t.oneOf(t.literals(t.string, ["inherit"]), t.num, t.value(Length))) },
       t.void,
       'Sets the text size: pixels, a Length, or "inherit".',
       { fluent: true, nowait: true },
     ),
+    getSize: method(
+      {},
+      t.optional(t.value(Length)),
+      "The text size the widget was given (pixels as a pixel length), or null where it takes its parent's (or its look's).",
+    ),
     weight: method(
-      { value: t.oneOf(t.enum(["normal", "bold", "medium"]), t.num) },
+      { value: t.optional(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)) },
       t.void,
       'Sets the text weight: "normal", "medium", "bold" or a number (100 to 900).',
       { fluent: true, nowait: true },
+    ),
+    getWeight: method(
+      {},
+      t.optional(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)),
+      "The text weight the widget was given, or null where it takes its parent's.",
     ),
     bindWeight: method(
       { signal: t.follows(t.oneOf(t.enum(["normal", "bold", "medium"]), t.num)) },
@@ -1755,10 +2592,15 @@ export const Widget = defineClass("Widget", {
     ),
     uppercase: method({}, t.void, "Shows the text in capitals.", { fluent: true, nowait: true }),
     letterSpacing: method(
-      { value: t.oneOf(t.literals(t.string, ["inherit"]), t.num) },
+      { value: t.optional(t.oneOf(t.literals(t.string, ["inherit"]), t.num)) },
       t.void,
       'Extra space between letters, in multiples of the text size ("inherit": the parent\'s).',
       { fluent: true, nowait: true },
+    ),
+    getLetterSpacing: method(
+      {},
+      t.optional(t.oneOf(t.string, t.num)),
+      "The extra space between letters the widget was given, or null where it takes its parent's.",
     ),
     ellipsis: method(
       { on: t.optional(t.bool) },
@@ -1884,10 +2726,15 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     wordBreak: method(
-      { value: t.enum(["normal", "break-all", "break-word"]) },
+      { value: t.optional(t.enum(["normal", "break-all", "break-word"])) },
       t.void,
       'How long words break at the edge: "normal", "break-all" or "break-word".',
       { fluent: true, nowait: true },
+    ),
+    getWordBreak: method(
+      {},
+      t.optional(t.enum(["normal", "break-all", "break-word"])),
+      "How long words break at the edge, or null where it takes its parent's.",
     ),
     verticalText: method(
       {},
@@ -1928,6 +2775,11 @@ export const Widget = defineClass("Widget", {
       "Slants the text (on), or sets it upright.",
       { fluent: true, nowait: true },
     ),
+    isItalic: method(
+      {},
+      t.optional(t.bool),
+      "Whether the text is slanted, or null where it takes its parent's.",
+    ),
     bindItalic: method(
       { signal: t.follows(t.bool) },
       t.void,
@@ -1939,7 +2791,38 @@ export const Widget = defineClass("Widget", {
     ),
     cursor: method(
       {
-        value: t.enum([
+        value: t.optional(
+          t.enum([
+            "default",
+            "pointer",
+            "text",
+            "grab",
+            "grabbing",
+            "move",
+            "cell",
+            "copy",
+            "crosshair",
+            "not-allowed",
+            "none",
+            "zoom-in",
+            "zoom-out",
+            "col-resize",
+            "row-resize",
+            "ew-resize",
+            "ns-resize",
+            "nesw-resize",
+            "nwse-resize",
+          ]),
+        ),
+      },
+      t.void,
+      "The pointer's look over the widget.",
+      { fluent: true, nowait: true },
+    ),
+    getCursor: method(
+      {},
+      t.optional(
+        t.enum([
           "default",
           "pointer",
           "text",
@@ -1960,10 +2843,8 @@ export const Widget = defineClass("Widget", {
           "nesw-resize",
           "nwse-resize",
         ]),
-      },
-      t.void,
-      "The pointer's look over the widget.",
-      { fluent: true, nowait: true },
+      ),
+      "The pointer's look over the widget, or null where none was set (or the pointer is an image).",
     ),
     cursorImage: method(
       {
@@ -1981,16 +2862,26 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     pointerEvents: method(
-      { value: t.enum(["auto", "none"]) },
+      { value: t.optional(t.enum(["auto", "none"])) },
       t.void,
       'Whether the widget takes presses ("auto") or lets them through ("none").',
       { fluent: true, nowait: true },
+    ),
+    getPointerEvents: method(
+      {},
+      t.optional(t.enum(["auto", "none"])),
+      'Whether the widget takes presses ("auto") or lets them through ("none"), or null where it takes its parent\'s.',
     ),
     ownsTouch: method(
       { value: t.optional(t.bool) },
       t.void,
       "Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).",
       { fluent: true, nowait: true },
+    ),
+    isOwnsTouch: method(
+      {},
+      t.optional(t.bool),
+      "Whether a finger's drags on the widget are its own (`ownsTouch`).",
     ),
     noSelect: method({}, t.void, "Stops the user selecting the widget's text.", {
       fluent: true,
@@ -2030,28 +2921,48 @@ export const Widget = defineClass("Widget", {
       nowait: true,
     }),
     imageRendering: method(
-      { value: t.enum(["auto", "pixelated", "crisp-edges"]) },
+      { value: t.optional(t.enum(["auto", "pixelated", "crisp-edges"])) },
       t.void,
       'How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".',
       { fluent: true, nowait: true },
     ),
+    getImageRendering: method(
+      {},
+      t.optional(t.enum(["auto", "pixelated", "crisp-edges"])),
+      "How pictures scale, or null where none was set.",
+    ),
     objectFit: method(
-      { value: t.enum(["contain", "cover", "fill", "none", "scale-down"]) },
+      { value: t.optional(t.enum(["contain", "cover", "fill", "none", "scale-down"])) },
       t.void,
       'How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down".',
       { fluent: true, nowait: true },
     ),
+    getObjectFit: method(
+      {},
+      t.optional(t.enum(["contain", "cover", "fill", "none", "scale-down"])),
+      "How a picture fits its box, or null where none was set.",
+    ),
     willChange: method(
-      { value: t.literals(t.string, ["transform"]) },
+      { value: t.optional(t.literals(t.string, ["transform"])) },
       t.void,
       "Hints that the widget's transform will animate, so it is drawn on its own layer.",
       { fluent: true, nowait: true },
+    ),
+    getWillChange: method(
+      {},
+      t.optional(t.string),
+      "What the widget hints will animate, or null for nothing.",
     ),
     mask: method(
       { url: t.optional(t.string) },
       t.void,
       "Shows the widget only where this image is opaque (null: no mask).",
       { fluent: true, nowait: true },
+    ),
+    getMask: method(
+      {},
+      t.optional(t.string),
+      "The image the widget shows only through, or null for none.",
     ),
     thinScrollbar: method({}, t.void, "Gives the widget's scrollbars the thin look.", {
       fluent: true,
@@ -2073,6 +2984,11 @@ export const Widget = defineClass("Widget", {
       "Whether the widget takes presses (on) or lets them through to what is under it.",
       { fluent: true, nowait: true },
     ),
+    isPointerEnabled: method(
+      {},
+      t.bool,
+      "Whether the widget takes presses (its own setting: true unless it lets them through).",
+    ),
     bindPointerEnabled: method(
       { signal: t.follows(t.bool) },
       t.void,
@@ -2083,11 +2999,12 @@ export const Widget = defineClass("Widget", {
       },
     ),
     outsidePress: method(
-      { on: t.bool },
+      { on: t.optional(t.bool) },
       t.void,
       "Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them.",
       { fluent: true, nowait: true },
     ),
+    isOutsidePress: method({}, t.optional(t.bool), "Whether the widget hears presses outside it."),
     bindOutsidePress: method(
       { signal: t.follows(t.bool) },
       t.void,
@@ -2166,6 +3083,11 @@ export const Widget = defineClass("Widget", {
       t.void,
       "Exclude this entire subtree from focus, interaction and accessibility, without changing its appearance or descendants' own enabled state.",
       { fluent: true, nowait: true },
+    ),
+    isInert: method(
+      {},
+      t.optional(t.bool),
+      "Whether the subtree is excluded from focus, interaction and accessibility (`inert`).",
     ),
     bindInert: method(
       { signal: t.follows(t.bool) },
@@ -2250,10 +3172,15 @@ export const Widget = defineClass("Widget", {
       { fluent: true, nowait: true },
     ),
     tabIndex: method(
-      { value: t.num },
+      { value: t.optional(t.num) },
       t.void,
       "Sets the widget's place in the Tab order; -1 takes it out.",
       { fluent: true, nowait: true },
+    ),
+    getTabIndex: method(
+      {},
+      t.optional(t.num),
+      "The widget's place in the Tab order (-1: reachable only by a press), or null where none was set.",
     ),
     observeVisibility: method(
       { root: t.handle(self), marginPx: t.num, onShow: t.fn({}), onHide: t.fn({}) },

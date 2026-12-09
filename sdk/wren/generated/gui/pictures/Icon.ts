@@ -4,6 +4,7 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
+import { IconMetrics } from "./IconMetrics.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const Icon = defineClass("Icon", {
@@ -74,6 +75,38 @@ export const Icon = defineClass("Icon", {
         reads: t.enum(["symbol", "picture"]),
       },
     ),
+    metrics: prop(
+      t.record(
+        {
+          box: t.num,
+          icon: t.num,
+          overlay: t.optional(t.num),
+          overlayOffset: t.optional(t.num),
+          inside: t.optional(t.num),
+          badge: t.optional(t.num),
+          accent: t.optional(t.num),
+        },
+        "IconMetrics",
+      ),
+      "Sets the sizes of a composed icon.",
+      {
+        wren: { get: "return this.getMetrics()", set: "this.metrics(value)" },
+        reads: t.optional(t.value(IconMetrics)),
+      },
+    ),
+    inheritForeground: prop(t.bool, "Tints the main symbol in the surrounding text colour.", {
+      wren: { get: "return this.isInheritForeground()", set: "this.inheritForeground(value)" },
+      reads: t.optional(t.bool),
+    }),
+    pictureShadow: prop(
+      t.optional(t.value(Color)),
+      "Changes the picture's shadow without replacing its artwork or badges.",
+      { wren: { get: "return this.getPictureShadow()", set: "this.pictureShadow(value)" } },
+    ),
+    syncing: prop(t.bool, "Shows or hides the syncing badge.", {
+      wren: { get: "return this.isSyncing()", set: "this.syncing(value)" },
+      reads: t.bool,
+    }),
   },
   methods: {
     name: method({ value: t.string }, t.void, "Shows a small text-coloured icon by name.", {
@@ -126,6 +159,11 @@ export const Icon = defineClass("Icon", {
       "Sets the sizes of a composed icon.",
       { fluent: true, nowait: true },
     ),
+    getMetrics: method(
+      {},
+      t.optional(t.value(IconMetrics)),
+      "The sizes of the composed picture, or null while the icon is a small symbol.",
+    ),
     spec: method(
       {
         value: t.optional(
@@ -155,16 +193,31 @@ export const Icon = defineClass("Icon", {
       "Tints the main symbol in the surrounding text colour.",
       { fluent: true, nowait: true },
     ),
+    isInheritForeground: method(
+      {},
+      t.optional(t.bool),
+      "Whether the composed picture's main symbol takes the text colour, or null where that was never set.",
+    ),
     pictureShadow: method(
       { value: t.optional(t.value(Color)) },
       t.void,
       "Changes the picture's shadow without replacing its artwork or badges.",
       { fluent: true, nowait: true },
     ),
+    getPictureShadow: method(
+      {},
+      t.optional(t.value(Color)),
+      "The composed picture's shadow colour, or null where it has none.",
+    ),
     syncing: method({ value: t.bool }, t.void, "Shows or hides the syncing badge.", {
       fluent: true,
       nowait: true,
     }),
+    isSyncing: method(
+      {},
+      t.bool,
+      "Whether the composed picture shows the syncing badge (false while the icon is a small symbol).",
+    ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },
 });

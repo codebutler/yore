@@ -27,12 +27,17 @@ export const membersAddressField = (o: M.AddressField): ClassImpl<typeof D.Addre
       editText: (a, _c) => {
         o.editText(a.text);
       },
+      getEditText: (_a, _c) => o.getEditText(),
       placeholder: (a, _c) => {
         o.placeholder(a.text);
       },
       getPlaceholder: (_a, _c) => o.getPlaceholder(),
       completions: (a, _c) => {
         o.completions(a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getCompletions: (_a, _c) => {
+        const r = o.getCompletions();
+        return r.map((x) => x);
       },
       isEditing: (_a, _c) => o.isEditing(),
       edit: (a, _c) => {

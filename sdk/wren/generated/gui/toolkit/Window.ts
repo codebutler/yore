@@ -15,6 +15,7 @@ import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
 import { WindowActiveChangeEvent } from "./WindowActiveChangeEvent.ts";
 import { WindowCloseRequestEvent } from "./WindowCloseRequestEvent.ts";
 import { WindowContextSample } from "./WindowContextSample.ts";
+import { WindowFramePaperAppearance } from "./WindowFramePaperAppearance.ts";
 import { WindowFrameRect } from "./WindowFrameRect.ts";
 import { WindowKeySample } from "./WindowKeySample.ts";
 import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
@@ -125,6 +126,28 @@ export const Window = defineClass("Window", {
         wren: { get: "return this.getTitleCommands()", set: "this.titleCommands(value)" },
         reads: t.list(t.string),
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().titleCommands(["save", "separator", "print"])\nSystem.print(win.getTitleCommands().count) //> 3\n```',
+      },
+    ),
+    toolbarVisible: prop(
+      t.bool,
+      "Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.",
+      {
+        wren: { get: "return this.isToolbarVisible()", set: "this.toolbarVisible(value)" },
+        bind: "bindToolbarVisible",
+        reads: t.bool,
+        docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
+      },
+    ),
+    releaseKeysWhenInactive: prop(
+      t.bool,
+      "Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.",
+      {
+        wren: {
+          get: "return this.isReleaseKeysWhenInactive()",
+          set: "this.releaseKeysWhenInactive(value)",
+        },
+        reads: t.bool,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar game = Window.new().title("Game").releaseKeysWhenInactive()\n```',
       },
     ),
     document: prop(
@@ -293,6 +316,11 @@ export const Window = defineClass("Window", {
       "Sets the user's arrangement of the toolbar and saves it (null: back to the app's default).",
       { fluent: true, nowait: true },
     ),
+    getToolbarEntries: method(
+      {},
+      t.optional(t.list(t.string)),
+      "The user's saved arrangement of the toolbar, or null where it follows the app's default.",
+    ),
     toolbarLabels: method(
       {},
       t.enum(["icons", "icons-and-text"]),
@@ -304,12 +332,22 @@ export const Window = defineClass("Window", {
       "Sets how the toolbar's command buttons look and saves it (null: back to the app's default).",
       { fluent: true, nowait: true },
     ),
+    getToolbarLabels: method(
+      {},
+      t.optional(t.enum(["icons", "icons-and-text"])),
+      "The user's saved look of the toolbar's buttons, or null where it follows the app's default.",
+    ),
     toolbarHidden: method({}, t.bool, "Whether the user has hidden the toolbar."),
     setToolbarHidden: method(
       { hidden: t.optional(t.bool) },
       t.void,
       "Hides (true) or shows (false) the toolbar and saves it (null: back to shown).",
       { fluent: true, nowait: true },
+    ),
+    isToolbarHidden: method(
+      {},
+      t.optional(t.bool),
+      "Whether the user saved the toolbar hidden, or null where it follows the default (shown).",
     ),
     toolbarVisible: method(
       { visible: t.bool },
@@ -320,6 +358,11 @@ export const Window = defineClass("Window", {
         nowait: true,
         docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
       },
+    ),
+    isToolbarVisible: method(
+      {},
+      t.bool,
+      "Whether the app shows the toolbar (`toolbarVisible`), apart from the user's own Hide Toolbar.",
     ),
     bindToolbarVisible: method(
       { signal: t.follows(t.bool) },
@@ -376,6 +419,11 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\nvar game = Window.new().title("Game").releaseKeysWhenInactive()\n```',
       },
     ),
+    isReleaseKeysWhenInactive: method(
+      {},
+      t.bool,
+      "Whether the window lets go of held keys when it stops being the active one.",
+    ),
     isShowing: method(
       {},
       t.bool,
@@ -431,6 +479,11 @@ export const Window = defineClass("Window", {
       "Sets the key the desktop remembers the window's place and size under (null: the window's name). Windows that share a key reopen where the last one was.",
       { fluent: true, nowait: true },
     ),
+    getGeometryPersistenceKey: method(
+      {},
+      t.optional(t.string),
+      "The key the desktop remembers the window's place and size under, or null for the window's name.",
+    ),
     isActive: method({}, t.bool, "Whether this is the window the user is working in."),
     isClosed: method({}, t.bool, "Whether the window was closed (a window not yet shown is not)."),
     isMinimized: method({}, t.bool, "Whether the window is minimized to the taskbar."),
@@ -479,11 +532,21 @@ export const Window = defineClass("Window", {
       "Sets the window's icon: a `px-` glyph name, or null for its app's.",
       { fluent: true, nowait: true },
     ),
+    getIcon: method(
+      {},
+      t.optional(t.string),
+      "The window's icon (a `px-` glyph name), or null for its app's.",
+    ),
     setTaskLabel: method(
       { label: t.optional(t.string) },
       t.void,
       "Sets what the window's taskbar button says (null: its title).",
       { fluent: true, nowait: true },
+    ),
+    getTaskLabel: method(
+      {},
+      t.optional(t.string),
+      "What the window's taskbar button says, or null for its title.",
     ),
     owner: method(
       {},
@@ -517,6 +580,11 @@ export const Window = defineClass("Window", {
       t.void,
       "Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none).",
       { fluent: true, nowait: true },
+    ),
+    getPaperAppearance: method(
+      {},
+      t.optional(t.value(WindowFramePaperAppearance)),
+      "The paper a `paperSkin` window is drawn on, or null when it has none.",
     ),
     paperColorId: method(
       {},

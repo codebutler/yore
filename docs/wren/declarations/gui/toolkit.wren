@@ -14,23 +14,6 @@ record AnchoredPlacement {
   vertical as "start" or "center" or "end"
 }
 
-record AxisSizing {
-  mode as "fixed" or "hug" or "fill"
-  size as Num or Null
-  min as Num or Null
-  max as Num or Null
-  share as Num or Null
-}
-
-record BoxShadow {
-  color as Color
-  offsetX as Num
-  offsetY as Num
-  blur as Num
-  spread as Num
-  inset as Bool or Null
-}
-
 record CommandPaletteOpenOptions {
   query as String or Null
   anchor as "title" or "center" or Null
@@ -115,12 +98,6 @@ record MotionSequence {
   frames as List(of MotionKeyframe)
 }
 
-record NumericBounds {
-  min as Num or Null
-  max as Num or Null
-  step as Num or Null
-}
-
 record NumericRange {
   min as Num
   max as Num
@@ -151,11 +128,6 @@ record ReorderableOptions {
 record RepeatingGradientStop {
   color as Color
   position as Length or Null
-}
-
-record RgbColor {
-  rgb as List(of Num)
-  opacity as Num
 }
 
 record SearchFieldOptions {
@@ -212,19 +184,6 @@ record WindowFrameAppearance {
   iconImage as String or Null
   taskLabel as String or Null
   contentSizeLimits as WindowContentSizeLimits or Null
-}
-
-record WindowFramePaperAppearance {
-  colorId as String or Null
-  palette as WindowFramePaperPalette
-}
-
-record WindowFramePaperPalette {
-  accent as RgbColor
-  paper as RgbColor
-  ink as RgbColor
-  lineColor as RgbColor
-  thumb as RgbColor
 }
 
 record WindowGeometry {
@@ -407,6 +366,22 @@ class Widget is WidgetNode {
   // by.
   controlId=(value as String)
 
+  // Marks the widget as taking the keyboard for itself (a game, a terminal):
+  // window shortcuts stand down while it has focus.
+  capturesInput as Bool or Null
+
+  // Marks the widget as taking the keyboard for itself (a game, a terminal):
+  // window shortcuts stand down while it has focus.
+  capturesInput=(value as Bool)
+
+  // Declare who executes an unmodified Tab / Shift+Tab press while this
+  // control holds focus.
+  tabKey as "traverse" or "input" or Null
+
+  // Declare who executes an unmodified Tab / Shift+Tab press while this
+  // control holds focus.
+  tabKey=(value as "traverse" or "input" or Null)
+
   // Sets whether a pointer press moves the keyboard focus to the widget
   // (true, the default for a control). With false the press still activates
   // it but the focus stays where it was, as a Mac's buttons take the focus
@@ -447,6 +422,46 @@ class Widget is WidgetNode {
   // or title (empty: back to the name the widget works out for itself).
   ariaLabel=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // What the widget is to a screen reader ("list", "link", "grid",
+  // "checkbox"…) when its kind does not already say: a Box laid out as a
+  // list.
+  role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem" or Null
+
+  // What the widget is to a screen reader ("list", "link", "grid",
+  // "checkbox"…) when its kind does not already say: a Box laid out as a
+  // list.
+  role=(value as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem" or Null)
+
+  // Hides the widget from screen readers (it still shows).
+  ariaHidden as Bool or Null
+
+  // Hides the widget from screen readers (it still shows).
+  ariaHidden=(value as Bool)
+
+  // Tells screen readers the widget is checked (a toggle drawn by hand).
+  checkedState as Bool or Null
+
+  // Tells screen readers the widget is checked (a toggle drawn by hand).
+  checkedState=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))
+
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
+  floatSide as "left" or "right" or Null
+
+  // In a `textFlow()` container: sit against this side, out of the flow, with
+  // the text after it wrapping beside it; null puts it back in the flow.
+  floatSide=(value as "left" or "right" or Null)
+
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
+  clearFloats as "left" or "right" or "both" or Null
+
+  // In a `textFlow()` container: start below the earlier floats on these
+  // sides; null clears nothing. A float that clears its own side stacks under
+  // the float before it instead of beside it.
+  clearFloats=(value as "left" or "right" or "both" or Null)
+
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
   items as "start" or "center" or "end" or "stretch" or "baseline"
@@ -454,6 +469,14 @@ class Widget is WidgetNode {
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
   items=(value as "start" or "center" or "end" or "stretch" or "baseline")
+
+  // Sets how this widget lines up across its parent's row or column,
+  // overriding the parent's `items`.
+  alignSelf as "auto" or "start" or "center" or "end" or "stretch" or "baseline" or Null
+
+  // Sets how this widget lines up across its parent's row or column,
+  // overriding the parent's `items`.
+  alignSelf=(value as "auto" or "start" or "center" or "end" or "stretch" or "baseline" or Null)
 
   // Sets how the children share the space along the row or column: "start",
   // "center", "end", "between" or "around".
@@ -463,6 +486,64 @@ class Widget is WidgetNode {
   // "center", "end", "between" or "around".
   justify=(value as "start" or "center" or "end" or "between" or "around")
 
+  // How wrapped rows (or grid tracks) share the cross-axis space: "start",
+  // "center", "end", "stretch", "between" or "around".
+  alignContent as "start" or "center" or "end" or "stretch" or "between" or "around" or Null
+
+  // How wrapped rows (or grid tracks) share the cross-axis space: "start",
+  // "center", "end", "stretch", "between" or "around".
+  alignContent=(value as "start" or "center" or "end" or "stretch" or "between" or "around" or Null)
+
+  // How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its
+  // content's width) or `"fill"` (its container's space — a share of the free
+  // space along a row, stretched across a column, between its left/right
+  // offsets when positioned). The value is resolved against the container
+  // again whenever either changes (sdk/gui/sizing.ts).
+  widthSizing as AxisSizing or Null
+
+  // How wide this widget is, Figma-style: `Sizing.fixed(120)`, `"hug"` (its
+  // content's width) or `"fill"` (its container's space — a share of the free
+  // space along a row, stretched across a column, between its left/right
+  // offsets when positioned). The value is resolved against the container
+  // again whenever either changes (sdk/gui/sizing.ts).
+  widthSizing=(value as "fill" or "hug" or AxisSizing or Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))
+
+  // How tall this widget is — see `widthSizing`.
+  heightSizing as AxisSizing or Null
+
+  // How tall this widget is — see `widthSizing`.
+  heightSizing=(value as "fill" or "hug" or AxisSizing or Signal(of "fill" or "hug" or AxisSizing) or Computed(of "fill" or "hug" or AxisSizing) or (Fn() as "fill" or "hug" or AxisSizing))
+
+  // Lets the widget shrink when its row or column is too small (0: never).
+  shrink as Num or Null
+
+  // Lets the widget shrink when its row or column is too small (0: never).
+  shrink=(value as Num)
+
+  // What happens to content that does not fit, both ways: "visible",
+  // "hidden", "auto" (scrolls when needed) or "scroll".
+  overflow as "visible" or "hidden" or "auto" or "scroll" or Null
+
+  // What happens to content that does not fit, both ways: "visible",
+  // "hidden", "auto" (scrolls when needed) or "scroll".
+  overflow=(value as "visible" or "hidden" or "auto" or "scroll" or Null)
+
+  // What happens to content taller than the widget: "visible", "hidden",
+  // "auto" or "scroll".
+  overflowY as "visible" or "hidden" or "auto" or "scroll" or Null
+
+  // What happens to content taller than the widget: "visible", "hidden",
+  // "auto" or "scroll".
+  overflowY=(value as "visible" or "hidden" or "auto" or "scroll" or Null)
+
+  // Puts all four edges this far in from the frame a placed widget uses (0:
+  // fills it).
+  inset as Num or Null
+
+  // Puts all four edges this far in from the frame a placed widget uses (0:
+  // fills it).
+  inset=(value as Num)
+
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
   top as Num
@@ -471,6 +552,18 @@ class Widget is WidgetNode {
   // Length.
   top=(value as String or Num or Length)
 
+  // How far a placed widget's right edge is from its frame's.
+  right as Length or Null
+
+  // How far a placed widget's right edge is from its frame's.
+  right=(value as String or Num or Length or Null)
+
+  // How far a placed widget's bottom edge is from its frame's.
+  bottom as Length or Null
+
+  // How far a placed widget's bottom edge is from its frame's.
+  bottom=(value as String or Num or Length or Null)
+
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
   left as Num
@@ -478,6 +571,18 @@ class Widget is WidgetNode {
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
   left=(value as String or Num or Length)
+
+  // Sets the width: a number of pixels, or a Length.
+  w as Length or Null
+
+  // Sets the width: a number of pixels, or a Length.
+  w=(value as String or Num or Length or Null or Signal(of String or Num or Length or Null) or Computed(of String or Num or Length or Null) or (Fn() as String or Num or Length or Null))
+
+  // Sets the height: a number of pixels, or a Length.
+  h as Length or Null
+
+  // Sets the height: a number of pixels, or a Length.
+  h=(value as String or Num or Length or Null)
 
   // Makes the width Fixed at this many pixels (keeping its min and max).
   width as Num
@@ -490,6 +595,30 @@ class Widget is WidgetNode {
 
   // Makes the height Fixed at this many pixels (keeping its min and max).
   height=(value as Num)
+
+  // Sets the smallest width the widget may have.
+  minW as Length or Null
+
+  // Sets the smallest width the widget may have.
+  minW=(value as String or Num or Length or Null)
+
+  // Sets the smallest height the widget may have.
+  minH as Length or Null
+
+  // Sets the smallest height the widget may have.
+  minH=(value as String or Num or Length or Null)
+
+  // Sets the largest width the widget may have.
+  maxW as Length or Null
+
+  // Sets the largest width the widget may have.
+  maxW=(value as String or Num or Length or Null)
+
+  // Sets the largest height the widget may have.
+  maxH as Length or Null
+
+  // Sets the largest height the widget may have.
+  maxH=(value as String or Num or Length or Null)
 
   // Sets the space between the children, in pixels.
   gap as Num
@@ -515,6 +644,138 @@ class Widget is WidgetNode {
   // Sets the padding on the top and bottom, in pixels.
   padY=(value as Num)
 
+  // The padding above the content, in pixels.
+  padT as Num or Null
+
+  // The padding above the content, in pixels.
+  padT=(value as Num or Null)
+
+  // The padding above the content plus the screen's top safe area (a phone's
+  // notch).
+  padTSafeArea as Num or Null
+
+  // The padding above the content plus the screen's top safe area (a phone's
+  // notch).
+  padTSafeArea=(value as Num)
+
+  // The padding below the content, in pixels.
+  padB as Num or Null
+
+  // The padding below the content, in pixels.
+  padB=(value as Num or Null)
+
+  // The padding below the content plus the screen's bottom safe area.
+  padBSafeArea as Num or Null
+
+  // The padding below the content plus the screen's bottom safe area.
+  padBSafeArea=(value as Num or Null)
+
+  // The padding left of the content, in pixels.
+  padL as Num or Null
+
+  // The padding left of the content, in pixels.
+  padL=(value as Num or Null)
+
+  // The padding right of the content, in pixels.
+  padR as Num or Null
+
+  // The padding right of the content, in pixels.
+  padR=(value as Num or Null)
+
+  // Sets the margin on all four sides, in pixels (the same as m).
+  margin as Num or Null
+
+  // Sets the margin on all four sides, in pixels (the same as m).
+  margin=(value as Num or Null)
+
+  // Sets the margin on the left and right, in pixels.
+  marginX as Num or Null
+
+  // Sets the margin on the left and right, in pixels.
+  marginX=(value as Num or Null)
+
+  // Sets the margin on the top and bottom, in pixels.
+  marginY as Num or Null
+
+  // Sets the margin on the top and bottom, in pixels.
+  marginY=(value as Num or Null)
+
+  // The margin above the widget, in pixels.
+  mT as Num or Null
+
+  // The margin above the widget, in pixels.
+  mT=(value as Num or Null)
+
+  // The margin right of the widget (pixels, or a length).
+  mR as Length or Null
+
+  // The margin right of the widget (pixels, or a length).
+  mR=(value as String or Num or Length or Null)
+
+  // The margin left of the widget (pixels, or a length).
+  mL as Length or Null
+
+  // The margin left of the widget (pixels, or a length).
+  mL=(value as String or Num or Length or Null)
+
+  // The margin below the widget, in pixels.
+  mB as Num or Null
+
+  // The margin below the widget, in pixels.
+  mB=(value as Num or Null)
+
+  // How many grid columns the widget spans.
+  colSpan as Num or Null
+
+  // How many grid columns the widget spans.
+  colSpan=(value as Num or Null)
+
+  // When this widget is printed as part of a larger subtree, start it on a
+  // new page. Fragmentation only — nothing changes on screen.
+  pageBreakBefore as Bool or Null
+
+  // When this widget is printed as part of a larger subtree, start it on a
+  // new page. Fragmentation only — nothing changes on screen.
+  pageBreakBefore=(value as Bool)
+
+  // Lets the user drag the widget's corner to resize it: "none",
+  // "horizontal", "vertical" or "both".
+  resize as "both" or "horizontal" or "vertical" or "none" or Null
+
+  // Lets the user drag the widget's corner to resize it: "none",
+  // "horizontal", "vertical" or "both".
+  resize=(value as "both" or "horizontal" or "vertical" or "none" or Null)
+
+  // Keeps the widget's width divided by its height at this ratio.
+  aspectRatio as Num or Null
+
+  // Keeps the widget's width divided by its height at this ratio.
+  aspectRatio=(value as Num or Null)
+
+  // The widget's stacking order among its siblings (higher draws on top).
+  z as Num or Null
+
+  // The widget's stacking order among its siblings (higher draws on top).
+  z=(value as Num or Null)
+
+  // Keeps the widget stuck this far from the top of its scrolling container
+  // as it scrolls.
+  sticky as Num or Null
+
+  // Keeps the widget stuck this far from the top of its scrolling container
+  // as it scrolls.
+  sticky=(value as Num)
+
+  // Where this inline box sits on its line, or a table cell's content in its
+  // row (an em number shifts a baseline-tuned glyph). To place a box's own
+  // text between its top and bottom, use `verticalAlignment`.
+  lineAlign as "top" or "middle" or "bottom" or Num or Null
+
+  // Where this inline box sits on its line, or a table cell's content in its
+  // row (an em number shifts a baseline-tuned glyph). To place a box's own
+  // text between its top and bottom, use `verticalAlignment`.
+  lineAlign=(value as "top" or "middle" or "bottom" or Num or Null)
+
   // Where this box's content — its text and inline pieces — sits between its
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
   // box places its children with `items`/`justify` instead.
@@ -531,11 +792,91 @@ class Widget is WidgetNode {
   // Rounds the widget's corners, by a radius in pixels.
   rounded=(value as Num)
 
+  // Whether the children wrap onto more rows ("wrap") or stay on one
+  // ("nowrap").
+  flexWrap as "wrap" or "nowrap" or Null
+
+  // Whether the children wrap onto more rows ("wrap") or stay on one
+  // ("nowrap").
+  flexWrap=(value as "wrap" or "nowrap" or Null)
+
+  // Several shadows of the box at once, the first on top.
+  shadows as List(of BoxShadow) or Null
+
+  // Several shadows of the box at once, the first on top.
+  shadows=(value as List(of BoxShadow) or Null or Signal(of List(of BoxShadow) or Null) or Computed(of List(of BoxShadow) or Null) or (Fn() as List(of BoxShadow) or Null))
+
+  // Rotates the widget as it is drawn, in degrees clockwise.
+  rotate as Num or Null
+
+  // Rotates the widget as it is drawn, in degrees clockwise.
+  rotate=(value as Num or Null)
+
+  // Turns the widget about its vertical axis, in degrees (a card flip).
+  rotateY as Num or Null
+
+  // Turns the widget about its vertical axis, in degrees (a card flip).
+  rotateY=(value as Num or Null)
+
+  // Pulses the background between its `pulseColors` (on), or stops (off).
+  backgroundPulse as Bool
+
+  // Pulses the background between its `pulseColors` (on), or stops (off).
+  backgroundPulse=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity as Num
 
   // Sets how opaque the widget is, from 0 (invisible) to 1.
   opacity=(value as Num or Signal(of Num) or Computed(of Num) or (Fn() as Num))
+
+  // Paint this subtree as the desktop would in light or dark mode — theme
+  // colours and light/dark pairs resolve for that mode, in the user's current
+  // accent — whatever mode the desktop is in; null follows the desktop. For
+  // previews (Wrench's designer), not for app chrome.
+  colorScheme as "light" or "dark" or Null
+
+  // Paint this subtree as the desktop would in light or dark mode — theme
+  // colours and light/dark pairs resolve for that mode, in the user's current
+  // accent — whatever mode the desktop is in; null follows the desktop. For
+  // previews (Wrench's designer), not for app chrome.
+  colorScheme=(value as "light" or "dark" or Null or Signal(of "light" or "dark" or Null) or Computed(of "light" or "dark" or Null) or (Fn() as "light" or "dark" or Null))
+
+  // Hides the widget ("hidden") while keeping its space, or shows it
+  // ("visible").
+  visibility as "visible" or "hidden" or Null
+
+  // Hides the widget ("hidden") while keeping its space, or shows it
+  // ("visible").
+  visibility=(value as "visible" or "hidden" or Null)
+
+  // Brightens (above 1) or darkens (below 1) how the widget is drawn.
+  brightness as Num or Null
+
+  // Brightens (above 1) or darkens (below 1) how the widget is drawn.
+  brightness=(value as Num or Null or Signal(of Num or Null) or Computed(of Num or Null) or (Fn() as Num or Null))
+
+  // Blurs what shows through behind the widget, by this many pixels (frosted
+  // glass).
+  backdropBlur as Num or Null
+
+  // Blurs what shows through behind the widget, by this many pixels (frosted
+  // glass).
+  backdropBlur=(value as Num or Null)
+
+  // Sets the text size: pixels, a Length, or "inherit".
+  size as Length or Null
+
+  // Sets the text size: pixels, a Length, or "inherit".
+  size=(value as "inherit" or Num or Length or Null)
+
+  // Sets the text weight: "normal", "medium", "bold" or a number (100 to
+  // 900).
+  weight as "normal" or "bold" or "medium" or Num or Null
+
+  // Sets the text weight: "normal", "medium", "bold" or a number (100 to
+  // 900).
+  weight=(value as "normal" or "bold" or "medium" or Num or Null or Signal(of "normal" or "bold" or "medium" or Num or Null) or Computed(of "normal" or "bold" or "medium" or Num or Null) or (Fn() as "normal" or "bold" or "medium" or Num or Null))
 
   // Sets the font: a `Font` value (face, size, bold, italic, underline), or a
   // CSS-style family name for the chrome faces.
@@ -550,6 +891,14 @@ class Widget is WidgetNode {
 
   // Sets how the text lines up: "left", "center", "right" or "justify".
   textAlign=(value as "left" or "center" or "right" or "justify")
+
+  // Extra space between letters, in multiples of the text size ("inherit":
+  // the parent's).
+  letterSpacing as String or Num or Null
+
+  // Extra space between letters, in multiples of the text size ("inherit":
+  // the parent's).
+  letterSpacing=(value as "inherit" or Num or Null)
 
   // Ends text that does not fit with an ellipsis (…) instead of wrapping it
   // (false: wraps again).
@@ -593,6 +942,82 @@ class Widget is WidgetNode {
   // the text wraps again, with the whitespace mode it had before.
   nowrap=(value as Bool)
 
+  // How long words break at the edge: "normal", "break-all" or "break-word".
+  wordBreak as "normal" or "break-all" or "break-word" or Null
+
+  // How long words break at the edge: "normal", "break-all" or "break-word".
+  wordBreak=(value as "normal" or "break-all" or "break-word" or Null)
+
+  // Slants the text (on), or sets it upright.
+  italic as Bool or Null
+
+  // Slants the text (on), or sets it upright.
+  italic=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // The pointer's look over the widget.
+  cursor as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null
+
+  // The pointer's look over the widget.
+  cursor=(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null)
+
+  // Whether the widget takes presses ("auto") or lets them through ("none").
+  pointerEvents as "auto" or "none" or Null
+
+  // Whether the widget takes presses ("auto") or lets them through ("none").
+  pointerEvents=(value as "auto" or "none" or Null)
+
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch as Bool or Null
+
+  // Makes a finger's drags on the widget its own (true), so the platform
+  // neither scrolls nor zooms under it, or gives them back (false).
+  ownsTouch=(value as Bool)
+
+  // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
+  imageRendering as "auto" or "pixelated" or "crisp-edges" or Null
+
+  // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
+  imageRendering=(value as "auto" or "pixelated" or "crisp-edges" or Null)
+
+  // How a picture fits its box: "contain", "cover", "fill", "none" or
+  // "scale-down".
+  objectFit as "contain" or "cover" or "fill" or "none" or "scale-down" or Null
+
+  // How a picture fits its box: "contain", "cover", "fill", "none" or
+  // "scale-down".
+  objectFit=(value as "contain" or "cover" or "fill" or "none" or "scale-down" or Null)
+
+  // Hints that the widget's transform will animate, so it is drawn on its own
+  // layer.
+  willChange as String or Null
+
+  // Hints that the widget's transform will animate, so it is drawn on its own
+  // layer.
+  willChange=(value as "transform" or Null)
+
+  // Shows the widget only where this image is opaque (null: no mask).
+  mask as String or Null
+
+  // Shows the widget only where this image is opaque (null: no mask).
+  mask=(value as String or Null)
+
+  // Whether the widget takes presses (on) or lets them through to what is
+  // under it.
+  pointerEnabled as Bool
+
+  // Whether the widget takes presses (on) or lets them through to what is
+  // under it.
+  pointerEnabled=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // Whether the widget hears presses outside it (`onOutsidePress`): a popup
+  // that closes on them.
+  outsidePress as Bool or Null
+
+  // Whether the widget hears presses outside it (`onOutsidePress`): a popup
+  // that closes on them.
+  outsidePress=(value as Bool or Null or Signal(of Bool or Null) or Computed(of Bool or Null) or (Fn() as Bool or Null))
+
   // Hides the widget (or shows it again, given false). A hidden widget takes
   // no space.
   hidden as Bool
@@ -622,6 +1047,14 @@ class Widget is WidgetNode {
 
   // Paints the widget's text a colour (null: its own default again).
   foreground=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+
+  // Exclude this entire subtree from focus, interaction and accessibility,
+  // without changing its appearance or descendants' own enabled state.
+  inert as Bool or Null
+
+  // Exclude this entire subtree from focus, interaction and accessibility,
+  // without changing its appearance or descendants' own enabled state.
+  inert=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
   // Lets the user use the widget (or, given false, stops them): a disabled
   // control greys out, and a disabled widget and everything inside it take no
@@ -677,6 +1110,12 @@ class Widget is WidgetNode {
   // dragged widget) or "files" (from Filer or the desktop).
   dropFilter=(value as "any" or "widgets" or "files")
 
+  // Sets the widget's place in the Tab order; -1 takes it out.
+  tabIndex as Num or Null
+
+  // Sets the widget's place in the Tab order; -1 takes it out.
+  tabIndex=(value as Num or Null)
+
   // Where the widget is and how big, in pixels, as it was last laid out.
   rect() as Rect
 
@@ -722,9 +1161,20 @@ class Widget is WidgetNode {
   // window shortcuts stand down while it has focus.
   capturesInput(value as Bool) as Widget
 
+  // Whether the widget takes the keyboard for itself (`capturesInput`).
+  isCapturesInput() as Bool or Null
+
+  // Declare who executes an unmodified Tab / Shift+Tab press while this
+  // control holds focus.
+  tabKey() as Widget
+
   // Declare who executes an unmodified Tab / Shift+Tab press while this
   // control holds focus.
   tabKey(mode as "traverse" or "input") as Widget
+
+  // Who executes an unmodified Tab while the widget has focus, or null where
+  // it never said (Tab traverses).
+  getTabKey() as "traverse" or "input" or Null
 
   // Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in
   // document order like any form control. For capability widgets (code and
@@ -783,13 +1233,24 @@ class Widget is WidgetNode {
   // What the widget is to a screen reader ("list", "link", "grid",
   // "checkbox"…) when its kind does not already say: a Box laid out as a
   // list.
+  role() as Widget
+
+  // What the widget is to a screen reader ("list", "link", "grid",
+  // "checkbox"…) when its kind does not already say: a Box laid out as a
+  // list.
   role(role as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem") as Widget
+
+  // What the widget is to a screen reader, or null where its kind says.
+  getRole() as "tooltip" or "button" or "checkbox" or "dialog" or "heading" or "group" or "grid" or "gridcell" or "table" or "rowgroup" or "cell" or "columnheader" or "list" or "listbox" or "listitem" or "link" or "menu" or "menuitem" or "navigation" or "option" or "progressbar" or "radio" or "radiogroup" or "row" or "search" or "separator" or "slider" or "status" or "tab" or "tablist" or "tabpanel" or "toolbar" or "textbox" or "tree" or "treeitem" or Null
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden() as Widget
 
   // Hides the widget from screen readers (it still shows).
   ariaHidden(value as Bool) as Widget
+
+  // Whether the widget is hidden from screen readers (`ariaHidden`).
+  isAriaHidden() as Bool or Null
 
   // Secondary explainer text under a dialog's primary message.
   dialogNote() as Widget
@@ -814,7 +1275,14 @@ class Widget is WidgetNode {
   radioControl() as Widget
 
   // Tells screen readers the widget is checked (a toggle drawn by hand).
+  checkedState() as Widget
+
+  // Tells screen readers the widget is checked (a toggle drawn by hand).
   checkedState(on as Bool) as Widget
+
+  // Whether screen readers hear the widget as checked, or null where it is
+  // not a toggle.
+  isCheckedState() as Bool or Null
 
   // Follows a signal with whether screen readers hear the widget as checked.
   bindCheckedState(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
@@ -851,6 +1319,10 @@ class Widget is WidgetNode {
   // the text after it wrapping beside it; null puts it back in the flow.
   floatSide(side as "left" or "right") as Widget
 
+  // The side the widget floats against in a `textFlow()` container, or null
+  // in the flow.
+  getFloatSide() as "left" or "right" or Null
+
   // In a `textFlow()` container: start below the earlier floats on these
   // sides; null clears nothing. A float that clears its own side stacks under
   // the float before it instead of beside it.
@@ -860,6 +1332,9 @@ class Widget is WidgetNode {
   // sides; null clears nothing. A float that clears its own side stacks under
   // the float before it instead of beside it.
   clearFloats(side as "left" or "right" or "both") as Widget
+
+  // The sides whose earlier floats the widget starts below, or null for none.
+  getClearFloats() as "left" or "right" or "both" or Null
 
   // Sets how the children line up across the row or column: "start",
   // "center", "end", "stretch" or "baseline".
@@ -871,7 +1346,15 @@ class Widget is WidgetNode {
 
   // Sets how this widget lines up across its parent's row or column,
   // overriding the parent's `items`.
+  alignSelf() as Widget
+
+  // Sets how this widget lines up across its parent's row or column,
+  // overriding the parent's `items`.
   alignSelf(value as "auto" or "start" or "center" or "end" or "stretch" or "baseline") as Widget
+
+  // How this widget lines up across its parent's row or column, or null where
+  // the parent's `items` decides.
+  getAlignSelf() as "auto" or "start" or "center" or "end" or "stretch" or "baseline" or Null
 
   // Sets how the children share the space along the row or column: "start",
   // "center", "end", "between" or "around".
@@ -883,7 +1366,14 @@ class Widget is WidgetNode {
 
   // How wrapped rows (or grid tracks) share the cross-axis space: "start",
   // "center", "end", "stretch", "between" or "around".
+  alignContent() as Widget
+
+  // How wrapped rows (or grid tracks) share the cross-axis space: "start",
+  // "center", "end", "stretch", "between" or "around".
   alignContent(value as "start" or "center" or "end" or "stretch" or "between" or "around") as Widget
+
+  // How wrapped rows share the cross-axis space, or null where none was set.
+  getAlignContent() as "start" or "center" or "end" or "stretch" or "between" or "around" or Null
 
   // Makes the widget fill its parent's width and height.
   fill() as Widget
@@ -897,6 +1387,14 @@ class Widget is WidgetNode {
 
   // How tall this widget is — see `widthSizing`.
   heightSizing(value as "fill" or "hug" or AxisSizing) as Widget
+
+  // How the width is decided (`widthSizing`, `width`), or null where it never
+  // was.
+  getWidthSizing() as AxisSizing or Null
+
+  // How the height is decided (`heightSizing`, `height`), or null where it
+  // never was.
+  getHeightSizing() as AxisSizing or Null
 
   // Places a positioned widget in its frame and keeps it there as the frame
   // changes size: at `x`, `y`, `width` × `height` when the frame is
@@ -938,16 +1436,36 @@ class Widget is WidgetNode {
   // Lets the widget shrink when its row or column is too small (0: never).
   shrink(value as Num) as Widget
 
+  // How much the widget shrinks when its row or column is too small, or null
+  // where none was set.
+  getShrink() as Num or Null
+
   // Keeps the widget at its own size: it neither grows nor shrinks.
   flexNone() as Widget
 
   // What happens to content that does not fit, both ways: "visible",
   // "hidden", "auto" (scrolls when needed) or "scroll".
+  overflow() as Widget
+
+  // What happens to content that does not fit, both ways: "visible",
+  // "hidden", "auto" (scrolls when needed) or "scroll".
   overflow(value as "visible" or "hidden" or "auto" or "scroll") as Widget
+
+  // What happens to content that does not fit (the vertical setting, where
+  // the two differ), or null where none was set.
+  getOverflow() as "visible" or "hidden" or "auto" or "scroll" or Null
+
+  // What happens to content taller than the widget: "visible", "hidden",
+  // "auto" or "scroll".
+  overflowY() as Widget
 
   // What happens to content taller than the widget: "visible", "hidden",
   // "auto" or "scroll".
   overflowY(value as "visible" or "hidden" or "auto" or "scroll") as Widget
+
+  // What happens to content taller than the widget, or null where none was
+  // set.
+  getOverflowY() as "visible" or "hidden" or "auto" or "scroll" or Null
 
   // CSS-compatible shorthand kept at the semantic API boundary for existing
   // fluent app code. The renderer still receives closed layout values.
@@ -980,22 +1498,46 @@ class Widget is WidgetNode {
   // fills it).
   inset(value as Num) as Widget
 
+  // How far in the edges are from the frame (the top edge's, where they
+  // differ), or null where none was set.
+  getInset() as Num or Null
+
   // Sets the top offset (which places a positioned widget): pixels, or a
   // Length.
   top(value as String or Num or Length) as Widget
 
   // How far a placed widget's right edge is from its frame's.
+  right() as Widget
+
+  // How far a placed widget's right edge is from its frame's.
   right(value as String or Num or Length) as Widget
+
+  // How far a placed widget's right edge is from its frame's, or null where
+  // none was set.
+  getRight() as Length or Null
+
+  // How far a placed widget's bottom edge is from its frame's.
+  bottom() as Widget
 
   // How far a placed widget's bottom edge is from its frame's.
   bottom(value as String or Num or Length) as Widget
+
+  // How far a placed widget's bottom edge is from its frame's, or null where
+  // none was set.
+  getBottom() as Length or Null
 
   // Sets the left offset (which places a positioned widget): pixels, or a
   // Length.
   left(value as String or Num or Length) as Widget
 
   // Sets the width: a number of pixels, or a Length.
+  w() as Widget
+
+  // Sets the width: a number of pixels, or a Length.
   w(value as String or Num or Length) as Widget
+
+  // The width `w` set, or null where none was set.
+  getW() as Length or Null
 
   // Follows a signal with the width.
   bindWidth(signal as Signal(of String or Num or Length) or Computed(of String or Num or Length) or (Fn() as String or Num or Length)) as Widget
@@ -1007,7 +1549,13 @@ class Widget is WidgetNode {
   hFull() as Widget
 
   // Sets the height: a number of pixels, or a Length.
+  h() as Widget
+
+  // Sets the height: a number of pixels, or a Length.
   h(value as String or Num or Length) as Widget
+
+  // The height `h` set, or null where none was set.
+  getH() as Length or Null
 
   // Places the widget at x, y in its container — its left and top offsets,
   // which place a positioned (absolute) widget — and, given a width or
@@ -1059,16 +1607,40 @@ class Widget is WidgetNode {
   display(value as "" or "none" or "block" or "flex" or "inline-flex" or "grid") as Widget
 
   // Sets the smallest width the widget may have.
+  minW() as Widget
+
+  // Sets the smallest width the widget may have.
   minW(value as String or Num or Length) as Widget
+
+  // The smallest width the widget may have, or null where none was set.
+  getMinW() as Length or Null
+
+  // Sets the smallest height the widget may have.
+  minH() as Widget
 
   // Sets the smallest height the widget may have.
   minH(value as String or Num or Length) as Widget
 
+  // The smallest height the widget may have, or null where none was set.
+  getMinH() as Length or Null
+
+  // Sets the largest width the widget may have.
+  maxW() as Widget
+
   // Sets the largest width the widget may have.
   maxW(value as String or Num or Length) as Widget
 
+  // The largest width the widget may have, or null where none was set.
+  getMaxW() as Length or Null
+
+  // Sets the largest height the widget may have.
+  maxH() as Widget
+
   // Sets the largest height the widget may have.
   maxH(value as String or Num or Length) as Widget
+
+  // The largest height the widget may have, or null where none was set.
+  getMaxH() as Length or Null
 
   // Sets the space between the children, in pixels.
   gap(value as Num) as Widget
@@ -1103,7 +1675,14 @@ class Widget is WidgetNode {
   getPadY() as Num
 
   // The padding above the content, in pixels.
+  padT() as Widget
+
+  // The padding above the content, in pixels.
   padT(value as Num) as Widget
+
+  // The padding above the content this side alone was given, in pixels, or
+  // null where the widget's padding decides.
+  getPadT() as Num or Null
 
   // The padding above the content plus the screen's top safe area (a phone's
   // notch).
@@ -1113,41 +1692,120 @@ class Widget is WidgetNode {
   // notch).
   padTSafeArea(value as Num) as Widget
 
+  // The padding added to the top safe area, or null where the safe area is
+  // not padded.
+  getPadTSafeArea() as Num or Null
+
+  // The padding below the content, in pixels.
+  padB() as Widget
+
   // The padding below the content, in pixels.
   padB(value as Num) as Widget
+
+  // The padding below the content this side alone was given, in pixels, or
+  // null where the widget's padding decides.
+  getPadB() as Num or Null
+
+  // The padding below the content plus the screen's bottom safe area.
+  padBSafeArea() as Widget
 
   // The padding below the content plus the screen's bottom safe area.
   padBSafeArea(value as Num) as Widget
 
+  // The padding added to the bottom safe area, or null where the safe area is
+  // not padded.
+  getPadBSafeArea() as Num or Null
+
+  // The padding left of the content, in pixels.
+  padL() as Widget
+
   // The padding left of the content, in pixels.
   padL(value as Num) as Widget
 
+  // The padding left of the content this side alone was given, in pixels, or
+  // null where the widget's padding decides.
+  getPadL() as Num or Null
+
+  // The padding right of the content, in pixels.
+  padR() as Widget
+
   // The padding right of the content, in pixels.
   padR(value as Num) as Widget
+
+  // The padding right of the content this side alone was given, in pixels, or
+  // null where the widget's padding decides.
+  getPadR() as Num or Null
 
   // Sets the margin on all four sides, in pixels.
   m(value as Num) as Widget
 
   // Sets the margin on all four sides, in pixels (the same as m).
+  margin() as Widget
+
+  // Sets the margin on all four sides, in pixels (the same as m).
   margin(value as Num) as Widget
+
+  // The margin, in pixels (the top side's, where the sides differ), or null
+  // where none was set.
+  getMargin() as Num or Null
+
+  // Sets the margin on the left and right, in pixels.
+  marginX() as Widget
 
   // Sets the margin on the left and right, in pixels.
   marginX(value as Num) as Widget
 
+  // The margin left and right, in pixels (the left side's), or null where no
+  // margin was set.
+  getMarginX() as Num or Null
+
+  // Sets the margin on the top and bottom, in pixels.
+  marginY() as Widget
+
   // Sets the margin on the top and bottom, in pixels.
   marginY(value as Num) as Widget
+
+  // The margin above and below, in pixels (the top side's), or null where no
+  // margin was set.
+  getMarginY() as Num or Null
+
+  // The margin above the widget, in pixels.
+  mT() as Widget
 
   // The margin above the widget, in pixels.
   mT(value as Num) as Widget
 
+  // The margin above the widget, in pixels, or null where no margin was set.
+  getMT() as Num or Null
+
+  // The margin right of the widget (pixels, or a length).
+  mR() as Widget
+
   // The margin right of the widget (pixels, or a length).
   mR(value as String or Num or Length) as Widget
+
+  // The margin right of the widget (a pixel length where it was given in
+  // pixels), or null where none was set.
+  getMR() as Length or Null
+
+  // The margin left of the widget (pixels, or a length).
+  mL() as Widget
 
   // The margin left of the widget (pixels, or a length).
   mL(value as String or Num or Length) as Widget
 
+  // The margin left of the widget (a pixel length where it was given in
+  // pixels), or null where none was set.
+  getML() as Length or Null
+
+  // The margin below the widget, in pixels.
+  mB() as Widget
+
   // The margin below the widget, in pixels.
   mB(value as Num) as Widget
+
+  // The margin below the widget, in pixels, or null where no margin was set.
+  getMB() as Num or Null
 
   // Lets a row's children wrap onto more lines when they do not fit.
   wrap() as Widget
@@ -1180,7 +1838,13 @@ class Widget is WidgetNode {
   gridAutoRows(value as String or Num or Length) as Widget
 
   // How many grid columns the widget spans.
+  colSpan() as Widget
+
+  // How many grid columns the widget spans.
   colSpan(value as Num) as Widget
+
+  // How many grid columns the widget spans, or null where none was set (one).
+  getColSpan() as Num or Null
 
   // Scrolls the widget's content sideways when it is wider than the widget.
   scrollX() as Widget
@@ -1211,15 +1875,39 @@ class Widget is WidgetNode {
   // new page. Fragmentation only — nothing changes on screen.
   pageBreakBefore(on as Bool) as Widget
 
+  // Whether a print starts this widget on a new page.
+  isPageBreakBefore() as Bool or Null
+
+  // Lets the user drag the widget's corner to resize it: "none",
+  // "horizontal", "vertical" or "both".
+  resize() as Widget
+
   // Lets the user drag the widget's corner to resize it: "none",
   // "horizontal", "vertical" or "both".
   resize(value as "both" or "horizontal" or "vertical" or "none") as Widget
 
+  // Which way the user may drag the widget's corner to resize it, or null
+  // where none was set.
+  getResize() as "both" or "horizontal" or "vertical" or "none" or Null
+
+  // Keeps the widget's width divided by its height at this ratio.
+  aspectRatio() as Widget
+
   // Keeps the widget's width divided by its height at this ratio.
   aspectRatio(value as Num) as Widget
 
+  // The width-to-height ratio the widget keeps, or null where none was set.
+  getAspectRatio() as Num or Null
+
+  // The widget's stacking order among its siblings (higher draws on top).
+  z() as Widget
+
   // The widget's stacking order among its siblings (higher draws on top).
   z(value as Num) as Widget
+
+  // The widget's stacking order among its siblings, or null where none was
+  // set.
+  getZ() as Num or Null
 
   // Keeps the widget stuck this far from the top of its scrolling container
   // as it scrolls.
@@ -1229,10 +1917,22 @@ class Widget is WidgetNode {
   // as it scrolls.
   sticky(top as Num) as Widget
 
+  // How far from the top of its scrolling container the widget sticks, or
+  // null where it scrolls away.
+  getSticky() as Num or Null
+
+  // Where this inline box sits on its line, or a table cell's content in its
+  // row (an em number shifts a baseline-tuned glyph). To place a box's own
+  // text between its top and bottom, use `verticalAlignment`.
+  lineAlign() as Widget
+
   // Where this inline box sits on its line, or a table cell's content in its
   // row (an em number shifts a baseline-tuned glyph). To place a box's own
   // text between its top and bottom, use `verticalAlignment`.
   lineAlign(value as "top" or "middle" or "bottom" or Num) as Widget
+
+  // Where this inline box sits on its line, or null where none was set.
+  getLineAlign() as "top" or "middle" or "bottom" or Num or Null
 
   // Where this box's content — its text and inline pieces — sits between its
   // top and bottom edges; `textAlign` is the horizontal half. A row/column
@@ -1267,7 +1967,14 @@ class Widget is WidgetNode {
 
   // Whether the children wrap onto more rows ("wrap") or stay on one
   // ("nowrap").
+  flexWrap() as Widget
+
+  // Whether the children wrap onto more rows ("wrap") or stay on one
+  // ("nowrap").
   flexWrap(value as "wrap" or "nowrap") as Widget
+
+  // Whether the children wrap onto more rows, or null where none was set.
+  getFlexWrap() as "wrap" or "nowrap" or Null
 
   // A border along the top edge: its colour, width and pattern ("solid",
   // "dashed" or "dotted").
@@ -1369,7 +2076,14 @@ class Widget is WidgetNode {
   shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num, insetShadow as Bool) as Widget
 
   // Several shadows of the box at once, the first on top.
+  shadows() as Widget
+
+  // Several shadows of the box at once, the first on top.
   shadows(value as List(of BoxShadow)) as Widget
+
+  // The box's shadows `shadows` set, the first on top, or null where none
+  // were set.
+  getShadows() as List(of BoxShadow) or Null
 
   // Follows a signal with the box's shadows.
   bindShadows(signal as Signal(of List(of BoxShadow)) or Computed(of List(of BoxShadow)) or (Fn() as List(of BoxShadow))) as Widget
@@ -1391,10 +2105,24 @@ class Widget is WidgetNode {
   scale(x as Num, y as Num) as Widget
 
   // Rotates the widget as it is drawn, in degrees clockwise.
+  rotate() as Widget
+
+  // Rotates the widget as it is drawn, in degrees clockwise.
   rotate(degrees as Num) as Widget
+
+  // How far the widget is rotated as it is drawn, in degrees clockwise, or
+  // null where it was never rotated.
+  getRotate() as Num or Null
+
+  // Turns the widget about its vertical axis, in degrees (a card flip).
+  rotateY() as Widget
 
   // Turns the widget about its vertical axis, in degrees (a card flip).
   rotateY(degrees as Num) as Widget
+
+  // How far the widget is turned about its vertical axis, in degrees, or null
+  // where it was never turned.
+  getRotateY() as Num or Null
 
   // Animates changes to these properties over `durationMs`, with an easing.
   motion(properties as List(of "width" or "height" or "minWidth" or "minHeight" or "maxWidth" or "maxHeight" or "padding" or "margin" or "marginLeft" or "marginRight" or "opacity" or "brightness" or "transform" or "background" or "foreground" or "border" or "borderTop" or "borderRight" or "borderBottom" or "borderLeft" or "shadow"), durationMs as Num) as Widget
@@ -1438,6 +2166,9 @@ class Widget is WidgetNode {
   // takes.
   pulseColors(from as Color, to as Color, durationMs as Num) as Widget
 
+  // Whether the background pulses between its `pulseColors`.
+  isBackgroundPulse() as Bool
+
   // Pulses the background between its `pulseColors` (on), or stops (off).
   backgroundPulse(on as Bool) as Widget
 
@@ -1478,13 +2209,25 @@ class Widget is WidgetNode {
   // previews (Wrench's designer), not for app chrome.
   colorScheme(mode as "light" or "dark") as Widget
 
+  // The colour scheme the subtree paints in, or null where it follows the
+  // desktop.
+  getColorScheme() as "light" or "dark" or Null
+
   // Follows a signal with the colour scheme the widget paints in (see
   // `colorScheme`).
   bindColorScheme(signal as Signal(of "light" or "dark") or Computed(of "light" or "dark") or (Fn() as "light" or "dark")) as Widget
 
   // Hides the widget ("hidden") while keeping its space, or shows it
   // ("visible").
+  visibility() as Widget
+
+  // Hides the widget ("hidden") while keeping its space, or shows it
+  // ("visible").
   visibility(value as "visible" or "hidden") as Widget
+
+  // Whether the widget is drawn ("visible") or keeps only its space
+  // ("hidden"), or null where its parent's setting holds.
+  getVisibility() as "visible" or "hidden" or Null
 
   // Animates the widget in from a pose (faded, scaled, moved) to how it
   // rests, over `durationMs`.
@@ -1506,14 +2249,28 @@ class Widget is WidgetNode {
   bindOpacity(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Widget
 
   // Brightens (above 1) or darkens (below 1) how the widget is drawn.
+  brightness() as Widget
+
+  // Brightens (above 1) or darkens (below 1) how the widget is drawn.
   brightness(value as Num) as Widget
+
+  // How bright the widget is drawn (1: as it is), or null where none was set.
+  getBrightness() as Num or Null
 
   // Follows a signal with the brightness.
   bindBrightness(signal as Signal(of Num) or Computed(of Num) or (Fn() as Num)) as Widget
 
   // Blurs what shows through behind the widget, by this many pixels (frosted
   // glass).
+  backdropBlur() as Widget
+
+  // Blurs what shows through behind the widget, by this many pixels (frosted
+  // glass).
   backdropBlur(value as Num) as Widget
+
+  // How many pixels what shows through behind the widget is blurred by, or
+  // null where none was set.
+  getBackdropBlur() as Num or Null
 
   // Follows a signal with the background colour.
   bindBackground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Widget
@@ -1522,11 +2279,26 @@ class Widget is WidgetNode {
   bindForeground(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Widget
 
   // Sets the text size: pixels, a Length, or "inherit".
+  size() as Widget
+
+  // Sets the text size: pixels, a Length, or "inherit".
   size(value as "inherit" or Num or Length) as Widget
+
+  // The text size the widget was given (pixels as a pixel length), or null
+  // where it takes its parent's (or its look's).
+  getSize() as Length or Null
+
+  // Sets the text weight: "normal", "medium", "bold" or a number (100 to
+  // 900).
+  weight() as Widget
 
   // Sets the text weight: "normal", "medium", "bold" or a number (100 to
   // 900).
   weight(value as "normal" or "bold" or "medium" or Num) as Widget
+
+  // The text weight the widget was given, or null where it takes its
+  // parent's.
+  getWeight() as "normal" or "bold" or "medium" or Num or Null
 
   // Follows a signal with the text weight.
   bindWeight(signal as Signal(of "normal" or "bold" or "medium" or Num) or Computed(of "normal" or "bold" or "medium" or Num) or (Fn() as "normal" or "bold" or "medium" or Num)) as Widget
@@ -1598,7 +2370,15 @@ class Widget is WidgetNode {
 
   // Extra space between letters, in multiples of the text size ("inherit":
   // the parent's).
+  letterSpacing() as Widget
+
+  // Extra space between letters, in multiples of the text size ("inherit":
+  // the parent's).
   letterSpacing(value as "inherit" or Num) as Widget
+
+  // The extra space between letters the widget was given, or null where it
+  // takes its parent's.
+  getLetterSpacing() as String or Num or Null
 
   // Ends text that does not fit with an ellipsis (…) instead of wrapping it
   // (false: wraps again).
@@ -1704,7 +2484,13 @@ class Widget is WidgetNode {
   preWrap() as Widget
 
   // How long words break at the edge: "normal", "break-all" or "break-word".
+  wordBreak() as Widget
+
+  // How long words break at the edge: "normal", "break-all" or "break-word".
   wordBreak(value as "normal" or "break-all" or "break-word") as Widget
+
+  // How long words break at the edge, or null where it takes its parent's.
+  getWordBreak() as "normal" or "break-all" or "break-word" or Null
 
   // Set text top to bottom — a sideways label on a vertical tab strip.
   verticalText() as Widget
@@ -1739,11 +2525,21 @@ class Widget is WidgetNode {
   // Slants the text (on), or sets it upright.
   italic(on as Bool) as Widget
 
+  // Whether the text is slanted, or null where it takes its parent's.
+  isItalic() as Bool or Null
+
   // Follows a signal with whether the text is italic.
   bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // The pointer's look over the widget.
+  cursor() as Widget
+
+  // The pointer's look over the widget.
   cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize") as Widget
+
+  // The pointer's look over the widget, or null where none was set (or the
+  // pointer is an image).
+  getCursor() as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize" or Null
 
   // A pointer drawn from an image over the widget: its address, the hotspot
   // (the pixel that points) and a fallback look.
@@ -1765,7 +2561,14 @@ class Widget is WidgetNode {
   noPointer() as Widget
 
   // Whether the widget takes presses ("auto") or lets them through ("none").
+  pointerEvents() as Widget
+
+  // Whether the widget takes presses ("auto") or lets them through ("none").
   pointerEvents(value as "auto" or "none") as Widget
+
+  // Whether the widget takes presses ("auto") or lets them through ("none"),
+  // or null where it takes its parent's.
+  getPointerEvents() as "auto" or "none" or Null
 
   // Makes a finger's drags on the widget its own (true), so the platform
   // neither scrolls nor zooms under it, or gives them back (false).
@@ -1774,6 +2577,9 @@ class Widget is WidgetNode {
   // Makes a finger's drags on the widget its own (true), so the platform
   // neither scrolls nor zooms under it, or gives them back (false).
   ownsTouch(value as Bool) as Widget
+
+  // Whether a finger's drags on the widget are its own (`ownsTouch`).
+  isOwnsTouch() as Bool or Null
 
   // Stops the user selecting the widget's text.
   noSelect() as Widget
@@ -1803,21 +2609,44 @@ class Widget is WidgetNode {
   pixelated() as Widget
 
   // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
+  imageRendering() as Widget
+
+  // How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges".
   imageRendering(value as "auto" or "pixelated" or "crisp-edges") as Widget
+
+  // How pictures scale, or null where none was set.
+  getImageRendering() as "auto" or "pixelated" or "crisp-edges" or Null
+
+  // How a picture fits its box: "contain", "cover", "fill", "none" or
+  // "scale-down".
+  objectFit() as Widget
 
   // How a picture fits its box: "contain", "cover", "fill", "none" or
   // "scale-down".
   objectFit(value as "contain" or "cover" or "fill" or "none" or "scale-down") as Widget
 
+  // How a picture fits its box, or null where none was set.
+  getObjectFit() as "contain" or "cover" or "fill" or "none" or "scale-down" or Null
+
+  // Hints that the widget's transform will animate, so it is drawn on its own
+  // layer.
+  willChange() as Widget
+
   // Hints that the widget's transform will animate, so it is drawn on its own
   // layer.
   willChange(value as "transform") as Widget
+
+  // What the widget hints will animate, or null for nothing.
+  getWillChange() as String or Null
 
   // Shows the widget only where this image is opaque (null: no mask).
   mask() as Widget
 
   // Shows the widget only where this image is opaque (null: no mask).
   mask(url as String) as Widget
+
+  // The image the widget shows only through, or null for none.
+  getMask() as String or Null
 
   // Gives the widget's scrollbars the thin look.
   thinScrollbar() as Widget
@@ -1834,12 +2663,23 @@ class Widget is WidgetNode {
   // under it.
   pointerEnabled(on as Bool) as Widget
 
+  // Whether the widget takes presses (its own setting: true unless it lets
+  // them through).
+  isPointerEnabled() as Bool
+
   // Follows a signal with whether the widget takes presses.
   bindPointerEnabled(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
 
   // Whether the widget hears presses outside it (`onOutsidePress`): a popup
   // that closes on them.
+  outsidePress() as Widget
+
+  // Whether the widget hears presses outside it (`onOutsidePress`): a popup
+  // that closes on them.
   outsidePress(on as Bool) as Widget
+
+  // Whether the widget hears presses outside it.
+  isOutsidePress() as Bool or Null
 
   // Follows a signal with whether the widget hears presses outside it.
   bindOutsidePress(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
@@ -1905,6 +2745,10 @@ class Widget is WidgetNode {
   // Exclude this entire subtree from focus, interaction and accessibility,
   // without changing its appearance or descendants' own enabled state.
   inert(on as Bool) as Widget
+
+  // Whether the subtree is excluded from focus, interaction and accessibility
+  // (`inert`).
+  isInert() as Bool or Null
 
   // Follows a signal with whether the widget is inert (see `inert`).
   bindInert(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool)) as Widget
@@ -1978,7 +2822,14 @@ class Widget is WidgetNode {
   cancelDrag() as Widget
 
   // Sets the widget's place in the Tab order; -1 takes it out.
+  tabIndex() as Widget
+
+  // Sets the widget's place in the Tab order; -1 takes it out.
   tabIndex(value as Num) as Widget
+
+  // The widget's place in the Tab order (-1: reachable only by a press), or
+  // null where none was set.
+  getTabIndex() as Num or Null
 
   // Calls `onShow` when the widget scrolls into view within `root` (by
   // `marginPx`) and `onHide` when it leaves.
@@ -2126,6 +2977,12 @@ class Frame is Widget {
   // Sets a section's glyph, before its title ("" for none).
   icon=(value as String)
 
+  // Sets the colour of a group box's border.
+  frameColor as Color
+
+  // Sets the colour of a group box's border.
+  frameColor=(value as Color)
+
   // The title's text widget in a group box or panel (null in a section, or
   // with no title), for styling it.
   titleWidget as Text or Null // read-only
@@ -2151,6 +3008,9 @@ class Frame is Widget {
 
   // Sets the colour of a group box's border.
   frameColor(color as Color) as Frame
+
+  // The colour of a group box's border.
+  getFrameColor() as Color
 
   // Makes the frame a settings or details page's section: a thin rounded
   // border on the window's colour and a band across the top with a glyph and
@@ -2179,7 +3039,19 @@ class Radio is CheckControl {
   construct new(checked as Bool)
 
   // Sets the name of the set this radio belongs to.
+  group as String or Null
+
+  // Sets the name of the set this radio belongs to.
+  group=(value as String or Null)
+
+  // Sets the name of the set this radio belongs to.
+  group() as Radio
+
+  // Sets the name of the set this radio belongs to.
   group(value as String) as Radio
+
+  // The name of the set this radio belongs to, or null where none was given.
+  getGroup() as String or Null
 }
 
 // A container for other widgets. Its `flow` lays them out: `free` (the
@@ -2303,6 +3175,24 @@ class Button is Widget {
   // nothing else took the key. One per window; the first one wins.
   cancelButton=(value as Bool)
 
+  // Sets the glyph's size in pixels (the look's own size by default).
+  iconSize as Num or Null
+
+  // Sets the glyph's size in pixels (the look's own size by default).
+  iconSize=(value as Num or Null)
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut as String or Null
+
+  // The keyboard shortcut that runs the same command, as display text ("F5",
+  // "Ctrl+Shift+F8") — derive it from the app's keymap rather than writing it
+  // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
+  // bare label. A hint only: the key is bound by the keymap.
+  shortcut=(value as String or Null)
+
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
   // bind its items' state, or fill it from its `onOpen`, and the open menu
@@ -2316,6 +3206,30 @@ class Button is Widget {
   // shows the change. An icon-only tool button gets the renderer's corner
   // caret; a labeled one (a menubar's File, Help) draws no arrow.
   menu=(value as Menu)
+
+  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
+  // the renderer draws a caret after the label, in right padding this
+  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
+  // (its corner caret is automatic), and a menubar item (File, Help) stays
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
+  dropdown as Bool
+
+  // A LABELED menu button that picks a value ("Run: Form1", a configuration):
+  // the renderer draws a caret after the label, in right padding this
+  // reserves. Pair with `.menu(…)`. An icon-only menu button needs no call
+  // (its corner caret is automatic), and a menubar item (File, Help) stays
+  // without one. `dropdown(false)` takes it back off, restoring the right
+  // padding the button had before.
+  dropdown=(value as Bool)
+
+  // Sets what the button does in a form: "button" (nothing more), "submit" or
+  // "reset".
+  type as "button" or "submit" or "reset"
+
+  // Sets what the button does in a form: "button" (nothing more), "submit" or
+  // "reset".
+  type=(value as "button" or "submit" or "reset")
 
   // Sets the button's look: "standard", "ghost", "tool", "icon" or
   // "iconLabel". A look's own face (padding, border, hover) applies unless
@@ -2350,7 +3264,13 @@ class Button is Widget {
   getIconName() as String
 
   // Sets the glyph's size in pixels (the look's own size by default).
+  iconSize() as Button
+
+  // Sets the glyph's size in pixels (the look's own size by default).
   iconSize(px as Num) as Button
+
+  // The glyph's size in pixels, or null where the look's own size applies.
+  getIconSize() as Num or Null
 
   // Puts a glyph on the button. A `tool` button takes the 24×22 icon face; a
   // `standard` one becomes a tinted row of the glyph and `label`.
@@ -2371,6 +3291,9 @@ class Button is Widget {
   // by hand. The tooltip reads "Start (F5)"; the accessible name stays the
   // bare label. A hint only: the key is bound by the keymap.
   shortcut(hint as String) as Button
+
+  // The keyboard shortcut hint the tooltip shows, or null for none.
+  getShortcut() as String or Null
 
   // Pressing the button (click, Enter, Space or Down) opens this menu's
   // items, anchored under it; pressing it again closes it. The menu is live:
@@ -2398,6 +3321,9 @@ class Button is Widget {
   // padding the button had before.
   dropdown(on as Bool) as Button
 
+  // Whether the button draws a caret after its label (`dropdown`).
+  isDropdown() as Bool
+
   // An icon menu button whose glyph already says "menu" (a ⋯) draws no corner
   // caret.
   noMenuCaret() as Button
@@ -2405,6 +3331,9 @@ class Button is Widget {
   // Sets what the button does in a form: "button" (nothing more), "submit" or
   // "reset".
   type(value as "button" or "submit" or "reset") as Button
+
+  // What the button does in a form: "button", "submit" or "reset".
+  getType() as "button" or "submit" or "reset"
 
   // Gives the button the tinted face of a secondary action.
   tint() as Button
@@ -2481,11 +3410,37 @@ class TextControl is Widget {
   // Sets the most characters the field takes (0: no limit).
   maxLen=(value as Num)
 
+  // Sets whether the browser may offer earlier entries: "on" or "off".
+  autocomplete as "on" or "off" or Null
+
+  // Sets whether the browser may offer earlier entries: "on" or "off".
+  autocomplete=(value as "on" or "off" or Null)
+
+  // Sets what an on-screen keyboard capitalizes: "none", "sentences", "words"
+  // or "characters".
+  autocapitalize as "none" or "sentences" or "words" or "characters" or Null
+
+  // Sets what an on-screen keyboard capitalizes: "none", "sentences", "words"
+  // or "characters".
+  autocapitalize=(value as "none" or "sentences" or "words" or "characters" or Null)
+
+  // Sets whether misspelled words are underlined.
+  spellcheck as Bool or Null
+
+  // Sets whether misspelled words are underlined.
+  spellcheck=(value as Bool or Null)
+
   // Makes the text read-only (or, given false, editable again).
   readOnly as Bool
 
   // Makes the text read-only (or, given false, editable again).
   readOnly=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // Sets the on-screen keyboard to use ("numeric").
+  inputMode as String or Null
+
+  // Sets the on-screen keyboard to use ("numeric").
+  inputMode=(value as "numeric" or Null)
 
   // Sets the text in the field (a dropped field starts empty).
   value(value as String) as TextControl
@@ -2509,14 +3464,36 @@ class TextControl is Widget {
   getMaxLen() as Num
 
   // Sets whether the browser may offer earlier entries: "on" or "off".
+  autocomplete() as TextControl
+
+  // Sets whether the browser may offer earlier entries: "on" or "off".
   autocomplete(value as "on" or "off") as TextControl
+
+  // Whether the browser may offer earlier entries, or null where the field
+  // never said.
+  getAutocomplete() as "on" or "off" or Null
+
+  // Sets what an on-screen keyboard capitalizes: "none", "sentences", "words"
+  // or "characters".
+  autocapitalize() as TextControl
 
   // Sets what an on-screen keyboard capitalizes: "none", "sentences", "words"
   // or "characters".
   autocapitalize(value as "none" or "sentences" or "words" or "characters") as TextControl
 
+  // What an on-screen keyboard capitalizes, or null where the field never
+  // said.
+  getAutocapitalize() as "none" or "sentences" or "words" or "characters" or Null
+
+  // Sets whether misspelled words are underlined.
+  spellcheck() as TextControl
+
   // Sets whether misspelled words are underlined.
   spellcheck(value as Bool) as TextControl
+
+  // Whether misspelled words are underlined, or null where the field never
+  // said.
+  isSpellcheck() as Bool or Null
 
   // Makes the text read-only (or, given false, editable again).
   readOnly() as TextControl
@@ -2528,7 +3505,14 @@ class TextControl is Widget {
   isReadOnly() as Bool
 
   // Sets the on-screen keyboard to use ("numeric").
+  inputMode() as TextControl
+
+  // Sets the on-screen keyboard to use ("numeric").
   inputMode(value as "numeric") as TextControl
+
+  // The on-screen keyboard the field asks for ("numeric"), or null for the
+  // usual one.
+  getInputMode() as String or Null
 
   // Follows a signal with the text in the field.
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as TextControl
@@ -2759,6 +3743,12 @@ class SearchField is Widget {
   // Sets the text (without reporting it).
   value=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Turns the browser's spell checking on or off.
+  spellcheck as Bool or Null
+
+  // Turns the browser's spell checking on or off.
+  spellcheck=(value as Bool or Null)
+
   // Sets the text (without reporting it).
   value(text as String) as SearchField
 
@@ -2770,7 +3760,14 @@ class SearchField is Widget {
   bindValue(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as SearchField
 
   // Turns the browser's spell checking on or off.
+  spellcheck() as SearchField
+
+  // Turns the browser's spell checking on or off.
   spellcheck(value as Bool) as SearchField
+
+  // Whether the browser checks the spelling, or null where the box never
+  // said.
+  isSpellcheck() as Bool or Null
 
   // A widget after the clear button (a count, a filter menu).
   trailing(widget as Widget) as SearchField
@@ -2911,7 +3908,20 @@ class TableBody is Widget {
 // One cell of a table row: made by its row (`cell()`).
 class TableCell is Widget {
   // Spans `value` columns.
+  columnSpan as Num or Null
+
+  // Spans `value` columns.
+  columnSpan=(value as Num or Null)
+
+  // Spans `value` columns.
+  columnSpan() as TableCell
+
+  // Spans `value` columns.
   columnSpan(value as Num) as TableCell
+
+  // How many columns the cell spans, or null where it was never given a span
+  // (one).
+  getColumnSpan() as Num or Null
 }
 
 // The header rows of a table: made by its table (`Table.head()`).
@@ -2954,11 +3964,38 @@ class TextArea is TextControl {
   // Makes an empty text area.
   construct new()
 
+  // Sets how many lines tall the area is.
+  rows as Num or Null
+
+  // Sets how many lines tall the area is.
+  rows=(value as Num or Null)
+
+  // Grows the area with its text, up to maxRows lines.
+  autoGrow as Num or Null
+
+  // Grows the area with its text, up to maxRows lines.
+  autoGrow=(value as Num)
+
+  // Sets which way the user can resize the area: "both", "horizontal",
+  // "vertical" or "none".
+  resizable as "both" or "horizontal" or "vertical" or "none" or Null
+
+  // Sets which way the user can resize the area: "both", "horizontal",
+  // "vertical" or "none".
+  resizable=(value as "both" or "horizontal" or "vertical" or "none" or Null)
+
   // Draws ruled lines behind the text, like a note pad.
   ruledNote() as TextArea
 
   // Sets how many lines tall the area is.
+  rows() as TextArea
+
+  // Sets how many lines tall the area is.
   rows(value as Num) as TextArea
+
+  // How many lines tall the area is, or null where its height is not set in
+  // lines.
+  getRows() as Num or Null
 
   // Grows the area with its text, up to maxRows lines.
   autoGrow() as TextArea
@@ -2966,9 +4003,20 @@ class TextArea is TextControl {
   // Grows the area with its text, up to maxRows lines.
   autoGrow(maxRows as Num) as TextArea
 
+  // How many lines the area grows to with its text, or null where it does not
+  // grow.
+  getAutoGrow() as Num or Null
+
+  // Sets which way the user can resize the area: "both", "horizontal",
+  // "vertical" or "none".
+  resizable() as TextArea
+
   // Sets which way the user can resize the area: "both", "horizontal",
   // "vertical" or "none".
   resizable(mode as "both" or "horizontal" or "vertical" or "none") as TextArea
+
+  // Which way the user can resize the area, or null where it never said.
+  getResizable() as "both" or "horizontal" or "vertical" or "none" or Null
 }
 
 // The semantic application window: the program-facing content root, plus the
@@ -3019,6 +4067,30 @@ class Window is Widget {
   // "separator" for a rule between groups. An id the window has no command
   // for is skipped when the palette is drawn.
   titleCommands=(value as List(of String))
+
+  // Shows (true, the default) or hides (false) the toolbar for the app's own
+  // reasons — a full-window mode, say — without touching the user's Hide
+  // Toolbar choice. Its commands keep their keys while it is hidden.
+  toolbarVisible as Bool
+
+  // Shows (true, the default) or hides (false) the toolbar for the app's own
+  // reasons — a full-window mode, say — without touching the user's Hide
+  // Toolbar choice. Its commands keep their keys while it is hidden.
+  toolbarVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive as Bool
+
+  // Releases the keys still held down when the window stops being the active
+  // one or the page loses focus: each gets its key-up, from the widget it
+  // went down in. The real release goes to another window, or nowhere, so a
+  // game would otherwise keep the key held for ever (SDL does the same when a
+  // window loses the keyboard). Off unless asked.
+  releaseKeysWhenInactive=(value as Bool)
 
   // The document the window shows, or null when it shows none.
   document as Document or Null // read-only
@@ -3138,6 +4210,10 @@ class Window is Widget {
   // the app's default).
   setToolbarEntries(entries as List(of String)) as Window
 
+  // The user's saved arrangement of the toolbar, or null where it follows the
+  // app's default.
+  getToolbarEntries() as List(of String) or Null
+
   // How the toolbar's command buttons look: "icons" or "icons-and-text".
   toolbarLabels() as "icons" or "icons-and-text"
 
@@ -3148,6 +4224,10 @@ class Window is Widget {
   // Sets how the toolbar's command buttons look and saves it (null: back to
   // the app's default).
   setToolbarLabels(labels as "icons" or "icons-and-text") as Window
+
+  // The user's saved look of the toolbar's buttons, or null where it follows
+  // the app's default.
+  getToolbarLabels() as "icons" or "icons-and-text" or Null
 
   // Whether the user has hidden the toolbar.
   toolbarHidden() as Bool
@@ -3160,10 +4240,18 @@ class Window is Widget {
   // shown).
   setToolbarHidden(hidden as Bool) as Window
 
+  // Whether the user saved the toolbar hidden, or null where it follows the
+  // default (shown).
+  isToolbarHidden() as Bool or Null
+
   // Shows (true, the default) or hides (false) the toolbar for the app's own
   // reasons — a full-window mode, say — without touching the user's Hide
   // Toolbar choice. Its commands keep their keys while it is hidden.
   toolbarVisible(visible as Bool) as Window
+
+  // Whether the app shows the toolbar (`toolbarVisible`), apart from the
+  // user's own Hide Toolbar.
+  isToolbarVisible() as Bool
 
   // `toolbarVisible()` that follows a signal: the toolbar shows while it
   // reads true.
@@ -3213,6 +4301,10 @@ class Window is Widget {
   // game would otherwise keep the key held for ever (SDL does the same when a
   // window loses the keyboard). Off unless asked.
   releaseKeysWhenInactive(on as Bool) as Window
+
+  // Whether the window lets go of held keys when it stops being the active
+  // one.
+  isReleaseKeysWhenInactive() as Bool
 
   // Whether the window is showing on the desktop. Read in a computed or an
   // effect, it is followed: the computed runs again when the window shows or
@@ -3272,6 +4364,10 @@ class Window is Widget {
   // one was.
   setGeometryPersistenceKey(key as String) as Window
 
+  // The key the desktop remembers the window's place and size under, or null
+  // for the window's name.
+  getGeometryPersistenceKey() as String or Null
+
   // Whether this is the window the user is working in.
   isActive() as Bool
 
@@ -3303,11 +4399,17 @@ class Window is Widget {
   // Sets the window's icon: a `px-` glyph name, or null for its app's.
   setIcon(icon as String) as Window
 
+  // The window's icon (a `px-` glyph name), or null for its app's.
+  getIcon() as String or Null
+
   // Sets what the window's taskbar button says (null: its title).
   setTaskLabel() as Window
 
   // Sets what the window's taskbar button says (null: its title).
   setTaskLabel(label as String) as Window
+
+  // What the window's taskbar button says, or null for its title.
+  getTaskLabel() as String or Null
 
   // Keeps this window above `owner`, hidden while it is minimized and closed
   // with it (null: no owner). In Wren `owner()` takes no argument: the owner
@@ -3320,6 +4422,9 @@ class Window is Widget {
   // Sets the paper a `paperSkin` window is drawn on: its colour's id and
   // palette (null: none).
   setPaperAppearance(appearance as WindowFramePaperAppearance) as Window
+
+  // The paper a `paperSkin` window is drawn on, or null when it has none.
+  getPaperAppearance() as WindowFramePaperAppearance or Null
 
   // The id of the window's paper colour, or null when it has none.
   paperColorId() as String or Null
@@ -3792,6 +4897,24 @@ class Input is TextControl {
   // Hides what is typed (or, given false, shows it again).
   password=(value as Bool)
 
+  // Date and time fields edit ISO-shaped text on Skia, validated when the
+  // draft commits; DOM uses its native segmented controls. `"color"` is
+  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
+  // `SearchField`, whose clear button every renderer draws.
+  type as "text" or "url" or "date" or "time" or "number" or "password" or Null
+
+  // Date and time fields edit ISO-shaped text on Skia, validated when the
+  // draft commits; DOM uses its native segmented controls. `"color"` is
+  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
+  // `SearchField`, whose clear button every renderer draws.
+  type=(value as "text" or "url" or "date" or "time" or "number" or "password" or Null)
+
+  // Sets the smallest and largest number the field takes, and its step.
+  numericBounds as NumericBounds or Null
+
+  // Sets the smallest and largest number the field takes, and its step.
+  numericBounds=(value as NumericBounds)
+
   // Makes the field take numbers between min and max (in steps of step).
   numeric(opts as NumericRange) as Input
 
@@ -3808,10 +4931,24 @@ class Input is TextControl {
   // draft commits; DOM uses its native segmented controls. `"color"` is
   // deliberately absent — use `ColorPicker` — and so is `"search"`: use
   // `SearchField`, whose clear button every renderer draws.
+  type() as Input
+
+  // Date and time fields edit ISO-shaped text on Skia, validated when the
+  // draft commits; DOM uses its native segmented controls. `"color"` is
+  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
+  // `SearchField`, whose clear button every renderer draws.
   type(value as "text" or "url" or "date" or "time" or "number" or "password") as Input
+
+  // The field's type, or null for a plain text field that was never given
+  // one.
+  getType() as "text" or "url" or "date" or "time" or "number" or "password" or Null
 
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds(opts as NumericBounds) as Input
+
+  // The smallest and largest number the field takes, and its step, or null
+  // where none were set.
+  getNumericBounds() as NumericBounds or Null
 
   // The historical flat-input class lost its transparent resting face to the
   // more-specific global input rule. Preserve what main actually paints:
@@ -3826,6 +4963,12 @@ class Input is TextControl {
 // first, which may keep it open, then `onDismiss`). Keys stay with the field
 // that opened it. Open it with `openOverlay()`.
 class Listbox is Widget {
+  // Highlights a row (-1: none) and scrolls it into view.
+  highlight as Num
+
+  // Highlights a row (-1: none) and scrolls it into view.
+  highlight=(value as Num)
+
   // Opens the listbox on the desktop's floating layer (it must not be in a
   // tree).
   openOverlay() as Listbox
@@ -3836,6 +4979,9 @@ class Listbox is Widget {
 
   // Highlights a row (-1: none) and scrolls it into view.
   highlight(index as Num) as Listbox
+
+  // The highlighted row's index (-1: none).
+  getHighlight() as Num
 
   // Closes the listbox.
   close()
@@ -4164,6 +5310,28 @@ class WordSample(of T as Widget) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// One shadow of a widget's box (`shadows`): its colour, offset, blur and
+// spread in pixels.
+class BoxShadow {
+  // The shadow's colour.
+  color as Color
+
+  // How far across it is cast.
+  offsetX as Num
+
+  // How far down it is cast.
+  offsetY as Num
+
+  // How soft its edge is.
+  blur as Num
+
+  // How far it grows past the box.
+  spread as Num
+
+  // It falls inside the box, not outside.
+  inset as Bool or Null
 }
 
 // A press outside a widget (`Widget.onOutsidePress`): where, and what it hit.
@@ -4695,6 +5863,15 @@ class WindowFrameRect(of T as Window) {
   source as T or Null
 }
 
+// The paper a paper window is drawn on: its colour's id and its palette.
+class WindowFramePaperAppearance {
+  // The id of the paper's colour ("yellow"), or null for none.
+  colorId as String or Null
+
+  // The colours it is drawn in.
+  palette as WindowFramePaperPalette
+}
+
 // A right-click on the window's frame (`Window.onContextMenu`): where, on the
 // page.
 class WindowContextSample(of T as Window) {
@@ -4710,6 +5887,15 @@ class WindowContextSample(of T as Window) {
   // Stops the desktop's own menu for the click. From Wren it is recorded, and
   // the embedder that runs the handler honours it after the handler returns.
   preventDefault()
+}
+
+// Limits for a number field, each optional.
+class NumericBounds {
+  min as Num or Null
+
+  max as Num or Null
+
+  step as Num or Null
 }
 
 // A row of a listbox, by its index.
@@ -4747,6 +5933,50 @@ class TextSelection {
 
   // Which end the caret is at: "forward", "backward" or "none".
   direction as "forward" or "backward" or "none" or Null
+}
+
+// The colours of a paper window (a sticky note).
+class WindowFramePaperPalette {
+  // The title band and the frame's edge.
+  accent as RgbColor
+
+  // The sheet.
+  paper as RgbColor
+
+  // The text.
+  ink as RgbColor
+
+  // The ruled lines.
+  lineColor as RgbColor
+
+  // The scroll bar's thumb.
+  thumb as RgbColor
+}
+
+// A fixed colour: red, green and blue, with an opacity.
+class RgbColor {
+  // Red, green and blue, each from 0 to 255.
+  rgb as List(of Num)
+
+  // How opaque, from 0 to 1.
+  opacity as Num
+}
+
+// One choice of a drop-down list: the value it stands for and the text it
+// shows.
+class SelectOption {
+  // The value the option stands for.
+  value as String
+
+  // The text the option shows.
+  label as String
+
+  // An icon shown after the label.
+  trailingIcon as String or Null
+
+  // Shown dimmed: still picked like any other, but not what the list suggests
+  // (a binding source that does not fit its row).
+  muted as Bool or Null
 }
 
 // What a Widget's Link event carries.

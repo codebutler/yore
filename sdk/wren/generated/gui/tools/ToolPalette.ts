@@ -5,6 +5,7 @@ import { ctor, defineClass, event, method, prop } from "../../../bindings/define
 import { t } from "../../../bindings/types.ts";
 import { Menu } from "../toolkit/Menu.ts";
 import { ToolPaletteActionEvent } from "./ToolPaletteActionEvent.ts";
+import { ToolPaletteGroup } from "./ToolPaletteGroup.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ToolPaletteLockEvent } from "./ToolPaletteLockEvent.ts";
 import { ToolPalettePickEvent } from "./ToolPalettePickEvent.ts";
@@ -42,6 +43,36 @@ export const ToolPalette = defineClass("ToolPalette", {
     ),
   },
   props: {
+    groups: prop(
+      t.list(
+        t.record(
+          {
+            items: t.list(
+              t.record(
+                {
+                  id: t.string,
+                  icon: t.string,
+                  label: t.string,
+                  shortcut: t.optional(t.string),
+                  kind: t.optional(t.enum(["tool", "action", "toggle"])),
+                  drags: t.optional(t.bool),
+                },
+                "ToolPaletteItem",
+              ),
+            ),
+            id: t.optional(t.string),
+            own: t.optional(t.bool),
+            label: t.optional(t.string),
+          },
+          "ToolPaletteGroup",
+        ),
+      ),
+      "The buttons, in groups a rule apart. Replacing them rebuilds every button; the value, the toggles and each group's value and visibility are kept by id.",
+      {
+        wren: { get: "return this.getGroups()", set: "this.groups(value)" },
+        reads: t.list(t.value(ToolPaletteGroup)),
+      },
+    ),
     empty: prop(t.string, 'The note shown while it has no tools ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -104,6 +135,7 @@ export const ToolPalette = defineClass("ToolPalette", {
       'The note shown while it has no tools ("" shows none).',
       { fluent: true, nowait: true },
     ),
+    getGroups: method({}, t.list(t.value(ToolPaletteGroup)), "The groups of tools (`groups`)."),
     getEmpty: method({}, t.string, "The note shown while it has no tools."),
     bindEmpty: method(
       { signal: t.follows(t.string) },

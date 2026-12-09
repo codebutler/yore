@@ -14,6 +14,15 @@ import { VideoPlayer } from "./VideoPlayer.ts";
 import { PdfPages } from "./PdfPages.ts";
 import { Slide } from "./Slide.ts";
 import { RichTextFailure } from "./RichTextFailure.ts";
+import { CodeEditorContextCompletion } from "./CodeEditorContextCompletion.ts";
+import { CodeEditorDiagnostic } from "./CodeEditorDiagnostic.ts";
+import { CodeEditorTestMark } from "./CodeEditorTestMark.ts";
+import { CodeEditorDataTip } from "./CodeEditorDataTip.ts";
+import { CodeEditorFoldRange } from "./CodeEditorFoldRange.ts";
+import { CodeEditorSignatureHelp } from "./CodeEditorSignatureHelp.ts";
+import { CodeEditorHighlight } from "./CodeEditorHighlight.ts";
+import { CodeEditorSemanticToken } from "./CodeEditorSemanticToken.ts";
+import { CodeEditorInlayHint } from "./CodeEditorInlayHint.ts";
 import { CodeEditorSelection } from "./CodeEditorSelection.ts";
 import { CodeEditorSelectionRange } from "./CodeEditorSelectionRange.ts";
 import { CodeEditorHistory } from "./CodeEditorHistory.ts";
@@ -21,6 +30,7 @@ import { CodeEditorHover } from "./CodeEditorHover.ts";
 import { CodeEditorBounds } from "./CodeEditorBounds.ts";
 import { ConsoleSubmission } from "./ConsoleSubmission.ts";
 import { ConsoleEntry } from "./ConsoleEntry.ts";
+import { DocumentResource } from "./DocumentResource.ts";
 import { RichTextTreeNode } from "./RichTextTreeNode.ts";
 import { RichTextDocumentSnapshot } from "./RichTextDocumentSnapshot.ts";
 import { RichTextHistory } from "./RichTextHistory.ts";
@@ -32,6 +42,7 @@ import { RichTextInputSample } from "./RichTextInputSample.ts";
 import { RichTextContextMenuRequest } from "./RichTextContextMenuRequest.ts";
 import { RichTextEmbedClick } from "./RichTextEmbedClick.ts";
 import { RichTextEmbedGeometry } from "./RichTextEmbedGeometry.ts";
+import { WebViewSandbox } from "./WebViewSandbox.ts";
 import { PdfPageSize } from "./PdfPageSize.ts";
 import { PdfDocumentInfo } from "./PdfDocumentInfo.ts";
 import { PdfLoadError } from "./PdfLoadError.ts";
@@ -40,12 +51,15 @@ import { PdfFindResults } from "./PdfFindResults.ts";
 import { SlideDocument } from "./SlideDocument.ts";
 import { SlidePlayLink } from "./SlidePlayLink.ts";
 import { SlidePlayNavigation } from "./SlidePlayNavigation.ts";
+import { CodeEditorContextOption } from "./CodeEditorContextOption.ts";
+import { CodeEditorSignature } from "./CodeEditorSignature.ts";
 import { CodeEditorHistoryStep } from "./CodeEditorHistoryStep.ts";
 import { RichTextHistoryStep } from "./RichTextHistoryStep.ts";
 import { PdfOutlineEntry } from "./PdfOutlineEntry.ts";
 import { PdfFindMatch } from "./PdfFindMatch.ts";
 import { SlideBackground } from "./SlideBackground.ts";
 import { SlideCard } from "./SlideCard.ts";
+import { CodeEditorSignatureParameter } from "./CodeEditorSignatureParameter.ts";
 import { SlideObject } from "./SlideObject.ts";
 import { SlideTextRun } from "./SlideTextRun.ts";
 import { CodeEditorChangeEvent } from "./CodeEditorChangeEvent.ts";
@@ -84,6 +98,15 @@ export {
   PdfPages,
   Slide,
   RichTextFailure,
+  CodeEditorContextCompletion,
+  CodeEditorDiagnostic,
+  CodeEditorTestMark,
+  CodeEditorDataTip,
+  CodeEditorFoldRange,
+  CodeEditorSignatureHelp,
+  CodeEditorHighlight,
+  CodeEditorSemanticToken,
+  CodeEditorInlayHint,
   CodeEditorSelection,
   CodeEditorSelectionRange,
   CodeEditorHistory,
@@ -91,6 +114,7 @@ export {
   CodeEditorBounds,
   ConsoleSubmission,
   ConsoleEntry,
+  DocumentResource,
   RichTextTreeNode,
   RichTextDocumentSnapshot,
   RichTextHistory,
@@ -102,6 +126,7 @@ export {
   RichTextContextMenuRequest,
   RichTextEmbedClick,
   RichTextEmbedGeometry,
+  WebViewSandbox,
   PdfPageSize,
   PdfDocumentInfo,
   PdfLoadError,
@@ -110,12 +135,15 @@ export {
   SlideDocument,
   SlidePlayLink,
   SlidePlayNavigation,
+  CodeEditorContextOption,
+  CodeEditorSignature,
   CodeEditorHistoryStep,
   RichTextHistoryStep,
   PdfOutlineEntry,
   PdfFindMatch,
   SlideBackground,
   SlideCard,
+  CodeEditorSignatureParameter,
   SlideObject,
   SlideTextRun,
   CodeEditorChangeEvent,
@@ -143,7 +171,7 @@ export {
   SlidePlayStopEvent,
 };
 
-/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, RichTextTreeNode, RichTextDocumentSnapshot, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaControlsDownloadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
+/** `import "gui/content" for CodeEditor, Console, MarkdownView, RichTextEditor, WebView, MediaControls, MediaPlayer, AudioPlayer, VideoPlayer, PdfPages, Slide, RichTextFailure, CodeEditorContextCompletion, CodeEditorDiagnostic, CodeEditorTestMark, CodeEditorDataTip, CodeEditorFoldRange, CodeEditorSignatureHelp, CodeEditorHighlight, CodeEditorSemanticToken, CodeEditorInlayHint, CodeEditorSelection, CodeEditorSelectionRange, CodeEditorHistory, CodeEditorHover, CodeEditorBounds, ConsoleSubmission, ConsoleEntry, DocumentResource, RichTextTreeNode, RichTextDocumentSnapshot, RichTextHistory, RichTextSelection, RichTextFormatState, RichTextLinkInfo, RichTextEmbedInfo, RichTextInputSample, RichTextContextMenuRequest, RichTextEmbedClick, RichTextEmbedGeometry, WebViewSandbox, PdfPageSize, PdfDocumentInfo, PdfLoadError, PdfPasswordRequest, PdfFindResults, SlideDocument, SlidePlayLink, SlidePlayNavigation, CodeEditorContextOption, CodeEditorSignature, CodeEditorHistoryStep, RichTextHistoryStep, PdfOutlineEntry, PdfFindMatch, SlideBackground, SlideCard, CodeEditorSignatureParameter, SlideObject, SlideTextRun, CodeEditorChangeEvent, CodeEditorUserEditEvent, CodeEditorToggleBreakpointEvent, CodeEditorBreakpointsMovedEvent, CodeEditorSubmitEvent, CodeEditorHistoryStepEvent, CodeEditorCompletionChangeEvent, CodeEditorCodeActionClickEvent, CodeEditorTestMarkClickEvent, ConsoleHistoryChangeEvent, ConsolePromptChangeEvent, RichTextEditorErrorEvent, RichTextEditorKeysEvent, WebViewFormEvent, WebViewLoadEvent, WebViewMessageEvent, MediaControlsDownloadEvent, MediaPlayerLoadedEvent, MediaPlayerTimeEvent, MediaPlayerPlayingChangeEvent, PdfPagesPageChangeEvent, PdfPagesZoomChangeEvent, SlidePlayStopEvent` */
 export const MODULE = {
   path: "gui/content",
   file: "sdk/gui/content.ts",
@@ -160,6 +188,15 @@ export const MODULE = {
     PdfPages,
     Slide,
     RichTextFailure,
+    CodeEditorContextCompletion,
+    CodeEditorDiagnostic,
+    CodeEditorTestMark,
+    CodeEditorDataTip,
+    CodeEditorFoldRange,
+    CodeEditorSignatureHelp,
+    CodeEditorHighlight,
+    CodeEditorSemanticToken,
+    CodeEditorInlayHint,
     CodeEditorSelection,
     CodeEditorSelectionRange,
     CodeEditorHistory,
@@ -167,6 +204,7 @@ export const MODULE = {
     CodeEditorBounds,
     ConsoleSubmission,
     ConsoleEntry,
+    DocumentResource,
     RichTextTreeNode,
     RichTextDocumentSnapshot,
     RichTextHistory,
@@ -178,6 +216,7 @@ export const MODULE = {
     RichTextContextMenuRequest,
     RichTextEmbedClick,
     RichTextEmbedGeometry,
+    WebViewSandbox,
     PdfPageSize,
     PdfDocumentInfo,
     PdfLoadError,
@@ -186,12 +225,15 @@ export const MODULE = {
     SlideDocument,
     SlidePlayLink,
     SlidePlayNavigation,
+    CodeEditorContextOption,
+    CodeEditorSignature,
     CodeEditorHistoryStep,
     RichTextHistoryStep,
     PdfOutlineEntry,
     PdfFindMatch,
     SlideBackground,
     SlideCard,
+    CodeEditorSignatureParameter,
     SlideObject,
     SlideTextRun,
     CodeEditorChangeEvent,

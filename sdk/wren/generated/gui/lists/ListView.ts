@@ -76,6 +76,19 @@ export const ListView = defineClass("ListView", {
         bind: "bindValue",
       },
     ),
+    picking: prop(
+      t.bool,
+      "Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.",
+      { wren: { get: "return this.isPicking()", set: "this.picking(value)" }, reads: t.bool },
+    ),
+    selectOnPress: prop(
+      t.bool,
+      "Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.",
+      {
+        wren: { get: "return this.isSelectOnPress()", set: "this.selectOnPress(value)" },
+        reads: t.bool,
+      },
+    ),
     bordered: prop(
       t.bool,
       "Shows the list's border (the default). Turn it off inside an already framed pane or when using the list to lay out a transcript.",
@@ -178,11 +191,17 @@ export const ListView = defineClass("ListView", {
       "Whether a click or the arrow keys pick a row (on by default). A list of rows that are not choices — a settings list of checkbox rows — turns it off and keeps the hover wash.",
       { fluent: true, nowait: true },
     ),
+    isPicking: method({}, t.bool, "Whether a click or the arrow keys pick a row."),
     selectOnPress: method(
       { value: t.optional(t.bool) },
       t.void,
       "Picks a row when the button goes down on it, as desktop list boxes do. Draggable lists also pick on press so DragStart can read the row.",
       { fluent: true, nowait: true },
+    ),
+    isSelectOnPress: method(
+      {},
+      t.bool,
+      "Whether a row is picked when the button goes down on it (`selectOnPress`).",
     ),
     bordered: method(
       { value: t.bool },

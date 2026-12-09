@@ -47,20 +47,31 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       language: (a, _c) => {
         o.language(nul(a.language));
       },
+      getLanguage: (_a, _c) => {
+        const r = o.getLanguage();
+        return nul(r);
+      },
       readOnly: (a, _c) => {
         o.readOnly(a.readOnly);
       },
+      isReadOnly: (_a, _c) => o.isReadOnly(),
       lineNumbers: (a, _c) => {
         o.lineNumbers(opt(a.lineNumbers));
       },
+      isLineNumbers: (_a, _c) => o.isLineNumbers(),
       commandLine: (a, _c) => {
         o.commandLine(opt(a.on));
       },
       transparentBackground: (a, _c) => {
         o.transparentBackground(opt(a.on));
       },
+      isTransparentBackground: (_a, _c) => o.isTransparentBackground(),
       placeholder: (a, _c) => {
         o.placeholder(nul(a.text));
+      },
+      getPlaceholder: (_a, _c) => {
+        const r = o.getPlaceholder();
+        return nul(r);
       },
       fitContent: (_a, _c) => {
         o.fitContent();
@@ -68,6 +79,7 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
       lineWrap: (a, _c) => {
         o.lineWrap(opt(a.on));
       },
+      isLineWrap: (_a, _c) => o.isLineWrap(),
       completions: (a, _c) => {
         o.completions(
           ((r) => ({
@@ -99,29 +111,62 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
           }))(a.value),
         );
       },
+      getContextCompletions: (_a, _c) => {
+        const r = o.getContextCompletions();
+        return nul(r);
+      },
       diagnostics: (a, _c) => {
         o.diagnostics(a.diagnostics.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getDiagnostics: (_a, _c) => {
+        const r = o.getDiagnostics();
+        return r.map((x) => x);
       },
       separators: (a, _c) => {
         o.separators([...a.lines]);
       },
+      getSeparators: (_a, _c) => {
+        const r = o.getSeparators();
+        return [...r];
+      },
       breakpoints: (a, _c) => {
         o.breakpoints(nul(a.lines));
+      },
+      getBreakpoints: (_a, _c) => {
+        const r = o.getBreakpoints();
+        return ((value) => (value == null ? null : [...value]))(r);
       },
       testMarks: (a, _c) => {
         o.testMarks(nul(a.marks));
       },
+      getTestMarks: (_a, _c) => {
+        const r = o.getTestMarks();
+        return ((value) => (value == null ? null : [...value]))(r);
+      },
       executionLine: (a, _c) => {
         o.executionLine(nul(a.line));
+      },
+      getExecutionLine: (_a, _c) => {
+        const r = o.getExecutionLine();
+        return nul(r);
       },
       dataTips: (a, _c) => {
         o.dataTips(a.on);
       },
+      isDataTips: (_a, _c) => o.isDataTips(),
       dataTip: (a, _c) => {
         o.dataTip(((r) => ({ ...compact(r) }))(a.tip));
       },
+      getDataTip: (_a, _c) => {
+        const r = o.getDataTip();
+        return nul(r);
+      },
       foldRanges: (a, _c) => {
         o.foldRanges(nul(a.ranges));
+      },
+      getFoldRanges: (_a, _c) => {
+        const r = o.getFoldRanges();
+        return ((value) => (value == null ? null : [...value]))(r);
       },
       signatureHelp: (a, _c) => {
         o.signatureHelp(
@@ -131,17 +176,37 @@ export const membersCodeEditor = (o: M.CodeEditor): ClassImpl<typeof D.CodeEdito
           }))(a.help),
         );
       },
+      getSignatureHelp: (_a, _c) => {
+        const r = o.getSignatureHelp();
+        return nul(r);
+      },
       highlights: (a, _c) => {
         o.highlights([...a.highlights]);
+      },
+      getHighlights: (_a, _c) => {
+        const r = o.getHighlights();
+        return [...r];
       },
       semanticTokens: (a, _c) => {
         o.semanticTokens([...a.tokens]);
       },
+      getSemanticTokens: (_a, _c) => {
+        const r = o.getSemanticTokens();
+        return [...r];
+      },
       inlayHints: (a, _c) => {
         o.inlayHints(a.hints.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
+      getInlayHints: (_a, _c) => {
+        const r = o.getInlayHints();
+        return r.map((x) => x);
+      },
       codeActions: (a, _c) => {
         o.codeActions(nul(a.lines));
+      },
+      getCodeActions: (_a, _c) => {
+        const r = o.getCodeActions();
+        return ((value) => (value == null ? null : [...value]))(r);
       },
       foldAll: (_a, _c) => {
         o.foldAll();
@@ -309,6 +374,7 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
       recordHistory: (a, _c) => {
         o.recordHistory(a.enabled);
       },
+      isRecordHistory: (_a, _c) => o.isRecordHistory(),
       getHistory: (_a, _c) => {
         const r = o.getHistory();
         return [...r];
@@ -326,6 +392,7 @@ export const membersConsole = (o: M.Console): ClassImpl<typeof D.Console> => {
       continuation: (a, _c) => {
         o.continuation(a.value);
       },
+      isContinuation: (_a, _c) => o.isContinuation(),
       clear: (_a, _c) => {
         o.clear();
       },
@@ -368,6 +435,10 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
       document: (a, _c) => {
         o.document(in_StyledDocument(a.document) as never);
       },
+      getDocument: (_a, _c) => {
+        const r = o.getDocument();
+        return out_StyledDocument(r) as never;
+      },
       markdown: (a, _c) => {
         o.markdown(a.text);
       },
@@ -390,6 +461,10 @@ export const membersMarkdownView = (o: M.MarkdownView): ClassImpl<typeof D.Markd
       },
       resources: (a, _c) => {
         o.resources(a.resources.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getResources: (_a, _c) => {
+        const r = o.getResources();
+        return r.map((x) => x);
       },
       embed: (a, _c) => {
         o.embed(a.key, a.widget == null ? null : wrapWidget.unwrap(a.widget));
@@ -594,11 +669,19 @@ export const membersWebView = (o: M.WebView): ClassImpl<typeof D.WebView> => {
       source: (a, _c) => {
         o.source(nul(a.value));
       },
+      getSource: (_a, _c) => {
+        const r = o.getSource();
+        return nul(r);
+      },
       document: (a, _c) => {
         o.document(a.value, ((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
       sandbox: (a, _c) => {
         o.sandbox(((r) => ({ ...compact(r) }))(a.permits));
+      },
+      getSandbox: (_a, _c) => {
+        const r = o.getSandbox();
+        return nul(r);
       },
       postMessage: (a, _c) => {
         o.postMessage(a.message);
@@ -632,7 +715,11 @@ export const membersMediaControls = (o: M.MediaControls): ClassImpl<typeof D.Med
     methods: {
       ...base.methods,
       player: (a, _c) => {
-        o.player(wrapMediaPlayer.unwrap(a.value));
+        o.player(a.value == null ? null : wrapMediaPlayer.unwrap(a.value));
+      },
+      getPlayer: (_a, _c) => {
+        const r = o.getPlayer();
+        return ((value) => (value == null ? null : wrapMediaPlayer.wrap(value)))(r);
       },
     },
     events: {
@@ -724,6 +811,8 @@ export const membersVideoPlayer = (o: M.VideoPlayer): ClassImpl<typeof D.VideoPl
       fit: (a, _c) => {
         o.fit(a.value);
       },
+      getFit: (_a, _c) => o.getFit(),
+      isPixelated: (_a, _c) => o.isPixelated(),
     },
     events: { ...base.events },
   };

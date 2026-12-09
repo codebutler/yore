@@ -79,7 +79,8 @@ async function repositoryPackageJson(): Promise<unknown> {
 /** Writes `<out>` (a new `.app`) for app `id`: `executable` as
  *  `Contents/MacOS/<Label>`, `resources` (a directory, or a file) under
  *  `Contents/Resources/app`, `library` (a built libyore-skia.dylib, beside
- *  its manifest.json) and its SDL, and `rtc` when given, under
+ *  its manifest.json) and its SDL, and `rtc` and `yoga` (libyore-yoga.dylib,
+ *  native layout for a Bun-compiled executable) when given, under
  *  `Contents/Resources/native`; then signs and verifies the bundle. */
 export async function bundleApp(options: {
   id: string;
@@ -87,6 +88,7 @@ export async function bundleApp(options: {
   resources: string;
   library: string;
   rtc?: string;
+  yoga?: string;
   out: string;
   /** The bundle's version; package.json's when absent (one is required). */
   version?: string;
@@ -126,6 +128,11 @@ export async function bundleApp(options: {
       throw new Error("Expected libyore-skia.dylib: " + library);
     await copyNativeLibrary(resolve(dirname(library), record.sdl.path), native, copied);
     if (options.rtc) await copyNativeLibrary(resolve(options.rtc), native, copied);
+    if (options.yoga) {
+      const yoga = await copyNativeLibrary(resolve(options.yoga), native, copied);
+      if (basename(yoga) !== "libyore-yoga.dylib")
+        throw new Error("Expected libyore-yoga.dylib: " + options.yoga);
+    }
     signBundle(staging);
     await rename(staging, out);
   } catch (error) {

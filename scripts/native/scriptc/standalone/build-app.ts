@@ -198,7 +198,8 @@ function sharedUiAssets() {
 }
 
 /** The bundling flags of a build: `--bundle <out>.app` with the
- *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
+ *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>` and
+ *  `--yoga <libyore-yoga.dylib>`, native layout for a `--bun` build) it
  *  carries, `--version <version>` (package.json's when absent; one is
  *  required), `--bun` for a Bun-compiled executable instead of ScriptC's, and
  *  `--aot` (with `--bun`) to have Bun compile it to machine code ahead of time.
@@ -209,6 +210,7 @@ function bundleFlags(args: readonly string[]) {
     bundle?: string;
     library?: string;
     rtc?: string;
+    yoga?: string;
     version?: string;
     bun: boolean;
     aot: boolean;
@@ -221,15 +223,16 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
       flags.version = value;
-    } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc") {
+    } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc" || arg === "--yoga") {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs a path`);
-      flags[arg.slice(2) as "bundle" | "library" | "rtc"] = resolve(value);
+      flags[arg.slice(2) as "bundle" | "library" | "rtc" | "yoga"] = resolve(value);
     } else rest.push(arg);
   }
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
+  if (flags.yoga && !flags.bun) throw new Error("--yoga is for a Bun build: give --bun");
   return { flags, rest };
 }
 
@@ -460,6 +463,7 @@ export async function buildApp(id: string, args: string[]) {
       resources,
       library: flags.library,
       ...(flags.rtc ? { rtc: flags.rtc } : {}),
+      ...(flags.yoga ? { yoga: flags.yoga } : {}),
       out: flags.bundle,
       ...(version ? { version } : {}),
     });

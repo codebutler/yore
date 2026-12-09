@@ -23,6 +23,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, accentColor, foregroundColor, type DesignRows } from "./widget.ts";
 import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
 import { requiredValue } from "../invariant.ts";
+import { Listeners } from "../listeners.ts";
 
 /**
  * A drop-down list: the user picks one of its items. In Wren it is filled
@@ -61,8 +62,8 @@ export class Select extends Widget {
   readonly #entries = signal<readonly SelectEntry[]>([]);
   readonly #value = signal("");
   readonly #open = signal(false);
-  readonly #changeHandlers: Array<(value: string) => void> = [];
-  readonly #pickHandlers: Array<(value: string) => void> = [];
+  readonly #changeHandlers = new Listeners<(value: string) => void>();
+  readonly #pickHandlers = new Listeners<(value: string) => void>();
   readonly #label: Text;
   readonly #caret: Icon;
   #handle: MenuHandle | null = null;
@@ -74,9 +75,9 @@ export class Select extends Widget {
   #keyIndex = new Map<RepeaterKey, number>();
   /** The picked key, or a pick waiting for its key (as a list's). */
   readonly #picked = signal<RepeaterKey | null>(null);
-  readonly #rowNeeded: Array<(request: RepeaterRowRequest) => void> = [];
-  readonly #rowReleased: Array<(request: RepeaterRowRequest) => void> = [];
-  readonly #selectionChange: Array<(selectedIndex: number | null) => void> = [];
+  readonly #rowNeeded = new Listeners<(request: RepeaterRowRequest) => void>();
+  readonly #rowReleased = new Listeners<(request: RepeaterRowRequest) => void>();
+  readonly #selectionChange = new Listeners<(selectedIndex: number | null) => void>();
   /** The closed face of rows by key: the picked key's row sits in it. */
   #faceHost: Box | null = null;
   #face: { key: RepeaterKey; row: RepeaterRow | null; widget: WidgetNode } | null = null;
@@ -113,7 +114,7 @@ export class Select extends Widget {
       })
       .onChangeEvent((event) => {
         this.#pick(event.value);
-        for (const handler of this.#pickHandlers) handler(event.value);
+        for (const handler of this.#pickHandlers.values()) handler(event.value);
       });
     this.children([this.#label, this.#caret]);
     // A Select is a `box`, so the kernel's pointer-owning kinds
@@ -219,7 +220,7 @@ export class Select extends Widget {
    * @wren-design
    */
   onChange(handler: (value: string) => void): this {
-    this.#changeHandlers.push(handler);
+    this.#changeHandlers.add(handler);
     return this;
   }
 
@@ -229,7 +230,7 @@ export class Select extends Widget {
    * again, such as installing what the list names.
    */
   onPick(handler: (value: string) => void): this {
-    this.#pickHandlers.push(handler);
+    this.#pickHandlers.add(handler);
     return this;
   }
 
@@ -386,7 +387,7 @@ export class Select extends Widget {
    * @wren-template default=defaultRow
    */
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
-    this.#rowNeeded.push(handler);
+    this.#rowNeeded.add(handler);
     // The face shows the program's row from now on.
     untrack(() => {
       this.#refreshFace(true);
@@ -396,13 +397,13 @@ export class Select extends Widget {
 
   /** A row the program filled is no longer shown: the program disposes it. */
   onRowReleased(handler: (request: RepeaterRowRequest) => void): this {
-    this.#rowReleased.push(handler);
+    this.#rowReleased.add(handler);
     return this;
   }
 
   /** The user picked a row (or the picked row's key left): its index, or null. */
   onSelectionChange(handler: (selectedIndex: number | null) => void): this {
-    this.#selectionChange.push(handler);
+    this.#selectionChange.add(handler);
     return this;
   }
 
@@ -477,8 +478,8 @@ export class Select extends Widget {
     this.#releaseFace();
     if (key === null) return;
     const index = requiredValue(this.#keyIndex.get(key), "required this.#keyIndex.get(key)");
-    this.#faceInset(this.#rowNeeded.length > 0);
-    if (this.#rowNeeded.length) {
+    this.#faceInset(this.#rowNeeded.size > 0);
+    if (this.#rowNeeded.size) {
       // The face cancels the Select's padding and the row puts it back: a
       // default row's text sits where an entry's label does, and a program
       // that lays its row from the edge, as the open list's are, zeroes it
@@ -494,7 +495,7 @@ export class Select extends Widget {
       this.#face = { key, row, widget: row };
       this.#faceHost.child(row);
       const request = { index, key, row };
-      for (const fn of this.#rowNeeded) fn(request);
+      for (const fn of this.#rowNeeded.values()) fn(request);
     } else {
       // Rows given by key alone show their key, as a ListView's do.
       const widget = defaultRowLabel(String(key));
@@ -543,10 +544,10 @@ export class Select extends Widget {
     const face = this.#face;
     if (!face) return;
     this.#face = null;
-    if (face.row && this.#rowReleased.length) {
+    if (face.row && this.#rowReleased.size) {
       const index = this.#keyIndex.get(face.key) ?? 0;
       const request = { index, key: face.key, row: face.row };
-      for (const fn of this.#rowReleased) fn(request);
+      for (const fn of this.#rowReleased.values()) fn(request);
       // The program disposes it; it leaves the face now.
       if (face.row.parent && face.row.lifecycle !== "disposed") this.#faceHost?.remove(face.row);
       return;
@@ -557,7 +558,7 @@ export class Select extends Widget {
   #fireSelectionChange(): void {
     untrack(() => {
       const index = this.getSelectedIndex();
-      for (const fn of this.#selectionChange) fn(index);
+      for (const fn of this.#selectionChange.values()) fn(index);
     });
   }
 
@@ -602,7 +603,7 @@ export class Select extends Widget {
                 this.#popupStyle === "select" ? entry.value === this.#value.get() : undefined,
               action: () => {
                 this.#pick(entry.value);
-                for (const handler of this.#pickHandlers) handler(entry.value);
+                for (const handler of this.#pickHandlers.values()) handler(entry.value);
               },
             }
           : { header: entry.header },
@@ -640,16 +641,16 @@ export class Select extends Widget {
       .scrollY()
       .thinScrollbar()
       .estimatedRowSize(this.#rowSize);
-    if (this.#rowNeeded.length)
+    if (this.#rowNeeded.size)
       list.onRowNeeded(({ index, key, row }) => {
         handed.set(row, key);
         const asked = { index, key, row };
-        for (const fn of this.#rowNeeded) fn(asked);
+        for (const fn of this.#rowNeeded.values()) fn(asked);
       });
     const giveBack = (index: number, key: RepeaterKey, row: RepeaterRow) => {
-      if (handed.delete(row) && this.#rowReleased.length) {
+      if (handed.delete(row) && this.#rowReleased.size) {
         const back = { index, key, row };
-        for (const fn of this.#rowReleased) fn(back);
+        for (const fn of this.#rowReleased.values()) fn(back);
         return;
       }
       if (row.lifecycle !== "disposed") row.dispose();
@@ -730,16 +731,16 @@ export class Select extends Widget {
       this.#picked.set(key);
       this.#refreshFace();
       this.#fireSelectionChange();
-      for (const handler of this.#changeHandlers) handler(String(key));
+      for (const handler of this.#changeHandlers.values()) handler(String(key));
     }
-    for (const handler of this.#pickHandlers) handler(String(key));
+    for (const handler of this.#pickHandlers.values()) handler(String(key));
   }
 
   #pick(value: string): void {
     if (value === this.#value.get()) return;
     this.#value.set(value);
     this.control({ value });
-    for (const handler of this.#changeHandlers) handler(value);
+    for (const handler of this.#changeHandlers.values()) handler(value);
   }
 }
 

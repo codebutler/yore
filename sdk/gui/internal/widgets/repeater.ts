@@ -22,6 +22,7 @@ import { EmptyNote } from "./empty-note.ts";
 import { Widget, type DesignRows } from "./widget.ts";
 import { RepeaterRow, dressRepeaterRow, makeRepeaterRow } from "./repeater-row.ts";
 import { requiredValue } from "../invariant.ts";
+import { Listeners } from "../listeners.ts";
 
 /** Which way a Repeater stacks its rows. */
 export type RepeaterDirection = "column" | "row";
@@ -175,8 +176,8 @@ export class Repeater extends Widget {
   /** Rows on request (`rowCount`): a released row is handed back to the
    *  program, which disposes it; those it has not yet go with the list. */
   #onRequest = false;
-  readonly #rowNeeded: ((request: RepeaterRowRequest) => void)[] = [];
-  readonly #rowReleased: ((request: RepeaterRowRequest) => void)[] = [];
+  readonly #rowNeeded = new Listeners<(request: RepeaterRowRequest) => void>();
+  readonly #rowReleased = new Listeners<(request: RepeaterRowRequest) => void>();
   readonly #handedBack = new Set<WidgetNode>();
   readonly #lazyCount = signal(0);
   /** The keys of the rows on request (`rowKeys`), with each one's place;
@@ -206,7 +207,7 @@ export class Repeater extends Widget {
    *  (`restoreTop`, a width change), until the reader scrolls. */
   #pinnedIndex: number | null = null;
   #contentSize = -1;
-  readonly #sizeHandlers: ((size: number) => void)[] = [];
+  readonly #sizeHandlers = new Listeners<(size: number) => void>();
   #range: IndexRange = { start: 0, end: 0 };
   #cancelReveal: (() => void) | null = null;
   /** Measured row sizes by row key (by index outside keyed rows), so a
@@ -221,14 +222,14 @@ export class Repeater extends Widget {
   readonly #selectedRow = signal<WidgetNode | null>(null);
   /** The rows, as a signal (the children less the empty note). */
   readonly #rows = signal<readonly WidgetNode[]>([]);
-  readonly #change: ((selectedIndex: number | null) => void)[] = [];
+  readonly #change = new Listeners<(selectedIndex: number | null) => void>();
   /** Set while replaceChildren runs: the kernel inserts and removes through
    *  the overrides below, and a sync per step would run the selection
    *  effect — and queue a new row's `selected` — before the child-list
    *  patch the whole replacement queues at its end, which a renderer cannot
    *  apply (the row is not mounted yet). One sync follows the replacement. */
   #replacing = false;
-  readonly #activate: ((index: number) => void)[] = [];
+  readonly #activate = new Listeners<(index: number) => void>();
   /** The key of the row the last primary press went down on (null: none):
    *  what a double-click activates, wherever that row has moved since. */
   #pressedKey: RepeaterKey | null = null;
@@ -335,7 +336,7 @@ export class Repeater extends Widget {
       if (event.key === "Enter" && !event.modifiers.shift && !event.modifiers.ctrl) {
         // Enter is the list's only when someone hears the activation:
         // otherwise it goes on (a dialog's default button).
-        if (current < 0 || this.#activate.length === 0) return;
+        if (current < 0 || this.#activate.size === 0) return;
         this.#fireActivate(current);
         return { type: "consume" };
       }
@@ -422,8 +423,8 @@ export class Repeater extends Widget {
     // was shown.
     const now = this.#keys ? this.#indexOfKey(key) : -1;
     const request = { index: now >= 0 ? now : index, key, row: row as RepeaterRow };
-    for (const fn of this.#rowReleased) fn(request);
-    this.rowReleased(request, this.#rowReleased.length > 0);
+    for (const fn of this.#rowReleased.values()) fn(request);
+    this.rowReleased(request, this.#rowReleased.size > 0);
   }
 
   #rowCount(): number {
@@ -694,7 +695,7 @@ export class Repeater extends Widget {
     else this.#spacer?.h(total).w("100%");
     if (this.#spacer && total !== this.#contentSize) {
       this.#contentSize = total;
-      for (const handler of this.#sizeHandlers) handler(total);
+      for (const handler of this.#sizeHandlers.values()) handler(total);
     }
   }
 
@@ -921,12 +922,12 @@ export class Repeater extends Widget {
   #fireChange(): void {
     untrack(() => {
       const index = this.#selectedIndexNow();
-      for (const fn of this.#change) fn(index);
+      for (const fn of this.#change.values()) fn(index);
     });
   }
 
   #fireActivate(index: number): void {
-    for (const fn of this.#activate) fn(index);
+    for (const fn of this.#activate.values()) fn(index);
   }
 
   /** Reads the children back into the rows signal; a picked row that left
@@ -1230,7 +1231,7 @@ export class Repeater extends Widget {
    * @wren-template across=direction:row picks=rowsSelectable
    */
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
-    this.#rowNeeded.push(handler);
+    this.#rowNeeded.add(handler);
     return this;
   }
 
@@ -1239,7 +1240,7 @@ export class Repeater extends Widget {
    * dispose with whatever it built for it.
    */
   onRowReleased(handler: (request: RepeaterRowRequest) => void): this {
-    this.#rowReleased.push(handler);
+    this.#rowReleased.add(handler);
     return this;
   }
 
@@ -1364,7 +1365,7 @@ export class Repeater extends Widget {
   /** The rows' total size changed (a windowed list): its height in a
    *  column, its width in a row. */
   onContentHeightChange(handler: (height: number) => void): this {
-    this.#sizeHandlers.push(handler);
+    this.#sizeHandlers.add(handler);
     return this;
   }
 
@@ -1439,7 +1440,7 @@ export class Repeater extends Widget {
     const row = this.makeRow(index, key);
     this.dressRow(row, this.#selectable.get());
     const request = { index, key, row };
-    for (const fn of this.#rowNeeded) fn(request);
+    for (const fn of this.#rowNeeded.values()) fn(request);
     return row;
   }
 
@@ -1740,7 +1741,7 @@ export class Repeater extends Widget {
    * @wren-design
    */
   onSelectionChange(handler: (selectedIndex: number | null) => void): this {
-    this.#change.push(handler);
+    this.#change.add(handler);
     return this;
   }
 
@@ -1750,7 +1751,7 @@ export class Repeater extends Widget {
    * @wren-design
    */
   onItemActivate(handler: (index: number) => void): this {
-    this.#activate.push(handler);
+    this.#activate.add(handler);
     return this;
   }
 }

@@ -100,6 +100,7 @@ import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
 import { Window, windowSystem } from "./window.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
 const dbg = (...values: unknown[]) => {
@@ -286,7 +287,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   readonly #value = signal<DocumentLayoutValue>(documentLayout());
   readonly #tabs = signal<readonly T[]>([]);
   #active: Signal<string | null> | null = null;
-  #onPaneNeeded: ((id: string) => void) | null = null;
+  readonly #onPaneNeeded = new HandlerSlot<(id: string) => void>();
   readonly #panes = new Map<string, PaneEntry>();
   /** Tabs `onPaneNeeded` has been asked about. */
   readonly #asked = new Set<string>();
@@ -295,10 +296,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   #empty: Widget | null = null;
   #trailing: Widget | null = null;
   #hadTabs = false;
-  #onClose: ((id: string) => void) | null = null;
-  #onEmpty: (() => void) | null = null;
-  readonly #onActivate: ((id: string) => void)[] = [];
-  #onTabMenu: ((request: DocumentTabMenuRequest) => void) | null = null;
+  readonly #onClose = new HandlerSlot<(id: string) => void>();
+  readonly #onEmpty = new HandlerSlot<() => void>();
+  readonly #onActivate = new Listeners<(id: string) => void>();
+  readonly #onTabMenu = new HandlerSlot<(request: DocumentTabMenuRequest) => void>();
   #drag: DragState | null = null;
   #overlay: DragOverlay | null = null;
   #groupList!: ReadSignal<readonly DocumentLayoutGroup[]>;
@@ -306,8 +307,8 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  them (the app adds before it removes); render leaves them alone. */
   readonly #released = new Set<string>();
   readonly #peer: LayoutPeer | null;
-  #onTearOff: ((request: DocumentTearOffRequest) => void) | null = null;
-  #onAdopt: ((request: DocumentAdoptRequest) => void) | null = null;
+  readonly #onTearOff = new HandlerSlot<(request: DocumentTearOffRequest) => void>();
+  readonly #onAdopt = new HandlerSlot<(request: DocumentAdoptRequest) => void>();
   /** What the layout stored where it is shown: read there (null until). */
   #stored: StoredDocumentLayout | null = null;
   /** True while `restore()` waits for its windows to reopen: no writes. */
@@ -519,7 +520,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  with `paneContent(id, widget)`. Asked once per tab; the pane is kept
    *  while the tab is hidden or moves, even to another window. */
   onPaneNeeded(handler: (id: string) => void): this {
-    this.#onPaneNeeded = handler;
+    this.#onPaneNeeded.set(handler);
     this.#render();
     return this;
   }
@@ -568,7 +569,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *
    *  @wren-design */
   onClose(handler: (id: string) => void): this {
-    this.#onClose = handler;
+    this.#onClose.set(handler);
     return this;
   }
 
@@ -576,7 +577,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *
    *  @wren-design */
   onEmpty(handler: () => void): this {
-    this.#onEmpty = handler;
+    this.#onEmpty.set(handler);
     return this;
   }
 
@@ -585,13 +586,13 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *
    *  @wren-design */
   onActivate(handler: (id: string) => void): this {
-    this.#onActivate.push(handler);
+    this.#onActivate.add(handler);
     return this;
   }
 
   /** A tab from another window's layout (same key) was dropped here. */
   onAdopt(handler: (request: DocumentAdoptRequest) => void): this {
-    this.#onAdopt = handler;
+    this.#onAdopt.set(handler);
     return this;
   }
 
@@ -628,7 +629,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    * @wren-design
    */
   onTearOff(handler: (request: DocumentTearOffRequest) => void): this {
-    this.#onTearOff = handler;
+    this.#onTearOff.set(handler);
     return this;
   }
 
@@ -647,7 +648,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    * ```
    */
   onTabMenu(handler: (request: DocumentTabMenuRequest) => void): this {
-    this.#onTabMenu = handler;
+    this.#onTabMenu.set(handler);
     return this;
   }
 
@@ -685,7 +686,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     const stored = this.#stored;
     if (!stored) return Promise.resolve();
     const present = untrack(() => this.#tabs.get()).map((tab) => tab.id);
-    const tearOff = this.#onTearOff;
+    const tearOff = this.#onTearOff.get();
     const windows = tearOff ? stored.windows : [];
     for (const win of windows) for (const tab of tabsIn(win.value)) this.#held.add(tab);
     this.#restoring = true;
@@ -785,7 +786,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   /** Open a new window (through the window host) and move the tab into it. */
   moveTabToNewWindow(id: string): this {
     const owner = this.#ownerWindow();
-    const tearOff = this.#onTearOff;
+    const tearOff = this.#onTearOff.get();
     if (!tearOff || !owner || !tabsIn(this.value()).includes(id)) return this;
     const bounds = this.lifecycle === "mounted" ? this.measure() : null;
     tearOff({
@@ -868,7 +869,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   }
 
   #fireActivate(id: string): void {
-    for (const handler of this.#onActivate) handler(id);
+    for (const handler of this.#onActivate.values()) handler(id);
   }
 
   #syncTabs(tabs: readonly T[]): void {
@@ -950,7 +951,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     if (this.#hadTabs && !has)
       void Promise.resolve().then(() => {
         if (this.lifecycle !== "disposed" && !untrack(() => this.#tabs.get()).length)
-          this.#onEmpty?.();
+          this.#onEmpty.get()?.();
       });
     this.#hadTabs = has;
   }
@@ -1146,7 +1147,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       .bindStrong(strong)
       .bindLabel(label)
       .onActivate((tab) => this.#applyUser(tab, (value) => activateTab(value, tab)))
-      .onClose((tab) => this.#onClose?.(tab))
+      .onClose((tab) => this.#onClose.get()?.(tab))
       .onGrip((sample) => {
         this.#onGrip(sample);
       })
@@ -1175,7 +1176,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     // A keyed layout builds once it is mounted: until then another layout
     // of its environment may still hand it the tab's live pane.
     if (this.#peer && this.lifecycle !== "mounted") return;
-    const ask = this.#onPaneNeeded;
+    const ask = this.#onPaneNeeded.get();
     if (!ask || this.#asked.has(tab.id)) return;
     this.#asked.add(tab.id);
     // What the handler builds belongs to the pane, not to this render: it
@@ -1215,10 +1216,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     const others = own.tabs.filter((id) => id !== tab);
     const groups = untrack(() => this.groups());
     if (record?.closable !== false)
-      menu.add(new Menu("Close").icon("close").onClick(() => this.#onClose?.(tab)));
+      menu.add(new Menu("Close").icon("close").onClick(() => this.#onClose.get()?.(tab)));
     menu.add(
       new Menu("Close Others").enabled(others.length > 0).onClick(() => {
-        for (const id of others) this.#onClose?.(id);
+        for (const id of others) this.#onClose.get()?.(id);
       }),
     );
     menu.add(new Menu().separator());
@@ -1237,9 +1238,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       if (group.id !== own.id)
         move.add(new Menu(group.label).onClick(() => this.moveTabToGroup(tab, group.id)));
     menu.add(move);
-    if (this.#onTearOff && this.#ownerWindow())
+    if (this.#onTearOff.get() && this.#ownerWindow())
       menu.add(new Menu("Move to New Window").onClick(() => this.moveTabToNewWindow(tab)));
-    const onTabMenu = this.#onTabMenu;
+    const onTabMenu = this.#onTabMenu.get();
     if (onTabMenu) {
       menu.add(new Menu().separator());
       onTabMenu({ tab, menu });
@@ -1299,7 +1300,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       } else if (tearOff) {
         dbg("drop", "tear-off");
         const owner = this.#ownerWindow();
-        const tearOff = this.#onTearOff;
+        const tearOff = this.#onTearOff.get();
         if (owner && tearOff)
           tearOff({
             owner,
@@ -1391,7 +1392,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       const region = regionAt(drag.rects, x, y);
       target = region ? effectiveTarget(this.value(), drag.tab, region) : null;
       targetPeer = target ? self : null;
-    } else if (this.#onTearOff && this.#ownerWindow() && front !== ownFrame) {
+    } else if (this.#onTearOff.get() && this.#ownerWindow() && front !== ownFrame) {
       tearOff = true;
     }
     const key = JSON.stringify([target, tearOff, targetPeer === self]);
@@ -1518,7 +1519,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
         return { host: entry.host, content: entry.content, dispose: entry.dispose };
       },
       adopt: (tab, from) => {
-        this.#onAdopt?.({ tab, from: from.window() });
+        this.#onAdopt.get()?.({ tab, from: from.window() });
         if (tabsIn(this.value()).includes(tab)) {
           this.#ownerWindow()?.activate();
           this.#fireActivate(tab);

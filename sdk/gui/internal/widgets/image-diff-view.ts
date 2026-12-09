@@ -45,6 +45,7 @@ import { Slider } from "./slider.ts";
 import { Spacer } from "./spacer.ts";
 import { Text } from "./text.ts";
 import { Widget, foregroundColor } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 const MODE_LABELS: Record<ImageDiffMode, string> = {
   side: "Side by side",
@@ -79,8 +80,8 @@ export class ImageDiffView extends Widget {
   readonly #region = signal(-1);
   readonly #acceptLabel = signal("Accept");
   readonly #readout = signal("");
-  readonly #accept: Array<() => unknown> = [];
-  readonly #reject: Array<() => unknown> = [];
+  readonly #accept = new Listeners<() => unknown>();
+  readonly #reject = new Listeners<() => unknown>();
   readonly #offered = computed(() => {
     const value = this.#value.get();
     return value ? imageModes(value) : [];
@@ -157,10 +158,10 @@ export class ImageDiffView extends Widget {
           this.#step(by);
         });
     const accept = new Button("").bindText(this.#acceptLabel).onClick(() => {
-      this.#request(this.#accept);
+      this.#request(this.#accept.values());
     });
     const reject = new Button("Reject").onClick(() => {
-      this.#request(this.#reject);
+      this.#request(this.#reject.values());
     });
     const header = new Box()
       .flexRow()
@@ -282,13 +283,13 @@ export class ImageDiffView extends Widget {
 
   /** Accept was pressed: keep the actual picture. */
   onAccept(fn: () => unknown): this {
-    this.#accept.push(fn);
+    this.#accept.add(fn);
     return this;
   }
 
   /** Reject was pressed: throw the actual picture away. */
   onReject(fn: () => unknown): this {
-    this.#reject.push(fn);
+    this.#reject.add(fn);
     return this;
   }
 

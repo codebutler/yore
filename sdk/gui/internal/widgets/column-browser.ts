@@ -19,6 +19,7 @@ import { Text } from "./text.ts";
 import { Widget, accentColor, dangerColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 /** One entry in a column. */
 export interface ColumnBrowserItem {
@@ -138,11 +139,11 @@ export class ColumnBrowser extends Widget {
   readonly #selected = signal<ReadonlySet<string>>(new Set());
   #focused: string | null = null;
   readonly #typeAhead = new ListTypeAhead();
-  #rowNeeded: ((request: ColumnBrowserRowRequest) => void) | null = null;
-  readonly #pressCallbacks: Array<(press: ColumnBrowserItemPress) => void> = [];
-  readonly #columnPressCallbacks: Array<(column: string) => void> = [];
-  readonly #contextCallbacks: Array<(context: ColumnBrowserContext) => void> = [];
-  readonly #focusCallbacks: Array<(id: string) => void> = [];
+  readonly #rowNeeded = new HandlerSlot<(request: ColumnBrowserRowRequest) => void>();
+  readonly #pressCallbacks = new Listeners<(press: ColumnBrowserItemPress) => void>();
+  readonly #columnPressCallbacks = new Listeners<(column: string) => void>();
+  readonly #contextCallbacks = new Listeners<(context: ColumnBrowserContext) => void>();
+  readonly #focusCallbacks = new Listeners<(id: string) => void>();
   // Highlighted: the chosen entries, and every branch whose column is open.
   readonly #highlighted = computed(() => {
     const on = new Set(this.#selected.get());
@@ -160,7 +161,7 @@ export class ColumnBrowser extends Widget {
       .minW(0)
       .scrollX()
       .onRightClick((event) => {
-        for (const callback of this.#contextCallbacks)
+        for (const callback of this.#contextCallbacks.values())
           callback({ column: null, id: null, x: event.x, y: event.y });
         return { type: "consume" };
       });
@@ -235,7 +236,7 @@ export class ColumnBrowser extends Widget {
    * highlight and the muted dimming; without a handler a row shows its label.
    */
   onRowNeeded(handler: (request: ColumnBrowserRowRequest) => void): this {
-    this.#rowNeeded = handler;
+    this.#rowNeeded.set(handler);
     for (const column of this.#built) this.#fill(column);
     return this;
   }
@@ -246,7 +247,7 @@ export class ColumnBrowser extends Widget {
    * @wren-design
    */
   onItemPress(handler: (press: ColumnBrowserItemPress) => void): this {
-    this.#pressCallbacks.push(handler);
+    this.#pressCallbacks.add(handler);
     return this;
   }
 
@@ -256,7 +257,7 @@ export class ColumnBrowser extends Widget {
    * @wren-design
    */
   onColumnPress(handler: (column: string) => void): this {
-    this.#columnPressCallbacks.push(handler);
+    this.#columnPressCallbacks.add(handler);
     return this;
   }
 
@@ -266,7 +267,7 @@ export class ColumnBrowser extends Widget {
    * @wren-design
    */
   onContextMenu(handler: (context: ColumnBrowserContext) => void): this {
-    this.#contextCallbacks.push(handler);
+    this.#contextCallbacks.add(handler);
     return this;
   }
 
@@ -276,7 +277,7 @@ export class ColumnBrowser extends Widget {
    * @wren-design
    */
   onFocusRequest(handler: (id: string) => void): this {
-    this.#focusCallbacks.push(handler);
+    this.#focusCallbacks.add(handler);
     return this;
   }
 
@@ -294,7 +295,7 @@ export class ColumnBrowser extends Widget {
     if (!column) return false;
     const move = (target: BuiltColumn, id: string | undefined) => {
       if (!id) return;
-      for (const callback of this.#focusCallbacks) callback(id);
+      for (const callback of this.#focusCallbacks.values()) callback(id);
       this.#revealRow(target, id);
     };
     const firstLandable = (target: BuiltColumn) => {
@@ -409,10 +410,10 @@ export class ColumnBrowser extends Widget {
     const column: BuiltColumn = { spec, box, list: null, rows: new Map() };
     // A column's empty space: rows consume their own presses.
     box.onClick(() => {
-      for (const callback of this.#columnPressCallbacks) callback(column.spec.id);
+      for (const callback of this.#columnPressCallbacks.values()) callback(column.spec.id);
     });
     box.onRightClick((event) => {
-      for (const callback of this.#contextCallbacks)
+      for (const callback of this.#contextCallbacks.values())
         callback({ column: column.spec.id, id: null, x: event.x, y: event.y });
       return { type: "consume" };
     });
@@ -477,15 +478,15 @@ export class ColumnBrowser extends Widget {
         ctrl: sample.ctrl,
         meta: sample.meta,
       };
-      for (const callback of this.#pressCallbacks) callback(press);
+      for (const callback of this.#pressCallbacks.values()) callback(press);
       return { type: "consume" };
     });
     row.onRightClick((event) => {
-      for (const callback of this.#contextCallbacks)
+      for (const callback of this.#contextCallbacks.values())
         callback({ column: columnId, id: item.id, x: event.x, y: event.y });
       return { type: "consume" };
     });
-    if (this.#rowNeeded) this.#rowNeeded({ column: columnId, item, index, row });
+    if (this.#rowNeeded.get()) this.#rowNeeded.get()?.({ column: columnId, item, index, row });
     else row.child(new Text(item.label).style("inline").grow().minW(0).nowrap().ellipsis());
   }
 

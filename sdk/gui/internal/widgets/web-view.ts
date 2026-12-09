@@ -13,6 +13,8 @@ import { Canvas } from "./canvas.ts";
 import { EmptyState } from "./empty-state.ts";
 import { Window } from "./window.ts";
 import type { WebContentPage, WebContentSession } from "../engine-sessions.ts";
+import { Listeners } from "../listeners.ts";
+import { subscribed } from "../listeners.ts";
 
 /** A message as JSON, or undefined when it carries binary data or `undefined`. */
 function jsonMessage(message: WebViewMessage): JsonValue | undefined {
@@ -78,7 +80,7 @@ export class WebView extends Widget {
   #revision = 0;
   #overlay: EmptyState | null = null;
   readonly #navigation = new Set<(navigation: WebViewNavigation) => void>();
-  readonly #loads = new Set<() => void>();
+  readonly #loads = new Listeners<() => void>();
   readonly #messages = new Set<(message: WebViewMessage) => void>();
 
   /** An empty view. */
@@ -188,7 +190,7 @@ export class WebView extends Widget {
             this.#showOverlay(message);
           },
           loaded: () => {
-            for (const handler of this.#loads) handler();
+            for (const handler of this.#loads.values()) handler();
           },
           link: (href) => {
             for (const handler of this.#navigation) handler({ type: "link", href });
@@ -322,6 +324,9 @@ export class WebView extends Widget {
       if (message !== undefined) handler(message);
     };
     this.#messages.add(deliver);
+    subscribed(() => {
+      this.#messages.delete(deliver);
+    });
     return this.onWebViewMessageEvent((event) => {
       deliver(event.message);
     });

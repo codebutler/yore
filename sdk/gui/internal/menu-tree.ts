@@ -17,6 +17,7 @@ import type { Color } from "../../std/color.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { effect, type ReadSignal } from "../../std/signal.ts";
 import type { MenuItem, MenuSource } from "./menu-engine.ts";
+import { Listeners } from "./listeners.ts";
 
 let rowsOf: (menu: Menu) => MenuItem[];
 let openingOf: (menu: Menu) => void;
@@ -47,14 +48,14 @@ export class Menu {
   static {
     rowsOf = (menu) => menu.#rows();
     openingOf = (menu) => {
-      for (const fn of menu.#opens.slice()) fn();
+      for (const fn of menu.#opens.snapshot()) fn();
     };
     watchOf = (menu, fn) => {
       menu.#watchers.add(fn);
       return () => void menu.#watchers.delete(fn);
     };
     paletteOf = (menu) => menu.#palette;
-    opensOf = (menu) => menu.#opens.length > 0;
+    opensOf = (menu) => menu.#opens.size > 0;
   }
   #text: string;
   #checked = false;
@@ -72,8 +73,8 @@ export class Menu {
   #palette = true;
   readonly #items: Menu[] = [];
   #parent: Menu | null = null;
-  readonly #clicks: (() => unknown)[] = [];
-  readonly #opens: (() => void)[] = [];
+  readonly #clicks = new Listeners<() => unknown>();
+  readonly #opens = new Listeners<() => void>();
   readonly #watchers = new Set<() => void>();
   /** Whether the menu this item sits in last drew it as a submenu. */
   #drawnAsSubmenu = false;
@@ -334,7 +335,7 @@ export class Menu {
         : Math.max(0, Math.min(this.#items.length, Math.trunc(index)));
     this.#items.splice(at, 0, item);
     item.#parent = this;
-    item.#drawnAsSubmenu = item.#opens.length > 0 || item.#items.some((kid) => kid.#visible);
+    item.#drawnAsSubmenu = item.#opens.size > 0 || item.#items.some((kid) => kid.#visible);
     this.#listChanged();
     return this;
   }
@@ -384,20 +385,20 @@ export class Menu {
    * ```
    */
   onOpen(handler: () => void): this {
-    this.#opens.push(handler);
+    this.#opens.add(handler);
     this.#submenuChanged();
     return this;
   }
 
   /** The item was picked. */
   onClick(handler: () => unknown): this {
-    this.#clicks.push(handler);
+    this.#clicks.add(handler);
     return this;
   }
 
   /** Picks the item from code: its Click handlers run. */
   click(): this {
-    for (const fn of this.#clicks.slice()) {
+    for (const fn of this.#clicks.values()) {
       observeActionFailure(Promise.resolve(fn()), "[menu] action rejected:");
     }
     return this;
@@ -406,7 +407,7 @@ export class Menu {
   /** Keep asynchronous command completion available to the host action. */
   #invoke(): void | Promise<void> {
     const pending: unknown[] = [];
-    for (const fn of this.#clicks.slice()) {
+    for (const fn of this.#clicks.values()) {
       try {
         const result: unknown = fn();
         if (result !== undefined) pending.push(result);
@@ -476,7 +477,7 @@ export class Menu {
   }
 
   #submenuChanged(): void {
-    const now = this.#opens.length > 0 || this.#items.some((item) => item.#visible);
+    const now = this.#opens.size > 0 || this.#items.some((item) => item.#visible);
     if (now === this.#drawnAsSubmenu) return;
     this.#drawnAsSubmenu = now;
     const parent = this.#parent;
@@ -512,7 +513,7 @@ export class Menu {
         ...(item.#palette ? {} : { noPalette: true }),
       };
       // A submenu: an item with items, or one that fills itself on open.
-      if (item.#items.some((kid) => kid.#visible) || item.#opens.length)
+      if (item.#items.some((kid) => kid.#visible) || item.#opens.size)
         out.push({ ...look, items: item });
       else {
         const row: MenuItem = {
@@ -523,7 +524,7 @@ export class Menu {
           ...(item.#keepOpen ? { keepOpen: true } : {}),
           // An item nothing listens to runs nothing (a palette leaves it out).
         };
-        if (item.#clicks.length) {
+        if (item.#clicks.size) {
           const action: MenuItem["action"] = () => item.#invoke();
           row.action = action;
         }

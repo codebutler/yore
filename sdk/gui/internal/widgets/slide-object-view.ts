@@ -29,6 +29,7 @@ import {
   accentColor,
   Widget,
 } from "./widget.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 export type { SlideTextEdit } from "../slide-document.ts";
 
@@ -98,9 +99,9 @@ export class SlideObjectView extends Widget {
   #runs: SlideTextRun[];
   #editor: RichTextEditor | null = null;
   #editorReady = false;
-  readonly #edits: ((edit: SlideTextEdit) => void)[] = [];
-  readonly #presses: (() => void)[] = [];
-  #textContextMenu: ((request: RichTextContextMenuRequest) => void) | null = null;
+  readonly #edits = new Listeners<(edit: SlideTextEdit) => void>();
+  readonly #presses = new Listeners<() => void>();
+  readonly #textContextMenu = new HandlerSlot<(request: RichTextContextMenuRequest) => void>();
 
   constructor(object: SlideObject) {
     super("box");
@@ -166,7 +167,7 @@ export class SlideObjectView extends Widget {
         .border(foregroundColor(0.4))
         .foreground(foregroundColor())
         .onClick(() => {
-          for (const press of this.#presses.slice()) press();
+          for (const press of this.#presses.values()) press();
         });
     if (object.kind === "image") return new Image(object.src, object.alt).fit("fill").fill();
     const width = Math.max(1, object.width);
@@ -199,19 +200,19 @@ export class SlideObjectView extends Widget {
 
   /** A text edit ended: the object's id and its new text and stretches. */
   onTextEdit(fn: (edit: SlideTextEdit) => void): this {
-    this.#edits.push(fn);
+    this.#edits.add(fn);
     return this;
   }
 
   /** A menu for the in-place rich text editor, supplied by the owning app. */
   onTextContextMenu(fn: (request: RichTextContextMenuRequest) => void): this {
-    this.#textContextMenu = fn;
+    this.#textContextMenu.set(fn);
     return this;
   }
 
   /** A button object was pressed. */
   onPress(fn: () => void): this {
-    this.#presses.push(fn);
+    this.#presses.add(fn);
     return this;
   }
 
@@ -220,13 +221,13 @@ export class SlideObjectView extends Widget {
     if (object.kind !== "text") return;
     // Seed before mounting, so the editor's first presentation has its text.
     const editor = new RichTextEditor("text-box").fill().setHtml(richStretchesHtml(this.#runs));
-    if (this.#textContextMenu)
+    if (this.#textContextMenu.get())
       editor.onContextMenu((request) => {
         // The design surface may take focus on the preceding right press.
         // Return it to the text box before the shared Edit rows ask who owns
         // Cut, Copy and Paste.
         editor.focus();
-        this.#textContextMenu?.(request);
+        this.#textContextMenu.get()?.(request);
       });
     this.#editor = editor;
     this.#editorReady = false;
@@ -319,6 +320,6 @@ export class SlideObjectView extends Widget {
       text: runs.map((run) => run.text).join(""),
       runs,
     };
-    for (const report of this.#edits.slice()) report(edit);
+    for (const report of this.#edits.values()) report(edit);
   }
 }

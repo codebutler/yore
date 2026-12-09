@@ -33,6 +33,7 @@ import { RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
 import { type DesignRows, type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Listeners, subscribed } from "../listeners.ts";
 
 export type { IndexRange, ListVirtualOptions } from "./repeater.ts";
 
@@ -315,7 +316,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   #picking = true;
   /** Someone hears the double-click, so Enter is the list's key too. */
   #activating = false;
-  readonly #keyChanges: ((value: ListKey) => void)[] = [];
+  readonly #keyChanges = new Listeners<(value: ListKey) => void>();
   readonly #built = new Map<RepeaterKey, BuiltRow>();
   /** Set while the list changes its own rows: a pick whose key leaves
    *  them is kept, not let go. */
@@ -409,7 +410,18 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * @wren-template default=defaultRow
    */
   override onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
+    const previous = this.#fillRow;
     this.#setRowTemplate(handler);
+    subscribed(() => {
+      if (this.#fillRow !== handler || this.lifecycle === "disposed") return;
+      if (previous) {
+        this.#setRowTemplate(previous);
+        return;
+      }
+      this.#fillRow = null;
+      this.#defaultFace();
+      this.refreshRows(new Set(this.#built.keys()));
+    });
     return this;
   }
 
@@ -596,7 +608,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
       return;
     }
     this.#value = key;
-    for (const fn of this.#keyChanges) fn(key);
+    for (const fn of this.#keyChanges.values()) fn(key);
   }
 
   /** Whether a click or the arrow keys pick a row (on by default). A list of
@@ -646,7 +658,7 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    * @wren-design
    */
   onChange(handler: (value: ListKey) => void): this {
-    this.#keyChanges.push(handler);
+    this.#keyChanges.add(handler);
     return this;
   }
 

@@ -14,6 +14,7 @@ import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import {
   bindOpaqueRegionsSwitch,
   bindOutputDamageSwitch,
@@ -67,6 +68,12 @@ export function bindMacosAppPlatform(
     releases.push(
       bindSeam("bindOpaqueRegionsSwitch", () =>
         bindOpaqueRegionsSwitch(() => process.env["YORE_SKIA_OPAQUE_REGIONS"] === "0"),
+      ),
+    );
+    // The layout-flush watch (skia-flush-debug.ts): YORE_SKIA_FLUSH_DEBUG=1.
+    releases.push(
+      bindSeam("bindFlushDebugSwitch", () =>
+        bindFlushDebugSwitch(() => process.env["YORE_SKIA_FLUSH_DEBUG"] === "1"),
       ),
     );
     releases.push(

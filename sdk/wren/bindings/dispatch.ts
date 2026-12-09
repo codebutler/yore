@@ -1,4 +1,5 @@
 import { defined as checkedInvariant } from "../invariants.ts";
+import { debugFlag } from "../../platform/perf-debug.ts";
 import { itemAt } from "../../std/array.ts";
 import { propertyAt } from "../../std/record.ts";
 // Descriptor + implementation → the host method tables `createVM` takes. One
@@ -48,7 +49,6 @@ import { currentLoads, withLoadContext } from "../../gui/internal/load-context.t
 import { keyHoldDbg } from "../../platform/tab-routing-debug.ts";
 import { decodeStringLists } from "./string-lists.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
-import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import { localSlot, type Params, type WrenType } from "./types.ts";
 
@@ -325,8 +325,8 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   // The traces every waited call would ask about, read once per binding: a
   // persistent read per call cost more than many a member's own work (a
   // form's Repeater makes some forty calls a row).
-  const blockDbg = readPersistentValue("yore.wren.blockDebug") === "1";
-  const callerDbg = readPersistentValue("yore.wren.callerDebug") === "1";
+  const blockDbg = debugFlag("yore.wren.blockDebug");
+  const callerDbg = debugFlag("yore.wren.callerDebug");
   let disposed = false;
   let paused = false;
   let nextAnswer = 0;
@@ -426,7 +426,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         });
       }
     }
-    if (readPersistentValue("yore.wren.callerDebug") === "1")
+    if (debugFlag("yore.wren.callerDebug"))
       flagLog(
         "yore.wren.callerDebug",
         "wren-caller",

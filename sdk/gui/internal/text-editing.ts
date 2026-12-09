@@ -1,4 +1,5 @@
 import { EditorIndentationTask } from "./editor-indentation-task.ts";
+import { debugFlag } from "../../platform/perf-debug.ts";
 import { EditorBidiTask } from "./editor-bidi-task.ts";
 import { prepareBidiNavigation } from "./editor-bidi-navigation.ts";
 import { EditingNavigationCancelled } from "../../platform/renderer/editing-contract.ts";
@@ -12,7 +13,6 @@ import {
 import { selectEditorOccurrences } from "./editor-occurrences.ts";
 import { editorLineOperation } from "./editor-line-operations.ts";
 import { editorCommentEdits } from "./editor-comments.ts";
-import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import { editorColumn, editorRectangle } from "./editor-rectangle.ts";
 import {
   beginEditingProtocol,
@@ -110,7 +110,7 @@ function syntaxCommandFor(input: EditingInput): SyntaxCommand | null {
 }
 
 function syntaxCommandDebug(phase: string, detail: Record<string, unknown>): void {
-  if (readPersistentValue("yore.editor.inputDebug") === "1")
+  if (debugFlag("yore.editor.inputDebug"))
     console.debug("[editor/syntax-command]", phase, JSON.stringify(detail));
 }
 

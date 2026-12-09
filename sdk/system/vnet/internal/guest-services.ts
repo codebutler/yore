@@ -21,6 +21,7 @@ import { promiseFrom } from "../../../std/promise.ts";
 import { serveCtlTcp } from "./guest-ctl/tcp.ts";
 import { CTL_PORT, type CtlSeams } from "./guest-ctl/protocol.ts";
 import { serveNinePTcp, NINEP_TCP_PORT } from "./ninep-tcp.ts";
+import { serveSocks5Tcp, SOCKS5_PORT } from "./socks5.ts";
 import { APPS } from "../../apps.ts";
 import { getClipboardText } from "../../clipboard.ts";
 import { unregisterService } from "./services.ts";
@@ -36,6 +37,7 @@ export function resetGuestServicesForTests(): Promise<void> {
     registering = null;
     unregisterService(CTL_PORT);
     unregisterService(NINEP_TCP_PORT);
+    unregisterService(SOCKS5_PORT);
   });
 }
 
@@ -137,6 +139,12 @@ export async function ensureGuestServices() {
       // TCP transport over the shared server; cids come from the shared allocator
       // so they can never collide with a virtio-9p mount's cid.
       serveNinePTcp(lazyServer, { allocCid });
+
+      // RFC 1928 SOCKS5 gateway proxy (M8.4) routed through vnet's hostConnect FIB.
+      serveSocks5Tcp(async (host, port) => {
+        const { hostConnect } = await import("../../vnet.ts");
+        return hostConnect(host, port);
+      });
 
       registered = true;
     });

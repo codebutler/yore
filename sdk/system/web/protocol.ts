@@ -35,6 +35,46 @@ export const KIND_POST = "post"; // submit form fields → render (the page muta
 // client.ts (sender) and host.ts (receiver/responder) — nobody invents
 // their own local shape for the same message.
 
+export const MAX_ADVERTISED_PORTS = 32;
+
+/** One proxy service port advertised by a peer in net-web `hello` (M8.4). */
+export interface AdvertisedPort {
+  port: number;
+  protocol: string;
+  zone?: string;
+}
+
+/** Validate and normalize an untrusted `ports` array from a peer hello. */
+export function sanitizeAdvertisedPorts(raw: unknown): AdvertisedPort[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AdvertisedPort[] = [];
+  const seen = new Set<number>();
+  for (const item of raw) {
+    if (out.length >= MAX_ADVERTISED_PORTS) break;
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { port?: unknown; protocol?: unknown; zone?: unknown };
+    if (
+      typeof rec.port !== "number" ||
+      !Number.isInteger(rec.port) ||
+      rec.port <= 0 ||
+      rec.port > 65535 ||
+      seen.has(rec.port)
+    ) {
+      continue;
+    }
+    if (typeof rec.protocol !== "string") continue;
+    const protocol = rec.protocol.trim().toLowerCase().slice(0, 32);
+    if (!protocol) continue;
+    const zone =
+      typeof rec.zone === "string" && rec.zone.trim().length > 0
+        ? rec.zone.trim().toLowerCase().slice(0, 128)
+        : undefined;
+    seen.add(rec.port);
+    out.push(zone ? { port: rec.port, protocol, zone } : { port: rec.port, protocol });
+  }
+  return out.sort((a, b) => a.port - b.port);
+}
+
 // Presence broadcast (ACT_HELLO). A `serving: false` hello is a "stopped
 // serving" signal — see lobby.ts's handleHello.
 export interface HelloPayload {
@@ -43,6 +83,8 @@ export interface HelloPayload {
   pubkey: string;
   serving: boolean;
   ts: number;
+  /** Optional yore6 proxy ports advertised by this peer (M8.4). */
+  ports?: AdvertisedPort[];
 }
 
 // A request body, before the envelope (v/reqId) is added by client.ts's

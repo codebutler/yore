@@ -210,16 +210,20 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
     dpMeters: 8,
     released: null,
   },
-  2021: flat(2021, "09007"),
+  // Measured nationally with the five territories (run 48098438382, #2539):
+  //   2021: 684,785,664 -> 644,153,344 bytes
+  //   2023: 682,950,656 -> 642,383,872 bytes
+  //   2024: 682,622,976 -> 642,121,728 bytes
+  2021: { ...flat(2021, "09007"), dpMeters: 8 },
   // From 2022 Connecticut's county equivalents are its planning regions;
-  // Haddam lies in Lower Connecticut River Valley (09130).
+  // Haddam lies in Lower Connecticut River Valley (09130). Fits at 4 m (680,919,040 B).
   2022: flat(2022, "09130"),
-  2023: flat(2023, "09130"),
+  2023: { ...flat(2023, "09130"), dpMeters: 8 },
   // Census re-packaged every 2024 zip on June 27, 2025 (new metadata XML;
   // the .dbf, .shp, .shx, .prj and .cpg members are byte-identical), so
   // UChicago's September 2024 zips differ from Census's: the oracle checks
   // them by their data members (uchicago.ts `sameDataMembers`).
-  2024: flat(2024, "09130"),
+  2024: { ...flat(2024, "09130"), dpMeters: 8 },
   // The UChicago mirror has no 2025: it comes from Census, sequentially.
   2025: flat(2025, "09130", false),
 };

@@ -90,10 +90,12 @@ describe("shp-years", () => {
       cousub: "COUSUB/",
       county: "COUNTY/",
     });
-    // Ruling 11's lever, as measured nationally: 2010–2020 are over the CD
-    // at 4 m (2020 with the five territories). The other years start at 4 m,
-    // and the workflow's ladder (vintage-ladder.ts) climbs to 8 m for one that is over.
-    const at8 = [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020];
+    // Ruling 11's lever, as measured nationally: 2010–2021, 2023 and 2024 are
+    // over the CD at 4 m (with the five territories). The other years start at
+    // 4 m, and the workflow's ladder (vintage-ladder.ts) climbs to 8 m if needed.
+    const at8 = [
+      2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2023, 2024,
+    ];
     for (const y of at8) expect(shpYear(y).dpMeters).toBe(8);
     for (let y = 2007; y <= 2025; y++) if (!at8.includes(y)) expect(shpYear(y).dpMeters).toBe(4);
     expect(shpYear(2010).nationalCountyOmits).toEqual(["60", "66", "69", "78"]);

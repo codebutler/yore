@@ -60,3 +60,43 @@ test("a debug flag is read once per second, not on every check, and follows this
     unbind();
   }
 });
+
+test("on a host that cannot report writes, a flag is at most a second stale", async () => {
+  const { host, values, reads } = countingHost();
+  const unbind = bindStorageHost({
+    ...host,
+    onLocalChange() {
+      throw new Error("storage.onLocalChange is unavailable here");
+    },
+  });
+  try {
+    expect(debugFlag("yore.test.quietFlagDebug")).toBe(false);
+    values.set("yore.test.quietFlagDebug", "1");
+    // Not reported: the cached value stands, for at most FLAG_READ_MS.
+    expect(debugFlag("yore.test.quietFlagDebug")).toBe(false);
+    expect(reads()).toBe(1);
+    await Bun.sleep(1050);
+    expect(debugFlag("yore.test.quietFlagDebug")).toBe(true);
+    expect(reads()).toBe(2);
+  } finally {
+    unbind();
+  }
+});
+
+test("rebinding the storage host starts a fresh cache", () => {
+  const first = countingHost();
+  const unbindFirst = bindStorageHost(first.host);
+  try {
+    expect(debugFlag("yore.test.rebindFlagDebug")).toBe(false);
+  } finally {
+    unbindFirst();
+  }
+  const second = countingHost();
+  second.values.set("yore.test.rebindFlagDebug", "1");
+  const unbindSecond = bindStorageHost(second.host);
+  try {
+    expect(debugFlag("yore.test.rebindFlagDebug")).toBe(true);
+  } finally {
+    unbindSecond();
+  }
+});

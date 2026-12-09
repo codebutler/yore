@@ -13,9 +13,15 @@ let flags: {
 
 /** A persistent debug or kill switch's stored value. Hot paths check them on
  *  every frame or every queued patch, and a native host's storage read is a
- *  database transaction, so a value is kept for `FLAG_READ_MS` and dropped
- *  at once when this session writes the key. A switch flipped elsewhere (a
- *  browser console, another process) takes effect within a second. */
+ *  database transaction, so a value is kept for up to `FLAG_READ_MS`: a
+ *  read may be that stale, never more. A host that reports writes
+ *  (`onLocalChange`: the browser's and the native host's report this
+ *  session's own) drops the key at once, so a switch this session flips is
+ *  seen by the next check. One that does not (the in-memory test fixture,
+ *  an app worker's, whose `onLocalChange` throws), and a write made
+ *  elsewhere (a browser console in another tab, another process), is seen
+ *  within `FLAG_READ_MS`. A caller that must see a write at once binds a
+ *  host that reports it, or rebinds the host (which starts a fresh cache). */
 export function debugValue(key: string): string | null {
   if (!storageHostBound()) return null;
   const host = storageHost();

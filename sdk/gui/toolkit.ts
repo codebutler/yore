@@ -70,7 +70,7 @@ export { prefersReducedMotion } from "./internal/motion-preference.ts";
 export { Frame, type FrameLook } from "./internal/widgets/frame.ts";
 export { Radio } from "./internal/widgets/radio.ts";
 export { each } from "./each.ts";
-export { Widget, type EditOperation } from "./internal/widgets/widget.ts";
+export { Widget, type BoxShadow, type EditOperation } from "./internal/widgets/widget.ts";
 export { Sizing, effectiveMode } from "./sizing.ts";
 export type { AxisSizing, AxisBounds, SizingMode, WidgetSizing } from "./sizing.ts";
 export { Box, type BoxFlow } from "./internal/widgets/box.ts";
@@ -152,7 +152,7 @@ export {
   type BlockSpacing,
   type StyledDocument,
 } from "./styled-document.ts";
-export { Input } from "./internal/widgets/input.ts";
+export { Input, type NumericBounds } from "./internal/widgets/input.ts";
 export {
   Listbox,
   openListbox,
@@ -233,7 +233,11 @@ export type {
   Length,
   Rect,
 } from "../platform/renderer/types.ts";
-export type { PrintOptions } from "../platform/renderer/types.ts";
+export type {
+  PrintOptions,
+  WindowFramePaperAppearance,
+  WindowFramePaperPalette,
+} from "../platform/renderer/types.ts";
 export { applyReorder } from "./drag-reorder.ts";
 export type { ItemAdopt, ItemReorder, ReorderableOptions } from "./drag-reorder.ts";
 

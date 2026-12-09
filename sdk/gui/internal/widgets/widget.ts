@@ -2260,8 +2260,8 @@ export class Widget extends WidgetNode {
   /** The authored transform with `changes` applied: a part set to undefined
    *  goes, and a transform left with no parts is no transform. */
   #transformPart(changes: Partial<NonNullable<PaintState["transform"]>>): this {
-    const next: Record<string, unknown> = { ...this.#authoredTransform(), ...changes };
-    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    const merged: Record<string, unknown> = { ...this.#authoredTransform(), ...changes };
+    const next = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined));
     return this.paint({
       transform: Object.keys(next).length
         ? (next as NonNullable<PaintState["transform"]>)
@@ -4137,8 +4137,8 @@ export class Widget extends WidgetNode {
   /** The typography with `changes` applied: a key set to undefined goes,
    *  and a typography left with no keys is none. */
   #typography(changes: Partial<NonNullable<PaintState["typography"]>>): this {
-    const next: Record<string, unknown> = { ...this.state.paint.typography, ...changes };
-    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    const merged: Record<string, unknown> = { ...this.state.paint.typography, ...changes };
+    const next = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined));
     return this.paint({
       typography: Object.keys(next).length
         ? (next as NonNullable<PaintState["typography"]>)

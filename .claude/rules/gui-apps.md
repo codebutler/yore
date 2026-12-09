@@ -2113,6 +2113,43 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
   `items("start"/"stretch")` when the row shouldn't center (a stretch-to-
   height sidebar band needs `items("stretch")` explicitly).
 
+## React bindings (`sdk/gui/react.ts`) — a second way to write a view
+
+A view may instead be React components over the SAME widgets: a
+`react-reconciler` host (`sdk/gui/internal/react-host.ts`) whose host
+instances are toolkit widgets. Fluent views stay the default; React is for
+code that is already React-shaped. `apps/react-todo/` is the reference.
+
+- **JSX** lives in a `.tsx` that imports `h` (and `Fragment` for `<>…</>`)
+  from `sdk/gui/react.ts`; the transpilers compile it to `h(…)` (classic
+  runtime). `scripts/check-jsx-scope.mjs` fails JSX anywhere else. React and
+  `react-reconciler` are vendored together in `vendor/react/` with
+  hand-written types (not `@types/react`, whose empty global DOM interfaces
+  would weaken the no-DOM gate).
+- **Props are the widget's own fluent API, typed from its class**
+  (`host(WidgetClass, { container | textProp })`): `args` are the
+  constructor's arguments (read once), `onX={fn}` is the `onX(fn)` event, any
+  other prop calls the setter of that name — `true` on a no-argument modifier
+  calls it bare (`grow`, `flexCol`), a tuple spreads into a several-argument
+  setter, anything else is the one argument. `ref` is the widget.
+- **Events subscribe once.** The toolkit's `onX` methods add a handler and
+  have no way to remove one, so the host subscribes a trampoline the first
+  time an event prop appears and calls the prop's current value. Work an
+  event schedules is flushed before the trampoline returns.
+- **A removed prop goes back** to what the widget's reader (`getX`/`isX`)
+  said before the prop was first set. A setter without a reader keeps its
+  last value (logged once, `[react-host]`); a no-argument modifier is a
+  mount-time setting.
+- **Children:** a `container` host commits its child list with
+  `replaceChildren` once per commit and disposes removed children; a
+  `textProp` host takes string children as its text. Render into a `Box` of
+  your own inside the window (`createRoot(box).render(<App/>)`, synchronous).
+- **Known gaps:** the toolkit's pull-style APIs (`ListView`/`Repeater`
+  `onRowNeeded`, `@wren-slot` slots, `DocumentLayout`/`DockLayout` panes)
+  have no React form yet — a list is child elements in a scrolling `Box`, so
+  it is not virtualized; commands and the toolbar slot are still set on the
+  `Window` imperatively.
+
 ## Reference apps
 
 `Form.formSurface(widget)` identifies the form's background content. Form mouse

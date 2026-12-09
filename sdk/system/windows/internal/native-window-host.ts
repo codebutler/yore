@@ -989,8 +989,14 @@ export function createNativeWindowHost(
     batch.focusLost = false;
     nativePhase("size", () => {
       for (const record of records.values()) {
-        observeSize(record);
+        // Yore's frame first, then what the OS window became: `setRect`
+        // resizes the OS window at once, so the size it took (clamped, say)
+        // is read in the same turn and the frame is drawn at it. Read the
+        // other way round, a frame resized this turn drew against the OS
+        // window's previous geometry (`NativeSkiaGeometryChanged`), and the
+        // next turn's read put the frame back to that geometry.
         reconcile(record);
+        observeSize(record);
       }
     });
     for (const record of records.values()) render.draw(record.win);

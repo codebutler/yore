@@ -641,6 +641,26 @@ test("an edge drag resizes the window within its minimum size", async () => {
   }
 });
 
+test("a window Yore resizes draws at its new size in the same pump, and keeps it", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    for (let step = 1; step <= 4; step++) {
+      const presents = osA.presents;
+      const frame = a.frame();
+      a.setGeometry({ width: frame.width + 16, height: frame.height + 12 });
+      s.host.pump();
+      // One pump: the OS window took the size, and the frame was drawn at it
+      // (a frame drawn against the old geometry is refused, not presented).
+      expect(osA.rect).toMatchObject({ width: 400 + 16 * step, height: 300 + 12 * step });
+      expect(osA.presents).toBe(presents + 1);
+      expect(a.frame()).toMatchObject({ width: 400 + 16 * step, height: 300 + 12 * step });
+    }
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a frame gesture saves the place and size the window reopens at", async () => {
   const s = standalone();
   try {

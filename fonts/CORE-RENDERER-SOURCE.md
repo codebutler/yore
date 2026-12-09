@@ -18,6 +18,7 @@ this document does not claim to reconstruct those exact historical responses.
 | Handwriting (a note pad) primary | `gf-06.woff2` | Comic Neue, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | UI, monospace and display symbol fallback | `NotoSansSymbols-Regular.ttf` | Noto Sans Symbols, Version 2.003 | `licenses/Noto-Sans-Symbols-OFL.txt` |
 | UI and display last fallback (Mac shortcut glyphs ⌘ ⌥ ⌫ ⌦) | `NotoSansSymbols2-Regular.ttf` | Noto Sans Symbols 2, Version 2.008 | `licenses/Noto-Sans-Symbols-OFL.txt` (byte-identical notice) |
+| Colour emoji, second in every text stack and the code stack (not mono, technical or classic-mono) | `DottoEmoji.ttf` | Dotto Emoji, Version 1.000 (built here, below) | `licenses/Dotto-Emoji-CC-BY-SA-4.0.txt` |
 | Handwriting bold | `gf-07.woff2` | Comic Neue Bold, Version 2.003 | `licenses/Comic-Neue-OFL.txt` |
 | Serif (latin, latin-ext) | `gf-15.woff2`, `gf-14.woff2` | Instrument Serif, Version 1.000 | `licenses/Instrument-Serif-OFL.txt` |
 | Workbench (latin) | `gf-25.woff2` | Workbench, Version 2.001 | `licenses/Workbench-OFL.txt` |
@@ -262,3 +263,15 @@ font load.
 - SHA-256: `68a3fc98800b2a27b371f2fb79991daf3633bd89309d4ffaa6946fd587f375b5` (16,467,736 bytes)
 - License: SIL Open Font License 1.1, copied unmodified from `Sans/LICENSE`
   at that commit into `licenses/NotoSansCJK-OFL.txt`.
+
+Dotto Emoji is built in this repository by `scripts/build-dotto-emoji-font.py`
+(`uv run scripts/build-dotto-emoji-font.py`; fontTools and skia-pathops are
+pinned in the script's header) from the Dotto pixel-art emoji vendored under
+`img/icons/dotto/` (meritite-union/dotto-emoji, CC BY-SA 4.0; the font is a
+derivative and carries the same licence). The build is deterministic and
+also rewrites the face's `@font-face` block, with its `unicode-range`, in
+`sdk/platform/renderer/dom/styles/fonts.css`. It is a COLRv0 font: each art
+pixel is 100 units on a 1400-unit em, so one art pixel is one CSS pixel at
+the 14px UI size. It covers the 417 emoji Dotto draws; anything else falls
+through to the faces after it and then to the system's colour emoji (the
+browser's Skia mode loads `Noto-COLRv1.ttf` for those).

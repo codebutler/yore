@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { decideMerge, mergeClocks, clockLte } from "./merge.ts";
-import type { SyncEntry } from "./protocol.ts";
+import { decideMerge, gcTombstones, mergeClocks, clockLte } from "./merge.ts";
+import { PROTOCOL_VERSION, TOMBSTONE_TTL_MS, type SyncEntry } from "./protocol.ts";
 import { conflictName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
 import { buildSyncJoinUrl, mintInvite } from "../invite.ts";
 import { parseJoinParams, roomIdForSecret } from "../../../net/yorelink/invite.ts";
 import { ChunkAssembler, verifyAssembled } from "./transfer.ts";
 import { sha256Hex } from "./hash.ts";
-import { PROTOCOL_VERSION } from "./protocol.ts";
 
 function entry(partial: Partial<SyncEntry> & { path: string; hash: string }): SyncEntry {
   return {
@@ -170,5 +169,169 @@ describe("folder-sync transfer assembler", () => {
     expect(r.done).toBe(true);
     expect(r.complete && (await verifyAssembled(r.complete, hash))).toBe(true);
     expect(new TextDecoder().decode(r.complete)).toBe("hello sync world");
+  });
+});
+
+describe("folder-sync tombstone GC", () => {
+  const NOW = 1_800_000_000_000;
+
+  test("keeps live entries and unacknowledged tombstones within TTL", () => {
+    const synced: Record<string, SyncEntry> = {
+      "live.txt": entry({ path: "live.txt", hash: "h1", peer: "alice", seq: 1, mtime: 1 }),
+      "deleted.txt": entry({
+        path: "deleted.txt",
+        hash: "h2",
+        peer: "alice",
+        seq: 5,
+        deleted: true,
+        deletedAt: NOW - 1000,
+        mtime: 1, // old file mtime must not trigger early TTL expiry
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: { bob: { alice: 4 } },
+      selfPubkey: "alice",
+      now: NOW,
+    });
+    expect(res.removed).toEqual([]);
+    expect(Object.keys(res.synced)).toEqual(["live.txt", "deleted.txt"]);
+  });
+
+  test("collects tombstones once every known remote peer has acknowledged past their seq", () => {
+    const synced: Record<string, SyncEntry> = {
+      "live.txt": entry({ path: "live.txt", hash: "h1", peer: "alice", seq: 1 }),
+      "acked.txt": entry({
+        path: "acked.txt",
+        hash: "h2",
+        peer: "alice",
+        seq: 5,
+        deleted: true,
+        deletedAt: NOW - 5000,
+      }),
+      "pending.txt": entry({
+        path: "pending.txt",
+        hash: "h3",
+        peer: "alice",
+        seq: 6,
+        deleted: true,
+        deletedAt: NOW - 5000,
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: {
+        bob: { alice: 6 },
+        charlie: { alice: 5 },
+      },
+      knownPeers: ["alice", "bob", "charlie"],
+      selfPubkey: "alice",
+      now: NOW,
+    });
+    expect(res.removed).toEqual(["acked.txt"]);
+    expect(Object.keys(res.synced)).toEqual(["live.txt", "pending.txt"]);
+  });
+
+  test("does not collect tombstones when an offline known peer has never acked", () => {
+    const synced: Record<string, SyncEntry> = {
+      "gone.txt": entry({
+        path: "gone.txt",
+        hash: "h2",
+        peer: "alice",
+        seq: 3,
+        deleted: true,
+        deletedAt: NOW - 10_000,
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: { bob: { alice: 10 } },
+      knownPeers: ["bob", "charlie"], // charlie never acked
+      selfPubkey: "alice",
+      now: NOW,
+    });
+    expect(res.removed).toEqual([]);
+    expect(res.synced["gone.txt"]?.deleted).toBe(true);
+  });
+
+  test("does not vacuously collect tombstones when there are no known remote peers", () => {
+    const synced: Record<string, SyncEntry> = {
+      "solo.txt": entry({
+        path: "solo.txt",
+        hash: "h2",
+        peer: "alice",
+        seq: 2,
+        deleted: true,
+        deletedAt: NOW - 1000,
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: {},
+      knownPeers: ["alice"],
+      selfPubkey: "alice",
+      now: NOW,
+    });
+    expect(res.removed).toEqual([]);
+    expect(res.synced["solo.txt"]?.deleted).toBe(true);
+  });
+
+  test("collects tombstones past TTL even with unacked or absent peers, with legacy mtime fallback", () => {
+    const synced: Record<string, SyncEntry> = {
+      "expired.txt": entry({
+        path: "expired.txt",
+        hash: "h1",
+        peer: "alice",
+        seq: 2,
+        deleted: true,
+        deletedAt: NOW - TOMBSTONE_TTL_MS - 1,
+      }),
+      "legacy-expired.txt": entry({
+        path: "legacy-expired.txt",
+        hash: "h2",
+        peer: "alice",
+        seq: 0,
+        deleted: true,
+        mtime: NOW - TOMBSTONE_TTL_MS,
+      }),
+      "fresh.txt": entry({
+        path: "fresh.txt",
+        hash: "h3",
+        peer: "alice",
+        seq: 0, // seq <= 0 must not collect via ack path
+        deleted: true,
+        deletedAt: NOW - TOMBSTONE_TTL_MS + 1000,
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: { bob: { alice: 99 } },
+      selfPubkey: "alice",
+      now: NOW,
+    });
+    expect(res.removed).toEqual(["expired.txt", "legacy-expired.txt"]);
+    expect(Object.keys(res.synced)).toEqual(["fresh.txt"]);
+  });
+
+  test("preserves protectedPaths even when acked and past TTL", () => {
+    const synced: Record<string, SyncEntry> = {
+      "protected.txt": entry({
+        path: "protected.txt",
+        hash: "h1",
+        peer: "alice",
+        seq: 2,
+        deleted: true,
+        deletedAt: NOW - TOMBSTONE_TTL_MS - 10_000,
+      }),
+    };
+    const res = gcTombstones({
+      synced,
+      peerClocks: { bob: { alice: 10 } },
+      selfPubkey: "alice",
+      now: NOW,
+      protectedPaths: new Set(["protected.txt"]),
+    });
+    expect(res.removed).toEqual([]);
+    expect(res.synced["protected.txt"]?.deleted).toBe(true);
   });
 });

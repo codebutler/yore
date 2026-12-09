@@ -2,44 +2,92 @@
   "schema": 1,
   "entity": "51-JAM",
   "status": "complete",
-  "researchedBy": ["nam-car"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en"],
+  "researchedBy": [
+    "nam-car"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-rds"],
-      "searches": ["diva-head", "gm-github", "ws-gm"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-rds"
+      ],
+      "searches": [
+        "diva-head",
+        "gm-github",
+        "ws-gm"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["jam-dos-50k-digital"],
-      "searches": ["wb-cdx-gov", "web-budget", "ws-jam-nla", "wiki-en"]
+      "sources": [
+        "jam-dos-50k-digital"
+      ],
+      "searches": [
+        "wb-cdx-gov",
+        "web-budget",
+        "ws-jam-nla",
+        "wiki-en",
+        "nla-jam-price-list"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["jam-statin-ed"],
-      "searches": ["wb-cdx-stats", "ws-jam-stat", "ws-caricom"]
+      "sources": [
+        "jam-statin-ed"
+      ],
+      "searches": [
+        "wb-cdx-stats",
+        "ws-jam-stat",
+        "ws-caricom"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["ipums-i-geo1"],
-      "searches": ["crossref-h", "ipums-i", "ws-hgis"]
+      "sources": [
+        "ipums-i-geo1"
+      ],
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-hgis"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-search-com", "ia-com-en"]
+      "searches": [
+        "ia-search-com",
+        "ia-com-en"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-search-arc", "ia-arc-en"]
+      "searches": [
+        "ia-search-arc",
+        "ia-arc-en"
+      ]
     },
     "academic": {
       "state": "found",
-      "sources": ["ciat-lac-pop"],
-      "searches": ["crossref-a", "dv-blocked", "zenodo-robots", "dv-ciat", "dc-en", "dv-en"]
+      "sources": [
+        "ciat-lac-pop"
+      ],
+      "searches": [
+        "crossref-a",
+        "dv-blocked",
+        "zenodo-robots",
+        "dv-ciat",
+        "dc-en",
+        "dv-en"
+      ]
     }
   },
   "sources": [
@@ -48,7 +96,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -90,7 +140,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -132,7 +184,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -174,7 +228,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "diva-rds",
       "name": "DIVA-GIS country roads (VMap0 cut): Jamaica",
       "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
@@ -217,7 +273,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "ciat-lac-pop",
       "name": "Latin American and Caribbean population database (administrative divisions with census counts)",
       "publisher": "CIAT / Univ. of Georgia (Dataverse)",
@@ -260,7 +318,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "ipums-i-geo1",
       "name": "IPUMS International year-specific first-level boundaries (GIS shapefiles, one per census sample)",
       "publisher": "IPUMS / Minnesota Population Center",
@@ -313,7 +373,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "jam-dos-50k-digital",
       "name": "Jamaica 1:50,000 topographic series (235 sheets) converted to ARC/INFO digital map data",
       "publisher": "Survey Department / National Land Agency (originally DOS)",
@@ -330,16 +392,20 @@
       "format": "unknown",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "East View profile seen in search results only"
+        "state": "manual",
+        "url": "https://nla.gov.jm/maps-digital-maps-and-services",
+        "checked": "2026-12-09",
+        "method": "NLA digital maps price list read HTTP 200 (migrated from /content/... 404)"
       },
       "licence": null,
       "evidence": [
         {
           "url": "https://geospatial.com/country_profiles/jamaica/?pdf=true",
           "note": "East View profile: sheets converted to ARC/INFO and metric; digital specification being prepared"
+        },
+        {
+          "url": "https://nla.gov.jm/maps-digital-maps-and-services",
+          "note": "Live NLA price list: All Island Shape Files (20 sheets, 1:50,000, available on request); Planimetric/Contours DXF (235 sheets, 1:12,500)"
         }
       ],
       "verified": false,
@@ -348,14 +414,16 @@
         "region": "nam-car",
         "date": "2026-11-25"
       },
-      "caveats": "Conversion date unclear. NLA price list lists All-Island shapefiles at 1:50,000 (20 sheets, 2010 metric edition): out of range. nla.gov.jm price page returned 404 on retry."
+      "caveats": "Conversion date unclear. Live NLA digital maps price list lists All-Island shapefiles (20 sheets, 1:50,000, available on request) and 1:12,500 Planimetric/Contours DXF (235 sheets)."
     },
     {
       "extent": "national",
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "jam-statin-ed",
       "name": "STATIN enumeration-district, special-area and parish shapefiles (1991, 2001, 2011)",
       "publisher": "Statistical Institute of Jamaica, Geographic Services Unit",
@@ -565,7 +633,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["diva-rds"],
+      "sources": [
+        "diva-rds"
+      ],
       "note": "HEAD 200, 26,482 B"
     },
     {
@@ -594,7 +664,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["ciat-lac-pop"],
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "note": "surfaced in the name+GIS query; see dv-en"
     },
     {
@@ -609,7 +681,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["ipums-i-geo1"],
+      "sources": [
+        "ipums-i-geo1"
+      ],
       "note": "samples with shapefile: 1982, 1991, 2001"
     },
     {
@@ -666,7 +740,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["ciat-lac-pop"],
+      "sources": [
+        "ciat-lac-pop"
+      ],
       "note": "40 record(s). Top: CODATA Catalog of Roads Data Sets, Version 1 (2026); The \"Law to Use the Mark the DelPaís,\" Act 195-201 (2022); Latin American and Caribbean population database (2020)"
     },
     {
@@ -681,7 +757,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["jam-dos-50k-digital"],
+      "sources": [
+        "jam-dos-50k-digital"
+      ],
       "note": "1:50,000 series (235 sheets) converted to ARC/INFO per East View profile; date unclear. NSDMD itself not found by that name."
     },
     {
@@ -696,7 +774,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["jam-statin-ed"],
+      "sources": [
+        "jam-statin-ed"
+      ],
       "note": "STATIN Geographic Services Unit lists ED shapefiles for 1991, 2001, 2011; download link not found."
     },
     {
@@ -754,24 +834,28 @@
         "region": "nam-car"
       },
       "note": "History only: OS International from 1991 after the last aid-funded mapping projects; ceased 2001."
+    },
+    {
+      "id": "nla-jam-price-list",
+      "date": "2026-12-09",
+      "where": "nla.gov.jm/maps-digital-maps-and-services",
+      "query": "NLA Jamaica Digital Maps and Services Price List",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "jam-dos-50k-digital"
+      ],
+      "note": "Migrated Drupal page read HTTP 200: lists All Island 1:50,000 shapefiles (20 sheets, available on request) and 1:12,500 DXF contours/planimetric (235 sheets).",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
     }
   ],
   "manual": [],
   "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
-  "problems": [
-    {
-      "category": "nma",
-      "host": "nla.gov.jm",
-      "query": "content/nla-price-list-maps-digital-maps-and-services",
-      "error": "HTTP 404 (page named in a search result)",
-      "attempts": [
-        "2026-11-25T01:59Z HTTP 404",
-        "2026-11-25T01:59Z HTTP 404 (retry after 30 s)",
-        "WebFetch HTTP 404"
-      ],
-      "language": "en"
-    }
-  ],
+  "problems": [],
   "directories": {
     "state": "found",
     "products": [

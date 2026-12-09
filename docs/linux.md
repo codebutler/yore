@@ -8,7 +8,19 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-07 (**Debian SMP, zero-readback GPU compositing, Wayland resize & key fallback**).
+> **Last updated:** 2026-12-09 (**Unkernel Wayland attention & focus host wiring, #2709**).
+> `sdk/platform/vendors/unkernel/wayland-protocol.ts`, `wland-host.ts`, and
+> `sdk/lib/linux/internal/unkernel-wayland.ts` now wire `host.setAttention` and
+> `focus-request` to match Greenfield (`compositor.ts:1108-1117`): pre-open
+> attention queues until mount (and drops on unmap/destroy), tray popup menus
+> ignore attention, and focus, pointer press, close, destroy, and shutdown clear
+> active attention cleanly. End-to-end guest-triggered attention on Debian still
+> waits on upstream `codebutler/wland` emitting `attention`/`focus` events.
+> Legacy XID `'I'`/`'R'`/`'B'` frames in `sdk/lib/linux/internal/guest-tray.ts`
+> remain live because both `nix-wasm` (`userspace/x11-tray-bridge.c`) and Debian
+> (`codebutler/unkernel` `guest/yore/x11-tray-bridge.c`) still emit them.
+>
+> **Previously** (2026-12-07, **Debian SMP, zero-readback GPU compositing, Wayland resize & key fallback**).
 > The Debian engine now boots with SMP (`guestCpuCount()` in `guest-memory.ts`: up to 4 vCPUs on
 > desktops, 2 on touch or ≤2 GiB devices, falling back to 1 when cross-origin isolation or shared
 > memory is unavailable). In `wland-host.ts` / `wland-display.ts`, virgl GPU commits stay

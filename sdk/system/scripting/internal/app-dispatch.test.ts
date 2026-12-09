@@ -1229,3 +1229,83 @@ test("raise is a no-op when the app has no windows (headless verbs keep working)
   expect(await dispatch.tell("tasks", "add", { title: "x" })).toBe("task-1");
   expect(activations).toEqual([]);
 });
+
+test("tellBin returns raw Uint8Array bytes without JSON serialization and maps binary args", async () => {
+  const sample = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x0a, 0xfe]);
+  const seen: unknown[] = [];
+  const { getVerbDecl, validateArgs } = await import("../dictionary.ts");
+  const { dispatch } = makeFixture({
+    apps: {
+      paint: {
+        label: "Paint",
+        kind: "app",
+        verbs: {
+          exportPng: {
+            description: "Export canvas as PNG bytes.",
+            args: { scale: { type: "num", optional: true } },
+            returns: "bytes",
+            raises: false,
+          },
+          transform: {
+            description: "Invert PNG bytes.",
+            args: { png: "bytes", mode: "string" },
+            returns: "bytes",
+            raises: false,
+          },
+          importPng: {
+            description: "Import PNG bytes.",
+            args: { png: "bytes", name: "string" },
+            returns: "record",
+            raises: false,
+          },
+          badReturn: {
+            description: "Returns a non-binary string.",
+            returns: "bytes",
+            raises: false,
+          },
+        },
+      },
+    },
+    instances: {
+      paint: {
+        exportPng: (args: { scale?: number }) => {
+          seen.push(args);
+          return sample;
+        },
+        transform: (args: { png: Uint8Array; mode: string }) => {
+          seen.push(args);
+          return args.png.map((b) => b ^ 0xff);
+        },
+        importPng: (args: { png: Uint8Array; name: string }) => {
+          seen.push(args);
+          return { name: args.name, size: args.png.byteLength, first: args.png[0] };
+        },
+        badReturn: () => "not-bytes",
+      },
+    },
+    dictionary: { getVerbDecl, validateArgs },
+  });
+
+  const exported = await dispatch.tellBin("paint", "exportPng", { scale: 2 });
+  expect(exported).toBeInstanceOf(Uint8Array);
+  expect(Array.from(exported)).toEqual(Array.from(sample));
+
+  const transformed = await dispatch.tellBin("paint", "transform", { mode: "invert" }, sample);
+  expect(transformed).toBeInstanceOf(Uint8Array);
+  expect(Array.from(transformed)).toEqual(Array.from(sample, (b) => b ^ 0xff));
+
+  const imported = await dispatch.tellBytes("paint", "importPng", sample, { name: "dot.png" });
+  expect(imported).toEqual({ name: "dot.png", size: sample.byteLength, first: 0x89 });
+
+  const expectCode = async (p: Promise<unknown>, code: string) => {
+    try {
+      await p;
+      throw new Error(`expected rejection with ${code}`);
+    } catch (err) {
+      expect(err).toMatchObject({ code });
+    }
+  };
+  await expectCode(dispatch.tellBin("paint", "badReturn"), "BAD_RESULT");
+  await expectCode(dispatch.tellBin("paint", "launch"), "BAD_ARGS");
+  await expectCode(dispatch.tellBytes("paint", "launch", sample), "BAD_ARGS");
+});

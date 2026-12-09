@@ -60,6 +60,21 @@ export const CORE_FONT_FACES = {
     styles: ["fonts/gf-07.woff2"],
     probe: "Dear diary",
   },
+  // Dotto's pixel-art colour emoji (COLRv0, built by
+  // scripts/build-dotto-emoji-font.py). Second in every text stack: after
+  // the primary face, which sets the line metrics (a Skia strut is the
+  // first face's), and ahead of the symbol faces, which draw some emoji in
+  // monochrome. An emoji it lacks (or a bare text-presentation symbol such
+  // as ❤ or ↔) falls through to the faces after it, then the system's
+  // colour emoji. In the code stack too, but not the mono one: a
+  // terminal's cell grid has no room for a 16-pixel emoji (nor do the
+  // monospace technical and classic-mono faces).
+  emoji: {
+    id: "core-dotto-emoji",
+    family: "Dotto Emoji",
+    path: "fonts/DottoEmoji.ttf",
+    probe: "😀",
+  },
   symbols2: {
     id: "core-noto-symbols-2",
     family: "Noto Sans Symbols 2",
@@ -137,6 +152,7 @@ let selectedCodeSize: number | null = null;
 export const CORE_FONT_ASSETS = {
   ui: [
     CORE_FONT_FACES.vt323,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
@@ -145,19 +161,21 @@ export const CORE_FONT_ASSETS = {
     return [CORE_FONT_FACES[selectedMonoFont], CORE_FONT_FACES.symbols];
   },
   get code() {
-    return [CORE_FONT_FACES[selectedCodeFont], CORE_FONT_FACES.symbols];
+    return [CORE_FONT_FACES[selectedCodeFont], CORE_FONT_FACES.emoji, CORE_FONT_FACES.symbols];
   },
   technical: [CORE_FONT_FACES.technical, CORE_FONT_FACES.vt323],
   // A note pad's hand (Stickies); its Latin subset falls back to the UI
   // symbol faces.
   handwriting: [
     CORE_FONT_FACES.comicNeue,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
   ],
   display: [
     CORE_FONT_FACES.bitcount,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.vt323,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
@@ -169,6 +187,7 @@ export const CORE_FONT_ASSETS = {
   "classic-mono": [CORE_FONT_FACES.krypton, CORE_FONT_FACES.symbols],
   serif: [
     CORE_FONT_FACES.instrumentSerif,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.instrumentSerifExt,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
@@ -176,6 +195,7 @@ export const CORE_FONT_ASSETS = {
   ],
   workbench: [
     CORE_FONT_FACES.workbench,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.symbols,
     CORE_FONT_FACES.krypton,
     CORE_FONT_FACES.symbols2,
@@ -183,6 +203,7 @@ export const CORE_FONT_ASSETS = {
   // `'Cairo','Monaspace Krypton',sans-serif` in the DOM.
   chat: [
     CORE_FONT_FACES.cairo,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.cairoExt,
     CORE_FONT_FACES.cairoArabic,
     CORE_FONT_FACES.krypton,
@@ -191,6 +212,7 @@ export const CORE_FONT_ASSETS = {
   ],
   prose: [
     CORE_FONT_FACES.cairo,
+    CORE_FONT_FACES.emoji,
     CORE_FONT_FACES.cairoExt,
     CORE_FONT_FACES.cairoArabic,
     CORE_FONT_FACES.symbols,
@@ -310,9 +332,20 @@ export function monoFontStack(id: MonoFontId): string {
   );
 }
 
+/** A code stack: the mono stack with Dotto Emoji after the face. A code
+ *  editor lays out a wide glyph; a terminal's cell grid (the mono stack)
+ *  does not. */
+export function codeFontStack(id: MonoFontId): string {
+  return (
+    [CORE_FONT_FACES[id], CORE_FONT_FACES.emoji, CORE_FONT_FACES.symbols]
+      .map(({ family }) => `'${family}'`)
+      .join(",") + ",ui-monospace,monospace"
+  );
+}
+
 /** The selected stacks for general monospace text and code text. */
 export let MONO_FONT_STACK = monoFontStack(selectedMonoFont);
-export let CODE_FONT_STACK = monoFontStack(selectedCodeFont);
+export let CODE_FONT_STACK = codeFontStack(selectedCodeFont);
 
 const monoFontListeners = new Set<(id: MonoFontId) => void>();
 const codeFontListeners = new Set<(id: MonoFontId) => void>();
@@ -355,7 +388,7 @@ export function configureCoreCodeFont(id: MonoFontId): void {
   const next = parseMonoFontId(id);
   if (next === selectedCodeFont) return;
   selectedCodeFont = next;
-  CODE_FONT_STACK = monoFontStack(next);
+  CODE_FONT_STACK = codeFontStack(next);
   for (const listener of Array.from(codeFontListeners))
     if (codeFontListeners.has(listener)) listener(next);
 }

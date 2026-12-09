@@ -71,6 +71,7 @@ export function attachUnkernelWayland(
   const bindings = new Map<string, { token: ReturnType<WaylandSurfaceView["transfer"]> }>();
   const stopPresentation = new Map<string, () => void>();
   const limits = new Map<string, Extract<WlToPage, { w: "size-limits" }>>();
+  const attention = new Set<string>();
   let cancelFrame: (() => void) | undefined;
   let previousVisible = "";
   let shown = new Set<string>();
@@ -175,6 +176,9 @@ export function attachUnkernelWayland(
       }
     }
   }
+  function clearAttention(id: string, win = windows.get(id)?.window) {
+    if (attention.delete(id) && win) host.setAttention(win, false);
+  }
   function destroy(id: string) {
     for (const [child, p] of popups) if (p.parent === id) destroy(child);
     popups.get(id)?.view.dispose();
@@ -197,9 +201,12 @@ export function attachUnkernelWayland(
     const item = windows.get(id);
     if (item) {
       windows.delete(id);
+      clearAttention(id, item.window);
       host.setCloseAction(item.window, null);
       item.surface.dispose();
       host.close(item.window);
+    } else {
+      attention.delete(id);
     }
   }
   function place(p: Popup, width = p.rect.width, height = p.rect.height) {
@@ -250,7 +257,11 @@ export function attachUnkernelWayland(
         dismiss(id);
         buttons |= bit;
         view.capturePointer(e.pointerId);
-        windows.get(id)?.surface.focus();
+        const target = windows.get(id);
+        if (target) {
+          clearAttention(id, target.window);
+          target.surface.focus();
+        }
         send({ w: "focus", id });
       }
       if (e.phase === "up" || e.phase === "cancel") {
@@ -336,6 +347,7 @@ export function attachUnkernelWayland(
         if (anchor) anchors.set(id, { ...anchor, placed: false });
         const { window: frame, surface } = item;
         if (isClosed()) {
+          attention.delete(id);
           surface.dispose();
           host.close(frame);
           return;
@@ -348,9 +360,11 @@ export function attachUnkernelWayland(
         stopPresentation.set(id, host.onPresentationChange(frame, visibilityChanged));
         input(id, surface, surface.clientRect);
         host.setCloseAction(frame, () => {
+          clearAttention(id, frame);
           send({ w: "close", id });
         });
         const focus = () => {
+          clearAttention(id, frame);
           surface.focus();
           send({ w: "focus", id });
           void host
@@ -368,7 +382,12 @@ export function attachUnkernelWayland(
             dismiss();
           }
         });
-        if (host.frameState(frame).active) focus();
+        if (host.frameState(frame).active) {
+          attention.delete(id);
+          focus();
+        } else if (attention.has(id) && !anchors.has(id)) {
+          host.setAttention(frame, true);
+        }
         surface.onKey((e) => {
           send({ w: "key", id, code: e.code, key: e.key, down: e.kind === "down" });
         });
@@ -434,6 +453,15 @@ export function attachUnkernelWayland(
       case "minimize":
         if (item && m.on) host.minimize(item.window);
         else if (item && !host.frameState(item.window).active) item.window.activate();
+        break;
+      case "attention":
+        if (anchors.has(id)) break;
+        if (m.on) attention.add(id);
+        else attention.delete(id);
+        if (item) host.setAttention(item.window, m.on);
+        break;
+      case "focus-request":
+        item?.window.activate();
         break;
       case "maximize":
       case "fullscreen":
@@ -515,6 +543,7 @@ export function attachUnkernelWayland(
     port.close();
     for (const id of windows.keys()) destroy(id);
     for (const id of popups.keys()) destroy(id);
+    attention.clear();
   };
   return Object.assign(stop, {
     expectTrayPopup(x: number, y: number) {

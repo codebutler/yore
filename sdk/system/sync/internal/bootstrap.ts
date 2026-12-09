@@ -3,6 +3,7 @@
 import { getState, networkState } from "../../yorenet.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
 import { listShares, inviteUrlFor } from "./store.ts";
+import { createShare, setSharePaused } from "./shares.ts";
 import { startAllSessions, stopAllSessions } from "./engine.ts";
 import * as status from "./status.ts";
 
@@ -13,6 +14,7 @@ async function refreshEnabled(): Promise<void> {
 
 let booted = false;
 let _unsubNetwork: (() => unknown) | null = null;
+let _unbindActions: (() => void) | null = null;
 
 function isActive() {
   return status.getSnapshot().enabled && getState() === "online";
@@ -21,6 +23,13 @@ function isActive() {
 export async function start(): Promise<void> {
   if (booted) return;
   booted = true;
+  _unbindActions = status.registerSyncServiceActions({
+    async createShare(opts) {
+      const rec = await createShare(opts);
+      return { inviteUrl: inviteUrlFor(rec) };
+    },
+    setSharePaused,
+  });
 
   registerService("folder-sync", {
     label: "Folder Sync",
@@ -81,6 +90,8 @@ export async function start(): Promise<void> {
 export async function stop(): Promise<void> {
   if (!booted) return;
   booted = false;
+  _unbindActions?.();
+  _unbindActions = null;
   _unsubNetwork?.();
   _unsubNetwork = null;
   status.setEnabled(false);

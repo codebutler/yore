@@ -934,13 +934,14 @@
     {
       "category": "commercial",
       "language": "sr",
-      "host": "vbs.rs",
+      "host": "plus.cobiss.net",
       "query": "Serbian library network catalogue (robots.txt precondition)",
-      "error": "connection timed out",
+      "error": "robots.txt disallows ClaudeBot (User-agent: ClaudeBot / Disallow: / on Serbian COBISS+ successor)",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 12s",
         "2026-11-24 curl robots.txt HTTP 000 after 20s",
-        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)"
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://plus.cobiss.net/robots.txt -> ClaudeBot Disallow: /"
       ]
     }
   ],

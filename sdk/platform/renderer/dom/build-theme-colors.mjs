@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFile, writeFile } from "node:fs/promises";
 import { THEME_PALETTES, ACCENT_IDS, themePalette, themeSurfaces } from "../../theme-palette.ts";
-import { monoFaceFauxBold, monoFontStack } from "../../font-assets.ts";
+import { codeFontStack, monoFaceFauxBold, monoFontStack } from "../../font-assets.ts";
 import {
   DEFAULT_CODE_FONT,
   DEFAULT_MONO_FONT,
@@ -36,7 +36,7 @@ const code = Object.fromEntries(
     /** @returns {[string, Declarations]} */ ({ value }) => [
       value,
       {
-        "--font-code": monoFontStack(value),
+        "--font-code": codeFontStack(value),
         "--code-faux-bold": monoFaceFauxBold(value) ? "1" : "0",
         "--code-font-synthesis": monoFaceFauxBold(value) ? "none" : "auto",
       },

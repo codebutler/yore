@@ -43,6 +43,8 @@ type Event =
   | { type: "fullscreen"; conn: number; surface: number; fullscreen: boolean }
   | { type: "move"; conn: number; surface: number }
   | { type: "minimize"; conn: number; surface: number; minimized: boolean }
+  | { type: "attention"; conn: number; surface: number; requested: boolean }
+  | { type: "focus"; conn: number; surface: number }
   | { type: "resize"; conn: number; surface: number; edges: number }
   | { type: "title"; conn: number; surface: number; title: string }
   | {
@@ -211,6 +213,7 @@ export async function attachWland(
   // Close the page window (or popup) now; the next commit with content opens
   // it again, with the title and limits kept in its metadata.
   function unmap(id: string) {
+    metadata.get(id)?.initialRequests?.delete("attention");
     if (!surfaces.delete(id)) return;
     logWayland("unmap", id);
     send({ w: "destroy", id });
@@ -277,6 +280,12 @@ export async function attachWland(
       case "minimize":
         meta().minimized = e.minimized;
         request({ w: "minimize", id, on: e.minimized });
+        break;
+      case "attention":
+        request({ w: "attention", id, on: e.requested });
+        break;
+      case "focus":
+        if (surfaces.has(id)) send({ w: "focus-request", id });
         break;
       case "move":
         send({ w: e.type, id });

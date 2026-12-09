@@ -27,9 +27,14 @@ await mock.module("./internal/app-control.ts", () => ({
   }),
 }));
 
-const { tell } = await import("./apps.ts");
+const { tell, tellBin, tellBytes } = await import("./apps.ts");
 const { tellApp } = await import("../scripting.ts");
 const { Mail } = await import("./clients.ts");
+const { createTestVM } = await import("../../wren/test-vm.ts");
+const { bindHost } = await import("../../wren/bindings/dispatch.ts");
+const { bindings: appBindings } =
+  await import("../../wren/generated/system/scripting/apps/host.ts");
+const { synthesizeAppClasses } = await import("./dictionary.ts");
 
 let releaseRuntime: (() => void) | null = null;
 
@@ -158,4 +163,99 @@ test("generated typed clients dispatch through tell() with schema validation", a
   await Mail.compose({ to: "alice", subject: "Hello", kind: "atlas-directions" });
   expect(composed).toEqual([{ to: "alice", subject: "Hello", kind: "atlas-directions" }]);
   expect(gateCalls).toEqual([]);
+});
+
+test("tellBin and tellBytes round-trip arbitrary binary payloads through Wren Apps and synthesized classes", async () => {
+  const rawBytes = new Uint8Array([0x00, 0x89, 0x50, 0x4e, 0x47, 0x0a, 0xfe, 0xff]);
+  const APPS: Record<string, AppManifest> = {
+    canvas: {
+      label: "Canvas",
+      kind: "app",
+      category: "graphics",
+      module: () => Promise.resolve({}),
+      verbs: {
+        snapshot: {
+          description: "Snapshot canvas as raw bytes.",
+          args: { scale: { type: "num", optional: true } },
+          returns: "bytes",
+          raises: false,
+        },
+        invert: {
+          description: "Invert raw bytes.",
+          args: { data: "bytes", tag: { type: "string", optional: true } },
+          returns: "bytes",
+          raises: false,
+        },
+        measure: {
+          description: "Measure a binary payload.",
+          args: { data: "bytes", label: "string" },
+          returns: "record",
+          raises: false,
+        },
+      },
+    } as unknown as AppManifest,
+  };
+  const runtime = {
+    APPS,
+    openApp: () => Promise.resolve(),
+    quitApp: () => Promise.resolve(),
+    killApp: () => {},
+    loadAppModule: () =>
+      Promise.resolve({
+        snapshot: () => rawBytes,
+        invert: (args: { data: Uint8Array }) => args.data.map((b) => b ^ 0xff),
+        measure: (args: { data: Uint8Array; label: string }) => ({
+          label: args.label,
+          count: args.data.byteLength,
+          sum: Array.from(args.data).reduce((a, b) => a + b, 0),
+        }),
+      }),
+    appWindows: () => [],
+    listRunningProcesses: () => [],
+    isAppActive: () => false,
+  } as unknown as AppRuntime;
+  releaseRuntime = bindAppRuntime(runtime);
+
+  // Direct TS API
+  expect(Array.from(await tellBin("canvas", "snapshot"))).toEqual(Array.from(rawBytes));
+  expect(await tellBytes("canvas", "measure", rawBytes, { label: "ts" })).toEqual({
+    label: "ts",
+    count: rawBytes.byteLength,
+    sum: Array.from(rawBytes).reduce((a, b) => a + b, 0),
+  });
+
+  // End-to-end Wren VM through Host.callBin + synthesized Canvas class
+  const host = bindHost(appBindings);
+  const canvasModule = `import "system/scripting/apps" for Apps\n\n` + synthesizeAppClasses(APPS);
+  const vm = await createTestVM({
+    stdlib: true,
+    methods: host.methods,
+    binMethods: host.binMethods,
+    modules: { apps: canvasModule },
+  });
+  try {
+    const rc = await vm.interpret(`
+import "system/scripting/apps" for Apps
+import "apps" for Canvas
+
+var snap = Canvas.snapshot()
+System.print(snap.bytes.toList)
+var inv = Canvas.invert({"data": snap, "tag": "x"})
+System.print(inv.bytes.toList)
+var info = Canvas.measure({"data": inv, "label": "wren"})
+System.print("%(info["label"]):%(info["count"])")
+var direct = Apps.tellBin("canvas", "snapshot", {"scale": 2})
+System.print(direct.bytes.count)
+`);
+    expect(rc).toBe(0);
+    expect(vm.errors()).toEqual([]);
+    expect(vm.output()).toBe(
+      `[0, 137, 80, 78, 71, 10, 254, 255]\n` +
+        `[255, 118, 175, 177, 184, 245, 1, 0]\n` +
+        `wren:8\n` +
+        `8\n`,
+    );
+  } finally {
+    await vm.dispose();
+  }
 });

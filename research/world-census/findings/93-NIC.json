@@ -849,12 +849,13 @@
     {
       "category": "commercial",
       "language": "es",
-      "host": "catalogo.biblioteca.gob.ni (national library catalogue, host guessed)",
+      "host": "bnrd.gob.ni",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "error": "DNS resolution failure (bnrd.gob.ni)",
       "attempts": [
         "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
-        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)",
+        "2026-12-09 GET https://bnrd.gob.ni/robots.txt -> curl 6 (could not resolve host)"
       ]
     }
   ],

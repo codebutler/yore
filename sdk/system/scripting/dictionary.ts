@@ -408,15 +408,47 @@ export function synthesizeAppClasses(apps: AppsMap) {
     parts.push(`class ${String(className)} {`);
     const declared = new Set(Object.keys(entry.verbs));
     for (const verb of declared) {
-      parts.push(
-        `  static ${verb}() { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}) }`,
-      );
-      parts.push(
-        `  static ${verb}(args) { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args) }`,
-      );
-      parts.push(
-        `  static ${verb}(args, opts) { Apps.tell(${JSON.stringify(appId)}, ${JSON.stringify(verb)}, args, opts) }`,
-      );
+      const decl = normalizeVerb(entry.verbs[verb]);
+      const bytesArg = Object.entries(decl.args).find(([, s]) => s.type === "bytes")?.[0] ?? null;
+      const returnsBytes = decl.returns.type === "bytes";
+      const idLit = JSON.stringify(appId);
+      const verbLit = JSON.stringify(verb);
+      if (bytesArg !== null) {
+        const keyLit = JSON.stringify(bytesArg);
+        if (returnsBytes) {
+          parts.push(`  static ${verb}() { Apps.tellBin(${idLit}, ${verbLit}) }`);
+          parts.push(`  static ${verb}(args) { ${verb}(args, null) }`);
+          parts.push(`  static ${verb}(args, opts) {`);
+          parts.push(`    var b = args is Map ? args[${keyLit}] : null`);
+          parts.push(`    var rest = args is Map ? {} : args`);
+          parts.push(
+            `    if (args is Map) for (k in args.keys) if (k != ${keyLit}) rest[k] = args[k]`,
+          );
+          parts.push(`    return Apps.tellBin(${idLit}, ${verbLit}, rest, b, opts)`);
+          parts.push(`  }`);
+        } else {
+          parts.push(`  static ${verb}() { Apps.tellBytes(${idLit}, ${verbLit}, "") }`);
+          parts.push(`  static ${verb}(args) { ${verb}(args, null) }`);
+          parts.push(`  static ${verb}(args, opts) {`);
+          parts.push(`    var b = args is Map && args[${keyLit}] != null ? args[${keyLit}] : ""`);
+          parts.push(`    var rest = args is Map ? {} : args`);
+          parts.push(
+            `    if (args is Map) for (k in args.keys) if (k != ${keyLit}) rest[k] = args[k]`,
+          );
+          parts.push(`    return Apps.tellBytes(${idLit}, ${verbLit}, b, rest, opts)`);
+          parts.push(`  }`);
+        }
+      } else if (returnsBytes) {
+        parts.push(`  static ${verb}() { Apps.tellBin(${idLit}, ${verbLit}) }`);
+        parts.push(`  static ${verb}(args) { Apps.tellBin(${idLit}, ${verbLit}, args) }`);
+        parts.push(
+          `  static ${verb}(args, opts) { Apps.tellBin(${idLit}, ${verbLit}, args, null, opts) }`,
+        );
+      } else {
+        parts.push(`  static ${verb}() { Apps.tell(${idLit}, ${verbLit}) }`);
+        parts.push(`  static ${verb}(args) { Apps.tell(${idLit}, ${verbLit}, args) }`);
+        parts.push(`  static ${verb}(args, opts) { Apps.tell(${idLit}, ${verbLit}, args, opts) }`);
+      }
     }
     // Standard Suite forwarders — only those NOT already declared (so
     // an app that legitimately defines its own `launch` verb wins).
@@ -502,6 +534,7 @@ export function verbSnippet(
 function argPlaceholder(spec: TypeSpec) {
   switch (spec.type) {
     case "string":
+    case "bytes":
       return `""`;
     case "int":
     case "num":

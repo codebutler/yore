@@ -6823,6 +6823,14 @@ Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toStri
 - `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
 - `static byteSize(_)` → `std/number-format.NumberFormat.byteSize` — `byteSize(bytes as Num) as String`. A byte count as a size in decimal units: "512 B", "41 KB", "491 MB", "2.5 GB".
 
+## Strings (service, import "std/strings")
+
+Unicode case conversion and glob pattern matching shared by Wren programs and TypeScript apps.
+
+- `static upcase(_)` → `std/strings.Strings.upcase` — `upcase(text as String) as String`. Converts `text` to uppercase using Unicode case mapping.
+- `static downcase(_)` → `std/strings.Strings.downcase` — `downcase(text as String) as String`. Converts `text` to lowercase using Unicode case mapping.
+- `static globMatch(_,_)` → `std/strings.Strings.globMatch` — `globMatch(text as String, pattern as String) as Bool`. Whether `text` matches the Tcl-style glob `pattern`.
+
 ## Time (service, import "std/time")
 
 The desktop's clock: the time now, and a pause.
@@ -7897,6 +7905,13 @@ Launches, arranges and controls other apps: the Standard Suite every app answers
 - `static tell(_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
 - `static tell(_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String, args as Any) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
 - `static tell(_,_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String, args as Any, options as TellOptions) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tellBin(_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any, bytes as Bytes) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any, bytes as Bytes, options as TellOptions) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBytes(_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
+- `static tellBytes(_,_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes, args as Any) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
+- `static tellBytes(_,_,_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes, args as Any, options as TellOptions) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
 
 ## AppInfo (value, import "system/scripting/apps")
 

@@ -1,7 +1,8 @@
 // Pure merge decisions for folder-sync. Bun-tested; no I/O.
 
-import type { SyncEntry } from "./protocol.ts";
+import { TOMBSTONE_TTL_MS, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { conflictName, basename } from "./paths.ts";
+import { propertyAt } from "../../../std/record.ts";
 
 export type MergeOp =
   | { op: "noop" }
@@ -98,4 +99,83 @@ export function clockLte(a: Record<string, number>, b: Record<string, number>): 
     if ((b[k] || 0) < v) return false;
   }
   return true;
+}
+
+export interface TombstoneGcInput {
+  /** Current synced manifest entries (keyed by relative path). */
+  synced: Readonly<Record<string, SyncEntry>>;
+  /** Last acknowledged vector clock per known remote peer pubkey. */
+  peerClocks: Readonly<Record<string, VectorClock>>;
+  /** Additional known remote peer pubkeys (e.g. from vectorClock, creatorPubkey, or live room). */
+  knownPeers?: Iterable<string>;
+  /** Local peer pubkey, excluded from the remote peer ack set. */
+  selfPubkey?: string;
+  /** Current wall-clock timestamp in ms. */
+  now: number;
+  /** Tombstone TTL in ms (defaults to TOMBSTONE_TTL_MS = 30 days). */
+  ttlMs?: number;
+  /** Relative paths that must not be collected yet (e.g. startupBaseline). */
+  protectedPaths?: { has(path: string): boolean };
+}
+
+export interface TombstoneGcResult {
+  /** Remaining manifest entries after removing collected tombstones. */
+  synced: Record<string, SyncEntry>;
+  /** Relative paths of tombstones removed by this GC pass. */
+  removed: string[];
+}
+
+/**
+ * Garbage-collect tombstones from a share's manifest once either:
+ * 1. Every known remote peer has acknowledged at least the tombstone's `(peer, seq)`
+ *    (requires at least one known remote peer and `seq > 0`), or
+ * 2. The tombstone has exceeded `ttlMs` (default 30 days) since deletion.
+ *
+ * Non-deleted entries and paths in `protectedPaths` are never collected.
+ */
+export function gcTombstones(input: TombstoneGcInput): TombstoneGcResult {
+  const { synced, peerClocks, knownPeers, selfPubkey, now, protectedPaths } = input;
+  const ttlMs = input.ttlMs ?? TOMBSTONE_TTL_MS;
+
+  const remotePeers = new Set<string>(Object.keys(peerClocks));
+  if (knownPeers) {
+    for (const peer of knownPeers) {
+      if (peer) remotePeers.add(peer);
+    }
+  }
+  if (selfPubkey) remotePeers.delete(selfPubkey);
+
+  const next: Record<string, SyncEntry> = {};
+  const removed: string[] = [];
+
+  for (const [path, entry] of Object.entries(synced)) {
+    if (!entry.deleted || protectedPaths?.has(path)) {
+      next[path] = entry;
+      continue;
+    }
+
+    const deletedAt = entry.deletedAt ?? entry.mtime;
+    const expiredByTtl = deletedAt > 0 && now - deletedAt >= ttlMs;
+
+    let ackedByAll = false;
+    if (!expiredByTtl && remotePeers.size > 0 && entry.seq > 0 && entry.peer) {
+      ackedByAll = true;
+      for (const peer of remotePeers) {
+        const clock = propertyAt(peerClocks, peer);
+        const seen = clock ? (propertyAt(clock, entry.peer) ?? 0) : 0;
+        if (seen < entry.seq) {
+          ackedByAll = false;
+          break;
+        }
+      }
+    }
+
+    if (expiredByTtl || ackedByAll) {
+      removed.push(path);
+    } else {
+      next[path] = entry;
+    }
+  }
+
+  return { synced: next, removed };
 }

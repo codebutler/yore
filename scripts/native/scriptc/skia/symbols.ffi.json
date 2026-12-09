@@ -1059,6 +1059,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_app_pending",
+      "symbol": "ys_app_pending",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_cursor",
       "symbol": "ys_app_cursor",
       "params": ["u32", "i32", "mutable-bytes", "i32", "i32", "i32", "i32"],

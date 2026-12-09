@@ -82,6 +82,9 @@ export interface NativeWindowRenderer {
   /** Whether a press on `win`'s frame edges resizes it (off while a sheet
    *  of it is open: the window only drags). */
   edgeResize(win: Window, on: boolean): void;
+  /** Whether a window or popup has something to draw (cheap: a run loop
+   *  with nothing else to do asks it between turns). */
+  wantsDraw(): boolean;
   /** Draws `win`'s OS window if anything in it changed. True when it
    *  wanted a frame and should get another turn soon: it drew, or two
    *  frames were still on the GPU. A window with nothing new, one off
@@ -159,6 +162,9 @@ export interface SkiaWindowRendererOptions {
   readonly fileDrop: (drop: NativeFileDropTarget) => NativeFileDrop;
   /** A file drop that failed (the files could not be read). */
   readonly onError: (error: unknown) => void;
+  /** Something in a window or popup changed outside a pump (an image or a
+   *  mask landed): a run loop waiting for input can take its turn now. */
+  readonly invalidated?: () => void;
 }
 
 /** Where files dropped onto one window go: its roots, in its points. */
@@ -254,6 +260,9 @@ interface WindowView {
    *  points (`set-drag-clamp`). */
   clamp: WindowFramePositionClamp | null;
   dirty: boolean;
+  /** Its OS window was hidden when it last had something to draw: it waits
+   *  to be shown (an OS event), not for a run loop's next turn. */
+  hidden: boolean;
   /** What VoiceOver reads of the window, and of the field it edits. */
   readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
   readonly text: ReturnType<typeof createNativeTextAccessibility>;
@@ -278,6 +287,8 @@ interface PopupView {
   /** It holds its base window's keyboard while it is open (a menu). */
   readonly takesKeyboard: boolean;
   dirty: boolean;
+  /** As `WindowView.hidden`. */
+  hidden: boolean;
   /** What VoiceOver reads of it, once it has a window. */
   accessibility: ReturnType<typeof createNativeAccessibilityTree> | null;
 }
@@ -579,6 +590,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       environment: layoutEnvironment,
       invalidate() {
         backing.invalidate();
+        options.invalidated?.();
       },
     };
   }
@@ -633,6 +645,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       press: null,
       clamp: null,
       dirty: true,
+      hidden: false,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
           () => treesOf(current()),
@@ -761,6 +774,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       revision: -1,
       takesKeyboard,
       dirty: true,
+      hidden: false,
       accessibility: null,
     };
     popup = created;
@@ -885,6 +899,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       popup.dirty = true;
     }
     popup.accessibility?.update();
+    popup.hidden = status.hidden;
     if (!popup.dirty || status.hidden) return false;
     if (status.inFlight >= 2) return true;
     popup.dirty = false;
@@ -1093,6 +1108,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
     const status = view.os.poll();
+    view.hidden = status.hidden;
     if (status.hidden) return false;
     if (status.inFlight >= 2) {
       noteNativePump((sample) => sample.inFlightSkips++);
@@ -1245,6 +1261,11 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     release,
     releasePopup,
     appearanceChanged,
+    wantsDraw: () => {
+      for (const view of views.values()) if (view.dirty && !view.hidden) return true;
+      for (const popup of popupViews.values()) if (popup.dirty && !popup.hidden) return true;
+      return false;
+    },
     mountOverlay,
     mountPopup,
     popupBounds,

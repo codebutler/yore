@@ -325,6 +325,10 @@ export interface NativeSkiaApp {
   events(): NativeSkiaAppEvent[];
   /** The system's appearance and whether this app is frontmost. */
   status(): { dark: boolean; reducedMotion: boolean; active: boolean };
+  /** Takes the system's input into the app's queue and answers how many
+   *  events wait for `events` (cheaper than `status`: a run loop with
+   *  nothing to do asks this between turns). */
+  pending(): number;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -2554,6 +2558,12 @@ export function createNativeSkiaFromBindings(
             return { ...event, window: handle === 0 ? null : (members.get(handle) ?? null) };
           },
         );
+      },
+      pending() {
+        assertApp();
+        const count = s.ys_app_pending(a);
+        status(count);
+        return count;
       },
       status() {
         assertApp();

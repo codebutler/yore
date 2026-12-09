@@ -49,6 +49,7 @@ import type { DesktopWindowSystem } from "./desktop-window-system.ts";
 import {
   beginNativePump,
   nativePhase,
+  noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 
@@ -221,6 +222,11 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  was not ready for): the run loop's next turn is due at the next display
    *  interval. False when it found nothing: the loop may wait. */
   pump(): boolean;
+  /** Whether a `pump` now would have something to do: an OS event waits, or
+   *  a window has something to draw. Much cheaper than a pump (it takes the
+   *  OS's input into the app's queue and nothing more), so a run loop with
+   *  nothing to do asks it between turns rather than pumping. */
+  pending(): boolean;
   /** The key window's display refresh rate in Hz, or null when the host
    *  cannot tell (or no window is open). */
   refreshRate(): number | null;
@@ -970,6 +976,12 @@ export function createNativeWindowHost(
 
   function pumpOnce(): boolean {
     const events = nativePhase("events", () => app.events());
+    if (events.length)
+      noteNativePump((sample) => {
+        // The OS's clock (`nativeNow`) is any window's.
+        const record = records.values().next().value;
+        if (record && !record.disposed) sample.eventsReadAt = record.os.poll().nativeNow;
+      });
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;
     nativePhase("events", () => {
@@ -1078,6 +1090,7 @@ export function createNativeWindowHost(
     attachWindow() {},
     revealReady: options.revealReady ?? (() => Promise.resolve()),
     pump,
+    pending: () => !disposed && (app.pending() > 0 || render.wantsDraw()),
     refreshRate,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,

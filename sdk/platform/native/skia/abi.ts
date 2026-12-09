@@ -327,6 +327,7 @@ export const symbols = {
     returns: "i32",
   },
   ys_app_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
+  ys_app_pending: { args: ["u32"], returns: "i32" },
   ys_app_cursor: {
     args: ["u32", "i32", "buffer", "buffer_length", "i32", "i32", "i32", "i32"],
     returns: "i32",

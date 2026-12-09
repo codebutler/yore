@@ -456,6 +456,9 @@ YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t
                                  uint8_t *out, size_t outBytes) YORE_NOEXCEPT;
 /* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
 YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
+/* Drains SDL's queue like ys_app_poll; returns how many events wait for
+   ys_app_event (an idle run loop's check before running a turn). */
+YORE_EXPORT int ys_app_pending(uint32_t app) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */

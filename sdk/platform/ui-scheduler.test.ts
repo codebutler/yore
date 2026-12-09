@@ -22,3 +22,17 @@ test("nextDue says when the scheduler next has work", () => {
   expect(scheduler.nextDue()).toBeNull();
   scheduler.dispose();
 });
+
+test("onSchedule hears every piece of work scheduled until it unsubscribes", () => {
+  const scheduler = new ManualUiScheduler();
+  let heard = 0;
+  const stop = scheduler.onSchedule(() => heard++);
+  scheduler.microtask(() => {});
+  scheduler.frame(() => {});
+  scheduler.delay(10, () => {});
+  expect(heard).toBe(3);
+  stop();
+  scheduler.delay(10, () => {});
+  expect(heard).toBe(3);
+  scheduler.dispose();
+});

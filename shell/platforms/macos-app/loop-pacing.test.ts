@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   createDisplayPeriod,
+  createLoopWake,
+  IDLE_CHECK_MS,
+  IDLE_TURN_MS,
+  waitWhileIdle,
   displayPeriodMs,
   FALLBACK_REFRESH_HZ,
   IDLE_POLL_MS,
@@ -66,5 +70,95 @@ describe("run loop pacing", () => {
     time += REFRESH_READ_MS / 2;
     expect(period()).toBeCloseTo(1000 / 60);
     expect(reads).toBe(2);
+  });
+});
+
+describe("the idle wait", () => {
+  /** A fake clock: each sleep moves time on by what it was asked. */
+  function clock() {
+    let time = 0;
+    const sleeps: number[] = [];
+    return {
+      sleeps,
+      now: () => time,
+      sleep: (ms: number) => {
+        sleeps.push(ms);
+        time += ms;
+        return Promise.resolve();
+      },
+    };
+  }
+
+  test("checks every interval until a check wants a turn", async () => {
+    const c = clock();
+    let checks = 0;
+    const made = await waitWhileIdle({
+      ...c,
+      check: () => ++checks === 3,
+      nextDueMs: () => null,
+      closed: () => false,
+    });
+    expect(made).toBe(3);
+    expect(c.sleeps).toEqual([IDLE_CHECK_MS, IDLE_CHECK_MS, IDLE_CHECK_MS]);
+  });
+
+  test("a timer due sooner shortens the wait; a whole turn runs at least every IDLE_TURN_MS", async () => {
+    const c = clock();
+    const made = await waitWhileIdle({
+      ...c,
+      check: () => false,
+      nextDueMs: () => 3,
+      closed: () => false,
+    });
+    expect(c.sleeps.every((ms) => ms <= 3)).toBe(true);
+    expect(c.now()).toBe(IDLE_TURN_MS);
+    expect(made).toBe(c.sleeps.length);
+  });
+
+  test("a closed loop stops waiting without another check", async () => {
+    const c = clock();
+    let checks = 0;
+    let closed = false;
+    const made = await waitWhileIdle({
+      ...c,
+      check: () => {
+        checks++;
+        closed = true;
+        return false;
+      },
+      nextDueMs: () => null,
+      closed: () => closed,
+    });
+    expect(made).toBe(1);
+    expect(checks).toBe(1);
+  });
+
+  test("a wake ends the sleep at once; one with no sleep waiting is dropped", async () => {
+    const pending = new Map<number, () => void>();
+    let next = 0;
+    const wake = createLoopWake({
+      set: (fn) => {
+        pending.set(++next, fn);
+        return next;
+      },
+      clear: (handle) => {
+        pending.delete(handle as number);
+      },
+    });
+    wake.wake();
+    let woke = false;
+    const sleeping = wake.sleep(1000).then(() => {
+      woke = true;
+    });
+    await Promise.resolve();
+    expect(woke).toBe(false);
+    wake.wake();
+    await sleeping;
+    expect(woke).toBe(true);
+    expect(pending.size).toBe(0);
+    // A sleep that runs out resolves by its timer.
+    const timed = wake.sleep(5);
+    for (const fn of pending.values()) fn();
+    await timed;
   });
 });

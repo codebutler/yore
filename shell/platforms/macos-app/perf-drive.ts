@@ -194,6 +194,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
         shoot(win, `before-${segment.label}`);
         log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
       }
+      const first = index === 0;
       segment.step(win, index, target);
       index++;
       const over =
@@ -204,7 +205,11 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
         index = 0;
         at++;
       }
-      return !segment.quiet;
+      // A segment's first step counts as input even when quiet, so the
+      // loop takes its next turn at once and that turn's sample is the
+      // segment's first: an idle loop would otherwise leave the previous
+      // segment's last sample open across its wait.
+      return first || !segment.quiet;
     },
   };
 }

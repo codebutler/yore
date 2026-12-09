@@ -328,6 +328,7 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
       return handle;
     },
     events: () => queue.splice(0),
+    pending: () => queue.length,
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

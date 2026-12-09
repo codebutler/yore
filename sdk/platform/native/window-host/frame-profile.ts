@@ -68,6 +68,10 @@ export interface NativePumpSample {
   presented: number;
   /** A draw skipped: two frames already on the GPU. */
   inFlightSkips: number;
+  /** When the pump read OS events, on the OS's media clock (ms, as
+   *  `CACurrentMediaTime`): a script that posts input stamped on the same
+   *  clock measures how long each waited. Null with no event. */
+  eventsReadAt: number | null;
   /** `present()` answered false (no drawable). */
   presentRefused: number;
   geometryChanged: number;
@@ -213,6 +217,7 @@ export function beginNativePump(): () => void {
     phases: {},
     presented: 0,
     inFlightSkips: 0,
+    eventsReadAt: null,
     presentRefused: 0,
     geometryChanged: 0,
     surfacePixels: 0,

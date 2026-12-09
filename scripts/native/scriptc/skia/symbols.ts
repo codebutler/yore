@@ -420,6 +420,7 @@ declare function sc_ys_app_menu_test(
   a4: Uint8Array,
 ): number;
 declare function sc_ys_app_poll(a0: number, a1: Uint8Array): number;
+declare function sc_ys_app_pending(a0: number): number;
 declare function sc_ys_app_cursor(
   a0: number,
   a1: number,
@@ -1005,6 +1006,7 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ) => sc_ys_app_menu_test(a0, a1, span(a2, a3), span(a4, a5)),
   ys_app_poll: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_app_poll(a0, span(a1, a2)),
+  ys_app_pending: (a0: number) => sc_ys_app_pending(a0),
   ys_app_cursor: (
     a0: number,
     a1: number,

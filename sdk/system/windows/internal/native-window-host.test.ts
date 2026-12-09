@@ -689,6 +689,36 @@ test("a pump says whether it had something to do, so the run loop knows when to 
   }
 });
 
+test("pending says, cheaply, whether a pump would have something to do", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    await s.settle();
+    s.host.pump();
+    expect(s.host.pending()).toBe(false);
+    // An OS event waiting is.
+    pointerAt(s, osA, 2, 350, 260);
+    expect(s.host.pending()).toBe(true);
+    expect(s.host.pump()).toBe(true);
+    await s.settle();
+    s.host.pump();
+    expect(s.host.pending()).toBe(false);
+    // So is a window invalidated outside a pump (an image landed).
+    const tree = s.render.renderer.tree(windowSystem(a).frameId());
+    tree.invalidate();
+    expect(s.host.pending()).toBe(true);
+    expect(s.host.pump()).toBe(true);
+    expect(s.host.pending()).toBe(false);
+    // A window off screen waits to be shown, not for a pump.
+    osA.onScreen = false;
+    tree.invalidate();
+    expect(s.host.pump()).toBe(false);
+    expect(s.host.pending()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a frame gesture saves the place and size the window reopens at", async () => {
   const s = standalone();
   try {

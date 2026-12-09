@@ -1365,6 +1365,18 @@ YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) noexcept {
     }
   });
 }
+// Drains SDL's queue into the app's (as ys_app_poll does) and answers how
+// many events wait there: a run loop with nothing else to do asks this
+// between its turns, and runs one only when it is not 0.
+YORE_EXPORT int ys_app_pending(uint32_t app) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    @autoreleasepool {
+      auto owner = get<MetalApp>(app);
+      owner->pump();
+      return static_cast<int>(std::min<size_t>(owner->events.size(), INT_MAX));
+    }
+  });
+}
 // The app's pointer cursor, shown over whichever of its windows the pointer
 // is in (SDL's cursor is the process's). With no pixels: SDL_SystemCursor
 // `system`, or -1 to hide the cursor. With pixels: a colour cursor of

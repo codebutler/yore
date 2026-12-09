@@ -10,11 +10,18 @@
 // window's screen's (`NativeWindowHost.refreshRate`, the maximum of an
 // adaptive screen), 60 Hz when the host cannot tell.
 //
-// An idle turn (none of that) is followed when the scheduler's next timer is
-// due, or after `IDLE_POLL_MS`, whichever comes first: the loop still has to
-// ask the OS for input, as the host has no way to wait for it without also
-// stopping the JavaScript event loop (image and text-layout completions,
-// timers) that the app depends on.
+// After an idle turn (none of that) the loop waits for a reason to run the
+// next (`waitWhileIdle`): work scheduled or a window invalidated wakes it at
+// once (`createLoopWake`), and every `IDLE_CHECK_MS` it asks the host,
+// cheaply, whether OS input waits. It cannot sleep until that input
+// arrives: AppKit hands events to the main thread only while it pumps, and
+// that thread waits in the JavaScript event loop, which nothing in the OS
+// signals when an event is queued: AppKit's own event thread receives the
+// window server's messages, so a watch on the app's mach ports sees nothing
+// arrive, and the session's input counters lag by tens of milliseconds. So
+// the check is a poll, but one that takes the OS's events into the app's
+// queue and reads its length, not a whole turn. Every `IDLE_TURN_MS` a whole turn
+// runs anyway, for what no check sees (a reduced-motion change, a menu).
 //
 // The desktop (scripts/native/desktop.ts) paces differently on purpose: one
 // renderer, frames scheduled through its own `scheduler.frame`, a 4 ms pump.
@@ -22,10 +29,17 @@
 /** The refresh rate assumed when the host cannot tell, Hz. */
 export const FALLBACK_REFRESH_HZ = 60;
 
-/** How long an idle loop waits before asking the OS for input again, ms: one
- *  60 Hz frame, so the first input after a pause waits at most that long
- *  before its turn. `YORE_NATIVE_IDLE_POLL_MS` changes it for a measurement. */
+/** How long a loop that can only poll with whole turns (scriptc's
+ *  `runStandaloneWindow`) waits after an idle one, ms: one 60 Hz frame. */
 export const IDLE_POLL_MS = 1000 / 60;
+
+/** How long an idle loop waits before asking the host for input again, ms:
+ *  the first input after a pause waits at most this long before its turn.
+ *  `YORE_NATIVE_IDLE_POLL_MS` changes it for a measurement. */
+export const IDLE_CHECK_MS = 8;
+
+/** The longest an idle loop goes without a whole turn, ms. */
+export const IDLE_TURN_MS = 250;
 
 /** How often the loop asks the host for the display's refresh rate again, ms
  *  (a window may move to another screen). */
@@ -77,4 +91,78 @@ export function createDisplayPeriod(
     }
     return period;
   };
+}
+
+/** Wakes a run loop's wait early. `sleep` resolves after `ms`, or as soon as
+ *  `wake` is called while it waits; a wake with no wait pending is dropped
+ *  (the turn that follows reads the state it was about). */
+export interface LoopWake {
+  readonly wake: () => void;
+  readonly sleep: (ms: number) => Promise<void>;
+}
+
+export function createLoopWake(
+  timers: {
+    set(fn: () => void, ms: number): unknown;
+    clear(handle: unknown): void;
+  } = {
+    set: (fn, ms) => setTimeout(fn, ms),
+    clear: (handle) => {
+      clearTimeout(handle as ReturnType<typeof setTimeout>);
+    },
+  },
+): LoopWake {
+  let waiting: (() => void) | null = null;
+  return {
+    wake: () => {
+      const done = waiting;
+      waiting = null;
+      done?.();
+    },
+    sleep: (ms) => {
+      return new Promise<void>((resolve) => {
+        const timer = timers.set(() => {
+          waiting = null;
+          resolve();
+        }, ms);
+        waiting = () => {
+          timers.clear(timer);
+          resolve();
+        };
+      });
+    },
+  };
+}
+
+export interface IdleLoop {
+  /** A wake-aware sleep (`LoopWake.sleep`). */
+  readonly sleep: (ms: number) => Promise<void>;
+  /** The cheap check: true when a whole turn is wanted now. */
+  check(): boolean;
+  /** Ms until the scheduler next has work (`ManualUiScheduler.nextDue`). */
+  nextDueMs(): number | null;
+  closed(): boolean;
+  now(): number;
+  /** `IDLE_CHECK_MS` and `IDLE_TURN_MS` by default. */
+  checkMs?: number;
+  turnMs?: number;
+}
+
+/** Waits after an idle turn until the next turn is wanted: `check` says so,
+ *  the loop closed, or `turnMs` passed. Each wait is the check interval or
+ *  the time until the scheduler's next timer, whichever is sooner. Returns
+ *  how many checks it made. */
+export async function waitWhileIdle(loop: IdleLoop): Promise<number> {
+  const checkMs = loop.checkMs ?? IDLE_CHECK_MS;
+  const turnMs = loop.turnMs ?? IDLE_TURN_MS;
+  const start = loop.now();
+  let checks = 0;
+  for (;;) {
+    const left = turnMs - (loop.now() - start);
+    if (left <= 0) return checks;
+    await loop.sleep(Math.max(0, Math.min(checkMs, loop.nextDueMs() ?? Infinity, left)));
+    if (loop.closed()) return checks;
+    checks++;
+    if (loop.check()) return checks;
+  }
 }

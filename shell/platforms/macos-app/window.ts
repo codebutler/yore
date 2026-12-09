@@ -28,7 +28,14 @@ import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { nativePerfDrive } from "./perf-drive.ts";
-import { createDisplayPeriod, IDLE_POLL_MS, nextTurnDue } from "./loop-pacing.ts";
+import {
+  createDisplayPeriod,
+  createLoopWake,
+  IDLE_CHECK_MS,
+  IDLE_POLL_MS,
+  nextTurnDue,
+  waitWhileIdle,
+} from "./loop-pacing.ts";
 import {
   beginNativePump,
   nativeFrameProfileJson,
@@ -53,8 +60,9 @@ import {
  *  (loop-pacing.ts). */
 const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
 /** `YORE_NATIVE_IDLE_POLL_MS`: an idle loop's poll for input, ms, for a
- *  measurement (`IDLE_POLL_MS` by default). */
-const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]) ?? IDLE_POLL_MS;
+ *  measurement (`IDLE_CHECK_MS` for the app loop, `IDLE_POLL_MS` for the
+ *  one-window loop, by default). */
+const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]);
 
 function optionalNumber(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
@@ -398,7 +406,7 @@ export async function runStandaloneWindow(
         now,
         periodMs: period(),
         nextDueMs,
-        idleMs: IDLE_POLL,
+        idleMs: IDLE_POLL ?? IDLE_POLL_MS,
       });
       await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
     }
@@ -493,6 +501,10 @@ export async function runStandaloneApp(
     },
   };
   const app = native.createApp();
+  // Wakes the loop's idle wait for work scheduled or a window invalidated
+  // while it waits (an image landing, a timer's callback).
+  const wake = createLoopWake();
+  const stopScheduleWake = scheduler.onSchedule(wake.wake);
   const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
   // macOS's appearance (dark mode, reduced motion), read before the first
   // frame and on every pump, with the user's own choices over it.
@@ -533,6 +545,7 @@ export async function runStandaloneApp(
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
     },
+    invalidated: wake.wake,
   });
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
     promiseFrom(() => {
@@ -620,6 +633,13 @@ export async function runStandaloneApp(
       },
     });
     const period = createDisplayPeriod(() => host.refreshRate());
+    // An idle loop's cheap check: the scheduler's due work runs, a measuring
+    // drive steps, and the host says whether OS input or a draw waits.
+    const idleCheck = () => {
+      advanceScheduler();
+      if (drive?.step()) return true;
+      return scheduler.nextDue() === 0 || host.pending();
+    };
     let due = performance.now();
     stopTicker();
     while (!session.closed()) {
@@ -652,17 +672,25 @@ export async function runStandaloneApp(
       }
       const nextDueMs = scheduler.nextDue();
       const now = performance.now();
-      due = nextTurnDue({
-        busy: busy || nextDueMs === 0,
-        due,
-        now,
-        periodMs: period(),
-        nextDueMs,
-        idleMs: IDLE_POLL,
+      busy ||= nextDueMs === 0;
+      if (busy || LOOP_SLEEP_MS !== null) {
+        due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
+        await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
+        continue;
+      }
+      // Idle: wait for a reason to take the next turn (loop-pacing.ts).
+      await waitWhileIdle({
+        sleep: wake.sleep,
+        check: idleCheck,
+        nextDueMs: () => scheduler.nextDue(),
+        closed: () => session?.closed() ?? true,
+        now: () => performance.now(),
+        checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
       });
-      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
+      due = performance.now();
     }
   } finally {
+    stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();
     menuBar = null;

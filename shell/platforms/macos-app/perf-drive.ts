@@ -296,6 +296,17 @@ const SEGMENTS: Record<string, () => Segment[]> = {
     resize("resize-shrink", 40, -16, -12),
     idle("idle", 30),
   ],
+  // A trackpad: one wheel event a display frame, as macOS delivers a
+  // precise scroll. 0.75 lines (12 px) a frame is a steady read-along
+  // scroll; 2 lines (32 px) a brisk flick. Each covers ~2,900 / ~3,800 px.
+  pad: () => [
+    wheel(-0.75, 240, "pad-cold-down"),
+    wheel(0.75, 240, "pad-up"),
+    wheel(-0.75, 240, "pad-warm-down"),
+    wheel(-2, 120, "flick-down"),
+    wheel(2, 120, "flick-up"),
+    idle("idle", 30),
+  ],
   // A fling: 8 lines (128 px) a pump, cold then back up through ~11,500 px.
   fast: () => [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
   // The same warm scroll at ~2x the window area: does it scale with pixels?

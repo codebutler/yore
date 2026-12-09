@@ -450,6 +450,7 @@ export class EngineSceneLayout implements LaidOutScene {
     readonly unrested: ReadonlySet<WidgetId>;
     readonly inputs: unknown;
     readonly scrollOffsets: unknown;
+    readonly measuredOutside: ReadonlySet<WidgetId>;
   } | null = null;
   #visited = 0;
 
@@ -716,10 +717,13 @@ export class EngineSceneLayout implements LaidOutScene {
           )
             found.add(id);
         };
-        // Only a node the environment measures from outside may answer
-        // otherwise when the inputs change: visit those, not the tree (an
-        // image that loads restyles itself, not every tile beside it).
-        if (!sameInputs) for (const id of changes.measuredOutside) if (attached(id)) found.add(id);
+        // Only a node the environment measures from outside, now or last
+        // flush, may answer otherwise when the inputs change: visit those,
+        // not the tree (an image that loads restyles itself, not every tile
+        // beside it).
+        if (!sameInputs)
+          for (const set of [since.measuredOutside, changes.measuredOutside])
+            for (const id of set) if (attached(id)) found.add(id);
         for (const id of since.unrested) interactionChanged(id);
         for (const id of changes.unrested) interactionChanged(id);
         seeds = found;
@@ -2094,6 +2098,7 @@ export class EngineSceneLayout implements LaidOutScene {
                   unrested: new Set(changes.unrested),
                   inputs: plainClone(changes.inputs),
                   scrollOffsets: plainClone(changes.scrollOffsets),
+                  measuredOutside: new Set(changes.measuredOutside),
                 }
               : null;
           return;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
@@ -12,7 +12,12 @@ import {
   type TopoTileInput,
 } from "../../apps/atlas/topo/format.ts";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
-import { assembleTopoDisc, TOPO_FILE, VOLUME_LABEL } from "./build-topo-disc.mjs";
+import {
+  assembleTopoDisc,
+  TOPO_FILE,
+  VOLUME_LABEL,
+  writeTopoDiscFromFiles,
+} from "./build-topo-disc.mjs";
 import { isoMeta, isoReader } from "./tiger/iso-files.ts";
 
 const BUILD_MS = 60_000;
@@ -155,6 +160,128 @@ describe("the atlas-topo disc builder", () => {
         const file = await isoReader(isoBytes);
         const hdr = readTopoHeader(file(`/${TOPO_FILE}`));
         expect(hdr.count).toBe(1);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    BUILD_MS,
+  );
+
+  test(
+    "writeTopoDiscFromFiles matches assembleTopoDisc byte-for-byte and enforces maxBytes",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atlas-topo-stream-"));
+      try {
+        const jpgBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+        const p1 = join(dir, "a.png");
+        const p2 = join(dir, "b.jpg");
+        writeFileSync(p1, fakePng(7));
+        writeFileSync(p2, jpgBytes);
+
+        const mem = assembleTopoDisc({
+          tiles: [
+            {
+              z: 6,
+              west: -88,
+              south: 31,
+              east: -86,
+              north: 32,
+              year: 1953,
+              scale: 250_000,
+              sheet: "Andalusia",
+              mime: 0,
+              bytes: fakePng(7),
+            },
+            {
+              z: 4,
+              west: -88,
+              south: 28,
+              east: -80,
+              north: 32,
+              year: 1970,
+              scale: 250_000,
+              sheet: "Regional Overview",
+              mime: 1,
+              bytes: jpgBytes,
+            },
+          ],
+          scale: 250_000,
+        });
+
+        const diskEntries = [
+          {
+            z: 6,
+            west: -88,
+            south: 31,
+            east: -86,
+            north: 32,
+            year: 1953,
+            scale: 250_000,
+            sheet: "Andalusia",
+            mime: 0 as const,
+            filePath: p1,
+          },
+          {
+            z: 4,
+            west: -88,
+            south: 28,
+            east: -80,
+            north: 32,
+            year: 1970,
+            scale: 250_000,
+            sheet: "Regional Overview",
+            mime: 1 as const,
+            filePath: p2,
+          },
+        ];
+        const outIso = join(dir, "stream.iso");
+        const report = writeTopoDiscFromFiles({
+          entries: diskEntries,
+          scale: 250_000,
+          out: outIso,
+          maxBytes: 2_000_000,
+        });
+        const outIsoRev = join(dir, "stream-rev.iso");
+        const reportRev = writeTopoDiscFromFiles({
+          entries: diskEntries.slice().reverse(),
+          scale: 250_000,
+          out: outIsoRev,
+          maxBytes: 2_000_000,
+        });
+
+        const diskIso = new Uint8Array(readFileSync(outIso));
+        expect(report.sha256).toBe(reportRev.sha256);
+        expect(report.sha256).toBe(sha(diskIso));
+        expect(report.bytes).toBe(mem.report.bytes);
+        expect(report.tileBytes).toBe(mem.report.tileBytes);
+
+        const [memReader, diskReader] = await Promise.all([isoReader(mem.iso), isoReader(diskIso)]);
+        expect(diskReader(`/${TOPO_FILE}`)).toEqual(memReader(`/${TOPO_FILE}`));
+        expect(diskReader("/meta.json")).toEqual(memReader("/meta.json"));
+
+        const tinyIso = join(dir, "too-big.iso");
+        expect(() =>
+          writeTopoDiscFromFiles({
+            entries: [
+              {
+                z: 6,
+                west: -88,
+                south: 31,
+                east: -86,
+                north: 32,
+                year: 1953,
+                scale: 250_000,
+                sheet: "Andalusia",
+                mime: 0,
+                filePath: p1,
+              },
+            ],
+            out: tinyIso,
+            maxBytes: 1024,
+          }),
+        ).toThrow(/exceeds budget/i);
+        expect(existsSync(tinyIso)).toBe(false);
+        expect(existsSync(`${tinyIso}.part`)).toBe(false);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

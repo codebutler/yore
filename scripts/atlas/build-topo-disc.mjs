@@ -6,11 +6,31 @@
 /** @import { TopoMime, TopoTileInput } from "../../apps/atlas/topo/format.ts" */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve } from "node:path";
 import { deflateRawSync, gzipSync } from "node:zlib";
-import { encodeTopoTiles, TOPO_FILE } from "../../apps/atlas/topo/format.ts";
-import { buildIso } from "../lib/iso-builder.ts";
+import { ByteWriter } from "../../apps/atlas/tiger/codec.ts";
+import { writeU64 } from "../../apps/atlas/tiger/streets.ts";
+import {
+  encodeTopoTiles,
+  TOPO_FILE,
+  TOPO_HEADER_BYTES,
+  TOPO_MAGIC,
+} from "../../apps/atlas/topo/format.ts";
+import { buildIso, buildIsoFromDir } from "../lib/iso-builder.ts";
 
 export const VOLUME_LABEL = "Atlas Topo";
 export { TOPO_FILE };
@@ -78,6 +98,191 @@ export function assembleTopoDisc(opts) {
   };
 }
 
+/** @param {string} a @param {string} b */
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** @param {number} deg */
+const toE5 = (deg) => Math.round(deg * 1e5);
+
+/**
+ * Computes SHA-256 of a file on disk without buffering the whole image in RAM.
+ * @param {string} filePath
+ * @returns {string}
+ */
+function sha256File(filePath) {
+  const hash = createHash("sha256");
+  const buf = Buffer.allocUnsafe(4 * 1024 * 1024);
+  const fd = openSync(filePath, "r");
+  try {
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      hash.update(buf.subarray(0, n));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
+
+/**
+ * @typedef {{
+ *   readonly z: number;
+ *   readonly west: number;
+ *   readonly south: number;
+ *   readonly east: number;
+ *   readonly north: number;
+ *   readonly year: number;
+ *   readonly scale: number;
+ *   readonly sheet: string;
+ *   readonly mime: TopoMime;
+ *   readonly filePath: string;
+ * }} TopoTileFileEntry
+ */
+
+/**
+ * Streams tile image files into a disk-backed `ATT1` archive and packs the
+ * deterministic ISO via `xorriso` (`buildIsoFromDir`) without holding all tiles
+ * or the finished ISO image in Node/Bun memory.
+ * @param {{ entries: readonly TopoTileFileEntry[], scale?: number, out: string, maxBytes?: number }} opts
+ */
+export function writeTopoDiscFromFiles(opts) {
+  const { entries, scale = 250_000, out, maxBytes } = opts;
+  const ordered = [...entries].sort(
+    (a, b) =>
+      a.z - b.z ||
+      toE5(a.west) - toE5(b.west) ||
+      toE5(a.south) - toE5(b.south) ||
+      toE5(a.east) - toE5(b.east) ||
+      toE5(a.north) - toE5(b.north) ||
+      a.year - b.year ||
+      a.scale - b.scale ||
+      byText(a.sheet, b.sheet),
+  );
+
+  /** @type {string[]} */
+  const sheets = [];
+  /** @type {Map<string, number>} */
+  const sheetIds = new Map();
+  let minYear = Infinity;
+  let maxYear = -Infinity;
+  for (const t of ordered) {
+    if (!sheetIds.has(t.sheet)) {
+      sheetIds.set(t.sheet, sheets.length);
+      sheets.push(t.sheet);
+    }
+    if (t.year > 0) {
+      if (t.year < minYear) minYear = t.year;
+      if (t.year > maxYear) maxYear = t.year;
+    }
+  }
+  /** @type {[number, number] | null} */
+  const years = Number.isFinite(minYear) && Number.isFinite(maxYear) ? [minYear, maxYear] : null;
+
+  const utf8 = new TextEncoder();
+  const w = new ByteWriter().uvarint(sheets.length);
+  for (const s of sheets) {
+    const b = utf8.encode(s);
+    w.uvarint(b.length).bytes(b);
+  }
+  w.uvarint(ordered.length);
+
+  const stageDir = mkdtempSync(join(tmpdir(), "pc-topo-stage-"));
+  const outAbs = resolve(out);
+  mkdirSync(dirname(outAbs), { recursive: true });
+  const partPath = `${outAbs}.part`;
+  rmSync(partPath, { force: true });
+
+  try {
+    const binPath = join(stageDir, TOPO_FILE);
+    mkdirSync(dirname(binPath), { recursive: true });
+    let payloadLen = 0;
+    let dirLen = 0;
+
+    const fd = openSync(binPath, "w");
+    try {
+      writeSync(fd, Buffer.alloc(TOPO_HEADER_BYTES));
+      for (const t of ordered) {
+        if (!Number.isInteger(t.z) || t.z < 0 || t.z > 255) {
+          throw new RangeError(`topo: zoom level ${String(t.z)} out of 0..255`);
+        }
+        const tileBytes = readFileSync(t.filePath);
+        const sid = sheetIds.get(t.sheet) ?? 0;
+        w.u8(t.z)
+          .u8(t.mime)
+          .uvarint(t.year)
+          .uvarint(t.scale)
+          .svarint(toE5(t.west))
+          .svarint(toE5(t.south))
+          .svarint(toE5(t.east))
+          .svarint(toE5(t.north))
+          .uvarint(sid)
+          .uvarint(tileBytes.length);
+        writeSync(fd, tileBytes);
+        payloadLen += tileBytes.length;
+      }
+
+      const dir = deflate(w.finish());
+      dirLen = dir.length;
+      writeSync(fd, dir);
+
+      const dirOffset = TOPO_HEADER_BYTES + payloadLen;
+      const hdr = new Uint8Array(TOPO_HEADER_BYTES);
+      for (let i = 0; i < 4; i += 1) hdr[i] = TOPO_MAGIC.charCodeAt(i);
+      const dv = new DataView(hdr.buffer);
+      dv.setUint32(4, 1, true);
+      dv.setUint32(8, ordered.length, true);
+      writeU64(dv, 12, dirOffset);
+      dv.setUint32(20, dirLen, true);
+      writeSync(fd, hdr, 0, hdr.length, 0);
+    } finally {
+      closeSync(fd);
+    }
+
+    const tileBytes = TOPO_HEADER_BYTES + payloadLen + dirLen;
+    const meta = {
+      format: "topo",
+      topo: {
+        file: TOPO_FILE,
+        tiles: ordered.length,
+        scale,
+        years,
+      },
+    };
+    writeFileSync(join(stageDir, "meta.json"), gzip(utf8.encode(JSON.stringify(meta))));
+
+    buildIsoFromDir({
+      volumeLabel: VOLUME_LABEL,
+      dir: stageDir,
+      out: partPath,
+      joliet: true,
+      rockRidge: true,
+    });
+
+    const bytes = statSync(partPath).size;
+    if (maxBytes !== undefined && bytes > maxBytes) {
+      throw new Error(
+        `atlas-topo ISO size ${String(bytes)} exceeds budget ${String(maxBytes)} bytes`,
+      );
+    }
+    renameSync(partPath, outAbs);
+
+    const report = {
+      volumeLabel: VOLUME_LABEL,
+      bytes,
+      sha256: sha256File(outAbs),
+      tiles: ordered.length,
+      scale,
+      years,
+      tileBytes,
+    };
+    writeFileSync(`${outAbs}.json`, JSON.stringify(report, null, 2) + "\n");
+    return report;
+  } finally {
+    rmSync(partPath, { force: true });
+    rmSync(stageDir, { recursive: true, force: true });
+  }
+}
+
 /**
  * @param {unknown} mimeValue
  * @param {string} filePath
@@ -116,7 +321,7 @@ function reqNum(raw, key, index) {
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ tilesManifest?: string, out?: string, scale: number }} */
+  /** @type {{ tilesManifest?: string, out?: string, scale: number, maxBytes?: number }} */
   const o = { scale: 250_000 };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -126,6 +331,10 @@ function parseArgs(argv) {
       const n = Number(argv[++i]);
       if (!Number.isFinite(n) || n <= 0) throw new Error("--scale must be a positive number");
       o.scale = n;
+    } else if (a === "--max-bytes") {
+      const n = Number(argv[++i]);
+      if (!Number.isFinite(n) || n <= 0) throw new Error("--max-bytes must be a positive number");
+      o.maxBytes = n;
     } else {
       throw new Error(`unknown argument ${String(a)}`);
     }
@@ -137,16 +346,17 @@ function parseArgs(argv) {
     tilesManifest: o.tilesManifest,
     out: o.out,
     scale: o.scale,
+    maxBytes: o.maxBytes,
   };
 }
 
 /**
- * Reads a JSON tiles manifest file into `TopoTileInput[]`.
+ * Reads a JSON tiles manifest file into `TopoTileFileEntry[]`.
  * @param {string} manifestPath
  * @param {number} defaultScale
- * @returns {TopoTileInput[]}
+ * @returns {TopoTileFileEntry[]}
  */
-function loadManifestTiles(manifestPath, defaultScale) {
+function loadManifestEntries(manifestPath, defaultScale) {
   const absManifest = resolve(manifestPath);
   const baseDir = dirname(absManifest);
   const parsed = /** @type {unknown} */ (JSON.parse(readFileSync(absManifest, "utf8")));
@@ -154,8 +364,8 @@ function loadManifestTiles(manifestPath, defaultScale) {
     throw new Error("tiles-manifest must be a JSON array");
   }
   const items = /** @type {readonly unknown[]} */ (parsed);
-  /** @type {TopoTileInput[]} */
-  const tiles = [];
+  /** @type {TopoTileFileEntry[]} */
+  const entries = [];
   for (let i = 0; i < items.length; i += 1) {
     const entry = items[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -170,10 +380,9 @@ function loadManifestTiles(manifestPath, defaultScale) {
     if (typeof sheet !== "string") {
       throw new Error(`manifest[${String(i)}]: missing "sheet" name`);
     }
-    const absTile = resolve(baseDir, relFile);
-    const bytes = new Uint8Array(readFileSync(absTile));
+    const filePath = resolve(baseDir, relFile);
     const scaleVal = obj.scale === undefined ? defaultScale : reqNum(obj, "scale", i);
-    tiles.push({
+    entries.push({
       z: reqNum(obj, "z", i),
       west: reqNum(obj, "west", i),
       south: reqNum(obj, "south", i),
@@ -182,26 +391,21 @@ function loadManifestTiles(manifestPath, defaultScale) {
       year: reqNum(obj, "year", i),
       scale: scaleVal,
       sheet,
-      mime: inferMime(obj.mime, absTile, i),
-      bytes,
+      mime: inferMime(obj.mime, filePath, i),
+      filePath,
     });
   }
-  return tiles;
+  return entries;
 }
 
 if (import.meta.main) {
   const args = parseArgs(process.argv.slice(2));
-  const tiles = loadManifestTiles(args.tilesManifest, args.scale);
-  const { iso, report } = assembleTopoDisc({ tiles, scale: args.scale });
-  mkdirSync(dirname(args.out), { recursive: true });
-  const part = `${args.out}.part`;
-  rmSync(part, { force: true });
-  try {
-    writeFileSync(part, iso);
-    renameSync(part, args.out);
-  } finally {
-    rmSync(part, { force: true });
-  }
-  writeFileSync(`${args.out}.json`, JSON.stringify(report, null, 2) + "\n");
+  const entries = loadManifestEntries(args.tilesManifest, args.scale);
+  const report = writeTopoDiscFromFiles({
+    entries,
+    scale: args.scale,
+    out: args.out,
+    maxBytes: args.maxBytes,
+  });
   console.log(`${String(report.bytes)} bytes, sha256 ${report.sha256}`);
 }

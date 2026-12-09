@@ -177,7 +177,8 @@ function directoryAsSource(p: DirectorySource): Source {
     evidence: p.evidence,
     languages: p.languages,
     verified: p.verified,
-    caveats: `Phone directory (${p.listings} listings${p.listings === "business" ? "" : "; residential records are never fetched or stored"}). ${p.caveats ?? ""}`.trim(),
+    caveats:
+      `Phone directory (${p.listings} listings${p.listings === "business" ? "" : "; residential records are never fetched or stored"}). ${p.caveats ?? ""}`.trim(),
     origin: p.origin,
   };
 }
@@ -200,7 +201,7 @@ for (const f of findings) {
   }
   for (const m of manual) {
     const s = all.find((x) => x.id === m.source);
-    if (!s || s.availability.state === "lost") continue;
+    if (!s || s.availability.state === "lost" || s.availability.state === "local") continue;
     const p = pick.get(m.source) ?? { url: m.url, notes: [], reasons: [] };
     p.notes.push(m.note);
     p.reasons.push(m.reason);
@@ -322,8 +323,8 @@ for (const c of cands.values()) {
               : section === "institution" && onSite
                 ? `On-site consultation at ${new URL(c.url).hostname}; no download.`
                 : section === "institution"
-                ? `Only members of a subscribing institution (${new URL(c.url).hostname}); no self sign-up.`
-                : `Purchase or written request to ${s.publisher}.`,
+                  ? `Only members of a subscribing institution (${new URL(c.url).hostname}); no self sign-up.`
+                  : `Purchase or written request to ${s.publisher}.`,
         }
       : {}),
     gotchas: [`Why manual: ${reason}.`, s.availability.method, ...c.notes]

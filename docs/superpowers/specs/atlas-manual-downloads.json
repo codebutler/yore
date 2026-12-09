@@ -725,11 +725,11 @@
       "source": "grl-geus-250k-cd",
       "edition": "2003",
       "title": "Digital topographic data set of North and Northeast Greenland, 1:250,000 (and 1:100,000 for ~90%), on CD-ROM (Greenland)",
-      "adds": "World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata; the GEUS metadata record redirected on two attempts.",
-      "page": "https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980",
-      "steps": "Open https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. GEUS report PDF seen in search results; metadata redirect on retry Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.",
-      "licence": "not recorded",
+      "adds": "World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON inspected 2026-12-09: licensed CC BY 4.0; publishes ArcGIS REST/WMS/WMTS and report CD publication metadata, no bulk vector download URL.",
+      "page": "https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980",
+      "steps": "Open https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.",
+      "gotchas": "Why manual: other. GeoNetwork JSON record read: CC BY 4.0; WMS/WMTS/ESRI REST services + CD report publication record, no bulk vector zip Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.",
+      "licence": "CC BY 4.0",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -947,6 +947,21 @@
     },
     {
       "section": "searches",
+      "source": "plus.cobiss.net",
+      "edition": "searches",
+      "title": "plus.cobiss.net: 2 searches for Serbia, Slovenia",
+      "adds": "World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.",
+      "page": "https://plus.cobiss.net/",
+      "steps": "In a browser, open https://plus.cobiss.net/ and run: Serbian library network catalogue (robots.txt precondition) [sr]; COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.",
+      "gotchas": "Automated access failed: robots.txt disallows ClaudeBot (User-agent: ClaudeBot / Disallow: / on Serbian COBISS+ successor) / robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched",
+      "licence": "per record",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "searches",
       "source": "catalogue.nla.gov.au",
       "edition": "searches",
       "title": "catalogue.nla.gov.au: 2 searches for Australia",
@@ -1127,6 +1142,21 @@
     },
     {
       "section": "searches",
+      "source": "catalogo.sinabi.go.cr",
+      "edition": "searches",
+      "title": "catalogo.sinabi.go.cr: 1 search for Costa Rica",
+      "adds": "World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.",
+      "page": "https://catalogo.sinabi.go.cr/",
+      "steps": "In a browser, open https://catalogo.sinabi.go.cr/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.",
+      "gotchas": "Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real SINABI OPAC host)",
+      "licence": "per record",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "searches",
       "source": "www.caymancompass.com",
       "edition": "searches",
       "title": "www.caymancompass.com: 1 search for Cayman Islands",
@@ -1217,13 +1247,13 @@
     },
     {
       "section": "searches",
-      "source": "pubs.usgs.gov",
+      "source": "collection.sl.nsw.gov.au",
       "edition": "searches",
-      "title": "pubs.usgs.gov: 1 search for Australia",
+      "title": "collection.sl.nsw.gov.au: 1 search for Australia",
       "adds": "World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.",
-      "page": "https://pubs.usgs.gov/",
-      "steps": "In a browser, open https://pubs.usgs.gov/ and run: USGS Data Series 62 publication page [en]. Save useful record pages or files here.",
-      "gotchas": "Automated access failed: HTTP 403 to the page-reading tool; the /ds/ds62... paths 404",
+      "page": "https://collection.sl.nsw.gov.au/",
+      "steps": "In a browser, open https://collection.sl.nsw.gov.au/ and run: State Library of NSW record 74Vvw6RODb0y (GEODATA 250K, 1996 CD-ROM) [en]. Save useful record pages or files here.",
+      "gotchas": "Automated access failed: HTTP 403 Forbidden on /robots.txt (devfeature alias returned 502; record seen in search summary only)",
       "licence": "per record",
       "files": [],
       "tree": {
@@ -1254,6 +1284,21 @@
       "page": "https://www.nbs.gov.sc/",
       "steps": "In a browser, open https://www.nbs.gov.sc/ and run: National Bureau of Statistics Seychelles home page scan [en]. Save useful record pages or files here.",
       "gotchas": "Automated access failed: HTTP 403 Forbidden on pages and robots.txt",
+      "licence": "per record",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "searches",
+      "source": "catalogoenlinea.bibliotecanacional.gov.co",
+      "edition": "searches",
+      "title": "catalogoenlinea.bibliotecanacional.gov.co: 1 search for Colombia",
+      "adds": "World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.",
+      "page": "https://catalogoenlinea.bibliotecanacional.gov.co/",
+      "steps": "In a browser, open https://catalogoenlinea.bibliotecanacional.gov.co/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.",
+      "gotchas": "Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real OPAC host)",
       "licence": "per record",
       "files": [],
       "tree": {
@@ -1397,21 +1442,6 @@
     },
     {
       "section": "searches",
-      "source": "plus.cobiss.net",
-      "edition": "searches",
-      "title": "plus.cobiss.net: 1 search for Slovenia",
-      "adds": "World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.",
-      "page": "https://plus.cobiss.net/",
-      "steps": "In a browser, open https://plus.cobiss.net/ and run: COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.",
-      "gotchas": "Automated access failed: robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched",
-      "licence": "per record",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "searches",
       "source": "pcbs.gov.ps",
       "edition": "searches",
       "title": "pcbs.gov.ps: 1 search for Palestinian territories",
@@ -1434,6 +1464,21 @@
       "page": "https://jsru.kb.nl/",
       "steps": "In a browser, open https://jsru.kb.nl/ and run: catalogue search for CD-ROM / digital map editions (not run); URL http://jsru.kb.nl/sru/sru [nl]. Save useful record pages or files here.",
       "gotchas": "Automated access failed: robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried",
+      "licence": "per record",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "searches",
+      "source": "archivoybibliotecanacionales.org.bo",
+      "edition": "searches",
+      "title": "archivoybibliotecanacionales.org.bo: 1 search for Bolivia",
+      "adds": "World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.",
+      "page": "https://archivoybibliotecanacionales.org.bo/",
+      "steps": "In a browser, open https://archivoybibliotecanacionales.org.bo/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.",
+      "gotchas": "Automated access failed: HTTP 403 Forbidden on ABNB institutional portal",
       "licence": "per record",
       "files": [],
       "tree": {
@@ -2783,6 +2828,22 @@
       "signup": "On-site consultation at seal.matrade.gov.my; no download.",
       "gotchas": "Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)",
       "licence": "commercial",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "purchase",
+      "source": "jam-dos-50k-digital",
+      "edition": "1990-2007",
+      "title": "Jamaica 1:50,000 topographic series (235 sheets) converted to ARC/INFO digital map data (Jamaica)",
+      "adds": "World census: roads data, 1990-2007, for Jamaica. Conversion date unclear. Live NLA digital maps price list lists All-Island shapefiles (20 sheets, 1:50,000, available on request) and 1:12,500 Planimetric/Contours DXF (235 sheets).",
+      "page": "https://geospatial.com/country_profiles/jamaica/?pdf=true",
+      "steps": "Order or request it from Survey Department / National Land Agency (originally DOS) (https://nla.gov.jm/maps-digital-maps-and-services).",
+      "signup": "Purchase or written request to Survey Department / National Land Agency (originally DOS).",
+      "gotchas": "Why manual: manual. NLA digital maps price list read HTTP 200 (migrated from /content/... 404)",
+      "licence": "not recorded",
       "files": [],
       "tree": {
         "pattern": "*"

@@ -890,34 +890,22 @@
     },
     {
       "id": "lib-opac-bnp-gob-pe-national-libra",
-      "date": "2026-11-24",
-      "where": "opac.bnp.gob.pe (national library catalogue, host guessed)",
-      "query": "map CD-ROM / digital map catalogue search",
+      "date": "2026-12-09",
+      "where": "info.bnp.gob.pe/cgi-bin/abnopac (Biblioteca Nacional del Perú AbsysNet OPAC; robots.txt 404)",
+      "query": "atlas cd-rom; mapa digital Peru; mapa vial peru; guia calles lima",
       "language": "es",
       "category": "commercial",
-      "result": "blocked",
+      "result": "none",
       "origin": {
         "kind": "agent",
         "region": "latam"
       },
-      "note": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found"
+      "note": "4 hits for 'atlas cd-rom' (general Spanish encyclopedias/world atlases Océano 2008/2009, Cultural 2007) and 0 Peruvian digital/street CD-ROMs; 'mapa digital Peru' 0 hits; 'mapa vial peru' 25 print maps."
     }
   ],
   "manual": [],
   "notes": "Retry pass 2026-11-24 (region latam). Searched: archive.org (advancedsearch and /metadata; one request at a time, at least 2.5 s apart, robots.txt re-read), Harvard Dataverse and DataCite APIs, es/pt/nl/fr Wikipedia article reads, WebSearch, and where reachable the BnF catalogue. National library catalogues were mostly not searchable: BN Argentina and Chile's catalogue disallow all crawlers, the FBN (Brazil) answers a Cloudflare challenge, and guessed catalogue hosts for several countries did not connect (see problems and the lib- searches); BNE's /discovery/search, WorldCat's /search and HathiTrust (challenge) were not used. Wikipedia reads are article pages only (the API is robots-disallowed), so titles were guessed from agency names; a 404 means the guess was wrong, not that no article exists. Zenodo's API was not queried (robots-disallowed). Most Dataverse/DataCite/archive.org hits are noise: the engines match the country name against unrelated records, so a 'none' means none relevant among the top results reviewed, not an exhaustive negative.",
-  "problems": [
-    {
-      "category": "commercial",
-      "language": "es",
-      "host": "opac.bnp.gob.pe (national library catalogue, host guessed)",
-      "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": [
-        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
-        "2026-12-09T03:34Z GET https /robots.txt -> curl 35 (connection reset); http -> HTTP 404"
-      ]
-    }
-  ],
+  "problems": [],
   "directories": {
     "state": "found",
     "products": [

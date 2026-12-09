@@ -217,16 +217,20 @@
       "format": "CD-ROM / GIS database",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+        "state": "downloadable",
+        "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+        "checked": "2026-12-09",
+        "method": "USGS Publications Warehouse page read & HEAD 200 (251,071,700 B)"
       },
       "licence": "US government work (assumed public domain)",
       "evidence": [
         {
           "url": "https://pubs.usgs.gov/publication/ds62B",
           "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        },
+        {
+          "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+          "note": "Direct USGS Data Series 62-B ZIP archive (251,071,700 B)"
         }
       ],
       "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."

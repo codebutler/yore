@@ -9,7 +9,7 @@ Generated from `docs/superpowers/specs/atlas-manual-downloads.json` by `bun scri
 - Keep the original file names. Do not unzip anything.
 - Login-gated downloads go in the same structure.
 - Done check: dropping a file in place is all there is to do. The script reports present, missing and wrong-size files; it compares sizes only where the size is exact, allows ±15% where it is approximate, and only looks for the file where it is unknown. `--mkdirs` creates every folder.
-- 33 single files, 3.06 GB where the size is known (3 unknown), plus 168 folders of many files (12,794 tiles counted).
+- 33 single files, 3.06 GB where the size is known (3 unknown), plus 172 folders of many files (12,794 tiles counted).
 - URLs, sizes and robots rules checked 2026-11-25. Atlas code never fetches any of these URLs.
 
 ## Robots-forbidden or challenged, no account needed
@@ -468,11 +468,11 @@ Highest value first.
 
 ### Digital topographic data set of North and Northeast Greenland, 1:250,000 (and 1:100,000 for ~90%), on CD-ROM (Greenland)
 
-- What it adds: World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata; the GEUS metadata record redirected on two attempts.
-- Page: https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980
-- Steps: Open https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. GEUS report PDF seen in search results; metadata redirect on retry Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.
-- Licence: not recorded
+- What it adds: World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON inspected 2026-12-09: licensed CC BY 4.0; publishes ArcGIS REST/WMS/WMTS and report CD publication metadata, no bulk vector download URL.
+- Page: https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980
+- Steps: Open https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.
+- Gotchas: Why manual: other. GeoNetwork JSON record read: CC BY 4.0; WMS/WMTS/ESRI REST services + CD report publication record, no bulk vector zip Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.
+- Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/grl-geus-250k-cd/2003/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
@@ -637,6 +637,17 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### plus.cobiss.net: 2 searches for Serbia, Slovenia
+
+- What it adds: World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.
+- Page: https://plus.cobiss.net/
+- Steps: In a browser, open https://plus.cobiss.net/ and run: Serbian library network catalogue (robots.txt precondition) [sr]; COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows ClaudeBot (User-agent: ClaudeBot / Disallow: / on Serbian COBISS+ successor) / robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/plus.cobiss.net/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### catalogue.nla.gov.au: 2 searches for Australia
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -769,6 +780,17 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### catalogo.sinabi.go.cr: 1 search for Costa Rica
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://catalogo.sinabi.go.cr/
+- Steps: In a browser, open https://catalogo.sinabi.go.cr/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real SINABI OPAC host)
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogo.sinabi.go.cr/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### www.caymancompass.com: 1 search for Cayman Islands
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -835,14 +857,14 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### pubs.usgs.gov: 1 search for Australia
+### collection.sl.nsw.gov.au: 1 search for Australia
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://pubs.usgs.gov/
-- Steps: In a browser, open https://pubs.usgs.gov/ and run: USGS Data Series 62 publication page [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: HTTP 403 to the page-reading tool; the /ds/ds62... paths 404
+- Page: https://collection.sl.nsw.gov.au/
+- Steps: In a browser, open https://collection.sl.nsw.gov.au/ and run: State Library of NSW record 74Vvw6RODb0y (GEODATA 250K, 1996 CD-ROM) [en]. Save useful record pages or files here.
+- Gotchas: Automated access failed: HTTP 403 Forbidden on /robots.txt (devfeature alias returned 502; record seen in search summary only)
 - Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/pubs.usgs.gov/searches/`
+- Destination: `/Volumes/mediaz/Data/GIS/manual/collection.sl.nsw.gov.au/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -865,6 +887,17 @@ Highest value first.
 - Gotchas: Automated access failed: HTTP 403 Forbidden on pages and robots.txt
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/www.nbs.gov.sc/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
+### catalogoenlinea.bibliotecanacional.gov.co: 1 search for Colombia
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://catalogoenlinea.bibliotecanacional.gov.co/
+- Steps: In a browser, open https://catalogoenlinea.bibliotecanacional.gov.co/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real OPAC host)
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogoenlinea.bibliotecanacional.gov.co/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -967,17 +1000,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### plus.cobiss.net: 1 search for Slovenia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://plus.cobiss.net/
-- Steps: In a browser, open https://plus.cobiss.net/ and run: COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/plus.cobiss.net/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### pcbs.gov.ps: 1 search for Palestinian territories
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -997,6 +1019,17 @@ Highest value first.
 - Gotchas: Automated access failed: robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/jsru.kb.nl/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
+### archivoybibliotecanacionales.org.bo: 1 search for Bolivia
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://archivoybibliotecanacionales.org.bo/
+- Steps: In a browser, open https://archivoybibliotecanacionales.org.bo/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: HTTP 403 Forbidden on ABNB institutional portal
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/archivoybibliotecanacionales.org.bo/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -2003,6 +2036,18 @@ Highest value first.
 Sold, or released only on written request, by a vendor or a national agency. Listed so the gap is on record; buy or request one only if it is worth it.
 
 Highest value first.
+
+### Jamaica 1:50,000 topographic series (235 sheets) converted to ARC/INFO digital map data (Jamaica)
+
+- What it adds: World census: roads data, 1990-2007, for Jamaica. Conversion date unclear. Live NLA digital maps price list lists All-Island shapefiles (20 sheets, 1:50,000, available on request) and 1:12,500 Planimetric/Contours DXF (235 sheets).
+- Page: https://geospatial.com/country_profiles/jamaica/?pdf=true
+- Steps: Order or request it from Survey Department / National Land Agency (originally DOS) (https://nla.gov.jm/maps-digital-maps-and-services).
+- Sign up: Purchase or written request to Survey Department / National Land Agency (originally DOS).
+- Gotchas: Why manual: manual. NLA digital maps price list read HTTP 200 (migrated from /content/... 404)
+- Licence: not recorded
+- Destination: `/Volumes/mediaz/Data/GIS/manual/jam-dos-50k-digital/1990-2007/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
 
 ### Kosovo Cadastral Agency data (KCID, digital orthophotos, scanned and vector maps) (Kosovo)
 

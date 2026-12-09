@@ -1391,7 +1391,8 @@
         "2026-11-24 curl robots.txt timeout 15s",
         "2026-11-24 curl robots.txt timeout 12s",
         "2026-11-24 curl robots.txt HTTP 000 after 20s",
-        "2026-12-09T03:34Z nlr.ru & primo.nlr.ru https & http /robots.txt -> curl 28 (timed out after 12 s)"
+        "2026-12-09T03:34Z nlr.ru & primo.nlr.ru https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://primo.nlr.ru/robots.txt -> curl 28 (timeout)"
       ]
     },
     {

@@ -743,12 +743,13 @@
       "category": "statistics",
       "host": "eswatinistats.org.sz",
       "query": "Central Statistical Office site read (1997 census EA maps)",
-      "error": "connection timed out (curl 28) on every attempt",
+      "error": "connection timed out on every attempt",
       "attempts": [
         "2026-11-24 first pass: connection refused / urlopen timed out",
         "2026-11-25T01:49Z www. and apex, 3 attempts each, curl 28 after 25 s",
         "2026-11-25T01:55Z 15 s probe, curl 28",
-        "2026-12-09T03:37Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)"
+        "2026-12-09T03:37Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://eswatinistats.org.sz/robots.txt -> curl 28 (timeout)"
       ],
       "language": "en"
     }

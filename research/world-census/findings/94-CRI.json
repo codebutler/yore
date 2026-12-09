@@ -846,12 +846,13 @@
     {
       "category": "commercial",
       "language": "es",
-      "host": "catalogo.bncr.go.cr (national library catalogue, host guessed)",
+      "host": "catalogo.sinabi.go.cr",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "error": "robots.txt disallows / (User-agent: * / Disallow: / on real SINABI OPAC host)",
       "attempts": [
         "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
-        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)",
+        "2026-12-09 GET http://catalogo.sinabi.go.cr/robots.txt -> Disallow: /"
       ]
     }
   ],

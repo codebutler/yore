@@ -1458,3 +1458,38 @@ test("a source the host cannot read at once, or that is not parsed paths, is tri
     masks.dispose();
   }
 });
+
+test("a verify oracle's scratch paint does not load a pending icon in the frame", () => {
+  const sourceNow = "img/icons/pixelarticons/read-now-oracle-test.svg";
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(7, sourceNow);
+    // The frame it checks drew the icon pending; the oracle must too.
+    masks.cache.withoutAtlasChanges(() => {
+      masks.draw(7, surface.getCanvas(), rect, color);
+    });
+    expect(syncReads).toBe(0);
+    expect(masks.cache.ready.has(sourceNow)).toBe(false);
+    // An ordinary frame still loads it.
+    masks.draw(7, surface.getCanvas(), rect, color);
+    expect(syncReads).toBe(1);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+  } finally {
+    surface.dispose();
+    masks.dispose();
+  }
+});

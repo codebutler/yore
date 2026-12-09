@@ -458,6 +458,9 @@ class SharedMasks {
   get atlasSnapshotsFrozen(): boolean {
     return this.#atlasSnapshotFreeze > 0;
   }
+  /** Draws without changing what a later frame samples: no new atlas
+   *  snapshot and no mask loaded in the frame (`loadNow`). For the verify
+   *  oracles' scratch paints. */
   withoutAtlasChanges<T>(draw: () => T): T {
     this.#atlasSnapshotFreeze++;
     try {
@@ -728,7 +731,15 @@ class SharedMasks {
    *  cannot read, keeps loading as usual and is not tried again. A load
    *  already under way is superseded and its result dropped. */
   loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
-    if (this.disposed || this.syncSpentMs >= SYNC_MASK_BUDGET_MS || this.notNow.has(source))
+    // A verify oracle's scratch paint (`withoutAtlasChanges`) draws what the
+    // frame could draw: loading here would show it icons the frame it checks
+    // still had pending, and report that as a missed repaint.
+    if (
+      this.disposed ||
+      this.#atlasSnapshotFreeze > 0 ||
+      this.syncSpentMs >= SYNC_MASK_BUDGET_MS ||
+      this.notNow.has(source)
+    )
       return null;
     const start = performance.now();
     try {

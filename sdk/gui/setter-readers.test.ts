@@ -94,7 +94,6 @@ function readSources() {
         if (
           (ts.isGetAccessorDeclaration(member) ||
             (ts.isMethodDeclaration(member) && member.parameters.length === 0)) &&
-          member.name &&
           ts.isIdentifier(member.name) &&
           isPublicMember(member)
         )
@@ -178,8 +177,8 @@ function setterCandidates(): Map<string, Setter> {
         if (!isPublicMember(member)) continue;
         if (member.type?.kind !== ts.SyntaxKind.ThisType) continue;
         if (member.parameters.length !== 1) continue;
-        const parameter = member.parameters[0]!;
-        if (parameter.dotDotDotToken) continue;
+        const [parameter] = member.parameters;
+        if (!parameter || parameter.dotDotDotToken) continue;
         const method = member.name.text;
         if (/^(on|bind)[A-Z]/.test(method)) continue;
         const parameterType = (parameter.type?.getText(info.source) ?? "").replace(/\s+/g, " ");
@@ -237,7 +236,7 @@ const READER_NAMES: Record<string, string> = {
 /** The reader names a setter pairs with. */
 function readerNames(method: string): string[] {
   const stem = /^set[A-Z]/.test(method) ? method.slice(3) : method;
-  const cap = stem[0]!.toUpperCase() + stem.slice(1);
+  const cap = stem.charAt(0).toUpperCase() + stem.slice(1);
   return [`get${cap}`, `is${cap}`];
 }
 
@@ -1054,7 +1053,9 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
 
 // --- Helpers ----------------------------------------------------------------
 
+/** `value` as JSON with sorted keys ("undefined" for undefined). */
 function stable(value: unknown): string {
+  if (value === undefined) return "undefined";
   return JSON.stringify(value, (_key, v: unknown) => {
     if (v && typeof v === "object" && !Array.isArray(v)) {
       const sorted: Record<string, unknown> = {};
@@ -1069,14 +1070,17 @@ const snapshotOf = (widget: WidgetNode) => stable(widgetKernel(widget).snapshot(
 
 /** The state keys two snapshots (`snapshotOf`) disagree on: `area.key` before → after. */
 function stateDiff(before: string, after: string): string {
-  const a = JSON.parse(before) as Record<string, Record<string, unknown>>;
-  const b = JSON.parse(after) as Record<string, Record<string, unknown>>;
+  const a = JSON.parse(before) as Record<string, Record<string, unknown> | undefined>;
+  const b = JSON.parse(after) as Record<string, Record<string, unknown> | undefined>;
   const out: string[] = [];
   for (const area of new Set([...Object.keys(a), ...Object.keys(b)]))
     for (const key of new Set([...Object.keys(a[area] ?? {}), ...Object.keys(b[area] ?? {})])) {
       const was = stable(a[area]?.[key]);
       const now = stable(b[area]?.[key]);
-      if (was !== now) out.push(`${area}.${key} ${was ?? "unset"} → ${now ?? "unset"}`);
+      if (was !== now)
+        out.push(
+          `${area}.${key} ${was === "undefined" ? "unset" : was} → ${now === "undefined" ? "unset" : now}`,
+        );
     }
   return out.join("; ") || "the state";
 }

@@ -9,8 +9,14 @@ test("resource rewriting changes syntax, not comments or strings", () => {
   const source = '// import.meta.url\nconst text = "import.meta.dir"; const url = import.meta.url;';
   const output = rewriteResourcePaths(source, "sdk/example.ts", "sdk/example.ts");
   expect(output).toContain('// import.meta.url\nconst text = "import.meta.dir";');
+  // TypeScript gets a typed index, so a type-checking build (--aot) accepts it.
   expect(output).toContain(
-    'new URL("sdk/example.ts", globalThis[Symbol.for("yore.packaged.resources")]).href',
+    'new URL("sdk/example.ts", (globalThis as unknown as Record<symbol, string>)[Symbol.for("yore.packaged.resources")]).href',
+  );
+  expect(
+    rewriteResourcePaths("const url = import.meta.url;", "sdk/example.mjs", "sdk/example.mjs"),
+  ).toBe(
+    'const url = new URL("sdk/example.mjs", globalThis[Symbol.for("yore.packaged.resources")]).href;',
   );
   expect(rewriteResourcePaths("if (import.meta.main) run();", "main.ts", "main.ts")).toBe(
     "if (import.meta.main) run();",

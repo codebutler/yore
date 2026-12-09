@@ -1,9 +1,12 @@
 // A packaged app run by a Bun-compiled executable inside its `.app`
 // (`build-app.ts --bun`), until ScriptC compiles apps: the native library is
 // the bundle's own (Contents/Resources/native), loaded through FFI, and
-// layout is Yoga's wasm. A Wrench package's VMs run in the bundle's Wren
-// worker (Resources/app/wren-worker.mjs) over its reduced bindings. The modules' resources (workers, wasm, fonts, icons)
-// are read from the resource root the executable was built with
+// layout is Yoga's wasm. A Wrench package's VMs run in the Wren worker over
+// its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
+// entry points compiled into the executable beside main.ts, so they are
+// started by those names: an executable compiled ahead of time runs no code
+// from disk. The modules' other resources (wasm, fonts, icons) are read from
+// the resource root the executable was built with
 // (`Symbol.for("yore.packaged.resources")`, set before this module loads).
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -40,12 +43,11 @@ export async function runBunPackagedApp(
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  const releaseWren =
-    bindWren?.(() => new Worker(join(contents, "Resources/app/wren-worker.mjs"))) ?? null;
+  const releaseWren = bindWren?.(() => new Worker("./wren-worker.mjs")) ?? null;
   try {
     await runPackagedAppOn(
       pkg,
-      () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")),
+      () => new Worker("./bidi-worker.mjs"),
       {
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         layout: { engine: wasmYogaEngine, threaded: false },

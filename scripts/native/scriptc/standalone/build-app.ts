@@ -201,7 +201,8 @@ function sharedUiAssets() {
 /** The bundling flags of a build: `--bundle <out>.app` with the
  *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
  *  carries, `--version <version>` (package.json's when absent; one is
- *  required), and `--bun` for a Bun-compiled executable instead of ScriptC's.
+ *  required), `--bun` for a Bun-compiled executable instead of ScriptC's, and
+ *  `--aot` (with `--bun`) to have Bun compile it to machine code ahead of time.
  *  What remains are the positional arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
@@ -211,10 +212,12 @@ function bundleFlags(args: readonly string[]) {
     rtc?: string;
     version?: string;
     bun: boolean;
-  } = { bun: false };
+    aot: boolean;
+  } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--bun") flags.bun = true;
+    else if (arg === "--aot") flags.aot = true;
     else if (arg === "--version") {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
@@ -227,6 +230,7 @@ function bundleFlags(args: readonly string[]) {
   }
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
+  if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
   return { flags, rest };
 }
 
@@ -376,12 +380,22 @@ async function writeSource(id: string, destination: string, bun: boolean) {
 }
 
 /** Compiles `entry` with Bun into the executable `out`; its modules read
- *  their resources from the repository checkout. */
-async function compileWithBun(entry: string, out: string) {
+ *  their resources from the repository checkout. The workers written beside
+ *  it are entry points too, so the executable carries them (bun-launcher.ts
+ *  starts them by name). `aot` compiles it to machine code ahead of time
+ *  (Bun's `--compile --aot`). */
+async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+  const source = dirname(entry);
+  const workers = ["bidi-worker.mjs", ...(wren ? ["wren-worker.mjs"] : [])];
   const build = await Bun.build({
-    entrypoints: [entry],
+    entrypoints: [entry, ...workers.map((name) => join(source, name))],
     target: "bun",
-    compile: { outfile: out, autoloadDotenv: false, autoloadBunfig: false },
+    compile: {
+      outfile: out,
+      autoloadDotenv: false,
+      autoloadBunfig: false,
+      ...(aot ? { aot } : {}),
+    },
     plugins: [compiledResourcePaths(repository)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
@@ -405,7 +419,7 @@ export async function buildApp(id: string, args: string[]) {
     : undefined;
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, executable);
+  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
   else
     buildStandalone({
       name: id,

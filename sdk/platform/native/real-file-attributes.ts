@@ -18,9 +18,11 @@ import { errnoName, realFileAttributes, type AttributeCalls } from "./real-file-
 
 type Symbols = Record<string, { args: readonly string[]; returns: string }>;
 type Native = (...args: unknown[]) => number | bigint | null;
-const dlopen: (path: string, symbols: Symbols) => { symbols: Record<string, Native> } =
-  runtimeFFI.dlopen;
-const readI32: (pointer: unknown, offset: number) => number = runtimeFFI.read.i32;
+const dlopen = runtimeFFI.dlopen as unknown as (
+  path: string,
+  symbols: Symbols,
+) => { symbols: Record<string, Native> };
+const readI32 = runtimeFFI.read.i32 as unknown as (pointer: unknown, offset: number) => number;
 const pointerOf: (view: Uint8Array) => unknown = runtimeFFI.ptr;
 /** A value argument: NULL asks libc for the size alone. */
 const valuePointer = (view: Uint8Array | null) => (view?.length ? pointerOf(view) : null);

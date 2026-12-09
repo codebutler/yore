@@ -386,3 +386,16 @@ test("soon runs a job at once until the jobs run that way spend a slice budget",
   await Promise.all(jobs);
   expect(now).toEqual([1, 2, 3, 4]);
 });
+
+test("jobs promoted between slices keep the order they were promoted in", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const jobs = ["a", "b", "c", "d"].map((name) =>
+    f.queue.enqueue(() => fixturePromise(() => void ran.push(name)), "read", false, name),
+  );
+  f.queue.promote("c");
+  f.queue.promote("d");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["c", "d", "a", "b"]);
+});

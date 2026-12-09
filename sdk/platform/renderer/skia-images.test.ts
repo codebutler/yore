@@ -124,3 +124,34 @@ test("SVG images use host pixels at intrinsic size and release stale rasterizati
   images.dispose();
   expect(images.nativeImages).toBe(0);
 });
+
+test("widgets showing one URL share its decoded image, kept after the last goes", async () => {
+  let reads = 0;
+  const read = () =>
+    fixturePromise(() => {
+      reads++;
+      return bytes;
+    });
+  const images = new SkiaImages(kit, read);
+  const other = new SkiaImages(kit, read);
+  const a = new TestWidgetNode("image").id;
+  const b = new TestWidgetNode("image").id;
+  try {
+    expect(await images.set(a, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(await other.set(b, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(reads).toBe(1);
+    expect(other.get(b)).toBe(images.get(a));
+    images.delete(a);
+    // Still shown by b: its image stays usable.
+    expect(other.get(b)?.width()).toBe(3);
+    other.delete(b);
+    expect(images.idleBytes).toBeGreaterThanOrEqual(3 * 2 * 4);
+    // Scrolled back into view: drawn from the idle image, not read again.
+    expect(await images.set(a, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(reads).toBe(1);
+    expect(images.get(a)?.height()).toBe(2);
+  } finally {
+    images.dispose();
+    other.dispose();
+  }
+});

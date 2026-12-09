@@ -12,6 +12,8 @@ export type SkiaImageResult =
 
 interface ImageEntry {
   readonly source: SkiaImageSource;
+  /** Whether `image` is the shared cache's (released, never deleted, here). */
+  shared: boolean;
   readonly abort: AbortController;
   readonly done: Promise<SkiaImageResult>;
   readonly finish: (result: SkiaImageResult) => void;
@@ -23,6 +25,16 @@ interface ImageEntry {
  *  image, and still waiting for it (drawn blank). Counted by the painter for
  *  `yore.skia.maskMissDebug`. */
 const imageFrameMisses = { drawn: 0, pending: 0 };
+let countingImageDraws = false;
+
+/** Whether the painter counts image draws (set each frame by the debug flag). */
+export function imageDrawsCounted(): boolean {
+  return countingImageDraws;
+}
+
+export function countImageDraws(on: boolean): void {
+  countingImageDraws = on;
+}
 
 export function countImageDraw(drawn: boolean): void {
   if (drawn) imageFrameMisses.drawn++;
@@ -35,11 +47,73 @@ export function takeImageFrameMisses(): { drawn: number; pending: number } {
   return misses;
 }
 
+/** Decoded images that no widget shows any more are kept up to this many
+ *  bytes (4 a pixel), most recently released last, so scrolling back to them
+ *  draws without reading and decoding them again. */
+export const IDLE_IMAGE_BYTES = 24 * 1024 * 1024;
+
+/** Images decoded from a URL, shared by every widget (and window) on one
+ *  CanvasKit that shows that URL. */
+class SharedImages {
+  readonly #live = new Map<string, { image: Image; refs: number }>();
+  readonly #idle = new Map<string, Image>();
+  #idleBytes = 0;
+  /** The image for `source`, now held by one more widget, or null. */
+  take(source: string): Image | null {
+    const live = this.#live.get(source);
+    if (live) {
+      live.refs++;
+      return live.image;
+    }
+    const idle = this.#idle.get(source);
+    if (!idle) return null;
+    this.#idle.delete(source);
+    this.#idleBytes -= bytesOf(idle);
+    this.#live.set(source, { image: idle, refs: 1 });
+    return idle;
+  }
+  /** Shares a newly decoded image, held by its first widget. A source decoded
+   *  twice at once keeps the first image and deletes the second. */
+  add(source: string, image: Image): Image {
+    const shared = this.take(source);
+    if (shared) {
+      image.delete();
+      return shared;
+    }
+    this.#live.set(source, { image, refs: 1 });
+    return image;
+  }
+  release(source: string): void {
+    const live = this.#live.get(source);
+    if (!live) return;
+    if (--live.refs > 0) return;
+    this.#live.delete(source);
+    this.#idle.set(source, live.image);
+    this.#idleBytes += bytesOf(live.image);
+    for (const [oldest, image] of this.#idle) {
+      if (this.#idleBytes <= IDLE_IMAGE_BYTES) break;
+      this.#idle.delete(oldest);
+      this.#idleBytes -= bytesOf(image);
+      image.delete();
+    }
+  }
+  get idleBytes(): number {
+    return this.#idleBytes;
+  }
+}
+
+function bytesOf(image: Image): number {
+  return image.width() * image.height() * 4;
+}
+
+const sharedImages = new WeakMap<CanvasKit, SharedImages>();
+
 /** Renderer-private native image ownership. Sources are read by the selected host. */
 export class SkiaImages<TKey = WidgetId> {
   readonly #entries = new Map<TKey, ImageEntry>();
   #disposed = false;
   #revision = 0;
+  readonly #shared: SharedImages;
 
   constructor(
     private readonly kit: CanvasKit,
@@ -52,7 +126,19 @@ export class SkiaImages<TKey = WidgetId> {
       signal: AbortSignal,
       size: "intrinsic",
     ) => Promise<CanvasPixels>,
-  ) {}
+  ) {
+    let shared = sharedImages.get(kit);
+    if (!shared) {
+      shared = new SharedImages();
+      sharedImages.set(kit, shared);
+    }
+    this.#shared = shared;
+  }
+
+  /** Bytes of decoded images no widget shows, kept for reuse. */
+  get idleBytes(): number {
+    return this.#shared.idleBytes;
+  }
 
   /** Decode an image, or draw an SVG document into one at its own size
    * (Chromium's 300×150 default object for one with no size). */
@@ -144,6 +230,7 @@ export class SkiaImages<TKey = WidgetId> {
       finish,
       image: null,
       pending: true,
+      shared: false,
     };
     this.#entries.set(id, entry);
     void this.#load(id, entry);
@@ -155,6 +242,11 @@ export class SkiaImages<TKey = WidgetId> {
       const source = entry.source;
       let image: Image | null;
       if (typeof source === "string") {
+        const cached = this.#shared.take(source);
+        if (cached) {
+          this.#publish(entry, cached, true);
+          return;
+        }
         const bytes = await this.read(source, entry.abort.signal);
         // A provider may ignore abort; stale completions must never decode or publish.
         if (this.#entries.get(id) !== entry) return;
@@ -164,6 +256,8 @@ export class SkiaImages<TKey = WidgetId> {
           return;
         }
         if (!image) throw new Error(`Could not decode image: ${source}`);
+        this.#publish(entry, this.#shared.add(source, image), true);
+        return;
       } else if ("encoded" in source) {
         image = await this.#decode(source.encoded, entry.abort.signal);
         if (this.#entries.get(id) !== entry) {
@@ -189,15 +283,20 @@ export class SkiaImages<TKey = WidgetId> {
             `Could not make a ${String(source.width)}x${String(source.height)} image`,
           );
       }
-      entry.image = image;
-      entry.pending = false;
-      this.#revision++;
-      entry.finish({ state: "ready", width: image.width(), height: image.height() });
+      this.#publish(entry, image, false);
     } catch (error) {
       if (this.#entries.get(id) !== entry) return;
       entry.pending = false;
       entry.finish({ state: "error", error });
     }
+  }
+
+  #publish(entry: ImageEntry, image: Image, shared: boolean): void {
+    entry.image = image;
+    entry.shared = shared;
+    entry.pending = false;
+    this.#revision++;
+    entry.finish({ state: "ready", width: image.width(), height: image.height() });
   }
 
   delete(id: TKey): void {
@@ -206,7 +305,9 @@ export class SkiaImages<TKey = WidgetId> {
     this.#entries.delete(id);
     entry.abort.abort();
     if (entry.image) this.#revision++;
-    entry.image?.delete();
+    if (entry.shared && typeof entry.source === "string") {
+      if (entry.image) this.#shared.release(entry.source);
+    } else entry.image?.delete();
     entry.image = null;
     entry.pending = false;
     entry.finish({ state: "cancelled" });

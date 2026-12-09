@@ -31,7 +31,14 @@ function png(width: number, height: number): Uint8Array {
   surface.dispose();
   return bytes;
 }
-const assets: Record<string, Uint8Array> = { "tall.png": png(4, 200), "short.png": png(4, 10) };
+const assets: Record<string, Uint8Array> = {
+  "tall.png": png(4, 200),
+  "short.png": png(4, 10),
+  // The same picture at a URL nothing has decoded yet: a decoded URL is
+  // shared and lands at once, and this test is about images that land later.
+  "short-new.png": png(4, 10),
+  "tall-new.png": png(4, 200),
+};
 
 test("loaded images clamp their scrollers once, at the next frame", async () => {
   const surface = requireFixture(kit.MakeSurface(300, 300), "frame surface");
@@ -90,8 +97,8 @@ test("loaded images clamp their scrollers once, at the next frame", async () => 
     renderer.draw(tree);
     expect(tree.scrollOffsets.get(scroller.id)?.top).toBe(700);
     // Every image shrinks the extent: 800 → 40.
-    for (const image of images) image.source("short.png");
-    fixed.source("tall.png");
+    for (const image of images) image.source("short-new.png");
+    fixed.source("tall-new.png");
     // Applying the change reconciles every scroller (the scene changed).
     mounted.flush();
     reconciled.length = 0;

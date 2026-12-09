@@ -1418,3 +1418,43 @@ test("a mask drawn before its icon arrived loads in the frame when the host read
     masks.dispose();
   }
 });
+
+test("a source the host cannot read at once, or that is not parsed paths, is tried once", () => {
+  const missing = "img/icons/pixelarticons/missing-now.svg";
+  const other = "img/icons/other/not-parsed.svg";
+  const tries = new Map<string, number>();
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (path) => {
+      tries.set(path, (tries.get(path) ?? 0) + 1);
+      if (path === missing) throw new Error(`Missing asset: ${path}`);
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(1, missing);
+    void masks.set(2, other);
+    for (let frame = 0; frame < 3; frame++) {
+      masks.cache.syncSpentMs = 0;
+      expect(() => {
+        masks.draw(1, surface.getCanvas(), rect, color);
+        masks.draw(2, surface.getCanvas(), rect, color);
+      }).not.toThrow();
+    }
+    expect(tries.get(missing)).toBe(1);
+    expect(tries.get(other)).toBe(1);
+    expect(masks.cache.ready.has(missing)).toBe(false);
+    expect(masks.cache.ready.has(other)).toBe(false);
+    expect(masks.cache.frameMisses.loading).toBe(6);
+  } finally {
+    surface.delete();
+    masks.dispose();
+  }
+});

@@ -55,6 +55,8 @@ export class SkiaMaskJobs {
   readonly #work = { slices: 0, jobs: 0, ms: 0 };
   // Time spent on jobs run at once (`soon`) since the last slice began.
   #inlineMs = 0;
+  // Jobs at the front that `promote` put there since the last slice.
+  #promoted = 0;
   profiling = false;
   constructor(
     // The time budget bounds a slice. The count only stops a runaway of
@@ -85,8 +87,10 @@ export class SkiaMaskJobs {
         reject,
         queuedAt: this.profiling ? this.now() : undefined,
       };
-      if (priority) this.#jobs.unshift(job);
-      else this.#jobs.push(job);
+      if (priority) {
+        this.#jobs.unshift(job);
+        if (this.#promoted) this.#promoted++;
+      } else this.#jobs.push(job);
       this.#request();
     });
   }
@@ -106,11 +110,12 @@ export class SkiaMaskJobs {
       this.#work.ms += elapsed;
     }
   }
-  /** Moves the waiting jobs enqueued with `key` to the front, keeping their
-   *  order: work for something already on screen goes before prefetch. */
+  /** Moves the waiting jobs enqueued with `key` to the front, behind the
+   *  jobs promoted since the last slice: work for something already on
+   *  screen goes before prefetch, in the order it was drawn. */
   promote(key: string): void {
-    let at = 0;
-    for (let i = 0; i < this.#jobs.length; i++) {
+    let at = this.#promoted;
+    for (let i = at; i < this.#jobs.length; i++) {
       const job = this.#jobs[i];
       if (job?.key !== key) continue;
       if (i !== at) {
@@ -119,6 +124,7 @@ export class SkiaMaskJobs {
       }
       at++;
     }
+    this.#promoted = at;
   }
   #request(): void {
     if (this.#scheduled || !this.#jobs.length) return;
@@ -130,6 +136,7 @@ export class SkiaMaskJobs {
   #drain(): void {
     const start = this.now();
     this.#inlineMs = 0;
+    this.#promoted = 0;
     let built = 0,
       maxJobMs = 0;
     while (

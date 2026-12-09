@@ -77,7 +77,7 @@ import type {
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import type { LaidOutScene } from "./scene-layout.ts";
-import { countImageDraw, type SkiaImages } from "./skia-images.ts";
+import { countImageDraw, imageDrawsCounted, type SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaTextShadowError, type ParagraphSelection } from "./skia-paragraph.ts";
 import type { TextRange } from "./text-selection.ts";
@@ -1610,6 +1610,7 @@ export class SkiaPainter {
                 : null;
           if (
             node.kind === "image" &&
+            imageDrawsCounted() &&
             content.width > 0 &&
             content.height > 0 &&
             !canvas.quickReject(this.#rect(content))

@@ -2,7 +2,7 @@ import { storageHost } from "../storage-host.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
-import { takeImageFrameMisses } from "./skia-images.ts";
+import { countImageDraws, takeImageFrameMisses } from "./skia-images.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type {
   SkiaApi,
@@ -323,6 +323,9 @@ class SharedMasks {
   readonly frameMisses = { drawn: 0, unset: 0, loading: 0, evicted: 0, now: 0 };
   /** Milliseconds `loadNow` has spent this frame. */
   syncSpentMs = 0;
+  /** Sources `loadNow` declined (not parsed paths) or could not read: they
+   *  load only asynchronously, so a frame never spends its budget on them. */
+  readonly notNow = new Set<string>();
   readonly stats = {
     sourceReads: 0,
     parses: 0,
@@ -721,15 +724,28 @@ class SharedMasks {
   /** Loads a mask whose bytes the host can read at once, while this frame's
    *  budget for it lasts: a tile drawn before its icon arrived shows the
    *  icon instead of a blank. Only an icon recorded from its parsed paths
-   *  qualifies (cheap and synchronous); anything else keeps loading as
-   *  usual. A load already under way is superseded and its result dropped. */
+   *  qualifies (cheap and synchronous); anything else, and an asset the host
+   *  cannot read, keeps loading as usual and is not tried again. A load
+   *  already under way is superseded and its result dropped. */
   loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
-    if (this.disposed || this.syncSpentMs >= SYNC_MASK_BUDGET_MS) return null;
+    if (this.disposed || this.syncSpentMs >= SYNC_MASK_BUDGET_MS || this.notNow.has(source))
+      return null;
     const start = performance.now();
     try {
-      const entry = this.#entry(source, readNow(source));
+      let bytes: Uint8Array;
+      try {
+        bytes = readNow(source);
+      } catch {
+        // The asynchronous load reports a missing or unreadable asset once.
+        this.notNow.add(source);
+        return null;
+      }
+      const entry = this.#entry(source, bytes);
       this.stats.sourceReads++;
-      if (!entry.parsed) return null;
+      if (!entry.parsed) {
+        this.notNow.add(source);
+        return null;
+      }
       // A parsed icon records synchronously; the promise only reports.
       this.realize(entry).catch((error: unknown) => {
         console.error("[skia-icon-cache] Unable to record mask", error);
@@ -954,6 +970,7 @@ export function beginMaskFrame(kit: SkiaApi): void {
       return;
     }
   }
+  countImageDraws(maskMissDebug);
   if (!maskMissDebug) return;
   maskFrame++;
   const work = vectorJobs.takeWork();

@@ -22,6 +22,31 @@ export const RemoteDesktopViewer = defineClass("RemoteDesktopViewer", {
     hasFrame: prop(t.bool, "Whether a host frame has arrived.", { readOnly: true }),
     controlling: prop(t.bool, "Whether the host has granted input control.", { readOnly: true }),
     fitting: prop(t.bool, "Whether the received image fits the pane.", { readOnly: true }),
+    pointerLocked: prop(t.bool, "Whether pointer lock is currently forwarded to this viewer.", {
+      readOnly: true,
+    }),
+    viewerCount: prop(t.num, "How many viewers are currently connected to the host.", {
+      readOnly: true,
+    }),
+    canSendClipboard: prop(
+      t.bool,
+      "Whether this viewer can push local clipboard text to the host.",
+      { readOnly: true },
+    ),
+    clipboardSync: prop(t.bool, "Whether incoming host clipboard sync is enabled on this viewer.", {
+      readOnly: true,
+    }),
+    canResizeHost: prop(
+      t.bool,
+      "Whether the host permits virtual display resize requests from this viewer.",
+      { readOnly: true },
+    ),
+    canStreamAudio: prop(t.bool, "Whether the host is forwarding desktop audio.", {
+      readOnly: true,
+    }),
+    audioEnabled: prop(t.bool, "Whether remote audio playback is unmuted on this viewer.", {
+      readOnly: true,
+    }),
   },
   methods: {
     widget: method({}, t.handle(Widget), "The retained widget to put in a document pane."),
@@ -33,6 +58,22 @@ export const RemoteDesktopViewer = defineClass("RemoteDesktopViewer", {
     requestOrReleaseControl: method({}, t.void, "Requests control, or releases an active grant."),
     sendKey: method({}, t.void, "Prompts for a special key or key chord."),
     toggleDisplay: method({}, t.void, "Toggles fit and actual-pixel display."),
+    toggleClipboardSync: method(
+      {},
+      t.void,
+      "Toggles accepting clipboard updates pushed from the host.",
+    ),
+    sendClipboard: method(
+      {},
+      t.bool,
+      "Sends this desktop's current clipboard text to the controlled host.",
+    ),
+    requestResize: method(
+      { width: t.num, height: t.num },
+      t.bool,
+      "Requests the host virtual display to resize to the given logical pixels.",
+    ),
+    toggleAudio: method({}, t.void, "Toggles playing forwarded host desktop audio."),
     disconnect: method({}, t.void, "Ends the session and asks its tab to close."),
     dispose: method({}, t.void, "Removes the pane and releases its session."),
   },

@@ -14,6 +14,7 @@ import {
   Checkbox,
   Icon,
   EmptyState,
+  Select,
   each,
   accentColor as accent,
   foregroundColor as fg,
@@ -52,15 +53,26 @@ import { smbStatus, confirmSmbWritesStop, type SmbStatus } from "../../sdk/syste
 import {
   remoteDesktopEnabled,
   setRemoteDesktopEnabled,
+  remoteDesktopClipboardSync,
+  setRemoteDesktopClipboardSync,
+  remoteDesktopMaxViewers,
+  setRemoteDesktopMaxViewers,
+  remoteDesktopAllowResize,
+  setRemoteDesktopAllowResize,
+  remoteDesktopAudioEnabled,
+  setRemoteDesktopAudioEnabled,
+  remoteDesktopAllowPointerLock,
+  setRemoteDesktopAllowPointerLock,
   remoteDesktopAvailability,
   onRemoteDesktopAvailabilityChanged,
   remoteDesktopPeers,
   forgetRemoteDesktopPeer,
+  type ClipboardSyncMode,
   type PeerPolicyState,
   type RemoteDesktopAvailability,
 } from "../../sdk/system/remote-desktop.ts";
 import {
-  activeRemoteDesktopSession,
+  activeRemoteDesktopSessions,
   createRemoteDesktopInvite,
   stopRemoteDesktopSession,
 } from "../../sdk/net/remote-desktop-host.ts";
@@ -355,6 +367,11 @@ export function buildSharingTabs(): SharingTabsHandle {
   const shellOn = signal(getShellServingSync());
   const remoteOn = signal(remoteDesktopEnabled.get());
   const remoteAvailability = signal(remoteDesktopAvailability());
+  const remoteClipboard = signal<ClipboardSyncMode>(remoteDesktopClipboardSync.get());
+  const remoteMaxViewers = signal(String(remoteDesktopMaxViewers.get()));
+  const remoteAllowResize = signal(remoteDesktopAllowResize.get());
+  const remoteAudio = signal(remoteDesktopAudioEnabled.get());
+  const remotePointerLock = signal(remoteDesktopAllowPointerLock.get());
   const folders = signal<string[]>([]);
   let noticeListener: ((text: string) => void) | null = null;
 
@@ -371,6 +388,31 @@ export function buildSharingTabs(): SharingTabsHandle {
   onCleanup(
     remoteDesktopEnabled.on(() => {
       remoteOn.set(remoteDesktopEnabled.get());
+    }),
+  );
+  onCleanup(
+    remoteDesktopClipboardSync.on(() => {
+      remoteClipboard.set(remoteDesktopClipboardSync.get());
+    }),
+  );
+  onCleanup(
+    remoteDesktopMaxViewers.on(() => {
+      remoteMaxViewers.set(String(remoteDesktopMaxViewers.get()));
+    }),
+  );
+  onCleanup(
+    remoteDesktopAllowResize.on(() => {
+      remoteAllowResize.set(remoteDesktopAllowResize.get());
+    }),
+  );
+  onCleanup(
+    remoteDesktopAudioEnabled.on(() => {
+      remoteAudio.set(remoteDesktopAudioEnabled.get());
+    }),
+  );
+  onCleanup(
+    remoteDesktopAllowPointerLock.on(() => {
+      remotePointerLock.set(remoteDesktopAllowPointerLock.get());
     }),
   );
   onCleanup(
@@ -391,6 +433,11 @@ export function buildSharingTabs(): SharingTabsHandle {
     enabled.set(getSharingEnabledSync());
     shellOn.set(getShellServingSync());
     remoteOn.set(remoteDesktopEnabled.get());
+    remoteClipboard.set(remoteDesktopClipboardSync.get());
+    remoteMaxViewers.set(String(remoteDesktopMaxViewers.get()));
+    remoteAllowResize.set(remoteDesktopAllowResize.get());
+    remoteAudio.set(remoteDesktopAudioEnabled.get());
+    remotePointerLock.set(remoteDesktopAllowPointerLock.get());
     remoteAvailability.set(remoteDesktopAvailability());
     await getSharingEnabled(); // ensures identity is loaded — the prop subscription above updates `enabled`
     await refreshFolders();
@@ -468,12 +515,84 @@ export function buildSharingTabs(): SharingTabsHandle {
         )
         .child(
           new Button("Stop current session").onClick(() => {
-            const current = activeRemoteDesktopSession();
-            if (current) {
+            const current = activeRemoteDesktopSessions();
+            if (current.length > 0) {
               stopRemoteDesktopSession();
-              notify("Remote Desktop session stopped.");
+              notify(
+                current.length > 1
+                  ? `Stopped ${String(current.length)} Remote Desktop sessions.`
+                  : "Remote Desktop session stopped.",
+              );
             } else notify("No Remote Desktop session is active.");
           }),
+        )
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(8)
+            .child(new Text("Clipboard sync:").style("inline").size(13).foreground(fg(0.85)))
+            .child(
+              new Select([
+                { value: "off", label: "Off" },
+                { value: "host-to-client", label: "Host to viewers" },
+                { value: "client-to-host", label: "Controller to host" },
+                { value: "bidirectional", label: "Bidirectional" },
+              ])
+                .bindValue(remoteClipboard)
+                .onChange((value) => {
+                  if (
+                    value === "off" ||
+                    value === "host-to-client" ||
+                    value === "client-to-host" ||
+                    value === "bidirectional"
+                  )
+                    setRemoteDesktopClipboardSync(value);
+                }),
+            ),
+        )
+        .child(
+          new Box()
+            .flexRow()
+            .items("center")
+            .gap(8)
+            .child(
+              new Text("Max simultaneous viewers:").style("inline").size(13).foreground(fg(0.85)),
+            )
+            .child(
+              new Select([
+                { value: "1", label: "1" },
+                { value: "2", label: "2" },
+                { value: "4", label: "4" },
+                { value: "8", label: "8" },
+              ])
+                .bindValue(remoteMaxViewers)
+                .onChange((value) => {
+                  const parsed = Number.parseInt(value, 10);
+                  if (Number.isSafeInteger(parsed)) setRemoteDesktopMaxViewers(parsed);
+                }),
+            ),
+        )
+        .child(
+          new Checkbox("Allow controlling viewer to resize virtual display")
+            .bindChecked(remoteAllowResize)
+            .onChange((on) => {
+              setRemoteDesktopAllowResize(on);
+            }),
+        )
+        .child(
+          new Checkbox("Forward desktop audio to viewers")
+            .bindChecked(remoteAudio)
+            .onChange((on) => {
+              setRemoteDesktopAudioEnabled(on);
+            }),
+        )
+        .child(
+          new Checkbox("Forward pointer lock for relative-motion games")
+            .bindChecked(remotePointerLock)
+            .onChange((on) => {
+              setRemoteDesktopAllowPointerLock(on);
+            }),
         ),
     )
     .child(

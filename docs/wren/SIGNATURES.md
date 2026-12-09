@@ -6333,11 +6333,22 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `hasFrame` → `net/remote-desktop-client.RemoteDesktopViewer.hasFrame` — `hasFrame as Bool (read-only)`. Whether a host frame has arrived.
 - `controlling` → `net/remote-desktop-client.RemoteDesktopViewer.controlling` — `controlling as Bool (read-only)`. Whether the host has granted input control.
 - `fitting` → `net/remote-desktop-client.RemoteDesktopViewer.fitting` — `fitting as Bool (read-only)`. Whether the received image fits the pane.
+- `pointerLocked` → `net/remote-desktop-client.RemoteDesktopViewer.pointerLocked` — `pointerLocked as Bool (read-only)`. Whether pointer lock is currently forwarded to this viewer.
+- `viewerCount` → `net/remote-desktop-client.RemoteDesktopViewer.viewerCount` — `viewerCount as Num (read-only)`. How many viewers are currently connected to the host.
+- `canSendClipboard` → `net/remote-desktop-client.RemoteDesktopViewer.canSendClipboard` — `canSendClipboard as Bool (read-only)`. Whether this viewer can push local clipboard text to the host.
+- `clipboardSync` → `net/remote-desktop-client.RemoteDesktopViewer.clipboardSync` — `clipboardSync as Bool (read-only)`. Whether incoming host clipboard sync is enabled on this viewer.
+- `canResizeHost` → `net/remote-desktop-client.RemoteDesktopViewer.canResizeHost` — `canResizeHost as Bool (read-only)`. Whether the host permits virtual display resize requests from this viewer.
+- `canStreamAudio` → `net/remote-desktop-client.RemoteDesktopViewer.canStreamAudio` — `canStreamAudio as Bool (read-only)`. Whether the host is forwarding desktop audio.
+- `audioEnabled` → `net/remote-desktop-client.RemoteDesktopViewer.audioEnabled` — `audioEnabled as Bool (read-only)`. Whether remote audio playback is unmuted on this viewer.
 - `widget()` → `net/remote-desktop-client.RemoteDesktopViewer.widget` — `widget() as Widget`. The retained widget to put in a document pane.
 - `open(_)` → `net/remote-desktop-client.RemoteDesktopViewer.open` — `open(address as String) as Bool`. Opens one address; returns false for invalid input or an already opened viewer.
 - `requestOrReleaseControl()` → `net/remote-desktop-client.RemoteDesktopViewer.requestOrReleaseControl` — `requestOrReleaseControl()`. Requests control, or releases an active grant.
 - `sendKey()` → `net/remote-desktop-client.RemoteDesktopViewer.sendKey` — `sendKey()`. Prompts for a special key or key chord.
 - `toggleDisplay()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleDisplay` — `toggleDisplay()`. Toggles fit and actual-pixel display.
+- `toggleClipboardSync()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleClipboardSync` — `toggleClipboardSync()`. Toggles accepting clipboard updates pushed from the host.
+- `sendClipboard()` → `net/remote-desktop-client.RemoteDesktopViewer.sendClipboard` — `sendClipboard() as Bool`. Sends this desktop's current clipboard text to the controlled host.
+- `requestResize(_,_)` → `net/remote-desktop-client.RemoteDesktopViewer.requestResize` — `requestResize(width as Num, height as Num) as Bool`. Requests the host virtual display to resize to the given logical pixels.
+- `toggleAudio()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleAudio` — `toggleAudio()`. Toggles playing forwarded host desktop audio.
 - `disconnect()` → `net/remote-desktop-client.RemoteDesktopViewer.disconnect` — `disconnect()`. Ends the session and asks its tab to close.
 - `dispose()` → `net/remote-desktop-client.RemoteDesktopViewer.dispose` — `dispose()`. Removes the pane and releases its session.
 - `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.

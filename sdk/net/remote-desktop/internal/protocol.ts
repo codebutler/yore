@@ -15,9 +15,20 @@ export const MAX_IMAGE_BYTES = 36 * 1024 * 1024;
 export const CHUNK_BYTES = 16 * 1024;
 export const MAX_PARTS = Math.ceil(MAX_IMAGE_BYTES / CHUNK_BYTES);
 export const MAX_PIXELS = 8 * 1024 * 1024;
+export const MAX_CLIPBOARD_BYTES = 64 * 1024;
+export const MIN_DISPLAY_WIDTH = 320;
+export const MIN_DISPLAY_HEIGHT = 240;
+export const MAX_DISPLAY_WIDTH = 4096;
+export const MAX_DISPLAY_HEIGHT = 4096;
+export const MAX_AUDIO_FRAMES = 4096;
+export const MIN_AUDIO_RATE = 8000;
+export const MAX_AUDIO_RATE = 48000;
+export const MAX_VIEWERS_WIRE = 8;
+export const CODEC_NAME = /^[a-z0-9][a-z0-9-]{0,23}$/;
 export const PUBKEY = /^[0-9a-f]{64}$/;
 export const SIGNATURE = /^[0-9a-f]{128}$/;
 const ID = /^[a-zA-Z0-9_-]{8,128}$/;
+const FEATURE_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 export interface HostHello {
   readonly v: typeof VERSION;
@@ -74,7 +85,7 @@ export interface FrameMeta {
   readonly v: typeof VERSION;
   readonly sid: string;
   readonly frame: number;
-  readonly encoding: "png" | "tiles" | "tiles-deflate";
+  readonly encoding: "png" | "tiles" | "tiles-deflate" | "video";
   readonly base: number;
   readonly part: number;
   readonly parts: number;
@@ -83,6 +94,72 @@ export interface FrameMeta {
   readonly height: number;
   readonly logicalWidth: number;
   readonly logicalHeight: number;
+  readonly codec?: string;
+  readonly keyframe?: boolean;
+}
+
+export type RemoteFeature = "clipboard" | "resize" | "pointer-lock" | "audio" | "video";
+
+export interface ClientCaps {
+  readonly sid: string;
+  readonly formats: readonly string[];
+  readonly features: readonly string[];
+  readonly codecs: readonly string[];
+}
+
+export interface HostCaps {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly clipboard: "off" | "host-to-client" | "client-to-host" | "bidirectional";
+  readonly resize: boolean;
+  readonly pointerLock: boolean;
+  readonly audio: boolean;
+  readonly videoCodec: string | null;
+  readonly viewers: number;
+  readonly maxViewers: number;
+}
+
+export interface ClipboardMessage {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly seq: number;
+  readonly text: string;
+}
+
+export interface DisplayResizeRequest {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly seq: number;
+  readonly lease: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface DisplayResizeResult {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly seq: number;
+  readonly accepted: boolean;
+  readonly width: number;
+  readonly height: number;
+  readonly reason?: "unsupported" | "denied" | "rate-limited" | "invalid";
+}
+
+export interface PointerLockMessage {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly lease: number;
+  readonly locked: boolean;
+}
+
+export interface AudioFrameMeta {
+  readonly v: typeof VERSION;
+  readonly sid: string;
+  readonly seq: number;
+  readonly sampleRate: number;
+  readonly channels: 1 | 2;
+  readonly frames: number;
+  readonly format: "pcm16";
 }
 
 export type RemoteInput = {
@@ -448,14 +525,40 @@ export function bindingFields(
 
 export function parseFrameMeta(value: unknown, sid: string): FrameMeta | null {
   if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
-  const { frame, part, parts, length, width, height, logicalWidth, logicalHeight, encoding, base } =
-    value;
+  const {
+    frame,
+    part,
+    parts,
+    length,
+    width,
+    height,
+    logicalWidth,
+    logicalHeight,
+    encoding,
+    base,
+    codec,
+    keyframe,
+  } = value;
   if (!Number.isSafeInteger(frame) || (frame as number) < 1) return null;
-  if (encoding !== "png" && encoding !== "tiles" && encoding !== "tiles-deflate") return null;
+  if (
+    encoding !== "png" &&
+    encoding !== "tiles" &&
+    encoding !== "tiles-deflate" &&
+    encoding !== "video"
+  )
+    return null;
   if (!Number.isSafeInteger(base) || (base as number) < 0 || (base as number) >= (frame as number))
     return null;
-  if (encoding === "png" && base !== 0) return null;
-  if (encoding !== "png" && base === 0) return null;
+  if (encoding === "video") {
+    if (typeof codec !== "string" || !CODEC_NAME.test(codec)) return null;
+    if (typeof keyframe !== "boolean") return null;
+    if (keyframe && base !== 0) return null;
+    if (!keyframe && base === 0) return null;
+  } else {
+    if (codec !== undefined || keyframe !== undefined) return null;
+    if (encoding === "png" && base !== 0) return null;
+    if (encoding !== "png" && base === 0) return null;
+  }
   if (!Number.isSafeInteger(parts) || (parts as number) < 1 || (parts as number) > MAX_PARTS)
     return null;
   if (!Number.isSafeInteger(part) || (part as number) < 0 || (part as number) >= (parts as number))
@@ -469,6 +572,192 @@ export function parseFrameMeta(value: unknown, sid: string): FrameMeta | null {
   if (!dimension(width) || !dimension(height) || width * height > MAX_PIXELS) return null;
   if (!dimension(logicalWidth) || !dimension(logicalHeight)) return null;
   return value as unknown as FrameMeta;
+}
+
+export function parseClientCaps(value: unknown, sid: string): ClientCaps | null {
+  if (!record(value) || value.sid !== sid) return null;
+  if (
+    !Array.isArray(value.formats) ||
+    value.formats.length > 8 ||
+    !value.formats.every((format) => typeof format === "string" && format.length <= 32)
+  )
+    return null;
+  const rawFeatures = value.features;
+  let features: string[] = [];
+  if (rawFeatures !== undefined) {
+    if (
+      !Array.isArray(rawFeatures) ||
+      rawFeatures.length > 16 ||
+      !rawFeatures.every((item) => typeof item === "string" && FEATURE_NAME.test(item))
+    )
+      return null;
+    features = rawFeatures as string[];
+  }
+  const rawCodecs = value.codecs;
+  let codecs: string[] = [];
+  if (rawCodecs !== undefined) {
+    if (
+      !Array.isArray(rawCodecs) ||
+      rawCodecs.length > 8 ||
+      !rawCodecs.every((item) => typeof item === "string" && CODEC_NAME.test(item))
+    )
+      return null;
+    codecs = rawCodecs as string[];
+  }
+  return {
+    sid,
+    formats: value.formats as string[],
+    features,
+    codecs,
+  };
+}
+
+export function parseHostCaps(value: unknown, sid: string): HostCaps | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  const clipboard = value.clipboard;
+  if (
+    clipboard !== "off" &&
+    clipboard !== "host-to-client" &&
+    clipboard !== "client-to-host" &&
+    clipboard !== "bidirectional"
+  )
+    return null;
+  if (
+    typeof value.resize !== "boolean" ||
+    typeof value.pointerLock !== "boolean" ||
+    typeof value.audio !== "boolean"
+  )
+    return null;
+  const videoCodec = value.videoCodec;
+  if (videoCodec !== null && (typeof videoCodec !== "string" || !CODEC_NAME.test(videoCodec)))
+    return null;
+  if (
+    !Number.isSafeInteger(value.viewers) ||
+    (value.viewers as number) < 1 ||
+    (value.viewers as number) > MAX_VIEWERS_WIRE ||
+    !Number.isSafeInteger(value.maxViewers) ||
+    (value.maxViewers as number) < 1 ||
+    (value.maxViewers as number) > MAX_VIEWERS_WIRE ||
+    (value.viewers as number) > (value.maxViewers as number)
+  )
+    return null;
+  return {
+    v: VERSION,
+    sid,
+    clipboard,
+    resize: value.resize,
+    pointerLock: value.pointerLock,
+    audio: value.audio,
+    videoCodec,
+    viewers: value.viewers as number,
+    maxViewers: value.maxViewers as number,
+  };
+}
+
+export function parseClipboardMessage(value: unknown, sid: string): ClipboardMessage | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  if (!Number.isSafeInteger(value.seq) || (value.seq as number) < 1) return null;
+  if (typeof value.text !== "string" || value.text.length === 0) return null;
+  if (new TextEncoder().encode(value.text).length > MAX_CLIPBOARD_BYTES) return null;
+  return { v: VERSION, sid, seq: value.seq as number, text: value.text };
+}
+
+export function parseDisplayResizeRequest(
+  value: unknown,
+  sid: string,
+): DisplayResizeRequest | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  if (
+    !Number.isSafeInteger(value.seq) ||
+    (value.seq as number) < 1 ||
+    !Number.isSafeInteger(value.lease) ||
+    (value.lease as number) < 1 ||
+    !Number.isSafeInteger(value.width) ||
+    !Number.isSafeInteger(value.height)
+  )
+    return null;
+  const width = value.width as number;
+  const height = value.height as number;
+  if (
+    width < MIN_DISPLAY_WIDTH ||
+    width > MAX_DISPLAY_WIDTH ||
+    height < MIN_DISPLAY_HEIGHT ||
+    height > MAX_DISPLAY_HEIGHT ||
+    width * height > MAX_PIXELS
+  )
+    return null;
+  return { v: VERSION, sid, seq: value.seq as number, lease: value.lease as number, width, height };
+}
+
+export function parseDisplayResizeResult(value: unknown, sid: string): DisplayResizeResult | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  if (
+    !Number.isSafeInteger(value.seq) ||
+    (value.seq as number) < 1 ||
+    typeof value.accepted !== "boolean" ||
+    !Number.isSafeInteger(value.width) ||
+    (value.width as number) < 0 ||
+    (value.width as number) > MAX_DISPLAY_WIDTH ||
+    !Number.isSafeInteger(value.height) ||
+    (value.height as number) < 0 ||
+    (value.height as number) > MAX_DISPLAY_HEIGHT
+  )
+    return null;
+  const reason = value.reason;
+  if (
+    reason !== undefined &&
+    reason !== "unsupported" &&
+    reason !== "denied" &&
+    reason !== "rate-limited" &&
+    reason !== "invalid"
+  )
+    return null;
+  return {
+    v: VERSION,
+    sid,
+    seq: value.seq as number,
+    accepted: value.accepted,
+    width: value.width as number,
+    height: value.height as number,
+    ...(reason === undefined ? {} : { reason }),
+  };
+}
+
+export function parsePointerLockMessage(value: unknown, sid: string): PointerLockMessage | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  if (
+    !Number.isSafeInteger(value.lease) ||
+    (value.lease as number) < 0 ||
+    typeof value.locked !== "boolean"
+  )
+    return null;
+  return { v: VERSION, sid, lease: value.lease as number, locked: value.locked };
+}
+
+export function parseAudioFrameMeta(value: unknown, sid: string): AudioFrameMeta | null {
+  if (!record(value) || value.v !== VERSION || value.sid !== sid) return null;
+  if (
+    !Number.isSafeInteger(value.seq) ||
+    (value.seq as number) < 1 ||
+    !Number.isSafeInteger(value.sampleRate) ||
+    (value.sampleRate as number) < MIN_AUDIO_RATE ||
+    (value.sampleRate as number) > MAX_AUDIO_RATE ||
+    (value.channels !== 1 && value.channels !== 2) ||
+    !Number.isSafeInteger(value.frames) ||
+    (value.frames as number) < 1 ||
+    (value.frames as number) > MAX_AUDIO_FRAMES ||
+    value.format !== "pcm16"
+  )
+    return null;
+  return {
+    v: VERSION,
+    sid,
+    seq: value.seq as number,
+    sampleRate: value.sampleRate as number,
+    channels: value.channels,
+    frames: value.frames as number,
+    format: "pcm16",
+  };
 }
 
 /** Reject a forged encoded extent before any image decoder allocates pixels. */

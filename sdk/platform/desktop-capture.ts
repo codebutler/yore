@@ -44,6 +44,14 @@ export interface DesktopCaptureSource {
   available(): boolean;
   /** Whether snapshots can reduce physical pixels while preserving logical geometry. */
   readonly supportsScale?: boolean;
+  /** Whether this host can dynamically adjust its logical desktop dimensions
+   *  (virtual display / guest resize) for a remote viewer. */
+  readonly supportsResize?: boolean;
+  /** Request a logical display resize (bounds-checked by the protocol). Returns
+   *  true when the new dimensions were applied or scheduled. */
+  resize?(width: number, height: number): Promise<boolean> | boolean;
+  /** Restore any virtual display override when remote sharing stops. */
+  resetDisplay?(): Promise<void> | void;
   /** A null result means this source retired during the asynchronous read. */
   snapshot(options?: {
     scale?: number;

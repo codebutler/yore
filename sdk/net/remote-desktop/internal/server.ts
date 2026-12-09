@@ -7,19 +7,42 @@ import {
   onRemoteDesktopClientActivity,
   remoteDesktopClientActive,
 } from "../../../system/remote-desktop/internal/client-activity.ts";
+import {
+  onClipboardCopied,
+  rememberCopiedSilent,
+} from "../../../system/clipboard/internal/clipboard.ts";
+import { clipboardHostBound, writeClipboardText } from "../../../platform/clipboard.ts";
 import { desktopCapture, type DesktopCaptureBitmap } from "../../../platform/desktop-capture.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../../../platform/lifecycle.ts";
 import { desktopImageDecoder } from "../../../platform/desktop-image.ts";
 import { DesktopTileEncoder } from "../../../platform/desktop-tile-encoder.ts";
+import {
+  pcm16ToBytes,
+  subscribeDesktopAudioTap,
+  type DesktopAudioFrame,
+} from "../../../platform/desktop-audio-tap.ts";
+import {
+  negotiateDesktopVideoCodec,
+  type DesktopVideoEncoderSession,
+} from "../../../platform/desktop-video-codec.ts";
 import { acquireRemoteDesktopLobby } from "./lobby.ts";
 import { remoteDesktopFramesDebug, remoteDesktopTransportDebug } from "./transport-debug.ts";
 import {
   desktopRemoteInput,
   remoteDesktopInputActive,
   setRemoteDesktopControlActive,
+  setRemoteDesktopPointerLockDelegate,
 } from "../../../platform/desktop-remote-input.ts";
 import { notifyServicesChanged, registerService } from "../../../system/apps.ts";
-import { access, enabled } from "../../../system/remote-desktop/internal/config.ts";
+import {
+  access,
+  allowPointerLock,
+  allowResize,
+  audioEnabled,
+  clipboardSync,
+  enabled,
+  maxViewers,
+} from "../../../system/remote-desktop/internal/config.ts";
 import { askPeer } from "../../../system/yorenet/internal/peer-request.ts";
 import { RemoteDesktopInvites } from "../../../system/remote-desktop/internal/invites.ts";
 import {
@@ -33,6 +56,7 @@ import {
   VERSION,
   MAX_IMAGE_BYTES,
   MAX_PIXELS,
+  MAX_CLIPBOARD_BYTES,
   CHUNK_BYTES,
   HELLO_TAG,
   REQUEST_TAG,
@@ -41,16 +65,29 @@ import {
   helloFields,
   requestFields,
   decisionFields,
+  parseClientCaps,
+  parseClipboardMessage,
+  parseDisplayResizeRequest,
+  parsePointerLockMessage,
   parseRequest,
   parseRequestCancel,
   parseRemoteInput,
   inputMatchesControlLease,
   parseSessionBinding,
   bindingFields,
+  type HostCaps,
   type HostHello,
   type Request,
   type Decision,
 } from "./protocol.ts";
+
+export interface ActiveRemoteDesktopSession {
+  readonly sid: string;
+  readonly peer: string;
+  readonly name: string;
+  readonly pubkey: string;
+  readonly control: boolean;
+}
 
 interface HostedSession {
   readonly sid: string;
@@ -60,7 +97,6 @@ interface HostedSession {
   readonly name: string;
   readonly pubkey: string;
   readonly room: Room;
-  stopCapture: () => void;
   closed: boolean;
   dirty: boolean;
   busy: boolean;
@@ -71,6 +107,11 @@ interface HostedSession {
   peerBound: boolean;
   deflateRequested: boolean;
   deflateTiles: boolean;
+  requestedFeatures: Set<string>;
+  features: Set<string>;
+  requestedCodecs: string[];
+  videoCodecName: string | null;
+  videoEncoder: DesktopVideoEncoderSession | null;
   bindingPending: boolean;
   joinTimer: ReturnType<typeof setTimeout> | null;
   healthTimer: ReturnType<typeof setInterval> | null;
@@ -86,6 +127,8 @@ interface HostedSession {
   controlPending: boolean;
   controlApproval: AbortController | null;
   controlRequestedAt: number;
+  rearmControlOnAck: boolean;
+  rearmFrame: number;
   presentedFrame: number;
   logicalWidth: number;
   logicalHeight: number;
@@ -104,12 +147,31 @@ interface HostedSession {
   preferPixels: boolean;
   slowBitmapFrames: number;
   lastHeartbeat: number;
+  clipboardSendSeq: number;
+  lastClipboardSeq: number;
+  clipboardEpoch: number;
+  clipboardCount: number;
+  lastResizeSeq: number;
+  lastResizeAt: number;
+  pointerLocked: boolean;
+  pointerLockCallback: ((locked: boolean) => void) | null;
+  audioSeq: number;
+  audioSending: boolean;
 }
 
 let lobby: Room | null = null;
 let releaseLobby: (() => void) | null = null;
 let lobbyCleanups: Array<() => void> = [];
-let session: HostedSession | null = null;
+const sessions = new Map<string, HostedSession>();
+let stopSharedCapture: (() => void) | null = null;
+let stopSharedClipboard: (() => void) | null = null;
+let stopSharedAudio: (() => void) | null = null;
+let resizedDuringSharing = false;
+let pendingControlledResize: {
+  readonly sid: string;
+  readonly width: number;
+  readonly height: number;
+} | null = null;
 let booted = false;
 let joining = false;
 let restartAfterJoin = false;
@@ -138,61 +200,358 @@ export async function createRemoteDesktopInvite(): Promise<string> {
   return `porthole:join?key=${identity.nostrPubkey}&invite=${token}`;
 }
 
+function controllingSession(): HostedSession | null {
+  for (const current of sessions.values()) {
+    if (!current.closed && current.control) return current;
+  }
+  return null;
+}
+
+export function activeRemoteDesktopSessions(): readonly ActiveRemoteDesktopSession[] {
+  const active: ActiveRemoteDesktopSession[] = [];
+  for (const current of sessions.values()) {
+    if (!current.closed)
+      active.push({
+        sid: current.sid,
+        peer: current.peer,
+        name: current.name,
+        pubkey: current.pubkey,
+        control: current.control,
+      });
+  }
+  return active;
+}
+
 export function activeRemoteDesktopSession(): {
   readonly peer: string;
   readonly name: string;
   readonly pubkey: string;
   readonly control: boolean;
 } | null {
-  return session && !session.closed
-    ? { peer: session.peer, name: session.name, pubkey: session.pubkey, control: session.control }
+  const controller = controllingSession();
+  const chosen = controller ?? sessions.values().next().value ?? null;
+  return chosen && !chosen.closed
+    ? { peer: chosen.peer, name: chosen.name, pubkey: chosen.pubkey, control: chosen.control }
     : null;
 }
 
-function closeSession(expected = session): void {
+function hostCapsFor(current: HostedSession): HostCaps {
+  const capture = desktopCapture();
+  const viewerCount = Math.max(1, sessions.size);
+  const max = Math.max(viewerCount, maxViewers.get());
+  return {
+    v: VERSION,
+    sid: current.sid,
+    clipboard: current.features.has("clipboard") ? clipboardSync.get() : "off",
+    resize:
+      current.features.has("resize") &&
+      allowResize.get() &&
+      capture?.supportsResize === true &&
+      typeof capture.resize === "function",
+    pointerLock: current.features.has("pointer-lock") && allowPointerLock.get(),
+    audio: current.features.has("audio") && audioEnabled.get(),
+    videoCodec: current.videoCodecName,
+    viewers: viewerCount,
+    maxViewers: max,
+  };
+}
+
+function sendHostCaps(current: HostedSession): void {
+  if (current.closed || !current.peerBound) return;
+  current.room.channel("caps").send({ ...hostCapsFor(current) }, current.peer);
+}
+
+function broadcastHostCaps(): void {
+  for (const current of sessions.values()) sendHostCaps(current);
+}
+
+function applyNegotiatedCodec(current: HostedSession): void {
+  const nextCodec = current.features.has("video")
+    ? negotiateDesktopVideoCodec(current.requestedCodecs)
+    : null;
+  const nextName = nextCodec?.name ?? null;
+  if (nextName === current.videoCodecName) return;
+  current.videoEncoder?.close();
+  current.videoEncoder = null;
+  current.videoCodecName = null;
+  if (nextCodec) {
+    try {
+      const encoder = nextCodec.createEncoder();
+      if (encoder) {
+        current.videoEncoder = encoder;
+        current.videoCodecName = nextCodec.name;
+      }
+    } catch (error) {
+      console.warn("[remote-desktop] video encoder init failed; falling back to tiles", error);
+    }
+  }
+}
+
+function clearPointerLockForSession(current: HostedSession, notifyViewer: boolean): void {
+  const callback = current.pointerLockCallback;
+  const wasLocked = current.pointerLocked;
+  current.pointerLockCallback = null;
+  current.pointerLocked = false;
+  if (notifyViewer && !current.closed && current.features.has("pointer-lock")) {
+    current.room
+      .channel("ptrlock")
+      .send(
+        { v: VERSION, sid: current.sid, lease: current.controlLease, locked: false },
+        current.peer,
+      );
+  }
+  if (wasLocked && callback) {
+    try {
+      callback(false);
+    } catch (error) {
+      console.warn("[remote-desktop] pointer-lock release callback failed", error);
+    }
+  }
+}
+
+function syncPointerLockDelegate(): void {
+  const controller = controllingSession();
+  if (!controller || !allowPointerLock.get() || !controller.features.has("pointer-lock")) {
+    setRemoteDesktopPointerLockDelegate(null);
+    return;
+  }
+  setRemoteDesktopPointerLockDelegate({
+    request(onState) {
+      if (controller.closed || !controller.control || !allowPointerLock.get()) {
+        onState(false);
+        return;
+      }
+      controller.pointerLockCallback = onState;
+      controller.room
+        .channel("ptrlock")
+        .send(
+          { v: VERSION, sid: controller.sid, lease: controller.controlLease, locked: true },
+          controller.peer,
+        );
+    },
+    exit() {
+      clearPointerLockForSession(controller, true);
+    },
+  });
+}
+
+function broadcastClipboard(text: string, excludeSid?: string): void {
+  if (!text || new TextEncoder().encode(text).length > MAX_CLIPBOARD_BYTES) return;
+  for (const current of sessions.values()) {
+    if (
+      current.closed ||
+      !current.peerBound ||
+      !current.peerJoined ||
+      !current.features.has("clipboard") ||
+      current.sid === excludeSid
+    )
+      continue;
+    current.room.channel("clip").send(
+      {
+        v: VERSION,
+        sid: current.sid,
+        seq: ++current.clipboardSendSeq,
+        text,
+      },
+      current.peer,
+    );
+  }
+}
+
+function fanOutAudioFrame(frame: DesktopAudioFrame): void {
+  if (!audioEnabled.get() || sessions.size === 0) return;
+  let bytes: Uint8Array | null = null;
+  for (const current of sessions.values()) {
+    if (
+      current.closed ||
+      !current.peerBound ||
+      !current.peerJoined ||
+      !current.features.has("audio") ||
+      current.audioSending
+    )
+      continue;
+    bytes ??= pcm16ToBytes(frame.pcm16);
+    current.audioSending = true;
+    const seq = ++current.audioSeq;
+    void current.room
+      .byteChannel("audio")
+      .sendAwait(bytes, current.peer, {
+        v: VERSION,
+        sid: current.sid,
+        seq,
+        sampleRate: frame.sampleRate,
+        channels: frame.channels,
+        frames: frame.frames,
+        format: "pcm16",
+      })
+      .catch(() => {})
+      .finally(() => {
+        current.audioSending = false;
+      });
+  }
+}
+
+function syncAudioTapSubscription(): void {
+  const needed = sessions.size > 0 && audioEnabled.get();
+  if (needed && !stopSharedAudio) {
+    stopSharedAudio = subscribeDesktopAudioTap(fanOutAudioFrame);
+  } else if (!needed && stopSharedAudio) {
+    stopSharedAudio();
+    stopSharedAudio = null;
+  }
+}
+
+function ensureSharedSubscriptions(): void {
+  const capture = desktopCapture();
+  if (!stopSharedCapture && capture) {
+    stopSharedCapture = capture.onChanged(() => {
+      for (const current of sessions.values()) {
+        if (current.closed) continue;
+        if (current.busy || current.awaitingAck) current.coalescedChanges++;
+        current.dirty = true;
+        scheduleFrame(current);
+      }
+    });
+  }
+  if (!stopSharedClipboard) {
+    stopSharedClipboard = onClipboardCopied((text) => {
+      const mode = clipboardSync.get();
+      if (mode === "host-to-client" || mode === "bidirectional") broadcastClipboard(text);
+    });
+  }
+  syncAudioTapSubscription();
+}
+
+function releaseSharedSubscriptionsIfEmpty(): void {
+  if (sessions.size > 0) return;
+  stopSharedCapture?.();
+  stopSharedCapture = null;
+  stopSharedClipboard?.();
+  stopSharedClipboard = null;
+  stopSharedAudio?.();
+  stopSharedAudio = null;
+  pendingControlledResize = null;
+  if (resizedDuringSharing) {
+    resizedDuringSharing = false;
+    void Promise.resolve(desktopCapture()?.resetDisplay?.()).catch((error: unknown) => {
+      console.warn("[remote-desktop] virtual display reset failed", error);
+    });
+  }
+}
+
+function revokeSessionControl(
+  target: HostedSession,
+  options?: { readonly keepPendingRearm?: boolean },
+): void {
+  if (!options?.keepPendingRearm) {
+    target.rearmControlOnAck = false;
+    target.rearmFrame = 0;
+  }
+  if (!target.control) return;
+  clearPointerLockForSession(target, true);
+  target.control = false;
+  target.controlLease = 0;
+  target.controlFrame = 0;
+  setRemoteDesktopPointerLockDelegate(null);
+  try {
+    desktopRemoteInput()?.cancel();
+  } catch (error) {
+    console.warn("[remote-desktop] input cleanup failed", error);
+  }
+  setRemoteDesktopControlActive(controllingSession() !== null);
+  if (!target.closed)
+    target.room.channel("grant").send({ sid: target.sid, control: false, lease: 0 }, target.peer);
+  notifyServicesChanged();
+}
+
+function grantSessionControl(target: HostedSession): boolean {
+  if (target.closed || !desktopRemoteInput() || target.presentedFrame <= 0) return false;
+  // Single-controller invariant: revoke any prior controller before granting.
+  const previous = controllingSession();
+  if (previous && previous !== target) revokeSessionControl(previous);
+  // Clear any pending rearm on other sessions when control explicitly changes hands.
+  for (const other of sessions.values()) {
+    if (other !== target) {
+      other.rearmControlOnAck = false;
+      other.rearmFrame = 0;
+    }
+  }
+  target.control = true;
+  target.controlLease = ++target.nextControlLease;
+  target.controlFrame = target.presentedFrame;
+  target.rearmControlOnAck = false;
+  target.rearmFrame = 0;
+  setRemoteDesktopControlActive(true);
+  syncPointerLockDelegate();
+  target.room
+    .channel("grant")
+    .send({ sid: target.sid, control: true, lease: target.controlLease }, target.peer);
+  notifyServicesChanged();
+  return true;
+}
+
+function closeSession(expected: HostedSession | null): void {
   if (!expected || expected.closed) return;
   expected.closed = true;
   expected.controlApproval?.abort();
   expected.controlApproval = null;
+  expected.rearmControlOnAck = false;
+  expected.rearmFrame = 0;
   expected.tileEncoder.close();
-  if (expected.control)
+  expected.videoEncoder?.close();
+  expected.videoEncoder = null;
+  if (expected.control) {
+    clearPointerLockForSession(expected, false);
+    expected.control = false;
+    expected.controlLease = 0;
+    expected.controlFrame = 0;
+    setRemoteDesktopPointerLockDelegate(null);
     try {
       desktopRemoteInput()?.cancel();
     } catch (error) {
       console.warn("[remote-desktop] input cleanup failed", error);
     }
-  setRemoteDesktopControlActive(false);
-  expected.stopCapture();
+  }
+  sessions.delete(expected.sid);
+  if (pendingControlledResize?.sid === expected.sid) pendingControlledResize = null;
+  setRemoteDesktopControlActive(controllingSession() !== null);
   if (expected.joinTimer) clearTimeout(expected.joinTimer);
   if (expected.healthTimer) clearInterval(expected.healthTimer);
   if (expected.timer) clearTimeout(expected.timer);
   if (expected.ackTimer) clearTimeout(expected.ackTimer);
   expected.room.channel("close").send(expected.sid, expected.peer);
   expected.room.leave();
-  if (session === expected) session = null;
+  releaseSharedSubscriptionsIfEmpty();
+  if (sessions.size > 0) broadcastHostCaps();
   notifyServicesChanged();
 }
 
-export function stopRemoteDesktopSession(): void {
-  if (remoteDesktopInputActive()) return;
-  closeSession();
+function closeAllSessions(): void {
+  for (const current of Array.from(sessions.values())) closeSession(current);
 }
 
-export function revokeRemoteDesktopControl(): void {
+export function stopRemoteDesktopSession(sid?: string): void {
   if (remoteDesktopInputActive()) return;
-  const current = session;
-  if (!current || !current.control) return;
-  current.control = false;
-  current.controlLease = 0;
-  current.controlFrame = 0;
-  try {
-    desktopRemoteInput()?.cancel();
-  } catch (error) {
-    console.warn("[remote-desktop] input cleanup failed", error);
+  if (sid !== undefined) {
+    closeSession(sessions.get(sid) ?? null);
+    return;
   }
-  setRemoteDesktopControlActive(false);
-  current.room.channel("grant").send({ sid: current.sid, control: false, lease: 0 }, current.peer);
-  notifyServicesChanged();
+  closeAllSessions();
+}
+
+export function revokeRemoteDesktopControl(sid?: string): void {
+  if (remoteDesktopInputActive()) return;
+  if (sid !== undefined) {
+    const target = sessions.get(sid);
+    if (target) revokeSessionControl(target);
+    return;
+  }
+  for (const current of sessions.values()) {
+    current.rearmControlOnAck = false;
+    current.rearmFrame = 0;
+  }
+  const controller = controllingSession();
+  if (controller) revokeSessionControl(controller);
 }
 
 function scheduleFrame(current: HostedSession): void {
@@ -242,7 +601,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
   try {
     const image = await capture.snapshot({
       scale: capturedScale,
-      preferPixels: current.preferPixels,
+      preferPixels: current.preferPixels || current.videoEncoder !== null,
     });
     const capturedAt = performance.now();
     if (isClosed()) return;
@@ -277,6 +636,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
     const logicalChanged =
       current.logicalWidth !== image.logicalWidth || current.logicalHeight !== image.logicalHeight;
     const pixelChanged = current.pixelWidth !== image.width || current.pixelHeight !== image.height;
+    let rearmOnThisFrame = false;
     if (logicalChanged || pixelChanged) {
       current.logicalWidth = image.logicalWidth;
       current.logicalHeight = image.logicalHeight;
@@ -289,8 +649,23 @@ async function sendFrame(current: HostedSession): Promise<void> {
         current.capturePressure = initialCapturePressure();
         current.dirty = true;
         // Logical input coordinates changed; an old control grant cannot
-        // authorize input against the new desktop geometry.
-        if (current.control) revokeRemoteDesktopControl();
+        // authorize input against the new desktop geometry. If this resize was
+        // requested by the active controller, invalidate the old lease now and
+        // re-arm a fresh lease generation once this new geometry frame is ACKed.
+        if (current.control) {
+          const isSelfResize =
+            pendingControlledResize?.sid === current.sid &&
+            pendingControlledResize.width === image.logicalWidth &&
+            pendingControlledResize.height === image.logicalHeight;
+          if (isSelfResize) {
+            pendingControlledResize = null;
+            rearmOnThisFrame = true;
+            revokeSessionControl(current, { keepPendingRearm: true });
+            current.rearmControlOnAck = true;
+          } else {
+            revokeSessionControl(current);
+          }
+        }
       }
     }
     const previous = current.keyframeRequired ? null : current.lastPng;
@@ -306,6 +681,80 @@ async function sendFrame(current: HostedSession): Promise<void> {
       pixels = await desktopImageDecoder().decode(preencoded, image.width, image.height);
     }
     if (isClosed()) return;
+
+    // Optional negotiated video codec hook (falls back seamlessly to tiles/PNG).
+    if (current.videoEncoder && current.videoCodecName && pixels) {
+      try {
+        const videoEncoded = await current.videoEncoder.encode(pixels, current.keyframeRequired);
+        if (isClosed()) return;
+        if (
+          videoEncoded &&
+          videoEncoded.bytes.length > 0 &&
+          videoEncoded.bytes.length <= MAX_IMAGE_BYTES &&
+          (videoEncoded.keyframe || current.frame > 0)
+        ) {
+          const base = videoEncoded.keyframe ? 0 : current.frame;
+          const processingMs = updateCapturePressure(
+            current,
+            capture.supportsScale === true,
+            started,
+          );
+          current.lastPng = null;
+          current.keyframeRequired = false;
+          const frame = ++current.frame;
+          if (rearmOnThisFrame) current.rearmFrame = frame;
+          const parts = Math.ceil(videoEncoded.bytes.length / CHUNK_BYTES);
+          current.awaitingAck = frame;
+          current.awaitingAckAt = performance.now();
+          current.ackTimer = setTimeout(() => {
+            closeSession(current);
+          }, 30_000);
+          remoteDesktopFramesDebug("host-frame", {
+            frame,
+            encoding: "video",
+            codec: current.videoCodecName,
+            keyframe: videoEncoded.keyframe,
+            width: image.width,
+            height: image.height,
+            logicalWidth: image.logicalWidth,
+            logicalHeight: image.logicalHeight,
+            bytes: videoEncoded.bytes.length,
+            parts,
+            processingMs: Math.round(processingMs),
+            captureMs: Math.round(capturedAt - started),
+            coalescedChanges: current.coalescedChanges,
+            captureBackend: capture.backend ?? "unknown",
+            scale: capturedScale,
+          });
+          current.coalescedChanges = 0;
+          const chunks = current.room.byteChannel("pixels");
+          for (let part = 0; part < parts; part++) {
+            if (isClosed()) return;
+            const bytes = videoEncoded.bytes.subarray(part * CHUNK_BYTES, (part + 1) * CHUNK_BYTES);
+            await chunks.sendAwait(bytes, current.peer, {
+              v: VERSION,
+              sid: current.sid,
+              frame,
+              encoding: "video",
+              codec: current.videoCodecName,
+              keyframe: videoEncoded.keyframe,
+              base,
+              part,
+              parts,
+              length: videoEncoded.bytes.length,
+              width: image.width,
+              height: image.height,
+              logicalWidth: image.logicalWidth,
+              logicalHeight: image.logicalHeight,
+            });
+          }
+          return;
+        }
+      } catch (error) {
+        console.warn("[remote-desktop] video encoder failed; falling back to tiles", error);
+      }
+    }
+
     let tiles: Uint8Array | null;
     if (bitmap) tiles = await current.tileEncoder.encodeBitmap(bitmap, current.deflateTiles);
     else {
@@ -357,6 +806,7 @@ async function sendFrame(current: HostedSession): Promise<void> {
     current.lastPng = preencoded ?? null;
     current.keyframeRequired = false;
     const frame = ++current.frame;
+    if (rearmOnThisFrame) current.rearmFrame = frame;
     const parts = Math.ceil(payload.length / CHUNK_BYTES);
     current.awaitingAck = frame;
     current.awaitingAckAt = performance.now();
@@ -457,6 +907,13 @@ async function reply(
   room.channel("decide").send({ ...body, sig }, request.from);
 }
 
+function hasActivePeer(peerId: string): boolean {
+  for (const current of sessions.values()) {
+    if (!current.closed && current.peer === peerId) return true;
+  }
+  return false;
+}
+
 async function accept(value: unknown, from: string, room: Room, started: number): Promise<void> {
   const request = parseRequest(value, from, room.peerId);
   if (!request || !enabled.get() || generation !== started) return;
@@ -492,7 +949,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     await reply(room, request, false, "", "", "expired");
     return;
   }
-  if (pendingApproval || session) {
+  if (pendingApproval || sessions.size >= maxViewers.get() || hasActivePeer(from)) {
     await reply(room, request, false, "", "", "busy");
     return;
   }
@@ -508,6 +965,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
   const isCancelled = () => approval.abort.signal.aborted;
   pendingApproval = approval;
   let approved = false;
+  let createdSession: HostedSession | null = null;
   try {
     let stopWaiting = () => {};
     const cancelled = new Promise<null>((resolve) => {
@@ -544,6 +1002,10 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       await reply(room, request, false, "", "", approved ? "unavailable" : "denied");
       return;
     }
+    if (sessions.size >= maxViewers.get() || hasActivePeer(from)) {
+      await reply(room, request, false, "", "", "busy");
+      return;
+    }
     const sid = crypto.randomUUID();
     const secret = crypto.randomUUID() + crypto.randomUUID();
     const privateRoom = await join(sid, { app: APP, password: secret });
@@ -563,7 +1025,6 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       name: request.name,
       pubkey: request.pubkey,
       room: privateRoom,
-      stopCapture: () => {},
       closed: false,
       dirty: true,
       busy: false,
@@ -574,6 +1035,11 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       peerBound: false,
       deflateRequested: false,
       deflateTiles: false,
+      requestedFeatures: new Set(),
+      features: new Set(),
+      requestedCodecs: [],
+      videoCodecName: null,
+      videoEncoder: null,
       bindingPending: false,
       joinTimer: null,
       healthTimer: null,
@@ -588,6 +1054,8 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       controlPending: false,
       controlApproval: null,
       controlRequestedAt: 0,
+      rearmControlOnAck: false,
+      rearmFrame: 0,
       presentedFrame: 0,
       logicalWidth: 0,
       logicalHeight: 0,
@@ -606,6 +1074,16 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       preferPixels: false,
       slowBitmapFrames: 0,
       lastHeartbeat: Date.now(),
+      clipboardSendSeq: 0,
+      lastClipboardSeq: 0,
+      clipboardEpoch: Date.now(),
+      clipboardCount: 0,
+      lastResizeSeq: 0,
+      lastResizeAt: 0,
+      pointerLocked: false,
+      pointerLockCallback: null,
+      audioSeq: 0,
+      audioSending: false,
     };
     const capture = desktopCapture();
     if (!capture) {
@@ -613,11 +1091,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       await reply(room, request, false, "", "", "unavailable");
       return;
     }
-    current.stopCapture = capture.onChanged(() => {
-      if (current.busy || current.awaitingAck) current.coalescedChanges++;
-      current.dirty = true;
-      scheduleFrame(current);
-    });
+    createdSession = current;
     privateRoom.channel("ack").onMessage(({ from: sender, data }) => {
       if (sender !== from || !data || typeof data !== "object" || Array.isArray(data)) return;
       const payload = data as Record<string, unknown>;
@@ -630,6 +1104,14 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.ackTimer = null;
       current.awaitingAck = 0;
       current.presentedFrame = payload.frame;
+      if (
+        current.rearmControlOnAck &&
+        current.rearmFrame > 0 &&
+        payload.frame >= current.rearmFrame &&
+        !controllingSession()
+      ) {
+        grantSessionControl(current);
+      }
       scheduleFrame(current);
     });
     privateRoom.channel("resync").onMessage(({ from: sender, data }) => {
@@ -650,7 +1132,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.lastPng = null;
       current.keyframeRequired = true;
       current.presentedFrame = 0;
-      if (current.control) revokeRemoteDesktopControl();
+      if (current.control) revokeSessionControl(current);
       current.dirty = true;
       scheduleFrame(current);
     });
@@ -691,15 +1173,10 @@ async function accept(value: unknown, from: string, room: Room, started: number)
             closeSession(current);
             return;
           }
-          const approved = answer === "allow";
-          current.control = approved && !!desktopRemoteInput() && current.presentedFrame > 0;
-          setRemoteDesktopControlActive(current.control);
-          current.controlLease = current.control ? ++current.nextControlLease : 0;
-          current.controlFrame = current.control ? current.presentedFrame : 0;
-          privateRoom
-            .channel("grant")
-            .send({ sid, control: current.control, lease: current.controlLease }, from);
-          notifyServicesChanged();
+          const approvedControl = answer === "allow";
+          if (!approvedControl || !grantSessionControl(current)) {
+            privateRoom.channel("grant").send({ sid, control: false, lease: 0 }, from);
+          }
         })
         .catch((error: unknown) => {
           console.warn("[remote-desktop] control request failed", error);
@@ -716,7 +1193,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.controlApproval = null;
       current.controlPending = false;
       approval?.abort();
-      revokeRemoteDesktopControl();
+      revokeSessionControl(current);
     });
     privateRoom.channel("input").onMessage(({ from: sender, data }) => {
       if (sender !== from) return;
@@ -773,7 +1250,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       }
       const remote = desktopRemoteInput();
       if (!remote) {
-        revokeRemoteDesktopControl();
+        revokeSessionControl(current);
         return;
       }
       try {
@@ -787,7 +1264,116 @@ async function accept(value: unknown, from: string, room: Room, started: number)
         current.acceptedInputs++;
       } catch (error) {
         console.warn("[remote-desktop] input failed", error);
-        revokeRemoteDesktopControl();
+        revokeSessionControl(current);
+      }
+    });
+    privateRoom.channel("clip").onMessage(({ from: sender, data }) => {
+      if (sender !== from || current.closed || !current.peerBound || !current.peerJoined) return;
+      if (!current.control || !current.features.has("clipboard")) return;
+      const mode = clipboardSync.get();
+      if (mode !== "client-to-host" && mode !== "bidirectional") return;
+      const message = parseClipboardMessage(data, sid);
+      if (!message || message.seq <= current.lastClipboardSeq) return;
+      const now = Date.now();
+      if (now - current.clipboardEpoch >= 1000) {
+        current.clipboardEpoch = now;
+        current.clipboardCount = 0;
+      }
+      if (++current.clipboardCount > 10) return;
+      current.lastClipboardSeq = message.seq;
+      current.lastHeartbeat = now;
+      remoteDesktopFramesDebug("host-clip-in", {
+        seq: message.seq,
+        bytes: new TextEncoder().encode(message.text).length,
+      });
+      rememberCopiedSilent(message.text);
+      if (clipboardHostBound()) {
+        void writeClipboardText(message.text).catch((error: unknown) => {
+          console.warn("[remote-desktop] remote clipboard write failed", error);
+        });
+      }
+      if (mode === "bidirectional") broadcastClipboard(message.text, current.sid);
+    });
+    privateRoom.channel("resize").onMessage(({ from: sender, data }) => {
+      if (sender !== from || current.closed || !current.peerBound || !current.peerJoined) return;
+      const req = parseDisplayResizeRequest(data, sid);
+      if (!req) return;
+      if (req.seq <= current.lastResizeSeq) return;
+      current.lastResizeSeq = req.seq;
+      const sendResult = (
+        accepted: boolean,
+        width: number,
+        height: number,
+        reason?: "unsupported" | "denied" | "rate-limited" | "invalid",
+      ) => {
+        if (current.closed) return;
+        privateRoom.channel("resize").send(
+          {
+            v: VERSION,
+            sid,
+            seq: req.seq,
+            accepted,
+            width,
+            height,
+            ...(reason ? { reason } : {}),
+          },
+          from,
+        );
+      };
+      if (!current.control || current.controlLease !== req.lease || !allowResize.get()) {
+        sendResult(false, current.logicalWidth, current.logicalHeight, "denied");
+        return;
+      }
+      const liveCapture = desktopCapture();
+      if (!liveCapture?.supportsResize || typeof liveCapture.resize !== "function") {
+        sendResult(false, current.logicalWidth, current.logicalHeight, "unsupported");
+        return;
+      }
+      const now = Date.now();
+      if (now - current.lastResizeAt < 500) {
+        sendResult(false, current.logicalWidth, current.logicalHeight, "rate-limited");
+        return;
+      }
+      current.lastResizeAt = now;
+      current.lastHeartbeat = now;
+      pendingControlledResize = { sid: current.sid, width: req.width, height: req.height };
+      void Promise.resolve(liveCapture.resize(req.width, req.height))
+        .then((applied) => {
+          if (current.closed) return;
+          if (!applied) {
+            if (pendingControlledResize?.sid === current.sid) pendingControlledResize = null;
+            sendResult(false, current.logicalWidth, current.logicalHeight, "unsupported");
+            return;
+          }
+          resizedDuringSharing = true;
+          sendResult(true, req.width, req.height);
+          for (const active of sessions.values()) {
+            if (active.closed) continue;
+            active.dirty = true;
+            scheduleFrame(active);
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn("[remote-desktop] virtual display resize failed", error);
+          if (pendingControlledResize?.sid === current.sid) pendingControlledResize = null;
+          sendResult(false, current.logicalWidth, current.logicalHeight, "unsupported");
+        });
+    });
+    privateRoom.channel("ptrlock").onMessage(({ from: sender, data }) => {
+      if (sender !== from || current.closed || !current.peerBound || !current.control) return;
+      if (!allowPointerLock.get() || !current.features.has("pointer-lock")) return;
+      const msg = parsePointerLockMessage(data, sid);
+      if (!msg || msg.lease !== current.controlLease) return;
+      current.lastHeartbeat = Date.now();
+      current.pointerLocked = msg.locked;
+      const callback = current.pointerLockCallback;
+      if (!msg.locked) current.pointerLockCallback = null;
+      if (callback) {
+        try {
+          callback(msg.locked);
+        } catch (error) {
+          console.warn("[remote-desktop] pointer-lock state callback failed", error);
+        }
       }
     });
     privateRoom.channel("ping").onMessage(({ from: sender, data }) => {
@@ -813,21 +1399,25 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       current.lastHeartbeat = Date.now();
       if (current.joinTimer) clearTimeout(current.joinTimer);
       current.joinTimer = null;
+      sendHostCaps(current);
       scheduleFrame(current);
     });
     privateRoom.channel("caps").onMessage(({ from: sender, data }) => {
       if (sender !== from || current.closed) return;
-      if (!data || typeof data !== "object" || Array.isArray(data)) return;
-      const caps = data as Record<string, unknown>;
-      if (
-        caps.sid === sid &&
-        Array.isArray(caps.formats) &&
-        caps.formats.length <= 8 &&
-        caps.formats.every((format) => typeof format === "string" && format.length <= 32) &&
-        caps.formats.includes("tiles-deflate")
-      ) {
-        if (current.peerBound) current.deflateTiles = true;
-        else current.deflateRequested = true;
+      const parsed = parseClientCaps(data, sid);
+      if (!parsed) return;
+      const wantsDeflate = parsed.formats.includes("tiles-deflate");
+      if (current.peerBound) {
+        current.deflateTiles = wantsDeflate;
+        current.features = new Set(parsed.features);
+        current.requestedCodecs = [...parsed.codecs];
+        applyNegotiatedCodec(current);
+        if (current.control) syncPointerLockDelegate();
+        sendHostCaps(current);
+      } else {
+        current.deflateRequested = wantsDeflate;
+        current.requestedFeatures = new Set(parsed.features);
+        current.requestedCodecs = [...parsed.codecs];
       }
     });
     privateRoom.channel("bind").onMessage(({ from: sender, data }) => {
@@ -842,6 +1432,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
           if (valid && !current.closed) {
             current.peerBound = true;
             current.deflateTiles = current.deflateRequested;
+            current.features = new Set(current.requestedFeatures);
+            applyNegotiatedCodec(current);
+            sendHostCaps(current);
           }
         })
         .catch((error: unknown) => {
@@ -851,7 +1444,9 @@ async function accept(value: unknown, from: string, room: Room, started: number)
           current.bindingPending = false;
         });
     });
-    session = current;
+    sessions.set(sid, current);
+    ensureSharedSubscriptions();
+    broadcastHostCaps();
     notifyServicesChanged();
     current.healthTimer = setInterval(() => {
       if (current.acceptedInputs || current.rejectedInputs) {
@@ -870,7 +1465,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
       )
         closeSession(current);
       else if (current.control && Date.now() - current.lastHeartbeat > 3500)
-        revokeRemoteDesktopControl();
+        revokeSessionControl(current);
     }, 1000);
     current.joinTimer = setTimeout(() => {
       closeSession(current);
@@ -878,7 +1473,7 @@ async function accept(value: unknown, from: string, room: Room, started: number)
     await reply(room, request, true, sid, secret);
   } catch (error) {
     console.warn("[remote-desktop] request failed", error);
-    if (session?.peer === from) closeSession();
+    if (createdSession) closeSession(createdSession);
   } finally {
     if (pendingApproval === approval) pendingApproval = null;
   }
@@ -938,12 +1533,14 @@ async function startLobby(): Promise<void> {
           pendingApproval.abort.abort();
           pendingApproval = null;
         }
-        if (
-          session?.peer === from &&
-          session.requestId === cancel.id &&
-          session.requestNonce === cancel.nonce
-        )
-          closeSession();
+        for (const active of Array.from(sessions.values())) {
+          if (
+            active.peer === from &&
+            active.requestId === cancel.id &&
+            active.requestNonce === cancel.nonce
+          )
+            closeSession(active);
+        }
       }),
     );
     const identity = await loadOrCreate();
@@ -1002,7 +1599,7 @@ function stopLobby(): void {
   releaseLobby?.();
   releaseLobby = null;
   lobby = null;
-  closeSession();
+  closeAllSessions();
 }
 
 export async function start(): Promise<void> {
@@ -1010,7 +1607,7 @@ export async function start(): Promise<void> {
   booted = true;
   registerService("remote-desktop", {
     label: "Remote Desktop",
-    isActive: () => enabled.get() && !!session,
+    isActive: () => enabled.get() && sessions.size > 0,
     quit: () => {
       stopRemoteDesktopSession();
     },
@@ -1019,6 +1616,21 @@ export async function start(): Promise<void> {
     enabled.on(() => {
       if (enabled.get()) tryStartLobby();
       else stopLobby();
+    }),
+    clipboardSync.on(broadcastHostCaps),
+    allowResize.on(broadcastHostCaps),
+    maxViewers.on(broadcastHostCaps),
+    audioEnabled.on(() => {
+      syncAudioTapSubscription();
+      broadcastHostCaps();
+    }),
+    allowPointerLock.on(() => {
+      if (!allowPointerLock.get()) {
+        const controller = controllingSession();
+        if (controller) clearPointerLockForSession(controller, true);
+      }
+      syncPointerLockDelegate();
+      broadcastHostCaps();
     }),
     networkState.on(() => {
       if (networkState.get() === "online") tryStartLobby();

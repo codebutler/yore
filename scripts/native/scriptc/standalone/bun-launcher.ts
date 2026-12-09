@@ -23,6 +23,25 @@ import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts"
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
+/** Ends the app with the reason when the compiled-in `worker`'s code is not
+ *  in the executable: otherwise its waiters never settle, nothing is left
+ *  running, and the app quits silently with status 0. (Bun reports the
+ *  worker online before its module fails to load, so the load error's code
+ *  is the signal, not when it arrives.) The callers keep `new Worker`'s
+ *  specifier literal: a computed one makes Bun's bundler take in every file
+ *  it could name. */
+function started(name: string, worker: Worker): Worker {
+  worker.on("error", (error: unknown) => {
+    const code: unknown = error instanceof Error ? Reflect.get(error, "code") : null;
+    // MODULE_NOT_FOUND: not in the executable; ERR_MODULE_NOT_FOUND: a path
+    // on disk that an executable compiled ahead of time will not load.
+    if (code !== "MODULE_NOT_FOUND" && code !== "ERR_MODULE_NOT_FOUND") return;
+    console.error(`${name} could not start:`, error);
+    process.exit(1);
+  });
+  return worker;
+}
+
 /** The resource root's path (a `file:` URL the executable set). */
 function resourceRoot(): string {
   const root: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
@@ -43,11 +62,12 @@ export async function runBunPackagedApp(
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  const releaseWren = bindWren?.(() => new Worker("./wren-worker.mjs")) ?? null;
+  const releaseWren =
+    bindWren?.(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))) ?? null;
   try {
     await runPackagedAppOn(
       pkg,
-      () => new Worker("./bidi-worker.mjs"),
+      () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
       {
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         layout: { engine: wasmYogaEngine, threaded: false },

@@ -354,13 +354,13 @@ async function writeSource(id: string, destination: string, bun: boolean) {
     ],
     { stdio: "inherit" },
   );
-  // What the bundle carries beside its executable: the bidi worker, and a
-  // Bun-built Wrench package's Wren worker.
+  // What the bundle carries beside its executable: a ScriptC build's bidi
+  // worker. A Bun build compiles its workers (the bidi one, and a Wrench
+  // package's Wren worker) into the executable (compileWithBun).
   const resources = join(resolve(destination), "resources");
   mkdirSync(resources, { recursive: true });
-  copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
-  if (wren && bun)
-    copyFileSync(await bundleBunWrenWorker(source), join(resources, "wren-worker.mjs"));
+  if (!bun) copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
       join(source, "wren-worker.ts"),
@@ -379,12 +379,28 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   return { resources, entry, wren, assets: selected.assets };
 }
 
+/** Whether the Bun whose `build --help` this is compiles ahead of time
+ *  (`--aot`). An older Bun ignores flags it does not know, so asking for
+ *  `--aot` there would quietly build a JIT executable. */
+export function bunCompilesAheadOfTime(buildHelp: string): boolean {
+  return /^\s*--aot\s/m.test(buildHelp);
+}
+
 /** Compiles `entry` with Bun into the executable `out`; its modules read
  *  their resources from the repository checkout. The workers written beside
  *  it are entry points too, so the executable carries them (bun-launcher.ts
  *  starts them by name). `aot` compiles it to machine code ahead of time
  *  (Bun's `--compile --aot`). */
 async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+  if (
+    aot &&
+    !bunCompilesAheadOfTime(
+      execFileSync(process.execPath, ["build", "--help"], { encoding: "utf8" }),
+    )
+  )
+    throw new Error(
+      `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
+    );
   const source = dirname(entry);
   const workers = ["bidi-worker.mjs", ...(wren ? ["wren-worker.mjs"] : [])];
   const build = await Bun.build({

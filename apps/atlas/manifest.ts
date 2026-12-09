@@ -43,6 +43,11 @@ const EXTRAS = [
     description: "Natural Earth 1:10m land, water and rivers, worldwide.",
   },
   {
+    id: "atlas-topo",
+    label: "Historical topo",
+    description: "USGS Historical Topographic Map Collection (1:250,000) raster backdrop.",
+  },
+  {
     id: "atlas-hydro",
     label: "Hydrography",
     description: "USGS NHD: every stream, river and lake in the US.",

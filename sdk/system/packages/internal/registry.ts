@@ -947,6 +947,20 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas Terrain",
   },
+  // Historical USGS Topographic Map Collection (HTMC) 1:250,000 raster backdrop
+  // (topo/tiles.bin in ATT1 format, built by scripts/atlas/build-topo-disc.mjs).
+  // Channel package — bytes/sha256 zeroed until first R2 publish.
+  "atlas-topo": {
+    pkgId: "atlas-topo",
+    title: "Atlas Historical Topo",
+    isoName: "atlas-topo.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-topo/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Topo",
+  },
   // US Hydrography overlay for the Atlas app — ultra-detailed "zoom to the creek"
   // water from USGS NHD (every stream + waterbody), a streaming PMTiles archive
   // (built per-state by scripts/atlas/build-nhd-edition.mjs, published by the

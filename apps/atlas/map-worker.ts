@@ -9,7 +9,7 @@
 import { atIndex } from "./must.ts";
 import { clipPolyline, splitOnGrid } from "./clip-line.ts";
 import { workerCanvas } from "../../sdk/gui/drawing-worker.ts";
-import { Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
+import { Bitmap, Bounds, Dash, Paint, Path, type Painter } from "../../sdk/gui/drawing.ts";
 import { Color } from "../../sdk/std/color.ts";
 import { Font } from "../../sdk/std/font.ts";
 import {
@@ -19,9 +19,11 @@ import {
   isDropLayers,
   isMapFrame,
   isMapOverlay,
+  isMapRasterTiles,
   isMapShift,
   isMapZoom,
   NOTE_WIDTH,
+  RASTER_CACHE_LIMIT,
   rotatedBox,
   type FlagTone,
   type MapFrame,
@@ -31,6 +33,7 @@ import { BORDER, INKS, PIN_FLAG, STOP_INKS } from "./map-inks.ts";
 import { POI_KINDS } from "./places/format.ts";
 import { drawPoiMark } from "./places/marks.ts";
 import { drawBizMark } from "./businesses/marks.ts";
+import { decodeBase64 } from "./topo/format.ts";
 
 // This worker is one map's instance state: it starts with the canvas and
 // ends with it, so its module scope is the instance (not app-wide state).
@@ -77,6 +80,7 @@ interface FrameState {
   readonly shift: readonly [number, number];
 }
 let current: FrameState | null = null;
+const rasterCache = new Map<string, Bitmap>();
 const CELL = 128;
 /** Cap opaque cell paths so no single `drawPath` call blows a 4 ms slice. */
 const MAX_CELL_POINTS = 2000;
@@ -755,6 +759,23 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
       case "fill":
         p.drawPaint(fill(INKS[step.ink]));
         break;
+      case "raster": {
+        const paint =
+          step.alpha !== undefined && step.alpha < 1 ? new Paint().alpha(step.alpha) : undefined;
+        for (const tile of step.tiles) {
+          const bmp = rasterCache.get(tile.key);
+          if (!bmp) continue;
+          rasterCache.delete(tile.key);
+          rasterCache.set(tile.key, bmp);
+          p.drawImageRect(
+            bmp,
+            new Bounds(tile.x + fs.shift[0], tile.y + fs.shift[1], tile.w, tile.h),
+            paint,
+          );
+          pass.drawn++;
+        }
+        break;
+      }
       case "rings": {
         if (step.flat) {
           const rc = ringChunks(fs, i, step, pass) ?? { fill: [], outline: [] };
@@ -1325,6 +1346,8 @@ function drawZoomLiveSteps(
         }
         break;
       }
+      case "raster":
+        break;
     }
     pass.ops[step.op] = (pass.ops[step.op] ?? 0) + performance.now() - opStarted;
   }
@@ -1383,6 +1406,27 @@ canvas
     } else if (isDropLayers(data)) {
       dropAll = true;
       keepAnchor = data.keepAnchor === true;
+    } else if (isMapRasterTiles(data)) {
+      for (const { key, base64 } of data.rasterTiles) {
+        if (rasterCache.has(key)) {
+          const existing = rasterCache.get(key);
+          if (existing) {
+            rasterCache.delete(key);
+            rasterCache.set(key, existing);
+          }
+          continue;
+        }
+        try {
+          rasterCache.set(key, new Bitmap(decodeBase64(base64)));
+          while (rasterCache.size > RASTER_CACHE_LIMIT) {
+            const oldest = rasterCache.keys().next().value;
+            if (oldest === undefined) break;
+            rasterCache.delete(oldest);
+          }
+        } catch (err: unknown) {
+          console.warn(`atlas: topo tile ${key} decode failed`, err);
+        }
+      }
     }
   })
   .onPaint(({ painter: p }) => {

@@ -48,9 +48,11 @@ import {
 import { canvasPainterWorker } from "../../sdk/gui/canvas-surface.ts";
 import {
   FLAG,
+  RASTER_CACHE_LIMIT,
   type MapFrame,
   type MapInk,
   type MapOverlay,
+  type MapRasterTiles,
   type MapShift,
   type MapStep,
   type MapZoom,
@@ -115,6 +117,7 @@ import { POI_KINDS, type PoiKind } from "./places/format.ts";
 import type { ParkOutlines, Poi } from "./places/model.ts";
 import type { BusinessesClient } from "./businesses-source.ts";
 import type { BizMark } from "./businesses/model.ts";
+import type { TopoTileFrame } from "./topo-worker.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
 
 /** How far past the edges (a fraction of the size, each way) a build reaches,
@@ -248,6 +251,10 @@ interface OverlaySrc {
   setBusinesses?(on: boolean, year: number | null): void;
   /** The Businesses disc's queries, for the view (businesses-source.ts). */
   readonly businesses?: BusinessesClient;
+  /** The Historical Topo disc's active raster tiles (topo-source.ts). */
+  readonly rasters?: readonly TopoTileFrame[];
+  /** Sets the map's historical year for USGS topo sheet filtering (topo-source.ts). */
+  setTopoYear?(year: number | null): void;
 }
 interface OverlayRec {
   id: string;
@@ -845,6 +852,7 @@ export function mountAtlasEngine(
     for (const o of data?.overlays ?? []) {
       o.src.setPois?.(kinds, historyYear);
       o.src.setBusinesses?.(layers.businesses, historyYear);
+      o.src.setTopoYear?.(historyYear);
     }
   }
   /** Tells Find which former places exist: the attached history overlay's, or none. */
@@ -1023,6 +1031,7 @@ export function mountAtlasEngine(
   let margin = 0;
   // The streamed source's signature the current build drew (perf reasons only).
   let builtTiled = "";
+  const sentRasters = new Map<string, true>();
   // The idle rebuild with the pan margin after a build of the screen alone.
   let prebuild: ReturnType<typeof setTimeout> | null = null;
   // Everything a build drew besides the view: the edition, the loaded
@@ -1319,6 +1328,38 @@ export function mountAtlasEngine(
         width: 0.4,
         lines: d.boundaryTiles.boundaries.map((line) => linePoints(line.pts)),
       });
+    if (!printing && layers.topoOpacity > 0) {
+      const rasters = overlays.find((o) => o.src.rasters && o.src.rasters.length > 0)?.src.rasters;
+      if (rasters) {
+        const toSend: { key: string; base64: string }[] = [];
+        const projected: { key: string; x: number; y: number; w: number; h: number }[] = [];
+        for (const t of rasters) {
+          if (sentRasters.has(t.key)) {
+            sentRasters.delete(t.key);
+            sentRasters.set(t.key, true);
+          } else {
+            toSend.push({ key: t.key, base64: t.base64 });
+            sentRasters.set(t.key, true);
+            while (sentRasters.size > RASTER_CACHE_LIMIT) {
+              const oldest = sentRasters.keys().next().value;
+              if (oldest === undefined) break;
+              sentRasters.delete(oldest);
+            }
+          }
+          const [x0, y0] = project(t.west, t.north);
+          const [x1, y1] = project(t.east, t.south);
+          const w = x1 - x0;
+          const h = y1 - y0;
+          if (w > 0 && h > 0) projected.push({ key: t.key, x: x0, y: y0, w, h });
+        }
+        if (toSend.length > 0) {
+          painter.post({ rasterTiles: toSend } satisfies MapRasterTiles);
+        }
+        if (projected.length > 0) {
+          steps.push({ op: "raster", tiles: projected, alpha: layers.topoOpacity });
+        }
+      }
+    }
     if (!printing && layers.parks) {
       const parks = overlays.find((o) => o.src.parks && o.src.parks.starts.length > 1)?.src.parks;
       if (parks) {

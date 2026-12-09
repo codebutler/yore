@@ -22,11 +22,12 @@ import { formatBytes, type CityLabels, type DiscStatus, type LayerValues } from 
 import { RAIL_AS_OF, RAIL_LAST_YEAR } from "./timeline.ts";
 
 /** A layer switch the tree shows as a row (city labels are two rows of their own). */
-export type SwitchKey = Exclude<keyof LayerValues, "cityLabels" | "terrainOpacity">;
+export type SwitchKey = Exclude<keyof LayerValues, "cityLabels" | "terrainOpacity" | "topoOpacity">;
 
 /** The overlay discs (data-source.ts OVERLAY_SOURCES ids). */
 export type DiscId =
   | "atlas-terrain"
+  | "atlas-topo"
   | "atlas-hydro"
   | "atlas-japan-history"
   | "atlas-history"
@@ -36,6 +37,7 @@ export type DiscId =
 /** A disc's rows: the switches it draws (none: the disc is its own row). */
 const DISC_LEAVES: Readonly<Record<DiscId, readonly SwitchKey[]>> = {
   "atlas-terrain": [],
+  "atlas-topo": [],
   "atlas-hydro": [],
   "atlas-japan-history": ["japanRail", "japanStations", "japanExpressways", "japanMunicipalities"],
   "atlas-history": [
@@ -99,6 +101,7 @@ export const DEFAULT_OPEN: readonly string[] = [GROUP.roads, "atlas-places"];
 
 const DISC_NAMES: Readonly<Record<DiscId, string>> = {
   "atlas-terrain": "Terrain",
+  "atlas-topo": "Historical topo",
   "atlas-hydro": "US hydrography",
   "atlas-japan-history": "Japan history",
   "atlas-history": "History",
@@ -345,6 +348,17 @@ export function layersTree(input: LayersTreeInput): TreeNode[] {
             staleNote(terrain.status) ?? "Right-click to change how strongly the terrain shows.",
         })
       : discRow("atlas-terrain", terrain.status),
+  );
+  const topo = o["atlas-topo"];
+  rows.push(
+    installed(topo.status)
+      ? leaf(input, "atlas-topo", {
+          label: `Historical topo (${String(Math.round(v.topoOpacity * 100))}%)`,
+          on: topo.on,
+          tooltip:
+            staleNote(topo.status) ?? "Right-click to change how strongly the topo map shows.",
+        })
+      : discRow("atlas-topo", topo.status),
   );
 
   rows.push(

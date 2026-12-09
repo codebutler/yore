@@ -59,15 +59,19 @@ export function attachGpuWindow(port: MessagePort, host = waylandWindowHost) {
     if (
       (!token.displayPaced || due) &&
       (canvasWorkerPresented(token) ?? host.isPresented(mounted.window))
-    )
+    ) {
+      if (token.displayPaced) due = false;
       port.postMessage({ gpu: "draw" });
-    else cancel = host.presentationFrame(draw);
+    } else cancel ??= host.presentationFrame(draw);
   }
+  port.onmessageerror = () => {
+    console.warn("[linux] Debian GPU page port messageerror");
+    stop();
+  };
   port.onmessage = async ({ data }: MessageEvent<GpuMessage>) => {
     try {
       if (data.gpu === "frame") {
         if (sink) {
-          due = !token?.displayPaced;
           sink.present(data.bitmap);
           resize(data.width, data.height);
           mounted?.surface.committed();
@@ -96,7 +100,7 @@ export function attachGpuWindow(port: MessagePort, host = waylandWindowHost) {
         sink = canvasWorkerBitmapSink(token);
       }
       resize(data.width, data.height);
-      cancel = host.presentationFrame(draw);
+      cancel ??= host.presentationFrame(draw);
     } catch (error) {
       console.warn("[linux] Debian GPU presentation failed", error);
       stop();

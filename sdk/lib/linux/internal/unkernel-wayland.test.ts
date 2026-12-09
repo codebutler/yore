@@ -68,7 +68,14 @@ function setup() {
     capturePointer: mock(),
     releasePointer: mock(),
   };
-  const popup = { place: mock(), dispose: mock(), onPointer: mock(), blitPixels: mock() };
+  const popup = {
+    place: mock(),
+    dispose: mock(),
+    onPointer: mock(),
+    blitPixels: mock(),
+    capturePointer: mock(),
+    releasePointer: mock(),
+  };
   let presentChange = () => {};
   const presentationFrame = mock((callback: typeof frame) => {
     frame = callback;
@@ -601,4 +608,94 @@ test("attention targets only the named window when multiple windows are open", a
   first.activate(true);
   expect(setAttention).toHaveBeenCalledTimes(2);
   expect(setAttention).toHaveBeenLastCalledWith(first.win, false);
+});
+
+test("occluded surface reported by canvasWorkerPresented is hidden even when host.isPresented is true", async () => {
+  const t = setup();
+  let compositorVisible = true;
+  t.surface.transfer = (width: number, height: number) => {
+    const token = { type: "canvas-worker-transfer" as const, width, height, displayPaced: true };
+    registerCanvasWorkerBinding(token, {
+      surface: {},
+      transferables: [],
+      presented: () => compositorVisible,
+    });
+    return token;
+  };
+  await t.open();
+  await t.send({ w: "frame", id, width: 80, height: 40, rects: [] });
+  t.present(true);
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [id] });
+  // Window is still unminimized on host, but compositor reports it occluded.
+  compositorVisible = false;
+  t.present(true);
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [] });
+});
+
+test("fullscreen fills workingArea without chrome and restores previous frame on exit", async () => {
+  const t = setup();
+  await t.send({ w: "open", id, kind: "toplevel", title: "Video", clientDecorated: false });
+  await t.send({ w: "fullscreen", id, on: true });
+  expect(t.win.setClientDecorated).toHaveBeenLastCalledWith(true);
+  expect(t.surface.setDragBlocked).toHaveBeenLastCalledWith(true);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 0, top: 0, width: 800, height: 600 });
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 800, height: 600 });
+  // Frames while fullscreen do not shrink the window back via setBodySize.
+  await t.send({ w: "frame", id, width: 400, height: 300, rects: [] });
+  expect(t.host.setBodySize).not.toHaveBeenCalled();
+
+  await t.send({ w: "fullscreen", id, on: false });
+  expect(t.win.setClientDecorated).toHaveBeenLastCalledWith(false);
+  expect(t.surface.setDragBlocked).toHaveBeenLastCalledWith(false);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 50, top: 60, width: 80, height: 40 });
+});
+
+test("resize drag subtracts window chrome before configuring guest content size", async () => {
+  const t = setup();
+  // Frame is 140x110 while client content rect is 120x80 (chrome: 20x30).
+  t.win.frame = () => ({ left: 50, top: 60, width: 140, height: 110 });
+  t.surface.clientRect = () => ({ left: 60, top: 80, width: 120, height: 80 });
+  await t.open();
+  t.pointer("down", 190, 170);
+  // edges = 10 (right=8 | bottom=2)
+  await t.send({ w: "resize-request", id, edges: 10 });
+  t.pointer("move", 210, 185);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 50, top: 60, width: 160, height: 125 });
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 140, height: 95 });
+});
+
+test("unmapped-then-remapped window restores its previous position", async () => {
+  const t = setup();
+  t.win.frame = () => ({ left: 210, top: 140, width: 80, height: 40 });
+  await t.open();
+  await t.send({ w: "destroy", id });
+  await t.send({ w: "open", id, kind: "toplevel", title: "Editor", remap: true });
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 210, top: 140 });
+});
+
+test("orphan popups are ignored, popups clamp to workingArea, and clicking a popup does not focus it", async () => {
+  const t = setup();
+  let popupPointer = (_: WaylandPointerSample) => {};
+  t.popup.onPointer = mock((fn: typeof popupPointer) => {
+    popupPointer = fn;
+  });
+  await t.send({ w: "open", kind: "popup", id: "1-9", parent: "9-9", x: 5, y: 5 });
+  expect(t.popup.place).not.toHaveBeenCalled();
+
+  await t.open();
+  await t.send({ w: "open", kind: "popup", id: "1-3", parent: id, x: 900, y: 700 });
+  expect(t.popup.place).toHaveBeenLastCalledWith({ left: 799, top: 599, width: 1, height: 1 });
+  t.posted.length = 0;
+  popupPointer({ phase: "down", clientX: 799, clientY: 599, pointerId: 1, button: 0 });
+  expect(t.posted.filter((m) => m.w === "focus")).toEqual([]);
+});
+
+test("fractional geometry settled rounds to integer pixels to prevent 1px resize noise", async () => {
+  const t = setup();
+  t.surface.clientRect = () => ({ left: 50.4, top: 60.6, width: 60.2, height: 29.8 });
+  t.surface.backingSize = () => ({ width: 60, height: 30 });
+  await t.open();
+  t.posted.length = 0;
+  t.settle();
+  expect(t.posted).toEqual([{ w: "position", id, x: 50, y: 61 }]);
 });

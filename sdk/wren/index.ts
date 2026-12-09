@@ -69,7 +69,16 @@ export type {
   WrenWatchdogOptions,
 } from "./types.ts";
 export { WATCHDOG_MESSAGE } from "./debug-protocol.ts";
-export { buildInterpretSource, needsMore } from "./repl.ts";
+export {
+  buildEvalSource,
+  buildInterpretSource,
+  buildPrintResultSource,
+  formatReplTiming,
+  interpretRepl,
+  needsMore,
+  type ReplInterpretOptions,
+  type ReplInterpretResult,
+} from "./repl.ts";
 
 /** A worker stop in the caller's numbering: user lines for its own source,
  *  bootstrap frames under "stdlib", Wren's built-in classes under "core". */

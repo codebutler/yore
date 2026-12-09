@@ -7,10 +7,12 @@ import {
   configureNesting,
   parseMixed,
   highlightTree,
+  styleTags,
   tagHighlighter,
   tags,
   TreeFragment,
 } from "../../../vendor/editor-language/editor-language.mjs";
+import { wrenBaseParser } from "./wren-parser.ts";
 import type { CodeEditorLanguage } from "../../platform/renderer/code-editor-contract.ts";
 import type { TextRangeState, TextRangeFormat } from "../../platform/renderer/types.ts";
 import type { EditorCommentKind, EditorCommentRegion } from "./editor-comments.ts";
@@ -32,16 +34,51 @@ interface EditorSyntaxNode {
   readonly children: readonly number[];
 }
 
+const PROCESSING_INSTRUCTION_NODES = new Set([
+  "ProcessingInst",
+  "ProcessingInstruction",
+  "ProcessingInstructionBlock",
+]);
+
+const wrenParser = wrenBaseParser.configure({
+  props: [
+    styleTags({
+      "import for as class is var": tags.keyword,
+      "RecordKeyword! OfKeyword! TypeOr!": tags.keyword,
+      "if else while return static foreign construct in break continue": tags.keyword,
+      "true false null this super": tags.keyword,
+      "TypeName!": tags.typeName,
+      String: tags.string,
+      Number: tags.number,
+      "LineComment BlockComment": tags.comment,
+      "ProcessingOpen ProcessingClose": tags.heading,
+      AttributeMark: tags.processingInstruction,
+    }),
+  ],
+});
+
+const wrenOverlay = parseMixed((node) =>
+  PROCESSING_INSTRUCTION_NODES.has(node.name) ? { parser: wrenParser } : null,
+);
+
 const typescript = javascriptParser.configure({ dialect: "ts" });
+const htmlNest = configureNesting([
+  { tag: "script", parser: javascriptParser },
+  { tag: "style", parser: cssParser },
+]);
 const html = htmlParser.configure({
-  wrap: configureNesting([
-    { tag: "script", parser: javascriptParser },
-    { tag: "style", parser: cssParser },
-  ]),
+  wrap: (parse, input, fragments, ranges) => {
+    const inner = htmlNest(parse, input, fragments, ranges);
+    return wrenOverlay(inner, input, fragments, ranges);
+  },
 });
 const markdown = markdownParser.configure({
   wrap: parseMixed((node) =>
-    ["HTMLBlock", "HTMLTag", "CommentBlock"].includes(node.name) ? { parser: html } : null,
+    ["HTMLBlock", "HTMLTag", "CommentBlock"].includes(node.name)
+      ? { parser: html }
+      : PROCESSING_INSTRUCTION_NODES.has(node.name)
+        ? { parser: wrenParser }
+        : null,
   ),
 });
 const highlighter = tagHighlighter([
@@ -75,66 +112,6 @@ const formats: Record<string, TextRangeFormat> = {
   name: { opacity: 0.7 },
 };
 
-function wren(text: string, base = 0): TextRangeState[] {
-  // Same lexical categories as the browser's existing Wren stream language;
-  // scan the document so multiline comments/strings keep their state.
-  const tokens =
-    /(<\?(?:wren\b|=)?|\?>)|(\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$))|("(?:\\[\s\S]|[^"\\])*(?:"|\\?$))|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*)|([\r\n(){},=|])/g;
-  const keywords = new Set(
-    "var if else for while return class static foreign construct import as is in this super break continue true false null".split(
-      " ",
-    ),
-  );
-  const ranges: TextRangeState[] = [];
-  let type = false,
-    depth = 0;
-  for (const match of text.matchAll(tokens)) {
-    const word = match[0];
-    let format = match[1]
-      ? formats.heading
-      : match[2]
-        ? formats.comment
-        : match[3]
-          ? formats.string
-          : match[4]
-            ? formats.number
-            : null;
-    if (match[5]) {
-      const lineStart = text.lastIndexOf("\n", match.index - 1) + 1;
-      const prefix = text.slice(lineStart, match.index);
-      const suffix = text.slice(match.index + word.length);
-      if (
-        keywords.has(word) ||
-        (word === "or" && type) ||
-        (word === "record" && /^\s*$/.test(prefix) && /^\s+[A-Za-z_]/.test(suffix)) ||
-        (word === "of" && /\(\s*$/.test(prefix) && /^\s+[A-Za-z_]/.test(suffix))
-      )
-        format = formats.keyword;
-      if (word === "as") {
-        type = true;
-        depth = 0;
-      } else if (word === "in") type = false;
-    } else if (match[6]) {
-      if (word === "\r" || word === "\n") {
-        type = false;
-        depth = 0;
-      } else if (type) {
-        if (word === "(") depth++;
-        else if (word === ")") {
-          if (depth === 0) type = false;
-          else depth--;
-        } else if ((word === "," && depth === 0) || "{=|".includes(word)) type = false;
-      }
-    } else if (/[\r\n]/.test(word)) {
-      type = false;
-      depth = 0;
-    }
-    if (format)
-      ranges.push({ start: base + match.index, end: base + match.index + word.length, format });
-  }
-  return ranges;
-}
-
 export function editorLiteralAt(
   text: string,
   literals: readonly LiteralRange[],
@@ -157,13 +134,17 @@ export function editorLiteralAt(
 }
 
 export function wrenLiteralAt(text: string, offset: number): boolean {
-  return editorLiteralAt(
-    text,
-    wren(text).filter(
-      (range) => range.format === formats.comment || range.format === formats.string,
-    ),
-    offset,
-  );
+  const literals: LiteralRange[] = [];
+  wrenParser.parse(text).iterate({
+    enter(node) {
+      if (node.name === "String" || node.name === "LineComment" || node.name === "BlockComment") {
+        literals.push({ start: node.from, end: node.to });
+        return false;
+      }
+      return undefined;
+    },
+  });
+  return editorLiteralAt(text, literals, offset);
 }
 
 /** Incremental syntax projection. The committed source is never modified;
@@ -400,15 +381,17 @@ export class EditorSyntax {
   ranges(text: string, language: CodeEditorLanguage): readonly TextRangeState[] {
     if (text === this.#text && language === this.#language) return this.#ranges;
     const parser =
-      language === "typescript"
-        ? typescript
-        : language === "json"
-          ? jsonParser
-          : language === "html"
-            ? html
-            : language === "markdown"
-              ? markdown
-              : null;
+      language === "wren"
+        ? wrenParser
+        : language === "typescript"
+          ? typescript
+          : language === "json"
+            ? jsonParser
+            : language === "html"
+              ? html
+              : language === "markdown"
+                ? markdown
+                : null;
     let fragments: readonly TreeFragment[] = [];
     if (this.#tree && this.#language === language) {
       let start = 0,
@@ -458,13 +441,11 @@ export class EditorSyntax {
         }
         parents.push(index);
         const kind =
-          node.name === "Script"
+          node.name === "Script" || node.name === "Program"
             ? "slash"
             : node.name === "StyleSheet"
               ? "block"
-              : ["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"].includes(
-                    node.name,
-                  )
+              : PROCESSING_INSTRUCTION_NODES.has(node.name)
                 ? "slash"
                 : null;
         if (kind) comments.push({ start: node.from, end: node.to, kind });
@@ -475,21 +456,8 @@ export class EditorSyntax {
     });
     this.#comments = comments;
     this.#nodes = nodes;
-    const ranges: TextRangeState[] = language === "wren" ? wren(text) : [];
-    if (language === "wren") {
-      // The existing stream language exposes classified tokens as flat syntax
-      // nodes. Unclassified identifiers and punctuation remain gaps between them.
-      nodes.push({ from: 0, to: text.length, parent: -1, children: [] });
-      const root = nodes[0];
-      if (!root) throw new Error("Wren syntax root is missing");
-      for (const range of ranges) {
-        root.children.push(nodes.length);
-        nodes.push({ from: range.start, to: range.end, parent: 0, children: [] });
-      }
-    }
-    this.#literals = ranges.filter(
-      (range) => range.format === formats.comment || range.format === formats.string,
-    );
+    const ranges: TextRangeState[] = [];
+    this.#literals = [];
     if (this.#tree)
       highlightTree(this.#tree, highlighter, (start, end, kinds) => {
         if (kinds.split(" ").some((kind) => kind === "comment" || kind === "string"))
@@ -503,36 +471,6 @@ export class EditorSyntax {
           }, {}),
         });
       });
-    if (language === "html" || language === "markdown") {
-      const islands: { start: number; end: number }[] = [];
-      this.#tree?.iterate({
-        enter(node) {
-          if (
-            ["ProcessingInst", "ProcessingInstruction", "ProcessingInstructionBlock"].includes(
-              node.name,
-            )
-          )
-            islands.push({ start: node.from, end: node.to });
-        },
-      });
-      for (const island of islands) {
-        for (let i = ranges.length - 1; i >= 0; i--) {
-          const range = ranges[i];
-          if (range && range.start < island.end && range.end > island.start) ranges.splice(i, 1);
-        }
-        const embedded = wren(text.slice(island.start, island.end), island.start);
-        this.#literals = this.#literals.filter(
-          (range) => range.end <= island.start || range.start >= island.end,
-        );
-        this.#literals.push(
-          ...embedded.filter(
-            (range) => range.format === formats.comment || range.format === formats.string,
-          ),
-        );
-        ranges.push(...embedded);
-      }
-      ranges.sort((a, b) => a.start - b.start || a.end - b.end);
-    }
     this.#literals.sort((a, b) => a.start - b.start || a.end - b.end);
     this.#text = text;
     this.#language = language;

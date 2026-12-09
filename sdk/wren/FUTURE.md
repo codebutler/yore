@@ -13,13 +13,14 @@ the next person doesn't have to re-derive it.
 to a separate JS `binMethods` table (`createVM({ binMethods })`) whose
 handlers exchange `Uint8Array`s. Args/return are Wren `String`s used as raw
 length-counted byte buffers — no base64, no UTF-8 transcode. The stdlib ships
-`Files.readBlob(path)` / `Files.writeBin(path, bytes)` on top.
+`Files.readBlob(path)` / `Files.writeBlob(path, bytes)` on top.
 
-Still deferred: binary **verb** args/results (`Paint.exportPng`,
-`Music.getRaw`, `Camera.snapshot`). `Apps.tell` is JSON-only; a binary verb
-channel would route the dictionary's `tell` through `callBin` with a small
-header convention (the `writeBin` wire format — JSON header + `\n` + bytes —
-is the template). Add it when the first binary verb lands.
+Binary **verb** args/results — **SHIPPED** (#2702): `Apps.tellBin` and
+`Apps.tellBytes` (`sdk/system/scripting/apps.ts`,
+`sdk/system/scripting/internal/app-dispatch.ts`) ride `Host.callBin` so verbs
+declared with `bytes` arguments and/or `returns: "bytes"` pass raw `Uint8Array`
+payloads without JSON serialization or UTF-8 transcoding. Synthesized per-app
+classes (`sdk/system/scripting/dictionary.ts`) route binary verbs automatically.
 
 ## Wren module loader (`import "name" for Class`) — SHIPPED
 
@@ -45,52 +46,46 @@ question was settled as parity with TypeScript apps (Wrench coverage track,
 Decision 4): a program reaches what a TypeScript app's `fetch` reaches,
 CORS and the page's cross-origin isolation included, with no prompt.
 
-## Strings module
+## Strings module — SHIPPED
 
-wren-console's `Strings.upcase` / `downcase` / `globMatch` ship as C foreigns
-(utf8.h + Tcl glob match). The upcase/downcase part is one `String#toUpperCase`
-away in JS land — easy to add as `strings.upcase` / `strings.downcase` host
-methods. globMatch is a small pure-Wren parser if we want it. Added only when
-a script asks for it.
+`import "std/strings" for Strings` (`sdk/std/strings.ts`, `@wren-thread vm` —
+#2702): `Strings.upcase(text)`, `Strings.downcase(text)`, and
+`Strings.globMatch(text, pattern)` (Unicode case conversion and iterative
+Tcl-style glob matching), executed synchronously in the VM's own thread.
 
-## Mirror (reflection)
+## Mirror (reflection) — SHIPPED
 
-wren-console's `Mirror` module reaches into Wren internals via C foreigns
-(ObjFiber inspection, ClassMirror, etc.) — not portable to our generic
-`Host.call` bridge. Wren-side reflection in the embedder model is limited
-to what's reachable via `is`, `.toString`, and `Object.same`. If we ever
-want full fiber/class introspection we'd need C-side foreigns; not worth it
-until something concrete depends on it.
+`import "std/mirror" for Mirror, ClassMirror, MethodMirror, ObjectMirror, FiberMirror`
+(`sdk/std/mirror.wren` backed by C foreigns in `vendor/wren/wren_host.c` —
+#2702): synchronous VM-internal reflection over classes, methods (signatures,
+arity, foreign/static flags, source module/line), instance fields, fibers
+(state, caller, stack frames), and loaded module variables.
 
-## Wren syntax structure
+## Wren syntax structure — SHIPPED
 
-`sdk/gui/internal/editor-syntax.ts` classifies Wren both at the top level and
-inside `<?wren ?>` regions of Markdown/HTML. Script Editor selects it with
-`language: "wren"`. This remains lexical classification (no Wren AST) — fine for highlighting, won't support things like
-parser-driven indentation, structural folding, or smart bracket matching
-beyond the regex. A real lezer grammar would unlock those; not worth it
-until a user complains about indent.
+`sdk/gui/internal/wren.grammar` (compiled to `sdk/gui/internal/wren-parser.ts`
+by `scripts/build-wren-grammar.mjs` with nested block-comment and
+raw/interpolated string scanning in `sdk/gui/internal/wren-tokens.ts` — #2702)
+replaces the lexical regex scanner in `sdk/gui/internal/editor-syntax.ts`.
+Wren now parses incrementally with Lezer both at top level and inside `<?wren ?>`
+regions of HTML/Markdown via `parseMixed`, giving structural syntax navigation,
+contextual type keywords (`record`, `of`, `or`), and nested block comments.
 
-## REPL polish
+## REPL polish — SHIPPED
 
-The Script Editor REPL ships with the basics: multi-line input detection
-(unbalanced braces/parens), auto-print of bare expressions, ↑/↓ history,
-prompt-line. Deferred:
+The Script Editor REPL ships with multi-line input detection (unbalanced
+braces/parens), auto-print of bare expressions, ↑/↓ history, syntax-highlighted
+`CodeEditor` prompt, and (#2702):
 
-- **Double-print of side-effect-then-return expressions.** Wren's
-  `System.print(s)` returns `s`, and a method whose last expression is
-  `System.print(...)` therefore returns the printed value too. So
-  `Greeter.hello("x")` prints `Hello, x!` from inside the method AND
-  again as the REPL's auto-print of the return value. Possible fixes:
-  (a) suppress auto-print if the expression's stdout grew during the
-  interpret (track byte-count before/after), or (b) detect "trailing
-  call expression that names a known printer" — both heuristics with
-  rough edges. Lowest-cost user fix today: drop the result with
-  `var _ = Greeter.hello("x")`.
+- **Double-print suppression on side-effect-then-return expressions — SHIPPED.**
+  `interpretRepl` (`sdk/wren/repl.ts`) separates expression evaluation from
+  auto-printing and tracks stdout growth during evaluation; if the expression
+  wrote to stdout (such as a method ending in `System.print(...)`), the
+  duplicate auto-print of its return value is suppressed.
 - **Syntax-highlighted REPL input — SHIPPED.** `sdk/gui/internal/widgets/console.ts` uses a one-line `CodeEditor` with Wren syntax highlighting (`blog/2026-09-20-a-console-that-keeps-your-place.md`).
-- **Tab completion.** Mostly supported via `Console`'s `CodeEditor`; keyword/builtin completion list remains optional.
-- **Per-prompt timing.** REPL doesn't show how long each interpret took;
-  easy to add a `[12ms]` annotation if useful.
+- **Tab completion.** Supported via `Console`'s `CodeEditor` and the shared Wren language service.
+- **Per-prompt timing — SHIPPED.** `interpretRepl` measures elapsed evaluation
+  time and formats `[12ms]` annotations shown in Scribe's and Buzz's consoles.
 
 ## Stdlib unit tests — SHIPPED
 

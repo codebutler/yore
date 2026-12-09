@@ -21,6 +21,7 @@ export const STDLIB_FILES = [
  *  wren-testie test file's imports work as written. */
 export const STDLIB_MODULE_FILES: Readonly<Record<string, string>> = {
   "std/json": "sdk/std/json.wren",
+  "std/mirror": "sdk/std/mirror.wren",
   "std/signal": "sdk/std/signal.wren",
   "lib/store": "sdk/lib/store.wren",
   "lib/share": "sdk/lib/share.wren",

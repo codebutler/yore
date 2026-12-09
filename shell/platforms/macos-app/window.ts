@@ -27,7 +27,7 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
-import { nativePerfDrive } from "./perf-drive.ts";
+import { nativePerfDrive, nativePerfDriveTypes } from "./perf-drive.ts";
 import {
   createDisplayPeriod,
   createLoopWake,
@@ -506,7 +506,9 @@ export async function runStandaloneApp(
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
   const assets = assetService(readAsset);
-  const app = native.createApp();
+  // A measuring drive that types needs the app's test hooks (5) to press
+  // keys through the OS.
+  const app = native.createApp(nativePerfDriveTypes() ? 5 : 0);
   // Wakes the loop's idle wait for work scheduled or a window invalidated
   // while it waits (an image landing, a timer's callback).
   const wake = createLoopWake();
@@ -625,6 +627,11 @@ export async function runStandaloneApp(
       host,
       input: (win, event) => {
         render.input(win, event);
+      },
+      press: (win, key) => {
+        const os = host.nativeWindow(win);
+        if (!os || !app.menuTestHooks) throw new Error("perf keys: no key test hook");
+        app.menuTestHooks.press({ window: os, ...key, modifiers: [] });
       },
       snapshot: (win) => {
         const image = render.surfaceOf(win).makeImageSnapshot();

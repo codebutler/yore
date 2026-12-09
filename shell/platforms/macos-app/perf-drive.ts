@@ -1,7 +1,8 @@
 // A repeatable input script for measuring a standalone app's frames, one
 // step per pump, through the window host's own input path (`render.input`:
 // the records SDL would deliver). It knows nothing of the app: it wheels and
-// moves the pointer at the lead window's centre and resizes that window.
+// moves the pointer at the lead window's centre, resizes that window, and
+// types or clicks what the environment names.
 //
 //   YORE_NATIVE_PERF_DRIVE=1            run the default script, then quit
 //   YORE_NATIVE_PERF_DRIVE=scroll,resize   chosen segments (see SEGMENTS)
@@ -10,6 +11,9 @@
 //   YORE_NATIVE_PERF_SHOT_PUMPS=N       also before each of a segment's
 //                                       first N pumps, and every 100 ms of
 //                                       the settle's first 2 s
+//   YORE_NATIVE_PERF_KEYS=12\n          what `keys` types (JSON escapes)
+//   YORE_NATIVE_PERF_CLICKS=40,60;90,60 where `clicks` clicks (window points
+//                                       of the key window); "|" waits 1 s
 //
 // Pair it with YORE_NATIVE_FRAME_PROFILE=1 (frame-profile.ts): each segment
 // marks the pumps it drives, so the profile splits by segment.
@@ -28,6 +32,8 @@ import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame
 interface DriveTarget {
   readonly host: NativeWindowHost;
   input(win: Window, event: NativeSkiaAppEvent): void;
+  /** A key pressed through the OS (the app's test hook), when it has one. */
+  press?(win: Window, key: { scancode: number; keyCode: number; characters: string }): void;
   snapshot(win: Window): Uint8Array | null;
   quit(): void;
 }
@@ -98,6 +104,133 @@ const hover: Segment = {
   },
 };
 
+/** A US-layout key typed without modifiers: SDL's scancode and macOS's
+ *  virtual key code. */
+const KEYS: Record<string, readonly [scancode: number, keyCode: number]> = {
+  a: [4, 0],
+  b: [5, 11],
+  c: [6, 8],
+  d: [7, 2],
+  e: [8, 14],
+  f: [9, 3],
+  g: [10, 5],
+  h: [11, 4],
+  i: [12, 34],
+  j: [13, 38],
+  k: [14, 40],
+  l: [15, 37],
+  m: [16, 46],
+  n: [17, 45],
+  o: [18, 31],
+  p: [19, 35],
+  q: [20, 12],
+  r: [21, 15],
+  s: [22, 1],
+  t: [23, 17],
+  u: [24, 32],
+  v: [25, 9],
+  w: [26, 13],
+  x: [27, 7],
+  y: [28, 16],
+  z: [29, 6],
+  "1": [30, 18],
+  "2": [31, 19],
+  "3": [32, 20],
+  "4": [33, 21],
+  "5": [34, 23],
+  "6": [35, 22],
+  "7": [36, 26],
+  "8": [37, 28],
+  "9": [38, 25],
+  "0": [39, 29],
+  "\n": [40, 36],
+  "\u001b": [41, 53],
+  "\b": [42, 51],
+  " ": [44, 49],
+  "-": [45, 27],
+  "=": [46, 24],
+  ".": [55, 47],
+  "/": [56, 44],
+};
+
+/** Types `text` through the OS (`YORE_NATIVE_PERF_KEYS`; "\n" is Return,
+ *  "\u001b" Escape, "\b" Backspace; unshifted US-layout keys only): per
+ *  character the app's test hook pushes SDL's key-down and sends macOS the
+ *  key's event, whose text the system's input path makes, as a keyboard's;
+ *  the key's release follows a pump later. Keys go to the key window. */
+function typing(text: string): Segment {
+  const chars = Array.from(text);
+  if (!chars.length) throw new Error("perf keys: nothing to type");
+  for (const char of chars)
+    if (!KEYS[char]) throw new Error(`perf keys: cannot type ${JSON.stringify(char)}`);
+  return {
+    label: "keys",
+    pumps: chars.length * 2,
+    step(lead, index, target) {
+      if (!target.press) throw new Error("perf keys: the app has no key test hook");
+      // A dialog the clicks opened, or the lead window. With no key window
+      // (the app is not frontmost) the lead window, which the OS keeps.
+      const win = target.host.keyWindow() ?? lead;
+      if (index === 0 && win !== lead) console.log("[native-perf-drive] keys: into the key window");
+      const char = chars[Math.floor(index / 2)] ?? "";
+      const [scancode, keyCode] = KEYS[char] ?? [0, 0];
+      const characters = char === "\n" ? "\r" : char;
+      if (index % 2 === 0) {
+        target.press(win, { scancode, keyCode, characters });
+        return;
+      }
+      const values = record(7, 0, 0);
+      values[6] = characters === "\b" ? 8 : characters.charCodeAt(0); // SDL's keycode
+      values[7] = scancode;
+      target.input(win, { window: target.host.nativeWindow(win), values, text: "" });
+    },
+  };
+}
+
+/** Clicks the left button at each point (`YORE_NATIVE_PERF_CLICKS`:
+ *  "x,y;x,y" in window points; the centre by default): a move and press,
+ *  then the release a pump later. Each click goes to the window that holds
+ *  the keyboard (a dialog an earlier click opened), else the lead window. */
+function clicking(points: string): Segment {
+  const at = points
+    .split(";")
+    .filter(Boolean)
+    .map((pair) => {
+      const [x, y] = pair.split(",").map(Number);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`perf clicks: ${pair}`);
+      return { x: x ?? 0, y: y ?? 0 };
+    });
+  // The window a click pressed in, which its release goes to.
+  let pressed: Window | null = null;
+  return {
+    label: "clicks",
+    pumps: Math.max(1, at.length) * 2,
+    step(lead, index, target) {
+      if (index % 2 === 0) pressed = target.host.keyWindow() ?? lead;
+      const win = pressed ?? lead;
+      const point = at[Math.floor(index / 2)] ?? centre(win);
+      const os = target.host.nativeWindow(win);
+      if (index % 2 === 0)
+        target.input(win, { window: os, values: record(2, point.x, point.y), text: "" });
+      const values = record(index % 2 === 0 ? 3 : 4, point.x, point.y);
+      values[4] = 1; // the left button
+      target.input(win, { window: os, values, text: "" });
+    },
+  };
+}
+
+/** A second with no input: what the clicks opened settles first. */
+const wait: Segment = { label: "wait", pumps: 0, ms: 1000, quiet: true, step() {} };
+
+/** `YORE_NATIVE_PERF_CLICKS` groups split by "|" ("19,36|170,55"): each
+ *  group's clicks, then a wait, so a later group can click in a dialog an
+ *  earlier one opened. */
+function clickGroups(spec: string | undefined): Segment[] {
+  return (spec ?? "")
+    .split("|")
+    .flatMap((group, i) => (i === 0 ? [clicking(group)] : [wait, clicking(group)]));
+}
+
 function resize(label: string, pumps: number, dw: number, dh: number): Segment {
   return {
     label,
@@ -137,7 +270,18 @@ const idle = (label: string, pumps: number): Segment => ({
 const SEGMENTS: Record<string, Segment[]> = {
   control: [control, idle("idle", 30)],
   hover: [hover, idle("idle", 30)],
+  // JSON string escapes, so a shell can say "12\\n".
+  keys: [
+    typing(
+      JSON.parse(
+        `"${(process.env["YORE_NATIVE_PERF_KEYS"] ?? "12").replace(/"/g, '\\"')}"`,
+      ) as string,
+    ),
+    idle("idle", 30),
+  ],
+  clicks: [...clickGroups(process.env["YORE_NATIVE_PERF_CLICKS"]), idle("idle", 30)],
   "idle-minute": [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
+  wait: [wait],
   scroll: [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),
@@ -166,6 +310,13 @@ const DEFAULT = ["control", "scroll", "control", "resize", "large"];
 
 /** The driver, when `YORE_NATIVE_PERF_DRIVE` asks for one; null otherwise.
  *  `step` runs before each pump; it says whether it gave input. */
+/** Whether the drive types keys, which needs the app's key test hook (it
+ *  costs a readback a frame, so a measuring run leaves it off). */
+export function nativePerfDriveTypes(): boolean {
+  const flag = process.env["YORE_NATIVE_PERF_DRIVE"];
+  return !!flag && flag.split(",").includes("keys");
+}
+
 export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null {
   const flag = process.env["YORE_NATIVE_PERF_DRIVE"];
   if (!flag) return null;
@@ -190,6 +341,16 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
     if (!shots) return;
     const png = target.snapshot(win);
     if (png) writeFileSync(`${shots}-${String(at)}-${label}.png`, png);
+    // A dialog holding the keyboard is a window of its own: shoot it too,
+    // once it has presented a frame.
+    const key = target.host.keyWindow();
+    if (!key || key === win) return;
+    try {
+      const keyPng = target.snapshot(key);
+      if (keyPng) writeFileSync(`${shots}-${String(at)}-${label}-key.png`, keyPng);
+    } catch {
+      // Not presented yet.
+    }
   };
   let started = 0;
   return {

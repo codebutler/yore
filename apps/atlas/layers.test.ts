@@ -42,6 +42,7 @@ describe("layer visibility", () => {
       route: true,
       scaleBar: true,
       terrainOpacity: 0.6,
+      topoOpacity: 0.7,
       editionRail: true,
       rail: true,
       japanRail: true,
@@ -81,21 +82,30 @@ describe("layer visibility", () => {
     layers.highways.set(false);
     layers.cityLabels.set("all");
     layers.terrainOpacity.set(0.25);
+    layers.topoOpacity.set(0.4);
     dispose();
     const again = layerValues(createLayerVisibility(store));
     expect(again.highways).toBe(false);
     expect(again.cityLabels).toBe("all");
     expect(again.terrainOpacity).toBe(0.25);
+    expect(again.topoOpacity).toBe(0.4);
     expect(again.interstates).toBe(true);
   });
 
   test("a damaged stored value falls back per field", () => {
     const v = loadLayers(
-      memoryStore({ water: "no", cityLabels: "some", terrainOpacity: 7, pins: false }),
+      memoryStore({
+        water: "no",
+        cityLabels: "some",
+        terrainOpacity: 7,
+        topoOpacity: -1,
+        pins: false,
+      }),
     );
     expect(v.water).toBe(true);
     expect(v.cityLabels).toBe("major");
     expect(v.terrainOpacity).toBe(1);
+    expect(v.topoOpacity).toBe(0);
     expect(v.pins).toBe(false);
     expect(loadLayers(memoryStore([1, 2]))).toEqual(DEFAULT_LAYERS);
   });

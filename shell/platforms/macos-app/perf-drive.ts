@@ -7,6 +7,9 @@
 //   YORE_NATIVE_PERF_DRIVE=scroll,resize   chosen segments (see SEGMENTS)
 //   YORE_NATIVE_PERF_SHOTS=/dir/prefix  saves the window's surface at each
 //                                       segment's end (PNG)
+//   YORE_NATIVE_PERF_SHOT_PUMPS=N       also before each of a segment's
+//                                       first N pumps, and every 100 ms of
+//                                       the settle's first 2 s
 //
 // Pair it with YORE_NATIVE_FRAME_PROFILE=1 (frame-profile.ts): each segment
 // marks the pumps it drives, so the profile splits by segment.
@@ -157,6 +160,8 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
   });
   const shots = process.env["YORE_NATIVE_PERF_SHOTS"];
   const settleMs = Number(process.env["YORE_NATIVE_PERF_SETTLE_MS"] ?? 6000);
+  const shotPumps = Number(process.env["YORE_NATIVE_PERF_SHOT_PUMPS"] ?? 0);
+  let settleShot = 0;
   let shown: number | null = null;
   let at = 0;
   let index = 0;
@@ -180,7 +185,16 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
         markNativeFrames("settle");
         log("window shown; settling", settleMs, "ms");
       }
-      if (performance.now() - shown < settleMs) return false;
+      const settled = performance.now() - shown;
+      if (shotPumps && settled < 2000 && settled >= settleShot * 100) {
+        try {
+          shoot(win, `settle-${String(settleShot * 100).padStart(4, "0")}`);
+          settleShot = Math.floor(settled / 100) + 1;
+        } catch {
+          // Nothing presented yet: try again next check.
+        }
+      }
+      if (settled < settleMs) return false;
       const segment = segments[at];
       if (!segment) {
         done = true;
@@ -197,6 +211,8 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
         log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
       }
       const first = index === 0;
+      if (index > 0 && index < shotPumps)
+        shoot(win, `${segment.label}-p${String(index).padStart(3, "0")}`);
       segment.step(win, index, target);
       index++;
       const over =

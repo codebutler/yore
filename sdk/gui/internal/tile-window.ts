@@ -189,10 +189,12 @@ export class TileWindow<T> {
   #followScroll(): void {
     const step = this.#lastTop === null ? 0 : this.scrollTop - this.#lastTop;
     this.#lastTop = this.scrollTop;
-    if (!step) return;
+    // A window without overscan prefetches nothing, a lead included.
+    if (!this.overscan) this.#lead = 0;
+    if (!step || !this.overscan) return;
     const down = step > 0;
     // The fixed overscan already covers a slow scroll; lead only past it.
-    const reach = Math.abs(step) * LEAD_STEPS - (this.overscan ?? 0);
+    const reach = Math.abs(step) * LEAD_STEPS - this.overscan;
     const lead = Math.min(this.viewportHeight, Math.max(0, reach));
     this.#lead = down === this.#leadDown ? Math.max(lead, this.#lead * 0.75) : lead;
     this.#leadDown = down;

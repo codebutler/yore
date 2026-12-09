@@ -215,3 +215,44 @@ test("TileGrid owns reactive tile scopes across model changes and disposes old b
   ).toBe(true);
   grid.dispose();
 });
+
+test("TileGrid prefetches further ahead of a fast scroll, in its direction, and eases off", () => {
+  // 32 px tiles with no gap: rows are 32 px apart; a 320 px viewport.
+  const grid = new TileGrid().tileSize(32, 32).tileGap(0).tileInset(0).overscan(64);
+  grid.keys(keys(4000));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-lead");
+  const rows = () => {
+    const tops = grid.childNodes[0].childNodes.map(
+      (frame) => (widgetKernel(frame).state.layout.top as { value: number }).value / 32,
+    );
+    return { first: Math.min(...tops), last: Math.max(...tops) };
+  };
+  const scroll = (top: number) => {
+    renderer.emit({ type: "scroll", id: grid.id, top, left: 0, width: 32, height: 128000 });
+  };
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 320 });
+    // A step of 16 px reaches 64 px in four steps: inside the overscan.
+    scroll(16);
+    scroll(32);
+    // Rows 1-10 are visible, with the overscan's two rows each side.
+    expect(rows()).toEqual({ first: 0, last: 12 });
+    // A step of 128 px reaches 512 px: 448 px past the overscan, capped at
+    // the viewport (320 px, 10 rows), after the visible rows only.
+    scroll(160);
+    expect(rows()).toEqual({ first: 3, last: 26 });
+    // A slower step eases the lead off by a quarter (240 px, 8 rows).
+    scroll(176);
+    expect(rows()).toEqual({ first: 3, last: 25 });
+    // Reversing puts the lead before the visible rows.
+    scroll(48);
+    expect(rows()).toEqual({ first: 0, last: 13 });
+    // No overscan, no lead.
+    grid.overscan(0);
+    scroll(2048);
+    expect(rows()).toEqual({ first: 64, last: 73 });
+  } finally {
+    mounted.dispose();
+  }
+});

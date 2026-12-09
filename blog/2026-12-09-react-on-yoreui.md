@@ -224,8 +224,11 @@ The tests caught one self-inflicted bug worth admitting: a row component
 labelled its button through `args`, which the host reads once at
 construction, so the "row keeps its state" test failed with the state
 intact and a stale label. The fix was in the test (the label as children,
-which follow every render). React Todo's list is a `ListView` now, and a
+which follow every render). React Todo's list is a `ListView` now. With todos in it, a
 pixel diff against the first cut differs only in the text caret and the clock.
+Three things did change: an empty filter shows the list's own centred empty
+state instead of a line of dim text at the top, the list is a Tab stop, and
+a row lights up under the pointer.
 
 ## Lessons
 

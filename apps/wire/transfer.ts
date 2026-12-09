@@ -2,10 +2,10 @@
 //   - Outgoing: handleIncomingRequest reads + slices + streams xfChunk
 //     messages with per-peer upload-slot queueing.
 //   - Incoming: download() initiates a request; chunks accumulate, are
-//     persisted to IDB after every batch (for resume), and assembled on
-//     done into a VFS record under /Home/Shared.
+//     persisted via VFS openWrite after every batch (for resume), and
+//     assembled on done into a VFS record under /Home/Shared.
 //
-// Resume: paused downloads are loaded from IDB on bootstrap. A Resume
+// Resume: paused downloads are loaded from VFS partials on bootstrap. A Resume
 // click re-issues xfReq with { offset, length } so the uploader streams
 // only the missing tail.
 

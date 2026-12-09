@@ -138,3 +138,41 @@ gpuTest("an app made with YORE_SKIA_GPU_TIME=1 times its windows' frames", async
     owner.dispose();
   }
 });
+
+gpuTest("a resize the app asks for presents with its new-size frame, or lets go", async () => {
+  // metal.mm MetalApp::holdResize: the new bounds wait in a Core Animation
+  // transaction for the window's next present, at most 100 ms.
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      const window = app.createWindow({ width: 200, height: 150 });
+      const hooks = required(window.testHooks, "stage-5 app windows have test hooks");
+      await presentColor(owner, window, [255, 0, 0]);
+      // Resized, then presented at the new size: the hold ends with it.
+      window.resize(240, 170);
+      await presentColor(owner, window, [0, 0, 255]);
+      expect(hooks.drawablePixel(230, 160)).toEqual([0, 0, 255, 255]);
+      // Resized and never presented: a later poll lets the bounds go, and
+      // the next frame presents as usual.
+      window.resize(260, 180);
+      await Bun.sleep(150);
+      window.poll();
+      await presentColor(owner, window, [0, 160, 0]);
+      expect(hooks.drawablePixel(250, 170)).toEqual([0, 160, 0, 255]);
+      // A window closed while its resize is held leaves the hold.
+      const other = app.createWindow({ width: 120, height: 90 });
+      await presentColor(owner, other, [10, 10, 10]);
+      other.resize(140, 100);
+      other.dispose();
+      window.resize(280, 190);
+      await presentColor(owner, window, [200, 200, 0]);
+      expect(hooks.drawablePixel(270, 185)).toEqual([200, 200, 0, 255]);
+      window.dispose();
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});

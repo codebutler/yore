@@ -15,6 +15,7 @@
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
+#import <QuartzCore/CATransaction.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_metal.h>
 #include <algorithm>
@@ -32,6 +33,15 @@ namespace {
 // outputMode) when ys_host_create's flags do not say. Chosen by measurement:
 // docs/perf/2026-11-skia-output-damage.md, "Output damage Task 9".
 constexpr bool kOutputTextureDefault = true;
+// YORE_NATIVE_RESIZE_TRACE=1: a timeline of each window resize on stderr
+// (`[native-resize]`, CACurrentMediaTime ms): when the host saw the new size,
+// when the Core Animation transaction carrying the layer's new bounds was
+// committed, every pump (a pump runs the run loop, which commits pending
+// transactions), and each present with the drawable's size and when it
+// reached the screen. Shows whether a resized window was shown with an old,
+// scaled drawable.
+const bool kResizeTrace = std::getenv("YORE_NATIVE_RESIZE_TRACE") != nullptr;
+double traceNowMs() { return CACurrentMediaTime() * 1000; }
 struct Event {
   std::array<double, 16> values{};
   std::string text;
@@ -268,6 +278,28 @@ struct MetalHost;
 // handle in values[15]; app-wide events (quit, gamepads) carry 0.
 struct MetalApp : Object {
   bool initialized = false;
+  // A resize the app asks for (ys_window_set_rect, ys_host_resize) holds the
+  // window's new bounds in an explicit Core Animation transaction until the
+  // window presents a frame drawn at the new size, and that frame presents in
+  // the same transaction (CAMetalLayer.presentsWithTransaction). Without it a
+  // pump commits the new bounds at once and the screen shows the previous
+  // drawable scaled to them until the new frame arrives a frame or two later
+  // (measured: a third of the frames of a driven resize were scaled). A hold
+  // lasts at most kResizeHoldSeconds: a window that does not present in time
+  // lets its bounds go alone. One transaction for every window (they nest on
+  // the one main thread), committed when the last held window presents.
+  static constexpr double kResizeHoldSeconds = 0.1;
+  // Held windows, each with whether it has presented its new size.
+  std::vector<std::pair<MetalHost *, bool>> resizeHolders;
+  double resizeHeldSince = 0;
+  bool resizeHeld = false;
+  void holdResize(MetalHost *host);
+  // `host` presented (or gave up presenting) its new size: commits the
+  // transaction once no held window is left.
+  void releaseResize(MetalHost *host);
+  void releaseAllResizes();
+  // A held window closing: it leaves the hold (its bounds no longer matter).
+  void forgetResize(MetalHost *host);
   // ys_app_create / ys_host_create failure stage (tests): 2 and 4 apply to
   // each window the app makes, 5 gives every window its test hooks.
   int failStage = 0;
@@ -568,6 +600,14 @@ struct MetalHost : Host {
       context->flushAndSubmit(surface);
     }
   }
+  // Before the app resizes this window to `w` x `h` points: hold the new
+  // bounds for its next present (MetalApp::holdResize), when the size changes
+  // and the window is on screen to show it.
+  void holdResizeTo(int w, int h) {
+    if (closed || (w == logicalWidth && h == logicalHeight)) return;
+    if (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) return;
+    app->holdResize(this);
+  }
   void geometry() {
     require(!closed, "window closed");
     int w = 0, h = 0, lw = 0, lh = 0;
@@ -581,6 +621,17 @@ struct MetalHost : Host {
       logicalHeight = lh;
       ++revision;
       layer.drawableSize = CGSizeMake(w, h);
+      if (kResizeTrace) {
+        const CGRect bounds = layer.bounds;
+        const double scale = layer.contentsScale;
+        const uint32_t rev = revision;
+        std::fprintf(stderr, "[native-resize] geometry t=%.3f rev=%u px=%dx%d layer=%.0fx%.0f\n",
+                     traceNowMs(), rev, w, h, bounds.size.width * scale,
+                     bounds.size.height * scale);
+        [CATransaction setCompletionBlock:^{
+          std::fprintf(stderr, "[native-resize] committed t=%.3f rev=%u\n", traceNowMs(), rev);
+        }];
+      }
     }
   }
   void poll() {
@@ -623,6 +674,7 @@ struct MetalHost : Host {
       return;
     closed = true;
     @autoreleasepool {
+      if (app) app->forgetResize(this);
       for (MetalHost *child : std::vector<MetalHost *>(children))
         closeChild(child);
       children.clear();
@@ -719,7 +771,52 @@ SDL_WindowID eventWindow(const SDL_Event &e) {
   }
 }
 // Drains SDL's queue into the app's, each event under its window.
+void MetalApp::holdResize(MetalHost *host) {
+  if (!host->layer) return;
+  if (!resizeHeld) {
+    [CATransaction begin];
+    resizeHeld = true;
+    resizeHeldSince = CACurrentMediaTime();
+  }
+  for (auto &held : resizeHolders)
+    if (held.first == host) {
+      held.second = false;
+      return;
+    }
+  resizeHolders.push_back({host, false});
+  host->layer.presentsWithTransaction = YES;
+}
+void MetalApp::releaseResize(MetalHost *host) {
+  bool waiting = false;
+  for (auto &held : resizeHolders) {
+    if (held.first == host) held.second = true;
+    if (!held.second) waiting = true;
+  }
+  if (!waiting) releaseAllResizes();
+}
+void MetalApp::forgetResize(MetalHost *host) {
+  std::erase_if(resizeHolders, [&](const auto &held) { return held.first == host; });
+  if (resizeHeld && std::all_of(resizeHolders.begin(), resizeHolders.end(),
+                                [](const auto &held) { return held.second; }))
+    releaseAllResizes();
+}
+void MetalApp::releaseAllResizes() {
+  auto held = std::exchange(resizeHolders, {});
+  if (std::exchange(resizeHeld, false)) {
+    [CATransaction commit];
+    if (kResizeTrace) std::fprintf(stderr, "[native-resize] released t=%.3f\n", traceNowMs());
+  }
+  // Off again only once committed: a second present before the commit still
+  // belongs with the bounds.
+  for (auto &entry : held)
+    if (entry.first->layer) entry.first->layer.presentsWithTransaction = NO;
+}
 void MetalApp::pump() {
+  if (kResizeTrace) std::fprintf(stderr, "[native-resize] pump t=%.3f\n", traceNowMs());
+  if (resizeHeld && CACurrentMediaTime() - resizeHeldSince > kResizeHoldSeconds) {
+    if (kResizeTrace) std::fprintf(stderr, "[native-resize] hold expired t=%.3f\n", traceNowMs());
+    releaseAllResizes();
+  }
   if (!terminations.empty()) expireTerminations();
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
@@ -1583,6 +1680,7 @@ YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
+      host->holdResizeTo(w, height);
       require(SDL_SetWindowSize(host->window, w, height), SDL_GetError());
       host->geometry();
       return 1;
@@ -1911,12 +2009,24 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       require(host->timings.size() < 256, "presentation timing queue overflow");
       auto timing = std::make_shared<Timing>();
       timing->frame = h;
+      const NSUInteger traceW = frame->drawable.texture.width;
+      const NSUInteger traceH = frame->drawable.texture.height;
+      if (kResizeTrace)
+        std::fprintf(stderr, "[native-resize] present t=%.3f rev=%u drawable=%lux%lu\n",
+                     traceNowMs(), frame->revision, (unsigned long)traceW, (unsigned long)traceH);
       [frame->drawable addPresentedHandler:^(id<MTLDrawable> presented) {
         timing->presented.store(presented.presentedTime * 1000);
         timing->reported.store(true);
+        if (kResizeTrace)
+          std::fprintf(stderr, "[native-resize] shown t=%.3f drawable=%lux%lu\n",
+                       presented.presentedTime * 1000, (unsigned long)traceW,
+                       (unsigned long)traceH);
       }];
       host->timings.push_back(timing);
-      [command presentDrawable:frame->drawable];
+      // A held resize (MetalApp::holdResize) presents inside its transaction:
+      // scheduled first, then the drawable joins the bounds it was drawn for.
+      const bool withTransaction = host->layer.presentsWithTransaction;
+      if (!withTransaction) [command presentDrawable:frame->drawable];
       std::shared_ptr<std::atomic<bool>> done;
       if (frame->marker) {
         done = std::make_shared<std::atomic<bool>>(false);
@@ -1926,6 +2036,11 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       }
       const double committedMedia = CACurrentMediaTime();
       [command commit];
+      if (withTransaction) {
+        [command waitUntilScheduled];
+        [frame->drawable present];
+        host->app->releaseResize(host.get());
+      }
       if (readback) {
         host->testReadbackCommand = command;
         host->testReadbackWidth = readbackWidth;
@@ -2158,9 +2273,11 @@ YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int heig
     @autoreleasepool {
       require(width > 0 && height > 0, "invalid window size");
       SDL_Window *window = windowOf(w);
+      auto host = get<MetalHost>(w);
+      host->holdResizeTo(width, height);
       require(SDL_SetWindowPosition(window, x, y), SDL_GetError());
       require(SDL_SetWindowSize(window, width, height), SDL_GetError());
-      get<MetalHost>(w)->geometry();
+      host->geometry();
       return 1;
     }
   });

@@ -124,8 +124,23 @@ const MAX_ATLAS_SIDE = 512;
 /** Atlas pages have their own small LRU so an unusual series of icon sizes
  * cannot evict retained window display lists from the shared picture budget. */
 export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024, 8 * 1024 * 1024);
-const IDLE_ICON_BYTES = 2 * 1024 * 1024;
-const IDLE_ICON_COUNT = 512;
+/** What idle vector masks may hold: their source bytes, recorded pictures and
+ *  snapshots together (`idleMemory`). Sized by memory, not by count: a
+ *  512-entry count once evicted Glyphs' 2,496 icons while scrolling back over
+ *  them, about 7 KB each, re-reading and re-recording them. The masks' own
+ *  picture budget (`maskPictures`, 32 MB) still bounds the pictures. */
+export const IDLE_ICON_BYTES = 24 * 1024 * 1024;
+/** An idle entry's memory: its source bytes plus, for a vector mask, its
+ *  picture and snapshot (as `#realizeVector` reserves them). */
+function idleMemory(entry: Entry): number {
+  const mask = entry.mask;
+  if (mask?.kind !== "vector") return entry.bytes.byteLength;
+  return (
+    entry.bytes.byteLength +
+    Math.max(1, mask.picture.approximateBytesUsed?.() ?? 4096) +
+    mask.width * mask.height * 8
+  );
+}
 function atlasSide(stride: number): number {
   let side = 1;
   while (side < stride * 4 && side < MAX_ATLAS_SIDE) side *= 2;
@@ -296,6 +311,12 @@ class SharedMasks {
   readonly atlasJobs = new Map<string, Promise<void>>();
   readonly atlasFailures = new Set<string>();
   readonly drawMisses: Array<{ source: string; width: number; height: number; dpr: number }> = [];
+  /** Masks asked to draw this frame that drew nothing, by why
+   *  (`yore.skia.maskMissDebug`): `unset` (no source given to this owner
+   *  yet), `loading` (the source's bytes or picture
+   *  are not ready yet), `evicted` (ready once, its picture since released
+   *  and being restored). `takeFrameMisses` reads and resets them. */
+  readonly frameMisses = { drawn: 0, unset: 0, loading: 0, evicted: 0 };
   readonly stats = {
     sourceReads: 0,
     parses: 0,
@@ -481,9 +502,10 @@ class SharedMasks {
       return;
     }
     if (this.idleIcons.has(source)) return;
-    this.idleIcons.set(source, entry.bytes.byteLength);
-    this.idleBytes += entry.bytes.byteLength;
-    while (this.idleBytes > IDLE_ICON_BYTES || this.idleIcons.size > IDLE_ICON_COUNT) {
+    const size = idleMemory(entry);
+    this.idleIcons.set(source, size);
+    this.idleBytes += size;
+    while (this.idleBytes > IDLE_ICON_BYTES) {
       const oldest = this.idleIcons.keys().next().value;
       if (oldest === undefined) break;
       this.#purge(oldest);
@@ -851,6 +873,27 @@ class SharedMasks {
   }
 }
 
+let maskMissDebug: boolean | null = null;
+/** With `yore.skia.maskMissDebug` = "1", logs the previous frame's masks that
+ *  drew nothing (`[skia-mask-miss]`) and resets the counts; the renderer calls
+ *  it as each frame begins. */
+export function logMaskFrameMisses(kit: SkiaApi): void {
+  if (maskMissDebug === null) {
+    try {
+      maskMissDebug = storageHost().local.get("yore.skia.maskMissDebug") === "1";
+    } catch {
+      return;
+    }
+  }
+  if (!maskMissDebug) return;
+  const misses = caches.get(kit)?.frameMisses;
+  if (!misses || misses.drawn + misses.unset + misses.loading + misses.evicted === 0) return;
+  console.log(
+    `[skia-mask-miss] drawn=${String(misses.drawn)} unset=${String(misses.unset)} loading=${String(misses.loading)} evicted=${String(misses.evicted)}`,
+  );
+  misses.drawn = misses.unset = misses.loading = misses.evicted = 0;
+}
+
 export class SkiaMasks<TKey = WidgetId> {
   readonly #sources = new Map<TKey, string>();
   /** Variants drawn as fallback pixels that still need a convergence repaint.
@@ -990,8 +1033,11 @@ export class SkiaMasks<TKey = WidgetId> {
     // Avoid building offscreen sprites during a full window re-record.
     if (canvas.quickReject(this.#clipRect)) return;
     const source = this.#sources.get(id);
-    if (!source) return;
     const cache = this.cache;
+    if (!source) {
+      cache.frameMisses.unset++;
+      return;
+    }
     const entry = cache.ready.get(source);
     const mask = entry?.mask;
     if (entry && !mask && !cache.rebuilding.has(source)) {
@@ -1023,7 +1069,11 @@ export class SkiaMasks<TKey = WidgetId> {
       cache.rebuilding.set(source, task);
     }
     const dimensions = mask ?? entry?.parsed;
-    if (!entry || !dimensions) return;
+    if (!entry || !dimensions) {
+      if (!entry) cache.frameMisses.loading++;
+      else cache.frameMisses.evicted++;
+      return;
+    }
     const started = performance.now();
     if (mask) {
       maskPictures.touch(entry);
@@ -1117,6 +1167,8 @@ export class SkiaMasks<TKey = WidgetId> {
     } finally {
       // After the draw: a sprite it snapshotted is what it sampled.
       if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
+      if (!painted) cache.frameMisses.evicted++;
+      else cache.frameMisses.drawn++;
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

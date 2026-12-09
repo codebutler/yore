@@ -4,7 +4,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
+import { IDLE_ICON_BYTES, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 
@@ -1338,5 +1338,33 @@ test("an SVG with only a viewBox records a vector at the viewBox size that fills
     masks.dispose();
     surface.dispose();
     fonts.delete();
+  }
+});
+
+test("idle vector masks are kept by memory, not by count: 600 scrolled-past icons stay unread", async () => {
+  // A grid scrolls past more icons than the old 512-entry idle count; each
+  // stays (about 5 KB), so scrolling back reads and records none again.
+  const reads = new Map<string, number>();
+  const masks = new SkiaMasks(kit, (asset) =>
+    fixturePromise(() => {
+      reads.set(asset, (reads.get(asset) ?? 0) + 1);
+      return svg;
+    }),
+  );
+  try {
+    const assets = Array.from(
+      { length: 600 },
+      (_, i) => `img/icons/pixelarticons/idle-${String(i)}.svg`,
+    );
+    for (const [i, asset] of assets.entries()) {
+      expect((await masks.set(i, asset)).state).toBe("ready");
+      masks.delete(i);
+    }
+    expect(masks.cache.idleBytes).toBeLessThanOrEqual(IDLE_ICON_BYTES);
+    for (const [i, asset] of assets.entries())
+      expect((await masks.set(i + 1000, asset)).state).toBe("ready");
+    expect([...reads.values()].every((count) => count === 1)).toBe(true);
+  } finally {
+    masks.dispose();
   }
 });

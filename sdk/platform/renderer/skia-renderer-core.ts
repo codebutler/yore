@@ -224,7 +224,7 @@ import {
   type SkiaScrollbarHover,
 } from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
-import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
+import { iconAtlasPictures, logMaskFrameMisses, SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
 import {
@@ -6985,6 +6985,7 @@ export class SkiaWidgetRenderer
     // make room for another window's.
     windowPictures.beginFrame();
     maskPictures.beginFrame();
+    logMaskFrameMisses(target.kit);
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");

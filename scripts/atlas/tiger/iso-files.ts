@@ -30,9 +30,17 @@ export function isoMeta(file: (path: string) => Uint8Array): JsonValue {
 }
 
 /** A built disc's TIGER files as Blobs, either format, as the worker gets them. */
-export async function tigerFilesFromIso(iso: Uint8Array): Promise<TigerFiles> {
+export async function tigerFilesFromIso(
+  iso: Uint8Array,
+  baseIso?: Uint8Array,
+): Promise<TigerFiles> {
   const file = await isoReader(iso);
   const t = tigerMeta(isoMeta(file));
   if (!t) throw new Error("the disc has no TIGER routing data");
-  return tigerFilesOf(t, (path) => new Blob([file(path).slice()]));
+  const baseFile = baseIso ? await isoReader(baseIso) : null;
+  return tigerFilesOf(
+    t,
+    (path) => new Blob([file(path).slice()]),
+    baseFile ? (path) => new Blob([baseFile(path).slice()]) : undefined,
+  );
 }

@@ -68,9 +68,17 @@ export function editionRoutes(edition: string): boolean {
   return editionById(edition)?.routable !== false;
 }
 
+/** Delta metadata linking a `street-delta` disc to its base `streets` disc. */
+export interface StreetDeltaMeta {
+  readonly base: string;
+  readonly streetsDelta: string;
+  readonly unchanged: readonly string[];
+  readonly baseSha256?: string;
+}
+
 /** meta.json's `tiger` member of a street-format disc (discMeta, `format: "street"`). */
 export interface StreetTigerMeta {
-  format: "street";
+  format: "street" | "street-delta";
   year: number;
   streets: string;
   /** Null on a disc with no routing (no top-level `routing`: the 1980 DIME disc). */
@@ -85,6 +93,8 @@ export interface StreetTigerMeta {
   states: string[];
   /** Class index → [CFCC, routing class or null for a drawn-only chain]. */
   classes: StreetClass[];
+  /** Present when `format === "street-delta"`. */
+  delta?: StreetDeltaMeta;
 }
 
 /** meta.json's `tiger` member. */
@@ -108,10 +118,44 @@ export class RetiredDiscError extends Error {
 export function isRetiredDisc(edition: string, meta: JsonValue): boolean {
   if (!isTigerEdition(edition)) return false;
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return true;
-  return (meta as { readonly [key: string]: JsonValue })["format"] !== "street";
+  const format = (meta as { readonly [key: string]: JsonValue })["format"];
+  return format !== "street" && format !== "street-delta";
 }
 
 const ROUTING_CLASSES: ReadonlySet<string> = new Set(Object.keys(TIGER_MPH));
+
+function parseStreetDeltaMeta(top: { readonly [key: string]: JsonValue }): StreetDeltaMeta {
+  const raw = top["delta"];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("atlas: street-delta disc has no delta metadata");
+  }
+  const d = raw as { readonly [key: string]: JsonValue };
+  const base = d["base"];
+  const streetsDelta = d["streetsDelta"];
+  const unchangedRaw = d["unchanged"];
+  const baseSha256 = d["baseSha256"];
+  if (typeof base !== "string" || base === "") {
+    throw new Error("atlas: meta.delta.base must be a package id");
+  }
+  if (typeof streetsDelta !== "string" || streetsDelta === "") {
+    throw new Error("atlas: meta.delta.streetsDelta must be a path");
+  }
+  if (!Array.isArray(unchangedRaw) || unchangedRaw.some((p) => typeof p !== "string")) {
+    throw new Error("atlas: meta.delta.unchanged must be a list of paths");
+  }
+  if (
+    baseSha256 !== undefined &&
+    (typeof baseSha256 !== "string" || !/^[0-9a-f]{64}$/.test(baseSha256))
+  ) {
+    throw new Error("atlas: meta.delta.baseSha256 must be a 64-char hex digest");
+  }
+  return {
+    base,
+    streetsDelta,
+    unchanged: unchangedRaw.filter((p): p is string => typeof p === "string"),
+    ...(baseSha256 !== undefined ? { baseSha256 } : {}),
+  };
+}
 
 /**
  * A disc meta.json's `tiger` member, or null when it has none (Detailed, or
@@ -149,10 +193,11 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
   const format = top["format"];
   if (format === undefined || format === "pmtiles")
     throw new RetiredDiscError(`TIGER ${String(year)}`);
-  if (format !== "street")
+  if (format !== "street" && format !== "street-delta")
     throw new Error(
       `atlas: this ${String(year)} disc's format ${JSON.stringify(format)} is unknown`,
     );
+  const delta = format === "street-delta" ? parseStreetDeltaMeta(top) : undefined;
   const fixed: [string, number][] = [
     ["bucketDeg", (BUCKET_TILES * STREET_TILE_MICRO) / 1e6],
     ["q", STREET_Q],
@@ -189,5 +234,6 @@ export function tigerMeta(meta: JsonValue): TigerMeta | null {
         throw new Error(`atlas: meta.tiger.classes[${String(i)}] is not [cfcc, class or null]`);
       return [cfcc, cls as TigerClass | null];
     }),
+    ...(delta ? { delta } : {}),
   };
 }

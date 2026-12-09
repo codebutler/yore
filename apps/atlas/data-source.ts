@@ -255,8 +255,20 @@ const ROUTING_SHARD = "/roads/routing.json";
 
 /** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
 async function tigerFilesAt(base: string, t: TigerMeta, id: string): Promise<TigerFiles> {
-  const files = await tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
+  const baseMount = t.delta ? await ensureDisc(t.delta.base) : null;
+  const files = await tigerFilesOf(
+    t,
+    (path) => readBlob(`${base}${path}`),
+    baseMount ? (path) => readBlob(`${baseMount}${path}`) : undefined,
+  );
   const iso = await vfsStat(isoPathOf(id));
+  const baseIso = t.delta ? await vfsStat(isoPathOf(t.delta.base)) : null;
+  if (iso && baseIso && t.delta) {
+    return {
+      ...files,
+      identity: `${discIdentityOf(id, iso)}+${discIdentityOf(t.delta.base, baseIso)}`,
+    };
+  }
   return iso ? { ...files, identity: discIdentityOf(id, iso) } : files;
 }
 
@@ -383,7 +395,8 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
       tiled: await openTiledSource(await readBlob(base + "/transport.pmtiles")),
     };
   }
-  if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
+  if (meta.format === "street" || meta.format === "street-delta")
+    return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
     bbox: mapBounds(meta.bbox),
@@ -421,6 +434,7 @@ async function loadStreetDisc(
   const tiled = await openStreetSource(
     {
       streets: files.streets,
+      ...(files.streetsDelta ? { streetsDelta: files.streetsDelta } : {}),
       lines: files.lines,
       places: files.places,
       classes: files.classes,

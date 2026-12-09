@@ -45,6 +45,7 @@ import {
   type TileGeometry,
   type TileNames,
 } from "./tiger/streets.ts";
+import { openDeltaStreetStore } from "./tiger/streets-delta.ts";
 
 // Both caches hold one whole view's tiles, or every 1/8-screen pan
 // re-decodes most of the view: a z10 view of a 2560×1440 map, grown by the
@@ -64,6 +65,7 @@ export const RUN_GAP_TILES = 8;
 
 export interface StreetFiles {
   streets: Blob;
+  streetsDelta?: Blob;
   /** Null on a disc with no lines.bin: nothing draws below the store's zooms. */
   lines: Blob | null;
   places: Blob;
@@ -115,7 +117,9 @@ const geometryBytes = (g: TileGeometry): number =>
 /** Open a street disc's drawing files. */
 export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer> {
   const [store, lines, placesText] = await Promise.all([
-    openStreetStore(files.streets, files.classes),
+    files.streetsDelta
+      ? openDeltaStreetStore(files.streets, files.streetsDelta, files.classes)
+      : openStreetStore(files.streets, files.classes),
     files.lines === null ? null : openLines(files.lines),
     inflate(files.places),
   ]);

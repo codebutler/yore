@@ -21,11 +21,16 @@ import type { RouteRun } from "./route-runs.ts";
 import { uniqueChains, type TileChain, type TileReader } from "./tiger/format.ts";
 import { streetTileReader } from "./tiger/street-routing.ts";
 import { openStreetStore } from "./tiger/streets.ts";
+import { openDeltaStreetStore } from "./tiger/streets-delta.ts";
 import type { TigerFiles } from "./tiger-files.ts";
 
 /** An edition's routable chains by tile (no graph). */
 export async function openMatchReader(files: TigerFiles): Promise<TileReader> {
-  return streetTileReader(await openStreetStore(files.streets, files.classes));
+  return streetTileReader(
+    files.streetsDelta
+      ? await openDeltaStreetStore(files.streets, files.streetsDelta, files.classes)
+      : await openStreetStore(files.streets, files.classes),
+  );
 }
 
 /** The chains of `reader` in `tiles`, each once. */

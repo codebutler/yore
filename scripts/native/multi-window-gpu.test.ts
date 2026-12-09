@@ -173,6 +173,31 @@ gpuTest("a resize the app asks for presents with its new-size frame, or lets go"
       expect(hooks.drawablePixel(270, 185)).toEqual([200, 200, 0, 255]);
       // A present inside a held resize keeps display sync on as well.
       expect(window.poll().displaySync).toBe(true);
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+
+      // A held present that finds no drawable gives the hold up at once,
+      // rather than keeping the bounds (and every other held window's)
+      // until the hold expires.
+      window.resize(300, 200);
+      expect(hooks.resizeHold()).toEqual({ waiting: true, open: true });
+      hooks.dropNextDrawable();
+      const skipped = window.acquireFrame(window.poll().geometry);
+      skipped.surface.getCanvas().clear(owner.kit.Color(0, 0, 0));
+      expect(skipped.present()).toBe(false);
+      skipped.release();
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+      await presentColor(owner, window, [0, 200, 200]);
+      expect(hooks.drawablePixel(290, 195)).toEqual([0, 200, 200, 255]);
+
+      // A hold nothing presents for ends when it expires even if nothing
+      // pumps or polls: AppKit's tracking loops (a live resize, an open
+      // menu) run the run loop and no JavaScript.
+      window.resize(320, 210);
+      expect(hooks.resizeHold().open).toBe(true);
+      hooks.runTrackingLoop(250);
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+      await presentColor(owner, window, [90, 0, 90]);
+      expect(hooks.drawablePixel(310, 205)).toEqual([90, 0, 90, 255]);
       window.dispose();
     } finally {
       app.dispose();

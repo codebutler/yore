@@ -264,6 +264,13 @@ export interface NativeMetalTestHooks {
   drawablePixel(x: number, y: number): number[];
   /** What the window's hit test answers SDL at (x, y), window points. */
   hitTest(x: number, y: number): NativeHitRegionKind;
+  /** The resize hold (metal.mm `MetalApp::holdResize`): whether this window
+   *  waits in it for its new-size frame, and whether any hold is open. */
+  resizeHold(): { waiting: boolean; open: boolean };
+  /** Spins the main run loop in AppKit's event-tracking mode for `ms`, as a
+   *  nested tracking loop (a live resize, an open menu) does: no SDL pump,
+   *  no JavaScript in between. */
+  runTrackingLoop(ms: number): void;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -1916,6 +1923,11 @@ export function createNativeSkiaFromBindings(
             if (!kind) throw new Error("Unknown native hit test result");
             return kind;
           },
+          resizeHold: () => {
+            const out = hook(6);
+            return { waiting: out[0] === 1, open: out[1] === 1 };
+          },
+          runTrackingLoop: (ms: number) => void hook(7, Math.round(ms)),
         })
       : undefined;
     const window: NativeSkiaWindow = {

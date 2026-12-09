@@ -288,12 +288,24 @@ struct MetalApp : Object {
   // lasts at most kResizeHoldSeconds: a window that does not present in time
   // lets its bounds go alone. One transaction for every window (they nest on
   // the one main thread), committed when the last held window presents.
+  //
+  // The expiry is checked by pump() and by every geometry read (poll,
+  // present, a resize), and a run-loop timer in the common modes lets the
+  // hold go even when no JavaScript runs: AppKit's nested tracking loops (a
+  // live resize, an open menu) spin the run loop in NSEventTrackingRunLoopMode
+  // and never return to pump(), and an open transaction would keep every
+  // layer change they make off the screen.
   static constexpr double kResizeHoldSeconds = 0.1;
   // Held windows, each with whether it has presented its new size.
   std::vector<std::pair<MetalHost *, bool>> resizeHolders;
   double resizeHeldSince = 0;
   bool resizeHeld = false;
+  CFRunLoopTimerRef resizeTimer = nullptr;
   void holdResize(MetalHost *host);
+  // Lets an expired hold go (see kResizeHoldSeconds).
+  void expireResize();
+  // Whether `host` is held and has not presented its new size yet.
+  bool resizeWaitsFor(const MetalHost *host) const;
   // `host` presented (or gave up presenting) its new size: commits the
   // transaction once no held window is left.
   void releaseResize(MetalHost *host);
@@ -477,6 +489,8 @@ struct MetalApp : Object {
   }
   ~MetalApp() {
     @autoreleasepool {
+      // A hold still open commits (and its timer goes) with the app.
+      releaseAllResizes();
       // A quit still waiting when the app goes is the app quitting.
       replyTerminate(true);
       for (auto &[id, pad] : gamepads)
@@ -610,6 +624,7 @@ struct MetalHost : Host {
   }
   void geometry() {
     require(!closed, "window closed");
+    if (app) app->expireResize();
     int w = 0, h = 0, lw = 0, lh = 0;
     require(SDL_GetWindowSizeInPixels(window, &w, &h), SDL_GetError());
     require(SDL_GetWindowSize(window, &lw, &lh), SDL_GetError());
@@ -773,10 +788,26 @@ SDL_WindowID eventWindow(const SDL_Event &e) {
 // Drains SDL's queue into the app's, each event under its window.
 void MetalApp::holdResize(MetalHost *host) {
   if (!host->layer) return;
+  // An expired hold nobody let go of yet goes first: this resize gets a
+  // full hold of its own, not the rest of an old one.
+  expireResize();
   if (!resizeHeld) {
     [CATransaction begin];
     resizeHeld = true;
     resizeHeldSince = CACurrentMediaTime();
+    // Fires in the common modes, so inside AppKit's tracking loops too.
+    // `this` outlives it: releaseAllResizes (run by ~MetalApp as well)
+    // invalidates it first.
+    CFRunLoopTimerContext context{0, this, nullptr, nullptr, nullptr};
+    resizeTimer = CFRunLoopTimerCreate(
+        kCFAllocatorDefault, CFAbsoluteTimeGetCurrent() + kResizeHoldSeconds, 0, 0, 0,
+        [](CFRunLoopTimerRef, void *info) {
+          auto *app = static_cast<MetalApp *>(info);
+          if (kResizeTrace) std::fprintf(stderr, "[native-resize] hold timer t=%.3f\n", traceNowMs());
+          app->releaseAllResizes();
+        },
+        &context);
+    CFRunLoopAddTimer(CFRunLoopGetMain(), resizeTimer, kCFRunLoopCommonModes);
   }
   for (auto &held : resizeHolders)
     if (held.first == host) {
@@ -800,7 +831,23 @@ void MetalApp::forgetResize(MetalHost *host) {
                                 [](const auto &held) { return held.second; }))
     releaseAllResizes();
 }
+bool MetalApp::resizeWaitsFor(const MetalHost *host) const {
+  for (const auto &held : resizeHolders)
+    if (held.first == host) return !held.second;
+  return false;
+}
+void MetalApp::expireResize() {
+  if (resizeHeld && CACurrentMediaTime() - resizeHeldSince > kResizeHoldSeconds) {
+    if (kResizeTrace) std::fprintf(stderr, "[native-resize] hold expired t=%.3f\n", traceNowMs());
+    releaseAllResizes();
+  }
+}
 void MetalApp::releaseAllResizes() {
+  if (resizeTimer) {
+    CFRunLoopTimerInvalidate(resizeTimer);
+    CFRelease(resizeTimer);
+    resizeTimer = nullptr;
+  }
   auto held = std::exchange(resizeHolders, {});
   if (std::exchange(resizeHeld, false)) {
     [CATransaction commit];
@@ -813,10 +860,7 @@ void MetalApp::releaseAllResizes() {
 }
 void MetalApp::pump() {
   if (kResizeTrace) std::fprintf(stderr, "[native-resize] pump t=%.3f\n", traceNowMs());
-  if (resizeHeld && CACurrentMediaTime() - resizeHeldSince > kResizeHoldSeconds) {
-    if (kResizeTrace) std::fprintf(stderr, "[native-resize] hold expired t=%.3f\n", traceNowMs());
-    releaseAllResizes();
-  }
+  expireResize();
   if (!terminations.empty()) expireTerminations();
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
@@ -1719,7 +1763,9 @@ YORE_EXPORT int ys_host_close(uint32_t h) noexcept {
 // op 1: the next output-texture present finds no drawable; 2: the next acquire
 // fails after making its output handle; 3: abandons the Skia context, as a
 // lost GPU device does; 4: writes the RGBA of (x, y) in the last drawable a
-// present wrote to `out` (4 bytes), waiting for its present buffer.
+// present wrote to `out` (4 bytes), waiting for its present buffer; 5: the
+// hit test at (x, y); 6: the resize hold's state (2 bytes); 7: runs the main
+// run loop in event-tracking mode for x ms.
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
@@ -1757,6 +1803,27 @@ YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
         // The hit test's answer at (x, y) in window points, as SDL gets it.
         require(out && bytes >= 1, "short test hit");
         out[0] = uint8_t(host->hitTest(float(x), float(y)));
+        return 1;
+      case 6:
+        // The resize hold (MetalApp::holdResize): whether this window waits
+        // in it for its new-size frame, and whether any hold is open.
+        require(out && bytes >= 2, "short test hold");
+        out[0] = host->app && host->app->resizeWaitsFor(host.get()) ? 1 : 0;
+        out[1] = host->app && host->app->resizeHeld ? 1 : 0;
+        return 1;
+      case 7:
+        // Spins the main run loop in AppKit's event-tracking mode for x ms,
+        // as a nested tracking loop (a live resize, an open menu) does,
+        // with no SDL pump and no JavaScript in between.
+        require(x >= 0 && x <= 5000, "test run-loop time out of range");
+        // Run again until the time is up, as a tracking loop asks for its
+        // next event: a run returns early when stopped (a stop left pending
+        // from before) or when a source fires.
+        for (const double until = CACurrentMediaTime() + x / 1000.0;;) {
+          const double left = until - CACurrentMediaTime();
+          if (left <= 0) break;
+          CFRunLoopRunInMode((__bridge CFStringRef)NSEventTrackingRunLoopMode, left, false);
+        }
         return 1;
       default:
         require(false, "unknown host test hook");
@@ -1926,8 +1993,21 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       require(!frame->ended && !frame->presented, "invalid frame receipt");
       auto host = std::static_pointer_cast<MetalHost>(frame->host);
       host->geometry();
+      // A frame from before a held resize keeps the hold: letting it go
+      // here would show the new bounds with no frame drawn for them, which
+      // is what the hold prevents. The expiry still bounds it.
       require(host->active == h && host->revision == frame->revision,
               "stale frame identity");
+      // From here a held window's hold ends with this present whatever
+      // happens: it presents inside the transaction (below), or it presents
+      // nothing (no damage, no drawable, a failure) and gives up waiting, so
+      // the other held windows' bounds are not kept for it until expiry.
+      struct ResizeGiveUp {
+        MetalHost *host;
+        ~ResizeGiveUp() {
+          if (host->app && host->app->resizeWaitsFor(host)) host->app->releaseResize(host);
+        }
+      } giveUp{host.get()};
       require(host->layer.displaySyncEnabled, "display sync turned off: frames could tear");
       if (count == 0) {
         // Nothing changed: the screen already shows this frame.

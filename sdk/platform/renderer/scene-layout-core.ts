@@ -422,6 +422,9 @@ export class EngineSceneLayout implements LaidOutScene {
    */
   readonly #resolvedStyles = new Map<WidgetId, ResolvedStyleMemo>();
   readonly #placedStyles = new Map<WidgetId, PlacedStyleMemo>();
+  /** Whether each node's last placement read its containing block's size (a
+   *  percentage or `fill`): only then does a new size there change it. */
+  readonly #readsContaining = new Map<WidgetId, boolean>();
   readonly #inlineHugDependents = new Map<WidgetId, Set<WidgetId>>();
   #inlineDependencyVisits = 0;
   #environmentKey: unknown = null;
@@ -464,6 +467,7 @@ export class EngineSceneLayout implements LaidOutScene {
   #forgetStyles(): void {
     this.#resolvedStyles.clear();
     this.#placedStyles.clear();
+    this.#readsContaining.clear();
     this.#inlineHugDependents.clear();
     // Every node styles again: no flush may skip one.
     this.#since = null;
@@ -549,6 +553,8 @@ export class EngineSceneLayout implements LaidOutScene {
         ])
           for (const id of set) if (gone(id)) set.delete(id);
       }
+      for (const id of this.#readsContaining.keys())
+        if (!this.#orderIndex.has(id)) this.#readsContaining.delete(id);
     }
     this.#structure = { scene, revision: scene.structureRevision };
     const order = this.#order;
@@ -867,6 +873,12 @@ export class EngineSceneLayout implements LaidOutScene {
           const remembers =
             resolved.layout.mode !== "flow" && (node.parent === null || !flows.has(node.parent));
           const placed = remembers ? this.#placedStyles.get(id) : undefined;
+          this.#readsContaining.set(
+            id,
+            placed && placed.deps.layout === resolved.layout && placed.deps.paint === resolved.paint
+              ? placed.deps.readsContaining
+              : readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
+          );
           if (
             placed &&
             placed.deps.layout === resolved.layout &&
@@ -1982,7 +1994,10 @@ export class EngineSceneLayout implements LaidOutScene {
             const node = scene.get(id);
             if (node.kind === "window-body")
               sizeChanged(previousViewports.get(id), viewportRects.get(id), id);
-            else if (node.parent !== null)
+            // A containing block's new size changes only a node that read it
+            // (a percentage or `fill`): a tile placed in px under a frame
+            // that is new this pass is placed as it will be next pass.
+            else if (node.parent !== null && this.#readsContaining.get(id) !== false)
               sizeChanged(
                 previous.get(node.parent)?.contentRect,
                 next.get(node.parent)?.contentRect,

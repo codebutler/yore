@@ -719,6 +719,101 @@ test("pending says, cheaply, whether a pump would have something to do", async (
   }
 });
 
+test("a window whose present found no drawable waits for the OS, not the run loop", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    await s.settle();
+    s.host.pump();
+    const tree = s.render.renderer.tree(windowSystem(a).frameId());
+    const refuse = () => {
+      tree.invalidate();
+      s.host.pump();
+      expect(s.render.wantsDraw()).toBe(false);
+    };
+    // On screen with no drawable: the present is refused and the frame owed.
+    osA.noDrawable = true;
+    const presents = osA.presents;
+    refuse();
+    expect(osA.presents).toBe(presents + 1);
+    // The run loop has nothing to hurry for; a pump of its own still tries.
+    expect(s.host.pending()).toBe(false);
+    s.host.pump();
+    expect(osA.presents).toBe(presents + 2);
+    // Any OS event for the window wants the owed frame again.
+    const events: (() => void)[] = [
+      () => {
+        const values = new Float64Array(16);
+        values.set([2, 0, 50, 60]);
+        s.render.input(a, { values, text: "", window: null });
+      },
+      () => {
+        s.render.resized(a, osA.status());
+      },
+      () => {
+        s.render.moved(a);
+      },
+      () => {
+        s.render.exposed(a);
+      },
+    ];
+    for (const event of events) {
+      refuse();
+      event();
+      expect(s.render.wantsDraw()).toBe(true);
+    }
+    // The host calls `exposed` when the OS shows or restores the window.
+    const exposed: Window[] = [];
+    const real = s.render.exposed;
+    s.render.exposed = (win) => {
+      exposed.push(win);
+      real(win);
+    };
+    for (const kind of [31, 32, 33]) s.native.push(osA, kind);
+    s.host.pump();
+    expect(exposed).toEqual([a, a]);
+    // Once the OS has a drawable the owed frame is shown and nothing waits.
+    osA.noDrawable = false;
+    s.native.push(osA, 32);
+    const before = osA.presents;
+    s.host.pump();
+    expect(osA.presents).toBe(before + 1);
+    expect(s.render.wantsDraw()).toBe(false);
+    expect(s.host.pending()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a popup whose present found no drawable waits for the OS, not the run loop", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 100, 3: 60, 8: 0 });
+    await s.settle();
+    openContextMenu(
+      100,
+      60,
+      new Menu("Context").add(new Menu("First")).add(new Menu("Second")),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    s.host.pump();
+    menu.noDrawable = true;
+    // The pointer moving onto a row repaints the menu; its present is refused.
+    const presents = menu.presents;
+    s.native.push(menu, 2, { 2: menu.rect.width / 2, 3: 8, 4: 0, 8: 0 });
+    s.host.pump();
+    expect(menu.presents).toBeGreaterThan(presents);
+    expect(s.render.wantsDraw()).toBe(false);
+    expect(s.host.pending()).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a frame gesture saves the place and size the window reopens at", async () => {
   const s = standalone();
   try {

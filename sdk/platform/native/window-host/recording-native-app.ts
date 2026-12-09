@@ -31,6 +31,9 @@ export class FakeOsWindow {
   onScreen = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
+  /** On screen, but the OS has no drawable to give (a present answers
+   *  false), as when a Metal layer's drawables run out. */
+  noDrawable = false;
   /** Its output texture: the surface every frame of a geometry revision
    *  draws on, and whether it holds the last frame presented. */
   private output: {
@@ -174,7 +177,7 @@ export class FakeOsWindow {
           present: () => {
             this.presents++;
             frame.complete = true;
-            return this.onScreen;
+            return this.onScreen && !this.noDrawable;
           },
           release: () => {},
         };

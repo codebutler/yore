@@ -806,6 +806,9 @@ export function createNativeWindowHost(
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
         return;
       case 31:
+        // Back from the Dock, or unzoomed: a present it refused meanwhile
+        // can find a drawable now.
+        render.exposed(win);
         if (record.minimized) {
           record.minimized = false;
           if (windowSystem(win).frameState().minimized) policy.restore(win);
@@ -821,6 +824,8 @@ export function createNativeWindowHost(
           windowSystem(win).applyFrameState({ maximized: true });
         return;
       case 32:
+        render.exposed(win);
+        return;
       case 33:
       case 34:
         return;

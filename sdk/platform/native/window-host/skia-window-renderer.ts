@@ -79,11 +79,17 @@ export interface NativeWindowRenderer {
   resized(win: Window, status: NativeSkiaStatus): void;
   /** `win`'s OS window moved: the frame has settled there. */
   moved(win: Window): void;
+  /** `win`'s OS window was shown or restored: a frame its last present
+   *  could not show is wanted again (`wantsDraw`). */
+  exposed(win: Window): void;
   /** Whether a press on `win`'s frame edges resizes it (off while a sheet
    *  of it is open: the window only drags). */
   edgeResize(win: Window, on: boolean): void;
   /** Whether a window or popup has something to draw (cheap: a run loop
-   *  with nothing else to do asks it between turns). */
+   *  with nothing else to do asks it between turns). One whose last present
+   *  found no drawable does not count until an OS event for it (input, a
+   *  resize, a move, `exposed`): it gets a drawable from the OS, not from
+   *  the run loop asking again, and a pump still retries it. */
   wantsDraw(): boolean;
   /** Draws `win`'s OS window if anything in it changed. True when it
    *  wanted a frame and should get another turn soon: it drew, or two
@@ -263,6 +269,9 @@ interface WindowView {
   /** Its OS window was hidden when it last had something to draw: it waits
    *  to be shown (an OS event), not for a run loop's next turn. */
   hidden: boolean;
+  /** Its last present found no drawable: like `hidden`, it waits for an OS
+   *  event, not for the run loop's next turn (`wantsDraw`). */
+  refused: boolean;
   /** What VoiceOver reads of the window, and of the field it edits. */
   readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
   readonly text: ReturnType<typeof createNativeTextAccessibility>;
@@ -289,6 +298,8 @@ interface PopupView {
   dirty: boolean;
   /** As `WindowView.hidden`. */
   hidden: boolean;
+  /** As `WindowView.refused`. */
+  refused: boolean;
   /** What VoiceOver reads of it, once it has a window. */
   accessibility: ReturnType<typeof createNativeAccessibilityTree> | null;
 }
@@ -646,6 +657,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       clamp: null,
       dirty: true,
       hidden: false,
+      refused: false,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
           () => treesOf(current()),
@@ -775,6 +787,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       takesKeyboard,
       dirty: true,
       hidden: false,
+      refused: false,
       accessibility: null,
     };
     popup = created;
@@ -811,6 +824,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.os = os;
     popup.origin = origin;
     popup.dirty = true;
+    popup.refused = false;
     popup.accessibility ??= createNativeAccessibilityTree(
       accessibleSource(
         () => (popup.tree && !popup.tree.stopped ? [popup.tree] : []),
@@ -871,6 +885,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   function popupInput(root: WidgetNode, event: NativeSkiaAppEvent) {
     const popup = popupOf(root);
     if (!popup.os) return;
+    popup.refused = false;
     const kind = event.values[0];
     if (kind === 20 || kind === 21) {
       popup.accessibility?.event(kind, event.values[1] ?? 0, event.values[2] ?? 0);
@@ -934,6 +949,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   function input(win: Window, event: NativeSkiaAppEvent) {
     const view = views.get(win);
     if (!view) return;
+    view.refused = false;
     const v = event.values;
     const kind = v[0];
     // Files from Finder: SDL's drop (13 begin, 14 over, 15 a path, 16
@@ -1056,6 +1072,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   function resized(win: Window, status: NativeSkiaStatus) {
     const view = views.get(win);
     if (!view) return;
+    view.refused = false;
     view.status = status;
     view.dirty = true;
   }
@@ -1079,7 +1096,14 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
 
   function moved(win: Window) {
     const view = views.get(win);
-    if (view) settle(view);
+    if (!view) return;
+    view.refused = false;
+    settle(view);
+  }
+
+  function exposed(win: Window) {
+    const view = views.get(win);
+    if (view) view.refused = false;
   }
 
   function draw(win: Window): boolean {
@@ -1136,7 +1160,12 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
    *  at `origin` in its base window's coordinates, composes whole. False
    *  when the present found no drawable (the frame waits on the surface). */
   function present(
-    into: { readonly target: SkiaTarget; readonly frame: FrameState; dirty: boolean },
+    into: {
+      readonly target: SkiaTarget;
+      readonly frame: FrameState;
+      dirty: boolean;
+      refused: boolean;
+    },
     os: NativeSkiaWindow,
     status: NativeSkiaStatus,
     trees: readonly SkiaTree[],
@@ -1185,6 +1214,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           else if (nativePhase("present", () => frame.present(damage))) {
             noteNativePump((sample) => sample.presented++);
             state.owed = false;
+            into.refused = false;
             complete = true;
           } else {
             // No drawable: the frame stays on the surface, whole, and the
@@ -1193,6 +1223,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
             refused = true;
             state.owed = true;
             into.dirty = true;
+            into.refused = true;
             complete = true;
           }
         }
@@ -1262,8 +1293,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     releasePopup,
     appearanceChanged,
     wantsDraw: () => {
-      for (const view of views.values()) if (view.dirty && !view.hidden) return true;
-      for (const popup of popupViews.values()) if (popup.dirty && !popup.hidden) return true;
+      for (const view of views.values())
+        if (view.dirty && !view.hidden && !view.refused) return true;
+      for (const popup of popupViews.values())
+        if (popup.dirty && !popup.hidden && !popup.refused) return true;
       return false;
     },
     mountOverlay,
@@ -1275,6 +1308,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     input,
     resized,
     moved,
+    exposed,
     edgeResize,
     draw,
     desktopChanged,

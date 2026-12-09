@@ -318,7 +318,7 @@ export const symbols = {
     returns: "i32",
   },
   ys_host_close: { args: ["u32"], returns: "i32" },
-  ys_app_create: { args: ["i32"], returns: "u32" },
+  ys_app_create: { args: ["i32", "i32"], returns: "u32" },
   ys_app_close: { args: ["u32"], returns: "i32" },
   ys_app_reply_terminate: { args: ["u32", "i32"], returns: "i32" },
   ys_app_set_menu: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },

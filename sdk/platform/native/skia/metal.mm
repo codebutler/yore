@@ -277,7 +277,7 @@ struct MetalApp : Object {
   // Skia's view of `queue` (YoreTimedCommandQueue). The marker and present
   // buffers come from `queue` itself, so the span log holds Skia's only.
   id skiaQueue = nil;
-  // ys_host_create flags 1 (bit 0; ffi.ts sets it when the process has
+  // ys_host_create / ys_app_create flags 1 (bit 0; ffi.ts sets it when the process has
   // YORE_SKIA_GPU_TIME=1 at window creation): Skia gets the timing wrapper, each
   // frame commits a marker and its present is tracked. Off, Skia draws on the
   // raw queue and no frame is measured. The queue is the app's: with several
@@ -975,7 +975,7 @@ struct Frame : Surface {
   ~Frame() override { end(); }
 };
 // The app: SDL, Metal and the shared Skia context. `gpuTime` is the GPU-time
-// instrument (ys_host_create flags bit 0).
+// instrument (bit 0 of ys_host_create's and ys_app_create's flags).
 std::shared_ptr<MetalApp> makeApp(int failStage, bool gpuTime, bool systemRequests) {
   require(liveApp.expired(), "one SDL app per process");
   auto app = std::make_shared<MetalApp>();
@@ -1172,10 +1172,10 @@ YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) noex
     }
   });
 }
-YORE_EXPORT uint32_t ys_app_create(int failStage) noexcept {
+YORE_EXPORT uint32_t ys_app_create(int failStage, int flags) noexcept {
   return mainBoundary<uint32_t>(0, [&] {
     @autoreleasepool {
-      return put(makeApp(failStage, false, true));
+      return put(makeApp(failStage, (flags & 1) != 0, true));
     }
   });
 }

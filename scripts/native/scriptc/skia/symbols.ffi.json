@@ -1025,7 +1025,7 @@
     {
       "name": "sc_ys_app_create",
       "symbol": "ys_app_create",
-      "params": ["i32"],
+      "params": ["i32", "i32"],
       "returns": "u32"
     },
     {

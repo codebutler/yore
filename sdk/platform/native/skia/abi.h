@@ -437,8 +437,11 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
 /* An app with many windows (metal.mm MetalApp): SDL, the Metal device and the
    Skia context they share, and one event queue. failStage as ys_host_create's,
-   applied to each window. ys_host_create is a one-window app. */
-YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
+   applied to each window. flags: 1, the GPU-time instrument for every window
+   (YORE_SKIA_GPU_TIME=1), as in ys_host_create's flags; each window chooses
+   its output texture (ys_window_create). ys_host_create is a one-window
+   app. */
+YORE_EXPORT uint32_t ys_app_create(int failStage, int flags) YORE_NOEXCEPT;
 YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
 /* Answers the quit requests (app event 37: the Dock's Quit, logout) waiting
    now: allow != 0 lets the quit go on, 0 cancels it (a logout stops).

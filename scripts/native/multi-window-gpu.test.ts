@@ -104,3 +104,37 @@ gpuTest("the one-window createWindow still works beside no app", async () => {
     owner.dispose();
   }
 });
+
+gpuTest("an app made with YORE_SKIA_GPU_TIME=1 times its windows' frames", async () => {
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  const previous = process.env.YORE_SKIA_GPU_TIME;
+  try {
+    for (const timed of [true, false]) {
+      if (timed) process.env.YORE_SKIA_GPU_TIME = "1";
+      else delete process.env.YORE_SKIA_GPU_TIME;
+      const app = owner.createApp();
+      try {
+        const window = app.createWindow({ width: 200, height: 150 });
+        await presentColor(owner, window, [40, 80, 120]);
+        // The present's completion lands the timing; poll until it does.
+        const deadline = performance.now() + 3000;
+        while (timed && !(window.poll().gpuFrameMs ?? 0) && performance.now() < deadline)
+          await Bun.sleep(2);
+        const status = window.poll();
+        if (timed) {
+          expect(status.gpuFrameMs).toBeGreaterThan(0);
+          expect(status.gpuTimedFrames).toBeGreaterThan(0);
+        } else {
+          expect([status.gpuTimedFrames, status.gpuFrameMs]).toEqual([0, 0]);
+        }
+        window.dispose();
+      } finally {
+        app.dispose();
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.YORE_SKIA_GPU_TIME;
+    else process.env.YORE_SKIA_GPU_TIME = previous;
+    owner.dispose();
+  }
+});

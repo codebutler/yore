@@ -1815,14 +1815,19 @@ export function createNativeSkiaFromBindings(
     },
   };
   const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider.bind(kit.ParagraphBuilder);
+  // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
+  // `YORE_SKIA_GPU_TIME=1` in this process's environment when the window, or
+  // the many-window app, is made. Off, Skia draws on the raw Metal queue and
+  // nothing is timed.
+  function gpuTimeRequested(): boolean {
+    return (
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.YORE_SKIA_GPU_TIME === "1"
+    );
+  }
   function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
     live();
-    // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
-    // `YORE_SKIA_GPU_TIME=1` in this process's environment when the window
-    // is made. Off, Skia draws on the raw Metal queue and nothing is timed.
-    const gpuTime =
-      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-        ?.YORE_SKIA_GPU_TIME === "1";
+    const gpuTime = gpuTimeRequested();
     // The persistent output texture (metal.mm MetalHost::outputMode):
     // `YORE_METAL_OUTPUT_TEXTURE=1` or `=0` when the window is made; otherwise
     // the library's build-time default.
@@ -2479,7 +2484,8 @@ export function createNativeSkiaFromBindings(
    *  `failureStage` as `createWindow`'s, applied to each window (5: test hooks). */
   function createApp(failureStage = 0): NativeSkiaApp {
     live();
-    let a = allocated(s.ys_app_create(failureStage));
+    // Its windows share one queue, so the instrument is the app's.
+    let a = allocated(s.ys_app_create(failureStage, gpuTimeRequested() ? 1 : 0));
     const members = new Map<number, NativeSkiaWindow>();
     const membership: NativeAppMembership = {
       adopt: (handle, window) => void members.set(handle, window),

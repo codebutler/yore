@@ -18,6 +18,7 @@ import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
+import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 
@@ -444,6 +445,8 @@ export async function buildApp(id: string, args: string[]) {
         JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,
       )
     : undefined;
+  // So is a library built from another revision, before the long compile.
+  if (flags.bundle && flags.library) await verifiedNativeBuild(resolve(flags.library));
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);

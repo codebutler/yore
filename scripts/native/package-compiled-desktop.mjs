@@ -107,6 +107,37 @@ export const nativeBuildRecord = z.looseObject({
   inputs: z.record(z.string(), z.string()),
   angle: z.looseObject({ cache: z.string() }).optional(),
 });
+/** A built libyore-skia.dylib's manifest.json, checked against this
+ *  checkout: the library and its SDL unchanged since the build, the Skia pin
+ *  and patches the checkout's, and every native source it was compiled from
+ *  as the checkout has it. A library built from another revision (missing an
+ *  export the TypeScript side binds) fails here with the file that differs,
+ *  not later at dlopen. Rebuild it with scripts/native/build-skia-ffi.mjs.
+ *  @param {string} library */
+export async function verifiedNativeBuild(library) {
+  const manifest = nativeBuildRecord.parse(
+    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
+  );
+  assert.equal(await hash(library), manifest.library.sha256, "Native library changed since build");
+  const pin = skiaPinSchema.parse(
+    JSON.parse(await readFile(join(repository, "vendor/skia/manifest.json"), "utf8")),
+  );
+  assert.equal(manifest.skia, pin.commit, "Native Skia pin differs from checkout");
+  assert.equal(manifest.patch, patchSetSha256(pin), "Native Skia patches differ from checkout");
+  for (const [path, expected] of Object.entries(manifest.inputs)) {
+    const match = path.match(/\/(sdk|vendor)\/(.+)$/);
+    assert.ok(match, `Unrecognized native build input: ${path}`);
+    assert.equal(
+      await hash(join(repository, match[1], match[2])),
+      expected,
+      `Stale native source: ${path} (rebuild with scripts/native/build-skia-ffi.mjs)`,
+    );
+  }
+  const sdl = resolve(dirname(library), manifest.sdl.path);
+  assert.equal(await hash(sdl), manifest.sdl.sha256, "SDL changed since build");
+  return manifest;
+}
+
 /** @param {{library:string,output:string,rtc?:string}} options */
 export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RTC_LIBRARY }) {
   assert.ok(process.platform === "darwin" && process.arch === "arm64", "Requires macOS arm64");
@@ -119,27 +150,8 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }
   library = resolve(library);
-  const manifest = nativeBuildRecord.parse(
-    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
-  );
-  assert.equal(await hash(library), manifest.library.sha256, "Native library changed since build");
-  const pin = skiaPinSchema.parse(
-    JSON.parse(await readFile(join(repository, "vendor/skia/manifest.json"), "utf8")),
-  );
-  assert.equal(manifest.skia, pin.commit, "Native Skia pin differs from checkout");
-  assert.equal(manifest.patch, patchSetSha256(pin), "Native Skia patches differ from checkout");
-  // Verify compiled native source against this checkout before packaging it.
-  for (const [path, expected] of Object.entries(manifest.inputs)) {
-    const match = path.match(/\/(sdk|vendor)\/(.+)$/);
-    assert.ok(match, `Unrecognized native build input: ${path}`);
-    assert.equal(
-      await hash(join(repository, match[1], match[2])),
-      expected,
-      `Stale native source: ${path}`,
-    );
-  }
+  const manifest = await verifiedNativeBuild(library);
   const sdl = resolve(dirname(library), manifest.sdl.path);
-  assert.equal(await hash(sdl), manifest.sdl.sha256, "SDL changed since build");
   const rtcSelection = nativeRtcLibrary(repository, rtc);
   assert.ok(
     "path" in rtcSelection,

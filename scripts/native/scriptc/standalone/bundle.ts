@@ -13,7 +13,7 @@ import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import {
   copyNativeLibrary,
   signBundle,
-  nativeBuildRecord,
+  verifiedNativeBuild,
 } from "../../package-compiled-desktop.mjs";
 import { infoPlist, type PlistManifest } from "./info-plist.ts";
 import { renderAppIcon } from "./app-icon.ts";
@@ -104,9 +104,9 @@ export async function bundleApp(options: {
   const manifest = bundleManifest(options.id);
   const version = bundleVersion(options.version, await repositoryPackageJson());
   const library = resolve(options.library);
-  const record = nativeBuildRecord.parse(
-    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
-  );
+  // A library built from another revision fails here, naming the source
+  // that differs, rather than at launch with a missing symbol.
+  const record = await verifiedNativeBuild(library);
   await mkdir(dirname(out), { recursive: true });
   const staging = await mkdtemp(join(dirname(out), ".yore-bundle-"));
   const contents = join(staging, "Contents");

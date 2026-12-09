@@ -2146,11 +2146,38 @@ from the Start menu: launch it with Run, F2 → "React Todo").
   `replaceChildren` once per commit and disposes removed children; a
   `textProp` host takes string children as its text. Render into a `Box` of
   your own inside the window (`createRoot(box).render(<App/>)`, synchronous).
-- **Known gaps:** the toolkit's pull-style APIs (`ListView`/`Repeater`
-  `onRowNeeded`, `@wren-slot` slots, `DocumentLayout`/`DockLayout` panes)
-  have no React form yet — a list is child elements in a scrolling `Box`, so
-  it is not virtualized; commands and the toolbar slot are still set on the
-  `Window` imperatively.
+- **Pull-style widgets** take ReactNodes instead of children, rendered
+  through a reconciler portal into the widget the toolkit hands over, so the
+  content shares the app's tree (context, state, the same commit):
+  - **Rows:** `Repeater`, `ListView` and `Select` (any widget with the
+    rows-by-key API, made with `rows(WidgetClass)`) take `items`, `getKey`,
+    `renderRow(item, index)`, `selectedKey` + `onSelectionChange(key, item)`
+    and `rowProps` (props for each row widget itself: `padY`, `gap`,
+    `plain`). The component sends the keys (one `spliceRowKeys` for a change
+    in one place, else `rowKeys`) and renders a portal per row the list asks
+    for; rows are tracked by row widget, not key (a Select's face and open
+    list hold two rows for one key). A row keeps its state while it stays
+    and moves with its key; one scrolled away and back is a new row. On a
+    rows component `items` is the list's items, not the alignment setter.
+  - **Slots:** `SplitView` (`a`, `b`), `ListDetail` (`list`, `detail`),
+    `Artboard` (`surface`) and `TabbedPane` (`pages`, a record by tab value;
+    a value that leaves disposes its page box) take ReactNodes. Declared per
+    component in `react.ts` (`slotted(name, make, resolvers)`), never by
+    branching on a widget in the host.
+  - **Panes:** `DocumentLayout` takes `tabs` and `renderPane(tab)` (plus
+    `emptyState`, `trailing`); `DockLayout` takes `panels` (a `DockPanel` is
+    a `DockPanelSpec` whose `content` is a ReactNode) and `center`.
+  - **Timing:** the widget asks for rows/panes from a layout effect, never
+    the render (a list answers `rowKeys` by asking for rows at once), so
+    their content lands in a second synchronous commit: in place when
+    `render`, or the toolkit event that asked, returns.
+- **Known gaps:** a pane or panel moved to ANOTHER window's layout (a keyed
+  `DocumentLayout` tear-off, a `DockLayout` cross-window drop) keeps its
+  content only while the tree that rendered it is mounted; `DockLayout` has
+  no way to take a panel away, so one dropped from `panels` stays declared
+  showing its last content; a dock panel's `headerTools` and ListDetail's
+  header widgets have no ReactNode form; commands and the toolbar slot are
+  still set on the `Window` imperatively.
 
 ## Reference apps
 

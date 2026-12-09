@@ -27,6 +27,13 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import { nativePerfDrive } from "./perf-drive.ts";
+import {
+  beginNativePump,
+  nativeFrameProfileJson,
+  nativePhase,
+} from "../../../sdk/platform/native/window-host/frame-profile.ts";
+import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
 import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
@@ -38,6 +45,23 @@ import {
   type NativeWindowHost,
   type NativeWindowPolicy,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
+
+/** The run loop's sleep after each turn, ms. `YORE_NATIVE_LOOP_SLEEP_MS`
+ *  changes it for a measurement A/B (the turn's own work is not counted
+ *  against it: a 20 ms turn still sleeps 8). */
+const LOOP_SLEEP_MS = Number(process.env["YORE_NATIVE_LOOP_SLEEP_MS"] ?? 8);
+
+/** `YORE_NATIVE_FRAME_PROFILE_OUT=path.json` writes the native frame profile
+ *  (frame-profile.ts) when the app ends, with the Skia flush watch's callers
+ *  printed beside it when that runs (`YORE_SKIA_FLUSH_DEBUG=1`). */
+const FRAME_PROFILE_OUT = process.env["YORE_NATIVE_FRAME_PROFILE_OUT"];
+if (FRAME_PROFILE_OUT)
+  process.on("exit", () => {
+    const json = nativeFrameProfileJson();
+    if (json) writeFileSync(FRAME_PROFILE_OUT, json);
+    const flush = (globalThis as { yoreSkiaFlush?: { dump(): unknown } }).yoreSkiaFlush;
+    if (flush) flush.dump();
+  });
 
 function metrics(width: number, height: number) {
   return {
@@ -527,18 +551,50 @@ export async function runStandaloneApp(
     session = await spec.mount(environment, host, preferences);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
+    // `YORE_NATIVE_PERF_DRIVE`: a measuring script's input, one step a pump.
+    const drive = nativePerfDrive({
+      host,
+      input: (win, event) => {
+        render.input(win, event);
+      },
+      snapshot: (win) => {
+        const image = render.surfaceOf(win).makeImageSnapshot();
+        try {
+          return image.encodeToBytes();
+        } finally {
+          image.delete();
+        }
+      },
+      quit: () => {
+        void spec.policy.quit();
+      },
+    });
     while (!session.closed()) {
-      preferences.updateOs(app.status());
-      host.pump();
-      if (!started) {
-        started = true;
-        session.started?.().catch((error: unknown) => {
-          start.failure = { error };
+      // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the sleep and
+      // what runs during it are the sample's gap.
+      const endTurn = beginNativePump();
+      try {
+        nativePhase("appPoll", () => {
+          preferences.updateOs(app.status());
         });
+        nativePhase("drive", () => {
+          drive?.step();
+        });
+        host.pump();
+        if (!started) {
+          started = true;
+          session.started?.().catch((error: unknown) => {
+            start.failure = { error };
+          });
+        }
+        if (start.failure) throw start.failure.error;
+        nativePhase("menuBar", () => {
+          menuBar?.refresh();
+        });
+      } finally {
+        endTurn();
       }
-      if (start.failure) throw start.failure.error;
-      menuBar?.refresh();
-      await new Promise<void>((done) => setTimeout(done, 8));
+      await new Promise<void>((done) => setTimeout(done, LOOP_SLEEP_MS));
     }
   } finally {
     menuBar?.dispose();

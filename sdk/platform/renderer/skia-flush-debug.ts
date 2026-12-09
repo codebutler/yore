@@ -3,6 +3,7 @@
 //   localStorage["yore.skia.flushDebug"] = "1"   // then reload
 //   yoreSkiaFlush.reset()                        // start a sample
 //   yoreSkiaFlush.dump()                         // flushes, skips, ms, callers
+//   YORE_SKIA_FLUSH_DEBUG=1                      // the same, in a native host
 //
 // Why it exists: every geometry read on a Skia tree (`rect`, `visualRect`,
 // a hit test, the desktop's per-root `measure`) calls `SkiaTree.flush()`.
@@ -27,8 +28,13 @@ let stats: FlushStats | null | undefined;
 
 function enabled(): FlushStats | null {
   if (stats !== undefined) return stats;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
   try {
-    stats = storageHost().local.get(FLAG) === "1" ? fresh() : null;
+    stats =
+      env?.["YORE_SKIA_FLUSH_DEBUG"] === "1" || storageHost().local.get(FLAG) === "1"
+        ? fresh()
+        : null;
   } catch {
     // No storage bound (a headless test): the watch stays off. The answer is
     // kept, so a host must bind storage before its first Skia flush for the
@@ -95,4 +101,11 @@ export function noteFlush(ms: number, nodes: number): void {
 /** Whether to time flushes at all (a clock read per flush otherwise). */
 export function flushDebugEnabled(): boolean {
   return enabled() !== null;
+}
+
+/** The running totals (flushes, skips, ms), or null when the watch is off:
+ *  a frame profile reads them around each pump. */
+export function skiaFlushTotals(): { flushes: number; skipped: number; ms: number } | null {
+  const s = enabled();
+  return s ? { flushes: s.flushes, skipped: s.skipped, ms: s.ms } : null;
 }

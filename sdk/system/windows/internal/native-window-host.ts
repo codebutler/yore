@@ -46,6 +46,10 @@ import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
+import {
+  beginNativePump,
+  nativePhase,
+} from "../../../platform/native/window-host/frame-profile.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 
 /** The window system's answers to what the OS did to a window. */
@@ -950,38 +954,53 @@ export function createNativeWindowHost(
 
   function pump() {
     if (disposed) return;
-    const events = app.events();
+    const end = beginNativePump();
+    try {
+      pumpOnce();
+    } finally {
+      end();
+    }
+  }
+
+  function pumpOnce() {
+    const events = nativePhase("events", () => app.events());
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;
-    for (const event of events) {
-      if (event.window === null) {
-        appEvent(event, closing, quitting);
-        if (event.values[0] === 1) quitting = true;
-        continue;
+    nativePhase("events", () => {
+      for (const event of events) {
+        if (event.window === null) {
+          appEvent(event, closing, quitting);
+          if (event.values[0] === 1) quitting = true;
+          continue;
+        }
+        const record = byOs.get(event.window);
+        if (record && !record.disposed) osEvent(record, event);
+        else {
+          const popup = popupsByOs.get(event.window);
+          if (popup && !popup.disposed) popupEvent(popup, event);
+        }
       }
-      const record = byOs.get(event.window);
-      if (record && !record.disposed) osEvent(record, event);
-      else {
-        const popup = popupsByOs.get(event.window);
-        if (popup && !popup.disposed) popupEvent(popup, event);
-      }
-    }
+    });
     // Losing the key window to another of the app's windows hands it over in
     // the same batch; losing it with no window of ours gaining it is the app
     // going to the background. A key window that closed lost nothing: the
     // window system has already activated the one behind it.
     if (batch.focusLost && focused === null) policy.deactivate();
     batch.focusLost = false;
-    for (const record of records.values()) {
-      observeSize(record);
-      reconcile(record);
-    }
+    nativePhase("size", () => {
+      for (const record of records.values()) {
+        observeSize(record);
+        reconcile(record);
+      }
+    });
     for (const record of records.values()) render.draw(record.win);
-    for (const popup of popups.values()) {
-      if (popup.disposed) continue;
-      reconcilePopup(popup);
-      if (popup.os) render.drawPopup(popup.root);
-    }
+    nativePhase("popups", () => {
+      for (const popup of popups.values()) {
+        if (popup.disposed) continue;
+        reconcilePopup(popup);
+        if (popup.os) render.drawPopup(popup.root);
+      }
+    });
   }
 
   /** An app-wide event: a quit, a terminate request to answer, something

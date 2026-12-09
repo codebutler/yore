@@ -13,6 +13,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 import type { WidgetMountOptions, WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { NativeSkiaAppEvent, NativeSkiaStatus, NativeSkiaWindow } from "../skia/objects.ts";
 import { NativeSkiaGeometryChanged } from "../skia/objects.ts";
+import { nativePhase, noteNativePump } from "./frame-profile.ts";
 import { dispatchNativeInput } from "../native-input-dispatch.ts";
 import {
   SkiaWidgetRenderer,
@@ -1040,19 +1041,36 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // The renderer's frame drag or edge resize moved the tree: the OS window
     // moves instead. Its place settles when the press ends.
     if (carry(view) && !view.press) settle(view);
-    win.flush();
+    nativePhase("winFlush", () => {
+      win.flush();
+    });
     const trees = treesOf(view);
-    for (const each of trees) each.flush();
-    view.accessibility.update();
-    view.text.update(editingView === view);
+    nativePhase("treeFlush", () => {
+      for (const each of trees) each.flush();
+    });
+    nativePhase("accessibility", () => {
+      view.accessibility.update();
+    });
+    nativePhase("textInput", () => {
+      view.text.update(editingView === view);
+    });
     if (!view.dirty) return;
     // Off screen (hidden, minimized) the window has no drawable to present
     // into: it draws when it shows again, not every pump meanwhile. Two
     // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
     const status = view.os.poll();
-    if (status.hidden || status.inFlight >= 2) return;
+    if (status.hidden || status.inFlight >= 2) {
+      if (!status.hidden) noteNativePump((sample) => sample.inFlightSkips++);
+      return;
+    }
     view.dirty = false;
+    noteNativePump((sample) => {
+      const pixels = status.geometry.surfacePixels;
+      sample.surfacePixels = pixels.width * pixels.height;
+      sample.gpuLatencyMs = status.gpuLatencyMs ?? 0;
+      for (const each of trees) sample.nodes += each.scene.size;
+    });
     present(view, view.os, view.status, trees, null);
     // Content (a link's hover, a busy cursor) may change the cursor with no
     // motion.
@@ -1069,17 +1087,28 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     origin: { readonly left: number; readonly top: number } | null,
   ) {
     try {
-      const frame = os.acquireFrame(status.geometry);
+      const frame = nativePhase("acquire", () => os.acquireFrame(status.geometry));
       try {
         const surfaceFrame = origin ? { bufferAge: 0 as const, origin } : undefined;
-        if (renderer.drawSurface(into.target, trees, undefined, surfaceFrame).drawn) {
-          const image = into.surface.makeImageSnapshot();
-          try {
-            frame.surface.getCanvas().drawImage(image, 0, 0);
-          } finally {
-            image.delete();
+        const drawn = nativePhase(
+          "drawSurface",
+          () => renderer.drawSurface(into.target, trees, undefined, surfaceFrame).drawn,
+        );
+        if (drawn) {
+          nativePhase("blit", () => {
+            const image = into.surface.makeImageSnapshot();
+            try {
+              frame.surface.getCanvas().drawImage(image, 0, 0);
+            } finally {
+              image.delete();
+            }
+          });
+          if (nativePhase("present", () => frame.present()))
+            noteNativePump((sample) => sample.presented++);
+          else {
+            noteNativePump((sample) => sample.presentRefused++);
+            into.dirty = true;
           }
-          if (!frame.present()) into.dirty = true;
         } else {
           into.dirty = true;
         }
@@ -1088,6 +1117,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       }
     } catch (error) {
       if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
+      noteNativePump((sample) => sample.geometryChanged++);
       into.dirty = true;
     }
   }

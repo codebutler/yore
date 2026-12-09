@@ -287,6 +287,24 @@ import { nextPointerPress } from "./pointer-press.ts";
  *  than any visible offset (a 2^-20 px error changes no 8-bit value), far
  *  coarser than floating-point drift (~1e-13 px). */
 const PLACEMENT_STEPS = 2 ** 20;
+/** Measurement A/B (glyphs native perf): `YORE_SKIA_AB_IMAGE_RECONCILE=0`
+ *  (or `localStorage["yore.skia.abImageReconcile"]="0"`, then reload) stops
+ *  an image or mask that finished loading from reconciling every scroller's
+ *  offset (a full layout flush and scroll measure per image). Not a fix: an
+ *  image whose natural size moves a scroll extent needs it. */
+let abImageReconcile: boolean | undefined;
+function imageReconcileEnabled(): boolean {
+  if (abImageReconcile !== undefined) return abImageReconcile;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    ?.env;
+  let off = env?.["YORE_SKIA_AB_IMAGE_RECONCILE"] === "0";
+  try {
+    off ||= storageHost().local.get("yore.skia.abImageReconcile") === "0";
+  } catch {
+    // No storage bound: the environment alone decides.
+  }
+  return (abImageReconcile = !off);
+}
 
 /** A device coordinate within float drift of a whole pixel is that pixel, so
  *  `floor`/`ceil` of the raster's bounds cannot flip on rounding error. */
@@ -4519,7 +4537,7 @@ export class SkiaTree {
         .then((result) => {
           if (this.stopped || this.imageJobs.get(node.id) !== job || result.state === "cancelled")
             return;
-          this.reconcileScrollOffsets();
+          if (imageReconcileEnabled()) this.reconcileScrollOffsets();
           if (treeStopped(this) || this.imageJobs.get(node.id) !== job) return;
           if (result.state === "error" && !this.reportedImageErrors.has(source)) {
             this.reportedImageErrors.add(source);

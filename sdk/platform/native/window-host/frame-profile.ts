@@ -1,0 +1,255 @@
+// Native window-host frame profile — where a standalone app's pump spends
+// its time, per pump, phase by phase.
+//
+//   YORE_NATIVE_FRAME_PROFILE=1                 (or localStorage
+//                                                "yore.native.frameProfile"="1")
+//   YORE_NATIVE_FRAME_PROFILE_OUT=/path.json    written when the app ends
+//                                                (by the macOS app shell)
+//   globalThis.yoreNativeFrames.dump()          the samples so far
+//
+// Why it exists: the Skia renderer's own frame profile (skia-performance.ts)
+// covers `drawSurface` only. A standalone app's pump also dispatches input
+// (a wheel runs the app's scroll handler, which builds and disposes tiles),
+// flushes the window's reactive state and its layout, snapshots the backing
+// surface into the Metal frame and presents it. Each phase records wall time
+// and process CPU time (`process.cpuUsage`, every thread of the process), so
+// time blocked in native code (wall well above CPU) is told from compute.
+// The renderer's inner phases (observe/compose/patch/submit) and damage are
+// folded into the pump that drew them.
+
+import { readLocalStorage } from "../../storage.ts";
+import {
+  installSkiaPerformance,
+  skiaFrameProfiler,
+  type SkiaFrameSample,
+} from "../../renderer/skia-performance.ts";
+import { skiaFlushTotals } from "../../renderer/skia-flush-debug.ts";
+
+export type NativeFramePhase =
+  | "events"
+  | "size"
+  | "winFlush"
+  | "treeFlush"
+  | "accessibility"
+  | "textInput"
+  | "acquire"
+  | "drawSurface"
+  | "blit"
+  | "present"
+  | "popups"
+  | "appPoll"
+  | "drive"
+  | "menuBar";
+
+export interface NativePhaseTime {
+  /** Wall milliseconds, summed over the phase's runs in the pump. */
+  wall: number;
+  /** Process CPU milliseconds (user + system, all threads). */
+  cpu: number;
+  runs: number;
+}
+
+export interface NativePumpSample {
+  /** `performance.now()` at the pump's start. */
+  readonly start: number;
+  /** Since the previous pump's start: the run loop's period. */
+  readonly interval: number;
+  /** Since the previous pump ended: the run loop's work between pumps
+   *  (promise continuations, timers, the app's async work, the loop's own
+   *  sleep), wall and process CPU. */
+  readonly gapWall: number;
+  readonly gapCpu: number;
+  wall: number;
+  cpu: number;
+  /** The driver's segment label when the pump ran (`mark`). */
+  readonly mark: string;
+  phases: Partial<Record<NativeFramePhase, NativePhaseTime>>;
+  /** Frames handed to the OS this pump. */
+  presented: number;
+  /** A draw skipped: two frames already on the GPU. */
+  inFlightSkips: number;
+  /** `present()` answered false (no drawable). */
+  presentRefused: number;
+  geometryChanged: number;
+  surfacePixels: number;
+  /** Retained scene nodes of the drawn windows' trees. */
+  nodes: number;
+  gpuLatencyMs: number;
+  /** The renderer's own phases for the frames drawn this pump, ms. */
+  render: Record<string, number>;
+  damageFraction: number | null;
+  /** Layout flushes so far (`YORE_SKIA_FLUSH_DEBUG=1`): running totals at
+   *  the sample's end, so consecutive samples differ by the turn and the
+   *  gap before it. */
+  flushes?: { flushes: number; skipped: number; ms: number };
+}
+
+interface Collector {
+  readonly samples: NativePumpSample[];
+  current: NativePumpSample | null;
+  last: number;
+  lastEnd: number;
+  lastEndCpu: number;
+  mark: string;
+}
+
+let collector: Collector | null | undefined;
+
+/** The parts of a native host's `process` this profile reads. The sdk tree
+ *  has no Node types; a browser host has no `process` and no profile. */
+interface HostProcess {
+  readonly env?: Record<string, string | undefined>;
+  cpuUsage?(): { user: number; system: number };
+}
+function hostProcess(): HostProcess | undefined {
+  return (globalThis as { process?: HostProcess }).process;
+}
+
+function flagged(): boolean {
+  const env = hostProcess()?.env;
+  if (env?.["YORE_NATIVE_FRAME_PROFILE"] === "1") return true;
+  try {
+    return readLocalStorage("yore.native.frameProfile") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function cpuNow(): number {
+  const usage = hostProcess()?.cpuUsage?.();
+  if (!usage) return 0;
+  return (usage.user + usage.system) / 1000;
+}
+
+function round(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function install(): Collector {
+  const c: Collector = {
+    samples: [],
+    current: null,
+    last: 0,
+    lastEnd: 0,
+    lastEndCpu: 0,
+    mark: "",
+  };
+  // The renderer's phases come with every drawSurface while profiling. Its
+  // own install reads its flag once (the first drawSurface): install it
+  // first, so that read cannot turn the collector off again.
+  installSkiaPerformance();
+  skiaFrameProfiler.enabled = true;
+  skiaFrameProfiler.subscribe((frame: SkiaFrameSample) => {
+    const sample = c.current;
+    if (!sample) return;
+    for (const [name, phase] of Object.entries(frame.phases))
+      sample.render[name] = (sample.render[name] ?? 0) + phase.duration;
+    sample.render["frame"] = (sample.render["frame"] ?? 0) + frame.duration;
+    if (frame.damage) sample.damageFraction = frame.damage.fraction;
+  });
+  (globalThis as { yoreNativeFrames?: unknown }).yoreNativeFrames = {
+    dump: () => c.samples.map((sample) => ({ ...sample })),
+    reset: () => {
+      c.samples.length = 0;
+    },
+    mark: (label: string) => {
+      c.mark = label;
+    },
+  };
+  return c;
+}
+
+/** The samples so far as JSON (times rounded to µs), or null when the
+ *  profile is off; the host writes it out (`YORE_NATIVE_FRAME_PROFILE_OUT`). */
+export function nativeFrameProfileJson(): string | null {
+  const c = nativeFrameProfile();
+  if (!c) return null;
+  return JSON.stringify(
+    c.samples.map((sample) => ({
+      ...sample,
+      wall: round(sample.wall),
+      cpu: round(sample.cpu),
+      interval: round(sample.interval),
+    })),
+  );
+}
+
+/** The active collector, or null when the profile is off (read once). */
+export function nativeFrameProfile(): Collector | null {
+  if (collector === undefined) collector = flagged() ? install() : null;
+  return collector;
+}
+
+/** Labels the pumps that follow (a driver's segment). */
+export function markNativeFrames(label: string): void {
+  const c = nativeFrameProfile();
+  if (c) c.mark = label;
+}
+
+/** Opens a pump sample; returns its closer. A no-op when off. */
+export function beginNativePump(): () => void {
+  const c = nativeFrameProfile();
+  // One sample a run-loop turn: a host pump inside the loop's sample joins it.
+  if (!c || c.current) return noop;
+  // A later install of the renderer's profile (its flag unset) must not
+  // turn its phases off under us.
+  skiaFrameProfiler.enabled = true;
+  const start = performance.now();
+  const cpu = cpuNow();
+  const sample: NativePumpSample = {
+    start,
+    interval: c.last ? start - c.last : 0,
+    gapWall: c.lastEnd ? start - c.lastEnd : 0,
+    gapCpu: c.lastEnd ? cpu - c.lastEndCpu : 0,
+    wall: 0,
+    cpu: 0,
+    mark: c.mark,
+    phases: {},
+    presented: 0,
+    inFlightSkips: 0,
+    presentRefused: 0,
+    geometryChanged: 0,
+    surfacePixels: 0,
+    nodes: 0,
+    gpuLatencyMs: 0,
+    render: {},
+    damageFraction: null,
+  };
+  c.last = start;
+  c.current = sample;
+  return () => {
+    c.lastEnd = performance.now();
+    c.lastEndCpu = cpuNow();
+    sample.wall = c.lastEnd - start;
+    sample.cpu = c.lastEndCpu - cpu;
+    const flushes = skiaFlushTotals();
+    if (flushes) sample.flushes = flushes;
+    c.samples.push(sample);
+    c.current = null;
+  };
+}
+
+/** Runs `run` as one `phase` of the open pump. */
+export function nativePhase<T>(phase: NativeFramePhase, run: () => T): T {
+  const c = collector;
+  const sample = c?.current;
+  if (!sample) return run();
+  const start = performance.now();
+  const cpu = cpuNow();
+  try {
+    return run();
+  } finally {
+    const time = (sample.phases[phase] ??= { wall: 0, cpu: 0, runs: 0 });
+    time.wall += performance.now() - start;
+    time.cpu += cpuNow() - cpu;
+    time.runs++;
+  }
+}
+
+/** Counts and readings of the open pump. */
+export function noteNativePump(update: (sample: NativePumpSample) => void): void {
+  const sample = collector?.current;
+  if (sample) update(sample);
+}
+
+function noop() {}

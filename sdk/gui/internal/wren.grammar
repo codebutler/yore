@@ -1,0 +1,218 @@
+@precedence {
+  extend @left,
+  typeArg @left,
+  base @left
+}
+
+@top Program { (item | newline)* }
+
+@skip { hSpace | LineComment | BlockComment }
+
+@external tokens externalTokens from "./wren-tokens.ts" {
+  BlockComment,
+  String
+}
+
+item {
+  ProcessingOpen |
+  ProcessingClose |
+  Attribute |
+  ImportStatement |
+  ClassDeclaration |
+  RecordDeclaration |
+  VarDeclaration |
+  TypeAnnotation |
+  Block |
+  ParenGroup |
+  BracketGroup |
+  atom
+}
+
+ImportStatement {
+  kw<"import"> String (!extend kw<"for"> ImportBinding ("," ImportBinding)*)?
+}
+
+ImportBinding {
+  Name (!extend kw<"as"> Name)?
+}
+
+ClassDeclaration {
+  kw<"class"> TypeName TypeParamList? (!extend kw<"is"> TypeExpr)? Block
+}
+
+RecordDeclaration[@dynamicPrecedence=1] {
+  RecordKeyword TypeName TypeParamList? Block
+}
+
+RecordKeyword {
+  kw<"record"> ~record
+}
+
+VarDeclaration {
+  kw<"var"> Name (!extend TypeAnnotation)?
+}
+
+TypeAnnotation {
+  kw<"as"> TypeExpr
+}
+
+TypeExpr {
+  TypeAtom (!extend TypeOr TypeAtom)*
+}
+
+TypeOr {
+  kw<"or">
+}
+
+TypeAtom {
+  TypeName (!typeArg TypeArgList)? |
+  String |
+  Number |
+  "(" TypeExpr ")"
+}
+
+TypeArgList {
+  "(" (
+    ~typeArg OfKeyword TypeExpr ("," TypeExpr)* |
+    ~typeArg (TypeExpr ("," TypeExpr)*)?
+  ) ")" (!extend kw<"as"> TypeAtom)?
+}
+
+TypeParamList {
+  "(" OfKeyword TypeParam ("," TypeParam)* ")"
+}
+
+OfKeyword {
+  kw<"of"> ~of
+}
+
+TypeParam {
+  TypeName (!extend TypeAnnotation)?
+}
+
+Attribute {
+  AttributeMark Name (
+    !extend "(" (AttributeArg | "," | newline)* ")" |
+    !extend "=" (String | Number | Bool | Name)
+  )?
+}
+
+AttributeArg {
+  Name (!extend "=" (String | Number | Bool | Name))?
+}
+
+Block {
+  "{" BlockParams? (item | newline)* "}"
+}
+
+BlockParams {
+  "|" ~blockBar (BlockParam ("," BlockParam)*)? "|"
+}
+
+BlockParam {
+  Name (!extend TypeAnnotation)?
+}
+
+ParenGroup {
+  "(" (
+    ~paren OfKeyword TypeParam ("," TypeParam)* |
+    ~paren (item | newline)*
+  ) ")"
+}
+
+BracketGroup {
+  "[" (item | newline)* "]"
+}
+
+Name {
+  Identifier |
+  kw<"record"> ~record |
+  kw<"of"> ~of |
+  kw<"or">
+}
+
+atom {
+  String |
+  Number |
+  Bool |
+  Null |
+  This |
+  Super |
+  Field |
+  StaticField |
+  Name |
+  Keyword |
+  Operator |
+  "=" |
+  "|" ~blockBar |
+  "," |
+  Punctuation
+}
+
+TypeName { Name }
+
+Bool { kw<"true"> | kw<"false"> }
+Null { kw<"null"> }
+This { kw<"this"> }
+Super { kw<"super"> }
+
+Keyword {
+  kw<"if"> |
+  kw<"else"> |
+  kw<"for"> |
+  kw<"while"> |
+  kw<"return"> |
+  kw<"static"> |
+  kw<"foreign"> |
+  kw<"construct"> |
+  kw<"is"> |
+  kw<"in"> |
+  kw<"break"> |
+  kw<"continue">
+}
+
+kw<term> { @specialize[@name={term}]<Identifier, term> }
+
+@tokens {
+  hSpace { $[ \t]+ }
+  newline { $[\r\n]+ }
+
+  LineComment { "//" ![\r\n]* }
+
+  ProcessingOpen { "<?" ("wren" | "=")? }
+  ProcessingClose { "?>" }
+
+  AttributeMark { "#!" | "#" }
+
+  Number {
+    "0" $[xX] $[0-9a-fA-F]+ |
+    $[0-9]+ ("." $[0-9]+)? ($[eE] $[+-]? $[0-9]+)?
+  }
+
+  StaticField { "__" $[A-Za-z0-9_]* }
+  Field { "_" $[A-Za-z0-9_]* }
+  Identifier { $[A-Za-z] $[A-Za-z0-9_]* }
+
+  Operator {
+    "..." | ".." | "==" | "!=" | "<=" | ">=" | "<<" | ">>" | "&&" | "||" |
+    "+" | "-" | "*" | "/" | "%" | "<" | ">" | "!" | "~" | "&" | "^" | "?" | ":"
+  }
+
+  Punctuation { "." | ";" }
+
+  "(" ")" "[" "]" "{" "}" "|" "=" ","
+
+  @precedence {
+    ProcessingOpen,
+    ProcessingClose,
+    LineComment,
+    Number,
+    StaticField,
+    Field,
+    Identifier,
+    Operator,
+    Punctuation
+  }
+}
+
+@detectDelim

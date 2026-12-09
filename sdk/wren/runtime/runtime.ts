@@ -125,7 +125,7 @@ import { YoreError } from "../../std/errors.ts";
 import { storage } from "../../system/prefs/app-state.ts";
 import { outputLine } from "./terminal-io.ts";
 import { messageDialog } from "../../system/dialog.ts";
-import { buildInterpretSource } from "../repl.ts";
+import { buildEvalSource, buildPrintResultSource } from "../repl.ts";
 import type {
   WrenDebugAction,
   WrenDebugFrame,
@@ -555,6 +555,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
   const debugging = runDebugs(info.mode);
   const serial = ++runSerial;
   let state: RunState = "starting";
+  let stdoutCount = 0;
   let vm: SessionVM | null = null;
   let busy = 0;
   /** Step Into from design, until the first stop (see interpret). */
@@ -1111,15 +1112,21 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
       void evaluateStopped(line, frame);
       return;
     }
-    const source = buildInterpretSource(line, ++replSerial);
+    const plan = buildEvalSource(line, ++replSerial);
     guard(async () => {
       if (state !== "running") return;
-      const { rc, reports } = await interpret(source, true, false, true, true);
+      const stdoutBefore = stdoutCount;
+      const { rc, reports } = await interpret(plan.source, true, false, true, true);
       // The line's failed posts print here, as its other errors do; a line
       // that stopped prints what stopped it last.
       const { posts, ending } = fiberEnding(reports, rc !== 0);
       for (const r of posts) cb.print({ kind: "error", text: `Runtime error: ${r.message}` });
-      if (rc === 0) return;
+      if (rc === 0) {
+        if (plan.resultVar !== null && stdoutCount === stdoutBefore && !over()) {
+          await interpret(buildPrintResultSource(plan.resultVar), true, false, true, true);
+        }
+        return;
+      }
       const ended = reports.find((r) => r.kind === "compile") ?? ending;
       cb.print({
         kind: "error",
@@ -1654,6 +1661,7 @@ export function startRun(project: ProjectDoc, cb: RunCallbacks, info: RunInfo): 
           },
         },
         write: (text) => {
+          if (text.length > 0) stdoutCount += text.length;
           const line = outputLine(text);
           if (line !== null && state !== "ended") cb.print({ kind: "stdout", text: line });
         },

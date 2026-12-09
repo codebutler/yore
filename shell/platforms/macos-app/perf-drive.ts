@@ -82,6 +82,22 @@ const control: Segment = {
   },
 };
 
+/** The pointer sweeps back and forth across the middle half of the window
+ *  at its centre line, 12 px a pump: whatever sits there is entered and
+ *  left over and over (hover), with moves inside one target in between. */
+const hover: Segment = {
+  label: "hover",
+  pumps: 240,
+  step(win, index, target) {
+    const { x, y } = centre(win);
+    const span = Math.max(24, Math.round(win.frame().width / 2));
+    const travel = (index * 12) % (2 * span);
+    const offset = travel < span ? travel : 2 * span - travel;
+    const os = target.host.nativeWindow(win);
+    target.input(win, { window: os, values: record(2, x - span / 2 + offset, y), text: "" });
+  },
+};
+
 function resize(label: string, pumps: number, dw: number, dh: number): Segment {
   return {
     label,
@@ -120,6 +136,7 @@ const idle = (label: string, pumps: number): Segment => ({
  *  tiles in ~160 pumps. */
 const SEGMENTS: Record<string, Segment[]> = {
   control: [control, idle("idle", 30)],
+  hover: [hover, idle("idle", 30)],
   "idle-minute": [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
   scroll: [
     wheel(-3, 180, "scroll-cold-down"),

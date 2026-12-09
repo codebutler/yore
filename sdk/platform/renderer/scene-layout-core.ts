@@ -672,28 +672,39 @@ export class EngineSceneLayout implements LaidOutScene {
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
+        const parents = new Set<WidgetId>();
         const attached = (id: WidgetId) => this.#orderIndex.has(id);
         for (const id of touched) {
           if (!attached(id)) continue;
           found.add(id);
           const node = scene.get(id);
-          if (node.parent !== null) found.add(node.parent);
+          if (node.parent !== null) {
+            found.add(node.parent);
+            parents.add(node.parent);
+          }
           // Its children read its style, which the pass follows as it goes,
           // and their place among their siblings: only a child that is new,
-          // or that became or stopped being first or last, places anew (a
-          // windowed list keeps most of its rows when rows turn over).
+          // that became or stopped being first or last, or whose placement
+          // read its siblings (`hugsThrough`: the row's only grower) places
+          // anew (a windowed list keeps most of its rows when rows turn over).
           const children = node.children;
           for (let index = 0; index < children.length; index++) {
             const child = checkedInvariant(children[index], "required children[index]");
             const remembered = this.#resolvedStyles.get(child);
             if (
               !remembered ||
+              this.#placedStyles.get(child)?.deps.hugsThrough !== undefined ||
               remembered.firstSibling !== (index === 0) ||
               remembered.lastSibling !== (index === children.length - 1)
             )
               found.add(child);
           }
         }
+        // A sibling whose placement read its row's other children
+        // (`hugsThrough`: whether it is the only grower) reads a changed one.
+        for (const parent of parents)
+          for (const sibling of scene.get(parent).children)
+            if (this.#placedStyles.get(sibling)?.deps.hugsThrough !== undefined) found.add(sibling);
         // A node not at rest now or last time is visited only if its answer
         // changed: a hover keeps every sibling's parentHovered as it was.
         const interactionChanged = (id: WidgetId) => {

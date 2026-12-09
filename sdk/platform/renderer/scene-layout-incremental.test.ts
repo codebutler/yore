@@ -373,6 +373,54 @@ test("a windowed grid's scroll restyles the rows it turns over, and stays exact"
   }
 });
 
+test("a growing sibling that joins a hugging row changes its other grower's basis", () => {
+  // A menu's row: a column as wide as its widest row, each row stretched
+  // across it. Its only growing child takes its content as its basis; with
+  // two, the zero bases split the row. The child that stays reads its new
+  // sibling, so the sparse pass must visit it.
+  const label = new Text("A long menu label").grow();
+  const hint = new Text("Ctrl+K");
+  const row = new Box().flexRow().children([label, hint]);
+  const column = new Box().flexCol().child(row);
+  const menu = new Box().absolute().left(10).top(10).child(column);
+  const scene = new RetainedScene(new Box().w(640).h(480).relative().child(menu).snapshot());
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    const exact = (name: string) => {
+      const fresh = new SceneLayout();
+      try {
+        fresh.flush(scene, environment(state));
+        expect({ name, differ: differences(scene, layout, fresh) }).toEqual({ name, differ: [] });
+      } finally {
+        fresh.dispose();
+      }
+    };
+    // The hint starts to grow: the label is no longer the only grower.
+    scene.apply([
+      { type: "layout", id: hint.id, changes: { grow: 1, basis: { unit: "px", value: 0 } } },
+    ]);
+    layout.flush(scene, environment(state));
+    exact("sibling grows");
+    scene.apply([{ type: "layout", id: hint.id, changes: { grow: 0, basis: { unit: "auto" } } }]);
+    layout.flush(scene, environment(state));
+    exact("sibling stops growing");
+    const second = new Text("More").grow();
+    scene.apply([
+      {
+        type: "children",
+        id: row.id,
+        children: [label.snapshot(), second.snapshot(), hint.snapshot()],
+      },
+    ]);
+    layout.flush(scene, environment(state));
+    exact("a grower joins");
+  } finally {
+    layout.dispose();
+  }
+});
+
 /** A window with inline runs, a float, an image, nested scrollers, a
  *  released owner and a hidden subtree, laid out after every kind of change
  *  and mixes of them. With a `flow` container no flush may skip a node;

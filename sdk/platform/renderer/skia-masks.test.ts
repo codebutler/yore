@@ -1286,3 +1286,57 @@ test("shared mask listeners retain overrides and unregister during notification"
     second.dispose();
   }
 });
+
+test("an SVG with only a viewBox records a vector at the viewBox size that fills its box", async () => {
+  // Not a plain-path icon (a rect), so the host's SVG renderer records it.
+  const viewBoxOnly = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+  );
+  if (!kit.MakeSVG) throw new Error("CanvasKit SVG support is unavailable");
+  const fonts = kit.TypefaceFontProvider.Make();
+  let reads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () =>
+      fixturePromise(() => {
+        reads++;
+        return viewBoxOnly;
+      }),
+    (bytes) => requireFixture(kit.MakeSVG?.(fonts, bytes), "CanvasKit SVG document"),
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "mask surface");
+  try {
+    const asset = "img/icons/other/viewbox-only.svg";
+    expect((await masks.set(1, asset)).state).toBe("ready");
+    const mask = masks.cache.ready.get(asset)?.mask;
+    expect(mask?.kind).toBe("vector");
+    expect([mask?.width, mask?.height]).toEqual([24, 24]);
+    // The square shape fills the square box, edge to edge (the 300x150
+    // default object size drew it at half the box, centred).
+    masks.draw(1, surface.getCanvas(), rect, color);
+    const pixel = (x: number) =>
+      Array.from(
+        requireFixture(
+          surface.getCanvas().readPixels(x, 12, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "mask pixel",
+        ),
+      );
+    expect(pixel(1)).toEqual([23, 45, 67, 255]);
+    expect(pixel(22)).toEqual([23, 45, 67, 255]);
+    // A vector mask stays while idle: the next widget reuses it unread.
+    masks.delete(1);
+    expect(masks.cache.ready.has(asset)).toBe(true);
+    expect((await masks.set(2, asset)).state).toBe("ready");
+    expect(reads).toBe(1);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+    fonts.delete();
+  }
+});

@@ -27,6 +27,42 @@ interface MaskOwner {
   atlasReady(variants: ReadonlySet<string>): void;
 }
 
+function isSvgSource(bytes: Uint8Array): boolean {
+  return /<svg[\s>]/.test(new TextDecoder().decode(bytes.subarray(0, 1024)));
+}
+
+/** The size an SVG mask is recorded at: its authored width and height, the
+ *  missing one from the viewBox's ratio, and the viewBox itself when neither
+ *  is authored (its user units: a vector mask only needs the shape's aspect,
+ *  and the atlas redraws it at every drawn size). Only a document with
+ *  neither keeps CSS's 300x150 default object size. */
+function svgNaturalSize(
+  bytes: Uint8Array,
+  document: SkiaSvgDocument,
+): { width: number; height: number } {
+  const root = /<svg\b[^>]*>/.exec(new TextDecoder().decode(bytes.subarray(0, 4096)))?.[0] ?? "";
+  const box =
+    /\bviewBox=["']\s*[\d.eE+-]+[\s,]+[\d.eE+-]+[\s,]+([\d.eE+]+)[\s,]+([\d.eE+]+)\s*["']/.exec(
+      root,
+    );
+  const boxWidth = Number(box?.[1]),
+    boxHeight = Number(box?.[2]);
+  const ratio = boxWidth > 0 && boxHeight > 0 ? boxWidth / boxHeight : null;
+  let width = document.width,
+    height = document.height;
+  if (width === null && height === null) {
+    width = ratio === null ? 300 : boxWidth;
+    height = ratio === null ? 150 : boxHeight;
+  } else if (width === null) width = ratio === null ? 300 : (height ?? 150) * ratio;
+  else if (height === null) height = ratio === null ? 150 : width / ratio;
+  const size = {
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height ?? 150)),
+  };
+  if (size.width > 4096 || size.height > 4096) throw new Error("SVG mask is too large");
+  return size;
+}
+
 // Pixelarticons' plain filled paths can be recorded once at their viewBox
 // size. More elaborate SVGs retain the browser/host decoder's full semantics.
 function parsePlainSvg(bytes: Uint8Array): ParsedSvg | null {
@@ -434,12 +470,17 @@ class SharedMasks {
   }
   #collect(source: string): void {
     if (this.references.has(source)) return;
-    if (!source.startsWith("img/icons/pixelarticons/")) {
+    const entry = this.ready.get(source);
+    // Still loading: `load` collects it again when it lands.
+    if (!entry && this.entries.has(source)) return;
+    // A vector mask is a few KiB: it stays while idle (bounded below), so a
+    // list scrolled back over it does not read and record it again. Anything
+    // else goes as soon as nothing uses it.
+    if (entry?.mask?.kind !== "vector") {
       this.#purge(source);
       return;
     }
-    const entry = this.ready.get(source);
-    if (!entry || this.idleIcons.has(source)) return;
+    if (this.idleIcons.has(source)) return;
     this.idleIcons.set(source, entry.bytes.byteLength);
     this.idleBytes += entry.bytes.byteLength;
     while (this.idleBytes > IDLE_ICON_BYTES || this.idleIcons.size > IDLE_ICON_COUNT) {
@@ -589,8 +630,7 @@ class SharedMasks {
         this.stats.sourceReads++;
         return read(source, new AbortController().signal);
       }, "read");
-      const head = new TextDecoder().decode(bytes.subarray(0, 1024));
-      const isSvg = /<svg[\s>]/.test(head);
+      const isSvg = isSvgSource(bytes);
       const parsed =
         isSvg && source.includes("img/icons/pixelarticons/") ? parsePlainSvg(bytes) : null;
       if (parsed) this.stats.parses++;
@@ -649,57 +689,49 @@ class SharedMasks {
     }
     const kit = this.kit;
     if (entry.parsed && kit.PictureRecorder) {
-      const started = performance.now();
-      const recorder = new kit.PictureRecorder();
-      try {
-        const { width, height, paths } = entry.parsed;
-        const canvas = recorder.beginRecording(kit.LTRBRect(0, 0, width, height));
-        const paint = new kit.Paint();
-        try {
-          paint.setColor(kit.BLACK);
-          paint.setAntiAlias(true);
-          for (const spec of paths) {
-            const path = kit.Path.MakeFromSVGString(spec.d);
-            if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
-            try {
-              path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
-              paint.setColor(kit.Color(0, 0, 0, spec.opacity));
-              canvas.drawPath(path, paint);
-            } finally {
-              path.delete();
-            }
-          }
-        } finally {
-          paint.delete();
-        }
-        const picture = recorder.finishRecordingAsPicture();
-        const surface = kit.MakeSurface(width, height);
-        let image: SkiaImage | null = null;
-        if (surface) {
+      const { width, height, paths } = entry.parsed;
+      if (
+        this.#realizeVector(entry, width, height, (canvas) => {
+          const paint = new kit.Paint();
           try {
-            const canvas = surface.getCanvas();
-            if (canvas.drawPicture) {
-              canvas.clear(kit.TRANSPARENT);
-              canvas.drawPicture(picture);
-              image = surface.makeImageSnapshot();
+            paint.setColor(kit.BLACK);
+            paint.setAntiAlias(true);
+            for (const spec of paths) {
+              const path = kit.Path.MakeFromSVGString(spec.d);
+              if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
+              try {
+                path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
+                paint.setColor(kit.Color(0, 0, 0, spec.opacity));
+                canvas.drawPath(path, paint);
+              } finally {
+                path.delete();
+              }
             }
           } finally {
-            surface.dispose();
+            paint.delete();
           }
-        }
-        const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
-        if (image && maskPictures.reserve(entry, bytes)) {
-          entry.mask = { kind: "vector", width, height, picture, image };
-          this.stats.vectorBuilds++;
-          const elapsed = performance.now() - started;
-          this.stats.vectorBuildMs += elapsed;
-          this.stats.worstVectorBuildMs = Math.max(this.stats.worstVectorBuildMs, elapsed);
+        })
+      )
+        return;
+    }
+    // Any other SVG the host can parse is recorded the same way, through its
+    // own SVG renderer: a picture at the document's natural size that the
+    // atlas redraws at each drawn pixel size. A raster at the 300x150 default
+    // object size (what a document with only a viewBox reports) cost 360 KB
+    // a mask, overflowed the budget with one window of icons and drew a
+    // square icon at half its box.
+    if (!entry.parsed && svg && kit.PictureRecorder && isSvgSource(entry.bytes)) {
+      const document = svg(entry.bytes);
+      try {
+        const { width, height } = svgNaturalSize(entry.bytes, document);
+        if (
+          this.#realizeVector(entry, width, height, (canvas) => {
+            document.render(canvas, 0, 0, width, height);
+          })
+        )
           return;
-        }
-        picture.delete();
-        image?.delete();
       } finally {
-        recorder.delete();
+        document.delete();
       }
     }
     this.stats.rasterMisses++;
@@ -720,9 +752,7 @@ class SharedMasks {
     } else if (!image && svg) {
       const document = svg(entry.bytes);
       try {
-        const width = Math.max(1, Math.round(document.width ?? 300));
-        const height = Math.max(1, Math.round(document.height ?? 150));
-        if (width > 4096 || height > 4096) throw new Error("SVG mask is too large");
+        const { width, height } = svgNaturalSize(entry.bytes, document);
         const surface = kit.MakeSurface(width, height);
         if (!surface) throw new Error("Could not create SVG mask surface");
         try {
@@ -748,6 +778,51 @@ class SharedMasks {
       height: image.height(),
       image,
     };
+  }
+  /** Record `draw` at `width`x`height` as a vector mask. False when it
+   *  cannot be recorded or kept (the caller decodes a raster instead). */
+  #realizeVector(
+    entry: Entry,
+    width: number,
+    height: number,
+    draw: (canvas: SkiaCanvas) => void,
+  ): boolean {
+    const kit = this.kit;
+    if (!kit.PictureRecorder) return false;
+    const started = performance.now();
+    const recorder = new kit.PictureRecorder();
+    try {
+      draw(recorder.beginRecording(kit.LTRBRect(0, 0, width, height)));
+      const picture = recorder.finishRecordingAsPicture();
+      const surface = kit.MakeSurface(width, height);
+      let image: SkiaImage | null = null;
+      if (surface) {
+        try {
+          const canvas = surface.getCanvas();
+          if (canvas.drawPicture) {
+            canvas.clear(kit.TRANSPARENT);
+            canvas.drawPicture(picture);
+            image = surface.makeImageSnapshot();
+          }
+        } finally {
+          surface.dispose();
+        }
+      }
+      const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
+      if (image && maskPictures.reserve(entry, bytes)) {
+        entry.mask = { kind: "vector", width, height, picture, image };
+        this.stats.vectorBuilds++;
+        const elapsed = performance.now() - started;
+        this.stats.vectorBuildMs += elapsed;
+        this.stats.worstVectorBuildMs = Math.max(this.stats.worstVectorBuildMs, elapsed);
+        return true;
+      }
+      picture.delete();
+      image?.delete();
+      return false;
+    } finally {
+      recorder.delete();
+    }
   }
   dispose(): void {
     if (this.disposed) return;

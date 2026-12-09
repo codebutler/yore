@@ -2,24 +2,50 @@
   "schema": 1,
   "entity": "165-URY",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-uy"],
-      "searches": ["dcw-original", "natural-earth", "gl-5", "gl-6"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads",
+        "global-map-uy"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-5",
+        "gl-6"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["sgm-uruguay-1-50k", "topo-series-eastview"],
-      "searches": ["ws-3", "cdx-7", "wp-r-1"]
+      "sources": [
+        "sgm-uruguay-1-50k",
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-3",
+        "cdx-7",
+        "wp-r-1"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["cdx-8", "wp-r-2"]
+      "searches": [
+        "cdx-8",
+        "wp-r-2"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -49,7 +75,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-14", "ia-16", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-14",
+        "ia-16",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -73,7 +104,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -115,7 +148,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -157,7 +192,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -227,7 +264,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -270,7 +309,9 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -317,7 +358,9 @@
           "note": "East View profile: 300 sheets 1:50,000 1967-2002"
         }
       ],
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -359,7 +402,9 @@
           "note": "Series table: 1:50,000 SGM 1983-1999 (300 sheets); 1:250,000 SGM 1984-1990 (5 sheets); 1:250,000 (PCD) SGM 2011-2012 (19 sheets); 1:250,000 (PCN) SGM 2008-2011 (17 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -438,7 +483,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["sgm-uruguay-1-50k"],
+      "sources": [
+        "sgm-uruguay-1-50k"
+      ],
       "note": "SGM 1:50,000 complete coverage since 1980 (303 sheets, East View 1967-2002); SGM now offers paper, raster and vector; nothing found on INE census cartography."
     },
     {
@@ -467,7 +514,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["global-map-uy"],
+      "sources": [
+        "global-map-uy"
+      ],
       "note": "Repository exists for Uruguay."
     },
     {
@@ -482,7 +531,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 117,825 B (VMap0 cut)."
     },
     {
@@ -886,7 +937,10 @@
       "host": "catalogo.bibliotecanacional.gub.uy (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+      ]
     }
   ],
   "directories": {

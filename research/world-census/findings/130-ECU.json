@@ -2,24 +2,54 @@
   "schema": 1,
   "entity": "130-ECU",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
-      "searches": ["dcw-original", "natural-earth", "gl-2", "gl-3"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-2",
+        "gl-3"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["topo-series-eastview", "igm-ecuador-50k-analog-1953-1991"],
-      "searches": ["ws-1", "cdx-4", "wp-r-1", "ec-ws-r2"]
+      "sources": [
+        "topo-series-eastview",
+        "igm-ecuador-50k-analog-1953-1991"
+      ],
+      "searches": [
+        "ws-1",
+        "cdx-4",
+        "wp-r-1",
+        "ec-ws-r2"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["eastview-ecuador-census-2001-gis", "inec-digital-census-cartography"],
-      "searches": ["cdx-5", "wp-r-2", "ec-ws-r1"]
+      "sources": [
+        "eastview-ecuador-census-2001-gis",
+        "inec-digital-census-cartography"
+      ],
+      "searches": [
+        "cdx-5",
+        "wp-r-2",
+        "ec-ws-r1"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -47,7 +77,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-11", "ia-13", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-11",
+        "ia-13",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -71,7 +106,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -113,7 +150,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -155,7 +194,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -225,7 +266,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -268,7 +311,9 @@
           "note": "Series table: 1:50,000 (DMA J721) DMA 1987-2009 (160 sheets); 1:25,000 IGME 1966-2012 (488 sheets); 1:50,000 IGME 1964-2007 (485 sheets); 1:250,000 IGME 1985-1998 (12 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -282,7 +327,10 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es", "en"],
+      "languages": [
+        "es",
+        "en"
+      ],
       "id": "eastview-ecuador-census-2001-gis",
       "name": "Ecuador 2001 census GIS geodatabase (East View)",
       "publisher": "East View Geospatial",
@@ -324,7 +372,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "id": "inec-digital-census-cartography",
       "name": "INEC Cartografía Digital Censal (first version and 2015 update)",
       "publisher": "INEC (Instituto Nacional de Estadística y Censos)",
@@ -366,7 +416,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "id": "igm-ecuador-50k-analog-1953-1991",
       "name": "Ecuador 1:50 000 topographic series (IGM with IAGS), 233 sheets",
       "publisher": "Instituto Geográfico Militar (Ecuador) with the Inter American Geodetic Survey",
@@ -445,7 +497,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["topo-series-eastview"],
+      "sources": [
+        "topo-series-eastview"
+      ],
       "note": "IGM 1:50,000 sheets dated 1964-2007 (East View); INEC's digital census cartography starts with a Dec 2011 release; no 2001 digital cartography found."
     },
     {
@@ -474,7 +528,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 115,188 B (VMap0 cut)."
     },
     {
@@ -853,7 +909,10 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["eastview-ecuador-census-2001-gis", "inec-digital-census-cartography"],
+      "sources": [
+        "eastview-ecuador-census-2001-gis",
+        "inec-digital-census-cartography"
+      ],
       "note": "East View sells a census 2001 GIS edition (32,115 census units); INEC published a first digital census cartography and a 2015 update; summaries only."
     },
     {
@@ -868,7 +927,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["igm-ecuador-50k-analog-1953-1991"],
+      "sources": [
+        "igm-ecuador-50k-analog-1953-1991"
+      ],
       "note": "The 1:50 000 series (233 sheets, 1953-1991) is analogue; IGM's own chronology puts national basic cartography in a GIS in 2012-2015. No 1990s vector edition found."
     },
     {
@@ -915,8 +976,11 @@
       "language": "es",
       "host": "www.bne.gob.ec (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "error": "timeout: host timed out on https and http /robots.txt",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)"
+      ]
     }
   ],
   "directories": {

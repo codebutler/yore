@@ -2,13 +2,24 @@
   "schema": 1,
   "entity": "435-MRT",
   "status": "complete",
-  "researchedBy": ["africa-wc"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "fr", "ar"],
+  "researchedBy": [
+    "africa-wc"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "fr",
+    "ar"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "usgs-ds62b"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "usgs-ds62b"
+      ],
       "searches": [
         "dcw-original",
         "natural-earth",
@@ -22,28 +33,62 @@
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["wc-nma-1", "wc-nma-2", "wc-nma-3", "wc2-2", "wc2-7", "wc2-10"],
+      "searches": [
+        "wc-nma-1",
+        "wc-nma-2",
+        "wc-nma-3",
+        "wc2-2",
+        "wc2-7",
+        "wc2-10"
+      ],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "statistics": {
       "state": "found",
-      "sources": ["hdx-mauritania-roads"],
-      "searches": ["wc-stat-1", "wc-stat-2", "wc-stat-3", "wc-stat-4", "wc2-8"]
+      "sources": [
+        "hdx-mauritania-roads"
+      ],
+      "searches": [
+        "wc-stat-1",
+        "wc-stat-2",
+        "wc-stat-3",
+        "wc-stat-4",
+        "wc2-8"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["michelin-africa-1980s", "michelin-africa-1990s"],
-      "searches": ["wc-hist-1", "wc-hist-2", "wc2-4", "wc2-5"]
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ],
+      "searches": [
+        "wc-hist-1",
+        "wc-hist-2",
+        "wc2-4",
+        "wc2-5"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["atlas-afrique-nord-saharienne-cdrom"],
-      "searches": ["wc-comm-1", "wc-comm-2", "wc-comm-3", "wc-comm-4", "wc2-1", "wc2-6"],
+      "sources": [
+        "atlas-afrique-nord-saharienne-cdrom"
+      ],
+      "searches": [
+        "wc-comm-1",
+        "wc-comm-2",
+        "wc-comm-3",
+        "wc-comm-4",
+        "wc2-1",
+        "wc2-6"
+      ],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     },
     "archive": {
       "state": "found",
-      "sources": ["dcw-archive-org"],
+      "sources": [
+        "dcw-archive-org"
+      ],
       "searches": [
         "wc-arch-1",
         "wc-arch-2",
@@ -59,7 +104,12 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["wc-acad-1", "wc-acad-2", "wc-acad-3", "wc-acad-4"],
+      "searches": [
+        "wc-acad-1",
+        "wc-acad-2",
+        "wc-acad-3",
+        "wc-acad-4"
+      ],
       "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
     }
   },
@@ -69,7 +119,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -111,7 +163,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -153,7 +207,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -195,7 +251,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -238,7 +296,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -281,7 +341,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -324,7 +386,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -394,7 +458,9 @@
           "note": "BnF record: 1 CD-ROM, coul., son, 2000; title names this country"
         }
       ],
-      "languages": ["fr"],
+      "languages": [
+        "fr"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -437,7 +503,9 @@
           "note": "item description: 4 discs of vector maps, July 1992"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -811,7 +879,9 @@
         "region": "africa-wc"
       },
       "note": "dataset_date [2012-01-25T]",
-      "sources": ["hdx-mauritania-roads"]
+      "sources": [
+        "hdx-mauritania-roads"
+      ]
     },
     {
       "id": "wc-glob-3",
@@ -840,7 +910,9 @@
         "region": "africa-wc"
       },
       "note": "USGS DS-62B CD-ROM (2001, 1:1M) found; roads layer unconfirmed.",
-      "sources": ["usgs-ds62b"]
+      "sources": [
+        "usgs-ds62b"
+      ]
     },
     {
       "id": "wc-comm-4",
@@ -869,7 +941,10 @@
         "region": "africa-wc"
       },
       "note": "Princeton's Michelin-derived continental road layers for the 1960s to 1990s found.",
-      "sources": ["michelin-africa-1980s", "michelin-africa-1990s"]
+      "sources": [
+        "michelin-africa-1980s",
+        "michelin-africa-1990s"
+      ]
     },
     {
       "id": "wc2-1",
@@ -879,7 +954,9 @@
       "language": "fr",
       "category": "commercial",
       "result": "hit",
-      "sources": ["atlas-afrique-nord-saharienne-cdrom"],
+      "sources": [
+        "atlas-afrique-nord-saharienne-cdrom"
+      ],
       "origin": {
         "kind": "agent",
         "region": "africa-wc"
@@ -1049,28 +1126,37 @@
       "host": "kvk.bibliothek.kit.edu",
       "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
       "error": "robots.txt answered with a JavaScript bot challenge page (fast_challenge); not evaded",
-      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"]
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200 challenge page"
+      ]
     },
     {
       "category": "commercial",
       "host": "search.worldcat.org",
       "query": "WorldCat search (carte/CD-ROM + country)",
       "error": "robots.txt: User-agent * Disallow: /search; not fetched",
-      "attempts": ["2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"]
+      "attempts": [
+        "2026-11-25T03:20Z GET /robots.txt HTTP 200, Disallow /search"
+      ]
     },
     {
       "category": "archive",
       "host": "gallica.bnf.fr",
       "query": "Gallica catalogue / robots.txt",
       "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
-      "attempts": ["2026-11-25T03:05Z GET /robots.txt HTTP 403"]
+      "attempts": [
+        "2026-11-25T03:05Z GET /robots.txt HTTP 403"
+      ]
     },
     {
       "category": "global",
       "host": "www.iscgm.org",
       "query": "ISCGM metadata.csv / site",
       "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
-      "attempts": ["2026-11-25T03:00Z GET /robots.txt TLS error"]
+      "attempts": [
+        "2026-11-25T03:00Z GET /robots.txt TLS error",
+        "2026-12-09T03:33Z GET https://www.iscgm.org/robots.txt -> curl 60 (TLS cert mismatch); http -> HTTP 404"
+      ]
     }
   ],
   "directories": {

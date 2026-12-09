@@ -2,29 +2,60 @@
   "schema": 1,
   "entity": "205-IRL",
   "status": "complete",
-  "researchedBy": ["w-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "ga"],
+  "researchedBy": [
+    "w-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "ga"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002", "s006"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "egm-old",
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002",
+        "s006"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s009", "s016", "s018"]
+      "searches": [
+        "s009",
+        "s016",
+        "s018"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s010", "s015", "s017", "s019"]
+      "searches": [
+        "s010",
+        "s015",
+        "s017",
+        "s019"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s007", "s008", "s013", "s014"]
+      "searches": [
+        "s007",
+        "s008",
+        "s013",
+        "s014"
+      ]
     },
     "commercial": {
       "state": "found",
@@ -35,17 +66,27 @@
         "cat-2000-autoroute-express-uk-ireland",
         "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v"
       ],
-      "searches": ["s005", "s021"]
+      "searches": [
+        "s005",
+        "s021",
+        "s022"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s004", "s012"]
+      "searches": [
+        "s004",
+        "s012"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s003", "s011"]
+      "searches": [
+        "s003",
+        "s011"
+      ]
     }
   },
   "sources": [
@@ -54,7 +95,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -100,7 +143,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -142,7 +187,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -184,7 +231,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -226,7 +275,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -270,7 +321,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -318,7 +371,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
       "globalId": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
       "name": "ROUTE 66 1.5.0 UK & Ireland (Macintosh) (Route 66)",
@@ -361,7 +416,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2000-autoroute-express-uk-ireland",
       "globalId": "cat-2000-autoroute-express-uk-ireland",
       "name": "AutoRoute Express UK & Ireland (Microsoft)",
@@ -404,7 +461,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
       "globalId": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
       "name": "ViaMichelin Navigation UK & Ireland for PDA v4.4 (ViaMichelin)",
@@ -493,7 +552,9 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": ["vmap0"],
+      "sources": [
+        "vmap0"
+      ],
       "note": "159,082 B, 589 road features",
       "origin": {
         "kind": "agent",
@@ -766,6 +827,20 @@
         "region": "w-europe"
       },
       "id": "s021"
+    },
+    {
+      "id": "s022",
+      "date": "2026-12-09",
+      "where": "KB national bibliography linked data (api.bibliotheken.nl TriplyDB SPARQL)",
+      "query": "title contains ['ierland', 'ierse'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Executed 2026-12-09 against TriplyDB endpoint https://api.bibliotheken.nl/datasets/KB/Production/services/Production-VTS/sparql (robots.txt 200 Allow: /, Crawl-delay 2 honoured): HTTP 200, 0 matching titles."
     }
   ],
   "manual": [],
@@ -777,7 +852,10 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
     },
     {
       "category": "commercial",
@@ -785,15 +863,10 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
-    },
-    {
-      "category": "commercial",
-      "language": "nl",
-      "host": "KB national bibliography linked data",
-      "query": "title search",
-      "error": "not run",
-      "attempts": ["2026-11-25"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
     }
   ],
   "directories": {

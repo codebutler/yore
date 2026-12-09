@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-wc"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en"
   ],
@@ -1115,7 +1115,8 @@
       "query": "ISCGM metadata.csv / site",
       "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
       "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error"
+        "2026-11-25T03:00Z GET /robots.txt TLS error",
+        "2026-12-09T03:33Z GET https://www.iscgm.org/robots.txt -> curl 60 (TLS cert mismatch); http -> HTTP 404"
       ]
     },
     {

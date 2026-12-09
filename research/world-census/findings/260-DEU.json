@@ -2,31 +2,60 @@
   "schema": 1,
   "entity": "260-DEU",
   "status": "complete",
-  "researchedBy": ["nc-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["de", "en"],
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "de",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["dcw-original", "egm-old", "global-map-none", "iscgm", "natural-earth"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "global-map-none",
+        "iscgm",
+        "natural-earth"
+      ],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": ["vg250", "dlm250", "vg-hist"],
-      "searches": ["de-dlm"],
+      "sources": [
+        "vg250",
+        "dlm250",
+        "vg-hist"
+      ],
+      "searches": [
+        "de-dlm"
+      ],
       "note": "seeded sources"
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["de-stat", "r2-web-de-statistik"]
+      "searches": [
+        "de-stat",
+        "r2-web-de-statistik"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["mpidr-de-districts"],
-      "searches": ["en-hgis-de"]
+      "sources": [
+        "mpidr-de-districts"
+      ],
+      "searches": [
+        "en-hgis-de"
+      ]
     },
     "commercial": {
       "state": "found",
@@ -41,19 +70,35 @@
         "klicktel-routenplaner-2004",
         "digistra-zweibruecken"
       ],
-      "searches": ["de-falk", "ia-de-commercial", "ia-en-commercial", "r2-dnb-routenplaner"],
+      "searches": [
+        "de-falk",
+        "ia-de-commercial",
+        "ia-en-commercial",
+        "r2-dnb-routenplaner"
+      ],
       "note": "seeded sources"
     },
     "archive": {
       "state": "found",
-      "sources": ["ia-computer-klar-2-routenplaner"],
-      "searches": ["ia-de-archive", "ia-en-archive", "map-and-guide"],
+      "sources": [
+        "ia-computer-klar-2-routenplaner"
+      ],
+      "searches": [
+        "ia-de-archive",
+        "ia-en-archive",
+        "map-and-guide",
+        "de-ia-mapguide"
+      ],
       "note": "seeded searches only; not yet searched"
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["b2find", "dataverse", "zenodo"],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -63,7 +108,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -105,7 +152,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -147,7 +196,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -189,7 +240,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -231,7 +284,10 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["de", "en"],
+      "languages": [
+        "de",
+        "en"
+      ],
       "id": "vg250",
       "name": "VG250 (Verwaltungsgebiete 1:250 000), 31 December editions",
       "publisher": "BKG",
@@ -271,7 +327,10 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["de", "en"],
+      "languages": [
+        "de",
+        "en"
+      ],
       "id": "dlm250",
       "name": "DLM250 (Digitales Landschaftsmodell 1:250 000)",
       "publisher": "BKG",
@@ -312,7 +371,10 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["de", "en"],
+      "languages": [
+        "de",
+        "en"
+      ],
       "id": "vg-hist",
       "name": "VG-Hist (historical administrative boundaries)",
       "publisher": "BKG",
@@ -353,7 +415,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -394,7 +458,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "berlin-routing-cd",
       "name": "Berlin Stadtplan CD Routing 1.1",
       "publisher": "not checked",
@@ -435,7 +501,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "route66-deutschland-2005",
       "name": "ROUTE 66 Route 2005 Deutschland",
       "publisher": "ROUTE 66",
@@ -504,7 +572,9 @@
           "note": "IPUMS MOSAIC listing of historical GIS datafiles (search listing)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -546,7 +616,9 @@
           "note": "listing 'Falk City-Guide Stadtplan Deutschland ++ 1995 ++ 52 Großstädte'"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -588,7 +660,9 @@
           "note": "item record: Computer klar! 2 Routenplaner plus Atlas Deutschland und Europa"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "Undated upload (no year in the item record), so the years are a guess marked unknown; contents not inspected. Title says route planner plus atlas for Germany and Europe.",
       "origin": {
@@ -630,7 +704,9 @@
           "note": "DNB record 96607369X"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "DNB date range 2003-2008. Catalogue record only; data content not inspected.",
       "origin": {
@@ -672,7 +748,9 @@
           "note": "DNB record 971663327"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "Also a first edition record (IDN 950178330, 1997). Catalogue record only; data content not inspected.",
       "origin": {
@@ -714,7 +792,9 @@
           "note": "DNB record 977140954"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "PC-CD-ROM; records for the 2005 (IDN 977140954) and 2006 (IDN 977141012) editions. Catalogue record only; data content not inspected.",
       "origin": {
@@ -756,7 +836,9 @@
           "note": "DNB record 971432325"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "DNB records 971432325 (2004), 978452429 (2005 onward). Catalogue record only; data content not inspected.",
       "origin": {
@@ -799,7 +881,9 @@
           "note": "DNB record 965709329"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "caveats": "A single city (Zweibrücken); published by the Rhineland-Palatinate surveying office.",
       "origin": {
@@ -948,7 +1032,10 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["dlm250", "vg-hist"],
+      "sources": [
+        "dlm250",
+        "vg-hist"
+      ],
       "note": "Product documentation only; nothing on the 1990s history of ATKIS or GDR precursors."
     },
     {
@@ -963,7 +1050,10 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["vg-hist", "mpidr-de-districts"],
+      "sources": [
+        "vg-hist",
+        "mpidr-de-districts"
+      ],
       "note": "VG-Hist is a 1990 snapshot; MPIDR district shapefiles 1990–2009. No 1980 GDR boundary file found."
     },
     {
@@ -978,7 +1068,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["vg-hist"],
+      "sources": [
+        "vg-hist"
+      ],
       "note": "GV-ISys lists current municipalities; older editions on request; no street directory found."
     },
     {
@@ -993,7 +1085,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["falk-city-guide-1995"],
+      "sources": [
+        "falk-city-guide-1995"
+      ],
       "note": "No 1996 Falk Autoatlas or Marco Polo CD found; a Falk City-Guide 1995 lead (medium unconfirmed); c't 2/97 'Von A nach B mit CD' is a review to find; Map&Guide 8 (2001) and Marco Polo 2006/07 DVD mentioned."
     },
     {
@@ -1023,7 +1117,9 @@
         "region": "nc-europe"
       },
       "note": "Retried 2026-11-25 (HTTP 200, 82 full-text matches, one request, >=2 s apart). Relevant: ia-computer-klar-2-routenplaner. Rest unrelated.",
-      "sources": ["ia-computer-klar-2-routenplaner"]
+      "sources": [
+        "ia-computer-klar-2-routenplaner"
+      ]
     },
     {
       "id": "ia-de-commercial",
@@ -1087,31 +1183,34 @@
         "kind": "agent",
         "region": "nc-europe"
       }
+    },
+    {
+      "id": "de-ia-mapguide",
+      "date": "2026-12-09",
+      "where": "archive.org advancedsearch.php",
+      "query": "title:(\"map&guide\") AND mediatype:(software OR data)",
+      "language": "en",
+      "category": "archive",
+      "result": "none",
+      "note": "Retried with %26 URL-encoding on 2026-12-09: HTTP 200, numFound 2 (GDC_2004_Map_Guide_Conference_Mailer_2004 and map-guide-for-arabba-rajanir-natun-oddhay-inklight-watermarked); neither is a German road/route CD.",
+      "origin": {
+        "kind": "agent",
+        "region": "nc-europe"
+      }
     }
   ],
   "manual": [],
   "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. nc-europe pass 2026-11-24: general web-search budget ran out part-way, so categories without agent searches are left not-searched. The atlas-cdrom-catalogue branch held only us.md (US) that day; nothing folded in. Gemeindeverzeichnis 1987 scan belongs to West Germany (see 260-FRG). Retry pass 2026-11-25: archive.org advancedsearch (one request at a time, >=2 s apart), B2FIND HTML search (61 s apart), national-library catalogues (DNB SRU, Libris xsearch, Norwegian NB API) and web searches for the unsearched categories. Zenodo, Harvard Dataverse and several national catalogues are recorded under problems.",
   "problems": [
     {
-      "category": "archive",
-      "language": "en",
-      "host": "archive.org",
-      "query": "map&guide",
-      "error": "advancedsearch.php returned an Elasticsearch BACKEND_ERROR on every attempt (the query contains an ampersand)",
-      "attempts": [
-        "2026-11-25T00:54Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
-        "2026-11-25T00:55Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
-        "2026-11-25T00:56Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}",
-        "2026-11-25T00:58Z HTTP 200 API error {\"error\": \"[BACKEND_ERROR] Invalid or no response from Elasticsearch\"}"
-      ]
-    },
-    {
       "category": "academic",
       "language": "en",
       "host": "zenodo.org",
       "query": "Germany digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
     },
     {
       "category": "academic",
@@ -1123,26 +1222,6 @@
         "2026-11-24 three tries HTTP 202 (first pass)",
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
-    },
-    {
-      "category": "directories",
-      "host": "services.dnb.de",
-      "query": "tit=Telefaxbuch",
-      "error": "IncompleteRead / RemoteDisconnected",
-      "attempts": [
-        "2026-11-25 IncompleteRead(16384 bytes read)"
-      ],
-      "language": "de"
-    },
-    {
-      "category": "directories",
-      "host": "services.dnb.de",
-      "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
-      "error": "RemoteDisconnected (Remote end closed connection without response)",
-      "attempts": [
-        "2026-11-25 RemoteDisconnected"
-      ],
-      "language": "de"
     }
   ],
   "directories": {
@@ -2504,7 +2583,7 @@
         "note": "4 records"
       },
       {
-        "date": "2026-11-25",
+        "date": "2026-12-09",
         "language": "de",
         "origin": {
           "kind": "agent",
@@ -2513,8 +2592,12 @@
         "id": "de-dnb-tb-cd",
         "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
         "query": "tit=\"Das Telefonbuch\" and tit=CD-ROM and jhr<2008",
-        "result": "blocked",
-        "note": "RemoteDisconnected; covered by the 'Telefonbuch für Deutschland' query"
+        "result": "hit",
+        "note": "Retried 2026-12-09 via DNB SRU (services.dnb.de/sru/dnb, oai_dc): HTTP 200, 11 records (Das Telefonbuch CD-ROM incl. Berlin, München, Hamburg editions); covered by de-detemedien-telefonbuch and de-telefonbuch-berlin-cd.",
+        "sources": [
+          "de-detemedien-telefonbuch",
+          "de-telefonbuch-berlin-cd"
+        ]
       },
       {
         "date": "2026-11-25",
@@ -2569,7 +2652,7 @@
         "note": "HTTP 404 (no such articles); KlickTel found under its capitalised title"
       },
       {
-        "date": "2026-11-25",
+        "date": "2026-12-09",
         "language": "de",
         "origin": {
           "kind": "agent",
@@ -2578,15 +2661,18 @@
         "id": "de-dnb-telefax",
         "where": "DNB SRU (services.dnb.de/sru/dnb, oai_dc)",
         "query": "tit=Telefaxbuch",
-        "result": "blocked",
-        "note": "IncompleteRead; Telefaxbuch 1997 found on IA instead"
+        "result": "hit",
+        "note": "Retried 2026-12-09 via DNB SRU (services.dnb.de/sru/dnb, oai_dc; robots.txt Disallow: /fize-service): HTTP 200, 53 records (Telefaxbuch regional editions and DeTeMedien Comp_372ges bundesweite CD-ROM); covered by de-telefaxbuch-1997.",
+        "sources": [
+          "de-telefaxbuch-1997"
+        ]
       }
     ],
     "manual": [],
     "researchedBy": [
       "nc-europe-dir"
     ],
-    "updated": "2026-11-25",
+    "updated": "2026-12-09",
     "note": "Dense market: D-Info, KlickTel, Tele-Info, DeTeMedien Das Telefonbuch and Telefaxbuch, regional Gelbe Seiten and Berlin discs, G Data PowerInfo; most series have editions on archive.org (one product per series, editions listed in evidence). Later post-2007 editions (D-Info to 2018, KlickTel to 2026) exist in the DNB."
   }
 }

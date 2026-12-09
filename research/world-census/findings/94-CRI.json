@@ -2,24 +2,47 @@
   "schema": 1,
   "entity": "94-CRI",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
-      "searches": ["dcw-original", "natural-earth", "gl-3", "gl-4"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-3",
+        "gl-4"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["topo-series-eastview"],
-      "searches": ["cdx-5", "wp-r-1"]
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "cdx-5",
+        "wp-r-1"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["cdx-6", "wp-r-2"]
+      "searches": [
+        "cdx-6",
+        "wp-r-2"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -47,11 +70,18 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-12", "ia-14", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-12",
+        "ia-14",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "found",
-      "sources": ["atlas-digital-cr"],
+      "sources": [
+        "atlas-digital-cr"
+      ],
       "searches": [
         "ws-2",
         "dv-7",
@@ -72,7 +102,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -114,7 +146,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -156,7 +190,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -226,7 +262,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -269,7 +307,9 @@
           "note": "Atlas Digital de Costa Rica 2008 record: DVD, third stage, ten years of compiled layers"
         }
       ],
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -311,7 +351,9 @@
           "note": "Series table: 1:50,000 IGNCR 1962-2004 (133 sheets); 1:200,000 IGNCR 2005-2005 (9 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -376,7 +418,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["atlas-digital-cr"],
+      "sources": [
+        "atlas-digital-cr"
+      ],
       "note": "Atlas Digital de Costa Rica 2004 (second stage), 2008 (DVD, third stage, ten years of compiled layers), 2014; ITCR Escuela de Ingeniería Forestal."
     },
     {
@@ -405,7 +449,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 52,359 B (VMap0 cut)."
     },
     {
@@ -803,7 +849,10 @@
       "host": "catalogo.bncr.go.cr (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+      ]
     }
   ],
   "directories": {

@@ -2,39 +2,81 @@
   "schema": 1,
   "entity": "530-ETH",
   "status": "complete",
-  "researchedBy": ["africa-es"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["am", "en"],
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "am",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gm-et10", "gm-et20"],
-      "searches": ["dcw-original", "natural-earth", "a001"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gm-et10",
+        "gm-et20"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["ema-topo"],
-      "searches": ["a002", "r004", "r006"]
+      "sources": [
+        "ema-topo"
+      ],
+      "searches": [
+        "a002",
+        "r004",
+        "r006"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["ipums-bnd"],
-      "searches": ["a003", "a022", "r003", "r005"]
+      "sources": [
+        "ipums-bnd"
+      ],
+      "searches": [
+        "a003",
+        "a022",
+        "r003",
+        "r005",
+        "r007"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a020", "a021"]
+      "searches": [
+        "a020",
+        "a021"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a004", "a006"]
+      "searches": [
+        "a004",
+        "a006"
+      ]
     },
     "archive": {
       "state": "found",
-      "sources": ["ia-ethiopia-map-scans"],
-      "searches": ["a005", "a007", "a008", "a009"]
+      "sources": [
+        "ia-ethiopia-map-scans"
+      ],
+      "searches": [
+        "a005",
+        "a007",
+        "a008",
+        "a009"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -61,7 +103,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -103,7 +147,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -145,7 +191,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -219,7 +267,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmet10, released 2008 (metadata.csv of github.com/globalmaps/metadata). No source information in the metadata. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -266,7 +316,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmet20, released 2015 (metadata.csv of github.com/globalmaps/metadata). Version 2 was built on Global Map ver. 1 (2007). 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -313,7 +365,10 @@
           "note": "Land Info GeoData Ethiopia"
         }
       ],
-      "languages": ["en", "am"],
+      "languages": [
+        "en",
+        "am"
+      ],
       "verified": false,
       "caveats": "Coverage claims conflict (25% vs 95% at 1:250,000); 1:250,000 revision began 1993 per an EMA project report; years of any vector release not stated.",
       "origin": {
@@ -355,7 +410,9 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Raster scans of paper charts (ams 1968), not vector digital data; useful as a georeferencing base, not as road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -415,7 +472,9 @@
           "note": "third-level table"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -466,7 +525,10 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["gm-et10", "gm-et20"]
+      "sources": [
+        "gm-et10",
+        "gm-et20"
+      ]
     },
     {
       "id": "a002",
@@ -480,7 +542,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["ema-topo"],
+      "sources": [
+        "ema-topo"
+      ],
       "note": "EMA series and digital-system tests found; no open download."
     },
     {
@@ -579,7 +643,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["ia-ethiopia-map-scans"],
+      "sources": [
+        "ia-ethiopia-map-scans"
+      ],
       "note": "Country map-scan items found; raster paper charts."
     },
     {
@@ -804,7 +870,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["ipums-bnd"],
+      "sources": [
+        "ipums-bnd"
+      ],
       "note": "years [1984, 1994, 2007]; levels [1, 2, 3]; robots.txt has only a commented-out rule"
     },
     {
@@ -848,6 +916,20 @@
         "region": "africa-es"
       },
       "note": "Amharic query reached the EMA (የኢትዮጵያ ካርታ ሥራ ኤጀንሲ) Wikipedia entry and a JICA page: EMA held analog topographic maps for ~85% of the country before a 2013-2018 digital mapping project. No older digital product."
+    },
+    {
+      "id": "r007",
+      "date": "2026-12-09",
+      "where": "https://ess.gov.et/ (/robots.txt, /population-census/, /census/, wpdmpro-sitemap1/2.xml)",
+      "query": "Ethiopian Statistical Service 1984/1994/2007 census geography / GIS files",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-es"
+      },
+      "note": "ess.gov.et now serves WordPress pages (robots.txt HTTP 200 Disallow: /wp-admin/) listing 64 PDF analytical/statistical census reports (1984, 1994, 2007) with no EA or GIS boundary downloads; linked databank.ess.gov.et returned HTTP 502 and ethiopia.opendataforafrica.org returned a Cloudflare challenge."
     }
   ],
   "manual": [
@@ -884,12 +966,13 @@
     },
     {
       "category": "statistics",
-      "host": "statsethiopia.gov.et / ess.gov.et",
+      "host": "statsethiopia.gov.et",
       "query": "Ethiopian statistics office site read (census 1994/2007 geography)",
-      "error": "statsethiopia.gov.et: DNS does not resolve; ess.gov.et: IE-only shell, no content",
+      "error": "statsethiopia.gov.et: DNS does not resolve (ess.gov.et checked 2026-12-09: PDF census reports only, no GIS/EA files; linked portals unreachable)",
       "attempts": [
         "2026-11-24 first pass: first host unresolved, second refused",
-        "2026-11-25T01:49Z statsethiopia.gov.et curl 6 (DNS) x3; ess.gov.et https 200 shell, http 403/000/200 (no links)"
+        "2026-11-25T01:49Z statsethiopia.gov.et curl 6 (DNS) x3; ess.gov.et https 200 shell, http 403/000/200 (no links)",
+        "2026-12-09T03:40Z statsethiopia.gov.et curl 6 (DNS); ess.gov.et HTTP 200 PDFs only; databank.ess.gov.et HTTP 502; ethiopia.opendataforafrica.org Cloudflare HTTP 403"
       ],
       "language": "en"
     }

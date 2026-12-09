@@ -2,44 +2,86 @@
   "schema": 1,
   "entity": "572-SWZ",
   "status": "complete",
-  "researchedBy": ["africa-es"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en"],
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gm-sz10", "gm-sz20"],
-      "searches": ["dcw-original", "natural-earth", "a001"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gm-sz10",
+        "gm-sz20"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["swz-cadastral-digital"],
-      "searches": ["a002"]
+      "sources": [
+        "swz-cadastral-digital"
+      ],
+      "searches": [
+        "a002"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["swz-ea-1997"],
-      "searches": ["a003", "a015", "r003", "r004"]
+      "sources": [
+        "swz-ea-1997"
+      ],
+      "searches": [
+        "a003",
+        "a015",
+        "r003",
+        "r004"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a014"]
+      "searches": [
+        "a014"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a004"]
+      "searches": [
+        "a004"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a005", "a006", "a007"]
+      "searches": [
+        "a005",
+        "a006",
+        "a007"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["a008", "a009", "a010", "a011", "a012", "a013", "r001", "r002"]
+      "searches": [
+        "a008",
+        "a009",
+        "a010",
+        "a011",
+        "a012",
+        "a013",
+        "r001",
+        "r002"
+      ]
     }
   },
   "sources": [
@@ -48,7 +90,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -90,7 +134,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -132,7 +178,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -211,7 +259,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmsz10, released 2004 (metadata.csv of github.com/globalmaps/metadata). Developed from the 1:250,000 topographic map SWAZILAND (1988). 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -258,7 +308,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmsz20, released 2016 (metadata.csv of github.com/globalmaps/metadata). Version 2; boundaries from the same 1988 sheet. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -301,7 +353,9 @@
           "note": "profile: digital production flowline started; digital cadastral database completed 1996"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "caveats": "Cadastre, not a road map.",
       "origin": {
@@ -343,7 +397,9 @@
           "note": "IHSN record for the 2007 census; a linked slide deck says the 1997 EAs (1,758) were manually digitised in GIS from maps some dating to 1976, plus sketch maps"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -394,7 +450,10 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["gm-sz10", "gm-sz20"]
+      "sources": [
+        "gm-sz10",
+        "gm-sz20"
+      ]
     },
     {
       "id": "a002",
@@ -408,7 +467,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["swz-cadastral-digital"],
+      "sources": [
+        "swz-cadastral-digital"
+      ],
       "note": "Digital cadastre noted; topographic series are paper (DOS 435 1919-1984; 2004 series)."
     },
     {
@@ -647,7 +708,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["swz-ea-1997"],
+      "sources": [
+        "swz-ea-1997"
+      ],
       "note": "1997 EAs (1,758) were manually digitised in GIS; no public file found."
     }
   ],
@@ -684,7 +747,8 @@
       "attempts": [
         "2026-11-24 first pass: connection refused / urlopen timed out",
         "2026-11-25T01:49Z www. and apex, 3 attempts each, curl 28 after 25 s",
-        "2026-11-25T01:55Z 15 s probe, curl 28"
+        "2026-11-25T01:55Z 15 s probe, curl 28",
+        "2026-12-09T03:37Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)"
       ],
       "language": "en"
     }

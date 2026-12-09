@@ -2,24 +2,49 @@
   "schema": 1,
   "entity": "93-NIC",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-ni"],
-      "searches": ["dcw-original", "natural-earth", "gl-3", "gl-4"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads",
+        "global-map-ni"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-3",
+        "gl-4"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["topo-series-eastview"],
-      "searches": ["ws-1", "cdx-5", "wp-r-1"]
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-1",
+        "cdx-5",
+        "wp-r-1"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["cdx-6", "wp-r-2"]
+      "searches": [
+        "cdx-6",
+        "wp-r-2"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -35,12 +60,23 @@
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-11", "ia-13", "ia-r-en-a", "ia-r-es-a", "lib-catalogo-biblioteca-gob-ni-nat"]
+      "searches": [
+        "ia-11",
+        "ia-13",
+        "ia-r-en-a",
+        "ia-r-es-a",
+        "lib-catalogo-biblioteca-gob-ni-nat"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-12", "ia-14", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-12",
+        "ia-14",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -65,7 +101,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -107,7 +145,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -149,7 +189,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -219,7 +261,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -262,7 +306,9 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -305,7 +351,9 @@
           "note": "Series table: 1:50,000 (DMA E751) DMA 1954-2002 (273 sheets); 1:50,000 INETER 1988-2006 (312 sheets); 1:250,000 INETER 2002-2004 (9 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -356,7 +404,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["topo-series-eastview"],
+      "sources": [
+        "topo-series-eastview"
+      ],
       "note": "INETER 1:50,000 series 1988-2006 (312 sheets); a JICA project trained INETER in digital 1:50,000 mapping; Mesoamerica layers are digitised from the 1988 sheets; nothing on INIDE 2005 cartography."
     },
     {
@@ -385,7 +435,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["global-map-ni"],
+      "sources": [
+        "global-map-ni"
+      ],
       "note": "Repository exists for Nicaragua."
     },
     {
@@ -400,7 +452,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 118,219 B (VMap0 cut)."
     },
     {
@@ -798,7 +852,10 @@
       "host": "catalogo.biblioteca.gob.ni (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+      ]
     }
   ],
   "directories": {

@@ -1193,6 +1193,11 @@ uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flag
   host->layer.device = host->device;
   host->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
   host->layer.framebufferOnly = NO;
+  // Every present waits for the display's refresh: a drawable is never
+  // swapped mid-scan, so a frame cannot tear. CAMetalLayer's default, stated
+  // here and checked at every present (ys_frame_present) so nothing turns it
+  // off unnoticed.
+  host->layer.displaySyncEnabled = YES;
   host->failInitialPoll = app->failStage == 4;
   host->geometry();
   host->sdlId = SDL_GetWindowID(host->window);
@@ -1570,6 +1575,8 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       out[22] = host->app->gpuTimed;
       out[23] = host->outputMode;
       out[24] = host->skippedPresents;
+      // A caller that asks for 26 values also gets the layer's display sync.
+      if (bytes >= 26 * sizeof(double)) out[25] = host->layer.displaySyncEnabled ? 1 : 0;
       return 1;
     }
   });
@@ -1921,6 +1928,7 @@ YORE_EXPORT int ys_frame_present(uint32_t h, const int32_t *rects, size_t bytes,
       host->geometry();
       require(host->active == h && host->revision == frame->revision,
               "stale frame identity");
+      require(host->layer.displaySyncEnabled, "display sync turned off: frames could tear");
       if (count == 0) {
         // Nothing changed: the screen already shows this frame.
         frame->presented = true;

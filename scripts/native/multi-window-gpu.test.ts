@@ -33,6 +33,7 @@ gpuTest("an app presents to two windows and routes events by window", async () =
       const blueHooks = required(blue.testHooks, "stage-5 app windows have test hooks");
       await presentColor(owner, red, [255, 0, 0]);
       await presentColor(owner, blue, [0, 0, 255]);
+      expect([red.poll().displaySync, blue.poll().displaySync]).toEqual([true, true]);
       expect(redHooks.drawablePixel(10, 10)).toEqual([255, 0, 0, 255]);
       expect(blueHooks.drawablePixel(10, 10)).toEqual([0, 0, 255, 255]);
       // Each window keeps its own frame: presenting blue did not touch red.
@@ -96,6 +97,8 @@ gpuTest("the one-window createWindow still works beside no app", async () => {
     try {
       await presentColor(owner, window, [0, 200, 0]);
       expect(required(window.testHooks, "hooks").drawablePixel(5, 5)).toEqual([0, 200, 0, 255]);
+      // Presents wait for the display's refresh: no frame tears.
+      expect(window.poll().displaySync).toBe(true);
       expect(() => owner.createApp()).toThrow();
     } finally {
       window.dispose();
@@ -168,6 +171,8 @@ gpuTest("a resize the app asks for presents with its new-size frame, or lets go"
       window.resize(280, 190);
       await presentColor(owner, window, [200, 200, 0]);
       expect(hooks.drawablePixel(270, 185)).toEqual([200, 200, 0, 255]);
+      // A present inside a held resize keeps display sync on as well.
+      expect(window.poll().displaySync).toBe(true);
       window.dispose();
     } finally {
       app.dispose();

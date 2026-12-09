@@ -104,7 +104,7 @@ import {
 } from "./widget.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { HandlerSlot } from "../listeners.ts";
+import { HandlerSlot, uncaptured } from "../listeners.ts";
 
 function assertDockLayoutSize(value: DockLayoutValue): void {
   const pending: DockTree[] = [value.root];
@@ -789,8 +789,10 @@ export class DockLayout extends Widget {
   onPanelNeeded(handler: (id: string) => void): this {
     this.#onPanelNeeded.set(handler);
     // Panels already showing ask now.
-    for (const [id, entry] of this.#panels)
-      if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    uncaptured(() => {
+      for (const [id, entry] of this.#panels)
+        if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    });
     return this;
   }
 

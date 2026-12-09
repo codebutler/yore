@@ -19,7 +19,7 @@ import { Text } from "./text.ts";
 import { Widget, accentColor, dangerColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
-import { HandlerSlot, Listeners } from "../listeners.ts";
+import { HandlerSlot, Listeners, uncaptured } from "../listeners.ts";
 
 /** One entry in a column. */
 export interface ColumnBrowserItem {
@@ -237,7 +237,9 @@ export class ColumnBrowser extends Widget {
    */
   onRowNeeded(handler: (request: ColumnBrowserRowRequest) => void): this {
     this.#rowNeeded.set(handler);
-    for (const column of this.#built) this.#fill(column);
+    uncaptured(() => {
+      for (const column of this.#built) this.#fill(column);
+    });
     return this;
   }
 

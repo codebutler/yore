@@ -43,7 +43,7 @@ import {
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
-import { HandlerSlot, Listeners } from "../listeners.ts";
+import { HandlerSlot, Listeners, uncaptured } from "../listeners.ts";
 
 /** One column of a data table: its id, header, width and how it sorts and aligns. */
 export interface DataTableColumn {
@@ -536,14 +536,19 @@ export class DataTable extends Widget {
   onRowContextMenu(handler: (context: DataTableRowContext) => void): this {
     const first = this.#rowContext.size === 0;
     this.#rowContext.add(handler);
-    if (first) this.#render();
+    if (first)
+      uncaptured(() => {
+        this.#render();
+      });
     return this;
   }
 
   /** Runs when the table's empty area is right-clicked. */
   onEmptyContextMenu(value: (info: DataTableBackgroundContextMenuInfo) => void): this {
     this.#onEmptyContextMenu.set(value);
-    this.#render();
+    uncaptured(() => {
+      this.#render();
+    });
     return this;
   }
 

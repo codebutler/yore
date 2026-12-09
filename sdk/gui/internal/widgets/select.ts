@@ -23,7 +23,7 @@ import type { WidgetNode } from "../../widget-kernel.ts";
 import { Widget, accentColor, foregroundColor, type DesignRows } from "./widget.ts";
 import { SELECT_DEFAULTS } from "../../../platform/renderer/widget-defaults.ts";
 import { requiredValue } from "../invariant.ts";
-import { Listeners } from "../listeners.ts";
+import { Listeners, uncaptured } from "../listeners.ts";
 
 /**
  * A drop-down list: the user picks one of its items. In Wren it is filled
@@ -389,8 +389,10 @@ export class Select extends Widget {
   onRowNeeded(handler: (request: RepeaterRowRequest) => void): this {
     this.#rowNeeded.add(handler);
     // The face shows the program's row from now on.
-    untrack(() => {
-      this.#refreshFace(true);
+    uncaptured(() => {
+      untrack(() => {
+        this.#refreshFace(true);
+      });
     });
     return this;
   }

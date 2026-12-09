@@ -327,6 +327,9 @@ interface ContentGeneration {
   /** The handler registrations live at the mark, by identity (a handler
    *  removed since stays removed; one added since is dropped). */
   readonly handlers: ReadonlySet<HandlerEntry>;
+  /** The interactions `#on` had declared at the mark. */
+  readonly declared: ReadonlySet<keyof InteractionState>;
+  readonly declaredDragBlock: boolean;
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
@@ -979,6 +982,8 @@ export class WidgetNode {
   /** Interactions `#on` declared, so removing their last handler can take
    *  them back (one the widget declared itself stays). */
   #declaredInteractions = new Set<keyof InteractionState>();
+  /** Whether `#on("drag")` set `dragBlock` (rather than the widget itself). */
+  #declaredDragBlock = false;
 
   protected constructor(readonly kind: WidgetKind) {
     if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
@@ -2131,6 +2136,8 @@ export class WidgetNode {
       children: new Set(this.childNodes),
       cleanups: this.#cleanups.length,
       handlers,
+      declared: new Set(this.#declaredInteractions),
+      declaredDragBlock: this.#declaredDragBlock,
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
@@ -2169,8 +2176,14 @@ export class WidgetNode {
       const patch = restoreStatePatch(this.state, generation.state, area);
       if (patch) this.#update(patch);
     }
-    for (const interaction of this.#declaredInteractions)
-      if (!this.state.interactions[interaction]) this.#declaredInteractions.delete(interaction);
+    // What `#on` declared is what it had at the mark; a declaring handler
+    // removed since then takes its interaction with it even though the
+    // state restore just put it back.
+    this.#declaredInteractions = new Set(
+      [...generation.declared].filter((interaction) => this.state.interactions[interaction]),
+    );
+    this.#declaredDragBlock = generation.declaredDragBlock && !!this.state.interactions.dragBlock;
+    for (const interaction of this.#declaredInteractions) this.#releaseInteraction(interaction);
     this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
   }
@@ -2635,6 +2648,7 @@ export class WidgetNode {
     this._absentHooks = null;
     this.#handlers.clear();
     this.#declaredInteractions.clear();
+    this.#declaredDragBlock = false;
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
@@ -2722,6 +2736,7 @@ export class WidgetNode {
       // A widget that handles drags owns the press, so a drag-anywhere or
       // titlebar-less window must not move from it too: it blocks the frame
       // drag exactly as `noDrag()` and the pointer-owning controls do.
+      if (type === "drag" && !this.state.interactions.dragBlock) this.#declaredDragBlock = true;
       this.interactions(
         type === "drag" ? { [interaction]: true, dragBlock: true } : { [interaction]: true },
       );
@@ -2745,7 +2760,12 @@ export class WidgetNode {
     if (index < 0) return;
     lists[phase] = lists[phase].filter((other) => other !== entry);
     if (lists.capture.length === 0 && lists.bubble.length === 0) this.#handlers.delete(type);
-    const interaction = interactionFor(type);
+    this.#releaseInteraction(interactionFor(type));
+  }
+
+  /** Un-declares an interaction `#on` declared once no declaring handler
+   *  of it is left (with the `dragBlock` a drag handler brought). */
+  #releaseInteraction(interaction: keyof InteractionState): void {
     if (!this.#declaredInteractions.has(interaction)) return;
     for (const [other, remaining] of this.#handlers)
       if (
@@ -2754,7 +2774,11 @@ export class WidgetNode {
       )
         return;
     this.#declaredInteractions.delete(interaction);
-    this.interactions({ [interaction]: undefined });
+    const dragBlock = interaction === interactionFor("drag") && this.#declaredDragBlock;
+    if (dragBlock) this.#declaredDragBlock = false;
+    this.interactions(
+      dragBlock ? { [interaction]: undefined, dragBlock: undefined } : { [interaction]: undefined },
+    );
   }
 
   _dispatch(

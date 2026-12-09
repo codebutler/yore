@@ -33,7 +33,7 @@ import { RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
 import { type DesignRows, type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { Listeners, subscribed } from "../listeners.ts";
+import { Listeners, subscribed, uncaptured } from "../listeners.ts";
 
 export type { IndexRange, ListVirtualOptions } from "./repeater.ts";
 
@@ -411,7 +411,9 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
    */
   override onRowNeeded(handler: (request: ListViewRowRequest) => void): this {
     const previous = this.#fillRow;
-    this.#setRowTemplate(handler);
+    uncaptured(() => {
+      this.#setRowTemplate(handler);
+    });
     subscribed(() => {
       if (this.#fillRow !== handler || this.lifecycle === "disposed") return;
       if (previous) {

@@ -23,7 +23,7 @@ import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { effect, signal } from "../std/signal.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
-import { captureSubscriptions, HandlerSlot, Listeners } from "./internal/listeners.ts";
+import { captureSubscriptions, HandlerSlot, Listeners, uncaptured } from "./internal/listeners.ts";
 import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
@@ -4498,6 +4498,50 @@ describe("removable subscriptions", () => {
     generation();
     renderer.emit(press(node.id));
     expect(calls).toEqual(["before mark"]);
+  });
+
+  test("a handler removed during a generation stays removed when it ends", () => {
+    const renderer = new RecordingRenderer();
+    const node = new WidgetNode("span");
+    node.mount(renderer, "desktop");
+    const sub = captureSubscriptions(() => {
+      node.onPressEvent(() => undefined);
+    });
+    const generation = node.beginContentGeneration();
+    sub.dispose();
+    generation();
+    expect(node.snapshot().state.interactions.press).toBeUndefined();
+  });
+
+  test("removing a drag handler takes back the dragBlock it brought, not one the widget set", () => {
+    const node = new WidgetNode("span");
+    const sub = captureSubscriptions(() => {
+      node.onDragEvent(() => undefined);
+    });
+    expect(node.snapshot().state.interactions.dragBlock).toBe(true);
+    sub.dispose();
+    expect(node.snapshot().state.interactions.drag).toBeUndefined();
+    expect(node.snapshot().state.interactions.dragBlock).toBeUndefined();
+
+    const blocked = new WidgetNode("span").interactions({ dragBlock: true });
+    const again = captureSubscriptions(() => {
+      blocked.onDragEvent(() => undefined);
+    });
+    again.dispose();
+    expect(blocked.snapshot().state.interactions.dragBlock).toBe(true);
+  });
+
+  test("an onX's own wiring is not the caller's: uncaptured hides it", () => {
+    const list = new Listeners<() => void>();
+    const sub = captureSubscriptions(() => {
+      list.add(() => undefined);
+      uncaptured(() => {
+        list.add(() => undefined);
+      });
+    });
+    expect(sub.count).toBe(1);
+    sub.dispose();
+    expect(list.size).toBe(1);
   });
 
   test("Listeners and HandlerSlot report what they register", () => {

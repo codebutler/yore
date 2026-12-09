@@ -100,7 +100,7 @@ import { Text } from "./text.ts";
 import { Surface } from "./surface.ts";
 import { Window, windowSystem } from "./window.ts";
 import { Widget, accentColor, buttonColor, foregroundColor } from "./widget.ts";
-import { HandlerSlot, Listeners } from "../listeners.ts";
+import { HandlerSlot, Listeners, uncaptured } from "../listeners.ts";
 
 export const DOC_LAYOUT_DRAG_DEBUG = "yore.docLayout.dragDebug";
 const dbg = (...values: unknown[]) => {
@@ -521,7 +521,9 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
    *  while the tab is hidden or moves, even to another window. */
   onPaneNeeded(handler: (id: string) => void): this {
     this.#onPaneNeeded.set(handler);
-    this.#render();
+    uncaptured(() => {
+      this.#render();
+    });
     return this;
   }
 

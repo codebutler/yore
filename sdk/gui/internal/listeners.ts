@@ -28,6 +28,21 @@ export function subscribed(remove: Remove): void {
   for (const list of stack) list.push(remove);
 }
 
+/**
+ * Runs `fn` with no capture listening: the widget's own wiring an `onX`
+ * does on the way (a lazy relay installed on first use, rows rebuilt with
+ * their own handlers, the new handler called at once) is the widget's, not
+ * the caller's, and a capture's dispose must not take it.
+ */
+export function uncaptured<T>(fn: () => T): T {
+  const saved = stack.splice(0);
+  try {
+    return fn();
+  } finally {
+    stack.push(...saved);
+  }
+}
+
 /** The subscriptions one `captureSubscriptions` call made. */
 export interface CapturedSubscriptions {
   /** How many subscriptions were made (0 means the call subscribed nothing removable). */

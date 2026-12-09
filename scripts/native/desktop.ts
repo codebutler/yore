@@ -1112,6 +1112,29 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    const { bindHostDirectoryHost } = await import("../../sdk/platform/host-directory.ts");
+    const { createNativeHostDirectory } = await import("./host-directory.ts");
+    const { createNativeFilePanelHost } =
+      await import("../../sdk/platform/native/macos/file-panels.ts");
+    const { bindProfileMigrationHost } = await import("../../sdk/system/profile-migration.ts");
+    const { createNativeProfileMigrationHost } =
+      await import("../../sdk/system/profile-migration/internal/native-host.ts");
+    const nativePanels = options.headless ? null : createNativeFilePanelHost(renderer.native.kit);
+    const nativeHostDirectory = createNativeHostDirectory(options.profile, {
+      pickFolder: nativePanels
+        ? async (panelOptions) => {
+            const picked = await nativePanels.pick({
+              mode: "folder",
+              title: panelOptions?.title,
+              message: panelOptions?.message,
+            });
+            return picked?.[0] ?? null;
+          }
+        : undefined,
+    });
+    cleanups.push(bindHostDirectoryHost(nativeHostDirectory));
+    cleanups.push(bindProfileMigrationHost(createNativeProfileMigrationHost(nativeHostDirectory)));
+
     const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
       import("../../sdk/platform/pixel-encoding.ts"),
       import("../../sdk/platform/native/pixel-encoding.ts"),
@@ -1986,11 +2009,25 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    const ready = desktopSession.boot({
-      user: options.bootUser,
-      loggedOut: options.loggedOut,
-      signal: bootAbort.signal,
-    });
+    const ready = desktopSession
+      .boot({
+        user: options.bootUser,
+        loggedOut: options.loggedOut,
+        signal: bootAbort.signal,
+      })
+      .then(async () => {
+        const pending = await nativeHostDirectory.pendingReauthorizations();
+        if (pending.length > 0 && lifetime.active) {
+          const names = pending.map((grant) => grant.name).join(", ");
+          notify({
+            title: "Imported Folder Grants",
+            body:
+              pending.length === 1
+                ? `Reauthorize “${names}” in Settings ▸ Security ▸ Profile Transfer.`
+                : `${String(pending.length)} imported folders (${names}) need reauthorization in Settings ▸ Security ▸ Profile Transfer.`,
+          });
+        }
+      });
     // Startup in flight stops (Log On) or settles (desktop start) before the
     // owners it uses are released. A pump failure closes the desktop without
     // going through `dispose`, so abort here too. Its failure is reported

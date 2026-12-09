@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   readdir,
   realpath,
@@ -14,14 +15,21 @@ import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   inspectBrowserProfileOwners,
-  type BrowserProfileInventory,
-} from "../profile/inspect-browser-profile.ts";
-import {
-  validateBrowserHostMountInventory,
+  parseProfileBundle,
   type BrowserHostMountInventory,
-} from "../profile/browser-host-mounts-transfer.ts";
+  type BrowserProfileInventory,
+  type ProfileBundleHeader,
+  type ProfileBundleSection,
+  validateBrowserHostMountInventory,
+} from "../../sdk/platform/profile-bundle.ts";
+import { NATIVE_HOST_MOUNTS_FILE } from "./host-directory.ts";
 import { promoteNewProfile } from "./exclusive-profile-rename.ts";
 import { stageDiskJournalTransfer } from "./stage-disk-journal-transfer.ts";
+import {
+  stageHostMountGrants,
+  type HostMountReauthorizationDecision,
+  type HostMountReauthorizationPolicy,
+} from "./stage-host-mounts.ts";
 import { stageIdentityTransfer } from "./stage-identity-transfer.ts";
 import { stageLocalMediaTransfer } from "./stage-local-media-transfer.ts";
 import { stageNdkCacheTransfer } from "./stage-ndk-cache-transfer.ts";
@@ -29,9 +37,12 @@ import { stageProfileStorage } from "./stage-profile-storage.ts";
 import { stageUserFsTransfer } from "./stage-user-fs-transfer.ts";
 import { createNativeServiceStorage } from "./desktop.ts";
 
+export type { HostMountReauthorizationDecision, HostMountReauthorizationPolicy };
+
 export interface ProfileTransferSources {
   readonly inventory: BrowserProfileInventory;
   readonly hostMounts?: BrowserHostMountInventory;
+  readonly hostMountReauthorizations?: HostMountReauthorizationPolicy;
   readonly storage: string;
   readonly userFs: string;
   readonly identity: string;
@@ -40,10 +51,29 @@ export interface ProfileTransferSources {
   readonly diskJournal: string;
   readonly localMedia: string;
   readonly ndkCache: string;
+  readonly bundleMeta?: {
+    readonly bundleId: string;
+    readonly bundleSha256: string;
+    readonly homeBackend: "opfs" | "indexeddb";
+    readonly exportedAt: number;
+  };
 }
 
-type Section = "storage" | "user-fs" | "identity" | "linux-disk" | "local-media" | "ndk-cache";
-const SECTIONS: readonly Section[] = [
+export interface ComposeBundleOptions {
+  /** Keep this in memory; never put it in argv, environment or a receipt. */
+  readonly identityPassphrase: string;
+  readonly hostMountReauthorizations?: HostMountReauthorizationPolicy;
+}
+
+type Section =
+  | "storage"
+  | "user-fs"
+  | "identity"
+  | "linux-disk"
+  | "local-media"
+  | "ndk-cache"
+  | "host-mounts";
+const DATA_SECTIONS: readonly Exclude<Section, "host-mounts">[] = [
   "storage",
   "user-fs",
   "identity",
@@ -51,6 +81,7 @@ const SECTIONS: readonly Section[] = [
   "local-media",
   "ndk-cache",
 ];
+const ALL_SECTIONS: readonly Section[] = [...DATA_SECTIONS, "host-mounts"];
 const RECEIPTS: Record<Section, readonly [string, string]> = {
   storage: ["storage-import-receipt.json", "preferences-and-services"],
   "user-fs": ["vfs-import-receipt.json", "user-fs"],
@@ -58,6 +89,7 @@ const RECEIPTS: Record<Section, readonly [string, string]> = {
   "linux-disk": ["linux-disk-import-receipt.json", "linux-disk"],
   "local-media": ["local-media-import-receipt.json", "local-media"],
   "ndk-cache": ["ndk-cache-import-receipt.json", "ndk-cache"],
+  "host-mounts": ["host-mounts-import-receipt.json", "host-mounts"],
 };
 const SECTION_CONTENT: Record<Section, readonly string[]> = {
   storage: ["yore-preferences.sqlite3", "yore-service-storage.sqlite3"],
@@ -66,8 +98,17 @@ const SECTION_CONTENT: Record<Section, readonly string[]> = {
   "linux-disk": ["linux-disk"],
   "local-media": ["local-media"],
   "ndk-cache": ["yore-ndk-cache.sqlite3"],
+  "host-mounts": [NATIVE_HOST_MOUNTS_FILE],
 };
 const SQLITE_SUFFIXES = ["", "-wal", "-shm", "-journal"];
+const BUNDLE_SECTION_FILES: Record<ProfileBundleSection, string> = {
+  storage: "storage.json",
+  "user-fs": "user-fs.ndjson",
+  identity: "identity.json",
+  "linux-disk": "linux-disk.ndjson",
+  "local-media": "local-media.ndjson",
+  "ndk-cache": "ndk-cache.ndjson",
+};
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -76,11 +117,12 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 /** Recompute classifications, rather than trusting labels in an edited JSON
- * inventory. Unknown owners and nonempty browser folder grants prevent a
- * complete transfer. */
+ * inventory. Unknown owners prevent a complete transfer. Nonempty browser
+ * folder grants require explicit reauthorization, deferral, or dismissal. */
 export async function validateTransferInventory(
   value: unknown,
   hostMounts?: unknown,
+  hostMountReauthorizations?: HostMountReauthorizationPolicy,
 ): Promise<BrowserProfileInventory> {
   const inventory = record(value);
   if (
@@ -118,10 +160,16 @@ export async function validateTransferInventory(
     if (hostMounts === undefined)
       throw new Error("Browser folder grants need a read-only grant inventory");
     const grants = validateBrowserHostMountInventory(hostMounts).grants;
-    if (grants.length)
-      throw new Error(
-        `Browser folder grants need native reauthorization: ${grants.map((grant) => grant.name ?? grant.key).join(", ")}`,
-      );
+    if (grants.length) {
+      const unresolved = grants.filter((grant) => {
+        if (hostMountReauthorizations === "defer-all") return false;
+        return !hostMountReauthorizations || !(grant.key in hostMountReauthorizations);
+      });
+      if (unresolved.length)
+        throw new Error(
+          `Browser folder grants need native reauthorization: ${unresolved.map((grant) => grant.name ?? grant.key).join(", ")}`,
+        );
+    }
   } else if (hostMounts !== undefined) {
     const grants = validateBrowserHostMountInventory(hostMounts).grants;
     if (grants.length) throw new Error("Browser folder grants changed after the owner inventory");
@@ -132,8 +180,12 @@ export async function validateTransferInventory(
       throw new Error(`Browser folder grant needs native reauthorization: ${owner.name}`);
   }
   const names = new Set(expected.owners.map((owner) => `${owner.kind}:${owner.name}`));
-  for (const name of ["indexeddb:yore-vfs", "indexeddb:yore-identity"])
-    if (!names.has(name)) throw new Error(`Browser profile is missing required owner: ${name}`);
+  if (!names.has("indexeddb:yore-vfs") && !names.has("indexeddb:yore-files"))
+    throw new Error(
+      "Browser profile is missing required Home owner: indexeddb:yore-files or indexeddb:yore-vfs",
+    );
+  if (!names.has("indexeddb:yore-identity"))
+    throw new Error("Browser profile is missing required owner: indexeddb:yore-identity");
   return expected;
 }
 
@@ -235,7 +287,11 @@ export async function composeNativeProfileTransfer(
   sources: ProfileTransferSources,
   destination: string,
 ): Promise<void> {
-  const inventory = await validateTransferInventory(sources.inventory, sources.hostMounts);
+  const inventory = await validateTransferInventory(
+    sources.inventory,
+    sources.hostMounts,
+    sources.hostMountReauthorizations,
+  );
   const requested = resolve(destination);
   if (requested === dirname(requested))
     throw new TypeError("Profile destination must name a new directory");
@@ -254,6 +310,9 @@ export async function composeNativeProfileTransfer(
   let failed = false;
   let failure: unknown;
   try {
+    const hasMountOwner = inventory.owners.some(
+      (owner) => owner.kind === "indexeddb" && owner.name === "yore-host-mounts",
+    );
     await stageProfileStorage(
       JSON.parse(await readFile(sources.storage, "utf8")),
       join(temporary, "storage"),
@@ -267,9 +326,15 @@ export async function composeNativeProfileTransfer(
     await stageDiskJournalTransfer(sources.diskJournal, join(temporary, "linux-disk"));
     await stageLocalMediaTransfer(sources.localMedia, join(temporary, "local-media"));
     await stageNdkCacheTransfer(sources.ndkCache, join(temporary, "ndk-cache"));
+    const hostMountReceipt = await stageHostMountGrants(
+      hasMountOwner,
+      sources.hostMounts,
+      join(temporary, "host-mounts"),
+      sources.hostMountReauthorizations,
+    );
     const receipts = Object.fromEntries(
       await Promise.all(
-        SECTIONS.map(
+        ALL_SECTIONS.map(
           async (section) => [section, await receipt(join(temporary, section), section)] as const,
         ),
       ),
@@ -280,21 +345,25 @@ export async function composeNativeProfileTransfer(
     await verifyCrossSectionReferences(temporary, inventory, receipts);
     const profile = join(temporary, "profile");
     await mkdir(profile, { mode: 0o700 });
-    for (const section of SECTIONS) await moveSection(temporary, profile, section);
+    for (const section of ALL_SECTIONS) await moveSection(temporary, profile, section);
+    const redownloadableCaches = inventory.owners
+      .filter((owner) => owner.state === "redownloadable-cache")
+      .map((owner) => owner.name);
     await writeFile(
       join(profile, "profile-import-receipt.json"),
       JSON.stringify({
         schema: 1,
+        ...(sources.bundleMeta ? { bundle: sources.bundleMeta } : {}),
         sections: Object.fromEntries(
-          SECTIONS.map((section) => [section, record(receipts[section]).sha256]),
+          DATA_SECTIONS.map((section) => [section, record(receipts[section]).sha256]),
         ),
         owners: inventory.owners,
         localSettingCount: inventory.localSettingCount,
-        browserHostMounts: inventory.owners.some(
-          (owner) => owner.kind === "indexeddb" && owner.name === "yore-host-mounts",
-        )
-          ? "verified-empty"
-          : "absent",
+        browserHostMounts: hostMountReceipt.status,
+        ...(hostMountReceipt.grants.length ? { hostMountGrants: hostMountReceipt.grants } : {}),
+        ...(redownloadableCaches.length
+          ? { skippedRedownloadableCaches: redownloadableCaches }
+          : {}),
       }) + "\n",
     );
     promoteNewProfile(profile, target);
@@ -311,6 +380,90 @@ export async function composeNativeProfileTransfer(
       throw new Error(`Profile was published at ${target}, but staging cleanup failed`, {
         cause: error,
       });
+    throw error;
+  }
+  if (failed) throw failure;
+}
+
+/** Stream-unpack a unified single-file `.yoreprofile` archive into a private
+ * temporary directory, verify its chained bundle hash and section hashes, and
+ * atomically compose a new native profile directory. */
+export async function composeNativeProfileBundle(
+  bundleFile: string,
+  destination: string,
+  options: ComposeBundleOptions,
+): Promise<void> {
+  const sourcePath = resolve(bundleFile);
+  const source = Bun.file(sourcePath);
+  if (!(await source.exists())) throw new Error(`Profile bundle does not exist: ${sourcePath}`);
+  const requested = resolve(destination);
+  if (requested === dirname(requested))
+    throw new TypeError("Profile destination must name a new directory");
+  const parent = await realpath(dirname(requested));
+  const unpackDir = await mkdtemp(join(parent, ".yore-profile-unpack-"));
+  let currentHandle: Awaited<ReturnType<typeof open>> | null = null;
+  let failure: unknown;
+  let failed = false;
+  try {
+    let header: ProfileBundleHeader | null = null;
+    let bundleEnd: { bundleId: string; sha256: string } | null = null;
+    for await (const event of parseProfileBundle(source.stream())) {
+      if (event.kind === "head") {
+        header = event.header;
+      } else if (event.kind === "section-start") {
+        currentHandle = await open(
+          join(unpackDir, BUNDLE_SECTION_FILES[event.section]),
+          "wx",
+          0o600,
+        );
+      } else if (event.kind === "section-chunk") {
+        if (!currentHandle) throw new Error("Bundle chunk arrived without an open section file");
+        await currentHandle.write(event.bytes);
+      } else if (event.kind === "section-end") {
+        if (currentHandle) {
+          await currentHandle.close();
+          currentHandle = null;
+        }
+      } else {
+        bundleEnd = { bundleId: event.bundleId, sha256: event.sha256 };
+      }
+    }
+    if (!header || !bundleEnd) throw new TypeError("Profile bundle is incomplete");
+    await composeNativeProfileTransfer(
+      {
+        inventory: header.inventory,
+        hostMounts: header.hostMounts,
+        hostMountReauthorizations: options.hostMountReauthorizations,
+        storage: join(unpackDir, BUNDLE_SECTION_FILES.storage),
+        userFs: join(unpackDir, BUNDLE_SECTION_FILES["user-fs"]),
+        identity: join(unpackDir, BUNDLE_SECTION_FILES.identity),
+        identityPassphrase: options.identityPassphrase,
+        diskJournal: join(unpackDir, BUNDLE_SECTION_FILES["linux-disk"]),
+        localMedia: join(unpackDir, BUNDLE_SECTION_FILES["local-media"]),
+        ndkCache: join(unpackDir, BUNDLE_SECTION_FILES["ndk-cache"]),
+        bundleMeta: {
+          bundleId: bundleEnd.bundleId,
+          bundleSha256: bundleEnd.sha256,
+          homeBackend: header.homeBackend,
+          exportedAt: header.exportedAt,
+        },
+      },
+      destination,
+    );
+  } catch (error) {
+    failed = true;
+    failure = error;
+  } finally {
+    if (currentHandle) {
+      await currentHandle.close().catch(() => {});
+      currentHandle = null;
+    }
+  }
+  try {
+    await rm(unpackDir, { recursive: true, force: true });
+  } catch (error) {
+    if (failed)
+      throw new AggregateError([failure, error], "Profile bundle import and cleanup failed");
     throw error;
   }
   if (failed) throw failure;
@@ -339,34 +492,97 @@ async function passphraseFromStdin(): Promise<string> {
   return passphrase;
 }
 
-if (import.meta.main) {
-  const [manifestFile, destination] = process.argv.slice(2);
-  if (!manifestFile || !destination || process.argv.length !== 4)
+function parseCliArgs(argv: readonly string[]): {
+  input: string;
+  destination: string;
+  hostMountReauthorizations?: HostMountReauthorizationPolicy;
+} {
+  const positional: string[] = [];
+  let deferAll = false;
+  const decisions: Record<string, HostMountReauthorizationDecision> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === undefined) continue;
+    if (arg === "--defer-host-mounts") {
+      deferAll = true;
+    } else if (arg === "--reauthorize-mount") {
+      const value = argv[++i];
+      if (!value) throw new Error("--reauthorize-mount requires <key>=<directory>");
+      const eq = value.indexOf("=");
+      if (eq <= 0 || eq === value.length - 1)
+        throw new Error("--reauthorize-mount requires <key>=<directory>");
+      const key = value.slice(0, eq);
+      const dir = value.slice(eq + 1);
+      decisions[key] = { action: "reauthorize", path: dir };
+    } else if (arg === "--dismiss-mount") {
+      const key = argv[++i];
+      if (!key) throw new Error("--dismiss-mount requires <key>");
+      decisions[key] = { action: "dismiss" };
+    } else if (arg.startsWith("--")) {
+      throw new Error(`Unknown option: ${arg}`);
+    } else {
+      positional.push(arg);
+    }
+  }
+  const [input, destination] = positional;
+  if (!input || !destination || positional.length !== 2)
     throw new Error(
-      "Usage: <password-source> | bun scripts/native/compose-profile-transfer.ts <manifest.json> <new-profile-directory>",
+      "Usage: <password-source> | bun scripts/native/compose-profile-transfer.ts [--defer-host-mounts | --reauthorize-mount <key>=<dir> | --dismiss-mount <key>] <profile.yoreprofile | manifest.json> <new-profile-directory>",
     );
-  const manifestPath = resolve(manifestFile);
-  const manifest = record(JSON.parse(await readFile(manifestPath, "utf8")));
-  if (manifest.schema !== 1) throw new TypeError("Unsupported profile transfer manifest");
-  const sourcePath = (key: string) => {
-    const value = manifest[key];
-    if (typeof value !== "string" || !value) throw new TypeError(`Missing ${key} transfer file`);
-    return resolve(dirname(manifestPath), value);
-  };
-  const identityPassphrase = await passphraseFromStdin();
-  await composeNativeProfileTransfer(
-    {
-      inventory: manifest.inventory as BrowserProfileInventory,
-      hostMounts: manifest.hostMounts as BrowserHostMountInventory | undefined,
-      storage: sourcePath("storage"),
-      userFs: sourcePath("userFs"),
-      identity: sourcePath("identity"),
-      identityPassphrase,
-      diskJournal: sourcePath("diskJournal"),
-      localMedia: sourcePath("localMedia"),
-      ndkCache: sourcePath("ndkCache"),
-    },
+  const hasExplicit = Object.keys(decisions).length > 0;
+  if (deferAll && hasExplicit)
+    throw new Error("Do not combine --defer-host-mounts with per-grant flags");
+  return {
+    input,
     destination,
-  );
-  console.log(`Created new native profile at ${resolve(destination)}`);
+    hostMountReauthorizations: deferAll ? "defer-all" : hasExplicit ? decisions : undefined,
+  };
+}
+
+async function isBundleFile(filePath: string): Promise<boolean> {
+  const handle = await open(filePath, "r");
+  try {
+    const buf = Buffer.alloc(64);
+    const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
+    const head = buf.subarray(0, bytesRead).toString("utf8").trimStart();
+    return head.startsWith('["bundle-head",');
+  } finally {
+    await handle.close();
+  }
+}
+
+if (import.meta.main) {
+  const parsed = parseCliArgs(process.argv.slice(2));
+  const inputPath = resolve(parsed.input);
+  const identityPassphrase = await passphraseFromStdin();
+  if (await isBundleFile(inputPath)) {
+    await composeNativeProfileBundle(inputPath, parsed.destination, {
+      identityPassphrase,
+      hostMountReauthorizations: parsed.hostMountReauthorizations,
+    });
+  } else {
+    const manifest = record(JSON.parse(await readFile(inputPath, "utf8")));
+    if (manifest.schema !== 1) throw new TypeError("Unsupported profile transfer manifest");
+    const sourcePath = (key: string) => {
+      const value = manifest[key];
+      if (typeof value !== "string" || !value) throw new TypeError(`Missing ${key} transfer file`);
+      return resolve(dirname(inputPath), value);
+    };
+    await composeNativeProfileTransfer(
+      {
+        inventory: manifest.inventory as BrowserProfileInventory,
+        hostMounts: manifest.hostMounts as BrowserHostMountInventory | undefined,
+        hostMountReauthorizations: parsed.hostMountReauthorizations,
+        storage: sourcePath("storage"),
+        userFs: sourcePath("userFs"),
+        identity: sourcePath("identity"),
+        identityPassphrase,
+        diskJournal: sourcePath("diskJournal"),
+        localMedia: sourcePath("localMedia"),
+        ndkCache: sourcePath("ndkCache"),
+      },
+      parsed.destination,
+    );
+  }
+  console.log(`Created new native profile at ${resolve(parsed.destination)}`);
 }

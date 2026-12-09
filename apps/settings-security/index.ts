@@ -18,9 +18,10 @@ export function create(context: AppFactoryContext) {
       utility: true,
       noMinimize: true,
       noMaximize: true,
-      noResize: true,
-      // No width/height: noResize windows shrink-to-fit their content (the
-      // view's w(384) body drives it).
+      width: 492,
+      height: 550,
+      minWidth: 420,
+      minHeight: 460,
     },
     (window) => buildSecurityView(window),
     {

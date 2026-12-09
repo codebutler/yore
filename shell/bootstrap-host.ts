@@ -65,9 +65,12 @@ import { jsPdfExportHost } from "../sdk/platform/vendors/jspdf-export-host.ts";
 
 import { bindProgramDiscInstaller } from "../sdk/system/program/internal/disc-installer.ts";
 import { packageDiscInstaller } from "../sdk/system/packages/internal/program-disc-installer.ts";
+import { bindProfileMigrationHost } from "../sdk/system/profile-migration.ts";
+import { createBrowserProfileMigrationHost } from "../sdk/system/profile-migration/internal/browser-exporter.ts";
 
 const unbindGeneratedBindings = bindGeneratedBindingsSource(fullGeneratedBindings);
 const unbindProgramDiscInstaller = bindProgramDiscInstaller(packageDiscInstaller);
+const unbindProfileMigration = bindProfileMigrationHost(createBrowserProfileMigrationHost());
 const unbindPdfExport = bindPdfExportHost(jsPdfExportHost);
 const unbindCompression = bindCompressionHost(streamCompressionHost);
 const unbindLifecycle = bindLifecycleHost(browserLifecycle);
@@ -102,6 +105,7 @@ const stopClipboard = observeBrowserClipboard();
 export function releaseBrowserHost(): void {
   unbindGeneratedBindings();
   unbindProgramDiscInstaller();
+  unbindProfileMigration();
   unbindPdfExport();
   unbindCompression();
   unbindLifecycle();

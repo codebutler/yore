@@ -1,39 +1,19 @@
 /** A browser FileSystemDirectoryHandle is a permission grant, not portable
  * profile data. Record only its label so a nonempty store cannot be silently
  * dropped during browser-to-native composition. */
-export interface BrowserHostMountInventory {
-  readonly schema: 1;
-  readonly owner: "yore-host-mounts";
-  readonly grants: readonly { readonly key: string; readonly name: string | null }[];
-}
+import {
+  validateBrowserHostMountInventory,
+  type BrowserHostMountInventory,
+} from "../../sdk/platform/profile-bundle.ts";
+
+export {
+  validateBrowserHostMountInventory,
+  type BrowserHostMountGrant,
+  type BrowserHostMountInventory,
+} from "../../sdk/platform/profile-bundle.ts";
 
 const DB_NAME = "yore-host-mounts";
 const STORE = "handles";
-
-export function validateBrowserHostMountInventory(value: unknown): BrowserHostMountInventory {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw new TypeError("Invalid browser folder-grant inventory");
-  const source = value as Record<string, unknown>;
-  if (source.schema !== 1 || source.owner !== DB_NAME || !Array.isArray(source.grants))
-    throw new TypeError("Invalid browser folder-grant inventory");
-  if (source.grants.length > 4096)
-    throw new TypeError("Too many browser folder grants to inventory");
-  const grants = source.grants.map((value: unknown) => {
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      throw new TypeError("Invalid browser folder grant");
-    const grant = value as Record<string, unknown>;
-    if (
-      typeof grant.key !== "string" ||
-      !grant.key ||
-      (grant.name !== null && typeof grant.name !== "string")
-    )
-      throw new TypeError("Invalid browser folder grant");
-    return { key: grant.key, name: grant.name };
-  });
-  if (new Set(grants.map((grant) => grant.key)).size !== grants.length)
-    throw new TypeError("Duplicate browser folder grant");
-  return { schema: 1, owner: DB_NAME, grants };
-}
 
 /** Exports labels only. Never exports a directory handle or asks for access. */
 export async function inspectBrowserHostMounts(): Promise<BrowserHostMountInventory> {

@@ -6,6 +6,9 @@ export const manifest = {
   label: "React Todo",
   kind: "app",
   category: "accessories",
+  // A proof of concept, not an app the Start menu offers: launch it with Run
+  // (F2 → "React Todo"), the `react-todo:` URL, or /Apps/Accessories.
+  startMenu: false,
   icon: "px-checkbox-on",
   description: "A todo list written in React, drawn with the desktop's own widgets.",
   credits: [CREDITS.react],

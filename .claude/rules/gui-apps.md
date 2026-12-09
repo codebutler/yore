@@ -2118,7 +2118,8 @@ store's history switches engine to `sdk/net/yorelink/internal/y-history.ts`, sam
 A view may instead be React components over the SAME widgets: a
 `react-reconciler` host (`sdk/gui/internal/react-host.ts`) whose host
 instances are toolkit widgets. Fluent views stay the default; React is for
-code that is already React-shaped. `apps/react-todo/` is the reference.
+code that is already React-shaped. `apps/react-todo/` is the reference (hidden
+from the Start menu: launch it with Run, F2 → "React Todo").
 
 - **JSX** lives in a `.tsx` that imports `h` (and `Fragment`, written
   `<Fragment>…</Fragment>`: oxlint does not count the `<>` shorthand as a use

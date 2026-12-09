@@ -37,7 +37,7 @@ import {
 } from "../accessibility-tree.ts";
 import type { ExternalDropFile } from "../../renderer/file-transfer-contract.ts";
 import { createNativeTextAccessibility } from "../text-accessibility.ts";
-import { skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
+import { skiaAccessibleRevision, skiaAccessibleRoot } from "../../renderer/skia-desktop-queries.ts";
 import type { PaintState, PrintOptions } from "../../renderer/types.ts";
 import type { UiEnvironment, UiMount } from "../../ui-environment.ts";
 import type { UiKeyboard } from "../../ui-keyboard.ts";
@@ -483,6 +483,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return {
       roots: () =>
         topmostFirst(trees()).flatMap((tree) => skiaAccessibleRoot(tree, role(tree)) ?? []),
+      revision: () =>
+        topmostFirst(trees())
+          .map((tree) => `${role(tree)},${skiaAccessibleRevision(tree)}`)
+          .join(";"),
       frame(root, widget) {
         const tree = find(root);
         const id = widget as WidgetId;

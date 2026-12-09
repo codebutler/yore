@@ -54,6 +54,7 @@ import type {
 import {
   skiaAccessibleAction,
   skiaAccessibleDesktop,
+  skiaAccessibleDesktopRevision,
   skiaAccessibleFrame,
   skiaControlBounds,
   skiaKeyboardIngress,
@@ -841,6 +842,7 @@ export async function createNativeRenderer(options: {
     const accessibilityTree = createNativeAccessibilityTree(
       {
         roots: () => skiaAccessibleDesktop(host),
+        revision: () => skiaAccessibleDesktopRevision(host),
         frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
         action: (root, widget, action) => {
           skiaAccessibleAction(host, root, widget, action);

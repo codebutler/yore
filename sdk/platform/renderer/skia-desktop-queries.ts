@@ -65,6 +65,23 @@ export function skiaAccessibleDesktop(
   return roots;
 }
 
+/** A token that changes whenever `skiaAccessibleRoot(tree, …)` may: the
+ *  scene's revision (every patch batch), the focus revision, and whether the
+ *  tree shows. Comparing it costs nothing next to building the tree. */
+export function skiaAccessibleRevision(tree: SkiaTree): string {
+  return `${String(tree.scene.rootId)}:${String(tree.scene.revision)}:${String(tree.focusRevision)}:${tree.visible ? "v" : "h"}${tree.stopped ? "s" : "l"}`;
+}
+
+/** The desktop's token (`skiaAccessibleRevision`), over the roots it shows. */
+export function skiaAccessibleDesktopRevision(host: SkiaDesktopEnvironment): string {
+  let token = "";
+  for (const root of host.inputRoots.snapshot().roots) {
+    if (!root.current()) continue;
+    token += `${root.role},${skiaAccessibleRevision(host.renderer.tree(root.rootId))};`;
+  }
+  return token;
+}
+
 /** One root's accessibility tree, with its focused editor marked; null when
  *  it is hidden, stopped or has nothing to tell. */
 export function skiaAccessibleRoot(

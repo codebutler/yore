@@ -73,14 +73,19 @@ export interface WindowFrameToolbar {
 /** A closed description of a window's chrome. Buttons default to shown and
  *  are then limited by the border (a `dialog` never shows maximize). */
 export interface WindowFrameLook {
+  /** The text in the titlebar. */
   readonly title: string;
   /** Active windows wear the striped titlebar; inactive ones fade. Default true. */
   readonly active?: boolean;
+  /** The kind of frame: sizable, fixed, dialog, tool or none. */
   readonly border?: WindowFrameBorder;
   /** A compact utility titlebar on any border. `tool` implies it. */
   readonly utility?: boolean;
+  /** Whether the close button shows. */
   readonly close?: boolean;
+  /** Whether the minimize button shows. */
   readonly minimize?: boolean;
+  /** Whether the maximize button shows. */
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
@@ -89,6 +94,7 @@ export interface WindowFrameLook {
   readonly toolbar?: WindowFrameToolbar;
   /** Document title casing and icon. */
   readonly document?: boolean;
+  /** The document icon beside the title, by name. */
   readonly documentIcon?: string;
 }
 

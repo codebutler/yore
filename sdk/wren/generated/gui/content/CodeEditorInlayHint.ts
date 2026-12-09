@@ -18,6 +18,10 @@ export const CodeEditorInlayHint = defineValue("CodeEditorInlayHint", {
     insert: t.optional(t.string),
   },
   fieldDocs: {
+    line: "The 1-based line it is drawn on.",
+    col: "The 1-based column it is drawn before.",
+    kind: "A parameter's name before an argument, or a variable's type after it.",
+    label: "The text drawn.",
     insert:
       "Double-clicking the hint writes this into the text at its place, as one ordinary edit (a type hint's annotation); absent, the hint is only drawn.",
   },

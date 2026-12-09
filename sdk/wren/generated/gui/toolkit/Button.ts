@@ -70,14 +70,6 @@ export const Button = defineClass("Button", {
       'A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.',
       { wren: { get: "return this.isDropdown()", set: "this.dropdown(value)" }, reads: t.bool },
     ),
-    type: prop(
-      t.enum(["button", "submit", "reset"]),
-      'Sets what the button does in a form: "button" (nothing more), "submit" or "reset".',
-      {
-        wren: { get: "return this.getType()", set: "this.type(value)" },
-        reads: t.enum(["button", "submit", "reset"]),
-      },
-    ),
   },
   methods: {
     look: method(

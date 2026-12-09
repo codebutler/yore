@@ -10,5 +10,9 @@ export const NumericBounds = defineValue("NumericBounds", {
   description: "Limits for a number field, each optional.",
   docs: "",
   fields: { min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) },
-  fieldDocs: {},
+  fieldDocs: {
+    min: "The smallest number the field takes.",
+    max: "The largest number the field takes.",
+    step: "How far one step moves the number.",
+  },
 });

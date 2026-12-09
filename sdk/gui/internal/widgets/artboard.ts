@@ -39,9 +39,13 @@ export type ArtboardEdge = "right" | "bottom" | "corner";
 /** Fixed decoration the surface draws around its sized box (a window frame
  *  around a form's client area), in px. */
 export interface ArtboardInsets {
+  /** The decoration left of the box, in pixels. */
   readonly left: number;
+  /** The decoration above the box, in pixels. */
   readonly top: number;
+  /** The decoration right of the box, in pixels. */
   readonly right: number;
+  /** The decoration below the box, in pixels. */
   readonly bottom: number;
 }
 

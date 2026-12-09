@@ -16,6 +16,8 @@ export const CodeEditorSignature = defineValue("CodeEditorSignature", {
     documentation: t.optional(t.string),
   },
   fieldDocs: {
+    label: "The signature as written (`every(ms: num, fn: Fn) → TimerHandle`).",
+    parameters: "Where each parameter is written in the label.",
     documentation: "A paragraph under the list while this signature is the active one.",
   },
 });

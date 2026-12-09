@@ -23,6 +23,7 @@ export const PropertySection = defineValue("PropertySection", {
     label: "Omitted → the rows sit flush, with no category row.",
     tools:
       "Right-hand affordances on the category row (Burst's \"+ Add\", an effect's move/remove buttons).",
+    specs: "Its rows, in order.",
     content: "Extra content below the rows, inside the category.",
   },
 });

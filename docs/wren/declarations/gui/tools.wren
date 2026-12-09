@@ -1474,6 +1474,7 @@ class PropertySection {
   // move/remove buttons).
   tools as List(of Widget) or Null
 
+  // Its rows, in order.
   specs as List(of PropertySpec) or Null
 
   // Extra content below the rows, inside the category.
@@ -1567,6 +1568,7 @@ class PropertyValueRequest(of T as PropertyGrid) {
 
 // A run of buttons; a rule separates it from the group before.
 class ToolPaletteGroup {
+  // Its buttons, in order.
   items as List(of ToolPaletteItem)
 
   // Names the group, for `groupVisible` and, with `own`, `groupValue`.
@@ -1606,12 +1608,16 @@ class ArtboardSize {
 // Fixed decoration the surface draws around its sized box (a window frame
 // around a form's client area), in px.
 class ArtboardInsets {
+  // The decoration left of the box, in pixels.
   left as Num
 
+  // The decoration above the box, in pixels.
   top as Num
 
+  // The decoration right of the box, in pixels.
   right as Num
 
+  // The decoration below the box, in pixels.
   bottom as Num
 }
 
@@ -1635,21 +1641,26 @@ class ArtboardResize(of T as Artboard) {
 // A closed description of a window's chrome. Buttons default to shown and are
 // then limited by the border (a `dialog` never shows maximize).
 class WindowFrameLook {
+  // The text in the titlebar.
   title as String
 
   // Active windows wear the striped titlebar; inactive ones fade. Default
   // true.
   active as Bool or Null
 
+  // The kind of frame: sizable, fixed, dialog, tool or none.
   border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null
 
   // A compact utility titlebar on any border. `tool` implies it.
   utility as Bool or Null
 
+  // Whether the close button shows.
   close as Bool or Null
 
+  // Whether the minimize button shows.
   minimize as Bool or Null
 
+  // Whether the maximize button shows.
   maximize as Bool or Null
 
   // The roll-up button at the titlebar's right.
@@ -1662,6 +1673,7 @@ class WindowFrameLook {
   // Document title casing and icon.
   document as Bool or Null
 
+  // The document icon beside the title, by name.
   documentIcon as String or Null
 }
 
@@ -1980,6 +1992,7 @@ class PropertySpec {
   // The largest size the editor takes.
   maxSize as Num or Null
 
+  // The icons the row offers, by name.
   icons as List(of String) or Null
 }
 

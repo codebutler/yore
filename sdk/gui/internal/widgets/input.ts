@@ -19,8 +19,11 @@ export interface NumericRange {
 
 /** Limits for a number field, each optional. */
 export interface NumericBounds {
+  /** The smallest number the field takes. */
   min?: number;
+  /** The largest number the field takes. */
   max?: number;
+  /** How far one step moves the number. */
   step?: number;
 }
 

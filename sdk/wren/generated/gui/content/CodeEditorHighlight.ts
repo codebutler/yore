@@ -16,5 +16,10 @@ export const CodeEditorHighlight = defineValue("CodeEditorHighlight", {
     endCol: t.num,
     kind: t.enum(["declaration", "write", "read"]),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    line: "The 1-based line of the occurrence.",
+    col: "The 1-based column it starts at.",
+    endCol: "The 1-based column it ends before.",
+    kind: "Whether it is the declaration, a write or a read.",
+  },
 });

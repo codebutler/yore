@@ -17,6 +17,7 @@ export const ToolPaletteGroup = defineValue("ToolPaletteGroup", {
     label: t.optional(t.string),
   },
   fieldDocs: {
+    items: "Its buttons, in order.",
     id: "Names the group, for `groupVisible` and, with `own`, `groupValue`.",
     own: "Its tools are a single-selection set of their own — sub-tools that belong to one tool, like Slide's paint tools under Paint: pressed against `groupValue(id)` and reported by `onGroupPick`. Needs an `id`.",
     label:

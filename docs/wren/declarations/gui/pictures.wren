@@ -520,13 +520,16 @@ class IconMetrics {
   // A file type mark over the picture.
   overlay as Num or Null
 
+  // How far the file type mark sits from the picture's corner.
   overlayOffset as Num or Null
 
   // A symbol inside a folder.
   inside as Num or Null
 
+  // A badge in the corner (an alias arrow, a share mark).
   badge as Num or Null
 
+  // A small accent mark on the picture.
   accent as Num or Null
 }
 

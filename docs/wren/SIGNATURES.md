@@ -706,21 +706,21 @@ An editor operation's failure, with a readable message and its original rejectio
 
 Completions the app worked out for ONE place: the values an argument takes where the caret is. They are offered from 1-based `line`/`col` (where the word being completed starts: after the quote, inside a string) while the caret stays on that line past it with only a word typed — inside a string literal too, where the vocabulary scope offers nothing. The app pushes a new value as the caret moves; null offers none.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
+- `line` — `line as Num`. The 1-based line the completed word starts on.
+- `col` — `col as Num`. The 1-based column the completed word starts at.
 - `inString` — `inString as Bool`. The place is inside a string literal: the typed word has no quote.
 - `exclusive` — `exclusive as Bool`. Only these; otherwise they lead the scope's own names.
-- `options` — `options as List(of CodeEditorContextOption)`.
+- `options` — `options as List(of CodeEditorContextOption)`. The values offered.
 
 ## CodeEditorDiagnostic (value, import "gui/content")
 
 A marker in the gutter plus a squiggle under a span of one line, its message shown when the pointer rests on either. `line` is 1-BASED (Wren's convention, and every compiler's); `col`/`endCol` (1-based, end exclusive) narrow the squiggle to a span of it — absent, it underlines the line's text. The renderer converts to character offsets and CLAMPS to the live document, so a diagnostic left over from a run against longer source can never address past the end.
 
-- `line` — `line as Num`.
-- `col` — `col as Num or Null`.
-- `endCol` — `endCol as Num or Null`.
-- `message` — `message as String`.
-- `severity` — `severity as "error" or "warning" or "info"`.
+- `line` — `line as Num`. The 1-based line it marks.
+- `col` — `col as Num or Null`. The 1-based column its squiggle starts at (absent: the line's text).
+- `endCol` — `endCol as Num or Null`. The 1-based column its squiggle ends before.
+- `message` — `message as String`. What is wrong, shown when the pointer rests on it.
+- `severity` — `severity as "error" or "warning" or "info"`. How bad it is: "error", "warning" or "info".
 
 ## CodeEditorTestMark (value, import "gui/content")
 
@@ -733,9 +733,9 @@ A ▶ in the run gutter beside a test, tinted by its last result.
 
 A value shown beside an expression the pointer rests on (a debugger's data tip). `line`/`col` are the 1-based start of the expression the editor reported in its hover; a tip for any other place is not shown.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
-- `text` — `text as String`.
+- `line` — `line as Num`. The 1-based line of the expression it describes.
+- `col` — `col as Num`. The 1-based column the expression starts at.
+- `text` — `text as String`. The value shown.
 - `detail` — `detail as String or Null`. A second paragraph under `text` (documentation under a signature).
 - `link` — `link as String or Null`. A link at the foot of the tip, by its label ("Open in Help"). A click reports a data-tip-link event; the app knows which tip it showed.
 
@@ -743,46 +743,46 @@ A value shown beside an expression the pointer rests on (a debugger's data tip).
 
 A foldable region: `from` is the line that stays visible (a member's header), `to` its last line, both 1-BASED. A last line that ends in a closing bracket keeps that bracket visible (`foo() {…}`).
 
-- `from` — `from as Num`.
-- `to` — `to as Num`.
+- `from` — `from as Num`. The 1-based line that stays visible (the header).
+- `to` — `to as Num`. The 1-based last line it folds.
 
 ## CodeEditorSignatureHelp (value, import "gui/content")
 
 Signature help: the ways to call what the caret is inside (every overload), which one the arguments written so far match, and the parameter being typed. The app decides all three; the renderer only draws them, in a popup that hangs from `line`/`col` (1-based — the call's opening parenthesis) and, like completion's list, stays inside the editor's box.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
-- `signatures` — `signatures as List(of CodeEditorSignature)`.
-- `active` — `active as Num`.
+- `line` — `line as Num`. The 1-based line of the call's opening parenthesis.
+- `col` — `col as Num`. The 1-based column of the call's opening parenthesis.
+- `signatures` — `signatures as List(of CodeEditorSignature)`. Every way to call it.
+- `active` — `active as Num`. Which signature the arguments written so far match.
 - `activeParameter` — `activeParameter as Num`. In the active signature; -1 when the argument is past its last.
 
 ## CodeEditorHighlight (value, import "gui/content")
 
 One occurrence of the symbol under the caret (document highlight): 1-based line and columns, the end exclusive. A `declaration` is drawn differently from a use; a `write` is an assignment.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
-- `endCol` — `endCol as Num`.
-- `kind` — `kind as "declaration" or "write" or "read"`.
+- `line` — `line as Num`. The 1-based line of the occurrence.
+- `col` — `col as Num`. The 1-based column it starts at.
+- `endCol` — `endCol as Num`. The 1-based column it ends before.
+- `kind` — `kind as "declaration" or "write" or "read"`. Whether it is the declaration, a write or a read.
 
 ## CodeEditorSemanticToken (value, import "gui/content")
 
 One classified name: 1-based line and columns, the end exclusive. The renderer draws it over the syntax colouring; the app decides what it is.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
-- `endCol` — `endCol as Num`.
-- `type` — `type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"`.
-- `modifiers` — `modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")`.
+- `line` — `line as Num`. The 1-based line of the name.
+- `col` — `col as Num`. The 1-based column it starts at.
+- `endCol` — `endCol as Num`. The 1-based column it ends before.
+- `type` — `type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"`. What the name is (a class, a method, a field…).
+- `modifiers` — `modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")`. How it is drawn beyond its type (declaration, static, library…).
 
 ## CodeEditorInlayHint (value, import "gui/content")
 
 A label drawn in the text that is not part of it, at a 1-based place: a parameter's name before an argument (`parameter`, `path:`), a variable's class after its name (`type`, `: Date`). It never becomes text: copying, the caret and the document skip it.
 
-- `line` — `line as Num`.
-- `col` — `col as Num`.
-- `kind` — `kind as "parameter" or "type"`.
-- `label` — `label as String`.
+- `line` — `line as Num`. The 1-based line it is drawn on.
+- `col` — `col as Num`. The 1-based column it is drawn before.
+- `kind` — `kind as "parameter" or "type"`. A parameter's name before an argument, or a variable's type after it.
+- `label` — `label as String`. The text drawn.
 - `insert` — `insert as String or Null`. Double-clicking the hint writes this into the text at its place, as one ordinary edit (a type hint's annotation); absent, the hint is only drawn.
 
 ## CodeEditorSelection (value, import "gui/content")
@@ -846,7 +846,7 @@ One line of a console's transcript.
 A resource-keyed image's state (`MarkdownView.resources`): ready with its source, still loading, missing, or hidden.
 
 - `key` — `key as String`. The key an image block names as its source.
-- `state` — `state as "ready" or "loading" or "missing" or "hidden"`.
+- `state` — `state as "ready" or "loading" or "missing" or "hidden"`. Whether the image is ready, still loading, missing or hidden.
 - `source` — `source as String or Null`. The address to show once `ready`.
 
 ## RichTextTreeNode (value, import "gui/content")
@@ -1033,17 +1033,17 @@ The presentation moved.
 
 One value a place in the text takes: an argument's literal (`"left"`), a record's key.
 
-- `label` — `label as String`.
+- `label` — `label as String`. The value as the list shows it.
 - `apply` — `apply as String or Null`. What accepting it writes, when not the label (`"title": `).
-- `kind` — `kind as "value" or "key"`.
-- `detail` — `detail as String or Null`.
+- `kind` — `kind as "value" or "key"`. Whether it is a value an argument takes or a record key.
+- `detail` — `detail as String or Null`. A dim note beside the label (its type).
 
 ## CodeEditorSignature (value, import "gui/content")
 
 One way to call something: `every(ms: num, fn: Fn) → TimerHandle`.
 
-- `label` — `label as String`.
-- `parameters` — `parameters as List(of CodeEditorSignatureParameter)`.
+- `label` — `label as String`. The signature as written (`every(ms: num, fn: Fn) → TimerHandle`).
+- `parameters` — `parameters as List(of CodeEditorSignatureParameter)`. Where each parameter is written in the label.
 - `documentation` — `documentation as String or Null`. A paragraph under the list while this signature is the active one.
 
 ## CodeEditorHistoryStep (value, import "gui/content")
@@ -1099,8 +1099,8 @@ One card of a stack.
 
 One parameter of a signature: where it is written in the label (`[start, end)` string offsets), so the one being typed can be marked.
 
-- `start` — `start as Num`.
-- `end` — `end as Num`.
+- `start` — `start as Num`. Where the parameter starts in the signature's label (a string offset).
+- `end` — `end as Num`. Where the parameter ends in the label (exclusive).
 
 ## SlideObject (value, import "gui/content")
 
@@ -3109,10 +3109,10 @@ The sizes of a composed icon, in pixels.
 - `box` — `box as Num`. The square occupied by the icon.
 - `icon` — `icon as Num`. The main picture inside the square.
 - `overlay` — `overlay as Num or Null`. A file type mark over the picture.
-- `overlayOffset` — `overlayOffset as Num or Null`.
+- `overlayOffset` — `overlayOffset as Num or Null`. How far the file type mark sits from the picture's corner.
 - `inside` — `inside as Num or Null`. A symbol inside a folder.
-- `badge` — `badge as Num or Null`.
-- `accent` — `accent as Num or Null`.
+- `badge` — `badge as Num or Null`. A badge in the corner (an alias arrow, a share mark).
+- `accent` — `accent as Num or Null`. A small accent mark on the picture.
 
 ## CanvasPointerLockChangeEvent (value, import "gui/pictures")
 
@@ -4426,8 +4426,6 @@ A push button: the user clicks it (or presses Enter or Space on it) to act.
 - `menu=(_)` (Wren) — `menu=(value as Menu)`. Pressing the button (click, Enter, Space or Down) opens this menu's items, anchored under it; pressing it again closes it. The menu is live: bind its items' state, or fill it from its `onOpen`, and the open menu shows the change. An icon-only tool button gets the renderer's corner caret; a labeled one (a menubar's File, Help) draws no arrow.
 - `dropdown` (Wren) — `dropdown as Bool`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.
 - `dropdown=(_)` (Wren) — `dropdown=(value as Bool)`. A LABELED menu button that picks a value ("Run: Form1", a configuration): the renderer draws a caret after the label, in right padding this reserves. Pair with `.menu(…)`. An icon-only menu button needs no call (its corner caret is automatic), and a menubar item (File, Help) stays without one. `dropdown(false)` takes it back off, restoring the right padding the button had before.
-- `type` (Wren) — `type as "button" or "submit" or "reset"`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
-- `type=(_)` (Wren) — `type=(value as "button" or "submit" or "reset")`. Sets what the button does in a form: "button" (nothing more), "submit" or "reset".
 - `look(_)` → `gui/toolkit.Button.look` — `look(value as "standard" or "ghost" or "tool" or "icon" or "iconLabel")`. Sets the button's look: "standard", "ghost", "tool", "icon" or "iconLabel". A look's own face (padding, border, hover) applies unless the caller has set that property; set the look before the caption and the glyph.
 - `getLook()` → `gui/toolkit.Button.getLook` — `getLook() as "standard" or "ghost" or "tool" or "icon" or "iconLabel"`. The button's look.
 - `iconName(_)` → `gui/toolkit.Button.iconName` — `iconName(name as String)`. The glyph the button shows ("" for none). In the `tool` look it is the borderless icon face; `icon` and `iconLabel` are the glyph's own looks; a `standard` button shows it before its caption.
@@ -4956,8 +4954,6 @@ A one-line text field.
 - `static new(_)` (Wren) — `new(opts as InputOptions)`. Makes a text field; `bare` leaves off its border and background.
 - `password` (Wren) — `password as Bool`. Hides what is typed (or, given false, shows it again).
 - `password=(_)` (Wren) — `password=(value as Bool)`. Hides what is typed (or, given false, shows it again).
-- `type` (Wren) — `type as "text" or "url" or "date" or "time" or "number" or "password" or Null`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
-- `type=(_)` (Wren) — `type=(value as "text" or "url" or "date" or "time" or "number" or "password" or Null)`. Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.
 - `numericBounds` (Wren) — `numericBounds as NumericBounds or Null`. Sets the smallest and largest number the field takes, and its step.
 - `numericBounds=(_)` (Wren) — `numericBounds=(value as NumericBounds)`. Sets the smallest and largest number the field takes, and its step.
 - `numeric(_)` → `gui/toolkit.Input.numeric` — `numeric(opts as NumericRange)`. Makes the field take numbers between min and max (in steps of step).
@@ -5382,9 +5378,9 @@ A right-click on the window's frame (`Window.onContextMenu`): where, on the page
 
 Limits for a number field, each optional.
 
-- `min` — `min as Num or Null`.
-- `max` — `max as Num or Null`.
-- `step` — `step as Num or Null`.
+- `min` — `min as Num or Null`. The smallest number the field takes.
+- `max` — `max as Num or Null`. The largest number the field takes.
+- `step` — `step as Num or Null`. How far one step moves the number.
 
 ## ListboxRowSample (value, import "gui/toolkit")
 
@@ -6076,7 +6072,7 @@ One category and the rows under it. `content` is the composition slot for the af
 - `id` — `id as String`. Stable identity: a collapsed category stays collapsed across pushes.
 - `label` — `label as String or Null`. Omitted → the rows sit flush, with no category row.
 - `tools` — `tools as List(of Widget) or Null`. Right-hand affordances on the category row (Burst's "+ Add", an effect's move/remove buttons).
-- `specs` — `specs as List(of PropertySpec) or Null`.
+- `specs` — `specs as List(of PropertySpec) or Null`. Its rows, in order.
 - `content` — `content as List(of Widget) or Null`. Extra content below the rows, inside the category.
 
 ## PropertyBinding (value, import "gui/tools")
@@ -6127,7 +6123,7 @@ A row the host edits in a window of its own (a `dockLayout` row's "…", `onEdit
 
 A run of buttons; a rule separates it from the group before.
 
-- `items` — `items as List(of ToolPaletteItem)`.
+- `items` — `items as List(of ToolPaletteItem)`. Its buttons, in order.
 - `id` — `id as String or Null`. Names the group, for `groupVisible` and, with `own`, `groupValue`.
 - `own` — `own as Bool or Null`. Its tools are a single-selection set of their own — sub-tools that belong to one tool, like Slide's paint tools under Paint: pressed against `groupValue(id)` and reported by `onGroupPick`. Needs an `id`.
 - `label` — `label as String or Null`. A caption over its buttons, under the rule: whose tools these are (Wrench's Toolbox names each library's UserControls by its pack).
@@ -6151,10 +6147,10 @@ A surface size, in pixels.
 
 Fixed decoration the surface draws around its sized box (a window frame around a form's client area), in px.
 
-- `left` — `left as Num`.
-- `top` — `top as Num`.
-- `right` — `right as Num`.
-- `bottom` — `bottom as Num`.
+- `left` — `left as Num`. The decoration left of the box, in pixels.
+- `top` — `top as Num`. The decoration above the box, in pixels.
+- `right` — `right as Num`. The decoration right of the box, in pixels.
+- `bottom` — `bottom as Num`. The decoration below the box, in pixels.
 
 ## ArtboardResize (value, import "gui/tools")
 
@@ -6169,17 +6165,17 @@ A proposed surface size and where the drag is.
 
 A closed description of a window's chrome. Buttons default to shown and are then limited by the border (a `dialog` never shows maximize).
 
-- `title` — `title as String`.
+- `title` — `title as String`. The text in the titlebar.
 - `active` — `active as Bool or Null`. Active windows wear the striped titlebar; inactive ones fade. Default true.
-- `border` — `border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null`.
+- `border` — `border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null`. The kind of frame: sizable, fixed, dialog, tool or none.
 - `utility` — `utility as Bool or Null`. A compact utility titlebar on any border. `tool` implies it.
-- `close` — `close as Bool or Null`.
-- `minimize` — `minimize as Bool or Null`.
-- `maximize` — `maximize as Bool or Null`.
+- `close` — `close as Bool or Null`. Whether the close button shows.
+- `minimize` — `minimize as Bool or Null`. Whether the minimize button shows.
+- `maximize` — `maximize as Bool or Null`. Whether the maximize button shows.
 - `collapse` — `collapse as Bool or Null`. The roll-up button at the titlebar's right.
 - `toolbar` — `toolbar as WindowFrameToolbar or Null`. The window's toolbar, drawn between the titlebar and the client while it has an entry (a real window draws none for an empty one).
 - `document` — `document as Bool or Null`. Document title casing and icon.
-- `documentIcon` — `documentIcon as String or Null`.
+- `documentIcon` — `documentIcon as String or Null`. The document icon beside the title, by name.
 
 ## WindowFrameClientSize (value, import "gui/tools")
 
@@ -6339,7 +6335,7 @@ One row of a property grid, by `kind`: what it shows and how its value is edited
 - `families` — `families as List(of SelectOption) or Null`. The faces on offer: the value stored, and the name shown.
 - `minSize` — `minSize as Num or Null`. The smallest size the editor takes.
 - `maxSize` — `maxSize as Num or Null`. The largest size the editor takes.
-- `icons` — `icons as List(of String) or Null`.
+- `icons` — `icons as List(of String) or Null`. The icons the row offers, by name.
 
 ## ToolPaletteItem (value, import "gui/tools")
 

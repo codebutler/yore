@@ -205,6 +205,7 @@ export interface FontPropertySpec extends PropertySpecBase {
 /** A named glyph chosen from the host's available icon names. */
 export interface IconPropertySpec extends PropertySpecBase {
   readonly kind: "icon";
+  /** The icons the row offers, by name. */
   readonly icons: readonly string[];
 }
 
@@ -299,6 +300,7 @@ export interface PropertySection {
   /** Right-hand affordances on the category row (Burst's "+ Add", an
    *  effect's move/remove buttons). */
   readonly tools?: readonly Widget[];
+  /** Its rows, in order. */
   readonly specs?: readonly PropertySpec[];
   /** Extra content below the rows, inside the category. */
   readonly content?: readonly Widget[];

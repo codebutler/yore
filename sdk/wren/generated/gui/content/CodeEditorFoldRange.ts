@@ -11,5 +11,8 @@ export const CodeEditorFoldRange = defineValue("CodeEditorFoldRange", {
     "A foldable region: `from` is the line that stays visible (a member's header), `to` its last line, both 1-BASED. A last line that ends in a closing bracket keeps that bracket visible (`foo() {…}`).",
   docs: "",
   fields: { from: t.num, to: t.num },
-  fieldDocs: {},
+  fieldDocs: {
+    from: "The 1-based line that stays visible (the header).",
+    to: "The 1-based last line it folds.",
+  },
 });

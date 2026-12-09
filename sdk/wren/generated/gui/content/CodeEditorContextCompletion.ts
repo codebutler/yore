@@ -19,7 +19,10 @@ export const CodeEditorContextCompletion = defineValue("CodeEditorContextComplet
     options: t.list(t.value(CodeEditorContextOption)),
   },
   fieldDocs: {
+    line: "The 1-based line the completed word starts on.",
+    col: "The 1-based column the completed word starts at.",
     inString: "The place is inside a string literal: the typed word has no quote.",
     exclusive: "Only these; otherwise they lead the scope's own names.",
+    options: "The values offered.",
   },
 });

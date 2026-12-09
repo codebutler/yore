@@ -24,11 +24,6 @@ export const Input = defineClass("Input", {
       wren: { get: "return this.isPassword()", set: "this.password(value)" },
       reads: t.bool,
     }),
-    type: prop(
-      t.optional(t.enum(["text", "url", "date", "time", "number", "password"])),
-      'Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.',
-      { wren: { get: "return this.getType()", set: "this.type(value)" } },
-    ),
     numericBounds: prop(
       t.record(
         { min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) },

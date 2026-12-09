@@ -29,5 +29,11 @@ export const CodeEditorSemanticToken = defineValue("CodeEditorSemanticToken", {
       t.enum(["declaration", "static", "library", "binding", "imported", "deprecated"]),
     ),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    line: "The 1-based line of the name.",
+    col: "The 1-based column it starts at.",
+    endCol: "The 1-based column it ends before.",
+    type: "What the name is (a class, a method, a field…).",
+    modifiers: "How it is drawn beyond its type (declaration, static, library…).",
+  },
 });

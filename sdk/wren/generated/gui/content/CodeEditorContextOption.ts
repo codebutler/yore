@@ -16,5 +16,10 @@ export const CodeEditorContextOption = defineValue("CodeEditorContextOption", {
     kind: t.enum(["value", "key"]),
     detail: t.optional(t.string),
   },
-  fieldDocs: { apply: 'What accepting it writes, when not the label (`"title": `).' },
+  fieldDocs: {
+    label: "The value as the list shows it.",
+    apply: 'What accepting it writes, when not the label (`"title": `).',
+    kind: "Whether it is a value an argument takes or a record key.",
+    detail: "A dim note beside the label (its type).",
+  },
 });

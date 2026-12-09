@@ -17,6 +17,7 @@ export const DocumentResource = defineValue("DocumentResource", {
   },
   fieldDocs: {
     key: "The key an image block names as its source.",
+    state: "Whether the image is ready, still loading, missing or hidden.",
     source: "The address to show once `ready`.",
   },
 });

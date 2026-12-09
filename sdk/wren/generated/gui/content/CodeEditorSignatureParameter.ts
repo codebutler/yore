@@ -11,5 +11,8 @@ export const CodeEditorSignatureParameter = defineValue("CodeEditorSignaturePara
     "One parameter of a signature: where it is written in the label (`[start, end)` string offsets), so the one being typed can be marked.",
   docs: "",
   fields: { start: t.num, end: t.num },
-  fieldDocs: {},
+  fieldDocs: {
+    start: "Where the parameter starts in the signature's label (a string offset).",
+    end: "Where the parameter ends in the label (exclusive).",
+  },
 });

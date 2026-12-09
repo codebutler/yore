@@ -18,6 +18,9 @@ export const CodeEditorDataTip = defineValue("CodeEditorDataTip", {
     link: t.optional(t.string),
   },
   fieldDocs: {
+    line: "The 1-based line of the expression it describes.",
+    col: "The 1-based column the expression starts at.",
+    text: "The value shown.",
     detail: "A second paragraph under `text` (documentation under a signature).",
     link: 'A link at the foot of the tip, by its label ("Open in Help"). A click reports a data-tip-link event; the app knows which tip it showed.',
   },

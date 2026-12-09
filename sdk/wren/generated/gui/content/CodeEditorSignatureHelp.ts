@@ -18,5 +18,11 @@ export const CodeEditorSignatureHelp = defineValue("CodeEditorSignatureHelp", {
     active: t.num,
     activeParameter: t.num,
   },
-  fieldDocs: { activeParameter: "In the active signature; -1 when the argument is past its last." },
+  fieldDocs: {
+    line: "The 1-based line of the call's opening parenthesis.",
+    col: "The 1-based column of the call's opening parenthesis.",
+    signatures: "Every way to call it.",
+    active: "Which signature the arguments written so far match.",
+    activeParameter: "In the active signature; -1 when the argument is past its last.",
+  },
 });

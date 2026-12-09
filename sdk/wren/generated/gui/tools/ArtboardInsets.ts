@@ -11,5 +11,10 @@ export const ArtboardInsets = defineValue("ArtboardInsets", {
     "Fixed decoration the surface draws around its sized box (a window frame around a form's client area), in px.",
   docs: "",
   fields: { left: t.num, top: t.num, right: t.num, bottom: t.num },
-  fieldDocs: {},
+  fieldDocs: {
+    left: "The decoration left of the box, in pixels.",
+    top: "The decoration above the box, in pixels.",
+    right: "The decoration right of the box, in pixels.",
+    bottom: "The decoration below the box, in pixels.",
+  },
 });

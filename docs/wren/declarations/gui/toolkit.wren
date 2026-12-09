@@ -3223,14 +3223,6 @@ class Button is Widget {
   // padding the button had before.
   dropdown=(value as Bool)
 
-  // Sets what the button does in a form: "button" (nothing more), "submit" or
-  // "reset".
-  type as "button" or "submit" or "reset"
-
-  // Sets what the button does in a form: "button" (nothing more), "submit" or
-  // "reset".
-  type=(value as "button" or "submit" or "reset")
-
   // Sets the button's look: "standard", "ghost", "tool", "icon" or
   // "iconLabel". A look's own face (padding, border, hover) applies unless
   // the caller has set that property; set the look before the caption and the
@@ -4897,18 +4889,6 @@ class Input is TextControl {
   // Hides what is typed (or, given false, shows it again).
   password=(value as Bool)
 
-  // Date and time fields edit ISO-shaped text on Skia, validated when the
-  // draft commits; DOM uses its native segmented controls. `"color"` is
-  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
-  // `SearchField`, whose clear button every renderer draws.
-  type as "text" or "url" or "date" or "time" or "number" or "password" or Null
-
-  // Date and time fields edit ISO-shaped text on Skia, validated when the
-  // draft commits; DOM uses its native segmented controls. `"color"` is
-  // deliberately absent — use `ColorPicker` — and so is `"search"`: use
-  // `SearchField`, whose clear button every renderer draws.
-  type=(value as "text" or "url" or "date" or "time" or "number" or "password" or Null)
-
   // Sets the smallest and largest number the field takes, and its step.
   numericBounds as NumericBounds or Null
 
@@ -5891,10 +5871,13 @@ class WindowContextSample(of T as Window) {
 
 // Limits for a number field, each optional.
 class NumericBounds {
+  // The smallest number the field takes.
   min as Num or Null
 
+  // The largest number the field takes.
   max as Num or Null
 
+  // How far one step moves the number.
   step as Num or Null
 }
 

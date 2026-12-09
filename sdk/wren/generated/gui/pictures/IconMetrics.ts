@@ -22,6 +22,9 @@ export const IconMetrics = defineValue("IconMetrics", {
     box: "The square occupied by the icon.",
     icon: "The main picture inside the square.",
     overlay: "A file type mark over the picture.",
+    overlayOffset: "How far the file type mark sits from the picture's corner.",
     inside: "A symbol inside a folder.",
+    badge: "A badge in the corner (an alias arrow, a share mark).",
+    accent: "A small accent mark on the picture.",
   },
 });

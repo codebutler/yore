@@ -25,11 +25,17 @@ export const WindowFrameLook = defineValue("WindowFrameLook", {
     documentIcon: t.optional(t.string),
   },
   fieldDocs: {
+    title: "The text in the titlebar.",
     active: "Active windows wear the striped titlebar; inactive ones fade. Default true.",
+    border: "The kind of frame: sizable, fixed, dialog, tool or none.",
     utility: "A compact utility titlebar on any border. `tool` implies it.",
+    close: "Whether the close button shows.",
+    minimize: "Whether the minimize button shows.",
+    maximize: "Whether the maximize button shows.",
     collapse: "The roll-up button at the titlebar's right.",
     toolbar:
       "The window's toolbar, drawn between the titlebar and the client while it has an entry (a real window draws none for an empty one).",
     document: "Document title casing and icon.",
+    documentIcon: "The document icon beside the title, by name.",
   },
 });

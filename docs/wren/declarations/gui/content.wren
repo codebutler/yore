@@ -1515,8 +1515,10 @@ class RichTextFailure {
 // literal too, where the vocabulary scope offers nothing. The app pushes a
 // new value as the caret moves; null offers none.
 class CodeEditorContextCompletion {
+  // The 1-based line the completed word starts on.
   line as Num
 
+  // The 1-based column the completed word starts at.
   col as Num
 
   // The place is inside a string literal: the typed word has no quote.
@@ -1525,6 +1527,7 @@ class CodeEditorContextCompletion {
   // Only these; otherwise they lead the scope's own names.
   exclusive as Bool
 
+  // The values offered.
   options as List(of CodeEditorContextOption)
 }
 
@@ -1536,14 +1539,19 @@ class CodeEditorContextCompletion {
 // document, so a diagnostic left over from a run against longer source can
 // never address past the end.
 class CodeEditorDiagnostic {
+  // The 1-based line it marks.
   line as Num
 
+  // The 1-based column its squiggle starts at (absent: the line's text).
   col as Num or Null
 
+  // The 1-based column its squiggle ends before.
   endCol as Num or Null
 
+  // What is wrong, shown when the pointer rests on it.
   message as String
 
+  // How bad it is: "error", "warning" or "info".
   severity as "error" or "warning" or "info"
 }
 
@@ -1561,10 +1569,13 @@ class CodeEditorTestMark {
 // tip). `line`/`col` are the 1-based start of the expression the editor
 // reported in its hover; a tip for any other place is not shown.
 class CodeEditorDataTip {
+  // The 1-based line of the expression it describes.
   line as Num
 
+  // The 1-based column the expression starts at.
   col as Num
 
+  // The value shown.
   text as String
 
   // A second paragraph under `text` (documentation under a signature).
@@ -1579,8 +1590,10 @@ class CodeEditorDataTip {
 // header), `to` its last line, both 1-BASED. A last line that ends in a
 // closing bracket keeps that bracket visible (`foo() {…}`).
 class CodeEditorFoldRange {
+  // The 1-based line that stays visible (the header).
   from as Num
 
+  // The 1-based last line it folds.
   to as Num
 }
 
@@ -1590,12 +1603,16 @@ class CodeEditorFoldRange {
 // that hangs from `line`/`col` (1-based — the call's opening parenthesis)
 // and, like completion's list, stays inside the editor's box.
 class CodeEditorSignatureHelp {
+  // The 1-based line of the call's opening parenthesis.
   line as Num
 
+  // The 1-based column of the call's opening parenthesis.
   col as Num
 
+  // Every way to call it.
   signatures as List(of CodeEditorSignature)
 
+  // Which signature the arguments written so far match.
   active as Num
 
   // In the active signature; -1 when the argument is past its last.
@@ -1606,26 +1623,35 @@ class CodeEditorSignatureHelp {
 // line and columns, the end exclusive. A `declaration` is drawn differently
 // from a use; a `write` is an assignment.
 class CodeEditorHighlight {
+  // The 1-based line of the occurrence.
   line as Num
 
+  // The 1-based column it starts at.
   col as Num
 
+  // The 1-based column it ends before.
   endCol as Num
 
+  // Whether it is the declaration, a write or a read.
   kind as "declaration" or "write" or "read"
 }
 
 // One classified name: 1-based line and columns, the end exclusive. The
 // renderer draws it over the syntax colouring; the app decides what it is.
 class CodeEditorSemanticToken {
+  // The 1-based line of the name.
   line as Num
 
+  // The 1-based column it starts at.
   col as Num
 
+  // The 1-based column it ends before.
   endCol as Num
 
+  // What the name is (a class, a method, a field…).
   type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"
 
+  // How it is drawn beyond its type (declaration, static, library…).
   modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")
 }
 
@@ -1634,12 +1660,16 @@ class CodeEditorSemanticToken {
 // class after its name (`type`, `: Date`). It never becomes text: copying,
 // the caret and the document skip it.
 class CodeEditorInlayHint {
+  // The 1-based line it is drawn on.
   line as Num
 
+  // The 1-based column it is drawn before.
   col as Num
 
+  // A parameter's name before an argument, or a variable's type after it.
   kind as "parameter" or "type"
 
+  // The text drawn.
   label as String
 
   // Double-clicking the hint writes this into the text at its place, as one
@@ -1741,6 +1771,7 @@ class DocumentResource {
   // The key an image block names as its source.
   key as String
 
+  // Whether the image is ready, still loading, missing or hidden.
   state as "ready" or "loading" or "missing" or "hidden"
 
   // The address to show once `ready`.
@@ -2062,20 +2093,25 @@ class SlidePlayNavigation(of T as Slide) {
 // One value a place in the text takes: an argument's literal (`"left"`), a
 // record's key.
 class CodeEditorContextOption {
+  // The value as the list shows it.
   label as String
 
   // What accepting it writes, when not the label (`"title": `).
   apply as String or Null
 
+  // Whether it is a value an argument takes or a record key.
   kind as "value" or "key"
 
+  // A dim note beside the label (its type).
   detail as String or Null
 }
 
 // One way to call something: `every(ms: num, fn: Fn) → TimerHandle`.
 class CodeEditorSignature {
+  // The signature as written (`every(ms: num, fn: Fn) → TimerHandle`).
   label as String
 
+  // Where each parameter is written in the label.
   parameters as List(of CodeEditorSignatureParameter)
 
   // A paragraph under the list while this signature is the active one.
@@ -2160,8 +2196,10 @@ class SlideCard {
 // One parameter of a signature: where it is written in the label (`[start,
 // end)` string offsets), so the one being typed can be marked.
 class CodeEditorSignatureParameter {
+  // Where the parameter starts in the signature's label (a string offset).
   start as Num
 
+  // Where the parameter ends in the label (exclusive).
   end as Num
 }
 

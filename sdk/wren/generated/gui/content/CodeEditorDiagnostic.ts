@@ -17,5 +17,11 @@ export const CodeEditorDiagnostic = defineValue("CodeEditorDiagnostic", {
     message: t.string,
     severity: t.enum(["error", "warning", "info"]),
   },
-  fieldDocs: {},
+  fieldDocs: {
+    line: "The 1-based line it marks.",
+    col: "The 1-based column its squiggle starts at (absent: the line's text).",
+    endCol: "The 1-based column its squiggle ends before.",
+    message: "What is wrong, shown when the pointer rests on it.",
+    severity: 'How bad it is: "error", "warning" or "info".',
+  },
 });

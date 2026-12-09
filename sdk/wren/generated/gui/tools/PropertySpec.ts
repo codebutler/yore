@@ -54,5 +54,6 @@ export const PropertySpec = defineValue("PropertySpec", {
     families: "The faces on offer: the value stored, and the name shown.",
     minSize: "The smallest size the editor takes.",
     maxSize: "The largest size the editor takes.",
+    icons: "The icons the row offers, by name.",
   },
 });

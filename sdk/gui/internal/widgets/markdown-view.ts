@@ -147,6 +147,7 @@ export const DOCUMENT_LOOK: DocumentLook = {
 export interface DocumentResource {
   /** The key an image block names as its source. */
   readonly key: string;
+  /** Whether the image is ready, still loading, missing or hidden. */
   readonly state: "ready" | "loading" | "missing" | "hidden";
   /** The address to show once `ready`. */
   readonly source?: string;

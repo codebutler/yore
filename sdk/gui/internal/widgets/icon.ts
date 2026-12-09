@@ -20,10 +20,13 @@ export interface IconMetrics {
   readonly icon: number;
   /** A file type mark over the picture. */
   readonly overlay?: number;
+  /** How far the file type mark sits from the picture's corner. */
   readonly overlayOffset?: number;
   /** A symbol inside a folder. */
   readonly inside?: number;
+  /** A badge in the corner (an alias arrow, a share mark). */
   readonly badge?: number;
+  /** A small accent mark on the picture. */
   readonly accent?: number;
 }
 

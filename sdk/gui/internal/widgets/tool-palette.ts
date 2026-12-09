@@ -77,6 +77,7 @@ export interface ToolPaletteItem {
 
 /** A run of buttons; a rule separates it from the group before. */
 export interface ToolPaletteGroup {
+  /** Its buttons, in order. */
   readonly items: readonly ToolPaletteItem[];
   /** Names the group, for `groupVisible` and, with `own`, `groupValue`. */
   readonly id?: string;

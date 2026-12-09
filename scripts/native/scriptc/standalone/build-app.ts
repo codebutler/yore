@@ -9,7 +9,6 @@ import {
   symlinkSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
@@ -327,6 +326,18 @@ async function bundleBunWrenWorker(source: string) {
   return join(source, "wren-worker.mjs");
 }
 
+/** Whether `dir` or a directory above it holds `node_modules/@types/node`,
+ *  where ScriptC's declaration lookup looks. Looked for on disk: Bun's module
+ *  resolution also finds packages in its global install cache, which ScriptC
+ *  never reads, so `createRequire(...).resolve` answers yes for a directory
+ *  ScriptC finds no types in. */
+export function installedNodeTypes(dir: string): boolean {
+  for (let at = resolve(dir); ; at = dirname(at)) {
+    if (existsSync(join(at, "node_modules", "@types", "node", "package.json"))) return true;
+    if (dirname(at) === at) return false;
+  }
+}
+
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
 async function writeSource(id: string, destination: string, bun: boolean) {
@@ -335,11 +346,8 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   // ScriptC starts declaration lookup at the generated entry. An external
   // output directory therefore needs access to the project's installed types.
   const entry = join(source, "main.ts");
-  try {
-    createRequire(entry).resolve("@types/node/package.json");
-  } catch {
+  if (!installedNodeTypes(source))
     symlinkSync(join(repository, "node_modules"), join(source, "node_modules"), "dir");
-  }
   const selected = await writeAppPackage(id, join(source, "package.ts"));
   const wren = selected.kind === "wap";
   const worker = fileURLToPath(new URL("./bidi-worker.ts", import.meta.url));

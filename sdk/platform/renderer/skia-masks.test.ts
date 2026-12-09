@@ -1368,3 +1368,53 @@ test("idle vector masks are kept by memory, not by count: 600 scrolled-past icon
     masks.dispose();
   }
 });
+
+test("a mask drawn before its icon arrived loads in the frame when the host reads at once", () => {
+  const sourceNow = "img/icons/pixelarticons/read-now-test.svg";
+  let asyncReads = 0;
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => {
+      asyncReads++;
+      // Never arrives: only the synchronous read can draw the icon.
+      return new Promise<Uint8Array>(() => {});
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(7, sourceNow);
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.TRANSPARENT);
+    masks.draw(7, canvas, rect, color);
+    expect(syncReads).toBe(1);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+    const pixels = requireFixture(
+      canvas.readPixels(0, 0, {
+        width: 24,
+        height: 24,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+    // The left half of the icon is filled; the right half is empty.
+    expect(pixels[(12 * 24 + 4) * 4 + 3]).toBeGreaterThan(0);
+    expect(pixels[(12 * 24 + 20) * 4 + 3]).toBe(0);
+    expect(masks.cache.frameMisses.loading).toBe(0);
+    expect(asyncReads).toBeLessThanOrEqual(1);
+  } finally {
+    surface.delete();
+    masks.dispose();
+  }
+});

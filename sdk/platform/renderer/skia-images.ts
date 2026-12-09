@@ -19,6 +19,22 @@ interface ImageEntry {
   pending: boolean;
 }
 
+/** Image widgets drawn since the last `takeImageFrameMisses`: with their
+ *  image, and still waiting for it (drawn blank). Counted by the painter for
+ *  `yore.skia.maskMissDebug`. */
+const imageFrameMisses = { drawn: 0, pending: 0 };
+
+export function countImageDraw(drawn: boolean): void {
+  if (drawn) imageFrameMisses.drawn++;
+  else imageFrameMisses.pending++;
+}
+
+export function takeImageFrameMisses(): { drawn: number; pending: number } {
+  const misses = { ...imageFrameMisses };
+  imageFrameMisses.drawn = imageFrameMisses.pending = 0;
+  return misses;
+}
+
 /** Renderer-private native image ownership. Sources are read by the selected host. */
 export class SkiaImages<TKey = WidgetId> {
   readonly #entries = new Map<TKey, ImageEntry>();

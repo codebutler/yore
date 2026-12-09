@@ -353,3 +353,36 @@ test("an asynchronous failure does not stall later source jobs", async () => {
     completionMs: 8,
   });
 });
+
+test("a promoted key's waiting jobs run first, in their order", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const job = (name: string, key: string) =>
+    f.queue.enqueue(() => fixturePromise(() => void ran.push(name)), "read", false, key);
+  const jobs = [job("a", "x"), job("b", "y"), job("c", "z"), job("d", "y")];
+  f.queue.promote("y");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["b", "d", "a", "c"]);
+});
+
+test("soon runs a job at once until the jobs run that way spend a slice budget", async () => {
+  const f = fixture();
+  let at = 0;
+  const now: number[] = [];
+  const job = () =>
+    f.queue.soon(
+      () =>
+        fixturePromise(() => {
+          f.cost(0.8);
+          now.push(++at);
+        }),
+      "source",
+    );
+  const jobs = [job(), job(), job(), job()];
+  // 0.8 + 0.8 + 0.8 passes the 2 ms budget: the fourth waits for a slice.
+  expect(now).toEqual([1, 2, 3]);
+  f.frame();
+  await Promise.all(jobs);
+  expect(now).toEqual([1, 2, 3, 4]);
+});

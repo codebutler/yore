@@ -4,6 +4,7 @@
 // a Bun-compiled executable runs it on the FFI ones.
 import { bindMacosAppPlatform } from "./bindings.ts";
 import { presentPackage } from "./presentation.ts";
+import type { AssetReader } from "./window.ts";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -31,6 +32,9 @@ export interface PackagedAppPlatform {
   native(): Parameters<typeof presentPackage>[1] & { dispose(): void };
   layout: Parameters<typeof presentPackage>[2];
   readAsset(path: string): Promise<ArrayBuffer>;
+  /** The same read done at once, where the assets are local: a mask drawn
+   *  before its icon arrived then loads in that frame instead of blank. */
+  readAssetNow?(path: string): ArrayBuffer;
   /** The app's preferences store in its profile folder. */
   storage(profile: string): StorageHost & { dispose(): void };
   /** SQLite, for the settings and identity every app shares. */
@@ -73,7 +77,7 @@ export async function runPackagedAppOn(
             pkg,
             native,
             platform.layout,
-            (path) => platform.readAsset(path),
+            assetReader(platform),
             { appDataRoot, records: files },
             bindings,
           );
@@ -147,4 +151,13 @@ export function openPackagedStorage(
     }
     throw error;
   }
+}
+
+function assetReader(platform: PackagedAppPlatform): AssetReader {
+  const read: AssetReader = (path) => platform.readAsset(path);
+  if (platform.readAssetNow) {
+    const now = platform.readAssetNow.bind(platform);
+    read.now = now;
+  }
+  return read;
 }

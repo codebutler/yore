@@ -44,7 +44,7 @@ import {
 import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
-import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
@@ -123,10 +123,30 @@ export interface StandaloneApp {
   mount(environment: UiEnvironment): Promise<StandaloneWindow>;
 }
 
+/** Reads a packaged asset. `now` is the same read done at once, for a
+ *  toolchain whose assets are local (`UiEnvironmentServices.assets.readNow`). */
+export interface AssetReader {
+  (path: string): Promise<ArrayBuffer>;
+  now?: (path: string) => ArrayBuffer;
+}
+
+function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
+  const now = readAsset.now;
+  return {
+    async read(path: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const bytes = await readAsset(path);
+      signal?.throwIfAborted();
+      return new Uint8Array(bytes);
+    },
+    ...(now ? { readNow: (path: string) => new Uint8Array(now(path)) } : {}),
+  };
+}
+
 export async function runStandaloneWindow(
   native: ReturnType<typeof createNativeSkiaFromBindings>,
   layout: SkiaLayoutProvider,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
+  readAsset: AssetReader,
   app: StandaloneApp,
 ) {
   const fonts = await loadCoreFontAssets(readAsset);
@@ -156,14 +176,7 @@ export async function runStandaloneWindow(
     if (!surface) throw new Error("Could not allocate the native backing surface");
     return surface;
   }
-  const assets = {
-    async read(path: string, signal?: AbortSignal) {
-      signal?.throwIfAborted();
-      const bytes = await readAsset(path);
-      signal?.throwIfAborted();
-      return new Uint8Array(bytes);
-    },
-  };
+  const assets = assetService(readAsset);
   let surface = newSurface();
   const layoutEnvironment = {
     metrics: metrics(status.geometry.geometry.width, status.geometry.geometry.height),
@@ -485,21 +498,14 @@ export interface StandaloneAppSpec {
 export async function runStandaloneApp(
   native: ReturnType<typeof createNativeSkiaFromBindings>,
   layout: SkiaLayoutProvider,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
+  readAsset: AssetReader,
   spec: StandaloneAppSpec,
 ) {
   const fonts = await loadCoreFontAssets(readAsset);
   const text = new SkiaText(native.kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const assets = {
-    async read(path: string, signal?: AbortSignal) {
-      signal?.throwIfAborted();
-      const bytes = await readAsset(path);
-      signal?.throwIfAborted();
-      return new Uint8Array(bytes);
-    },
-  };
+  const assets = assetService(readAsset);
   const app = native.createApp();
   // Wakes the loop's idle wait for work scheduled or a window invalidated
   // while it waits (an image landing, a timer's callback).

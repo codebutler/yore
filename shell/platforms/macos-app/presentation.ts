@@ -6,7 +6,7 @@ import { startPackagedSession } from "./session.ts";
 import type { SingleAppBinding } from "./runtime.ts";
 import { openLink } from "../../../sdk/platform/link-opener.ts";
 import { nativeClipboardHost } from "../../../sdk/platform/native/clipboard.ts";
-import { runStandaloneApp, type StandaloneAppSpec } from "./window.ts";
+import { runStandaloneApp, type AssetReader, type StandaloneAppSpec } from "./window.ts";
 import { createRealFileSystem } from "../../../sdk/system/files/internal/real-file-system.ts";
 import type { RealFileRecords } from "../../../sdk/system/files/internal/real-file-records.ts";
 import { realFileOperations } from "../../../sdk/platform/real-files.ts";
@@ -55,7 +55,7 @@ export async function presentPackage(
   pkg: AppPackage,
   native: Parameters<typeof runStandaloneApp>[0] & NativeFilePanels,
   layout: Parameters<typeof runStandaloneApp>[1],
-  readAsset: (path: string) => Promise<ArrayBuffer>,
+  readAsset: AssetReader,
   /** Where app data folders are (`~/Library/Application Support/Yore`), and
    *  the records of real files every app shares (session-only without). */
   realFiles: { readonly appDataRoot: string; readonly records?: RealFileRecords },

@@ -77,7 +77,7 @@ import type {
 } from "./types.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import type { LaidOutScene } from "./scene-layout.ts";
-import type { SkiaImages } from "./skia-images.ts";
+import { countImageDraw, type SkiaImages } from "./skia-images.ts";
 import type { PdfOverlayBox } from "./skia-pdf-pages.ts";
 import { SkiaTextShadowError, type ParagraphSelection } from "./skia-paragraph.ts";
 import type { TextRange } from "./text-selection.ts";
@@ -1608,6 +1608,13 @@ export class SkiaPainter {
               : node.kind === "image" || node.kind === "pdf-page" || rasterGlyph
                 ? this.images?.get(id)
                 : null;
+          if (
+            node.kind === "image" &&
+            content.width > 0 &&
+            content.height > 0 &&
+            !canvas.quickReject(this.#rect(content))
+          )
+            countImageDraw(raster !== null && raster !== undefined);
           if (raster && content.width > 0 && content.height > 0) {
             const width = raster.width(),
               height = raster.height();

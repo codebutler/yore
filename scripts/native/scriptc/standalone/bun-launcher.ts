@@ -8,6 +8,7 @@
 // from disk. The modules' other resources (wasm, fonts, icons) are read from
 // the resource root the executable was built with
 // (`Symbol.for("yore.packaged.resources")`, set before this module loads).
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,10 @@ export async function runBunPackagedApp(
         layout: { engine: wasmYogaEngine, threaded: false },
         async readAsset(path) {
           const bytes = await readFile(join(root, path));
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        readAssetNow(path) {
+          const bytes = readFileSync(join(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         storage: createNativeStorage,

@@ -7,6 +7,7 @@ type Job = {
   resolve: (value: unknown) => void;
   reject: (error: unknown) => void;
   queuedAt?: number;
+  key?: string;
 };
 type KindStats = {
   started: number;
@@ -52,6 +53,8 @@ export class SkiaMaskJobs {
   #droppedSlices = 0;
   readonly #kinds = new Map<Kind, KindStats>();
   readonly #work = { slices: 0, jobs: 0, ms: 0 };
+  // Time spent on jobs run at once (`soon`) since the last slice began.
+  #inlineMs = 0;
   profiling = false;
   constructor(
     // The time budget bounds a slice. The count only stops a runaway of
@@ -70,11 +73,12 @@ export class SkiaMaskJobs {
   get queued(): number {
     return this.#jobs.length;
   }
-  enqueue<T>(run: () => Promise<T>, kind: Kind, priority = false): Promise<T> {
+  enqueue<T>(run: () => Promise<T>, kind: Kind, priority = false, key?: string): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const job: Job = {
         run,
         kind,
+        key,
         resolve: (value) => {
           resolve(value as T);
         },
@@ -86,6 +90,36 @@ export class SkiaMaskJobs {
       this.#request();
     });
   }
+  /** Runs a job at once while the jobs run this way since the last slice
+   *  have taken less than the slice budget, and queues it otherwise: the
+   *  next step of work already under way (an icon whose bytes have arrived)
+   *  need not wait a turn for the next slice. */
+  soon<T>(run: () => Promise<T>, kind: Kind, key?: string): Promise<T> {
+    if (this.#inlineMs >= this.budgetMs) return this.enqueue(run, kind, false, key);
+    const start = this.now();
+    try {
+      return run();
+    } finally {
+      const elapsed = this.now() - start;
+      this.#inlineMs += elapsed;
+      this.#work.jobs++;
+      this.#work.ms += elapsed;
+    }
+  }
+  /** Moves the waiting jobs enqueued with `key` to the front, keeping their
+   *  order: work for something already on screen goes before prefetch. */
+  promote(key: string): void {
+    let at = 0;
+    for (let i = 0; i < this.#jobs.length; i++) {
+      const job = this.#jobs[i];
+      if (job?.key !== key) continue;
+      if (i !== at) {
+        this.#jobs.splice(i, 1);
+        this.#jobs.splice(at, 0, job);
+      }
+      at++;
+    }
+  }
   #request(): void {
     if (this.#scheduled || !this.#jobs.length) return;
     this.#scheduled = true;
@@ -95,6 +129,7 @@ export class SkiaMaskJobs {
   }
   #drain(): void {
     const start = this.now();
+    this.#inlineMs = 0;
     let built = 0,
       maxJobMs = 0;
     while (

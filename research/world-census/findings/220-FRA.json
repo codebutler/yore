@@ -5,7 +5,7 @@
   "researchedBy": [
     "w-europe"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en",
     "fr"
@@ -3311,17 +3311,6 @@
         "2026-11-24",
         "2026-11-25T01:18:51Z"
       ]
-    },
-    {
-      "category": "directories",
-      "host": "catalogue.bnf.fr",
-      "query": "bib.anywhere all \"pages jaunes disque optique\" (SRU)",
-      "error": "RemoteDisconnected; earlier IncompleteRead on bib.title all \"pages jaunes\"",
-      "attempts": [
-        "2026-11-25T15:24Z RemoteDisconnected",
-        "2026-11-25T15:23Z IncompleteRead"
-      ],
-      "language": "fr"
     }
   ],
   "directories": {
@@ -3508,6 +3497,76 @@
           }
         ],
         "caveats": "Run dates beyond 1994-1996 not stated."
+      },
+      {
+        "id": "fr-pagespro-cd",
+        "name": "Les Pages PRO (Pages Jaunes CD-ROM)",
+        "publisher": "Pages Jaunes",
+        "medium": "cd-rom",
+        "listings": "business",
+        "edition": 1996,
+        "years": [
+          {
+            "from": 1996,
+            "to": 2001,
+            "basis": "release"
+          }
+        ],
+        "vintage": "BnF legal-deposit series PER MDC-373: Novembre 1996, Novembre 1997 (petit & grand formats), Novembre 1999-2000, Novembre 2000-2001 (D.L. 2001)",
+        "records": {
+          "total": null,
+          "business": null,
+          "residential": null,
+          "basis": "unknown"
+        },
+        "fields": {
+          "classification": "unknown",
+          "geocodes": "unknown",
+          "finePostcode": "unknown",
+          "houseNumbers": "unknown",
+          "fax": "unknown"
+        },
+        "format": "CD-ROM (12 cm)",
+        "decode": "not-decoded",
+        "availability": {
+          "state": "manual",
+          "url": "https://catalogue.bnf.fr/ark:/12148/cb386342490",
+          "checked": "2026-12-09",
+          "method": "BnF catalogue SRU: PER MDC-373, Tolbiac Audiovisuel (on-site consultation)"
+        },
+        "licence": "commercial",
+        "evidence": [
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb386342490",
+            "note": "BnF SRU FRBNF386342490000005: Novembre 1996, les pages PRO, version petit (1 CD-ROM, Déposant : PAGES JAUNES, PER MDC-373)"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb386342506",
+            "note": "BnF SRU FRBNF386342500000006: Novembre 1997, les pages PRO version petit"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb38634252w",
+            "note": "BnF SRU: Novembre 1997, le pages PRO version grand format"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb38634251j",
+            "note": "BnF SRU: Novembre 1999-2000, les pages PRO"
+          },
+          {
+            "url": "https://catalogue.bnf.fr/ark:/12148/cb386343316",
+            "note": "BnF SRU FRBNF386343310000006: Novembre 2000-2001, les pages PRO"
+          }
+        ],
+        "languages": [
+          "fr"
+        ],
+        "verified": true,
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir",
+          "date": "2026-12-09"
+        },
+        "extent": "national"
       }
     ],
     "searches": [
@@ -3616,6 +3675,22 @@
         "query": "title:(kompass) AND mediatype:(software OR data)",
         "result": "none",
         "note": "numFound 9. Kompass discs on IA: Mexico 1993 and an untitled 'Kompass CD ROM' (country unknown); none for this region."
+      },
+      {
+        "id": "fr-dir-bnf-3",
+        "date": "2026-12-09",
+        "language": "fr",
+        "origin": {
+          "kind": "agent",
+          "region": "w-europe-dir"
+        },
+        "where": "BnF SRU",
+        "query": "bib.anywhere all \"pages jaunes disque optique\"; bib.title all \"pages jaunes\" and bib.anywhere any \"disque cédérom cd-rom\"",
+        "result": "hit",
+        "sources": [
+          "fr-pagespro-cd"
+        ],
+        "note": "Retried 2026-12-09 (Crawl-delay 5 honoured): 9 records for the first query (5 Les Pages PRO CD-ROM issues deposited by Pages Jaunes, Nov 1996-Nov 2000-2001, shelfmark PER MDC-373; 4 Pages Jaunes éditions interactive culture discs); 0 records for the title query."
       }
     ],
     "manual": [
@@ -3630,12 +3705,18 @@
         "url": "https://catalogue.bnf.fr/ark:/12148/cb37722238p",
         "reason": "other",
         "note": "Held by the BnF (on-site consultation only); country coverage not stated."
+      },
+      {
+        "source": "fr-pagespro-cd",
+        "url": "https://catalogue.bnf.fr/ark:/12148/cb386342490",
+        "reason": "other",
+        "note": "Held by the BnF (PER MDC-373, Tolbiac Audiovisuel, on-site consultation only)."
       }
     ],
     "researchedBy": [
       "w-europe-dir"
     ],
-    "updated": "2026-11-25",
-    "note": "Unconfirmed leads: a France Télécom annuaire / PagesJaunes CD-ROM (Solocal: porting the annuaire électronique to computers began 1995) — no edition found; BnF SRU failed for 'pages jaunes'. Kompass France CD-ROM and EKOD confirmed from BnF."
+    "updated": "2026-12-09",
+    "note": "Les Pages PRO (Pages Jaunes CD-ROMs, 1996-2001), Kompass France CD-ROM, and EKOD confirmed from BnF legal-deposit catalogue records (on-site consultation)."
   }
 }

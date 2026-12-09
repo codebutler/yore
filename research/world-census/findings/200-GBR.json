@@ -2,29 +2,71 @@
   "schema": 1,
   "entity": "200-GBR",
   "status": "complete",
-  "researchedBy": ["w-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["cy", "de", "en", "fr"],
+  "researchedBy": [
+    "w-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "cy",
+    "de",
+    "en",
+    "fr"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["egm-old", "dcw-original", "natural-earth", "s001", "s002"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "egm-old",
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["os-mastermap-2001"],
-      "searches": ["os-meridian", "os-addresspoint", "s015", "s017"]
+      "sources": [
+        "os-mastermap-2001"
+      ],
+      "searches": [
+        "os-meridian",
+        "os-addresspoint",
+        "s015",
+        "s017"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["ukborders-census-boundaries"],
-      "searches": ["s006", "s010", "s014", "s016", "s018"]
+      "sources": [
+        "ukborders-census-boundaries"
+      ],
+      "searches": [
+        "s006",
+        "s010",
+        "s014",
+        "s016",
+        "s018"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["gbhgis-vision-of-britain"],
-      "searches": ["campop", "s004", "s005", "s008", "s009", "s024"]
+      "sources": [
+        "gbhgis-vision-of-britain"
+      ],
+      "searches": [
+        "campop",
+        "s004",
+        "s005",
+        "s008",
+        "s009",
+        "s024"
+      ]
     },
     "commercial": {
       "state": "found",
@@ -55,17 +97,31 @@
         "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
         "cat-2000-route-britain-2000-2001-2002-edition"
       ],
-      "searches": ["s022", "s027", "s028"]
+      "searches": [
+        "s022",
+        "s027",
+        "s028",
+        "s029"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s011", "s012", "s013", "s025", "s026"]
+      "searches": [
+        "s011",
+        "s012",
+        "s013",
+        "s025",
+        "s026"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s003", "s007"]
+      "searches": [
+        "s003",
+        "s007"
+      ]
     }
   },
   "sources": [
@@ -74,7 +130,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -120,7 +178,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -162,7 +222,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -204,7 +266,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -246,7 +310,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -287,7 +353,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "route66-britain-99",
       "name": "ROUTE 66 Britain 99",
       "publisher": "ROUTE 66",
@@ -328,7 +396,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-express-gb",
       "name": "Microsoft AutoRoute Express Great Britain 97/98",
       "publisher": "Microsoft",
@@ -369,7 +439,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-2003-eur",
       "globalId": "autoroute-2003-eur",
       "name": "Microsoft AutoRoute 2003 (Europe edition)",
@@ -417,7 +489,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-2005-eur",
       "globalId": "autoroute-2005-eur",
       "name": "Microsoft AutoRoute 2005 (Europe)",
@@ -465,7 +539,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "mappoint-2001-eur",
       "globalId": "mappoint-2001-eur",
       "name": "Microsoft MapPoint 2001 Europe (GEO8EU)",
@@ -513,7 +589,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "id": "visual-map-europa-1997",
       "globalId": "visual-map-europa-1997",
       "name": "Visual map Europa (route planner with digital travel information system)",
@@ -557,7 +635,9 @@
       "routing": "no",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "ukborders-census-boundaries",
       "globalId": "ukborders-census-boundaries",
       "name": "UKBORDERS / Census boundary data (enumeration-district and later census geographies)",
@@ -600,7 +680,9 @@
       "routing": "no",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gbhgis-vision-of-britain",
       "globalId": "gbhgis-vision-of-britain",
       "name": "Great Britain Historical GIS (A Vision of Britain through Time)",
@@ -643,7 +725,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -691,7 +775,9 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "os-mastermap-2001",
       "globalId": "os-mastermap-2001",
       "name": "OS MasterMap (launched November 2001)",
@@ -734,7 +820,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "id": "ptv-map-travel-europe-2006",
       "globalId": "ptv-map-travel-europe-2006",
       "name": "Map & Travel: Travel Planner Europe 2006 - Premium Edition (per-country editions)",
@@ -782,7 +870,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1988-autoroute-dos-later-mac-atari-st-psion",
       "globalId": "cat-1988-autoroute-dos-later-mac-atari-st-psion",
       "name": "AutoRoute (DOS; later Mac, Atari ST, Psion) (NextBase)",
@@ -825,7 +915,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1989-autoroute-plus-villages-landmarks-fleet-fea",
       "globalId": "cat-1989-autoroute-plus-villages-landmarks-fleet-fea",
       "name": "AutoRoute Plus (villages, landmarks; fleet features) (NextBase)",
@@ -872,7 +964,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
       "globalId": "cat-1994-route-66-1-5-0-uk-ireland-macintosh",
       "name": "ROUTE 66 1.5.0 UK & Ireland (Macintosh) (Route 66)",
@@ -915,7 +1009,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1995-autoroute-express-great-britain",
       "globalId": "cat-1995-autoroute-express-great-britain",
       "name": "AutoRoute Express Great Britain (Microsoft)",
@@ -958,7 +1054,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1995-os-interactive-atlas-of-great-britain-1st-3",
       "globalId": "cat-1995-os-interactive-atlas-of-great-britain-1st-3",
       "name": "OS Interactive Atlas of Great Britain (1st–3rd eds.) (Attica Cybernetics / Ordnance Survey)",
@@ -1001,7 +1099,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1997-autoroute-express-great-britain-98",
       "globalId": "cat-1997-autoroute-express-great-britain-98",
       "name": "AutoRoute Express Great Britain 98 (Microsoft)",
@@ -1044,7 +1144,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1998-a-to-b-uk-route-planner",
       "globalId": "cat-1998-a-to-b-uk-route-planner",
       "name": "A to B UK Route Planner (The AA)",
@@ -1087,7 +1189,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1999-interactive-atlas-of-great-britain-2nd-ed-w",
       "globalId": "cat-1999-interactive-atlas-of-great-britain-2nd-ed-w",
       "name": "Interactive Atlas of Great Britain, 2nd ed. (What PC? cover, Jan 1999) (Ordnance Survey)",
@@ -1130,7 +1234,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1999-interactive-atlas-of-great-britain-4th-ed",
       "globalId": "cat-1999-interactive-atlas-of-great-britain-4th-ed",
       "name": "Interactive Atlas of Great Britain, 4th ed. (Ordnance Survey)",
@@ -1177,7 +1283,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1999-autoroute-express-great-britain-2000",
       "globalId": "cat-1999-autoroute-express-great-britain-2000",
       "name": "AutoRoute Express Great Britain 2000 (Microsoft)",
@@ -1220,7 +1328,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2000-autoroute-express-uk-ireland",
       "globalId": "cat-2000-autoroute-express-uk-ireland",
       "name": "AutoRoute Express UK & Ireland (Microsoft)",
@@ -1263,7 +1373,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2000-bt-phone-disc-1-0-millennium",
       "globalId": "cat-2000-bt-phone-disc-1-0-millennium",
       "name": "BT Phone Disc 1.0 Millennium (British Telecom)",
@@ -1306,7 +1418,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
       "globalId": "cat-2005-viamichelin-navigation-uk-ireland-for-pda-v",
       "name": "ViaMichelin Navigation UK & Ireland for PDA v4.4 (ViaMichelin)",
@@ -1349,7 +1463,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1993-autoroute-express-dos-windows-1-0-brd-and-e",
       "globalId": "cat-1993-autoroute-express-dos-windows-1-0-brd-and-e",
       "name": "AutoRoute Express (DOS, Windows 1.0) BRD and Europa; AutoRoute Plus (DOS) D, EU, GB, F, BNL and USA editions (NextBase)",
@@ -1392,7 +1508,9 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
       "globalId": "cat-1999-all-the-streets-in-great-britain-on-cd-rom",
       "name": "All the streets in Great Britain on CD-Rom (Andes VSP (Eindhoven))",
@@ -1435,7 +1553,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cat-2000-route-britain-2000-2001-2002-edition",
       "globalId": "cat-2000-route-britain-2000-2001-2002-edition",
       "name": "Route Britain (2000; 2001–2002 edition) (ROUTE 66)",
@@ -1566,7 +1686,9 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": ["vmap0"],
+      "sources": [
+        "vmap0"
+      ],
       "note": "788,762 B, 5026 road features",
       "origin": {
         "kind": "agent",
@@ -1707,7 +1829,9 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": ["autoroute-2003-eur"],
+      "sources": [
+        "autoroute-2003-eur"
+      ],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1722,7 +1846,9 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": ["autoroute-2005-eur"],
+      "sources": [
+        "autoroute-2005-eur"
+      ],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1737,7 +1863,9 @@
       "language": "en",
       "category": "archive",
       "result": "hit",
-      "sources": ["mappoint-2001-eur"],
+      "sources": [
+        "mappoint-2001-eur"
+      ],
       "note": "Disc coverage read from the ISO's own stream directory (GeoStCountryData GeoIDs) where the disc is an ISO",
       "origin": {
         "kind": "agent",
@@ -1752,7 +1880,9 @@
       "language": "en",
       "category": "statistics",
       "result": "hit",
-      "sources": ["ukborders-census-boundaries"],
+      "sources": [
+        "ukborders-census-boundaries"
+      ],
       "note": "robots disallow + login; not fetched",
       "origin": {
         "kind": "agent",
@@ -1837,7 +1967,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["gbhgis-vision-of-britain"],
+      "sources": [
+        "gbhgis-vision-of-britain"
+      ],
       "note": "site unreachable this session (TLS error through proxy, timeout direct)",
       "origin": {
         "kind": "agent",
@@ -1886,7 +2018,9 @@
       },
       "result": "hit",
       "note": "1 records; top: Visual map Europa : der Routenplaner mit dem digitalen Reiseinformati… [1997]. Europe-wide disc already recorded for this entity; the title does not name United Kingdom.",
-      "sources": ["visual-map-europa-1997"]
+      "sources": [
+        "visual-map-europa-1997"
+      ]
     },
     {
       "id": "s028",
@@ -1901,6 +2035,20 @@
       },
       "result": "none",
       "note": "743 records; top: Whitaker's bookbank CD-ROM service [1988] | Jonah Lomu rugby (Cédérom PC en français) développé par Codemasters [1998] | Colin McRae rally 2.0 / développé par Codemasters [2000] | Colin McRae rally / développé par Codemasters [2000]. Checked by title: games, books and unrelated discs; no map or route product for this entity."
+    },
+    {
+      "id": "s029",
+      "date": "2026-12-09",
+      "where": "KB national bibliography linked data (api.bibliotheken.nl TriplyDB SPARQL)",
+      "query": "title contains ['groot-brittannië', 'groot-brittannie', 'engeland', 'verenigd koninkrijk'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Retried 2026-12-09 against moved TriplyDB endpoint https://api.bibliotheken.nl/datasets/KB/Production/services/Production-VTS/sparql (robots.txt 200 Allow: /, Crawl-delay 2 honoured; verified against 210-NLD positive control): HTTP 200, 0 matching titles."
     }
   ],
   "manual": [
@@ -1925,7 +2073,10 @@
       "host": "explore.bl.uk",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://explore.bl.uk/",
       "error": "robots.txt (HTTP 200, Crawl-delay 10) disallows /primaws, /discovery/search and /nde/search; not queried",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
     },
     {
       "category": "commercial",
@@ -1933,7 +2084,10 @@
       "host": "discover.libraryhub.jisc.ac.uk",
       "query": "catalogue search for CD-ROM / digital map editions (not run); URL https://discover.libraryhub.jisc.ac.uk/search",
       "error": "HTTP 403 (Jisc 'Error 403', web page blocked) on robots.txt and search for a generic User-Agent; not worked around",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
     },
     {
       "category": "commercial",
@@ -1941,7 +2095,10 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
     },
     {
       "category": "commercial",
@@ -1949,19 +2106,9 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
-    },
-    {
-      "category": "commercial",
-      "language": "nl",
-      "host": "KB national bibliography linked data",
-      "query": "title contains ['groot-brittannië', 'groot-brittannie', 'engeland', 'verenigd koninkrijk'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
-      "error": "HTTP 504",
       "attempts": [
-        "2026-11-25T01:19:21Z",
-        "2026-11-25T01:20:50Z",
-        "2026-11-25T01:22:49Z",
-        "2026-11-25T01:25:47Z"
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
       ]
     }
   ],

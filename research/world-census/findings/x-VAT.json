@@ -2,44 +2,86 @@
   "schema": 1,
   "entity": "x-VAT",
   "status": "complete",
-  "researchedBy": ["w-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["de", "en", "fr", "it"],
+  "researchedBy": [
+    "w-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "de",
+    "en",
+    "fr",
+    "it"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "groads"],
-      "searches": ["dcw-original", "natural-earth", "s001", "s002"]
+      "sources": [
+        "vmap0",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "s001",
+        "s002"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s011", "s012", "s013"]
+      "searches": [
+        "s011",
+        "s012",
+        "s013"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s006", "s010"]
+      "searches": [
+        "s006",
+        "s010"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s004", "s005", "s008", "s009"]
+      "searches": [
+        "s004",
+        "s005",
+        "s008",
+        "s009"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["autoroute-express-eur-2000"],
-      "searches": ["s014", "s016", "s020", "s021", "s022"]
+      "sources": [
+        "autoroute-express-eur-2000"
+      ],
+      "searches": [
+        "s014",
+        "s016",
+        "s020",
+        "s021",
+        "s022",
+        "s023"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s018", "s019"]
+      "searches": [
+        "s018",
+        "s019"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["s003", "s007"]
+      "searches": [
+        "s003",
+        "s007"
+      ]
     }
   },
   "sources": [
@@ -48,7 +90,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -95,7 +139,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -137,7 +183,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "autoroute-express-eur-2000",
       "globalId": "autoroute-express-eur-2000",
       "name": "Microsoft AutoRoute Express Europe 2000",
@@ -217,7 +265,9 @@
       "language": "en",
       "category": "global",
       "result": "hit",
-      "sources": ["vmap0"],
+      "sources": [
+        "vmap0"
+      ],
       "note": "884 B, 2 road features",
       "origin": {
         "kind": "agent",
@@ -490,6 +540,20 @@
       },
       "result": "none",
       "note": "'Nessun risultato trovato' for each of the four queries."
+    },
+    {
+      "id": "s023",
+      "date": "2026-12-09",
+      "where": "KB national bibliography linked data (api.bibliotheken.nl TriplyDB SPARQL)",
+      "query": "title contains ['vaticaan', 'vaticaanstad'] and one of cd-rom/routeplanner/plattegrond/wegenkaart/stratenkaart",
+      "language": "nl",
+      "category": "commercial",
+      "origin": {
+        "kind": "agent",
+        "region": "w-europe"
+      },
+      "result": "none",
+      "note": "Executed 2026-12-09 against TriplyDB endpoint https://api.bibliotheken.nl/datasets/KB/Production/services/Production-VTS/sparql (robots.txt 200 Allow: /, Crawl-delay 2 honoured): HTTP 200, 0 matching titles."
     }
   ],
   "manual": [],
@@ -501,7 +565,10 @@
       "host": "search.worldcat.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://search.worldcat.org/search",
       "error": "robots.txt (HTTP 200) disallows /search for User-agent *; not queried",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:50Z"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:50Z"
+      ]
     },
     {
       "category": "commercial",
@@ -509,15 +576,10 @@
       "host": "catalog.hathitrust.org",
       "query": "metasearch for CD-ROM / digital map editions (not run); URL https://catalog.hathitrust.org/",
       "error": "robots.txt (HTTP 200, Crawl-delay 2) disallows /Search, the catalogue search path; not queried (the first pass met a Cloudflare challenge on robots.txt)",
-      "attempts": ["2026-11-24", "2026-11-25T01:18:51Z"]
-    },
-    {
-      "category": "commercial",
-      "language": "nl",
-      "host": "KB national bibliography linked data",
-      "query": "title search",
-      "error": "not run",
-      "attempts": ["2026-11-25"]
+      "attempts": [
+        "2026-11-24",
+        "2026-11-25T01:18:51Z"
+      ]
     }
   ],
   "directories": {

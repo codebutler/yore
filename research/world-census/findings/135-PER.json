@@ -2,24 +2,53 @@
   "schema": 1,
   "entity": "135-PER",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
-      "searches": ["dcw-original", "natural-earth", "gl-4", "gl-5"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-4",
+        "gl-5"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["ign-peru-cn-100k"],
-      "searches": ["ws-1", "cdx-6", "wp-r-1", "pe-ws-r2"]
+      "sources": [
+        "ign-peru-cn-100k"
+      ],
+      "searches": [
+        "ws-1",
+        "cdx-6",
+        "wp-r-1",
+        "pe-ws-r2"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["inei-digital-census-cartography"],
-      "searches": ["ws-2", "cdx-7", "wp-r-2", "pe-ws-r1"]
+      "sources": [
+        "inei-digital-census-cartography"
+      ],
+      "searches": [
+        "ws-2",
+        "cdx-7",
+        "wp-r-2",
+        "pe-ws-r1"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -48,7 +77,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-13", "ia-15", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-13",
+        "ia-15",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -72,7 +106,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -114,7 +150,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -156,7 +194,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -226,7 +266,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -273,7 +315,9 @@
           "note": "NLA record: Peru 1:100,000 with DMA and IAGS, 1990"
         }
       ],
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -287,7 +331,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "id": "inei-digital-census-cartography",
       "name": "INEI Cartografía Digital Censal",
       "publisher": "INEI (Instituto Nacional de Estadística e Informática)",
@@ -366,7 +412,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["ign-peru-cn-100k"],
+      "sources": [
+        "ign-peru-cn-100k"
+      ],
       "note": "National 1:100,000 map completed in 1996 and moved to a new computer system; the IGN geoportal now offers the 1:100,000 vector data."
     },
     {
@@ -423,7 +471,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 510,460 B (VMap0 cut)."
     },
     {
@@ -802,7 +852,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["inei-digital-census-cartography"],
+      "sources": [
+        "inei-digital-census-cartography"
+      ],
       "note": "A 2001 decree (DS 002-2001-EM) authorised using INEI's digital census cartography for district and province boundaries; its year and format are not stated; summary only."
     },
     {
@@ -817,7 +869,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["ign-peru-cn-100k"],
+      "sources": [
+        "ign-peru-cn-100k"
+      ],
       "note": "El Peruano says the 1:100 000 Carta Nacional was completed in 1996 and later moved to the new digital system; no 1990s digital release is documented (supports the existing ign-peru-cn-100k source)."
     },
     {
@@ -858,7 +912,10 @@
       "host": "opac.bnp.gob.pe (national library catalogue, host guessed)",
       "query": "map CD-ROM / digital map catalogue search",
       "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https /robots.txt -> curl 35 (connection reset); http -> HTTP 404"
+      ]
     }
   ],
   "directories": {

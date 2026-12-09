@@ -2,47 +2,86 @@
   "schema": 1,
   "entity": "365-SUN",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "ru"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "vmap1"],
-      "searches": ["en-global-1", "en-global-2", "ru-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "vmap1"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "ru-global-1"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-nma-1", "ru-nma-1", "r-ru-nma-1"],
+      "searches": [
+        "en-nma-1",
+        "ru-nma-1",
+        "r-ru-nma-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "ru-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "ru-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["rlc-fsu-boundaries"],
-      "searches": ["en-historical-gis-1", "ru-historical-gis-1", "r-en-historical-gis-1"]
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
+      "searches": [
+        "en-historical-gis-1",
+        "ru-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-commercial-1", "ru-commercial-1", "r-cat-1"]
+      "searches": [
+        "en-commercial-1",
+        "ru-commercial-1",
+        "r-cat-1"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-archive-1", "ru-archive-1", "r-en-archive-1", "r-en-archive-2"],
+      "searches": [
+        "en-archive-1",
+        "ru-archive-1",
+        "r-en-archive-1",
+        "r-en-archive-2"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-academic-1", "ru-academic-1"],
+      "searches": [
+        "en-academic-1",
+        "ru-academic-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -52,7 +91,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -94,7 +135,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -136,7 +179,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -178,7 +223,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap1",
       "globalId": "vmap1",
       "name": "Vector Map Level 1 (VMap1), public libraries",
@@ -235,7 +282,9 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -315,7 +364,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["vmap1"],
+      "sources": [
+        "vmap1"
+      ],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -567,7 +618,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -601,7 +654,8 @@
       "error": "connection timed out",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 15s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:34Z nlr.ru & primo.nlr.ru https & http /robots.txt -> curl 28 (timed out after 12 s)"
       ]
     }
   ],

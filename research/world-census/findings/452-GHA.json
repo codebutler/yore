@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-wc"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en"
   ],
@@ -55,9 +55,10 @@
       "searches": [
         "wc-stat-1",
         "wc2-8",
-        "wc2-11"
+        "wc2-11",
+        "gh-wayback-stats"
       ],
-      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+      "note": "no source found in the searches listed (Wayback snapshots of statsghana.gov.gh 2007-2008 show demographic tables and an email/fax request form only; KVK still blocked)"
     },
     "historical-gis": {
       "state": "found",
@@ -1114,6 +1115,20 @@
         "region": "africa-wc"
       },
       "note": "no captures 1996-2008 (domain name is a guess; no capture means it was never archived under that name)"
+    },
+    {
+      "id": "gh-wayback-stats",
+      "date": "2026-12-09",
+      "where": "web.archive.org CDX + Wayback snapshots of www.statsghana.gov.gh",
+      "query": "statsghana.gov.gh/* 1996-2008 status 200",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Retried 2026-12-09: CDX returned status 200 captures beginning 2007-12-08 (none earlier). Snapshots 20071208171313 (/), 20080518154738 (/), 20080525074822 (/population.aspx) and 20080601093444 (/DataRequest.aspx) publish 2000 census demographic tables and an email/fax data request form; no downloadable EA/GIS map files."
     }
   ],
   "manual": [
@@ -1138,19 +1153,6 @@
   ],
   "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas). | Retry pass 2026-11-25 (africa-wc): BnF SRU, ISCGM entries.json + gm repos, IPUMS-International boundary zips, archive.org advancedsearch, Wayback CDX, ~30 web searches. Princeton figgy is robots-disallowed (manual). KVK is behind a bot challenge, WorldCat /search is robots-disallowed, Gallica is Cloudflare-challenged: all in problems. Agency sites for most entities had no archived product pages; negatives remain shallow for statistics.",
   "problems": [
-    {
-      "category": "statistics",
-      "host": "web.archive.org",
-      "query": "CDX statsghana.gov.gh/* 1996-2008 status 200",
-      "error": "CDX request failed after 4 attempts with 30/60/120 s back-off",
-      "attempts": [
-        "2026-11-25T03:17Z HTTP Error 503: Service Unavailable",
-        "2026-11-25T03:18Z HTTP Error 503: Service Unavailable",
-        "2026-11-25T03:20Z timed out",
-        "2026-11-25T03:23Z timed out"
-      ],
-      "language": "en"
-    },
     {
       "category": "commercial",
       "host": "kvk.bibliothek.kit.edu",
@@ -1184,7 +1186,8 @@
       "query": "ISCGM metadata.csv / site",
       "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
       "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error"
+        "2026-11-25T03:00Z GET /robots.txt TLS error",
+        "2026-12-09T03:33Z GET https://www.iscgm.org/robots.txt -> curl 60 (TLS cert mismatch); http -> HTTP 404"
       ]
     },
     {

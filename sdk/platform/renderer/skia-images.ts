@@ -52,8 +52,24 @@ export function takeImageFrameMisses(): { drawn: number; pending: number } {
  *  draws without reading and decoding them again. */
 export const IDLE_IMAGE_BYTES = 24 * 1024 * 1024;
 
-/** Images decoded from a URL, shared by every widget (and window) on one
- *  CanvasKit that shows that URL. */
+/** Whether `source` names the same bytes for as long as this session lasts,
+ *  so its decoded image may be shared and kept by the string alone:
+ *  - a `data:` URL carries its bytes;
+ *  - a `blob:` URL names one immutable Blob, and a URL is never minted
+ *    twice (the VFS mints a new one when a file is overwritten:
+ *    `notifyChange` in vfs-instance.ts, `dropUrl` in real-file-system.ts);
+ *  - a path with no scheme is a host asset (the site, the checkout, the
+ *    app bundle's resources), which does not change while the app runs.
+ *  Anything else (`http:`, `https:`, `file:`, …) may change under the same
+ *  string, so each widget reads and decodes it for itself, as before images
+ *  were shared, and a new widget sees the bytes as they are now. */
+export function immutableImageSource(source: string): boolean {
+  if (source.startsWith("data:") || source.startsWith("blob:")) return true;
+  return !/^[a-z][a-z\d+.-]*:/i.test(source);
+}
+
+/** Images decoded from an immutable source (`immutableImageSource`), shared
+ *  by every widget (and window) on one CanvasKit that shows that source. */
 class SharedImages {
   readonly #live = new Map<string, { image: Image; refs: number }>();
   readonly #idle = new Map<string, Image>();
@@ -242,7 +258,8 @@ export class SkiaImages<TKey = WidgetId> {
       const source = entry.source;
       let image: Image | null;
       if (typeof source === "string") {
-        const cached = this.#shared.take(source);
+        const shareable = immutableImageSource(source);
+        const cached = shareable ? this.#shared.take(source) : null;
         if (cached) {
           this.#publish(entry, cached, true);
           return;
@@ -256,8 +273,10 @@ export class SkiaImages<TKey = WidgetId> {
           return;
         }
         if (!image) throw new Error(`Could not decode image: ${source}`);
-        this.#publish(entry, this.#shared.add(source, image), true);
-        return;
+        if (shareable) {
+          this.#publish(entry, this.#shared.add(source, image), true);
+          return;
+        }
       } else if ("encoded" in source) {
         image = await this.#decode(source.encoded, entry.abort.signal);
         if (this.#entries.get(id) !== entry) {

@@ -717,7 +717,7 @@
         "kind": "agent",
         "region": "africa-wc"
       },
-      "note": "not among the 79 countries in entries.json"
+      "note": "not among the 79 countries in entries.json (www.iscgm.org permanently defunct: HTTP 404 / TLS mismatch; ISCGM archived to github.com/globalmaps)"
     },
     {
       "id": "wc2-4",
@@ -874,16 +874,6 @@
       "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
       "attempts": [
         "2026-11-25T03:05Z GET /robots.txt HTTP 403"
-      ]
-    },
-    {
-      "category": "global",
-      "host": "www.iscgm.org",
-      "query": "ISCGM metadata.csv / site",
-      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
-      "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error",
-        "2026-12-09T03:33Z GET https://www.iscgm.org/robots.txt -> curl 60 (TLS cert mismatch); http -> HTTP 404"
       ]
     }
   ],

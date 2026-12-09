@@ -1117,8 +1117,8 @@
       "availability": {
         "state": "manual",
         "url": "https://datashare.maps.vic.gov.au/search?md=13c53605-ee2a-50b5-b24b-b00087e7de71",
-        "checked": "2026-11-25",
-        "method": "CKAN API record read; the resources all point to Vic DataShare, whose robots.txt was not read"
+        "checked": "2026-12-09",
+        "method": "CKAN API record read; all 7 resources point to Vic DataShare whose robots.txt disallows /search* (checked 2026-12-09)"
       },
       "evidence": [
         {
@@ -2406,8 +2406,8 @@
     {
       "source": "vic-lga-1991-historic",
       "url": "https://datashare.maps.vic.gov.au/search?md=13c53605-ee2a-50b5-b24b-b00087e7de71",
-      "reason": "other",
-      "note": "Vic DataShare robots.txt not read; fetch by hand."
+      "reason": "robots",
+      "note": "Vic DataShare robots.txt Disallow: /search* (checked 2026-12-09); fetch by hand."
     },
     {
       "source": "geodata-topo-250k-s1-s2",

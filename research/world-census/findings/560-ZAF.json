@@ -412,8 +412,8 @@
       "availability": {
         "state": "manual",
         "url": "http://www.cdngiportal.co.za/cdngiportal/",
-        "checked": "2026-11-24",
-        "method": "not reachable from the sandbox (HTTP 502 on robots.txt and root)"
+        "checked": "2026-12-09",
+        "method": "not reachable from the sandbox (HTTP 502 on robots.txt and root on 2026-11-24; connection failed on ports 80/443 and ngi.dalrrd.gov.za timed out on 2026-12-09)"
       },
       "licence": "unknown",
       "evidence": [
@@ -553,9 +553,9 @@
       "datum": null,
       "availability": {
         "state": "manual",
-        "url": "https://www.demarcation.org.za",
-        "checked": "2026-11-24",
-        "method": "board site not fetched; a 2016 OSGeo list post pointed to its boundary download page"
+        "url": "https://www.arcgis.com/sharing/rest/content/items/7d0dbcaaabc0429a9e5a73a118f8ed99/data",
+        "checked": "2026-12-09",
+        "method": "downloaded MDBWard2000.gdb.zip (7,016,826 B) from official MDBUser1 ArcGIS Online item; contains 3,754 ward polygons (OBJECTID, Shape, Shape_Length, Shape_Area only, no ward/municipality code or name attributes)"
       },
       "licence": "no resale / no commercial use (CSIR-hosted metadata record)",
       "evidence": [
@@ -566,13 +566,17 @@
         {
           "url": "https://lists.osgeo.org/pipermail/africa/attachments/20160720/9da63a3f/attachment.html",
           "note": "2016 list post: boundary shapefiles on the Board site"
+        },
+        {
+          "url": "https://hub.arcgis.com/datasets/7d0dbcaaabc0429a9e5a73a118f8ed99",
+          "note": "Official MDBUser1 MDB Wards 2000 dataset (MDBWard2000.gdb.zip, 7,016,826 B, 3,754 polygons; FeatureServer/0 has OBJECTID and shape fields only)"
         }
       ],
       "languages": [
         "en"
       ],
       "verified": false,
-      "caveats": "No 2000-vintage file located; current download page not confirmed. NAS folder /Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/ currently holds only NW.zip and NC-1.zip (scanned Gazette PDFs).",
+      "caveats": "NAS folder /Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/ holds MDBWard2000.gdb.zip (7,016,826 B, 3,754 ward polygons in WGS84 with OBJECTID/Shape_Length/Shape_Area only, no ward/municipality code or name fields, verified 2026-12-09) plus NW.zip and NC-1.zip (scanned Gazette PDFs). MDBUser1 on ArcGIS Online publishes no 2000 local or district municipality polygon file.",
       "origin": {
         "kind": "agent",
         "region": "africa-es",
@@ -1379,7 +1383,7 @@
       "source": "cdngi-geoportal",
       "url": "http://www.cdngiportal.co.za/cdngiportal/",
       "reason": "other",
-      "note": "Portal returned HTTP 502 from the sandbox; retry from another network."
+      "note": "Portal returned HTTP 502 from the sandbox on 2026-11-24 and failed to connect on ports 80/443 on 2026-12-09 (ngi.dalrrd.gov.za also timed out); retry from another network."
     },
     {
       "source": "cdngi-1-50k",
@@ -1389,9 +1393,9 @@
     },
     {
       "source": "mdb-boundaries",
-      "url": "https://www.demarcation.org.za",
+      "url": "https://www.arcgis.com/sharing/rest/content/items/7d0dbcaaabc0429a9e5a73a118f8ed99/data",
       "reason": "other",
-      "note": "Not fetched; check for 2000-era boundary shapefiles."
+      "note": "MDBWard2000.gdb.zip (7,016,826 B, 3,754 polygons, geometry/OBJECTID only — no ward or municipality names/codes) saved to NAS alongside NW.zip/NC-1.zip; 2000 municipal/district boundary polygons with attributes still not located."
     },
     {
       "source": "tracks4africa",

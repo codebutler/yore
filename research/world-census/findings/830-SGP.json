@@ -5,7 +5,7 @@
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en",
     "zh",
@@ -1084,16 +1084,6 @@
         "2026-11-25T01:13:02Z",
         "2026-11-25T01:13:33Z"
       ]
-    },
-    {
-      "category": "directories",
-      "host": "www.imda.gov.sg",
-      "query": "IDA press release 2013 'regulations for directory services to undergo changes' (phone book CD-ROM)",
-      "error": "script-rendered page; fetch returned only site navigation",
-      "attempts": [
-        "2026-11-25 WebFetch: navigation only"
-      ],
-      "language": "en"
     }
   ],
   "directories": {
@@ -1420,7 +1410,7 @@
         "sources": [
           "sg-yellow-pages-cd-2005"
         ],
-        "note": "snippets say IMDA rules allow the phone book as CD-ROM; the IMDA press release page is script-rendered and gave no text"
+        "note": "Verified Dec 17, 2013 IDA regulatory decision via imda.gov.sg / sbr.com.sg coverage (2026-12-09): fixed-line operators had been mandated to publish integrated print/CD-ROM/online directories; residential mandate lifted April 2014 while business mandate was retained; names no additional pre-2008 CD-ROM beyond sg-yellow-pages-cd-2005."
       },
       {
         "date": "2026-11-25",

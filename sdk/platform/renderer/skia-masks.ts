@@ -326,6 +326,10 @@ class SharedMasks {
   /** Sources `loadNow` declined (not parsed paths) or could not read: they
    *  load only asynchronously, so a frame never spends its budget on them. */
   readonly notNow = new Set<string>();
+  /** Sources `loadNow` tried this frame and could not keep (the picture
+   *  budget was full): every other draw of them in the frame skips the
+   *  read and the recording. Cleared as each frame begins. */
+  readonly missedNow = new Set<string>();
   readonly stats = {
     sourceReads: 0,
     parses: 0,
@@ -738,7 +742,8 @@ class SharedMasks {
       this.disposed ||
       this.#atlasSnapshotFreeze > 0 ||
       this.syncSpentMs >= SYNC_MASK_BUDGET_MS ||
-      this.notNow.has(source)
+      this.notNow.has(source) ||
+      this.missedNow.has(source)
     )
       return null;
     const start = performance.now();
@@ -753,15 +758,29 @@ class SharedMasks {
       }
       const entry = this.#entry(source, bytes);
       this.stats.sourceReads++;
-      if (!entry.parsed) {
+      // Only an icon recorded from its parsed paths qualifies: anything else
+      // (and a host with no picture recorder) never will, so it is not
+      // tried again.
+      if (!entry.parsed || !this.kit.PictureRecorder) {
         this.notNow.add(source);
         return null;
       }
-      // A parsed icon records synchronously; the promise only reports.
-      this.realize(entry).catch((error: unknown) => {
+      let recorded: boolean;
+      try {
+        recorded = this.#recordParsed(entry);
+      } catch (error) {
+        // A path Skia rejects never records: said once, then left to the
+        // asynchronous load, which reports its own failure.
+        this.notNow.add(source);
         console.error("[skia-icon-cache] Unable to record mask", error);
-      });
-      if (!entry.mask) return null;
+        return null;
+      }
+      if (!recorded) {
+        // Not kept this time (the picture budget is full): not asked again
+        // in this frame, by this draw or the next one of the same icon.
+        this.missedNow.add(source);
+        return null;
+      }
       this.tokens.set(source, {});
       this.entries.set(source, Promise.resolve(entry));
       this.ready.set(source, entry);
@@ -786,32 +805,7 @@ class SharedMasks {
       return;
     }
     const kit = this.kit;
-    if (entry.parsed && kit.PictureRecorder) {
-      const { width, height, paths } = entry.parsed;
-      if (
-        this.#realizeVector(entry, width, height, (canvas) => {
-          const paint = new kit.Paint();
-          try {
-            paint.setColor(kit.BLACK);
-            paint.setAntiAlias(true);
-            for (const spec of paths) {
-              const path = kit.Path.MakeFromSVGString(spec.d);
-              if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
-              try {
-                path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
-                paint.setColor(kit.Color(0, 0, 0, spec.opacity));
-                canvas.drawPath(path, paint);
-              } finally {
-                path.delete();
-              }
-            }
-          } finally {
-            paint.delete();
-          }
-        })
-      )
-        return;
-    }
+    if (this.#recordParsed(entry)) return;
     // Any other SVG the host can parse is recorded the same way, through its
     // own SVG renderer: a picture at the document's natural size that the
     // atlas redraws at each drawn pixel size. A raster at the 300x150 default
@@ -876,6 +870,34 @@ class SharedMasks {
       height: image.height(),
       image,
     };
+  }
+  /** Records an icon from its parsed paths as a vector mask, synchronously.
+   *  False when it has none, the host has no picture recorder, or the mask
+   *  cannot be kept (the picture budget); throws on a path Skia rejects. */
+  #recordParsed(entry: Entry): boolean {
+    const kit = this.kit;
+    if (!entry.parsed || !kit.PictureRecorder) return false;
+    const { width, height, paths } = entry.parsed;
+    return this.#realizeVector(entry, width, height, (canvas) => {
+      const paint = new kit.Paint();
+      try {
+        paint.setColor(kit.BLACK);
+        paint.setAntiAlias(true);
+        for (const spec of paths) {
+          const path = kit.Path.MakeFromSVGString(spec.d);
+          if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
+          try {
+            path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
+            paint.setColor(kit.Color(0, 0, 0, spec.opacity));
+            canvas.drawPath(path, paint);
+          } finally {
+            path.delete();
+          }
+        }
+      } finally {
+        paint.delete();
+      }
+    });
   }
   /** Record `draw` at `width`x`height` as a vector mask. False when it
    *  cannot be recorded or kept (the caller decodes a raster instead). */
@@ -973,7 +995,10 @@ function noteMaskLatency(stamp: { frame: number; at: number; read: number }): vo
  *  then resets the counts. The renderer calls it as each frame begins. */
 export function beginMaskFrame(kit: SkiaApi): void {
   const cache = caches.get(kit);
-  if (cache) cache.syncSpentMs = 0;
+  if (cache) {
+    cache.syncSpentMs = 0;
+    cache.missedNow.clear();
+  }
   if (maskMissDebug === null) {
     try {
       maskMissDebug = storageHost().local.get("yore.skia.maskMissDebug") === "1";

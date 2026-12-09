@@ -4,7 +4,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { IDLE_ICON_BYTES, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
+import { beginMaskFrame, IDLE_ICON_BYTES, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 
@@ -1454,6 +1454,58 @@ test("a source the host cannot read at once, or that is not parsed paths, is tri
     expect(masks.cache.ready.has(other)).toBe(false);
     expect(masks.cache.frameMisses.loading).toBe(6);
   } finally {
+    surface.delete();
+    masks.dispose();
+  }
+});
+
+test("an icon the picture budget cannot keep this frame is read once per frame, not per draw", async () => {
+  const sourceNow = "img/icons/pixelarticons/budget-full-now.svg";
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  // Fills the mask budget to its ceiling within the frame, so no mask fits.
+  const hog: PictureOwner = { releasePicture() {} };
+  const errors: unknown[] = [];
+  const consoleError = console.error;
+  console.error = (...args: unknown[]) => void errors.push(args);
+  try {
+    void masks.set(7, sourceNow);
+    beginMaskFrame(kit);
+    maskPictures.beginFrame();
+    expect(maskPictures.reserve(hog, maskPictures.ceiling - maskPictures.bytes)).toBe(true);
+    for (let site = 0; site < 4; site++) {
+      // Each draw site gets the frame's time budget, so only the miss
+      // itself keeps a later site from reading the icon again.
+      masks.cache.syncSpentMs = 0;
+      masks.draw(7, surface.getCanvas(), rect, color);
+    }
+    await Promise.resolve();
+    expect(syncReads).toBe(1);
+    expect(errors).toEqual([]);
+    expect(masks.cache.ready.has(sourceNow)).toBe(false);
+    // The next frame, with room again, tries once more and keeps it.
+    maskPictures.forget(hog);
+    beginMaskFrame(kit);
+    maskPictures.beginFrame();
+    masks.draw(7, surface.getCanvas(), rect, color);
+    expect(syncReads).toBe(2);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+  } finally {
+    console.error = consoleError;
+    maskPictures.forget(hog);
     surface.delete();
     masks.dispose();
   }

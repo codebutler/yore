@@ -38,7 +38,7 @@
 # leaving its <iso>.json (reported) and no ISO. A shapefile year climbs the
 # Douglas-Peucker ladder (scripts/atlas/tiger/dp-ladder.ts) in the build
 # step, as the local driver (shp-national.mjs) does: it builds at its row's
-# `dpMeters` (2010–2020 at 8 m, the rest at 4 m), and a disc the CD gate
+# `dpMeters` (2010–2021, 2023–2024 at 8 m, the rest at 4 m), and a disc the CD gate
 # refuses is built again at the next rung (8 m); a disc still over fails the
 # step (scripts/atlas/tiger/vintage-ladder.ts). The step summary lists every
 # rung with its size, and the digest the disc's tolerance. A second rung

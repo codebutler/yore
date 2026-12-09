@@ -130,6 +130,8 @@ const SEGMENTS: Record<string, Segment[]> = {
     resize("resize-shrink", 40, -16, -12),
     idle("idle", 30),
   ],
+  // A fling: 8 lines (128 px) a pump, cold then back up through ~11,500 px.
+  fast: [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
   // The same warm scroll at ~2x the window area: does it scale with pixels?
   large: [
     setSize("large-set", Math.SQRT2),

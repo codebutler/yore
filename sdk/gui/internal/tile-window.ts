@@ -7,6 +7,11 @@ import { Box } from "./widgets/box.ts";
 import { requiredItem } from "../../std/array.ts";
 import type { Widget } from "./widgets/widget.ts";
 
+/** A scroll step is prefetched this many steps ahead in its direction: a cold
+ *  icon takes 2–3 frames to arrive, so a fling faster than the fixed overscan
+ *  would otherwise show tiles before their icons. */
+const LEAD_STEPS = 4;
+
 export interface TileFrame<T> {
   frame: Box;
   record: T;
@@ -33,6 +38,13 @@ export class TileWindow<T> {
   frames: TileFrame<T>[] = [];
   readonly #held = new Map<T, number>();
   #spacerHeight = -1;
+  // Extra overscan in the direction of the last scroll steps, in pixels: how
+  // far LEAD_STEPS steps reach past the fixed overscan, at most one viewport. It eases off over a
+  // few slower steps instead of dropping, so a brief slowdown does not
+  // dispose and rebuild the tiles just prefetched.
+  #lead = 0;
+  #leadDown = true;
+  #lastTop: number | null = null;
   constructor(
     readonly host: Widget,
     readonly items: () => readonly T[],
@@ -78,6 +90,8 @@ export class TileWindow<T> {
     this.spacer?.dispose();
     this.spacer = null;
     this.rowHeight = this.height === null ? 32 : this.height + this.gap;
+    this.#lead = 0;
+    this.#lastTop = null;
   }
 
   #remove(entry: TileFrame<T>): void {
@@ -98,12 +112,13 @@ export class TileWindow<T> {
     this.sizeSpacer();
     const items = this.items();
     const columns = this.columns();
+    this.#followScroll();
     const overscan =
       this.overscan === null
         ? { before: 1, after: 2 }
         : {
-            before: Math.ceil(this.overscan / this.rowHeight),
-            after: Math.ceil(this.overscan / this.rowHeight),
+            before: Math.ceil((this.overscan + (this.#leadDown ? 0 : this.#lead)) / this.rowHeight),
+            after: Math.ceil((this.overscan + (this.#leadDown ? this.#lead : 0)) / this.rowHeight),
           };
     // Fixed tiles begin after the inset. Keep IconGrid's measured-row window
     // origin unchanged, but include partially visible fixed rows at zero overscan.
@@ -169,6 +184,18 @@ export class TileWindow<T> {
       this.#place(entry, columns);
       this.frames.push(entry);
     }
+  }
+
+  #followScroll(): void {
+    const step = this.#lastTop === null ? 0 : this.scrollTop - this.#lastTop;
+    this.#lastTop = this.scrollTop;
+    if (!step) return;
+    const down = step > 0;
+    // The fixed overscan already covers a slow scroll; lead only past it.
+    const reach = Math.abs(step) * LEAD_STEPS - (this.overscan ?? 0);
+    const lead = Math.min(this.viewportHeight, Math.max(0, reach));
+    this.#lead = down === this.#leadDown ? Math.max(lead, this.#lead * 0.75) : lead;
+    this.#leadDown = down;
   }
 
   #place(entry: TileFrame<T>, columns: number): void {

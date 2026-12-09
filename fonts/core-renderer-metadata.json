@@ -102,6 +102,17 @@
     }
   },
   {
+    "path": "fonts/DottoEmoji.ttf",
+    "sha256": "277fcae3d26c5578e13f3d90d977c779123df98ee108cdf09cf9bd4ab3cad821",
+    "names": {
+      "0": "Dotto Emoji by Meritite Union",
+      "1": "Dotto Emoji",
+      "5": "Version 1.000",
+      "13": "Creative Commons Attribution-ShareAlike 4.0 International",
+      "14": "https://creativecommons.org/licenses/by-sa/4.0/"
+    }
+  },
+  {
     "path": "fonts/gf-06.woff2",
     "sha256": "b7753f30f8bd4925cf48a2ffe936c52ff1f16fe441f8c0245acf046296ac590f",
     "names": {

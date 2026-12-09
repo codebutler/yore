@@ -73,9 +73,9 @@ const hosts: [string, () => { skia: SkiaApi; dispose(): void }][] = [
     : []),
 ];
 
-// No bundled face covers emoji or CJK, and a Skia host may have no OS font to
-// fall back on (the browser's canvas mode). Such text must still lay out and
-// paint, never take the frame down.
+// No bundled face covers CJK or an emoji Dotto has no art for (🦩), and a
+// Skia host may have no OS font to fall back on (the browser's canvas mode).
+// Such text must still lay out and paint, never take the frame down.
 test.each(hosts)(
   "an emoji and a CJK character lay out and paint as missing-glyph boxes on %s",
   (_, host) => {
@@ -86,19 +86,19 @@ test.each(hosts)(
     const text = new SkiaText(skia, fonts, { missingGlyphs: (missing) => reported.push(missing) });
     try {
       const plain = text.measure("ab", { family: "ui", size: 20 });
-      const mixed = text.measure("a😀仮b", { family: "ui", size: 20 });
+      const mixed = text.measure("a🦩仮b", { family: "ui", size: 20 });
       expect(mixed.width).toBeGreaterThan(plain.width);
       // Each box has ink of its own: far more than the two letters alone. The
       // paint builds the paragraph again after its measure: Skia's shaping cache
       // must keep what the measure found missing (#1557).
-      expect(ink(text, "a😀仮b", skia)).toBeGreaterThan(ink(text, "ab", skia) + 60);
+      expect(ink(text, "a🦩仮b", skia)).toBeGreaterThan(ink(text, "ab", skia) + 60);
       // Reported once per character, however often it is measured or drawn.
       expect(reported).toEqual([
         { codePoint: 0x4eee, family: "ui" },
-        { codePoint: 0x1f600, family: "ui" },
+        { codePoint: 0x1f9a9, family: "ui" },
       ]);
       expect(formatMissingGlyph(reported[1])).toBe(
-        "[skia-text] U+1F600 (😀) has no glyph in font ui: drawn as a missing-glyph box. " +
+        "[skia-text] U+1F9A9 (🦩) has no glyph in font ui: drawn as a missing-glyph box. " +
           "Reported once per character.",
       );
     } finally {
@@ -135,8 +135,8 @@ test("a late CJK face replaces tofu and covers Han, kana, and Hangul", async () 
     expect(after).not.toBe(before);
     text.measure("中文かな한글", { family: "ui", size: 20 });
     expect(reported).toEqual([{ codePoint: 0x4eee, family: "ui" }]);
-    text.measure("😀", { family: "ui", size: 20 });
-    expect(reported.at(-1)).toEqual({ codePoint: 0x1f600, family: "ui" });
+    text.measure("🦩", { family: "ui", size: 20 });
+    expect(reported.at(-1)).toEqual({ codePoint: 0x1f9a9, family: "ui" });
     expect(text.fontFamilies("ui").at(-1)).toBe("noto-cjk");
   } finally {
     text.dispose();

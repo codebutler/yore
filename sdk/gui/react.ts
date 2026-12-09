@@ -294,8 +294,10 @@ type OwnProps<W, Args extends readonly unknown[], Omitted extends string> = Omit
 > &
   ElementProps<W, Args> & { children?: never };
 
-/** The setters and events a rows component drives itself. */
+/** The setters and events a rows component drives itself (`items` is the
+ *  list's items here, not a widget's cross-axis alignment). */
 type RowsOwned =
+  | "items"
   | "rowKeys"
   | "spliceRowKeys"
   | "selectedKey"

@@ -6,7 +6,9 @@ import {
   Box,
   Button,
   Checkbox,
+  Fragment,
   Input,
+  ListView,
   Segmented,
   Spacer,
   StatusBar,
@@ -65,7 +67,7 @@ function AddRow(props: {
 function TodoRow(props: { todo: Todo; dispatch: (action: TodoAction) => void }) {
   const { todo, dispatch } = props;
   return (
-    <Box flexRow={true} gap={4} padX={8} padY={2}>
+    <Fragment>
       <Checkbox
         grow={true}
         checked={todo.done}
@@ -83,7 +85,7 @@ function TodoRow(props: { todo: Todo; dispatch: (action: TodoAction) => void }) 
           dispatch({ type: "remove", id: todo.id });
         }}
       />
-    </Box>
+    </Fragment>
   );
 }
 
@@ -110,16 +112,19 @@ function TodoApp(props: { inputRef: RefObject<InputWidget | null> }) {
           }}
         />
       </Box>
-      <Box flexCol={true} grow={true} minH={0} scrollY={true}>
-        {visible.map((todo) => (
-          <TodoRow key={todo.id} todo={todo} dispatch={dispatch} />
-        ))}
-        {visible.length === 0 ? (
-          <Text p={16} textAlign="center" opacity={0.6}>
-            {empty}
-          </Text>
-        ) : null}
-      </Box>
+      {/* The list asks for each row it shows (past 400 todos, only those
+          in view) and renderRow fills it: a portal into the list's row. */}
+      <ListView
+        grow={true}
+        minH={0}
+        bordered={false}
+        picking={false}
+        empty={empty}
+        items={visible}
+        getKey={(todo) => todo.id}
+        rowProps={{ gap: 4, padX: 8, padY: 2 }}
+        renderRow={(todo) => <TodoRow todo={todo} dispatch={dispatch} />}
+      />
       <StatusBar>
         <Text>
           {left} {left === 1 ? "item" : "items"} left

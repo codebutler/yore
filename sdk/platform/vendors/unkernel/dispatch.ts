@@ -1,11 +1,22 @@
-import { UnsupportedJspiError, type FromWorker, type WorkerRequest } from "./protocol.ts";
+import {
+  ImageUnavailableError,
+  UnsupportedJspiError,
+  type FromWorker,
+  type WorkerRequest,
+} from "./protocol.ts";
 
 export function failureMessage(m: WorkerRequest, err: unknown): FromWorker {
   if ("id" in m) return { t: "pty-exit", id: m.id, code: -1 };
+  const code =
+    err instanceof UnsupportedJspiError
+      ? ("unsupported-jspi" as const)
+      : err instanceof ImageUnavailableError
+        ? ("image-unavailable" as const)
+        : undefined;
   return {
     t: "error",
     op: m.t,
-    ...(err instanceof UnsupportedJspiError ? { code: "unsupported-jspi" as const } : {}),
+    ...(code ? { code } : {}),
     message: err instanceof Error ? err.message : String(err),
   };
 }

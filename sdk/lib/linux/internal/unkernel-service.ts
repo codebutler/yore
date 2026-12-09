@@ -1,4 +1,9 @@
-import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
+import {
+  UnsupportedJspiError,
+  buildCmdline,
+  checkJspiSupported,
+  type FromWorker,
+} from "../../../platform/vendors/unkernel/protocol.ts";
 import { createGuestAudioSink } from "./guest-audio.ts";
 import { servePcmOverPort } from "../../../platform/vendors/unkernel/sound-bridge.ts";
 import { attachGpuWindow } from "./unkernel-gpu.ts";
@@ -18,8 +23,8 @@ import * as vnet from "../../../system/vnet.ts";
 import type { CtlSeams } from "../../../system/vnet/internal/guest-ctl/protocol.ts";
 import type { LinuxBootProgress } from "../../linux.ts";
 import { startEngine, type EngineClient } from "../../../platform/vendors/unkernel/client.ts";
-import { buildCmdline, type FromWorker } from "../../../platform/vendors/unkernel/protocol.ts";
 import {
+  DEBIAN_DATA_DISK_NAME,
   deleteDebianChanges,
   pruneDebianImagePieces,
 } from "../../../platform/vendors/unkernel/image-cache.ts";
@@ -34,9 +39,11 @@ import { publicIdentity } from "../../../system/identity.ts";
 import { computerName } from "../../../system/sharing.ts";
 import { notify } from "../../../system/notify.ts";
 import {
+  DebianImageUnavailableError,
   resolveDebianImage,
   bootVersionKey,
   offlineVersionKey,
+  pendingResetKey,
 } from "../../../system/packages/internal/linux-debian-channel.ts";
 import type { LinuxKernelService, LinuxActivity } from "./service.ts";
 import { unixUserName, unixHostName } from "./guest-identity.ts";
@@ -100,6 +107,14 @@ const defaults = {
   notify: (message: string) => {
     notify(message, { title: "Linux" });
   },
+  pendingReset: () => readLocalStorage(pendingResetKey) === "1",
+  setPendingReset: (pending: boolean) => {
+    if (pending) writeLocalStorage(pendingResetKey, "1");
+    else removeLocalStorage(pendingResetKey);
+  },
+  checkSupport: async () => {
+    if (!(await checkJspiSupported())) throw new UnsupportedJspiError();
+  },
 };
 export function createUnkernelService(
   opts: {
@@ -108,7 +123,7 @@ export function createUnkernelService(
     onBootProgress?: (p: LinuxBootProgress) => void;
     ctl?: CtlSeams;
     services?: typeof guestServices;
-    deps?: typeof defaults;
+    deps?: Partial<typeof defaults>;
     network?: Pick<typeof vnet, "isEnabled" | "enable" | "addPort" | "loadEnabledPref"> & {
       /** The virtual network turned on or off. */
       onStateChange?: (fn: () => void) => () => void;
@@ -138,7 +153,25 @@ export function createUnkernelService(
   const services = opts.services ?? guestServices;
   const stopServices: (() => void | Promise<void>)[] = [];
   let detachNetwork: (() => void) | undefined;
-  const deps = opts.deps ?? defaults;
+  const deps = {
+    identity: () => (opts.deps?.identity ?? defaults.identity)(),
+    lock: () => (opts.deps?.lock ?? defaults.lock)(),
+    persist: () => (opts.deps?.persist ?? defaults.persist)(),
+    version: () => (opts.deps?.version ?? defaults.version)(),
+    record: (v: string) => {
+      (opts.deps?.record ?? defaults.record)(v);
+    },
+    erase: () => (opts.deps?.erase ?? defaults.erase)(),
+    prune: (v: string) => (opts.deps?.prune ?? defaults.prune)(v),
+    notify: (m: string) => {
+      (opts.deps?.notify ?? defaults.notify)(m);
+    },
+    pendingReset: () => (opts.deps?.pendingReset ?? defaults.pendingReset)(),
+    setPendingReset: (p: boolean) => {
+      (opts.deps?.setPendingReset ?? defaults.setPendingReset)(p);
+    },
+    checkSupport: () => (opts.deps?.checkSupport ?? defaults.checkSupport)(),
+  };
   let lock: Awaited<ReturnType<typeof defaults.lock>> = null;
   let client: EngineClient | undefined,
     ready = false,
@@ -147,8 +180,13 @@ export function createUnkernelService(
   let starting = false;
   let bootPromise: Promise<void> | undefined;
   let queue = Promise.resolve();
-  let needsReset = false;
-  const sessions = new Map<number, Set<(bytes: Uint8Array) => void>>();
+  let notifiedVersionChange: string | null = null;
+  interface SessionState {
+    listeners: Set<(bytes: Uint8Array) => void>;
+    buffer: Uint8Array[];
+    exited: boolean;
+  }
+  const sessions = new Map<number, SessionState>();
   const activity = new Set<(a: LinuxActivity) => void>();
   let reply: ((m: FromWorker) => void) | undefined;
   function queued(fn: () => Promise<void>) {
@@ -179,9 +217,20 @@ export function createUnkernelService(
     ready = false;
     reply = undefined;
     const message = new TextEncoder().encode("\r\n[Linux has shut down]\r\n");
-    for (const listeners of sessions.values()) for (const cb of listeners) cb(message);
+    for (const session of sessions.values()) for (const cb of session.listeners) cb(message);
     sessions.clear();
     return Promise.all(drains);
+  }
+  function deliverPty(id: number, bytes: Uint8Array, exiting: boolean) {
+    const session = sessions.get(id);
+    if (!session) return;
+    if (session.listeners.size > 0) {
+      for (const cb of session.listeners) cb(bytes);
+      if (exiting) sessions.delete(id);
+    } else {
+      session.buffer.push(bytes);
+      if (exiting) session.exited = true;
+    }
   }
   function receive(m: FromWorker) {
     reply?.(m);
@@ -191,8 +240,11 @@ export function createUnkernelService(
         `Couldn't launch "${m.cmd}" — exit status ${String(m.code)}${detail ? ": " + detail : ""}`,
       );
     }
+    if (m.t === "image-fetch-error") {
+      (opts.ctl?.notify ?? deps.notify)(m.message);
+    }
     if (m.t === "pty-data") {
-      for (const cb of sessions.get(m.id) ?? []) cb(m.bytes);
+      deliverPty(m.id, m.bytes, false);
     }
     if (m.t === "pty-exit") {
       const message = new TextEncoder().encode(
@@ -200,8 +252,7 @@ export function createUnkernelService(
           ? "\r\n[Linux could not open or continue this shell]\r\n"
           : `\r\n[Linux shell exited with status ${String(m.code)}]\r\n`,
       );
-      for (const cb of sessions.get(m.id) ?? []) cb(message);
-      sessions.delete(m.id);
+      deliverPty(m.id, message, true);
     }
     if (m.t === "progress") {
       opts.onBootProgress?.({ stage: "starting", installed: true, mode: "debian" });
@@ -229,7 +280,13 @@ export function createUnkernelService(
         }
         if (m.t === "error" && (!m.op || m.op === op)) {
           reply = undefined;
-          reject(m.code === "unsupported-jspi" ? new UnsupportedJspiError() : new Error(m.message));
+          reject(
+            m.code === "unsupported-jspi"
+              ? new UnsupportedJspiError()
+              : m.code === "image-unavailable"
+                ? new DebianImageUnavailableError("unreachable", m.message)
+                : new Error(m.message),
+          );
         }
       };
       send();
@@ -246,11 +303,15 @@ export function createUnkernelService(
       const identity = await deps.identity();
       user = unixUserName(identity.screenName ?? "");
       const version = deps.version();
+      let resetSystem = deps.pendingReset();
       if (version && version !== image.version) {
-        needsReset = true;
-        (opts.ctl?.notify ?? deps.notify)(
-          "The Debian image changed. Linux will reset the system and keep your home folder.",
-        );
+        resetSystem = true;
+        if (notifiedVersionChange !== image.version) {
+          notifiedVersionChange = image.version;
+          (opts.ctl?.notify ?? deps.notify)(
+            "The Debian image changed. Linux will reset the system and keep your home folder.",
+          );
+        }
       }
       try {
         if (!network.isEnabled() && network.loadEnabledPref())
@@ -321,11 +382,11 @@ export function createUnkernelService(
             imageBytes: image.bytes,
             imageSha256: image.sha256,
             imageCache: "linux-debian-" + image.version,
-            dataDisk: { name: "linux-debian", backend: "opfs" },
+            dataDisk: { name: DEBIAN_DATA_DISK_NAME, backend: "opfs" },
             cmdline: buildCmdline({
               user,
               host: unixHostName(identity.host),
-              reset: needsReset ? "system" : undefined,
+              reset: resetSystem ? "system" : undefined,
             }),
             memoryMiB: memoryMiB(),
             cpus: cpus(),
@@ -358,7 +419,8 @@ export function createUnkernelService(
       );
       for (const cb of activity) cb(null);
       deps.record(image.version);
-      needsReset = false;
+      deps.setPendingReset(false);
+      notifiedVersionChange = null;
       ready = true;
       opts.onBootProgress?.({ stage: "ready", mode: "debian" });
       // An older image's pieces go once the new one has booted. The prune
@@ -373,7 +435,14 @@ export function createUnkernelService(
       await dispose();
       for (const cb of activity) cb(null);
       await release();
-      opts.onBootProgress?.({ stage: "error", mode: "debian", message: String(err) });
+      const fallbackOffered =
+        err instanceof UnsupportedJspiError || err instanceof DebianImageUnavailableError;
+      opts.onBootProgress?.({
+        stage: "error",
+        mode: "debian",
+        message: String(err),
+        ...(fallbackOffered ? { fallbackOffered: true } : {}),
+      });
       throw err;
     } finally {
       starting = false;
@@ -431,12 +500,16 @@ export function createUnkernelService(
       const engine = client;
       if (!engine) throw new Error("Linux stopped");
       const id = ++nextId;
-      const listeners = new Set<(b: Uint8Array) => void>();
-      sessions.set(id, listeners);
+      const session: SessionState = {
+        listeners: new Set<(b: Uint8Array) => void>(),
+        buffer: [],
+        exited: false,
+      };
+      sessions.set(id, session);
       engine.post({ t: "pty-open", id, cols, rows, user });
       return {
         write(b) {
-          if (sessions.has(id))
+          if (sessions.has(id) && !session.exited)
             engine.post({
               t: "pty-input",
               id,
@@ -444,14 +517,18 @@ export function createUnkernelService(
             });
         },
         resize(cols, rows) {
-          if (sessions.has(id)) engine.post({ t: "pty-resize", id, cols, rows });
+          if (sessions.has(id) && !session.exited) engine.post({ t: "pty-resize", id, cols, rows });
         },
         onData(cb) {
-          listeners.add(cb);
-          return () => listeners.delete(cb);
+          session.listeners.add(cb);
+          if (session.buffer.length > 0) {
+            for (const chunk of session.buffer.splice(0)) cb(chunk);
+            if (session.exited) sessions.delete(id);
+          }
+          return () => session.listeners.delete(cb);
         },
         kill() {
-          if (sessions.delete(id)) engine.post({ t: "pty-kill", id });
+          if (sessions.delete(id) && !session.exited) engine.post({ t: "pty-kill", id });
         },
       };
     },
@@ -485,29 +562,13 @@ export function createUnkernelService(
       return queued(async () => {
         await acquire();
         try {
-          if (!ready) {
-            const probe = (opts.startEngine ?? startEngine)();
-            try {
-              probe.on((message) => {
-                reply?.(message);
-              });
-              await exchange(
-                () => {
-                  probe.post({ t: "check-support" });
-                },
-                "supported",
-                "check-support",
-              );
-            } finally {
-              reply = undefined;
-              probe.terminate();
-            }
-          }
+          if (!ready) await deps.checkSupport();
+          if (!deleteHome) deps.setPendingReset(true);
           await stop();
           if (deleteHome) {
             await deps.erase();
-            needsReset = false;
-          } else needsReset = true;
+            deps.setPendingReset(false);
+          }
           await boot();
         } catch (error) {
           await release();

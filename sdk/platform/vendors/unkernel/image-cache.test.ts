@@ -1,6 +1,6 @@
 import { expect, test, mock } from "bun:test";
 import { HttpBase } from "../../../../vendor/unkernel/dist/web.mjs";
-import { openImageCache, pruneDebianImagePieces } from "./image-cache.ts";
+import { hasDebianImagePieces, openImageCache, pruneDebianImagePieces } from "./image-cache.ts";
 
 const piece = 1024 * 1024,
   size = piece + 5,
@@ -129,4 +129,49 @@ test("prunes old versions from both stores and preserves current and unrelated e
   });
   expect([...opfs]).toEqual(["linux-debian-2", "other"]);
   expect([...cache]).toEqual([...opfs]);
+});
+
+test("hasDebianImagePieces ignores empty OPFS directories and empty caches", async () => {
+  const emptyRoot = {
+    keys: () => ["linux-debian-1"].values(),
+    getDirectoryHandle: () => Promise.resolve({ keys: () => [].values() }),
+  };
+  const emptyCache = {
+    keys: () => Promise.resolve(["linux-debian-1"]),
+    open: () => Promise.resolve({ keys: () => Promise.resolve([]) }),
+  };
+  expect(await hasDebianImagePieces({ root: null, cache: undefined })).toBe(false);
+  expect(await hasDebianImagePieces({ root: emptyRoot, cache: emptyCache })).toBe(false);
+
+  const nonEmptyRoot = {
+    keys: () => ["linux-debian-1"].values(),
+    getDirectoryHandle: () => Promise.resolve({ keys: () => ["0"].values() }),
+  };
+  expect(await hasDebianImagePieces({ root: nonEmptyRoot, cache: emptyCache })).toBe(true);
+
+  const nonEmptyCache = {
+    keys: () => Promise.resolve(["linux-debian-1"]),
+    open: () => Promise.resolve({ keys: () => Promise.resolve([{}]) }),
+  };
+  expect(await hasDebianImagePieces({ root: emptyRoot, cache: nonEmptyCache })).toBe(true);
+});
+
+test("onFetchError fires when a piece fetch fails", async () => {
+  const f = fixture();
+  const errors: Array<{ start: number; message: string }> = [];
+  f.network.mockImplementationOnce(() => Promise.reject(new Error("offline")));
+  const cache = await openImageCache(url, size, "linux-debian-v", {
+    ...f.options,
+    onFetchError(err, start) {
+      errors.push({ start, message: err instanceof Error ? err.message : String(err) });
+    },
+  });
+  const res = await cache.fetch(url, { headers: { range: "bytes=0-1" } });
+  expect(
+    await res.arrayBuffer().then(
+      () => "",
+      (err: unknown) => (err instanceof Error ? err.message : String(err)),
+    ),
+  ).toBe("offline");
+  expect(errors).toEqual([{ start: 0, message: "offline" }]);
 });

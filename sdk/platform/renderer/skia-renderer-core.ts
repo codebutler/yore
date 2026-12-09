@@ -2237,7 +2237,21 @@ export class SkiaTree {
     const affected = new Set(changed);
     for (const [id, now] of nodes) {
       const was = before.get(id);
-      if (was !== now && !plainEqual(was, now)) affected.add(id);
+      if (was === now || plainEqual(was, now)) continue;
+      // A pointer moving between a tile and its glyph flips the hovered flag
+      // of nodes whose pixels never read it; like the layout delta's path,
+      // those are not damage (checked only when that flag moved, so a resize
+      // pays nothing). Root opacity is not excluded here (`false`):
+      // this snapshot also serves pictures that draw the root's opacity.
+      if (
+        was &&
+        was.hovered !== now.hovered &&
+        !changed.has(id) &&
+        this.scene.has(id) &&
+        unpaintedLayoutMetadataOnly(this.scene.get(id).kind, false, was, now)
+      )
+        continue;
+      affected.add(id);
     }
     for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
     const damage: Rect[] = [];

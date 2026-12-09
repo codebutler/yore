@@ -15,7 +15,12 @@ import { extname, relative, sep } from "node:path";
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
   /** @type {[number,number,string][]} */
   const edits = [];
-  const url = `new URL(${JSON.stringify(relativePath)}, globalThis[Symbol.for("yore.packaged.resources")])`;
+  // TypeScript sources type the global, so a build that type-checks them
+  // (Bun's --compile --aot) accepts the rewritten code.
+  const resources = /\.[cm]?tsx?$/.test(filename)
+    ? '(globalThis as unknown as Record<symbol, string>)[Symbol.for("yore.packaged.resources")]'
+    : 'globalThis[Symbol.for("yore.packaged.resources")]';
+  const url = `new URL(${JSON.stringify(relativePath)}, ${resources})`;
   /** @param {ts.Node} node */
   function visit(node) {
     if (

@@ -1,9 +1,12 @@
 // A packaged app run by a Bun-compiled executable inside its `.app`
 // (`build-app.ts --bun`), until ScriptC compiles apps: the native library is
 // the bundle's own (Contents/Resources/native), loaded through FFI, and
-// layout is Yoga's wasm. A Wrench package's VMs run in the bundle's Wren
-// worker (Resources/app/wren-worker.mjs) over its reduced bindings. The modules' resources (workers, wasm, fonts, icons)
-// are read from the resource root the executable was built with
+// layout is Yoga's wasm. A Wrench package's VMs run in the Wren worker over
+// its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
+// entry points compiled into the executable beside main.ts, so they are
+// started by those names: an executable compiled ahead of time runs no code
+// from disk. The modules' other resources (wasm, fonts, icons) are read from
+// the resource root the executable was built with
 // (`Symbol.for("yore.packaged.resources")`, set before this module loads).
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -19,6 +22,25 @@ import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.t
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
+
+/** Ends the app with the reason when the compiled-in `worker`'s code is not
+ *  in the executable: otherwise its waiters never settle, nothing is left
+ *  running, and the app quits silently with status 0. (Bun reports the
+ *  worker online before its module fails to load, so the load error's code
+ *  is the signal, not when it arrives.) The callers keep `new Worker`'s
+ *  specifier literal: a computed one makes Bun's bundler take in every file
+ *  it could name. */
+function started(name: string, worker: Worker): Worker {
+  worker.on("error", (error: unknown) => {
+    const code: unknown = error instanceof Error ? Reflect.get(error, "code") : null;
+    // MODULE_NOT_FOUND: not in the executable; ERR_MODULE_NOT_FOUND: a path
+    // on disk that an executable compiled ahead of time will not load.
+    if (code !== "MODULE_NOT_FOUND" && code !== "ERR_MODULE_NOT_FOUND") return;
+    console.error(`${name} could not start:`, error);
+    process.exit(1);
+  });
+  return worker;
+}
 
 /** The resource root's path (a `file:` URL the executable set). */
 function resourceRoot(): string {
@@ -41,11 +63,11 @@ export async function runBunPackagedApp(
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
   const releaseWren =
-    bindWren?.(() => new Worker(join(contents, "Resources/app/wren-worker.mjs"))) ?? null;
+    bindWren?.(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))) ?? null;
   try {
     await runPackagedAppOn(
       pkg,
-      () => new Worker(join(contents, "Resources/app/bidi-worker.mjs")),
+      () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
       {
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         layout: { engine: wasmYogaEngine, threaded: false },

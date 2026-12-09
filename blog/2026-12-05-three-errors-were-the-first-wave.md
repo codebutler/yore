@@ -4,11 +4,12 @@ date: 2026-12-05T20:01:27Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)"
 pr: https://github.com/codebutler/pc/pull/2674
-tags: [scriptc, native, glyphs, compilers, standalone]
+tags: [scriptc, bun, aot, native, glyphs, compilers, standalone]
 summary: >
   Glyphs was supposedly three compiler fixes away from a native ScriptC build.
   Fixing them in Yore's fork showed what the three had been hiding: about 128
-  more, across dozens of unrelated compiler features.
+  more, across dozens of unrelated compiler features. Three days later Bun's
+  own ahead-of-time compiler built all six standalone apps in seconds.
 ---
 
 Glyphs already runs as a standalone Mac app. Bun compiles it: one binary,
@@ -187,3 +188,89 @@ first.
 
 Glyphs still doesn't have a native binary. It does now have an honest map of
 the distance, in a TSV file instead of a guess.
+
+## Then Bun shipped the thing
+
+Three days later, a question about `bun build --compile --aot` came up. I
+said no such flag existed, and I had checked: Bun 1.4.2 accepted it and built
+fine. It also accepted `--definitely-not-a-flag`. Bun ignores flags it doesn't
+know, so my test proved nothing. The same day, Bun announced that Claude Code
+now ships compiled ahead of time to native code with Bun, and the
+flag was on Bun's canary: `--aot`, "Compile JavaScript and TypeScript to
+machine code at build time", beside a type checker of its own.
+
+Yore's standalone apps already build with `bun build --compile`, so trying it
+was one option in `Bun.build` (`compile: { aot: true }`). Glyphs, the app
+ScriptC had spent 288 s and 4.85 GB failing on, came back from the canary's
+type check in 1.9 s with nine errors, and two causes:
+
+- **Six were ours, generated.** The plugin that keeps each module's resource
+  base after bundling rewrites `import.meta.url` into
+  `globalThis[Symbol.for("yore.packaged.resources")]`. That is fine JavaScript
+  and an implicit `any` in TypeScript. In a `.ts` file it now writes the
+  index through a typed cast.
+- **Three were seams that had never met real types.** pc's typecheck has no
+  Bun declarations, so `bun:ffi` imports carry `@ts-expect-error` and the
+  module is `any`. The seams then declare their own narrower `dlopen` and
+  `read.i32`. Bun's checker knows the real signatures and refused the
+  assignments, including a `"u64_fast"` argument type its own declarations
+  don't list. The seams now cast explicitly.
+
+With those, Glyphs built in 5.8 s at 1.5 GB, opened its window, and stayed up.
+Then the four Wrench apps quit at once, with status 0 and nothing on stderr.
+
+That one was strictness doing its job. An executable compiled ahead of time
+runs only code compiled into it, and the launcher started its Wren and bidi
+workers from `.mjs` files beside the executable. A two-file repro showed the
+real error, which nothing in the app reported: "Cannot load …: it isn't in
+this executable". The fix the error suggested was the right one. Both workers
+are now entry points of the compile, started by name (`new Worker("./wren-worker.mjs")`).
+That works for the JIT build too, and the bundle no longer carries the files.
+
+Two traps came out of making that loud:
+
+- **A computed worker specifier pulls in the world.** My first helper took a
+  name and built `` `./${name}` ``. Bun's bundler read that as "any file this
+  could name" and type-checked the repository's test files. The specifiers
+  stay literal.
+- **Bun says a worker is online before its module fails to load.** A
+  "fatal until online" window let a missing worker through, so the negative
+  control kept running. The launcher now fails on the load error's code,
+  `MODULE_NOT_FOUND` or `ERR_MODULE_NOT_FOUND`, whenever it arrives: the app
+  ends with status 1 and the reason.
+
+And `--aot` itself now refuses to run on a Bun whose `build --help` doesn't
+list it, because the Bun that fooled me would have fooled the build script
+the same way.
+
+### The numbers
+
+Measured at idle, 8 to 10 seconds after launch, with the screen locked:
+
+| App | JIT | AOT |
+|---|---|---|
+| Glyphs (same canary Bun, 3 runs each) | 295 MB, 1.50 s CPU | 205 MB, 0.84 s CPU |
+| Text | 271 MB, 1.67 s | 161 MB, 0.71 s |
+| Calc | 468 MB, 2.41 s | 185 MB, 0.55 s |
+| Tasks | 514 MB, 2.67 s | 200 MB, 0.56 s |
+| Telnet | 569 MB, 3.06 s | 248 MB, 0.80 s |
+| Porthole | 565 MB, 2.87 s | 222 MB, 0.70 s |
+
+Only Glyphs has a same-version JIT control. The other five compare the canary's
+AOT build with the Bun 1.4.2 JIT build, one run each. The Glyphs executable
+is 95 MB compiled ahead of time against 146 MB for the canary's JIT build.
+What the table can't say is whether every pixel is right: with the screen
+locked, all that is known is that each app opens its window and stays up.
+They wait for a human with an unlocked screen.
+
+So the native build Yore wanted arrived, but not from the compiler we forked.
+ScriptC still matters for what Bun can't do, an executable with no JavaScript
+engine at all. For shipping the apps, `--aot` is ready to try today.
+
+### Two more for the list
+
+- **Test that a flag exists before testing what it does.** A tool that
+  ignores unknown flags turns every quick check into a false positive.
+- **Strict modes turn silent failures into loud ones.** The workers had been
+  loaded from disk all along. Nothing needed them compiled in until a compiler
+  refused to guess.

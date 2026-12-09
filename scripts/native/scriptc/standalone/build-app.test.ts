@@ -9,7 +9,12 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
-import { installedNodeTypes, mainEntrySource, writeAppPackage } from "./build-app.ts";
+import {
+  bunCompilesAheadOfTime,
+  installedNodeTypes,
+  mainEntrySource,
+  writeAppPackage,
+} from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 import type { AppPackage } from "./package.ts";
@@ -108,6 +113,24 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
       writeAppPackage("paints-desktop", join(out, "desktop.ts"), { waps: [fixture("paints.wap")] }),
     ),
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
+});
+
+test("--aot is offered only by a Bun whose build help lists it", () => {
+  // Bun 1.4.2 ignores flags it does not know, so a build with --aot would be
+  // a JIT executable; the help text is what tells the two apart.
+  expect(
+    bunCompilesAheadOfTime(
+      "      --aot                                            Compile JavaScript and TypeScript to machine code at build time. Requires --compile\n",
+    ),
+  ).toBe(true);
+  expect(
+    bunCompilesAheadOfTime(
+      "      --bytecode                                  Use a bytecode cache\n      --compile-autoload-tsconfig   Enable autoloading\n",
+    ),
+  ).toBe(false);
+  expect(
+    bunCompilesAheadOfTime("      --aot-huge-heap   With --aot: remove the 32 GB heap limit\n"),
+  ).toBe(false);
 });
 
 test("Node's types are looked for on disk, where ScriptC looks, not in Bun's install cache", async () => {

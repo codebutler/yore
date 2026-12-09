@@ -200,7 +200,8 @@ function sharedUiAssets() {
 /** The bundling flags of a build: `--bundle <out>.app` with the
  *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
  *  carries, `--version <version>` (package.json's when absent; one is
- *  required), and `--bun` for a Bun-compiled executable instead of ScriptC's.
+ *  required), `--bun` for a Bun-compiled executable instead of ScriptC's, and
+ *  `--aot` (with `--bun`) to have Bun compile it to machine code ahead of time.
  *  What remains are the positional arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
@@ -210,10 +211,12 @@ function bundleFlags(args: readonly string[]) {
     rtc?: string;
     version?: string;
     bun: boolean;
-  } = { bun: false };
+    aot: boolean;
+  } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--bun") flags.bun = true;
+    else if (arg === "--aot") flags.aot = true;
     else if (arg === "--version") {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
@@ -226,6 +229,7 @@ function bundleFlags(args: readonly string[]) {
   }
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
+  if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
   return { flags, rest };
 }
 
@@ -358,13 +362,13 @@ async function writeSource(id: string, destination: string, bun: boolean) {
     ],
     { stdio: "inherit" },
   );
-  // What the bundle carries beside its executable: the bidi worker, and a
-  // Bun-built Wrench package's Wren worker.
+  // What the bundle carries beside its executable: a ScriptC build's bidi
+  // worker. A Bun build compiles its workers (the bidi one, and a Wrench
+  // package's Wren worker) into the executable (compileWithBun).
   const resources = join(resolve(destination), "resources");
   mkdirSync(resources, { recursive: true });
-  copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
-  if (wren && bun)
-    copyFileSync(await bundleBunWrenWorker(source), join(resources, "wren-worker.mjs"));
+  if (!bun) copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
       join(source, "wren-worker.ts"),
@@ -383,13 +387,39 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   return { resources, entry, wren, assets: selected.assets };
 }
 
+/** Whether the Bun whose `build --help` this is compiles ahead of time
+ *  (`--aot`). An older Bun ignores flags it does not know, so asking for
+ *  `--aot` there would quietly build a JIT executable. */
+export function bunCompilesAheadOfTime(buildHelp: string): boolean {
+  return /^\s*--aot\s/m.test(buildHelp);
+}
+
 /** Compiles `entry` with Bun into the executable `out`; its modules read
- *  their resources from the repository checkout. */
-async function compileWithBun(entry: string, out: string) {
+ *  their resources from the repository checkout. The workers written beside
+ *  it are entry points too, so the executable carries them (bun-launcher.ts
+ *  starts them by name). `aot` compiles it to machine code ahead of time
+ *  (Bun's `--compile --aot`). */
+async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+  if (
+    aot &&
+    !bunCompilesAheadOfTime(
+      execFileSync(process.execPath, ["build", "--help"], { encoding: "utf8" }),
+    )
+  )
+    throw new Error(
+      `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
+    );
+  const source = dirname(entry);
+  const workers = ["bidi-worker.mjs", ...(wren ? ["wren-worker.mjs"] : [])];
   const build = await Bun.build({
-    entrypoints: [entry],
+    entrypoints: [entry, ...workers.map((name) => join(source, name))],
     target: "bun",
-    compile: { outfile: out, autoloadDotenv: false, autoloadBunfig: false },
+    compile: {
+      outfile: out,
+      autoloadDotenv: false,
+      autoloadBunfig: false,
+      ...(aot ? { aot } : {}),
+    },
     plugins: [compiledResourcePaths(repository)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
@@ -413,7 +443,7 @@ export async function buildApp(id: string, args: string[]) {
     : undefined;
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, executable);
+  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
   else
     buildStandalone({
       name: id,

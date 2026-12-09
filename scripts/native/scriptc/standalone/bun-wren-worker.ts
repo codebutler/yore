@@ -1,5 +1,5 @@
 // A Bun-built packaged app's Wren worker (build-app.ts bundles it as
-// Resources/app/wren-worker.mjs): YoreOS's worker composition
+// wren-worker.mjs and compiles it into the executable): YoreOS's worker composition
 // (sdk/wren/vm-worker.ts; keep the two in step) on Bun's own WebAssembly and
 // worker_threads, with neither the debugger (a packaged app only runs) nor a
 // drawing surface. The worker's init says it draws nothing, so the page's

@@ -13,8 +13,10 @@ const {
   JSCallback: RuntimeCallback,
   toArrayBuffer: runtimeArrayBuffer,
 } = runtimeFFI;
-const dlopen: (path: string, descriptors: typeof symbols) => { symbols: NativeSymbols } =
-  runtimeDlopen;
+const dlopen = runtimeDlopen as unknown as (
+  path: string,
+  descriptors: typeof symbols,
+) => { symbols: NativeSymbols };
 const libraries = new Map<
   string,
   { library: { symbols: NativeSymbols }; bindings: NativeSkiaBindings }

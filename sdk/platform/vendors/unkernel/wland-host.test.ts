@@ -643,3 +643,38 @@ test("empty-code key events fall back to KeyboardEvent.key and synthesize Shift 
     t.stop();
   }
 });
+
+test("attention and focus events forward to the page and queue pre-open attention cleanly", async () => {
+  const t = await setup();
+  try {
+    // Attention before first commit queues until open; focus before open is dropped.
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: true });
+    t.emit({ type: "focus", conn: 2, surface: 9 });
+    expect(t.messages).toEqual([]);
+
+    t.commit(2, 9);
+    const open = t.messages.findIndex((m) => m.w === "open");
+    const attn = t.messages.findIndex((m) => m.w === "attention");
+    expect(open).toBeGreaterThanOrEqual(0);
+    expect(attn).toBeGreaterThan(open);
+    expect(t.messages[attn]).toEqual({ w: "attention", id: "2-9", on: true });
+    expect(t.messages.filter((m) => m.w === "focus-request")).toEqual([]);
+
+    // Mapped surface forwards withdraw and focus-request immediately.
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: false });
+    t.emit({ type: "focus", conn: 2, surface: 9 });
+    expect(t.messages.slice(-2)).toEqual([
+      { w: "attention", id: "2-9", on: false },
+      { w: "focus-request", id: "2-9" },
+    ]);
+
+    // Unmapping clears any queued attention before a later remap.
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: true });
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.commit(2, 9);
+    expect(t.messages.filter((m) => m.w === "attention")).toHaveLength(2);
+  } finally {
+    t.stop();
+  }
+});

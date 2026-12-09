@@ -1,6 +1,6 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
-import { flagLog } from "../perf-debug.ts";
+import { debugFlag, flagLog } from "../perf-debug.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -5969,11 +5969,7 @@ function jsonPreview(value: unknown, limit: number): string {
 }
 
 function applyDebugEnabled(): boolean {
-  try {
-    return storageHost().local.get("yore.skia.applyDebug") === "1";
-  } catch {
-    return false;
-  }
+  return debugFlag("yore.skia.applyDebug");
 }
 
 function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {

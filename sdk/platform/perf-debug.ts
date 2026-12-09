@@ -7,21 +7,21 @@ const FLAG_READ_MS = 1000;
 
 let flags: {
   readonly host: StorageHost;
-  readonly values: Map<string, { readonly on: boolean; readonly at: number }>;
+  readonly values: Map<string, { readonly value: string | null; readonly at: number }>;
   readonly stop: () => void;
 } | null = null;
 
-/** Whether the persistent debug `flag` is "1". Hot paths log through it (the
- *  widget kernel once per queued patch), and a native host's storage read is
- *  a database transaction, so a value is kept for `FLAG_READ_MS` and dropped
- *  at once when this session writes the key. A flag flipped elsewhere (a
+/** A persistent debug or kill switch's stored value. Hot paths check them on
+ *  every frame or every queued patch, and a native host's storage read is a
+ *  database transaction, so a value is kept for `FLAG_READ_MS` and dropped
+ *  at once when this session writes the key. A switch flipped elsewhere (a
  *  browser console, another process) takes effect within a second. */
-export function debugFlag(flag: string): boolean {
-  if (!storageHostBound()) return false;
+export function debugValue(key: string): string | null {
+  if (!storageHostBound()) return null;
   const host = storageHost();
   if (flags?.host !== host) {
     flags?.stop();
-    const values = new Map<string, { readonly on: boolean; readonly at: number }>();
+    const values = new Map<string, { readonly value: string | null; readonly at: number }>();
     let stop = () => {};
     try {
       stop = host.onLocalChange((change) => {
@@ -34,11 +34,16 @@ export function debugFlag(flag: string): boolean {
     flags = { host, values, stop };
   }
   const now = performance.now();
-  const known = flags.values.get(flag);
-  if (known && now - known.at < FLAG_READ_MS) return known.on;
-  const on = readPersistentValue(flag) === "1";
-  flags.values.set(flag, { on, at: now });
-  return on;
+  const known = flags.values.get(key);
+  if (known && now - known.at < FLAG_READ_MS) return known.value;
+  const value = readPersistentValue(key);
+  flags.values.set(key, { value, at: now });
+  return value;
+}
+
+/** Whether the persistent debug `flag` is "1" (see `debugValue`). */
+export function debugFlag(flag: string): boolean {
+  return debugValue(flag) === "1";
 }
 
 type Phase = { calls: number; ms: number };

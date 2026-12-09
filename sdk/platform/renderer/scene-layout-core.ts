@@ -10,7 +10,7 @@ import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
-import { storageHost } from "../storage-host.ts";
+import { debugFlag } from "../perf-debug.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -322,11 +322,7 @@ const NO_BOX: Rect = Object.freeze({ left: 0, top: 0, width: 0, height: 0, right
  *  style, so a change that restyles more than it touched names the input that
  *  did it (#2014). Off where no storage is bound (a layout worker, a test). */
 function layoutMemoDebug(): boolean {
-  try {
-    return storageHost().local.get("yore.skia.layoutMemoDebug") === "1";
-  } catch {
-    return false;
-  }
+  return debugFlag("yore.skia.layoutMemoDebug");
 }
 
 /** Whether a style holds a length that resolves against its containing

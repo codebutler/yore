@@ -7,6 +7,7 @@
 // while measuring, and the original thrown value rethrown.
 // @ts-expect-error -- bun:ffi is provided only by the pinned native runtime.
 import * as runtimeFFI from "bun:ffi";
+import { existsSync } from "node:fs";
 import declarations from "./ffi.json" with { type: "json" };
 import type {
   LayoutGridTrack,
@@ -151,10 +152,38 @@ const { dlopen, JSCallback } = runtimeFFI as {
 
 const engines = new Map<string, LayoutYogaEngine>();
 
-/** The Yoga engine over the dylib at `path` (loaded once per process). */
+/** The bridge ABI this engine speaks (bridge.cpp's `yore_yoga_bridge_abi`;
+ *  bump both together). */
+export const YORE_YOGA_BRIDGE_ABI = 1;
+
+/** Throws, naming the rebuild, unless the dylib at `path` stamps the bridge
+ *  ABI this engine speaks: a stale library would otherwise bind (or fail to
+ *  bind) symbol by symbol and misbehave at the first calculate. */
+function checkBridgeAbi(path: string): void {
+  let abi: number;
+  try {
+    const stamp = dlopen(path, { yore_yoga_bridge_abi: { args: [], returns: "i32" } }).symbols as {
+      yore_yoga_bridge_abi(): number;
+    };
+    abi = stamp.yore_yoga_bridge_abi();
+  } catch (error) {
+    throw new Error(
+      `${path} has no Yoga bridge ABI stamp: rebuild it with scripts/native/scriptc/yoga/build-dylib.mjs`,
+      { cause: error },
+    );
+  }
+  if (abi !== YORE_YOGA_BRIDGE_ABI)
+    throw new Error(
+      `${path} speaks Yoga bridge ABI ${String(abi)}, not ${String(YORE_YOGA_BRIDGE_ABI)}: rebuild it with scripts/native/scriptc/yoga/build-dylib.mjs`,
+    );
+}
+
+/** The Yoga engine over the dylib at `path` (loaded once per process).
+ *  Throws when the library is missing, unloadable or of another bridge ABI. */
 export function bunYogaEngine(path: string): LayoutYogaEngine {
   const existing = engines.get(path);
   if (existing) return existing;
+  checkBridgeAbi(path);
   const symbols = dlopen(path, descriptors()).symbols as YogaSymbols &
     Record<string, (...args: unknown[]) => unknown>;
   const y: YogaSymbols = symbols;
@@ -499,4 +528,24 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
   };
   engines.set(path, engine);
   return engine;
+}
+
+/** Native Yoga from `library` when it loads, else `fallback` (the wasm
+ *  engine): no library is not an error (a bundle built without `--yoga`),
+ *  and one that does not load (another bridge ABI, a broken file) is said
+ *  once on stderr rather than taking the app down. `load` is the loader
+ *  (a test passes its own). */
+export function nativeYogaOr(
+  library: string,
+  fallback: LayoutYogaEngine,
+  load: (path: string) => LayoutYogaEngine = bunYogaEngine,
+): LayoutYogaEngine {
+  if (!existsSync(library)) return fallback;
+  try {
+    return load(library);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`[yoga] native Yoga unavailable, laying out with wasm Yoga: ${reason}`);
+    return fallback;
+  }
 }

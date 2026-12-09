@@ -19,6 +19,7 @@ import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
+import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 
@@ -447,6 +448,7 @@ export async function buildApp(id: string, args: string[]) {
     : undefined;
   // So is a library built from another revision, before the long compile.
   if (flags.bundle && flags.library) await verifiedNativeBuild(resolve(flags.library));
+  if (flags.bundle && flags.yoga) await verifiedYogaBuild(flags.yoga);
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);

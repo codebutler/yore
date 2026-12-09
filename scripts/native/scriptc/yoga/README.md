@@ -94,5 +94,10 @@ YORE_YOGA_LIBRARY=/outside/repo/yoga-dylib/libyore-yoga.dylib \
 
 The bundled launcher uses the library when `Contents/Resources/native` carries
 it (`YORE_YOGA_LIBRARY` overrides the path, `YORE_YOGA_ENGINE=wasm` forces the
-wasm engine). The build uses Apple's clang: Homebrew LLVM 22's headers lose
+wasm engine). The library stamps its bridge ABI (`yore_yoga_bridge_abi`,
+`YORE_YOGA_BRIDGE_ABI` in `bun-engine.ts`; bump both with any entry-point
+change): one without the stamp or with another ABI is refused, and the
+launcher says so once on stderr and lays out with wasm Yoga. `--bundle` also
+checks the library's `manifest.json` against the checkout (`verify-build.ts`:
+the Yoga revision, grid patch and `bridge.cpp`) before it builds. The build uses Apple's clang: Homebrew LLVM 22's headers lose
 `INFINITY`/`FLT_MAX` under `-include cfloat` against the macOS 27 SDK.

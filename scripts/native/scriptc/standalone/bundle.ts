@@ -15,6 +15,7 @@ import {
   signBundle,
   verifiedNativeBuild,
 } from "../../package-compiled-desktop.mjs";
+import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { infoPlist, type PlistManifest } from "./info-plist.ts";
 import { renderAppIcon } from "./app-icon.ts";
 import { fileURLToPath } from "node:url";
@@ -107,6 +108,8 @@ export async function bundleApp(options: {
   // A library built from another revision fails here, naming the source
   // that differs, rather than at launch with a missing symbol.
   const record = await verifiedNativeBuild(library);
+  // So is a Yoga library built from another bridge or Yoga revision.
+  if (options.yoga) await verifiedYogaBuild(resolve(options.yoga));
   await mkdir(dirname(out), { recursive: true });
   const staging = await mkdtemp(join(dirname(out), ".yore-bundle-"));
   const contents = join(staging, "Contents");

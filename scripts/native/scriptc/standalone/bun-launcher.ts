@@ -10,7 +10,7 @@
 // from disk. The modules' other resources (wasm, fonts, icons) are read from
 // the resource root the executable was built with
 // (`Symbol.for("yore.packaged.resources")`, set before this module loads).
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,7 @@ import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
-import { bunYogaEngine } from "../yoga/bun-engine.ts";
+import { nativeYogaOr } from "../yoga/bun-engine.ts";
 import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
@@ -48,13 +48,14 @@ function started(name: string, worker: Worker): Worker {
 }
 
 /** The layout engine: native Yoga from the bundle (or `YORE_YOGA_LIBRARY`),
- *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine or there is no
- *  library to load. */
+ *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine, there is no
+ *  library, or the library does not load (a stale bridge ABI: warned once,
+ *  `nativeYogaOr`). */
 function layoutEngine(contents: string): LayoutYogaEngine {
   if (process.env.YORE_YOGA_ENGINE === "wasm") return wasmYogaEngine;
   const library =
     process.env.YORE_YOGA_LIBRARY ?? join(contents, "Resources/native/libyore-yoga.dylib");
-  return existsSync(library) ? bunYogaEngine(library) : wasmYogaEngine;
+  return nativeYogaOr(library, wasmYogaEngine);
 }
 
 /** The resource root's path (a `file:` URL the executable set). */

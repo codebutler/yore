@@ -4,7 +4,11 @@
 //   YORE_YOGA_LIBRARY  libyore-yoga.dylib (build-dylib.mjs)
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
+import { nativeYogaOr } from "./bun-engine.ts";
 
 const library = process.env.YORE_YOGA_LIBRARY;
 const native = library ? test : test.skip;
@@ -49,4 +53,37 @@ native("the ownership and re-entry policy holds", () => {
   );
   expect(policy).toContain("bunYogaEngine(");
   expect(run(policy)).toBe(readFileSync(probe("policy-expected.txt"), "utf8"));
+});
+
+test("no library lays out with the fallback, silently; one that does not load says so once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yoga-choice-"));
+  const warnings: unknown[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args);
+  try {
+    const fallback = { kind: "wasm" } as unknown as LayoutYogaEngine;
+    const native = { kind: "native" } as unknown as LayoutYogaEngine;
+    const loads: string[] = [];
+    const loader = (ok: boolean) => (path: string) => {
+      loads.push(path);
+      if (!ok) throw new Error(`${path} has no Yoga bridge ABI stamp`);
+      return native;
+    };
+    // Absent: the bundle was built without --yoga. Nothing is loaded.
+    expect(nativeYogaOr(join(dir, "absent.dylib"), fallback, loader(true))).toBe(fallback);
+    expect(loads).toEqual([]);
+    expect(warnings).toEqual([]);
+    // Present and current: native.
+    const library = join(dir, "libyore-yoga.dylib");
+    writeFileSync(library, "");
+    expect(nativeYogaOr(library, fallback, loader(true))).toBe(native);
+    expect(warnings).toEqual([]);
+    // Present and stale: the app still lays out, and says why it is slower.
+    expect(nativeYogaOr(library, fallback, loader(false))).toBe(fallback);
+    expect(warnings).toHaveLength(1);
+    expect(String((warnings[0] as unknown[])[0])).toContain("no Yoga bridge ABI stamp");
+  } finally {
+    console.warn = warn;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

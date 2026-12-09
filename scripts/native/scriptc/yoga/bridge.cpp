@@ -32,6 +32,12 @@ static YGSize measured(YGNodeConstRef node, float w, YGMeasureMode wm,
   return {active->width, height};
 }
 
+// The bridge's ABI, read by bun-engine.ts before it binds anything: a library
+// built before a change to these entry points (or before this stamp) is
+// refused there, not crashed into. Bump it with YORE_YOGA_BRIDGE_ABI in
+// bun-engine.ts whenever an entry point here or in ffi.json changes.
+extern "C" int yore_yoga_bridge_abi() { return 1; }
+
 extern "C" void yore_yoga_set_measure(YGNodeRef node, bool enabled) {
   YGNodeSetMeasureFunc(node, enabled ? measured : nullptr);
 }

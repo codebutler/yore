@@ -644,12 +644,15 @@ class SharedMasks {
     }
     const token = {};
     this.tokens.set(source, token);
+    const stamp = maskMissDebug ? { frame: maskFrame, at: performance.now(), read: 0 } : null;
+    if (stamp) maskLatency.started++;
     const task = (async () => {
       // Starting hundreds of asynchronous fetches still has synchronous cost.
       // Share the recording/atlas budget; warm entries above remain immediate.
       const bytes = await vectorJobs.enqueue(async () => {
         if (this.#isDisposed() || this.tokens.get(source) !== token) return new Uint8Array();
         this.stats.sourceReads++;
+        if (stamp) stamp.read = performance.now();
         return read(source, new AbortController().signal);
       }, "read");
       const isSvg = isSvgSource(bytes);
@@ -683,6 +686,7 @@ class SharedMasks {
       }
       this.ready.set(source, entry);
       this.#collect(source);
+      if (stamp) noteMaskLatency(stamp);
       return entry;
     })().catch((error: unknown) => {
       if (this.tokens.get(source) === token) {
@@ -874,6 +878,23 @@ class SharedMasks {
 }
 
 let maskMissDebug: boolean | null = null;
+/** Frames logged so far (`yore.skia.maskMissDebug`): a cold mask's latency is
+ *  counted in them. */
+let maskFrame = 0;
+/** Cold masks since the last logged frame: how many loads began, how many
+ *  became ready, how many frames and milliseconds after their load began,
+ *  and how long the read job waited in the queue before it started. */
+const maskLatency = { started: 0, ready: 0, frames: 0, maxFrames: 0, ms: 0, maxMs: 0, queueMs: 0 };
+function noteMaskLatency(stamp: { frame: number; at: number; read: number }): void {
+  const frames = maskFrame - stamp.frame;
+  const ms = performance.now() - stamp.at;
+  maskLatency.ready++;
+  maskLatency.frames += frames;
+  maskLatency.maxFrames = Math.max(maskLatency.maxFrames, frames);
+  maskLatency.ms += ms;
+  maskLatency.maxMs = Math.max(maskLatency.maxMs, ms);
+  maskLatency.queueMs += stamp.read ? stamp.read - stamp.at : 0;
+}
 /** With `yore.skia.maskMissDebug` = "1", logs the previous frame's masks that
  *  drew nothing (`[skia-mask-miss]`) and resets the counts; the renderer calls
  *  it as each frame begins. */
@@ -886,6 +907,16 @@ export function logMaskFrameMisses(kit: SkiaApi): void {
     }
   }
   if (!maskMissDebug) return;
+  maskFrame++;
+  const work = vectorJobs.takeWork();
+  if (maskLatency.ready || maskLatency.started || work.jobs) {
+    const n = Math.max(1, maskLatency.ready);
+    console.log(
+      `[skia-mask-ready] started=${String(maskLatency.started)} n=${String(maskLatency.ready)} frames=${(maskLatency.frames / n).toFixed(1)} maxFrames=${String(maskLatency.maxFrames)} ms=${(maskLatency.ms / n).toFixed(1)} maxMs=${maskLatency.maxMs.toFixed(1)} queueMs=${(maskLatency.queueMs / n).toFixed(1)} queued=${String(vectorJobs.queued)} slices=${String(work.slices)} jobs=${String(work.jobs)} sliceMs=${work.ms.toFixed(2)}`,
+    );
+    maskLatency.started = maskLatency.ready = maskLatency.frames = maskLatency.maxFrames = 0;
+    maskLatency.ms = maskLatency.maxMs = maskLatency.queueMs = 0;
+  }
   const misses = caches.get(kit)?.frameMisses;
   if (!misses || misses.drawn + misses.unset + misses.loading + misses.evicted === 0) return;
   console.log(

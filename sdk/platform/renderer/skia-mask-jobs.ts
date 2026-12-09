@@ -51,15 +51,24 @@ export class SkiaMaskJobs {
   #slices: Slice[] = [];
   #droppedSlices = 0;
   readonly #kinds = new Map<Kind, KindStats>();
+  readonly #work = { slices: 0, jobs: 0, ms: 0 };
   profiling = false;
   constructor(
-    readonly maxJobs = 32,
+    // The time budget bounds a slice. The count only stops a runaway of
+    // free jobs: a slice of 32 (one a frame on a native host) held a
+    // scrolling grid to 16 icons a frame while each took 0.02 ms, so icons
+    // came 3–6 frames after their tiles and some showed blank.
+    readonly maxJobs = 256,
     readonly budgetMs = 2,
     readonly now: () => number = () => performance.now(),
     readonly schedule: (run: () => void) => void = scheduleSlice,
   ) {
     if (!Number.isInteger(maxJobs) || maxJobs < 1 || !(budgetMs > 0) || !Number.isFinite(budgetMs))
       throw new Error("Invalid mask work budget");
+  }
+  /** Jobs waiting for a slice. */
+  get queued(): number {
+    return this.#jobs.length;
   }
   enqueue<T>(run: () => Promise<T>, kind: Kind, priority = false): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -129,6 +138,9 @@ export class SkiaMaskJobs {
       }
       built++;
     }
+    this.#work.slices++;
+    this.#work.jobs += built;
+    this.#work.ms += this.now() - start;
     if (this.profiling) {
       if (this.#slices.length === 256) {
         this.#slices.shift();
@@ -145,6 +157,12 @@ export class SkiaMaskJobs {
     }
     this.#scheduled = false;
     this.#request();
+  }
+  /** Slices, jobs and slice milliseconds since the last call, reset. */
+  takeWork(): { slices: number; jobs: number; ms: number } {
+    const work = { ...this.#work };
+    this.#work.slices = this.#work.jobs = this.#work.ms = 0;
+    return work;
   }
   #kind(kind: Kind) {
     let stats = this.#kinds.get(kind);

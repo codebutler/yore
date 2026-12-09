@@ -46,6 +46,9 @@ export const INKS: Readonly<Record<MapInk, Color>> = {
   changeNew: Color.success,
   changeGone: Color.danger,
   changeEdit: Color.accent,
+  // Park polygons on the Places disc (1996 Streets US_PARKS/PARKS).
+  park: Color.success.withOpacity(0.18),
+  parkBorder: Color.success.withOpacity(0.55),
 };
 
 /** The history layers' strokes, px: the map and the Layers panel's samples

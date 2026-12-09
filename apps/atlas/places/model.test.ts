@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { alongRoute } from "./along-route.ts";
-import { decodeFeatures, encodeFeatures, type PlaceRow } from "./format.ts";
+import {
+  decodeFeatures,
+  decodeParksBody,
+  encodeFeatures,
+  encodeParks,
+  readParksHeader,
+  type ParkRow,
+  type PlaceRow,
+} from "./format.ts";
 import {
   buildPlacesIndex,
   cardOf,
@@ -13,6 +22,11 @@ import {
   rowOf,
   searchPlaces,
   shownIn,
+  PARKS_POINT_LIMIT,
+  parkAt,
+  parkCardOf,
+  parksInBox,
+  parksShownIn,
 } from "./model.ts";
 
 let nextId = 1;
@@ -203,5 +217,123 @@ describe("profile", () => {
     expect(p.low).toBe(0);
     expect(p.high).toBe(100);
     expect(p.labels.map((l) => [l.name, l.kind, l.ft])).toEqual([["Bolton Notch", "pass", 656]]);
+  });
+});
+
+describe("parks", () => {
+  const deflate = (b: Uint8Array) => new Uint8Array(deflateRawSync(b));
+
+  function buildParksTable(rows: readonly ParkRow[]) {
+    const encoded = encodeParks(rows, deflate);
+    const hdr = readParksHeader(encoded);
+    return decodeParksBody(new Uint8Array(inflateRawSync(encoded.subarray(hdr.bodyOffset))));
+  }
+
+  test("parksShownIn follows the 1996 Streets vintage", () => {
+    expect(parksShownIn(null)).toBe(true);
+    expect(parksShownIn(1996)).toBe(true);
+    expect(parksShownIn(2024)).toBe(true);
+    expect(parksShownIn(1995)).toBe(false);
+    expect(parksShownIn(1980)).toBe(false);
+  });
+
+  test("parksInBox filters by year and local tier, keeps holes grouped, and respects pointLimit", () => {
+    const parks = buildParksTable([
+      {
+        name: "National Park",
+        state: "CA",
+        tier: 0,
+        rings: [
+          { hole: false, lon: [-119.6, -119.4, -119.4, -119.6], lat: [37.7, 37.7, 37.9, 37.9] },
+          {
+            hole: true,
+            lon: [-119.55, -119.45, -119.45, -119.55],
+            lat: [37.75, 37.75, 37.85, 37.85],
+          },
+        ],
+      },
+      {
+        name: "Town Green",
+        state: "CT",
+        tier: 1,
+        rings: [{ lon: [-72.66, -72.64, -72.64, -72.66], lat: [41.54, 41.54, 41.56, 41.56] }],
+      },
+    ]);
+
+    const wideBox: [number, number, number, number] = [-125, 35, -70, 45];
+    expect(parksInBox(parks, wideBox, 1995, true).parks).toBe(0);
+
+    const nationalOnly = parksInBox(parks, wideBox, 2024, false);
+    expect(nationalOnly.parks).toBe(1);
+    expect(nationalOnly.truncated).toBe(false);
+    expect(nationalOnly.starts).toEqual([0, 4, 8]);
+    expect(nationalOnly.polyStarts).toEqual([0, 2]);
+    expect(nationalOnly.xy).toHaveLength(16);
+
+    const both = parksInBox(parks, wideBox, null, true);
+    expect(both.parks).toBe(2);
+    expect(both.truncated).toBe(false);
+    expect(both.polyStarts).toEqual([0, 2, 3]);
+
+    // pointLimit stops before adding the local park while preserving the higher-priority national park.
+    const capped = parksInBox(parks, wideBox, null, true, 8);
+    expect(capped.parks).toBe(1);
+    expect(capped.truncated).toBe(true);
+    expect(capped.starts).toEqual([0, 4, 8]);
+    expect(PARKS_POINT_LIMIT).toBe(40_000);
+  });
+
+  test("parkAt uses even-odd ray-cast (respecting holes) and prefers named + smallest bbox area", () => {
+    const parks = buildParksTable([
+      {
+        name: "",
+        state: "CA",
+        tier: 0,
+        rings: [{ lon: [-120, -119, -119, -120], lat: [37, 37, 38, 38] }],
+      },
+      {
+        name: "Big Preserve",
+        state: "CA",
+        tier: 0,
+        rings: [
+          { hole: false, lon: [-119.9, -119.1, -119.1, -119.9], lat: [37.1, 37.1, 37.9, 37.9] },
+          { hole: true, lon: [-119.6, -119.4, -119.4, -119.6], lat: [37.4, 37.4, 37.6, 37.6] },
+        ],
+      },
+      {
+        name: "Pocket Grove",
+        state: "CA",
+        tier: 1,
+        rings: [{ lon: [-119.8, -119.7, -119.7, -119.8], lat: [37.2, 37.2, 37.3, 37.3] }],
+      },
+    ]);
+
+    const needHit = (hit: number | null): number => {
+      if (hit === null) throw new Error("expected a park hit");
+      return hit;
+    };
+    expect(parkAt(parks, -121, 37.5)).toBeNull();
+    // Point inside unnamed wrapper only:
+    const unnamedHit = needHit(parkAt(parks, -119.95, 37.05));
+    expect(parkCardOf(parks, unnamedHit).name).toBe("Park");
+    // Point inside Big Preserve hole -> falls back to unnamed outer polygon:
+    const inHole = needHit(parkAt(parks, -119.5, 37.5));
+    expect(parkCardOf(parks, inHole).name).toBe("Park");
+    // Inside Pocket Grove (overlaps Big Preserve & unnamed wrapper) -> smallest named wins:
+    const groveHit = needHit(parkAt(parks, -119.75, 37.25));
+    expect(parkCardOf(parks, groveHit)).toEqual({
+      name: "Pocket Grove",
+      kind: "Park",
+      where: "CA",
+      elevationFt: null,
+      population: null,
+      listed: null,
+      landmark: false,
+      lon: -119.75,
+      lat: 37.25,
+    });
+    // National-only excludes tier 1 Pocket Grove -> falls back to Big Preserve:
+    const nationalHit = needHit(parkAt(parks, -119.75, 37.25, false));
+    expect(parkCardOf(parks, nationalHit).name).toBe("Big Preserve");
   });
 });

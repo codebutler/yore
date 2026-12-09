@@ -24,15 +24,22 @@ import {
   cellOf,
   cellSamples,
   decodeFeatures,
+  decodeParksBody,
   readElevationIndex,
+  readParksHeader,
   sampleCell,
   type ElevationIndex,
+  type ParksTable,
   type PoiKind,
 } from "./places/format.ts";
 import {
   buildPlacesIndex,
   cardOf,
   cardRow,
+  parkAt,
+  parkCardOf,
+  parksInBox,
+  parksShownIn,
   poisInBox,
   profileOf,
   profilePoints,
@@ -42,10 +49,16 @@ import {
 } from "./places/model.ts";
 
 export type PlacesRequest =
-  | { type: "open"; features: Blob; elevation: Blob; debug?: boolean }
+  | { type: "open"; features: Blob; elevation: Blob; parks?: Blob; debug?: boolean }
   | { type: "route"; line: [number, number][] | null }
   | { type: "search"; search: Omit<PlaceSearch, "along"> }
   | { type: "pois"; box: [number, number, number, number]; kinds: PoiKind[]; year: number | null }
+  | {
+      type: "parks";
+      box: [number, number, number, number];
+      year: number | null;
+      includeLocal: boolean;
+    }
   | { type: "card"; lon: number; lat: number; id?: string; name?: string; year: number | null }
   | { type: "profile"; line: [number, number][] };
 
@@ -57,6 +70,7 @@ const scope = self as unknown as WorkerScope;
 
 let index: PlacesIndex | null = null;
 let elevation: { bytes: Uint8Array; index: ElevationIndex } | null = null;
+let parks: ParksTable | null = null;
 let route: { along: AlongRoute; line: [number, number][] } | null = null;
 let debug = false;
 // 256 cells of 61×61 samples is 1.9 MB.
@@ -107,10 +121,21 @@ async function answer(m: PlacesRequest): Promise<unknown> {
   switch (m.type) {
     case "open": {
       debug = m.debug === true;
-      const [text, bytes] = await Promise.all([inflate(m.features), m.elevation.arrayBuffer()]);
+      const [text, bytes, parkBytes] = await Promise.all([
+        inflate(m.features),
+        m.elevation.arrayBuffer(),
+        m.parks ? m.parks.arrayBuffer() : Promise.resolve(null),
+      ]);
       index = buildPlacesIndex(decodeFeatures(JSON.parse(text)));
       const b = new Uint8Array(bytes);
       elevation = { bytes: b, index: readElevationIndex(b) };
+      if (parkBytes) {
+        const pb = new Uint8Array(parkBytes);
+        const hdr = readParksHeader(pb);
+        parks = decodeParksBody(await inflateRaw(pb.subarray(hdr.bodyOffset)));
+      } else {
+        parks = null;
+      }
       log(
         "open",
         index.table.count,
@@ -148,14 +173,30 @@ async function answer(m: PlacesRequest): Promise<unknown> {
       log("pois", m.kinds.join(","), p.length, `${(performance.now() - t0).toFixed(1)} ms`);
       return p;
     }
+    case "parks": {
+      const out = parks
+        ? parksInBox(parks, m.box, m.year, m.includeLocal)
+        : { xy: [], starts: [], polyStarts: [], parks: 0, truncated: false };
+      log("parks", out.parks, `${(performance.now() - t0).toFixed(1)} ms`);
+      return out;
+    }
     case "card": {
       const ix = need();
       const i = cardRow(ix, m);
+      const park =
+        i === null && !m.id && !m.name && parks && parksShownIn(m.year)
+          ? parkAt(parks, m.lon, m.lat)
+          : null;
       const sample = await sampler([m]);
       const ground = sample(m.lon, m.lat);
-      log("card", i, ground);
+      log("card", i ?? park, ground);
       return {
-        card: i === null ? null : cardOf(ix.table, i),
+        card:
+          i !== null
+            ? cardOf(ix.table, i)
+            : park !== null && parks
+              ? parkCardOf(parks, park)
+              : null,
         ground: ground === null ? null : Math.round(ground),
       };
     }

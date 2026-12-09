@@ -39,7 +39,9 @@ export type MapInk =
    *  older map has, the same road renamed, renumbered or reclassified. */
   | "changeNew"
   | "changeGone"
-  | "changeEdit";
+  | "changeEdit"
+  | "park"
+  | "parkBorder";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
@@ -76,6 +78,7 @@ export type MapStep =
       };
       readonly fillRule?: "evenOdd" | "winding";
       readonly fill: MapInk | null;
+      readonly stroke?: MapInk;
       readonly width: number;
       readonly alpha?: number;
     }

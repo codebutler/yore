@@ -16,7 +16,14 @@
 // Lifetime: map-canvas.ts disposes the source when no map shows it. DOM-free.
 
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
-import type { PlaceSearch, PlaceAnswer, PlaceCard, Poi, Profile } from "./places/model.ts";
+import type {
+  ParkOutlines,
+  PlaceSearch,
+  PlaceAnswer,
+  PlaceCard,
+  Poi,
+  Profile,
+} from "./places/model.ts";
 import type { PoiKind } from "./places/format.ts";
 import type { PlacesRequest } from "./places-worker.ts";
 
@@ -24,10 +31,47 @@ import type { PlacesRequest } from "./places-worker.ts";
 export const POI_MAX_SPAN = 2.5;
 /** The POI box snaps outward to this many degrees. */
 const POI_SNAP = 0.25;
+/** Park polygon outlines draw once the view is at most this many degrees wide. */
+export const PARKS_MAX_SPAN = 15;
+/** The parks box snaps outward to this many degrees. */
+const PARKS_SNAP = 0.5;
 
 export interface PlacesFiles {
   features: Blob;
   elevation: Blob;
+  parks?: Blob;
+}
+
+function coversBox(
+  asked: { box: [number, number, number, number]; with: string } | null,
+  lastKey: string,
+  asking: string,
+  screen: readonly [number, number, number, number],
+): boolean {
+  return (
+    asked !== null &&
+    lastKey !== "" &&
+    asked.with === asking &&
+    asked.box[0] <= screen[0] &&
+    asked.box[1] <= screen[1] &&
+    asked.box[2] >= screen[2] &&
+    asked.box[3] >= screen[3]
+  );
+}
+
+function snapBox(
+  screen: readonly [number, number, number, number],
+  step: number,
+): [number, number, number, number] {
+  const snap = (v: number, up: boolean) => (up ? Math.ceil(v / step) : Math.floor(v / step)) * step;
+  const gx = (screen[2] - screen[0]) / 2;
+  const gy = (screen[3] - screen[1]) / 2;
+  return [
+    snap(screen[0] - gx, false),
+    snap(screen[1] - gy, false),
+    snap(screen[2] + gx, true),
+    snap(screen[3] + gy, true),
+  ];
 }
 
 /** What a card lookup answers: the feature (or none) and the grid's metres there. */
@@ -85,6 +129,7 @@ export class PlacesSource implements PlacesClient {
   onLoad?: () => void;
   signature = "places:0";
   pois: readonly Poi[] = [];
+  parks: ParkOutlines | null = null;
   readonly land: never[] = [];
   readonly water: never[] = [];
   readonly rivers: never[] = [];
@@ -121,6 +166,9 @@ export class PlacesSource implements PlacesClient {
   /** The box the last POI answer was asked for, and what it was asked with. */
   #askedBox: { box: [number, number, number, number]; with: string } | null = null;
   #poiSeq = 0;
+  #askedParks = "";
+  #askedParksBox: { box: [number, number, number, number]; with: string } | null = null;
+  #parkSeq = 0;
   #last: { W: number; H: number; unproject: Unproject } | null = null;
 
   constructor(
@@ -156,6 +204,7 @@ export class PlacesSource implements PlacesClient {
       type: "open",
       features: this.#files.features,
       elevation: this.#files.elevation,
+      ...(this.#files.parks ? { parks: this.#files.parks } : {}),
       debug: this.#debug,
     }).then(async (v) => {
       // A respawned worker gets back the route its predecessor held.
@@ -177,6 +226,7 @@ export class PlacesSource implements PlacesClient {
     if (++this.#failures > MAX_RESPAWNS) {
       this.#stopped = true;
       this.pois = [];
+      this.parks = null;
       console.warn("atlas: the places worker keeps failing; Places is off until Atlas restarts");
     }
   }
@@ -228,11 +278,18 @@ export class PlacesSource implements PlacesClient {
     return this.#ask<Profile | null>({ type: "profile", line });
   }
 
+  #bumpSignature(): void {
+    this.signature = this.#parkSeq
+      ? `places:${String(this.#poiSeq)}:${String(this.#parkSeq)}`
+      : `places:${String(this.#poiSeq)}`;
+  }
+
   /** Which POI switches are on and the map's year (null: a modern map); asks again. */
   setPois(kinds: ReadonlySet<PoiKind>, year: number | null): void {
     this.#kinds = [...kinds].sort();
     this.#year = year;
     this.#asked = "";
+    this.#askedParks = "";
     if (this.#last) this.refresh(this.#last.W, this.#last.H, this.#last.unproject);
   }
 
@@ -241,48 +298,33 @@ export class PlacesSource implements PlacesClient {
     if (this.#disposed || this.#stopped) return;
     const [w0, n0] = unproject(0, 0);
     const [e0, s0] = unproject(W, H);
-    const wide = Math.abs(e0 - w0) > POI_MAX_SPAN;
-    if (wide || this.#kinds.length === 0) {
-      this.#asked = "";
-      this.#poiSeq++;
-      if (this.pois.length) {
-        this.pois = [];
-        this.signature = `places:${String(this.#poiSeq)}`;
-        this.onLoad?.();
-      }
-      return;
-    }
+    const span = Math.abs(e0 - w0);
     const screen: [number, number, number, number] = [
       Math.min(w0, e0),
       Math.min(s0, n0),
       Math.max(w0, e0),
       Math.max(s0, n0),
     ];
+    this.#refreshPois(screen, span);
+    this.#refreshParks(screen, span);
+  }
+
+  #refreshPois(screen: readonly [number, number, number, number], span: number): void {
+    if (span > POI_MAX_SPAN || this.#kinds.length === 0) {
+      this.#asked = "";
+      this.#poiSeq++;
+      if (this.pois.length) {
+        this.pois = [];
+        this.#bumpSignature();
+        this.onLoad?.();
+      }
+      return;
+    }
     const asking = `${this.#kinds.join(",")}|${String(this.#year)}`;
     // A pan inside the box last asked for asks nothing: that answer covers
     // the screen, so the map shifts instead of rebuilding.
-    const had = this.#askedBox;
-    if (
-      had &&
-      this.#asked !== "" &&
-      had.with === asking &&
-      had.box[0] <= screen[0] &&
-      had.box[1] <= screen[1] &&
-      had.box[2] >= screen[2] &&
-      had.box[3] >= screen[3]
-    )
-      return;
-    // Half a screen past each edge, snapped outward.
-    const snap = (v: number, up: boolean) =>
-      (up ? Math.ceil(v / POI_SNAP) : Math.floor(v / POI_SNAP)) * POI_SNAP;
-    const gx = (screen[2] - screen[0]) / 2;
-    const gy = (screen[3] - screen[1]) / 2;
-    const box: [number, number, number, number] = [
-      snap(screen[0] - gx, false),
-      snap(screen[1] - gy, false),
-      snap(screen[2] + gx, true),
-      snap(screen[3] + gy, true),
-    ];
+    if (coversBox(this.#askedBox, this.#asked, asking, screen)) return;
+    const box = snapBox(screen, POI_SNAP);
     const key = `${box.join(",")}|${asking}`;
     if (key === this.#asked) return;
     this.#asked = key;
@@ -292,12 +334,47 @@ export class PlacesSource implements PlacesClient {
       (pois) => {
         if (seq !== this.#poiSeq || this.#disposed) return;
         this.pois = pois;
-        this.signature = `places:${String(seq)}`;
+        this.#bumpSignature();
         this.onLoad?.();
       },
       (err: unknown) => {
         if (seq === this.#poiSeq) this.#asked = "";
         if (!this.#disposed) console.warn("atlas: points of interest could not be read", err);
+      },
+    );
+  }
+
+  #refreshParks(screen: readonly [number, number, number, number], span: number): void {
+    if (!this.#files.parks) return;
+    if (span > PARKS_MAX_SPAN || !this.#kinds.includes("parks")) {
+      this.#askedParks = "";
+      this.#parkSeq++;
+      if (this.parks !== null) {
+        this.parks = null;
+        this.#bumpSignature();
+        this.onLoad?.();
+      }
+      return;
+    }
+    const includeLocal = span <= POI_MAX_SPAN;
+    const asking = `${String(this.#year)}|${includeLocal ? "1" : "0"}`;
+    if (coversBox(this.#askedParksBox, this.#askedParks, asking, screen)) return;
+    const box = snapBox(screen, PARKS_SNAP);
+    const key = `${box.join(",")}|${asking}`;
+    if (key === this.#askedParks) return;
+    this.#askedParks = key;
+    this.#askedParksBox = { box, with: asking };
+    const seq = ++this.#parkSeq;
+    this.#ask<ParkOutlines>({ type: "parks", box, year: this.#year, includeLocal }).then(
+      (parks) => {
+        if (seq !== this.#parkSeq || this.#disposed) return;
+        this.parks = parks;
+        this.#bumpSignature();
+        this.onLoad?.();
+      },
+      (err: unknown) => {
+        if (seq === this.#parkSeq) this.#askedParks = "";
+        if (!this.#disposed) console.warn("atlas: park outlines could not be read", err);
       },
     );
   }
@@ -309,6 +386,7 @@ export class PlacesSource implements PlacesClient {
     for (const p of this.#pending.values()) p.reject(new Error("atlas: Places was closed"));
     this.#pending.clear();
     this.pois = [];
+    this.parks = null;
   }
 }
 

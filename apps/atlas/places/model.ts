@@ -11,8 +11,10 @@ import {
   FLAG_NHL,
   MODERN_YEAR,
   NO_ELEV,
+  PARKS_PUBLISHED_YEAR,
   POI_KINDS,
   classOf,
+  type ParksTable,
   type PlacesTable,
   type PoiKind,
 } from "./format.ts";
@@ -481,4 +483,181 @@ export function profileOf(
     (a, b) => a.miles - b.miles || (a.name < b.name ? -1 : 1),
   );
   return { samples, labels, low, high };
+}
+
+// --- Park polygons (ATP1) ---------------------------------------------------
+
+/** Maximum vertices returned in one `parksInBox` query so pan stays bounded. */
+export const PARKS_POINT_LIMIT = 40_000;
+
+/** Projected-ready park polygon outlines for one viewport query. */
+export interface ParkOutlines {
+  readonly xy: number[];
+  readonly starts: number[];
+  readonly polyStarts: number[];
+  readonly parks: number;
+  readonly truncated: boolean;
+}
+
+/** Whether 1996 Streets park boundaries apply on `year`. */
+export function parksShownIn(year: number | null): boolean {
+  return year === null || year >= PARKS_PUBLISHED_YEAR;
+}
+
+/** Collects park polygons intersecting `box`, prioritizing national parks over local parks. */
+export function parksInBox(
+  t: ParksTable,
+  box: readonly [number, number, number, number],
+  year: number | null,
+  includeLocal: boolean,
+  pointLimit = PARKS_POINT_LIMIT,
+): ParkOutlines {
+  if (!parksShownIn(year) || t.count === 0)
+    return { xy: [], starts: [], polyStarts: [], parks: 0, truncated: false };
+
+  const [west, south, east, north] = box;
+  const tier0: number[] = [];
+  const tier1: number[] = [];
+  for (let i = 0; i < t.count; i++) {
+    const tier = atIndex(t.tier, i);
+    if (!includeLocal && tier !== 0) continue;
+    if (
+      atIndex(t.east, i) < west ||
+      atIndex(t.west, i) > east ||
+      atIndex(t.north, i) < south ||
+      atIndex(t.south, i) > north
+    )
+      continue;
+    if (tier === 0) tier0.push(i);
+    else tier1.push(i);
+  }
+
+  const xy: number[] = [];
+  const starts: number[] = [];
+  const polyStarts: number[] = [];
+  let pts = 0;
+  let parks = 0;
+  let truncated = false;
+
+  for (const list of [tier0, tier1]) {
+    for (const i of list) {
+      const r0 = atIndex(t.ringStart, i);
+      const r1 = atIndex(t.ringStart, i + 1);
+      if (r0 >= r1) continue;
+      const parkPts = atIndex(t.ptStart, r1) - atIndex(t.ptStart, r0);
+      if (parkPts === 0) continue;
+      if (pts > 0 && pts + parkPts > pointLimit) {
+        truncated = true;
+        break;
+      }
+      for (let r = r0; r < r1; r++) {
+        const p0 = atIndex(t.ptStart, r);
+        const p1 = atIndex(t.ptStart, r + 1);
+        if (r === r0 || atIndex(t.ringHole, r) === 0) {
+          polyStarts.push(starts.length);
+        }
+        starts.push(pts);
+        for (let p = p0; p < p1; p++) {
+          xy.push(atIndex(t.xy, 2 * p), atIndex(t.xy, 2 * p + 1));
+        }
+        pts += p1 - p0;
+      }
+      parks++;
+    }
+    if (truncated) break;
+  }
+
+  if (starts.length > 0) {
+    starts.push(pts);
+    polyStarts.push(starts.length - 1);
+  }
+  return { xy, starts, polyStarts, parks, truncated };
+}
+
+function pointInParkGroup(
+  t: ParksTable,
+  g0: number,
+  g1: number,
+  lon: number,
+  lat: number,
+): boolean {
+  let inside = false;
+  for (let r = g0; r < g1; r++) {
+    const p0 = atIndex(t.ptStart, r);
+    const p1 = atIndex(t.ptStart, r + 1);
+    if (p1 - p0 < 3) continue;
+    let ax = atIndex(t.xy, 2 * (p1 - 1));
+    let ay = atIndex(t.xy, 2 * (p1 - 1) + 1);
+    for (let p = p0; p < p1; p++) {
+      const bx = atIndex(t.xy, 2 * p);
+      const by = atIndex(t.xy, 2 * p + 1);
+      if (ay > lat !== by > lat && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax) {
+        inside = !inside;
+      }
+      ax = bx;
+      ay = by;
+    }
+  }
+  return inside;
+}
+
+function pointInPark(t: ParksTable, i: number, lon: number, lat: number): boolean {
+  const r0 = atIndex(t.ringStart, i);
+  const r1 = atIndex(t.ringStart, i + 1);
+  let g0 = r0;
+  for (let r = r0 + 1; r <= r1; r++) {
+    if (r === r1 || atIndex(t.ringHole, r) === 0) {
+      if (pointInParkGroup(t, g0, r, lon, lat)) return true;
+      g0 = r;
+    }
+  }
+  return false;
+}
+
+/** Finds the park polygon covering `(lon, lat)`, preferring named parks and smallest bbox area. */
+export function parkAt(
+  t: ParksTable,
+  lon: number,
+  lat: number,
+  includeLocal = true,
+): number | null {
+  let best: number | null = null;
+  let bestNamed = false;
+  let bestArea = Infinity;
+  for (let i = 0; i < t.count; i++) {
+    if (!includeLocal && atIndex(t.tier, i) !== 0) continue;
+    const w = atIndex(t.west, i);
+    const e = atIndex(t.east, i);
+    const s = atIndex(t.south, i);
+    const n = atIndex(t.north, i);
+    if (lon < w || lon > e || lat < s || lat > n) continue;
+    if (!pointInPark(t, i, lon, lat)) continue;
+    const named = atIndex(t.name, i).trim().length > 0;
+    const area = (e - w) * (n - s);
+    if (best === null || (named && !bestNamed) || (named === bestNamed && area < bestArea)) {
+      best = i;
+      bestNamed = named;
+      bestArea = area;
+    }
+  }
+  return best;
+}
+
+/** Formats a park polygon hit as a PlaceCard. */
+export function parkCardOf(t: ParksTable, i: number): PlaceCard {
+  const west = atIndex(t.west, i);
+  const east = atIndex(t.east, i);
+  const south = atIndex(t.south, i);
+  const north = atIndex(t.north, i);
+  return {
+    name: atIndex(t.name, i).trim() || "Park",
+    kind: "Park",
+    where: atIndex(t.state, i),
+    elevationFt: null,
+    population: null,
+    listed: null,
+    landmark: false,
+    lon: (west + east) / 2,
+    lat: (south + north) / 2,
+  };
 }

@@ -650,7 +650,7 @@ export async function runStandaloneApp(
     // drive steps, and the host says whether OS input or a draw waits.
     const idleCheck = () => {
       advanceScheduler();
-      if (drive?.step()) return true;
+      if (drive?.check()) return true;
       return scheduler.nextDue() === 0 || host.pending();
     };
     let due = performance.now();

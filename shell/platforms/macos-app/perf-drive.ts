@@ -265,13 +265,15 @@ const idle = (label: string, pumps: number): Segment => ({
   step() {},
 });
 
-/** 3 lines (48 px) a pump: a brisk two-finger scroll, through ~7,500 px of
- *  tiles in ~160 pumps. */
-const SEGMENTS: Record<string, Segment[]> = {
-  control: [control, idle("idle", 30)],
-  hover: [hover, idle("idle", 30)],
+/** Each segment list, built only when a drive names it: `keys` and `clicks`
+ *  read (and check) their environment then, never at import. 3 lines
+ *  (48 px) a pump: a brisk two-finger scroll, through ~7,500 px of tiles in
+ *  ~160 pumps. */
+const SEGMENTS: Record<string, () => Segment[]> = {
+  control: () => [control, idle("idle", 30)],
+  hover: () => [hover, idle("idle", 30)],
   // JSON string escapes, so a shell can say "12\\n".
-  keys: [
+  keys: () => [
     typing(
       JSON.parse(
         `"${(process.env["YORE_NATIVE_PERF_KEYS"] ?? "12").replace(/"/g, '\\"')}"`,
@@ -279,25 +281,25 @@ const SEGMENTS: Record<string, Segment[]> = {
     ),
     idle("idle", 30),
   ],
-  clicks: [...clickGroups(process.env["YORE_NATIVE_PERF_CLICKS"]), idle("idle", 30)],
-  "idle-minute": [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
-  wait: [wait],
-  scroll: [
+  clicks: () => [...clickGroups(process.env["YORE_NATIVE_PERF_CLICKS"]), idle("idle", 30)],
+  "idle-minute": () => [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
+  wait: () => [wait],
+  scroll: () => [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),
     wheel(-3, 180, "scroll-warm-down"),
     wheel(3, 180, "scroll-warm-up"),
     idle("idle", 30),
   ],
-  resize: [
+  resize: () => [
     resize("resize-grow", 40, 16, 12),
     resize("resize-shrink", 40, -16, -12),
     idle("idle", 30),
   ],
   // A fling: 8 lines (128 px) a pump, cold then back up through ~11,500 px.
-  fast: [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
+  fast: () => [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
   // The same warm scroll at ~2x the window area: does it scale with pixels?
-  large: [
+  large: () => [
     setSize("large-set", Math.SQRT2),
     wheel(-3, 120, "large-scroll-down"),
     wheel(3, 120, "large-scroll-up"),
@@ -308,8 +310,6 @@ const SEGMENTS: Record<string, Segment[]> = {
 
 const DEFAULT = ["control", "scroll", "control", "resize", "large"];
 
-/** The driver, when `YORE_NATIVE_PERF_DRIVE` asks for one; null otherwise.
- *  `step` runs before each pump; it says whether it gave input. */
 /** Whether the drive types keys, which needs the app's key test hook (it
  *  costs a readback a frame, so a measuring run leaves it off). */
 export function nativePerfDriveTypes(): boolean {
@@ -317,14 +317,20 @@ export function nativePerfDriveTypes(): boolean {
   return !!flag && flag.split(",").includes("keys");
 }
 
-export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null {
+/** The driver, when `YORE_NATIVE_PERF_DRIVE` asks for one; null otherwise.
+ *  `step` runs once a turn, before its pump; `check` is an idle loop's
+ *  look between turns. Each says whether the drive gave input, and the
+ *  drive advances once per turn either way: input `check` gave is the next
+ *  turn's, whose `step` then reports it without stepping again (two
+ *  inputs before one pump skewed a segment's per-pump samples). */
+export function nativePerfDrive(target: DriveTarget): { step(): boolean; check(): boolean } | null {
   const flag = process.env["YORE_NATIVE_PERF_DRIVE"];
   if (!flag) return null;
   const names = flag === "1" ? DEFAULT : flag.split(",");
   const segments = names.flatMap((name) => {
-    const segment = SEGMENTS[name];
-    if (!segment) throw new Error(`Unknown perf segment: ${name}`);
-    return segment;
+    const build = SEGMENTS[name];
+    if (!build) throw new Error(`Unknown perf segment: ${name}`);
+    return build();
   });
   const shots = process.env["YORE_NATIVE_PERF_SHOTS"];
   const settleMs = Number(process.env["YORE_NATIVE_PERF_SETTLE_MS"] ?? 6000);
@@ -353,59 +359,70 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null
     }
   };
   let started = 0;
+  /** `check` gave input the turn it wakes has not taken yet. */
+  let owed = false;
+  const advance = (): boolean => {
+    if (done) return false;
+    const win = target.host.windows()[0];
+    if (!win) return false;
+    if (shown === null) {
+      shown = performance.now();
+      markNativeFrames("settle");
+      log("window shown; settling", settleMs, "ms");
+    }
+    const settled = performance.now() - shown;
+    if (shotPumps && settled < 2000 && settled >= settleShot * 100) {
+      try {
+        shoot(win, `settle-${String(settleShot * 100).padStart(4, "0")}`);
+        settleShot = Math.floor(settled / 100) + 1;
+      } catch {
+        // Nothing presented yet: try again next check.
+      }
+    }
+    if (settled < settleMs) return false;
+    const segment = segments[at];
+    if (!segment) {
+      done = true;
+      markNativeFrames("end");
+      shoot(win, "end");
+      log("done", "epochMs", Date.now());
+      target.quit();
+      return false;
+    }
+    if (index === 0) {
+      started = performance.now();
+      markNativeFrames(segment.label);
+      shoot(win, `before-${segment.label}`);
+      log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
+    }
+    const first = index === 0;
+    if (index > 0 && index < shotPumps)
+      shoot(win, `${segment.label}-p${String(index).padStart(3, "0")}`);
+    segment.step(win, index, target);
+    index++;
+    const over =
+      segment.ms === undefined ? index >= segment.pumps : performance.now() - started >= segment.ms;
+    if (over) {
+      index = 0;
+      at++;
+    }
+    // A segment's first step counts as input even when quiet, so the
+    // loop takes its next turn at once and that turn's sample is the
+    // segment's first: an idle loop would otherwise leave the previous
+    // segment's last sample open across its wait.
+    return first || !segment.quiet;
+  };
   return {
     step() {
-      if (done) return false;
-      const win = target.host.windows()[0];
-      if (!win) return false;
-      if (shown === null) {
-        shown = performance.now();
-        markNativeFrames("settle");
-        log("window shown; settling", settleMs, "ms");
+      if (owed) {
+        owed = false;
+        return true;
       }
-      const settled = performance.now() - shown;
-      if (shotPumps && settled < 2000 && settled >= settleShot * 100) {
-        try {
-          shoot(win, `settle-${String(settleShot * 100).padStart(4, "0")}`);
-          settleShot = Math.floor(settled / 100) + 1;
-        } catch {
-          // Nothing presented yet: try again next check.
-        }
-      }
-      if (settled < settleMs) return false;
-      const segment = segments[at];
-      if (!segment) {
-        done = true;
-        markNativeFrames("end");
-        shoot(win, "end");
-        log("done", "epochMs", Date.now());
-        target.quit();
-        return false;
-      }
-      if (index === 0) {
-        started = performance.now();
-        markNativeFrames(segment.label);
-        shoot(win, `before-${segment.label}`);
-        log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
-      }
-      const first = index === 0;
-      if (index > 0 && index < shotPumps)
-        shoot(win, `${segment.label}-p${String(index).padStart(3, "0")}`);
-      segment.step(win, index, target);
-      index++;
-      const over =
-        segment.ms === undefined
-          ? index >= segment.pumps
-          : performance.now() - started >= segment.ms;
-      if (over) {
-        index = 0;
-        at++;
-      }
-      // A segment's first step counts as input even when quiet, so the
-      // loop takes its next turn at once and that turn's sample is the
-      // segment's first: an idle loop would otherwise leave the previous
-      // segment's last sample open across its wait.
-      return first || !segment.quiet;
+      return advance();
+    },
+    check() {
+      if (!owed) owed = advance();
+      return owed;
     },
   };
 }

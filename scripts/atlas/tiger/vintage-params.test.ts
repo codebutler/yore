@@ -37,18 +37,20 @@ describe("the vintage workflow's per-year parameters", () => {
     }
   });
 
-  test("2025, which UChicago lacks, reads Census whatever was asked", () => {
-    const p = vintageParams(2025, "uchicago");
-    expect(p.source).toBe("census");
-    expect(p.pool).toBe(4);
-    expect(p.net).toBe(1);
-    expect(p.note).toContain("no UChicago copy");
-    expect(vintageParams(2025, "census")).toEqual({
-      source: "census",
-      pool: 4,
-      net: 1,
-      note: null,
-    });
+  test("2025 and 2026, which UChicago lacks, read Census whatever was asked", () => {
+    for (const year of [2025, 2026]) {
+      const p = vintageParams(year, "uchicago");
+      expect(p.source).toBe("census");
+      expect(p.pool).toBe(4);
+      expect(p.net).toBe(1);
+      expect(p.note).toContain("no UChicago copy");
+      expect(vintageParams(year, "census")).toEqual({
+        source: "census",
+        pool: 4,
+        net: 1,
+        note: null,
+      });
+    }
   });
 
   test("a year with no edition, or another source, is refused", () => {

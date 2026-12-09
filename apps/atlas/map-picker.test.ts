@@ -84,7 +84,8 @@ test("◀ and ▶ step one year, onto a year's map, and stop at the ends", () =>
   expect(stepYear({ map: "year", year: 1999 }, 1)).toEqual({ map: "year", year: 2000 });
   expect(stepYear({ map: "base", year: 2000 }, -1)).toEqual({ map: "year", year: 1999 });
   expect(stepYear({ map: "year", year: 1790 }, -1)).toBeNull();
-  expect(stepYear({ map: "year", year: 2025 }, 1)).toBeNull();
+  expect(stepYear({ map: "year", year: 2025 }, 1)).toEqual({ map: "year", year: 2026 });
+  expect(stepYear({ map: "year", year: 2026 }, 1)).toBeNull();
 });
 
 test("picking installs a missing edition, updates a stale one, else just shows it", () => {

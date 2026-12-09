@@ -113,6 +113,7 @@ describe("expectedCounties", () => {
     2023: 3144,
     2024: 3144,
     2025: 3144,
+    2026: 3144,
   };
   test("each shapefile year's county total is its listing's", () => {
     for (const [y, want] of Object.entries(LISTED)) {
@@ -124,7 +125,7 @@ describe("expectedCounties", () => {
 
   test("Connecticut: eight counties to 2021, nine planning regions from 2022", () => {
     for (let y = 2007; y <= 2021; y++) expect(expectedCounties(y as SourceYear, "09")).toEqual(CT);
-    for (let y = 2022; y <= 2025; y++)
+    for (let y = 2022; y <= 2026; y++)
       expect(expectedCounties(y as SourceYear, "09")).toEqual(
         "110 120 130 140 150 160 170 180 190".split(" ").map((c) => `09${c}`),
       );

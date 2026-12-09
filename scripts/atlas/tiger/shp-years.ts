@@ -1,5 +1,5 @@
 // scripts/atlas/tiger/shp-years.ts
-// The TIGER/Line Shapefile years (2007-2025) as data: per-year tree shape, file
+// The TIGER/Line Shapefile years (2007-2026) as data: per-year tree shape, file
 // prefix and field names. A year's differences are a row here, never a branch
 // on the year (ruling 10 of the shapefile-years plan). A year with no row does
 // not build: `shpYear` throws. Pure and headless.
@@ -27,7 +27,8 @@ export type ShpYear =
   | 2022
   | 2023
   | 2024
-  | 2025;
+  | 2025
+  | 2026;
 export type ShpLayer = "edges" | "featnames" | "addr" | "faces";
 
 /** The DBF field names county-shp.ts reads from each geography layer. */
@@ -82,7 +83,7 @@ const PLAIN_FIELDS: ShpFields = {
 /** The flat years' state-file directories (all but 2010's, which sit one level down). */
 const FLAT_DIRS = { place: "PLACE/", cousub: "COUSUB/", county: "COUNTY/" };
 
-/** A flat year (2011–2025) whose files and fields are 2020's shape; only the values differ. */
+/** A flat year (2011–2026) whose files and fields are 2020's shape; only the values differ. */
 function flat(year: ShpYear, haddam: string, uchicago = true): ShpYearSpec {
   return {
     year,
@@ -224,12 +225,14 @@ export const SHP_YEARS: Partial<Record<ShpYear, ShpYearSpec>> = {
   // UChicago's September 2024 zips differ from Census's: the oracle checks
   // them by their data members (uchicago.ts `sameDataMembers`).
   2024: { ...flat(2024, "09130"), dpMeters: 8 },
-  // The UChicago mirror has no 2025: it comes from Census, sequentially.
+  // The UChicago mirror has no 2025 or 2026: they come from Census, sequentially
+  // (3,235 counties including all five territories).
   2025: flat(2025, "09130", false),
+  2026: flat(2026, "09130", false),
 };
 
 export function isShpYear(y: number): y is ShpYear {
-  return Number.isInteger(y) && y >= 2007 && y <= 2025;
+  return Number.isInteger(y) && y >= 2007 && y <= 2026;
 }
 
 /** A year's row; throws when the year has none. */

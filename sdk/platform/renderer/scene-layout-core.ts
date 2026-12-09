@@ -171,6 +171,10 @@ export interface SceneLayoutChanges {
    *  for: every other node answers nothing. */
   readonly measuredOutside: ReadonlySet<WidgetId>;
   readonly inputs: unknown;
+  /** What `scrollOffset` answers from, when it is not in `inputs`. An offset
+   *  moves boxes but restyles none, so a change to it alone still lets a
+   *  flush restyle only what changed; every box is laid out again. */
+  readonly scrollOffsets?: unknown;
 }
 
 /** One settled pass's per-node results, which a sparse pass updates in place:
@@ -443,6 +447,7 @@ export class EngineSceneLayout implements LaidOutScene {
     readonly revision: number;
     readonly unrested: ReadonlySet<WidgetId>;
     readonly inputs: unknown;
+    readonly scrollOffsets: unknown;
   } | null = null;
   #visited = 0;
 
@@ -656,7 +661,10 @@ export class EngineSceneLayout implements LaidOutScene {
     const since = this.#since;
     this.#since = null;
     const changes = environment.changes;
+    // A scroll moved boxes since the last flush: none may be laid out in place.
+    let scrolled = true;
     if (since && changes && sparseAllowed() && plainEqual(since.inputs, changes.inputs)) {
+      scrolled = !plainEqual(since.scrollOffsets, changes.scrollOffsets);
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
@@ -666,7 +674,21 @@ export class EngineSceneLayout implements LaidOutScene {
           found.add(id);
           const node = scene.get(id);
           if (node.parent !== null) found.add(node.parent);
-          for (const child of node.children) found.add(child);
+          // Its children read its style, which the pass follows as it goes,
+          // and their place among their siblings: only a child that is new,
+          // or that became or stopped being first or last, places anew (a
+          // windowed list keeps most of its rows when rows turn over).
+          const children = node.children;
+          for (let index = 0; index < children.length; index++) {
+            const child = checkedInvariant(children[index], "required children[index]");
+            const remembered = this.#resolvedStyles.get(child);
+            if (
+              !remembered ||
+              remembered.firstSibling !== (index === 0) ||
+              remembered.lastSibling !== (index === children.length - 1)
+            )
+              found.add(child);
+          }
         }
         // A node not at rest now or last time is visited only if its answer
         // changed: a hover keeps every sibling's parentHovered as it was.
@@ -1667,7 +1689,8 @@ export class EngineSceneLayout implements LaidOutScene {
         // nodes lay out anew, in the maps of the pass before (#2014).
         // Not after a structural change: a box moved into a hidden subtree
         // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
-        const inPlace = sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow;
+        const inPlace =
+          sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !scrolled;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
         const nextStyles = inPlace ? previousStyles : new Map<WidgetId, unknown>();
         const nextOrigins = inPlace
@@ -2051,6 +2074,7 @@ export class EngineSceneLayout implements LaidOutScene {
                   revision: scene.revision,
                   unrested: new Set(changes.unrested),
                   inputs: plainClone(changes.inputs),
+                  scrollOffsets: plainClone(changes.scrollOffsets),
                 }
               : null;
           return;

@@ -5277,15 +5277,16 @@ export class SkiaTree {
           ...this.scrollOffsets.keys(),
           ...this.documentScrollerIds(),
         ]),
-        // What imageSize, scrollOffset and scrollExtent answer from.
+        // What imageSize and scrollExtent answer from.
         inputs: [
           this.images.revision,
-          [...this.scrollOffsets],
           this.documentScrollerIds().map((id) => [
             id,
             this.documentScroller(id)?.scrollExtent ?? null,
           ]),
         ],
+        // What scrollOffset answers from: a scroll restyles nothing.
+        scrollOffsets: [...this.scrollOffsets],
       },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;

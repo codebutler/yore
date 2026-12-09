@@ -247,6 +247,109 @@ test("an incremental layout equals a fresh one after every kind of change", () =
   }
 });
 
+/** Glyphs' windowed grid: a scroller over a spacer of absolutely placed
+ *  tiles, realized only near the view, turning rows over as it scrolls. */
+function windowedGrid() {
+  const columns = 8,
+    row = 40,
+    rows = 400,
+    view = 480;
+  const tiles = new Map<number, Box>();
+  const tile = (index: number) => {
+    let frame = tiles.get(index);
+    if (!frame) {
+      frame = new Box()
+        .absolute()
+        .left(8 + (index % columns) * 40)
+        .top(8 + Math.floor(index / columns) * row)
+        .w(36)
+        .h(36)
+        .child(
+          new Box()
+            .w(36)
+            .h(36)
+            .child(new Text(String(index))),
+        );
+      tiles.set(index, frame);
+    }
+    return frame;
+  };
+  const shown = (top: number) => {
+    const first = Math.max(0, Math.floor((top - 200) / row));
+    const last = Math.min(rows, Math.ceil((top + view + 200) / row));
+    return Array.from({ length: (last - first) * columns }, (_, i) => first * columns + i);
+  };
+  const spacer = new Box()
+    .relative()
+    .h(rows * row + 16)
+    .children(shown(0).map(tile));
+  const scroller = new Box().w(340).h(view).scrollY().relative().child(spacer);
+  const scene = new RetainedScene(new Box().w(640).h(view).child(scroller).snapshot());
+  /** Scrolls to `top`: the scene's patches for the rows that turn over. */
+  const scrollTo = (top: number, previous: number) => {
+    const before = new Set(shown(previous));
+    const after = shown(top);
+    scene.apply([
+      { type: "children", id: spacer.id, children: after.map((i) => tile(i).snapshot()) },
+      ...[...before]
+        .filter((i) => !after.includes(i))
+        .map((i) => {
+          const frame = tile(i);
+          tiles.delete(i);
+          return { type: "dispose" as const, id: frame.id };
+        }),
+    ]);
+  };
+  return { scene, scroller, scrollTo };
+}
+
+test("a windowed grid's scroll restyles the rows it turns over, and stays exact", () => {
+  const { scene, scroller, scrollTo } = windowedGrid();
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  // The renderer's shape: the offsets apart from the other inputs.
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    changes: {
+      unrested: state.hovered,
+      measuredOutside: new Set(state.scroll.keys()),
+      inputs: [],
+      scrollOffsets: [...state.scroll],
+    },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    let top = 0;
+    for (let step = 0; step < 40; step++) {
+      const next = top + 48;
+      scrollTo(next, top);
+      top = next;
+      state.scroll.set(scroller.id, { left: 0, top });
+      layout.flush(scene, env());
+      // The spacer, its tiles' sibling order, and the rows that turned over
+      // (a frame, its tile and the tile's text), never the whole grid.
+      expect(layout.lastFlushVisited).toBeLessThan(scene.size / 2);
+      // A new frame's tile places in px: it needs no second pass to read
+      // the frame's size.
+      expect(layout.lastFlushPasses).toBe(1);
+      if (step % 8 === 7) {
+        const fresh = new SceneLayout();
+        try {
+          fresh.flush(scene, env());
+          expect({ step, differ: differences(scene, layout, fresh) }).toEqual({
+            step,
+            differ: [],
+          });
+        } finally {
+          fresh.dispose();
+        }
+      }
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
 /** A window with inline runs, a float, an image, nested scrollers, a
  *  released owner and a hidden subtree, laid out after every kind of change
  *  and mixes of them. With a `flow` container no flush may skip a node;

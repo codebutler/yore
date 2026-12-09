@@ -300,6 +300,7 @@ export class ToolPalette<T extends string = string> extends Widget {
       list.reduce((count, group) => count + group.items.length, 0),
       128,
     );
+    this.#groupList = list;
     for (const old of this.#groupsHost.childNodes) old.dispose();
     this.#cells = [];
     this.#runs = [];
@@ -351,6 +352,13 @@ export class ToolPalette<T extends string = string> extends Widget {
     this.#emptyNote.set(text);
     return this;
   }
+
+  /** The groups of tools (`groups`). */
+  getGroups(): readonly ToolPaletteGroup[] {
+    return this.#groupList;
+  }
+
+  #groupList: readonly ToolPaletteGroup[] = [];
 
   /** The note shown while it has no tools. */
   getEmpty(): string {

@@ -393,6 +393,11 @@ export class DataTable extends Widget {
     return this;
   }
 
+  /** The columns (`columns`). */
+  getColumns(): readonly DataTableColumn[] {
+    return this.#columns;
+  }
+
   /**
    * Sets the rows. Widgets in cells of rows that are gone are disposed.
    *
@@ -406,12 +411,20 @@ export class DataTable extends Widget {
     const kept = new Set<Widget>();
     for (const row of rows)
       for (const cell of row.cells) if (cell instanceof WidgetNode) kept.add(cell);
+    this.#rows = rows;
     this.#model.setData(rows);
     for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
     this.#cellWidgets = kept;
     if (dropped) for (const handler of this.#selectionChange.slice()) handler(null);
     return this;
   }
+
+  /** The rows (`data`). */
+  getData(): readonly DataTableRow[] {
+    return this.#rows;
+  }
+
+  #rows: readonly DataTableRow[] = [];
 
   /** `data()` that follows a signal. */
   bindData(source: ReadSignal<readonly DataTableRow[]>): this {
@@ -514,6 +527,11 @@ export class DataTable extends Widget {
   rowSelection(on = true): this {
     this.#rowSelection = on;
     return this;
+  }
+
+  /** Whether the app shows the selection through its rows (`rowSelection`). */
+  isRowSelection(): boolean {
+    return this.#rowSelection;
   }
 
   /** The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown

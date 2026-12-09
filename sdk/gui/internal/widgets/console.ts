@@ -99,6 +99,7 @@ export class Console extends Widget {
   #virtual: ListView<string> | null = null;
   #history: string[] = [];
   #recordHistory = true;
+  #continuation = false;
   #copyMenu: MenuHandle | null = null;
   #cursor = 0;
   #draft = "";
@@ -261,6 +262,11 @@ export class Console extends Widget {
     return this;
   }
 
+  /** Whether entered lines join the history. */
+  isRecordHistory(): boolean {
+    return this.#recordHistory;
+  }
+
   /** The lines entered so far, oldest first (what Up recalls). */
   getHistory(): readonly string[] {
     return Object.freeze([...this.#history]);
@@ -302,10 +308,16 @@ export class Console extends Widget {
 
   /** Marks the prompt as continuing an unfinished entry. */
   continuation(value: boolean): this {
+    this.#continuation = value;
     this.#promptIcon
       .name(value ? "more-horizontal" : "chevron-right")
       .foreground(value ? foregroundColor(0.45) : accentColor());
     return this;
+  }
+
+  /** Whether the prompt is marked as continuing an unfinished entry. */
+  isContinuation(): boolean {
+    return this.#continuation;
   }
 
   /** Empties the transcript. */

@@ -217,6 +217,11 @@ export class AddressField extends Widget {
     return this;
   }
 
+  /** The text typing starts from ("" when it is the address itself). */
+  getEditText(): string {
+    return this.#editText ?? "";
+  }
+
   /**
    * Sets the hint shown while there is no address.
    *
@@ -241,6 +246,11 @@ export class AddressField extends Widget {
     this.#highlight = -1;
     this.#renderCompletions();
     return this;
+  }
+
+  /** The completions offered for what is typed, best first. */
+  getCompletions(): AddressCompletion[] {
+    return [...this.#completions];
   }
 
   /** Whether the address is being typed. */

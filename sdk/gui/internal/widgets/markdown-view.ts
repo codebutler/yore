@@ -179,6 +179,7 @@ function typeface<W extends Widget>(widget: W, family: RunFont): W {
  */
 export class MarkdownView extends Widget {
   #look: DocumentLook = DOCUMENT_LOOK;
+  #lookChanges: DocumentLookOverrides = {};
   #document: StyledDocument = { blocks: [] };
   #resources = new Map<string, DocumentResource>();
   /** The host's widgets for `embed` blocks, by key; the view owns them. */
@@ -258,6 +259,11 @@ export class MarkdownView extends Widget {
     return this;
   }
 
+  /** The document shown. */
+  getDocument(): StyledDocument {
+    return this.#document;
+  }
+
   /**
    * Shows Markdown text — headings, lists, emphasis, code, links, tables — as
    * the document.
@@ -283,10 +289,21 @@ export class MarkdownView extends Widget {
 
   /** Change the look; unspecified fields keep the default document look. */
   look(look: DocumentLookOverrides): this {
+    this.#lookChanges = { ...look };
     this.#look = { ...DOCUMENT_LOOK, ...look };
     this.#applyLook();
     this.#rebuild();
     return this;
+  }
+
+  /**
+   * The fields `look` replaced in the default look (none where it was never called).
+   *
+   * @wren-after-release A look's changes are a partial record (Partial of DocumentLook), which a
+   * reader cannot give Wren yet; Wren sets the look with look().
+   */
+  getLook(): DocumentLookOverrides {
+    return { ...this.#lookChanges };
   }
 
   /** Resolve resource-keyed images: a ready source shows, loading and hidden
@@ -295,6 +312,11 @@ export class MarkdownView extends Widget {
     this.#resources = new Map(resources.map((resource) => [resource.key, resource]));
     for (const [key, placed] of this.#images) for (const one of placed) this.#showImage(key, one);
     return this;
+  }
+
+  /** The resources the document's resource-keyed images resolve to. */
+  getResources(): DocumentResource[] {
+    return [...this.#resources.values()];
   }
 
   /** Fills the `embed` blocks with `key` with a widget (null leaves them

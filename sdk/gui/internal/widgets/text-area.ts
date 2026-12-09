@@ -31,18 +31,39 @@ export class TextArea extends TextControl {
   }
 
   /** Sets how many lines tall the area is. */
-  rows(value: number): this {
-    return this.control({ rows: Math.max(1, Math.floor(value)) });
+  rows(value: number | null): this {
+    return this.control({ rows: value === null ? undefined : Math.max(1, Math.floor(value)) });
   }
 
-  /** Grows the area with its text, up to maxRows lines. */
-  autoGrow(maxRows = 5): this {
-    return this.control({ autoGrowRows: Math.max(1, Math.floor(maxRows)) });
+  /** How many lines tall the area is, or null where its height is not set in lines. */
+  getRows(): number | null {
+    return this.state.control.rows ?? null;
+  }
+
+  /**
+   * Grows the area with its text, up to maxRows lines.
+   *
+   * @wren-type maxRows = Num
+   */
+  autoGrow(maxRows: number | null = 5): this {
+    return this.control({
+      autoGrowRows: maxRows === null ? undefined : Math.max(1, Math.floor(maxRows)),
+    });
+  }
+
+  /** How many lines the area grows to with its text, or null where it does not grow. */
+  getAutoGrow(): number | null {
+    return this.state.control.autoGrowRows ?? null;
   }
 
   /** Sets which way the user can resize the area: "both", "horizontal", "vertical" or "none". */
-  resizable(mode: "both" | "horizontal" | "vertical" | "none"): this {
+  resizable(mode: "both" | "horizontal" | "vertical" | "none" | null): this {
     return this.resize(mode);
+  }
+
+  /** Which way the user can resize the area, or null where it never said. */
+  getResizable(): "both" | "horizontal" | "vertical" | "none" | null {
+    return this.getResize();
   }
 }
 

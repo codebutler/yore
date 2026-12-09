@@ -177,6 +177,11 @@ export class ColumnBrowser extends Widget {
     return this;
   }
 
+  /** The width of every column, in pixels. */
+  getColumnWidth(): number {
+    return this.#width;
+  }
+
   /**
    * Sets the stack of columns, left to right. A column whose id stays where
    * it was keeps its rows and scroll; it is filled again only when its items
@@ -216,6 +221,11 @@ export class ColumnBrowser extends Widget {
   selectedItems(ids: readonly string[]): this {
     this.#selected.set(new Set(ids));
     return this;
+  }
+
+  /** The chosen entries (`selectedItems`). */
+  getSelectedItems(): string[] {
+    return [...this.#selected.get()];
   }
 
   /** The entry the arrow keys move from (null: none yet). */

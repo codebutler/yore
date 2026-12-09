@@ -87,7 +87,17 @@ export class Input extends TextControl {
    *  draft commits; DOM uses its native segmented controls. `"color"` is
    *  deliberately absent — use `ColorPicker` — and so is `"search"`: use
    *  `SearchField`, whose clear button every renderer draws. */
-  type(value: "text" | "url" | "date" | "time" | "number" | "password"): this {
+  type(value: "text" | "url" | "date" | "time" | "number" | "password" | null): this {
+    if (value === null) {
+      // No type: a plain text field, its type's placeholder taken back.
+      const placeholder = this.state.control.placeholder;
+      this.control({
+        inputType: undefined,
+        ...(placeholder === this.#typePlaceholder ? { placeholder: undefined } : {}),
+      });
+      this.#typePlaceholder = undefined;
+      return this;
+    }
     if ((value === "date" || value === "time") && !this.#dateFocusInstalled) {
       this.#dateFocusInstalled = true;
       this.onFocusEvent((event) => {
@@ -104,12 +114,31 @@ export class Input extends TextControl {
       ...(current === this.#typePlaceholder ? { placeholder } : {}),
     });
     this.#typePlaceholder = placeholder;
+    // Re-commit the text as the new type reads it; a field never given text
+    // has nothing to re-commit.
+    if (this.state.control.value === undefined) return this;
     return this.value(this.getValue());
   }
 
+  /** The field's type, or null for a plain text field that was never given one. */
+  getType(): "text" | "url" | "date" | "time" | "number" | "password" | null {
+    return this.state.control.inputType ?? null;
+  }
+
   /** Sets the smallest and largest number the field takes, and its step. */
-  numericBounds(opts: NumericBounds): this {
-    return this.control({ min: opts.min, max: opts.max, step: opts.step });
+  numericBounds(opts: NumericBounds | null): this {
+    return this.control({ min: opts?.min, max: opts?.max, step: opts?.step });
+  }
+
+  /** The smallest and largest number the field takes, and its step, or null where none were set. */
+  getNumericBounds(): NumericBounds | null {
+    const { min, max, step } = this.state.control;
+    if (min === undefined && max === undefined && step === undefined) return null;
+    return {
+      ...(min === undefined ? {} : { min }),
+      ...(max === undefined ? {} : { max }),
+      ...(step === undefined ? {} : { step }),
+    };
   }
 
   /** The historical flat-input class lost its transparent resting face to

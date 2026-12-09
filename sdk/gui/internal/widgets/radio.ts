@@ -26,7 +26,12 @@ export class Radio extends CheckControl {
   }
 
   /** Sets the name of the set this radio belongs to. */
-  group(value: string): this {
-    return this.control({ group: value });
+  group(value: string | null): this {
+    return this.control({ group: value ?? undefined });
+  }
+
+  /** The name of the set this radio belongs to, or null where none was given. */
+  getGroup(): string | null {
+    return this.state.control.group ?? null;
   }
 }

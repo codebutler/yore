@@ -201,10 +201,15 @@ export class MediaControls extends Widget {
   }
 
   /** Pair these controls with a player. Neither widget owns the other's lifetime. */
-  player(value: MediaPlayer): this {
+  player(value: MediaPlayer | null): this {
     this.#closePresentation?.();
     this.#player.set(value);
     return this;
+  }
+
+  /** The player these controls are paired with, or null where there is none. */
+  getPlayer(): MediaPlayer | null {
+    return this.#player.get();
   }
 
   /** Offers a save action for the current media. The app supplies file policy. */

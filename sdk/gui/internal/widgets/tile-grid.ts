@@ -102,6 +102,11 @@ export class TileGrid extends Widget {
     return this;
   }
 
+  /** The space between tiles, in pixels (`tileGap`). */
+  getTileGap(): number {
+    return this.#window.gap;
+  }
+
   /** Space around the whole grid, in pixels (8 by default). */
   tileInset(value: number): this {
     this.#window.inset = this.#window.bottomInset = pixels(value);
@@ -109,11 +114,21 @@ export class TileGrid extends Widget {
     return this;
   }
 
+  /** The space around the whole grid, in pixels (`tileInset`). */
+  getTileInset(): number {
+    return this.#window.inset;
+  }
+
   /** Pixels of content to keep beyond each viewport edge (200 by default). */
   overscan(value: number): this {
     this.#window.overscan = pixels(value);
     this.#refresh();
     return this;
+  }
+
+  /** The pixels of content kept beyond each viewport edge (`overscan`). */
+  getOverscan(): number {
+    return this.#window.overscan ?? 0;
   }
 
   /** Column count from the last observed viewport size. */
@@ -148,6 +163,11 @@ export class TileGrid extends Widget {
       this.#refresh();
     });
     return this;
+  }
+
+  /** The tiles' ids, in order (`keys`). */
+  getKeys(): string[] {
+    return this.#items.map((item) => item.id);
   }
 
   /** Brings a model index into view, realizing it before returning. */

@@ -387,11 +387,19 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     this.#paintGrid();
     return this;
   }
+  /** The grid step gestures snap to, in pixels. */
+  getGrid(): number {
+    return this.#grid;
+  }
   /** Whether gestures snap to the grid step (Alt still bypasses it). Off,
    *  the dots can stay visible while moves and resizes land on any pixel. */
   snap(enabled: boolean): this {
     this.#snap = enabled;
     return this;
+  }
+  /** Whether gestures snap to the grid step. */
+  isSnap(): boolean {
+    return this.#snap;
   }
   /** Draws the grid's dots. */
   showGrid(show: boolean): this {
@@ -399,10 +407,18 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     this.#paintGrid();
     return this;
   }
+  /** Whether the grid's dots are drawn. */
+  isShowGrid(): boolean {
+    return this.#showGrid;
+  }
   /** The smallest a resize or a new item may make an item, in pixels. */
   minItemSize(size: number): this {
     this.#minimum = Math.max(0, size);
     return this;
+  }
+  /** The smallest a resize or a new item may make an item, in pixels (`minItemSize`). */
+  getMinItemSize(): number {
+    return this.#minimum;
   }
   /** The note shown while it has no items ("" shows none). */
   empty(text: string): this {

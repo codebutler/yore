@@ -785,12 +785,26 @@ export class Tree extends Widget {
     return this;
   }
 
+  /**
+   * The tree's nodes (`nodes`).
+   *
+   * @wren-after-release Reading the nodes back comes to Wren after the release: the node record a program gives cannot yet also be returned as a value.
+   */
+  getNodes(): readonly TreeNode[] {
+    return this.#nodes;
+  }
+
   /** The branches that are open (and no others). */
   expanded(value: readonly string[]): this {
     this.#expanded = new Set(value);
     this.#render();
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The ids of the open branches (`expanded`). */
+  getExpanded(): string[] {
+    return [...this.#expanded];
   }
 
   /** The selected row. A value that differs from the selection last
@@ -814,6 +828,11 @@ export class Tree extends Widget {
     // without reporting a selection.
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The selected row's id (the focus row in a multi-select tree), or null. */
+  getValue(): string | null {
+    return this.#selected;
   }
 
   /** The selection set by a click or a key: established, never revealed
@@ -879,6 +898,11 @@ export class Tree extends Widget {
     }
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The multi-selection shown, in picking order (`values`). */
+  getValues(): readonly string[] {
+    return this.#values;
   }
 
   /** Shows a signal's ids as the selection (see `values`). */

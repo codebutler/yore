@@ -218,9 +218,17 @@ export class Frame extends Widget {
 
   /** Sets the colour of a group box's border. */
   frameColor(color: Color): this {
+    this.#frameColor = color;
     this.#face.frameColor(color);
     return this;
   }
+
+  /** The colour of a group box's border. */
+  getFrameColor(): Color {
+    return this.#frameColor;
+  }
+
+  #frameColor: Color = foregroundColor(0.35);
 
   /** Makes the frame a settings or details page's section: a thin rounded
    *  border on the window's colour and a band across the top with a glyph

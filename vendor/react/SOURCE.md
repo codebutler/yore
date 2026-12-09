@@ -1,6 +1,6 @@
 # Vendored react, react-reconciler — provenance
 
-Vendored by `vendor/build.sh` on 2026-12-09T16:24:12.741Z.
+Vendored by `vendor/build.sh` on 2026-12-09T17:37:54.894Z.
 
 **Do not hand-edit `react.mjs` — re-run `vendor/build.sh`.**
 

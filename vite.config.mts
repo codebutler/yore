@@ -288,6 +288,9 @@ export default defineConfig({
   // Wrench's sample projects are YAML, which import analysis cannot lex.
   assetsInclude: ["**/*.pem", "**/*.wrench"],
   plugins: [yoreHmr(), keepDirectoryUrls()],
+  // JSX in a .tsx compiles to the React bindings' `h(…)` (sdk/gui/react.ts),
+  // as Sucrase does in sw.js / sdk/platform/transpile.ts.
+  oxc: { jsx: { runtime: "classic", pragma: "h", pragmaFrag: "Fragment" } },
   server: {
     host: "127.0.0.1",
     port: 8000,

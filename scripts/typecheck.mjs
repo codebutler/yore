@@ -89,6 +89,8 @@ const light = [
   ["bun", ["scripts/check-toyshell-dom.mjs"]],
   ["bun", ["scripts/check-gui-dom.mjs"]],
   ["bun", ["scripts/check-toolkit-purity.mjs"]],
+  // JSX only in a .tsx that imports the React bindings (sdk/gui/react.ts).
+  ["bun", ["scripts/check-jsx-scope.mjs"]],
   ["bun", ["scripts/check-public-toolkit-api.mjs"]],
   ["bun", ["scripts/check-retained-boundary.mjs"]],
   ["bun", ["scripts/check-retained-widget-layout.mjs"]],

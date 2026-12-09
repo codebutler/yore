@@ -1,6 +1,9 @@
 {
   "//": "No-DOM compile for all app TypeScript. Browser/native realization belongs behind platform capabilities, never in apps/ or sdk/wren/runtime/.",
   "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
     "lib": ["es2022", "webworker"],
     "types": [],
     "module": "es2022",

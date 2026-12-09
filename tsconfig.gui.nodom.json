@@ -1,6 +1,9 @@
 {
   "//": "No-DOM compile for the complete production GUI package and the pure std library it builds on.",
   "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
     "lib": ["es2022", "webworker"],
     "types": [],
     "module": "es2022",

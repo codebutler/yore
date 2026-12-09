@@ -21,11 +21,21 @@ test("a .tsx is type-stripped like a .ts", () => {
   expect(out).toContain("export const n = 1");
 });
 
-test("JSX is a transpile error naming the file, not a missing runtime module", () => {
-  // There is no JSX runtime: views are fluent widget builders.
-  expect(() =>
-    transpileSource("export const App = () => <Box/>;", "/apps/hello/index.tsx"),
-  ).toThrow("/apps/hello/index.tsx");
+test("JSX in a .tsx compiles to the React bindings' h(…), keeping the h import", () => {
+  const out = transpileSource(
+    'import { Box, Fragment, h } from "../../sdk/gui/react.ts";\nexport const App = () => <><Box gap={4}>hi</Box></>;',
+    "/apps/hello/index.tsx",
+  );
+  expect(out).toContain('import { Box, Fragment, h } from "../../sdk/gui/react.ts"');
+  expect(out).toContain("h(Fragment, null");
+  expect(out).toContain("h(Box, { gap: 4,}");
+  expect(out).not.toContain("__self");
+});
+
+test("JSX in a .ts is a transpile error naming the file", () => {
+  expect(() => transpileSource("export const App = () => <Box/>;", "/apps/hello/index.ts")).toThrow(
+    "/apps/hello/index.ts",
+  );
 });
 
 test("keeps native ES operations and class fields", () => {

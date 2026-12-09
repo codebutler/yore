@@ -28,6 +28,7 @@ import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
 import { nativePerfDrive } from "./perf-drive.ts";
+import { createDisplayPeriod, IDLE_POLL_MS, nextTurnDue } from "./loop-pacing.ts";
 import {
   beginNativePump,
   nativeFrameProfileJson,
@@ -46,10 +47,27 @@ import {
   type NativeWindowPolicy,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
 
-/** The run loop's sleep after each turn, ms. `YORE_NATIVE_LOOP_SLEEP_MS`
- *  changes it for a measurement A/B (the turn's own work is not counted
- *  against it: a 20 ms turn still sleeps 8). */
-const LOOP_SLEEP_MS = Number(process.env["YORE_NATIVE_LOOP_SLEEP_MS"] ?? 8);
+/** `YORE_NATIVE_LOOP_SLEEP_MS=8` puts back the run loops' old pacing for a
+ *  measurement A/B: a fixed sleep after every turn, whatever the turn did
+ *  (a 20 ms turn still slept 8). Unset, the loops pace by the display
+ *  (loop-pacing.ts). */
+const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
+/** `YORE_NATIVE_IDLE_POLL_MS`: an idle loop's poll for input, ms, for a
+ *  measurement (`IDLE_POLL_MS` by default). */
+const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]) ?? IDLE_POLL_MS;
+
+function optionalNumber(value: string | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw new Error(`Not a duration: ${value}`);
+  return number;
+}
+
+/** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
+ *  the JavaScript event loop runs between turns). */
+function waitForTurn(milliseconds: number): Promise<void> {
+  return new Promise<void>((done) => setTimeout(done, milliseconds));
+}
 
 /** `YORE_NATIVE_FRAME_PROFILE_OUT=path.json` writes the native frame profile
  *  (frame-profile.ts) when the app ends, with the Skia flush watch's callers
@@ -233,13 +251,20 @@ export async function runStandaloneWindow(
       return mount;
     },
   );
-  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  // The scheduler's clock: each turn advances it, and a ticker while no turn
+  // runs (desktop lifecycle calls can await frames during launch and
+  // shutdown).
   let previousTime = performance.now();
-  const timer = setInterval(() => {
+  const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
     previousTime = now;
-  }, 8);
+  };
+  let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
+  const stopTicker = () => {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  };
   try {
     standalone = await app.mount(environment);
 
@@ -262,9 +287,14 @@ export async function runStandaloneWindow(
     function closed() {
       return closeState === "closed";
     }
+    const period = createDisplayPeriod(() => peer.displayBounds().refreshRate ?? null);
+    let due = performance.now();
+    stopTicker();
     for (;;) {
       if (closeFailure) throw closeFailure.cause;
       if (closed() || standalone.closed()) break;
+      advanceScheduler();
+      let busy = false;
       const root = standalone.root;
       if (fitInitial && root) {
         // Adopt the lead window's declared geometry once. Later windows keep
@@ -303,6 +333,7 @@ export async function runStandaloneWindow(
         const v = e.values;
         const kind = v[0];
         dirty = true;
+        busy = true;
         if (kind === 1) {
           requestClose(standalone);
           continue;
@@ -336,6 +367,7 @@ export async function runStandaloneWindow(
       for (const tree of trees) tree.flush();
       if (dirty) {
         dirty = false;
+        busy = true;
         try {
           const frame = peer.acquireFrame(status.geometry);
           try {
@@ -358,9 +390,20 @@ export async function runStandaloneWindow(
           dirty = true;
         }
       }
-      await new Promise<void>((done) => setTimeout(done, 8));
+      const nextDueMs = scheduler.nextDue();
+      const now = performance.now();
+      due = nextTurnDue({
+        busy: busy || nextDueMs === 0,
+        due,
+        now,
+        periodMs: period(),
+        nextDueMs,
+        idleMs: IDLE_POLL,
+      });
+      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
     }
   } finally {
+    ticker ??= setInterval(advanceScheduler, 8);
     try {
       await standalone?.dispose();
     } finally {
@@ -371,7 +414,7 @@ export async function runStandaloneWindow(
           await environment.retirement.settled();
         }
       } finally {
-        clearInterval(timer);
+        stopTicker();
         stopRepaint();
         preferences.dispose();
         surface.dispose();
@@ -538,13 +581,20 @@ export async function runStandaloneApp(
     render.appearanceChanged();
   });
   spec.observe?.({ host, surfaceOf: render.surfaceOf });
-  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  // The scheduler's clock. Each turn of the loop advances it; desktop
+  // lifecycle calls can also await frames during launch and shutdown, when
+  // no turn runs, so a ticker advances it then.
   let previousTime = performance.now();
-  const timer = setInterval(() => {
+  const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
     previousTime = now;
-  }, 8);
+  };
+  let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
+  const stopTicker = () => {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  };
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
@@ -569,18 +619,24 @@ export async function runStandaloneApp(
         void spec.policy.quit();
       },
     });
+    const period = createDisplayPeriod(() => host.refreshRate());
+    let due = performance.now();
+    stopTicker();
     while (!session.closed()) {
-      // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the sleep and
+      // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the wait and
       // what runs during it are the sample's gap.
       const endTurn = beginNativePump();
+      // A measuring drive is input every turn while it runs.
+      let busy = false;
       try {
+        nativePhase("scheduler", advanceScheduler);
         nativePhase("appPoll", () => {
           preferences.updateOs(app.status());
         });
         nativePhase("drive", () => {
-          drive?.step();
+          if (drive?.step()) busy = true;
         });
-        host.pump();
+        if (host.pump()) busy = true;
         if (!started) {
           started = true;
           session.started?.().catch((error: unknown) => {
@@ -594,9 +650,20 @@ export async function runStandaloneApp(
       } finally {
         endTurn();
       }
-      await new Promise<void>((done) => setTimeout(done, LOOP_SLEEP_MS));
+      const nextDueMs = scheduler.nextDue();
+      const now = performance.now();
+      due = nextTurnDue({
+        busy: busy || nextDueMs === 0,
+        due,
+        now,
+        periodMs: period(),
+        nextDueMs,
+        idleMs: IDLE_POLL,
+      });
+      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
     }
   } finally {
+    ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();
     menuBar = null;
     try {
@@ -609,7 +676,7 @@ export async function runStandaloneApp(
           await environment.retirement.settled();
         }
       } finally {
-        clearInterval(timer);
+        stopTicker();
         stopRepaint();
         preferences.dispose();
         host.dispose(session?.quit() ?? false);

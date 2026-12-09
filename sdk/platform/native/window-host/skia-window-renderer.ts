@@ -82,8 +82,12 @@ export interface NativeWindowRenderer {
   /** Whether a press on `win`'s frame edges resizes it (off while a sheet
    *  of it is open: the window only drags). */
   edgeResize(win: Window, on: boolean): void;
-  /** Draws `win`'s OS window if anything in it changed. */
-  draw(win: Window): void;
+  /** Draws `win`'s OS window if anything in it changed. True when it
+   *  wanted a frame and should get another turn soon: it drew, or two
+   *  frames were still on the GPU. A window with nothing new, one off
+   *  screen, and one whose present found no drawable say false: a run loop
+   *  need not hurry for them. */
+  draw(win: Window): boolean;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
   /** The palette, colour scheme or motion setting changed: every window and
@@ -120,7 +124,7 @@ export interface NativeWindowRenderer {
   /** A pointer, wheel, key or text event for popup root `root`'s window. */
   popupInput(root: WidgetNode, event: NativeSkiaAppEvent): void;
   /** Draws popup root `root`'s window if anything in it changed. */
-  drawPopup(root: WidgetNode): void;
+  drawPopup(root: WidgetNode): boolean;
 }
 
 /** A popup root's place in its base window's coordinates, points. */
@@ -864,10 +868,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     } else if (kind !== 10 && kind !== 11) dispatch(popup.base, event, popup.os);
   }
 
-  function drawPopup(root: WidgetNode) {
+  function drawPopup(root: WidgetNode): boolean {
     const popup = popupOf(root);
     const { os, tree } = popup;
-    if (!os || !tree || tree.stopped) return;
+    if (!os || !tree || tree.stopped) return false;
     root.flush();
     tree.flush();
     const status = os.poll();
@@ -877,9 +881,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       popup.dirty = true;
     }
     popup.accessibility?.update();
-    if (!popup.dirty || status.hidden || status.inFlight >= 2) return;
+    if (!popup.dirty || status.hidden) return false;
+    if (status.inFlight >= 2) return true;
     popup.dirty = false;
-    present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
+    return present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
   }
 
   /** Mounts a root that is not an app window (a menu, a popover) over
@@ -1058,10 +1063,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (view) settle(view);
   }
 
-  function draw(win: Window) {
+  function draw(win: Window): boolean {
     const view = views.get(win);
     const tree = view && frameTree(view);
-    if (!view || !tree) return;
+    if (!view || !tree) return false;
     // The renderer's frame drag or edge resize moved the tree: the OS window
     // moves instead. Its place settles when the press ends.
     if (carry(view) && !view.press) settle(view);
@@ -1078,15 +1083,16 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     nativePhase("textInput", () => {
       view.text.update(editingView === view);
     });
-    if (!view.dirty) return;
+    if (!view.dirty) return false;
     // Off screen (hidden, minimized) the window has no drawable to present
     // into: it draws when it shows again, not every pump meanwhile. Two
     // frames already waiting on the GPU: draw on a later pump (the native
     // host refuses a third, "presentation backpressure").
     const status = view.os.poll();
-    if (status.hidden || status.inFlight >= 2) {
-      if (!status.hidden) noteNativePump((sample) => sample.inFlightSkips++);
-      return;
+    if (status.hidden) return false;
+    if (status.inFlight >= 2) {
+      noteNativePump((sample) => sample.inFlightSkips++);
+      return true;
     }
     view.dirty = false;
     noteNativePump((sample) => {
@@ -1096,24 +1102,26 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       sample.gpuFrameMs = status.gpuFrameMs ?? 0;
       for (const each of trees) sample.nodes += each.scene.size;
     });
-    present(view, view.os, view.status, trees, null);
+    const shown = present(view, view.os, view.status, trees, null);
     // Content (a link's hover, a busy cursor) may change the cursor with no
     // motion.
     if (pointer?.view === view) updateCursor();
+    return shown;
   }
 
   /** Composes `trees` straight into a frame of `os` and presents it;
    *  `into` stays dirty when the frame did not reach the screen. With the
    *  host's output texture (buffer age 1) only what changed since the last
    *  completed frame is recomposed and presented; a popup, whose roots lie
-   *  at `origin` in its base window's coordinates, composes whole. */
+   *  at `origin` in its base window's coordinates, composes whole. False
+   *  when the present found no drawable (the frame waits on the surface). */
   function present(
     into: { readonly target: SkiaTarget; readonly frame: FrameState; dirty: boolean },
     os: NativeSkiaWindow,
     status: NativeSkiaStatus,
     trees: readonly SkiaTree[],
     origin: { readonly left: number; readonly top: number } | null,
-  ) {
+  ): boolean {
     const state = into.frame;
     const generation = state.generation;
     const fonts = options.text.fontRevision;
@@ -1121,6 +1129,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     // one must then be whole. A frame that drew nothing leaves it alone.
     let touched = false;
     let complete = false;
+    let refused = false;
     try {
       const frame = nativePhase("acquire", () => os.acquireFrame(status.geometry));
       try {
@@ -1161,6 +1170,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
             // No drawable: the frame stays on the surface, whole, and the
             // next present shows it.
             noteNativePump((sample) => sample.presentRefused++);
+            refused = true;
             state.owed = true;
             into.dirty = true;
             complete = true;
@@ -1183,7 +1193,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       if (!(error instanceof NativeSkiaGeometryChanged)) throw error;
       noteNativePump((sample) => sample.geometryChanged++);
       into.dirty = true;
-      return;
+      return true;
     }
     if (complete) {
       state.completed = generation;
@@ -1192,6 +1202,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       state.generation++;
       state.shown = null;
     }
+    return !refused;
   }
 
   /** The share of `surface` that `damage` covers. */

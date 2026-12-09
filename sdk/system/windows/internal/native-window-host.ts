@@ -216,8 +216,14 @@ const PROVISIONAL_SIZE = { width: 320, height: 200 } as const;
 
 export interface NativeWindowHost extends DesktopRootHost {
   /** Reads the OS windows' events, hands them on, and brings every OS window
-   *  in step with its frame, then draws. Call once per frame. */
-  pump(): void;
+   *  in step with its frame, then draws. Call once per frame. True when the
+   *  pump had something to do (an OS event, a frame to draw or one the GPU
+   *  was not ready for): the run loop's next turn is due at the next display
+   *  interval. False when it found nothing: the loop may wait. */
+  pump(): boolean;
+  /** The key window's display refresh rate in Hz, or null when the host
+   *  cannot tell (or no window is open). */
+  refreshRate(): number | null;
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -952,17 +958,17 @@ export function createNativeWindowHost(
     }
   }
 
-  function pump() {
-    if (disposed) return;
+  function pump(): boolean {
+    if (disposed) return false;
     const end = beginNativePump();
     try {
-      pumpOnce();
+      return pumpOnce();
     } finally {
       end();
     }
   }
 
-  function pumpOnce() {
+  function pumpOnce(): boolean {
     const events = nativePhase("events", () => app.events());
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;
@@ -999,14 +1005,23 @@ export function createNativeWindowHost(
         observeSize(record);
       }
     });
-    for (const record of records.values()) render.draw(record.win);
+    let busy = events.length > 0;
+    for (const record of records.values()) if (render.draw(record.win)) busy = true;
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
         reconcilePopup(popup);
-        if (popup.os) render.drawPopup(popup.root);
+        if (popup.os && render.drawPopup(popup.root)) busy = true;
       }
     });
+    return busy;
+  }
+
+  function refreshRate(): number | null {
+    const win = keyWindow();
+    const record = win && records.get(win);
+    if (!record || record.disposed) return null;
+    return record.os.displayBounds().refreshRate ?? null;
   }
 
   /** An app-wide event: a quit, a terminate request to answer, something
@@ -1063,6 +1078,7 @@ export function createNativeWindowHost(
     attachWindow() {},
     revealReady: options.revealReady ?? (() => Promise.resolve()),
     pump,
+    refreshRate,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

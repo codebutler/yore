@@ -2169,7 +2169,9 @@ YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) noexcept {
   });
 }
 // out: the window's display bounds (x, y, width, height), its usable bounds
-// (less the menu bar and Dock), and the window's display scale.
+// (less the menu bar and Dock), the window's display scale, and, when the
+// caller has room for a tenth value, the screen's highest refresh rate in Hz
+// (0 when unknown). An adaptive (ProMotion) screen reports its maximum.
 YORE_EXPORT int ys_window_display(uint32_t w, double *out, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     require(out && bytes >= 9 * sizeof(double), "short window display");
@@ -2185,6 +2187,17 @@ YORE_EXPORT int ys_window_display(uint32_t w, double *out, size_t bytes) noexcep
                            usable.x, usable.y, usable.w, usable.h};
     for (int i = 0; i < 8; i++) out[i] = values[i];
     out[8] = scale;
+    if (bytes >= 10 * sizeof(double)) {
+      double hz = 0;
+      NSWindow *nativeWindow = (__bridge NSWindow *)SDL_GetPointerProperty(
+          SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+      if (nativeWindow.screen) hz = (double)nativeWindow.screen.maximumFramesPerSecond;
+      if (hz <= 0) {
+        const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(display);
+        if (mode) hz = mode->refresh_rate;
+      }
+      out[9] = hz > 0 ? hz : 0;
+    }
     return 1;
   });
 }

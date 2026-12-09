@@ -10,6 +10,11 @@
 //
 // Pair it with YORE_NATIVE_FRAME_PROFILE=1 (frame-profile.ts): each segment
 // marks the pumps it drives, so the profile splits by segment.
+//
+// A segment that gives input is input every turn: the run loop paces those
+// turns by the display, as it would a user's continuous input. Idle
+// segments give none, so the loop paces them as idle (`idle-minute`: one
+// minute of wall time, for idle CPU).
 
 import { writeFileSync } from "node:fs";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
@@ -28,6 +33,10 @@ interface Segment {
   readonly label: string;
   /** Pumps the segment drives; the step gets the pump's index in it. */
   readonly pumps: number;
+  /** Wall time the segment lasts instead, ms (its pumps then don't count). */
+  readonly ms?: number;
+  /** It gives no input. */
+  readonly quiet?: boolean;
   step(win: Window, index: number, target: DriveTarget): void;
 }
 
@@ -97,12 +106,18 @@ function setSize(label: string, scale: number): Segment {
   };
 }
 
-const idle = (label: string, pumps: number): Segment => ({ label, pumps, step() {} });
+const idle = (label: string, pumps: number): Segment => ({
+  label,
+  pumps,
+  quiet: true,
+  step() {},
+});
 
 /** 3 lines (48 px) a pump: a brisk two-finger scroll, through ~7,500 px of
  *  tiles in ~160 pumps. */
 const SEGMENTS: Record<string, Segment[]> = {
   control: [control, idle("idle", 30)],
+  "idle-minute": [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
   scroll: [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),
@@ -128,8 +143,8 @@ const SEGMENTS: Record<string, Segment[]> = {
 const DEFAULT = ["control", "scroll", "control", "resize", "large"];
 
 /** The driver, when `YORE_NATIVE_PERF_DRIVE` asks for one; null otherwise.
- *  `step` runs before each pump. */
-export function nativePerfDrive(target: DriveTarget): { step(): void } | null {
+ *  `step` runs before each pump; it says whether it gave input. */
+export function nativePerfDrive(target: DriveTarget): { step(): boolean } | null {
   const flag = process.env["YORE_NATIVE_PERF_DRIVE"];
   if (!flag) return null;
   const names = flag === "1" ? DEFAULT : flag.split(",");
@@ -152,17 +167,18 @@ export function nativePerfDrive(target: DriveTarget): { step(): void } | null {
     const png = target.snapshot(win);
     if (png) writeFileSync(`${shots}-${String(at)}-${label}.png`, png);
   };
+  let started = 0;
   return {
     step() {
-      if (done) return;
+      if (done) return false;
       const win = target.host.windows()[0];
-      if (!win) return;
+      if (!win) return false;
       if (shown === null) {
         shown = performance.now();
         markNativeFrames("settle");
         log("window shown; settling", settleMs, "ms");
       }
-      if (performance.now() - shown < settleMs) return;
+      if (performance.now() - shown < settleMs) return false;
       const segment = segments[at];
       if (!segment) {
         done = true;
@@ -170,19 +186,25 @@ export function nativePerfDrive(target: DriveTarget): { step(): void } | null {
         shoot(win, "end");
         log("done", "epochMs", Date.now());
         target.quit();
-        return;
+        return false;
       }
       if (index === 0) {
+        started = performance.now();
         markNativeFrames(segment.label);
         shoot(win, `before-${segment.label}`);
         log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
       }
       segment.step(win, index, target);
       index++;
-      if (index >= segment.pumps) {
+      const over =
+        segment.ms === undefined
+          ? index >= segment.pumps
+          : performance.now() - started >= segment.ms;
+      if (over) {
         index = 0;
         at++;
       }
+      return !segment.quiet;
     },
   };
 }

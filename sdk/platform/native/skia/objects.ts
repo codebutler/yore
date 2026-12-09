@@ -441,8 +441,14 @@ export interface NativeSkiaWindow {
    *  `modal` blocks the parent's input and needs a parent. */
   setParent(parent: NativeSkiaWindow | null, modal: boolean): void;
   screenRect(): NativeScreenRect;
-  /** The window's display, screen points, and its scale. */
-  displayBounds(): { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number };
+  /** The window's display, screen points, its scale, and its highest
+   *  refresh rate in Hz (absent when the host cannot tell). */
+  displayBounds(): {
+    bounds: NativeScreenRect;
+    usable: NativeScreenRect;
+    scale: number;
+    refreshRate?: number;
+  };
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
     active?: boolean,
@@ -2198,12 +2204,16 @@ export function createNativeSkiaFromBindings(
       },
       displayBounds() {
         assertWindow();
-        const v = new Float64Array(9);
+        // A tenth value asks for the refresh rate; a library that predates it
+        // leaves it 0 (unknown).
+        const v = new Float64Array(10);
         status(s.ys_window_display(h, v, v));
+        const refreshRate = v[9] ?? 0;
         return {
           bounds: rectAt(v, 0),
           usable: rectAt(v, 4),
           scale: requiredNumberAt(v, 8, "Skia native display"),
+          ...(refreshRate > 0 ? { refreshRate } : {}),
         };
       },
       textInput(rect, active = rect !== null) {

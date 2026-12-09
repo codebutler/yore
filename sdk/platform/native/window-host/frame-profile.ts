@@ -38,6 +38,7 @@ export type NativeFramePhase =
   | "popups"
   | "appPoll"
   | "drive"
+  | "scheduler"
   | "menuBar";
 
 export interface NativePhaseTime {

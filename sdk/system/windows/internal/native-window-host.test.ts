@@ -661,6 +661,34 @@ test("a window Yore resizes draws at its new size in the same pump, and keeps it
   }
 });
 
+test("a pump says whether it had something to do, so the run loop knows when to wait", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 300, 200, { width: 400, height: 300 });
+    await s.settle();
+    // Nothing changed and no input: the loop may wait for input.
+    expect(s.host.pump()).toBe(false);
+    // An OS event is something to do, and so is a frame to draw.
+    pointerAt(s, osA, 2, 350, 260);
+    expect(s.host.pump()).toBe(true);
+    await s.settle();
+    expect(s.host.pump()).toBe(false);
+    const presents = osA.presents;
+    a.setGeometry({ width: 420 });
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(presents + 1);
+    expect(s.host.pump()).toBe(false);
+    // A window off screen draws nothing, however much changed: nothing to
+    // hurry for.
+    osA.onScreen = false;
+    a.setGeometry({ width: 440 });
+    expect(s.host.pump()).toBe(false);
+    expect(osA.presents).toBe(presents + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a frame gesture saves the place and size the window reopens at", async () => {
   const s = standalone();
   try {

@@ -16,6 +16,17 @@ export class ManualUiScheduler implements UiScheduler {
   get pending(): number {
     return this.#microtasks.size + this.#frames.size + this.#timers.size;
   }
+  /** Milliseconds of scheduler time until it next has work: 0 while a
+   *  microtask or a frame callback waits, the earliest timer's delay
+   *  otherwise, null when nothing is scheduled. A run loop sleeps this long
+   *  (or less) when nothing else wants a turn. */
+  nextDue(): number | null {
+    if (this.#microtasks.size || this.#frames.size) return 0;
+    let earliest: number | null = null;
+    for (const timer of this.#timers.values())
+      if (earliest === null || timer.time < earliest) earliest = timer.time;
+    return earliest === null ? null : Math.max(0, earliest - this.#time);
+  }
   #assertLive(): void {
     if (this.#disposed) throw new Error("UI scheduler is disposed");
   }

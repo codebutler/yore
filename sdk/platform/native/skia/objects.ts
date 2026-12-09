@@ -204,6 +204,11 @@ export interface NativeSkiaEvent {
 }
 export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
+  /** The surface outlives the frame: it is the window's output texture
+   *  (metal.mm MetalHost::outputMode), which keeps what was drawn on it
+   *  until the window's geometry changes. False on the direct path, whose
+   *  surface is the drawable and is gone once the frame is released. */
+  readonly retained: boolean;
   /** Shows the frame (`damage` defaults to all of it). False when the host
    * had no drawable to show it in: the surface keeps the frame, and the next
    * present shows it, so a caller with nothing new to draw should present
@@ -2073,6 +2078,7 @@ export function createNativeSkiaFromBindings(
           id,
           surface,
           bufferAge,
+          retained: receipt !== surface,
           present(damage: OutputDamage = FULL_DAMAGE) {
             if (released) throw new Error("Frame released");
             let rects = fullRects,

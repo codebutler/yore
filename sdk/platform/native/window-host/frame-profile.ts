@@ -10,8 +10,8 @@
 // Why it exists: the Skia renderer's own frame profile (skia-performance.ts)
 // covers `drawSurface` only. A standalone app's pump also dispatches input
 // (a wheel runs the app's scroll handler, which builds and disposes tiles),
-// flushes the window's reactive state and its layout, snapshots the backing
-// surface into the Metal frame and presents it. Each phase records wall time
+// flushes the window's reactive state and its layout, draws into the Metal
+// frame and presents it. Each phase records wall time
 // and process CPU time (`process.cpuUsage`, every thread of the process), so
 // time blocked in native code (wall well above CPU) is told from compute.
 // The renderer's inner phases (observe/compose/patch/submit) and damage are
@@ -34,7 +34,6 @@ export type NativeFramePhase =
   | "textInput"
   | "acquire"
   | "drawSurface"
-  | "blit"
   | "present"
   | "popups"
   | "appPoll"
@@ -75,9 +74,15 @@ export interface NativePumpSample {
   /** Retained scene nodes of the drawn windows' trees. */
   nodes: number;
   gpuLatencyMs: number;
+  /** The host's GPU time of its last timed frame (`YORE_SKIA_GPU_TIME=1`). */
+  gpuFrameMs: number;
   /** The renderer's own phases for the frames drawn this pump, ms. */
   render: Record<string, number>;
+  /** The output damage of the last frame drawn this pump, as a share of
+   *  its surface (1: whole). */
   damageFraction: number | null;
+  /** Frames drawn at buffer age 1: only their damage was recomposed. */
+  agedFrames: number;
   /** Layout flushes so far (`YORE_SKIA_FLUSH_DEBUG=1`): running totals at
    *  the sample's end, so consecutive samples differ by the turn and the
    *  gap before it. */
@@ -212,8 +217,10 @@ export function beginNativePump(): () => void {
     surfacePixels: 0,
     nodes: 0,
     gpuLatencyMs: 0,
+    gpuFrameMs: 0,
     render: {},
     damageFraction: null,
+    agedFrames: 0,
   };
   c.last = start;
   c.current = sample;

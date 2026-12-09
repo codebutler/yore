@@ -170,6 +170,8 @@ export interface SceneLayoutChanges {
   /** Every node `imageSize`, `scrollOffset` or `scrollExtent` may answer
    *  for: every other node answers nothing. */
   readonly measuredOutside: ReadonlySet<WidgetId>;
+  /** A plain value that changes whenever one of them may answer otherwise:
+   *  a flush then visits them (with what changed) and lays every box out. */
   readonly inputs: unknown;
   /** What `scrollOffset` answers from, when it is not in `inputs`. An offset
    *  moves boxes but restyles none, so a change to it alone still lets a
@@ -661,10 +663,12 @@ export class EngineSceneLayout implements LaidOutScene {
     const since = this.#since;
     this.#since = null;
     const changes = environment.changes;
-    // A scroll moved boxes since the last flush: none may be laid out in place.
-    let scrolled = true;
-    if (since && changes && sparseAllowed() && plainEqual(since.inputs, changes.inputs)) {
-      scrolled = !plainEqual(since.scrollOffsets, changes.scrollOffsets);
+    // A scroll, or an outside answer (an image's size, a scroll extent),
+    // may move boxes since the last flush: then none is laid out in place.
+    let moved = true;
+    if (since && changes && sparseAllowed()) {
+      const sameInputs = plainEqual(since.inputs, changes.inputs);
+      moved = !sameInputs || !plainEqual(since.scrollOffsets, changes.scrollOffsets);
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
@@ -701,6 +705,10 @@ export class EngineSceneLayout implements LaidOutScene {
           )
             found.add(id);
         };
+        // Only a node the environment measures from outside may answer
+        // otherwise when the inputs change: visit those, not the tree (an
+        // image that loads restyles itself, not every tile beside it).
+        if (!sameInputs) for (const id of changes.measuredOutside) if (attached(id)) found.add(id);
         for (const id of since.unrested) interactionChanged(id);
         for (const id of changes.unrested) interactionChanged(id);
         seeds = found;
@@ -1690,7 +1698,7 @@ export class EngineSceneLayout implements LaidOutScene {
         // Not after a structural change: a box moved into a hidden subtree
         // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
         const inPlace =
-          sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !scrolled;
+          sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !moved;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
         const nextStyles = inPlace ? previousStyles : new Map<WidgetId, unknown>();
         const nextOrigins = inPlace

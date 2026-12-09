@@ -126,6 +126,29 @@ test("a hover restyles the hovered tile, not the tree", () => {
   }
 });
 
+test("a changed outside answer visits the nodes measured from outside, not the tree", () => {
+  // The inputs say only that some answer may differ (an image loaded, a
+  // scroll): the nodes in measuredOutside are the only ones that may.
+  const { scene, scroller } = grid(2000);
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    state.scroll.set(scroller.id, { left: 0, top: 120 });
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(2 * layout.lastFlushPasses);
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment(state));
+      expect(differences(scene, layout, fresh)).toEqual([]);
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("a filter restyles what it changes, not the tiles it keeps", () => {
   // Glyphs' search: the kernel re-sends every kept tile's snapshot with the
   // grid's children patch and disposes the rest. The grid shrinks, so every

@@ -514,3 +514,87 @@ test("a drop-down taller than its room opens on the roomier side, capped, and sh
     host.environment.dispose();
   }
 });
+
+test("a third-level submenu continues left when its parent flipped left near the right edge", async () => {
+  // Pure helper: preferredSide="left" keeps moving left instead of overlapping the root.
+  const level2 = placeFlyoutMenu(
+    { left: 850, top: 100, right: 970, bottom: 400 },
+    { left: 850, top: 150, right: 970, bottom: 180 },
+    150,
+    200,
+    VP,
+  );
+  expect(level2.side).toBe("left");
+  expect(level2.left).toBe(700);
+  const level3 = placeFlyoutMenu(
+    { left: 700, top: 150, right: 850, bottom: 350 },
+    { left: 700, top: 180, right: 850, bottom: 210 },
+    150,
+    120,
+    VP,
+    undefined,
+    level2.side,
+  );
+  expect(level3.side).toBe("left");
+  expect(level3.left).toBe(550);
+
+  // End-to-end through openMenu with 3 levels anchored near the right edge.
+  const host = recordingEnvironment(1000, false);
+  const command = host.renderer.command.bind(host.renderer);
+  host.renderer.command = (tree, request) => {
+    if (request.type !== "measure-layout") return command(tree, request);
+    if (tree === host.renderer.mounts[0])
+      return request.id === tree.root.id ? rect(850, 100, 140, 60) : rect(850, 100, 140, 30);
+    if (tree === host.renderer.mounts[1])
+      return request.id === tree.root.id ? rect(710, 100, 140, 60) : rect(710, 100, 140, 30);
+    return rect(0, 0, 140, 60);
+  };
+  try {
+    openMenu(
+      {
+        x: 980,
+        y: 100,
+        items: [
+          {
+            label: "Applications",
+            iconName: "linux",
+            items: [{ label: "Accessories", items: [{ label: "Calculator" }] }],
+          },
+        ],
+      },
+      host.environment,
+    );
+    await settleMenu();
+    // Level 0 rows expose menuitem role and center-aligned 16px icons
+    const rootScene = new RetainedScene(host.renderer.mounts[0].root);
+    for (const batch of host.renderer.batches) rootScene.apply(batch);
+    const menuItems: Array<{ role?: string; align?: string; hasPopup?: string }> = [];
+    rootScene.walk((node) => {
+      if (node.state.semantics.role === "menuitem") {
+        menuItems.push({
+          role: node.state.semantics.role,
+          align: node.state.layout.align,
+          hasPopup: node.state.semantics.hasPopup,
+        });
+      }
+    });
+    expect(menuItems).toEqual([{ role: "menuitem", align: "center", hasPopup: "menu" }]);
+
+    host.keyboard.dispatch(arrowRight);
+    await settleMenu();
+    host.keyboard.dispatch(arrowRight);
+    await settleMenu();
+    const level3Id = host.renderer.mounts[2].root.id;
+    expect(host.renderer.batches.flat()).toContainEqual(
+      objectContaining({
+        type: "layout",
+        id: level3Id,
+        changes: objectContaining({
+          left: { unit: "px", value: 570 },
+        }),
+      }),
+    );
+  } finally {
+    host.environment.dispose();
+  }
+});

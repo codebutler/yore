@@ -2,19 +2,42 @@
   "schema": 1,
   "entity": "560-ZAF",
   "status": "complete",
-  "researchedBy": ["africa-es"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["af", "en"],
+  "researchedBy": [
+    "africa-es"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "af",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gm-za10", "gm-za20"],
-      "searches": ["dcw-original", "natural-earth", "a001"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gm-za10",
+        "gm-za20"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "a001"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["cdngi-1-50k", "cdngi-geoportal"],
-      "searches": ["a002", "a003", "a004", "r004"]
+      "sources": [
+        "cdngi-1-50k",
+        "cdngi-geoportal"
+      ],
+      "searches": [
+        "a002",
+        "a003",
+        "a004",
+        "r004"
+      ]
     },
     "statistics": {
       "state": "found",
@@ -24,22 +47,49 @@
         "statssa-ea-1996",
         "datafirst-capetown-es-1996"
       ],
-      "searches": ["a027", "r003", "r005"]
+      "searches": [
+        "a027",
+        "r003",
+        "r005"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["mdb-boundaries", "afrith-provinces-1994"],
-      "searches": ["a007", "a008", "a025", "a026"]
+      "sources": [
+        "mdb-boundaries",
+        "afrith-provinces-1994"
+      ],
+      "searches": [
+        "a007",
+        "a008",
+        "a025",
+        "a026"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["mapstudio", "tracks4africa"],
-      "searches": ["a005", "a006", "a009", "a011"]
+      "sources": [
+        "mapstudio",
+        "tracks4africa"
+      ],
+      "searches": [
+        "a005",
+        "a006",
+        "a009",
+        "a011"
+      ]
     },
     "archive": {
       "state": "found",
-      "sources": ["ia-south-africa-map-scans"],
-      "searches": ["a010", "a012", "a013", "a014"]
+      "sources": [
+        "ia-south-africa-map-scans"
+      ],
+      "searches": [
+        "a010",
+        "a012",
+        "a013",
+        "a014"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -66,7 +116,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -108,7 +160,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -150,7 +204,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -224,7 +280,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmza10, released 2007 (metadata.csv of github.com/globalmaps/metadata). Bulk of the data captured from the South African Provincial Map Series, 2nd edition 2001 (1:600,000 to 1:1,200,000 sheets). 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -271,7 +329,9 @@
           "note": "release date and source remark"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "ISCGM Global Map gmza20, released 2016 (metadata.csv of github.com/globalmaps/metadata). Version 2.0 layers of the same Global Map, same provincial-map-series source. 1:1,000,000 class: roads and railways layers present (roadl*.shp listed via GitHub contents API). No street names or ranges.",
       "globalId": "iscgm-global-map",
@@ -318,7 +378,9 @@
           "note": "East View listing: 1:50 000 series 1979-2010, 1,912 items; 1:250 000 series 1999-2010"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "caveats": "Series existence is documented; when a digital vector 1:50 000 product started and whether 1990s/2000s vector data can still be had is NOT established by any source I reached. The sandbox could not reach ngi.dalrrd.gov.za product pages (not fetched).",
       "origin": {
@@ -360,7 +422,9 @@
           "note": "README says historic 1:50 000 and 1:250 000 sheets can be downloaded from this portal"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "caveats": "Named by a third-party README only; raster scans, not vector; contents and dates of the portal not seen.",
       "origin": {
@@ -406,7 +470,9 @@
           "note": "later Street Navigator listing: street-to-street routing for 16 major SA cities on one database"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Release years of the 1990s MapStudio CD-ROMs are NOT established: the first dated item is 2004. \"Map Studio Street Guide CD\" as a 1990s disc was not found.",
       "extentNote": "partial",
@@ -453,7 +519,9 @@
           "note": "about page"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Community GPS tracks from c. 2000-2003; first commercial maps 2005; first CD maps 2006; Cape-to-Cairo routable 2007 or 2008 (sources disagree). Southern/Eastern Africa roads and tracks, not city street maps. Pre-2005 data was not a product.",
       "extentNote": "partial",
@@ -500,9 +568,11 @@
           "note": "2016 list post: boundary shapefiles on the Board site"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
-      "caveats": "No 2000-vintage file located; current download page not confirmed.",
+      "caveats": "No 2000-vintage file located; current download page not confirmed. NAS folder /Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/ currently holds only NW.zip and NC-1.zip (scanned Gazette PDFs).",
       "origin": {
         "kind": "agent",
         "region": "africa-es",
@@ -542,7 +612,9 @@
           "note": "README: provinces-1994 (interim-constitution provinces 1994-2006), provinces-1910"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Derived from an official shapefile of unknown origin (per README).",
       "origin": {
@@ -584,7 +656,9 @@
           "note": "collection item named in search results"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Raster scans of paper charts (ams 1956, 1968; gs 1980), not vector digital data; a georeferencing base, not road or street data. Years are the years in the identifiers.",
       "origin": {
@@ -644,7 +718,9 @@
           "note": "third-level table"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -686,7 +762,9 @@
           "note": "Stats SA product page: 'digitised enumeration areas and place name boundaries ... backdrop for any GIS system. The CD contains information about all geographical areas in the country, from province to enumeration area.'"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -728,7 +806,9 @@
           "note": "web-search summary: EAs were not mapped to GIS during the census; digitising began early 1997, 94,268 EAs by 1998 (page itself is behind an Incapsula challenge, not opened)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -769,7 +849,9 @@
           "note": "DataFirst catalogue 255 related materials (search result, not opened)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -820,7 +902,10 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["gm-za10", "gm-za20"]
+      "sources": [
+        "gm-za10",
+        "gm-za20"
+      ]
     },
     {
       "id": "a002",
@@ -834,7 +919,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["cdngi-1-50k"],
+      "sources": [
+        "cdngi-1-50k"
+      ],
       "note": "Found the agency series listing; no history of its digital vector products."
     },
     {
@@ -863,7 +950,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["cdngi-geoportal"],
+      "sources": [
+        "cdngi-geoportal"
+      ],
       "note": "Names the CDNGI Geospatial Portal as a source of downloadable historic sheets; portal itself unreachable (502)."
     },
     {
@@ -878,7 +967,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["mapstudio"],
+      "sources": [
+        "mapstudio"
+      ],
       "note": "MapStudio digital products found, but only from 2004; no 1990s disc found."
     },
     {
@@ -893,7 +984,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["tracks4africa"],
+      "sources": [
+        "tracks4africa"
+      ],
       "note": "Tracks4Africa product history, 2005+."
     },
     {
@@ -908,7 +1001,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["mdb-boundaries"],
+      "sources": [
+        "mdb-boundaries"
+      ],
       "note": "Board and its boundary data described; no vintage file located."
     },
     {
@@ -923,7 +1018,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["afrith-provinces-1994"],
+      "sources": [
+        "afrith-provinces-1994"
+      ],
       "note": "provinces-1994 and provinces-1910 GeoJSON, CC0."
     },
     {
@@ -1008,7 +1105,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["ia-south-africa-map-scans"],
+      "sources": [
+        "ia-south-africa-map-scans"
+      ],
       "note": "Country map-scan items found; raster paper charts."
     },
     {
@@ -1163,7 +1262,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["afrith-provinces-1994"],
+      "sources": [
+        "afrith-provinces-1994"
+      ],
       "note": "Finds github.com/afrith/historical-boundary-data."
     },
     {
@@ -1234,7 +1335,9 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["ipums-bnd"],
+      "sources": [
+        "ipums-bnd"
+      ],
       "note": "years [1996, 2001, 2007]; levels [1, 2, 3]; robots.txt has only a commented-out rule"
     },
     {
@@ -1263,7 +1366,11 @@
         "kind": "agent",
         "region": "africa-es"
       },
-      "sources": ["statssa-gis-cd-2001", "statssa-ea-1996", "datafirst-capetown-es-1996"],
+      "sources": [
+        "statssa-gis-cd-2001",
+        "statssa-ea-1996",
+        "datafirst-capetown-es-1996"
+      ],
       "note": "Stats SA digitised 1996 EAs after the census (project 'Eagle', from early 1997; first digital EA boundaries by 1998; 94,268 EAs in the GIS vs 86,200 in the output database). A 2001 'GIS CD' of digitised EAs and place-name boundaries is documented on a Wayback capture. Live apps.statssa.gov.za answers an Incapsula bot challenge (not evaded); the product page was read from the Internet Archive (3 requests, >=3 s apart)."
     }
   ],

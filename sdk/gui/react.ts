@@ -313,7 +313,7 @@ type RowsOwned =
   | "onSelectionChange";
 
 /** The widget a list hands over for one row. */
-type RowOf<W> = W extends { onRowNeeded(handler: (request: infer Q) => void): unknown }
+type RowOf<W> = W extends { onRowNeeded(handler: (request: infer Q) => void): void }
   ? Q extends { readonly row: infer R }
     ? R
     : Widget

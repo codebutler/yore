@@ -37,14 +37,14 @@ export interface RowRequest {
  * it leaves, and keeps its pick by key.
  */
 export interface RowsSurface {
-  rowKeys(keys: readonly RowKey[]): unknown;
-  spliceRowKeys(at: number, removed: number, keys: readonly RowKey[], expected: number): unknown;
+  rowKeys(keys: readonly RowKey[]): void;
+  spliceRowKeys(at: number, removed: number, keys: readonly RowKey[], expected: number): void;
   getRowKeys(): readonly RowKey[];
-  onRowNeeded(handler: (request: RowRequest) => void): unknown;
-  onRowReleased(handler: (request: RowRequest) => void): unknown;
-  selectedKey(key: RowKey | null): unknown;
+  onRowNeeded(handler: (request: RowRequest) => void): void;
+  onRowReleased(handler: (request: RowRequest) => void): void;
+  selectedKey(key: RowKey | null): void;
   getSelectedKey(): RowKey | null;
-  onSelectionChange(handler: (index: number | null) => void): unknown;
+  onSelectionChange(handler: (index: number | null) => void): void;
 }
 
 /** One widget a pull API handed over, and the key it stands for. */

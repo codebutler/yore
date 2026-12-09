@@ -11,6 +11,8 @@ import type { DockLayout as DockLayoutWidget } from "./internal/widgets/dock-lay
 import type { DocumentLayout as DocumentLayoutWidget } from "./internal/widgets/document-layout.ts";
 import type { ListView as ListViewWidget } from "./internal/widgets/list-view.ts";
 import type { Repeater as RepeaterWidget } from "./internal/widgets/repeater.ts";
+import type { Select as SelectWidget } from "./internal/widgets/select.ts";
+import { recordingEnvironment } from "./test-environment.ts";
 import type { SplitView as SplitViewWidget } from "./internal/widgets/split-view.ts";
 import type { TabbedPane as TabbedPaneWidget } from "./internal/widgets/tabbed-pane.ts";
 import type { Widget } from "./internal/widgets/widget.ts";
@@ -21,6 +23,7 @@ import {
   DocumentLayout,
   ListView,
   Repeater,
+  Select,
   SplitView,
   TabbedPane,
   Text,
@@ -410,4 +413,106 @@ test("a dock layout's panels and center are the tree's", () => {
   walk(layout);
   expect(texts).toContain("panel two");
   dispose();
+});
+
+/** The first text under a widget, depth first. */
+function firstText(node: Widget): string | null {
+  const text = widgetKernel(node).state.content.text;
+  if (typeof text === "string" && text !== "") return text;
+  for (const child of node.childNodes) {
+    const found = firstText(child as Widget);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+test("a Select shows renderRow's row on its face and in its open list", () => {
+  const { environment, renderer } = recordingEnvironment(400);
+  const container = new BoxWidget();
+  environment.mount(container);
+  const root = createRoot(container);
+  const select = ref<SelectWidget>();
+  const picks: (string | number | null)[] = [];
+  const errors: unknown[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => errors.push(args);
+  try {
+    const render = (selected: string) => {
+      root.render(
+        h(Select, {
+          ref: select,
+          items: items("a", "b", "c"),
+          getKey: (item: Item) => item.id,
+          renderRow: (item: Item) => h(Text, null, item.label),
+          selectedKey: selected,
+          onSelectionChange: (key) => {
+            picks.push(key);
+          },
+        }),
+      );
+    };
+    render("a");
+    const drop = select.current;
+    if (!drop) throw new Error("no select");
+    expect(firstText(drop)).toBe("A");
+    // A new pick gives the old face row back (disposed) and fills a new one.
+    const faceA = (drop.childNodes[0] as Widget).childNodes[0] as Widget;
+    render("b");
+    expect(firstText(drop)).toBe("B");
+    expect(faceA.lifecycle).toBe("disposed");
+    // Open it: the open list's rows are renderRow's too.
+    const bounds = { left: 0, top: 0, right: 120, bottom: 26, width: 120, height: 26 };
+    const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
+    renderer.commandResults.push({ type: "rect", rect: { ...bounds, bottom: 90, height: 90 } });
+    renderer.emit({
+      type: "press",
+      id: drop.id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds,
+      modifiers,
+    });
+    const rows = drop.getRowWidgets() as Widget[];
+    expect(rows.map(firstText)).toEqual(["A", "B", "C"]);
+    // Pick the last row as a browser reports it: pointer down on the row,
+    // then the press on its list.
+    const row = rows[2] as Widget;
+    renderer.emit({
+      type: "pointer",
+      id: row.id,
+      phase: "down",
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 1,
+      clientX: 5,
+      clientY: 5,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds,
+      modifiers,
+    });
+    renderer.emit({
+      type: "press",
+      id: (row.parent as Widget).id,
+      button: 0,
+      clientX: 5,
+      clientY: 5,
+      clickCount: 1,
+      bounds,
+      modifiers,
+    });
+    expect(picks).toEqual(["c"]);
+    expect(firstText(drop)).toBe("C");
+    expect(drop.getRowWidgets()).toEqual([]);
+    expect(rows.every((r) => r.lifecycle === "disposed")).toBe(true);
+    root.unmount();
+  } finally {
+    console.error = original;
+  }
+  expect(errors).toEqual([]);
 });

@@ -324,10 +324,10 @@
       "format": "shapefile",
       "datum": "GDA94",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://d28rz98at9flks.cloudfront.net/64058/64058.zip",
-        "checked": "2026-11-24",
-        "method": "HEAD 200, 1,094,062,052 B"
+        "checked": "2026-12-09",
+        "method": "local ZIP verified at /Volumes/mediaz/Data/GIS/manual/ga-geodata-topo250k/series3/64058.zip (1,094,062,052 B, 719 entries)"
       },
       "licence": "CC BY 4.0 (GA default; not confirmed for this record)",
       "evidence": [
@@ -893,10 +893,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-1991-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-1991-gpkg/1991/asgc1991.gpkg (203,433,984 B)"
       },
       "evidence": [
         {
@@ -937,10 +937,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-1996-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-1996-gpkg/1996/asgc1996.gpkg (631,566,336 B)"
       },
       "evidence": [
         {
@@ -981,10 +981,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-2001-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-2001-gpkg/2001/asgc2001.gpkg (963,979,264 B)"
       },
       "evidence": [
         {

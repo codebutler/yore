@@ -46,7 +46,8 @@
           "size": 254323291,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -65,7 +66,8 @@
           "size": 219260850,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -84,7 +86,8 @@
           "size": 214246348,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -103,7 +106,8 @@
           "size": 229275119,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -173,7 +177,8 @@
           "size": 41984,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -183,7 +188,7 @@
       "adds": "Canada's 1:250k topographic vectors (roads by class, rail, built-up areas, names), each tile dated by its own edition, 1980s–2000s.",
       "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/250k_shp_en/",
       "steps": "1,243 tile zips in <block>/<letter>/ folders (e.g. 031/g/). Keep that folder layout under the destination.",
-      "gotchas": "robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known.",
+      "gotchas": "robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known. NAS snapshot (2026-11-25) has 970 of 1,243 tile zips across 90 NTS blocks (partial).",
       "licence": "Open Government Licence – Canada",
       "files": [],
       "tree": {
@@ -199,7 +204,7 @@
       "adds": "Canada's 1:50k topographic vectors: roads with classes (some names), rail, buildings, per-tile editions. The nearest thing to a pre-2005 Canadian street layer outside cities.",
       "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/50k_shp_en/",
       "steps": "11,525 tile zips in <block>/<letter>/ folders. Keep that layout.",
-      "gotchas": "Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known.",
+      "gotchas": "Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known. NAS snapshot (2026-11-25) has 11,501 of 11,525 tile zips across 86 NTS blocks (partial).",
       "licence": "Open Government Licence – Canada",
       "files": [],
       "tree": {
@@ -220,7 +225,8 @@
       "files": [],
       "tree": {
         "pattern": "*.zip"
-      }
+      },
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -239,7 +245,8 @@
           "size": 1094062052,
           "sizeKind": "exact"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -255,7 +262,8 @@
       "tree": {
         "pattern": "vmap1_lib_*_shp.zip",
         "count": 24
-      }
+      },
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -286,7 +294,8 @@
           "size": 2097152,
           "sizeKind": "approx"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -311,7 +320,8 @@
           "size": 18000,
           "sizeKind": "approx"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -342,7 +352,8 @@
           "size": 866426,
           "sizeKind": "approx"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -354,21 +365,6 @@
       "steps": "From the site's data page, download whatever road and settlement layers it offers.",
       "gotchas": "The host answered scripted requests with 403 (world survey). File names and sizes not known.",
       "licence": "per the site",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "gbhgis-vision-of-britain",
-      "edition": "1980-2001",
-      "title": "Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)",
-      "adds": "World census: boundaries data, 1980-2001, for United Kingdom. Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached.",
-      "page": "https://www.visionofbritain.org.uk/data/",
-      "steps": "Open https://www.visionofbritain.org.uk/data/ in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. host not reachable this session (TLS error via the sandbox proxy, timeout when unproxied); catalogue pages and download links not read TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached.",
-      "licence": "not recorded",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -390,7 +386,8 @@
           "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
           "sizeKind": "unknown"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -408,7 +405,8 @@
           "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
           "sizeKind": "unknown"
         }
-      ]
+      ],
+      "obtained": "2026-11-25"
     },
     {
       "section": "blocked",
@@ -420,6 +418,134 @@
       "steps": "Open https://archive.org/details/digital-chart-of-the-world in a browser, then save the downloads here.",
       "gotchas": "Why manual: size. archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark 3.3 GB item",
       "licence": "public domain mark (as set on the archive.org item)",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "asgc-1991-gpkg",
+      "edition": "1991",
+      "title": "ASGC (1991 Edition) digital boundaries, GeoPackage (Australia)",
+      "adds": "World census: boundaries data, 1991, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
+      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-1991-edition-boundaries",
+      "steps": "Open https://data.gov.au/data/dataset/asgc-1991-edition-boundaries in a browser, then save the downloads here.",
+      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001. data.gov.au robots.txt: Disallow / except /data/api/; the download URL is under /data/dataset/, so a person fetches it (203 MB for 1991).",
+      "licence": "CC BY 2.5 AU",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "asgc-1996-gpkg",
+      "edition": "1996",
+      "title": "ASGC (1996 Edition) digital boundaries, GeoPackage (Australia)",
+      "adds": "World census: boundaries data, 1996, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
+      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-1996-edition-boundaries",
+      "steps": "Open https://data.gov.au/data/dataset/asgc-1996-edition-boundaries in a browser, then save the downloads here.",
+      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU. same path restriction",
+      "licence": "CC BY 2.5 AU",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "asgc-2001-gpkg",
+      "edition": "2001",
+      "title": "ASGC (2001 Edition) digital boundaries, GeoPackage (Australia)",
+      "adds": "World census: boundaries data, 2001, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
+      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-2001-edition-boundaries",
+      "steps": "Open https://data.gov.au/data/dataset/asgc-2001-edition-boundaries in a browser, then save the downloads here.",
+      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU. same path restriction",
+      "licence": "CC BY 2.5 AU",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "statsnz-meshblock-1996-2001",
+      "edition": "19962001",
+      "title": "Meshblock 1996 and Meshblock 2001 digital boundaries (New Zealand)",
+      "adds": "World census: boundaries data, 1996,2001, for New Zealand. Census meshblocks (the smallest statistical area, with area-unit correspondence), not streets. Stats NZ says digital boundary data became freely available on 1 July 2007.",
+      "page": "https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_1996/FeatureServer/0",
+      "steps": "Open https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_2001/FeatureServer/0 in a browser, then save the downloads here.",
+      "gotchas": "Why manual: other. not fetched: robots.txt of services2.arcgis.com returned 403, so the host's rules could not be read robots.txt of services2.arcgis.com returned 403, so access rules are unknown: left for a person to fetch.",
+      "licence": "unknown",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "npi-s100",
+      "edition": "2009",
+      "title": "Svalbard S100/S250/S1000 map data (and Jan Mayen J-series) (Svalbard)",
+      "adds": "World census: roads data, 2009, for Svalbard. The record date is 2009; the content dates (1990s digitisation of the 1:100,000 series) are not stated. S250 and S1000 are generalisations. Jan Mayen is in the same ISO entity.",
+      "page": "https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874",
+      "steps": "Open https://geodata.npolar.no in a browser, then save the downloads here.",
+      "gotchas": "Why manual: other. record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request) www.npolar.no answered 403 to the robots.txt request; geodata.npolar.no/robots.txt 404; downloads not attempted.",
+      "licence": "not recorded",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "princeton-beograd-1999",
+      "edition": "1999",
+      "title": "Serbia city graphic 1:15,000, Beograd (Princeton catalogue record) (Serbia and Montenegro (FR Yugoslavia))",
+      "adds": "World census: unknown data, 1999, for Serbia and Montenegro (FR Yugoslavia). Possibly a printed map: unconfirmed whether this is map data at all.",
+      "page": "https://maps.princeton.edu/catalog/princeton-9k41zg10t",
+      "steps": "Open https://maps.princeton.edu/catalog/princeton-9k41zg10t in a browser and let the bot check pass, then save the downloads here.",
+      "gotchas": "Why manual: bot-challenge. fetch returned a bot-detection interstitial; not retried Interstitial served to a generic client; not evaded.",
+      "licence": "not recorded",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "n50-historical",
+      "edition": "2006-2007",
+      "title": "N50 Kartdata – historiske data (yearly snapshots, 2006 and 2007 records seen) (Norway)",
+      "adds": "World census: roads data, 2006-2007, for Norway. Yearly snapshots published in 2020 as 'historiske data <year>'; whether the 2006/2007 snapshot content is dated to that year is not stated on the page (the page's temporal scope reads 2020). No record older than 2006 was found. 1:50k topographic data: roads yes, address ranges no.",
+      "page": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
+      "steps": "Open https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007 in a browser, then save the downloads here.",
+      "gotchas": "Why manual: other. dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: / Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made.",
+      "licence": "CC BY 4.0",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      },
+      "obtained": "2026-11-25"
+    },
+    {
+      "section": "blocked",
+      "source": "gbhgis-vision-of-britain",
+      "edition": "1980-2001",
+      "title": "Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)",
+      "adds": "World census: boundaries data, 1980-2001, for United Kingdom. Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached. NAS folder /Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/ holds GB1900 gazetteer dumps (1888-1914 place names) rather than 1980-2001 census boundaries.",
+      "page": "https://www.visionofbritain.org.uk/data/",
+      "steps": "Open https://www.visionofbritain.org.uk/data/ in a browser, then save the downloads here.",
+      "gotchas": "Why manual: other. host not reachable this session (TLS error via the sandbox proxy, timeout when unproxied); catalogue pages and download links not read TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached.",
+      "licence": "not recorded",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -435,51 +561,6 @@
       "steps": "Open https://www.ga.gov.au/products/servlet/controller?event=GEOCAT_DETAILS&catno=48006 in a browser, then save the downloads here.",
       "gotchas": "Why manual: other. listed in the ISCGM REPOS.md as \"at the national site\"; the seeded search found the CloudFront zip 403 Legacy GA catalogue URL for Global Map Australia; the actual zip is on the CloudFront host whose robots.txt is \"Disallow: /\" (checked 2026-11-24), so it is a by-hand download.",
       "licence": "CC BY 4.0 (GA default, unconfirmed)",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "asgc-1991-gpkg",
-      "edition": "1991",
-      "title": "ASGC (1991 Edition) digital boundaries, GeoPackage (Australia)",
-      "adds": "World census: boundaries data, 1991, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
-      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-1991-edition-boundaries",
-      "steps": "Open https://data.gov.au/data/dataset/asgc-1991-edition-boundaries in a browser, then save the downloads here.",
-      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001. data.gov.au robots.txt: Disallow / except /data/api/; the download URL is under /data/dataset/, so a person fetches it (203 MB for 1991).",
-      "licence": "CC BY 2.5 AU",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "asgc-1996-gpkg",
-      "edition": "1996",
-      "title": "ASGC (1996 Edition) digital boundaries, GeoPackage (Australia)",
-      "adds": "World census: boundaries data, 1996, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
-      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-1996-edition-boundaries",
-      "steps": "Open https://data.gov.au/data/dataset/asgc-1996-edition-boundaries in a browser, then save the downloads here.",
-      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU. same path restriction",
-      "licence": "CC BY 2.5 AU",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "asgc-2001-gpkg",
-      "edition": "2001",
-      "title": "ASGC (2001 Edition) digital boundaries, GeoPackage (Australia)",
-      "adds": "World census: boundaries data, 2001, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.",
-      "page": "https://data.gov.au/data/api/3/action/package_show?id=asgc-2001-edition-boundaries",
-      "steps": "Open https://data.gov.au/data/dataset/asgc-2001-edition-boundaries in a browser, then save the downloads here.",
-      "gotchas": "Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU. same path restriction",
-      "licence": "CC BY 2.5 AU",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -566,21 +647,6 @@
     },
     {
       "section": "blocked",
-      "source": "statsnz-meshblock-1996-2001",
-      "edition": "19962001",
-      "title": "Meshblock 1996 and Meshblock 2001 digital boundaries (New Zealand)",
-      "adds": "World census: boundaries data, 1996,2001, for New Zealand. Census meshblocks (the smallest statistical area, with area-unit correspondence), not streets. Stats NZ says digital boundary data became freely available on 1 July 2007.",
-      "page": "https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_1996/FeatureServer/0",
-      "steps": "Open https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_2001/FeatureServer/0 in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. not fetched: robots.txt of services2.arcgis.com returned 403, so the host's rules could not be read robots.txt of services2.arcgis.com returned 403, so access rules are unknown: left for a person to fetch.",
-      "licence": "unknown",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
       "source": "cdngi-geoportal",
       "edition": "1980-1994",
       "title": "CDNGI Geospatial Portal (historic sheet downloads) (Bophuthatswana, Ciskei, South Africa, Transkei, Venda)",
@@ -596,21 +662,6 @@
     },
     {
       "section": "blocked",
-      "source": "npi-s100",
-      "edition": "2009",
-      "title": "Svalbard S100/S250/S1000 map data (and Jan Mayen J-series) (Svalbard)",
-      "adds": "World census: roads data, 2009, for Svalbard. The record date is 2009; the content dates (1990s digitisation of the 1:100,000 series) are not stated. S250 and S1000 are generalisations. Jan Mayen is in the same ISO entity.",
-      "page": "https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874",
-      "steps": "Open https://geodata.npolar.no in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request) www.npolar.no answered 403 to the robots.txt request; geodata.npolar.no/robots.txt 404; downloads not attempted.",
-      "licence": "not recorded",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
       "source": "kenya-hist-roads",
       "edition": "1950-1989",
       "title": "Historical road network of Kenya (1950s-1980s) from topographic maps (Kenya)",
@@ -619,21 +670,6 @@
       "steps": "Open https://www.trr228db.uni-koeln.de/search/view.php?doiID=37 in a browser, then save the downloads here.",
       "gotchas": "Why manual: other. landing page 200; file download not attempted Landing page only; licence and file size not checked.",
       "licence": "see landing page",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "princeton-beograd-1999",
-      "edition": "1999",
-      "title": "Serbia city graphic 1:15,000, Beograd (Princeton catalogue record) (Serbia and Montenegro (FR Yugoslavia))",
-      "adds": "World census: unknown data, 1999, for Serbia and Montenegro (FR Yugoslavia). Possibly a printed map: unconfirmed whether this is map data at all.",
-      "page": "https://maps.princeton.edu/catalog/princeton-9k41zg10t",
-      "steps": "Open https://maps.princeton.edu/catalog/princeton-9k41zg10t in a browser and let the bot check pass, then save the downloads here.",
-      "gotchas": "Why manual: bot-challenge. fetch returned a bot-detection interstitial; not retried Interstitial served to a generic client; not evaded.",
-      "licence": "not recorded",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -659,26 +695,11 @@
       "source": "mdb-boundaries",
       "edition": "2000-2007",
       "title": "Municipal Demarcation Board municipal/district boundaries (2000 demarcation) (South Africa)",
-      "adds": "World census: boundaries data, 2000-2007, for South Africa. No 2000-vintage file located; current download page not confirmed.",
+      "adds": "World census: boundaries data, 2000-2007, for South Africa. No 2000-vintage file located; current download page not confirmed. NAS folder /Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/ currently holds only NW.zip and NC-1.zip (scanned Gazette PDFs).",
       "page": "https://static.pmg.org.za/000317appendix3.htm",
       "steps": "Open https://www.demarcation.org.za in a browser, then save the downloads here.",
       "gotchas": "Why manual: other. board site not fetched; a 2016 OSGeo list post pointed to its boundary download page Not fetched; check for 2000-era boundary shapefiles.",
       "licence": "no resale / no commercial use (CSIR-hosted metadata record)",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "n50-historical",
-      "edition": "2006-2007",
-      "title": "N50 Kartdata – historiske data (yearly snapshots, 2006 and 2007 records seen) (Norway)",
-      "adds": "World census: roads data, 2006-2007, for Norway. Yearly snapshots published in 2020 as 'historiske data <year>'; whether the 2006/2007 snapshot content is dated to that year is not stated on the page (the page's temporal scope reads 2020). No record older than 2006 was found. 1:50k topographic data: roads yes, address ranges no.",
-      "page": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
-      "steps": "Open https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007 in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: / Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made.",
-      "licence": "CC BY 4.0",
       "files": [],
       "tree": {
         "pattern": "*"
@@ -2665,6 +2686,22 @@
       "steps": "A library holds the disc for consultation on site (https://catalogue.bnf.fr/ark:/12148/cb37722237b). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.",
       "signup": "On-site consultation at catalogue.bnf.fr; no download.",
       "gotchas": "Why manual: other. BnF catalogue record: held, on-site consultation Held by the BnF (on-site consultation only); not purchasable today.",
+      "licence": "commercial",
+      "files": [],
+      "tree": {
+        "pattern": "*"
+      }
+    },
+    {
+      "section": "institution",
+      "source": "fr-pagespro-cd",
+      "edition": "1996-2001",
+      "title": "Les Pages PRO (Pages Jaunes CD-ROM) (France)",
+      "adds": "World census: phone-directory data, 1996-2001, for France. Phone directory (business listings).",
+      "page": "https://catalogue.bnf.fr/ark:/12148/cb386342490",
+      "steps": "A library holds the disc for consultation on site (https://catalogue.bnf.fr/ark:/12148/cb386342490). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.",
+      "signup": "On-site consultation at catalogue.bnf.fr; no download.",
+      "gotchas": "Why manual: other. BnF catalogue SRU: PER MDC-373, Tolbiac Audiovisuel (on-site consultation) Held by the BnF (PER MDC-373, Tolbiac Audiovisuel, on-site consultation only).",
       "licence": "commercial",
       "files": [],
       "tree": {

@@ -321,10 +321,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1980s/1985-1986/4703cbfa-83b2-42e2-accc-bd5fd20d4f75 (2,115,478 B, Africa_roads_1980s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -366,10 +366,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1990s/1993-1995/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6 (2,040,036 B, Africa_roads_1990s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -537,10 +537,10 @@
       "format": "other",
       "datum": "unknown",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://archive.org/details/digital-chart-of-the-world",
-        "checked": "2026-11-25",
-        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+        "checked": "2026-12-09",
+        "method": "local ISO9660 images verified at /Volumes/mediaz/Data/GIS/manual/dcw-archive-org/1992/ (eurnasia, noamer, sasaus, soamafr ISOs, volume DCW)"
       },
       "licence": "public domain mark (as set on the archive.org item)",
       "evidence": [

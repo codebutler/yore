@@ -50,6 +50,7 @@ export const NATIVE_EXCLUDED: Readonly<Record<string, string>> = {
   terminal: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   linux: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   glyphs: "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
+  "react-todo": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   "settings-screensaver":
     "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",
   "settings-packages": "outside the desktop/Calc slice (#2266); v1 admission is a later milestone",

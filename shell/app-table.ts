@@ -69,6 +69,7 @@ import { manifest as wasm4Manifest } from "../apps/wasm4/manifest.ts";
 import { manifest as machinesManifest } from "../apps/machines/manifest.ts";
 import { manifest as helpManifest } from "../apps/help/manifest.ts";
 import { manifest as tipsManifest } from "../apps/tips/manifest.ts";
+import { manifest as reactTodoManifest } from "../apps/react-todo/manifest.ts";
 
 // ── Wallpapers (ambient full-screen visual) ──────────────────────────
 import { manifest as matrixManifest } from "../apps/matrix/manifest.ts";
@@ -120,6 +121,7 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   terminal: terminalManifest,
   linux: linuxManifest,
   glyphs: glyphsManifest,
+  "react-todo": reactTodoManifest,
   "settings-screensaver": settingsScreensaverManifest,
   "settings-packages": settingsPackagesManifest,
   "settings-security": settingsSecurityManifest,

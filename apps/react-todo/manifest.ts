@@ -1,0 +1,12 @@
+// A todo list written in React (JSX over the toolkit's own widgets): the
+// proof of concept for sdk/gui/react.ts.
+export const manifest = {
+  label: "React Todo",
+  kind: "app",
+  category: "accessories",
+  icon: "px-checkbox-on",
+  description: "A todo list written in React, drawn with the desktop's own widgets.",
+  keywords: ["todo", "to do", "tasks", "react", "jsx", "list", "checklist"],
+  help: "apps/react-todo/help.md",
+  module: () => import("./index.ts"),
+};

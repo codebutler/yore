@@ -12,7 +12,22 @@ function echo() {
       asked.push(msg);
       queueMicrotask(() =>
         onmessage?.({
-          data: { id: msg.id, result: msg.req.type === "pois" ? [[-72, 41, 0, "Park"]] : msg.req },
+          data: {
+            id: msg.id,
+            result:
+              msg.req.type === "pois"
+                ? [[-72, 41, 0, "Park"]]
+                : msg.req.type === "parks"
+                  ? {
+                      xy: [-72, 41, -71.9, 41, -71.9, 41.1],
+                      starts: [0, 3],
+                      polyStarts: [0, 1],
+                      parks: 1,
+                      truncated: false,
+                      asked: msg.req,
+                    }
+                  : msg.req,
+          },
         }),
       );
     },
@@ -84,5 +99,51 @@ describe("PlacesSource", () => {
     expect((await first).total).toBe(0);
     await second;
     expect(f.asked.filter((m) => m.req.type === "search")).toHaveLength(1);
+  });
+
+  test("parks: national-only at medium zoom, local included zoomed in, cleared off or wide", async () => {
+    const f = echo();
+    const src = new PlacesSource({ ...files, parks: new Blob([1]) }, f.spawn);
+    let loads = 0;
+    src.onLoad = () => {
+      loads++;
+    };
+    src.setPois(new Set(["parks"]), 2024);
+
+    // Medium zoom: span = 5 deg (POI_MAX_SPAN < 5 <= PARKS_MAX_SPAN) -> only parks requested, includeLocal=false.
+    src.refresh(100, 100, (x, y) => [-75 + (x * 5) / 100, 40 + (y * 5) / 100]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(src.pois).toEqual([]);
+    expect(src.parks).not.toBeNull();
+    const firstAsk = f.asked.find((m) => m.req.type === "parks")?.req as unknown as {
+      includeLocal: boolean;
+      year: number | null;
+    };
+    expect(firstAsk).toMatchObject({ includeLocal: false, year: 2024 });
+
+    // Small pan within the snapped medium box reuses cache without asking again.
+    const countBeforePan = f.asked.length;
+    src.refresh(100, 100, (x, y) => [-74.9 + (x * 5) / 100, 40.1 + (y * 5) / 100]);
+    expect(f.asked.length).toBe(countBeforePan);
+
+    // Zoomed in: span = 1 deg (<= POI_MAX_SPAN) -> includeLocal=true.
+    src.refresh(100, 100, (x, y) => [-72 + x / 100, 41 + y / 100]);
+    await new Promise((r) => setTimeout(r, 0));
+    const zoomAsk = f.asked.filter((m) => m.req.type === "parks").at(-1)?.req as unknown as {
+      includeLocal: boolean;
+    };
+    expect(zoomAsk.includeLocal).toBe(true);
+
+    // Wide zoom: span = 20 deg (> PARKS_MAX_SPAN) -> cleared.
+    src.refresh(100, 100, (x, y) => [-85 + (x * 20) / 100, 35 + (y * 20) / 100]);
+    expect(src.parks).toBeNull();
+
+    // Toggling parks off also keeps/clears parks off at narrow zoom.
+    src.refresh(100, 100, (x, y) => [-72 + x / 100, 41 + y / 100]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(src.parks).not.toBeNull();
+    src.setPois(new Set(["airports"]), 2024);
+    expect(src.parks).toBeNull();
+    expect(loads).toBeGreaterThanOrEqual(4);
   });
 });

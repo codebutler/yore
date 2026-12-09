@@ -767,7 +767,9 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
             }
           }
           if (step.width > 0) {
-            const pEdge = new Paint().stroke(step.width).color(faded(BORDER, step.alpha));
+            const pEdge = new Paint()
+              .stroke(step.width)
+              .color(faded(step.stroke ? INKS[step.stroke] : BORDER, step.alpha));
             for (const c of rc.outline) {
               p.drawPath(c.path, pEdge);
               pass.drawn++;
@@ -786,7 +788,9 @@ function drawSteps(p: Painter, fs: FrameState, from: number, to: number, pass: S
         if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
         // Width 0 is no outline (state lines off), not a hairline.
         if (step.width > 0) {
-          const pEdge = new Paint().stroke(step.width).color(faded(BORDER, step.alpha));
+          const pEdge = new Paint()
+            .stroke(step.width)
+            .color(faded(step.stroke ? INKS[step.stroke] : BORDER, step.alpha));
           for (const c of (fs.outlines[i] ??= ringOutline(fs, step))) p.drawPath(c.path, pEdge);
         }
         break;
@@ -1088,7 +1092,9 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
             }
           }
         } else {
-          const pEdge = new Paint().stroke(step.width).color(faded(BORDER, step.alpha));
+          const pEdge = new Paint()
+            .stroke(step.width)
+            .color(faded(step.stroke ? INKS[step.stroke] : BORDER, step.alpha));
           while (pend.chunk < rc.outline.length && performance.now() <= deadline) {
             const c = atIndex(rc.outline, pend.chunk++);
             if (visible(c, pad)) {
@@ -1122,7 +1128,9 @@ function drawPending(p: Painter, pend: PendingLayer, pass: StepPass, deadline: n
         for (const ring of step.rings) pass.points += ring.length / 2;
         if (step.fill) p.drawPath(path, fill(faded(INKS[step.fill], step.alpha)));
         if (step.width > 0) {
-          const pEdge = new Paint().stroke(step.width).color(faded(BORDER, step.alpha));
+          const pEdge = new Paint()
+            .stroke(step.width)
+            .color(faded(step.stroke ? INKS[step.stroke] : BORDER, step.alpha));
           for (const c of (fs.outlines[i] ??= ringOutline(fs, step)))
             if (visible(c, pad)) p.drawPath(c.path, pEdge);
         }

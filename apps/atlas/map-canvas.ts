@@ -112,7 +112,7 @@ import type { HistoryView } from "./history-source.ts";
 import type { HistoryLayer } from "./history/format.ts";
 import type { PlacesClient } from "./places-source.ts";
 import { POI_KINDS, type PoiKind } from "./places/format.ts";
-import type { Poi } from "./places/model.ts";
+import type { ParkOutlines, Poi } from "./places/model.ts";
 import type { BusinessesClient } from "./businesses-source.ts";
 import type { BizMark } from "./businesses/model.ts";
 import { scaleBar, type ViewPlace } from "./views.ts";
@@ -236,6 +236,8 @@ interface OverlaySrc {
   readonly alive?: boolean;
   /** The Places disc's points of interest for the view (places-source.ts). */
   readonly pois?: readonly Poi[];
+  /** The Places disc's park polygon outlines for the view (places-source.ts). */
+  readonly parks?: ParkOutlines | null;
   /** Which POI switches are on and the map's year (places-source.ts). */
   setPois?(kinds: ReadonlySet<PoiKind>, year: number | null): void;
   /** The Places disc's queries, for the view (places-source.ts). */
@@ -1317,6 +1319,25 @@ export function mountAtlasEngine(
         width: 0.4,
         lines: d.boundaryTiles.boundaries.map((line) => linePoints(line.pts)),
       });
+    if (!printing && layers.parks) {
+      const parks = overlays.find((o) => o.src.parks && o.src.parks.starts.length > 1)?.src.parks;
+      if (parks) {
+        const xy: number[] = [];
+        for (let i = 0; i < parks.xy.length; i += 2) {
+          const [px, py] = project(atIndex(parks.xy, i), atIndex(parks.xy, i + 1));
+          xy.push(px, py);
+        }
+        steps.push({
+          op: "rings",
+          rings: [],
+          flat: { xy, starts: parks.starts, polyStarts: parks.polyStarts },
+          fillRule: "evenOdd",
+          fill: "park",
+          stroke: "parkBorder",
+          width: 1,
+        });
+      }
+    }
     stage("backdrop");
     // lakes/waterbodies punch water back through the land — the coarse world +
     // finer US lakes for context, then EVERY overlay's water polygons on top

@@ -186,7 +186,7 @@ export const LAYER_SOURCES: LayerSource[] = [
     id: "atlas-places",
     overlay: true,
     label: "Places",
-    sub: "GNIS · Census · NRHP · ETOPO1",
+    sub: "GNIS · Census · NRHP · Parks · ETOPO1",
     region: "United States",
     provides: ["places"],
   },
@@ -558,12 +558,18 @@ async function openOverlaySource(
         throw new TypeError(`atlas: ${id} meta.places has no ${what}`);
       return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
     };
-    const [features, elevation] = await Promise.all([
+    const [features, elevation, parks] = await Promise.all([
       at(p.file, "file"),
       at(p.elevation, "elevation"),
+      typeof p.parks === "string" && p.parks !== ""
+        ? at(p.parks, "parks")
+        : Promise.resolve(undefined),
     ]);
     // `localStorage["yore.atlas.placesDebug"]="1"` logs the worker's requests (`[atlas-places]`).
-    return openPlacesSource({ features, elevation }, storage.getBool("yore.atlas.placesDebug"));
+    return openPlacesSource(
+      { features, elevation, ...(parks ? { parks } : {}) },
+      storage.getBool("yore.atlas.placesDebug"),
+    );
   }
   if (meta.format === "businesses") {
     const b = parseBusinessesMeta(meta.businesses);

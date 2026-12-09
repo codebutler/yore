@@ -16,7 +16,7 @@
 // `--states` keeps those USPS codes only (the committed Connecticut fixture
 // is `--states CT`). Deterministic: the same mirror gives the same bytes.
 
-/** @import {ElevationCell, PlaceRow} from "../../apps/atlas/places/format.ts" */
+/** @import {ElevationCell, ParkRow, PlaceRow} from "../../apps/atlas/places/format.ts" */
 /** @import {PlacesManifestEntry} from "./places/sources.ts" */
 /** @import {NrhpFeature} from "./places/nrhp.ts" */
 import { createHash } from "node:crypto";
@@ -28,7 +28,9 @@ import {
   SAMPLES_PER_DEGREE,
   encodeElevation,
   encodeFeatures,
+  encodeParks,
 } from "../../apps/atlas/places/format.ts";
+import { readStreetsIsoParks } from "./places/agf-parks.ts";
 import { buildIso } from "../lib/iso-builder.ts";
 import { sha256File } from "./tiger/archive.mjs";
 import { listZip, readMember } from "./history/zip.mjs";
@@ -41,6 +43,7 @@ import { PLACES_SOURCES, placesMirrorPath } from "./places/sources.ts";
 export const VOLUME_LABEL = "Atlas Places";
 export const FEATURES_FILE = "places/features.json.gz";
 export const ELEVATION_FILE = "places/elevation.bin";
+export const PARKS_FILE = "places/parks.bin";
 
 /** @param {Uint8Array} b */
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
@@ -71,12 +74,13 @@ export function cellsOf(rows) {
 
 /**
  * The disc from its parts: pure, so two builds of the same parts are the same bytes.
- * @param {{ rows: PlaceRow[], cells: ElevationCell[], counts: Record<string, unknown> }} parts
+ * @param {{ rows: PlaceRow[], cells: ElevationCell[], counts: Record<string, unknown>, parks?: ParkRow[] }} parts
  */
 export function assemblePlaces(parts) {
   const columns = encodeFeatures(parts.rows);
   const features = gzip(new TextEncoder().encode(JSON.stringify(columns)));
   const elevation = encodeElevation(parts.cells, SAMPLES_PER_DEGREE, deflate);
+  const parks = parts.parks?.length ? encodeParks(parts.parks, deflate) : null;
   const meta = {
     format: "places",
     places: {
@@ -84,6 +88,7 @@ export function assemblePlaces(parts) {
       elevation: ELEVATION_FILE,
       features: columns.id.length,
       cells: parts.cells.length,
+      ...(parks && parts.parks ? { parks: PARKS_FILE, parkCount: parts.parks.length } : {}),
     },
   };
   const iso = buildIso({
@@ -92,13 +97,18 @@ export function assemblePlaces(parts) {
       "/meta.json": gzip(new TextEncoder().encode(JSON.stringify(meta))),
       [`/${FEATURES_FILE}`]: features,
       [`/${ELEVATION_FILE}`]: elevation,
+      ...(parks ? { [`/${PARKS_FILE}`]: parks } : {}),
     },
     joliet: true,
     rockRidge: true,
   });
   return {
     iso,
-    parts: { [FEATURES_FILE]: features.length, [ELEVATION_FILE]: elevation.length },
+    parts: {
+      [FEATURES_FILE]: features.length,
+      [ELEVATION_FILE]: elevation.length,
+      ...(parks ? { [PARKS_FILE]: parks.length } : {}),
+    },
   };
 }
 
@@ -135,7 +145,7 @@ async function cutElevation(zip, cells) {
 }
 
 /**
- * @param {{ mirror: string, out: string, states?: string[], log?: (line: string) => void }} opts
+ * @param {{ mirror: string, out: string, states?: string[], parksIso?: string, log?: (line: string) => void }} opts
  */
 export async function buildPlacesDisc(opts) {
   const log = opts.log ?? (() => {});
@@ -189,6 +199,8 @@ export async function buildPlacesDisc(opts) {
   const cellList = cellsOf(rows);
   log(`elevation: ${String(cellList.length)} cells`);
   const cells = await cutElevation(verified(root, manifest, "etopo1").file, cellList);
+  const parkRows = opts.parksIso ? readStreetsIsoParks(opts.parksIso, opts.states) : null;
+  if (parkRows) log(`parks: ${String(parkRows.length)}`);
 
   const counts = {
     gnisRead: gnis.read,
@@ -206,8 +218,14 @@ export async function buildPlacesDisc(opts) {
       noYear: nrhp.noYear,
     },
     cells: cells.length,
+    ...(parkRows ? { parks: parkRows.length } : {}),
   };
-  const { iso, parts } = assemblePlaces({ rows, cells, counts });
+  const { iso, parts } = assemblePlaces({
+    rows,
+    cells,
+    counts,
+    ...(parkRows ? { parks: parkRows } : {}),
+  });
   const report = {
     bytes: iso.length,
     sha256: sha256(iso),
@@ -238,7 +256,7 @@ export async function buildPlacesDisc(opts) {
 
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ mirror?: string, out?: string, states?: string[] }} */
+  /** @type {{ mirror?: string, out?: string, states?: string[], parksIso?: string }} */
   const o = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -256,11 +274,21 @@ function parseArgs(argv) {
         throw new Error("--states takes USPS codes, CT,RI");
       o.states = v.split(",");
       i++;
+    } else if (a === "--parks-iso") {
+      const v = argv[i + 1];
+      if (!v) throw new Error("--parks-iso requires a path");
+      o.parksIso = v;
+      i++;
     } else throw new Error(`unknown argument ${String(a)}`);
   }
   if (!o.mirror) throw new Error("--mirror <root> is required");
   if (!o.out) throw new Error("--out <iso> is required");
-  return { mirror: o.mirror, out: o.out, ...(o.states ? { states: o.states } : {}) };
+  return {
+    mirror: o.mirror,
+    out: o.out,
+    ...(o.states ? { states: o.states } : {}),
+    ...(o.parksIso ? { parksIso: o.parksIso } : {}),
+  };
 }
 
 if (import.meta.main) {

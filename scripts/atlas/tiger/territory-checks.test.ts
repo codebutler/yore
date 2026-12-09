@@ -6,7 +6,7 @@ const ALL_YEARS = Object.keys(RELEASE_ROOT).map(Number).filter(isSourceYear);
 
 describe("territoryExpectations", () => {
   test("every configured TIGER source year has 5 island routes and San Juan address queries", () => {
-    expect(ALL_YEARS).toHaveLength(26);
+    expect(ALL_YEARS).toHaveLength(27);
     for (const y of ALL_YEARS) {
       const exp = territoryExpectations(y);
       expect(exp.routes).toHaveLength(5);
@@ -26,7 +26,7 @@ describe("territoryExpectations", () => {
     expect(exp.address.queries).toEqual(["50 Calle Fortaleza, San Juan, PR"]);
   });
 
-  test("1999 uses Hagatn#a and 2000–2025 accept both Fortaleza spellings", () => {
+  test("1999 uses Hagatn#a and 2000–2026 accept both Fortaleza spellings", () => {
     expect(territoryExpectations(1999).routes[1]).toEqual([
       { query: "Hagatn#a, GU", label: "Hagatn#a, GU" },
       { query: "Tamuning, GU", label: "Tamuning, GU" },
@@ -47,7 +47,7 @@ describe("territoryExpectations", () => {
   });
 
   test("unsupported years throw", () => {
-    for (const y of [1994, 2004, 2026]) {
+    for (const y of [1994, 2004, 2027]) {
       expect(() => territoryExpectations(y)).toThrow(/not a TIGER source year/);
     }
   });

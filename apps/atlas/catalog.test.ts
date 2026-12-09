@@ -275,15 +275,15 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("31 editions, ascending: every shapefile year 2007–2025", () => {
+  test("32 editions, ascending: every shapefile year 2007–2026", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
     const years = EDITIONS.filter((e) => e.kind !== "dime" && e.kind !== "tiger-ghp").map(
       (e) => e.year,
     );
-    expect(years).toHaveLength(31);
+    expect(years).toHaveLength(32);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(new Set(years).size).toBe(31);
-    const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
+    expect(new Set(years).size).toBe(32);
+    const shp = Array.from({ length: 20 }, (_, i) => 2007 + i);
     expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
     for (const year of shp) {
       expect(editionById(`atlas-${String(year)}`)).toEqual({
@@ -406,7 +406,7 @@ describe("the edition catalog", () => {
     expect(editionDescription(TIGER_1994)).toContain("No directions.");
   });
 
-  test("the derived lists name the 30 TIGER and NHPN editions and the 1980 city maps", () => {
+  test("the derived lists name the 31 TIGER and NHPN editions and the 1980 city maps", () => {
     const tiger = [
       1992,
       1999,
@@ -415,7 +415,7 @@ describe("the edition catalog", () => {
       2003,
       2005,
       2006,
-      ...Array.from({ length: 19 }, (_, i) => 2007 + i),
+      ...Array.from({ length: 20 }, (_, i) => 2007 + i),
     ];
     const nhpn = [1995, 1997, 1998, 2004];
     const years = [...tiger, ...nhpn].sort((a, b) => a - b);

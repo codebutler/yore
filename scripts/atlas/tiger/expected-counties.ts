@@ -270,6 +270,7 @@ export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>
   2023: COUNTIES_2022,
   2024: COUNTIES_2022,
   2025: COUNTIES_2022,
+  2026: COUNTIES_2022,
 };
 
 /** A release's county changes (`COUNTY_CHANGES`); throws for a year with no row. */

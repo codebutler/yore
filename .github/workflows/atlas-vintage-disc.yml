@@ -1,6 +1,6 @@
 # Manually-triggered build + publish of the VINTAGE Atlas editions (#288):
 # "Atlas USA 1992 / 1999 / 2000 / 2002 / 2003 / 2005 / 2006" (the TIGER/Line
-# record years) and "Atlas USA 2007 … 2025" (the TIGER/Line Shapefile years,
+# record years) and "Atlas USA 2007 … 2026" (the TIGER/Line Shapefile years,
 # one row each in scripts/atlas/tiger/shp-years.ts) — the annual-CD shelf.
 #
 # Each year is a separate channel disc package (atlas-<year>). This job, per
@@ -18,8 +18,8 @@
 #      reads, per county, the EDGES, FEATNAMES, ADDR and FACES layers (only
 #      FACES's .dbf), and per state its PLACE, COUSUB and COUNTY names (or
 #      per-state COUNTY where the national COUNTY file omits a territory, such as
-#      2010 AS/GU/MP/VI), and classes roads by MTFCC; 2025, which UChicago
-#      lacks, always reads Census at ATLAS_NET=1
+#      2010 AS/GU/MP/VI), and classes roads by MTFCC; 2025 and 2026, which UChicago
+#      lack, always read Census at ATLAS_NET=1
 #      (scripts/atlas/tiger/vintage-params.ts resolves the source, pool and net).
 #   2. pack data/atlas/_dist/atlas-<year>.iso in the compact "street"
 #      layout — streets.bin, graph.bin v3, lines.bin and v3 address shards —
@@ -106,6 +106,7 @@ on:
             "2023",
             "2024",
             "2025",
+            "2026",
             "all",
           ]
         default: "all"
@@ -114,7 +115,7 @@ on:
         type: string
         default: ""
       source:
-        description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself (2025 always reads Census)"
+        description: "Where the county archives come from: the UChicago R2 mirror of the Census archive, or Census itself (2025 and 2026 always read Census)"
         type: choice
         options: ["uchicago", "census"]
         default: "uchicago"
@@ -140,13 +141,13 @@ jobs:
       # Serialized: years hitting the Census FTP (or r2.dev) at once trips its
       # per-source throttling (the runners share egress), which stalled the
       # listing fetch to a timeout. One year at a time is slower but reliable;
-      # "all" is every year, 26 of them, run one after another.
+      # "all" is every year, 27 of them, run one after another.
       max-parallel: 1
       matrix:
         # The year choice builds the matrix, so unselected years never occupy
         # a lima runner slot. (The matrix context is not available in a
         # job-level `if:` — a workflow using it fails to load.)
-        year: ${{ fromJSON(inputs.years != '' && inputs.years || (inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"]' || format('["{0}"]', inputs.year))) }}
+        year: ${{ fromJSON(inputs.years != '' && inputs.years || (inputs.year == 'all' && '["1992","1999","2000","2002","2003","2005","2006","2007","2008","2009","2010","2011","2012","2013","2014","2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025","2026"]' || format('["{0}"]', inputs.year))) }}
     steps:
       - uses: actions/checkout@v4.2.2
       # The pointer step runs `node -e`, and the runner's ambient node is v20, so
@@ -160,7 +161,7 @@ jobs:
       - run: bun install --frozen-lockfile
 
       # The year's source, ATLAS_POOL and ATLAS_NET, from its row (vintage-params.ts):
-      # 2025 reads Census at net=1; shapefile years run at pool 4.
+      # 2025 and 2026 read Census at net=1; shapefile years run at pool 4.
       - name: Resolve the year's parameters
         id: plan
         env:

@@ -310,7 +310,7 @@ the Census feature class of each street:
 interstate or US route, A3 for a state route and A4 otherwise. Trails,
 walkways, gated barriers and railroads are never routed.
 
-On the **2007 to 2025 editions** (TIGER/Line Shapefiles) they come from
+On the **2007 to 2026 editions** (TIGER/Line Shapefiles) they come from
 each street's MTFCC, the class code the shapefiles use:
 
 | MTFCC | Speed (est.) |
@@ -655,7 +655,7 @@ map can show.
     download mark means picking it installs it (the Setup wizard), and a
     reload mark means picking it updates it. Picking an installed edition
     shows it at once.
-  - **◀** and **▶** step one year back or on, from 1790 to 2025, without
+  - **◀** and **▶** step one year back or on, from 1790 to 2026, without
     installing anything. A year with no edition of its own shows the one in
     effect ("1993 · 1992 TIGER/Line"): the latest edition at or before it.
   - Pointing at the list says what the map means: the edition, what it can
@@ -738,7 +738,7 @@ in **Layers**:
   and address ranges, and Find knows each area by its name. San Juan's 1980
   file was never given coordinates, so Puerto Rico is not on this disc.
 - **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions, and every year
-  from 2007 to 2025**
+  from 2007 to 2026**
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
   that year's US Census road data. The 2005 and 2006 Editions are the
   Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
@@ -796,7 +796,7 @@ the 1994 disc, except in Hawaii, whose 1994 lines already sit on NAD83 and
 are drawn as filed. Hawaii's 1992 datum is not recorded, so Hawaii on the 1992 disc is left
 as filed and may sit a little off.
 
-The 2022 to 2025 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.
+The 2022 to 2026 Editions file Connecticut by region. In Connecticut, Find lists the nine planning regions, which took the place of its eight counties in 2022.
 
 The 1999 Edition has no roads in western Nebraska. Western Nebraska (25 counties) is missing from every surviving copy of this release. Atlas leaves it out
 rather than fill it in from another year.

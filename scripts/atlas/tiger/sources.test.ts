@@ -236,9 +236,9 @@ describe("listed years (UChicago-first)", () => {
     expect([1992, 1999, 2000, 2002, 2003, 2005, 2006].every(isSourceYear)).toBe(true);
     expect(isSourceYear(2004)).toBe(false);
     // Every shapefile year (each has a row) is a source year; RT years are the rest.
-    const shp = Array.from({ length: 19 }, (_, i) => 2007 + i);
+    const shp = Array.from({ length: 20 }, (_, i) => 2007 + i);
     expect(shp.every(isSourceYear)).toBe(true);
-    expect(isSourceYear(2026)).toBe(false);
+    expect(isSourceYear(2027)).toBe(false);
     expect(shp.some(isRtYear)).toBe(false);
     expect([1992, 1999, 2006].every(isRtYear)).toBe(true);
     for (const y of shp) expect(releaseRoot(y as SourceYear)).toBe(shpYear(y).root);

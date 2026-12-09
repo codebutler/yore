@@ -252,7 +252,7 @@ const PACKAGES: Record<string, PackageEntry> = {
   },
   // Vintage TIGER/Line annual editions for the Atlas app — the throwback "Atlas
   // USA" shelf of 1992, 1999, 2000, 2002, 2003, 2005 SE and 2006 SE, then one
-  // per TIGER/Line Shapefile year, 2007 to 2025 (built by
+  // per TIGER/Line Shapefile year, 2007 to 2026 (built by
   // scripts/atlas/build-tiger-edition.mjs from legacy Census TIGER/Line with our own record reader — no GDAL — carrying
   // drawing tiles plus routing, address and Find data; published nationally by the
   // atlas-vintage-disc workflow). Channel packages: the live version + digest
@@ -917,6 +917,17 @@ const PACKAGES: Record<string, PackageEntry> = {
     sha256: "0000000000000000000000000000000000000000000000000000000000000000",
     version: 1,
     volumeName: "Atlas Data 2025",
+  },
+  "atlas-2026": {
+    pkgId: "atlas-2026",
+    title: "Atlas USA 2026",
+    isoName: "atlas-2026.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-2026/1.iso",
+    bytes: 0,
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    version: 1,
+    volumeName: "Atlas Data 2026",
   },
   // Detailed terrain overlay for the Atlas app — worldwide Natural Earth 1:10m
   // land / water / rivers as a streaming PMTiles archive (built by

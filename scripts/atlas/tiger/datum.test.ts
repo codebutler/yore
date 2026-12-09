@@ -28,7 +28,7 @@ describe("datum", () => {
     expect(datumFor(2000)).toBe("NAD83");
     expect(datumFor(2006)).toBe("NAD83");
     // Every TIGER/Line shapefile year is NAD83, rowed or not.
-    for (let y = 2007; y <= 2025; y++) expect(datumFor(y as 2007)).toBe("NAD83");
+    for (let y = 2007; y <= 2026; y++) expect(datumFor(y as 2007)).toBe("NAD83");
   });
 
   test("CT 1992 nodes land on 2000's", () => {

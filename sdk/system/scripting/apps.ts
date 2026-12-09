@@ -37,15 +37,24 @@
  */
 
 import type { JsonValue } from "../../std/json-value.ts";
-import { createAppDispatcher } from "../../wren/app-dispatch.ts";
+import { createAppDispatcher } from "./internal/app-dispatch.ts";
+import { programSpec, type Program } from "../program/internal/program.ts";
 import { appControlGate } from "./internal/app-control.ts";
 import { safeJsonable } from "./internal/safe-jsonable.ts";
 import { provideAppWindows } from "./internal/app-windows.ts";
+import { scriptingTellTransport } from "./internal/tell-transport.ts";
 
-/** Who is asking: permission answered "Once" lasts as long as this signal. */
+/** Who is asking: permission answered "Once" lasts as long as this signal.
+ *  A Wren script's binding supplies an untrusted `program` and is asked before
+ *  controlling an app; first-party desktop TypeScript (no `program`, or a
+ *  trusted app-factory `Program`) is not asked. */
 export interface CallerOptions {
   /** The calling program's lifetime (supplied for a script). */
   readonly signal?: AbortSignal;
+  /** The program asking. A Wren program's binding supplies its own; the
+   *  desktop's own TypeScript passes none (or its trusted factory `Program`)
+   *  and is not prompted. */
+  readonly program?: Program;
 }
 
 /** How `tell` calls a verb. */
@@ -56,6 +65,8 @@ export interface TellOptions {
   readonly window?: string;
   /** The calling program's lifetime (supplied for a script). */
   readonly signal?: AbortSignal;
+  /** The program asking (see `CallerOptions.program`). */
+  readonly program?: Program;
 }
 
 /** One app on the desktop, as `Apps.list` reports it. */
@@ -105,14 +116,24 @@ function deps() {
   })());
 }
 
-/** One dispatcher per caller, with the caller's permission gate: an answer
- *  of "Once" lasts as long as the caller does (and covers the apps' own
- *  generated services too). A caller with no signal (a TypeScript program)
- *  shares one. */
+/** One gated dispatcher per untrusted script caller (`signal`), plus a shared
+ *  trusted dispatcher for first-party desktop TypeScript (no `program`, or a
+ *  `trusted` app-factory `Program`). An untrusted caller's "Once" answer lasts
+ *  as long as its `signal` does (and covers the apps' own generated services
+ *  too). */
 const dispatchers = new WeakMap<AbortSignal, Promise<Dispatcher>>();
 const anyCaller = new AbortController().signal;
+let trustedDispatcher: Promise<Dispatcher> | null = null;
 
-function dispatcher(signal: AbortSignal | undefined): Promise<Dispatcher> {
+function isUntrustedProgram(program: Program | undefined): boolean {
+  return program !== undefined && !programSpec(program).trusted;
+}
+
+function dispatcher(options?: CallerOptions): Promise<Dispatcher> {
+  if (!isUntrustedProgram(options?.program)) {
+    return (trustedDispatcher ??= deps().then((base) => createAppDispatcher(base)));
+  }
+  const signal = options?.signal;
   const key = signal ?? anyCaller;
   let d = dispatchers.get(key);
   if (!d) {
@@ -157,32 +178,32 @@ export async function isRunning(id: string): Promise<boolean> {
 
 /** Starts the app: a windowed app shows its window; a wallpaper, screensaver or game starts. */
 export async function launch(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).launch(id);
+  await (await dispatcher(options)).launch(id);
 }
 
 /** Launches the app if it is not running and brings a window of it to the front. */
 export async function activate(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).activate(id);
+  await (await dispatcher(options)).activate(id);
 }
 
 /** Asks the app to quit, as its Quit menu would: it may ask to save first. */
 export async function quit(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).quit(id);
+  await (await dispatcher(options)).quit(id);
 }
 
 /** Ends the app at once, without asking it to save. */
 export async function kill(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).kill(id);
+  await (await dispatcher(options)).kill(id);
 }
 
 /** Shows the app's windows (a windowed app only: others abort with KIND_MISMATCH). */
 export async function show(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).show(id);
+  await (await dispatcher(options)).show(id);
 }
 
 /** Hides the app's windows without quitting it (a windowed app only). */
 export async function hide(id: string, options: CallerOptions = {}): Promise<void> {
-  await (await dispatcher(options.signal)).hide(id);
+  await (await dispatcher(options)).hide(id);
 }
 
 /** Whether a window of the app shows (a wallpaper, screensaver or game: whether it runs). */
@@ -250,11 +271,16 @@ export async function tell(
   args?: JsonValue,
   options: TellOptions = {},
 ): Promise<JsonValue> {
-  const d = await dispatcher(options.signal);
-  const opts: Record<string, JsonValue> = {};
+  const opts: { timeout?: number; window?: string } = {};
   if (options.timeout !== undefined) opts.timeout = options.timeout;
   if (options.window !== undefined) opts.window = options.window;
-  return json(await d.tell(id, verb, args ?? null, Object.keys(opts).length ? opts : null));
+  const wireOpts = Object.keys(opts).length ? opts : null;
+  const remote = scriptingTellTransport();
+  if (remote && !isUntrustedProgram(options.program)) {
+    return json(await remote(id, verb, args ?? null, wireOpts));
+  }
+  const d = await dispatcher(options);
+  return json(await d.tell(id, verb, args ?? null, wireOpts));
 }
 
 // ── Windows ──────────────────────────────────────────────────────────────
@@ -357,38 +383,38 @@ export class AppWindow {
 
   /** Changes its title. */
   async setTitle(title: string, options: CallerOptions = {}): Promise<void> {
-    const d = await dispatcher(options.signal);
+    const d = await dispatcher(options);
     this.#snapshot = await d.setWindowProp(this.#ref(), "title", title);
   }
 
   /** Moves and sizes it: [left, top, width, height] in pixels (kept on screen). */
   async setBounds(bounds: readonly number[], options: CallerOptions = {}): Promise<void> {
-    const d = await dispatcher(options.signal);
+    const d = await dispatcher(options);
     this.#snapshot = await d.setWindowProp(this.#ref(), "bounds", [...bounds]);
   }
 
   /** Closes it, as its close box would (the app may ask to save). */
   async close(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "close");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "close");
   }
   /** Brings it to the front and makes it the active window. */
   async focus(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "focus");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "focus");
   }
   /** Minimizes it. */
   async minimize(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "minimize");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "minimize");
   }
   /** Restores it from minimized and raises it. */
   async restore(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "restore");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "restore");
   }
   /** Rolls it up to its titlebar, as its titlebar's collapse does (nothing when it already is). */
   async collapse(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "collapse");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "collapse");
   }
   /** Rolls it back down from its titlebar (nothing when it is not collapsed). */
   async expand(options: CallerOptions = {}): Promise<void> {
-    await (await dispatcher(options.signal)).actOnWindow(this.#ref(), "expand");
+    await (await dispatcher(options)).actOnWindow(this.#ref(), "expand");
   }
 }

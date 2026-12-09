@@ -678,3 +678,156 @@ test("a text the shaper refuses is left out and reported once through the degrad
     app.dispose();
   }
 });
+
+test("Skia renders inner/outer/inset bevel, inner shadow and contrast", () => {
+  const text = new SkiaText(kit, { ui: vt323() });
+  const painter = new SkiaVectorCanvasPainter(kit, text, color);
+  try {
+    const innerBevel = pixels(
+      painter.rasterize(
+        {
+          width: 80,
+          height: 80,
+          overlay: [],
+          content: [
+            {
+              kind: "rectangle",
+              x: 10,
+              y: 10,
+              width: 60,
+              height: 60,
+              paint: { type: "solid", color: Color.hex("#4080c0") },
+              effects: [{ type: "bevel", mode: "inner", depth: 5, soft: 0, angle: 135 }],
+            },
+          ],
+        },
+        1,
+        undefined,
+        fail,
+      ),
+    );
+    // Top-left inner rim is brightened relative to centre; bottom-right rim is darkened.
+    const center = innerBevel.at(40, 40);
+    const topLeft = innerBevel.at(12, 12);
+    const bottomRight = innerBevel.at(68, 68);
+    expect(topLeft[0]).toBeGreaterThan((center[0] ?? 0) + 50);
+    expect(bottomRight[2]).toBeLessThan((center[2] ?? 0) - 40);
+    expect(innerBevel.at(5, 5)[3]).toBe(0); // inner bevel stays inside the shape
+
+    const insetBevel = pixels(
+      painter.rasterize(
+        {
+          width: 80,
+          height: 80,
+          overlay: [],
+          content: [
+            {
+              kind: "rectangle",
+              x: 10,
+              y: 10,
+              width: 60,
+              height: 60,
+              paint: { type: "solid", color: Color.hex("#4080c0") },
+              effects: [{ type: "bevel", mode: "inset", depth: 5, soft: 0, angle: 135 }],
+            },
+          ],
+        },
+        1,
+        undefined,
+        fail,
+      ),
+    );
+    // Inset reverses lighting: top-left is darkened, bottom-right brightened.
+    const insetCenter = insetBevel.at(40, 40);
+    expect(insetBevel.at(12, 12)[2]).toBeLessThan((insetCenter[2] ?? 0) - 40);
+    expect(insetBevel.at(68, 68)[0]).toBeGreaterThan((insetCenter[0] ?? 0) + 50);
+
+    const outerBevel = pixels(
+      painter.rasterize(
+        {
+          width: 80,
+          height: 80,
+          overlay: [],
+          content: [
+            {
+              kind: "rectangle",
+              x: 15,
+              y: 15,
+              width: 50,
+              height: 50,
+              paint: { type: "solid", color: Color.hex("#4080c0") },
+              effects: [{ type: "bevel", mode: "outer", depth: 4, soft: 0, angle: 135 }],
+            },
+          ],
+        },
+        1,
+        undefined,
+        fail,
+      ),
+    );
+    // Outer bevel paints outside the rect: bright top-left, dark bottom-right.
+    expect(outerBevel.at(13, 13)[3]).toBeGreaterThan(100);
+    expect(outerBevel.at(13, 13)[0]).toBeGreaterThan(200);
+    expect(outerBevel.at(66, 66)[3]).toBeGreaterThan(100);
+    expect(outerBevel.at(66, 66)[0]).toBeLessThan(50);
+
+    const innerShadow = pixels(
+      painter.rasterize(
+        {
+          width: 80,
+          height: 80,
+          overlay: [],
+          content: [
+            {
+              kind: "rectangle",
+              x: 10,
+              y: 10,
+              width: 60,
+              height: 60,
+              paint: { type: "solid", color: Color.hex("#ffffff") },
+              effects: [
+                { type: "shadow", color: Color.hex("#000000"), blur: 0, dx: 6, dy: 6, inner: true },
+              ],
+            },
+          ],
+        },
+        1,
+        undefined,
+        fail,
+      ),
+    );
+    // Top-left interior is darkened; centre remains white; outside stays transparent.
+    expect(innerShadow.at(12, 12)[0]).toBeLessThan(30);
+    expect(innerShadow.at(40, 40)[0]).toBeGreaterThan(240);
+    expect(innerShadow.at(5, 5)[3]).toBe(0);
+
+    const highContrast = pixels(
+      painter.rasterize(
+        {
+          width: 40,
+          height: 40,
+          overlay: [],
+          content: [
+            {
+              kind: "rectangle",
+              x: 0,
+              y: 0,
+              width: 40,
+              height: 40,
+              paint: { type: "solid", color: Color.hex("#c04040") },
+              effects: [{ type: "adjust", brightness: 1, contrast: 2, saturation: 1 }],
+            },
+          ],
+        },
+        1,
+        undefined,
+        fail,
+      ),
+    );
+    // High contrast pushes bright red toward 255 and dark green/blue toward 0.
+    expect(highContrast.at(20, 20)[0]).toBeGreaterThan(240);
+    expect(highContrast.at(20, 20)[1]).toBeLessThan(20);
+  } finally {
+    painter.dispose();
+  }
+});

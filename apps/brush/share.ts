@@ -1,5 +1,5 @@
 import { promiseFrom } from "../../sdk/std/promise.ts";
-// Brush's sharing surface. Wraps sdk/net/yorelink/internal/yorelink-doc.ts (the generic Yjs +
+// Brush's sharing surface. Wraps sdk/net/yorelink/collab.ts (the generic Yjs +
 // Trystero session controller shared with Page/Sheet/Slide) with a stroke-
 // streaming binding: instead of diffing whole document state on a schedule,
 // completed strokes are pushed one at a time into a Y.Array<StrokeEnvelope>
@@ -27,7 +27,7 @@ import {
   type VectorCanvasState,
 } from "../../sdk/gui/toolkit.ts";
 import type { BrushDraft, BrushEntry } from "./brush-window.ts";
-import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
 import { applyStroke, newStrokeId, type StrokeEnvelope } from "./strokes.ts";
 import { currentIdentity } from "../../sdk/system/identity.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";

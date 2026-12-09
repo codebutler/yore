@@ -22,7 +22,7 @@ import { BUCKET_DEG } from "./buckets.ts";
 import { TigerDiscBuild, discMeta } from "./disc.ts";
 import { nad27ToNad83, oldHawaiianToNad83 } from "./datum.ts";
 import { DIME_CODE, assembleDime, dimeDrawCode, dimeNodeToNad83 } from "./dime-assemble.ts";
-import { stitchOverview } from "./dime-overview.ts";
+import { stitchOverview, stitchOverviewOrdered } from "./dime-overview.ts";
 import { openLines, type LinesReader } from "../../../apps/atlas/tiger/lines.ts";
 import {
   checkDigit,
@@ -346,6 +346,63 @@ describe("the overview's draw codes and stitching", () => {
         [10, 10],
       ],
     ]);
+  });
+
+  test("sharded stitchOverviewOrdered matches stitchOverview order and geometry", () => {
+    const segs = [
+      {
+        key: "k",
+        cls: "S" as const,
+        pts: [
+          [0, 0],
+          [10, 0],
+        ] as [number, number][],
+      },
+      {
+        key: "j",
+        cls: "P" as const,
+        pts: [
+          [30, 0],
+          [40, 0],
+        ] as [number, number][],
+      },
+      {
+        key: "k",
+        cls: "S" as const,
+        pts: [
+          [20, 0],
+          [10, 0],
+        ] as [number, number][],
+      },
+      {
+        key: "m",
+        cls: "A" as const,
+        pts: [
+          [0, 10],
+          [0, 20],
+        ] as [number, number][],
+      },
+      {
+        key: "j",
+        cls: "P" as const,
+        pts: [
+          [40, 0],
+          [50, 0],
+        ] as [number, number][],
+      },
+    ];
+    const direct = stitchOverview(segs);
+    const byKey = new Map<string, ((typeof segs)[number] & { seq: number })[]>();
+    segs.forEach((s, seq) => {
+      const list = byKey.get(s.key);
+      if (list) list.push({ ...s, seq });
+      else byKey.set(s.key, [{ ...s, seq }]);
+    });
+    const merged = [...byKey.values()]
+      .flatMap((group) => stitchOverviewOrdered(group))
+      .sort((a, b) => a.first - b.first)
+      .map((o) => o.line);
+    expect(merged).toEqual(direct);
   });
 });
 

@@ -77,5 +77,10 @@ export function create(context: AppFactoryContext) {
     return card.id;
   }
 
-  return { ...win, openContact, addContact };
+  async function focusCard(id: string): Promise<void> {
+    await win.show();
+    win.active()?.selectCard(id);
+  }
+
+  return { ...win, openContact, addContact, focusCard };
 }

@@ -2,6 +2,8 @@ import { fixturePromise } from "../../../../../std/testing/promise.ts";
 import { required as requireFixture } from "../../../../../std/testing/required.ts";
 import { describe, test, expect } from "bun:test";
 import { parseMacBinary, buildMacBinary, crc16xmodem } from "./macbinary.ts";
+import { buildResourceFork } from "./resource-fork.ts";
+import { CUSTOM_ICON_ID } from "./mac-icons.ts";
 import { foldIngest, inspect } from "./index.ts";
 
 // Loose structural views of the plugin's return shapes — tests assert
@@ -10,7 +12,7 @@ interface DetLike {
   mime?: string;
   kind?: string | null;
   description?: string;
-  icon?: string | null;
+  icon?: string | { fileImg: string } | null;
   openWith?: string;
   section?: { title?: string; fields: Record<string, string>; covers?: string[] };
 }
@@ -216,5 +218,88 @@ describe("inspect", () => {
     const det = (await inspect({ path: "/Home/x", name: "Game.sit" }, io)) as DetLike;
     expect(det.kind).toBe("archive");
     expect(det.openWith).toBeUndefined();
+  });
+
+  test("streamed AFP classic Mac apps and bundled files read their resource fork icon", async () => {
+    const rsrcBytes = buildResourceFork([
+      { type: "icl8", id: 128, bytes: new Uint8Array(1024).fill(255) },
+    ]);
+    const readCalls: string[] = [];
+    const streamedIo = {
+      ...io,
+      readFork: (path: string, name: string) =>
+        fixturePromise(() => {
+          readCalls.push(`${path}#${name}`);
+          return new Blob([rsrcBytes]);
+        }),
+    };
+    const appDet = (await inspect(
+      {
+        path: "/Neighbors/quadra 650/Macintosh HD/SimpleText",
+        macType: "APPL",
+        macCreator: "ttxt",
+        finderFlags: 0x2000,
+        forkLengths: { rsrc: rsrcBytes.length },
+      },
+      streamedIo,
+    )) as DetLike;
+    expect(readCalls).toEqual(["/Neighbors/quadra 650/Macintosh HD/SimpleText#rsrc"]);
+    expect(appDet.icon).toEqual({
+      fileImg: expect.stringMatching(/^data:image\/png;base64,/) as unknown as string,
+    });
+
+    // Plain read-only Mac text file without custom icon or bundle gets text icon without fetching rsrc.
+    readCalls.length = 0;
+    const readmeDet = (await inspect(
+      {
+        path: "/Neighbors/quadra 650/Macintosh HD/System 7.5 --Read Me",
+        macType: "ttro",
+        macCreator: "ttxt",
+        finderFlags: 0,
+        forkLengths: { rsrc: 1200 },
+      },
+      streamedIo,
+    )) as DetLike;
+    expect(readCalls).toEqual([]);
+    expect(readmeDet.mime).toBe("text/plain");
+    expect(readmeDet.kind).toBe("doc");
+    expect(readmeDet.icon).toBe("px-file-text");
+
+    // A document with kHasCustomIcon DOES fetch its resource fork for family -16455.
+    const customFork = buildResourceFork([
+      { type: "icl8", id: CUSTOM_ICON_ID, bytes: new Uint8Array(1024).fill(10) },
+    ]);
+    const customDet = (await inspect(
+      {
+        path: "/Neighbors/quadra 650/Macintosh HD/Custom Read Me",
+        macType: "ttro",
+        macCreator: "ttxt",
+        finderFlags: 0x0400,
+        forkLengths: { rsrc: customFork.length },
+      },
+      {
+        ...io,
+        readFork: () => fixturePromise(() => new Blob([customFork])),
+      },
+    )) as DetLike;
+    expect(customDet.icon).toEqual({
+      fileImg: expect.stringMatching(/^data:image\/png;base64,/) as unknown as string,
+    });
+
+    // Busy/unreadable remote resource fork degrades gracefully to fallback class icon.
+    const busyDet = (await inspect(
+      {
+        path: "/Neighbors/quadra 650/Macintosh HD/System Folder/Finder",
+        macType: "FNDR",
+        macCreator: "MACS",
+        finderFlags: 0x2000,
+        forkLengths: { rsrc: 4096 },
+      },
+      {
+        ...io,
+        readFork: () => Promise.reject(new Error("EBUSY")),
+      },
+    )) as DetLike;
+    expect(busyDet.icon).toBe("px-apple");
   });
 });

@@ -62,6 +62,7 @@ export type NativeInputObservation =
         unit: 1 | 2;
         modifiers: number;
         sampleCount: number;
+        pinch?: boolean;
       }>)
   | (CommonObservation &
       Readonly<{
@@ -243,18 +244,25 @@ function admitObservation(input: unknown): NativeInputObservation {
       primary: boolean(value.primary, "primary"),
       sampleCount: positiveInteger(value.sampleCount, "sampleCount", MAX_U32),
     });
-  if (kind === 4)
+  if (kind === 4) {
+    const deltaX = finite(value.deltaX, "deltaX");
+    const unit = oneOf(value.unit, [1, 2] as const, "wheel unit");
+    const pinch = value.pinch === undefined ? false : boolean(value.pinch, "pinch");
+    if (pinch && (unit !== 1 || deltaX !== 0))
+      throw new TypeError("pinch wheel observation must use pixel units with zero deltaX");
     return Object.freeze({
       ...base,
       kind,
       x: finite(value.x, "x"),
       y: finite(value.y, "y"),
-      deltaX: finite(value.deltaX, "deltaX"),
+      deltaX,
       deltaY: finite(value.deltaY, "deltaY"),
-      unit: oneOf(value.unit, [1, 2] as const, "wheel unit"),
+      unit,
       modifiers: integer(value.modifiers, "modifiers", ALL_MODIFIERS),
       sampleCount: positiveInteger(value.sampleCount, "sampleCount", MAX_U32),
+      ...(pinch ? { pinch: true as const } : {}),
     });
+  }
   if (kind === 5)
     return Object.freeze({
       ...base,

@@ -61,8 +61,8 @@ import type { ButlerViewHandle } from "./view.ts";
 import type { ButlerSettingsHandle } from "./settings-view.ts";
 import type { ModelMessage, JSONValue } from "ai";
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
-import { onUnhandledRejection } from "../../sdk/platform/lifecycle.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { onUnhandledRejection } from "../../sdk/system/lifecycle.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
@@ -278,7 +278,7 @@ export function create(context: AppFactoryContext) {
       case "open_network_status":
         try {
           // The tray owns the Status window's lazy handle.
-          const net = await import("../../shell/tray/yorenet.ts");
+          const net = await import("../../sdk/system/yorenet/status.ts");
           await net.openNetworkStatus();
         } catch (e) {
           console.error("[butler] tip open_network_status failed", e);

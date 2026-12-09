@@ -224,12 +224,10 @@ test("read: small, ranged across many packets, nested and through mangled names"
   expect(new TextDecoder().decode(await read("Read Me.txt"))).toBe(README);
   expect(await read("Big.bin")).toEqual(BIG);
   expect(new TextDecoder().decode(await read("Folder/Inside.txt"))).toBe("nested");
-  // KNOWN ENGINE GAP: a name with '/' (legal on HFS; a Yore ':' shows as
-  // one) is listed but refused (ParamErr) by the engine's name validation
-  // since 35fc66c, so it cannot be opened. Reported to the engine; when it
-  // is fixed this reads "colon".
+  // A name with '/' (legal on HFS; a Yore ':' shows as one) opens by
+  // (volume, dir ID, name) as of aftertalk 82168b8 (PR #31).
   const slash = await clientGetInfo("Q3/ report.txt");
-  expect(slash).toBe(AFP.paramErr);
+  expect(slash).toBe(0);
   const mangled = requiredFixtureValue(
     (await list("")).find((i) => i.name.startsWith("_#")),
     "Expected fixture value in server.test.ts",

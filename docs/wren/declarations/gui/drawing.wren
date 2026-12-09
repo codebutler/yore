@@ -552,6 +552,24 @@ class Painter {
   // changed.
   drawLayer(name as String, dx as Num, dy as Num) as Bool
 
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy under the current scale (linearly resampled for
+  // interactive previews such as zooming); false when the canvas has no such
+  // layer.
+  drawLayerScaled(name as String) as Bool
+
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy under the current scale (linearly resampled for
+  // interactive previews such as zooming); false when the canvas has no such
+  // layer.
+  drawLayerScaled(name as String, dx as Num) as Bool
+
+  // Draws the layer named name where its picture would land if drawn now
+  // moved by dx, dy under the current scale (linearly resampled for
+  // interactive previews such as zooming); false when the canvas has no such
+  // layer.
+  drawLayerScaled(name as String, dx as Num, dy as Num) as Bool
+
   // Lets the layer named name go (nothing happens when there is none).
   dropLayer(name as String)
 }

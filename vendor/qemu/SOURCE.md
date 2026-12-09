@@ -16,9 +16,30 @@ proxy — cloud sandboxes, corporate CI: point `QEMU_BUILD_PROXY_CA` at the
 proxy's CA bundle, e.g. `/root/.ccr/ca-bundle.crt`, so every in-image fetch
 trusts it; unset = no-op.)
 
-- Upstream fork: <https://github.com/ktock/qemu-wasm> (GPLv2, like the other
-  vendored engines — DOOM, ScummVM)
-- Pinned commit: `0ef7b4e2814b231705d8371dd7997f5b72e70baf` (set in `build.sh`)
+- Downstream fork: <https://github.com/codebutler/qemu-wasm> (GPLv2, forked from
+  <https://github.com/ktock/qemu-wasm> at `0ef7b4e2814b231705d8371dd7997f5b72e70baf`)
+- Pinned commit: `3719ea9069066b7a93faa8c3c8bd2d36cfb7acd0` (set in `build-engine.sh`)
+- Fork JIT improvements (pc #2556, ported from trynix's wasm32 TCG patches plus
+  downstream hardening):
+  - `ctpop` operand fix (`args[0], args[1]`) and 32-bit `mulu2`/`muls2` upper-bit
+    masking;
+  - batched compilation (up to 64 blocks per WebAssembly module with per-block
+    helper import tables relinked at assembly time, 128-execution warm-up / 768
+    hot-wait);
+  - guest registers in wasm locals (with Asyncify unwind spill/reload in
+    `wasmContext`);
+  - tail-call chaining (`return_call_indirect`, cached `TranslationBlock.wasm_jmp_fidx`
+    slots, guarded in-batch direct `return_call`, entry-mode parameter, and
+    runtime `WebAssembly.validate` fallback for browsers without tail calls);
+  - inline 64-bit `mulu2`/`muls2`;
+  - per-vCPU 4096-entry direct-mapped `goto_ptr` lookup cache scoped to
+    `TARGET_X86_64` (so `aarch64` and `riscv64` build and run cleanly with zero
+    x86 register dependencies), plus epoch invalidation in `tb_jmp_cache_inval_tb`
+    for self-modifying code;
+  - bounded `wasmTable` slot recycling via a per-worker free list on batch
+    eviction and `wasm32_tb_flush()` (using unsigned `>>>` heap shifts for
+    `TOTAL_MEMORY=2300MB` safety), plus `qemu_wasm_jit_stat` /
+    `qemu_wasm_jit_configure` diagnostic exports.
 - Toolchain: emscripten 3.1.50 via `buildenv.Dockerfile` (upstream's image +
   two fetch fixes — zlib moved to `fossils/`, pcre2 built from a pinned git
   clone instead of the meson wrap's GitHub release tarball)

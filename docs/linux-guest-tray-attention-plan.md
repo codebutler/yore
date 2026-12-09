@@ -1,11 +1,7 @@
 # Linux guest tray, notifications, and window attention plan
 
-Status: implementation plan, 2026-10-18. The X11-only work in
-[pc #1900](https://github.com/codebutler/pc/pull/1900) and
-[nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) is draft work.
-It has not established that a rebuilt guest image shows XChat's icon end to end.
-This plan supersedes the choice to write a new XEmbed manager before evaluating
-existing proxies. Keep both PRs draft until the acceptance gates below pass.
+**Issue:** #2709 (related: #2616, #2617, #2619, #2562)
+Status: implementation plan, 2026-10-18. Host SNI/DBusMenu/Notifications (#1900) and Debian session-bus tray agent + X11 bridge (#2615) have shipped; remaining unkernel Wayland attention wiring and legacy XID cleanup are tracked in #2709.
 
 ## Outcome
 
@@ -179,8 +175,7 @@ that Yore implements.
 
 ### Existing XEmbed implementation decision
 
-The current source inspection and pending guest tests are recorded in
-[linux-xembed-proxy-evaluation.md](linux-xembed-proxy-evaluation.md).
+The Gate 0 XEmbed proxy evaluation (`docs/linux-xembed-proxy-evaluation.md`, now deleted) was never completed and was superseded for default Linux by Debian aarch64 on unkernel (#2615), which runs a Debian X11 tray bridge and session-bus tray agent.
 
 Evaluate [KDE's xembed-sni-proxy](https://github.com/KDE/plasma-workspace/tree/master/xembed-sni-proxy)
 and [xembsni](https://github.com/jmylchreest/xembsni) against the pinned

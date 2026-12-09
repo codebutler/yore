@@ -1,5 +1,7 @@
 # Mac App Integration Implementation Plan
 
+**Issue:** #2704
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A packaged Yore app is a proper Mac document app: its own `.app` bundle with id, icon, version and document types; files and URLs opened from Finder reach the running app; Quit asks about unsaved documents; and the macOS menu bar is generated from the focused window's commands.

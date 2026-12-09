@@ -1,5 +1,7 @@
 # Remote Desktop over YoreNet
 
+**Issue:** #2708
+
 Implementation status (October 2026): the repository has an attended server and
 client with DOM html-in-canvas, browser Skia, and native Skia capture/decoding
 bindings. Discovery, signed view consent, private rooms, bounded frame

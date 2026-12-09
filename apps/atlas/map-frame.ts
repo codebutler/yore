@@ -60,13 +60,21 @@ export const FLAG_HIT = 10;
 export type MapStep =
   /** The whole canvas, filled. */
   | { readonly op: "fill"; readonly ink: MapInk }
-  /** Polygons (even-odd), filled when `fill` is given and outlined in the
+  /** Polygons, filled when `fill` is given and outlined in the
    *  border ink `width` wide unless `width` is 0 (no outline at all).
    *  `alpha` (0 to 1, default 1) fades fill and outline (the terrain
-   *  overlay's opacity). */
+   *  overlay's opacity). `flat` packs batched overlay polygons (rings at
+   *  vertex offsets `starts`, grouped by polygon at `polyStarts`) with
+   *  `fillRule` ("evenOdd" default, or "winding"). */
   | {
       readonly op: "rings";
       readonly rings: number[][];
+      readonly flat?: {
+        readonly xy: number[];
+        readonly starts: number[];
+        readonly polyStarts?: number[];
+      };
+      readonly fillRule?: "evenOdd" | "winding";
       readonly fill: MapInk | null;
       readonly width: number;
       readonly alpha?: number;
@@ -98,6 +106,12 @@ export type MapStep =
       readonly budget: number;
       readonly plate: MapInk;
       readonly plateBorder: MapInk;
+    }
+  /** Street-name lettering aligned along road segments at street zoom (z15+):
+   *  x, y (centre in frame px), angleDeg (clockwise degrees in [-90, 90)), name. */
+  | {
+      readonly op: "streetLabels";
+      readonly labels: [number, number, number, string][];
     }
   /** Pushpins: x, y, label (on the label plate). */
   | { readonly op: "pins"; readonly pins: [number, number, string][] }
@@ -174,6 +188,15 @@ export type MapFrame = {
  *  screen pixels), drawn from the worker's built paths. */
 export type MapShift = { readonly seq: number; readonly offset: [number, number] };
 
+/** A zoom preview of the last `MapFrame`: scales the cached base layer and
+ *  projects live overlays until a crisp rebuild settles. */
+export type MapZoom = {
+  readonly seq: number;
+  readonly scale: number;
+  readonly origin: [number, number];
+  readonly scaleBar?: { readonly px: number; readonly label: string };
+};
+
 /** Drawn over the last frame, in screen pixels, until the next overlay (an
  *  empty list clears it): a drag's preview. Pans do not move it. */
 export type MapOverlay = { readonly overlay: MapStep[] };
@@ -186,6 +209,20 @@ export type MapDropLayers = { readonly dropLayers: true; readonly keepAnchor?: b
 export function isDropLayers(data: JsonValue): data is MapDropLayers {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
   return (data as { readonly [key: string]: JsonValue })["dropLayers"] === true;
+}
+
+/** Whether a message is a `MapZoom`. */
+export function isMapZoom(data: JsonValue): data is MapZoom {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const o = data as { readonly [key: string]: JsonValue };
+  return (
+    typeof o["seq"] === "number" &&
+    typeof o["scale"] === "number" &&
+    Array.isArray(o["origin"]) &&
+    o["origin"].length === 2 &&
+    typeof o["origin"][0] === "number" &&
+    typeof o["origin"][1] === "number"
+  );
 }
 
 /** Whether a message is a `MapOverlay`. */
@@ -213,4 +250,20 @@ export function boxesOverlap(
   b: readonly [number, number, number, number],
 ): boolean {
   return a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1];
+}
+
+/** Axis-aligned bounding box `[x, y, width, height]` of a rotated label centred at `(cx, cy)`. */
+export function rotatedBox(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  angleDeg: number,
+): [number, number, number, number] {
+  const rad = (angleDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const bw = w * c + h * s;
+  const bh = w * s + h * c;
+  return [cx - bw / 2, cy - bh / 2, bw, bh];
 }

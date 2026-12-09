@@ -16,7 +16,11 @@ import {
 } from "./store.ts";
 import * as engine from "./engine.ts";
 import * as status from "./status.ts";
-import { syncTray } from "../../../../shell/tray/sync.ts";
+
+async function refreshEnabled(): Promise<void> {
+  const shares = await listShares();
+  status.setEnabled(shares.length > 0);
+}
 
 export {
   listShares,
@@ -55,8 +59,8 @@ export async function createShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh().catch((error: unknown) => {
-    console.error("[sync] tray refresh failed", error);
+  refreshEnabled().catch((error: unknown) => {
+    console.error("[sync] status refresh failed", error);
   });
   return rec;
 }
@@ -92,8 +96,8 @@ export async function joinShare(opts: {
   await saveShare(rec);
   await ensureOnline().catch(() => {});
   await engine.reloadShare(rec.id);
-  syncTray.refresh().catch((error: unknown) => {
-    console.error("[sync] tray refresh failed", error);
+  refreshEnabled().catch((error: unknown) => {
+    console.error("[sync] status refresh failed", error);
   });
   return rec;
 }
@@ -101,8 +105,8 @@ export async function joinShare(opts: {
 export async function leaveShare(shareId: string): Promise<void> {
   await engine.stopSession(shareId);
   await deleteShare(shareId);
-  syncTray.refresh().catch((error: unknown) => {
-    console.error("[sync] tray refresh failed", error);
+  refreshEnabled().catch((error: unknown) => {
+    console.error("[sync] status refresh failed", error);
   });
   const left = await listShares();
   status.setEnabled(left.length > 0);
@@ -119,8 +123,8 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   await saveShare(rec);
   if (paused) await engine.stopSession(shareId);
   else await engine.reloadShare(shareId);
-  syncTray.refresh().catch((error: unknown) => {
-    console.error("[sync] tray refresh failed", error);
+  refreshEnabled().catch((error: unknown) => {
+    console.error("[sync] status refresh failed", error);
   });
 }
 

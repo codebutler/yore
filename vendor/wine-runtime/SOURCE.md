@@ -5,7 +5,7 @@ The classic Win9x/NT4-era C/C++/MFC runtime libraries that `berrry-wine` apps
 interpreter implements the Win32 **core** (kernel32/user32/gdi32/…) natively but
 treats these shipped runtime libraries as ordinary DLLs a program brings with
 it. When an exe imports one and it isn't sitting next to the exe, the
-bundled-runtime fallback in `js/apps/wine/wine-common.ts` + `worker/guest-main.ts` (`NEEDS_DLL_FILE` +
+bundled-runtime fallback in `apps/berrrywine/wine-common.ts` + `worker/guest-main.ts` (`NEEDS_DLL_FILE` +
 `loadBundledRuntimeDll`) serves it from here.
 
 ## Provenance

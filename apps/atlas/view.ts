@@ -51,7 +51,7 @@ import {
 } from "./share-out.ts";
 import { routeLink } from "./links.ts";
 import type { Itinerary } from "./itinerary.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Calendar, Mail } from "../../sdk/system/scripting/clients.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import type { RouteOptions } from "./router.ts";
 import { describePlace } from "./nearest.ts";
@@ -62,6 +62,7 @@ import { historyDrawYear } from "./timeline.ts";
 import {
   createPlayback,
   discPlayable,
+  historyPlayYears,
   playBlockedReason,
   playYears,
   playableYears,
@@ -536,6 +537,12 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     });
   });
   effect(() => {
+    const coords = directions.previewRoute.get();
+    untrack(() => {
+      engine.setRoutePreview(coords);
+    });
+  });
+  effect(() => {
     const step = selectedStep.get();
     untrack(() => {
       engine.setSelectedStep(step);
@@ -749,12 +756,27 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
         } else if (!rows.some((row) => rowState(row) === "pending")) done();
       });
     });
+  const historyInstalled = computed(() => {
+    discs.statuses.get();
+    const st = discs.status("atlas-history");
+    return st?.state === "current" || st?.state === "stale";
+  });
+  const preRoadHistory = computed(() => {
+    const c = mapChoice.get();
+    return c.map === "year" && !c.region && c.year < 1980;
+  });
   const playback = createPlayback({
     steps: () =>
       untrack(() =>
-        playYears(playable, playDetail(), mapChoice.get().year, mapChoice.get().region),
+        preRoadHistory.get()
+          ? historyPlayYears(historyInstalled.get(), mapChoice.get().year, mapChoice.get().region)
+          : playYears(playable, playDetail(), mapChoice.get().year, mapChoice.get().region),
       ),
     go: async (year, signal) => {
+      if (untrack(() => preRoadHistory.get())) {
+        // Pre-1980 years have no road edition: `playback.year` drives `historyYear` directly.
+        return;
+      }
       await engine.showChoice({ ...mapChoice.get(), map: "year", year }, { install: false });
       if (signal.aborted || quitting) return;
       // The Directions note says which year is driven (playNote); the trip's
@@ -763,6 +785,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     },
     restore: () => {
       if (quitting) return;
+      if (untrack(() => preRoadHistory.get())) return;
       const c = untrack(() => mapChoice.get());
       void engine.showChoice(c, { install: false }).finally(() => {
         if (!quitting) trip.mapShown();
@@ -782,6 +805,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       started: directions.started.get(),
       request: directions.request.get().kind,
       playable: playableYears(playable, playDetail(), mapChoice.get().region).length,
+      preRoad: preRoadHistory.get(),
+      historyPlay: preRoadHistory.get() && historyInstalled.get(),
     }),
   );
   // Play stops at once when the user acts: a map change (the Map pick, a
@@ -827,7 +852,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       });
   });
   effect(() => {
-    if (!directions.started.get())
+    if (!directions.started.get() && !untrack(() => preRoadHistory.get()))
       untrack(() => {
         playback.stop("edit");
       });
@@ -1071,15 +1096,8 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     if (!ok) return;
     let added = 0;
     try {
-      const calendar = await loadAppModule("calendar");
-      if (!calendar.addEvent) {
-        await alertDialog("Calendar isn’t available, so the trip was not added.", {
-          parent: window,
-        });
-        return;
-      }
       for (const day of days) {
-        await calendar.addEvent({ ...day, category: "travel" });
+        await Calendar.addEvent({ ...day, category: "travel" });
         added++;
       }
     } catch (e) {
@@ -1097,8 +1115,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
     const trip = untrack(() => shareable.get());
     if (!trip) return;
     const m = directionsMail(trip.it, stopNames(trip.it), trip.link);
-    const mail = await loadAppModule("mail");
-    await mail.openCompose?.({
+    await Mail.compose({
       subject: m.title,
       body: directionsMailBody(m),
       kind: DIRECTIONS_KIND,
@@ -1111,7 +1128,7 @@ function atlasView(cx: ViewCx, deps: AtlasViewDeps): AtlasViewHandle {
       .shortcut("mod+p")
       .bindEnabled(canPrint)
       .onRun(() => {
-        printTrip(context, tripTitle());
+        void printTrip(context, tripTitle());
       }),
     new Command("atlas.add-to-calendar", "Add to Calendar…")
       .icon("calendar")

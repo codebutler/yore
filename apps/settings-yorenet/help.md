@@ -81,13 +81,17 @@ file copied in from a Mac and back again is unchanged.
   shortened, with a short code before the extension that keeps it apart
   from its neighbors: `This is a very long fi#443F.txt`,
   `rocket _#BCA5.txt`. Accented letters a Mac lacks lose their accent, and
-  other characters it cannot show become `_`. A `:` in a name shows as `/`,
-  and a Mac cannot open a file whose name has one yet (the server refuses
-  `/` in names).
-- **No Desktop file:** the Finder's desktop database (icons, which
-  application opens what, Get Info comments) is kept by the server while it
-  runs, so a Mac no longer makes a file named **Desktop** in your shared
-  folder. One made by an earlier version stays there until you delete it.
+  other characters it cannot show become `_`. A `:` in a name shows as `/`
+  on the Mac and maps back to `:` in Yore.
+- **Persistent Desktop database, no Desktop file:** the Finder's desktop
+  database (icons, which application opens what, Get Info comments) is kept
+  by Yore in its own library and persists across restarts, so a Mac never
+  makes a file named **Desktop** in your shared folder. One made by an
+  earlier version stays there until you delete it.
+- **YoreNet neighbors in Chooser:** while YoreNet is online, peers on your
+  network who are sharing folders also appear as their own file servers in
+  the Mac's **Chooser ▸ AppleShare** (read-only, Guest access), letting a
+  classic Mac browse and copy files from remote Yore desktops over YoreNet.
 - **Who is connected:** while Macs are connected, the line says how many,
   and the line under it lists each one's AppleTalk address and when it
   connected (a Mac sends no name of its own).
@@ -108,6 +112,23 @@ file copied in from a Mac and back again is unchanged.
 - The Mac's window shows how much the shared folder holds ("in disk") and
   how much one copy may use ("available": at most 64 MB, less when this
   computer's storage is nearly full).
+
+### Windows / SMB on the Yore LAN
+
+The same shared folders are also offered over **SMB** (SMB 2.0.2–3.1.1 on TCP
+445 and SMB1/CIFS on TCP 445/139, with NetBIOS name resolution on UDP 137 and
+Browser announcements on UDP 138) so Windows (95/98/ME/NT4/2000/XP/10/11),
+Linux (`mount -t cifs`), and macOS virtual machines in Machines can browse this
+computer by name (`\\<computer-name>`) or IP (`\\10.0.2.1`) and connect as
+**Guest** with the same drop-box rule.
+
+- **YoreNet neighbors in Network Neighborhood:** while YoreNet is online, peers
+  sharing folders also appear as read-only SMB servers (`\\<peer>\<share>`) on
+  the Yore LAN.
+- **Browsing guests from Filer:** Windows and Linux/Samba VMs with File Sharing
+  turned on appear automatically in **Filer ▸ Neighbors** (and can be opened
+  with `smb://<host>/<share>` links). If a guest has File Sharing turned off,
+  its Neighbors card shows how to enable it.
 
 ## Web Site
 

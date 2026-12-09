@@ -16,6 +16,7 @@ import type {
   BurstObj,
   BurstPathPoint,
   BurstSlice,
+  BurstSnapGuide,
   BurstStroke,
   BurstStyle,
   BurstLayer,
@@ -31,6 +32,7 @@ export type {
   BurstObj,
   BurstPathPoint,
   BurstSlice,
+  BurstSnapGuide,
   BurstStroke,
   BurstStyle,
   BurstLayer,
@@ -312,6 +314,49 @@ export function createEllipse(doc: BurstDoc, x: number, y: number, w: number, h:
   return base(doc, "ellipse", x, y, w, h, "Ellipse");
 }
 
+/** Regular polygon or star (Fireworks Auto Shape). Non-destructively editable
+ *  via `sides` (3..24), `star` (boolean), and `innerRatio` (0.1..0.95). */
+export function createPolygon(
+  doc: BurstDoc,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  sides = 5,
+  star = true,
+  innerRatio = 0.45,
+) {
+  const clampedSides = Math.max(3, Math.min(24, Math.round(sides)));
+  const obj = base(doc, "polygon", x, y, w, h, star ? "Star" : "Polygon");
+  obj.sides = clampedSides;
+  obj.star = star;
+  obj.innerRatio = Math.max(0.1, Math.min(0.95, innerRatio));
+  return obj;
+}
+
+/** Compute the closed vertex ring for a `polygon` (regular polygon or star)
+ *  in document coordinates. */
+export function polygonVertices(obj: BurstObj): { x: number; y: number }[] {
+  const sides = Math.max(3, Math.min(24, Math.round(obj.sides ?? 5)));
+  const star = obj.star ?? false;
+  const inner = Math.max(0.1, Math.min(0.95, obj.innerRatio ?? 0.45));
+  const cx = obj.x + obj.w / 2;
+  const cy = obj.y + obj.h / 2;
+  const rx = obj.w / 2;
+  const ry = obj.h / 2;
+  const count = star ? sides * 2 : sides;
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI * 2) / count;
+    const scale = star && i % 2 === 1 ? inner : 1;
+    pts.push({
+      x: cx + Math.cos(angle) * rx * scale,
+      y: cy + Math.sin(angle) * ry * scale,
+    });
+  }
+  return pts;
+}
+
 /** Line is stored by its two endpoints; x/y/w/h mirror the bbox for Base. */
 export function createLine(doc: BurstDoc, x1: number, y1: number, x2: number, y2: number) {
   const x = Math.min(x1, x2);
@@ -415,20 +460,55 @@ export function addObject(doc: BurstDoc, obj: BurstObj, layerIndex = 0) {
   return obj;
 }
 
-/** Find an object (and its containing array + index) by id. */
+/** Find an object (and its containing array + index) by id. Searches inside
+ *  groups too so Subselect can inspect/edit group members while keeping the
+ *  parent chain available for `syncAncestors`. */
 export function findById(doc: BurstDoc, id: BurstId) {
   for (const layer of doc.layers) {
-    const i = layer.objects.findIndex((o: BurstObj) => o.id === id);
-    if (i >= 0) return { obj: layer.objects[i], list: layer.objects, index: i, layer };
+    const found = findInList(layer.objects, id, layer, []);
+    if (found) return found;
   }
   return null;
 }
 
-/** Remove an object by id; returns true if removed. */
+function findInList(
+  list: BurstObj[],
+  id: BurstId,
+  layer: BurstLayer,
+  parents: BurstObj[],
+): {
+  obj: BurstObj;
+  list: BurstObj[];
+  index: number;
+  layer: BurstLayer;
+  parents: BurstObj[];
+} | null {
+  for (let i = 0; i < list.length; i++) {
+    const obj = list[i];
+    if (!obj) continue;
+    if (obj.id === id) return { obj, list, index: i, layer, parents };
+    if (obj.kind === "group" && obj.children?.length) {
+      const nested = findInList(obj.children, id, layer, [...parents, obj]);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+/** Recompute bounding boxes of every enclosing group (innermost outward). */
+export function syncAncestors(parents: readonly BurstObj[]): void {
+  for (let i = parents.length - 1; i >= 0; i--) {
+    const parent = parents[i];
+    if (parent?.kind === "group") syncGroupBox(parent);
+  }
+}
+
+/** Remove an object by id; returns true if removed (syncs parent group boxes). */
 export function removeById(doc: BurstDoc, id: BurstId) {
   const found = findById(doc, id);
   if (!found) return false;
   found.list.splice(found.index, 1);
+  syncAncestors(found.parents);
   return true;
 }
 
@@ -446,6 +526,254 @@ export function topmostAt(doc: BurstDoc, px: number, py: number, pad = 0) {
     }
   }
   return null;
+}
+
+/** Deepest hit at `(px, py)` (descends into groups for Subselect and Eyedropper).
+ *  When `includeLocked` is true (Eyedropper), locked visible layers are sampled too. */
+export function topmostDeepAt(
+  doc: BurstDoc,
+  px: number,
+  py: number,
+  pad = 0,
+  includeLocked = false,
+): BurstObj | null {
+  const hitList = (list: BurstObj[]): BurstObj | null => {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const obj = list[i];
+      if (!obj) continue;
+      if (obj.kind === "group" && obj.children?.length) {
+        const inner = hitList(obj.children);
+        if (inner) return inner;
+      } else if (hitBox(bbox(obj), px, py, obj.kind === "line" ? Math.max(pad, 4) : pad)) {
+        return obj;
+      }
+    }
+    return null;
+  };
+  for (let li = doc.layers.length - 1; li >= 0; li--) {
+    const layer = requiredAt(doc.layers, li, "Burst layer");
+    if (!layer.visible || (!includeLocked && layer.locked)) continue;
+    const hit = hitList(layer.objects);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Extract a representative colour from an object (solid fill, first gradient stop,
+ *  or stroke colour when unfilled). */
+export function objectRepresentativeColor(obj: BurstObj): string | null {
+  if (obj.fill) {
+    if (obj.fill.type === "solid") return obj.fill.color;
+    const first = obj.fill.stops[0]?.color;
+    if (first) return first;
+  }
+  if (obj.stroke && obj.stroke.width > 0) return obj.stroke.color;
+  return null;
+}
+
+/** Sample a colour at document coordinates `(px, py)` for the Eyedropper tool.
+ *  Checks the topmost visible object (descending into groups and symbol masters),
+ *  falling back to the document background colour. */
+export function sampleColorAt(
+  doc: BurstDoc,
+  px: number,
+  py: number,
+): { color: string; source: string } | null {
+  const hit = topmostDeepAt(doc, px, py, 2, true);
+  if (hit) {
+    if (hit.kind === "instance" && hit.symbolId != null) {
+      const sym = findSymbol(doc, hit.symbolId);
+      if (sym) {
+        for (let i = sym.children.length - 1; i >= 0; i--) {
+          const child = sym.children[i];
+          const color = child ? objectRepresentativeColor(child) : null;
+          if (color) return { color, source: objectStepName(hit) };
+        }
+      }
+    }
+    const color = objectRepresentativeColor(hit);
+    if (color) return { color, source: objectStepName(hit) };
+  }
+  if (doc.bg) return { color: doc.bg, source: "Canvas" };
+  return null;
+}
+
+/** Deep-clone an object (and any nested group children) with fresh ids from `doc`,
+ *  shifted by `(dx, dy)`. */
+export function cloneObject(doc: BurstDoc, obj: BurstObj, dx = 0, dy = 0): BurstObj {
+  const clone = structuredClone(obj);
+  const reid = (node: BurstObj) => {
+    node.id = allocId(doc);
+    if (node.kind === "group" && node.children) {
+      for (const child of node.children) reid(child);
+    }
+  };
+  reid(clone);
+  if (dx || dy) moveObj(clone, dx, dy);
+  return clone;
+}
+
+/** Flip objects horizontally (`"h"`) or vertically (`"v"`) about their shared union centre. */
+export function flipObjects(objs: BurstObj[], axis: "h" | "v"): void {
+  const u = unionBox(objs);
+  if (!u) return;
+  const cx = u.x + u.w / 2;
+  const cy = u.y + u.h / 2;
+  const flipX = (x: number) => 2 * cx - x;
+  const flipY = (y: number) => 2 * cy - y;
+  const flipOne = (obj: BurstObj) => {
+    if (obj.kind === "line") {
+      if (axis === "h") {
+        obj.x = flipX(obj.x);
+        obj.x2 = flipX(obj.x2 ?? obj.x);
+      } else {
+        obj.y = flipY(obj.y);
+        obj.y2 = flipY(obj.y2 ?? obj.y);
+      }
+      return;
+    }
+    if (obj.kind === "path") {
+      if (obj.subpaths) {
+        for (const ring of obj.subpaths)
+          for (const p of ring) {
+            if (axis === "h") p.x = flipX(p.x);
+            else p.y = flipY(p.y);
+          }
+      } else {
+        for (const p of obj.points || []) {
+          if (axis === "h") {
+            p.x = flipX(p.x);
+            if (p.h1) p.h1 = [flipX(p.h1[0]), p.h1[1]];
+            if (p.h2) p.h2 = [flipX(p.h2[0]), p.h2[1]];
+          } else {
+            p.y = flipY(p.y);
+            if (p.h1) p.h1 = [p.h1[0], flipY(p.h1[1])];
+            if (p.h2) p.h2 = [p.h2[0], flipY(p.h2[1])];
+          }
+        }
+      }
+      syncPathBox(obj);
+      return;
+    }
+    if (obj.kind === "group") {
+      for (const c of obj.children || []) flipOne(c);
+      syncGroupBox(obj);
+      return;
+    }
+    if (axis === "h") obj.x = flipX(obj.x + obj.w);
+    else obj.y = flipY(obj.y + obj.h);
+    if (obj.rotation) obj.rotation = (360 - (obj.rotation % 360)) % 360;
+  };
+  for (const obj of objs) flipOne(obj);
+}
+
+/** Shift-constrained box from `(originX, originY)` to `(x, y)` (square / circle). */
+export function constrainBox(originX: number, originY: number, x: number, y: number): BurstBox {
+  const dx = x - originX;
+  const dy = y - originY;
+  const side = Math.max(Math.abs(dx), Math.abs(dy));
+  const sx = dx < 0 ? -side : side;
+  const sy = dy < 0 ? -side : side;
+  return normalizeBox(originX, originY, originX + sx, originY + sy);
+}
+
+/** Shift-constrained line endpoint snapped to 45-degree increments. */
+export function constrainLineAngle(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): { x: number; y: number } {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (!len) return { x: x0, y: y0 };
+  const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  return { x: x0 + Math.cos(angle) * len, y: y0 + Math.sin(angle) * len };
+}
+
+/** Preserve `startBox`'s aspect ratio while dragging a corner resize handle. */
+export function constrainResizeBox(startBox: BurstBox, handle: string, box: BurstBox): BurstBox {
+  if (handle.length < 2 || startBox.w <= 0 || startBox.h <= 0) return box;
+  const ratio = startBox.w / startBox.h;
+  let w = box.w;
+  let h = box.h;
+  if (w / Math.max(1e-6, h) > ratio) h = w / ratio;
+  else w = h * ratio;
+  const x = handle.includes("w") ? startBox.x + startBox.w - w : startBox.x;
+  const y = handle.includes("n") ? startBox.y + startBox.h - h : startBox.y;
+  return { x, y, w, h };
+}
+
+/** Smart alignment guides when moving objects: snaps the moving selection's
+ *  edges and centre to the canvas edges/centre and to visible sibling objects'
+ *  edges/centres within `threshold` scene units. */
+export function computeSnapGuides(
+  doc: BurstDoc,
+  movingIds: ReadonlySet<BurstId>,
+  box: BurstBox,
+  threshold = 5,
+): { dx: number; dy: number; guides: BurstSnapGuide[] } {
+  const xTargets: { pos: number; from: number; to: number }[] = [
+    { pos: 0, from: 0, to: doc.height },
+    { pos: doc.width / 2, from: 0, to: doc.height },
+    { pos: doc.width, from: 0, to: doc.height },
+  ];
+  const yTargets: { pos: number; from: number; to: number }[] = [
+    { pos: 0, from: 0, to: doc.width },
+    { pos: doc.height / 2, from: 0, to: doc.width },
+    { pos: doc.height, from: 0, to: doc.width },
+  ];
+  for (const layer of doc.layers) {
+    if (!layer.visible) continue;
+    for (const obj of layer.objects) {
+      if (movingIds.has(obj.id)) continue;
+      const b = bbox(obj);
+      const yFrom = Math.min(b.y, box.y);
+      const yTo = Math.max(b.y + b.h, box.y + box.h);
+      xTargets.push(
+        { pos: b.x, from: yFrom, to: yTo },
+        { pos: b.x + b.w / 2, from: yFrom, to: yTo },
+        { pos: b.x + b.w, from: yFrom, to: yTo },
+      );
+      const xFrom = Math.min(b.x, box.x);
+      const xTo = Math.max(b.x + b.w, box.x + box.w);
+      yTargets.push(
+        { pos: b.y, from: xFrom, to: xTo },
+        { pos: b.y + b.h / 2, from: xFrom, to: xTo },
+        { pos: b.y + b.h, from: xFrom, to: xTo },
+      );
+    }
+  }
+
+  const pickBest = (
+    edges: readonly number[],
+    targets: readonly { pos: number; from: number; to: number }[],
+    axis: "x" | "y",
+  ): { delta: number; guide: BurstSnapGuide | null } => {
+    let bestDist = threshold + 0.001;
+    let bestDelta = 0;
+    let bestGuide: BurstSnapGuide | null = null;
+    for (const edge of edges) {
+      for (const target of targets) {
+        const diff = target.pos - edge;
+        const dist = Math.abs(diff);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestDelta = diff;
+          bestGuide = { axis, at: target.pos, from: target.from, to: target.to };
+        }
+      }
+    }
+    return { delta: bestDelta, guide: bestGuide };
+  };
+
+  const bx = pickBest([box.x, box.x + box.w / 2, box.x + box.w], xTargets, "x");
+  const by = pickBest([box.y, box.y + box.h / 2, box.y + box.h], yTargets, "y");
+  const guides: BurstSnapGuide[] = [];
+  if (bx.guide) guides.push(bx.guide);
+  if (by.guide) guides.push(by.guide);
+  return { dx: bx.delta, dy: by.delta, guides };
 }
 
 /** Translate an object by (dx, dy), keeping line/path geometry in sync. */
@@ -808,12 +1136,16 @@ export function makeEffect(type: string): BurstEffect {
   switch (type) {
     case "shadow":
       return { type: "shadow", dx: 3, dy: 3, blur: 3, color: "#000000" };
+    case "inner-shadow":
+      return { type: "shadow", dx: 2, dy: 2, blur: 3, color: "#000000", inner: true };
     case "glow":
       return { type: "glow", blur: 4, color: "#ffd000" };
+    case "bevel":
+      return { type: "bevel", mode: "inner", depth: 4, soft: 2, angle: 135 };
     case "blur":
       return { type: "blur", amount: 2 };
     case "adjust":
-      return { type: "adjust", brightness: 1, saturation: 1 };
+      return { type: "adjust", brightness: 1, contrast: 1, saturation: 1 };
     default:
       throw new Error("unknown effect: " + type);
   }
@@ -874,6 +1206,7 @@ export function addStyle(doc: BurstDoc, style: BurstStyle): BurstStyle {
 const KIND_NAMES: Record<string, string> = {
   rect: "Rectangle",
   ellipse: "Ellipse",
+  polygon: "Polygon",
   line: "Line",
   path: "Path",
   text: "Text",

@@ -11,7 +11,7 @@ export default async function (driver: RecorderDriver): Promise<void> {
   await writeBlob(path, new Uint8Array(bytes));
   const entry = await stat(path);
   if (!entry) throw new Error("Wine test program was not written");
-  const wine = await loadAppModule("wine");
+  const wine = await loadAppModule("berrrywine");
   if (!wine.openFile) throw new Error("Wine cannot open the test program");
   await wine.openFile(entry);
   await driver.wait(400);

@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // Archiver — open / browse / extract archive files (zip, rar, 7z, tar,
 // gz, bz2, xz, iso, cab, …) via the vendored libarchive.js WASM engine.
 // WinRAR-inspired chrome: toolbar of labeled icon buttons, a path field
@@ -40,6 +42,7 @@ export const manifest = {
   icon: "px-archive",
   fileIcon: "px-archive",
   description: "Open, browse, and extract archive files — zip, rar, 7z, tar, gz, and more.",
+  credits: [CREDITS.libarchive, CREDITS.stuffit],
   keywords: [
     "archive",
     "zip",

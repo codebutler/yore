@@ -33,10 +33,12 @@ export function frontmostAt(
   windows: readonly StackedWindow[],
   x: number,
   y: number,
+  excludeFrameId?: string,
 ): string | null {
   let best: StackedWindow | null = null;
   for (const win of windows) {
     if (!win.shown()) continue;
+    if (excludeFrameId !== undefined && win.frameId() === excludeFrameId) continue;
     const { left, top, width, height } = win.frame();
     if (x < left || x >= left + width || y < top || y >= top + height) continue;
     if (!best || win.z() >= best.z()) best = win;

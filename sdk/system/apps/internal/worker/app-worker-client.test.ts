@@ -1376,3 +1376,50 @@ for (const failQuit of [false, true])
       await server.stop(true);
     }
   });
+
+test("an isolated app worker reaches other apps through typed clients while loadAppModule is refused", async () => {
+  const desktop = fakeDesktop("fixture-tell");
+  const told: Array<{ id: string; verb: string; args: unknown; opts: unknown }> = [];
+  const handle = spawnAppWorker({
+    app: "fixture-tell",
+    entry: FIXTURE_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: {
+      quitApp: () => fixturePromise(() => {}),
+      killApp() {},
+      openApp: () => fixturePromise(() => {}),
+      isAppWindowVisible: () => false,
+      tellApp: (id, verb, args, opts) => {
+        told.push({ id, verb, args, opts });
+        return fixturePromise(() => null);
+      },
+    },
+    onDeath: () => {},
+  });
+  try {
+    await handle.ready;
+    const instance = requiredFixtureProperty(
+      handle.module,
+      "create",
+      "Missing fixture capability",
+    ).create(desktop.context);
+    await fixtureMethod(instance, "tellMail")();
+    expect(told).toEqual([
+      {
+        id: "mail",
+        verb: "compose",
+        args: { to: "alice", subject: "From worker" },
+        opts: undefined,
+      },
+    ]);
+    const directError = await Promise.resolve(fixtureMethod(instance, "directLoad")()).then(
+      () => "resolved",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    expect(directError).toContain("apps.loadAppModule is not available in an app worker");
+  } finally {
+    await handle.terminate();
+    for (const win of desktop.windows.slice()) win.dispose();
+  }
+}, 60_000);

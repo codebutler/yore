@@ -9,7 +9,7 @@ import {
   createCodeEditorCollaboration,
   type CodeEditorCollaboration,
 } from "../../sdk/gui/code-editor-collaboration.ts";
-import type { CodeEditorCollaborationId } from "../../sdk/platform/renderer/types.ts";
+import type { CodeEditorCollaborationId } from "../../sdk/gui/canvas.ts";
 import { joinSession } from "../../sdk/net/yorelink/doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { currentIdentity, publicIdentity as loadIdentity } from "../../sdk/system/identity.ts";

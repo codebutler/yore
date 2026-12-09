@@ -24,8 +24,10 @@ import { instructionRuns, itineraryRows, type ItineraryRow } from "./instruction
 import type { Itinerary } from "./itinerary.ts";
 import { STOP_INKS } from "./map-inks.ts";
 import { ITINERARY_COLUMNS, markCell } from "./panels/itinerary.ts";
-import { layoutRibbonRange, PAD, stopLetters } from "./ribbon.ts";
+import type { Profile } from "./places/model.ts";
+import { layoutRibbonRange, PAD, PROFILE_W, profilePointsForRange, stopLetters } from "./ribbon.ts";
 import type { RibbonFrame } from "./ribbon-worker.ts";
+import { routeLine } from "./route-hit.ts";
 
 /** The overview map on page 1, px. */
 export const PRINT_MAP = { width: 680, height: 520 } as const;
@@ -33,7 +35,11 @@ export const PRINT_MAP = { width: 680, height: 520 } as const;
 export const PRINT_RIBBON = { width: 190, height: 860 } as const;
 
 /** The pages, as one block of widgets for `printContent`. Regional maps can also be printed by themselves. */
-export function bookletContent(ctx: AtlasContext, title: string): Widget | null {
+export function bookletContent(
+  ctx: AtlasContext,
+  title: string,
+  profile: Profile | null = null,
+): Widget | null {
   const it = ctx.plan.get()?.itinerary;
   if (!it || !it.steps.length) {
     return ctx.regionalView.get()
@@ -47,12 +53,23 @@ export function bookletContent(ctx: AtlasContext, title: string): Widget | null 
   return new Box()
     .foreground(Color.black)
     .child(firstPage(ctx, it, title))
-    .children(bookletPages(it).map((page) => stripPage(it, rows, page)));
+    .children(bookletPages(it).map((page) => stripPage(it, rows, page, profile)));
 }
 
 /** Prints the current plan's booklet from the trip's window. */
-export function printTrip(ctx: AtlasContext, title: string): void {
-  const content = bookletContent(ctx, title);
+export async function printTrip(ctx: AtlasContext, title: string): Promise<void> {
+  const plan = ctx.plan.get();
+  const it = plan?.itinerary;
+  const places = ctx.places.get();
+  let profile: Profile | null = null;
+  if (it && it.steps.length && places) {
+    profile = await places.profile(routeLine(it.steps)).catch((err: unknown) => {
+      console.warn("atlas: the print elevation profile could not be read", err);
+      return null;
+    });
+    if (ctx.plan.get() !== plan) return;
+  }
+  const content = bookletContent(ctx, title, profile);
   if (!content) return;
   ctx.window.printContent(content, { title, orientation: "portrait", margin: "normal" });
 }
@@ -112,19 +129,47 @@ function firstPage(ctx: AtlasContext, it: Itinerary, title: string): Widget {
   );
 }
 
-function stripPage(it: Itinerary, rows: readonly ItineraryRow[], page: BookletPage): Widget {
-  const items = layoutRibbonRange(it, page.from, page.to, PRINT_RIBBON.height);
+function stripPage(
+  it: Itinerary,
+  rows: readonly ItineraryRow[],
+  page: BookletPage,
+  profile: Profile | null,
+): Widget {
+  const items = layoutRibbonRange(
+    it,
+    page.from,
+    page.to,
+    PRINT_RIBBON.height,
+    profile?.labels ?? [],
+  );
   const lastY = items.at(-1)?.y ?? PAD;
   // The band runs the page's whole stretch, down to its arrival when it has one.
   const ends = page.to === it.steps.length;
+  const bandBottom = ends ? lastY : Math.max(lastY, PRINT_RIBBON.height - PAD);
+  const hasProfile = profile !== null && profile.low !== null && profile.high !== null;
   const frame: RibbonFrame = {
     items,
     selection: null,
-    band: [PAD, ends ? lastY : Math.max(lastY, PRINT_RIBBON.height - PAD)],
+    band: [PAD, bandBottom],
     paper: true,
+    ...(hasProfile
+      ? {
+          profile: {
+            points: profilePointsForRange(
+              profile.samples,
+              items,
+              page.startMiles,
+              page.endMiles,
+              bandBottom,
+            ),
+            low: must(profile.low, "profile.low"),
+            high: must(profile.high, "profile.high"),
+          },
+        }
+      : {}),
   };
   const ribbon = new Canvas()
-    .w(PRINT_RIBBON.width)
+    .w(PRINT_RIBBON.width + (hasProfile ? PROFILE_W : 0))
     .h(PRINT_RIBBON.height)
     .flexNone()
     .ariaLabel("Strip map");

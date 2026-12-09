@@ -178,19 +178,23 @@ export interface PostalTowns {
   crossStateZips: string[];
 }
 
-/**
- * One state's towns: one locality per name and post office (`finance`, the
- * locality's `code`) — two offices that share a name (Indiana's fourteen
- * Washingtons) are two towns — carrying the ZIP codes that office files
- * under the name and that some chain in `chainsByZip` carries. Its point is
- * `localityPoint` over the chains of the ZIPs it represents in Find (or all
- * its ZIPs for address aliases). `roads` counts the same chains.
- */
-export function postalTowns(
+/** Indexed chain coordinates by ZIP, without holding full `TigerChain` objects in RAM. */
+export interface ZipChainIndex {
+  readonly byZip: ReadonlyMap<string, readonly number[]>;
+  tlidAt(id: number): number;
+  ptsAt(id: number): [number, number][];
+}
+
+function buildPostalTowns(
   state: string,
   abbr: string,
   index: CityIndex,
-  chainsByZip: ReadonlyMap<string, TigerChain[]>,
+  zips: Iterable<string>,
+  collectZipChains: (
+    zip: string,
+    seen: Set<number>,
+    into: Pick<TigerChain, "tlid" | "pts">[],
+  ) => void,
   mapNames: ReadonlySet<string>,
 ): PostalTowns {
   const towns = new Map<
@@ -199,7 +203,7 @@ export function postalTowns(
   >();
   let zipsWithoutTown = 0;
   const crossStateZips: string[] = [];
-  for (const zip of chainsByZip.keys()) {
+  for (const zip of zips) {
     const candidates = index.byZip.get(zip);
     if (!candidates) {
       zipsWithoutTown++;
@@ -230,13 +234,8 @@ export function postalTowns(
   );
   for (const t of sorted) {
     const seen = new Set<number>();
-    const chains: TigerChain[] = [];
-    for (const z of t.displayZips.size ? t.displayZips : t.zips)
-      for (const c of chainsByZip.get(z) ?? [])
-        if (!seen.has(c.tlid)) {
-          seen.add(c.tlid);
-          chains.push(c);
-        }
+    const chains: Pick<TigerChain, "tlid" | "pts">[] = [];
+    for (const z of t.displayZips.size ? t.displayZips : t.zips) collectZipChains(z, seen, chains);
     chains.sort((a, b) => a.tlid - b.tlid);
     const [lon, lat] = localityPoint(chains);
     localities.push({
@@ -253,6 +252,64 @@ export function postalTowns(
     });
   }
   return { localities, zipsWithoutTown, crossStateZips: crossStateZips.sort() };
+}
+
+/**
+ * One state's towns: one locality per name and post office (`finance`, the
+ * locality's `code`) — two offices that share a name (Indiana's fourteen
+ * Washingtons) are two towns — carrying the ZIP codes that office files
+ * under the name and that some chain in `chainsByZip` carries. Its point is
+ * `localityPoint` over the chains of the ZIPs it represents in Find (or all
+ * its ZIPs for address aliases). `roads` counts the same chains.
+ */
+export function postalTowns(
+  state: string,
+  abbr: string,
+  index: CityIndex,
+  chainsByZip: ReadonlyMap<string, TigerChain[]>,
+  mapNames: ReadonlySet<string>,
+): PostalTowns {
+  return buildPostalTowns(
+    state,
+    abbr,
+    index,
+    chainsByZip.keys(),
+    (zip, seen, into) => {
+      for (const c of chainsByZip.get(zip) ?? []) {
+        if (!seen.has(c.tlid)) {
+          seen.add(c.tlid);
+          into.push(c);
+        }
+      }
+    },
+    mapNames,
+  );
+}
+
+/** Variant of `postalTowns` reading chains from a compact `ZipChainIndex`. */
+export function postalTownsFromIndex(
+  state: string,
+  abbr: string,
+  index: CityIndex,
+  zipChains: ZipChainIndex,
+  mapNames: ReadonlySet<string>,
+): PostalTowns {
+  return buildPostalTowns(
+    state,
+    abbr,
+    index,
+    zipChains.byZip.keys(),
+    (zip, seen, into) => {
+      for (const zid of zipChains.byZip.get(zip) ?? []) {
+        const tlid = zipChains.tlidAt(zid);
+        if (!seen.has(tlid)) {
+          seen.add(tlid);
+          into.push({ tlid, pts: zipChains.ptsAt(zid) });
+        }
+      }
+    },
+    mapNames,
+  );
 }
 
 /** Each ZIP code a chain's ranges carry, and the chains that carry it. */

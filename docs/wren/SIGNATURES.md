@@ -1450,6 +1450,9 @@ What a Canvas's Paint event draws with: one frame of the canvas's picture.
 - `drawLayer(_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
 - `drawLayer(_,_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String, dx as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
 - `drawLayer(_,_,_)` → `gui/drawing.Painter.drawLayer` — `drawLayer(name as String, dx as Num, dy as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.
+- `drawLayerScaled(_)` → `gui/drawing.Painter.drawLayerScaled` — `drawLayerScaled(name as String) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy under the current scale (linearly resampled for interactive previews such as zooming); false when the canvas has no such layer.
+- `drawLayerScaled(_,_)` → `gui/drawing.Painter.drawLayerScaled` — `drawLayerScaled(name as String, dx as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy under the current scale (linearly resampled for interactive previews such as zooming); false when the canvas has no such layer.
+- `drawLayerScaled(_,_,_)` → `gui/drawing.Painter.drawLayerScaled` — `drawLayerScaled(name as String, dx as Num, dy as Num) as Bool`. Draws the layer named name where its picture would land if drawn now moved by dx, dy under the current scale (linearly resampled for interactive previews such as zooming); false when the canvas has no such layer.
 - `dropLayer(_)` → `gui/drawing.Painter.dropLayer` — `dropLayer(name as String)`. Lets the layer named name go (nothing happens when there is none).
 
 ## EngineSurface (class is Widget, import "gui/engines")
@@ -3620,7 +3623,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `italic()` → `gui/toolkit.Widget.italic` — `italic()`. Slants the text (on), or sets it upright.
 - `italic(_)` → `gui/toolkit.Widget.italic` — `italic(on as Bool)`. Slants the text (on), or sets it upright.
 - `bindItalic(_)` (Wren) — `bindItalic(signal as Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Follows a signal with whether the text is italic.
-- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
+- `cursor(_)` → `gui/toolkit.Widget.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. The pointer's look over the widget.
 - `cursorImage(_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
 - `cursorImage(_,_,_)` → `gui/toolkit.Widget.cursorImage` — `cursorImage(image as String, hotspotX as Num, hotspotY as Num)`. A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look.
@@ -3937,7 +3940,7 @@ How a widget looks in one of its states: a background, a colour, a border, an ou
 - `shadow(_,_,_,_,_)` → `gui/toolkit.Style.shadow` — `shadow(color as Color, offsetX as Num, offsetY as Num, blur as Num, spread as Num)`. Sets a drop shadow: its colour, offset, blur and spread in pixels.
 - `underline()` → `gui/toolkit.Style.underline` — `underline()`. Underlines the text (in `color`, or the text's own).
 - `underline(_)` → `gui/toolkit.Style.underline` — `underline(color as Color)`. Underlines the text (in `color`, or the text's own).
-- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
+- `cursor(_)` → `gui/toolkit.Style.cursor` — `cursor(value as "default" or "pointer" or "text" or "grab" or "grabbing" or "move" or "cell" or "copy" or "crosshair" or "not-allowed" or "none" or "zoom-in" or "zoom-out" or "col-resize" or "row-resize" or "ew-resize" or "ns-resize" or "nesw-resize" or "nwse-resize")`. Sets the pointer's shape over the widget ("pointer", "text", "move"…).
 
 ## SearchField (class is Widget, import "gui/toolkit")
 
@@ -5130,14 +5133,21 @@ Dockable panels around one fixed work area, as in an IDE: the user drags a panel
 - `layoutText()` → `gui/tools.DockLayout.layoutText` — `layoutText() as String`. The current mode's arrangement as text, the form `startupLayout` takes: a designer that let the user arrange the panels stores it.
 - `mode(_)` → `gui/tools.DockLayout.mode` — `mode(name as String)`. Switch to a named mode (or back to `DOCK_DEFAULT_MODE`). Each mode keeps its own arrangement; switching moves the live panel content into the other arrangement — content is never rebuilt.
 - `getMode()` → `gui/tools.DockLayout.getMode` — `getMode() as String`. The current mode's name.
+- `savedLayouts()` → `gui/tools.DockLayout.savedLayouts` — `savedLayouts() as List(of String)`. The names of user-saved layouts, in save order.
+- `activeLayout()` → `gui/tools.DockLayout.activeLayout` — `activeLayout() as String or Null`. The saved layout currently applied, or null once modified or reset.
+- `saveLayout(_)` → `gui/tools.DockLayout.saveLayout` — `saveLayout(name as String)`. Save the current arrangement under `name` (overwriting if it exists).
+- `applyLayout(_)` → `gui/tools.DockLayout.applyLayout` — `applyLayout(name as String)`. Apply a previously saved named layout, moving live panel content without rebuilding it. No-op when `name` is not saved.
+- `deleteLayout(_)` → `gui/tools.DockLayout.deleteLayout` — `deleteLayout(name as String)`. Delete a saved named layout.
+- `layoutsMenu()` → `gui/tools.DockLayout.layoutsMenu` — `layoutsMenu() as Menu`. Ready-made "Layouts" submenu: saved layouts (checked when active), Save Layout…, and Delete Layout ▸ — rebuilt as it opens.
 - `isPanelVisible(_)` → `gui/tools.DockLayout.isPanelVisible` — `isPanelVisible(id as String) as Bool`. Docked, floating or auto-hidden — true until the panel is closed.
 - `slidOut()` → `gui/tools.DockLayout.slidOut` — `slidOut() as String or Null`. The auto-hidden panel currently slid out, or null.
-- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Reset Layout — for an app's own View menu to include as it opens.
+- `viewMenuItems()` → `gui/tools.DockLayout.viewMenuItems` — `viewMenuItems() as List(of Menu)`. Ready-made "View" items, made fresh: the rows of the panels' View commands (one per closable panel, checked while it is docked, tabbed, floating or auto-hidden; choosing it toggles the panel), then Layouts ▸ and Reset Layout — for an app's own View menu to include as it opens.
 - `viewMenu()` → `gui/tools.DockLayout.viewMenu` — `viewMenu() as Menu`. The View items as one menu (the Panels▾ button's), rebuilt as it opens.
 - `panelsButton()` → `gui/tools.DockLayout.panelsButton` — `panelsButton() as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `panelsButton(_)` → `gui/tools.DockLayout.panelsButton` — `panelsButton(shortcut as String) as Button`. The standard Panels▾ button: an icon menu button (the renderer draws its caret) whose menu is `viewMenu()`, filled as it opens so the checks follow the dock. Every dock app puts it LAST in its status bar, at the trailing edge — never in a toolbar. `shortcut` is the hint its tooltip names, when the app binds a key to show the menu.
 - `onLayoutChange(_)` → `gui/tools.DockLayout.onLayoutChange` — `onLayoutChange(fn as Fn(DockLayoutValue))`. The arrangement changed: a panel moved, opened, closed, floated, was pinned or resized.
 - `onPanelNeeded(_)` → `gui/tools.DockLayout.onPanelNeeded` — `onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))`. A panel without `content` is showing for the first time: build it and hand it over with `panelContent(id, widget)`.
+- `onPanelAdopt(_)` → `gui/tools.DockLayout.onPanelAdopt` — `onPanelAdopt(fn as Fn(DockPanelAdoptRequest))`. A panel dropped onto this layout from another DockLayout sharing its drag key (D6). Called after the panel has been docked here.
 
 ## DockLayoutValue (value, import "gui/tools")
 
@@ -5220,40 +5230,6 @@ An artboard of real widgets, one per item, that the user selects, moves, resizes
 - `onContextMenu(_)` → `gui/tools.DesignSurface.onContextMenu` — `onContextMenu(fn as Fn(DesignContextMenu))`. The surface was right-clicked, over an item or not.
 - `onPreview(_)` → `gui/tools.DesignSurface.onPreview` — `onPreview(fn as Fn(DesignSurfacePreviewEvent))`. A drag is previewing: the items it moves or resizes sit where `previewed()` says, not where they are stored (a layer that follows them live — the cords — re-places on it).
 - `onConnect(_)` → `gui/tools.DesignSurface.onConnect` — `onConnect(fn as Fn(DesignConnect))`. A connect drag (F16 § 8.4): a Ctrl-drag or right-button drag from an item, past the drag threshold, reported as it begins, moves and ends. A Ctrl-click that does not drag selects as a click does; a right-click that does not drag opens the context menu on release.
-
-## DocumentTabs (class is Widget, import "gui/tools")
-
-A strip of document tabs over the panes they show, as in an editor: the app owns the list (`tabs`), the strip reports presses, closes and drags as requests, and each tab's pane is built the first time it is in front (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
-
-- `static new()` (Wren) — `new()`. An empty strip: give it `tabs`.
-- `tabs` (Wren) — `tabs as List(of DocumentTab)`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `tabs=(_)` (Wren) — `tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `activeTab` (Wren) — `activeTab as String or Null`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab=(_)` (Wren) — `activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Puts the tab `id` in front (null: none), showing its pane.
-- `empty` (Wren) — `empty as String`. The note shown while it has no tabs ("" shows none).
-- `empty=(_)` (Wren) — `empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))`. The note shown while it has no tabs ("" shows none).
-- `tabs(_)` → `gui/tools.DocumentTabs.tabs` — `tabs(list as List(of DocumentTab))`. The app's tab list. Rows are kept by id, so a new list with a changed record for an id updates that tab in place.
-- `getTabs()` → `gui/tools.DocumentTabs.getTabs` — `getTabs() as List(of DocumentTab)`. The tabs shown.
-- `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))`. Follows a signal of the tab list (see `tabs`).
-- `activeTab()` → `gui/tools.DocumentTabs.activeTab` — `activeTab()`. Puts the tab `id` in front (null: none), showing its pane.
-- `activeTab(_)` → `gui/tools.DocumentTabs.activeTab` — `activeTab(id as String)`. Puts the tab `id` in front (null: none), showing its pane.
-- `getActiveTab()` → `gui/tools.DocumentTabs.getActiveTab` — `getActiveTab() as String or Null`. The id of the tab in front, or null.
-- `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the tab in front (see `activeTab`). Pair it with `onActivate` to keep the signal following the user.
-- `paneContent(_,_)` → `gui/tools.DocumentTabs.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the one it had. (Named `pane…`, not `content`: `Widget.content` is the retained content patch every widget already has.)
-- `empty(_)` → `gui/tools.DocumentTabs.empty` — `empty(text as String)`. The note shown while it has no tabs ("" shows none).
-- `getEmpty()` → `gui/tools.DocumentTabs.getEmpty` — `getEmpty() as String`. The note shown while it has no tabs.
-- `bindEmpty(_)` (Wren) — `bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the note shown while it has no tabs (see `empty`).
-- `emptyState(_)` → `gui/tools.DocumentTabs.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while the tab list is empty.
-- `trailing()` → `gui/tools.DocumentTabs.trailing` — `trailing()`. A widget pinned at the right end of the bar (Terminal's "+").
-- `trailing(_)` → `gui/tools.DocumentTabs.trailing` — `trailing(widget as Widget)`. A widget pinned at the right end of the bar (Terminal's "+").
-- `dragMime(_)` → `gui/tools.DocumentTabs.dragMime` — `dragMime(mime as String)`. Lets tabs be dragged between strips that share `mime` (Terminal's windows). A strip with no `onAdopt` still rejects foreign drags.
-- `releaseContent(_)` → `gui/tools.DocumentTabs.releaseContent` — `releaseContent(id as String) as Widget or Null`. Hand a live pane back to the app WITHOUT disposing it: the widget forgets the id, unparents the pane and returns it. The cross-window move ("lift this tab out alive") calls this before the tab leaves the list; the receiving strip's `pane()` factory returns that same widget.
-- `paneFor(_)` → `gui/tools.DocumentTabs.paneFor` — `paneFor(id as String) as Widget or Null`. The live pane for a tab id, if one has been built.
-- `onPaneNeeded(_)` → `gui/tools.DocumentTabs.onPaneNeeded` — `onPaneNeeded(fn as Fn(DocumentTabsPaneNeededEvent))`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
-- `onClose(_)` → `gui/tools.DocumentTabs.onClose` — `onClose(fn as Fn(DocumentTabsCloseEvent))`. A close REQUEST — the widget never removes the tab itself.
-- `onReorder(_)` → `gui/tools.DocumentTabs.onReorder` — `onReorder(fn as Fn(DocumentTabsReorderEvent))`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `onAdopt(_)` → `gui/tools.DocumentTabs.onAdopt` — `onAdopt(fn as Fn(DocumentTabsAdoptEvent))`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `onActivate(_)` → `gui/tools.DocumentTabs.onActivate` — `onActivate(fn as Fn(DocumentTabsActivateEvent))`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 
 ## DocumentLayout (class is Widget, import "gui/tools")
 
@@ -5357,6 +5333,14 @@ A proposed surface size and where the drag is.
 - `height` — `height as Num`. The height, in pixels.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## DockPanelAdoptRequest (value, import "gui/tools")
+
+A panel dropped onto this layout from another DockLayout sharing its drag key.
+
+- `panel` — `panel as String`. The adopted panel's id.
+- `transferred` — `transferred as Bool`. True when this layout took over the source's live panel (it was not previously declared here); false when this layout already declared the panel and docked its own copy while the source closed its copy.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## DockAnchor (value, import "gui/tools")
 
 Where a closed panel returns to.
@@ -5423,17 +5407,6 @@ A connect drag on a design surface (F16 § 8.4): Ctrl-drag or right-drag from an
 - `y` — `y as Num`. Where the pointer is, in pixels from the surface's top edge.
 - `over` — `over as String or Null`. The item under the pointer (not `from`), or null.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTab (value, import "gui/tools")
-
-One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a changed record for the same id (a shell's OSC title, an editor's dirty bit) updates that row in place, and any drag in flight survives.
-
-- `id` — `id as String`. The tab's id: what every event reports.
-- `title` — `title as String`. The tab's label.
-- `icon` — `icon as String or Null`. `px-` icon name (bare names work too, like every Icon consumer).
-- `dirty` — `dirty as Bool or Null`. Shows the unsaved-changes dot.
-- `closable` — `closable as Bool or Null`. Default true. A non-closable tab shows no close affordance and ignores middle-click.
-- `tooltip` — `tooltip as String or Null`. Shown when the pointer rests on the tab.
 
 ## DocumentAdoptRequest (value, import "gui/tools")
 
@@ -5586,45 +5559,6 @@ What a DesignSurface's Gesture event carries.
 
 What a DesignSurface's Preview event carries.
 
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsPaneNeededEvent (value, import "gui/tools")
-
-What a DocumentTabs's PaneNeeded event carries.
-
-- `id` — `id as String`. The tab `id` is in front for the first time and has no pane yet: build it and hand it over with `paneContent(id, widget)`. The strip hides it while another tab is in front and disposes it when the id leaves the list.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsCloseEvent (value, import "gui/tools")
-
-What a DocumentTabs's Close event carries.
-
-- `id` — `id as String`. A close REQUEST — the widget never removes the tab itself.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsReorderEvent (value, import "gui/tools")
-
-What a DocumentTabs's Reorder event carries.
-
-- `srcId` — `srcId as String`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `targetId` — `targetId as String`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `after` — `after as Bool`. A tab was dragged to another place in the strip: move `srcId` before `targetId` (after it when `after`). A request — the strip does not reorder itself (see applyReorder).
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsAdoptEvent (value, import "gui/tools")
-
-What a DocumentTabs's Adopt event carries.
-
-- `srcId` — `srcId as String`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `targetId` — `targetId as String or Null`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `after` — `after as Bool`. A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped here, before `targetId` (after it when `after`; null: past the last tab). Without it, foreign drags are rejected.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## DocumentTabsActivateEvent (value, import "gui/tools")
-
-What a DocumentTabs's Activate event carries.
-
-- `id` — `id as String`. The user put a tab in front (a press, Enter or the » menu). Reported after its pane is shown — the moment an engine or editor can measure and focus itself.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## DocumentLayoutPaneNeededEvent (value, import "gui/tools")
@@ -5951,7 +5885,7 @@ A vector scene: its size, its shapes, an overlay of handles, and an open text fi
 - `viewBox` — `viewBox as VectorCanvasBounds or Null`. Optional logical coordinates independent of the painted pixel size.
 - `content` — `content as List(of VectorCanvasNode)`. The artwork, back to front (export writes it).
 - `overlay` — `overlay as List(of VectorCanvasNode)`. Selection outlines and handles, drawn above the artwork (never exported).
-- `cursor` — `cursor as "default" or "crosshair" or Null`. The pointer's look over the scene: "default" or "crosshair".
+- `cursor` — `cursor as "default" or "crosshair" or "grab" or "grabbing" or "zoom-in" or "zoom-out" or "move" or "copy" or "pointer" or "text" or Null`. The pointer's look over the scene.
 - `textEditor` — `textEditor as VectorCanvasTextEditor or Null`. A text field editing a text shape in place.
 - `appearance` — `appearance as "plain" or "checker" or Null`. `checker` (default): the artwork at its own size on a transparency checkerboard, flush at the widget's top-left — the host supplies any backdrop and scrolling (Burst hosts it on an `Artboard`). `plain`: no checkerboard, stretched to the widget.
 
@@ -6031,15 +5965,21 @@ A shape's outline.
 
 ## VectorCanvasEffect (value, import "gui/vector")
 
-A visual effect on a shape: a drop shadow, a glow, a blur, or a colour adjustment.
+A visual effect on a shape: a drop/inner shadow, a glow, a bevel, a blur, or a colour adjustment.
 
-- `type` — `type as String`. "shadow", "glow", "blur" or "adjust".
+- `type` — `type as String`. "shadow", "glow", "bevel", "blur" or "adjust".
 - `color` — `color as Color or Null`. A shadow's or glow's colour.
 - `blur` — `blur as Num or Null`. How far a shadow or glow spreads, or a blur's radius.
 - `dx` — `dx as Num or Null`. A shadow's horizontal offset.
 - `dy` — `dy as Num or Null`. A shadow's vertical offset.
+- `inner` — `inner as Bool or Null`. Cast the shadow inside the shape instead of behind it.
+- `mode` — `mode as "inner" or "outer" or "inset" or Null`. Bevel style: "inner" (default, raised inner rim), "outer" (raised outer rim) or "inset" (sunken inner rim).
+- `depth` — `depth as Num or Null`. The bevel rim's thickness, in scene units.
+- `soft` — `soft as Num or Null`. How softly the bevel rim blends, in scene units.
+- `angle` — `angle as Num or Null`. Light source angle, in degrees (135: top-left).
 - `amount` — `amount as Num or Null`. A blur's radius.
 - `brightness` — `brightness as Num or Null`. An adjustment's brightness (1: unchanged).
+- `contrast` — `contrast as Num or Null`. An adjustment's contrast (1: unchanged).
 - `saturation` — `saturation as Num or Null`. An adjustment's saturation (1: unchanged).
 
 ## VectorCanvasTransform (value, import "gui/vector")
@@ -7154,6 +7094,7 @@ Reads and writes files on the desktop's filesystem, the same one Filer shows.
 - `static listMounts()` → `system/files.Files.listMounts` — `listMounts() as List(of MountInfo)`. Every mounted volume: where it is, what stores it, and whether it can be written.
 - `static watch(_,_)` → `system/files.Files.watch` — `watch(prefix as String, fn as Fn(FileChange)) as FileWatch`. Calls fn with each change to anything under prefix, until the watch is cancelled.
 - `static list(_)` → `system/files.Files.list` — `list(path as String) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
+- `static list(_,_)` → `system/files.Files.list` — `list(path as String, options as ListOptions) as List(of FileEntry)`. The files and folders in the folder at path, as FileEntry values.
 - `static stat(_)` → `system/files.Files.stat` — `stat(path as String) as FileEntry or Null`. The entry at path, or null if nothing is there.
 - `static isUserReadOnly(_)` → `system/files.Files.isUserReadOnly` — `isUserReadOnly(path as String) as Bool`. Whether Filer treats path as read-only for the user (system folders under /Home such as the Trash itself).
 - `static exists(_)` → `system/files.Files.exists` — `exists(path as String) as Bool`. Whether a file or folder is at path.

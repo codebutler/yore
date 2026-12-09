@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Omnia",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-book",
   description:
     "Omnia — a multimedia reference library: the 1911 Encyclopædia Britannica, Webster's 1913 dictionary, and more, all offline. A time capsule.",
+  credits: [CREDITS.omniaData],
   keywords: [
     "encyclopedia",
     "encyclopaedia",

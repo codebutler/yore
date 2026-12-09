@@ -2,13 +2,13 @@
 // announced status / screen name / pubkeys are. Also drives the local
 // idle timer that auto-flips Available → Idle after 5 minutes.
 
-import { getLobbyActions, selfPeerId } from "../../../net/chat/lobby.ts";
-import type { LobbyRoom } from "../../../net/chat/lobby.ts";
-import { sign, checkLobbyPresence } from "../../../net/chat/internal/protocol.ts";
-import type { PresencePayload } from "../../../net/chat/internal/protocol.ts";
+import { getLobbyActions, selfPeerId } from "../../chat/internal/lobby.ts";
+import type { LobbyRoom } from "../../chat/internal/lobby.ts";
+import { sign, checkLobbyPresence } from "../../chat/internal/protocol.ts";
+import type { PresencePayload } from "../../chat/internal/protocol.ts";
 import { current as currentIdentity } from "../../identity/internal/keys.ts";
-import { log, dbg, warn, shortPub } from "../../../net/chat/internal/debug.ts";
-import { doorOpen, doorSlam } from "../../../net/chat/internal/sounds.ts";
+import { log, dbg, warn, shortPub } from "../../chat/internal/debug.ts";
+import { doorOpen, doorSlam } from "../../chat/internal/sounds.ts";
 import { activityProp } from "../../awareness/internal/activity.ts";
 import { emit as busEmit, property as busProperty } from "../../bus.ts";
 import { onUserActivity } from "../../../platform/input.ts";

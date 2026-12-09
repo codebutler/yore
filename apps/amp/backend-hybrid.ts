@@ -14,18 +14,18 @@ import { readAudioAsset } from "../../sdk/system/audio/backends.ts";
 // #807 DOM-free port: every `AudioContext`/`AudioNode`/`Window` this file used
 // to hold is gone. The shared platform audio graph is acquired by `init()`;
 // the numbers it needs (currentTime, sampleRate, latency) come from the
-// sdk/platform/audio.ts seam (audioNow/audioSampleRate/workletLatencySec), and
+// sdk/system/audio/device.ts seam (audioNow/audioSampleRate/workletLatencySec), and
 // the one call that genuinely needs the live context (loadWorkletModule) goes
 // through its no-context variant (loadSharedWorkletModule).
 
-import { loadRuntimeBundle } from "../../sdk/platform/vendors/runtime-bundle.ts";
+import { loadRuntimeBundle } from "../../sdk/system/audio/runtime-bundle.ts";
 import {
   ensureAudio,
   loadSharedWorkletModule,
   audioNow,
   audioSampleRate,
   workletLatencySec,
-} from "../../sdk/platform/audio.ts";
+} from "../../sdk/system/audio/device.ts";
 import { getAudioCtx, getMasterGain } from "../../sdk/system/audio/backends.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { observeSeekCompletion, type AmpMidi } from "./backend.ts";

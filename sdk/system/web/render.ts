@@ -37,11 +37,28 @@
 // Shared by host.js (serving peers) and Surf (previewing your own pages),
 // so the hit counter ticks identically whether you or a visitor loads it.
 
-import { createVM } from "../../wren/index.ts";
 import { kvSnapshot, kvSet } from "./storage.ts";
 import { wrenStrExpr, wrenKeysVals } from "./internal/wren-encode.ts";
 import type { PostSignature } from "./post-signature.ts";
 import { postDebug } from "./post-signature.ts";
+
+export interface WrenPageVm {
+  interpret(source: string): Promise<unknown>;
+  dispose(): Promise<void>;
+}
+
+export type WrenPageVmFactory = (opts: {
+  write: (text: string) => void;
+  methods: Record<string, (arg: string, oneWay?: boolean) => unknown>;
+  onError: (type: number, mod: string, line: number, message: string) => void;
+}) => Promise<WrenPageVm>;
+
+let vmFactory: WrenPageVmFactory | null = null;
+
+/** Register the Wren VM factory used to render scripted web pages (wired by the shell). */
+export function registerPageVmFactory(factory: WrenPageVmFactory): void {
+  vmFactory = factory;
+}
 
 // Either tag form. Group 1 is the marker ("=" for short echo, "wren" for a
 // full block); group 2 is the body. The echo form's body is an expression
@@ -224,7 +241,10 @@ async function renderScripted(body: string, ctx: RenderCtx): Promise<string> {
   let buf = "";
   let base = 0; // page line where the block now running starts (0 = prelude)
   const outputs = [];
-  const vm = await createVM({
+  if (!vmFactory) {
+    throw new Error("Web page Wren VM factory is not registered");
+  }
+  const vm = await vmFactory({
     write: (t) => {
       buf += t;
     },

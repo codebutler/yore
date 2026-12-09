@@ -2,6 +2,7 @@ import type { DesktopBootService, DesktopBootServices } from "./boot-services.ts
 import { initNetwork } from "./tray/yorenet.ts";
 import { initInternetToast } from "./internet-toast.ts";
 import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
+import { initSmbTrigger } from "./smb-trigger.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
 import type * as VirtualNetwork from "../sdk/system/vnet.ts";
@@ -17,6 +18,7 @@ function createNetworkBootService(): DesktopBootService {
       own(initNetwork());
       own(initInternetToast());
       own(initAppleTalkTrigger());
+      own(initSmbTrigger());
       if (readLocalStorage("yore.vnet.enabled") !== "0") {
         networkRestore = import("../sdk/system/vnet.ts")
           .then((vnet) => {

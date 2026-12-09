@@ -390,6 +390,8 @@ export interface Directions {
   failure: ReadSignal<string | null>;
   /** The routing worker failed (its message), or null. */
   error: ReadSignal<string | null>;
+  /** The route the map is drawing right now before the stitched plan arrives, or null. */
+  previewRoute: ReadSignal<[number, number][] | null>;
   /** A plan is on its way. */
   busy: ReadSignal<boolean>;
   /** The request the rows make now, as a string ("ready" requests by their
@@ -435,6 +437,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
   const started = signal(false);
   const failure = signal<string | null>(null);
   const error = signal<string | null>(null);
+  const previewRoute = signal<[number, number][] | null>(null);
   const busy = signal(false);
 
   const request = computed(() =>
@@ -506,6 +509,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     const k = untrack(() => key.get());
     lastKey = k;
     dbg("plan cached", r.letters.join(""), r.req.edition);
+    previewRoute.set(null);
     busy.set(false);
     error.set(null);
     failure.set(failureText(res, r.letters));
@@ -524,34 +528,41 @@ export function createDirections(deps: DirectionsDeps): Directions {
     const cacheKey = planCacheKey(r.req);
     const epoch = cacheEpoch;
     const gen = ++generation;
+    previewRoute.set(null);
     busy.set(true);
     dbg("plan", gen, r.letters.join(""));
-    deps.routeClient.plan(r.req).then(
-      (res) => {
-        if (gen !== generation) return;
-        // Replaced by a plan someone else sent: nothing of ours is on its way.
-        if ("superseded" in res) {
+    deps.routeClient
+      .plan(r.req, undefined, (coords) => {
+        if (gen === generation) previewRoute.set(coords);
+      })
+      .then(
+        (res) => {
+          if (gen !== generation) return;
+          previewRoute.set(null);
+          // Replaced by a plan someone else sent: nothing of ours is on its way.
+          if ("superseded" in res) {
+            busy.set(false);
+            lastKey = null;
+            answered.set(k);
+            return;
+          }
+          if (epoch === cacheEpoch) cache.set(cacheKey, res);
+          busy.set(false);
+          error.set(null);
+          failure.set(failureText(res, r.letters));
+          deps.plan.set(res);
+          answered.set(k);
+        },
+        (err: unknown) => {
+          if (gen !== generation) return;
+          previewRoute.set(null);
           busy.set(false);
           lastKey = null;
           answered.set(k);
-          return;
-        }
-        if (epoch === cacheEpoch) cache.set(cacheKey, res);
-        busy.set(false);
-        error.set(null);
-        failure.set(failureText(res, r.letters));
-        deps.plan.set(res);
-        answered.set(k);
-      },
-      (err: unknown) => {
-        if (gen !== generation) return;
-        busy.set(false);
-        lastKey = null;
-        answered.set(k);
-        error.set(err instanceof Error ? err.message : String(err));
-        dbg("plan failed", gen, err);
-      },
-    );
+          error.set(err instanceof Error ? err.message : String(err));
+          dbg("plan failed", gen, err);
+        },
+      );
   }
 
   const stopEffect = effect(() => {
@@ -564,6 +575,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
         cancelTimer();
         generation++;
         lastKey = null;
+        previewRoute.set(null);
         busy.set(false);
         failure.set(null);
         deps.plan.set(null);
@@ -597,6 +609,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     request,
     failure,
     error,
+    previewRoute,
     busy,
     requestKey: key,
     answered,
@@ -620,6 +633,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
       generation++;
       lastKey = null;
       started.set(false);
+      previewRoute.set(null);
       busy.set(false);
       failure.set(null);
       error.set(null);
@@ -630,6 +644,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
       generation++;
       lastKey = null;
       started.set(false);
+      previewRoute.set(null);
       busy.set(false);
       failure.set(null);
       error.set(null);
@@ -666,6 +681,7 @@ export function createDirections(deps: DirectionsDeps): Directions {
     dispose() {
       cancelTimer();
       generation++;
+      previewRoute.set(null);
       stopEffect();
       cacheEffect();
       offEdit();

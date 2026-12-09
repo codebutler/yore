@@ -20,11 +20,13 @@ import { Font } from "../../sdk/std/font.ts";
 import {
   fadeStep,
   pixelRows,
+  PROFILE_W,
   SHIELD_ART,
   silhouetteRows,
   type RibbonChange,
   type RibbonItem,
 } from "./ribbon.ts";
+export { PROFILE_W };
 import { INTERSTATE_BLUE, SIGN_WHITE } from "./shields.ts";
 import { STOP_INKS } from "./map-inks.ts";
 
@@ -45,9 +47,6 @@ export type RibbonFrame = {
    *  out as they go (absent on paper). */
   changes?: RibbonChange[];
 };
-
-/** The profile column's width, px. */
-export const PROFILE_W = 36;
 
 // Columns.
 const MILES_RIGHT = 34;

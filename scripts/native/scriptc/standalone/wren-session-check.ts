@@ -30,7 +30,7 @@ import * as registry from "../../../../sdk/system/apps.ts";
 import { createAppearancePreferences } from "../../../../sdk/system/appearance/internal/preferences.ts";
 import { createRealFileSystem } from "../../../../sdk/system/files/internal/real-file-system.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
-import { createAppDispatcher } from "../../../../sdk/wren/app-dispatch.ts";
+import { createAppDispatcher } from "../../../../sdk/system/scripting/internal/app-dispatch.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import { testHostPlatform } from "../../../../shell/test-host-platform.ts";
 import { createNativeStorage } from "../../storage.ts";

@@ -1,5 +1,6 @@
 # Native apps in workers — the program/compositor split (#1973)
 
+**Issue:** #2703
 **Status:** design, for review (epic #1975, layer 3; pairs with #1974)
 **Written:** 2026-10-26 against `69394bb6e`
 

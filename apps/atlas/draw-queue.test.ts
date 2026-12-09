@@ -1,6 +1,7 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
 import {
+  canPreviewZoom,
   canReuse,
   createDrawQueue,
   mergeTriggers,
@@ -188,5 +189,32 @@ describe("planDraw with a held answer", () => {
       reason: "trigger",
       signature: "base",
     });
+  });
+
+  test("canPreviewZoom covers zoom-in and buffered zoom-out within ratio bounds", () => {
+    const centered: BuiltView = {
+      scale: 100,
+      cx: 10,
+      cy: 20,
+      W: 800,
+      H: 600,
+      signature: "sig",
+      margin: 0.5,
+    };
+    // Zooming in inside range works with margin=0.5 or margin=0.
+    expect(canPreviewZoom(centered, { scale: 180, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(true);
+    // Exceeding upper ratio bound (2.2) triggers crisp rebuild.
+    expect(canPreviewZoom(centered, { scale: 230, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(false);
+    // Buffered margin (0.5 -> layer reach 200) covers small zoom-out around center (ratio >= 800/1160 = 0.69).
+    expect(canPreviewZoom(centered, { scale: 80, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(true);
+    // Zooming out past layer coverage refuses preview.
+    expect(canPreviewZoom(centered, { scale: 60, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(false);
+    // With zero margin, zoom-out refuses immediately while zoom-in at center still works.
+    const unbuffered: BuiltView = { ...centered, margin: 0 };
+    expect(canPreviewZoom(unbuffered, { scale: 90, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(false);
+    expect(canPreviewZoom(unbuffered, { scale: 140, cx: 10, cy: 20 }, 800, 600, "sig")).toBe(true);
+    // Signature or viewport change refuses.
+    expect(canPreviewZoom(centered, { scale: 120, cx: 10, cy: 20 }, 800, 600, "other")).toBe(false);
+    expect(canPreviewZoom(centered, { scale: 120, cx: 10, cy: 20 }, 801, 600, "sig")).toBe(false);
   });
 });

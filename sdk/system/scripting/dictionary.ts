@@ -9,9 +9,6 @@ import { propertyAt } from "../../std/record.ts";
 //       description: string,
 //       args: { <name>: TypeSpec | "string"|"int"|"num"|"bool"|"list"|"record"|"any" },
 //       returns?: TypeSpec,
-//       jsMethod?: string,    // defaults to <verb>; lets the public verb
-//                             // name differ from the back-compat JS method
-//                             // (e.g. compose → openCompose)
 //       raises?: boolean,     // defaults to true: after the verb succeeds the
 //                             // dispatcher restores + raises the target window
 //                             // so the effect is visible (issue #440). Set
@@ -68,7 +65,6 @@ export type VerbDecl = {
   description?: string;
   args?: Record<string, RawSpec>;
   returns?: RawSpec;
-  jsMethod?: string;
   raises?: boolean;
 };
 export type EventDecl = {
@@ -120,7 +116,6 @@ export function normalizeVerb(decl: unknown) {
     description: d.description || "",
     args,
     returns: d.returns ? normalizeSpec(d.returns) : { type: "void" },
-    jsMethod: d.jsMethod,
     raises: d.raises !== false,
   };
 }

@@ -5,7 +5,212 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-04T21:03:26Z</updated>
+  <updated>2026-12-07T15:46:30Z</updated>
+  <entry>
+    <title>Street-Name Lettering at z15 and Five US Atlas Follow-Ups</title>
+    <id>2026-12-07-atlas-street-lettering-and-followups</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-atlas-street-lettering-and-followups.md"/>
+    <published>2026-12-07T15:46:30Z</published>
+    <updated>2026-12-07T15:46:30Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="atlas"/>
+    <category term="typography"/>
+    <category term="tiger"/>
+    <category term="routing"/>
+    <category term="printing"/>
+    <category term="streaming"/>
+    <summary>Turned on road-aligned street-name lettering at zoom 15+ across all street discs, streamed graph.bin v3 directly out of deflate Blobs, wired elevation profiles into printed strip-map booklets, unlocked Play Years on pre-1980 history overlays, added progressive route previews while stitching, and moved graph-router tests onto modern street fixtures.</summary>
+    <content type="text/markdown" src="2026-12-07-atlas-street-lettering-and-followups.md"/>
+  </entry>
+  <entry>
+    <title>Finishing Atlas&#39;s Offscreen Layers and Native Mac Pinch</title>
+    <id>2026-12-07-atlas-layers-and-mac-pinch</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-atlas-layers-and-mac-pinch.md"/>
+    <published>2026-12-07T15:05:00Z</published>
+    <updated>2026-12-07T15:05:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="atlas"/>
+    <category term="performance"/>
+    <category term="skia"/>
+    <category term="graphics"/>
+    <category term="macos"/>
+    <category term="gestures"/>
+    <summary>Wired SDL3 trackpad pinch events through the native macOS hosts so Atlas pinch-to-zoom works natively, then closed the four remaining offscreen-layer cliffs: path-cache eviction on blit frames, hydrography batching, native Skia layer caching, and scaled interactive zoom previews.</summary>
+    <content type="text/markdown" src="2026-12-07-atlas-layers-and-mac-pinch.md"/>
+  </entry>
+  <entry>
+    <title>Bringing Macromedia Fireworks MX back to Burst: live bevels, zoom, pan, eyedropper, and auto shapes</title>
+    <id>2026-12-07-burst-fireworks-live-effects-and-tools</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-burst-fireworks-live-effects-and-tools.md"/>
+    <published>2026-12-07T13:18:00Z</published>
+    <updated>2026-12-07T13:18:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="burst"/>
+    <category term="vector"/>
+    <category term="graphics"/>
+    <category term="skia"/>
+    <category term="svg"/>
+    <category term="fireworks"/>
+    <category term="toolkit"/>
+    <summary>Completed Burst&#39;s remaining v1 spec items from #2711 — live Bevel effects across both SVG and Skia with zero new native Skia bindings, plus Eyedropper, Hand, and Zoom tools — and filled out the rest of the Macromedia Fireworks MX studio loop with Star/Polygon auto shapes, inner shadows, contrast, preset styles, smart alignment guides, subselect inside groups, and a canvas context menu.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, spotless-bobcat" title="Session"/>
+    <content type="text/markdown" src="2026-12-07-burst-fireworks-live-effects-and-tools.md"/>
+  </entry>
+  <entry>
+    <title>Pure-TypeScript SMB client and server, tested live against Windows XP</title>
+    <id>2026-12-07-smb-client-and-server</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-smb-client-and-server.md"/>
+    <published>2026-12-07T09:44:00Z</published>
+    <updated>2026-12-07T09:44:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="smb"/>
+    <category term="cifs"/>
+    <category term="networking"/>
+    <category term="machines"/>
+    <category term="windows"/>
+    <category term="filer"/>
+    <category term="vnet"/>
+    <category term="protocols"/>
+    <summary>Yore now speaks SMB 1.0/CIFS through SMB 3.1.1 as both server and client, implemented from scratch in TypeScript against twelve Microsoft Open Specifications and five RFCs with verbatim spec comments inline. Both sides were verified live against Windows XP Professional running in Machines, which caught three real-world protocol quirks that unit tests missed.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, flying-seahorse" title="Session"/>
+    <content type="text/markdown" src="2026-12-07-smb-client-and-server.md"/>
+  </entry>
+  <entry>
+    <title>Closing the Cross-App Heap: Typed Clients, verb(), and Worker RPC</title>
+    <id>2026-12-07-typed-cross-app-abi-and-isolation</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-typed-cross-app-abi-and-isolation.md"/>
+    <published>2026-12-07T08:25:20Z</published>
+    <updated>2026-12-07T08:25:20Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="architecture"/>
+    <category term="scripting"/>
+    <category term="isolation"/>
+    <category term="typescript"/>
+    <category term="workers"/>
+    <summary>Turned the July app-isolation draft spec into the real cross-app ABI: trusted desktop gating on tellApp, Zod-validated verb() records with output checking, generated typed app clients across all 15 scriptable apps, retirement of jsMethod and direct loadAppModule calls, and a worker-realm RPC bridge.</summary>
+    <content type="text/markdown" src="2026-12-07-typed-cross-app-abi-and-isolation.md"/>
+  </entry>
+  <entry>
+    <title>Sixty-four blocks per module: porting a batched WebAssembly JIT to Machines&#39; QEMU</title>
+    <id>2026-12-07-batched-wasm-jit-for-qemu</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-batched-wasm-jit-for-qemu.md"/>
+    <published>2026-12-07T02:15:30Z</published>
+    <updated>2026-12-07T02:15:30Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="machines"/>
+    <category term="qemu"/>
+    <category term="wasm"/>
+    <category term="jit"/>
+    <category term="performance"/>
+    <summary>Forking ktock/qemu-wasm into codebutler/qemu-wasm to land batched module compilation, register locals, tail-call chaining, an x86-64 goto_ptr lookup cache, and bounded wasmTable slot recycling cut x86-64 guest workloads by more than 2x across all three vendored architectures.</summary>
+    <content type="text/markdown" src="2026-12-07-batched-wasm-jit-for-qemu.md"/>
+  </entry>
+  <entry>
+    <title>Finishing Executor&#39;s Platinum Appearance Manager and Flipping the Default</title>
+    <id>2026-12-07-executor-platinum-appearance-manager</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-07-executor-platinum-appearance-manager.md"/>
+    <published>2026-12-07T00:59:00Z</published>
+    <updated>2026-12-07T00:59:00Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="executor"/>
+    <category term="platinum"/>
+    <category term="mac-os"/>
+    <category term="wasm"/>
+    <category term="emscripten"/>
+    <category term="quickdraw"/>
+    <category term="reverse-engineering"/>
+    <summary>Completing milestones M2 through M4 of Executor&#39;s native Platinum Appearance Manager port — WDEF 63–67, the full CDEF 2–31 control zoo, 21 color schemes, 18 highlight colors, and a pixel-exact visual diff harness — and flipping Yore&#39;s default Executor appearance from System 7 to Platinum.</summary>
+    <content type="text/markdown" src="2026-12-07-executor-platinum-appearance-manager.md"/>
+  </entry>
+  <entry>
+    <title>A 1994 Mac browsing WebRTC peers from the Chooser</title>
+    <id>2026-12-06-yorenet-in-the-chooser</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-yorenet-in-the-chooser.md"/>
+    <published>2026-12-07T00:46:30Z</published>
+    <updated>2026-12-07T00:46:30Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="yorenet"/>
+    <category term="neighbors"/>
+    <category term="classic-mac"/>
+    <category term="wasm"/>
+    <summary>Wrapping up the AfterTalk AppleTalk plan: re-vendoring the upstream HasPassword bit-7 fix, persisting the AFP Desktop DB across restarts, and exposing online YoreNet peers as AppleShare file servers right inside a classic Mac&#39;s Chooser.</summary>
+    <content type="text/markdown" src="2026-12-06-yorenet-in-the-chooser.md"/>
+  </entry>
+  <entry>
+    <title>Running Palm OS inside Yore with PumpkinOS and WebAssembly</title>
+    <id>2026-12-06-pumpkin-palmos-wasm</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-pumpkin-palmos-wasm.md"/>
+    <published>2026-12-06T15:33:01Z</published>
+    <updated>2026-12-06T15:33:01Z</updated>
+    <author><name>Antigravity with Eric</name></author>
+    <category term="pumpkinos"/>
+    <category term="palmos"/>
+    <category term="wasm"/>
+    <category term="emscripten"/>
+    <category term="68k"/>
+    <category term="emulation"/>
+    <category term="vfs"/>
+    <summary>Bringing PumpkinOS and its built-in Motorola 68k emulator into Yore inside an ES module worker — static PilotMain dispatch, synchronous VFSFS persistence, and an Emscripten 7 async-poll deadlock caught on the very first frame.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2692" title="Pull request"/>
+    <content type="text/markdown" src="2026-12-06-pumpkin-palmos-wasm.md"/>
+  </entry>
+  <entry>
+    <title>Winamp plays Amp&#39;s songs</title>
+    <id>2026-12-06-winamp-plays-amps-midi</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-winamp-plays-amps-midi.md"/>
+    <published>2026-12-06T04:22:44Z</published>
+    <updated>2026-12-06T04:22:44Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="wine"/>
+    <category term="winamp"/>
+    <category term="midi"/>
+    <category term="berrry-wine"/>
+    <category term="yorefs"/>
+    <summary>Getting Winamp 2.91 in the Wine app to play the MIDI files Amp ships took one plug-in from a 2003 installer, one stale hook in pc&#39;s live drive, and a SysEx receiver in the emulator.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, modest-rat" title="Session"/>
+    <content type="text/markdown" src="2026-12-06-winamp-plays-amps-midi.md"/>
+  </entry>
+  <entry>
+    <title>GNOME in a window, and the blank screen that was really a missing GPU</title>
+    <id>2026-12-06-gnome-in-a-window</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-gnome-in-a-window.md"/>
+    <published>2026-12-06T03:45:00Z</published>
+    <updated>2026-12-06T03:45:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="linux"/>
+    <category term="debian"/>
+    <category term="unkernel"/>
+    <category term="wayland"/>
+    <category term="gnome"/>
+    <category term="virgl"/>
+    <category term="webgl"/>
+    <category term="performance"/>
+    <summary>We ran a complete GNOME Shell inside one Yore window: Debian sid on unkernel, gnome-shell 51 headless on the guest&#39;s virgl GPU, and GNOME&#39;s own devkit viewer as a plain Wayland client of the desktop. The first attempt worked but went through X11, so we threw it out. The pure-Wayland version drew a blank window, and the cause turned out to be one missing option in Yore&#39;s Wayland host. That option had been keeping every Linux GL app on software rendering.</summary>
+    <link rel="related" href="https://github.com/codebutler/pc/pull/2682" title="Pull request"/>
+    <link rel="related" href="Paseo workspace 25nhaapq, giant-wolf (Claude Code session 4c78577e-adc0-4143-8ff6-49d11f61e275)" title="Session"/>
+    <content type="text/markdown" src="2026-12-06-gnome-in-a-window.md"/>
+  </entry>
+  <entry>
+    <title>Snow Leopard on the desktop: Champagne&#39;s windows become Yore&#39;s</title>
+    <id>2026-12-06-snow-leopard-on-the-desktop</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-06-snow-leopard-on-the-desktop.md"/>
+    <published>2026-12-06T02:49:14Z</published>
+    <updated>2026-12-06T02:49:14Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="champagne"/>
+    <category term="mac-os-x"/>
+    <category term="wasm"/>
+    <category term="workers"/>
+    <category term="rootless"/>
+    <category term="packages"/>
+    <category term="launchservices"/>
+    <category term="volumes"/>
+    <summary>TextEdit, Calculator and Stickies from Mac OS X 10.6, running on Apple&#39;s own libraries over a reimplemented Darwin kernel, now open as ordinary Yore windows. A worker that never comes back from its kernel loop decided almost every design choice.</summary>
+    <link rel="related" href="Paseo agent 88a44090-62f8-4b84-b8c7-f41d90720097 (Claude Code session 620b97c2-1921-491a-b36e-6480c1dc0124)" title="Session"/>
+    <content type="text/markdown" src="2026-12-06-snow-leopard-on-the-desktop.md"/>
+  </entry>
   <entry>
     <title>AIM, a browser it never asked for, and a crash named \&quot;09\&quot;</title>
     <id>2026-12-04-aim-and-the-blank-browser</id>
@@ -1256,6 +1461,23 @@
     <link rel="related" href="https://github.com/codebutler/pc/pull/2423" title="Pull request"/>
     <link rel="related" href="Paseo workspace 25nhaapq, faded-emu" title="Session"/>
     <content type="text/markdown" src="2026-11-13-every-neighbor-knocks.md"/>
+  </entry>
+  <entry>
+    <title>The Mac that never said EOM</title>
+    <id>2026-11-13-the-mac-that-never-said-eom</id>
+    <link rel="alternate" type="text/markdown" href="2026-11-13-the-mac-that-never-said-eom.md"/>
+    <published>2026-11-13T06:10:00Z</published>
+    <updated>2026-11-13T06:10:00Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="appletalk"/>
+    <category term="afp"/>
+    <category term="neighbors"/>
+    <category term="filer"/>
+    <category term="machines"/>
+    <category term="classic-mac"/>
+    <category term="wasm"/>
+    <summary>A classic Mac running in Machines now shows up in Filer ▸ Neighbors by its Macintosh Name, connects over AppleTalk AFP, mounts its shared disks, and reads, previews, edits, and copies files (resource forks included) straight between Yore and System 7.5 — after tracking down two real-Mac wire quirks along the way.</summary>
+    <content type="text/markdown" src="2026-11-13-the-mac-that-never-said-eom.md"/>
   </entry>
   <entry>
     <title>The Mac that had to answer</title>

@@ -5,7 +5,7 @@
 // The two globals that lib genuinely can't type — `localStorage` and
 // `window` itself — are routed through the sdk/platform seam
 // (outside apps/, so it's exempt from the no-DOM gate — the same posture
-// sdk/platform/audio.ts's AudioContext/GainNode seam already uses); this file only
+// sdk/system/audio/device.ts's AudioContext/GainNode seam already uses); this file only
 // ever calls its plain, DOM-free-signature functions, never `window`/
 // `localStorage` directly.
 
@@ -16,14 +16,14 @@ import {
   setItem as lsSetItem,
   removeItem as lsRemoveItem,
   onStorageChange as lsOnStorageChange,
-} from "../../sdk/platform/local-storage.ts";
+} from "../../sdk/system/prefs/local-storage.ts";
 import {
   heapStats,
   heapPct,
   deviceMemory,
   networkStatus as platformNetworkStatus,
   onNetworkChange as platformOnNetworkChange,
-} from "../../sdk/platform/system-info.ts";
+} from "../../sdk/system/environment/host.ts";
 
 // ── Registry (localStorage) ────────────────────────────────────────────
 
@@ -158,7 +158,7 @@ export function networkStatus(): {
 }
 
 export function onNetworkChange(fn: () => void): () => void {
-  // sdk/platform/system-info.ts's onNetworkChange already registers exactly
+  // sdk/system/environment/host.ts's onNetworkChange already registers exactly
   // one `online`, one `offline`, and one `connection.change` listener — the
   // same set the pre-#807 version wired directly. Delegate to it alone;
   // don't add a second registration here.

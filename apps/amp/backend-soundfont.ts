@@ -3,20 +3,20 @@ import { promiseFrom } from "../../sdk/std/promise.ts";
 // Soundfont-player backend: classic web-MIDI engine using gleitz's MIDI.js
 // soundfonts via the soundfont-player UMD library. Percussion is hand-
 // synthesised since the soundfont collection has no drum kit, only melodic
-// instruments (the synthesis itself lives in the sdk/platform/drum-synth.ts
+// instruments (the synthesis itself lives in the sdk/system/audio/device.ts
 // seam — this file is DOM-free under the no-DOM gate, so it can't hold a live
 // AudioContext/AudioNode itself).
 //
 // #807 DOM-free port: every `AudioContext`/`AudioNode` this file used to hold
 // is gone. `getAudioCtx()`/`audioNow()`/`audioOutputLatencySec()` (the
-// sdk/platform/audio.ts seam) supply plain numbers; the live context/destination
+// sdk/system/audio/device.ts seam) supply plain numbers; the live context/destination
 // needed by the UMD `Soundfont.instrument()` call and drum synth remain inside
 // this renderer boundary, so the app module never names a native audio type.
 
 import { loadSampleRuntime } from "../../sdk/system/audio/backends.ts";
-import { ensureAudio, audioNow, audioOutputLatencySec } from "../../sdk/platform/audio.ts";
+import { ensureAudio, audioNow, audioOutputLatencySec } from "../../sdk/system/audio/device.ts";
 import { getAudioCtx, getMasterGain } from "../../sdk/system/audio/backends.ts";
-import { playDrumHit } from "../../sdk/platform/drum-synth.ts";
+import { playDrumHit } from "../../sdk/system/audio/device.ts";
 import type { AmpMidi } from "./backend.ts";
 
 const SOUNDFONT_PLAYER_URL = new URL(
@@ -423,7 +423,7 @@ export class SoundfontBackend {
   }
 
   // ---- Synthesised drum kit (soundfont-player has no drum samples) ----
-  // Actual synthesis lives in the sdk/platform/drum-synth.ts seam —
+  // Actual synthesis lives in the sdk/system/audio/device.ts seam —
   // this file stays DOM-free, so it only dispatches + tracks the returned
   // Stoppable handles for cleanup.
   _playDrumHit(noteNum: number, when: number, velocity: number) {

@@ -1,5 +1,7 @@
 # Compose a new native profile from browser transfers
 
+**Issue:** #2706 (related: #2558)
+
 `scripts/native/compose-profile-transfer.ts` joins the six browser transfer
 sections into **a new profile directory**. It never edits an existing profile.
 Each section is staged and read back by its own importer before a macOS

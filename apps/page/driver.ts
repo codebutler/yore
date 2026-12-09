@@ -47,8 +47,8 @@ import {
 import { pageContextMenu } from "./context-menu.ts";
 import { plainPasteVerdict } from "./paste-policy.ts";
 import type { PageViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
-import { isWindowDocumentEdited } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
+import { isWindowDocumentEdited } from "../../sdk/system/windows/state.ts";
 import {
   SAVE_DEBOUNCE_MS,
   countDoc,

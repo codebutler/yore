@@ -8,6 +8,7 @@ interface PerformanceMemory {
 
 interface ClientHintNavigator {
   deviceMemory?: number;
+  hardwareConcurrency?: number;
   userAgentData?: { mobile?: boolean; platform?: string };
   userAgent: string;
   platform?: string;
@@ -26,6 +27,10 @@ export const browserSystemInfo: SystemInfoHost = {
   },
   deviceMemory() {
     return (navigator as unknown as ClientHintNavigator).deviceMemory ?? null;
+  },
+  hardwareConcurrency() {
+    const cores = (navigator as unknown as ClientHintNavigator).hardwareConcurrency;
+    return typeof cores === "number" && Number.isFinite(cores) && cores > 0 ? cores : null;
   },
   isMobileUserAgent() {
     const browser = navigator as unknown as ClientHintNavigator;

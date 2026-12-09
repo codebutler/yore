@@ -1,5 +1,7 @@
 # Atlas trackpad gestures (Apple Maps feel)
 
+**Issue:** #2705
+
 Goal: Atlas's map answers a Mac trackpad the way Apple Maps does. Two-finger
 scroll pans 1:1 (momentum included, since macOS sends it as scroll events),
 pinch zooms continuously around the cursor, a physical mouse wheel zooms
@@ -30,8 +32,11 @@ Missing:
 2. The DOM desktop's admission listener called `router.wheel` without
    modifiers; pass them.
 
-Native macOS host: its wheel observation (kind 4) has no magnify and the
-producer is out of tree, so a native pinch is reported as a gap, not built.
+Native macOS host: SDL3's `SDL_EVENT_PINCH_UPDATE` (driven by Cocoa's
+`magnifyWithEvent:`) is wired into both the `macos-helper` wheel observation
+(`kind: 4`, `unit: 1`, `pinch: true`) and `metal.mm` (`kind = 5`,
+`values[14] = 1`), emitting `DesktopWheelSample` with `unit: "pixel"`,
+`pinch: true`, and `deltaY = -100 * ln(scale)`.
 
 ## Atlas
 

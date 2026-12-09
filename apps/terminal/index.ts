@@ -24,7 +24,7 @@ import { buildTerminalView, type MenuBounds } from "./view.ts";
 import { createTerminalDriver, type TerminalDriver, type NewTabOpts } from "./terminal-window.ts";
 import { createCommandSession, type CommandRunner } from "./command-session.ts";
 import type { DocumentTearOffRequest } from "../../sdk/gui/document-layout.ts";
-import { setWindowClosePrompt } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { setWindowClosePrompt } from "../../sdk/system/windows/state.ts";
 
 // `mountToolkitWindow` returns the semantic toolkit Window. Terminal only
 // reads its typed frame state and routes policy operations through gui-app.

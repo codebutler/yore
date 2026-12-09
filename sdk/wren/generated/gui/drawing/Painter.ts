@@ -247,6 +247,14 @@ export const Painter = defineValue("Painter", {
       t.bool,
       "Draws the layer named name where its picture would land if drawn now moved by dx, dy (the move rounded to whole device pixels, its pixels copied as they are); false when the canvas has no such layer — never drawn, dropped, or let go when the canvas's size, density or theme changed.",
     ),
+    drawLayerScaled: method(
+      { name: t.string, dx: t.optional(t.num), dy: t.optional(t.num) },
+      t.bool,
+      "Draws the layer named name where its picture would land if drawn now moved by dx, dy under the current scale (linearly resampled for interactive previews such as zooming); false when the canvas has no such layer.",
+      {
+        docs: 'Unlike `drawLayer` (which insists on 1:1 device pixels and never resamples), `drawLayerScaled` lets a layer drawn at one scale stand in smoothly under another scale before being redrawn crisp at rest. Throws when the transform rotates or skews.\n\n```wren\nimport "gui/pictures" for Canvas\nimport "gui/drawing" for Paint\nimport "std/color" for Color\nCanvas.new().onPaint {|e|\n  var p = e.painter\n  p.beginLayer("grid", 0, 0, p.width, p.height)\n  p.drawRect(10, 10, 40, 40, Paint.new().color(Color.accent))\n  p.endLayer()\n  p.save()\n  p.scale(1.5)\n  p.drawLayerScaled("grid", 0, 0)\n  p.restore()\n}\n```',
+      },
+    ),
     dropLayer: method(
       { name: t.string },
       t.void,

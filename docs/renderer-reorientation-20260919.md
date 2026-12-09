@@ -1,5 +1,7 @@
 # Renderer reorientation — 2026-09-19
 
+**Issue:** #2714
+
 This is the current planning entry point for the DOM-decoupling, CanvasKit, and
 Yoga work. It updates the September recovery documents after rebasing onto
 `origin/main` at `6fe6311af71d3d4efd64d452409b8ba7cf7c9bf2`. Those documents remain

@@ -1,6 +1,6 @@
 // Tab strip overflow on real widgets: a renderer that lays a strip out as a
 // row (50px tabs, a 2px gap, a 24px » button) drives Tabs/TabbedPane and
-// DocumentTabs through overflow, the » menu, and selection scrolling in.
+// Segmented through overflow, the » menu, and selection scrolling in.
 
 import { requiredProperty } from "../../../std/testing/required.ts";
 import { required as requiredFixtureValue } from "../../../std/testing/required.ts";
@@ -9,7 +9,6 @@ import { expect, test } from "bun:test";
 import { signal } from "../../../std/signal.ts";
 import { sourceRows } from "../menu-tree.ts";
 import { RecordingRenderer } from "../../widget-kernel.ts";
-import { DocumentTabs, type DocumentTab } from "./document-tabs.ts";
 import { TabbedPane } from "./tabbed-pane.ts";
 import { Segmented } from "./segmented.ts";
 import { toolButtonMenuRow, Button } from "./button.ts";
@@ -22,8 +21,6 @@ const MORE = 24;
 class RowRenderer extends RecordingRenderer {
   width = 600;
   strip: Widget | null = null;
-  /** DocumentTabs' » sits beside its strip, which shrinks when it shows. */
-  beside: (() => Button | null) | null = null;
   override command(
     tree: Parameters<RecordingRenderer["command"]>[0],
     command: Parameters<RecordingRenderer["command"]>[1],
@@ -44,10 +41,7 @@ class RowRenderer extends RecordingRenderer {
       this.strip,
       "sdk/gui/internal/widgets/tab-strip-overflow.test.ts requires this.strip",
     );
-    const beside = this.beside?.() ?? null;
-    const stripWidth = this.width - (beside && !beside.isHidden() ? MORE : 0);
-    if (id === strip.id) return { left: 0, width: stripWidth };
-    if (beside && id === beside.id) return { left: stripWidth, width: MORE };
+    if (id === strip.id) return { left: 0, width: this.width };
     let x = 0;
     for (const node of strip.childNodes as Widget[]) {
       if (node.isHidden()) {
@@ -193,58 +187,4 @@ test("a plain Tabs strip overflows the same way", async () => {
   const button = (tabs.childNodes as Widget[]).find((n) => n instanceof Button) as Button;
   // 200 − 26 = 174: three tabs.
   expect(await menuLabels(button)).toEqual(["t3", "t4", "t5", "t6", "t7", "t8", "t9"]);
-});
-
-interface Doc extends DocumentTab {
-  readonly id: string;
-  readonly title: string;
-}
-
-test("DocumentTabs shows its active tab and lists the hidden ones beside the strip", async () => {
-  const list = signal<readonly Doc[]>(names.map((id) => ({ id, title: id, icon: "file" })));
-  const active = signal<string | null>("t9");
-  const docs = new DocumentTabs()
-    .bindTabs(list)
-    .bindActiveTab(active)
-    .onActivate((id) => {
-      active.set(id);
-    });
-  const bar = docs.childNodes[0] as Widget;
-  const strip = bar.childNodes[0] as Widget;
-  const renderer = new RowRenderer();
-  renderer.width = 300;
-  renderer.strip = strip;
-  const button = () => bar.childNodes.find((n): n is Button => n instanceof Button) ?? null;
-  renderer.beside = button;
-  widgetKernel(docs).mount(renderer, "root");
-  // The reflow runs after mount.
-  await Promise.resolve();
-  await Promise.resolve();
-  const shown = () =>
-    (strip.childNodes as Widget[])
-      .map((row, i) => (row.isHidden() ? null : names[i]))
-      .filter((name) => name !== null);
-  // The strip loses the » button's 24px: 276 holds five tabs, ending at t9.
-  expect(shown()).toEqual(["t5", "t6", "t7", "t8", "t9"]);
-  // The » sits between the strip and the trailing box.
-  expect(bar.childNodes.indexOf(button())).toBe(1);
-  const items = await sourceRows(
-    requiredFixtureValue(
-      toolButtonMenuRow(button()).items,
-      "DocumentTabs shows its active tab and lists the hidden ones beside the strip requires toolButtonMenuRow(button()).items",
-    ),
-  );
-  expect(items.map((item) => item.label)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
-  expect(items[0].iconName).toBe("file");
-
-  const tabMenuItem = requiredFixtureValue(items[2], "third hidden tab menu item");
-  const actionCompletion = requiredProperty(
-    tabMenuItem,
-    "action",
-    "DocumentTabs shows its active tab and lists the hidden ones beside the strip requires stable method action",
-  ).action();
-  expect(active.get()).toBe("t2");
-  expect(shown()).toEqual(["t2", "t3", "t4", "t5", "t6"]);
-
-  await actionCompletion;
 });

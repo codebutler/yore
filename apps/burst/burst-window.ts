@@ -4,21 +4,34 @@
 // capture, measurement, and the floating textarea remain renderer-private.
 
 import { mountedEnvironmentOf, nextFrame } from "../../sdk/gui/environment.ts";
+import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
   newDoc,
   bbox,
+  unionBox,
   createRect,
   createEllipse,
+  createPolygon,
   createLine,
   createPath,
   createText,
   createBitmap,
   syncPathBox,
+  syncAncestors,
   normalizeBox,
+  constrainBox,
+  constrainLineAngle,
+  constrainResizeBox,
+  computeSnapGuides,
+  cloneObject,
+  flipObjects,
+  sampleColorAt,
+  objectRepresentativeColor,
   addObject,
   findById,
   removeById,
   topmostAt,
+  topmostDeepAt,
   objectsInRect,
   moveObj,
   setBox,
@@ -29,6 +42,7 @@ import {
   ungroupObject,
   addLayer,
   removeLayer,
+  moveLayer,
   layerIndex,
   addSlice,
   removeSlice,
@@ -58,12 +72,19 @@ import type {
   BurstObj,
   BurstPathPoint,
   BurstSlice,
+  BurstSnapGuide,
   BurstStroke,
   BurstStyle,
   BurstSymbol,
 } from "./burst-types.ts";
-import type { VectorCanvasNode } from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+import type {
+  VectorCanvasNode,
+  VectorCanvasPngOptions,
+  VectorCanvasState,
+} from "../../sdk/gui/canvas.ts";
 import {
+  Menu,
+  type Artboard,
   type Box,
   type VectorCanvas,
   type VectorCanvasDoubleClick,
@@ -71,14 +92,13 @@ import {
   type VectorCanvasTextEdit,
   type WindowKeySample,
 } from "../../sdk/gui/toolkit.ts";
-import { measureImage } from "../../sdk/platform/canvas.ts";
+import { measureImage } from "../../sdk/system/canvas.ts";
 import { createHistory, type HistoryLabel } from "../../sdk/lib/history.ts";
 import { markDocumentEdited, type DocWin } from "../../sdk/system/documents.ts";
 import { readById, readBlob, writeById, isWritablePath, folder } from "../../sdk/system/files.ts";
 import { promptDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
-import type { BurstViewHandle } from "./view.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { ZOOM_LEVELS, type BurstViewHandle } from "./view.ts";
+import { createWindowInstanceKey, setWindowHistory } from "../../sdk/system/windows/state.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";
 
 export type {
@@ -104,9 +124,12 @@ const UNDO_LIMIT = 40;
 const SHAPE_STEPS: Record<string, HistoryLabel> = {
   rect: { label: "New Rectangle", icon: "square" },
   ellipse: { label: "New Ellipse", icon: "circle" },
+  polygon: { label: "New Star", icon: "star" },
   line: { label: "New Line", icon: "minus" },
 };
 const MIN_SIZE = 2;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 8;
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
@@ -117,12 +140,20 @@ function requiredAt<T>(values: readonly T[], index: number, label: string): T {
 type DragState =
   | { mode: "rotate"; cx: number; cy: number; startRot: number; startAngle: number }
   | { mode: "resize"; handle: string; startBox: BurstBox; recorded: boolean }
-  | { mode: "move"; startX: number; startY: number; recorded: boolean }
+  | { mode: "move"; startX: number; startY: number; recorded: boolean; altClone?: boolean }
   | { mode: "marquee"; originX: number; originY: number; add: boolean; base: Set<BurstId> }
   | { mode: "slice"; originX: number; originY: number; rect: BurstBox | null }
+  | { mode: "zoom"; originX: number; originY: number; alt: boolean; rect: BurstBox | null }
   | { mode: "create"; originX: number; originY: number; created: boolean }
   | { mode: "handle"; idx: number; which: number }
   | { mode: "anchor"; idx: number };
+interface PanState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  scrollLeft: number;
+  scrollTop: number;
+}
 interface PenState {
   points: BurstPathPoint[];
   cursor: { x: number; y: number } | null;
@@ -148,6 +179,10 @@ export interface BurstEntry {
   panels: BurstPanelsHandle | null;
   tool: string;
   snap: boolean;
+  showGrid?: boolean;
+  zoom?: number;
+  activeFill?: string;
+  activeStroke?: string;
   selectedId: BurstId | null;
   selectedIds: Set<BurstId>;
   activeLayerId: BurstId | null;
@@ -155,6 +190,13 @@ export interface BurstEntry {
   history: ReturnType<typeof createHistory> | null;
   unfollow: (() => void) | null;
   drag: DragState | null;
+  pan?: PanState | null;
+  spacePan?: boolean;
+  altHeld?: boolean;
+  scrollPos?: { left: number; top: number };
+  guides?: BurstSnapGuide[];
+  clipboard?: BurstObj[];
+  statusHint?: string | null;
   marquee: BurstBox | null;
   pen: PenState | null;
   editing: { obj: BurstObj; isNew: boolean } | null;
@@ -180,9 +222,22 @@ export interface BurstDriver {
   ready: Promise<void>;
   pickTool(tool: string): void;
   toggleSnap(): void;
+  toggleGrid(): void;
+  zoomIn(): void;
+  zoomOut(): void;
+  setZoom(zoom: number): void;
+  zoomFit(): void;
+  setFillColor(color: string): void;
+  setStrokeColor(color: string): void;
+  swapColors(): void;
   placeImage(): void;
   exitSymbolEdit(): void;
   deleteSelection(): void;
+  duplicateSelection(): void;
+  flipSelection(axis: "h" | "v"): void;
+  copySelection(): void;
+  cutSelection(): void;
+  pasteClipboard(): void;
   groupSelection(): void;
   ungroupSelection(): void;
   reorderSelection(where: "up" | "down" | "front" | "back"): void;
@@ -195,6 +250,8 @@ export interface BurstDriver {
     height: number;
     phase: "preview" | "commit" | "cancel";
   }): void;
+  exportSvg(): string;
+  exportPng(options?: VectorCanvasPngOptions): Promise<Uint8Array>;
   flushSave(): Promise<unknown> | undefined;
   getHistory(): ReturnType<typeof createHistory> | null;
   revertApply(): Promise<void>;
@@ -224,9 +281,17 @@ function observeBurstFailure(completion: Promise<unknown>, label: string): void 
 }
 
 export function createBurstDriver(
-  hosts: { canvas: VectorCanvas; props: Box; layers: Box; layerTools: Box },
+  hosts: { artboard?: Artboard; canvas: VectorCanvas; props: Box; layers: Box; layerTools: Box },
   entry: BurstEntry,
 ): BurstDriver {
+  entry.zoom ??= 1;
+  entry.showGrid ??= false;
+  entry.activeFill ??= "#4a90d9";
+  entry.activeStroke ??= "#1f3a5f";
+  entry.scrollPos ??= { left: 0, top: 0 };
+  entry.guides ??= [];
+  entry.clipboard ??= [];
+  const artboard = hosts.artboard ?? entry.view.artboard;
   const panelsView = createPanelsView(panelCallbacks(entry));
   hosts.props.child(panelsView.props);
   hosts.layers.child(panelsView.layers);
@@ -242,10 +307,47 @@ export function createBurstDriver(
     })
     .onTextEdit((edit) => {
       onTextEdit(entry, edit);
+    })
+    .onRightClick((sample) => {
+      openCanvasContextMenu(entry, sample.x, sample.y);
+    });
+
+  artboard
+    .onOwnScroll((sample) => {
+      entry.scrollPos = { left: sample.left, top: sample.top };
+    })
+    .onPointer((sample) => {
+      return onArtboardPointer(entry, artboard, sample);
+    })
+    .onWheel((sample) => {
+      if (!(sample.modifiers.ctrl || sample.modifiers.meta)) return undefined;
+      if (sample.deltaY === 0) return undefined;
+      zoomStep(entry, sample.deltaY < 0 ? 1 : -1);
+      return { type: "prevent-default" };
     });
 
   entry.win.onKey((e) => {
     if (onKey(entry, e)) e.consume();
+  });
+  entry.win.onKeyStroke((e) => {
+    if (e.inText || entry.editing) return undefined;
+    if (e.key === " ") {
+      const next = e.kind === "down";
+      if (!!entry.spacePan !== next) {
+        entry.spacePan = next;
+        if (!next) entry.pan = null;
+        if (entry.doc) renderCanvasOnly(entry);
+      }
+      return { type: "consume" };
+    }
+    if (e.key === "Alt") {
+      const next = e.kind === "down";
+      if (!!entry.altHeld !== next) {
+        entry.altHeld = next;
+        if (entry.doc && entry.tool === "zoom") renderCanvasOnly(entry);
+      }
+    }
+    return undefined;
   });
 
   const ready = (async () => {
@@ -269,6 +371,9 @@ export function createBurstDriver(
       enabled: () => !entry.readOnly,
     });
     setWindowHistory(entry.win, entry.history);
+    entry.view.setZoom(entry.zoom ?? 1);
+    entry.view.setShowGrid(!!entry.showGrid);
+    entry.view.setActiveColors(entry.activeFill ?? "#4a90d9", entry.activeStroke ?? "#1f3a5f");
     setTool(entry, "select");
     renderAll(entry);
   })();
@@ -284,6 +389,32 @@ export function createBurstDriver(
       entry.snap = !entry.snap;
       entry.view.setSnap(entry.snap);
     },
+    toggleGrid() {
+      entry.showGrid = !entry.showGrid;
+      entry.view.setShowGrid(entry.showGrid);
+      if (entry.doc) renderCanvasOnly(entry);
+    },
+    zoomIn() {
+      zoomStep(entry, 1);
+    },
+    zoomOut() {
+      zoomStep(entry, -1);
+    },
+    setZoom(z) {
+      applyZoom(entry, z);
+    },
+    zoomFit() {
+      zoomFit(entry);
+    },
+    setFillColor(color) {
+      applyActiveFillColor(entry, color);
+    },
+    setStrokeColor(color) {
+      applyActiveStrokeColor(entry, color);
+    },
+    swapColors() {
+      swapActiveColors(entry);
+    },
     placeImage() {
       entry.win.activate();
       const owner = mountedEnvironmentOf(entry.win);
@@ -296,6 +427,21 @@ export function createBurstDriver(
     },
     deleteSelection() {
       if (!entry.readOnly) deleteSelection(entry);
+    },
+    duplicateSelection() {
+      if (!entry.readOnly) duplicateSelection(entry);
+    },
+    flipSelection(axis) {
+      if (!entry.readOnly) flipSelection(entry, axis);
+    },
+    copySelection() {
+      if (!entry.readOnly) copySelection(entry);
+    },
+    cutSelection() {
+      if (!entry.readOnly) cutSelection(entry);
+    },
+    pasteClipboard() {
+      if (!entry.readOnly) pasteClipboard(entry);
     },
     groupSelection() {
       if (!entry.readOnly) groupSelection(entry);
@@ -337,6 +483,12 @@ export function createBurstDriver(
         `Resize Document → ${String(width)} × ${String(height)}`,
       );
     },
+    exportSvg() {
+      return withUnitZoomScene(entry, () => entry.view.canvas.exportSvg());
+    },
+    exportPng(options) {
+      return withUnitZoomScene(entry, () => entry.view.canvas.exportPng(options));
+    },
     flushSave() {
       return flushSave(entry);
     },
@@ -372,6 +524,14 @@ function panelCallbacks(entry: BurstEntry): BurstPanelsCallbacks {
     },
     deleteLayer: () => {
       deleteLayerAction(entry);
+    },
+    moveLayer: (dir: 1 | -1) => {
+      moveLayerAction(entry, dir);
+    },
+    renameLayer: (id: BurstId) => renameLayerAction(entry, id),
+    renameObject: (id: BurstId) => renameObjectAction(entry, id),
+    flipSelection: (axis: "h" | "v") => {
+      flipSelection(entry, axis);
     },
     toggleLayerVisible: (id: BurstId) => {
       toggleLayerFlag(entry, id, "visible");
@@ -484,7 +644,18 @@ function toggleSelection(entry: BurstEntry, id: BurstId): void {
   renderAll(entry);
 }
 
+function syncSwatchesFromSelection(entry: BurstEntry): void {
+  const obj = selectedObj(entry);
+  if (obj) {
+    const fillCol = obj.fill?.type === "solid" ? obj.fill.color : obj.fill?.stops[0]?.color;
+    if (fillCol) entry.activeFill = fillCol;
+    if (obj.stroke && obj.stroke.width > 0) entry.activeStroke = obj.stroke.color;
+  }
+  entry.view.setActiveColors(entry.activeFill ?? "#4a90d9", entry.activeStroke ?? "#1f3a5f");
+}
+
 function renderAll(entry: BurstEntry): void {
+  syncSwatchesFromSelection(entry);
   renderCanvasOnly(entry);
   const propsPanels = entry.panels;
   if (!propsPanels) throw new TypeError("Burst properties panels are unavailable");
@@ -495,50 +666,89 @@ function renderAll(entry: BurstEntry): void {
   entry.view.setStatus(statusText(entry));
 }
 
-function renderCanvasOnly(entry: BurstEntry): void {
-  entry.view.setDocSize(documentFor(entry).width, documentFor(entry).height);
-  entry.view.setDocResizable(!entry.readOnly);
-  entry.view.setEditable(!entry.readOnly);
-  entry.view.setHistoryState(!!entry.history?.canUndo(), !!entry.history?.canRedo());
+function canvasCursorFor(entry: BurstEntry): NonNullable<VectorCanvasState["cursor"]> {
+  if (entry.pan) return "grabbing";
+  if (entry.tool === "hand" || entry.spacePan) return "grab";
+  if (entry.tool === "zoom") return entry.altHeld ? "zoom-out" : "zoom-in";
+  if (entry.tool === "text") return "text";
+  if (entry.tool === "select" || entry.tool === "subselect") return "default";
+  return "crosshair";
+}
+
+function buildSceneState(entry: BurstEntry, zoom: number): VectorCanvasState {
+  const doc = documentFor(entry);
   const surface = createVectorSurface();
-  renderDoc(surface, documentFor(entry));
+  renderDoc(surface, doc);
+  const showGrid = !!entry.showGrid || zoom >= 4;
   if (entry.pen) {
-    drawPenPreview(entry, surface);
+    drawPenPreview(entry, surface, zoom);
   } else if (entry.tool === "subselect") {
     const obj = selectedObj(entry);
     if (obj?.kind === "path") {
-      drawPathEdit(surface, documentFor(entry), obj, 1);
+      drawPathEdit(surface, doc, obj, zoom, showGrid);
     } else {
-      drawSelection(surface, documentFor(entry), [], null, 1, documentFor(entry).slices);
+      drawSelection(surface, doc, obj ? [obj] : [], null, zoom, doc.slices, entry.guides, showGrid);
     }
   } else {
-    const objs = entry.tool === "select" ? selectedObjs(entry) : [];
-    drawSelection(surface, documentFor(entry), objs, entry.marquee, 1, documentFor(entry).slices);
+    const showSel =
+      entry.tool === "select" ||
+      entry.tool === "eyedropper" ||
+      entry.tool === "hand" ||
+      entry.tool === "zoom";
+    const objs = showSel ? selectedObjs(entry) : [];
+    drawSelection(surface, doc, objs, entry.marquee, zoom, doc.slices, entry.guides, showGrid);
   }
   const editing = entry.editing;
-  entry.view.canvas.scene(
-    surface.state({
-      cursor: entry.tool === "select" || entry.tool === "subselect" ? "default" : "crosshair",
-      ...(editing
-        ? {
-            textEditor: {
-              key: String(editing.obj.id),
-              value: editing.obj.text ?? "",
-              x: editing.obj.x,
-              y: editing.obj.y,
-              width: Math.max(40, editing.obj.w),
-              height: Math.max(editing.obj.size ?? 0, editing.obj.h),
-              fontFamily: editing.obj.font,
-              fontSize: editing.obj.size,
-              lineHeight: editing.obj.lineHeight,
-              color: sceneColor(
-                (editing.obj.fill?.type === "solid" ? editing.obj.fill.color : null) ?? "#000",
-              ),
-            },
-          }
-        : {}),
-    }),
-  );
+  const scaledWidth = Math.max(1, Math.round(doc.width * zoom));
+  const scaledHeight = Math.max(1, Math.round(doc.height * zoom));
+  return surface.state({
+    width: scaledWidth,
+    height: scaledHeight,
+    ...(zoom === 1 ? {} : { viewBox: { x: 0, y: 0, width: doc.width, height: doc.height } }),
+    cursor: canvasCursorFor(entry),
+    ...(editing
+      ? {
+          textEditor: {
+            key: String(editing.obj.id),
+            value: editing.obj.text ?? "",
+            x: editing.obj.x,
+            y: editing.obj.y,
+            width: Math.max(40, editing.obj.w),
+            height: Math.max(editing.obj.size ?? 0, editing.obj.h),
+            fontFamily: editing.obj.font,
+            fontSize: editing.obj.size,
+            lineHeight: editing.obj.lineHeight,
+            color: sceneColor(
+              (editing.obj.fill?.type === "solid" ? editing.obj.fill.color : null) ?? "#000",
+            ),
+          },
+        }
+      : {}),
+  });
+}
+
+/** Run an export operation against a 1× document scene so zoomed views still
+ *  export SVG/PNG at the document's true logical dimensions and slice rects. */
+function withUnitZoomScene<T>(entry: BurstEntry, run: () => T): T {
+  const z = entry.zoom ?? 1;
+  if (z === 1 || !entry.doc) return run();
+  entry.view.canvas.scene(buildSceneState(entry, 1));
+  try {
+    return run();
+  } finally {
+    entry.view.canvas.scene(buildSceneState(entry, z));
+  }
+}
+
+function renderCanvasOnly(entry: BurstEntry): void {
+  const doc = documentFor(entry);
+  const zoom = entry.zoom ?? 1;
+  entry.view.setDocSize(doc.width, doc.height);
+  entry.view.setDocResizable(!entry.readOnly);
+  entry.view.setEditable(!entry.readOnly);
+  entry.view.setHistoryState(!!entry.history?.canUndo(), !!entry.history?.canRedo());
+  entry.view.setClipboardState(entry.selectedIds.size > 0, (entry.clipboard?.length ?? 0) > 0);
+  entry.view.canvas.scene(buildSceneState(entry, zoom));
 }
 
 function saveStyleFromSelection(entry: BurstEntry): Promise<void> | undefined {
@@ -568,10 +778,12 @@ async function exportSlice(entry: BurstEntry, slice: BurstSlice): Promise<void> 
   });
   if (!target) return;
   try {
-    const bytes = await entry.view.canvas.exportPng({
-      scale: 2,
-      region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
-    });
+    const bytes = await withUnitZoomScene(entry, () =>
+      entry.view.canvas.exportPng({
+        scale: 2,
+        region: { x: slice.x, y: slice.y, width: slice.w, height: slice.h },
+      }),
+    );
     const { write: vfsWrite } = await import("../../sdk/system/files.ts");
     const blob = new Blob([bytes.slice().buffer], { type: "image/png" });
     await vfsWrite(target, {
@@ -595,7 +807,7 @@ function applyStyleToSelection(entry: BurstEntry, style: BurstStyle): void {
   scheduleSave(entry);
 }
 
-function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void {
+function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder, zoom = 1): void {
   const doc = entry.doc;
   const pen = entry.pen;
   if (!pen) throw new TypeError("Burst pen preview has no active path");
@@ -607,13 +819,13 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
     y1,
     x2,
     y2,
-    stroke: { color, width: 1 },
+    stroke: { color, width: 1 / zoom },
   });
   if (pts.length) {
     const path = {
       ...pathGeometry({ points: pts, closed: false }),
       paint: { type: "none" as const },
-      stroke: { color: Color.hex("#1e90ff"), width: 1 },
+      stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
     } as VectorCanvasNode;
     nodes.push(path);
     const lastPt = requiredAt(pts, pts.length - 1, "Burst pen point");
@@ -630,21 +842,22 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
           kind: "ellipse",
           cx: h[0],
           cy: h[1],
-          radiusX: 3,
-          radiusY: 3,
+          radiusX: 3 / zoom,
+          radiusY: 3 / zoom,
           paint: { type: "solid", color: Color.hex("#1e90ff") },
         });
       }
     }
+    const as = 6 / zoom;
     for (const p of pts) {
       nodes.push({
         kind: "rectangle",
-        x: p.x - 3,
-        y: p.y - 3,
-        width: 6,
-        height: 6,
+        x: p.x - as / 2,
+        y: p.y - as / 2,
+        width: as,
+        height: as,
         paint: { type: "solid", color: Color.hex("#ffffff") },
-        stroke: { color: Color.hex("#1e90ff"), width: 1 },
+        stroke: { color: Color.hex("#1e90ff"), width: 1 / zoom },
       });
     }
   }
@@ -653,6 +866,12 @@ function drawPenPreview(entry: BurstEntry, surface: VectorSurfaceBuilder): void 
 }
 
 function statusText(entry: BurstEntry): string {
+  if (entry.statusHint) return entry.statusHint;
+  if (entry.tool === "hand" || entry.spacePan) return "Hand — drag to pan canvas";
+  if (entry.tool === "zoom")
+    return "Zoom — click to zoom in, Alt+click to zoom out, drag to zoom region";
+  if (entry.tool === "eyedropper")
+    return "Eyedropper — click to sample fill, Shift+click for stroke";
   if (entry.selectedIds.size > 1) return `${String(entry.selectedIds.size)} objects selected`;
   const obj = selectedObj(entry);
   if (obj) {
@@ -697,8 +916,26 @@ function maybeSnap(entry: BurstEntry, v: number): number {
 function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (e.button !== 0) return;
   entry.win.activate();
-  if (entry.readOnly) return; // peers follow the host's view, no editing
+  if (entry.pan || entry.tool === "hand" || entry.spacePan) return;
   const p = e;
+
+  if (entry.tool === "zoom") {
+    entry.drag = {
+      mode: "zoom",
+      originX: p.x,
+      originY: p.y,
+      alt: e.modifiers.alt,
+      rect: null,
+    };
+    return;
+  }
+
+  if (entry.readOnly) return; // peers follow the host's view, no editing
+
+  if (entry.tool === "eyedropper") {
+    sampleWithEyedropper(entry, p.x, p.y, e.modifiers.shift, e.modifiers.alt);
+    return;
+  }
 
   if (entry.tool === "select") {
     const obj = selectedObj(entry);
@@ -730,7 +967,13 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
         selectObject(entry, hit.id);
       }
       entry.drag = entry.selectedIds.has(hit.id)
-        ? { mode: "move", startX: p.x, startY: p.y, recorded: false }
+        ? {
+            mode: "move",
+            startX: p.x,
+            startY: p.y,
+            recorded: false,
+            altClone: e.modifiers.alt,
+          }
         : null;
     } else {
       if (!e.modifiers.shift && entry.selectedIds.size) selectObject(entry, null);
@@ -755,9 +998,18 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
       else if (anchorIdx !== undefined) entry.drag = { mode: "anchor", idx: anchorIdx };
       return;
     }
-    const hit = topmostAt(documentFor(entry), p.x, p.y);
-    selectObject(entry, hit && hit.kind === "path" ? hit.id : null);
-    entry.drag = null;
+    const handle = e.hit?.kind === "handle" ? e.hit.key : null;
+    if (handle && obj && obj.kind !== "path" && entry.selectedIds.size === 1) {
+      entry.history?.record(`Resize ${objectStepName(obj)}`);
+      entry.drag = { mode: "resize", handle, startBox: bbox(obj), recorded: true };
+      return;
+    }
+    const hit = topmostDeepAt(documentFor(entry), p.x, p.y);
+    selectObject(entry, hit ? hit.id : null);
+    entry.drag =
+      hit && hit.kind !== "path"
+        ? { mode: "move", startX: p.x, startY: p.y, recorded: false }
+        : null;
     return;
   }
 
@@ -769,7 +1021,8 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   if (entry.tool === "pen") {
     const pt = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const pts = entry.pen?.points;
-    if (pts && pts.length >= 3 && dist(pt, requiredAt(pts, 0, "Burst pen point")) <= CLOSE_DIST) {
+    const closeDist = CLOSE_DIST / (entry.zoom ?? 1);
+    if (pts && pts.length >= 3 && dist(pt, requiredAt(pts, 0, "Burst pen point")) <= closeDist) {
       finishPen(entry, true);
       return;
     }
@@ -789,6 +1042,7 @@ function onPointerDown(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     const y = maybeSnap(entry, p.y);
     entry.history?.record({ label: "New Text", icon: "text-box" });
     const obj = createText(documentFor(entry), x, y, "");
+    if (entry.activeFill) obj.fill = { type: "solid", color: entry.activeFill };
     addToActiveLayer(entry, obj);
     selOnly(entry, obj.id);
     openTextEditor(entry, obj, true);
@@ -816,6 +1070,8 @@ function finishPen(entry: BurstEntry, closed: boolean): void {
   }
   entry.history?.record({ label: "New Path", icon: "pen-square" });
   const obj = createPath(documentFor(entry), pen.points, closed);
+  if (closed && entry.activeFill) obj.fill = { type: "solid", color: entry.activeFill };
+  if (obj.stroke && entry.activeStroke) obj.stroke.color = entry.activeStroke;
   addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   setTool(entry, "select");
@@ -828,7 +1084,10 @@ function beginShape(entry: BurstEntry, drag: Extract<DragState, { mode: "create"
   let obj: BurstObj;
   if (entry.tool === "rect") obj = createRect(documentFor(entry), x, y, 0, 0) as BurstObj;
   else if (entry.tool === "ellipse") obj = createEllipse(documentFor(entry), x, y, 0, 0);
+  else if (entry.tool === "polygon") obj = createPolygon(documentFor(entry), x, y, 0, 0);
   else obj = createLine(documentFor(entry), x, y, x, y);
+  if (obj.fill && entry.activeFill) obj.fill = { type: "solid", color: entry.activeFill };
+  if (obj.stroke && entry.activeStroke) obj.stroke.color = entry.activeStroke;
   addToActiveLayer(entry, obj);
   selOnly(entry, obj.id);
   drag.created = true;
@@ -838,6 +1097,14 @@ function beginShape(entry: BurstEntry, drag: Extract<DragState, { mode: "create"
 function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   const p = e;
   entry.view.setCoords(`${String(Math.round(p.x))}, ${String(Math.round(p.y))}`);
+  if (entry.tool === "eyedropper" && !entry.drag) {
+    const sampled = sampleColorAt(documentFor(entry), p.x, p.y);
+    entry.statusHint = sampled
+      ? `Eyedropper: ${sampled.color} (${sampled.source}) — click fill, Shift+click stroke`
+      : "Eyedropper: transparent";
+    entry.view.setStatus(statusText(entry));
+    return;
+  }
   if (entry.pen) {
     entry.pen.cursor = { x: maybeSnap(entry, p.x), y: maybeSnap(entry, p.y) };
     const ai = entry.pen.activeIndex;
@@ -851,6 +1118,14 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
   }
   const drag = entry.drag;
   if (!drag) return;
+
+  if (drag.mode === "zoom") {
+    const rect = normalizeBox(drag.originX, drag.originY, p.x, p.y);
+    drag.rect = rect;
+    entry.marquee = rect.w >= 6 || rect.h >= 6 ? rect : null;
+    renderCanvasOnly(entry);
+    return;
+  }
 
   if (drag.mode === "slice") {
     drag.rect = normalizeBox(drag.originX, drag.originY, snapPx(p.x), snapPx(p.y));
@@ -876,33 +1151,77 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
 
   if (drag.mode === "move") {
     if (!drag.recorded) {
-      entry.history?.record(`Move ${objectsStepName(selectedObjs(entry))}`);
+      if (drag.altClone) {
+        const doc = documentFor(entry);
+        const originals = orderedSelection(entry);
+        if (originals.length) {
+          entry.history?.record(`Clone ${objectsStepName(originals)}`);
+          const clones = originals.map((o) => {
+            const copy = cloneObject(doc, o, 0, 0);
+            addToActiveLayer(entry, copy);
+            return copy;
+          });
+          entry.selectedIds = new Set(clones.map((c) => c.id));
+          entry.selectedId = clones.at(-1)?.id ?? null;
+        }
+        drag.altClone = false;
+      } else {
+        entry.history?.record(`Move ${objectsStepName(selectedObjs(entry))}`);
+      }
       drag.recorded = true;
     }
     let dx = p.x - drag.startX;
     let dy = p.y - drag.startY;
+    const moving = selectedObjs(entry);
+    const activeObj = selectedObj(entry) ?? obj;
     if (entry.snap) {
-      dx = snapPx(obj.x + dx) - obj.x;
-      dy = snapPx(obj.y + dy) - obj.y;
+      dx = snapPx(activeObj.x + dx) - activeObj.x;
+      dy = snapPx(activeObj.y + dy) - activeObj.y;
     }
-    for (const o of selectedObjs(entry)) moveObj(o, dx, dy);
+    const selBox = unionBox(moving);
+    if (entry.snap && selBox && !e.modifiers.alt) {
+      const proposed = { x: selBox.x + dx, y: selBox.y + dy, w: selBox.w, h: selBox.h };
+      const snapped = computeSnapGuides(
+        documentFor(entry),
+        entry.selectedIds,
+        proposed,
+        5 / (entry.zoom ?? 1),
+      );
+      dx += snapped.dx;
+      dy += snapped.dy;
+      entry.guides = snapped.guides;
+    } else {
+      entry.guides = [];
+    }
+    for (const o of moving) {
+      moveObj(o, dx, dy);
+      const found = findById(documentFor(entry), o.id);
+      if (found?.parents.length) syncAncestors(found.parents);
+    }
     drag.startX += dx;
     drag.startY += dy;
   } else if (drag.mode === "create") {
     const x = maybeSnap(entry, p.x);
     const y = maybeSnap(entry, p.y);
     if (obj.kind === "line") {
-      obj.x2 = x;
-      obj.y2 = y;
+      const end = e.modifiers.shift
+        ? constrainLineAngle(drag.originX, drag.originY, x, y)
+        : { x, y };
+      obj.x2 = maybeSnap(entry, end.x);
+      obj.y2 = maybeSnap(entry, end.y);
     } else {
-      const box = normalizeBox(drag.originX, drag.originY, x, y);
+      const box = e.modifiers.shift
+        ? constrainBox(drag.originX, drag.originY, x, y)
+        : normalizeBox(drag.originX, drag.originY, x, y);
       obj.x = box.x;
       obj.y = box.y;
       obj.w = box.w;
       obj.h = box.h;
     }
   } else if (drag.mode === "resize") {
-    applyResize(entry, obj, drag, p);
+    applyResize(entry, obj, drag, p, e.modifiers.shift);
+    const found = findById(documentFor(entry), obj.id);
+    if (found?.parents.length) syncAncestors(found.parents);
   } else if (drag.mode === "rotate") {
     const ang = (Math.atan2(p.y - drag.cy, p.x - drag.cx) * 180) / Math.PI;
     let rot = drag.startRot + (ang - drag.startAngle);
@@ -925,6 +1244,8 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
       a.h2 = [a.h2[0] + dx, a.h2[1] + dy];
     }
     syncPathBox(obj);
+    const found = findById(documentFor(entry), obj.id);
+    if (found?.parents.length) syncAncestors(found.parents);
   } else if (drag.mode === "handle" && obj.kind === "path") {
     const points = obj.points;
     if (!points) throw new TypeError("Burst path has no editable points");
@@ -934,6 +1255,8 @@ function onPointerMove(entry: BurstEntry, e: VectorCanvasPointerSample): void {
     a[key] = [p.x, p.y];
     if (a[other] && !e.modifiers.alt) a[other] = [2 * a.x - p.x, 2 * a.y - p.y];
     syncPathBox(obj);
+    const found = findById(documentFor(entry), obj.id);
+    if (found?.parents.length) syncAncestors(found.parents);
   }
   renderAll(entry);
 }
@@ -943,6 +1266,7 @@ function applyResize(
   obj: BurstObj,
   drag: Extract<DragState, { mode: "resize" }>,
   p: { x: number; y: number },
+  constrain = false,
 ): void {
   const b = { ...drag.startBox };
   let x1 = b.x;
@@ -956,7 +1280,8 @@ function applyResize(
   if (h.includes("e")) x2 = px;
   if (h.includes("n")) y1 = py;
   if (h.includes("s")) y2 = py;
-  const box = normalizeBox(x1, y1, x2, y2);
+  let box = normalizeBox(x1, y1, x2, y2);
+  if (constrain) box = constrainResizeBox(drag.startBox, h, box);
   if (box.w < MIN_SIZE) box.w = MIN_SIZE;
   if (box.h < MIN_SIZE) box.h = MIN_SIZE;
   setBox(obj, box);
@@ -971,6 +1296,17 @@ function onPointerUp(entry: BurstEntry): void {
   if (!entry.drag) return;
   const drag = entry.drag;
   entry.drag = null;
+  entry.guides = [];
+
+  if (drag.mode === "zoom") {
+    entry.marquee = null;
+    if (drag.rect && drag.rect.w >= 8 && drag.rect.h >= 8) {
+      zoomToRect(entry, drag.rect);
+    } else {
+      zoomStep(entry, drag.alt ? -1 : 1, { x: drag.originX, y: drag.originY });
+    }
+    return;
+  }
 
   if (drag.mode === "marquee") {
     entry.marquee = null;
@@ -1005,7 +1341,11 @@ function onPointerUp(entry: BurstEntry): void {
   if (drag.mode === "create" && obj) {
     setTool(entry, "select");
   }
-  if (obj && entry.snap) setBox(obj, snapBox(bbox(obj)));
+  if (obj && entry.snap) {
+    setBox(obj, snapBox(bbox(obj)));
+    const found = findById(documentFor(entry), obj.id);
+    if (found?.parents.length) syncAncestors(found.parents);
+  }
   renderAll(entry);
   scheduleSave(entry);
 }
@@ -1143,8 +1483,414 @@ function scheduleSave(entry: BurstEntry): void {
 function setTool(entry: BurstEntry, tool: string): void {
   if (entry.pen && tool !== "pen") finishPen(entry, false);
   entry.tool = tool;
+  entry.statusHint = null;
+  entry.guides = [];
   entry.view.setActiveTool(tool);
   renderAll(entry);
+}
+
+// ── Panning (Hand tool, Spacebar hold, middle-mouse drag) ─────────────
+function onArtboardPointer(
+  entry: BurstEntry,
+  artboard: Artboard,
+  p: {
+    phase: "down" | "move" | "up" | "cancel" | "enter" | "leave";
+    pointerId: number;
+    button: number;
+    clientX: number;
+    clientY: number;
+  },
+): { type: "prevent-default" } | undefined {
+  if (p.phase === "down") {
+    const wantsPan =
+      p.button === 1 || (p.button === 0 && (entry.tool === "hand" || !!entry.spacePan));
+    if (!wantsPan) return undefined;
+    entry.win.activate();
+    artboard.capturePointer(p.pointerId);
+    const scroll = entry.scrollPos ?? { left: 0, top: 0 };
+    entry.pan = {
+      pointerId: p.pointerId,
+      startX: p.clientX,
+      startY: p.clientY,
+      scrollLeft: scroll.left,
+      scrollTop: scroll.top,
+    };
+    if (entry.doc) renderCanvasOnly(entry);
+    return { type: "prevent-default" };
+  }
+  const pan = entry.pan;
+  if (!pan || p.pointerId !== pan.pointerId) return undefined;
+  if (p.phase === "move") {
+    const left = Math.max(0, Math.round(pan.scrollLeft - (p.clientX - pan.startX)));
+    const top = Math.max(0, Math.round(pan.scrollTop - (p.clientY - pan.startY)));
+    entry.scrollPos = { left, top };
+    artboard.scrollTo(left, top);
+    return { type: "prevent-default" };
+  }
+  if (p.phase === "up" || p.phase === "cancel") {
+    entry.pan = null;
+    if (entry.doc) renderCanvasOnly(entry);
+    return { type: "prevent-default" };
+  }
+  return undefined;
+}
+
+// ── Zooming (Zoom tool, commands, wheel, statusbar dropdown) ──────────
+function applyZoom(
+  entry: BurstEntry,
+  nextZoom: number,
+  anchorDoc?: { x: number; y: number },
+): void {
+  if (!entry.doc) return;
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(nextZoom * 100) / 100));
+  entry.zoom = clamped;
+  entry.view.setZoom(clamped);
+  renderCanvasOnly(entry);
+  if (anchorDoc) {
+    const artboard = entry.view.artboard;
+    const view = artboard.measureLayout();
+    const left = Math.max(0, Math.round(anchorDoc.x * clamped - view.width / 2));
+    const top = Math.max(0, Math.round(anchorDoc.y * clamped - view.height / 2));
+    nextFrame(artboard, () => {
+      entry.scrollPos = { left, top };
+      artboard.scrollTo(left, top);
+    });
+  }
+}
+
+function zoomStep(entry: BurstEntry, dir: 1 | -1, anchorDoc?: { x: number; y: number }): void {
+  const current = entry.zoom ?? 1;
+  if (dir > 0) {
+    const next = ZOOM_LEVELS.find((z) => z > current + 0.005) ?? MAX_ZOOM;
+    applyZoom(entry, next, anchorDoc);
+  } else {
+    let next: number = MIN_ZOOM;
+    for (const z of ZOOM_LEVELS) {
+      if (z < current - 0.005) next = z;
+    }
+    applyZoom(entry, next, anchorDoc);
+  }
+}
+
+function zoomFit(entry: BurstEntry): void {
+  const doc = entry.doc;
+  if (!doc) return;
+  const artboard = entry.view.artboard;
+  const view = artboard.measureLayout();
+  const availW = Math.max(64, view.width - 20);
+  const availH = Math.max(64, view.height - 20);
+  const fit = Math.max(
+    MIN_ZOOM,
+    Math.min(MAX_ZOOM, Math.min(availW / doc.width, availH / doc.height)),
+  );
+  applyZoom(entry, fit);
+  nextFrame(artboard, () => {
+    entry.scrollPos = { left: 0, top: 0 };
+    artboard.scrollTo(0, 0);
+  });
+}
+
+function zoomToRect(entry: BurstEntry, rect: BurstBox): void {
+  const artboard = entry.view.artboard;
+  const view = artboard.measureLayout();
+  const availW = Math.max(64, view.width - 16);
+  const availH = Math.max(64, view.height - 16);
+  const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(availW / rect.w, availH / rect.h)));
+  applyZoom(entry, next, { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+}
+
+// ── Eyedropper & active Fill/Stroke swatches ──────────────────────────
+function sampleWithEyedropper(
+  entry: BurstEntry,
+  x: number,
+  y: number,
+  asStroke: boolean,
+  sampleOnly: boolean,
+): void {
+  const sampled = sampleColorAt(documentFor(entry), x, y);
+  if (!sampled) {
+    entry.statusHint = "Eyedropper: nothing to sample";
+    entry.view.setStatus(statusText(entry));
+    return;
+  }
+  if (asStroke) entry.activeStroke = sampled.color;
+  else entry.activeFill = sampled.color;
+  entry.view.setActiveColors(entry.activeFill ?? "#4a90d9", entry.activeStroke ?? "#1f3a5f");
+
+  const targets = sampleOnly ? [] : selectedObjs(entry);
+  if (targets.length && !entry.readOnly) {
+    entry.history?.record(
+      asStroke ? `Sample Stroke → ${sampled.color}` : `Sample Fill → ${sampled.color}`,
+    );
+    for (const obj of targets) {
+      if (asStroke) {
+        if (obj.kind !== "bitmap" && obj.kind !== "group" && obj.kind !== "instance") {
+          obj.stroke = {
+            ...(obj.stroke ?? {
+              color: sampled.color,
+              width: 1,
+              align: "center",
+              cap: "butt",
+              join: "miter",
+              dash: null,
+            }),
+            color: sampled.color,
+            width: Math.max(1, obj.stroke?.width ?? 1),
+          };
+        }
+      } else if (
+        obj.kind === "rect" ||
+        obj.kind === "ellipse" ||
+        obj.kind === "polygon" ||
+        obj.kind === "path" ||
+        obj.kind === "text"
+      ) {
+        obj.fill = { type: "solid", color: sampled.color };
+      }
+    }
+    entry.statusHint = `Applied ${sampled.color} (${sampled.source}) to ${asStroke ? "stroke" : "fill"}`;
+    renderAll(entry);
+    scheduleSave(entry);
+  } else {
+    entry.statusHint = `Sampled ${sampled.color} from ${sampled.source}`;
+    entry.view.setStatus(statusText(entry));
+  }
+}
+
+function applyActiveFillColor(entry: BurstEntry, color: string): void {
+  entry.activeFill = color;
+  entry.view.setActiveColors(color, entry.activeStroke ?? "#1f3a5f");
+  if (entry.readOnly || !entry.doc) return;
+  const targets = selectedObjs(entry).filter(
+    (o) =>
+      o.kind === "rect" ||
+      o.kind === "ellipse" ||
+      o.kind === "polygon" ||
+      o.kind === "path" ||
+      o.kind === "text",
+  );
+  if (!targets.length) return;
+  entry.history?.record(`Fill Color → ${color}`);
+  for (const obj of targets) obj.fill = { type: "solid", color };
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function applyActiveStrokeColor(entry: BurstEntry, color: string): void {
+  entry.activeStroke = color;
+  entry.view.setActiveColors(entry.activeFill ?? "#4a90d9", color);
+  if (entry.readOnly || !entry.doc) return;
+  const targets = selectedObjs(entry).filter(
+    (o) => o.kind !== "bitmap" && o.kind !== "group" && o.kind !== "instance",
+  );
+  if (!targets.length) return;
+  entry.history?.record(`Stroke Color → ${color}`);
+  for (const obj of targets) {
+    obj.stroke = {
+      ...(obj.stroke ?? {
+        color,
+        width: 1,
+        align: "center",
+        cap: "butt",
+        join: "miter",
+        dash: null,
+      }),
+      color,
+      width: Math.max(1, obj.stroke?.width ?? 1),
+    };
+  }
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function swapActiveColors(entry: BurstEntry): void {
+  const prevFill = entry.activeFill ?? "#4a90d9";
+  const prevStroke = entry.activeStroke ?? "#1f3a5f";
+  entry.activeFill = prevStroke;
+  entry.activeStroke = prevFill;
+  entry.view.setActiveColors(entry.activeFill, entry.activeStroke);
+  if (entry.readOnly || !entry.doc) return;
+  const targets = selectedObjs(entry);
+  if (!targets.length) return;
+  entry.history?.record("Swap Fill & Stroke");
+  for (const obj of targets) {
+    const fCol = objectRepresentativeColor({ ...obj, stroke: null });
+    const sCol = obj.stroke?.color ?? null;
+    if (
+      sCol &&
+      obj.kind !== "line" &&
+      obj.kind !== "bitmap" &&
+      obj.kind !== "group" &&
+      obj.kind !== "instance"
+    ) {
+      obj.fill = { type: "solid", color: sCol };
+    }
+    if (fCol && obj.kind !== "bitmap" && obj.kind !== "group" && obj.kind !== "instance") {
+      obj.stroke = {
+        ...(obj.stroke ?? {
+          color: fCol,
+          width: 1,
+          align: "center",
+          cap: "butt",
+          join: "miter",
+          dash: null,
+        }),
+        color: fCol,
+        width: Math.max(1, obj.stroke?.width ?? 1),
+      };
+    }
+  }
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// ── Duplicate, Copy/Cut/Paste, Flip ───────────────────────────────────
+function duplicateSelection(entry: BurstEntry): void {
+  const ordered = orderedSelection(entry);
+  if (!ordered.length) return;
+  const doc = documentFor(entry);
+  entry.history?.record(`Duplicate ${objectsStepName(ordered)}`);
+  const clones = ordered.map((o) => {
+    const copy = cloneObject(doc, o, 10, 10);
+    addToActiveLayer(entry, copy);
+    return copy;
+  });
+  setSelection(
+    entry,
+    clones.map((c) => c.id),
+  );
+  scheduleSave(entry);
+}
+
+function copySelection(entry: BurstEntry): void {
+  const ordered = orderedSelection(entry);
+  if (!ordered.length) return;
+  entry.clipboard = ordered.map((o) => structuredClone(o));
+  entry.view.setClipboardState(entry.selectedIds.size > 0, true);
+  entry.statusHint = `Copied ${objectsStepName(ordered)}`;
+  entry.view.setStatus(statusText(entry));
+}
+
+function cutSelection(entry: BurstEntry): void {
+  const ordered = orderedSelection(entry);
+  if (!ordered.length) return;
+  entry.clipboard = ordered.map((o) => structuredClone(o));
+  deleteSelection(entry);
+}
+
+function pasteClipboard(entry: BurstEntry): void {
+  const clip = entry.clipboard;
+  if (!clip?.length) return;
+  const doc = documentFor(entry);
+  entry.history?.record(`Paste ${objectsStepName(clip)}`);
+  const pasted = clip.map((o) => {
+    const copy = cloneObject(doc, o, 12, 12);
+    addToActiveLayer(entry, copy);
+    return copy;
+  });
+  setSelection(
+    entry,
+    pasted.map((c) => c.id),
+  );
+  scheduleSave(entry);
+}
+
+function flipSelection(entry: BurstEntry, axis: "h" | "v"): void {
+  const objs = selectedObjs(entry);
+  if (!objs.length) return;
+  entry.history?.record(
+    `Flip ${objectsStepName(objs)} ${axis === "h" ? "Horizontally" : "Vertically"}`,
+  );
+  flipObjects(objs, axis);
+  for (const o of objs) {
+    const found = findById(documentFor(entry), o.id);
+    if (found?.parents.length) syncAncestors(found.parents);
+  }
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+// ── Canvas right-click context menu ───────────────────────────────────
+function openCanvasContextMenu(entry: BurstEntry, x: number, y: number): void {
+  const env = mountedEnvironmentOf(entry.win);
+  if (!env) return;
+  entry.win.activate();
+  entry.view.canvas.focus();
+  const cmd = (id: string) => entry.win.command(id)?.menuItem();
+  const items: Menu[] = [];
+  const push = (item: Menu | undefined) => {
+    if (item) items.push(item);
+  };
+  push(cmd("edit.cut"));
+  push(cmd("edit.copy"));
+  push(cmd("edit.paste"));
+  push(cmd("burst.duplicate"));
+  push(cmd("burst.delete"));
+  if (items.length) items.push(new Menu().separator());
+  const arrangeItems = [
+    cmd("burst.bring-to-front"),
+    cmd("burst.bring-forward"),
+    cmd("burst.send-backward"),
+    cmd("burst.send-to-back"),
+    new Menu().separator(),
+    cmd("burst.group"),
+    cmd("burst.ungroup"),
+    new Menu().separator(),
+    cmd("burst.flip-h"),
+    cmd("burst.flip-v"),
+  ].filter((item): item is Menu => item !== undefined);
+  if (arrangeItems.length) items.push(new Menu("Arrange").replaceItems(arrangeItems));
+  items.push(new Menu().separator());
+  push(cmd("burst.zoom-in"));
+  push(cmd("burst.zoom-out"));
+  push(cmd("burst.zoom-actual"));
+  push(cmd("burst.zoom-fit"));
+  openContextMenu(x, y, new Menu("").replaceItems(items), env);
+}
+
+function moveLayerAction(entry: BurstEntry, dir: 1 | -1): void {
+  if (entry.readOnly || entry.activeLayerId == null) return;
+  const doc = documentFor(entry);
+  const idx = layerIndex(doc, entry.activeLayerId);
+  if (idx < 0 || idx + dir < 0 || idx + dir >= doc.layers.length) return;
+  entry.history?.record(dir > 0 ? "Move Layer Up" : "Move Layer Down");
+  moveLayer(doc, entry.activeLayerId, dir);
+  renderAll(entry);
+  scheduleSave(entry);
+}
+
+function renameLayerAction(entry: BurstEntry, layerId: BurstId): Promise<void> | undefined {
+  if (entry.readOnly) return;
+  const layer = documentFor(entry).layers.find((l) => l.id === layerId);
+  if (!layer) return;
+  return promptDialog("Layer name:", {
+    parent: entry.win,
+    title: "Rename Layer",
+    defaultValue: layer.name ?? "",
+  }).then((name: string | null) => {
+    if (!name || name === layer.name) return;
+    entry.history?.record(`Rename Layer → “${name}”`);
+    layer.name = name;
+    renderAll(entry);
+    scheduleSave(entry);
+  });
+}
+
+function renameObjectAction(entry: BurstEntry, id: BurstId): Promise<void> | undefined {
+  if (entry.readOnly) return;
+  const found = findById(documentFor(entry), id);
+  if (!found) return;
+  return promptDialog("Object name:", {
+    parent: entry.win,
+    title: "Rename Object",
+    defaultValue: found.obj.name ?? "",
+  }).then((name: string | null) => {
+    if (!name || name === found.obj.name) return;
+    entry.history?.record(`Rename Object → “${name}”`);
+    found.obj.name = name;
+    renderAll(entry);
+    scheduleSave(entry);
+  });
 }
 
 function deleteSelection(entry: BurstEntry): void {
@@ -1170,7 +1916,11 @@ function nudgeSelection(entry: BurstEntry, dx: number, dy: number): void {
   if (!entry._nudgeAt || now - entry._nudgeAt > 400)
     entry.history?.record(`Nudge ${objectsStepName(selectedObjs(entry))}`);
   entry._nudgeAt = now;
-  for (const o of selectedObjs(entry)) moveObj(o, dx, dy);
+  for (const o of selectedObjs(entry)) {
+    moveObj(o, dx, dy);
+    const found = findById(documentFor(entry), o.id);
+    if (found?.parents.length) syncAncestors(found.parents);
+  }
   renderAll(entry);
   scheduleSave(entry);
 }
@@ -1350,9 +2100,13 @@ function exitSymbolEdit(entry: BurstEntry): void {
 
 function orderedSelection(entry: BurstEntry): BurstObj[] {
   const out: BurstObj[] = [];
-  for (const layer of documentFor(entry).layers) {
-    for (const o of layer.objects) if (entry.selectedIds.has(o.id)) out.push(o);
-  }
+  const collect = (list: BurstObj[]) => {
+    for (const o of list) {
+      if (entry.selectedIds.has(o.id)) out.push(o);
+      if (o.kind === "group" && o.children?.length) collect(o.children);
+    }
+  };
+  for (const layer of documentFor(entry).layers) collect(layer.objects);
   return out;
 }
 

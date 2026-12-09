@@ -95,7 +95,7 @@ function committedText(stop: Stop): string {
 export function buildDirectionsPanel(ctx: AtlasContext): Widget {
   const editionNote = computed((): string | null => {
     const playing = ctx.play.year.get();
-    if (playing !== null) return playNote(playing);
+    if (playing !== null) return playNote(playing, playing < 1980);
     return ctx.trip.editionNote.get();
   });
   const { stops, directions: d } = ctx;

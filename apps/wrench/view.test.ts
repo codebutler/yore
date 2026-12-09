@@ -225,7 +225,7 @@ function setup(
   }
   function key(
     key: string,
-    mods: Partial<{ meta: boolean; inText: boolean; shift: boolean }> = {},
+    mods: Partial<{ ctrl: boolean; meta: boolean; inText: boolean; shift: boolean }> = {},
   ) {
     // Handled: something took the key (a command, the designer), not merely
     // that the focused widget heard it.
@@ -238,7 +238,7 @@ function setup(
       repeat: false,
       shift: mods.shift ?? false,
       alt: false,
-      ctrl: false,
+      ctrl: mods.ctrl ?? false,
       meta: mods.meta ?? false,
       inText: mods.inText ?? false,
       composing: false,
@@ -1675,6 +1675,7 @@ test("every former titlebar row is a command", () => {
     "wrench.bring-front",
     "wrench.send-back",
     "wrench.go-to-definition",
+    "wrench.last-position",
     "wrench.find-references",
     "wrench.rename-symbol",
     "wrench.next-problem",
@@ -2470,5 +2471,66 @@ test("a Design | Code split keeps previewing while the Code tab has the focus", 
   s.clock.fire();
   await settle();
   expect(calls).toEqual(["Form1", "Form1"]);
+  s.dispose();
+});
+
+test("Last Position (Ctrl+Shift+F2) jumps back after Go to Definition and clears when emptied", () => {
+  const s = setup();
+  const selections: Array<{ line: number; col: number }> = [];
+  let expression = "";
+  const origCommand = s.renderer.command.bind(s.renderer);
+  s.renderer.command = (tree, request) => {
+    if (request.type === "code-editor") {
+      if (request.action.type === "read-document")
+        return { type: "code-editor", result: { type: "string", value: "" } };
+      if (request.action.type === "read-expression")
+        return { type: "code-editor", result: { type: "string", value: expression } };
+      if (request.action.type === "set-selection")
+        selections.push({ line: request.action.line, col: request.action.col });
+      return { type: "none" };
+    }
+    return origCommand(tree, request);
+  };
+  const lastPosition = () =>
+    requiredFixtureValue(
+      s.view.root.command("wrench.last-position"),
+      'Last Position test requires s.view.root.command("wrench.last-position")',
+    );
+  expect(lastPosition().isEnabled()).toBe(false);
+  expect(lastPosition().getShortcuts()).toEqual(["ctrl+shift+f2"]);
+
+  const moduleId = s.project.addModule();
+  s.project.setModuleCode(moduleId, "class Module1 {\n  static greet() { 1 }\n}\n");
+  s.store.setCode("class Form1 is Form {\n  run() {\n    Module1.greet()\n  }\n}\n");
+  s.project.openCode("f_1");
+
+  // Put caret on line 3 in Form1, then press F12 on Module1.greet.
+  s.view.showCode("f_1", 3);
+  expect(s.project.activeTab.get()).toBe(codeTabId("f_1"));
+  expression = "Module1.greet";
+  expect(s.key("F12", { inText: true }).handled).toBe(true);
+  expect(s.project.activeTab.get()).toBe(codeTabId(moduleId));
+  expect(selections.at(-1)?.line).toBe(2);
+  expect(lastPosition().isEnabled()).toBe(true);
+
+  // Ctrl+Shift+F2 returns to Form1 at line 3, then line 1, then empties.
+  selections.length = 0;
+  expect(s.key("F2", { ctrl: true, shift: true, inText: true }).handled).toBe(true);
+  expect(s.project.activeTab.get()).toBe(codeTabId("f_1"));
+  expect(selections.at(-1)).toEqual({ line: 3, col: 1 });
+  expect(lastPosition().isEnabled()).toBe(true);
+
+  expect(s.key("F2", { ctrl: true, shift: true, inText: true }).handled).toBe(true);
+  expect(s.project.activeTab.get()).toBe(codeTabId("f_1"));
+  expect(selections.at(-1)).toEqual({ line: 1, col: 1 });
+  expect(lastPosition().isEnabled()).toBe(false);
+
+  // Removing a unit prunes it from history so Last Position disables cleanly.
+  s.project.openCode(moduleId);
+  s.view.showCode("f_1", 3);
+  expect(lastPosition().isEnabled()).toBe(true);
+  s.project.removeModule(moduleId);
+  expect(lastPosition().isEnabled()).toBe(false);
+
   s.dispose();
 });

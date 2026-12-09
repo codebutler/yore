@@ -27,15 +27,9 @@ import {
   mountToolkitWindow,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
-import {
-  getWindowInstance,
-  setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { serializeStack } from "./model.ts";
@@ -49,10 +43,7 @@ import {
   slideWindowInstanceKey,
 } from "./slide-window.ts";
 import { pathLabel } from "./slide-model.ts";
-import {
-  peerReadOnlyBanner,
-  peerSessionEditable,
-} from "../../sdk/net/yorelink/internal/collab-gate.ts";
+import { peerReadOnlyBanner, peerSessionEditable } from "../../sdk/net/yorelink/collab.ts";
 import type { SlideShareEntry } from "./share.ts";
 import type * as ShareModule from "./share.ts";
 import { type DocumentCfg } from "../../sdk/system/documents.ts";

@@ -27,7 +27,7 @@ import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { confirmDialog, alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
 import { acquireResourceLock, type ResourceLock } from "../../sdk/system/locks.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import {
   listVms,
   deleteVm,
@@ -71,10 +71,10 @@ import {
   setReachPolicy,
   parsePortList,
   TOPIC_REACH_CHANGED,
-} from "../../sdk/system/vnet/internal/reach-policy.ts";
-import { listProxyDnsZones } from "../../sdk/system/vnet/internal/proxy/index.ts";
+} from "../../sdk/system/vnet/guests.ts";
+import { listProxyDnsZones } from "../../sdk/system/vnet/proxy.ts";
 import { getIdentity } from "../../sdk/system/neighbors/identity.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { vmGuestUrl, pickGuestIp6, type VmNetInfo } from "./net-info.ts";
 import { findManagerWindow, bootGuestScreen } from "./screen-host.ts";
 import { formatBootProgress, type BootProgress } from "./boot-progress.ts";
@@ -966,7 +966,7 @@ export function createMachines(context: AppFactoryContext) {
     const insertToolsDisc = async (pkgId: string): Promise<void> => {
       if (!handle?.insertCd) return;
       try {
-        const { getPackage } = await import("../../sdk/system/packages/internal/registry.ts");
+        const { getPackage } = await import("../../sdk/system/packages/registry.ts");
         const title = getPackage(pkgId).title;
         vmView.statusText.set(`${vm.name} — fetching ${title}…`);
         const { ensurePackageBlob } = await import("../../sdk/system/packages/blob.ts");

@@ -5,7 +5,7 @@
 // every dac-*/pcspeaker-* bus event historically vanished — audio was a
 // documented v1 limitation. This bridge is the main-thread half of a bus
 // mirror: the worker taps those events and posts them here; this side plays
-// them on pc's shared AudioContext (sdk/platform/audio.ts — master gain, so
+// them on pc's shared AudioContext (sdk/system/audio/device.ts — master gain, so
 // the desktop's volume/mute apply) and posts the pull-model requests back.
 //
 // Two voices:
@@ -39,11 +39,11 @@
 // DOM-FREE (#627 Phase 3 §3): checked with the no-DOM lib by
 // tsconfig.nodom.json. The actual Web Audio node graph (AudioContext/
 // GainNode/AudioBufferSourceNode/OscillatorNode — lib.dom.d.ts-only types)
-// lives behind `sdk/platform/audio.ts`'s `createDacToneBus()` seam; this file
+// lives behind `sdk/system/audio/device.ts`'s `createDacToneBus()` seam; this file
 // only ever sees plain numbers, typed arrays, and its own local `cursor`/`liveSources`-
 // replacement bookkeeping (now owned by the bus).
 
-import { createDacToneBus, type DacToneBus } from "../../../sdk/platform/audio.ts";
+import { createDacToneBus, type DacToneBus } from "../../../sdk/system/audio/device.ts";
 import { audioDbg as machinesAudioDbg } from "./mouse-debug.ts";
 
 // Persistent instrumentation (CLAUDE.md's debugging rule, the mouse-debug.ts
@@ -102,7 +102,7 @@ export function createAudioBridge(post: { postMessage(msg: unknown): void }): V8
   const stats = { dacBlocks: 0, speakerUpdates: 0, dacRequests: 0 };
 
   // The DAC block bookkeeping (in-flight sources + their start times) and the
-  // speaker oscillator/gain live behind this bus (sdk/platform/audio.ts) —
+  // speaker oscillator/gain live behind this bus (sdk/system/audio/device.ts) —
   // lazily built on the first audible event, same "never touch the AudioContext
   // for a
   // silent guest" posture the original hand-rolled graph()/speakerGraph() had.

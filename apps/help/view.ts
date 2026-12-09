@@ -58,7 +58,8 @@ import type { Window } from "../../sdk/gui/toolkit.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
-import { APPS as APPS_RAW, loadAppModule } from "../../sdk/system/apps.ts";
+import { APPS as APPS_RAW } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { getAppValue, setAppValue } from "../../sdk/system/prefs.ts";
 import {
   TITLE,
@@ -235,7 +236,7 @@ function helpView(
     if (href.startsWith("help://")) {
       select(href.slice("help://".length));
     } else if (/^https?:\/\//.test(href)) {
-      ownNavigation(() => loadAppModule("surf").then((m) => m.openUrl?.(href) ?? m.show?.()));
+      ownNavigation(() => Surf.openTab({ url: href }));
     }
   });
   const articlePane = new Box()

@@ -7,10 +7,10 @@
 
 import { signal, type Signal } from "../../sdk/std/signal.ts";
 import { DEFAULTS_KEY, parseTabDefaults, type TabDefaults } from "./terminal-model.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 /** The reactive record the `DocumentLayout` strips render (it satisfies the
- *  toolkit's `DocumentTab` shape: id + live title + icon + tooltip). */
+ *  toolkit's `DocumentLayoutTab` shape: id + live title + icon + tooltip). */
 export interface TerminalTab {
   id: string;
   /** 1-based tab number, the fallback label until the shell sets a title. */

@@ -10,14 +10,14 @@
 // references.
 
 import { isRecord } from "../../sdk/std/record.ts";
-import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
 import {
   snapshotUnits,
   pushUnits,
   readUnits,
   type UnitMap,
   type ModelUnit,
-} from "../../sdk/net/yorelink/internal/model-diff.ts";
+} from "../../sdk/net/yorelink/collab.ts";
 import { type Y } from "../../vendor/yjs/yjs.mjs";
 
 // Structural slice of SheetEntry (apps/sheet/sheet-window.ts) this binding

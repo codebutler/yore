@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Text",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-file-text",
   fileIcon: "px-file-text",
   description: "Plain-text editor.",
+  credits: [CREDITS.codemirror, CREDITS.yjs, CREDITS.yCodemirror, CREDITS.marked, CREDITS.jsPdf],
   help: "apps/text/help.md",
   keywords: ["editor", "text", "txt", "notepad", "plain text", "code", "edit"],
   opens: ["txt"],
@@ -66,14 +69,14 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Editing verbs
+  // Scriptable surface — see docs/app-isolation.md §4. Editing verbs
   // (insertText / content / save) act on the frontmost open text window.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     new: {
       description: "Open a fresh draft window, optionally seeded with text.",
       args: { text: { type: "string", optional: true } },
       returns: { type: "string", description: "VFS path of the new draft" },
-      jsMethod: "newDoc", // `new` is a Wren keyword-adjacent name kept off the instance
     },
     insertText: {
       description:

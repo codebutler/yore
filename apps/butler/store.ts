@@ -12,7 +12,7 @@ import { isUnknownArray } from "../../sdk/std/array.ts";
 import { computed, signal, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
 import { makeFreshChat } from "./storage.ts";
 import { statusLabelText } from "./butler-model.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 
 export interface ChatMessage {
   role: string;

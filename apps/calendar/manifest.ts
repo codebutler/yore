@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Calendar",
   kind: "app",
   category: "personal",
   icon: "px-calendar-2",
   description: "Calendar with events and reminders.",
+  credits: [CREDITS.trystero],
   keywords: ["calendar", "schedule", "events", "dates", "agenda", "appointments", "ical"],
   help: "apps/calendar/help.md",
   mailKinds: [
@@ -24,9 +27,10 @@ export const manifest = {
     },
   ],
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Store-backed:
+  // Scriptable surface — see docs/app-isolation.md §4. Store-backed:
   // verbs work whether or not the window is open. Times are ISO strings
   // ("2026-06-11" or "2026-06-11T09:00"), parsed in local time.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     addEvent: {
       description:

@@ -13,7 +13,6 @@ regression opens a saved Brush document, draws through synthetic shared pointer
 input, awaits quit/save, and reopens in a fresh Bun process with the same SQLite
 file ID and exact PNG bytes. The decoded PNG contains the drawn stroke.
 This is not physical HID or complete document-dialog acceptance.
-See [window presentation evidence](native-window-presentation.md).
 The host uses Bun FFI, compiled Skia and Metal GPU presentation. TypeScript and
 assets load directly from this checkout, without bundling or copying. Native
 source or toolchain changes trigger compilation; TypeScript/assets are picked up on restart.

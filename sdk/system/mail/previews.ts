@@ -11,6 +11,7 @@
 // one retained widget subtree. The registry stays envelope-shape-agnostic;
 // each renderer narrows the envelope at its own boundary.
 import type { Widget } from "../../gui/toolkit.ts";
+import { loadAppModule } from "../apps.ts";
 
 export type PreviewRenderer = (envelope: unknown) => Widget;
 
@@ -23,4 +24,11 @@ export function registerPreviewRenderer(kind: string, fn: PreviewRenderer): void
 
 export function getPreviewRenderer(kind: string): PreviewRenderer | undefined {
   return previewRenderers.get(kind);
+}
+
+/** Lazily ask the app declaring `mailKinds` for a preview kind to register its
+ *  preview renderer without the Mail app loading the sibling module directly. */
+export async function ensureMailPreviewOwner(ownerId: string): Promise<void> {
+  const instance = await loadAppModule(ownerId);
+  await instance.registerMailPreviews?.();
 }

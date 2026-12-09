@@ -24,17 +24,16 @@ const sessions = new Map<
   }
 >();
 
-/** Lazy so bun tests can inject a fake without loading ash → app-registry → DOM. */
-async function defaultFactory(opts: {
-  winsize: { cols: number; rows: number };
-  cwd?: string;
-}): Promise<ShellSession> {
-  const { openShSession } = await import("../../../lib/sh/internal/ash/sh-session.ts");
-  return openShSession(opts);
+let defaultFactory: SessionFactory | null = null;
+
+/** Register the local shell session implementation (wired by the shell composition root). */
+export function registerSessionFactory(fn: SessionFactory): void {
+  defaultFactory = fn;
+  if (factory === null) factory = fn;
 }
 
-/** Injectable for tests — production uses openShSession. */
-let factory: SessionFactory = defaultFactory;
+/** Injectable for tests — production uses the registered sh session factory. */
+let factory: SessionFactory | null = null;
 
 export function setSessionFactoryForTests(fn: SessionFactory | null) {
   factory = fn ?? defaultFactory;
@@ -77,7 +76,11 @@ export async function acceptConnection(opts: {
 }): Promise<string> {
   const cols = opts.cols ?? DEFAULT_WINSIZE.cols;
   const rows = opts.rows ?? DEFAULT_WINSIZE.rows;
-  const session = await factory({
+  const openSession = factory ?? defaultFactory;
+  if (!openSession) {
+    throw new Error("Shell server session factory is not registered");
+  }
+  const session = await openSession({
     winsize: { cols, rows },
     cwd: opts.cwd,
   });

@@ -21,6 +21,7 @@ import {
   milesToY,
   MIN_GAP,
   pixelRows,
+  profilePointsForRange,
   ribbonHeight,
   SHIELD_ART,
   silhouetteRows,
@@ -28,6 +29,7 @@ import {
   stepSpan,
   yToMiles,
   type RibbonItem,
+  type RibbonMark,
 } from "./ribbon.ts";
 import { route, routingRoads, snap, type RouteOptions, type RoutingFile } from "./router.ts";
 import { DEFAULT_TRIP, type ResolvedStop } from "./trip.ts";
@@ -408,5 +410,84 @@ describe("Changes on the ribbon (Time, ribbon fades)", () => {
     expect(fadeStep(0, 1, 0.1, 0.4)).toBeCloseTo(0.25, 5);
     expect(fadeStep(0.9, 1, 0.1, 0.4)).toBe(1);
     expect(fadeStep(0.2, 0, 0.1, 0.4)).toBe(0);
+  });
+});
+
+describe("printed strip elevation profile", () => {
+  test("layoutRibbonRange accepts pass and summit marks and yields them when crowded", () => {
+    const steps: Step[] = [
+      step("depart", 0, { near: "Start", legMeters: 50 * MI, road: I80 }),
+      step("continue", 50, { legMeters: 50 * MI, road: I80 }),
+      step("arrive", 100, { near: "End" }),
+    ];
+    const it: Itinerary = {
+      steps,
+      passes: [],
+      meters: 100 * MI,
+      seconds: 3600,
+      days: 1,
+      states: ["Nevada"],
+      gallons: 4,
+      fuelCost: 16,
+    };
+    const marks: RibbonMark[] = [
+      { miles: 25, name: "Emigrant Pass", ft: 6100, kind: "pass" },
+      { miles: 75, name: "Summit Peak", ft: 8400, kind: "summit" },
+    ];
+    const p1 = layoutRibbonRange(it, 0, 1, 860, marks);
+    expect(p1.map((x) => [x.kind, x.label])).toEqual([
+      ["stop", "Start"],
+      ["shield", "80"],
+      ["pass", "Emigrant Pass · 6,100 ft"],
+    ]);
+    const p2 = layoutRibbonRange(it, 1, 3, 860, marks);
+    expect(p2.map((x) => [x.kind, x.label])).toEqual([
+      ["summit", "Summit Peak · 8,400 ft"],
+      ["stop", "End"],
+    ]);
+    // Tight strip yields crowded marks/towns rather than overflowing.
+    const crowdedMarks: RibbonMark[] = Array.from({ length: 12 }, (_, k) => ({
+      miles: 5 + k * 4,
+      name: `Pass ${String(k)}`,
+      ft: 5000 + k * 100,
+      kind: "pass",
+    }));
+    const tight = layoutRibbonRange(it, 0, 1, 140, crowdedMarks);
+    expect(requiredFixtureValue(tight.at(-1), "tight.at(-1)").y).toBeLessThanOrEqual(
+      140 - PAD + 1e-6,
+    );
+    expect(tight.filter((x) => x.kind === "pass").length).toBeLessThan(crowdedMarks.length);
+  });
+
+  test("profilePointsForRange slices to page bounds, interpolates page breaks, and keeps null gaps", () => {
+    const samples: [number, number | null][] = [
+      [0, 100],
+      [20, 300],
+      [40, null],
+      [60, 500],
+      [100, 900],
+    ];
+    const p1Items: RibbonItem[] = [
+      { y: PAD, kind: "stop", label: "Start", miles: 0, step: 0 },
+      { y: 218, kind: "town", label: "Mid", miles: 25, step: 0 },
+    ];
+    const p1 = profilePointsForRange(samples, p1Items, 0, 50, 418);
+    expect(p1[0]).toEqual([PAD, 100]);
+    expect(p1[1]).toEqual([178, 300]);
+    expect(p1[2]).toEqual([338, null]);
+    expect(p1.at(-1)).toEqual([418, null]);
+
+    const p2Items: RibbonItem[] = [
+      { y: 218, kind: "summit", label: "High", miles: 80, step: 1 },
+      { y: 418, kind: "stop", label: "End", miles: 100, step: 2 },
+    ];
+    const p2 = profilePointsForRange(samples, p2Items, 70, 100, 418);
+    expect(p2[0]).toEqual([PAD, 600]);
+    expect(p2[1]).toEqual([418, 900]);
+    for (let i = 1; i < p2.length; i++) {
+      expect(requiredFixtureValue(p2[i], "p2[i]")[0]).toBeGreaterThanOrEqual(
+        requiredFixtureValue(p2[i - 1], "p2[i-1]")[0],
+      );
+    }
   });
 });

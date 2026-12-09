@@ -1,3 +1,4 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
 import { ALL_EDITIONS, editionDescription } from "./catalog.ts";
 
 async function removeStreetIndexes(id: string): Promise<void> {
@@ -60,6 +61,7 @@ export const manifest = {
   mailKinds: ["atlas-directions"],
   description:
     "Road atlas of the continental US — pan/zoom, find, pushpins, and highway directions with mileage.",
+  credits: [CREDITS.atlasTiles, CREDITS.atlasData],
   keywords: [
     "map",
     "atlas",

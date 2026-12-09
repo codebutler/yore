@@ -1,7 +1,7 @@
 // A layer drawn moved must be exactly the picture drawn moved: every pixel,
 // at every density, at the layer's edges too. These tests rasterize with the
 // real CanvasKit (software) and compare whole frames to the pixel.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Color } from "../../std/color.ts";
@@ -10,7 +10,7 @@ import { makePainter } from "../../gui/internal/painters.ts";
 import { themePalette } from "../theme-palette.ts";
 import { KitSurface } from "./canvaskit-surface.ts";
 import { CommandSurface } from "./command-surface.ts";
-import { layerGeometry, layerPlacement, TransformStack } from "./layers.ts";
+import { layerGeometry, layerPlacement, layerScaledPlacement, TransformStack } from "./layers.ts";
 import { registerSurface, replayPicture, unregisterSurface } from "./surfaces.ts";
 import type { DrawingPicture } from "./thread.ts";
 
@@ -175,16 +175,17 @@ test("layers refuse what they cannot be: nesting, clear inside, a rotated or res
 for (const density of [1, 2, 1.5]) {
   test(`a command stream replays a layer onto the same pixels (density ${String(density)})`, () => {
     const metrics = kitSurface(1);
-    let picture: DrawingPicture | null = null;
+    const pictures: DrawingPicture[] = [];
     const commands = new CommandSurface(
       { width: W, height: H, density },
       appearance,
       metrics,
       (pic) => {
-        picture = pic;
+        pictures.push(pic);
       },
     );
     const direct = kitSurface(density);
+    const directLayered = kitSurface(density);
     const replayed = kitSurface(density);
     registerSurface(2, commands);
     const p1 = makePainter(2, 1, W, H, density);
@@ -202,13 +203,32 @@ for (const density of [1, 2, 1.5]) {
     expect(p2.drawLayer("map", sx, sy)).toBe(true);
     commands.flush();
     unregisterSurface(2);
-    const shown = picture as DrawingPicture | null;
-    if (!shown) throw new Error("no picture presented");
+    expect(pictures).toHaveLength(2);
+    const pic1 = pictures[0];
+    const pic2 = pictures[1];
+    if (!pic1 || !pic2) throw new Error("expected two pictures");
+    // Frame 2 blits the cached layer rather than inlining frame 1's paths.
+    expect(pic2.picture.some((c) => c.op === "drawLayer")).toBe(true);
+    expect(pic2.picture.filter((c) => c.op === "drawPath")).toHaveLength(0);
     const got = (() => {
-      replayPicture(replayed.begin(1), shown.picture);
+      replayPicture(replayed.begin(1), pic1.picture);
+      replayed.flush();
+      replayPicture(replayed.begin(2), pic2.picture);
       replayed.flush();
       return replayed.snapshot()?.slice();
     })();
+    frame(directLayered, 1, density, (p) => {
+      p.save();
+      p.translate(0.3, 0.7);
+      p.beginLayer("map", -40, -30, W + 80, H + 60);
+      scene(p);
+      p.endLayer();
+      p.restore();
+    });
+    const wantLayered = frame(directLayered, 2, density, (p) => {
+      p.drawRect(0, 0, 4, 4, new Paint().color(Color.hex("#000000")));
+      expect(p.drawLayer("map", sx, sy)).toBe(true);
+    });
     const want = frame(direct, 1, density, (p) => {
       p.drawRect(0, 0, 4, 4, new Paint().color(Color.hex("#000000")));
       p.save();
@@ -217,13 +237,211 @@ for (const density of [1, 2, 1.5]) {
       p.restore();
     });
     if (!got) throw new Error("no pixels");
+    expect(differing(got, wantLayered)).toBe(0);
     expect(differing(got, want)).toBeLessThanOrEqual(FLOAT_SLACK);
-    expect(maxDelta(got, want)).toBeLessThanOrEqual(4);
+    expect(maxDelta(got, want)).toBeLessThanOrEqual(6);
     commands.dispose();
     direct.dispose();
+    directLayered.dispose();
     replayed.dispose();
   });
 }
+
+test("CommandSurface.replayLast reconstructs prior layers onto a cold surface", () => {
+  const metrics = kitSurface(1);
+  const commands = new CommandSurface(
+    { width: W, height: H, density: 1 },
+    appearance,
+    metrics,
+    () => {},
+  );
+  const direct = kitSurface(1);
+  const cold = kitSurface(1);
+  registerSurface(2, commands);
+  const p1 = makePainter(2, 1, W, H, 1);
+  p1.beginLayer("map", -40, -30, W + 80, H + 60);
+  scene(p1);
+  p1.endLayer();
+  commands.flush();
+  const p2 = makePainter(2, 2, W, H, 1);
+  p2.drawRect(0, 0, 6, 6, new Paint().color(Color.hex("#000000")));
+  expect(p2.drawLayer("map", 5, -3)).toBe(true);
+  commands.flush();
+  unregisterSurface(2);
+  commands.replayLast(cold);
+  cold.flush();
+  const got = cold.snapshot()?.slice();
+  const want = frame(direct, 1, 1, (p) => {
+    p.drawRect(0, 0, 6, 6, new Paint().color(Color.hex("#000000")));
+    p.save();
+    p.translate(5, -3);
+    scene(p);
+    p.restore();
+  });
+  if (!got) throw new Error("no pixels");
+  expect(differing(got, want)).toBeLessThanOrEqual(FLOAT_SLACK);
+  expect(maxDelta(got, want)).toBeLessThanOrEqual(4);
+  commands.dispose();
+  direct.dispose();
+  cold.dispose();
+});
+
+test("drawLayerScaled resamples an offscreen layer cleanly across direct and command surfaces", () => {
+  const base = new TransformStack();
+  base.reset([2, 0, 0, 2, 0, 0]);
+  const g = layerGeometry(base.current, 10, 20, 30, 40);
+  const scaled = new TransformStack();
+  scaled.reset([2, 0, 0, 2, 0, 0]);
+  scaled.translate(5, -4);
+  scaled.scale(1.5, 1.5);
+  expect(layerScaledPlacement(g, scaled.current, 0, 0)).toEqual({
+    x: 2 * (5 + 1.5 * 10),
+    y: 2 * (-4 + 1.5 * 20),
+    width: 1.5 * 30 * 2,
+    height: 1.5 * 40 * 2,
+  });
+
+  const s = kitSurface(1);
+  frame(s, 1, 1, (p) => {
+    p.beginLayer("box", 0, 0, 40, 40);
+    p.drawRect(4, 4, 20, 20, new Paint().color(Color.hex("#d04020")));
+    p.endLayer();
+  });
+  // Direct scaled draw places the 2x-scaled rect inside [30..70, 20..60].
+  const directPx = frame(s, 2, 1, (p) => {
+    p.save();
+    p.translate(22, 12);
+    p.scale(2, 2);
+    expect(p.drawLayerScaled("box", 0, 0)).toBe(true);
+    expect(() => p.drawLayer("box", 0, 0)).toThrow(/scale/);
+    p.restore();
+
+    p.save();
+    p.rotate(10);
+    expect(() => p.drawLayerScaled("box", 0, 0)).toThrow(/rotates nor skews/);
+    p.restore();
+
+    p.save();
+    p.scale(-1, 1);
+    expect(() => p.drawLayerScaled("box", 0, 0)).toThrow(/positive scale/);
+    p.restore();
+  });
+  const pxAt = (buf: Uint8Array, x: number, y: number) => {
+    const i = (y * W + x) * 4;
+    return [buf[i], buf[i + 1], buf[i + 2], buf[i + 3]];
+  };
+  // At (40, 30), source (9, 9) -> inside [4..24, 4..24] so red.
+  expect(pxAt(directPx, 40, 30)).toEqual([208, 64, 32, 255]);
+  // At (25, 30), source (1.5, 9) -> outside [4..24] so transparent.
+  expect(pxAt(directPx, 25, 30)).toEqual([0, 0, 0, 0]);
+
+  // Dropping, theme change, or resize returns false for drawLayerScaled.
+  frame(s, 3, 1, (p) => {
+    p.dropLayer("box");
+    expect(p.drawLayerScaled("box", 0, 0)).toBe(false);
+    p.beginLayer("box", 0, 0, 40, 40);
+    p.drawRect(4, 4, 20, 20, new Paint().color(Color.hex("#d04020")));
+    p.endLayer();
+  });
+  s.appearance({ colorScheme: "dark", palette: themePalette("dark") });
+  frame(s, 4, 1, (p) => {
+    expect(p.drawLayerScaled("box", 0, 0)).toBe(false);
+    p.beginLayer("box", 0, 0, 40, 40);
+    p.drawRect(4, 4, 20, 20, new Paint().color(Color.hex("#d04020")));
+    p.endLayer();
+  });
+  s.resize({ width: W, height: H, density: 2 });
+  frame(s, 5, 2, (p) => {
+    expect(p.drawLayerScaled("box", 0, 0)).toBe(false);
+  });
+  s.dispose();
+
+  // CommandSurface replays drawLayerScaled onto a KitSurface.
+  const metrics = kitSurface(1);
+  const pics: DrawingPicture[] = [];
+  const commands = new CommandSurface(
+    { width: W, height: H, density: 1 },
+    appearance,
+    metrics,
+    (pic) => {
+      pics.push(pic);
+    },
+  );
+  const target = kitSurface(1);
+  registerSurface(2, commands);
+  const c1 = makePainter(2, 1, W, H, 1);
+  c1.beginLayer("box", 0, 0, 40, 40);
+  c1.drawRect(4, 4, 20, 20, new Paint().color(Color.hex("#2060d0")));
+  c1.endLayer();
+  commands.flush();
+  const c2 = makePainter(2, 2, W, H, 1);
+  c2.save();
+  c2.translate(22, 12);
+  c2.scale(2, 2);
+  expect(c2.drawLayerScaled("box", 0, 0)).toBe(true);
+  c2.restore();
+  commands.flush();
+  unregisterSurface(2);
+  const [p1Pic, p2Pic] = pics;
+  if (!p1Pic || !p2Pic) throw new Error("expected two scaled pictures");
+  expect(p2Pic.picture.some((c) => c.op === "drawLayerScaled")).toBe(true);
+  replayPicture(target.begin(1), p1Pic.picture);
+  target.flush();
+  replayPicture(target.begin(2), p2Pic.picture);
+  target.flush();
+  const cmdPx = target.snapshot();
+  if (!cmdPx) throw new Error("no pixels");
+  expect(pxAt(cmdPx, 40, 30)).toEqual([32, 96, 208, 255]);
+  expect(pxAt(cmdPx, 25, 30)).toEqual([0, 0, 0, 0]);
+  commands.dispose();
+  target.dispose();
+});
+
+test("SkiaDrawingSurface keeps its path cache warm across layer blit frames", () => {
+  const s = kitSurface(1);
+  interface PathBuilderCtor {
+    readonly prototype: { detach: (this: unknown) => unknown };
+  }
+  const builderProto = (kit as unknown as { readonly PathBuilder: PathBuilderCtor }).PathBuilder
+    .prototype;
+  const detachSpy = spyOn(builderProto, "detach");
+  try {
+    const paths = Array.from({ length: 320 }, (_, i) =>
+      new Path().moveTo(1, 1 + (i % 40)).lineTo(10 + (i % 50), 2 + (i % 40)),
+    );
+    const paint = new Paint().stroke(1).color(Color.hex("#203040"));
+    // Frame 1 populates a layer with 320 cached paths (> PATH_CACHE_MIN = 256).
+    frame(s, 1, 1, (p) => {
+      p.beginLayer("map", 0, 0, W, H);
+      for (const path of paths) p.drawPath(path, paint);
+      p.endLayer();
+    });
+    expect(detachSpy).toHaveBeenCalledTimes(320);
+
+    // Frames 2-4 only blit the layer plus 1 extra path each: cache stays warm.
+    for (let f = 2; f <= 4; f++) {
+      detachSpy.mockClear();
+      const extra = new Path().moveTo(2, 2).lineTo(20, 20 + f);
+      frame(s, f, 1, (p) => {
+        expect(p.drawLayer("map", 0, 0)).toBe(true);
+        p.drawPath(extra, paint);
+      });
+      expect(detachSpy).toHaveBeenCalledTimes(1);
+    }
+
+    // Frame 5 redraws the original 320 paths without rebuilding any of them.
+    detachSpy.mockClear();
+    frame(s, 5, 1, (p) => {
+      p.beginLayer("map", 0, 0, W, H);
+      for (const path of paths) p.drawPath(path, paint);
+      p.endLayer();
+    });
+    expect(detachSpy).toHaveBeenCalledTimes(0);
+  } finally {
+    detachSpy.mockRestore();
+    s.dispose();
+  }
+});
 
 test("the geometry is whole device pixels; a placement moves by whole device pixels", () => {
   const t = new TransformStack();

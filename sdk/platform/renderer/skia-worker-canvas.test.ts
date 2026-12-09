@@ -350,6 +350,146 @@ test("command streams commit once and get a callback only after their tree is pr
   }
 });
 
+test("command streams cache persistent layers across frames and replay queued layer chunks", async () => {
+  const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
+  const current = fixture();
+  const mode = canvasModes(current.canvas);
+  const paintSpec = (color: string) => ({
+    fill: true,
+    color,
+    width: 0,
+    cap: "butt" as const,
+    join: "miter" as const,
+    miterLimit: 4,
+    alpha: 1,
+    blend: "sourceOver" as const,
+    antialias: false,
+    shader: null,
+    effect: null,
+    filter: null,
+  });
+  const pixelAt = (x: number, y: number) => {
+    current.pixel();
+    const image = current.tree.target.surface.makeImageSnapshot();
+    try {
+      return Array.from(
+        requireFixture(
+          image.readPixels(x, y, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "expected pixel",
+        ),
+      );
+    } finally {
+      image.delete();
+    }
+  };
+  const appearance = { colorScheme: "light" as const, palette: themePalette("light") };
+  const size = { width: 4, height: 3, density: 1 };
+  try {
+    mode.beginDrawing(4, 3);
+    // Frame 1 creates an offscreen green layer and blits it.
+    mode.drawingPicture({
+      frame: 1,
+      size,
+      appearance,
+      picture: [
+        { op: "clear", args: [null] },
+        { op: "beginLayer", args: ["bg", 0, 0, 4, 3] },
+        { op: "drawRect", args: [0, 0, 4, 3, paintSpec("#00ff00")] },
+        { op: "endLayer", args: [] },
+        { op: "drawLayer", args: ["bg", 0, 0] },
+      ],
+    });
+    mode.workerFrameCommitted();
+    expect(current.pixel()).toEqual([0, 255, 0, 255]);
+
+    // Frame 2 blits only the cached layer across presentation.
+    mode.drawingPicture({
+      frame: 2,
+      size,
+      appearance,
+      picture: [
+        { op: "clear", args: [null] },
+        { op: "drawLayer", args: ["bg", 0, 0] },
+      ],
+    });
+    mode.workerFrameCommitted();
+    expect(current.pixel()).toEqual([0, 255, 0, 255]);
+
+    // Superseded frames with layer mutations queue in order before presentation:
+    // frame 3 starts a new layer with a red left half, frame 4 appends a blue
+    // right half, frame 5 blits the finished layer — all before presentation.
+    mode.drawingPicture({
+      frame: 3,
+      size,
+      appearance,
+      picture: [
+        { op: "clear", args: [null] },
+        { op: "beginLayer", args: ["fg", 0, 0, 4, 3] },
+        { op: "drawRect", args: [0, 0, 2, 3, paintSpec("#ff0000")] },
+        { op: "endLayer", args: [] },
+      ],
+    });
+    mode.drawingPicture({
+      frame: 4,
+      size,
+      appearance,
+      picture: [
+        { op: "clear", args: [null] },
+        { op: "beginLayer", args: ["fg", 0, 0, 4, 3] },
+        { op: "drawRect", args: [2, 0, 2, 3, paintSpec("#0000ff")] },
+        { op: "endLayer", args: [] },
+      ],
+    });
+    mode.drawingPicture({
+      frame: 5,
+      size,
+      appearance,
+      picture: [
+        { op: "clear", args: [null] },
+        { op: "drawLayer", args: ["fg", 0, 0] },
+      ],
+    });
+    mode.workerFrameCommitted();
+    expect(pixelAt(0, 1)).toEqual([255, 0, 0, 255]);
+    expect(pixelAt(3, 1)).toEqual([0, 0, 255, 255]);
+
+    // Non-layer frames coalesce normally and size changes clear queued prior layers.
+    mode.drawingPicture({
+      frame: 6,
+      size,
+      appearance,
+      picture: [{ op: "clear", args: ["#112233"] }],
+    });
+    mode.drawingPicture({
+      frame: 7,
+      size,
+      appearance,
+      picture: [{ op: "clear", args: ["#445566"] }],
+    });
+    expect(current.pixel()).toEqual([0x44, 0x55, 0x66, 255]);
+
+    mode.drawingPicture({
+      frame: 8,
+      size: { width: 4, height: 3, density: 2 },
+      appearance,
+      picture: [
+        { op: "clear", args: ["#778899"] },
+        { op: "drawLayer", args: ["fg", 0, 0] },
+      ],
+    });
+    // Old layer is gone after density change; clear color remains visible.
+    expect(current.pixel()).toEqual([0x77, 0x88, 0x99, 255]);
+  } finally {
+    current.dispose();
+  }
+});
+
 test("a painter-capable host leases the drawing thread a surface instead of a command stream", async () => {
   const { canvasModes } = await import("../../gui/internal/widgets/canvas.ts");
   const frames: SkiaImage[] = [];

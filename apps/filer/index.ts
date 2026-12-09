@@ -9,7 +9,7 @@ import {
   moveToTrash as domMoveToTrash,
   showDesktop as domShowDesktop,
 } from "./filer-window.ts";
-import { openEntry as openFileEntry } from "../../sdk/system/files/internal/file-opener.ts";
+import { openEntry as openFileEntry } from "../../sdk/system/files/opener.ts";
 import { stat } from "../../sdk/system/files.ts";
 import { alertDialog } from "../../sdk/system/dialog.ts";
 import { filePathOfUrl } from "./file-url.ts";
@@ -57,6 +57,40 @@ export async function openUrl(url: URL | string): Promise<void> {
     }
     if (entry.type === "folder") await openFiler(path);
     else await openFiler(path.slice(0, path.lastIndexOf("/")) || "/", undefined, path);
+    return;
+  }
+  if (u.protocol === "afp:") {
+    // afp://<Mac>/<volume>/<path>: each segment one Mac name.
+    const raw = u.href.slice("afp://".length);
+    const [hostPart = "", ...segments] = raw.split("/");
+    const decode = (part: string) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    };
+    const { afpPath } = await import("../../sdk/system/neighbors.ts");
+    const path = afpPath(decode(hostPart), segments.map(decode));
+    if (path !== "/Neighbors" && !(await readyNeighborPath(path))) return;
+    void openFiler(path);
+    return;
+  }
+  if (u.protocol === "smb:") {
+    // smb://<host>/<share>/<path>: Windows/Samba host in Neighbors.
+    const raw = u.href.slice("smb://".length);
+    const [hostPart = "", ...segments] = raw.split("/");
+    const decode = (part: string) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    };
+    const { smbPath } = await import("../../sdk/system/neighbors.ts");
+    const path = smbPath(decode(hostPart), segments.map(decode));
+    if (path !== "/Neighbors" && !(await readyNeighborPath(path))) return;
+    void openFiler(path);
     return;
   }
   const host = decodeURIComponent(u.hostname || u.host || "").replace(/\.$/, "");

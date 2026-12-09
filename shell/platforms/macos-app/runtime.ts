@@ -277,7 +277,9 @@ export async function createSingleAppRuntime(
     });
     releases.push(bindSeam("bindDesktopWindowSystem", () => bindDesktopWindowSystem(windows)));
     releases.push(
-      installWindowStack((x, y) => frontmostAt(windows.windows().map(stackedWindow), x, y)),
+      installWindowStack((x, y, exclude) =>
+        frontmostAt(windows.windows().map(stackedWindow), x, y, exclude),
+      ),
     );
     const mounts = createDesktopWindowMounts({
       environment,

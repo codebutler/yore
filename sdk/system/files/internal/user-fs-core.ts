@@ -82,6 +82,22 @@ async function withPath<T extends Pick<UserRecord, "id" | "parentId" | "name">>(
   return { ...record, path: await pathOf(tx, record) };
 }
 
+/**
+ * A record with `partial` laid over `existing`. A patch that gives the file
+ * new text (`body`, and no `blob`/`blobs`) replaces its bytes, so the old
+ * blob parts and their size go with them, as a whole-file `blob` write drops
+ * `blobs`: otherwise the stale blob, which every reader prefers to `body`,
+ * would hide the new text.
+ */
+function patched<T extends object>(existing: T, partial: Record<string, unknown>): T {
+  const next: Record<string, unknown> = { ...existing, ...partial };
+  if (typeof partial.body === "string" && !("blob" in partial) && !("blobs" in partial)) {
+    const { blob: _blob, blobs: _blobs, size: _size, ...rest } = next;
+    return { ...rest, ...("size" in partial ? { size: partial.size } : {}) } as T;
+  }
+  return next as T;
+}
+
 function defaultCreateId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -302,7 +318,7 @@ export function createUserFs({
 
     async patch(subPath, partial, ctx) {
       const existing = await backend.read(subPath);
-      return backend.write(subPath, { ...existing, ...partial }, ctx);
+      return backend.write(subPath, patched(existing, partial as Record<string, unknown>), ctx);
     },
 
     remove(subPath) {
@@ -378,8 +394,7 @@ export function createUserFs({
         const existing = await tx.getRecord(id);
         if (!existing) throw new Error("ENOENT: id " + id);
         const next: UserRecord = {
-          ...existing,
-          ...prepared,
+          ...patched(existing, prepared),
           id,
           parentId: existing.parentId,
           name: existing.name,

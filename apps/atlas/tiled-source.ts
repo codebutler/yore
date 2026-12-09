@@ -64,6 +64,26 @@ interface VtTile {
   layers: Record<string, VtLayer | undefined>;
 }
 
+// Polygon winding in (lon, lat): outer rings <= 0 (MVT clockwise in lon/lat,
+// which projects counter-clockwise in screen y-down), holes >= 0.
+function signedRingArea(ring: readonly LonLat[]): number {
+  let area = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    if (a && b) area += a[0] * b[1] - b[0] * a[1];
+  }
+  return area / 2;
+}
+
+export function normalizePolygon(poly: LonLat[][]): LonLat[][] {
+  return poly.map((ring, idx) => {
+    const area = signedRingArea(ring);
+    const reverse = idx === 0 ? area > 0 : area < 0;
+    return reverse ? [...ring].reverse() : ring;
+  });
+}
+
 // Decode one MVT tile into per-layer feature buckets. feature.toGeoJSON(x,y,z)
 // reprojects tile coords back to lon/lat for us: land and water (polygons)
 // and rivers (lines). Any layer the tile lacks just yields an empty bucket.
@@ -105,14 +125,15 @@ function decodeTile(
           else roads.push({ pts, cls: String(f.properties.cls) });
         }
     });
-  // polygon layers → { rings:[[[lon,lat]…]…] } (rings grouped per polygon so
-  // evenodd fill punches holes; matches world.json's shape for drawRings reuse)
+  // polygon layers → { rings:[[[lon,lat]…]…] } (normalized winding so batched
+  // fillRule:"winding" keeps adjacent tiles solid without XOR cracks, while
+  // holes still punch cleanly inside their polygon)
   const polys =
     (bucket: PolyFeature[]) =>
     (f: VtFeature): void => {
       const g = f.toGeoJSON(x, y, z).geometry;
       const list = (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as LonLat[][][];
-      for (const poly of list) if (poly.length) bucket.push({ rings: poly });
+      for (const poly of list) if (poly.length) bucket.push({ rings: normalizePolygon(poly) });
     };
   eachFeature("land", polys(land));
   eachFeature("water", polys(water));

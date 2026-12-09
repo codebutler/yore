@@ -26,12 +26,9 @@
 // headless and is bun-testable over a fake VFS — the same leaf-module discipline
 // as vfsSyncBacking. DOM-free: registered in tsconfig.nodom.json.
 
-import { normPath } from "../../sdk/system/kernel/internal/wasi/sync-vfs.ts";
+import { normPath } from "../../sdk/system/kernel/wasi.ts";
 import { vfsSyncBacking, type VfsSyncBacking, type VfsBackingApi } from "../../sdk/lib/wasm-fs.ts";
-import {
-  encodeFInfo,
-  decodeFInfo,
-} from "../../sdk/system/files/internal/plugins/classic-mac/basilisk-sidecars.ts";
+import { encodeFInfo, decodeFInfo } from "../../sdk/system/files/mac.ts";
 
 /** Debounce before a guest-written sidecar folds into the owning record — long
  * enough to coalesce a chunked fork write into one `vfs.patch` (one version),

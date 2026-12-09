@@ -238,7 +238,7 @@ export async function createLocalBackend(
   override?: (file: string) => Set<number> | null,
 ): Promise<AmpBackend> {
   if (name === "fluidsynth") {
-    const { FluidSynthBackend } = await import("../../sdk/platform/vendors/fluid-synth.ts");
+    const { FluidSynthBackend } = await import("../../sdk/system/audio/fluid-synth.ts");
     return new FluidSynthBackend(soundfont);
   }
   if (name === "soundfont") {

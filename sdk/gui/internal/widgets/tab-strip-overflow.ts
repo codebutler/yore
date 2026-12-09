@@ -1,5 +1,5 @@
-// Tab strip overflow: the » button every tab strip gets (Tabs, TabbedPane,
-// DocumentTabs).
+// Tab strip overflow: the » button every fixed tab strip gets (Segmented,
+// TabbedPane).
 //
 // When the tabs do not fit, the strip shows one contiguous run of them and a
 // » menu button (the Toolbar's overflow glyph and the menu-caret standard)
@@ -8,8 +8,7 @@
 // Which run is pure logic (`../tab-overflow.ts`); this measures and applies it.
 //
 // Tabs outside the run are hidden in place, not re-parented as Toolbar does:
-// no app hides a tab itself, and DocumentTabs' keyed rows are re-placed by
-// their reconciler on every list change. Nothing here is renderer code — a
+// no app hides a tab itself. Nothing here is renderer code — a
 // hidden widget, `measure()` and a menu button are realized by every renderer.
 // A connected strip keeps its shrink-and-ellipsize behaviour: tabs overflow
 // only once they are at their minimum width and still do not fit.

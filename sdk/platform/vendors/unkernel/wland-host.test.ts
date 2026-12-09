@@ -1,10 +1,15 @@
 import { test, expect, mock } from "bun:test";
 import { WlandDisplay, type LayerCommit } from "./wland-display.ts";
-import { compose, orderedLayers } from "./wland-scene.ts";
+import { compose, gpuDamageRects, orderedLayers, type GpuImageRead } from "./wland-scene.ts";
 import { attachWland } from "./wland-host.ts";
-import type { PageToWl, WlToPage } from "./wayland-protocol.ts";
+import { domKeyToCode, type PageToWl, type WlToPage } from "./wayland-protocol.ts";
 
-async function setup() {
+async function setup(
+  opts: {
+    gl?: unknown;
+    draw?: (image: unknown, width: number, height: number) => GpuImageRead | null;
+  } = {},
+) {
   const messages: WlToPage[] = [];
   let emit!: (e: unknown) => void;
   const engine = {
@@ -21,9 +26,10 @@ async function setup() {
     pointerMotion: mock(),
     keyboardEnter: mock(),
     keyboardLeave: mock(),
+    key: mock(),
   };
   const listener = { close: mock() };
-  const vm = { vsock: { listen: () => listener }, shm: {} };
+  const vm = { vsock: { listen: () => listener }, shm: {}, gl: opts.gl };
   const port = {
     postMessage: (m: WlToPage) => {
       messages.push(m);
@@ -31,11 +37,22 @@ async function setup() {
     close: mock(),
     onmessage: (_: { data: PageToWl }) => {},
   };
-  const make = ({ onEvent }: { onEvent: typeof emit }) => {
-    emit = onEvent;
+  let options: {
+    gpu?: { resolve(ref: unknown): unknown; release?(image: unknown): void };
+    buffers?: { view?: (file: unknown, offset: number, length: number) => unknown };
+  } = {};
+  const make = (o: { onEvent: typeof emit } & typeof options) => {
+    emit = o.onEvent;
+    options = o;
     return Promise.resolve(engine);
   };
-  const stop = await attachWland(vm as never, port as never, make as never);
+  const stop = await attachWland(
+    vm as never,
+    port as never,
+    make as never,
+    undefined,
+    opts.draw ?? (() => null),
+  );
   const post = (data: PageToWl) => {
     port.onmessage({ data });
   };
@@ -61,7 +78,7 @@ async function setup() {
       pixels: Uint8Array.of(1, 2, 3, 255),
     });
   };
-  return { messages, engine, emit, post, stop, commit };
+  return { messages, engine, emit, post, stop, commit, options: () => options };
 }
 test("maximized CSD keeps control of its titlebar when GTK removes the shadow", async () => {
   const t = await setup();
@@ -397,6 +414,231 @@ test("pointer motion gets a tick on the worker's next frame, which sends it", as
     expect(t.engine.tick).not.toHaveBeenCalled();
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(t.engine.tick).toHaveBeenCalledTimes(1);
+  } finally {
+    t.stop();
+  }
+});
+
+test("a guest GPU buffer is resolved through the renderer, flipped and opaque as its client said", async () => {
+  const image = mock((_resource: number, _opts: unknown) => "bitmap");
+  const t = await setup({ gl: { gpu: { image } } });
+  try {
+    const gpu = t.options().gpu;
+    expect(gpu).toBeDefined();
+    expect(gpu?.resolve({ resource: 7, format: 0x34325258, flags: 1 })).toBe("bitmap");
+    expect(image).toHaveBeenLastCalledWith(7, { flipY: true, opaque: true });
+    gpu?.resolve({ resource: 8, format: 0x34325241, flags: 0 });
+    expect(image).toHaveBeenLastCalledWith(8, { flipY: false, opaque: false });
+  } finally {
+    t.stop();
+  }
+});
+test("without a GPU renderer wland offers no GPU buffers", async () => {
+  const t = await setup();
+  try {
+    expect(t.options().gpu).toBeUndefined();
+  } finally {
+    t.stop();
+  }
+});
+test("a GPU buffer's commit maps its window from the drawn picture, and a missing picture waits", async () => {
+  const reads: number[][] = [];
+  const draw = mock(
+    (_image: unknown, _w: number, _h: number): GpuImageRead =>
+      (x, y, w, h) => {
+        reads.push([x, y, w, h]);
+        return new Uint8ClampedArray(w * h * 4).fill(255);
+      },
+  );
+  const t = await setup({ draw });
+  try {
+    const gpuCommit = (image: unknown) => {
+      t.emit({
+        type: "commit",
+        conn: 2,
+        surface: 9,
+        root: 9,
+        maximized: false,
+        parent: 0,
+        role: 1,
+        x: 0,
+        y: 0,
+        z: 0,
+        geometry: { x: 0, y: 0, width: 64, height: 64 },
+        width: 64,
+        height: 64,
+        logicalWidth: 64,
+        logicalHeight: 64,
+        format: "gpu",
+        damage: Int32Array.of(0, 0, 64, 64),
+        pixels: new Uint8Array(0),
+        image,
+      });
+    };
+    gpuCommit(null);
+    expect(draw).not.toHaveBeenCalled();
+    expect(t.messages.filter((m) => m.w === "open")).toEqual([]);
+    gpuCommit("bitmap");
+    expect(draw).toHaveBeenCalledWith("bitmap", 64, 64);
+    expect(reads).toEqual([[0, 0, 64, 64]]);
+    expect(t.messages.filter((m) => m.w === "open")).toHaveLength(1);
+  } finally {
+    t.stop();
+  }
+});
+test("GPU damage rects carry premultiplied colour and malformed damage reads nothing", () => {
+  const read = (_x: number, _y: number, w: number, h: number) =>
+    Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 128 : 200));
+  const [rect] = gpuDamageRects(4, 4, Int32Array.of(1, 1, 2, 1), read);
+  expect(rect).toMatchObject({ x: 1, y: 1, w: 2, h: 1 });
+  expect(Array.from(rect?.data ?? [])).toEqual([100, 100, 100, 128, 100, 100, 100, 128]);
+  expect(gpuDamageRects(4, 4, Int32Array.of(3, 3, 2, 2), read)).toEqual([]);
+});
+
+function fakeGpuCanvas(width = 0, height = 0) {
+  const ctx = {
+    save: mock(),
+    restore: mock(),
+    beginPath: mock(),
+    rect: mock(),
+    clip: mock(),
+    clearRect: mock(),
+    drawImage: mock(),
+    putImageData: mock(),
+    getImageData: mock(),
+  };
+  return { width, height, ctx, getContext: () => ctx };
+}
+
+test("GPU layers composite via drawImage without getImageData or putImageData", () => {
+  const created: ReturnType<typeof fakeGpuCanvas>[] = [];
+  const drawn = mock();
+  const d = new WlandDisplay(drawn, (w, h) => {
+    const c = fakeGpuCanvas(w, h);
+    created.push(c);
+    return c as never;
+  });
+  const base: LayerCommit = {
+    conn: 1,
+    surface: 10,
+    root: 10,
+    parent: 0,
+    role: 1,
+    z: 0,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 80,
+    logicalWidth: 100,
+    logicalHeight: 80,
+  };
+  const fakeBitmap = { tag: "virgl-frame" } as never;
+  expect(d.commitGpu(base, fakeBitmap, Int32Array.of(0, 0, 100, 80))).toBe(true);
+  expect(created).toHaveLength(1);
+  const [layerCanvas] = created;
+  if (!layerCanvas) throw new Error("expected layer canvas");
+  expect(layerCanvas.ctx.drawImage).toHaveBeenCalledWith(fakeBitmap, 0, 0, 100, 80);
+  expect(layerCanvas.ctx.getImageData).not.toHaveBeenCalled();
+
+  d.viewport(10, { x: 0, y: 0, width: 100, height: 80 });
+  const targetCanvas = fakeGpuCanvas(100, 80);
+  d.bind({ w: "bind", id: "1-10", canvas: targetCanvas as never, displayPaced: true }, 10);
+  expect(targetCanvas.ctx.drawImage).toHaveBeenCalledWith(
+    layerCanvas,
+    0,
+    0,
+    100,
+    80,
+    0,
+    0,
+    100,
+    80,
+  );
+  expect(targetCanvas.ctx.putImageData).not.toHaveBeenCalled();
+  expect(targetCanvas.ctx.getImageData).not.toHaveBeenCalled();
+  expect(drawn).toHaveBeenCalledTimes(1);
+
+  // Partial damage blits only the damaged rect on the layer canvas.
+  expect(d.commitGpu(base, fakeBitmap, Int32Array.of(10, 20, 30, 15))).toBe(true);
+  expect(layerCanvas.ctx.drawImage).toHaveBeenLastCalledWith(
+    fakeBitmap,
+    10,
+    20,
+    30,
+    15,
+    10,
+    20,
+    30,
+    15,
+  );
+  d.remove(10);
+  expect(layerCanvas.width).toBe(0);
+  expect(layerCanvas.height).toBe(0);
+});
+
+test("in-place shm buffers expose zero-copy views to wland", async () => {
+  const t = await setup();
+  try {
+    const buffers = t.options().buffers;
+    expect(buffers?.view).toBeDefined();
+    const pages = [new Uint8Array(4)];
+    expect(buffers?.view?.({ inPlace: true, views: () => pages }, 0, 4)).toBe(pages);
+    expect(buffers?.view?.({ inPlace: false, views: () => pages }, 0, 4)).toBeNull();
+  } finally {
+    t.stop();
+  }
+});
+
+test("an acked configure emits a frame message even when the client keeps its size", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    const before = t.messages.filter((m) => m.w === "frame").length;
+    t.commit(2, 9);
+    expect(t.messages.filter((m) => m.w === "frame")).toHaveLength(before);
+    t.emit({ type: "acked", conn: 2, surface: 9, serial: 1, width: 100, height: 80 });
+    t.commit(2, 9);
+    expect(t.messages.filter((m) => m.w === "frame")).toHaveLength(before + 1);
+    expect(t.messages.at(-1)).toMatchObject({ w: "frame", id: "2-9", width: 64, height: 64 });
+  } finally {
+    t.stop();
+  }
+});
+
+test("empty-code key events fall back to KeyboardEvent.key and synthesize Shift when needed", async () => {
+  expect(domKeyToCode("a")).toEqual({ code: "KeyA" });
+  expect(domKeyToCode("A")).toEqual({ code: "KeyA", shift: true });
+  expect(domKeyToCode("!")).toEqual({ code: "Digit1", shift: true });
+  expect(domKeyToCode("Enter")).toEqual({ code: "Enter" });
+  expect(domKeyToCode("Unidentified")).toBeUndefined();
+
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    const id = "2-9";
+    // Uppercase 'H' with empty code synthesizes ShiftLeft (42) around KeyH (35).
+    t.post({ w: "key", id, code: "", key: "H", down: true });
+    t.post({ w: "key", id, code: "", key: "H", down: false });
+    // Lowercase 'i' with empty code sends KeyI (23) without Shift.
+    t.post({ w: "key", id, code: "", key: "i", down: true });
+    t.post({ w: "key", id, code: "", key: "i", down: false });
+    // Physical ShiftLeft already held suppresses redundant synthetic Shift.
+    t.post({ w: "key", id, code: "ShiftLeft", key: "Shift", down: true });
+    t.post({ w: "key", id, code: "", key: "!", down: true });
+    t.post({ w: "key", id, code: "", key: "!", down: false });
+    t.post({ w: "key", id, code: "ShiftLeft", key: "Shift", down: false });
+    expect(t.engine.key.mock.calls.map((c) => (c as unknown[]).slice(2))).toEqual([
+      [42, true],
+      [35, true],
+      [35, false],
+      [42, false],
+      [23, true],
+      [23, false],
+      [42, true],
+      [2, true],
+      [2, false],
+      [42, false],
+    ]);
   } finally {
     t.stop();
   }

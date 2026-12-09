@@ -7,7 +7,9 @@ import { providePainterWorkers } from "../../sdk/gui/internal/painter-workers.ts
 import { buildAtlasView } from "./view.ts";
 import { createDiscStatuses } from "./disc-status.ts";
 import { signal } from "../../sdk/std/signal.ts";
-import { bookletContent } from "./print.ts";
+import { bookletContent, printTrip } from "./print.ts";
+import { MI } from "./ribbon.ts";
+import type { RibbonFrame } from "./ribbon-worker.ts";
 import { bindTestStorage } from "../../sdk/platform/storage-test-fixture.ts";
 import type { WorkerLike } from "./route-client.ts";
 
@@ -16,11 +18,14 @@ import type { WorkerLike } from "./route-client.ts";
 // App state reads need storage; a test realm binds none of its own.
 const local = new Map<string, string>();
 let releaseStorage = () => {};
+const postedFrames: unknown[] = [];
 beforeAll(() => {
   releaseStorage = bindTestStorage(local);
   providePainterWorkers(() => ({
     thread: {} as never,
-    post() {},
+    post(m: unknown) {
+      postedFrames.push(m);
+    },
     onMessage: () => () => {},
     onError: () => () => {},
     terminate() {},
@@ -94,16 +99,58 @@ test("the toolbar holds exactly Zoom In, Zoom Out and Fit Route; Print Trip… l
   view.onQuit();
 });
 
-test("Play Years is a Map command, in the title list, off until it can play", () => {
+test("Play Years is a Map command, in the title list, off until it can play", async () => {
   const view = build();
-  const play = requiredFixtureValue(view.root.command("atlas.play-years"), "Play Years");
-  expect([play.getLabel(), play.getIcon(), play.getGroup()]).toEqual(["Play Years", "play", "Map"]);
-  // No directions yet (and a fresh desktop's map is Built-in): it says why.
-  expect(play.isEnabled()).toBe(false);
-  expect(view.context.playBlocked.get()).not.toBeNull();
-  view.context.mapChoice.set({ map: "base", year: 1999 });
-  expect(view.context.playBlocked.get()).toBe("Choose a year's map first");
-  view.onQuit();
+  try {
+    const play = requiredFixtureValue(view.root.command("atlas.play-years"), "Play Years");
+    expect([play.getLabel(), play.getIcon(), play.getGroup()]).toEqual([
+      "Play Years",
+      "play",
+      "Map",
+    ]);
+    // No directions yet (and a fresh desktop's map is Built-in): it says why.
+    expect(play.isEnabled()).toBe(false);
+    expect(view.context.playBlocked.get()).not.toBeNull();
+    view.context.mapChoice.set({ map: "base", year: 1999 });
+    expect(view.context.playBlocked.get()).toBe("Choose a year's map first");
+    view.context.mapChoice.set({ map: "year", year: 1850 });
+    expect(view.context.playBlocked.get()).toBe("Install History in Layers first");
+  } finally {
+    view.onQuit();
+  }
+
+  const statuses = createDiscStatuses({
+    ids: ["atlas-history"],
+    list: () =>
+      Promise.resolve([
+        {
+          id: "atlas-history",
+          state: "current",
+          bytes: 10,
+          unavailableReason: null,
+          published: true,
+        },
+      ]),
+  });
+  await statuses.loaded;
+  const withHistory = buildAtlasView(recordingWindow(), {
+    spawnRouteWorker: silentWorker,
+    discs: statuses,
+  });
+  try {
+    withHistory.context.mapChoice.set({ map: "year", year: 1850 });
+    expect(withHistory.context.playBlocked.get()).toBeNull();
+    expect(
+      requiredFixtureValue(withHistory.root.command("atlas.play-years"), "Play Years").isEnabled(),
+    ).toBe(true);
+    withHistory.context.play.start();
+    expect(withHistory.context.play.playing.get()).toBe(true);
+    expect(withHistory.context.play.year.get()).toBe(1860);
+    withHistory.context.play.stop("button");
+    expect(withHistory.context.play.playing.get()).toBe(false);
+  } finally {
+    withHistory.onQuit();
+  }
 });
 
 test("there are no mode commands, no search item and no layers menu", () => {
@@ -286,40 +333,93 @@ test("the perf dump global is set with its flag and goes on quit", () => {
   }
 });
 
-test("the booklet is page 1 and one strip page per 16 steps, each after a page break", () => {
+test("the booklet is page 1 and one strip page per 16 steps, each after a page break", async () => {
   const view = build();
-  expect(bookletContent(view.context, "Trip")).toBeNull();
-  const regional = { ...view.context, regionalView: signal(true) };
-  const map = requiredFixtureValue(bookletContent(regional, "Amsterdam"), "regional print page");
-  expect(map.childNodes).toHaveLength(2); // title and map, with no route to describe
-  const steps = Array.from({ length: 40 }, (_, i) => ({
-    kind: i === 0 ? ("depart" as const) : i === 39 ? ("arrive" as const) : ("continue" as const),
-    heading: "E" as const,
-    legMeters: i === 39 ? 0 : 1609.344,
-    totalMeters: i * 1609.344,
-    clock: 0,
-    near: i === 0 ? "Alpha" : i === 39 ? "Beta" : undefined,
-    road: i === 39 ? undefined : { kind: "I" as const, number: "80", name: "80" },
-    path: [] as [number, number][],
-  }));
-  view.context.plan.set({
-    itinerary: {
-      steps,
-      passes: [],
-      meters: 39 * 1609.344,
-      seconds: 3600,
-      days: 1,
-      states: ["Nevada"],
-      gallons: 1,
-      fuelCost: 4,
-    },
-    editionUsed: "base",
-  });
-  const content = requiredFixtureValue(
-    bookletContent(view.context, "Reno Run"),
-    'bookletContent(view.context, "Reno Run")',
-  );
-  const pages = content.childNodes;
-  expect(pages.length).toBe(1 + 3);
-  view.onQuit();
+  try {
+    expect(bookletContent(view.context, "Trip")).toBeNull();
+    const regional = { ...view.context, regionalView: signal(true) };
+    const map = requiredFixtureValue(bookletContent(regional, "Amsterdam"), "regional print page");
+    expect(map.childNodes).toHaveLength(2); // title and map, with no route to describe
+    const steps = Array.from({ length: 40 }, (_, i) => ({
+      kind: i === 0 ? ("depart" as const) : i === 39 ? ("arrive" as const) : ("continue" as const),
+      heading: "E" as const,
+      legMeters: i === 39 ? 0 : MI,
+      totalMeters: i * MI,
+      clock: 0,
+      near: i === 0 ? "Alpha" : i === 39 ? "Beta" : undefined,
+      road: i === 39 ? undefined : { kind: "I" as const, number: "80", name: "80" },
+      path: [[-120 + i * 0.01, 39]] as [number, number][],
+    }));
+    view.context.plan.set({
+      itinerary: {
+        steps,
+        passes: [],
+        meters: 39 * MI,
+        seconds: 3600,
+        days: 1,
+        states: ["Nevada"],
+        gallons: 1,
+        fuelCost: 4,
+      },
+      editionUsed: "base",
+    });
+    postedFrames.length = 0;
+    const content = requiredFixtureValue(
+      bookletContent(view.context, "Reno Run"),
+      'bookletContent(view.context, "Reno Run")',
+    );
+    const pages = content.childNodes;
+    expect(pages.length).toBe(1 + 3);
+    const noProfRibbons = postedFrames.filter(
+      (m): m is RibbonFrame =>
+        typeof m === "object" && m !== null && "items" in m && (m as RibbonFrame).paper === true,
+    );
+    expect(noProfRibbons).toHaveLength(3);
+    expect(noProfRibbons.every((f) => f.profile === undefined)).toBe(true);
+
+    postedFrames.length = 0;
+    const prof = {
+      samples: [
+        [0, 1200] as [number, number],
+        [20, 1800] as [number, number],
+        [39, 1400] as [number, number],
+      ],
+      labels: [{ miles: 20, name: "Donner Pass", ft: 7056, kind: "pass" as const }],
+      low: 1200,
+      high: 1800,
+    };
+    let printedTitle = "";
+    const withPlaces = {
+      ...view.context,
+      window: {
+        printContent(_w: unknown, opts: { title?: string }) {
+          printedTitle = opts.title ?? "";
+        },
+      } as unknown as typeof view.context.window,
+      places: signal({
+        search: () => Promise.resolve([]),
+        inBox: () => Promise.resolve([]),
+        describe: () => Promise.resolve(null),
+        profile: () => Promise.resolve(prof),
+        dispose: () => {},
+      }),
+    };
+    await printTrip(withPlaces, "Reno Run");
+    expect(printedTitle).toBe("Reno Run");
+    const profRibbons = postedFrames.filter(
+      (m): m is RibbonFrame =>
+        typeof m === "object" && m !== null && "items" in m && (m as RibbonFrame).paper === true,
+    );
+    expect(profRibbons).toHaveLength(3);
+    for (const f of profRibbons) {
+      expect(f.profile?.low).toBe(1200);
+      expect(f.profile?.high).toBe(1800);
+      expect(f.profile?.points.length).toBeGreaterThanOrEqual(2);
+    }
+    expect(
+      profRibbons.some((f) => f.items.some((i) => i.kind === "pass" && i.label.includes("Donner"))),
+    ).toBe(true);
+  } finally {
+    view.onQuit();
+  }
 });

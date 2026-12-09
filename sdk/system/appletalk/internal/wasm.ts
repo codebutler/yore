@@ -118,6 +118,8 @@ export interface AfterTalkWasm {
   takeResponse(id: number): Uint8Array | null;
   /** Answers a volume call: 0 or a negative status. */
   volumeReply(record: Uint8Array): number;
+  /** Tears down the station inside the module. */
+  close?(): void;
 }
 
 // WASI errno values.
@@ -269,6 +271,7 @@ export async function loadAfterTalk(
   const alloc = fn1(exports, "at_alloc");
   const free = fn1(exports, "at_free");
   const atOpen = fn2(exports, "at_open");
+  const atClose = fn0(exports, "at_close");
   const atReceive = fn2(exports, "at_receive_frame");
   const atPoll = fn0(exports, "at_poll");
   const atRequest = fn2(exports, "at_request");
@@ -311,6 +314,9 @@ export async function loadAfterTalk(
     },
     volumeReply(record) {
       return pass(record, (ptr, len) => num(atReply(ptr, len), "at_volume_reply"));
+    },
+    close() {
+      atClose();
     },
   };
 }

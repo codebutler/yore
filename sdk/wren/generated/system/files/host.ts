@@ -99,7 +99,10 @@ export const bindings: readonly ServiceBinding[] = [
       return wrapFileWatch.wrap(r);
     },
     list: async (a, _c) => {
-      const r = await M.list(a.path);
+      const r = await M.list(
+        a.path,
+        ((r) => (r == null ? undefined : { ...compact(r) }))(a.options),
+      );
       return r.map((x) => x);
     },
     stat: async (a, _c) => {

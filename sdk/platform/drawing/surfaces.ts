@@ -273,6 +273,10 @@ export interface DrawingBackend {
    *  unresampled. False when there is no such layer (never drawn, dropped,
    *  or let go when the canvas's size, scale or theme changed). */
   drawLayer(name: string, dx: number, dy: number): boolean;
+  /** Draws layer `name` where its content would land if drawn now moved by
+   *  dx, dy under the current scale (linearly resampled). False when there
+   *  is no such layer. */
+  drawLayerScaled(name: string, dx: number, dy: number): boolean;
   /** Lets layer `name` go. */
   dropLayer(name: string): void;
 }
@@ -372,6 +376,47 @@ export function replayPicture(backend: DrawingBackend, picture: readonly Picture
   for (const command of picture) replayCommand(backend, command);
 }
 
+/** Whether a picture creates, appends to, or drops persistent offscreen layers. */
+export function hasLayerMutation(picture: readonly PictureCommand[]): boolean {
+  return picture.some((c) => c.op === "beginLayer" || c.op === "dropLayer");
+}
+
+/** Replay only the commands of a superseded frame that mutate persistent
+ *  offscreen layers (keeping the transform stack exact for `beginLayer`),
+ *  skipping main-canvas drawing. */
+export function replayLayerMutations(
+  backend: DrawingBackend,
+  picture: readonly PictureCommand[],
+): void {
+  let inLayer = false;
+  for (const c of picture) {
+    if (inLayer) {
+      replayCommand(backend, c);
+      if (c.op === "endLayer") inLayer = false;
+      continue;
+    }
+    switch (c.op) {
+      case "beginLayer":
+        replayCommand(backend, c);
+        inLayer = true;
+        break;
+      case "dropLayer":
+      case "save":
+      case "restore":
+      case "translate":
+      case "rotate":
+      case "scale":
+      case "skew":
+      case "concat":
+        replayCommand(backend, c);
+        break;
+      case "saveLayer":
+        backend.save();
+        break;
+    }
+  }
+}
+
 function replayBackendCall(
   backend: DrawingBackend,
   method: DrawingBackend[DrawingOperation],
@@ -411,6 +456,7 @@ function replayCommand(backend: DrawingBackend, c: PictureCommand): void {
     case "beginLayer":
     case "endLayer":
     case "drawLayer":
+    case "drawLayerScaled":
     case "dropLayer":
       replayBackendCall(backend, backend[op], c);
       break;

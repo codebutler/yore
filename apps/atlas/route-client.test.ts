@@ -44,6 +44,9 @@ class FakeWorker implements WorkerLike {
   reply(id: number, result: unknown): void {
     this.onmessage?.({ data: { id, result } });
   }
+  preview(id: number, preview: [number, number][]): void {
+    this.onmessage?.({ data: { id, preview } });
+  }
 }
 
 const REQ: PlanRequest = {
@@ -826,6 +829,41 @@ describe("route client: the Find index", () => {
     const index = { towns: [], highways: [], pins: [] };
     w.reply(requiredFixtureValue(w.sent[0], "expected w.sent[0]").id, index);
     expect(await idx).toEqual(index);
+  });
+
+  test("progressive route preview fires before settlement and is ignored after supersession", async () => {
+    const w = new FakeWorker();
+    const c = createRouteClient(() => w);
+    const seen1: [number, number][][] = [];
+    const seen2: [number, number][][] = [];
+    const first = c.plan(REQ, "plan", (coords) => seen1.push(coords));
+    const id1 = requiredFixtureValue(w.sent[0], "w.sent[0]").id;
+    w.preview(id1, [
+      [-72.6, 41.5],
+      [-72.5, 41.6],
+    ]);
+    expect(seen1).toEqual([
+      [
+        [-72.6, 41.5],
+        [-72.5, 41.6],
+      ],
+    ]);
+    const second = c.plan(REQ, "plan", (coords) => seen2.push(coords));
+    expect(isSuperseded(await first)).toBe(true);
+    // Late preview for superseded request id1 is ignored.
+    w.preview(id1, [
+      [0, 0],
+      [1, 1],
+    ]);
+    expect(seen1).toHaveLength(1);
+    const id2 = requiredFixtureValue(w.sent[1], "w.sent[1]").id;
+    w.preview(id2, [
+      [-72.7, 41.7],
+      [-72.4, 41.4],
+    ]);
+    expect(seen2).toHaveLength(1);
+    w.reply(id2, { itinerary: {}, editionUsed: "base" });
+    expect(isSuperseded(await second)).toBe(false);
   });
 });
 

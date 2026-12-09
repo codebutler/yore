@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Surf",
   kind: "app",
@@ -5,6 +7,7 @@ export const manifest = {
   icon: "px-globe", // launcher glyph
   fileIcon: "px-file-text", // page-file glyph
   description: "Browse YoreNet, local documents, and the web.",
+  credits: [CREDITS.gecko, CREDITS.wispJs, CREDITS.zstddec],
   keywords: ["browser", "web", "internet", "url", "website", "surf"],
   packages: ["gecko"],
   opens: ["webpage"],
@@ -13,14 +16,25 @@ export const manifest = {
   help: "apps/surf/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. Navigation
-  // verbs act on the tab in front of the frontmost Surf window; `open`
-  // navigates that tab (or opens a fresh window when none is up).
+  // Scriptable surface — see docs/app-isolation.md §4. Navigation verbs act on
+  // the tab in front of the frontmost Surf window; `open` navigates that tab,
+  // `openTab` opens a new tab in the frontmost window, and `openWindow` opens a
+  // new window.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     open: {
       description:
         "Navigate the front tab to a web address, yore://<host>/<path>, file:///Home/…, or a bare server name.",
       args: { url: { type: "string" } },
+    },
+    openTab: {
+      description:
+        "Open a URL in a new tab of the frontmost Surf window (or a new window when none is open).",
+      args: { url: { type: "string" } },
+    },
+    openWindow: {
+      description: "Open a new Surf window, optionally navigated to a URL.",
+      args: { url: { type: "string", optional: true } },
     },
     currentUrl: {
       description: "Return the front tab's current URL (null on the blank page).",

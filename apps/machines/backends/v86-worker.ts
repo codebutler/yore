@@ -8,7 +8,7 @@ import type {
   V86EmulatorConfig,
   V86Frame,
   V86WorkerHost,
-} from "../../../sdk/platform/vendors/v86-worker-host.ts";
+} from "../../../sdk/lib/emulator/v86-worker-host.ts";
 
 // v86-worker.js — runs the whole V86 (x86) emulator OFF the main thread.
 //
@@ -66,7 +66,7 @@ interface V86ProfileConfig extends V86ConfigRecord {
 }
 interface InitMessage {
   readonly type: "init";
-  /** Absolute URL of sdk/platform/vendors/v86-worker-host.ts (see `loadHost`). */
+  /** Absolute URL of sdk/lib/emulator/v86-worker-host.ts (see `loadHost`). */
   readonly hostUrl: string;
   readonly wasmPath: string;
   readonly biosUrl: string;

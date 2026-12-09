@@ -16,11 +16,96 @@
 import type { FileEntry } from "../../entries.ts";
 import type { Inspection, IngestPlan } from "../../plugins.ts";
 import { parseMacBinary } from "./macbinary.ts";
-import { resolveMacIcon } from "./mac-icons.ts";
+import { hasSelfIconType, resolveMacIcon } from "./mac-icons.ts";
 
-// Finder flag bits (subset we surface).
+// Finder flag bits (subset we surface / act on).
 const FLAG_INVISIBLE = 0x4000;
+const FLAG_HAS_BUNDLE = 0x2000;
 const FLAG_CUSTOM_ICON = 0x0400;
+
+// Cap streamed resource-fork icon fetches (e.g. files on a mounted AFP Mac) so
+// browsing a large folder never floods open-fork limits or pulls giant forks.
+const MAX_REMOTE_RSRC_BYTES = 2 * 1024 * 1024;
+const MAX_CONCURRENT_FORK_READS = 3;
+
+let activeForkReads = 0;
+const forkReadQueue: (() => void)[] = [];
+
+async function withForkReadSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (activeForkReads >= MAX_CONCURRENT_FORK_READS) {
+    await new Promise<void>((resolve) => {
+      forkReadQueue.push(resolve);
+    });
+  }
+  activeForkReads++;
+  try {
+    return await run();
+  } finally {
+    activeForkReads--;
+    const next = forkReadQueue.shift();
+    if (next) next();
+  }
+}
+
+const TEXT_TYPES = new Set(["TEXT", "ttro", "utxt", "RTF ", "sEXT"]);
+const IMAGE_TYPES = new Set([
+  "PICT",
+  "JPEG",
+  "GIFf",
+  "PNGf",
+  "TIFF",
+  "8BPS",
+  "qtif",
+  "BMPf",
+  "PNTG",
+  "icns",
+]);
+const AUDIO_TYPES = new Set([
+  "AIFF",
+  "AIFC",
+  "WAVE",
+  "Sd2f",
+  "ULAW",
+  "MP3 ",
+  "M4A ",
+  "Mp3 ",
+  "sfil",
+]);
+const VIDEO_TYPES = new Set(["MooV", "MPEG", "M4V ", "AVI "]);
+const ARCHIVE_TYPES = new Set(["SIT!", "SITD", "SIT5", "ZIP ", "PACT", "CPT ", "HQX "]);
+const FOLDER_ALIAS_TYPES = new Set([
+  "fdrp",
+  "fact",
+  "fadr",
+  "faet",
+  "faex",
+  "famn",
+  "fapf",
+  "fapn",
+  "fapv",
+  "fash",
+  "fasy",
+]);
+
+function fallbackIconFor(macType: string): Inspection["icon"] {
+  if (hasSelfIconType(macType)) return "px-apple";
+  if (FOLDER_ALIAS_TYPES.has(macType)) return "px-folder";
+  if (TEXT_TYPES.has(macType)) return "px-file-text";
+  if (IMAGE_TYPES.has(macType)) return "px-image";
+  if (AUDIO_TYPES.has(macType)) return "px-volume-1";
+  if (VIDEO_TYPES.has(macType)) return "px-video";
+  if (ARCHIVE_TYPES.has(macType)) return "px-archive";
+  return null;
+}
+
+function wantsForkIcon(opts: { finderFlags?: number; macType?: string }): boolean {
+  const flags = opts.finderFlags ?? 0;
+  return (
+    !!(flags & FLAG_CUSTOM_ICON) ||
+    !!(flags & FLAG_HAS_BUNDLE) ||
+    (typeof opts.macType === "string" && hasSelfIconType(opts.macType))
+  );
+}
 
 // Human kind strings for common type codes; anything else renders as
 // the raw four-char code.
@@ -60,6 +145,7 @@ interface VfsEntryish {
   macCreator?: string;
   finderFlags?: number;
   forks?: Record<string, Blob | undefined>;
+  forkLengths?: Record<string, number | undefined>;
 }
 
 function entryName(entry: VfsEntryish): string {
@@ -100,9 +186,12 @@ async function forkIconGlyph(
   opts: { finderFlags?: number; macType?: string },
 ): Promise<{ fileImg: string } | null> {
   if (!fork || !fork.length) return null;
+  const flags = opts.finderFlags ?? 0;
   const decoded = resolveMacIcon(fork, {
-    hasCustomIcon: !!((opts.finderFlags ?? 0) & FLAG_CUSTOM_ICON),
+    hasCustomIcon: !!(flags & FLAG_CUSTOM_ICON),
+    hasBundle: !!(flags & FLAG_HAS_BUNDLE),
     isApp: opts.macType === "APPL",
+    macType: opts.macType,
   });
   if (!decoded) return null;
   const { rgbaToDataUrl } = await import("../icon-encode.ts");
@@ -112,7 +201,7 @@ async function forkIconGlyph(
 
 /** Provider hook for type-detect.js's chain. */
 export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspection | null> {
-  // 1. A folded record — metadata is already on the record; no I/O.
+  // 1. A folded record or a file on a classic Mac volume (AFP).
   if (typeof entry.macType === "string" && typeof entry.macCreator === "string") {
     const fields: Record<string, string> = {
       Type: entry.macType,
@@ -120,24 +209,47 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
       Kind: kindFor(entry.macType),
     };
     const rsrc = entry.forks?.rsrc;
+    const remoteRsrcLength =
+      typeof entry.forkLengths?.rsrc === "number" && entry.forkLengths.rsrc > 0
+        ? entry.forkLengths.rsrc
+        : 0;
     if (rsrc && typeof rsrc.size === "number") {
       fields["Resource Fork"] = formatBytes(rsrc.size);
+    } else if (remoteRsrcLength > 0) {
+      fields["Resource Fork"] = formatBytes(remoteRsrcLength);
     }
     flagFields(entry.finderFlags, fields);
-    let icon: Inspection["icon"] = entry.macType === "APPL" ? "px-apple" : null;
+    let icon: Inspection["icon"] = fallbackIconFor(entry.macType);
+    let forkBytes: Uint8Array | null = null;
     if (rsrc instanceof Blob && rsrc.size) {
-      const forkBytes = new Uint8Array(await rsrc.arrayBuffer());
+      forkBytes = new Uint8Array(await rsrc.arrayBuffer());
+    } else if (
+      remoteRsrcLength > 0 &&
+      remoteRsrcLength <= MAX_REMOTE_RSRC_BYTES &&
+      entry.path &&
+      wantsForkIcon(entry)
+    ) {
+      const path = entry.path;
+      const remoteFork = await withForkReadSlot(() => io.readFork(path, "rsrc")).catch(() => null);
+      if (remoteFork instanceof Blob && remoteFork.size) {
+        forkBytes = new Uint8Array(await remoteFork.arrayBuffer());
+      }
+    }
+    if (forkBytes) {
       icon = (await forkIconGlyph(forkBytes, entry)) ?? icon;
     }
+    // A Mac text file is text: previewed as such.
+    const text = entry.macType === "TEXT" || entry.macType === "ttro";
     return {
-      mime: "application/octet-stream",
+      mime: text ? "text/plain" : "application/octet-stream",
+      ...(text ? { kind: "doc" } : {}),
       description: describeMac(entry.macType, entry.macCreator),
       icon,
       openWith: "executor",
       section: {
         title: "Classic Mac",
         fields,
-        covers: ["macType", "macCreator", "finderFlags"],
+        covers: ["macType", "macCreator", "finderFlags", "forkLengths"],
       },
     };
   }
@@ -161,7 +273,7 @@ export async function inspect(entry: VfsEntryish, io: InspectIo): Promise<Inspec
       "Resource Fork": formatBytes(header.rsrcLength),
     };
     flagFields(header.finderFlags, fields);
-    let binIcon: Inspection["icon"] = header.type === "APPL" ? "px-apple" : null;
+    let binIcon: Inspection["icon"] = fallbackIconFor(header.type);
     if (header.rsrcLength > 0) {
       const forkBlob = blob.slice(header.rsrcOffset, header.rsrcOffset + header.rsrcLength);
       const forkBytes = new Uint8Array(await forkBlob.arrayBuffer());

@@ -1,9 +1,11 @@
 # Executor Platinum Appearance Manager — full port plan
 
-**Status (2026-07-27):** M0/M1 implementation in progress on
-`cursor/platinum-am-port-plan-9ca9`. Scaffold + native WDEF/CDEF paint +
-`0xAA74` DrawTheme\* subset + Settings `platinum` option.
-**PC host PR:** #791. **Engine:** codebutler/executor Platinum PR.
+**Issue:** #2707
+**Status:** M0–M4 shipped in `codebutler/executor` ([#14](https://github.com/codebutler/executor/pull/14), [#15](https://github.com/codebutler/executor/pull/15), pinned at `f48f516b`) and re-vendored into `pc`; `DEFAULT_PREFS.appearance` flipped from `"mac"` to `"platinum"`.
+- M0/M1: Gestalt `'appr'`/`'apvr'`, `0xAA74` dispatch, WDEF 64, CDEF 23/24/25, menu bar hook, Settings `platinum` option (pc#791).
+- M2: Full WDEF 65 (modal/plain/shadow/modeless), full SDK 1.0.4 `DrawTheme*`/`SetTheme*`/`GetTheme*`/registration APIs, beveled menu bar & dividers.
+- M3: Full CDEF 2..31 control zoo + 68k proc handle synthesis.
+- M4: 21 color schemes & 18 highlight colors (`--platinum-scheme`/`--platinum-highlight`), WDEF 63/66/67, 1-bit monochrome degradation, `tests/platinum.cpp` + `scripts/platinum_visual_diff.py` visual diff harness, and `"platinum"` flipped to the default appearance.
 
 ## Goal
 

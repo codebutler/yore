@@ -21,11 +21,11 @@ let src = readFileSync(file, "utf8");
 let failed = false;
 
 function replace(name, from, to) {
-    if (src.includes(to)) {
-        console.log(`patch-glue: ${name} already applied`);
-        return;
-    }
     if (!src.includes(from)) {
+        if (src.includes(to)) {
+            console.log(`patch-glue: ${name} already applied`);
+            return;
+        }
         console.error(`patch-glue: PATTERN NOT FOUND for ${name} — glue shape changed, update patch-glue.mjs`);
         failed = true;
         return;
@@ -80,8 +80,9 @@ function replace(name, from, to) {
 // exited, the stray input is dropped instead of asserting. Two forms — the
 // mouse handler is braced, the rest (key/wheel/focus/touch/…) are not — and
 // the canvasResized proxy uses a different variable, so it's untouched.
-// Braced form: older emscriptens inlined the proxy call; 3.1.74+ allocates
-// a mouseEventData buffer first. Match either.
+// Braced/mouse form: older emscriptens inlined the proxy call; 3.1.74+
+// allocates a mouseEventData buffer first; 7.0.0+ unified the mouse handler to
+// fillMouseEventData + unbraced if(targetThread). Match any of them.
 {
     const braced = [
         {
@@ -91,6 +92,10 @@ function replace(name, from, to) {
         {
             from: "if(targetThread){var mouseEventData=_malloc(64);",
             to: "if(targetThread&&PThread.pthreads[targetThread]){var mouseEventData=_malloc(64);",
+        },
+        {
+            from: "fillMouseEventData(JSEvents.mouseEvent,e,target);if(targetThread)__emscripten_run_callback_on_thread(",
+            to: "fillMouseEventData(JSEvents.mouseEvent,e,target);if(targetThread&&PThread.pthreads[targetThread])__emscripten_run_callback_on_thread(",
         },
     ];
     const already = braced.some((v) => src.includes(v.to));

@@ -32,13 +32,16 @@ import {
   normalize,
   panelsIn,
   parse,
+  parseNamedLayouts,
   pathOfPanel,
   pinPanel,
   reconcile,
+  removePanel,
   reorderTab,
   resizeAutoHide,
   resizeSplit,
   serialize,
+  serializeNamedLayouts,
   showPanel,
   unpinPanel,
   violations,
@@ -895,6 +898,64 @@ describe("serialize / parse", () => {
     for (let i = 0; i < 200; i++)
       node = { kind: "split", axis: i % 2 ? "x" : "y", children: [node], sizes: [1] };
     expect(parse(JSON.stringify({ version: 1, root: node }), burst())).toEqual(burst());
+  });
+
+  test("named layouts round-trip and skip corrupt entries without throwing", () => {
+    const compact = closePanel(burst(), "layers");
+    const pinned = resizeAutoHide(pinPanel(burst(), "props", "left"), "props", 210);
+    const saved = new Map<string, DockLayoutValue>([
+      ["Compact", compact],
+      ["Pinned", pinned],
+    ]);
+    const parsed = parseNamedLayouts(serializeNamedLayouts(saved));
+    expect([...parsed.keys()]).toEqual(["Compact", "Pinned"]);
+    expect(parsed.get("Compact")).toEqual(compact);
+    expect(parsed.get("Pinned")).toEqual(pinned);
+
+    // Corrupt / wrong-version / non-JSON input yields an empty map.
+    expect(parseNamedLayouts(null).size).toBe(0);
+    expect(parseNamedLayouts("{").size).toBe(0);
+    expect(parseNamedLayouts(JSON.stringify({ version: 2, layouts: {} })).size).toBe(0);
+
+    // Individual corrupt entries and blank names are dropped while valid ones survive.
+    const mixed = JSON.stringify({
+      version: 1,
+      layouts: {
+        "   ": compact,
+        Broken: { version: 1, root: { kind: "bogus" } },
+        Good: compact,
+      },
+    });
+    const cleaned = parseNamedLayouts(mixed);
+    expect([...cleaned.keys()]).toEqual(["Good"]);
+    expect(cleaned.get("Good")).toEqual(compact);
+  });
+
+  test("removePanel strips a panel from every slot and preserves identity when absent", () => {
+    const base = burst();
+    expect(removePanel(base, "missing")).toBe(base);
+
+    const dockedGone = removePanel(base, "layers");
+    expect(isPanelOpen(dockedGone, "layers")).toBe(false);
+    expect(dockedGone.hidden).not.toContain("layers");
+    expect(violations(dockedGone)).toEqual([]);
+
+    const pinnedGone = removePanel(
+      resizeAutoHide(pinPanel(base, "layers", "right"), "layers", 240),
+      "layers",
+    );
+    expect(autoHideSideOf(pinnedGone, "layers")).toBeNull();
+    expect(pinnedGone.autoHideSize.layers).toBeUndefined();
+    expect(pinnedGone.lastPosition.layers).toBeUndefined();
+    expect(violations(pinnedGone)).toEqual([]);
+
+    const floatedGone = removePanel(
+      floatPanel(base, "layers", { x: 10, y: 20, width: 200, height: 300 }),
+      "layers",
+    );
+    expect(floatingOf(floatedGone, "layers")).toBeNull();
+    expect(floatedGone.lastPosition.layers).toBeUndefined();
+    expect(violations(floatedGone)).toEqual([]);
   });
 });
 

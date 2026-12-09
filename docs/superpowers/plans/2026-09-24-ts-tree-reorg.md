@@ -1,5 +1,6 @@
 # Reorganizing the TypeScript tree so Wren can mirror it
 
+**Issue:** #2701
 **Status:** done. The seams of § 4.1 landed first (#1128–#1133), then areas 1–7 of
 the map (#1137, #1139, #1140, #1142, #1144, #1145, #1146, #1150, #1151), then
 the docs and rules of § 4.5 with area 8. `js/` no longer exists. Still to come,
@@ -12,9 +13,8 @@ that touches paths named here.
 **Scope:** every module under `js/` and `sdk/`; the public/internal convention
 the Wren binding generator reads; the codemod, commit sequence and gate
 changes that get us there. Not in scope: any behavior change, any API
-rename beyond what a path forces, the deferred Bun-workspace plan
-([2026-08-16](./2026-08-16-yoreui-internals-and-packages.md), whose
-`@yore/*` bare specifiers cannot load under the no-build-step rule — its
+rename beyond what a path forces, or the obsolete Bun-workspace plan
+(whose `@yore/*` bare specifiers cannot load under the no-build-step rule — its
 directory section is superseded by § 2; its primitive refactor is untouched).
 
 ## 0. Summary

@@ -12,6 +12,15 @@ function metadataFor(object) {
   };
 }
 
+// The remote-image packages: system images a program reads in place with
+// range requests (linux-debian, champagne-root), each under its own prefix
+// with versioned, immutable objects and a mutable latest.json.
+export const RANGE_PACKAGES = ["linux-debian", "champagne-root"];
+
+export function isRangePackagePath(path) {
+  return RANGE_PACKAGES.some((id) => path.startsWith("/packages/" + id + "/"));
+}
+
 export async function serveLinuxPackage(request, bucket, key, headers) {
   if (request.method === "OPTIONS") {
     headers.set("Access-Control-Allow-Methods", "GET, HEAD");
@@ -26,7 +35,7 @@ export async function serveLinuxPackage(request, bucket, key, headers) {
   );
   const head = request.method === "HEAD";
   const rangeHeader = request.headers.get("Range");
-  const versioned = /^linux-debian\/[^/]+\/.+$/.test(key);
+  const versioned = RANGE_PACKAGES.some((id) => new RegExp("^" + id + "/[^/]+/.+$").test(key));
   let metadata;
   let range = null;
   if (head || rangeHeader) {

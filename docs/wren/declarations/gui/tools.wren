@@ -25,6 +25,7 @@ record DockFloatRect {
 }
 
 record DockLayoutOptions {
+  key as String or Null
   persistKey as String or Null
   defaultLayout as DockLayoutValue or Null
   modes as Map(of String, DockLayoutValue) or Null
@@ -890,6 +891,26 @@ class DockLayout is Widget {
   // The current mode's name.
   getMode() as String
 
+  // The names of user-saved layouts, in save order.
+  savedLayouts() as List(of String)
+
+  // The saved layout currently applied, or null once modified or reset.
+  activeLayout() as String or Null
+
+  // Save the current arrangement under `name` (overwriting if it exists).
+  saveLayout(name as String) as DockLayout
+
+  // Apply a previously saved named layout, moving live panel content without
+  // rebuilding it. No-op when `name` is not saved.
+  applyLayout(name as String) as DockLayout
+
+  // Delete a saved named layout.
+  deleteLayout(name as String) as DockLayout
+
+  // Ready-made "Layouts" submenu: saved layouts (checked when active), Save
+  // Layout…, and Delete Layout ▸ — rebuilt as it opens.
+  layoutsMenu() as Menu
+
   // Docked, floating or auto-hidden — true until the panel is closed.
   isPanelVisible(id as String) as Bool
 
@@ -898,8 +919,8 @@ class DockLayout is Widget {
 
   // Ready-made "View" items, made fresh: the rows of the panels' View
   // commands (one per closable panel, checked while it is docked, tabbed,
-  // floating or auto-hidden; choosing it toggles the panel), then Reset
-  // Layout — for an app's own View menu to include as it opens.
+  // floating or auto-hidden; choosing it toggles the panel), then Layouts ▸
+  // and Reset Layout — for an app's own View menu to include as it opens.
   viewMenuItems() as List(of Menu)
 
   // The View items as one menu (the Panels▾ button's), rebuilt as it opens.
@@ -926,6 +947,10 @@ class DockLayout is Widget {
   // A panel without `content` is showing for the first time: build it and
   // hand it over with `panelContent(id, widget)`.
   onPanelNeeded(fn as Fn(DockLayoutPanelNeededEvent))
+
+  // A panel dropped onto this layout from another DockLayout sharing its drag
+  // key (D6). Called after the panel has been docked here.
+  onPanelAdopt(fn as Fn(DockPanelAdoptRequest))
 }
 
 // A dock layout's whole arrangement: what `DockLayout` shows and stores.
@@ -1206,117 +1231,6 @@ class DesignSurface is Widget {
   onConnect(fn as Fn(DesignConnect))
 }
 
-// A strip of document tabs over the panes they show, as in an editor: the app
-// owns the list (`tabs`), the strip reports presses, closes and drags as
-// requests, and each tab's pane is built the first time it is in front
-// (`onPaneNeeded` → `paneContent`), then kept while it is hidden.
-class DocumentTabs is Widget {
-  // An empty strip: give it `tabs`.
-  construct new()
-
-  // The app's tab list. Rows are kept by id, so a new list with a changed
-  // record for an id updates that tab in place.
-  tabs as List(of DocumentTab)
-
-  // The app's tab list. Rows are kept by id, so a new list with a changed
-  // record for an id updates that tab in place.
-  tabs=(value as List(of DocumentTab) or Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab)))
-
-  // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab as String or Null
-
-  // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
-
-  // The note shown while it has no tabs ("" shows none).
-  empty as String
-
-  // The note shown while it has no tabs ("" shows none).
-  empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
-
-  // The app's tab list. Rows are kept by id, so a new list with a changed
-  // record for an id updates that tab in place.
-  tabs(list as List(of DocumentTab)) as DocumentTabs
-
-  // The tabs shown.
-  getTabs() as List(of DocumentTab)
-
-  // Follows a signal of the tab list (see `tabs`).
-  bindTabs(signal as Signal(of List(of DocumentTab)) or Computed(of List(of DocumentTab)) or (Fn() as List(of DocumentTab))) as DocumentTabs
-
-  // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab() as DocumentTabs
-
-  // Puts the tab `id` in front (null: none), showing its pane.
-  activeTab(id as String) as DocumentTabs
-
-  // The id of the tab in front, or null.
-  getActiveTab() as String or Null
-
-  // Follows a signal of the tab in front (see `activeTab`). Pair it with
-  // `onActivate` to keep the signal following the user.
-  bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DocumentTabs
-
-  // The pane of the tab `id` (the answer to `onPaneNeeded`), replacing the
-  // one it had. (Named `pane…`, not `content`: `Widget.content` is the
-  // retained content patch every widget already has.)
-  paneContent(id as String, widget as Widget) as DocumentTabs
-
-  // The note shown while it has no tabs ("" shows none).
-  empty(text as String) as DocumentTabs
-
-  // The note shown while it has no tabs.
-  getEmpty() as String
-
-  // Follows a signal of the note shown while it has no tabs (see `empty`).
-  bindEmpty(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DocumentTabs
-
-  // Shown in the pane area while the tab list is empty.
-  emptyState(widget as Widget) as DocumentTabs
-
-  // A widget pinned at the right end of the bar (Terminal's "+").
-  trailing() as DocumentTabs
-
-  // A widget pinned at the right end of the bar (Terminal's "+").
-  trailing(widget as Widget) as DocumentTabs
-
-  // Lets tabs be dragged between strips that share `mime` (Terminal's
-  // windows). A strip with no `onAdopt` still rejects foreign drags.
-  dragMime(mime as String) as DocumentTabs
-
-  // Hand a live pane back to the app WITHOUT disposing it: the widget forgets
-  // the id, unparents the pane and returns it. The cross-window move ("lift
-  // this tab out alive") calls this before the tab leaves the list; the
-  // receiving strip's `pane()` factory returns that same widget.
-  releaseContent(id as String) as Widget or Null
-
-  // The live pane for a tab id, if one has been built.
-  paneFor(id as String) as Widget or Null
-
-  // The tab `id` is in front for the first time and has no pane yet: build it
-  // and hand it over with `paneContent(id, widget)`. The strip hides it while
-  // another tab is in front and disposes it when the id leaves the list.
-  onPaneNeeded(fn as Fn(DocumentTabsPaneNeededEvent))
-
-  // A close REQUEST — the widget never removes the tab itself.
-  onClose(fn as Fn(DocumentTabsCloseEvent))
-
-  // A tab was dragged to another place in the strip: move `srcId` before
-  // `targetId` (after it when `after`). A request — the strip does not
-  // reorder itself (see applyReorder).
-  onReorder(fn as Fn(DocumentTabsReorderEvent))
-
-  // A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped
-  // here, before `targetId` (after it when `after`; null: past the last tab).
-  // Without it, foreign drags are rejected.
-  onAdopt(fn as Fn(DocumentTabsAdoptEvent))
-
-  // The user put a tab in front (a press, Enter or the » menu). Reported
-  // after its pane is shown — the moment an engine or editor can measure and
-  // focus itself.
-  onActivate(fn as Fn(DocumentTabsActivateEvent))
-}
-
 // Document tabs in a grid of groups that split side by side or stacked, as in
 // an editor: the app owns the tab list (`tabs`) and every close (a request),
 // the layout owns where each tab sits (`value`). A tab dragged to a group's
@@ -1578,6 +1492,21 @@ class ArtboardResize(of T as Artboard) {
   source as T or Null
 }
 
+// A panel dropped onto this layout from another DockLayout sharing its drag
+// key.
+class DockPanelAdoptRequest(of T as DockLayout) {
+  // The adopted panel's id.
+  panel as String
+
+  // True when this layout took over the source's live panel (it was not
+  // previously declared here); false when this layout already declared the
+  // panel and docked its own copy while the source closed its copy.
+  transferred as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // Where a closed panel returns to.
 class DockAnchor {
   // How it returns: `tab` beside another panel, or `beside` them in a group
@@ -1710,30 +1639,6 @@ class DesignConnect(of T as DesignSurface) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
-}
-
-// One tab of a `DocumentTabs` strip. Rows are kept by `id`: a new list with a
-// changed record for the same id (a shell's OSC title, an editor's dirty bit)
-// updates that row in place, and any drag in flight survives.
-class DocumentTab {
-  // The tab's id: what every event reports.
-  id as String
-
-  // The tab's label.
-  title as String
-
-  // `px-` icon name (bare names work too, like every Icon consumer).
-  icon as String or Null
-
-  // Shows the unsaved-changes dot.
-  dirty as Bool or Null
-
-  // Default true. A non-closable tab shows no close affordance and ignores
-  // middle-click.
-  closable as Bool or Null
-
-  // Shown when the pointer rests on the tab.
-  tooltip as String or Null
 }
 
 // A tab dropped here from another layout with the same key: the app moves its
@@ -1965,79 +1870,6 @@ class DesignSurfaceGestureEvent(of T as DesignSurface) {
 
 // What a DesignSurface's Preview event carries.
 class DesignSurfacePreviewEvent(of T as DesignSurface) {
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a DocumentTabs's PaneNeeded event carries.
-class DocumentTabsPaneNeededEvent(of T as DocumentTabs) {
-  // The tab `id` is in front for the first time and has no pane yet: build it
-  // and hand it over with `paneContent(id, widget)`. The strip hides it while
-  // another tab is in front and disposes it when the id leaves the list.
-  id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a DocumentTabs's Close event carries.
-class DocumentTabsCloseEvent(of T as DocumentTabs) {
-  // A close REQUEST — the widget never removes the tab itself.
-  id as String
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a DocumentTabs's Reorder event carries.
-class DocumentTabsReorderEvent(of T as DocumentTabs) {
-  // A tab was dragged to another place in the strip: move `srcId` before
-  // `targetId` (after it when `after`). A request — the strip does not
-  // reorder itself (see applyReorder).
-  srcId as String
-
-  // A tab was dragged to another place in the strip: move `srcId` before
-  // `targetId` (after it when `after`). A request — the strip does not
-  // reorder itself (see applyReorder).
-  targetId as String
-
-  // A tab was dragged to another place in the strip: move `srcId` before
-  // `targetId` (after it when `after`). A request — the strip does not
-  // reorder itself (see applyReorder).
-  after as Bool
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a DocumentTabs's Adopt event carries.
-class DocumentTabsAdoptEvent(of T as DocumentTabs) {
-  // A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped
-  // here, before `targetId` (after it when `after`; null: past the last tab).
-  // Without it, foreign drags are rejected.
-  srcId as String
-
-  // A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped
-  // here, before `targetId` (after it when `after`; null: past the last tab).
-  // Without it, foreign drags are rejected.
-  targetId as String or Null
-
-  // A tab dragged in from ANOTHER strip sharing the `dragMime` was dropped
-  // here, before `targetId` (after it when `after`; null: past the last tab).
-  // Without it, foreign drags are rejected.
-  after as Bool
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-}
-
-// What a DocumentTabs's Activate event carries.
-class DocumentTabsActivateEvent(of T as DocumentTabs) {
-  // The user put a tab in front (a press, Enter or the » menu). Reported
-  // after its pane is shown — the moment an engine or editor can measure and
-  // focus itself.
-  id as String
-
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

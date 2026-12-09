@@ -189,8 +189,7 @@ spells a CSS/class/dataset operation differently.
 There are three renderers: DOM, Skia/CanvasKit in the browser, and
 Skia/Metal on the native desktop. There are two hosts: the browser and
 native. Every mistake below multiplies work by that count.
-`docs/renderer-boundary-audit.md` lists where the tree breaks these rules
-today. Epic #1491 tracks the fixes.
+Epic #1491 completed the renderer-boundary migration (`scripts/check-renderer-dom-imports.mjs` now enforces zero DOM-import debt).
 
 1. **A renderer capability widget is for vendor or native behavior only.**
    App and domain policy composes shared primitives: selection, navigation,

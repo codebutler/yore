@@ -14,9 +14,9 @@ export const manifest = {
   help: "apps/calc/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — verb names/descriptions here; the Zod arg SCHEMAS and
-  // the HANDLERS live in ./scripting.ts (loaded lazily by the dispatcher, which
-  // validates against `schemas.<verb>`). See docs/cross-app-scripting.md §7.
+  // Scriptable surface — verb names/descriptions here; the Zod input/output
+  // schemas and handlers live in ./scripting.ts (`verbs.<verb>`, loaded lazily
+  // by the dispatcher). See docs/app-isolation.md §4.
   scripting: () => import("./scripting.ts"),
   verbs: {
     press: {

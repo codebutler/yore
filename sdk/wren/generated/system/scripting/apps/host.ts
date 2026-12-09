@@ -28,28 +28,28 @@ export const membersAppWindow = (o: M.AppWindow): ClassImpl<typeof D.AppWindow> 
         await o.refresh();
       },
       setTitle: async (a, c) => {
-        await o.setTitle(a.title, { signal: c.signal });
+        await o.setTitle(a.title, { signal: c.signal, program: c.program });
       },
       setBounds: async (a, c) => {
-        await o.setBounds([...a.bounds], { signal: c.signal });
+        await o.setBounds([...a.bounds], { signal: c.signal, program: c.program });
       },
       close: async (_a, c) => {
-        await o.close({ signal: c.signal });
+        await o.close({ signal: c.signal, program: c.program });
       },
       focus: async (_a, c) => {
-        await o.focus({ signal: c.signal });
+        await o.focus({ signal: c.signal, program: c.program });
       },
       minimize: async (_a, c) => {
-        await o.minimize({ signal: c.signal });
+        await o.minimize({ signal: c.signal, program: c.program });
       },
       restore: async (_a, c) => {
-        await o.restore({ signal: c.signal });
+        await o.restore({ signal: c.signal, program: c.program });
       },
       collapse: async (_a, c) => {
-        await o.collapse({ signal: c.signal });
+        await o.collapse({ signal: c.signal, program: c.program });
       },
       expand: async (_a, c) => {
-        await o.expand({ signal: c.signal });
+        await o.expand({ signal: c.signal, program: c.program });
       },
     },
     events: {},
@@ -67,22 +67,22 @@ export const bindings: readonly ServiceBinding[] = [
     exists: async (a, _c) => await M.exists(a.id),
     isRunning: async (a, _c) => await M.isRunning(a.id),
     launch: async (a, c) => {
-      await M.launch(a.id, { signal: c.signal });
+      await M.launch(a.id, { signal: c.signal, program: c.program });
     },
     activate: async (a, c) => {
-      await M.activate(a.id, { signal: c.signal });
+      await M.activate(a.id, { signal: c.signal, program: c.program });
     },
     quit: async (a, c) => {
-      await M.quit(a.id, { signal: c.signal });
+      await M.quit(a.id, { signal: c.signal, program: c.program });
     },
     kill: async (a, c) => {
-      await M.kill(a.id, { signal: c.signal });
+      await M.kill(a.id, { signal: c.signal, program: c.program });
     },
     show: async (a, c) => {
-      await M.show(a.id, { signal: c.signal });
+      await M.show(a.id, { signal: c.signal, program: c.program });
     },
     hide: async (a, c) => {
-      await M.hide(a.id, { signal: c.signal });
+      await M.hide(a.id, { signal: c.signal, program: c.program });
     },
     isVisible: async (a, _c) => await M.isVisible(a.id),
     windows: async (a, _c) => {
@@ -94,6 +94,7 @@ export const bindings: readonly ServiceBinding[] = [
       await M.tell(a.id, a.verb, opt(a.args), {
         ...((r) => ({ ...compact(r) }))(a.options),
         signal: c.signal,
+        program: c.program,
       }),
   }),
   constructorsOf(D.AppWindow, {}),

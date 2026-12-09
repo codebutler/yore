@@ -2,7 +2,7 @@
 
 import type { SlideLink } from "./slide-types.ts";
 import { slideWindowInstanceKey, type SlideWin } from "./slide-window.ts";
-import { getWindowInstance } from "../../sdk/system/windows/internal/window-instance.ts";
+import { getWindowInstance } from "../../sdk/system/windows/state.ts";
 
 export async function executeLink(win: SlideWin, link: SlideLink | null | undefined) {
   if (!link) return;
@@ -47,7 +47,7 @@ export async function executeLink(win: SlideWin, link: SlideLink | null | undefi
   }
   if (link.kind === "file" && link.path) {
     const { stat } = await import("../../sdk/system/files.ts");
-    const { openEntry } = await import("../../sdk/system/files/internal/file-opener.ts");
+    const { openEntry } = await import("../../sdk/system/files/opener.ts");
     const entry = await stat(link.path);
     if (entry) await openEntry(entry);
   }

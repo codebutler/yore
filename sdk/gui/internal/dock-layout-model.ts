@@ -606,6 +606,42 @@ export function dockPanel(
   });
 }
 
+/** Remove `panel` completely from the arrangement (tree, strips, floats,
+ *  hidden, anchors, slide-out sizes). Returns the same value when absent. */
+export function removePanel(value: DockLayoutValue, panel: string): DockLayoutValue {
+  const root = withoutPanel(value.root, panel);
+  const hidden = value.hidden.includes(panel)
+    ? value.hidden.filter((id) => id !== panel)
+    : value.hidden;
+  const autoHide = unstrip(value, panel);
+  const floating = unfloat(value, panel);
+  const lastPosition = forget(value.lastPosition, panel);
+  let autoHideSize = value.autoHideSize;
+  if (panel in value.autoHideSize) {
+    const { [panel]: _dropped, ...rest } = value.autoHideSize;
+    autoHideSize = rest;
+  }
+  if (
+    root === value.root &&
+    hidden === value.hidden &&
+    autoHide === value.autoHide &&
+    floating === value.floating &&
+    lastPosition === value.lastPosition &&
+    autoHideSize === value.autoHideSize
+  ) {
+    return value;
+  }
+  return normalize({
+    ...value,
+    root,
+    hidden,
+    autoHide,
+    floating,
+    lastPosition,
+    autoHideSize,
+  });
+}
+
 /** Close a docked, auto-hidden, or floating panel. An auto-hidden or floating
  *  one keeps the anchor it left the tree from, so reopening docks it where it
  *  last was docked. */
@@ -1166,6 +1202,30 @@ function parseSizes(raw: unknown): Record<string, number> {
   return sizes;
 }
 
+function parseLayoutObject(raw: unknown): DockLayoutValue | null {
+  if (!isRecord(raw) || raw.version !== 1) return null;
+  const root = parseTree(raw.root, 0);
+  const hidden = Array.isArray(raw.hidden)
+    ? raw.hidden.filter((panel): panel is string => typeof panel === "string")
+    : [];
+  const lastPosition: Record<string, DockAnchor> = {};
+  if (isRecord(raw.lastPosition)) {
+    for (const [panel, anchor] of Object.entries(raw.lastPosition)) {
+      const parsed = parseAnchor(anchor);
+      if (parsed) lastPosition[panel] = parsed;
+    }
+  }
+  return normalize({
+    version: 1,
+    root,
+    hidden,
+    lastPosition,
+    autoHide: parseAutoHide(raw.autoHide),
+    autoHideSize: parseSizes(raw.autoHideSize),
+    floating: parseFloating(raw.floating),
+  });
+}
+
 /** Read a persisted layout. Anything unreadable — not JSON, another version,
  *  a malformed tree — yields `fallback`; this never throws. A layout saved
  *  before auto-hide or floating existed (no `autoHide`/`autoHideSize`/
@@ -1174,31 +1234,44 @@ function parseSizes(raw: unknown): Record<string, number> {
 export function parse(text: string | null | undefined, fallback: DockLayoutValue): DockLayoutValue {
   if (!text) return fallback;
   try {
-    const raw: unknown = JSON.parse(text);
-    if (!isRecord(raw) || raw.version !== 1) return fallback;
-    const root = parseTree(raw.root, 0);
-    const hidden = Array.isArray(raw.hidden)
-      ? raw.hidden.filter((panel): panel is string => typeof panel === "string")
-      : [];
-    const lastPosition: Record<string, DockAnchor> = {};
-    if (isRecord(raw.lastPosition)) {
-      for (const [panel, anchor] of Object.entries(raw.lastPosition)) {
-        const parsed = parseAnchor(anchor);
-        if (parsed) lastPosition[panel] = parsed;
-      }
-    }
-    return normalize({
-      version: 1,
-      root,
-      hidden,
-      lastPosition,
-      autoHide: parseAutoHide(raw.autoHide),
-      autoHideSize: parseSizes(raw.autoHideSize),
-      floating: parseFloating(raw.floating),
-    });
+    return parseLayoutObject(JSON.parse(text)) ?? fallback;
   } catch {
     return fallback;
   }
+}
+
+export const MAX_NAMED_LAYOUTS = 64;
+
+/** Serialize user-saved named layouts (`yore-dock.<persistKey>:layouts`). */
+export function serializeNamedLayouts(layouts: ReadonlyMap<string, DockLayoutValue>): string {
+  const entries: Record<string, DockLayoutValue> = {};
+  for (const [name, value] of layouts) entries[name] = value;
+  return JSON.stringify({ version: 1, layouts: entries });
+}
+
+/** Read user-saved named layouts. Unreadable JSON or wrong versions yield an
+ *  empty map; corrupt individual entries are dropped; this never throws. */
+export function parseNamedLayouts(text: string | null | undefined): Map<string, DockLayoutValue> {
+  const out = new Map<string, DockLayoutValue>();
+  if (!text) return out;
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.layouts)) return out;
+    for (const [key, entry] of Object.entries(raw.layouts)) {
+      if (out.size >= MAX_NAMED_LAYOUTS) break;
+      const name = key.trim();
+      if (!name) continue;
+      try {
+        const parsed = parseLayoutObject(entry);
+        if (parsed) out.set(name, parsed);
+      } catch {
+        // Skip corrupt entries without discarding valid ones.
+      }
+    }
+  } catch {
+    return out;
+  }
+  return out;
 }
 
 // ── Guide geometry + hit testing ────────────────────────────────────────────

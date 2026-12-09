@@ -143,6 +143,7 @@ struct WheelValue {
   WheelUnit unit = WheelUnit::Pixel;
   uint32_t modifiers = 0;
   uint32_t sampleCount = 1;
+  bool pinch = false;
 };
 
 /** The private wire carries finite native numbers, never SDL names or assumed

@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { newDoc, createRect, addObject, bbox } from "./model.ts";
+import { newDoc, createRect, createPolygon, addObject, bbox } from "./model.ts";
 import { flatten, canBoolean, booleanOp } from "./boolean.ts";
 
 test("flatten turns a rect into a closed ring", () => {
@@ -58,4 +58,15 @@ test("booleanOp retains unknown-operation and empty-intersection results", () =>
   const b = createRect(doc, 20, 20, 10, 10);
   expect(booleanOp(doc, [a, b], "unknown")).toBeNull();
   expect(booleanOp(doc, [a, b], "intersect")).toBeNull();
+});
+
+test("polygons and stars participate in boolean operations", () => {
+  const doc = newDoc();
+  const star = createPolygon(doc, 0, 0, 40, 40, 5, true, 0.45);
+  const rect = createRect(doc, 20, 0, 40, 40);
+  expect(canBoolean(star)).toBe(true);
+  expect(flatten(star)?.[0]).toHaveLength(11);
+  const out = booleanOp(doc, [star, rect], "union");
+  expect(out).not.toBeNull();
+  expect(out?.subpaths.length).toBeGreaterThanOrEqual(1);
 });

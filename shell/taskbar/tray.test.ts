@@ -5,8 +5,17 @@ import type { Rect, WidgetId } from "../../sdk/platform/renderer/types.ts";
 import { Box } from "../../sdk/gui/toolkit.ts";
 import { recordingEnvironment } from "../../sdk/gui/test-environment.ts";
 import { signal } from "../../sdk/std/signal.ts";
-import { add, onContextMenu, remove, setPixels, flashActivity } from "../../sdk/system/tray.ts";
+import {
+  add,
+  onClick,
+  onContextMenu,
+  remove,
+  setPixels,
+  flashActivity,
+} from "../../sdk/system/tray.ts";
 import { createTrayInstance } from "./tray-instance.ts";
+import type { WidgetNode } from "../../sdk/gui/widget-kernel.ts";
+import { widgetKernel } from "../../sdk/gui/internal/widget-kernel-access.ts";
 installAppRuntimeFixture(beforeAll, afterAll);
 
 const modifiers = { shift: false, alt: false, ctrl: false, meta: false };
@@ -15,15 +24,66 @@ function measured(rect: Rect) {
   return { type: "rect" as const, rect };
 }
 
-function setup() {
-  const host = recordingEnvironment(1024, false);
+function setup(mobile = false) {
+  const host = recordingEnvironment(mobile ? 390 : 1024, false);
+  const mountedRoots: WidgetNode[] = [];
+  const origMount = host.environment.mount.bind(host.environment);
+  host.environment.mount = (root, options) => {
+    mountedRoots.push(root);
+    const handle = origMount(root, options);
+    return {
+      ...handle,
+      dispose() {
+        const index = mountedRoots.indexOf(root);
+        if (index >= 0) mountedRoots.splice(index, 1);
+        handle.dispose();
+      },
+    };
+  };
   const instance = createTrayInstance({
     desktopEnvironment: () => host.environment,
-    isMobile: () => false,
+    isMobile: () => mobile,
     isVertical: (edge) => edge === "left" || edge === "right",
-    taskbarEdge: signal("bottom"),
+    taskbarEdge: signal(mobile ? "top" : "bottom"),
   });
-  return { ...host, ...instance };
+  return { ...host, ...instance, mountedRoots };
+}
+
+function press(
+  id: WidgetId,
+  bounds: Rect = { left: 0, top: 0, right: 40, bottom: 40, width: 40, height: 40 },
+) {
+  return {
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: bounds.left + bounds.width / 2,
+    clientY: bounds.top + bounds.height / 2,
+    clickCount: 1,
+    bounds,
+    modifiers,
+  };
+}
+
+function collectNodes(root: WidgetNode): WidgetNode[] {
+  return [root, ...root.childNodes.flatMap(collectNodes)];
+}
+
+function findMountedPopup(roots: readonly WidgetNode[]): WidgetNode | null {
+  for (const root of roots) {
+    if (
+      root.lifecycle !== "disposed" &&
+      widgetKernel(root).state.content.elementId === "yore-tray-popup"
+    ) {
+      return root;
+    }
+  }
+  return null;
+}
+
+function queuePopupMeasures(renderer: RecordingRenderer, trayRect: Rect, popupRect: Rect) {
+  // positionPopup measures popup + tray host; surface.enter() also measures popup once.
+  renderer.commandResults.push(measured(popupRect), measured(trayRect), measured(popupRect));
 }
 
 function contextPress(id: WidgetId) {
@@ -142,4 +202,192 @@ test("tray teardown cancels bootstrap, activity, entrance and exit work without 
   expect(host.renderer.batches.length).toBe(patches);
   remove("tray-enter");
   host.environment.dispose();
+});
+
+test("mobile tray shows a compact mini-icon grid capped at 8 slots and opens a popup below with all full-sized icons", async () => {
+  const host = setup(true);
+  const tray = host.createTray();
+  const mounted = host.environment.mount(tray);
+  const ids = Array.from({ length: 9 }, (_, i) => `mobile-tray-${String(i + 1)}`);
+  const clicks: string[] = [];
+  const menus: string[] = [];
+  try {
+    for (const id of ids) {
+      add({ id, icon: "px-mail", label: `App ${id}` });
+    }
+    onClick("mobile-tray-1", () => {
+      clicks.push("mobile-tray-1");
+    });
+    onContextMenu("mobile-tray-9", (sample) => {
+      menus.push(`${String(sample.x)},${String(sample.y)}`);
+    });
+
+    // The taskbar trigger holds a single compact grid child capped at 4x2 = 8 slots.
+    expect(tray.childNodes.length).toBe(1);
+    const miniGrid = tray.childNodes[0];
+    expect(miniGrid).toBeDefined();
+    expect(widgetKernel(miniGrid).state.content.elementId).toBe("yore-tray-grid");
+    expect(widgetKernel(miniGrid).state.layout.mode).toBe("grid");
+    expect(widgetKernel(miniGrid).state.layout.columns).toBe(4);
+    expect(miniGrid.childNodes.length).toBe(8);
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Clicking the compact tray opens the popup below with all 9 full-sized icons.
+    const trayRect = { left: 240, top: 0, right: 316, bottom: 40, width: 76, height: 40 };
+    const popupRect = { left: 0, top: 0, right: 200, bottom: 150, width: 200, height: 150 };
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), host.renderer.mounts[0]);
+
+    const popup = findMountedPopup(host.mountedRoots);
+    expect(popup).not.toBeNull();
+    if (!popup) throw new Error("expected popup");
+    const popupLayout = widgetKernel(popup).state.layout;
+    expect(popupLayout.top).toEqual({ value: 44, unit: "px" });
+    const popupGrid = popup.childNodes[0];
+    expect(popupGrid).toBeDefined();
+    expect(popupGrid.childNodes.length).toBe(9);
+    const firstTile = popupGrid.childNodes[0];
+    expect(firstTile).toBeDefined();
+    expect(widgetKernel(firstTile).state.content.elementId).toBe("mobile-tray-1");
+    expect(widgetKernel(firstTile).state.layout.width).toEqual({ value: 40, unit: "px" });
+    expect(widgetKernel(firstTile).state.layout.height).toEqual({ value: 40, unit: "px" });
+
+    // Tapping an icon inside the popup invokes its handler and closes the popup.
+    const popupMount = host.renderer.mounts.find((m) => m.root.id === popup.id);
+    host.renderer.emit(press(firstTile.id), popupMount);
+    expect(clicks).toEqual(["mobile-tray-1"]);
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Reopen and right-click the 9th (overflowed) icon inside the popup.
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), host.renderer.mounts[0]);
+    const popupAgain = findMountedPopup(host.mountedRoots);
+    expect(popupAgain).not.toBeNull();
+    if (!popupAgain) throw new Error("expected popup to reopen");
+    const ninthTile = collectNodes(popupAgain).find(
+      (node) => widgetKernel(node).state.content.elementId === "mobile-tray-9",
+    );
+    expect(ninthTile).toBeDefined();
+    if (!ninthTile) throw new Error("expected 9th icon in popup");
+    const popupAgainMount = host.renderer.mounts.find((m) => m.root.id === popupAgain.id);
+    host.renderer.commandResults.push(
+      measured({ left: 0, top: 0, right: 40, bottom: 40, width: 40, height: 40 }),
+    );
+    expect(host.renderer.emit(contextPress(ninthTile.id), popupAgainMount)).toEqual({
+      type: "consume",
+    });
+    expect(menus).toEqual(["12,14"]);
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+  } finally {
+    mounted.dispose();
+    for (const id of ids) remove(id);
+    host.environment.dispose();
+  }
+});
+
+test("mobile tray popup closes on trigger toggle, outside press, Escape, last icon removal, and tray teardown", async () => {
+  const host = setup(true);
+  const tray = host.createTray();
+  const mounted = host.environment.mount(tray);
+  const trayMount = host.renderer.mounts[0];
+  const trayRect = { left: 260, top: 0, right: 304, bottom: 40, width: 44, height: 40 };
+  const popupRect = { left: 0, top: 0, right: 62, bottom: 58, width: 62, height: 58 };
+  try {
+    add({ id: "mobile-close-1", icon: "px-mail", label: "Mail" });
+
+    // Open, ignore outside-press on the trigger itself, then toggle closed via trigger click.
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    const firstPopup = findMountedPopup(host.mountedRoots);
+    expect(firstPopup).not.toBeNull();
+    if (!firstPopup) throw new Error("expected popup");
+    const firstPopupMount = host.renderer.mounts.find((m) => m.root.id === firstPopup.id);
+    host.renderer.emit(
+      {
+        type: "outside-press",
+        id: firstPopup.id,
+        clientX: 10,
+        clientY: 10,
+        targetWidgets: [tray.id],
+      },
+      firstPopupMount,
+    );
+    expect(findMountedPopup(host.mountedRoots)).toBe(firstPopup);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Open and close via outside press elsewhere.
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    const secondPopup = findMountedPopup(host.mountedRoots);
+    expect(secondPopup).not.toBeNull();
+    if (!secondPopup) throw new Error("expected popup");
+    const secondPopupMount = host.renderer.mounts.find((m) => m.root.id === secondPopup.id);
+    host.renderer.emit(
+      {
+        type: "outside-press",
+        id: secondPopup.id,
+        clientX: 20,
+        clientY: 300,
+        targetWidgets: [],
+      },
+      secondPopupMount,
+    );
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Open and close via Escape key.
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    expect(findMountedPopup(host.mountedRoots)).not.toBeNull();
+    host.keyboard.dispatch({
+      kind: "down",
+      key: "Escape",
+      code: "Escape",
+      keyCode: 27,
+      location: 0,
+      repeat: false,
+      shift: false,
+      alt: false,
+      ctrl: false,
+      meta: false,
+      inText: false,
+      composing: false,
+      preventDefault() {},
+      consume() {},
+    });
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Open and remove the last icon -> popup closes automatically.
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    expect(findMountedPopup(host.mountedRoots)).not.toBeNull();
+    remove("mobile-close-1");
+    host.scheduler.advance(200);
+    await Promise.resolve();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+
+    // Open and dispose the tray -> popup is disposed immediately with no pending work.
+    add({ id: "mobile-close-2", icon: "px-mail", label: "Mail" });
+    queuePopupMeasures(host.renderer, trayRect, popupRect);
+    host.renderer.emit(press(tray.id, trayRect), trayMount);
+    expect(findMountedPopup(host.mountedRoots)).not.toBeNull();
+    mounted.dispose();
+    expect(findMountedPopup(host.mountedRoots)).toBeNull();
+    expect(host.scheduler.pending).toBe(0);
+  } finally {
+    mounted.dispose();
+    remove("mobile-close-1");
+    remove("mobile-close-2");
+    host.environment.dispose();
+  }
 });

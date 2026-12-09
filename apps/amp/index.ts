@@ -28,17 +28,17 @@ import {
   setWindowGeom,
   seedWindowSize,
   reflowCluster,
-} from "../../sdk/system/windows/internal/index.ts";
+} from "../../sdk/system/windows/state.ts";
 import { getMasterVolume, setMasterVolume, isMuted, setMuted } from "../../sdk/system/audio.ts";
 import {
   ensureAudio,
   audioState,
   resumeAudio,
   readFrequencyData,
-} from "../../sdk/platform/audio.ts";
-import { createAudioMedia, type AudioMedia } from "../../sdk/platform/media.ts";
+} from "../../sdk/system/audio/device.ts";
+import { createAudioMedia, type AudioMedia } from "../../sdk/system/audio/device.ts";
 import { list as vfsList, stat as vfsStat, folder } from "../../sdk/system/files.ts";
-import type { FileEntry } from "../../sdk/system/files/internal/entries.ts";
+import type { FileEntry } from "../../sdk/system/files/opener.ts";
 import {
   add as addTray,
   remove as removeTray,
@@ -962,7 +962,7 @@ export function create() {
     });
 
     const { restoreClusterDocks, restoreClusterOpenState } =
-      await import("../../sdk/system/windows/internal/cluster.ts");
+      await import("../../sdk/system/windows/cluster.ts");
     restoreClusterDocks("amp");
     restoreClusterOpenState("amp");
 

@@ -1,5 +1,6 @@
 # Atlas World: digital map data outside the US before OpenStreetMap
 
+**Issues:** #2509, #2520, #2521, #2522, #2549, #2550
 Status: survey only. Nothing is built or downloaded in bulk. It lists the
 vector map data for countries other than the US that predates real
 OpenStreetMap coverage (about 2007 and earlier), so a later phase can add

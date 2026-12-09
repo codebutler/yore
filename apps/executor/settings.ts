@@ -2,7 +2,7 @@
 // flags the hub Settings tab exposes. Persisted through the platform storage
 // capability so the module stays bun-importable and no-DOM-gate clean.
 //
-// Window mode mirrors Wine's settings seam (apps/wine/settings.ts):
+// Window mode mirrors Wine's settings seam (apps/berrrywine/settings.ts):
 //
 //   "frameless" — (default) rootless: every Mac window is a real Yore window
 //                 with its own Platinum frame (CSD), the menubar is a strip
@@ -17,7 +17,7 @@
 // appearance / system / applzone / refresh / sticky / nosound. Applied as
 // boot args by executor-window.ts on the next engine launch.
 
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { appDataFolder } from "../../sdk/system/files.ts";
 
 export type ExecutorDecorations = "frameless" | "framed";
@@ -79,7 +79,7 @@ const DEFAULT_DECOR: ExecutorDecorations = "frameless";
 export const DEFAULT_SYSTEM = "7.0.0";
 
 export const DEFAULT_PREFS: ExecutorPrefs = {
-  appearance: "mac",
+  appearance: "platinum",
   bpp: "auto",
   system: DEFAULT_SYSTEM,
   applzone: null,
@@ -141,7 +141,7 @@ function parsePrefs(raw: string | null): ExecutorPrefs {
   try {
     const j = JSON.parse(raw) as Partial<ExecutorPrefs>;
     const appearance: ExecutorAppearance =
-      j.appearance === "windows" || j.appearance === "platinum" ? j.appearance : "mac";
+      j.appearance === "mac" || j.appearance === "windows" ? j.appearance : "platinum";
     const bpp: ExecutorBpp = j.bpp === "1" || j.bpp === "32" ? j.bpp : "auto";
     const system =
       typeof j.system === "string" && /^\d+\.\d+(\.\d+)?$/.test(j.system)

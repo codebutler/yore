@@ -31,8 +31,8 @@ import {
 import {
   buildDocumentHistoryPanel,
   setDocumentHistoryHost,
-} from "../../sdk/system/documents/internal/document-history.ts";
-import { onPageHide } from "../../sdk/platform/lifecycle.ts";
+} from "../../sdk/system/documents/history.ts";
+import { onPageHide } from "../../sdk/system/lifecycle.ts";
 import { makeShareInfo } from "../../sdk/net/yorelink/share.ts";
 import { buildJoinUrl } from "../../sdk/net/yorelink/invite.ts";
 import { buildBurstView, type BurstViewHandle, type BurstViewOpts } from "./view.ts";
@@ -45,14 +45,8 @@ import {
 } from "./burst-window.ts";
 import type { BurstShareStatus, BurstShareEntry } from "./share.ts";
 import type * as Share from "./share.ts";
-import {
-  getWindowInstance,
-  setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
-import {
-  setWindowHistory,
-  setWindowRevert,
-} from "../../sdk/system/windows/internal/window-policy-state.ts";
+import { getWindowInstance, setWindowInstance } from "../../sdk/system/windows/state.ts";
+import { setWindowHistory, setWindowRevert } from "../../sdk/system/windows/state.ts";
 import type { DocumentCfg } from "../../sdk/system/documents.ts";
 import { DOC_MAX_SIZE, DOC_MIN_SIZE } from "./model.ts";
 
@@ -137,6 +131,7 @@ function newEntry(
 function attachDriver(entry: BurstEntry): Promise<void> {
   entry.driver = createBurstDriver(
     {
+      artboard: entry.view.artboard,
       canvas: entry.view.canvas,
       props: entry.view.propsHost,
       layers: entry.view.layersHost,
@@ -180,9 +175,7 @@ export function create() {
       async build(win: BurstWin, format: string) {
         const entry = getWindowInstance(win, burstWindowInstanceKey);
         if (!entry?.driver?.getDoc()) return null;
-        return format === "png"
-          ? entry.view.canvas.exportPng({ scale: 2 })
-          : entry.view.canvas.exportSvg();
+        return format === "png" ? entry.driver.exportPng({ scale: 2 }) : entry.driver.exportSvg();
       },
     },
   };
@@ -203,15 +196,28 @@ export function create() {
     return {
       onToolPick: (t) => getEntry()?.driver?.pickTool(t),
       onSnapToggle: () => getEntry()?.driver?.toggleSnap(),
+      onGridToggle: () => getEntry()?.driver?.toggleGrid(),
       onPlace: () => getEntry()?.driver?.placeImage(),
       onExitSymbol: () => getEntry()?.driver?.exitSymbolEdit(),
       onDelete: () => getEntry()?.driver?.deleteSelection(),
+      onDuplicate: () => getEntry()?.driver?.duplicateSelection(),
+      onFlip: (axis) => getEntry()?.driver?.flipSelection(axis),
+      onCopy: () => getEntry()?.driver?.copySelection(),
+      onCut: () => getEntry()?.driver?.cutSelection(),
+      onPaste: () => getEntry()?.driver?.pasteClipboard(),
       onGroup: () => getEntry()?.driver?.groupSelection(),
       onUngroup: () => getEntry()?.driver?.ungroupSelection(),
       onReorder: (where) => getEntry()?.driver?.reorderSelection(where),
       onSelectAll: () => getEntry()?.driver?.selectAll(),
       onUndo: () => getEntry()?.driver?.undo(),
       onRedo: () => getEntry()?.driver?.redo(),
+      onZoomIn: () => getEntry()?.driver?.zoomIn(),
+      onZoomOut: () => getEntry()?.driver?.zoomOut(),
+      onZoomSet: (z) => getEntry()?.driver?.setZoom(z),
+      onZoomFit: () => getEntry()?.driver?.zoomFit(),
+      onFillColor: (color) => getEntry()?.driver?.setFillColor(color),
+      onStrokeColor: (color) => getEntry()?.driver?.setStrokeColor(color),
+      onSwapColors: () => getEntry()?.driver?.swapColors(),
       onShare: () => {
         const entry = getEntry();
         if (entry) return onShareClick(entry);

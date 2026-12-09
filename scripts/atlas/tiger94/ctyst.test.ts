@@ -16,12 +16,13 @@ import {
 import type { JsonValue } from "../../../sdk/std/json-value.ts";
 import { BUCKET_DEG } from "../tiger/buckets.ts";
 import { TigerDiscBuild, discMeta } from "../tiger/disc.ts";
-import { assembleGhp } from "./assemble.ts";
+import { GhpAssembler, assembleGhp } from "./assemble.ts";
 import {
   chainsByZip,
   indexCityRows,
   mapTownKeys,
   postalTowns,
+  postalTownsFromIndex,
   readCityTable,
   townLabel,
 } from "./ctyst.ts";
@@ -129,6 +130,15 @@ describe("1994 towns", () => {
     expect([...byZip.keys()].every((z) => washington?.zips?.includes(z))).toBe(true);
     expect(towns.zipsWithoutTown).toBe(0);
     expect(washington?.roads).toBe(a.assembled.chains.filter((c) => c.ranges.length).length);
+
+    // Indexed path reproduces the exact same localities.
+    const assembler = new GhpAssembler("11");
+    for (const it of items) assembler.addPrimary(it);
+    for (const it of items) assembler.addAlternate(it);
+    const streamed = assembler.stream({ chunkSize: 1000, onChunk: () => {} });
+    expect(postalTownsFromIndex("11", "DC", cityIndex, streamed.zipChains, new Set())).toEqual(
+      towns,
+    );
     // Its point is on a DC street.
     expect(washington?.lon).toBeGreaterThan(-77.12);
     expect(washington?.lon).toBeLessThan(-76.9);

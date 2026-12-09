@@ -67,8 +67,8 @@ import {
   createWindowInstanceKey,
   getWindowInstance,
   setWindowInstance,
-} from "../../sdk/system/windows/internal/window-instance.ts";
-import { setWindowHistory } from "../../sdk/system/windows/internal/window-policy-state.ts";
+} from "../../sdk/system/windows/state.ts";
+import { setWindowHistory } from "../../sdk/system/windows/state.ts";
 import { editorHistory } from "../../sdk/lib/history.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";

@@ -19,7 +19,7 @@ import {
 } from "../../sdk/system/files/import.ts";
 import { progressDialog, alertDialog, promptDialog } from "../../sdk/system/dialog.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
-import { recordForFile } from "../../shell/file-manager/external-drop.ts";
+import { recordForFile } from "../../sdk/system/files/ingest.ts";
 import { open as openArchive, type ArchiveReader } from "../../sdk/lib/archive.ts";
 import { segs, topLevelNames, baseNameNoExt, isRealOsType, type ArchiveEntry } from "./tree.ts";
 

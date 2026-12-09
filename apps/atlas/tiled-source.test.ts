@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { openTiledSource, TiledSource } from "./tiled-source.ts";
+import { normalizePolygon, openTiledSource, TiledSource } from "./tiled-source.ts";
 
 // A tile archive with no tiles: every tile loads, empty.
 const pm = {
@@ -104,4 +104,40 @@ test("transport tiles keep road class, rail geometry and place names distinct", 
   expect(source.rail).toHaveLength(1);
   expect(source.cities.map((c) => c.name)).toEqual(["Sample"]);
   expect(source.rivers).toEqual([]);
+});
+
+test("normalizePolygon makes outer rings CW and holes CCW in lon/lat", () => {
+  const area = (ring: readonly [number, number][]) => {
+    let a = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const p0 = ring[i];
+      const p1 = ring[(i + 1) % ring.length];
+      if (p0 && p1) a += p0[0] * p1[1] - p1[0] * p0[1];
+    }
+    return a / 2;
+  };
+  // CCW outer (area > 0) and CW hole (area < 0): both reversed to MVT convention.
+  const normalized = normalizePolygon([
+    [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ],
+    [
+      [2, 2],
+      [2, 8],
+      [8, 8],
+      [8, 2],
+    ],
+  ]);
+  const [outer, hole] = normalized;
+  expect(outer).toBeDefined();
+  expect(hole).toBeDefined();
+  if (outer && hole) {
+    expect(area(outer)).toBeLessThan(0);
+    expect(area(hole)).toBeGreaterThan(0);
+  }
+  // Already normalized stays unchanged.
+  expect(normalizePolygon(normalized)).toEqual(normalized);
 });

@@ -23,7 +23,7 @@ await page.waitForFunction(() => navigator.serviceWorker.controller != null, nul
   timeout: 60000,
 });
 await page.evaluate(() => {
-  localStorage.setItem("yore.wine.decorations", "managed");
+  localStorage.setItem("yore.berrrywine.decorations", "managed");
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.tips.disabled", "1");
   localStorage.setItem(
@@ -112,7 +112,7 @@ for (let i = 0; i < 25; i++) {
       if (!(b instanceof HTMLElement)) throw new Error("Dialog action is not an HTML element");
       if (/wait|end|ok|close/i.test(b.textContent || "")) b.click();
     }
-    const wins = [...document.querySelectorAll('.yore-window[app="wine"]')].map((w) => {
+    const wins = [...document.querySelectorAll('.yore-window[app="berrrywine"]')].map((w) => {
       if (!(w instanceof HTMLElement)) throw new Error("Wine window is not an HTML element");
       return {
         label: w.querySelector(".yore-title-label")?.textContent || "",

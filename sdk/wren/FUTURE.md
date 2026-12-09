@@ -1,5 +1,7 @@
 # Wren — deferred work
 
+**Issue:** #2702
+
 A running list of things we explicitly chose not to do in the initial Wren
 stdlib + Script Editor pass. Each one has a sketch of the right approach so
 the next person doesn't have to re-derive it.
@@ -19,18 +21,9 @@ channel would route the dictionary's `tell` through `callBin` with a small
 header convention (the `writeBin` wire format — JSON header + `\n` + bytes —
 is the template). Add it when the first binary verb lands.
 
-## Wren module loader (`import "name" for Class`)
+## Wren module loader (`import "name" for Class`) — SHIPPED
 
-The C shim does not register a `loadModuleFn`, so `import` statements fail.
-That's why the stdlib gets pre-interpreted into the VM's "main" module: every
-class shares one namespace and a user script that declares `class JSON` would
-collide.
-
-A proper loader is small: add a `WrenLoadModuleFn` that returns one of
-the stdlib `.wren` files (lookup by name), plus a completion callback that
-frees the source. Then `Runtime`/`Files`/etc. can live in their own modules and
-user scripts can `import "system/files" for Files`. Worth doing once we have more than
-a handful of stdlib modules — until then, the flat namespace is simpler.
+Shipped via `host_load_module` and `host_resolve_module` in `vendor/wren/wren_host.c` (`blog/2026-09-24-wren-bindings-generated.md`, `blog/2026-09-30-the-import-line-is-the-reference.md`): generated modules, stdlib modules, and `.wrench` libraries all load via `import "…" for …`.
 
 ## Libuv-style I/O (`io`, `os`, `scheduler`, `timer`)
 
@@ -94,16 +87,11 @@ prompt-line. Deferred:
   call expression that names a known printer" — both heuristics with
   rough edges. Lowest-cost user fix today: drop the result with
   `var _ = Greeter.hello("x")`.
-- **Syntax-highlighted REPL input.** The input is a plain `<input>` today.
-  Swapping to a one-line CodeMirror would give wren tokens in the prompt.
-- **Tab completion.** Wren has no built-in introspection so this is hard;
-  could ship a keyword/builtins list as a v1 if a user asks.
+- **Syntax-highlighted REPL input — SHIPPED.** `sdk/gui/internal/widgets/console.ts` uses a one-line `CodeEditor` with Wren syntax highlighting (`blog/2026-09-20-a-console-that-keeps-your-place.md`).
+- **Tab completion.** Mostly supported via `Console`'s `CodeEditor`; keyword/builtin completion list remains optional.
 - **Per-prompt timing.** REPL doesn't show how long each interpret took;
   easy to add a `[12ms]` annotation if useful.
 
-## Stdlib unit tests
+## Stdlib unit tests — SHIPPED
 
-Each stdlib `.wren` file is currently exercised only by the Script Editor
-itself. A `bun test` suite would import `loadStdlibSource` + a stub host
-methods table, spin up a VM, and assert on `interpret` results / `write`
-output. Worth doing once the stdlib stops moving.
+Shipped via W0 (`blog/2026-09-19-the-wren-vm-was-already-testable.md`): Wren WASM executes under `bun test` (`sdk/wren/conformance.test.ts`, `bindings.test.ts`, `samples.test.ts`, etc.).

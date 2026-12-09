@@ -217,6 +217,358 @@ export async function decodeGraph3(bytes: Uint8Array): Promise<TigerGraph> {
   }
 }
 
+/**
+ * Decode graph.bin v3 from a `Blob` by streaming decompression into the final
+ * typed arrays so the whole uncompressed buffer is never allocated at once.
+ */
+export async function decodeGraph3Blob(blob: Blob): Promise<TigerGraph> {
+  const F = GRAPH3_FILE;
+  const head = new Uint8Array(await blob.slice(0, HEADER_BYTES).arrayBuffer());
+  readStreetHeader(head, GRAPH3_MAGIC, F);
+  let where = "counts";
+  const at = (w: string): void => {
+    where = w;
+  };
+  const decompressed = blob
+    .slice(HEADER_BYTES)
+    .stream()
+    .pipeThrough(new DecompressionStream("deflate-raw"));
+  const r = new StreamByteReader(decompressed.getReader(), F);
+  try {
+    await r.fill(64);
+    const n = r.uvarint();
+    const m = r.uvarint();
+    const t = r.uvarint();
+    const roadBytes = r.uvarint();
+    const maxUncompressed = Math.max(blob.size * 1032, 65_536);
+    if (n + m + t > maxUncompressed || n > 0x7fffffff || m > 0x7fffffff || t > 0x7fffffff)
+      throw new Error("counts exceed the stream");
+    const nodeLon = new Int32Array(n);
+    const nodeLat = new Int32Array(n);
+    const nodeLayer = new Uint8Array(n);
+    let x = 0;
+    let y = 0;
+    for (let v = 0; v < n; v++) {
+      at(`node ${String(v)}`);
+      if (r.avail < 32 && !r.eof) await r.fill(32);
+      x += r.svarint() * GRAPH3_NODE_Q;
+      y += r.svarint() * GRAPH3_NODE_Q;
+      const layer = r.u8();
+      checkNode(x, y, layer, v, nodeLon, nodeLat, nodeLayer);
+      nodeLon[v] = x;
+      nodeLat[v] = y;
+      nodeLayer[v] = layer;
+    }
+    const edgeA = new Uint32Array(m);
+    const edgeB = new Uint32Array(m);
+    const edgeCm = new Uint32Array(m);
+    const edgeRoad = new Uint32Array(m);
+    for (let e = 0; e < m; e++) {
+      at(`edge ${String(e)}`);
+      if (r.avail < 48 && !r.eof) await r.fill(48);
+      const a = r.uvarint();
+      const b = a + r.svarint();
+      const cm = r.uvarint();
+      const road = r.uvarint();
+      checkEdge(a, b, cm, road, n, roadBytes);
+      edgeA[e] = a;
+      edgeB[e] = b;
+      edgeCm[e] = cm;
+      edgeRoad[e] = road;
+    }
+    const tlidFirst = new Uint32Array(m + 1);
+    const tlids = new Float64Array(t);
+    const memberReversed = new Uint8Array(t);
+    let k = 0;
+    let prev = 0;
+    for (let e = 0; e < m; e++) {
+      at(`members of edge ${String(e)}`);
+      tlidFirst[e] = k;
+      if (r.avail < 16 && !r.eof) await r.fill(16);
+      const count = r.uvarint();
+      if (count === 0) throw new Error("none");
+      if (k + count > t) throw new Error(`${String(k + count)} members, more than ${String(t)}`);
+      for (let j = 0; j < count; j++, k++) {
+        if (r.avail < 16 && !r.eof) await r.fill(16);
+        const v = r.uvarint();
+        const bit = v % 2;
+        const id = prev + unzigzag((v - bit) / 2);
+        if (id < 0) throw new Error(`chain id ${String(id)} is negative`);
+        tlids[k] = id;
+        memberReversed[k] = bit;
+        prev = id;
+      }
+    }
+    tlidFirst[m] = k;
+    if (k !== t) throw new Error(`${String(k)} members, not ${String(t)}`);
+    at("roads");
+    const roadText = await r.bytes(roadBytes);
+    const trailing = !(await r.isDone());
+    return finishGraph(
+      n,
+      m,
+      nodeLon,
+      nodeLat,
+      nodeLayer,
+      edgeA,
+      edgeB,
+      edgeCm,
+      edgeRoad,
+      tlidFirst,
+      tlids,
+      memberReversed,
+      roadText,
+      trailing,
+      at,
+    );
+  } catch (e) {
+    if (e instanceof InflateStreamError) {
+      const msg = e.inner instanceof Error ? e.inner.message : String(e.inner);
+      throw new Error(`${F}: ${msg}`, { cause: e.inner });
+    }
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(`${F} ${where}: ${msg.startsWith(F) ? msg.slice(F.length + 2) : msg}`, {
+      cause: e,
+    });
+  } finally {
+    await r.close();
+  }
+}
+
+class InflateStreamError extends Error {
+  readonly inner: unknown;
+  constructor(inner: unknown) {
+    super(inner instanceof Error ? inner.message : String(inner));
+    this.inner = inner;
+  }
+}
+
+/** Streaming varint/byte cursor backed by a `ReadableStreamDefaultReader`. */
+class StreamByteReader {
+  #reader: ReadableStreamDefaultReader<Uint8Array>;
+  #what: string;
+  #buf = new Uint8Array(65_536);
+  #pos = 0;
+  #end = 0;
+  #eof = false;
+
+  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, what: string) {
+    this.#reader = reader;
+    this.#what = what;
+  }
+
+  get avail(): number {
+    return this.#end - this.#pos;
+  }
+
+  get eof(): boolean {
+    return this.#eof;
+  }
+
+  #append(chunk: Uint8Array): void {
+    if (chunk.length === 0) return;
+    if (this.#end + chunk.length > this.#buf.length) {
+      const avail = this.avail;
+      if (avail + chunk.length <= this.#buf.length) {
+        this.#buf.copyWithin(0, this.#pos, this.#end);
+        this.#pos = 0;
+        this.#end = avail;
+      } else {
+        let cap = this.#buf.length;
+        while (cap < avail + chunk.length) cap *= 2;
+        const next = new Uint8Array(cap);
+        next.set(this.#buf.subarray(this.#pos, this.#end), 0);
+        this.#buf = next;
+        this.#pos = 0;
+        this.#end = avail;
+      }
+    }
+    this.#buf.set(chunk, this.#end);
+    this.#end += chunk.length;
+  }
+
+  async #readChunk(): Promise<{ value: Uint8Array | undefined; done: boolean }> {
+    try {
+      const res = await this.#reader.read();
+      return { value: res.value, done: res.done };
+    } catch (e) {
+      throw new InflateStreamError(e);
+    }
+  }
+
+  async fill(minBytes: number): Promise<void> {
+    while (!this.#eof && this.avail < minBytes) {
+      const { value, done } = await this.#readChunk();
+      if (done) {
+        this.#eof = true;
+        break;
+      }
+      if (value && value.length > 0) this.#append(value);
+    }
+  }
+
+  #next(): number {
+    const v = this.#buf[this.#pos];
+    if (v === undefined || this.#pos >= this.#end) throw new Error(`${this.#what}: truncated`);
+    this.#pos++;
+    return v;
+  }
+
+  uvarint(): number {
+    let n = 0;
+    let mul = 1;
+    for (;;) {
+      const v = this.#next();
+      n += (v % 128) * mul;
+      if (n > Number.MAX_SAFE_INTEGER) throw new Error(`${this.#what}: varint exceeds 2^53 - 1`);
+      if (v < 128) return n;
+      mul *= 128;
+      if (mul > 2 ** 56) throw new Error(`${this.#what}: varint too long`);
+    }
+  }
+
+  svarint(): number {
+    const z = this.uvarint();
+    return z % 2 === 0 ? z / 2 : -(z + 1) / 2;
+  }
+
+  u8(): number {
+    return this.#next();
+  }
+
+  async bytes(n: number): Promise<Uint8Array> {
+    if (!Number.isInteger(n) || n < 0)
+      throw new RangeError(`${this.#what}: bad byte count ${String(n)}`);
+    const out = new Uint8Array(n);
+    let filled = 0;
+    const take = Math.min(n, this.avail);
+    if (take > 0) {
+      out.set(this.#buf.subarray(this.#pos, this.#pos + take), 0);
+      this.#pos += take;
+      filled += take;
+    }
+    while (filled < n) {
+      const { value, done } = await this.#readChunk();
+      if (done) {
+        this.#eof = true;
+        throw new Error(`${this.#what}: truncated`);
+      }
+      if (!value || value.length === 0) continue;
+      const need = n - filled;
+      if (value.length <= need) {
+        out.set(value, filled);
+        filled += value.length;
+      } else {
+        out.set(value.subarray(0, need), filled);
+        this.#append(value.subarray(need));
+        filled = n;
+      }
+    }
+    return out;
+  }
+
+  async isDone(): Promise<boolean> {
+    if (this.avail > 0) return false;
+    await this.fill(1);
+    return this.avail === 0;
+  }
+
+  async close(): Promise<void> {
+    try {
+      await this.#reader.cancel().catch(() => {});
+    } finally {
+      this.#reader.releaseLock();
+    }
+  }
+}
+
+function checkNode(
+  x: number,
+  y: number,
+  layer: number,
+  v: number,
+  nodeLon: Int32Array,
+  nodeLat: Int32Array,
+  nodeLayer: Uint8Array,
+): void {
+  if (Math.abs(x) > 180e6 || Math.abs(y) > 90e6)
+    throw new Error(`${String(x)},${String(y)} is off the globe`);
+  if (layer > 1) throw new Error(`layer ${String(layer)}`);
+  if (v > 0) {
+    const d =
+      x - atIndex(nodeLon, v - 1) ||
+      y - atIndex(nodeLat, v - 1) ||
+      layer - atIndex(nodeLayer, v - 1);
+    if (d <= 0) throw new Error("nodes are not sorted");
+  }
+}
+
+function checkEdge(
+  a: number,
+  b: number,
+  cm: number,
+  road: number,
+  n: number,
+  roadBytes: number,
+): void {
+  if (a >= n || b < 0 || b >= n)
+    throw new Error(`names node ${String(a >= n ? a : b)} of ${String(n)}`);
+  if (cm > 0xffffffff) throw new Error(`${String(cm)} cm overflows u32`);
+  if (road >= roadBytes)
+    throw new Error(`names road ${String(road)} of at most ${String(roadBytes)}`);
+}
+
+function finishGraph(
+  n: number,
+  m: number,
+  nodeLon: Int32Array,
+  nodeLat: Int32Array,
+  nodeLayer: Uint8Array,
+  edgeA: Uint32Array,
+  edgeB: Uint32Array,
+  edgeCm: Uint32Array,
+  edgeRoad: Uint32Array,
+  tlidFirst: Uint32Array,
+  tlids: Float64Array,
+  memberReversed: Uint8Array,
+  roadText: Uint8Array,
+  hasTrailing: boolean,
+  at: (where: string) => void,
+): TigerGraph {
+  let roads: GraphRoad[];
+  try {
+    roads = (JSON.parse(fromUtf8.decode(roadText)) as GraphRoad[]).map((x) => ({
+      ...roadJson(x),
+      identity: x.identity || NO_IDENTITY,
+    }));
+  } catch (e) {
+    throw new Error(`bad JSON: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
+  if (hasTrailing) throw new Error("trailing bytes after the roads");
+  for (let e = 0; e < m; e++)
+    if (atIndex(edgeRoad, e) >= roads.length) {
+      at(`edge ${String(e)}`);
+      throw new Error(`names road ${String(edgeRoad[e])} of ${String(roads.length)}`);
+    }
+  const [first, adjEdge] = adjacency(n, edgeA, edgeB);
+  return {
+    nodeLon,
+    nodeLat,
+    nodeLayer,
+    first,
+    adjEdge,
+    edgeA,
+    edgeB,
+    edgeCm,
+    edgeRoad,
+    geomOffset: new Float64Array(0),
+    tlidFirst,
+    tlids,
+    memberReversed,
+    roads,
+  };
+}
+
 function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
   const r = new ByteReader(raw, GRAPH3_FILE);
   const n = r.uvarint();
@@ -236,16 +588,7 @@ function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
     x += r.svarint() * GRAPH3_NODE_Q;
     y += r.svarint() * GRAPH3_NODE_Q;
     const layer = r.u8();
-    if (Math.abs(x) > 180e6 || Math.abs(y) > 90e6)
-      throw new Error(`${String(x)},${String(y)} is off the globe`);
-    if (layer > 1) throw new Error(`layer ${String(layer)}`);
-    if (v > 0) {
-      const d =
-        x - atIndex(nodeLon, v - 1) ||
-        y - atIndex(nodeLat, v - 1) ||
-        layer - atIndex(nodeLayer, v - 1);
-      if (d <= 0) throw new Error("nodes are not sorted");
-    }
+    checkNode(x, y, layer, v, nodeLon, nodeLat, nodeLayer);
     nodeLon[v] = x;
     nodeLat[v] = y;
     nodeLayer[v] = layer;
@@ -258,18 +601,12 @@ function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
     at(`edge ${String(e)}`);
     const a = r.uvarint();
     const b = a + r.svarint();
-    if (a >= n || b < 0 || b >= n)
-      throw new Error(`names node ${String(a >= n ? a : b)} of ${String(n)}`);
     const cm = r.uvarint();
-    if (cm > 0xffffffff) throw new Error(`${String(cm)} cm overflows u32`);
+    const road = r.uvarint();
+    checkEdge(a, b, cm, road, n, roadBytes);
     edgeA[e] = a;
     edgeB[e] = b;
     edgeCm[e] = cm;
-    const road = r.uvarint();
-    // Every road takes more than one byte of the JSON: bound the index before
-    // a Uint32Array store could wrap it.
-    if (road >= roadBytes)
-      throw new Error(`names road ${String(road)} of at most ${String(roadBytes)}`);
     edgeRoad[e] = road;
   }
   const tlidFirst = new Uint32Array(m + 1);
@@ -298,36 +635,21 @@ function parse(raw: Uint8Array, at: (where: string) => void): TigerGraph {
   if (k !== t) throw new Error(`${String(k)} members, not ${String(t)}`);
   at("roads");
   const roadText = r.bytes(roadBytes);
-  let roads: GraphRoad[];
-  try {
-    roads = (JSON.parse(fromUtf8.decode(roadText)) as GraphRoad[]).map((x) => ({
-      ...roadJson(x),
-      identity: x.identity || NO_IDENTITY,
-    }));
-  } catch (e) {
-    throw new Error(`bad JSON: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
-  }
-  if (!r.done) throw new Error("trailing bytes after the roads");
-  for (let e = 0; e < m; e++)
-    if (atIndex(edgeRoad, e) >= roads.length) {
-      at(`edge ${String(e)}`);
-      throw new Error(`names road ${String(edgeRoad[e])} of ${String(roads.length)}`);
-    }
-  const [first, adjEdge] = adjacency(n, edgeA, edgeB);
-  return {
+  return finishGraph(
+    n,
+    m,
     nodeLon,
     nodeLat,
     nodeLayer,
-    first,
-    adjEdge,
     edgeA,
     edgeB,
     edgeCm,
     edgeRoad,
-    geomOffset: new Float64Array(0),
     tlidFirst,
     tlids,
     memberReversed,
-    roads,
-  };
+    roadText,
+    !r.done,
+    at,
+  );
 }

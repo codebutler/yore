@@ -81,6 +81,7 @@ function setup(
         ),
     },
     memoryMiB: () => 2048,
+    cpus: () => 4,
     shutdownTimeoutMs: 15,
     startEngine: () => ({
       ports: {
@@ -423,10 +424,10 @@ test("absent ctl seams skip ctl and failed fs startup still allows tray and boot
   expect(events).toEqual(["fs failed", "tray", "stop tray"]);
 });
 
-test("guest RAM comes from the sizing rule", async () => {
+test("guest RAM and vCPUs come from the sizing rules", async () => {
   const { service, posts } = setup();
   await service.ensureBooted();
-  expect(posts[0]).toMatchObject({ memoryMiB: 2048 });
+  expect(posts[0]).toMatchObject({ memoryMiB: 2048, cpus: 4 });
   await service.shutdown();
 });
 

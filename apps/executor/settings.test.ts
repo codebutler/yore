@@ -86,17 +86,36 @@ describe("executorPrefs", () => {
     setExecutorPrefs({ bpp: "8" } as unknown as Partial<ExecutorPrefs>);
     expect(executorPrefs().bpp).toBe("auto");
   });
+  test("appearance defaults to platinum and round-trips mac/windows/platinum", () => {
+    expect(executorPrefs().appearance).toBe("platinum");
+    setExecutorPrefs({ appearance: "mac" });
+    expect(executorPrefs().appearance).toBe("mac");
+    setExecutorPrefs({ appearance: "windows" });
+    expect(executorPrefs().appearance).toBe("windows");
+    setExecutorPrefs({ appearance: "platinum" });
+    expect(executorPrefs().appearance).toBe("platinum");
+  });
+
+  test("rejects malformed appearance", () => {
+    setExecutorPrefs({ appearance: "aqua" } as unknown as Partial<ExecutorPrefs>);
+    expect(executorPrefs().appearance).toBe("platinum");
+  });
 });
 
 describe("executorBootArgs", () => {
-  test("default prefs emit appearance + system only", () => {
-    expect(executorBootArgs(DEFAULT_PREFS)).toEqual(["--appearance", "mac", "--system", "7.0.0"]);
-  });
-
-  test("platinum appearance maps to --appearance platinum", () => {
-    expect(executorBootArgs({ ...DEFAULT_PREFS, appearance: "platinum" })).toEqual([
+  test("default prefs emit platinum appearance + system only", () => {
+    expect(executorBootArgs(DEFAULT_PREFS)).toEqual([
       "--appearance",
       "platinum",
+      "--system",
+      "7.0.0",
+    ]);
+  });
+
+  test("mac appearance maps to --appearance mac", () => {
+    expect(executorBootArgs({ ...DEFAULT_PREFS, appearance: "mac" })).toEqual([
+      "--appearance",
+      "mac",
       "--system",
       "7.0.0",
     ]);
@@ -105,6 +124,7 @@ describe("executorBootArgs", () => {
   test("full shortlist maps to CLI flags", () => {
     const prefs: ExecutorPrefs = {
       appearance: "windows",
+      bpp: "auto",
       system: "6.0.7",
       applzone: "4M",
       refresh: 10,

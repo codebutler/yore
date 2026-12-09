@@ -42,16 +42,79 @@ self.addEventListener("activate", (event) => {
 // stamp is a no-op difference there.)
 // `status 0` / opaqueredirect responses pass through untouched (navigation
 // redirects — reconstructing them breaks redirect semantics).
+// Null-body statuses (101, 204, 205, 304) cannot take a non-null body: Safari 18
+// exposes a non-null empty ReadableStream on some fetched 304/204 responses, so
+// passing res.body throws `TypeError: Response cannot have a body with the given status`.
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
+
 function withIsolationHeaders(res) {
-  if (res.status === 0 || res.type === "opaqueredirect") return res;
+  if (res.status < 200 || res.type === "opaqueredirect") return res;
   const headers = new Headers(res.headers);
   headers.set("Cross-Origin-Embedder-Policy", "require-corp");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
   headers.set("Cross-Origin-Resource-Policy", "cross-origin");
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  const body = NULL_BODY_STATUSES.has(res.status) ? null : res.body;
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
 const LOCAL_MEDIA_CACHE = "yore-media-local-v1";
+// Bound concurrent upstream fetches so cold/cached loads stay within HTTP/3
+// QUIC stream windows and retry transient connection drops (e.g. Cloudflare
+// HTTP/3 APPLICATION_CLOSE / NSURLErrorDomain -1005) before poisoning ESM.
+const MAX_CONCURRENT_FETCHES = 24;
+const RETRY_DELAYS_MS = [40, 120, 300];
+let activeFetches = 0;
+const fetchQueue = [];
+
+async function withFetchSlot(run) {
+  while (activeFetches >= MAX_CONCURRENT_FETCHES) {
+    await new Promise((resolve) => fetchQueue.push(resolve));
+  }
+  activeFetches++;
+  try {
+    return await run();
+  } finally {
+    activeFetches--;
+    const next = fetchQueue.shift();
+    if (next) next();
+  }
+}
+
+function isTransientFetchError(err, req) {
+  if (req.signal && req.signal.aborted) return false;
+  if (err && typeof err === "object" && err.name === "AbortError") return false;
+  return err instanceof TypeError;
+}
+
+function isConditionalRequest(req) {
+  return !!(
+    req.headers &&
+    typeof req.headers.has === "function" &&
+    (req.headers.has("if-none-match") || req.headers.has("if-modified-since"))
+  );
+}
+
+async function fetchWithRetry(req, init, readText) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await withFetchSlot(async () => {
+        let res = init ? await fetch(req, init) : await fetch(req);
+        if (res.status === 304 && !isConditionalRequest(req)) {
+          res = await fetch(req, { ...(init || {}), cache: "reload" });
+        }
+        if (!readText || !res.ok) return { res, text: null };
+        const text = await res.text();
+        return { res, text };
+      });
+    } catch (err) {
+      if (!isTransientFetchError(err, req) || attempt >= RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      const jitter = Math.floor(Math.random() * 20);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt] + jitter));
+    }
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -69,6 +132,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (req.method !== "GET") return;
+  if (req.cache === "only-if-cached" && req.mode !== "same-origin") return;
 
   if (url.pathname === self.location.pathname && url.search === "?profile-probe=1") {
     event.respondWith(new Response(null, { status: 204 }));
@@ -97,7 +161,11 @@ self.addEventListener("fetch", (event) => {
     // program with a host-controlled require, not a browser ESM import). Unused
     // today but harmless — kept for the later SES extraction.
     if (url.searchParams.has("raw")) {
-      event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
+      event.respondWith(
+        fetchWithRetry(req, { cache: "no-cache" }, false).then(({ res }) =>
+          withIsolationHeaders(res),
+        ),
+      );
       return;
     }
     event.respondWith(transpileAndServe(req, url.pathname));
@@ -116,10 +184,14 @@ self.addEventListener("fetch", (event) => {
   // by that max-age and self-heals on the next reload; an engine↔guest ABI
   // mismatch is independently caught by the linux channel's minEngine guard.
   if (url.pathname.includes("/vendor/linux-wasm/runtime/")) {
-    event.respondWith(fetch(req).then(withIsolationHeaders));
+    event.respondWith(
+      fetchWithRetry(req, undefined, false).then(({ res }) => withIsolationHeaders(res)),
+    );
     return;
   }
-  event.respondWith(fetch(req, { cache: "no-cache" }).then(withIsolationHeaders));
+  event.respondWith(
+    fetchWithRetry(req, { cache: "no-cache" }, false).then(({ res }) => withIsolationHeaders(res)),
+  );
 });
 
 async function mediaUpload(req, reqUrl) {
@@ -201,9 +273,8 @@ async function mediaProxy(reqUrl) {
 
 async function transpileAndServe(req, pathname) {
   // Caching disabled in Phase 0 — transpile every request fresh.
-  const res = await fetch(req, { cache: "no-cache" });
-  if (!res.ok) return res;
-  const src = await res.text();
+  const { res, text: src } = await fetchWithRetry(req, { cache: "no-cache" }, true);
+  if (!res.ok || src === null) return res;
   let code;
   try {
     code = transform(src, {

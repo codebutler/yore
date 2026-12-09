@@ -8,11 +8,11 @@ import {
   getLobby,
   getLobbyActions,
   selfPeerId,
-} from "../net/chat/lobby.ts";
+} from "./chat/internal/lobby.ts";
 
 import { findPeerByPubkey, getRoster } from "./presence.ts";
 import { announceGoodbye } from "./presence/internal/roster.ts";
-import { log, warn } from "../net/chat/internal/debug.ts";
+import { log, warn } from "./chat/internal/debug.ts";
 
 let refs = 0;
 let starting: Promise<void> | null = null;

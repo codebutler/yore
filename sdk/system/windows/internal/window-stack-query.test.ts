@@ -1,5 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { frontmostWindowAt, installWindowStack } from "../../../platform/window-stack.ts";
+import {
+  frontmostWindowAt,
+  hasWindowStack,
+  installWindowStack,
+} from "../../../platform/window-stack.ts";
 import { frontmostAt, type StackedWindow } from "./window-stack-query.ts";
 
 function win(
@@ -46,11 +50,21 @@ afterEach(() => {
 });
 
 test("the platform slot answers null until a stack is installed, and uninstall restores", () => {
+  expect(hasWindowStack()).toBe(false);
   expect(frontmostWindowAt(1, 1)).toBeNull();
-  const outer = installWindowStack(() => "outer");
+  const outer = installWindowStack((_x, _y, exclude) => (exclude === "outer" ? null : "outer"));
   const inner = installWindowStack(() => "inner");
+  expect(hasWindowStack()).toBe(true);
   expect(frontmostWindowAt(1, 1)).toBe("inner");
   inner();
   expect(frontmostWindowAt(1, 1)).toBe("outer");
+  expect(frontmostWindowAt(1, 1, "outer")).toBeNull();
   uninstall = outer;
+});
+
+test("excludeFrameId looks beneath a dragged window", () => {
+  const floatWin = win("float", { left: 40, top: 40, width: 120, height: 120 }, 700);
+  expect(frontmostAt([a, b, floatWin], 60, 60)).toBe("float");
+  expect(frontmostAt([a, b, floatWin], 60, 60, "float")).toBe("b");
+  expect(frontmostAt([a, floatWin], 60, 60, "float")).toBe("a");
 });

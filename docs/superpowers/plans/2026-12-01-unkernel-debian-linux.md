@@ -1,5 +1,7 @@
 # Debian on unkernel: Implementation Plan
 
+**Issues:** #2616, #2617, #2619 (deferred: #2562, #2559)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make Debian on unkernel the default engine of Yore's Linux service, with full parity with today's nix-wasm integrations, and keep nix-wasm (MMU, NOMMU) selectable.

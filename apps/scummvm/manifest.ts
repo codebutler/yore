@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // ScummVM (upstream emscripten port vendored under vendor/scummvm/).
 // Single windowed app following the DOOM pattern: picker overlay → boot
 // the wasm with the chosen freeware game. Engines compiled in: sky,
@@ -9,6 +11,7 @@ export const manifest = {
   category: "legacy",
   icon: "px-castle",
   description: "Classic point-and-click adventures (ScummVM WASM port).",
+  credits: [CREDITS.scummvm],
   keywords: [
     "scummvm",
     "adventure",

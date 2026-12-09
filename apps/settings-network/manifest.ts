@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "TCP/IP",
   kind: "app",
   category: "setting", // lives in /System/Settings
   icon: "px-globe",
   description: "Configure the self-contained virtual network (gateway, DHCP, DNS).",
+  credits: [CREDITS.tcpip],
   keywords: ["tcpip", "tcp/ip", "network", "settings", "dhcp", "dns", "gateway", "virtual", "vnet"],
   help: "apps/settings-network/help.md",
   module: () => import("./index.ts"),

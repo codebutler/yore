@@ -31,7 +31,7 @@ import {
   type EngineSurfaceLoad,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { setDevHook } from "../../sdk/platform/dev-hooks.ts";
+import { setDevHook } from "../../sdk/system/diagnostics.ts";
 import { readVfsTree } from "../../sdk/lib/wasm-fs.ts";
 import * as net from "./net.ts";
 import { startDoom, type DoomSession } from "../../sdk/lib/doom.ts";

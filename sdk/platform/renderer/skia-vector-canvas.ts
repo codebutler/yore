@@ -253,17 +253,185 @@ export class SkiaVectorCanvasPainter {
         canvas.saveLayer(paint);
         saves++;
       }
-      for (const effect of [...effects].reverse()) {
-        const paint = new this.kit.Paint();
-        layers.push(paint);
-        this.#effect(paint, effect, layers);
-        canvas.saveLayer(paint);
-        saves++;
-      }
-      this.#draw(canvas, node);
+      this.#drawWithEffects(canvas, effects, effects.length - 1, () => {
+        this.#draw(canvas, node);
+      });
     } finally {
       while (saves--) canvas.restore();
       release(layers);
+    }
+  }
+
+  /** Apply `effects[0..index]` in order (0 innermost, `index` outermost). */
+  #drawWithEffects(
+    canvas: Canvas,
+    effects: readonly VectorCanvasEffect[],
+    index: number,
+    drawInner: () => void,
+  ): void {
+    if (index < 0) {
+      drawInner();
+      return;
+    }
+    const effect = effects[index];
+    if (!effect) {
+      drawInner();
+      return;
+    }
+    const inner = () => {
+      this.#drawWithEffects(canvas, effects, index - 1, drawInner);
+    };
+    if (effect.type === "shadow" && effect.inner) {
+      this.#drawInnerShadow(canvas, effect, inner);
+      return;
+    }
+    if (effect.type === "bevel") {
+      this.#drawBevel(canvas, effect, inner);
+      return;
+    }
+    const owned: Owned[] = [];
+    const paint = new this.kit.Paint();
+    owned.push(paint);
+    try {
+      this.#effect(paint, effect, owned);
+      canvas.saveLayer(paint);
+      try {
+        inner();
+      } finally {
+        canvas.restore();
+      }
+    } finally {
+      release(owned);
+    }
+  }
+
+  /** Paint one inner-rim mask (`out(inner, blur(offset(inner, dx, dy)))`)
+   *  tinted with `tint` and composited `SrcATop` onto the current layer. */
+  #drawInnerRim(
+    canvas: Canvas,
+    dx: number,
+    dy: number,
+    blur: number,
+    tint: Float32Array,
+    drawInner: () => void,
+  ): void {
+    const owned: Owned[] = [];
+    try {
+      const atop = new this.kit.Paint();
+      atop.setBlendMode(this.kit.BlendMode.SrcATop);
+      owned.push(atop);
+      canvas.saveLayer(atop);
+      try {
+        const tintFilter = this.kit.ColorFilter.MakeBlend(tint, this.kit.BlendMode.SrcIn);
+        const tintPaint = new this.kit.Paint();
+        tintPaint.setColorFilter(tintFilter);
+        owned.push(tintFilter, tintPaint);
+        canvas.saveLayer(tintPaint);
+        try {
+          drawInner();
+        } finally {
+          canvas.restore();
+        }
+
+        const sigma = Math.max(0, blur);
+        const cutoutFilter = this.kit.ImageFilter.MakeDropShadowOnly(
+          dx,
+          dy,
+          sigma,
+          sigma,
+          this.kit.BLACK,
+          null,
+        );
+        const cutoutPaint = new this.kit.Paint();
+        cutoutPaint.setBlendMode(this.kit.BlendMode.DstOut);
+        cutoutPaint.setImageFilter(cutoutFilter);
+        owned.push(cutoutFilter, cutoutPaint);
+        canvas.saveLayer(cutoutPaint);
+        try {
+          drawInner();
+        } finally {
+          canvas.restore();
+        }
+      } finally {
+        canvas.restore();
+      }
+    } finally {
+      release(owned);
+    }
+  }
+
+  #drawInnerShadow(
+    canvas: Canvas,
+    effect: Extract<VectorCanvasEffect, { type: "shadow" }>,
+    drawInner: () => void,
+  ): void {
+    canvas.saveLayer();
+    try {
+      drawInner();
+      this.#drawInnerRim(
+        canvas,
+        effect.dx,
+        effect.dy,
+        effect.blur,
+        this.#color(effect.color),
+        drawInner,
+      );
+    } finally {
+      canvas.restore();
+    }
+  }
+
+  #drawBevel(
+    canvas: Canvas,
+    effect: Extract<VectorCanvasEffect, { type: "bevel" }>,
+    drawInner: () => void,
+  ): void {
+    const depth = Math.max(0, effect.depth);
+    const soft = Math.max(0, effect.soft);
+    const rad = ((effect.angle ?? 135) * Math.PI) / 180;
+    const dx = -Math.cos(rad) * depth;
+    const dy = Math.sin(rad) * depth;
+    const mode = effect.mode ?? "inner";
+    const hiColor = this.kit.Color(255, 255, 255, 0.7);
+    const shColor = this.kit.Color(0, 0, 0, 0.55);
+
+    if (mode === "outer") {
+      const owned: Owned[] = [];
+      canvas.saveLayer();
+      try {
+        for (const [ox, oy, tint] of [
+          [dx, dy, shColor],
+          [-dx, -dy, hiColor],
+        ] as const) {
+          const filter = this.kit.ImageFilter.MakeDropShadowOnly(ox, oy, soft, soft, tint, null);
+          const paint = new this.kit.Paint();
+          paint.setImageFilter(filter);
+          owned.push(filter, paint);
+          canvas.saveLayer(paint);
+          try {
+            drawInner();
+          } finally {
+            canvas.restore();
+          }
+        }
+        drawInner();
+      } finally {
+        canvas.restore();
+        release(owned);
+      }
+      return;
+    }
+
+    const inset = mode === "inset";
+    const hiDx = inset ? -dx : dx;
+    const hiDy = inset ? -dy : dy;
+    canvas.saveLayer();
+    try {
+      drawInner();
+      this.#drawInnerRim(canvas, hiDx, hiDy, soft, hiColor, drawInner);
+      this.#drawInnerRim(canvas, -hiDx, -hiDy, soft, shColor, drawInner);
+    } finally {
+      canvas.restore();
     }
   }
 
@@ -289,10 +457,19 @@ export class SkiaVectorCanvasPainter {
       paint.setImageFilter(filter);
       return;
     }
-    // feColorMatrix saturate, then a linear slope on R, G and B.
+    if (effect.type !== "adjust") return;
+    // feColorMatrix saturate, then linear brightness + contrast on R, G and B.
     const s = effect.saturation;
-    const b = effect.brightness;
-    const row = (r: number, g: number, bl: number) => [r * b, g * b, bl * b, 0, 0];
+    const c = effect.contrast ?? 1;
+    const slope = effect.brightness * c;
+    const intercept = 0.5 * (1 - c);
+    const row = (r: number, g: number, bl: number) => [
+      r * slope,
+      g * slope,
+      bl * slope,
+      0,
+      intercept,
+    ];
     const filter = this.kit.ColorFilter.MakeMatrix([
       ...row(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s),
       ...row(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s),

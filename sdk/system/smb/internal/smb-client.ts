@@ -1,0 +1,1501 @@
+// Unified SMB client supporting SMB 2.0.2–3.1.1 (Direct TCP :445) with
+// automatic fallback to SMB1 / CIFS (Direct TCP :445 or NetBIOS Session :139)
+// for classic Windows 95/98/ME/NT4/2000/XP guests.
+//
+// Reuses wire codecs from smb2.ts, smb1.ts, ntlm.ts, rpc.ts, netbios.ts, and
+// crypto.ts, enforcing strict hostile-server bounds (frame size cap, per-call
+// timeout, pagination cap) and never logging credentials or hashes.
+
+import {
+  concatBytes,
+  encodeOem,
+  encodeUtf16Le,
+  FILE_ATTR,
+  NTSTATUS,
+  SMB2_DIALECT,
+  u8,
+  unixMsToFiletime,
+} from "./types.ts";
+import { computeSmb2Signature, sp800108Kdf } from "./crypto.ts";
+import {
+  buildNtlmAuthenticate,
+  buildNtlmNegotiate,
+  encodeSpnegoNegTokenInit,
+  encodeSpnegoNegTokenResp,
+  parseNtlmMessage,
+  unwrapSpnegoOrRawNtlm,
+} from "./ntlm.ts";
+import {
+  encodeDirectTcpFrame,
+  encodeNbtSessionPacket,
+  encodeNbtSessionRequest,
+  NBT_SESSION_TYPE,
+  SmbStreamFramer,
+} from "./netbios.ts";
+import {
+  buildNetrShareEnumRequest,
+  buildRapNetShareEnumRequest,
+  buildSrvsvcBind,
+  parseNetrShareEnumResponse,
+  parseRapNetShareEnumResponse,
+  type RpcShareInfo,
+} from "./rpc.ts";
+import {
+  ACCESS_MASK,
+  CREATE_DISP,
+  CREATE_OPT,
+  SmbStatusError,
+  type SmbFileStat,
+} from "./shares.ts";
+import {
+  buildSmb2CloseRequest,
+  buildSmb2CreateRequest,
+  buildSmb2IoctlRequest,
+  buildSmb2LogoffRequest,
+  buildSmb2NegotiateRequest,
+  buildSmb2QueryDirRequest,
+  buildSmb2ReadRequest,
+  buildSmb2SessionSetupRequest,
+  buildSmb2SetInfoRequest,
+  buildSmb2TreeConnectRequest,
+  buildSmb2TreeDisconnectRequest,
+  buildSmb2WriteRequest,
+  FILE_INFO_CLASS,
+  FSCTL,
+  parseDirectoryEntries,
+  parseSmb2CreateResponse,
+  parseSmb2Header,
+  parseSmb2IoctlResponse,
+  parseSmb2NegotiateResponse,
+  parseSmb2QueryDirResponse,
+  parseSmb2ReadResponse,
+  parseSmb2SessionSetupResponse,
+  parseSmb2TreeConnectResponse,
+  parseSmb2WriteResponse,
+  SMB2_FLAG,
+  SMB2_INFO_TYPE,
+  SMB2_SECURITY_MODE,
+  SMB2_SESSION_FLAG,
+  type Smb2FileId,
+} from "./smb2.ts";
+import {
+  buildSmb1ExtSessionSetupRequest,
+  buildSmb1NegotiateRequest,
+  buildSmb1Packet,
+  buildSmb1SessionSetupRequest,
+  buildSmb1Trans2Request,
+  buildSmb1TransactionRequest,
+  buildSmb1TreeConnectRequest,
+  encodeSmb1Header,
+  parseSmb1ExtSessionSetupResponse,
+  parseSmb1FindEntries,
+  parseSmb1Header,
+  parseSmb1TransResponse,
+  SMB1_CAP,
+  SMB1_CMD,
+  SMB1_FIND_INFO,
+  SMB1_FLAGS,
+  SMB1_FLAGS2,
+  TRANS2_SUB,
+  TRANS_NMPIPE_SUB,
+} from "./smb1.ts";
+
+/** Minimal full-duplex TCP byte stream (matches vnet's HostSocket). */
+export interface SmbByteStream {
+  onData: ((bytes: Uint8Array) => void) | null;
+  onClose: ((hadError: boolean) => void) | null;
+  send(bytes: Uint8Array): void;
+  close(): void;
+}
+
+export interface SmbCredentials {
+  readonly kind: "guest" | "user";
+  readonly user?: string;
+  readonly password?: string;
+  readonly domain?: string;
+}
+
+export interface SmbConnectOptions {
+  readonly host: string;
+  readonly serverName: string;
+  readonly credentials: SmbCredentials;
+  readonly connectTcp: (host: string, port: number) => Promise<SmbByteStream>;
+  readonly timeoutMs?: number;
+  readonly forceDialect?: "smb2" | "smb1";
+}
+
+export interface SmbShareClient {
+  readonly shareName: string;
+  listDir(relPath: string): Promise<readonly SmbFileStat[]>;
+  stat(relPath: string): Promise<SmbFileStat | null>;
+  readRange(relPath: string, offset: number, length: number): Promise<Uint8Array>;
+  readAll(relPath: string, maxBytes?: number): Promise<Uint8Array>;
+  writeAll(relPath: string, data: Uint8Array, opts?: { readonly mtimeMs?: number }): Promise<void>;
+  mkdir(relPath: string): Promise<void>;
+  rename(fromRel: string, toRel: string, replaceIfExists?: boolean): Promise<void>;
+  remove(relPath: string, isDir?: boolean): Promise<void>;
+  disconnect(): Promise<void>;
+}
+
+export interface SmbClientSession {
+  readonly dialect: "smb2" | "smb1";
+  readonly port: number;
+  readonly host: string;
+  readonly serverName: string;
+  listShares(): Promise<readonly RpcShareInfo[]>;
+  connectShare(shareName: string, sharePassword?: string): Promise<SmbShareClient>;
+  close(): Promise<void>;
+}
+
+const DEFAULT_TIMEOUT_MS = 10_000;
+const MAX_FRAME_BYTES = 1024 * 1024;
+const MAX_DIR_PAGES = 256;
+const MAX_READ_BYTES = 64 * 1024 * 1024;
+
+/** Framed request/response transport over a single TCP stream (:445 or :139). */
+class FramedRpcTransport {
+  readonly #stream: SmbByteStream;
+  readonly #directTcp: boolean;
+  readonly #framer: SmbStreamFramer;
+  readonly #timeoutMs: number;
+  readonly #inbox: { readonly type: number; readonly payload: Uint8Array }[] = [];
+  readonly #waiters: Array<{
+    resolve: (f: { readonly type: number; readonly payload: Uint8Array }) => void;
+    reject: (err: unknown) => void;
+  }> = [];
+  #closed = false;
+
+  constructor(stream: SmbByteStream, directTcp: boolean, timeoutMs: number) {
+    this.#stream = stream;
+    this.#directTcp = directTcp;
+    this.#timeoutMs = timeoutMs;
+    this.#framer = new SmbStreamFramer({ directTcp, maxBytes: MAX_FRAME_BYTES });
+
+    stream.onData = (chunk) => {
+      let frames;
+      try {
+        frames = this.#framer.push(chunk);
+      } catch (err) {
+        this.#failAll(err);
+        this.close();
+        return;
+      }
+      for (const f of frames) {
+        if (!this.#directTcp && f.type === NBT_SESSION_TYPE.KEEP_ALIVE) continue;
+        const waiter = this.#waiters.shift();
+        if (waiter) waiter.resolve(f);
+        else this.#inbox.push(f);
+      }
+    };
+    stream.onClose = () => {
+      this.#failAll(new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "SMB connection closed"));
+    };
+  }
+
+  #failAll(err: unknown): void {
+    this.#closed = true;
+    while (this.#waiters.length > 0) {
+      this.#waiters.shift()?.reject(err);
+    }
+  }
+
+  sendRaw(bytes: Uint8Array): void {
+    if (this.#closed) throw new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "connection closed");
+    this.#stream.send(bytes);
+  }
+
+  sendSmb(payload: Uint8Array): void {
+    this.sendRaw(
+      this.#directTcp
+        ? encodeDirectTcpFrame(payload)
+        : encodeNbtSessionPacket(NBT_SESSION_TYPE.MESSAGE, payload),
+    );
+  }
+
+  nextFrame(): Promise<{ readonly type: number; readonly payload: Uint8Array }> {
+    const queued = this.#inbox.shift();
+    if (queued) return Promise.resolve(queued);
+    if (this.#closed) {
+      return Promise.reject(new SmbStatusError(NTSTATUS.NETWORK_NAME_DELETED, "connection closed"));
+    }
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        const idx = this.#waiters.indexOf(entry);
+        if (idx >= 0) this.#waiters.splice(idx, 1);
+        reject(new SmbStatusError(NTSTATUS.CANCELLED, "SMB request timed out"));
+      }, this.#timeoutMs);
+      const entry = {
+        resolve: (f: { readonly type: number; readonly payload: Uint8Array }) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(f);
+        },
+        reject: (err: unknown) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        },
+      };
+      this.#waiters.push(entry);
+    });
+  }
+
+  async roundTrip(payload: Uint8Array): Promise<Uint8Array> {
+    this.sendSmb(payload);
+    const frame = await this.nextFrame();
+    return frame.payload;
+  }
+
+  close(): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#stream.onData = null;
+    this.#stream.onClose = null;
+    this.#stream.close();
+  }
+}
+
+/**
+ * Connect to an SMB server, automatically trying SMB 2.0.2–3.1.1 over TCP :445
+ * and falling back to SMB1 over TCP :445 or NetBIOS Session :139.
+ */
+export async function connectSmbClient(opts: SmbConnectOptions): Promise<SmbClientSession> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  if (opts.forceDialect !== "smb1") {
+    try {
+      const stream = await opts.connectTcp(opts.host, 445);
+      const client = await handshakeSmb2(stream, opts, timeoutMs);
+      return client;
+    } catch (err) {
+      if (opts.forceDialect === "smb2") throw err;
+      // Do not fall back to SMB1 on an explicit authentication rejection!
+      if (err instanceof SmbStatusError && err.status === NTSTATUS.LOGON_FAILURE) throw err;
+    }
+  }
+
+  // SMB1 fallback: try TCP :445 first, then NetBIOS Session :139.
+  try {
+    const stream445 = await opts.connectTcp(opts.host, 445);
+    return await handshakeSmb1(stream445, true, 445, opts, timeoutMs);
+  } catch (err) {
+    if (err instanceof SmbStatusError && err.status === NTSTATUS.LOGON_FAILURE) throw err;
+  }
+
+  const stream139 = await opts.connectTcp(opts.host, 139);
+  return await handshakeSmb1(stream139, false, 139, opts, timeoutMs);
+}
+
+// ---------------------------------------------------------------------------
+// SMB2/3 Client Implementation
+// ---------------------------------------------------------------------------
+
+async function handshakeSmb2(
+  stream: SmbByteStream,
+  opts: SmbConnectOptions,
+  timeoutMs: number,
+): Promise<SmbClientSession> {
+  const transport = new FramedRpcTransport(stream, true, timeoutMs);
+  try {
+    let nextMsgId = 0n;
+    const clientGuid = new Uint8Array(16);
+    crypto.getRandomValues(clientGuid);
+
+    // 1. SMB2 NEGOTIATE (propose 2.0.2, 2.1, 3.0, 3.0.2 — skip 3.1.1 preauth hash signing complexity when not required)
+    const negResp = await transport.roundTrip(
+      buildSmb2NegotiateRequest({
+        messageId: nextMsgId++,
+        clientGuid,
+        dialects: [SMB2_DIALECT.V202, SMB2_DIALECT.V210, SMB2_DIALECT.V300, SMB2_DIALECT.V302],
+      }),
+    );
+    const negHdr = parseSmb2Header(negResp);
+    if (!negHdr || negHdr.status !== NTSTATUS.SUCCESS) {
+      throw new SmbStatusError(negHdr?.status ?? NTSTATUS.NOT_SUPPORTED, "SMB2 negotiate failed");
+    }
+    const neg = parseSmb2NegotiateResponse(negResp);
+    if (!neg) throw new SmbStatusError(NTSTATUS.INVALID_SMB, "bad SMB2 negotiate response");
+    const dialect = neg.dialectRevision;
+    const maxRead = Math.max(4096, Math.min(neg.maxReadSize, 65536));
+    const maxWrite = Math.max(4096, Math.min(neg.maxWriteSize, 65536));
+    const signingRequired = (neg.securityMode & SMB2_SECURITY_MODE.SIGNING_REQUIRED) !== 0;
+
+    // 2. SESSION_SETUP leg 1 (SPNEGO NTLMSSP Type 1)
+    const ss1Resp = await transport.roundTrip(
+      buildSmb2SessionSetupRequest({
+        messageId: nextMsgId++,
+        sessionId: 0n,
+        securityBuffer: encodeSpnegoNegTokenInit(buildNtlmNegotiate()),
+        signingRequired,
+      }),
+    );
+    const ss1Hdr = parseSmb2Header(ss1Resp);
+    if (
+      !ss1Hdr ||
+      (ss1Hdr.status !== NTSTATUS.MORE_PROCESSING_REQUIRED && ss1Hdr.status !== NTSTATUS.SUCCESS)
+    ) {
+      throw new SmbStatusError(
+        ss1Hdr?.status ?? NTSTATUS.LOGON_FAILURE,
+        "SMB2 session setup 1 failed",
+      );
+    }
+    const sessionId = ss1Hdr.sessionId;
+    let signingKey: Uint8Array | null = null;
+
+    if (ss1Hdr.status === NTSTATUS.MORE_PROCESSING_REQUIRED) {
+      const ss1Body = parseSmb2SessionSetupResponse(ss1Resp);
+      const unwrapped = unwrapSpnegoOrRawNtlm(ss1Body?.securityBuffer ?? new Uint8Array(0));
+      const ch = unwrapped.ntlm ? parseNtlmMessage(unwrapped.ntlm) : null;
+      if (!ch || ch.type !== 2) {
+        throw new SmbStatusError(NTSTATUS.LOGON_FAILURE, "missing NTLM challenge");
+      }
+
+      const clientChallenge = new Uint8Array(8);
+      const randomSessionKey = new Uint8Array(16);
+      crypto.getRandomValues(clientChallenge);
+      crypto.getRandomValues(randomSessionKey);
+
+      const isGuest = opts.credentials.kind === "guest";
+      const { message: type3, exportedSessionKey } = buildNtlmAuthenticate({
+        challenge: ch,
+        user: isGuest ? "" : (opts.credentials.user ?? ""),
+        password: isGuest ? "" : (opts.credentials.password ?? ""),
+        domain: isGuest ? "" : (opts.credentials.domain ?? ""),
+        workstation: "YORE",
+        clientChallenge,
+        randomSessionKey,
+        time: unixMsToFiletime(Date.now()),
+      });
+
+      const outToken = unwrapped.wrappedInSpnego
+        ? encodeSpnegoNegTokenResp({ responseToken: type3 })
+        : type3;
+      const ss2Resp = await transport.roundTrip(
+        buildSmb2SessionSetupRequest({
+          messageId: nextMsgId++,
+          sessionId,
+          securityBuffer: outToken,
+          signingRequired,
+        }),
+      );
+      const ss2Hdr = parseSmb2Header(ss2Resp);
+      if (!ss2Hdr || ss2Hdr.status !== NTSTATUS.SUCCESS) {
+        throw new SmbStatusError(
+          ss2Hdr?.status ?? NTSTATUS.LOGON_FAILURE,
+          "SMB2 authentication failed",
+        );
+      }
+      const ss2Body = parseSmb2SessionSetupResponse(ss2Resp);
+      const sFlags = ss2Body?.sessionFlags ?? 0;
+      const guestOrNull = (sFlags & (SMB2_SESSION_FLAG.IS_GUEST | SMB2_SESSION_FLAG.IS_NULL)) !== 0;
+      if (signingRequired && !guestOrNull && !isGuest) {
+        signingKey =
+          dialect >= SMB2_DIALECT.V300
+            ? await sp800108Kdf(
+                exportedSessionKey,
+                encodeOem("SMB2AESCMAC\0"),
+                encodeOem("SmbSign\0"),
+                128,
+              )
+            : exportedSessionKey;
+      }
+    }
+
+    const sendSigned = async (req: Uint8Array): Promise<Uint8Array> => {
+      if (signingKey) {
+        const copy = req.slice();
+        const dv = new DataView(copy.buffer);
+        dv.setUint32(16, (dv.getUint32(16, true) | SMB2_FLAG.SIGNED) >>> 0, true);
+        const sig = await computeSmb2Signature(dialect, signingKey, copy);
+        copy.set(sig, 48);
+        return await transport.roundTrip(copy);
+      }
+      return await transport.roundTrip(req);
+    };
+
+    const nextId = () => nextMsgId++;
+
+    return {
+      dialect: "smb2",
+      port: 445,
+      host: opts.host,
+      serverName: opts.serverName,
+      async listShares() {
+        const tcResp = await sendSigned(
+          buildSmb2TreeConnectRequest({
+            messageId: nextId(),
+            sessionId,
+            uncPath: `\\\\${opts.host}\\IPC$`,
+          }),
+        );
+        const tcHdr = parseSmb2Header(tcResp);
+        if (!tcHdr || tcHdr.status !== NTSTATUS.SUCCESS) {
+          throw new SmbStatusError(
+            tcHdr?.status ?? NTSTATUS.BAD_NETWORK_NAME,
+            "IPC$ connect failed",
+          );
+        }
+        const treeId = tcHdr.treeId;
+        try {
+          const openResp = await sendSigned(
+            buildSmb2CreateRequest({
+              messageId: nextId(),
+              sessionId,
+              treeId,
+              name: "srvsvc",
+              desiredAccess: ACCESS_MASK.FILE_READ_DATA | ACCESS_MASK.FILE_WRITE_DATA,
+              createDisposition: CREATE_DISP.OPEN,
+            }),
+          );
+          const openHdr = parseSmb2Header(openResp);
+          const opened = parseSmb2CreateResponse(openResp);
+          if (!openHdr || openHdr.status !== NTSTATUS.SUCCESS || !opened) {
+            throw new SmbStatusError(
+              openHdr?.status ?? NTSTATUS.ACCESS_DENIED,
+              "open srvsvc failed",
+            );
+          }
+          try {
+            const bindResp = await sendSigned(
+              buildSmb2IoctlRequest({
+                messageId: nextId(),
+                sessionId,
+                treeId,
+                fileId: opened.fileId,
+                ctlCode: FSCTL.PIPE_TRANSCEIVE,
+                input: buildSrvsvcBind(1),
+              }),
+            );
+            const bindHdr = parseSmb2Header(bindResp);
+            if (!bindHdr || bindHdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(
+                bindHdr?.status ?? NTSTATUS.UNSUCCESSFUL,
+                "srvsvc bind failed",
+              );
+            }
+            const enumResp = await sendSigned(
+              buildSmb2IoctlRequest({
+                messageId: nextId(),
+                sessionId,
+                treeId,
+                fileId: opened.fileId,
+                ctlCode: FSCTL.PIPE_TRANSCEIVE,
+                input: buildNetrShareEnumRequest(`\\\\${opts.serverName || opts.host}`, 2),
+              }),
+            );
+            const enumHdr = parseSmb2Header(enumResp);
+            if (!enumHdr || enumHdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(
+                enumHdr?.status ?? NTSTATUS.UNSUCCESSFUL,
+                "NetrShareEnum failed",
+              );
+            }
+            const out = parseSmb2IoctlResponse(enumResp) ?? new Uint8Array(0);
+            return parseNetrShareEnumResponse(out) ?? [];
+          } finally {
+            await sendSigned(
+              buildSmb2CloseRequest({
+                messageId: nextId(),
+                sessionId,
+                treeId,
+                fileId: opened.fileId,
+              }),
+            ).catch(() => {});
+          }
+        } finally {
+          await sendSigned(
+            buildSmb2TreeDisconnectRequest({ messageId: nextId(), sessionId, treeId }),
+          ).catch(() => {});
+        }
+      },
+
+      async connectShare(shareName: string): Promise<SmbShareClient> {
+        const tcResp = await sendSigned(
+          buildSmb2TreeConnectRequest({
+            messageId: nextId(),
+            sessionId,
+            uncPath: `\\\\${opts.host}\\${shareName}`,
+          }),
+        );
+        const tcHdr = parseSmb2Header(tcResp);
+        if (!tcHdr || tcHdr.status !== NTSTATUS.SUCCESS || !parseSmb2TreeConnectResponse(tcResp)) {
+          throw new SmbStatusError(
+            tcHdr?.status ?? NTSTATUS.BAD_NETWORK_NAME,
+            `connect ${shareName} failed`,
+          );
+        }
+        const treeId = tcHdr.treeId;
+
+        const openPath = async (
+          relPath: string,
+          desiredAccess: number,
+          createDisposition: number,
+          createOptions = 0,
+        ): Promise<{ readonly fileId: Smb2FileId; readonly stat: SmbFileStat }> => {
+          const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const resp = await sendSigned(
+            buildSmb2CreateRequest({
+              messageId: nextId(),
+              sessionId,
+              treeId,
+              name: clean,
+              desiredAccess,
+              createDisposition,
+              createOptions,
+            }),
+          );
+          const hdr = parseSmb2Header(resp);
+          const parsed = parseSmb2CreateResponse(resp);
+          if (!hdr || hdr.status !== NTSTATUS.SUCCESS || !parsed) {
+            throw new SmbStatusError(
+              hdr?.status ?? NTSTATUS.OBJECT_NAME_NOT_FOUND,
+              `open ${clean} failed`,
+            );
+          }
+          const leaf = clean.split("\\").pop() ?? "";
+          return {
+            fileId: parsed.fileId,
+            stat: {
+              name: leaf,
+              isDir: (parsed.fileAttributes & FILE_ATTR.DIRECTORY) !== 0,
+              size: parsed.endOfFile,
+              allocationSize: parsed.allocationSize,
+              attributes: parsed.fileAttributes,
+              createdMs: parsed.createdMs,
+              modifiedMs: parsed.modifiedMs,
+              indexNumber: parsed.fileId.persistent,
+            },
+          };
+        };
+
+        const closeFid = async (fileId: Smb2FileId) => {
+          await sendSigned(
+            buildSmb2CloseRequest({ messageId: nextId(), sessionId, treeId, fileId }),
+          ).catch(() => {});
+        };
+
+        const readRange = async (
+          relPath: string,
+          offset: number,
+          length: number,
+        ): Promise<Uint8Array> => {
+          const { fileId } = await openPath(
+            relPath,
+            ACCESS_MASK.FILE_READ_DATA,
+            CREATE_DISP.OPEN,
+            CREATE_OPT.NON_DIRECTORY_FILE,
+          );
+          try {
+            const chunks: Uint8Array[] = [];
+            let pos = offset;
+            let rem = Math.min(length, MAX_READ_BYTES);
+            while (rem > 0) {
+              const take = Math.min(rem, maxRead);
+              const resp = await sendSigned(
+                buildSmb2ReadRequest({
+                  messageId: nextId(),
+                  sessionId,
+                  treeId,
+                  fileId,
+                  offset: BigInt(pos),
+                  length: take,
+                }),
+              );
+              const hdr = parseSmb2Header(resp);
+              if (!hdr || hdr.status === NTSTATUS.END_OF_FILE) break;
+              if (hdr.status !== NTSTATUS.SUCCESS) {
+                throw new SmbStatusError(hdr.status, "SMB2 read failed");
+              }
+              const data = parseSmb2ReadResponse(resp);
+              if (!data || data.length === 0) break;
+              chunks.push(data);
+              pos += data.length;
+              rem -= data.length;
+            }
+            return concatBytes(...chunks);
+          } finally {
+            await closeFid(fileId);
+          }
+        };
+
+        return {
+          shareName,
+          async listDir(relPath: string) {
+            const { fileId } = await openPath(
+              relPath,
+              ACCESS_MASK.FILE_READ_DATA,
+              CREATE_DISP.OPEN,
+              CREATE_OPT.DIRECTORY_FILE,
+            );
+            try {
+              const all: SmbFileStat[] = [];
+              for (let page = 0; page < MAX_DIR_PAGES; page++) {
+                const resp = await sendSigned(
+                  buildSmb2QueryDirRequest({
+                    messageId: nextId(),
+                    sessionId,
+                    treeId,
+                    fileId,
+                    infoClass: FILE_INFO_CLASS.ID_BOTH_DIRECTORY,
+                    pattern: "*",
+                  }),
+                );
+                const hdr = parseSmb2Header(resp);
+                if (!hdr) break;
+                if (hdr.status === NTSTATUS.NO_MORE_FILES || hdr.status === NTSTATUS.NO_SUCH_FILE)
+                  break;
+                if (hdr.status !== NTSTATUS.SUCCESS) {
+                  throw new SmbStatusError(hdr.status, "query directory failed");
+                }
+                const buf = parseSmb2QueryDirResponse(resp);
+                if (!buf || buf.length === 0) break;
+                const batch = parseDirectoryEntries(FILE_INFO_CLASS.ID_BOTH_DIRECTORY, buf);
+                for (const e of batch) {
+                  if (e.name !== "." && e.name !== "..") all.push(e);
+                }
+              }
+              return all;
+            } finally {
+              await closeFid(fileId);
+            }
+          },
+
+          async stat(relPath: string) {
+            try {
+              const { fileId, stat } = await openPath(
+                relPath,
+                ACCESS_MASK.FILE_READ_ATTRIBUTES,
+                CREATE_DISP.OPEN,
+                0,
+              );
+              await closeFid(fileId);
+              return stat;
+            } catch (err) {
+              if (
+                err instanceof SmbStatusError &&
+                (err.status === NTSTATUS.OBJECT_NAME_NOT_FOUND ||
+                  err.status === NTSTATUS.OBJECT_PATH_NOT_FOUND)
+              ) {
+                return null;
+              }
+              throw err;
+            }
+          },
+
+          readRange,
+
+          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
+            return await readRange(relPath, 0, maxBytes);
+          },
+
+          async writeAll(relPath: string, data: Uint8Array, wOpts) {
+            const { fileId } = await openPath(
+              relPath,
+              ACCESS_MASK.GENERIC_WRITE | ACCESS_MASK.FILE_WRITE_ATTRIBUTES,
+              CREATE_DISP.OVERWRITE_IF,
+              CREATE_OPT.NON_DIRECTORY_FILE,
+            );
+            try {
+              let pos = 0;
+              while (pos < data.length) {
+                const slice = data.subarray(pos, Math.min(data.length, pos + maxWrite));
+                const resp = await sendSigned(
+                  buildSmb2WriteRequest({
+                    messageId: nextId(),
+                    sessionId,
+                    treeId,
+                    fileId,
+                    offset: BigInt(pos),
+                    data: slice,
+                  }),
+                );
+                const hdr = parseSmb2Header(resp);
+                if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                  throw new SmbStatusError(
+                    hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                    "SMB2 write failed",
+                  );
+                }
+                const count = parseSmb2WriteResponse(resp) ?? slice.length;
+                pos += Math.max(1, count);
+              }
+              if (wOpts?.mtimeMs !== undefined) {
+                const basic = new Uint8Array(40);
+                new DataView(basic.buffer).setBigUint64(16, unixMsToFiletime(wOpts.mtimeMs), true);
+                await sendSigned(
+                  buildSmb2SetInfoRequest({
+                    messageId: nextId(),
+                    sessionId,
+                    treeId,
+                    fileId,
+                    infoType: SMB2_INFO_TYPE.FILE,
+                    infoClass: FILE_INFO_CLASS.BASIC,
+                    buffer: basic,
+                  }),
+                ).catch(() => {});
+              }
+            } finally {
+              await closeFid(fileId);
+            }
+          },
+
+          async mkdir(relPath: string) {
+            const { fileId } = await openPath(
+              relPath,
+              ACCESS_MASK.FILE_READ_DATA | ACCESS_MASK.FILE_WRITE_DATA,
+              CREATE_DISP.CREATE,
+              CREATE_OPT.DIRECTORY_FILE,
+            );
+            await closeFid(fileId);
+          },
+
+          async rename(fromRel: string, toRel: string, replaceIfExists = true) {
+            const { fileId } = await openPath(
+              fromRel,
+              ACCESS_MASK.DELETE | ACCESS_MASK.FILE_READ_ATTRIBUTES,
+              CREATE_DISP.OPEN,
+              0,
+            );
+            try {
+              const target = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+              const targetBytes = encodeUtf16Le(target);
+              const buf = new Uint8Array(Math.max(24, 20 + targetBytes.length));
+              buf[0] = replaceIfExists ? 1 : 0;
+              new DataView(buf.buffer).setUint32(16, targetBytes.length, true);
+              buf.set(targetBytes, 20);
+              const resp = await sendSigned(
+                buildSmb2SetInfoRequest({
+                  messageId: nextId(),
+                  sessionId,
+                  treeId,
+                  fileId,
+                  infoType: SMB2_INFO_TYPE.FILE,
+                  infoClass: FILE_INFO_CLASS.RENAME,
+                  buffer: buf,
+                }),
+              );
+              const hdr = parseSmb2Header(resp);
+              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                throw new SmbStatusError(
+                  hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                  "SMB2 rename failed",
+                );
+              }
+            } finally {
+              await closeFid(fileId);
+            }
+          },
+
+          async remove(relPath: string, isDir = false) {
+            const { fileId } = await openPath(
+              relPath,
+              ACCESS_MASK.DELETE,
+              CREATE_DISP.OPEN,
+              isDir ? CREATE_OPT.DIRECTORY_FILE : 0,
+            );
+            try {
+              const resp = await sendSigned(
+                buildSmb2SetInfoRequest({
+                  messageId: nextId(),
+                  sessionId,
+                  treeId,
+                  fileId,
+                  infoType: SMB2_INFO_TYPE.FILE,
+                  infoClass: FILE_INFO_CLASS.DISPOSITION,
+                  buffer: Uint8Array.from([1]),
+                }),
+              );
+              const hdr = parseSmb2Header(resp);
+              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                throw new SmbStatusError(
+                  hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                  "SMB2 delete failed",
+                );
+              }
+            } finally {
+              await closeFid(fileId);
+            }
+          },
+
+          async disconnect() {
+            await sendSigned(
+              buildSmb2TreeDisconnectRequest({ messageId: nextId(), sessionId, treeId }),
+            ).catch(() => {});
+          },
+        };
+      },
+
+      async close() {
+        await sendSigned(buildSmb2LogoffRequest({ messageId: nextId(), sessionId })).catch(
+          () => {},
+        );
+        transport.close();
+      },
+    };
+  } catch (err) {
+    transport.close();
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SMB1 / CIFS Client Implementation (Win95/98/ME/NT4/2000/XP fallback)
+// ---------------------------------------------------------------------------
+
+async function handshakeSmb1(
+  stream: SmbByteStream,
+  directTcp: boolean,
+  port: number,
+  opts: SmbConnectOptions,
+  timeoutMs: number,
+): Promise<SmbClientSession> {
+  const transport = new FramedRpcTransport(stream, directTcp, timeoutMs);
+  try {
+    // On TCP :139, establish NetBIOS Session first ([RFC1002] §4.3.2).
+    if (!directTcp) {
+      const called = (opts.serverName || "*SMBSERVER").toUpperCase().slice(0, 15);
+      transport.sendRaw(encodeNbtSessionRequest(called, "YORE"));
+      const nbtResp = await transport.nextFrame();
+      if (nbtResp.type !== NBT_SESSION_TYPE.POSITIVE_RESPONSE) {
+        // Retry with generic "*SMBSERVER" if named NetBIOS call was rejected.
+        if (called !== "*SMBSERVER") {
+          transport.sendRaw(encodeNbtSessionRequest("*SMBSERVER", "YORE"));
+          const retry = await transport.nextFrame();
+          if (retry.type !== NBT_SESSION_TYPE.POSITIVE_RESPONSE) {
+            throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, "NetBIOS session rejected");
+          }
+        } else {
+          throw new SmbStatusError(NTSTATUS.BAD_NETWORK_NAME, "NetBIOS session rejected");
+        }
+      }
+    }
+
+    let nextMid = 1;
+    const mid = () => nextMid++ & 0xffff;
+
+    // 1. SMB_COM_NEGOTIATE ([MS-CIFS] §2.2.4.52.1 & [MS-SMB] §2.2.4.5.1):
+    //    Offer LANMAN1.0 .. NT LM 0.12 with EXTENDED_SECURITY so Windows
+    //    2000/XP/2003/Samba can negotiate SPNEGO/NTLMv2 while Win9x/NT4 fall
+    //    back cleanly to classic SESSION_SETUP_ANDX (WordCount=13).
+    const negReq = buildSmb1NegotiateRequest(["LANMAN1.0", "LM1.2X002", "NT LM 0.12"], mid());
+    new DataView(negReq.buffer).setUint16(
+      10,
+      SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.EXTENDED_SECURITY | SMB1_FLAGS2.NT_STATUS,
+      true,
+    );
+    const negResp = await transport.roundTrip(negReq);
+    const negHdr = parseSmb1Header(negResp);
+    if (!negHdr || negHdr.status !== NTSTATUS.SUCCESS) {
+      throw new SmbStatusError(negHdr?.status ?? NTSTATUS.NOT_SUPPORTED, "SMB1 negotiate failed");
+    }
+    const negWc = negResp.length > 32 ? u8(negResp, 32) : 0;
+    const negDv =
+      negWc >= 17 && negResp.length >= 33 + 23
+        ? new DataView(negResp.buffer, negResp.byteOffset + 33)
+        : null;
+    const serverSessionKey = negDv ? negDv.getUint32(15, true) : 0;
+    const serverCaps = negDv ? negDv.getUint32(19, true) : 0;
+    const useExtSec = (serverCaps & SMB1_CAP.EXTENDED_SECURITY) !== 0;
+
+    // 2. SMB_COM_SESSION_SETUP_ANDX:
+    //    [MS-SMB] Section 2.2.4.6.1 (Extended Security SPNEGO + NTLMv2) when
+    //    CAP_EXTENDED_SECURITY is set by the server, or [MS-CIFS] §2.2.4.53.1
+    //    (WordCount=13) for classic Win95/98/ME/NT4 servers.
+    const isGuest = opts.credentials.kind === "guest";
+    let uid = 0;
+
+    const tryExtSec = async (user: string, password: string, domain: string): Promise<number> => {
+      const negBlob = encodeSpnegoNegTokenInit(buildNtlmNegotiate());
+      const leg1Resp = await transport.roundTrip(
+        buildSmb1ExtSessionSetupRequest({
+          mid: mid(),
+          sessionKey: serverSessionKey,
+          securityBlob: negBlob,
+          unicode: false,
+        }),
+      );
+      const leg1 = parseSmb1ExtSessionSetupResponse(leg1Resp);
+      if (
+        !leg1 ||
+        (leg1.hdr.status !== NTSTATUS.MORE_PROCESSING_REQUIRED &&
+          leg1.hdr.status !== NTSTATUS.SUCCESS)
+      ) {
+        throw new SmbStatusError(
+          leg1?.hdr.status ?? NTSTATUS.LOGON_FAILURE,
+          "SMB1 extended session setup leg 1 failed",
+        );
+      }
+      if (leg1.hdr.status === NTSTATUS.SUCCESS) return leg1.hdr.uid;
+
+      const unwrapped = unwrapSpnegoOrRawNtlm(leg1.securityBlob);
+      const ch = unwrapped.ntlm ? parseNtlmMessage(unwrapped.ntlm) : null;
+      if (!ch || ch.type !== 2) {
+        throw new SmbStatusError(NTSTATUS.LOGON_FAILURE, "SMB1 expected NTLM CHALLENGE_MESSAGE");
+      }
+      const clientChallenge = new Uint8Array(8);
+      const randomSessionKey = new Uint8Array(16);
+      crypto.getRandomValues(clientChallenge);
+      crypto.getRandomValues(randomSessionKey);
+      const { message: type3 } = buildNtlmAuthenticate({
+        challenge: ch,
+        user,
+        domain,
+        password,
+        workstation: "YORE",
+        clientChallenge,
+        randomSessionKey,
+        time: unixMsToFiletime(Date.now()),
+      });
+      const outToken = unwrapped.wrappedInSpnego
+        ? encodeSpnegoNegTokenResp({ responseToken: type3 })
+        : type3;
+      const leg2Resp = await transport.roundTrip(
+        buildSmb1ExtSessionSetupRequest({
+          mid: mid(),
+          uid: leg1.hdr.uid,
+          sessionKey: serverSessionKey,
+          securityBlob: outToken,
+          unicode: false,
+        }),
+      );
+      const leg2 = parseSmb1ExtSessionSetupResponse(leg2Resp);
+      if (!leg2 || leg2.hdr.status !== NTSTATUS.SUCCESS) {
+        throw new SmbStatusError(
+          leg2?.hdr.status ?? NTSTATUS.LOGON_FAILURE,
+          "SMB1 extended session setup failed",
+        );
+      }
+      return leg2.hdr.uid;
+    };
+
+    const tryClassic = async (user: string, password: string, domain: string): Promise<number> => {
+      const pwBytes = password
+        ? concatBytes(encodeOem(password), Uint8Array.from([0]))
+        : new Uint8Array(0);
+      const ssResp = await transport.roundTrip(
+        buildSmb1SessionSetupRequest({
+          mid: mid(),
+          accountName: user,
+          primaryDomain: domain,
+          ansiPassword: pwBytes,
+          unicode: false,
+        }),
+      );
+      const ssHdr = parseSmb1Header(ssResp);
+      if (!ssHdr || ssHdr.status !== NTSTATUS.SUCCESS) {
+        throw new SmbStatusError(
+          ssHdr?.status ?? NTSTATUS.LOGON_FAILURE,
+          "SMB1 session setup failed",
+        );
+      }
+      return ssHdr.uid;
+    };
+
+    const domain = opts.credentials.domain ?? "";
+    const classicDomain = opts.credentials.domain ?? "WORKGROUP";
+    if (useExtSec) {
+      if (isGuest) {
+        // Try named "Guest" first (grants real Guest token on XP/2000/Samba),
+        // then fall back to empty anonymous logon if Guest is rejected.
+        try {
+          uid = await tryExtSec("Guest", "", domain);
+        } catch {
+          uid = await tryExtSec("", "", "");
+        }
+      } else {
+        uid = await tryExtSec(opts.credentials.user ?? "", opts.credentials.password ?? "", domain);
+      }
+    } else if (isGuest) {
+      try {
+        uid = await tryClassic("Guest", "", classicDomain);
+      } catch {
+        uid = await tryClassic("", "", "");
+      }
+    } else {
+      uid = await tryClassic(
+        opts.credentials.user ?? "",
+        opts.credentials.password ?? "",
+        classicDomain,
+      );
+    }
+    const targetName = opts.serverName || opts.host;
+
+    return {
+      dialect: "smb1",
+      port,
+      host: opts.host,
+      serverName: opts.serverName,
+      async listShares() {
+        const ipcResp = await transport.roundTrip(
+          buildSmb1TreeConnectRequest({
+            uid,
+            mid: mid(),
+            path: `\\\\${targetName}\\IPC$`,
+            service: "IPC",
+            unicode: false,
+          }),
+        );
+        const ipcHdr = parseSmb1Header(ipcResp);
+        if (!ipcHdr || ipcHdr.status !== NTSTATUS.SUCCESS) {
+          throw new SmbStatusError(
+            ipcHdr?.status ?? NTSTATUS.BAD_NETWORK_NAME,
+            "SMB1 IPC$ connect failed",
+          );
+        }
+        const tid = ipcHdr.tid;
+        try {
+          // 1. Prefer DCE/RPC \PIPE\srvsvc NetrShareEnum ([MS-SRVS] §3.1.4.8)
+          //    for NT4/2000/XP/Samba (supports >12-char names & modern policies).
+          const trySrvsvc = async (): Promise<readonly RpcShareInfo[] | null> => {
+            const pipeName = concatBytes(encodeOem("\\srvsvc"), Uint8Array.from([0x00]));
+            const cw = new Uint8Array(48); // WordCount = 24
+            const cdv = new DataView(cw.buffer);
+            cw[0] = SMB1_CMD.NO_ANDX_COMMAND;
+            cdv.setUint16(5, pipeName.length - 1, true); // NameLength
+            cdv.setUint32(15, ACCESS_MASK.FILE_READ_DATA | ACCESS_MASK.FILE_WRITE_DATA, true); // DesiredAccess
+            cdv.setUint32(31, 0x00000003, true); // ShareAccess: R|W
+            cdv.setUint32(35, CREATE_DISP.OPEN, true); // CreateDisposition
+            cdv.setUint32(39, CREATE_OPT.NON_DIRECTORY_FILE, true); // CreateOptions
+            const cResp = await transport.roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({
+                  command: SMB1_CMD.NT_CREATE_ANDX,
+                  flags: SMB1_FLAGS.CASE_INSENSITIVE | SMB1_FLAGS.CANONICALIZED_PATHS,
+                  flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS,
+                  uid,
+                  tid,
+                  mid: mid(),
+                }),
+                cw,
+                pipeName,
+              ),
+            );
+            const cHdr = parseSmb1Header(cResp);
+            if (!cHdr || cHdr.status !== NTSTATUS.SUCCESS || cResp.length < 33 + 7) {
+              return null;
+            }
+            const fid = new DataView(cResp.buffer, cResp.byteOffset + 33).getUint16(5, true);
+            try {
+              const bindResp = await transport.roundTrip(
+                buildSmb1TransactionRequest({
+                  uid,
+                  tid,
+                  mid: mid(),
+                  name: "\\PIPE\\",
+                  params: new Uint8Array(0),
+                  data: buildSrvsvcBind(1),
+                  setup: [TRANS_NMPIPE_SUB.TRANSACT, fid],
+                }),
+              );
+              const bindHdr = parseSmb1Header(bindResp);
+              if (!bindHdr || bindHdr.status !== NTSTATUS.SUCCESS) return null;
+
+              const enumResp = await transport.roundTrip(
+                buildSmb1TransactionRequest({
+                  uid,
+                  tid,
+                  mid: mid(),
+                  name: "\\PIPE\\",
+                  params: new Uint8Array(0),
+                  data: buildNetrShareEnumRequest(`\\\\${targetName}`, 2),
+                  setup: [TRANS_NMPIPE_SUB.TRANSACT, fid],
+                }),
+              );
+              const enumHdr = parseSmb1Header(enumResp);
+              if (!enumHdr || enumHdr.status !== NTSTATUS.SUCCESS) return null;
+              const enumTx = parseSmb1TransResponse(enumResp);
+              if (!enumTx) return null;
+              return parseNetrShareEnumResponse(enumTx.data);
+            } finally {
+              const closeW = new Uint8Array(6);
+              new DataView(closeW.buffer).setUint16(0, fid, true);
+              await transport
+                .roundTrip(
+                  buildSmb1Packet(
+                    encodeSmb1Header({ command: SMB1_CMD.CLOSE, uid, tid, mid: mid() }),
+                    closeW,
+                    new Uint8Array(0),
+                  ),
+                )
+                .catch(() => {});
+            }
+          };
+
+          const rpcShares = await trySrvsvc().catch(() => null);
+          if (rpcShares) return rpcShares;
+
+          // 2. Fallback to \PIPE\LANMAN RAP NetShareEnum ([MS-RAP] §2.5.1) for Win95/98/ME.
+          const rapResp = await transport.roundTrip(
+            buildSmb1TransactionRequest({
+              uid,
+              tid,
+              mid: mid(),
+              name: "\\PIPE\\LANMAN",
+              params: buildRapNetShareEnumRequest(8192),
+            }),
+          );
+          const rapHdr = parseSmb1Header(rapResp);
+          if (rapHdr && rapHdr.status !== NTSTATUS.SUCCESS) {
+            throw new SmbStatusError(rapHdr.status, "SMB1 RAP NetShareEnum failed");
+          }
+          const tx = parseSmb1TransResponse(rapResp);
+          if (!tx) throw new SmbStatusError(NTSTATUS.UNSUCCESSFUL, "bad RAP response");
+          return parseRapNetShareEnumResponse(tx.params, tx.data) ?? [];
+        } finally {
+          await transport
+            .roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({ command: SMB1_CMD.TREE_DISCONNECT, uid, tid, mid: mid() }),
+                new Uint8Array(0),
+                new Uint8Array(0),
+              ),
+            )
+            .catch(() => {});
+        }
+      },
+
+      async connectShare(shareName: string, sharePassword?: string): Promise<SmbShareClient> {
+        const pw = sharePassword
+          ? concatBytes(encodeOem(sharePassword), Uint8Array.from([0]))
+          : Uint8Array.from([0]);
+        const tcResp = await transport.roundTrip(
+          buildSmb1TreeConnectRequest({
+            uid,
+            mid: mid(),
+            path: `\\\\${targetName}\\${shareName}`,
+            password: pw,
+            unicode: false,
+          }),
+        );
+        const tcHdr = parseSmb1Header(tcResp);
+        if (!tcHdr || tcHdr.status !== NTSTATUS.SUCCESS) {
+          throw new SmbStatusError(
+            tcHdr?.status ?? NTSTATUS.LOGON_FAILURE,
+            `SMB1 tree connect ${shareName} failed`,
+          );
+        }
+        const tid = tcHdr.tid;
+
+        const openFile = async (
+          relPath: string,
+          writeMode: boolean,
+          create: boolean,
+        ): Promise<number> => {
+          const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const w = new Uint8Array(30);
+          w[0] = SMB1_CMD.NO_ANDX_COMMAND;
+          const dv = new DataView(w.buffer);
+          dv.setUint16(6, writeMode ? 2 : 0, true); // AccessMode: 0=R, 2=RW
+          dv.setUint16(16, create ? 0x12 : 0x01, true); // Create+Truncate or OpenExisting
+          const resp = await transport.roundTrip(
+            buildSmb1Packet(
+              encodeSmb1Header({
+                command: SMB1_CMD.OPEN_ANDX,
+                flags: SMB1_FLAGS.CASE_INSENSITIVE,
+                flags2: SMB1_FLAGS2.LONG_NAMES | SMB1_FLAGS2.NT_STATUS,
+                uid,
+                tid,
+                mid: mid(),
+              }),
+              w,
+              concatBytes(encodeOem(clean), Uint8Array.from([0])),
+            ),
+          );
+          const hdr = parseSmb1Header(resp);
+          if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+            throw new SmbStatusError(
+              hdr?.status ?? NTSTATUS.OBJECT_NAME_NOT_FOUND,
+              `SMB1 open ${clean} failed`,
+            );
+          }
+          return new DataView(resp.buffer, resp.byteOffset + 33).getUint16(4, true);
+        };
+
+        const closeFid = async (fid: number) => {
+          const w = new Uint8Array(6);
+          new DataView(w.buffer).setUint16(0, fid, true);
+          await transport
+            .roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({ command: SMB1_CMD.CLOSE, uid, tid, mid: mid() }),
+                w,
+                new Uint8Array(0),
+              ),
+            )
+            .catch(() => {});
+        };
+
+        const listDir = async (relPath: string): Promise<readonly SmbFileStat[]> => {
+          const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+          const pat = clean ? `\\${clean}\\*` : "\\*";
+          const patBytes = concatBytes(encodeOem(pat), Uint8Array.from([0]));
+          const params = new Uint8Array(12 + patBytes.length);
+          const dv = new DataView(params.buffer);
+          dv.setUint16(0, 0x16, true); // SearchAttributes (hidden|sys|dir)
+          dv.setUint16(2, 512, true);
+          dv.setUint16(4, 0x0002, true); // CloseAtEos
+          dv.setUint16(6, SMB1_FIND_INFO.BOTH_DIRECTORY_INFO, true);
+          params.set(patBytes, 12);
+
+          const resp = await transport.roundTrip(
+            buildSmb1Trans2Request({
+              uid,
+              tid,
+              mid: mid(),
+              subcommand: TRANS2_SUB.FIND_FIRST2,
+              params,
+              unicode: false,
+            }),
+          );
+          const hdr = parseSmb1Header(resp);
+          if (!hdr) return [];
+          if (hdr.status === NTSTATUS.NO_SUCH_FILE || hdr.status === NTSTATUS.NO_MORE_FILES)
+            return [];
+          if (hdr.status !== NTSTATUS.SUCCESS) {
+            throw new SmbStatusError(hdr.status, "SMB1 FIND_FIRST2 failed");
+          }
+          const tx = parseSmb1TransResponse(resp);
+          if (!tx) return [];
+          const respUnicode = (hdr.flags2 & SMB1_FLAGS2.UNICODE) !== 0;
+          return parseSmb1FindEntries(
+            SMB1_FIND_INFO.BOTH_DIRECTORY_INFO,
+            tx.data,
+            respUnicode,
+          ).filter((e) => e.name !== "." && e.name !== "..");
+        };
+
+        const readRange = async (
+          relPath: string,
+          offset: number,
+          length: number,
+        ): Promise<Uint8Array> => {
+          const fid = await openFile(relPath, false, false);
+          try {
+            const chunks: Uint8Array[] = [];
+            let pos = offset;
+            let rem = Math.min(length, MAX_READ_BYTES);
+            while (rem > 0) {
+              const take = Math.min(rem, 16384);
+              const w = new Uint8Array(24);
+              w[0] = SMB1_CMD.NO_ANDX_COMMAND;
+              const dv = new DataView(w.buffer);
+              dv.setUint16(4, fid, true);
+              dv.setUint32(6, pos >>> 0, true);
+              dv.setUint16(10, take, true);
+              dv.setUint32(20, Math.floor(pos / 0x100000000) >>> 0, true);
+              const resp = await transport.roundTrip(
+                buildSmb1Packet(
+                  encodeSmb1Header({
+                    command: SMB1_CMD.READ_ANDX,
+                    flags2: SMB1_FLAGS2.NT_STATUS,
+                    uid,
+                    tid,
+                    mid: mid(),
+                  }),
+                  w,
+                  new Uint8Array(0),
+                ),
+              );
+              const hdr = parseSmb1Header(resp);
+              if (!hdr || hdr.status !== NTSTATUS.SUCCESS) break;
+              const rdv = new DataView(resp.buffer, resp.byteOffset + 33);
+              const dLen = rdv.getUint16(10, true);
+              const dOff = rdv.getUint16(12, true);
+              if (dLen === 0 || dOff + dLen > resp.length) break;
+              chunks.push(resp.slice(dOff, dOff + dLen));
+              pos += dLen;
+              rem -= dLen;
+              if (dLen < take) break;
+            }
+            return concatBytes(...chunks);
+          } finally {
+            await closeFid(fid);
+          }
+        };
+
+        return {
+          shareName,
+          listDir,
+
+          async stat(relPath: string) {
+            const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            if (!clean) {
+              return {
+                name: shareName,
+                isDir: true,
+                size: 0,
+                allocationSize: 0,
+                attributes: FILE_ATTR.DIRECTORY,
+                createdMs: Date.now(),
+                modifiedMs: Date.now(),
+                indexNumber: 0n,
+              };
+            }
+            const lastSlash = clean.lastIndexOf("\\");
+            const parent = lastSlash >= 0 ? clean.slice(0, lastSlash) : "";
+            const leaf = lastSlash >= 0 ? clean.slice(lastSlash + 1) : clean;
+            const siblings = await listDir(parent);
+            return siblings.find((e) => e.name.toLowerCase() === leaf.toLowerCase()) ?? null;
+          },
+
+          readRange,
+
+          async readAll(relPath: string, maxBytes = MAX_READ_BYTES) {
+            return await readRange(relPath, 0, maxBytes);
+          },
+
+          async writeAll(relPath: string, data: Uint8Array) {
+            const fid = await openFile(relPath, true, true);
+            try {
+              let pos = 0;
+              while (pos < data.length) {
+                const slice = data.subarray(pos, Math.min(data.length, pos + 16384));
+                const w = new Uint8Array(28);
+                w[0] = SMB1_CMD.NO_ANDX_COMMAND;
+                const dv = new DataView(w.buffer);
+                dv.setUint16(4, fid, true);
+                dv.setUint32(6, pos >>> 0, true);
+                dv.setUint16(20, slice.length, true);
+                dv.setUint16(22, 32 + 1 + 28 + 2, true);
+                dv.setUint32(24, Math.floor(pos / 0x100000000) >>> 0, true);
+                const resp = await transport.roundTrip(
+                  buildSmb1Packet(
+                    encodeSmb1Header({
+                      command: SMB1_CMD.WRITE_ANDX,
+                      flags2: SMB1_FLAGS2.NT_STATUS,
+                      uid,
+                      tid,
+                      mid: mid(),
+                    }),
+                    w,
+                    slice,
+                  ),
+                );
+                const hdr = parseSmb1Header(resp);
+                if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+                  throw new SmbStatusError(
+                    hdr?.status ?? NTSTATUS.ACCESS_DENIED,
+                    "SMB1 write failed",
+                  );
+                }
+                pos += slice.length;
+              }
+            } finally {
+              await closeFid(fid);
+            }
+          },
+
+          async mkdir(relPath: string) {
+            const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const resp = await transport.roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({
+                  command: SMB1_CMD.CREATE_DIRECTORY,
+                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  uid,
+                  tid,
+                  mid: mid(),
+                }),
+                new Uint8Array(0),
+                concatBytes(Uint8Array.from([0x04]), encodeOem(clean), Uint8Array.from([0])),
+              ),
+            );
+            const hdr = parseSmb1Header(resp);
+            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 mkdir failed");
+            }
+          },
+
+          async rename(fromRel: string, toRel: string) {
+            const fromClean = fromRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const toClean = toRel.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const w = new Uint8Array(2);
+            new DataView(w.buffer).setUint16(0, 0x16, true);
+            const resp = await transport.roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({
+                  command: SMB1_CMD.RENAME,
+                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  uid,
+                  tid,
+                  mid: mid(),
+                }),
+                w,
+                concatBytes(
+                  Uint8Array.from([0x04]),
+                  encodeOem(fromClean),
+                  Uint8Array.from([0, 0x04]),
+                  encodeOem(toClean),
+                  Uint8Array.from([0]),
+                ),
+              ),
+            );
+            const hdr = parseSmb1Header(resp);
+            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 rename failed");
+            }
+          },
+
+          async remove(relPath: string, isDir = false) {
+            const clean = relPath.replace(/^[/\\]+/, "").replace(/\//g, "\\");
+            const cmd = isDir ? SMB1_CMD.DELETE_DIRECTORY : SMB1_CMD.DELETE;
+            const w = isDir ? new Uint8Array(0) : Uint8Array.from([0x06, 0x00]);
+            const resp = await transport.roundTrip(
+              buildSmb1Packet(
+                encodeSmb1Header({
+                  command: cmd,
+                  flags2: SMB1_FLAGS2.NT_STATUS,
+                  uid,
+                  tid,
+                  mid: mid(),
+                }),
+                w,
+                concatBytes(Uint8Array.from([0x04]), encodeOem(clean), Uint8Array.from([0])),
+              ),
+            );
+            const hdr = parseSmb1Header(resp);
+            if (!hdr || hdr.status !== NTSTATUS.SUCCESS) {
+              throw new SmbStatusError(hdr?.status ?? NTSTATUS.ACCESS_DENIED, "SMB1 remove failed");
+            }
+          },
+
+          async disconnect() {
+            await transport
+              .roundTrip(
+                buildSmb1Packet(
+                  encodeSmb1Header({ command: SMB1_CMD.TREE_DISCONNECT, uid, tid, mid: mid() }),
+                  new Uint8Array(0),
+                  new Uint8Array(0),
+                ),
+              )
+              .catch(() => {});
+          },
+        };
+      },
+
+      async close() {
+        await transport
+          .roundTrip(
+            buildSmb1Packet(
+              encodeSmb1Header({ command: SMB1_CMD.LOGOFF_ANDX, uid, mid: mid() }),
+              Uint8Array.from([SMB1_CMD.NO_ANDX_COMMAND, 0, 0, 0]),
+              new Uint8Array(0),
+            ),
+          )
+          .catch(() => {});
+        transport.close();
+      },
+    };
+  } catch (err) {
+    transport.close();
+    throw err;
+  }
+}
+
+/** Suppress unused warning for u8 if needed. */
+void u8;

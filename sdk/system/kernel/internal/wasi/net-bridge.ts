@@ -7,7 +7,7 @@
 // one out the wan0 TUN to the Wisp uplink. Same stack, same uplink, same
 // consent the rest of the desktop uses.
 //
-// Shape mirrors the Wine winsock servicer (apps/wine/worker/winsock.ts): a
+// Shape mirrors the Wine winsock servicer (apps/berrrywine/worker/winsock.ts): a
 // per-process fd → stream map, optimistic connect (the stack has no connect-ack
 // once it's out on Wisp), nonblocking recv + a blocking-with-timeout poll for
 // curl's event loop. It is DOM-free and headless-testable: the live network is

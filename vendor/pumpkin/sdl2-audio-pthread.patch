@@ -1,0 +1,20 @@
+Off-thread PumpkinOS audio fix for the Emscripten SDL2 port.
+
+SDL2's emscripten audio backend creates its AudioContext via MAIN_THREAD_EM_ASM
+(proxied to the main runtime thread), whereas EMSCRIPTENAUDIO_OpenDevice reads
+AudioContext.sampleRate with a plain EM_ASM_INT. When SDL_OpenAudioDevice runs
+on a PumpkinOS pthread, Module.SDL2.audioContext is undefined on the pthread
+and spec.freq becomes 0. Switching it to MAIN_THREAD_EM_ASM_INT mirrors
+vendor/doom/sdl2-audio-pthread.patch.
+
+--- a/src/audio/emscripten/SDL_emscriptenaudio.c
++++ b/src/audio/emscripten/SDL_emscriptenaudio.c
+@@ -270,7 +270,7 @@
+     this->hidden = (struct SDL_PrivateAudioData *)0x1;
+ 
+     /* limit to native freq */
+-    this->spec.freq = EM_ASM_INT({
++    this->spec.freq = MAIN_THREAD_EM_ASM_INT({
+       var SDL2 = Module['SDL2'];
+       return SDL2.audioContext.sampleRate;
+     });

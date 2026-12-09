@@ -501,6 +501,27 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
         o.mode(a.name);
       },
       getMode: (_a, _c) => o.getMode(),
+      savedLayouts: (_a, _c) => {
+        const r = o.savedLayouts();
+        return [...r];
+      },
+      activeLayout: (_a, _c) => {
+        const r = o.activeLayout();
+        return nul(r);
+      },
+      saveLayout: (a, _c) => {
+        o.saveLayout(a.name);
+      },
+      applyLayout: (a, _c) => {
+        o.applyLayout(a.name);
+      },
+      deleteLayout: (a, _c) => {
+        o.deleteLayout(a.name);
+      },
+      layoutsMenu: (_a, _c) => {
+        const r = o.layoutsMenu();
+        return wrapMenu.wrap(r);
+      },
       isPanelVisible: (a, _c) => o.isPanelVisible(a.id),
       slidOut: (_a, _c) => {
         const r = o.slidOut();
@@ -539,6 +560,11 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       PanelNeeded: (fire) => {
         o.onPanelNeeded((p0) => {
           fire({ e: { id: p0 } });
+        });
+      },
+      PanelAdopt: (fire) => {
+        o.onPanelAdopt((p0) => {
+          fire({ e: { panel: p0.panel, transferred: p0.transferred } });
         });
       },
     },
@@ -747,82 +773,6 @@ export const wrapDesignSurface = handleClass(
   M.DesignSurface,
   membersDesignSurface,
 );
-export const membersDocumentTabs = (o: M.DocumentTabs): ClassImpl<typeof D.DocumentTabs> => {
-  const base = membersWidget(o);
-  return {
-    props: { ...base.props },
-    methods: {
-      ...base.methods,
-      tabs: (a, _c) => {
-        o.tabs(a.list.map((x) => ((r) => ({ ...compact(r) }))(x)));
-      },
-      getTabs: (_a, _c) => {
-        const r = o.getTabs();
-        return r.map((x) => x);
-      },
-      activeTab: (a, _c) => {
-        o.activeTab(nul(a.id));
-      },
-      getActiveTab: (_a, _c) => {
-        const r = o.getActiveTab();
-        return nul(r);
-      },
-      paneContent: (a, _c) => {
-        o.paneContent(a.id, wrapWidget.unwrap(a.widget));
-      },
-      empty: (a, _c) => {
-        o.empty(a.text);
-      },
-      getEmpty: (_a, _c) => o.getEmpty(),
-      emptyState: (a, _c) => {
-        o.emptyState(wrapWidget.unwrap(a.widget));
-      },
-      trailing: (a, _c) => {
-        o.trailing(a.widget == null ? undefined : wrapWidget.unwrap(a.widget));
-      },
-      dragMime: (a, _c) => {
-        o.dragMime(a.mime);
-      },
-      releaseContent: (a, _c) => {
-        const r = o.releaseContent(a.id);
-        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
-      },
-      paneFor: (a, _c) => {
-        const r = o.paneFor(a.id);
-        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
-      },
-    },
-    events: {
-      ...base.events,
-      PaneNeeded: (fire) => {
-        o.onPaneNeeded((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-      Close: (fire) => {
-        o.onClose((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-      Reorder: (fire) => {
-        o.onReorder((p0, p1, p2) => {
-          fire({ e: { srcId: p0, targetId: p1, after: p2 } });
-        });
-      },
-      Adopt: (fire) => {
-        o.onAdopt((p0, p1, p2) => {
-          fire({ e: { srcId: p0, targetId: nul(p1), after: p2 } });
-        });
-      },
-      Activate: (fire) => {
-        o.onActivate((p0) => {
-          fire({ e: { id: p0 } });
-        });
-      },
-    },
-  };
-};
-export const wrapDocumentTabs = handleClass(D.DocumentTabs, M.DocumentTabs, membersDocumentTabs);
 export const membersDocumentLayout = (o: M.DocumentLayout): ClassImpl<typeof D.DocumentLayout> => {
   const base = membersWidget(o);
   return {
@@ -1082,7 +1032,6 @@ export const bindings: readonly ServiceBinding[] = [
       ),
   }),
   constructorsOf(D.DesignSurface, {}),
-  constructorsOf(D.DocumentTabs, { new: (_a, _c) => wrapDocumentTabs.wrap(new M.DocumentTabs()) }),
   constructorsOf(D.DocumentLayout, {
     new: (a, _c) =>
       wrapDocumentLayout.wrap(

@@ -61,7 +61,7 @@ async function boot(request: Extract<WorkerRequest, { t: "boot" }>) {
   }
   vm = await createKernel({
     worker: false,
-    cpus: 1,
+    cpus: request.cpus ?? 1,
     jit: true,
     memoryMiB: request.memoryMiB,
     cmdline: request.cmdline,

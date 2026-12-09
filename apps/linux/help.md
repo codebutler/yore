@@ -1,7 +1,7 @@
 # Linux
 
-Open Linux to boot Debian (aarch64) in a Terminal window. Use `apt update` and
-`apt install <package>` to install Debian packages. Installed packages and
+Open Linux to boot Debian unstable (sid, aarch64) in a Terminal window. Run `sudo apt update`
+before `sudo apt install <package>`: sid changes daily. Installed packages and
 home files persist across shutdowns.
 
 The tray's **Engine** menu also offers **nix-wasm (MMU)** and **nix-wasm (NOMMU)**.
@@ -13,7 +13,7 @@ On an unsupported browser, **Use nix-wasm** switches to NOMMU.
 **Reset Linux…** restores the selected engine's system and keeps your home by
 default. Select **Also delete my home folder** to erase it. For nix-wasm, Reset
 clears both MMU and NOMMU installations. **Roll Back Linux…** is available
-for nix-wasm. Debian currently supports a single CPU. Wayland apps that require OpenGL and apps that require Vulkan are unsupported.
+for nix-wasm. Debian currently supports a single CPU. Wayland apps draw OpenGL on your computer's GPU. Apps that require Vulkan are unsupported.
 
 ## The /mnt/yore mount
 

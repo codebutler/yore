@@ -403,7 +403,7 @@ builds read the mirror:
   meta.json says `format: "pmtiles"`, or says no `format`, is stale
   (`isRetiredDisc` in `apps/atlas/editions.ts`): Layers offers its update
   and loading it says the disc is out of date.
-  - **`street` (`docs/superpowers/specs/2026-11-18-atlas-compact-disc-design.md`)**
+  - **`street` (`blog/2026-11-18-atlas-fits-on-a-cd.md`, `blog/2026-11-22-atlas-retires-pmtiles.md`)**
     — the compact "CD-size" layout, no tippecanoe: `/meta.json` (gzip JSON,
     `format: "street"`, `routing: 1`, `datum: "NAD83"`, `tiger: {year,
     tileDeg, bucketDeg, q, streets, graph, lines, places, highways, address,
@@ -560,6 +560,14 @@ builds read the mirror:
   again (96 min at 6), well inside the job's 720 min. The heavy runner's
   container now has 8 GB (per the controller, 2026-11-20); the figures
   above are against the old 4,500 MiB cap.
+  **Draw-only national editions (1980, 1994, 1997 Streets, #2551):**
+  measured 2026-12-07 in `docker run --platform linux/arm64 --memory=4500m
+  --memory-swap=4500m` (`ubuntu:24.04` + Bun 1.4.2 + xorriso 1.5.6,
+  `ATLAS_MEM_DEBUG=1`, NAS sources mounted read-only):
+  - **1980 (`build-dime-edition.mjs`):** `3,864 MiB` `anon` (`3,955 MB` kernel peak) reduced to **`1,458 MiB` `anon`** (`1,549 MB` kernel peak, `76,873,728` B) via 32-shard binary disk overview spool (`disc.ts` `OverviewSpool`) and copying `fileCode`/headers out of DIME text buffers (`copyStr`), restoring `ALL_STATES` in `dime-assemble.ts`.
+  - **1994 (`build-tiger94-edition.mjs`):** OOM at California (`4,139 MiB` `anon`) reduced to **`1,552 MiB` `anon`** (`1,639 MB` kernel peak, `355,270,656` B) via streaming two-pass `GhpAssembler` (`tiger94/assemble.ts` `Int32Slab` + flat `PtHashTable` + 100k chain chunks, `postalTownsFromIndex` in `tiger94/ctyst.ts`) and overview spool.
+  - **1997 Streets (`build-expedia-edition.mjs`):** OOM at `X0025` (`4,184 MiB` `anon`) reduced to **`1,632 MiB` `anon`** (`1,682 MB` kernel peak, `361,496,576` B) via on-demand `pread` of `GeoGemGrid`/`GeoTag`/`GeoObjGrid` and LRU-64 `rowsCache` (`expedia.ts`), scoping `CountyStates`/`readExpedia`, capping `streetWriter` global pending chains at `maxPending: 100_000` with virtual batch overview ranking (`setOverviewBatchRank`), and overview spool.
+  All three container ISOs match their live published R2 images (`atlas-1980` v1, `atlas-1994` v3, `atlas-1997-streets` v2) in total bytes and SHA-256 across all 53 raw streams (`streets.bin`, `routing/lines.bin`, 51 `address/*.bin`), with the three `.gz` JSON payloads (`meta.json`, `places.json.gz`, `find/highways.json.gz`) byte-identical decompressed (differing only at gzip OS byte 9: Linux `0x03` vs macOS `0x13`).
 - **Static package** (`sample`, in-repo fixtures): bump `version` + `sha256` in
   `registry.js`, upload the new versioned object, ship the registry change.
 
@@ -570,6 +578,42 @@ prerelease tagged `disc-<pkg>` (`gh release create disc-<pkg> --prerelease
 …`), then `gh workflow run publish-staged-disc.yml -f package=<pkg>`. The run
 checks the ISO against the report's `bytes` and `sha256`, uploads it as the
 next channel version and flips `latest.json`. Delete the release afterwards.
+
+A staged package that is **more than one ISO** (a piece image read by range,
+a seed bundle, a hints list: the Champagne app's `champagne-root`) uses the
+same workflow in manifest mode. Attach every file plus `<pkg>.publish.json`
+(the format and every check are in `scripts/publish-staged.mjs`):
+
+```json
+{ "pointer": "provided", "version": "1", "pointerAsset": "latest.json",
+  "files": [
+    { "name": "root.pieces", "key": "root.pieces", "bytes": 1945675598,
+      "sha256": "…", "contentType": "application/octet-stream", "image": true },
+    { "name": "seed.json", "key": "seed.json", "bytes": 19593498,
+      "sha256": "…", "contentType": "application/json" } ] }
+```
+
+Each file goes to `<pkg>/<version>/<key>` with its Content-Type. The
+pointer always goes last to `<pkg>/latest.json`, so a failed run never
+flips it. `"provided"` uploads the package's own pointer byte for byte
+(relative URLs, extra fields its resolver reads). Its `version` must
+equal the manifest's, and the run refuses a version that is already live:
+versioned objects are cached immutable for a year. `"standard"` takes the
+live version + 1 and writes `{ version, image: { url, bytes, sha256 } }` for
+the one file marked `image`. Before anything is uploaded, every file is
+checked by length and sha256, and names, keys, versions and content types
+are checked against narrow patterns. A release asset must be under
+**2 GiB** (GitHub's limit), so a bigger file has to be split by its build. A
+release without a manifest keeps the single-ISO mode unchanged. Both modes
+run on the heavy runner, because a 2 GB package takes well past 15 minutes
+down and up.
+
+**Hosting is a separate step.** The preview Worker's `/packages` route
+answers a `Range` request with the whole object (200), and production
+(`yore.computer`) routes only `/packages/linux-debian/` to the bucket. So
+a package read by byte range (`champagne-root`) also needs a Worker route
+that serves it with 206, as `infra/production/package-route.js` does for
+linux-debian.
 
 ## Deploy gotchas (learned the hard way)
 
@@ -676,7 +720,12 @@ The generic xorriso flow ("Adding a new package" above) still applies to
 
 ## `linux-debian` — unkernel Debian image
 
-Dispatch `linux-debian-mirror.yml` with an unkernel release tag. The default
+Dispatch `linux-debian-mirror.yml` with an unkernel release tag and the
+repository that published it (`repo`: `pithings/unkernel`, upstream's
+trixie image, or `codebutler/unkernel`, our fork's). The published image is
+Debian sid, built by our fork with `KW_DEBIAN_SUITE=sid
+guest/build.sh distro debian` (pins in `guest/distro/debian/pins.sh`) and
+attached to a fork release with its `distros.json`. The default
 run checks the release's Debian image against the vendored kernel ABI and
 release hash, reads the installed package versions from the image's dpkg
 status, and prints the output sizes. Publishing requires Eric's go-ahead
@@ -688,3 +737,84 @@ installed package and version. The version is the first 16 hex characters
 of the image SHA-256. The workflow uploads both files before updating
 `linux-debian/latest.json`, whose URLs are site-relative under
 `/packages/linux-debian/<version>/`.
+
+## `champagne-root` — Mac OS X 10.6.7, read in place in pieces
+
+The system the Champagne app runs Snow Leopard programs on. A `remote-image`
+row like `linux-debian` (`sdk/system/packages/internal/champagne-root.ts`):
+nothing is installed up front. The vendored launcher (`vendor/champagne`, the
+fork's `docs/browser-display.md`) reads one **piece image** with range
+requests: the 4.76 GB root (`champagne --pack-root`) in 256 KiB zlib pieces
+behind an offset table, 1.95 GB. Each piece is fetched when a program first
+reads it and kept in the origin-private file system (`champagne-root-<version>`),
+so a TextEdit launch downloads about 80 MB and later launches read locally.
+Make Available Offline (`makeOffline`) runs the launcher with `prefetchOnly`
+to fetch every piece; Remove deletes the piece caches (the user's overlay in
+`/Home/Library/champagne/` stays).
+
+- **Channel:** `/packages/champagne-root/latest.json` =
+  `{ version, image: { url, bytes, sha256 }, seed, hints }`, URLs relative to it.
+  `seed` is the warm overlay bundle (font and LaunchServices caches; without it
+  a first launch spends about 100 s building them); `hints` lists the pieces the
+  bundled programs read, prefetched in parallel before a launch.
+- **Integrity:** each piece is a zlib stream whose Adler-32 the launcher checks
+  as it inflates; the header and table are bounds-checked. The sha256 names the
+  published file; nothing hashes the whole image on a client.
+- **Serving needs ranges.** The production Worker routes `/packages/champagne-root/`
+  through the range-capable `serveLinuxPackage` (`RANGE_PACKAGES` in
+  `infra/production/package-route.js`). The preview Worker's `/packages/*` has no
+  range support (it returns the whole object, gzipped), so it cannot serve this
+  package.
+- **Build:** `node scripts/build-champagne-root-package.mjs --fork <Champagne checkout>
+  --image root.img --overlay <warm overlay> --hints hints.json --version N --out OUT`.
+  Upload `OUT/N/root.pieces` with rclone (over wrangler's 300 MiB limit;
+  `--no-check-dest`), then `seed.json` and `hints.json`, then `latest.json` last.
+- **Local fixture:** put the build in `test-fixtures/champagne-root/` (git-ignored)
+  and set `localStorage["yore.champagne.rootBase"] = "/test-fixtures/champagne-root/"`
+  on a localhost page (the dev server serves ranges).
+- **Publish log:** version 1 published 2026-12-06 to `pc-packages` by
+  `publish-staged-disc.yml` (run 47601813367, files verified by length and
+  sha256 before upload, `latest.json` last): `champagne-root/1/root.pieces`
+  1,945,675,598 bytes, sha256
+  `25f9f5db47ec8d9609d3bc6e7fed74c34f589ff26d0f675601311d2c591ca885`;
+  `1/seed.json` 19,593,498 bytes (sha256 `0e67fb4f…`); `1/hints.json` 5,955
+  bytes (sha256 `831c9981…`). The preview host serves them (200, CORS, CORP,
+  no ranges); yore.computer serves them with ranges since #2679 deployed.
+- **Verified on yore.computer** (2026-12-06, after #2679's deploy): `curl -I`
+  on `latest.json` and the three `1/` objects gives 200, the expected lengths,
+  `access-control-allow-origin: *`, `cross-origin-resource-policy:
+  cross-origin`, `accept-ranges: bytes`, `immutable` on the versioned objects
+  and `no-store` on the pointer. A range read of the header returns 206, and
+  piece 1234 fetched by range (90,481 bytes) matches the local build's sha256
+  and inflates to the image's own bytes. In Chrome 158 on an M1 Pro, against
+  the real URL with an empty profile, TextEdit's first window took 33.3 s, with
+  91.1 MB fetched in 310 requests (pieces, seed and hints); a warm relaunch
+  took 14.4 s, with 0.2 MB fetched in 8 requests.
+- **Version 2** published 2026-12-06 (run 47606581656): the pointer reuses v1's
+  `1/root.pieces` (same image, so the piece cache, named after the image's
+  sha256, carries over) with a new seed, `2/seed.json` 20,395,034 bytes
+  (sha256 `114d3b3f0b27c23eb88b7eff35d3bc0305794fdf2650edd88f2a78a9b0b16e7a`),
+  built by the fork's `tools/make-warm-overlay.sh` at `9e2aa72`, so its
+  LaunchServices database is *seeded*; and hints measured with it,
+  `2/hints.json` 5,949 bytes (sha256 `4c83a700…`). A launch from it reaches
+  TextEdit's window about 25 % sooner than from v1's seed (fork harness,
+  10.4/9.9 s vs 13.9/13.4 s). Known issue: the overlay a session saves loses
+  that state, so later launches re-register LaunchServices (and, after a long
+  session, rebuild the font database). Fixed in v3.
+- **Version 3** published 2026-12-06 (run 47647242226), for engine `17d5975`
+  and later. It reuses `1/root.pieces` with a new seed, `3/seed.json`
+  20,391,904 bytes (sha256
+  `b47ddc05a604c89715a8af960017ce4bf7ce98320350f52b13a960637d2234b3`), and
+  hints, `3/hints.json` 6,172 bytes (sha256 `663b5841…`, 978 pieces measured
+  in Chrome with TextEdit, Calculator and Stickies).
+  - The fix: the fork's #26 honours `setuid`. The user's lsregister had run
+    as root and opened a second LaunchServices session, whose seeder left
+    the saved database unseeded.
+  - The user's database now lives at
+    `Library/Caches/com.apple.LaunchServices-025501.csstore`, so v2's seed
+    (store at root's `/var/folders/zz/…`) misses it with the new engine, and
+    v3's misses it with the old one. Ship the engine and v3 together.
+  - Measured in Chrome against the v3 files: TextEdit's first window after a
+    saved session (quitApp, ⌘Q, 10 minutes) is within 7 % of the seed path,
+    with one lsregister per launch and the store sealed (0x1067).
+

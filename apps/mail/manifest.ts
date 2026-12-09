@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Mail",
   kind: "app",
@@ -5,12 +7,14 @@ export const manifest = {
   icon: "px-mail",
   fileIcon: "px-mail",
   description: "Email client.",
+  credits: [CREDITS.trystero, CREDITS.nobleSecp],
   keywords: ["email", "mail", "inbox", "messages", "gmail", "outlook"],
   opens: ["mail"],
   help: "apps/mail/help.md",
   module: () => import("./index.ts"),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     compose: {
       description: "Open a new compose window, optionally pre-filled.",
@@ -20,8 +24,8 @@ export const manifest = {
         subject: { type: "string", optional: true },
         body: { type: "string", optional: true },
         draftId: { type: "string", optional: true },
+        kind: { type: "string", optional: true },
       },
-      jsMethod: "openCompose", // back-compat with existing intent method
     },
   },
 

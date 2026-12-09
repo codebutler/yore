@@ -15,6 +15,32 @@ import { propertyAt } from "../../../../../std/record.ts";
 import { getResource, listResources } from "./resource-fork.ts";
 
 export const CUSTOM_ICON_ID = -16455;
+const CDEV_ICON_ID = -4064;
+
+// Classic Mac file types that carry their own icon (BNDL/FREF or standard
+// family id) inside their resource fork even when kHasBundle isn't set.
+const SELF_ICON_TYPES = new Set([
+  "APPL",
+  "APPC",
+  "APPE",
+  "appe",
+  "cdev",
+  "INIT",
+  "RDEV",
+  "PRER",
+  "dfil",
+  "FNDR",
+  "zsys",
+  "adrp",
+  "scri",
+  "fdrv",
+]);
+
+/** Whether this classic Mac OSType typically carries its own icon family in
+ *  its resource fork (applications, control panels, extensions, drivers…). */
+export function hasSelfIconType(macType: string): boolean {
+  return SELF_ICON_TYPES.has(macType);
+}
 
 const CLUT4 = [
   0xffffff, 0xfbf305, 0xff6403, 0xdd0907, 0xf20884, 0x4700a5, 0x0000d3, 0x02abea, 0x1fb714,
@@ -135,12 +161,12 @@ function decodeIndexed(
   return compose(size, colorAt, mask ? mask.mask : null);
 }
 
-// An application's own icon: BNDL maps local icon ids to resource ids,
-// FREF maps file types to local icon ids; the APPL FREF's local id
-// picks the family. Falls back to family 128, then the lowest-id icon
-// family in the fork — real forks are messy and a plausible icon beats
-// a missing one.
-export function appIconFamilyId(fork: Uint8Array): number | null {
+// An application's or bundled item's own icon: BNDL maps local icon ids to
+// resource ids, FREF maps file types to local icon ids; the FREF matching
+// `fileType` (or APPL) picks the family. Falls back to -4064 for classic
+// Control Panels (cdev), then family 128, then the lowest-id icon family in
+// the fork — real forks are messy and a plausible icon beats a missing one.
+export function appIconFamilyId(fork: Uint8Array, fileType = "APPL"): number | null {
   const bndl = getResource(fork, "BNDL", 128) || firstOfType(fork, "BNDL");
   if (bndl && bndl.length >= 8) {
     const u16 = (o: number) => (byteAt(bndl, o) << 8) | byteAt(bndl, o + 1);
@@ -165,24 +191,29 @@ export function appIconFamilyId(fork: Uint8Array): number | null {
       }
       const frefs = propertyAt(tables, "FREF") || [];
       const icons = propertyAt(tables, "ICN#") || [];
+      let applFallback: number | null = null;
       for (const [, frefResId] of frefs) {
         const fref = getResource(fork, "FREF", asI16(frefResId));
         if (!fref || fref.length < 6) continue;
-        const fileType = String.fromCharCode(
+        const frefType = String.fromCharCode(
           byteAt(fref, 0),
           byteAt(fref, 1),
           byteAt(fref, 2),
           byteAt(fref, 3),
         );
-        if (fileType !== "APPL") continue;
         const localIcon = (byteAt(fref, 4) << 8) | byteAt(fref, 5);
         const hit = icons.find(([local]) => local === localIcon);
-        if (hit) return asI16(hit[1]);
+        if (!hit) continue;
+        const famId = asI16(hit[1]);
+        if (frefType === fileType) return famId;
+        if (frefType === "APPL" && applFallback === null) applFallback = famId;
       }
+      if (applFallback !== null) return applFallback;
     } catch {
       /* fall through to heuristics */
     }
   }
+  if (fileType === "cdev" && hasFamily(fork, CDEV_ICON_ID)) return CDEV_ICON_ID;
   if (hasFamily(fork, 128)) return 128;
   return lowestFamilyId(fork);
 }
@@ -218,19 +249,20 @@ function lowestFamilyId(fork: Uint8Array): number | null {
 
 /**
  * The one entry point inspect() uses: pick the right family for the
- * file (custom icon wins; applications use their BNDL icon) and decode
- * it. Returns null when the fork carries no usable icon.
+ * file (custom icon wins; applications, control panels, extensions,
+ * and other bundled files use their BNDL icon) and decode it. Returns
+ * null when the fork carries no usable icon.
  */
 export function resolveMacIcon(
   fork: Uint8Array,
-  opts: { hasCustomIcon?: boolean; isApp?: boolean },
+  opts: { hasCustomIcon?: boolean; isApp?: boolean; hasBundle?: boolean; macType?: string },
 ): DecodedIcon | null {
   if (opts.hasCustomIcon) {
     const custom = decodeIconFamily(fork, CUSTOM_ICON_ID);
     if (custom) return custom;
   }
-  if (opts.isApp) {
-    const famId = appIconFamilyId(fork);
+  if (opts.isApp || opts.hasBundle || (opts.macType ? hasSelfIconType(opts.macType) : false)) {
+    const famId = appIconFamilyId(fork, opts.macType || "APPL");
     if (famId != null) {
       const icon = decodeIconFamily(fork, famId);
       if (icon) return icon;

@@ -48,7 +48,7 @@ import { mountView, onCleanup, type ViewCx } from "../../sdk/gui/view.ts";
 import { liveMenu, openMenu } from "../../sdk/gui/menu.ts";
 import * as tray from "../../sdk/system/tray.ts";
 import { confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
-import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { now } from "../../sdk/std/time.ts";
 import { setLastReadTs } from "./service/store.ts";
@@ -1009,14 +1009,7 @@ function chirpView(cx: ViewCx, opts: ChirpViewOpts) {
 
   async function openExternal(url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) return;
-    // The registry's return shape varies per app (sdk/system/apps.js is
-    // untyped) — narrow to the "surf" intent methods this call actually uses.
-    const surf = (await loadAppModule("surf")) as {
-      openUrl?: (url: string) => Promise<void>;
-      show?: () => Promise<void>;
-    } | null;
-    if (surf && surf.openUrl) await surf.openUrl(url);
-    else if (surf && surf.show) await surf.show();
+    await Surf.openTab({ url });
   }
 
   // Add to List ▸ — one checkable row per list, kept current as it opens

@@ -1,6 +1,6 @@
 // chirp-window.ts — Chirp's two irreducibly-imperative composer needs, now
 // DOM-free per #627/#807: local file picking moved into sdk/platform
-// (`pickLocalFile` in sdk/platform/files.ts — the capability-host pattern
+// (`pickLocalFile` in sdk/system/files/local-picker.ts — the capability-host pattern
 // PR #806 landed), and the `@mention` autocomplete popover rides
 // `sdk/gui/inline-completion.ts` — an app-neutral widget (trigger character +
 // candidate source are opts, no Chirp-specific naming baked in), NOT the
@@ -12,7 +12,7 @@ import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { currentIdentity as current, setScreenName } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
-import { pickLocalFile } from "../../sdk/platform/files.ts";
+import { pickLocalFile } from "../../sdk/system/files/local-picker.ts";
 import { attachInlineCompletion } from "../../sdk/gui/inline-completion.ts";
 import {
   Box,

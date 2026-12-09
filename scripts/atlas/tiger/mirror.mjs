@@ -220,7 +220,8 @@ async function main() {
       const s = shpLister.state(st);
       add(s.place);
       if (s.cousub !== null) add(s.cousub);
-      if (national === null) add(shpStateCountyPath(shpYear(year), st, null, s));
+      const countyPath = shpStateCountyPath(shpYear(year), st, national, s);
+      if (countyPath !== national) add(countyPath);
       log(`[${String(year)}] ${st}: listed`);
     }
   }

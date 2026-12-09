@@ -233,3 +233,55 @@ test("a curved path's box is the curve's extent, not its anchors'", () => {
     }),
   ).toEqual({ x: 1, y: 2, width: 4, height: 7 });
 });
+
+test("bevel, inner shadow and contrast emit SVG filter chains", () => {
+  const svg = vectorCanvasSvg(
+    {
+      width: 100,
+      height: 100,
+      content: [
+        {
+          kind: "rectangle",
+          key: "inner-bevel",
+          x: 10,
+          y: 10,
+          width: 40,
+          height: 40,
+          paint: { type: "solid", color: Color.hex("#4a90d9") },
+          effects: [{ type: "bevel", mode: "inner", depth: 4, soft: 1, angle: 135 }],
+        },
+        {
+          kind: "rectangle",
+          key: "outer-bevel",
+          x: 50,
+          y: 10,
+          width: 40,
+          height: 40,
+          paint: { type: "solid", color: Color.hex("#4a90d9") },
+          effects: [{ type: "bevel", mode: "outer", depth: 3, soft: 1 }],
+        },
+        {
+          kind: "rectangle",
+          key: "inner-shadow",
+          x: 10,
+          y: 55,
+          width: 40,
+          height: 30,
+          paint: { type: "solid", color: Color.hex("#4a90d9") },
+          effects: [
+            { type: "shadow", color: Color.hex("#000000"), blur: 2, dx: 2, dy: 2, inner: true },
+            { type: "adjust", brightness: 1, contrast: 1.4, saturation: 1 },
+          ],
+        },
+      ],
+    },
+    resolve,
+  );
+  expect(svg).toContain('id="vector-effect-inner-bevel"');
+  expect(svg).toContain('operator="atop"');
+  expect(svg).toContain('id="vector-effect-outer-bevel"');
+  expect(svg).toContain("<feMerge");
+  expect(svg).toContain('id="vector-effect-inner-shadow"');
+  expect(svg).toContain('operator="out"');
+  expect(svg).toContain('intercept="-0.2"');
+});

@@ -1,9 +1,12 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Buzz",
   kind: "app",
   category: "internet",
   icon: "px-buzz",
   description: "Instant messenger for chatting with peers.",
+  credits: [CREDITS.trystero, CREDITS.nobleSecp],
   keywords: [
     "chat",
     "im",
@@ -29,18 +32,27 @@ export const manifest = {
       { port: 5190, protocol: "oscar" },
     ],
     dns: { zone: "buzz.internal" },
-    module: () => import("../../sdk/system/chat-proxy/internal/index.ts"),
+    module: () => import("../../sdk/system/chat-proxy/service.ts"),
   },
 
   // Buzz's own Wren module, what a Buzz script imports (`import "buzz" for
   // Chat`); the Wren editors read it too.
   wrenModule: () => import("./scripts/prelude.ts").then((m) => m.PRELUDE),
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7.
+  // Scriptable surface — see docs/app-isolation.md §4.
+  scripting: () => import("./scripting.ts"),
   verbs: {
     openIm: {
       description: "Open an IM window with the given peer.",
       args: { pubkey: { type: "string" } },
+    },
+    openRoom: {
+      description: "Join and open a Buzz chat room window.",
+      args: {
+        slug: { type: "string" },
+        password: { type: "string", optional: true },
+        topic: { type: "string", optional: true },
+      },
     },
   },
 

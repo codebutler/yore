@@ -1,9 +1,12 @@
+import { CREDITS, SPEECH_CREDITS } from "../../sdk/system/apps/credits.ts";
+
 export const manifest = {
   label: "Butler",
   kind: "app",
   category: "personal",
   icon: "px-robot",
   description: "AI assistant that can open apps and answer questions.",
+  credits: [CREDITS.webLlm, CREDITS.vercelAiSdk, ...SPEECH_CREDITS],
   keywords: ["ai", "assistant", "chat", "chatbot", "llm", "agent", "helper", "gpt", "claude"],
   help: "apps/butler/help.md",
   module: () => import("./index.ts"),
@@ -22,13 +25,14 @@ export const manifest = {
     { id: "butler-qwen3.5-9b", optional: true },
   ],
 
-  // Scriptable surface — see docs/cross-app-scripting.md §7. These verbs
+  // Scriptable surface — see docs/app-isolation.md §4. These verbs
   // recreate the classic Microsoft Agent Character object (the API behind
   // Clippy, Merlin, Genie, Peedy, …) on top of Butler's robot sprite, so
   // scripts — and Butler's own LLM via tell_app — can drive the character:
   // Play an animation, Speak (with TTS + lip-sync), Think (thought
   // balloon), MoveTo a screen location, GestureAt a point, or Stop.
   // Reference: https://learn.microsoft.com/en-us/windows/win32/lwef/agent-states
+  scripting: () => import("./scripting.ts"),
   verbs: {
     play: {
       description:

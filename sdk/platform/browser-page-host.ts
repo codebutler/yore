@@ -53,4 +53,25 @@ export const browserPageHost: PageHost = {
   },
 };
 
+/** Release profile ownership when Safari freezes a document into BFCache,
+ * and reload if the browser later restores that document. */
+export function onProfilePageCache(handlers: {
+  onPersist: () => void;
+  onRestore: () => void;
+}): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handlePageHide = (event: PageTransitionEvent) => {
+    if (event.persisted) handlers.onPersist();
+  };
+  const handlePageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) handlers.onRestore();
+  };
+  window.addEventListener("pagehide", handlePageHide);
+  window.addEventListener("pageshow", handlePageShow);
+  return () => {
+    window.removeEventListener("pagehide", handlePageHide);
+    window.removeEventListener("pageshow", handlePageShow);
+  };
+}
+
 export { showProfileNotice } from "./renderer/dom/profile-notice.ts";

@@ -1,10 +1,12 @@
 # yore6 Guest Proxy — Implementation Plan
 
+**Issue:** #2697
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a stock IPv6 guest (Linux, Machines, …) open key-addressed P2P services — starting with peer Surf sites — as ordinary `http://[v6]/…` / `http://alice-<fullkey>.yore.internal/…` destinations, via a **shared dumb gateway proxy** on vnet whose **protocol behavior is provided by apps** through a new manifest `proxy:` field.
 
-**Architecture:** Guests already have dual-stack LAN (`10.0.2.0/24` + ULA `fdcb:0:0:2::/64`) and optional wan0 clearnet. We add a **yore6 sink prefix** (separate from the LAN ULA). Traffic to that prefix is **diverted and TCP-terminated on the host** (same family as wan0’s off-LAN terminator — never forwarded to Wisp). Dest IPv6 decodes to `{ identity, pubkey }`; dest port selects a **plugin** registered from `AppManifest.proxy`. The first plugin is **Server → `js/net-web/proxy.ts`** (HTTP ↔ net-web `webReq`). Companion design: [Surf-over-IPv6 design](../specs/2026-07-24-surf-ipv6-p2p-bridge-design.md).
+**Architecture:** Guests already have dual-stack LAN (`10.0.2.0/24` + ULA `fdcb:0:0:2::/64`) and optional wan0 clearnet. We add a **yore6 sink prefix** (separate from the LAN ULA). Traffic to that prefix is **diverted and TCP-terminated on the host** (same family as wan0’s off-LAN terminator — never forwarded to Wisp). Dest IPv6 decodes to `{ identity, pubkey }`; dest port selects a **plugin** registered from `AppManifest.proxy`. The first plugin is **Server → `js/net-web/proxy.ts`** (HTTP ↔ net-web `webReq`). Companion story: `blog/2026-07-24-cb6-guest-p2p-proxy.md`.
 
 ```
 guest ─TCP SYN─► lwIP ─(dest ∈ yore6 prefix)─► divert / terminate

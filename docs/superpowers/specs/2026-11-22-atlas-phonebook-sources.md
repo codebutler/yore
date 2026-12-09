@@ -1,5 +1,6 @@
 # Atlas Businesses: the phone-directory discs behind the text dumps
 
+**Issues:** #2512, #2545
 Status: survey and reader decisions for filling the Businesses layer's
 missing years and regions from the original CD-ROMs on the owner's NAS
 (`/Volumes/mediaz/Data/Phonebooks/Sources`). It follows

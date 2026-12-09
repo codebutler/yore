@@ -632,7 +632,7 @@ a page, a worker, Bun and a scriptc executable on Wasmtime:
 ## Type annotations (fork grammar, T1)
 
 The fork's compiler parses optional type annotations and erases them
-(`docs/superpowers/plans/2026-09-29-wren-type-hints.md`, codebutler/wren#11):
+(`blog/2026-09-29-a-type-you-can-read.md`, codebutler/wren#11):
 `as` after a parameter, a signature (return), `var`, a `for` variable, a
 block parameter or a `_field`/`__field` line in a class body; types `A or B`,
 `List(of T)`, `Fn(T) as U`, `"literal"`, `1` (a number literal, codebutler/wren#12), `(T)`; type parameters `(of T, V as
@@ -825,8 +825,8 @@ TypeScript source** by `bun run build:wren-bindings`
 `typescript-api`). There are no hand-written descriptors, host adapters or
 per-API Wren wrappers, and no side tables: the TypeScript types plus JSDoc
 `@wren-*` tags settle everything, and anything the generator cannot place is
-an error naming the declaration — never a guess. The plan is
-`docs/superpowers/plans/2026-09-23-wren-bindings-generation.md`.
+an error naming the declaration — never a guess. See
+`blog/2026-09-24-wren-bindings-generated.md`.
 
 The output is committed, one file per Wren class, under
 `sdk/wren/generated/<module>/` (`<Class>.ts` descriptors, `host.ts` typed
@@ -961,7 +961,7 @@ arguments cross as positional typed slots
 (`LocalHost_.local("__wren.postArgs", wire, receiver, …)`, classified by
 `localSlot` like a `@wren-thread vm` call; what must still be JSON is
 written in C by `RawHost_.json`), not a JSON map built in Wren
-(docs/superpowers/plans/2026-11-04-wren-wire-without-json.md). The page applies posts in order with the
+(PR #2254, `blog/2026-11-04-the-wire-was-the-garbage.md`). The page applies posts in order with the
 waited calls, and a waited read sees every post made before it, inside a
 reactive flush too. A host-side failure is a runtime error naming the
 member, reported with the frames the post was made in (`wren_host.c`'s

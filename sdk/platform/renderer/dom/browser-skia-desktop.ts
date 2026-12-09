@@ -125,7 +125,7 @@ export async function createBrowserSkiaDesktop(
     canvas.tabIndex = 0;
     canvas.setAttribute("aria-label", "Yore desktop (Skia canvas)");
     canvas.style.cssText =
-      "position:fixed;inset:0;width:100vw;height:100vh;display:block;outline:none;touch-action:none";
+      "position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none";
     document.body.append(canvas);
     cleanups.push(() => {
       canvas.remove();
@@ -442,17 +442,28 @@ export async function createBrowserSkiaDesktop(
     // content (a guest program's cursor) may change it with no motion.
     let pointerAt: { x: number; y: number } | null = null;
     let syncCursorAtPointer = () => {};
-    const syncEditing = () => {
+    let lastCaretLeft = "";
+    let lastCaretTop = "";
+    let lastCaretHeight = "";
+    const syncEditing = (fromGesture = false) => {
       const target = live?.renderer.editingTarget() ?? null;
       editing = target !== null;
       if (target?.caret) {
-        field.style.left = `${String(target.caret.left)}px`;
-        field.style.top = `${String(target.caret.top)}px`;
-        field.style.height = `${String(Math.max(1, target.caret.height))}px`;
+        const left = `${String(target.caret.left)}px`;
+        const top = `${String(target.caret.top)}px`;
+        const height = `${String(Math.max(1, target.caret.height))}px`;
+        if (left !== lastCaretLeft) field.style.left = lastCaretLeft = left;
+        if (top !== lastCaretTop) field.style.top = lastCaretTop = top;
+        if (height !== lastCaretHeight) field.style.height = lastCaretHeight = height;
       }
       const active = document.activeElement;
       if (editing) {
-        if (active === canvas || active === document.body) field.focus({ preventScroll: true });
+        // On coarse-pointer devices (iPad/touch), only move DOM focus to the
+        // hidden textarea inside a user gesture so boot/redraw never pops up
+        // the virtual keyboard or triggers Safari's dictation bar loop.
+        const allowFieldFocus = fromGesture || !(browser.services.pointer?.coarse?.() ?? false);
+        if (allowFieldFocus && (active === canvas || active === document.body))
+          field.focus({ preventScroll: true });
       } else if (active === field) canvas.focus({ preventScroll: true });
     };
     const keyboardPlatform: EditorKeyboardPlatform = isApplePlatform() ? "mac" : "other";
@@ -530,7 +541,7 @@ export async function createBrowserSkiaDesktop(
           pending.refuse(new Error("The rich copy selection is empty"));
         },
         textInput: () => {
-          syncEditing();
+          syncEditing(false);
         },
       },
       text: { ownership: "supplied", value: text },
@@ -594,7 +605,7 @@ export async function createBrowserSkiaDesktop(
       // presented pixels (only the renderer's state, final once the frame
       // is drawn), and the 2D copy should not wait for either.
       postDraw() {
-        syncEditing();
+        syncEditing(false);
         profileSkiaPhase("cursor", syncCursorAtPointer);
       },
     });
@@ -720,7 +731,7 @@ export async function createBrowserSkiaDesktop(
                 // Already released by the browser.
               }
           }
-          syncEditing();
+          syncEditing(type === "down" || type === "up");
           if (type === "down" && !editing && document.activeElement !== canvas)
             canvas.focus({ preventScroll: true });
           syncCursor(at.x, at.y);
@@ -881,7 +892,7 @@ export async function createBrowserSkiaDesktop(
         } finally {
           delivering = null;
           clipboardChord = false;
-          syncEditing();
+          syncEditing(true);
         }
       };
       const clipboardOut = (event: ClipboardEvent) => {

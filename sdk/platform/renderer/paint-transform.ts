@@ -3,13 +3,20 @@ import type { Length, Rect, TransformState } from "./types.ts";
 /** CSS-compatible 2D affine coefficients: x'=ax+cy+e, y'=bx+dy+f. */
 export type PaintTransform = readonly [number, number, number, number, number, number];
 
+function cosDegrees(degrees: number): number {
+  if (!Number.isFinite(degrees)) return NaN;
+  const normalized = ((degrees % 360) + 360) % 360;
+  if (normalized === 0) return 1;
+  if (normalized === 180) return -1;
+  if (normalized === 90 || normalized === 270) return 0;
+  return Math.cos((degrees * Math.PI) / 180);
+}
+
 export function paintTransform(
   value: TransformState | undefined,
   rect: Rect,
   length: (value: Length, axis: "x" | "y") => number,
 ): PaintTransform {
-  if (value?.rotateYDegrees !== undefined && value.rotateYDegrees !== 0)
-    throw new Error("Skia 3D transforms are not implemented yet");
   const translate = (value: number | Length | undefined, axis: "x" | "y") =>
     typeof value === "number" ? value : value ? length(value, axis) : 0;
   const x = translate(value?.translateX, "x"),
@@ -19,6 +26,7 @@ export function paintTransform(
   const angle = ((value?.rotateDegrees ?? 0) * Math.PI) / 180;
   const cos = Math.cos(angle),
     sin = Math.sin(angle);
+  const cosY = value?.rotateYDegrees === undefined ? 1 : cosDegrees(value.rotateYDegrees);
   const ox =
     rect.left +
     rect.width *
@@ -39,12 +47,21 @@ export function paintTransform(
           : value?.originY === "bottom"
             ? 1
             : 0.5);
-  // CSS emits translate, scale, rotate, in that order around transform-origin.
-  const a = sx * cos,
-    b = sy * sin,
-    c = -sx * sin,
-    d = sy * cos;
-  const result: PaintTransform = [a, b, c, d, ox + x - a * ox - c * oy, oy + y - b * ox - d * oy];
+  // CSS emits translate, scale, rotate, rotateY, in that order around
+  // transform-origin. Without perspective, rotateY projects orthogonally onto
+  // the z=0 plane, scaling the pre-rotation X axis by cos(rotateY).
+  const a = sx * cos * cosY + 0,
+    b = sy * sin * cosY + 0,
+    c = -sx * sin + 0,
+    d = sy * cos + 0;
+  const result: PaintTransform = [
+    a,
+    b,
+    c,
+    d,
+    ox + x - a * ox - c * oy + 0,
+    oy + y - b * ox - d * oy + 0,
+  ];
   if (!result.every(Number.isFinite)) throw new Error("Invalid Skia paint transform");
   return result;
 }

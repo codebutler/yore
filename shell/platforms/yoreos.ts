@@ -55,6 +55,7 @@ import type { AppUrlIntentResult } from "../../sdk/system/apps/internal/app-regi
 import { setShortcutPlatform } from "../../sdk/gui/shortcuts.ts";
 import { installLinkOpener } from "../link-opener.ts";
 import { installCrashScreen, type FaultHost } from "../bsod.ts";
+import { setMainTellHandler } from "../../sdk/system/scripting/internal/tell-transport.ts";
 
 /** What only the host knows. The desktop's boot policy is the same on every
  * host; these are its inputs. */
@@ -169,10 +170,11 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       bindDesktopWindowSystem(desktopWindows),
     );
     cleanup.splice(1, 0, unbindWindows);
-    // Cross-window drags (DocumentLayout's tabs) ask which window is under
-    // the pointer; the answer is the window system's own stacking.
-    const releaseWindowStack = installWindowStack((x, y) =>
-      frontmostAt(desktopWindows.windows().map(stackedWindow), x, y),
+    // Cross-window drags (DocumentLayout's tabs and DockLayout's panels) ask
+    // which window is under the pointer; the answer is the window system's
+    // own stacking.
+    const releaseWindowStack = installWindowStack((x, y, exclude) =>
+      frontmostAt(desktopWindows.windows().map(stackedWindow), x, y, exclude),
     );
     cleanup.unshift(releaseWindowStack);
     const windowMounts = createDesktopWindowMounts({
@@ -274,6 +276,14 @@ export async function createDesktopRuntime(options: DesktopRuntimeOptions) {
       2,
       0,
       options.appProviders?.() ?? registerDesktopAppProviders(options.bundledWaps),
+    );
+    cleanup.splice(
+      2,
+      0,
+      setMainTellHandler(async (id, verb, args, opts) => {
+        const { tell } = await import("../../sdk/system/scripting/apps.ts");
+        return await tell(id, verb, args ?? undefined, opts);
+      }),
     );
 
     const shellStops: Array<() => void | Promise<void>> = [];

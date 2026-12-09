@@ -31,6 +31,7 @@ import {
   simplifyTile,
   type SimplifiedTile,
 } from "./street-draw.ts";
+import { drawClass } from "./tiger/classes.ts";
 import { splitChainId } from "./tiger/codec.ts";
 import { PLACE_MINZOOM } from "./tiger/draw-zoom.ts";
 import { inflate, type Landmark, type PlacesFile } from "./tiger/format.ts";
@@ -42,6 +43,7 @@ import {
   openStreetStore,
   type StreetClass,
   type TileGeometry,
+  type TileNames,
 } from "./tiger/streets.ts";
 
 // Both caches hold one whole view's tiles, or every 1/8-screen pan
@@ -86,6 +88,8 @@ export interface ViewStats {
 
 export interface RoadLabel extends Landmark {
   primary: boolean;
+  /** Clockwise screen-space angle in degrees, [-90, 90), for street lettering at z >= 15. Absent for z === 14 horizontal labels. */
+  angle?: number;
 }
 
 export interface ViewAnswer {
@@ -135,6 +139,11 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
     count: DRAW_SIMPLIFIED_CACHE_TILES,
     bytes: DRAW_SIMPLIFIED_CACHE_BYTES,
     sizeOf: simplifiedBytes,
+  });
+  const namesCache = promiseLru<number, TileNames>({
+    count: 2048,
+    bytes: 16_000_000,
+    sizeOf: (n) => n.primary.length * 48 + 64,
   });
 
   return {
@@ -252,50 +261,115 @@ export async function openStreetDrawer(files: StreetFiles): Promise<StreetDrawer
         ),
       );
       if (!current()) return null;
-      if (files.labelRoads && z >= 14) {
+      const wantAngleLabels = z >= 15;
+      const wantHorizontalLabels = !!files.labelRoads && z === 14;
+      if (wantAngleLabels || wantHorizontalLabels) {
         // Keep one legible street per screen-sized cell. Use a stable grid
-        // so panning preserves anchors, and prefer longer named geometry.
+        // so panning preserves anchors, and prefer longer/major named geometry.
         const degreesPerPixel = 360 / (256 * 2 ** z);
-        const labels = new Map<string, { label: RoadLabel; length: number }>();
+        const minPx = wantAngleLabels ? 45 : 35;
+        const cellX = wantAngleLabels ? 130 : 150;
+        const cellY = wantAngleLabels ? 65 : 75;
+        const sameNameDist = degreesPerPixel * (wantAngleLabels ? 240 : 280);
+        const labels = new Map<string, { label: RoadLabel; score: number }>();
         for (const tile of want) {
           if (!current()) return null;
           const [names, g] = await Promise.all([
-            store.names(tile),
+            namesCache.get(tile, () => store.names(tile)),
             geometry.get(tile, () => store.geometry(tile)),
           ]);
           for (const [i, f] of names.primary.entries()) {
             if (!f) continue;
-            const start = atIndex(g.starts, i),
-              last = atIndex(g.starts, i + 1) - 1;
-            const mid = Math.floor((start + last) / 2) * 2;
-            const lon = atIndex(g.coords, mid) / 1e6,
-              lat = atIndex(g.coords, mid + 1) / 1e6;
+            const sc = files.classes[g.classIdx[i] ?? -1];
+            if (sc?.[1] === "ramp") continue;
+            const dc = sc ? drawClass(sc[1], sc[0]) : "O";
+            const name = [f.dirp, f.name, f.type, f.dirs].filter(Boolean).join(" ").trim();
+            if (!name) continue;
+            const start = atIndex(g.starts, i);
+            const last = atIndex(g.starts, i + 1) - 1;
+            if (last <= start) continue;
+            let totalPx = 0;
+            for (let k = start; k < last; k++) {
+              const dxPx =
+                (atIndex(g.coords, (k + 1) * 2) - atIndex(g.coords, k * 2)) / 1e6 / degreesPerPixel;
+              const dyPx =
+                -(atIndex(g.coords, (k + 1) * 2 + 1) - atIndex(g.coords, k * 2 + 1)) /
+                1e6 /
+                (factor * degreesPerPixel);
+              totalPx += Math.hypot(dxPx, dyPx);
+            }
+            if (totalPx < minPx) continue;
+            // Arc-length midpoint and local segment tangent.
+            const half = totalPx / 2;
+            let acc = 0;
+            let seg = start;
+            let u = 0.5;
+            for (let k = start; k < last; k++) {
+              const dxPx =
+                (atIndex(g.coords, (k + 1) * 2) - atIndex(g.coords, k * 2)) / 1e6 / degreesPerPixel;
+              const dyPx =
+                -(atIndex(g.coords, (k + 1) * 2 + 1) - atIndex(g.coords, k * 2 + 1)) /
+                1e6 /
+                (factor * degreesPerPixel);
+              const segPx = Math.hypot(dxPx, dyPx);
+              if (acc + segPx >= half || k === last - 1) {
+                seg = k;
+                u = segPx > 0 ? Math.max(0, Math.min(1, (half - acc) / segPx)) : 0.5;
+                break;
+              }
+              acc += segPx;
+            }
+            const x0 = atIndex(g.coords, seg * 2);
+            const y0 = atIndex(g.coords, seg * 2 + 1);
+            const x1 = atIndex(g.coords, (seg + 1) * 2);
+            const y1 = atIndex(g.coords, (seg + 1) * 2 + 1);
+            const lon = (x0 + (x1 - x0) * u) / 1e6;
+            const lat = (y0 + (y1 - y0) * u) / 1e6;
             if (lon < w || lon > e || lat < s || lat > n) continue;
-            const width = (atIndex(g.coords, last * 2) - atIndex(g.coords, start * 2)) / 1e6;
-            const height =
-              (atIndex(g.coords, last * 2 + 1) - atIndex(g.coords, start * 2 + 1)) / 1e6 / factor;
-            const length = Math.hypot(width, height) / degreesPerPixel;
-            if (length < 35) continue;
+            let angle: number | undefined;
+            if (wantAngleLabels) {
+              const tdx = (x1 - x0) / 1e6 / degreesPerPixel;
+              const tdy = -(y1 - y0) / 1e6 / (factor * degreesPerPixel);
+              angle = (Math.atan2(tdy, tdx) * 180) / Math.PI;
+              if (angle >= 90) angle -= 180;
+              else if (angle < -90) angle += 180;
+              angle = Math.round(angle * 2) / 2;
+              if (angle >= 90) angle -= 180;
+              if (Object.is(angle, -0)) angle = 0;
+            }
+            const weight = dc === "P" ? 1.5 : dc === "S" ? 1.3 : dc === "A" ? 1.15 : 1;
+            const score = wantAngleLabels ? totalPx * weight : totalPx;
             const key =
-              String(Math.floor(lon / (degreesPerPixel * 150))) +
+              String(Math.floor(lon / (degreesPerPixel * cellX))) +
               "," +
-              String(Math.floor(lat / (degreesPerPixel * 75 * factor)));
-            if ((labels.get(key)?.length ?? 0) >= length) continue;
-            const name = [f.dirp, f.name, f.type, f.dirs].filter(Boolean).join(" ");
+              String(Math.floor(lat / (degreesPerPixel * cellY * factor)));
+            if ((labels.get(key)?.score ?? 0) >= score) continue;
             labels.set(key, {
-              length,
-              label: { name, lon, lat, primary: files.classes[g.classIdx[i] ?? -1]?.[0] === "P" },
+              score,
+              label: {
+                name,
+                lon,
+                lat,
+                primary: dc === "P",
+                ...(angle !== undefined ? { angle } : {}),
+              },
             });
           }
         }
         const byName = new Map<string, RoadLabel[]>();
-        for (const { label } of [...labels.values()].sort((a, b) => b.length - a.length)) {
+        const ranked = [...labels.values()].sort(
+          (a, b) =>
+            b.score - a.score ||
+            a.label.lon - b.label.lon ||
+            a.label.lat - b.label.lat ||
+            a.label.name.localeCompare(b.label.name),
+        );
+        for (const { label } of ranked) {
           const others = byName.get(label.name) ?? [];
           if (
             others.some(
               (other) =>
-                Math.hypot(other.lon - label.lon, (other.lat - label.lat) / factor) <
-                degreesPerPixel * 280,
+                Math.hypot(other.lon - label.lon, (other.lat - label.lat) / factor) < sameNameDist,
             )
           )
             continue;

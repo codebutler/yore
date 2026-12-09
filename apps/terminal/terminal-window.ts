@@ -4,6 +4,7 @@
 import { signal } from "../../sdk/std/signal.ts";
 import { nextFrame } from "../../sdk/gui/environment.ts";
 import { loadAppModule } from "../../sdk/system/apps.ts";
+import { Surf } from "../../sdk/system/scripting/clients.ts";
 import { dispatchUrl, isInternalUrl } from "../../sdk/system/urls.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { beep } from "../../sdk/system/audio.ts";
@@ -22,9 +23,9 @@ import {
   type TerminalViewport,
   Text,
 } from "../../sdk/gui/toolkit.ts";
-import { openShSession } from "../../sdk/lib/sh/internal/ash/sh-session.ts";
+import { openShSession } from "../../sdk/lib/sh/session.ts";
 import { providerById, tabGlyph } from "./terminal-model.ts";
-import { readLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import type { TerminalStore, TerminalTab } from "./store.ts";
 
 import { createTerminalFind } from "./find.ts";
@@ -56,8 +57,7 @@ interface OpenerOpts {
 }
 
 async function openRemoteTab(opts: OpenerOpts): Promise<ShellSession> {
-  const { openRemoteSession } =
-    await import("../../sdk/system/shell-server/internal/p2p-client.ts");
+  const { openRemoteSession } = await import("../../sdk/system/shell-server/p2p-client.ts");
   if (!opts.peer) throw new Error("remote: peer pubkey required");
   return openRemoteSession({ pubkey: opts.peer, winsize: opts.winsize });
 }
@@ -75,10 +75,7 @@ async function openTerminalLink(url: string): Promise<void> {
     return;
   }
   if (/^https?:\/\//i.test(url)) {
-    const surf = (await loadAppModule("surf")) as {
-      show?: (options: { url: string }) => Promise<void>;
-    };
-    await surf.show?.({ url });
+    await Surf.openWindow({ url });
   }
 }
 

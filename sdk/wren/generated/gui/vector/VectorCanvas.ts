@@ -32,7 +32,20 @@ export const VectorCanvas = defineClass("VectorCanvas", {
               ),
               content: t.list(t.value(VectorCanvasNode)),
               overlay: t.list(t.value(VectorCanvasNode)),
-              cursor: t.optional(t.enum(["default", "crosshair"])),
+              cursor: t.optional(
+                t.enum([
+                  "default",
+                  "crosshair",
+                  "grab",
+                  "grabbing",
+                  "zoom-in",
+                  "zoom-out",
+                  "move",
+                  "copy",
+                  "pointer",
+                  "text",
+                ]),
+              ),
               textEditor: t.optional(
                 t.record(
                   {
@@ -72,7 +85,20 @@ export const VectorCanvas = defineClass("VectorCanvas", {
           ),
           content: t.list(t.value(VectorCanvasNode)),
           overlay: t.list(t.value(VectorCanvasNode)),
-          cursor: t.optional(t.enum(["default", "crosshair"])),
+          cursor: t.optional(
+            t.enum([
+              "default",
+              "crosshair",
+              "grab",
+              "grabbing",
+              "zoom-in",
+              "zoom-out",
+              "move",
+              "copy",
+              "pointer",
+              "text",
+            ]),
+          ),
           textEditor: t.optional(
             t.record(
               {
@@ -114,7 +140,20 @@ export const VectorCanvas = defineClass("VectorCanvas", {
             ),
             content: t.list(t.value(VectorCanvasNode)),
             overlay: t.list(t.value(VectorCanvasNode)),
-            cursor: t.optional(t.enum(["default", "crosshair"])),
+            cursor: t.optional(
+              t.enum([
+                "default",
+                "crosshair",
+                "grab",
+                "grabbing",
+                "zoom-in",
+                "zoom-out",
+                "move",
+                "copy",
+                "pointer",
+                "text",
+              ]),
+            ),
             textEditor: t.optional(
               t.record(
                 {

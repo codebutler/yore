@@ -23,10 +23,39 @@ export interface BurstStroke {
 }
 
 export type BurstEffect =
-  | { type: "shadow"; color: string; blur: number; dx: number; dy: number }
-  | { type: "glow"; color: string; blur: number }
-  | { type: "blur"; amount: number }
-  | { type: "adjust"; brightness: number; saturation: number };
+  | {
+      type: "shadow";
+      color: string;
+      blur: number;
+      dx: number;
+      dy: number;
+      inner?: boolean;
+      enabled?: boolean;
+    }
+  | { type: "glow"; color: string; blur: number; enabled?: boolean }
+  | {
+      type: "bevel";
+      mode?: "inner" | "outer" | "inset";
+      depth: number;
+      soft: number;
+      angle?: number;
+      enabled?: boolean;
+    }
+  | { type: "blur"; amount: number; enabled?: boolean }
+  | {
+      type: "adjust";
+      brightness: number;
+      contrast?: number;
+      saturation: number;
+      enabled?: boolean;
+    };
+
+export interface BurstSnapGuide {
+  axis: "x" | "y";
+  at: number;
+  from: number;
+  to: number;
+}
 
 export interface BurstStyle {
   name: string;
@@ -76,6 +105,9 @@ export interface BurstObj {
   x2?: number;
   y2?: number;
   rx?: number;
+  sides?: number;
+  star?: boolean;
+  innerRatio?: number;
   points?: BurstPathPoint[];
   subpaths?: { x: number; y: number }[][];
   closed?: boolean;

@@ -17,6 +17,130 @@ import type {
 
 const htmlNamespace = "http://www.w3.org/1999/xhtml";
 
+export interface SelectionEndpoints {
+  readonly anchorNode: Node;
+  readonly anchorOffset: number;
+  readonly focusNode: Node;
+  readonly focusOffset: number;
+}
+
+/** Resolve selection endpoints inside `host`, falling back to standard
+ * `Selection.getComposedRanges` when a browser (Safari/WebKit) retargets
+ * `anchorNode`/`focusNode` outside an enclosing shadow root. */
+export function readSelectionEndpoints(
+  selection: Selection,
+  host: Node,
+  shadowRoots: readonly ShadowRoot[] = [],
+): SelectionEndpoints | null {
+  if (
+    selection.anchorNode &&
+    selection.focusNode &&
+    host.contains(selection.anchorNode) &&
+    host.contains(selection.focusNode)
+  ) {
+    return {
+      anchorNode: selection.anchorNode,
+      anchorOffset: selection.anchorOffset,
+      focusNode: selection.focusNode,
+      focusOffset: selection.focusOffset,
+    };
+  }
+  if (!shadowRoots.length || typeof selection.getComposedRanges !== "function") return null;
+  const range = selection.getComposedRanges({ shadowRoots: [...shadowRoots] })[0];
+  if (!range || !host.contains(range.startContainer) || !host.contains(range.endContainer))
+    return null;
+  return selection.direction === "backward"
+    ? {
+        anchorNode: range.endContainer,
+        anchorOffset: range.endOffset,
+        focusNode: range.startContainer,
+        focusOffset: range.startOffset,
+      }
+    : {
+        anchorNode: range.startContainer,
+        anchorOffset: range.startOffset,
+        focusNode: range.endContainer,
+        focusOffset: range.endOffset,
+      };
+}
+
+/** If a caret lands directly on a block-container root (e.g. Firefox's
+ * `caretPositionFromPoint` on empty editor whitespace returning `(root, 0)` or
+ * `Selection.modify` collapsing `select-all` to `(root, childNodes.length)`),
+ * descend into the nearest child block so typing never creates a bare text
+ * sibling alongside block elements. */
+export function normalizeRootBlockHit(
+  editor: Element,
+  node: Node,
+  offset: number,
+  clientY?: number,
+): { readonly node: Node; readonly offset: number } {
+  if (node !== editor) return { node, offset };
+  const children = [...editor.childNodes];
+  const isBlockElement = (child: Node | undefined): child is Element =>
+    child !== undefined && child.nodeType === 1 && BLOCK_TAGS.has((child as Element).tagName);
+  if (!children.some(isBlockElement)) return { node, offset };
+
+  let target: ChildNode | undefined;
+  let toEnd = false;
+  if (offset >= children.length) {
+    target = children.at(-1);
+    toEnd = true;
+  } else {
+    const lastBlock = [...children].reverse().find(isBlockElement);
+    if (
+      offset === 0 &&
+      clientY !== undefined &&
+      lastBlock &&
+      lastBlock.getBoundingClientRect().bottom <= clientY
+    ) {
+      target = lastBlock;
+      toEnd = true;
+    } else {
+      target = children[offset];
+      if (!isBlockElement(target) && offset > 0 && isBlockElement(children[offset - 1])) {
+        target = children[offset - 1];
+        toEnd = true;
+      }
+    }
+  }
+  if (!isBlockElement(target)) return { node, offset };
+
+  let current: Node = target;
+  while (current.nodeType === 1) {
+    const el = current as Element;
+    if (el.tagName === "BR" || el.tagName === "HR" || el.tagName === "IMG") break;
+    const kids = el.childNodes;
+    if (!kids.length) return { node: el, offset: 0 };
+    if (toEnd) {
+      // Skip a trailing placeholder <br> so the caret sits before it.
+      let lastIndex = kids.length - 1;
+      if (
+        lastIndex >= 0 &&
+        kids[lastIndex]?.nodeType === 1 &&
+        (kids[lastIndex] as Element).tagName === "BR"
+      ) {
+        if (lastIndex === 0) return { node: el, offset: 0 };
+        lastIndex--;
+      }
+      const next = kids[lastIndex];
+      if (!next) return { node: el, offset: 0 };
+      if (next.nodeType === 3) return { node: next, offset: (next as Text).length };
+      if (next.nodeType === 1 && (next as Element).tagName === "BR")
+        return { node: el, offset: lastIndex };
+      current = next;
+    } else {
+      const first = kids[0];
+      if (!first) return { node: el, offset: 0 };
+      if (first.nodeType === 3) return { node: first, offset: 0 };
+      if (first.nodeType === 1 && (first as Element).tagName === "BR")
+        return { node: el, offset: 0 };
+      current = first;
+    }
+  }
+  return { node: current, offset: 0 };
+}
+
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   const value = values[index];
   if (value === undefined) throw new RangeError(`${label} index ${String(index)} is out of range`);
@@ -365,6 +489,7 @@ export async function buildRichTextProjection(
     },
     readSelection(
       selection: Selection,
+      shadowRoots: readonly ShadowRoot[] = [],
     ):
       | { readonly type: "echo" | "outside" }
       | { readonly type: "selection"; readonly selection: RichTextTreeSelection } {
@@ -372,24 +497,19 @@ export async function buildRichTextProjection(
       if (!installed) throw new Error("Rich projection is not installed");
       const host = nodes.get(root);
       if (!host || !host.isConnected) throw new Error("Rich selection host is not mounted");
-      if (
-        !selection.anchorNode ||
-        !selection.focusNode ||
-        !host.contains(selection.anchorNode) ||
-        !host.contains(selection.focusNode)
-      )
-        return { type: "outside" };
+      const endpoints = readSelectionEndpoints(selection, host, shadowRoots);
+      if (!endpoints) return { type: "outside" };
 
       const observed = {
-        anchor: point(selection.anchorNode, selection.anchorOffset),
-        focus: point(selection.focusNode, selection.focusOffset),
+        anchor: point(endpoints.anchorNode, endpoints.anchorOffset),
+        focus: point(endpoints.focusNode, endpoints.focusOffset),
       };
       if (
         echo &&
-        echo.anchorNode === selection.anchorNode &&
-        echo.anchorOffset === selection.anchorOffset &&
-        echo.focusNode === selection.focusNode &&
-        echo.focusOffset === selection.focusOffset
+        echo.anchorNode === endpoints.anchorNode &&
+        echo.anchorOffset === endpoints.anchorOffset &&
+        echo.focusNode === endpoints.focusNode &&
+        echo.focusOffset === endpoints.focusOffset
       )
         return { type: "echo" };
       echo = null;

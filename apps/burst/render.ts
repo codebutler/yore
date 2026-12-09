@@ -2,7 +2,7 @@
 // This module contains only Burst model values. The platform renderer owns the
 // lowering to a concrete drawing implementation.
 
-import { bbox, unionBox } from "./model.ts";
+import { bbox, polygonVertices, unionBox } from "./model.ts";
 import type {
   BurstBox,
   BurstDoc,
@@ -12,6 +12,7 @@ import type {
   BurstObj,
   BurstPathPoint,
   BurstSlice,
+  BurstSnapGuide,
   BurstStroke,
   BurstSymbol,
 } from "./burst-types.ts";
@@ -23,7 +24,7 @@ import type {
   VectorCanvasPathPoint,
   VectorCanvasStroke,
   VectorCanvasTransform,
-} from "../../sdk/platform/renderer/vector-canvas-contract.ts";
+} from "../../sdk/gui/canvas.ts";
 import type { VectorSurfaceBuilder } from "./vector-surface.ts";
 
 function requiredAt<T>(values: readonly T[], index: number, label: string): T {
@@ -75,11 +76,41 @@ function stroke(value: BurstStroke | null | undefined): VectorCanvasStroke | und
 
 function effects(values: BurstEffect[] | undefined): readonly VectorCanvasEffect[] | undefined {
   if (!values?.length) return undefined;
-  return values.map((effect) =>
-    effect.type === "shadow" || effect.type === "glow"
-      ? { ...effect, color: sceneColor(effect.color) }
-      : effect,
-  );
+  const active = values.filter((fx) => fx.enabled !== false);
+  if (!active.length) return undefined;
+  return active.map((effect): VectorCanvasEffect => {
+    if (effect.type === "shadow") {
+      return {
+        type: "shadow",
+        color: sceneColor(effect.color),
+        blur: effect.blur,
+        dx: effect.dx,
+        dy: effect.dy,
+        ...(effect.inner ? { inner: true } : {}),
+      };
+    }
+    if (effect.type === "glow") {
+      return { type: "glow", color: sceneColor(effect.color), blur: effect.blur };
+    }
+    if (effect.type === "bevel") {
+      return {
+        type: "bevel",
+        ...(effect.mode === undefined ? {} : { mode: effect.mode }),
+        depth: effect.depth,
+        soft: effect.soft,
+        ...(effect.angle === undefined ? {} : { angle: effect.angle }),
+      };
+    }
+    if (effect.type === "blur") {
+      return { type: "blur", amount: effect.amount };
+    }
+    return {
+      type: "adjust",
+      brightness: effect.brightness,
+      ...(effect.contrast === undefined ? {} : { contrast: effect.contrast }),
+      saturation: effect.saturation,
+    };
+  });
 }
 
 function transform(obj: BurstObj): VectorCanvasTransform | undefined {
@@ -164,6 +195,16 @@ function geometry(obj: BurstObj): VectorCanvasNode | null {
         cy: obj.y + obj.h / 2,
         radiusX: obj.w / 2,
         radiusY: obj.h / 2,
+      },
+      common,
+    );
+  }
+  if (obj.kind === "polygon") {
+    return base(
+      {
+        kind: "path",
+        rings: [polygonVertices(obj)],
+        closed: true,
       },
       common,
     );
@@ -337,13 +378,52 @@ function outline(box: BurstBox, zoom: number, dashed: boolean): VectorCanvasNode
   };
 }
 
+function appendPixelGrid(
+  nodes: VectorCanvasNode[],
+  doc: BurstDoc,
+  zoom: number,
+  showGrid: boolean,
+): void {
+  if (!showGrid) return;
+  const step = zoom >= 4 ? 1 : zoom >= 2 ? 8 : 16;
+  const maxLines = 260;
+  if (doc.width / step + doc.height / step > maxLines) return;
+  const color = Color.rgb(120, 140, 170).withOpacity(step === 1 ? 0.22 : 0.18);
+  const width = 1 / zoom;
+  for (let x = step; x < doc.width; x += step) {
+    nodes.push({ kind: "line", x1: x, y1: 0, x2: x, y2: doc.height, stroke: { color, width } });
+  }
+  for (let y = step; y < doc.height; y += step) {
+    nodes.push({ kind: "line", x1: 0, y1: y, x2: doc.width, y2: y, stroke: { color, width } });
+  }
+}
+
+function appendGuides(
+  nodes: VectorCanvasNode[],
+  guides: readonly BurstSnapGuide[] | null | undefined,
+  zoom: number,
+): void {
+  if (!guides?.length) return;
+  const color = Color.hex("#ff2e93");
+  const width = 1 / zoom;
+  for (const g of guides) {
+    nodes.push(
+      g.axis === "x"
+        ? { kind: "line", x1: g.at, y1: g.from, x2: g.at, y2: g.to, stroke: { color, width } }
+        : { kind: "line", x1: g.from, y1: g.at, x2: g.to, y2: g.at, stroke: { color, width } },
+    );
+  }
+}
+
 export function drawPathEdit(
   surface: VectorSurfaceBuilder,
   doc: BurstDoc,
   path: BurstObj,
   zoom = 1,
+  showGrid = false,
 ): void {
   const nodes: VectorCanvasNode[] = [];
+  appendPixelGrid(nodes, doc, zoom, showGrid);
   const as = 7 / zoom;
   const hr = 4 / zoom;
   const points = path.points ?? [];
@@ -393,8 +473,11 @@ export function drawSelection(
   marquee: BurstBox | null = null,
   zoom = 1,
   slices: BurstSlice[] | null = null,
+  guides: readonly BurstSnapGuide[] | null = null,
+  showGrid = false,
 ): void {
   const nodes: VectorCanvasNode[] = [];
+  appendPixelGrid(nodes, doc, zoom, showGrid);
   for (const s of slices ?? []) {
     nodes.push({
       kind: "rectangle",
@@ -474,6 +557,7 @@ export function drawSelection(
     const union = unionBox(list);
     if (union) nodes.push(outline(union, zoom, true));
   }
+  appendGuides(nodes, guides, zoom);
   if (marquee)
     nodes.push({
       kind: "rectangle",

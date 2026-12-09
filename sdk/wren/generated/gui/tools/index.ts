@@ -13,7 +13,6 @@ import { DockLayout } from "./DockLayout.ts";
 import { DockLayoutValue } from "./DockLayoutValue.ts";
 import { DockTree } from "./DockTree.ts";
 import { DesignSurface } from "./DesignSurface.ts";
-import { DocumentTabs } from "./DocumentTabs.ts";
 import { DocumentLayout } from "./DocumentLayout.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
@@ -22,13 +21,13 @@ import { PropertyValueRequest } from "./PropertyValueRequest.ts";
 import { ToolPaletteGroupPick } from "./ToolPaletteGroupPick.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
+import { DockPanelAdoptRequest } from "./DockPanelAdoptRequest.ts";
 import { DockAnchor } from "./DockAnchor.ts";
 import { DockAutoHide } from "./DockAutoHide.ts";
 import { DockFloating } from "./DockFloating.ts";
 import { DesignHandleDoubleClick } from "./DesignHandleDoubleClick.ts";
 import { DesignContextMenu } from "./DesignContextMenu.ts";
 import { DesignConnect } from "./DesignConnect.ts";
-import { DocumentTab } from "./DocumentTab.ts";
 import { DocumentAdoptRequest } from "./DocumentAdoptRequest.ts";
 import { DocumentTearOffRequest } from "./DocumentTearOffRequest.ts";
 import { DocumentTabMenuRequest } from "./DocumentTabMenuRequest.ts";
@@ -49,11 +48,6 @@ import { DesignSurfaceActivateEvent } from "./DesignSurfaceActivateEvent.ts";
 import { DesignSurfaceDismissEvent } from "./DesignSurfaceDismissEvent.ts";
 import { DesignSurfaceGestureEvent } from "./DesignSurfaceGestureEvent.ts";
 import { DesignSurfacePreviewEvent } from "./DesignSurfacePreviewEvent.ts";
-import { DocumentTabsPaneNeededEvent } from "./DocumentTabsPaneNeededEvent.ts";
-import { DocumentTabsCloseEvent } from "./DocumentTabsCloseEvent.ts";
-import { DocumentTabsReorderEvent } from "./DocumentTabsReorderEvent.ts";
-import { DocumentTabsAdoptEvent } from "./DocumentTabsAdoptEvent.ts";
-import { DocumentTabsActivateEvent } from "./DocumentTabsActivateEvent.ts";
 import { DocumentLayoutPaneNeededEvent } from "./DocumentLayoutPaneNeededEvent.ts";
 import { DocumentLayoutCloseEvent } from "./DocumentLayoutCloseEvent.ts";
 import { DocumentLayoutEmptyEvent } from "./DocumentLayoutEmptyEvent.ts";
@@ -71,7 +65,6 @@ export {
   DockLayoutValue,
   DockTree,
   DesignSurface,
-  DocumentTabs,
   DocumentLayout,
   PropertyFormulaRequest,
   PropertyEdit,
@@ -80,13 +73,13 @@ export {
   ToolPaletteGroupPick,
   ArtboardSize,
   ArtboardResize,
+  DockPanelAdoptRequest,
   DockAnchor,
   DockAutoHide,
   DockFloating,
   DesignHandleDoubleClick,
   DesignContextMenu,
   DesignConnect,
-  DocumentTab,
   DocumentAdoptRequest,
   DocumentTearOffRequest,
   DocumentTabMenuRequest,
@@ -107,11 +100,6 @@ export {
   DesignSurfaceDismissEvent,
   DesignSurfaceGestureEvent,
   DesignSurfacePreviewEvent,
-  DocumentTabsPaneNeededEvent,
-  DocumentTabsCloseEvent,
-  DocumentTabsReorderEvent,
-  DocumentTabsAdoptEvent,
-  DocumentTabsActivateEvent,
   DocumentLayoutPaneNeededEvent,
   DocumentLayoutCloseEvent,
   DocumentLayoutEmptyEvent,
@@ -119,7 +107,7 @@ export {
   DocumentLayoutPressEvent,
 };
 
-/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentTabs, DocumentLayout, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, PropertyValueRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentTab, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, DocumentWindowRect, DocumentTearOffRestore, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentTabsPaneNeededEvent, DocumentTabsCloseEvent, DocumentTabsReorderEvent, DocumentTabsAdoptEvent, DocumentTabsActivateEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
+/** `import "gui/tools" for Tools, PropertyGrid, ToolPalette, Artboard, WindowFramePreview, WindowFrameFlags, WindowFrameInsets, DockLayout, DockLayoutValue, DockTree, DesignSurface, DocumentLayout, PropertyFormulaRequest, PropertyEdit, PropertyPathRequest, PropertyValueRequest, ToolPaletteGroupPick, ArtboardSize, ArtboardResize, DockPanelAdoptRequest, DockAnchor, DockAutoHide, DockFloating, DesignHandleDoubleClick, DesignContextMenu, DesignConnect, DocumentAdoptRequest, DocumentTearOffRequest, DocumentTabMenuRequest, DocumentLayoutValue, DocumentLayoutGroup, DocTree, DocumentWindowRect, DocumentTearOffRestore, PropertyGridRowContextEvent, PropertyGridSelectEvent, ToolPalettePickEvent, ToolPaletteLockEvent, ToolPaletteActionEvent, ToolPaletteToggleEvent, DockLayoutPanelNeededEvent, DesignSurfaceSelectionChangeEvent, DesignSurfaceActivateEvent, DesignSurfaceDismissEvent, DesignSurfaceGestureEvent, DesignSurfacePreviewEvent, DocumentLayoutPaneNeededEvent, DocumentLayoutCloseEvent, DocumentLayoutEmptyEvent, DocumentLayoutActivateEvent, DocumentLayoutPressEvent` */
 export const MODULE = {
   path: "gui/tools",
   file: "sdk/gui/tools.ts",
@@ -135,7 +123,6 @@ export const MODULE = {
     DockLayoutValue,
     DockTree,
     DesignSurface,
-    DocumentTabs,
     DocumentLayout,
     PropertyFormulaRequest,
     PropertyEdit,
@@ -144,13 +131,13 @@ export const MODULE = {
     ToolPaletteGroupPick,
     ArtboardSize,
     ArtboardResize,
+    DockPanelAdoptRequest,
     DockAnchor,
     DockAutoHide,
     DockFloating,
     DesignHandleDoubleClick,
     DesignContextMenu,
     DesignConnect,
-    DocumentTab,
     DocumentAdoptRequest,
     DocumentTearOffRequest,
     DocumentTabMenuRequest,
@@ -171,11 +158,6 @@ export const MODULE = {
     DesignSurfaceDismissEvent,
     DesignSurfaceGestureEvent,
     DesignSurfacePreviewEvent,
-    DocumentTabsPaneNeededEvent,
-    DocumentTabsCloseEvent,
-    DocumentTabsReorderEvent,
-    DocumentTabsAdoptEvent,
-    DocumentTabsActivateEvent,
     DocumentLayoutPaneNeededEvent,
     DocumentLayoutCloseEvent,
     DocumentLayoutEmptyEvent,

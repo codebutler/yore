@@ -77,7 +77,8 @@ idle heavy runner.) Before this, `MAX_RUNNERS=1` let one Omnia rebuild queue
 every PR's checks for hours. **Any job that can run longer than ~15 minutes
 goes on `[self-hosted, linux, ARM64, lima, heavy]`**: today the disc
 workflows (`omnia-disc`, `atlas-*-disc`, `gecko-disc`,
-`machines-tools-discs`, `mirror-winxp-disc`) and `busybox-rebuild`. Each
+`machines-tools-discs`, `mirror-winxp-disc`, `publish-staged-disc`) and
+`busybox-rebuild`. Each
 runner container keeps `RUNNER_MEMORY=4500m`, so three at once fit in the
 VM. (The heavy runner's container has 8 GB since 2026-11-20, as stated
 when the Atlas shapefile workflow was written; check
@@ -175,9 +176,12 @@ Pinned to Node 22:
   `--no-check-dest`). Manual only (`workflow_dispatch`, input `publish`
   default `false`), on the heavy pool, concurrency group
   `atlas-history-disc` (not shared with `atlas-vintage-disc`)
-- `publish-staged-disc.yml` — `node -e` verify + pointer steps (publishes a
-  disc built outside CI from a `disc-<pkg>` prerelease's `<pkg>.iso` +
-  `<pkg>.iso.json`, checked by length and sha256; rclone to R2)
+- `publish-staged-disc.yml` — `node -e` verify + pointer steps, and
+  `node scripts/publish-staged.mjs` in manifest mode (publishes a disc built
+  outside CI from a `disc-<pkg>` prerelease: `<pkg>.iso` + `<pkg>.iso.json`,
+  or any files listed in `<pkg>.publish.json`, checked by length and sha256;
+  rclone to R2, the pointer last). Manual only, on the heavy pool (a 2 GB
+  package runs past 15 minutes)
 - `linux-debian-mirror.yml` — Node 22 before Bun setup. Manual only, on the
   heavy pool, with its own `linux-debian-mirror` concurrency group and
   `cancel-in-progress: false`. Verifies the selected unkernel release by
@@ -200,11 +204,15 @@ Pinned to Node 22:
   Manual only (`workflow_dispatch`): a merge to `main` never republishes it.
   Input `year` is one of the record years 1992, 1999, 2000, 2002, 2003,
   2005, 2006, the shapefile years 2007–2025, or `all` (all 26, one at a time:
-  `max-parallel: 1`). Runs on `[self-hosted, linux, ARM64, lima, heavy]`.
+  `max-parallel: 1`), and optional `years` (a JSON array of years such as
+  `["1992","1999"]`) overrides `year` when non-empty. Runs on
+  `[self-hosted, linux, ARM64, lima, heavy]`.
   A step after
   `bun install` runs `scripts/atlas/tiger/vintage-params.ts` (tested), which
-  writes the year's effective source and `ATLAS_POOL` to `$GITHUB_OUTPUT`:
-  2025, which UChicago lacks, reads Census whatever `source` says, and
+  writes the year's effective `source`, `ATLAS_POOL`, and `ATLAS_NET` to
+  `$GITHUB_OUTPUT`:
+  2025, which UChicago lacks, reads Census whatever `source` says with
+  `ATLAS_NET=1` (as does any explicit `source=census` run), and
   shapefile years run at `ATLAS_POOL` 4 (record years keep the build's 6).
   The build step and the oracle step read those outputs, so year logic
   stays out of the YAML. Input `source` (default
@@ -218,9 +226,12 @@ Pinned to Node 22:
   The digest step also runs after a failed build that left its
   `<iso>.json`, so a disc over the CD (the build removes the ISO and exits
   1) is reported with its sizes.
-  Inputs `states` (default `all`) and `publish` (default `false`): without
-  `publish`, the channel-version, rclone-install, oracle and R2-upload steps
-  are skipped and the run only builds and prints the disc's sizes. With
+  Inputs `states` (default `"all,60,66,69,72,78"` — all 50 states, DC, and the
+  five inhabited territories) and `publish` (default `false`): when the build
+  includes all five territories (`60,66,69,72,78`), a `Verify US territories`
+  step runs `scripts/atlas/verify-territories.ts` before the Census oracle and
+  upload. Without `publish`, the channel-version, rclone-install, oracle and
+  R2-upload steps are skipped and the run only builds, reports, and verifies. With
   `publish` and the resolved source `uchicago`, a step before any upload runs
   `tiger/build-oracle.mjs` over the build's `<iso>.sources.json`: a sample of
   its UChicago archives (Middlesex CT first, the rest spread across states)

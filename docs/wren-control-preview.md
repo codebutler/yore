@@ -1,7 +1,7 @@
 # UserControl design painting through generated Canvas events
 
-R19 of the [thin-runtime plan](superpowers/plans/2026-11-03-thin-wren-runtime.md)
-uses the generated `Canvas.onPaint` binding. The preview still requires both
+Uses the generated `Canvas.onPaint` binding (from the thin-Wren-runtime work,
+`blog/2026-11-05-generated-preview-without-desktop-access.md`). The preview still requires both
 `#previewCanvas` naming an existing Canvas and a static `designPaint(painter,
 data)` method. No form, control Load, or live timer is started.
 

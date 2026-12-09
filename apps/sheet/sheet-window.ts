@@ -49,7 +49,7 @@ import {
   insertFancyText,
   editFancyTextById,
 } from "./sheet-images.ts";
-import { createWindowInstanceKey } from "../../sdk/system/windows/internal/window-instance.ts";
+import { createWindowInstanceKey } from "../../sdk/system/windows/state.ts";
 import { environmentOf, mountedEnvironmentOf } from "../../sdk/gui/environment.ts";
 import { propertyAt } from "../../sdk/std/record.ts";
 import type { ShareInfo } from "../../sdk/net/yorelink/share.ts";

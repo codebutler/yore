@@ -22,7 +22,8 @@ import type {
 } from "../sdk/system/icons.ts";
 import type { FileEntry } from "../sdk/system/files/internal/entries.ts";
 import { mountWindow } from "../sdk/system/windows/mount.ts";
-import { APPS, openApp, loadAppModule } from "../sdk/system/apps.ts";
+import { APPS, openApp } from "../sdk/system/apps.ts";
+import { Surf } from "../sdk/system/scripting/clients.ts";
 import { folder, stat as vfsStat, list as vfsList } from "../sdk/system/files.ts";
 import { openEntry } from "../sdk/system/files/internal/file-opener.ts";
 import { glyphForEntry, glyphFromName } from "../sdk/system/icons.ts";
@@ -200,8 +201,7 @@ async function dispatch(raw: string) {
 
   // 1. http(s) URL → Surf app, always navigate (don't toggle).
   if (/^https?:\/\//i.test(value)) {
-    const mod = await loadAppModule("surf");
-    await mod.show?.({ url: value });
+    await Surf.openWindow({ url: value });
     return true;
   }
 
@@ -235,8 +235,7 @@ async function dispatch(raw: string) {
   }
 
   // 5. Fallback: treat as a bare URL token. Mirrors Surf's own URL bar.
-  const mod = await loadAppModule("surf");
-  await mod.show?.({ url: "https://" + value });
+  await Surf.openWindow({ url: "https://" + value });
   return true;
 }
 

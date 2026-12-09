@@ -25,7 +25,7 @@ import {
   hideWindowGroup,
   requestAttention,
 } from "../../sdk/system/windows.ts";
-import { onBrowserOffline, onVisibilityChange } from "../../sdk/platform/lifecycle.ts";
+import { onBrowserOffline, onVisibilityChange } from "../../sdk/system/lifecycle.ts";
 import { toggleAppVisibility, quitApp } from "../../sdk/system/apps.ts";
 import { on as busOn, emit as busEmit } from "../../sdk/system/bus.ts";
 import { alertDialog, confirmDialog, promptDialog } from "../../sdk/system/dialog.ts";
@@ -50,7 +50,7 @@ import {
 } from "../../sdk/system/identity.ts";
 import { identiconSvg } from "../../sdk/std/identicon.ts";
 import { ensureOnline, networkState } from "../../sdk/system/yorenet.ts";
-import { autogenScreenName } from "../../sdk/system/identity/internal/screen-names.ts";
+import { autogenScreenName } from "../../sdk/system/identity/screen-names.ts";
 import { active as screensaverActive } from "../../sdk/system/screensaver.ts";
 import {
   getLobby,
@@ -84,7 +84,7 @@ import {
   traceChatSignatureReject,
   encryptForPeerAsMe,
   decryptFromPeerAsMe,
-} from "../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/protocol.ts";
 import { createImProof, storedChatSigvMatches } from "../../sdk/system/chat-proof.ts";
 import { verifyProof } from "../../sdk/system/proof.ts";
 import type { ImMsg, RoomMsg } from "./store.ts";
@@ -99,16 +99,16 @@ import type {
   TypingPayload,
   InvitePayload,
   InviteInner,
-} from "../../sdk/net/chat/internal/protocol.ts";
+} from "../../sdk/net/chat/protocol.ts";
 import { sanitizeMessageBody } from "../../sdk/net/chat/message.ts";
-import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/internal/sounds.ts";
-import { log, dbg, shortPub } from "../../sdk/net/chat/internal/debug.ts";
+import { doorOpen, doorSlam, knock } from "../../sdk/net/chat/protocol.ts";
+import { log, dbg, shortPub } from "../../sdk/net/chat/protocol.ts";
 import { issueWarn, handleIncomingWarn, warnLevel } from "./warnings.ts";
 import { awayMessage, buzzFlag, setAwayMessage, setBuzzFlag } from "./prefs.ts";
 import { rooms as chatRooms } from "../../sdk/net/chat.ts";
 import * as buzzScripts from "./scripts/index.ts";
 import type { ScriptsStorage } from "./scripts/index.ts";
-import { readLocalStorage, writeLocalStorage } from "../../sdk/platform/storage.ts";
+import { readLocalStorage, writeLocalStorage } from "../../sdk/system/prefs/storage.ts";
 import { openScriptsMenu } from "./scripts/menu.ts";
 import { STATUS_LABEL } from "./buzz-model.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -140,7 +140,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SCRIPTS_DISABLED_KEY = "yore.buzz.disabledScripts";
 
 // The scripts subsystem's storage capability — a thin ScriptsStorage
-// adapter over sdk/platform/storage.ts's localStorage seam, built here
+// adapter over sdk/system/prefs/storage.ts's localStorage seam, built here
 // (not in sdk/net/chat/internal/) since the app layer is where DOM/platform capabilities
 // get wired for a DOM-free consumer.
 function createScriptsStorage(): ScriptsStorage {
@@ -512,12 +512,8 @@ export function create() {
     const card =
       existing ||
       (await ab.upsert({ title: name || "(unnamed)", buddiesPubkey: pubkey, body: "" }));
-    const { loadAppModule } = await import("../../sdk/system/apps.ts");
-    // "cards" isn't statically typed on the app-registry seam (loadAppModule
-    // resolves any app id), so this stays implicit-any at the dynamic-import
-    // boundary — same posture as currentIdentity()'s untyped-JS calls below.
-    const cardsMod = await loadAppModule("cards");
-    await cardsMod.show?.({ focusCardId: card.id });
+    const { Cards } = await import("../../sdk/system/scripting/clients.ts");
+    await Cards.focusCard({ id: card.id });
   }
 
   // `from` is the window the action was invoked from (the buddy list, or the

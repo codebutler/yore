@@ -56,9 +56,11 @@ import { manifest as archiverManifest } from "../apps/archiver/manifest.ts";
 import { manifest as retroManifest } from "../apps/retro/manifest.ts";
 import { manifest as classicubeManifest } from "../apps/classicube/manifest.ts";
 import { manifest as doomManifest } from "../apps/doom/manifest.ts";
-import { manifest as wineManifest } from "../apps/wine/manifest.ts";
+import { manifest as wineManifest } from "../apps/berrrywine/manifest.ts";
 import { manifest as executorManifest } from "../apps/executor/manifest.ts";
+import { manifest as champagneManifest } from "../apps/champagne/manifest.ts";
 import { manifest as dosboxManifest } from "../apps/dosbox/manifest.ts";
+import { manifest as pumpkinManifest } from "../apps/pumpkin/manifest.ts";
 import { manifest as flashManifest } from "../apps/flash/manifest.ts";
 import { manifest as scummvmManifest } from "../apps/scummvm/manifest.ts";
 import { manifest as tic80Manifest } from "../apps/tic80/manifest.ts";
@@ -133,9 +135,11 @@ export const APP_TABLE: Readonly<Record<string, AppManifest>> = Object.freeze({
   doom: doomManifest,
   // wine before dosbox: both could claim .exe — wine takes it by registration
   // order and content-sniffs DOS programs back over to dosbox.
-  wine: wineManifest,
+  berrrywine: wineManifest,
   executor: executorManifest,
+  champagne: champagneManifest,
   dosbox: dosboxManifest,
+  pumpkin: pumpkinManifest,
   flash: flashManifest,
   scummvm: scummvmManifest,
   tic80: tic80Manifest,

@@ -1,5 +1,5 @@
 // hub-view.ts — the "Executor" hub window: the Start-menu launch target,
-// modelled on Wine's catalog (apps/wine/catalog-view.ts). ONE window with
+// modelled on Wine's catalog (apps/berrrywine/catalog-view.ts). ONE window with
 // three tabs:
 //   • Applications — installed and available Mac software in one gallery.
 //     Opening an installed row spawns
@@ -106,9 +106,9 @@ function buildSettingsPane(opts: ExecutorHubOpts): Box {
     });
 
   const appearanceSelect = new Select([
+    { value: "platinum", label: "Platinum (Mac OS 8/9, default)" },
     { value: "mac", label: "Mac (System 7)" },
     { value: "windows", label: "Windows (blue title bars)" },
-    { value: "platinum", label: "Platinum (Mac OS 8/9)" },
   ])
     .grow()
     .value(prefs.appearance)

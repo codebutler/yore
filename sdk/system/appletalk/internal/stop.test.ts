@@ -299,9 +299,9 @@ test("a stop with a grace period warns the Mac first, and a copy it finishes in 
   const { host, server, mac, warnings } = await serve(vfs);
   const stopping = stop(server, host, 1000, 2);
   // The AFP 2.1 attention: shutdown (0x8000) with a server message
-  // (0x2000), in 1 minute (2 s rounded up).
+  // (0x2000), in 0 minutes (2 s rounded down: "shutting down now").
   await until(() => mac.attentions.length > 0);
-  expect(mac.attentions[0]).toBe(0xa001);
+  expect(mac.attentions[0]).toBe(0xa000);
   // Still served during the grace: a whole new file lands.
   await create(mac, "Late");
   await writeFork(mac, "Late", bytes(2000, 3), true);

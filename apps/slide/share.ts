@@ -12,13 +12,13 @@
 // remote change (it lives in the app closure, next to renderCard).
 
 import { isRecord } from "../../sdk/std/record.ts";
-import { createYoreLink } from "../../sdk/net/yorelink/internal/yorelink-doc.ts";
+import { createYoreLink } from "../../sdk/net/yorelink/collab.ts";
 import {
   snapshotUnits,
   pushUnits,
   readUnits,
   type ModelUnit,
-} from "../../sdk/net/yorelink/internal/model-diff.ts";
+} from "../../sdk/net/yorelink/collab.ts";
 import { type Y } from "../../vendor/yjs/yjs.mjs";
 
 function cloneUnits(value: unknown): Record<string, unknown> {

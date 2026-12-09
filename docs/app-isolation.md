@@ -1,6 +1,7 @@
 # Spec: inter-app isolation + the cross-app ABI
 
-Status: **draft** · Owner: Eric · Supersedes the ad-hoc cross-app patterns in
+**Issue:** #2712
+Status: **implemented** · Owner: Eric · Supersedes the ad-hoc cross-app patterns in
 `CLAUDE.md` ("No cross-app imports" / "launching another app") and extends
 `docs/cross-app-scripting.md`.
 
@@ -314,9 +315,10 @@ Incremental, app-by-app, desktop stays working throughout.
    bus-only — the boundary is already drawn, so this becomes a hosting change,
    not an app-by-app rewrite.
 
-### Already shipped (foundation)
-- Zod arg-schema validation in the dispatcher + the calc pilot (§4).
-- `scripting:` manifest field + lazy handler module (`docs/cross-app-scripting.md`
-  §7).
-- The DOM-free calc app (`view.ts`/`engine.ts`/`scripting.ts` pass a no-dom check today).
-- One strict root `tsconfig.json` for all `.ts` (the split in §5 forks from it).
+### Shipped implementation
+- **No-DOM compilation gates (§5):** `tsconfig.programs-nodom.json` (`scripts/check-programs-nodom.mjs`), `tsconfig.gui.nodom.json`, `tsconfig.std.nodom.json`, `tsconfig.calc.nodom.json`, and `scripts/check-app-nodom.mjs` enforce DOM-free and native-canvas-free program code across `apps/`, `shell/`, and `sdk/{std,gui,system,net,lib,wren}`.
+- **Static isolation gates:** `scripts/check-public-imports.mjs`, `scripts/check-layer-direction.mjs`, and `scripts/check-cross-app-load.mjs` statically prevent cross-app imports, upward tier imports, direct cross-app `loadAppModule()` calls (with a delete-only 2-site live-object allowlist for `terminal → linux.openConsole()` and `wrench → terminal.openWith({ command })`), and any reintroduction of `jsMethod`.
+- **Unified dispatcher seam & gating policy (§2, §8):** `tell()` (`sdk/system/scripting/apps.ts`, re-exported as `tellApp` from `sdk/system/scripting.ts`) routes desktop TypeScript callers (no `Program` or a `trusted` app-factory `Program`) through a shared trusted dispatcher while gating untrusted script `Program`s via `appControlGate(signal)`. Butler's `tell_app` uses `tellApp` directly.
+- **Typed `verb(input, output, run)` contract (§4):** `sdk/system/scripting/verb.ts` + dispatcher input (`BAD_ARGS`) and output (`BAD_RESULT`) schema validation in `sdk/wren/app-dispatch.ts`. All 15 scriptable apps (`butler`, `buzz`, `calc`, `calendar`, `cards`, `chirp`, `dosbox`, `filer`, `mail`, `slide`, `stickies`, `surf`, `terminal`, `text`, `wrench`) expose `scripting.ts` `verb()` records, and `jsMethod` is retired from manifests, `dictionary.ts`, and `app-dispatch.ts`.
+- **Code-generated typed app clients + CI gate (§4):** `scripts/build-app-clients.mjs` generates self-contained typed clients in `sdk/system/scripting/clients.ts` (15 apps, 56 verbs, zero cross-app imports) checked by `bun run typecheck` (`--check`). All serializable cross-app callers route through `sdk/system/scripting/clients.ts`.
+- **Worker-per-app sandbox isolation (§9):** Worker-hosted apps (`sdk/system/apps/internal/worker/app-worker.ts` ↔ `app-worker-client.ts`) refuse `loadAppModule()` and route `tell()` / typed-client calls across the worker boundary via the `scripting.tell` RPC transport (`sdk/system/scripting/internal/tell-transport.ts`).

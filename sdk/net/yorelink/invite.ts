@@ -13,57 +13,16 @@
 
 import { signSystem, verifySystem } from "../../system/identity/internal/system-signature.ts";
 import { bytesToHex, hexToBytes } from "../../std/hex.ts";
+export {
+  randomSecret,
+  randomNonce,
+  roomIdForSecret,
+  buildJoinUrl,
+  parseJoinParams,
+  validChallengeNonce,
+} from "../../system/invite.ts";
 
 export const CHALLENGE_TAG = "yore-link-host-challenge-v1";
-
-const enc = new TextEncoder();
-
-function b64url(bytes: Uint8Array<ArrayBuffer>) {
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-export function randomSecret() {
-  return b64url(crypto.getRandomValues(new Uint8Array(32)));
-}
-
-export function randomNonce() {
-  return b64url(crypto.getRandomValues(new Uint8Array(16)));
-}
-
-// Public, one-way room id. Relays see only this hash; the secret stays in the link.
-export async function roomIdForSecret(secret: string) {
-  const hash = await crypto.subtle.digest("SHA-256", enc.encode("yore-room|" + secret));
-  return b64url(new Uint8Array(hash));
-}
-
-// `scheme` is the app's registry id (e.g. 'text', 'paint').
-export function buildJoinUrl({
-  scheme,
-  secret,
-  hostPubkey,
-}: {
-  scheme: string;
-  secret: string;
-  hostPubkey: string;
-}) {
-  const qs = new URLSearchParams({ s: secret, k: hostPubkey }).toString();
-  return `${scheme}:join?${qs}`;
-}
-
-// `url` is the URL object url-schemes hands to openUrl(url, parsed).
-export function parseJoinParams(url: URL | null | undefined) {
-  if (!url || url.pathname !== "join") return null;
-  const secret = url.searchParams.get("s");
-  const hostPubkey = url.searchParams.get("k");
-  if (!secret || !hostPubkey) return null;
-  return { secret, hostPubkey };
-}
-
-export function validChallengeNonce(nonce: unknown): nonce is string {
-  return typeof nonce === "string" && /^[A-Za-z0-9_-]{22}$/.test(nonce);
-}
 
 // Host side: sign a domain-separated challenge with the desktop identity.
 export async function signRoomNonce(hostPubkey: string, roomId: string, nonce: string) {

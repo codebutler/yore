@@ -24,6 +24,14 @@ import type { EngineSessionFactory, WebContentSessionFactory } from "./engine-se
 export type { DockFloatHost, DockFloatRequest } from "./dock-float-host.ts";
 export type { WindowShowRequest } from "./window-presenter.ts";
 
+/** A single-line text prompt opened as a sheet on a window (`WindowHost.prompt`). */
+export interface WindowPromptRequest {
+  readonly message: string;
+  readonly title?: string;
+  readonly defaultValue?: string;
+  readonly okLabel?: string;
+}
+
 /** Puts windows built in code on the host's desktop (`Window.show()`). */
 export interface WindowHost {
   /** Put `win` on the desktop and show it. A host that mounts it later
@@ -46,6 +54,12 @@ export interface WindowHost {
    *  `toolbar.customize` command); settles when the sheet closes. Absent: the
    *  host has no such sheet, and the command says so. */
   customizeToolbar?(win: Window): Promise<void>;
+  /** Open the About dialog for `win`'s app (its `app.about` command); settles
+   *  when the dialog closes. Absent: the host has no About dialog. */
+  showAbout?(win: Window): Promise<void>;
+  /** Ask the user for a line of text in a sheet on `win` (e.g. Save Layout…);
+   *  resolves to the entered string, or null when cancelled. */
+  prompt?(win: Window, request: WindowPromptRequest): Promise<string | null>;
 }
 
 /** The files a FileList, FolderList or `Image.file` reads. Either call may

@@ -1,3 +1,5 @@
+import { CREDITS } from "../../sdk/system/apps/credits.ts";
+
 // ROM extensions per system. The system key doubles as the EmulatorJS
 // `EJS_core` value (it resolves system → core internally: nes→fceumm,
 // snes→snes9x, gb→gambatte, gba→mgba, segaMD/segaMS/segaGG→
@@ -35,6 +37,15 @@ export const manifest = {
   icon: "px-gamepad",
   description:
     "Multi-system retro console emulator — NES, SNES, Game Boy/Color, Game Boy Advance, Genesis/Mega Drive, Master System, and Game Gear ROMs.",
+  credits: [
+    CREDITS.emulatorJs,
+    CREDITS.coreFceumm,
+    CREDITS.coreSnes9x,
+    CREDITS.coreGambatte,
+    CREDITS.coreMgba,
+    CREDITS.coreGenesisPlusGx,
+    CREDITS.retroHomebrewRoms,
+  ],
   keywords: [
     "emulator",
     "console",

@@ -13,7 +13,7 @@ import {
 import { Menu, type Window } from "../../sdk/gui/toolkit.ts";
 import type { FlashCommands } from "./view.ts";
 import { literalCaption } from "../../sdk/gui/menu.ts";
-import { entryFilename } from "../../sdk/system/files/internal/file-handlers.ts";
+import { entryFilename } from "../../sdk/system/files/opener.ts";
 import { readBlob, stat, folder } from "../../sdk/system/files.ts";
 import type { FlashConsole, FlashConsoleState } from "./player.ts";
 

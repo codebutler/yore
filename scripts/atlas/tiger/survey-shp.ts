@@ -144,7 +144,11 @@ async function main(): Promise<void> {
     try {
       files = shpStateFiles(spec, st, paths);
       place = await input(files.state.place);
-      county = nationalCounty ?? (await input(shpStateCountyPath(spec, st, null, files.state)));
+      const countyPath = shpStateCountyPath(spec, st, national, files.state);
+      county =
+        countyPath === national && nationalCounty !== null
+          ? nationalCounty
+          : await input(countyPath);
       if (files.state.cousub !== null)
         names = readShpNames(spec, st, { place, cousub: await input(files.state.cousub), county });
     } catch (e) {

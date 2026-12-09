@@ -1,5 +1,7 @@
 # Burst — vector + bitmap graphics studio
 
+**Issue:** #2711
+
 > Working name: **Burst**. A web-graphics design app for `pc`, inspired by
 > Macromedia Fireworks (MX-era): a single-page canvas where **vector objects
 > and bitmaps live side by side**, everything is **pixel-snapped** for crisp

@@ -298,6 +298,75 @@ and the wizard.
 
 ![AIM's New User Wizard with its picture on the left](assets/2026-12-04-aim-and-the-blank-browser/after-wizard.png)
 
+## Three things that drew late or not at all
+
+The notice that appears when you close the buddy list was still missing two
+things: its icon never drew, and its "Do not show me this message again" box
+appeared only after something repainted it. Reopening the buddy list from
+the tray left its tree and buttons blank in the same way. Running the
+notice's dialog template from `AimRes.dll` in the fork's own runner showed
+both problems, so they were in the engine and not in pc.
+
+The icon was a lookup in the wrong place. An `SS_ICON` control names its
+icon by ordinal, and the icon belongs to the module the dialog came from.
+The static kept only the ordinal and looked it up when it painted. By then
+the DLL's resource context had ended, so the lookup searched the EXE. It
+now loads the icon from the dialog's module when it is created, as
+`LoadIcon` would, and sizes itself to the icon as USER does. That second
+half mattered at once: the Screen Name dialog labels its field with a 101×11
+`SS_REALSIZEIMAGE` icon in a 22×21 box, and with only the first half it drew
+as a cropped "Scre".
+
+The checkbox was paint order. Its text static sits above it in z-order, is
+taller, and overlaps it. Windows paints siblings from the top of the z-order
+down, so the checkbox, painted last, ends up on top. The engine painted from
+the bottom up, a rule added for Turok 2's video dialog, whose background
+bitmap is the last control. Reading Turok's template explained why Turok
+looks right on Windows: every control above its background is
+`WS_EX_TRANSPARENT`, and USER paints a transparent window after the siblings
+below it. Wine's `find_child_to_repaint` does exactly that. The engine now
+uses that rule, and the Turok test keeps its case and gains AIM's.
+
+The reopened buddy list was a size. AIM lays out its hidden List Setup page
+before the page has any room, and asks for a width of -2. USER treats a
+negative size as zero. The engine stored it as an unsigned 16-bit 65534, so
+that page's tree became an enormous visible window over the Online tab.
+
+![The Screen Name dialog with its ScreenName label art](assets/2026-12-04-aim-and-the-blank-browser/after-screen-name.png)
+
+## The wrong colours
+
+With its picture back, the wizard showed it in tan and black, where the
+bitmap in `AimRes.dll` is blue with coloured faces. The bitmap reached
+`CreateDIBitmap` intact, and the same call in a fixture came out blue. The
+difference was how AIM draws it: oscore's `ArtworkDrawWithMask` is the
+classic transparent blit, `SRCINVERT`, then `SRCAND` with a monochrome mask,
+then `SRCINVERT` again. Replaying that sequence in the fork's runner gave
+the tan pixel at the last step: black XOR blue came out tan. The raster
+kernel has a rule for Win16 sprite strips (JezzBall's) that XORs palette
+indexes when the destination colour is in the source's palette. Black was in
+the art's palette at index 36, the blue was index 32, and 36 XOR 32 is
+index 4, which is tan. The rule now applies to Win16 programs only; a Win32
+program's bitmap on a true-colour screen XORs colours. The buddy list's
+button icons, drawn the same way, had been black silhouettes for the same
+reason.
+
+## One more message
+
+PuTTY's Cancel button had never closed PuTTY, on `main` either. PuTTY 0.60
+runs its configuration dialog through its own loop: it reads an "end" flag,
+dispatches the message, and breaks if the flag it read was set. Cancel sets
+the flag while its `BN_CLICKED` is being dispatched, so the loop only
+notices on the next message. On Windows there always is one: a button
+releases its mouse capture on button-up, and releasing capture makes USER
+queue a mouse move (Wine's `ReleaseCapture` sends a zero-distance mouse
+input for exactly this). In the emulator nothing came after the click, and
+the loop sat in `GetMessage` for good. A released capture now queues that
+move. The first attempt queued it before the button's `BN_CLICKED`, which
+the emulator posts where Windows sends it, so it was used up first; queuing
+it after the click, where `GetMessage` would return an input message on
+Windows, closed PuTTY.
+
 Some honest caveats:
 
 - **The window table shrank.** Upstream now keeps each window's update region
@@ -308,9 +377,6 @@ Some honest caveats:
 - **The browser is blank.** Navigation records the URL and reports
   `READYSTATE_COMPLETE`, and no events fire. A program that waits for
   `DocumentComplete`, or reads the document, will find nothing there.
-- **Two windows paint late.** The closing notice's "Do not show me this
-  message again" box, and the buddy list's tree and buttons when the list is
-  reopened from the tray, appear only after something repaints them.
 - **One small visual difference.** In mIRC's Options dialog, the category
   tree's scroll-up arrow is enabled at the top of the list on the new build
   and greyed on `main`. PuTTY's configuration dialog renders identically on

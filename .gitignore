@@ -40,6 +40,7 @@ vendor/bun.lock
 # linux-wasm rebuild workspace (toolchain + kernel/userspace trees).
 vendor/linux-wasm/.build/
 vendor/executor/.build/
+vendor/champagne/.build/
 
 # linux-wasm guest nix binary cache — a heavy build artifact (nars/narinfos),
 # NOT source. It's served at runtime from Cachix via the Worker's /cachix/*
@@ -125,3 +126,12 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 
 # Isolated Bun-only Web Audio vendor recipe dependencies.
 /vendor/web-audio-core/node_modules/
+
+# Champagne: the local champagne-root channel fixture (multi-GB piece image; see
+# scripts/build-champagne-root-package.mjs)
+/test-fixtures/champagne-root/
+
+# SMB protocol reference specifications fetched by research/smb-specs/fetch.sh
+# (Microsoft Open Specifications PDFs + IETF RFCs + extracted text) — never committed.
+/research/smb-specs/*.pdf
+/research/smb-specs/*.txt

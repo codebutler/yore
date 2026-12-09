@@ -45,7 +45,9 @@ import {
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
 import type { Dispose } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
+import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
+import { setScriptingTellTransport } from "../../../scripting/internal/tell-transport.ts";
 import { markBusUnavailable } from "../../../bus.ts";
 import type { AppRuntime } from "../app-runtime.ts";
 import type {
@@ -401,6 +403,9 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     }),
   );
   bindAppRuntime(remoteAppRuntime(context));
+  setScriptingTellTransport((id, verb, args, opts) =>
+    call<JsonValue>("scripting", "tell", [id, verb, args, opts]),
+  );
 }
 
 /** The methods of the app runtime a worker reaches as calls to main. */

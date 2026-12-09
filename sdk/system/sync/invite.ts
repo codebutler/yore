@@ -1,11 +1,6 @@
 // Invite mint/parse for folder-sync. Thin wrap over collab invite crypto.
 
-import {
-  buildJoinUrl,
-  parseJoinParams,
-  randomSecret,
-  roomIdForSecret,
-} from "../../net/yorelink/invite.ts";
+import { buildJoinUrl, parseJoinParams, randomSecret, roomIdForSecret } from "../invite.ts";
 import { SCHEME } from "./internal/protocol.ts";
 
 export { randomSecret, roomIdForSecret, parseJoinParams };

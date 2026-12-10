@@ -2749,11 +2749,13 @@ export class SkiaTree {
             ? "snapshot"
             : "layout delta full",
       );
-    if (
-      this.layout instanceof ThreadedSceneLayout &&
-      this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision
-    )
+    if (this.layout.fullDamageRevision !== this.#pictureFullLayoutRevision)
       return fail("full layout revision");
+    // A threaded window never shift-copies a scroll: its layout bumps the
+    // full-damage revision on every scroll, so one repaints in full. The
+    // check names it, since a seeded layout (an escalation) starts at the
+    // old picture's revision with offsets it may have scrolled since.
+    if (!sameScroll(this.#pictureScroll, this.layout.scrollOffsets)) return fail("scrolled");
     const affected = new Set([...sceneChanged, ...layoutChanged]);
     // A filter may replace thousands of tiles. Re-record rather than index
     // them in the input frame; a normal click changes only a handful of IDs.
@@ -2822,43 +2824,18 @@ export class SkiaTree {
       return unpaintedLayoutMetadataOnly(currentScene.kind, id === this.scene.rootId, was, now);
     };
     // Extents are kept as if nothing were scrolled: an old one is placed
-    // where the image drew it (its parents and offsets then) and, if a
-    // scroll since moved those pixels, where they are now; a new one at the
-    // current offsets.
-    const oldScroll = this.#pictureScroll,
-      newScroll = this.layout.scrollOffsets;
-    const scrolled = !sameScroll(oldScroll, newScroll);
+    // where the image drew it (its old parents, at the unchanged offsets),
+    // a new one where it is now.
+    const offsets = this.layout.scrollOffsets;
     const oldParent = (at: WidgetId) => beforeScene.get(at)?.parent ?? null;
-    const placedOld = (id: WidgetId, offsets: ReadonlyMap<WidgetId, ScrollOffset>) =>
-      placeExtent(
-        oldExtents.get(id),
-        scrollShift(id, oldParent, (at) => offsets.get(at)),
-      );
-    // The old frame's pixels of what changed and did not move with the
-    // scroll (`then` placed at the old offsets, `moved` at the new), where
-    // it drew them: a scroll copy that carries them along repaints where
-    // they land. What moved with it lands at `moved`, damaged already.
-    const stale = { rects: [] as Rect[], bounded: true };
-    const addStale = (then: PaintExtent | undefined, moved: PaintExtent | undefined) => {
-      if (
-        scrolled &&
-        then &&
-        moved &&
-        sameRect(then, moved) &&
-        stale.bounded &&
-        !addBoundedDamage(stale.rects, then, maxArea)
-      )
-        stale.bounded = false;
-      return then;
-    };
+    const oldShift = (id: WidgetId) => scrollShift(id, oldParent, (at) => offsets.get(at));
     const repainted = new Set<WidgetId>();
     for (const id of affected) {
       if (skipUnpaintedMetadata(id)) continue;
       repainted.add(id);
       const nextExtent = currentExtent(id);
       if (
-        !add(addStale(placedOld(id, oldScroll), placedOld(id, newScroll))) ||
-        (scrolled && !add(placedOld(id, newScroll))) ||
+        !add(placeExtent(oldExtents.get(id), oldShift(id))) ||
         !add(
           nextExtent && this.layout.has(id)
             ? placeExtent(nextExtent, this.layout.scrollShift(id))
@@ -2867,22 +2844,13 @@ export class SkiaTree {
       )
         return fail(`unbounded/area #${String(id)}`);
     }
-    const shiftedBy = (offsets: ReadonlyMap<WidgetId, ScrollOffset>) => (id: WidgetId) =>
-      scrollShift(id, oldParent, (at) => offsets.get(at));
     if (
       !this.#scrollBarDamage(
         [...sceneChanged, ...affected],
         snapshot.scrollSizes ?? new Map<WidgetId, ScrollSize>(),
         repainted,
         (id, bar) =>
-          add(
-            addStale(
-              placeExtent(bar, shiftedBy(oldScroll)(id)),
-              placeExtent(bar, shiftedBy(newScroll)(id)),
-            ),
-          ) &&
-          (!scrolled || add(placeExtent(bar, shiftedBy(newScroll)(id)))) &&
-          add(placeExtent(bar, this.layout.scrollShift(id))),
+          add(placeExtent(bar, oldShift(id))) && add(placeExtent(bar, this.layout.scrollShift(id))),
       )
     )
       return fail("scroll bars");
@@ -2939,7 +2907,7 @@ export class SkiaTree {
       nodes: this.layout.nodeRevision,
       extents,
     };
-    return { damage, before: stale.bounded ? stale.rects : null, nodes: snapshot, extents };
+    return { damage, before: [], nodes: snapshot, extents };
   }
 
   /** The synchronous layout has no changed-node delta. Keep the existing

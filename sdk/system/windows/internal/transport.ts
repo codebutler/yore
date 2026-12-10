@@ -17,6 +17,9 @@ export interface WindowsWorkerTransport {
   frontmostAppWindow(app: string): Window | null;
   setWindowHistory(value: Window, history: WindowHistory | null): void;
   setWindowRevert(value: Window, revert: WindowRevert | null): void;
+  setOwner?(owned: Window, owner: Window, opts?: { tool?: boolean }): void;
+  ownerOf?(value: Window): Window | null;
+  bringToFront?(value: Window): void;
 }
 
 let transport: WindowsWorkerTransport | null = null;

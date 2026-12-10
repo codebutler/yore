@@ -4,7 +4,8 @@
 // service cache — not app state — so it lives at module level.
 
 import { signal, type ReadSignal } from "../../gui/toolkit.ts";
-import { APPS, loadAppModule } from "../../system/apps.ts";
+import { APPS, openApp } from "../../system/apps.ts";
+import { desktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import type { AppsRegistry } from "../../system/scripting/internal/dictionary-model.ts";
 import { loadWrenLibrary, type WrenLibrary } from "./library.ts";
 import type { HelpRef } from "./types.ts";
@@ -14,7 +15,16 @@ let loading = false;
 
 /** A file of the site, by its root-relative path (the library's sources). */
 async function fetchSiteText(path: string): Promise<string> {
-  const response = await fetch(new URL(`../../../${path}`, import.meta.url));
+  const url = new URL(`../../../${path}`, import.meta.url);
+  if (url.protocol === "file:") {
+    try {
+      const bytes = await desktopEnvironment().services.assets.read(path);
+      return new TextDecoder().decode(bytes);
+    } catch {
+      /* Fall through to fetch when assets are not bound. */
+    }
+  }
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`${path}: HTTP ${String(response.status)}`);
   return response.text();
 }
@@ -43,8 +53,5 @@ export function wrenLibrary(): ReadSignal<WrenLibrary | null> {
 
 /** Open Help at a class's page, or at `app`'s help when there is none. */
 export async function openWrenHelp(page: HelpRef | null, app?: string): Promise<void> {
-  const help = (await loadAppModule("help")) as {
-    show?: (opts: { app?: string; wrenClass?: string }) => Promise<void>;
-  } | null;
-  await help?.show?.(page ? { wrenClass: page.wrenClass } : app ? { app } : {});
+  await openApp("help", page ? { wrenClass: page.wrenClass } : app ? { app } : {});
 }

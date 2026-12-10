@@ -18,10 +18,18 @@ import type {
   WorkerPatch,
   WindowChromeMirror,
 } from "./app-worker-protocol.ts";
+import type { EditingSessionId } from "./editing-session-contract.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
 import { createShadowNode, ShadowTree } from "./shadow-tree.ts";
-import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
+import {
+  answerSyncValueRead,
+  createSyncRectRead,
+  createSyncValueRead,
+  decodeSyncRenderResult,
+  waitForSyncRectRead,
+  waitForSyncValueRead,
+} from "./app-worker-sync-read.ts";
 import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
@@ -97,9 +105,24 @@ function harness(
   let mainSeq = 0;
   let workerSeq = 0;
   let inFlight = 0;
+  let nextRetryId = 0;
+  const retries = new Map<
+    number,
+    {
+      readonly kind: number;
+      readonly bytes: Uint8Array;
+      readonly meta0: number;
+      readonly meta1: number;
+    }
+  >();
   const shadow = new ShadowTree({
     window: real,
     ref: 1,
+    storeSyncRetry: (payload) => {
+      const id = ++nextRetryId;
+      retries.set(id, payload);
+      return id;
+    },
     post: (message) => {
       const seq = ++mainSeq;
       inFlight++;
@@ -115,6 +138,26 @@ function harness(
       const sync = createSyncRectRead();
       shadow.applyCommand(command, ++workerSeq, sync);
       return waitForSyncRectRead(sync);
+    },
+    syncCommand: (command, initialBytes = 64 * 1024) => {
+      let sync = createSyncValueRead(initialBytes);
+      shadow.applyCommand(command, ++workerSeq, sync);
+      let outcome = waitForSyncValueRead(sync);
+      if (outcome.status === "retry") {
+        const cached = retries.get(outcome.retryId);
+        retries.delete(outcome.retryId);
+        sync = createSyncValueRead(outcome.requiredBytes);
+        if (cached)
+          answerSyncValueRead(sync, cached.kind, cached.bytes, cached.meta0, cached.meta1);
+        outcome = waitForSyncValueRead(sync);
+      }
+      return decodeSyncRenderResult(outcome);
+    },
+    syncFrameRead: () => {
+      const sync = createSyncRectRead();
+      shadow.applyFrameCommand({ type: "read-frame" }, sync);
+      const res = waitForSyncRectRead(sync);
+      return res.type === "rect" ? res.rect : null;
     },
     post: (message) => {
       const seq = ++workerSeq;
@@ -206,6 +249,14 @@ function harness(
         }
         root.flush();
         break;
+      case "palette-search-needed":
+        root.paletteSearchNeeded(data.searchId);
+        root.flush();
+        break;
+      case "palette-search-pick":
+        root.paletteSearchPick(data.searchId, data.itemId);
+        root.flush();
+        break;
       case "control":
         root.applyControl(data.changes, data.revision);
         break;
@@ -217,6 +268,9 @@ function harness(
         break;
       case "ack":
         root.acked(data.handled);
+        break;
+      case "result":
+        root.deliverResult(data.to, data.result);
         break;
     }
   };
@@ -980,13 +1034,34 @@ test("worker toolbar setters and reads follow the main window", async () => {
   h.dispose();
 });
 
-test("worker palette opening reaches main and unsupported searches fail by name", async () => {
+test("worker palette opening and PaletteSearch bridge reach main cleanly", async () => {
   const h = harness({ name: "palette intent" });
   h.remote.addCommand(new Command("app.find", "Find").onRun(() => {}));
+  const picked: string[] = [];
+  const search = new PaletteSearch("@", "Find a note")
+    .onItemsNeeded(() => {
+      search.items([{ id: "n1", label: "First Note" }]);
+    })
+    .onPick(({ id }) => {
+      picked.push(id);
+    });
+  h.remote.addPaletteSearch(search);
   await h.settle();
-  expect(() => h.remote.addPaletteSearch(new PaletteSearch("@", "Find a note"))).toThrow(
-    "app worker addPaletteSearch bridge is unavailable",
-  );
+
+  const mirrored = windowSystem(h.real).paletteSearches();
+  expect(mirrored).toHaveLength(1);
+  const firstSearch = mirrored[0];
+  if (!firstSearch) throw new Error("expected mirrored PaletteSearch");
+  expect(firstSearch.getPrefix()).toBe("@");
+  expect(firstSearch.getPlaceholder()).toBe("Find a note");
+  const { paletteSearchNeeded, paletteSearchPicked } = await import("./palette-search.ts");
+  paletteSearchNeeded(firstSearch);
+  await h.settle();
+  expect(firstSearch.getItems()).toEqual([{ id: "n1", label: "First Note" }]);
+  paletteSearchPicked(firstSearch, "n1");
+  await h.settle();
+  expect(picked).toEqual(["n1"]);
+
   h.remote.openCommandPalette({ query: "Find" });
   await h.settle();
   expect(h.intents).toContainEqual({ type: "open-palette", options: { query: "Find" } });
@@ -1808,5 +1883,306 @@ test("MirroredMenu preserves trailingIcon and RemoteRoot mirrors CodeEditor hist
       },
     },
   });
+  h.dispose();
+});
+
+test("Stage 6b-1: CanvasDrawing sync pixel bridge supports readPixels/decodeImage/encodePng + overflow retry", async () => {
+  const h = harness({ name: "canvas-drawing-sync" });
+  const surface = new Box();
+  h.remote.child(surface);
+  await h.settle();
+
+  // Large pixel payload (> 64KB default initial SAB) forces retry-on-overflow path.
+  const largeRgba = new Uint8ClampedArray(200 * 200 * 4);
+  largeRgba[0] = 0xde;
+  largeRgba[1] = 0xad;
+  largeRgba[2] = 0xbe;
+  largeRgba[3] = 0xef;
+  largeRgba[largeRgba.length - 4] = 0x12;
+  largeRgba[largeRgba.length - 1] = 0xff;
+  h.renderer.commandResults.push({
+    type: "canvas-pixels",
+    pixels: { width: 200, height: 200, data: largeRgba },
+  });
+  const readRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "read-pixels", x: 0, y: 0, width: 200, height: 200 },
+  });
+  expect(readRes.type).toBe("canvas-pixels");
+  if (readRes.type === "canvas-pixels") {
+    expect(readRes.pixels.width).toBe(200);
+    expect(readRes.pixels.height).toBe(200);
+    expect(readRes.pixels.data.byteLength).toBe(200 * 200 * 4);
+    expect(readRes.pixels.data[0]).toBe(0xde);
+    expect(readRes.pixels.data[3]).toBe(0xef);
+    expect(readRes.pixels.data[readRes.pixels.data.length - 4]).toBe(0x12);
+  }
+
+  // decode-image returns canvas-size
+  h.renderer.commandResults.push({ type: "canvas-size", width: 64, height: 48 });
+  const decRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "decode-image", src: "data:image/png;base64,AA==" },
+  });
+  expect(decRes).toEqual({ type: "canvas-size", width: 64, height: 48 });
+
+  // encode-png returns canvas-bytes
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  h.renderer.commandResults.push({ type: "canvas-bytes", bytes: pngBytes });
+  const encRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "encode-png" },
+  });
+  expect(encRes.type).toBe("canvas-bytes");
+  if (encRes.type === "canvas-bytes") {
+    expect(Array.from(encRes.bytes)).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  }
+
+  // Fire-and-forget write commands forward cleanly to main's shadow widget.
+  h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "set-backing", width: 64, height: 48 },
+  });
+  h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "draw", operations: [] },
+  });
+  await h.settle();
+  expect(
+    h.renderer.commands.some(
+      (cmd) =>
+        cmd.type === "canvas-surface" &&
+        cmd.id === h.shadowOf(surface.id).id &&
+        cmd.action.type === "set-backing",
+    ),
+  ).toBe(true);
+  h.dispose();
+});
+
+test("Stage 6b-1: VectorCanvas measure + async rasterize and PrintHost print-task settle across threads", async () => {
+  const h = harness({ name: "vector-and-print" });
+  const vec = new Box();
+  h.remote.child(vec);
+  await h.settle();
+
+  h.renderer.commandResults.push({
+    type: "vector-canvas-measure",
+    bounds: { x: 4, y: 8, width: 120, height: 60 },
+  });
+  const measured = h.root.command({
+    type: "vector-canvas",
+    id: vec.id,
+    action: { type: "measure", nodeId: "shape-1" },
+  });
+  expect(measured).toEqual({
+    type: "vector-canvas-measure",
+    bounds: { x: 4, y: 8, width: 120, height: 60 },
+  });
+
+  // Async rasterize settles via MainMessage `result`.
+  const pngOut = new Uint8Array([1, 2, 3, 4]);
+  h.renderer.commandResults.push({
+    type: "vector-canvas-png",
+    bytes: Promise.resolve(pngOut),
+  });
+  const raster = h.root.command({
+    type: "vector-canvas",
+    id: vec.id,
+    action: { type: "rasterize", width: 100, height: 80, scale: 2 },
+  });
+  expect(raster.type).toBe("vector-canvas-png");
+  await h.settle();
+  if (raster.type === "vector-canvas-png") {
+    expect(Array.from(await raster.bytes)).toEqual([1, 2, 3, 4]);
+  }
+
+  // PrintHost async print-task settles via MainMessage `result`.
+  let printResolved = false;
+  h.renderer.commandResults.push({
+    type: "print-task",
+    value: Promise.resolve().then(() => {
+      printResolved = true;
+    }),
+  });
+  const printRes = h.root.command({
+    type: "print",
+    id: vec.id,
+    job: { title: "Test", pages: [] } as never,
+  });
+  expect(printRes.type).toBe("print-task");
+  await h.settle();
+  if (printRes.type === "print-task") {
+    await printRes.value;
+    expect(printResolved).toBe(true);
+  }
+  h.dispose();
+});
+
+test("Stage 6b-1: CodeEditor live sync reads & RemoteRoot.editing preserve EditingSessionId identity", async () => {
+  const h = harness({ name: "code-editor-editing" });
+  const editor = new Box();
+  const receivedChrome: unknown[] = [];
+  widgetKernel(editor).onEvent("code-editor-chrome", (event) => {
+    receivedChrome.push(event);
+  });
+  h.remote.child(editor);
+  await h.settle();
+
+  // Live sync reads: read-selection-range, read-expression, read-caret-bounds, count-bookmarks.
+  h.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "selection-range", value: { from: 2, to: 9, line: 1, column: 3 } },
+  });
+  expect(
+    h.root.command({
+      type: "code-editor",
+      id: editor.id,
+      action: { type: "read-selection-range" },
+    }),
+  ).toEqual({
+    type: "code-editor",
+    result: { type: "selection-range", value: { from: 2, to: 9, line: 1, column: 3 } },
+  });
+
+  h.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "number", value: 3 },
+  });
+  expect(
+    h.root.command({ type: "code-editor", id: editor.id, action: { type: "count-bookmarks" } }),
+  ).toEqual({
+    type: "code-editor",
+    result: { type: "number", value: 3 },
+  });
+
+  // Main relays a code-editor-chrome event with an opaque EditingSessionId object.
+  const mainSession = {
+    id: "main-session-1",
+  } as unknown as EditingSessionId;
+  const shadowEditor = h.shadowOf(editor.id);
+  h.emit({
+    type: "code-editor-chrome",
+    id: shadowEditor.id,
+    chrome: {
+      session: mainSession,
+      search: {
+        open: true,
+        query: {
+          text: "foo",
+          replacement: "",
+          caseSensitive: false,
+          wholeWord: false,
+          regexp: false,
+        },
+        matches: [],
+        pending: false,
+        error: null,
+        focusRevision: 1,
+      },
+      goToLine: null,
+      completion: null,
+      signatureHelp: null,
+    },
+  });
+  await h.settle();
+  expect(receivedChrome).toHaveLength(1);
+  const workerSession = (receivedChrome[0] as { chrome: { session: unknown } }).chrome.session;
+  expect(workerSession).toBeTruthy();
+
+  // RemoteRoot.editing("read") returns the cached session object with identical reference.
+  const readPres = h.root.editing(editor.id, {
+    session: workerSession as never,
+    input: { type: "read" },
+  });
+  expect(readPres.session).toBe(workerSession);
+
+  // RemoteRoot.editing mutation forwards through ShadowTree and restores main's exact session object.
+  const seenEditing: Array<{ id: WidgetId; session: unknown; inputType: string }> = [];
+  const mainRoot = shadowEditor._root;
+  if (!mainRoot) throw new Error("expected shadowEditor root");
+  const origEditing = mainRoot.editing.bind(mainRoot);
+  mainRoot.editing = (id, req) => {
+    seenEditing.push({ id, session: req.session, inputType: req.input.type });
+    return readPres;
+  };
+  try {
+    h.root.editing(editor.id, {
+      session: workerSession as never,
+      input: { type: "search", input: { action: "next" } },
+    });
+    await h.settle();
+    expect(seenEditing).toHaveLength(1);
+    expect(seenEditing[0]?.id).toBe(shadowEditor.id);
+    expect(seenEditing[0]?.session).toBe(mainSession);
+    expect(seenEditing[0]?.inputType).toBe("search");
+  } finally {
+    mainRoot.editing = origEditing;
+  }
+  h.dispose();
+});
+
+test("Stage 6b-1: Window.sizeToContent reads live frame geometry after setGeometry", async () => {
+  const h = harness({ name: "size-to-content" });
+  const content = new Box();
+  h.remote.child(content);
+  await h.settle();
+
+  // Pass 0: measureLayout=280x160, frame=300x200 -> setGeometry(420, 320), settled frame=420x320
+  // Pass 1: measureLayout=390x270, frame=420x320 -> setGeometry(430, 330), settled frame=430x330
+  // Pass 2: measureLayout=400x280 -> converged!
+  const initialFrame = { left: 10, top: 20, width: 300, height: 200 };
+  const secondFrame = { left: 10, top: 20, width: 420, height: 320 };
+  const finalFrame = { left: 10, top: 20, width: 430, height: 330 };
+  // Mark dirty via setGeometry, flush to main without popping commandResults yet.
+  h.remote.setGeometry(initialFrame);
+  await h.settle();
+  h.renderer.commandResults.push(
+    { type: "rect", rect: { left: 0, top: 0, width: 280, height: 160, right: 280, bottom: 160 } },
+    { type: "window-frame", result: { type: "frame", frame: initialFrame } },
+    { type: "window-frame", result: { type: "frame", frame: secondFrame } },
+    { type: "rect", rect: { left: 0, top: 0, width: 390, height: 270, right: 390, bottom: 270 } },
+    { type: "window-frame", result: { type: "frame", frame: finalFrame } },
+    { type: "rect", rect: { left: 0, top: 0, width: 400, height: 280, right: 400, bottom: 280 } },
+  );
+  h.remote.sizeToContent(content, 400, 280);
+  // Cached mirror was updated by Pass 1's settled read-frame to finalFrame!
+  expect(h.remote.frame()).toEqual({
+    ...finalFrame,
+    right: finalFrame.left + finalFrame.width,
+    bottom: finalFrame.top + finalFrame.height,
+  });
+  await h.settle();
+  h.dispose();
+});
+
+test("Stage 6b-1: RemoteRoot.whenReady awaits main renderer readiness, not only patch ack", async () => {
+  const h = harness({ name: "when-ready-async" });
+  const box = new Box();
+  h.remote.child(box);
+  await h.settle();
+
+  let resolveMainReady!: () => void;
+  const mainReady = new Promise<void>((resolve) => {
+    resolveMainReady = resolve;
+  });
+  h.renderer.whenReady = () => mainReady;
+
+  let settled = false;
+  const waiting = widgetKernel(box)
+    .whenReady()
+    .then(() => {
+      settled = true;
+    });
+  await h.settle();
+  expect(settled).toBe(false);
+
+  resolveMainReady();
+  await waiting;
+  expect(settled).toBe(true);
   h.dispose();
 });

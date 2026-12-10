@@ -46,9 +46,13 @@ import {
   type WindowRevert,
 } from "../../../windows/internal/window-policy-state.ts";
 import {
+  pdfFromImageSources as hostPdfFromImageSources,
   pdfFromSheet as hostPdfFromSheet,
   pdfFromText as hostPdfFromText,
+  type PdfImageSource,
 } from "../../../../platform/pdf-export.ts";
+import { measureImage } from "../../../../platform/canvas.ts";
+import type { DocumentSourceItem } from "../../../documents/model.ts";
 import { Color } from "../../../../std/color.ts";
 import {
   serviceStorageHost,
@@ -123,6 +127,56 @@ export function rehydrateWorkerDocumentCfg(
     ...(raw.fileAccept !== undefined ? { fileAccept: raw.fileAccept } : {}),
     ...(raw.startFolder !== undefined ? { startFolder: raw.startFolder } : {}),
     ...(raw.draftBody !== undefined ? { draftBody: raw.draftBody } : {}),
+    ...(raw.templates !== undefined
+      ? {
+          templates: raw.templates.map((template) => {
+            const draftBodyId = template.draftBodyId;
+            return {
+              id: template.id,
+              title: template.title,
+              ...(template.description !== undefined ? { description: template.description } : {}),
+              icon: template.icon,
+              ...(draftBodyId !== undefined
+                ? {
+                    draftBody: () =>
+                      ctx.invokeDocumentCallback({
+                        type: "template-draft-body",
+                        callbackId: draftBodyId,
+                      }),
+                  }
+                : {}),
+            };
+          }),
+        }
+      : {}),
+    ...(raw.sources !== undefined
+      ? {
+          sources: raw.sources.map((source) => ({
+            id: source.id,
+            label: source.label,
+            list: () =>
+              ctx.invokeDocumentCallback<readonly DocumentSourceItem[]>({
+                type: "source-list",
+                callbackId: source.listId,
+              }),
+          })),
+        }
+      : {}),
+    ...(raw.helpId !== undefined
+      ? (() => {
+          const helpId = raw.helpId;
+          return {
+            help: () => {
+              void ctx
+                .invokeDocumentCallback({
+                  type: "document-help",
+                  callbackId: helpId,
+                })
+                .catch(() => undefined);
+            },
+          };
+        })()
+      : {}),
     ...(raw.beforeCloseId !== undefined
       ? {
           beforeClose: async (win: Window) => {
@@ -199,6 +253,7 @@ export interface DesktopWorkerInitState {
   readonly webRequestLog?: WorkerWebRequestLogSnapshot;
   readonly identity?: WorkerPublicIdentity | null;
   readonly mailPeers?: readonly WorkerMailPeer[];
+  readonly wrenBootstrapUrl?: string;
 }
 
 export interface DesktopWorkerStateEmitter {
@@ -362,10 +417,31 @@ export function createWorkerServiceHandlers(
       await copyText(text as string);
     },
 
-    // ── PDF export ──────────────────────────────────────────────────────
+    // ── PDF export & Canvas image host ──────────────────────────────────
     "pdfExport.text": (text) => hostPdfFromText(typeof text === "string" ? text : ""),
     "pdfExport.sheet": (sheet, opts) =>
       hostPdfFromSheet(sheet, opts as { readonly background?: string } | undefined),
+    "pdfExport.imageSources": (sources) =>
+      hostPdfFromImageSources(Array.isArray(sources) ? (sources as readonly PdfImageSource[]) : []),
+    "canvasImage.measureImage": (src) => measureImage(typeof src === "string" ? src : ""),
+
+    // ── URL dispatch & file opener ──────────────────────────────────────
+    "urls.dispatchUrl": async (raw) => {
+      const { dispatchUrl } = await import("../../../urls.ts");
+      return dispatchUrl(typeof raw === "string" ? raw : "");
+    },
+    "files.openEntry": (entry, parentRef) => {
+      const handler = desktopWorkerServiceHandler("files.openEntry");
+      if (!handler) throw new Error("files.openEntry is not available in this host");
+      const parent = typeof parentRef === "number" ? ctx.resolveWindow(parentRef) : null;
+      return handler(entry, parent);
+    },
+    "files.openEntryWith": (appId, entry, parentRef) => {
+      const handler = desktopWorkerServiceHandler("files.openEntryWith");
+      if (!handler) throw new Error("files.openEntryWith is not available in this host");
+      const parent = typeof parentRef === "number" ? ctx.resolveWindow(parentRef) : null;
+      return handler(appId, entry, parent);
+    },
 
     // ── Storage persistence ─────────────────────────────────────────────
     "storage.persisted": () => persisted(),
@@ -930,6 +1006,21 @@ export function createWorkerServiceHandlers(
       const { setWindowDirty } = await import("../../../windows.ts");
       setWindowDirty(win, Boolean(dirty));
     },
+    "windows.setOwner": async (ownedRef, ownerRef, opts) => {
+      const owned = ctx.resolveWindow(ownedRef as WindowRef);
+      const owner = ctx.resolveWindow(ownerRef as WindowRef);
+      if (!owned || !owner || !hasDesktopWindowSystem()) return;
+      const { desktopWindowSystem } =
+        await import("../../../windows/internal/desktop-window-binding.ts");
+      desktopWindowSystem().setOwner(owned, owner, (opts as { tool?: boolean } | undefined) ?? {});
+    },
+    "windows.bringToFront": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win || !hasDesktopWindowSystem()) return;
+      const { desktopWindowSystem } =
+        await import("../../../windows/internal/desktop-window-binding.ts");
+      desktopWindowSystem().bringToFront(win);
+    },
     "windows.setHistory": (refArg, rawState) => {
       const ref = refArg as WindowRef;
       const win = ctx.resolveWindow(ref);
@@ -1118,6 +1209,44 @@ export function createWorkerServiceHandlers(
       };
       if (add) markRestoredDocumentEdited(docCfg, String(id));
       else unmarkRestoredDocumentEdited(docCfg, String(id));
+    },
+    "documents.nameVersion": async (ref, vid, current) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const { nameDocumentVersion } = await import("../../../documents.ts");
+      await nameDocumentVersion(
+        win,
+        typeof vid === "number" ? vid : undefined,
+        typeof current === "string" ? current : null,
+      );
+    },
+    "documents.restoreVersion": async (ref, vid, ts, name) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const { restoreDocumentVersion } = await import("../../../documents.ts");
+      await restoreDocumentVersion(
+        win,
+        vid as number,
+        ts as number,
+        typeof name === "string" ? name : null,
+      );
+    },
+    "documents.setHistoryHost": async (refArg, active) => {
+      const ref = refArg as WindowRef;
+      const win = ctx.resolveWindow(ref);
+      if (!win) return;
+      const { setDocumentHistoryHost } =
+        await import("../../../documents/internal/document-history.ts");
+      setDocumentHistoryHost(
+        win,
+        active
+          ? () => {
+              void ctx
+                .invokeDocumentCallback({ type: "history-host-show", window: ref })
+                .catch(() => undefined);
+            }
+          : null,
+      );
     },
 
     // ── CodeEditor collaboration mirror ─────────────────────────────────

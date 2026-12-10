@@ -55,6 +55,7 @@ import {
 } from "../system/apps.ts";
 import { mountToolkitWindow } from "../system/windows/toolkit-app.ts";
 import { dropletsDir } from "../system/scripting/internal/droplet-folder.ts";
+import { dropletWorkerTransport } from "../system/scripting/internal/droplet-transport.ts";
 import { showWindowGroup, hideWindowGroup } from "../system/windows.ts";
 import { Console, StatusBar, type Window, type ConsoleEntryKind } from "../gui/toolkit.ts";
 import { createVM, WATCHDOG_MESSAGE, type WrenVM } from "./index.ts";
@@ -552,6 +553,8 @@ export async function openPathsWithDroplet(
 // creator with the droplet id so double-click routes to Run instead of
 // Scribe, and register it. Returns the registry id.
 export async function saveAsDroplet(inode: string) {
+  const remote = dropletWorkerTransport();
+  if (remote) return remote.saveAsDroplet(inode);
   await ensureDropletsDir();
   const dir = await vfsStat(dropletsDir());
   const curPath = await pathFor(inode);

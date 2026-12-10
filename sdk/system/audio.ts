@@ -43,6 +43,7 @@ import { createMidiSynthBackend, type MidiSynthBackend } from "../platform/midi-
 import { ensureMidiParser, parseMidi } from "../platform/vendors/midi-parser.ts";
 import { firstNoteSec, startPlaybackLoop, unwrapRiffMidi } from "./midi-playback.ts";
 import { mutedNow, storeMuted, storeVolume, volumeNow } from "./audio/internal/volume.ts";
+import { audioWorkerTransport } from "./audio/internal/transport.ts";
 
 /**
  * The master volume, from 0 (silent) to 1, whether or not sound is muted.
@@ -136,6 +137,11 @@ export function beep({
   type = "square" as "sine" | "square" | "sawtooth" | "triangle",
   decay = 0,
 }: BeepOptions = {}): void {
+  const remote = audioWorkerTransport();
+  if (remote) {
+    remote.beep({ freq, duration, volume, type, decay });
+    return;
+  }
   playSystemTone({ frequency: freq, duration, volume, waveform: type, decay });
 }
 
@@ -227,6 +233,21 @@ export function tone({
   filter,
 }: ToneOptions = {}): void {
   if (filter && !(filter.freq > 0)) throw new Error("tone: a filter's freq must be above 0.");
+  const remote = audioWorkerTransport();
+  if (remote) {
+    remote.tone({
+      freq,
+      ...(endFreq !== undefined ? { endFreq } : {}),
+      duration,
+      volume,
+      type,
+      decay,
+      ...(at !== undefined ? { at } : {}),
+      ...(noise !== undefined ? { noise } : {}),
+      ...(filter !== undefined ? { filter } : {}),
+    });
+    return;
+  }
   playSystemTone({
     frequency: freq,
     duration,

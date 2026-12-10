@@ -374,6 +374,8 @@ export interface WindowSystem {
     readonly labels: ToolbarLabels;
   } | null;
   toolbarVisible(): boolean;
+  paletteSearches(): readonly PaletteSearch[];
+  setPaletteSearches(searches: readonly PaletteSearch[]): void;
   enableWorkerToolbar(): void;
   syncWorkerToolbarContent(): void;
   syncMirroredToolbarContent(): void;
@@ -642,6 +644,10 @@ export class Window extends WindowBody {
         },
         toolbarDeclaration: () => w.#toolbarDecl.get(),
         toolbarVisible: () => w.#toolbarVisible.get(),
+        paletteSearches: () => w.#paletteSearches.get(),
+        setPaletteSearches: (searches) => {
+          w.#paletteSearches.set(searches);
+        },
         enableWorkerToolbar: () => {
           if (w.#workerToolbarHolder) return;
           w.#workerToolbarHolder = new Box().hidden(true);
@@ -1757,7 +1763,7 @@ export class Window extends WindowBody {
 
   /** Whether the window is tiled to a region of the desktop (`setTiled`). */
   #tiled = false;
-  #paletteSearches: readonly PaletteSearch[] = [];
+  readonly #paletteSearches = signal<readonly PaletteSearch[]>([]);
   #titlePill: WindowTitle | null = null;
   readonly #titleBlocks = new Set<() => boolean>();
   #palette: CommandPalette | null = null;
@@ -1786,9 +1792,7 @@ export class Window extends WindowBody {
    * ```
    */
   addPaletteSearch(search: PaletteSearch): this {
-    if (this.#workerChromeIntent)
-      throw new Error("app worker addPaletteSearch bridge is unavailable");
-    this.#paletteSearches = [...this.#paletteSearches, search];
+    this.#paletteSearches.set([...untrack(() => this.#paletteSearches.get()), search]);
     return this;
   }
 
@@ -1871,7 +1875,7 @@ export class Window extends WindowBody {
           ? { center: (anchor.left + anchor.right) / 2, top: anchor.bottom + 2 }
           : { center: (content.left + content.right) / 2, top: content.top + 4 },
         width: quickOpenWidth(content),
-        searches: this.#paletteSearches,
+        searches: untrack(() => this.#paletteSearches.get()),
         ...(request.query !== undefined ? { query: request.query } : {}),
         // A press on the title toggles it: the title's handler closes it.
         ...(this.#titlePill ? { trigger: this.#titlePill } : {}),
@@ -2422,7 +2426,7 @@ export class Window extends WindowBody {
       handler: this.#keyHandler,
       commands: untrack(() => this.#commands.get()),
       commandKeys: this.#commandKeys,
-      searches: this.#paletteSearches,
+      searches: untrack(() => this.#paletteSearches.get()),
       toolbarItems: untrack(() => this.#toolbarItems.get()),
       toolbarVisible: untrack(() => this.#toolbarVisible.get()),
     };
@@ -2436,7 +2440,7 @@ export class Window extends WindowBody {
     this.#toolbarVisible.set(toolbarVisible);
     // The palette lists the view's commands and searches: it goes with them.
     this.#closePalette();
-    this.#paletteSearches = searches;
+    this.#paletteSearches.set(searches);
     // Commands a view added while it was built go with it — not the window
     // system's, which it may add at any time (a document's commands as its
     // state settles, Move to Desktop when the desktops start). The kernel

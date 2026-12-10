@@ -197,7 +197,8 @@ export function readGeom(winEl: Window): Geom | null {
 
 export function removeWindow(winEl: Window): void {
   try {
-    winEl.detach();
+    if (winEl.lifecycle === "mounted") winEl.dispose();
+    else winEl.detach();
   } catch {
     /* ignore */
   }

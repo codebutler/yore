@@ -33,6 +33,14 @@ export function stickiesDir(): string {
   return appDataFolder("stickies");
 }
 
+/** Whether `path` lives inside Stickies' own managed notes folder (as opposed
+ *  to an external file opened via Finder Open With / Filer). */
+export function isManagedStickyPath(path: string, dir: string = stickiesDir()): boolean {
+  const cleanPath = path.replace(/\/{2,}/g, "/");
+  const cleanDir = dir.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+  return cleanPath.startsWith(`${cleanDir}/`);
+}
+
 /** Where the old Notes app kept them, in the user's Documents. */
 export function legacyDir(): string {
   return `${folder("documents")}/Notes`;

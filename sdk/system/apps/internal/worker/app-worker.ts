@@ -21,6 +21,10 @@ import { bindAppWorkers } from "./worker-factories.ts";
 import type { WidgetEventResponse } from "../../../../platform/renderer/types.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../../platform/storage-host.ts";
 import { bindMobileHost } from "../../../../platform/mobile.ts";
+import { bindLifecycleHost } from "../../../../platform/lifecycle.ts";
+import { Box } from "../../../../gui/internal/widgets/box.ts";
+import { TOPIC_BEFORE_CLOSE } from "../../../windows/internal/window-system-events.ts";
+import { getPreviewRenderer } from "../../../mail/previews.ts";
 import { installDesktopArea } from "../../../../platform/desktop-area.ts";
 import { UiEnvironment, type UiScheduler } from "../../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
@@ -224,6 +228,10 @@ let mirroredStorage: Map<string, string> | null = null;
 let releaseDesktopEnv: (() => void) | null = null;
 let releaseDesktopArea: (() => void) | null = null;
 let releaseBusBridge: (() => void) | null = null;
+let releaseLifecycleHost: (() => void) | null = null;
+let pageHidden = false;
+const pageHideListeners = new Set<() => void>();
+const visibilityListeners = new Set<(hidden: boolean) => void>();
 let releaseWindowMounts: (() => void) | null = null;
 
 const EMPTY_FRAME_MIRROR: FrameMirror = Object.freeze({
@@ -672,10 +680,67 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       post({ kind: "bus-sub", kindOf: "property", topic, active: true });
     },
   });
+  releaseLifecycleHost = bindLifecycleHost({
+    onUnhandledRejection: () => () => {},
+    isPageHidden: () => pageHidden,
+    onPageHide: (cb) => {
+      pageHideListeners.add(cb);
+      return () => {
+        pageHideListeners.delete(cb);
+      };
+    },
+    onVisibilityChange: (cb) => {
+      visibilityListeners.add(cb);
+      return () => {
+        visibilityListeners.delete(cb);
+      };
+    },
+  });
+  const mountEmbeddedRoot = (rootNode: WidgetNode, fixedRef?: WindowRef) => {
+    const ref = fixedRef ?? -++nextOverlayRef;
+    const root = new RemoteRoot(rootNode, {
+      overlay: true,
+      window: ref,
+      environment: workerEnvironment ?? undefined,
+      hostServices,
+      post,
+      mirror: EMPTY_FRAME_MIRROR,
+      measure: (command) => {
+        const sync = createSyncRectRead();
+        post({ kind: "command", window: ref, command, sync });
+        return waitForSyncRectRead(sync);
+      },
+    });
+    overlays.set(ref, root);
+    root.attach();
+    return {
+      ref,
+      contentId: rootNode.id,
+      flush: () => {
+        root.flush();
+      },
+      dispose: () => {
+        overlays.delete(ref);
+        root.dispose();
+      },
+    };
+  };
+  const windowRefForNode = (node: WidgetNode): { ref: WindowRef; flush: () => void } | null => {
+    const root = node._root;
+    if (!(root instanceof RemoteRoot)) return null;
+    return {
+      ref: root.window,
+      flush: () => {
+        root.flush();
+      },
+    };
+  };
   serviceProxies = installWorkerServiceProxies({
     environment,
     call,
     windowRefOf,
+    windowRefForNode,
+    mountEmbeddedRoot: (rootNode) => mountEmbeddedRoot(rootNode),
     unavailable,
   });
   // Widgets keep their state (a split's width, a dock's arrangement) in the
@@ -798,6 +863,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
       ...(meta.help !== undefined ? { help: meta.help } : {}),
       ...(meta.installedPath !== undefined ? { installedPath: meta.installedPath } : {}),
       ...(meta.scriptClass !== undefined ? { scriptClass: meta.scriptClass } : {}),
+      ...(meta.mailKinds !== undefined ? { mailKinds: meta.mailKinds } : {}),
       ...(meta.verbs !== undefined ? { verbs: meta.verbs } : {}),
       ...(meta.events !== undefined ? { events: meta.events } : {}),
       ...(meta.dynamic ? { _dynamic: true } : {}),
@@ -869,6 +935,10 @@ async function releaseAppServices(): Promise<void> {
     serviceProxies = null;
     releaseBusBridge?.();
     releaseBusBridge = null;
+    releaseLifecycleHost?.();
+    releaseLifecycleHost = null;
+    pageHideListeners.clear();
+    visibilityListeners.clear();
     mirroredStorage = null;
     releaseAppAudioAssets?.();
     releaseAppCompression?.();
@@ -1120,7 +1190,10 @@ function handleMessage(message: MainMessage): void {
     }
     case "before-close": {
       const remote = windows.get(message.window);
-      if (remote) for (const callback of Array.from(remote.beforeClose)) callback();
+      if (remote) {
+        for (const callback of Array.from(remote.beforeClose)) callback();
+        deliverBridgedSignal(TOPIC_BEFORE_CLOSE, remote.window);
+      }
       return;
     }
     case "viewport":
@@ -1228,6 +1301,80 @@ function handleMessage(message: MainMessage): void {
       serviceProxies?.handleWebRequestLog(message.snapshot, message.entry, message.notify);
       for (const remote of windows.values()) remote.root.flush();
       for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "lifecycle-event":
+      if (message.event === "page-hide") {
+        for (const fn of Array.from(pageHideListeners)) fn();
+      } else {
+        pageHidden = Boolean(message.hidden);
+        for (const fn of Array.from(visibilityListeners)) fn(pageHidden);
+      }
+      return;
+    case "notify-action":
+      serviceProxies?.handleNotifyAction(message.id, message.label);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "tray-event":
+      serviceProxies?.handleTrayEvent(message.id, message.event, message.sample);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "identity":
+      serviceProxies?.updateIdentity(message.identity);
+      return;
+    case "mail-peers":
+      serviceProxies?.updateMailPeers(message.peers);
+      return;
+    case "room-event":
+      serviceProxies?.handleRoomEvent(message.roomId, message.event, message.peerId);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "room-message":
+      serviceProxies?.handleRoomMessage(
+        message.roomId,
+        message.channel,
+        message.binary,
+        message.from,
+        message.data,
+        message.meta,
+      );
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "mail-preview-mount": {
+      overlays.get(message.ref)?.dispose();
+      overlays.delete(message.ref);
+      const renderer = getPreviewRenderer(message.previewKind);
+      if (!renderer) return;
+      try {
+        const widget = renderer(message.envelope);
+        const wrapper = new Box().child(widget);
+        const root = new RemoteRoot(wrapper, {
+          overlay: true,
+          window: message.ref,
+          environment: workerEnvironment ?? undefined,
+          hostServices,
+          post,
+          mirror: EMPTY_FRAME_MIRROR,
+          measure: (command) => {
+            const sync = createSyncRectRead();
+            post({ kind: "command", window: message.ref, command, sync });
+            return waitForSyncRectRead(sync);
+          },
+        });
+        overlays.set(message.ref, root);
+        root.attach();
+        root.flush();
+      } catch (error) {
+        console.warn("[app-worker] mail preview render failed:", message.previewKind, error);
+      }
+      return;
+    }
+    case "mail-preview-unmount":
+      overlays.get(message.ref)?.dispose();
+      overlays.delete(message.ref);
       return;
     case "ack":
       for (const remote of windows.values()) remote.root.acked(message.handled);

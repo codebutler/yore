@@ -20,6 +20,7 @@ import {
 import { invalidate as vfsInvalidate } from "../../files/internal/changes.ts";
 import { signal, type ReadSignal } from "../../../std/signal.ts";
 import type { DialogParent } from "../../dialog.ts";
+import { neighborsWorkerTransport } from "./transport.ts";
 
 const mounted = signal<readonly NeighborMountedVolume[]>([]);
 
@@ -178,21 +179,25 @@ export function mountVolume(
   path: string,
   opts: NeighborActionOptions = {},
 ): Promise<NeighborMountOutcome> {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.mountVolume(path, opts);
   const segment = segmentOf(path);
-  const remote = remoteOf(path);
-  if (segment === null || remote === "/") return Promise.resolve({ error: "Not a volume." });
-  return netFS.mountVolume(segment, remote, connectOptions(opts));
+  const remotePath = remoteOf(path);
+  if (segment === null || remotePath === "/") return Promise.resolve({ error: "Not a volume." });
+  return netFS.mountVolume(segment, remotePath, connectOptions(opts));
 }
 
 /** Lets go of the volume a /Neighbors path is at or inside: `holder`'s hold
  *  only, or with no holder (Eject, `umount`) every hold. It unmounts once
  *  nothing holds it, and a host's last mounted volume disconnects the host. */
 export function unmountVolume(path: string, opts: { holder?: string } = {}): Promise<void> {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.unmountVolume(path, opts);
   const segment = segmentOf(path);
-  const remote = remoteOf(path);
-  return segment === null || remote === "/"
+  const remotePath = remoteOf(path);
+  return segment === null || remotePath === "/"
     ? Promise.resolve()
-    : netFS.unmountVolume(segment, remote, opts.holder);
+    : netFS.unmountVolume(segment, remotePath, opts.holder);
 }
 
 /** What an explicit action needs before it can use a /Neighbors path. */

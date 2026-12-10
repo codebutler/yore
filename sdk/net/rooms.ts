@@ -35,6 +35,7 @@ import type { JsonValue } from "../std/json-value.ts";
 import type { Program } from "../system/program/internal/program.ts";
 import { ensureOnline } from "../system/yorenet.ts";
 import { getTrystero, SELF } from "../system/yorenet/internal/fabric.ts";
+import { roomsWorkerTransport } from "../system/yorenet/internal/rooms-transport.ts";
 
 /** The name every program's rooms share unless it gives its own `app`. */
 const PROGRAM_APP = "yore-rooms";
@@ -80,7 +81,7 @@ export interface ByteMessage {
 type Send = (data: unknown, target?: unknown, meta?: unknown) => unknown;
 type Receive = (handler: (data: unknown, peerId: unknown, meta: unknown) => void) => void;
 interface TrysteroRoom {
-  makeAction(name: string): [Send, Receive];
+  makeAction(name: string, binary?: boolean): [Send, Receive];
   onPeerJoin(fn: (peerId: string) => void): void;
   onPeerLeave(fn: (peerId: string) => void): void;
   getPeers(): Record<string, unknown> | null | undefined;
@@ -408,7 +409,7 @@ export class Room {
   channel(name: string): RoomChannel {
     const known = this.#channels.get(name);
     if (known instanceof RoomChannel) return known;
-    const channel = makeChannel(this, name, this.#action(name, known));
+    const channel = makeChannel(this, name, this.#action(name, known, false));
     this.#channels.set(name, channel);
     return channel;
   }
@@ -421,12 +422,16 @@ export class Room {
   byteChannel(name: string): ByteChannel {
     const known = this.#channels.get(name);
     if (known instanceof ByteChannel) return known;
-    const channel = makeByteChannel(this, name, this.#action(name, known));
+    const channel = makeByteChannel(this, name, this.#action(name, known, true));
     this.#channels.set(name, channel);
     return channel;
   }
 
-  #action(name: string, taken: RoomChannel | ByteChannel | undefined): [Send, Receive] {
+  #action(
+    name: string,
+    taken: RoomChannel | ByteChannel | undefined,
+    binary: boolean,
+  ): [Send, Receive] {
     if (taken)
       throw new Error(
         `"${name}" is already a ${taken instanceof ByteChannel ? "byte" : "message"} channel in this room.`,
@@ -435,7 +440,7 @@ export class Room {
       throw new Error(
         `A channel's name is 1 to ${String(CHANNEL_NAME_MAX)} bytes: "${name}" is not.`,
       );
-    return this.#native.makeAction(name);
+    return this.#native.makeAction(name, binary);
   }
 
   /** A peer came into the room (peers already in it when the handler is given count too). */
@@ -509,16 +514,26 @@ export async function join(name: string, options: JoinOptions = {}): Promise<Roo
     throw new Error(
       `Rooms.join: "${app}" belongs to the desktop; a program's app may not start with "yore-".`,
     );
-  await ensureOnline();
-  const trystero = getTrystero();
-  const native = trystero.joinRoom(
-    {
-      appId: app,
+  const remote = roomsWorkerTransport();
+  let room: Room;
+  if (remote && !options.program) {
+    const joined = await remote.join(name, {
+      app,
       ...(options.password ? { password: options.password } : {}),
-    },
-    name,
-  ) as unknown as TrysteroRoom;
-  const room = makeRoom(name, native, trystero.selfId);
+    });
+    room = makeRoom(name, joined.native, joined.peerId);
+  } else {
+    await ensureOnline();
+    const trystero = getTrystero();
+    const native = trystero.joinRoom(
+      {
+        appId: app,
+        ...(options.password ? { password: options.password } : {}),
+      },
+      name,
+    ) as unknown as TrysteroRoom;
+    room = makeRoom(name, native, trystero.selfId);
+  }
   const signal = options.signal;
   if (signal?.aborted) room.leave();
   else

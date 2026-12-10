@@ -2,6 +2,8 @@
 // worker realm (#2703).
 
 import type { NetFsIdentity } from "../identity.ts";
+import type { NeighborMountOutcome } from "./sources.ts";
+import type { NeighborActionOptions } from "./service.ts";
 
 export interface NeighborsWorkerTransport {
   getIdentity(): Promise<NetFsIdentity>;
@@ -10,6 +12,8 @@ export interface NeighborsWorkerTransport {
   setSharedPaths(paths: string[] | null): Promise<string[]>;
   getSharingEnabled(): Promise<boolean>;
   setSharingEnabled(enabled: boolean): Promise<boolean>;
+  mountVolume(path: string, opts?: NeighborActionOptions): Promise<NeighborMountOutcome>;
+  unmountVolume(path: string, opts?: { holder?: string }): Promise<void>;
 }
 
 let transport: NeighborsWorkerTransport | null = null;

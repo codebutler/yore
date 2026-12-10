@@ -272,6 +272,8 @@ export async function colorDialog(
   color?: Color | null,
   opts: ColorDialogOptions = {},
 ): Promise<Color | null> {
+  const remote = dialogWorkerTransport();
+  if (remote?.color) return remote.color(color, opts);
   const [{ Box, ColorPickerPanel, resolveColorHex }, { desktopEnvironment }] = await Promise.all([
     loadToolkit(),
     import("./environment/internal/ui-environment.ts"),

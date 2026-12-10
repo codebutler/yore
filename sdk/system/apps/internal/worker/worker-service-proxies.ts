@@ -6,8 +6,14 @@
 // WebStorage / WebRequestLog worker transports over the worker's RPC channel.
 
 import { promiseFrom } from "../../../../std/promise.ts";
+import { Color } from "../../../../std/color.ts";
 import { bindClipboardHost, type ClipboardData } from "../../../../platform/clipboard.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
+import {
+  bindServiceStorageHost,
+  type ServiceStorageTransaction,
+  type ServiceStoreName,
+} from "../../../../platform/service-storage-host.ts";
 import {
   bindSpeechAudio,
   type SpeechAudio,
@@ -34,6 +40,8 @@ import type {
   InitEnvironment,
   WindowRef,
   WorkerDocumentCfg,
+  WorkerMailPeer,
+  WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerScreensaverState,
   WorkerVnetState,
@@ -41,6 +49,8 @@ import type {
   WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
+import { Box } from "../../../../gui/internal/widgets/box.ts";
+import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { providePainterWorkers } from "../../../../gui/internal/painter-workers.ts";
 import { bindMeshHost } from "../../../../gui/internal/mesh-host.ts";
 import {
@@ -85,7 +95,20 @@ import {
   type SaverConfig,
 } from "../../../screensaver/internal/policy.ts";
 import { setPackagesWorkerTransport } from "../../../packages/internal/transport.ts";
+import { CancelError } from "../../../packages/cancel.ts";
 import { setSyncWorkerTransport } from "../../../sync/internal/transport.ts";
+import { getSyncStatus } from "../../../sync/internal/status.ts";
+import { setTrayWorkerTransport } from "../../../tray/internal/transport.ts";
+import type { TrayClickSample, TrayContextSample } from "../../../tray/internal/model.ts";
+import { setIdentityWorkerTransport } from "../../../identity/internal/transport.ts";
+import type { PublicIdentity } from "../../../identity.ts";
+import { setMailWorkerTransport } from "../../../mail/internal/transport.ts";
+import { setMailPreviewWorkerTransport } from "../../../mail/internal/preview-transport.ts";
+import type { MailItem, MailPeer, SentMail } from "../../../mail.ts";
+import type { SignedProof } from "../../../proof.ts";
+import { setRoomsWorkerTransport } from "../../../yorenet/internal/rooms-transport.ts";
+import { SELF } from "../../../yorenet/internal/fabric.ts";
+import type { NeighborMountOutcome } from "../../../neighbors/internal/sources.ts";
 import { setTypographyWorkerTransport } from "../../../typography/internal/transport.ts";
 import { setVnetWorkerTransport } from "../../../vnet/internal/transport.ts";
 import { DEFAULT_CONFIG, type VnetConfig } from "../../../vnet/internal/config.ts";
@@ -118,10 +141,30 @@ export type WorkerRpcCall = <T = unknown>(
   args: readonly unknown[],
 ) => Promise<T>;
 
+export interface EmbeddedRootHandle {
+  readonly ref: WindowRef;
+  readonly contentId: WidgetId;
+  flush(): void;
+  dispose(): void;
+}
+
 export interface WorkerServiceProxyController {
   readonly pdfEngine: PdfEngine | null;
   serializeDocumentCfg(cfg: DocumentCfg): WorkerDocumentCfg;
   handleSpeechEvent(handle: number, event: "ended" | "error", error?: string): void;
+  handleNotifyAction(id: number, label: string): void;
+  handleTrayEvent(id: string, event: "click" | "context-menu", sample: unknown): void;
+  updateIdentity(identity: WorkerPublicIdentity | null): void;
+  updateMailPeers(peers: readonly WorkerMailPeer[]): void;
+  handleRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  handleRoomMessage(
+    roomId: number,
+    channel: string,
+    binary: boolean,
+    from: string,
+    data: unknown,
+    meta: unknown,
+  ): void;
   handlePainterEvent(event: {
     readonly hostId: number;
     readonly event: "message" | "error" | "idle" | "committed";
@@ -151,9 +194,12 @@ export function installWorkerServiceProxies(options: {
   readonly environment: InitEnvironment;
   readonly call: WorkerRpcCall;
   readonly windowRefOf: (win: Window | null | undefined) => WindowRef | null;
+  readonly windowRefForNode: (node: WidgetNode) => { ref: WindowRef; flush: () => void } | null;
+  readonly mountEmbeddedRoot: (rootNode: WidgetNode) => EmbeddedRootHandle;
   readonly unavailable: (what: string) => Error;
 }): WorkerServiceProxyController {
-  const { environment, call, windowRefOf, unavailable } = options;
+  const { environment, call, windowRefOf, windowRefForNode, mountEmbeddedRoot, unavailable } =
+    options;
   const callVoid = async (service: string, method: string, args: unknown[]): Promise<void> => {
     await call(service, method, args);
   };
@@ -197,6 +243,87 @@ export function installWorkerServiceProxies(options: {
     bindStoragePersistence({
       persisted: () => call<boolean | null>("storage", "persisted", []),
       persist: () => call<boolean | null>("storage", "persist", []),
+    }),
+  );
+
+  // ── ServiceStorageHost (programDatabase: beacon, chat, …) ────────────
+  cleanups.push(
+    bindServiceStorageHost({
+      async transaction(database, stores, _mode, operation) {
+        const ops: Array<{
+          readonly op: "put" | "delete" | "clear";
+          readonly store: ServiceStoreName;
+          readonly key?: string;
+          readonly value?: unknown;
+        }> = [];
+        const cleared = new Set<ServiceStoreName>();
+        const puts = new Map<ServiceStoreName, Map<string, unknown>>();
+        const deletes = new Map<ServiceStoreName, Set<string>>();
+        const tx: ServiceStorageTransaction = {
+          async get(store, key) {
+            const storePuts = puts.get(store);
+            if (storePuts?.has(key)) return storePuts.get(key) ?? null;
+            if (deletes.get(store)?.has(key) || cleared.has(store)) return null;
+            return call("serviceStorage", "get", [database, store, key]);
+          },
+          put(store, key, value) {
+            ops.push({ op: "put", store, key, value });
+            deletes.get(store)?.delete(key);
+            let storePuts = puts.get(store);
+            if (!storePuts) {
+              storePuts = new Map();
+              puts.set(store, storePuts);
+            }
+            storePuts.set(key, value);
+            return Promise.resolve();
+          },
+          delete(store, key) {
+            ops.push({ op: "delete", store, key });
+            puts.get(store)?.delete(key);
+            let storeDeletes = deletes.get(store);
+            if (!storeDeletes) {
+              storeDeletes = new Set();
+              deletes.set(store, storeDeletes);
+            }
+            storeDeletes.add(key);
+            return Promise.resolve();
+          },
+          clear(store) {
+            ops.push({ op: "clear", store });
+            cleared.add(store);
+            puts.delete(store);
+            deletes.delete(store);
+            return Promise.resolve();
+          },
+          async entries(store, prefix) {
+            const merged = new Map<string, unknown>();
+            if (!cleared.has(store)) {
+              const base = await call<[string, unknown][]>("serviceStorage", "entries", [
+                database,
+                store,
+                prefix ?? null,
+              ]);
+              for (const [k, v] of base) merged.set(k, v);
+            }
+            const storeDeletes = deletes.get(store);
+            if (storeDeletes) {
+              for (const k of storeDeletes) merged.delete(k);
+            }
+            const storePuts = puts.get(store);
+            if (storePuts) {
+              for (const [k, v] of storePuts) {
+                if (prefix === undefined || k.startsWith(prefix)) merged.set(k, v);
+              }
+            }
+            return [...merged.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+          },
+        };
+        const result = await operation(tx);
+        if (ops.length > 0) {
+          await call("serviceStorage", "commit", [database, [...stores], ops]);
+        }
+        return result;
+      },
     }),
   );
 
@@ -319,6 +446,7 @@ export function installWorkerServiceProxies(options: {
       );
     });
   };
+  let nextCustomDialogId = 0;
   cleanups.push(
     setDialogWorkerTransport({
       alert: (message, opts) =>
@@ -346,6 +474,62 @@ export function installWorkerServiceProxies(options: {
             plainDialogOpts(opts as Record<string, unknown>),
           ]),
         ),
+      color: (color, opts) =>
+        abortable(opts.signal, null, async () => {
+          const picked = await call<string | null>("dialog", "color", [
+            color ? color.toString() : null,
+            plainDialogOpts(opts as Record<string, unknown>),
+          ]);
+          return picked ? (Color.parse(picked) ?? null) : null;
+        }),
+      custom: (opts) => {
+        const dialogId = ++nextCustomDialogId;
+        const wrapper = new Box().flexCol();
+        if (opts.growBody) wrapper.grow().minH(0);
+        if (opts.body) wrapper.child(opts.body);
+        const embedded = mountEmbeddedRoot(wrapper);
+        const initialFocusId = opts.initialFocus ? opts.initialFocus.id : null;
+        const plainOpts = plainDialogOpts(
+          Object.fromEntries(
+            Object.entries(opts as Record<string, unknown>).filter(
+              ([k]) => k !== "body" && k !== "initialFocus",
+            ),
+          ),
+        );
+        // Register the embedded shadow on main FIRST, flush the initial body
+        // subtree patches SECOND, and open `dialog.custom` THIRD on the same
+        // FIFO channel so `shadow.root` and `initialFocus` are already populated
+        // before main calls `customDialog(...)`.
+        void call("dialog", "prepareCustom", [embedded.ref, embedded.contentId]).catch(
+          () => undefined,
+        );
+        embedded.flush();
+        const settled = abortable(opts.signal ?? undefined, false as JsonValue, () =>
+          call<JsonValue>("dialog", "custom", [
+            dialogId,
+            embedded.ref,
+            embedded.contentId,
+            initialFocusId,
+            plainOpts,
+          ]),
+        ).finally(() => {
+          embedded.dispose();
+        });
+        return {
+          result: () => settled,
+          setPrimaryEnabled: (enabled) => {
+            void call("dialog", "customAction", [dialogId, "setPrimaryEnabled", enabled]).catch(
+              () => undefined,
+            );
+          },
+          accept: () => {
+            void call("dialog", "customAction", [dialogId, "accept", null]).catch(() => undefined);
+          },
+          dismiss: () => {
+            void call("dialog", "customAction", [dialogId, "dismiss", null]).catch(() => undefined);
+          },
+        };
+      },
       openFile: (opts) =>
         abortable(opts.signal, null, () =>
           call<string | null>("dialog", "openFile", [
@@ -375,28 +559,38 @@ export function installWorkerServiceProxies(options: {
 
   // ── Notify transport ──────────────────────────────────────────────────
   let nextNotifyId = 0;
+  const notifyActions = new Map<number, (label: string) => void>();
   cleanups.push(
     setNotifyWorkerTransport({
-      show(text, opts) {
+      show(text, opts, onAction) {
         const id = ++nextNotifyId;
-        void call("notify", "show", [id, text, opts]).catch(() => undefined);
+        if (onAction) notifyActions.set(id, onAction);
+        void call("notify", "show", [id, text, opts, Boolean(onAction)]).catch(() => {
+          notifyActions.delete(id);
+        });
         return {
           dismiss: () => {
+            notifyActions.delete(id);
             void call("notify", "dismiss", [id]).catch(() => undefined);
           },
         };
       },
-      progress(text, opts) {
+      progress(text, opts, onAction) {
         const id = ++nextNotifyId;
-        void call("notify", "progress", [id, text, opts]).catch(() => undefined);
+        if (onAction) notifyActions.set(id, onAction);
+        void call("notify", "progress", [id, text, opts, Boolean(onAction)]).catch(() => {
+          notifyActions.delete(id);
+        });
         return {
           update: (progress) => {
             void call("notify", "progressUpdate", [id, progress]).catch(() => undefined);
           },
           done: (finalText) => {
+            notifyActions.delete(id);
             void call("notify", "progressDone", [id, finalText ?? null]).catch(() => undefined);
           },
           dismiss: () => {
+            notifyActions.delete(id);
             void call("notify", "dismiss", [id]).catch(() => undefined);
           },
         };
@@ -453,14 +647,30 @@ export function installWorkerServiceProxies(options: {
   );
 
   // ── Packages transport ────────────────────────────────────────────────
+  const checkPackageCancel = (res: unknown): unknown => {
+    if (
+      res &&
+      typeof res === "object" &&
+      (res as { __yorePackageCancel?: unknown }).__yorePackageCancel === true
+    ) {
+      const cancel = res as { pkgId: string; installed?: readonly string[] };
+      throw new CancelError(cancel.pkgId, cancel.installed ?? []);
+    }
+    return res;
+  };
   cleanups.push(
     setPackagesWorkerTransport({
       packages: () => call<PackageInfo[]>("packages", "list", []),
       install: (id) => call<boolean>("packages", "install", [id]),
       remove: (id) => call<boolean>("packages", "remove", [id]),
-      ensureDisc: (id) => call<string>("packages", "ensureDisc", [id]),
-      ensurePackage: (id) => call<string | null>("packages", "ensurePackage", [id]),
-      ensureApp: (appId) => call<{ [id: string]: string }>("packages", "ensureApp", [appId]),
+      ensureDisc: async (id) =>
+        checkPackageCancel(await call("packages", "ensureDisc", [id])) as string,
+      ensurePackage: async (id) =>
+        checkPackageCancel(await call("packages", "ensurePackage", [id])) as string | null,
+      ensureApp: async (appId) =>
+        checkPackageCancel(await call("packages", "ensureApp", [appId])) as {
+          [id: string]: string;
+        },
     }),
   );
 
@@ -491,7 +701,7 @@ export function installWorkerServiceProxies(options: {
           roomId,
           opts?.localRoot ? { localRoot: opts.localRoot } : {},
         ]),
-      pathState: () => "idle",
+      pathState: (path) => getSyncStatus(path),
     }),
   );
 
@@ -625,6 +835,9 @@ export function installWorkerServiceProxies(options: {
       ensureOnline: () => callVoid("yorenet", "ensureOnline", []),
       disconnect: () => callVoid("yorenet", "disconnect", []),
       getRelayCount: () => yorenetRelayCount,
+      noteActivity: (direction) => {
+        void call("yorenet", "noteActivity", [direction ?? null]).catch(() => undefined);
+      },
     }),
   );
 
@@ -635,7 +848,7 @@ export function installWorkerServiceProxies(options: {
     }),
   );
 
-  // ── Neighbors identity / sharing transport ────────────────────────────
+  // ── Neighbors identity / sharing / volume transport ───────────────────
   cleanups.push(
     setNeighborsWorkerTransport({
       getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
@@ -644,6 +857,17 @@ export function installWorkerServiceProxies(options: {
       setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
       getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
       setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
+      mountVolume: (path, opts) =>
+        call<NeighborMountOutcome>("neighbors", "mountVolume", [
+          path,
+          {
+            ...(opts?.holder ? { holder: opts.holder } : {}),
+            ...(opts?.prompt !== undefined ? { prompt: opts.prompt } : {}),
+            ...(opts?.signInAs ? { signInAs: true } : {}),
+          },
+        ]),
+      unmountVolume: (path, opts) =>
+        callVoid("neighbors", "unmountVolume", [path, opts?.holder ? { holder: opts.holder } : {}]),
     }),
   );
 
@@ -1124,6 +1348,248 @@ export function installWorkerServiceProxies(options: {
       }
     : null;
 
+  // ── Tray transport ────────────────────────────────────────────────────
+  const trayIds = new Set<string>();
+  const trayHandlers = new Map<
+    string,
+    {
+      click?: (e: TrayClickSample) => void;
+      contextMenu?: (e: TrayContextSample) => void;
+    }
+  >();
+  const serializeTraySpec = (spec: {
+    id?: string;
+    label?: string;
+    icon?: string | null;
+    color?: Color;
+    attention?: boolean;
+    playing?: boolean;
+    equalizer?: readonly number[];
+  }): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    if (spec.id !== undefined) out.id = spec.id;
+    if (spec.label !== undefined) out.label = spec.label;
+    if (spec.icon !== undefined) out.icon = spec.icon;
+    if (spec.color !== undefined) out.color = spec.color.toString();
+    if (spec.attention !== undefined) out.attention = spec.attention;
+    if (spec.playing !== undefined) out.playing = spec.playing;
+    if (spec.equalizer !== undefined) out.equalizer = [...spec.equalizer];
+    return out;
+  };
+  cleanups.push(
+    setTrayWorkerTransport({
+      add: (id, spec) => {
+        trayIds.add(id);
+        void call("tray", "add", [id, serializeTraySpec(spec)]).catch(() => undefined);
+      },
+      has: (id) => trayIds.has(id),
+      count: () => trayIds.size,
+      update: (id, patch) => {
+        void call("tray", "update", [id, serializeTraySpec(patch)]).catch(() => undefined);
+      },
+      flashActivity: (id) => {
+        void call("tray", "flashActivity", [id]).catch(() => undefined);
+      },
+      remove: (id) => {
+        trayIds.delete(id);
+        trayHandlers.delete(id);
+        void call("tray", "remove", [id]).catch(() => undefined);
+      },
+      setPixels: (id, width, height, rgba) => {
+        void call("tray", "setPixels", [id, width, height, rgba]).catch(() => undefined);
+      },
+      onClick: (id, handler) => {
+        const entry = trayHandlers.get(id) ?? {};
+        if (handler) entry.click = handler;
+        else delete entry.click;
+        if (entry.click || entry.contextMenu) trayHandlers.set(id, entry);
+        else trayHandlers.delete(id);
+        void call("tray", "setClickHandler", [id, Boolean(handler)]).catch(() => undefined);
+      },
+      onContextMenu: (id, handler) => {
+        const entry = trayHandlers.get(id) ?? {};
+        if (handler) entry.contextMenu = handler;
+        else delete entry.contextMenu;
+        if (entry.click || entry.contextMenu) trayHandlers.set(id, entry);
+        else trayHandlers.delete(id);
+        void call("tray", "setContextHandler", [id, Boolean(handler)]).catch(() => undefined);
+      },
+    }),
+  );
+
+  // ── Identity transport ────────────────────────────────────────────────
+  let cachedIdentity: PublicIdentity | null = environment.identity
+    ? { ...environment.identity }
+    : null;
+  cleanups.push(
+    setIdentityWorkerTransport({
+      publicIdentity: async () => {
+        const id = await call<PublicIdentity>("identity", "me", []);
+        cachedIdentity = { ...id };
+        return id;
+      },
+      currentIdentity: () => (cachedIdentity ? { ...cachedIdentity } : null),
+      setScreenName: async (name) => {
+        await callVoid("identity", "setScreenName", [name]);
+        if (cachedIdentity) cachedIdentity = { ...cachedIdentity, screenName: name };
+      },
+      setProfile: async (text) => {
+        await callVoid("identity", "setProfile", [text]);
+        if (cachedIdentity) cachedIdentity = { ...cachedIdentity, profile: text };
+      },
+      sign: (message) => call<string>("identity", "sign", [message]),
+    }),
+  );
+
+  // ── Mail transport ────────────────────────────────────────────────────
+  let cachedMailPeers: MailPeer[] = environment.mailPeers ? [...environment.mailPeers] : [];
+  cleanups.push(
+    setMailWorkerTransport({
+      list: (folder) => call<MailItem[]>("mail", "list", [folder]),
+      read: (id) => call<MailItem | null>("mail", "read", [id]),
+      proofFor: (id) => call<SignedProof | null>("mail", "proofFor", [id]),
+      markRead: (id) => callVoid("mail", "markRead", [id]),
+      saveDraft: (draft, id) => call<string>("mail", "saveDraft", [draft, id ?? null]),
+      send: (letter, opts) =>
+        call<SentMail>("mail", "send", [letter, opts?.draftId ? { draftId: opts.draftId } : {}]),
+      connect: () => callVoid("mail", "connect", []),
+      peers: () => cachedMailPeers.map((p) => ({ ...p })),
+      addPeer: (pubkey, screenName = "") => {
+        const known = cachedMailPeers.find((p) => p.pubkey === pubkey);
+        if (known) return { ...known };
+        const entry: MailPeer = { pubkey, screenName, lastSeen: 0 };
+        cachedMailPeers = [...cachedMailPeers, entry];
+        void call("mail", "addPeer", [pubkey, screenName]).catch(() => undefined);
+        return { ...entry };
+      },
+    }),
+  );
+
+  // ── MailPreview transport ─────────────────────────────────────────────
+  cleanups.push(
+    setMailPreviewWorkerTransport({
+      register: (kind) => {
+        void call("mailPreviews", "register", [kind]).catch(() => undefined);
+      },
+      ensureOwner: (ownerId) => callVoid("mailPreviews", "ensureOwner", [ownerId]),
+      mount: async (host, kind, envelope) => {
+        const slot = new Box();
+        host.replaceChildren([slot]);
+        const target = windowRefForNode(host);
+        if (!target) return null;
+        target.flush();
+        const res = await call<{ readonly mounted: boolean; readonly previewId?: number }>(
+          "mailPreviews",
+          "mount",
+          [target.ref, slot.id, kind, envelope],
+        );
+        if (!res.mounted || res.previewId === undefined) {
+          if (slot.parent === host) host.remove(slot);
+          slot.dispose();
+          return null;
+        }
+        const previewId = res.previewId;
+        let disposed = false;
+        return () => {
+          if (disposed) return;
+          disposed = true;
+          void call("mailPreviews", "unmount", [previewId]).catch(() => undefined);
+          if (slot.parent === host) host.remove(slot);
+          slot.dispose();
+        };
+      },
+    }),
+  );
+
+  // ── Rooms transport ───────────────────────────────────────────────────
+  let nextRoomId = 0;
+  interface WorkerRoomState {
+    readonly peerId: string;
+    readonly peers: Set<string>;
+    readonly joinHandlers: Set<(peerId: string) => void>;
+    readonly leaveHandlers: Set<(peerId: string) => void>;
+    readonly channels: Map<string, Set<(data: unknown, peerId: unknown, meta: unknown) => void>>;
+  }
+  const activeRooms = new Map<number, WorkerRoomState>();
+  cleanups.push(
+    setRoomsWorkerTransport({
+      async join(name, opts) {
+        const roomId = ++nextRoomId;
+        const joined = await call<{ readonly peerId: string; readonly peers: readonly string[] }>(
+          "rooms",
+          "join",
+          [roomId, name, opts],
+        );
+        const state: WorkerRoomState = {
+          peerId: joined.peerId,
+          peers: new Set(joined.peers),
+          joinHandlers: new Set(),
+          leaveHandlers: new Set(),
+          channels: new Map(),
+        };
+        activeRooms.set(roomId, state);
+        return {
+          peerId: joined.peerId,
+          native: {
+            makeAction(channelName, binary = false) {
+              let handlers = state.channels.get(channelName);
+              if (!handlers) {
+                handlers = new Set();
+                state.channels.set(channelName, handlers);
+                void call("rooms", "openChannel", [roomId, channelName, binary]).catch(
+                  () => undefined,
+                );
+              }
+              const send = (data: unknown, target?: unknown, meta?: unknown) => {
+                const to =
+                  target === undefined
+                    ? null
+                    : target === SELF
+                      ? joined.peerId
+                      : typeof target === "string"
+                        ? target
+                        : null;
+                return call("rooms", "send", [
+                  roomId,
+                  channelName,
+                  binary,
+                  data,
+                  to,
+                  meta ?? null,
+                ]).catch(() => undefined);
+              };
+              const receive = (
+                handler: (data: unknown, peerId: unknown, meta: unknown) => void,
+              ) => {
+                handlers.add(handler);
+              };
+              return [send, receive];
+            },
+            onPeerJoin(fn) {
+              state.joinHandlers.add(fn);
+              for (const peerId of state.peers) fn(peerId);
+            },
+            onPeerLeave(fn) {
+              state.leaveHandlers.add(fn);
+            },
+            getPeers() {
+              const out: Record<string, true> = {};
+              for (const peerId of state.peers) out[peerId] = true;
+              return out;
+            },
+            leave() {
+              activeRooms.delete(roomId);
+              state.joinHandlers.clear();
+              state.leaveHandlers.clear();
+              state.channels.clear();
+              void call("rooms", "leave", [roomId]).catch(() => undefined);
+            },
+          },
+        };
+      },
+    }),
+  );
+
   return {
     pdfEngine: proxyPdfEngine,
     serializeDocumentCfg,
@@ -1133,6 +1599,50 @@ export function installWorkerServiceProxies(options: {
       speechCallbacks.delete(handle);
       if (event === "ended") cb.onEnded();
       else cb.onError(new Error(error ?? "Speech playback failed"));
+    },
+    handleNotifyAction(id, label) {
+      const cb = notifyActions.get(id);
+      notifyActions.delete(id);
+      if (!cb) return;
+      try {
+        cb(label);
+      } catch (error) {
+        console.warn("[notify] action handler threw:", error);
+      }
+    },
+    handleTrayEvent(id, event, sample) {
+      const entry = trayHandlers.get(id);
+      if (!entry) return;
+      try {
+        if (event === "click") entry.click?.(sample as TrayClickSample);
+        else entry.contextMenu?.(sample as TrayContextSample);
+      } catch (error) {
+        console.warn("[tray] handler threw:", error);
+      }
+    },
+    updateIdentity(identity) {
+      cachedIdentity = identity ? { ...identity } : null;
+    },
+    updateMailPeers(peers) {
+      cachedMailPeers = peers.map((p) => ({ ...p }));
+    },
+    handleRoomEvent(roomId, event, peerId) {
+      const state = activeRooms.get(roomId);
+      if (!state) return;
+      if (event === "join") {
+        state.peers.add(peerId);
+        for (const fn of Array.from(state.joinHandlers)) fn(peerId);
+      } else {
+        state.peers.delete(peerId);
+        for (const fn of Array.from(state.leaveHandlers)) fn(peerId);
+      }
+    },
+    handleRoomMessage(roomId, channel, _binary, from, data, meta) {
+      const state = activeRooms.get(roomId);
+      const handlers = state?.channels.get(channel);
+      if (!state || !handlers) return;
+      const sender = from === state.peerId ? SELF : from;
+      for (const fn of Array.from(handlers)) fn(data, sender, meta);
     },
     handlePainterEvent(event) {
       const host = painterHosts.get(event.hostId);
@@ -1222,6 +1732,10 @@ export function installWorkerServiceProxies(options: {
     syncTypographyFromStorage,
     release() {
       speechCallbacks.clear();
+      notifyActions.clear();
+      trayIds.clear();
+      trayHandlers.clear();
+      activeRooms.clear();
       painterHosts.clear();
       meshFailHandlers.clear();
       pdfPasswordHandlers.clear();

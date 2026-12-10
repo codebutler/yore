@@ -48,6 +48,8 @@ import { Command } from "../commands.ts";
 import { ToolbarItem } from "../toolbar-item.ts";
 import { Menu } from "./menu-tree.ts";
 import { Widget } from "./widgets/widget.ts";
+import { WebView } from "./widgets/web-view.ts";
+import type { ContentState } from "../../platform/renderer/types.ts";
 import {
   APP_WORKER_DEBUG,
   wallMs,
@@ -117,6 +119,9 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   imageLoad: ["image-load"],
   imageError: ["image-error"],
   word: ["word"],
+  webViewNavigation: ["web-view-navigation"],
+  webViewLoad: ["web-view-load"],
+  webViewMessage: ["web-view-message"],
   fileDropTarget: ["file-drop", "file-drop-over", "file-drop-leave", "file-drop-error"],
   fileDragSource: ["file-drag-prepare", "file-drag-start", "file-drag-end", "file-drag-refused"],
 };
@@ -590,9 +595,13 @@ export class ShadowTree {
   }
 
   #allocateSnapshot(snapshot: RenderSnapshot): void {
+    const nativeWeb = this.rootNode._root?.renderer.nativeWebContent === true;
     const visit = (snapshot: RenderSnapshot): void => {
       if (!this.#byWorker.has(snapshot.id)) {
-        const node = new ShadowNode(snapshot.kind);
+        const node: WidgetNode =
+          snapshot.kind === "web-view" && !nativeWeb
+            ? this.#createEngineWebView(snapshot.id)
+            : new ShadowNode(snapshot.kind);
         this.#byWorker.set(snapshot.id, node);
         this.#byMain.set(node.id, snapshot.id);
         if (CONTROL_KINDS.has(node.kind)) {
@@ -606,6 +615,61 @@ export class ShadowTree {
       for (const child of snapshot.children) visit(child);
     };
     visit(snapshot);
+  }
+
+  #createEngineWebView(workerId: WidgetId): WebView {
+    const view = new WebView();
+    const relaySynthetic = (event: WidgetEvent): void => {
+      if (this.#disposed) return;
+      const route = this.#routeFor(view.id);
+      if (!route) return;
+      this.#pendingEvents.push({ event, route });
+      if (!this.#eventsScheduled) {
+        this.#eventsScheduled = true;
+        afterTask(() => {
+          this.#postEvents();
+        });
+      }
+    };
+    view.onLink((href) => {
+      relaySynthetic({
+        type: "web-view-navigation",
+        id: workerId,
+        navigation: { type: "link", href },
+      });
+    });
+    view.onForm((verb, fields, action) => {
+      relaySynthetic({
+        type: "web-view-navigation",
+        id: workerId,
+        navigation: { type: "form", verb, fields, action },
+      });
+    });
+    view.onLoad(() => {
+      relaySynthetic({ type: "web-view-load", id: workerId });
+    });
+    view.onMessage((message) => {
+      relaySynthetic({ type: "web-view-message", id: workerId, message });
+    });
+    return view;
+  }
+
+  #applyEngineWebViewContent(view: WebView, changes: Partial<ContentState>): void {
+    if ("webSandbox" in changes && changes.webSandbox !== undefined) {
+      view.sandbox(changes.webSandbox);
+    }
+    if ("webSource" in changes && changes.webSource !== undefined) {
+      view.source(changes.webSource);
+    } else if ("webDocument" in changes && changes.webDocument !== undefined) {
+      view.document(changes.webDocument, {
+        desktopChrome: changes.webDesktopChrome === true,
+      });
+    } else if (
+      ("webSource" in changes && changes.webSource === undefined) ||
+      ("webDocument" in changes && changes.webDocument === undefined)
+    ) {
+      view.source(null);
+    }
   }
 
   #applyPatch(patch: WorkerPatch, controlRevision: number): void {
@@ -644,7 +708,8 @@ export class ShadowTree {
         kernel.paint(this.#translatePaint(patch.changes));
         break;
       case "content":
-        kernel.content(patch.changes);
+        if (node instanceof WebView) this.#applyEngineWebViewContent(node, patch.changes);
+        else kernel.content(patch.changes);
         break;
       case "semantics":
         kernel.semantics(this.#translateSemantics(patch.changes));
@@ -713,7 +778,10 @@ export class ShadowTree {
     const paint = diff("paint");
     if (paint) kernel.paint(this.#translatePaint(paint));
     const content = diff("content");
-    if (content) kernel.content(content);
+    if (content) {
+      if (node instanceof WebView) this.#applyEngineWebViewContent(node, content);
+      else kernel.content(content);
+    }
     const semantics = diff("semantics");
     if (semantics) kernel.semantics(this.#translateSemantics(semantics));
     const interactions = diff("interactions");
@@ -723,12 +791,14 @@ export class ShadowTree {
     }
     const control = diff("control");
     if (control) this.#applyControl(node, snapshot.id, control, controlRevision);
-    const children = snapshot.children.map((child) => this.#reconcile(child, controlRevision));
-    if (
-      children.length !== node.childNodes.length ||
-      children.some((child, index) => child !== node.childNodes[index])
-    )
-      node.replaceChildren(children);
+    if (!(node instanceof WebView)) {
+      const children = snapshot.children.map((child) => this.#reconcile(child, controlRevision));
+      if (
+        children.length !== node.childNodes.length ||
+        children.some((child, index) => child !== node.childNodes[index])
+      )
+        node.replaceChildren(children);
+    }
     return node;
   }
 
@@ -1137,6 +1207,13 @@ export class ShadowTree {
         break;
       case "code-editor":
         node._root?.command({ ...command, id: node.id });
+        break;
+      case "web-view-post-message":
+        if (node instanceof WebView) {
+          node.postMessageWithTransfer(command.message, command.transfer);
+        } else {
+          node._root?.command({ ...command, id: node.id });
+        }
         break;
       default:
         flagLog(APP_WORKER_DEBUG, "apps-worker", "dropped command", command.type);

@@ -10,4 +10,5 @@ export const manifest = {
   keywords: ["rss", "news", "feed", "reader", "subscribe", "blog", "devlog", "posts", "beacon"],
   help: "apps/beacon/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

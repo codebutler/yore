@@ -22,6 +22,7 @@ import { ensureMailPreviewOwner } from "../../sdk/system/mail/previews.ts";
 import { Cards } from "../../sdk/system/scripting/clients.ts";
 import { emit as busEmit } from "../../sdk/system/bus.ts";
 import { moveToTrash, pathFor, removeById, appDataFolder } from "../../sdk/system/files.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
 import {
   list as listFolder,
@@ -338,16 +339,7 @@ export function create(context: AppFactoryContext) {
 
   async function copyAddress(): Promise<void> {
     try {
-      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
-      const clipboard: unknown =
-        typeof navigatorValue === "object" && navigatorValue !== null
-          ? Reflect.get(navigatorValue, "clipboard")
-          : undefined;
-      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
-        throw new Error("Clipboard unavailable");
-      const writeText = clipboard.writeText;
-      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
-      await writeText.call(clipboard, currentIdentity().pubkey);
+      await copyText(currentIdentity().pubkey);
     } catch (e) {
       console.error("[mail] copy:", e);
     }

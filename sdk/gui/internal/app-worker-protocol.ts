@@ -322,6 +322,7 @@ export interface WorkerAppMeta {
   readonly help?: string;
   readonly installedPath?: string;
   readonly scriptClass?: string;
+  readonly mailKinds?: readonly string[];
   readonly verbs?: Readonly<Record<string, WorkerAppVerbMeta>>;
   readonly events?: Readonly<Record<string, unknown>>;
   readonly dynamic: boolean;
@@ -406,6 +407,20 @@ export interface WorkerWebRequestLogSnapshot {
   };
 }
 
+/** Mirrored public user identity for synchronous `currentIdentity()` reads in workers. */
+export interface WorkerPublicIdentity {
+  readonly pubkey: string;
+  readonly screenName: string | null;
+  readonly profile: string;
+}
+
+/** Mirrored known Mail peer entry for synchronous `mail.peers()` reads in workers. */
+export interface WorkerMailPeer {
+  readonly pubkey: string;
+  readonly screenName: string;
+  readonly lastSeen: number;
+}
+
 /** The page state an app reads synchronously that the worker cannot (§ 4.2). */
 export interface InitEnvironment {
   readonly mobile: boolean;
@@ -420,6 +435,7 @@ export interface InitEnvironment {
   readonly colorScheme: "light" | "dark";
   readonly reducedMotion: boolean;
   readonly effectsAvailable: boolean;
+  readonly nativeWebContent?: boolean;
   readonly viewport: WorkerViewport;
   readonly workArea: WorkerWorkArea | null;
   /** Safe read-only app catalog metadata (no loaders or mutable manifest refs). */
@@ -438,6 +454,10 @@ export interface InitEnvironment {
   readonly vnet?: WorkerVnetState;
   /** Optional net-web request log snapshot (desktop hosts). */
   readonly webRequestLog?: WorkerWebRequestLogSnapshot;
+  /** Current loaded public identity, if already initialized on main. */
+  readonly identity?: WorkerPublicIdentity | null;
+  /** Current known mail peers snapshot, for synchronous `mail.peers()`. */
+  readonly mailPeers?: readonly WorkerMailPeer[];
   /** Whether the main host has bound a SpeechAudio playback backend. */
   readonly speechAudio: boolean;
   /** Whether the main host has bound a PDF engine (`pdfEngine()`). */
@@ -674,6 +694,73 @@ export type MainMessage =
       readonly snapshot: WorkerWebRequestLogSnapshot;
       readonly entry: WorkerWebRequestLogEntry | null;
       readonly notify: boolean;
+    }
+  /** Host page lifecycle event forwarded to worker `LifecycleHost`. */
+  | {
+      readonly seq: number;
+      readonly kind: "lifecycle-event";
+      readonly event: "page-hide" | "visibility-change";
+      readonly hidden?: boolean;
+    }
+  /** Action button clicked on a worker-owned desktop notification toast. */
+  | {
+      readonly seq: number;
+      readonly kind: "notify-action";
+      readonly id: number;
+      readonly label: string;
+    }
+  /** Click or context-menu event on a worker-owned system tray icon. */
+  | {
+      readonly seq: number;
+      readonly kind: "tray-event";
+      readonly id: string;
+      readonly event: "click" | "context-menu";
+      readonly sample: unknown;
+    }
+  /** Updated public user identity mirror. */
+  | {
+      readonly seq: number;
+      readonly kind: "identity";
+      readonly identity: WorkerPublicIdentity | null;
+    }
+  /** Updated known mail peers mirror. */
+  | {
+      readonly seq: number;
+      readonly kind: "mail-peers";
+      readonly peers: readonly WorkerMailPeer[];
+    }
+  /** Peer join/leave event for a worker-proxied YoreNet room. */
+  | {
+      readonly seq: number;
+      readonly kind: "room-event";
+      readonly roomId: number;
+      readonly event: "join" | "leave";
+      readonly peerId: string;
+    }
+  /** Incoming message on a worker-proxied YoreNet room channel. */
+  | {
+      readonly seq: number;
+      readonly kind: "room-message";
+      readonly roomId: number;
+      readonly channel: string;
+      readonly binary: boolean;
+      readonly from: string;
+      readonly data?: unknown;
+      readonly meta?: unknown;
+    }
+  /** Main asked a preview-owning worker to render a custom-kind mail preview. */
+  | {
+      readonly seq: number;
+      readonly kind: "mail-preview-mount";
+      readonly ref: WindowRef;
+      readonly previewKind: string;
+      readonly envelope: unknown;
+    }
+  /** Main tore down a previously mounted custom-kind mail preview. */
+  | {
+      readonly seq: number;
+      readonly kind: "mail-preview-unmount";
+      readonly ref: WindowRef;
     }
   /** The answer to a service call. */
   | {

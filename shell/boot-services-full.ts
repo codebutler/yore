@@ -18,6 +18,12 @@ import type * as RemoteDesktopHost from "../sdk/net/remote-desktop-host.ts";
 import type * as WebRequestLog from "../sdk/system/web/request-log.ts";
 import type * as RemoteDesktop from "../sdk/system/remote-desktop.ts";
 import type { ClipboardSyncMode } from "../sdk/system/remote-desktop.ts";
+import type * as Identity from "../sdk/system/identity.ts";
+import type * as Mail from "../sdk/system/mail.ts";
+import type { ByteChannel, Room, RoomChannel } from "../sdk/net/rooms.ts";
+import type { JsonValue } from "../sdk/std/json-value.ts";
+import { on as busOn } from "../sdk/system/bus.ts";
+import { CancelError } from "../sdk/system/packages/cancel.ts";
 import {
   registerDesktopWorkerServiceHandlers,
   registerDesktopWorkerStateBridge,
@@ -28,6 +34,8 @@ let loadedYorenet: typeof YoreNet | null = null;
 let loadedRemoteDesktop: typeof RemoteDesktop | null = null;
 let loadedRemoteDesktopHost: typeof RemoteDesktopHost | null = null;
 let loadedWebLog: typeof WebRequestLog | null = null;
+let loadedIdentity: typeof Identity | null = null;
+let loadedMail: typeof Mail | null = null;
 
 async function ensureVnet(): Promise<typeof VirtualNetwork> {
   if (!loadedVnet) loadedVnet = await import("../sdk/system/vnet.ts");
@@ -53,6 +61,31 @@ async function ensureRemoteDesktopHost(): Promise<typeof RemoteDesktopHost> {
 async function ensureWebLog(): Promise<typeof WebRequestLog> {
   if (!loadedWebLog) loadedWebLog = await import("../sdk/system/web/request-log.ts");
   return loadedWebLog;
+}
+
+async function ensureIdentity(): Promise<typeof Identity> {
+  if (!loadedIdentity) loadedIdentity = await import("../sdk/system/identity.ts");
+  return loadedIdentity;
+}
+
+async function ensureMail(): Promise<typeof Mail> {
+  if (!loadedMail) loadedMail = await import("../sdk/system/mail.ts");
+  return loadedMail;
+}
+
+async function wrapPackageCancel<T>(run: () => Promise<T>): Promise<unknown> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof CancelError) {
+      return {
+        __yorePackageCancel: true,
+        pkgId: error.pkgId,
+        installed: [...error.installed],
+      };
+    }
+    throw error;
+  }
 }
 
 function cloneableVnetStatus(status: ReturnType<typeof VirtualNetwork.getStatus>) {
@@ -110,18 +143,21 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { remove } = await import("../sdk/system/packages.ts");
             return remove(id as string);
           },
-          "packages.ensureDisc": async (id) => {
-            const { ensureDisc } = await import("../sdk/system/packages.ts");
-            return ensureDisc(id as string);
-          },
-          "packages.ensurePackage": async (id) => {
-            const { ensurePackage } = await import("../sdk/system/packages.ts");
-            return ensurePackage(id as string);
-          },
-          "packages.ensureApp": async (appId) => {
-            const { ensureApp } = await import("../sdk/system/packages.ts");
-            return ensureApp(appId as string);
-          },
+          "packages.ensureDisc": async (id) =>
+            wrapPackageCancel(async () => {
+              const { ensureDisc } = await import("../sdk/system/packages.ts");
+              return ensureDisc(id as string);
+            }),
+          "packages.ensurePackage": async (id) =>
+            wrapPackageCancel(async () => {
+              const { ensurePackage } = await import("../sdk/system/packages.ts");
+              return ensurePackage(id as string);
+            }),
+          "packages.ensureApp": async (appId) =>
+            wrapPackageCancel(async () => {
+              const { ensureApp } = await import("../sdk/system/packages.ts");
+              return ensureApp(appId as string);
+            }),
           "sync.shares": async () => {
             const { shares } = await import("../sdk/system/sync.ts");
             return shares();
@@ -204,6 +240,10 @@ function createWorkerDesktopServices(): DesktopBootService {
             const yorenet = await ensureYorenet();
             return yorenet.disconnect();
           },
+          "yorenet.noteActivity": async (direction) => {
+            const yorenet = await ensureYorenet();
+            yorenet.noteActivity(typeof direction === "string" ? direction : undefined);
+          },
           "nostr.account": async () => {
             const { account } = await import("../sdk/system/nostr.ts");
             return account();
@@ -231,6 +271,17 @@ function createWorkerDesktopServices(): DesktopBootService {
           "neighbors.setSharingEnabled": async (enabled) => {
             const { setSharingEnabled } = await import("../sdk/system/neighbors/identity.ts");
             return setSharingEnabled(enabled as boolean);
+          },
+          "neighbors.mountVolume": async (path, opts) => {
+            const { mountVolume } = await import("../sdk/system/neighbors.ts");
+            return mountVolume(
+              path as string,
+              (opts as { holder?: string; prompt?: boolean; signInAs?: boolean } | undefined) ?? {},
+            );
+          },
+          "neighbors.unmountVolume": async (path, opts) => {
+            const { unmountVolume } = await import("../sdk/system/neighbors.ts");
+            return unmountVolume(path as string, (opts as { holder?: string } | undefined) ?? {});
           },
           "sharing.computerName": async () => {
             const { computerName } = await import("../sdk/system/sharing.ts");
@@ -367,6 +418,59 @@ function createWorkerDesktopServices(): DesktopBootService {
             const log = await ensureWebLog();
             log.clearLog();
           },
+          "identity.me": async () => {
+            const identity = await ensureIdentity();
+            return identity.publicIdentity();
+          },
+          "identity.setScreenName": async (name) => {
+            const identity = await ensureIdentity();
+            return identity.setScreenName(name as string);
+          },
+          "identity.setProfile": async (text) => {
+            const identity = await ensureIdentity();
+            return identity.setProfile(text as string);
+          },
+          "identity.sign": async (message) => {
+            const identity = await ensureIdentity();
+            const bytes =
+              message instanceof Uint8Array ? message : new Uint8Array(message as ArrayBufferLike);
+            return identity.sign(bytes);
+          },
+          "mail.list": async (folder) => {
+            const mail = await ensureMail();
+            return mail.list(folder as Mail.MailFolder);
+          },
+          "mail.read": async (id) => {
+            const mail = await ensureMail();
+            return mail.read(id as string);
+          },
+          "mail.proofFor": async (id) => {
+            const mail = await ensureMail();
+            return mail.proofFor(id as string);
+          },
+          "mail.markRead": async (id) => {
+            const mail = await ensureMail();
+            return mail.markRead(id as string);
+          },
+          "mail.saveDraft": async (draft, id) => {
+            const mail = await ensureMail();
+            return mail.saveDraft(draft as Mail.MailDraft, typeof id === "string" ? id : undefined);
+          },
+          "mail.send": async (letter, opts) => {
+            const mail = await ensureMail();
+            return mail.send(
+              letter as Mail.MailDraft,
+              (opts as { draftId?: string } | undefined) ?? {},
+            );
+          },
+          "mail.connect": async () => {
+            const mail = await ensureMail();
+            return mail.connect();
+          },
+          "mail.addPeer": async (pubkey, screenName) => {
+            const mail = await ensureMail();
+            return mail.addPeer(pubkey as string, typeof screenName === "string" ? screenName : "");
+          },
         }),
       );
       own(
@@ -376,6 +480,8 @@ function createWorkerDesktopServices(): DesktopBootService {
             yorenetRelayCount: loadedYorenet ? loadedYorenet.getRelayCount() : 0,
             remoteDesktop: readRemoteDesktopSnapshot(),
             webRequestLog: readWebLogSnapshot(),
+            identity: loadedIdentity ? loadedIdentity.currentIdentity() : null,
+            mailPeers: loadedMail ? loadedMail.peers() : [],
           }),
           attachWorker(emitter) {
             let disposed = false;
@@ -401,8 +507,16 @@ function createWorkerDesktopServices(): DesktopBootService {
             const offControl = onRemoteDesktopControlChange(() => {
               pushRemote(false);
             });
+            const offMailRoster = busOn("yore.mail.roster", () => {
+              if (!disposed && loadedMail) emitter.pushMailPeers(loadedMail.peers());
+            });
             let webLogUnsub: (() => void) | null = null;
             let webLogWanted = false;
+            interface OwnedWorkerRoom {
+              readonly room: Room;
+              readonly channels: Map<string, RoomChannel | ByteChannel>;
+            }
+            const workerRooms = new Map<number, OwnedWorkerRoom>();
             return {
               refreshBeforeShow() {
                 if (disposed) return;
@@ -411,6 +525,8 @@ function createWorkerDesktopServices(): DesktopBootService {
                 emitter.pushYorenetRelayCount(loadedYorenet ? loadedYorenet.getRelayCount() : 0);
                 pushRemote(true);
                 if (loadedWebLog) emitter.pushWebRequestLog(readWebLogSnapshot(), null, false);
+                if (loadedIdentity) emitter.pushIdentity(loadedIdentity.currentIdentity());
+                if (loadedMail) emitter.pushMailPeers(loadedMail.peers());
               },
               refreshYorenetRelayCount() {
                 if (!disposed)
@@ -434,8 +550,111 @@ function createWorkerDesktopServices(): DesktopBootService {
                   })
                   .catch(() => undefined);
               },
+              handleService(name, args) {
+                if (name === "rooms.join") {
+                  return (async () => {
+                    const roomId = args[0] as number;
+                    const roomName = args[1] as string;
+                    const opts = (args[2] as { app?: string; password?: string } | undefined) ?? {};
+                    const { join } = await import("../sdk/net/rooms.ts");
+                    const room = await join(roomName, opts);
+                    if (disposed) {
+                      room.leave();
+                      return { peerId: room.peerId, peers: [] };
+                    }
+                    workerRooms.set(roomId, { room, channels: new Map() });
+                    room.onJoin((peerId) => {
+                      if (!disposed) emitter.pushRoomEvent(roomId, "join", peerId);
+                    });
+                    room.onLeave((peerId) => {
+                      if (!disposed) emitter.pushRoomEvent(roomId, "leave", peerId);
+                    });
+                    return { peerId: room.peerId, peers: room.peers() };
+                  })();
+                }
+                if (name === "rooms.openChannel") {
+                  const roomId = args[0] as number;
+                  const channelName = args[1] as string;
+                  const binary = Boolean(args[2]);
+                  const owned = workerRooms.get(roomId);
+                  if (!owned) return Promise.resolve();
+                  if (!owned.channels.has(channelName)) {
+                    if (binary) {
+                      const ch = owned.room.byteChannel(channelName);
+                      owned.channels.set(channelName, ch);
+                      ch.onMessage((msg) => {
+                        if (!disposed) {
+                          emitter.pushRoomMessage(
+                            roomId,
+                            channelName,
+                            true,
+                            msg.from,
+                            msg.bytes,
+                            msg.meta,
+                          );
+                        }
+                      });
+                    } else {
+                      const ch = owned.room.channel(channelName);
+                      owned.channels.set(channelName, ch);
+                      ch.onMessage((msg) => {
+                        if (!disposed) {
+                          emitter.pushRoomMessage(
+                            roomId,
+                            channelName,
+                            false,
+                            msg.from,
+                            msg.data,
+                            null,
+                          );
+                        }
+                      });
+                    }
+                  }
+                  return Promise.resolve();
+                }
+                if (name === "rooms.send") {
+                  const roomId = args[0] as number;
+                  const channelName = args[1] as string;
+                  const binary = Boolean(args[2]);
+                  const data = args[3];
+                  const to = typeof args[4] === "string" ? args[4] : undefined;
+                  const meta = args[5] as JsonValue | null;
+                  const owned = workerRooms.get(roomId);
+                  if (!owned) return Promise.resolve();
+                  const ch = owned.channels.get(channelName);
+                  if (!ch) return Promise.resolve();
+                  if (binary) {
+                    const bytes =
+                      data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBufferLike);
+                    (ch as ByteChannel).send(bytes, to, meta ?? undefined);
+                  } else {
+                    (ch as RoomChannel).send(data as JsonValue, to);
+                  }
+                  return Promise.resolve();
+                }
+                if (name === "rooms.leave") {
+                  const roomId = args[0] as number;
+                  const owned = workerRooms.get(roomId);
+                  if (owned) {
+                    workerRooms.delete(roomId);
+                    owned.room.leave();
+                  }
+                  return Promise.resolve();
+                }
+                return undefined;
+              },
               dispose() {
                 disposed = true;
+                for (const owned of workerRooms.values()) {
+                  try {
+                    owned.room.leave();
+                  } catch {
+                    /* Best-effort teardown on worker exit. */
+                  }
+                }
+                workerRooms.clear();
+                offMailRoster();
                 webLogWanted = false;
                 webLogUnsub?.();
                 webLogUnsub = null;

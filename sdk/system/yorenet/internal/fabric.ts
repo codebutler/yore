@@ -1069,6 +1069,11 @@ let lastFlashTs = 0;
 const FLASH_THROTTLE_MS = 100;
 /** Flashes the tray's traffic glyph: data just moved ("tx" or "rx"; at most ten flashes a second). */
 export function noteActivity(direction?: string): void {
+  const remote = yoreNetWorkerTransport();
+  if (remote) {
+    remote.noteActivity(direction);
+    return;
+  }
   if (state !== "online") return;
   const now = Date.now();
   if (now - lastFlashTs < FLASH_THROTTLE_MS) return;

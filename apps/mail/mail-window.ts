@@ -3,7 +3,7 @@
 // the dialogs cover paste-pubkey and save-sender flows that need structured
 // content. No native host or DOM handout remains.
 
-import { getPreviewRenderer } from "../../sdk/system/mail/previews.ts";
+import { mountPreview } from "../../sdk/system/mail/previews.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { Box, Input, Checkbox, type Window, Text } from "../../sdk/gui/toolkit.ts";
 
@@ -28,20 +28,44 @@ export function createMailPreview(
   loadOwnerForKind?: (kind: string) => Promise<void>,
 ): MailPreview {
   let generation = 0;
+  let activeCleanup: (() => void) | null = null;
+  const disposeActive = (): void => {
+    const cleanup = activeCleanup;
+    activeCleanup = null;
+    try {
+      cleanup?.();
+    } catch {
+      /* Best-effort teardown of the previous preview subtree. */
+    }
+  };
   const plainBody = (text: string): void => {
+    disposeActive();
     host.replaceChildren([new Box().text(text)]);
+  };
+  const tryMount = async (kind: string, env: unknown): Promise<(() => void) | null> => {
+    try {
+      return await mountPreview(host, kind, env);
+    } catch {
+      console.warn("[mail] preview renderer failed for kind:", kind);
+      return null;
+    }
   };
   return {
     async setBody(env: unknown) {
       const current = ++generation;
+      disposeActive();
       const e = env as EnvelopeSlice | null | undefined;
       if (!e?.kind) {
         plainBody(e?.body || "");
         return;
       }
       const kind = e.kind;
-      let renderer = getPreviewRenderer(kind);
-      if (!renderer) {
+      let mounted = await tryMount(kind, env);
+      if (current !== generation) {
+        mounted?.();
+        return;
+      }
+      if (!mounted) {
         plainBody(CUSTOM_KIND_PLACEHOLDER);
         if (loadOwnerForKind) {
           try {
@@ -50,22 +74,22 @@ export function createMailPreview(
             console.warn("[mail] could not load preview renderer for kind:", kind);
           }
           if (current !== generation) return;
-          renderer = getPreviewRenderer(kind);
+          mounted = await tryMount(kind, env);
+          if (current !== generation) {
+            mounted?.();
+            return;
+          }
         }
       }
-      if (renderer) {
-        try {
-          host.replaceChildren([renderer(env)]);
-        } catch {
-          console.warn("[mail] preview renderer failed for kind:", kind);
-          plainBody(CUSTOM_KIND_PLACEHOLDER);
-        }
+      if (mounted) {
+        activeCleanup = mounted;
       } else {
         plainBody(CUSTOM_KIND_PLACEHOLDER);
       }
     },
     clear() {
       generation++;
+      disposeActive();
       host.clearChildren();
     },
   };

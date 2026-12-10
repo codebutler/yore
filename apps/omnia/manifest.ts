@@ -27,4 +27,5 @@ export const manifest = {
   // scans (#291) — the reader installs it on demand when a figure is shown.
   packages: ["omnia", { id: "omnia-images", optional: true }],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

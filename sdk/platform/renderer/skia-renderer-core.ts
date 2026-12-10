@@ -4909,7 +4909,7 @@ export class SkiaTree {
           });
         },
       },
-      seeded ? { layout: sync, scrollOffset: (id) => this.scrollOffsets.get(id) } : null,
+      seeded ? sync : null,
     );
     sync.dispose();
     this.#flushedInputs = null;
@@ -5299,8 +5299,6 @@ export class SkiaTree {
             this.documentScroller(id)?.scrollExtent ?? null,
           ]),
         ],
-        // What scrollOffset answers from: a scroll restyles nothing.
-        scrollOffsets: [...this.scrollOffsets],
       },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
@@ -5363,6 +5361,7 @@ export class SkiaTree {
   #observedLayout: {
     readonly layout: EngineSceneLayout | ThreadedSceneLayout;
     readonly geometry: number;
+    readonly box: number;
     readonly scene: number;
   } | null = null;
 
@@ -5377,14 +5376,21 @@ export class SkiaTree {
       seen.scene === this.scene.revision
     )
       return;
+    // A scroll moves boxes but resizes none: sizes are asked only when a
+    // scroll-free box changed.
+    const sizes =
+      seen?.layout !== this.layout ||
+      seen.box !== this.layout.boxRevision ||
+      seen.scene !== this.scene.revision;
     this.#observedLayout = {
       layout: this.layout,
       geometry: this.layout.geometryRevision,
+      box: this.layout.boxRevision,
       scene: this.scene.revision,
     };
     const timed = layoutPhaseDebugEnabled();
     const sizesAt = timed ? performance.now() : 0;
-    this.#observeSizes();
+    if (sizes) this.#observeSizes();
     if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
     const visibilityAt = timed ? performance.now() : 0;
     this.#observeVisibility();
@@ -5406,7 +5412,7 @@ export class SkiaTree {
       if (!node.state.interactions.resize) return;
       seen.add(node.id);
       if (!this.layout.has(node.id)) return;
-      const item = this.layout.get(node.id);
+      const item = this.layout.scrollFree(node.id);
       if (item.layout.hidden) return;
       const box = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const width = Math.round(box.width),
@@ -5565,25 +5571,25 @@ export class SkiaTree {
   }
 
   scrollMetrics(id: WidgetId): ScrollerBox {
-    let offsets = "";
-    for (const [scroller, offset] of this.scrollOffsets)
-      offsets += `${String(scroller)}:${String(offset.left)},${String(offset.top)};`;
     // A threaded layout can complete a paint-only update without moving any
     // scroll extent. A click often does that several times. The old flush
     // revision made each scrollbar measurement walk the whole window again.
     // Subtree layout revision covers geometry and overflow; subtree structure
-    // revision covers attached/removed descendants while layout settles.
+    // revision covers attached/removed descendants while layout settles. A
+    // scroll moves no scroll-free box: only where the scroller itself shows
+    // (its scrolled ancestors) is in the key, so a scroll step reuses it.
+    const shift = this.layout.scrollShift(id);
     const layoutKey =
       this.layout instanceof ThreadedSceneLayout
         ? legacyScrollMetricsKey()
           ? `legacy:${String(this.layout.hitRevision)}/${String(this.scene.structureRevision)}`
           : `subtree:${this.layout.scrollRevisionFor(id)}/${String(this.scene.structureRevisionFor(id))}`
-        : `flush:${String(this.#layoutRevision)}/${String(this.scene.revision)}`;
+        : `box:${String(this.layout.boxRevision)}/${String(this.scene.structureRevisionFor(id))}`;
     // CodeEditor supplies its own document extent after painting. Other
     // capabilities may do the same through documentScroller; use the numeric
     // size rather than object identity so even an in-place update is visible.
     const document = this.documentScroller(id)?.scrollExtent;
-    const key = `${layoutKey}/${offsets}/${String(document?.width ?? "")}:${String(document?.height ?? "")}`;
+    const key = `${layoutKey}/${String(shift.dx)},${String(shift.dy)}/${String(document?.width ?? "")}:${String(document?.height ?? "")}`;
     const cached = this.#scrollMetrics.get(id);
     const debug = scrollMetricsDebugEnabled();
     if (cached?.key === key) {
@@ -5599,10 +5605,16 @@ export class SkiaTree {
   }
 
   #measureScroll(id: WidgetId, skipPending = false): ScrollerBox {
-    const item = this.layout.get(id),
-      offset = this.scrollOffsets.get(id);
+    // Measured scroll-free, as if nothing were scrolled: the extent is the
+    // same at every offset, and a scroll places no descendant to read it.
+    const item = this.layout.scrollFree(id),
+      shift = this.layout.scrollShift(id);
     // The client box: content scrolls beside the bars, never under them.
-    const { left, top, width, height } = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+    const client = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+    const { width, height } = client;
+    // Where the client box shows.
+    const left = client.left + shift.dx,
+      top = client.top + shift.dy;
     const document = this.documentScroller(id)?.scrollExtent;
     if (document)
       return {
@@ -5615,22 +5627,22 @@ export class SkiaTree {
       };
     const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
     const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
-    let right = left + width;
-    let bottom = top + height;
+    let right = client.right;
+    let bottom = client.bottom;
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
     const visit = (childId: WidgetId, x: boolean, y: boolean) => {
       // Paint may use the prior shown layout while the worker places newly
       // attached children; command reads instead demand their current boxes.
       if (skipPending && !this.layout.has(childId)) return;
-      const child = this.layout.get(childId);
+      const child = this.layout.scrollFree(childId);
       if (child.layout.hidden) return;
       // Transforms can extend scrollable overflow but cannot shrink its
       // original layout extent. Project through descendants only: this
       // scroll container's own transform does not change its local units.
-      const bounds = this.projectedRect(childId, id, true);
-      if (x) right = Math.max(right, bounds.right + (offset?.left ?? 0) + paddingRight);
-      if (y) bottom = Math.max(bottom, bounds.bottom + (offset?.top ?? 0) + paddingBottom);
+      const bounds = this.#projectRect(child.rect, childId, id, true, true);
+      if (x) right = Math.max(right, bounds.right + paddingRight);
+      if (y) bottom = Math.max(bottom, bounds.bottom + paddingBottom);
       const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
       const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
       if (childX || childY)
@@ -5643,8 +5655,8 @@ export class SkiaTree {
       top,
       width,
       height,
-      scrollWidth: right - left,
-      scrollHeight: bottom - top,
+      scrollWidth: right - client.left,
+      scrollHeight: bottom - client.top,
     };
   }
 
@@ -5819,6 +5831,8 @@ export class SkiaTree {
     start: WidgetId | null,
     ancestor: WidgetId | null,
     overflow = false,
+    /** `rect` is scroll-free, projected through scroll-free transforms. */
+    scrollFree = false,
   ): Rect {
     const corners = (rect: Rect) => [
       { x: rect.left, y: rect.top },
@@ -5836,7 +5850,8 @@ export class SkiaTree {
     let points = corners(rect);
     for (let current = start; current !== ancestor; current = this.scene.get(current).parent) {
       if (current === null) throw new Error("Projection target is not an ancestor");
-      const matrix = this.layout.get(current).transform;
+      const matrix = (scrollFree ? this.layout.scrollFree(current) : this.layout.get(current))
+        .transform;
       // Nearly every node has none; a scroll extent projects every descendant.
       if (isIdentityTransform(matrix)) continue;
       const projected = points.map((point) => transformPoint(matrix, point));

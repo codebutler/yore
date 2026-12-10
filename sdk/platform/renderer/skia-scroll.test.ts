@@ -514,10 +514,18 @@ test("scroll-into-view reveals a target through nested scroll containers", () =>
   });
   const tree = renderer.tree(root.id);
   try {
+    tree.flush();
+    const unscrolled = tree.scrollMetrics(inner.id);
     rows[3].scrollIntoView("nearest");
     expect(tree.scrollOffsets.get(inner.id)?.top).toBe(20);
     expect(tree.scrollOffsets.get(root.id)?.top).toBe(20);
     expect(tree.rect(rows[3].id)).toMatchObject({ top: 10, bottom: 20 });
+    // Measured scroll-free: the extent stays, and the client box moves with
+    // the outer scroll only (the inner one moves its content, not itself).
+    const scrolled = tree.scrollMetrics(inner.id);
+    expect(scrolled.scrollHeight).toBe(unscrolled.scrollHeight);
+    expect(scrolled.height).toBe(unscrolled.height);
+    expect(scrolled.top).toBe(unscrolled.top - 20);
     inner.scrollTo(0, 0);
     expect(renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 10 })).toBe(true);
     expect(tree.scrollOffsets.get(inner.id)?.top).toBe(10);

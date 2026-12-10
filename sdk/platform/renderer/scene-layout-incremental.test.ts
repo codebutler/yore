@@ -149,6 +149,39 @@ test("a changed outside answer visits the nodes measured from outside, not the t
   }
 });
 
+test("a scroll alone lays nothing out: the layout is scroll-free, shifted when read", () => {
+  const { scene, cells, scroller } = grid(2000);
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    changes: { unrested: state.hovered, measuredOutside: new Set([scroller.id]), inputs: [] },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    const cell = cells[40]?.id ?? 0;
+    const before = layout.get(cell);
+    const geometry = layout.geometryRevision;
+    state.scroll.set(scroller.id, { left: 0, top: 120 });
+    layout.flush(scene, env());
+    expect(layout.lastFlushVisited).toBe(0);
+    // The stored node is the one laid out before; a read places it.
+    expect(layout.scrollFree(cell)).toBe(before);
+    expect(layout.get(cell).rect.top).toBe(before.rect.top - 120);
+    expect(layout.get(scroller.id)).toBe(layout.scrollFree(scroller.id));
+    expect(layout.geometryRevision).toBe(geometry + 1);
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, env());
+      expect(differences(scene, layout, fresh)).toEqual([]);
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("a node that stops being measured from outside is still visited", () => {
   // An image whose entry the environment drops without a scene patch (its
   // answer now undefined) is no longer in measuredOutside, but its answer
@@ -371,7 +404,6 @@ test("a windowed grid's scroll restyles the rows it turns over, and stays exact"
       unrested: state.hovered,
       measuredOutside: new Set(state.scroll.keys()),
       inputs: [],
-      scrollOffsets: [...state.scroll],
     },
   });
   const layout = new SceneLayout();

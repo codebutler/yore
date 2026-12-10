@@ -92,3 +92,102 @@ export function scrollShift(
   }
   return { dx, dy };
 }
+
+type Offset = { readonly left: number; readonly top: number };
+
+/** The non-zero scroll offsets `scrollOffset` answers for `ids`: what a
+ *  scroll-free layout is read with. */
+export function nonZeroScrollOffsets(
+  scrollOffset: ((id: WidgetId) => Offset | undefined) | undefined,
+  ids: Iterable<WidgetId>,
+): Map<WidgetId, { left: number; top: number }> {
+  const scroll = new Map<WidgetId, { left: number; top: number }>();
+  if (!scrollOffset) return scroll;
+  for (const id of ids) {
+    const offset = scrollOffset(id);
+    if (offset && (offset.left !== 0 || offset.top !== 0))
+      scroll.set(id, { left: offset.left, top: offset.top });
+  }
+  return scroll;
+}
+
+/**
+ * A scroll-free layout read at its scroll offsets. Both layouts keep their
+ * boxes as if nothing were scrolled, so a scroll lays out nothing: a read
+ * shifts a node by its scrolling ancestors' offsets (`scrollShift`), once
+ * per node until the offsets or the node change.
+ */
+export class ScrollPlacement {
+  /** Hears each node placed under a scroll (a debug watch's counter). */
+  static onPlace: (() => void) | null = null;
+  #scroll: ReadonlyMap<WidgetId, Offset> = new Map();
+  /** Each node placed since the offsets last changed, with the scroll-free
+   *  node it was placed from: a node laid out anew is placed again. */
+  readonly #placed = new Map<WidgetId, { readonly from: LaidOutNode; readonly at: LaidOutNode }>();
+  readonly #parent: (id: WidgetId) => WidgetId | null;
+
+  constructor(parent: (id: WidgetId) => WidgetId | null) {
+    this.#parent = parent;
+  }
+
+  /** The non-zero offsets reads shift by. */
+  get offsets(): ReadonlyMap<WidgetId, Offset> {
+    return this.#scroll;
+  }
+
+  /** Read with these offsets from now on. Whether they differ from the
+   *  offsets read with before. */
+  scrollTo(scroll: ReadonlyMap<WidgetId, Offset>): boolean {
+    if (scroll.size === this.#scroll.size) {
+      let same = true;
+      for (const [id, offset] of scroll) {
+        const before = this.#scroll.get(id);
+        if (!before || before.left !== offset.left || before.top !== offset.top) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return false;
+    }
+    this.#scroll = scroll;
+    this.#placed.clear();
+    return true;
+  }
+
+  /** How far `id`'s boxes move for its scrolling ancestors. */
+  shift(id: WidgetId): { dx: number; dy: number } {
+    if (!this.#scroll.size) return { dx: 0, dy: 0 };
+    return scrollShift(id, this.#parent, (current) => this.#scroll.get(current));
+  }
+
+  /** `node`, the scroll-free layout of `id`, where it shows. */
+  node(id: WidgetId, node: LaidOutNode): LaidOutNode {
+    if (!this.#scroll.size) return node;
+    const placed = this.#placed.get(id);
+    if (placed?.from === node) return placed.at;
+    ScrollPlacement.onPlace?.();
+    const { dx, dy } = this.shift(id);
+    const shifted = shiftLaidOut(node, dx, dy);
+    this.#placed.set(id, { from: node, at: shifted });
+    return shifted;
+  }
+
+  /** A scroll-free rect of `id`'s, where it shows. */
+  rect(id: WidgetId, rect: Rect): Rect {
+    if (!this.#scroll.size) return rect;
+    const { dx, dy } = this.shift(id);
+    return shiftRect(rect, dx, dy);
+  }
+
+  /** `id` left the layout. (A node laid out anew is placed again without
+   *  this: a placement remembers the node it was placed from.) */
+  forget(id: WidgetId): void {
+    this.#placed.delete(id);
+  }
+
+  /** Nodes may have moved to other parents (other scrolled ancestors), or
+   *  the layout was replaced. */
+  forgetAll(): void {
+    this.#placed.clear();
+  }
+}

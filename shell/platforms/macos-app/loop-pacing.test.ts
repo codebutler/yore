@@ -10,6 +10,8 @@ import {
   IDLE_POLL_MS,
   nextTurnDue,
   REFRESH_READ_MS,
+  TIMER_FLOOR_MS,
+  turnWait,
 } from "./loop-pacing.ts";
 
 describe("run loop pacing", () => {
@@ -34,6 +36,24 @@ describe("run loop pacing", () => {
       due = nextTurnDue({ busy: true, due, now, periodMs: period, nextDueMs: null });
     }
     expect(due).toBeCloseTo(120 * period);
+  });
+
+  test("a wait shorter than a timer can give starts the turn at the end of the event loop pass", () => {
+    // A presenting turn ends just before its next is due: no 1.3 ms timer.
+    expect(turnWait(0)).toBe("immediate");
+    expect(turnWait(0.2)).toBe("immediate");
+    expect(turnWait(TIMER_FLOOR_MS - 0.01)).toBe("immediate");
+    // A turn that ended early (it did not present) still sleeps: no spin.
+    expect(turnWait(TIMER_FLOOR_MS)).toBe("timer");
+    expect(turnWait(1000 / 120 - 1)).toBe("timer");
+  });
+
+  test("the timer floor is real: a timer asked for less still waits about a millisecond", async () => {
+    const started = performance.now();
+    await new Promise((done) => setTimeout(done, 0));
+    // The constant exists because of this; if Bun's timers ever fire at
+    // once, the floor should come down.
+    expect(performance.now() - started).toBeGreaterThan(0.5);
   });
 
   test("an idle turn waits for the next timer or the idle poll, whichever is first", () => {

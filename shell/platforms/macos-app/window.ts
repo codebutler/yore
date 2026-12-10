@@ -34,6 +34,7 @@ import {
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
   nextTurnDue,
+  turnWait,
   waitWhileIdle,
 } from "./loop-pacing.ts";
 import {
@@ -72,9 +73,14 @@ function optionalNumber(value: string | undefined): number | null {
 }
 
 /** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
- *  the JavaScript event loop runs between turns). */
+ *  the JavaScript event loop runs between turns): a timer, or the end of the
+ *  event loop's pass for a wait shorter than a timer can give
+ *  (loop-pacing.ts `turnWait`). */
 function waitForTurn(milliseconds: number): Promise<void> {
-  return new Promise<void>((done) => setTimeout(done, milliseconds));
+  return new Promise<void>((done) => {
+    if (turnWait(milliseconds) === "timer") setTimeout(done, milliseconds);
+    else setImmediate(done);
+  });
 }
 
 /** `YORE_NATIVE_FRAME_PROFILE_OUT=path.json` writes the native frame profile

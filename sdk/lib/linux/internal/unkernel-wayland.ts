@@ -9,6 +9,11 @@ import {
   type WaylandReframeRecord,
 } from "../../../platform/vendors/wayland/window-body-size.ts";
 import { waylandWindowHost } from "./wayland-window-host.ts";
+import {
+  clipboardDataTransferables,
+  sanitizeClipboardData,
+  type WaylandClipboardData,
+} from "../../../platform/vendors/wayland/clipboard.ts";
 import type {
   WaylandMountedWindow,
   WaylandPopupView,
@@ -68,8 +73,10 @@ export function attachUnkernelWayland(
   let hovered = "",
     closed = false;
   const isClosed = () => closed;
-  const send = (msg: PageToWl) => {
-    if (!closed) port.postMessage(msg);
+  const send = (msg: PageToWl, transfer: Transferable[] = []) => {
+    if (closed) return;
+    if (transfer.length) port.postMessage(msg, transfer);
+    else port.postMessage(msg);
   };
   const bindings = new Map<string, { token: ReturnType<WaylandSurfaceView["transfer"]> }>();
   const stopPresentation = new Map<string, () => void>();
@@ -354,8 +361,12 @@ export function attachUnkernelWayland(
   async function receive(m: WlToPage) {
     if (closed) return;
     if (m.w === "selection") {
-      if (Array.from(windows.values()).some((v) => host.frameState(v.window).active))
-        await host.writeClipboard(m.text);
+      if (Array.from(windows.values()).some((v) => host.frameState(v.window).active)) {
+        const clean = sanitizeClipboardData({ text: m.text, html: m.html, mimes: m.mimes });
+        if (!clean) return;
+        if (host.writeClipboardData) await host.writeClipboardData(clean);
+        else if (clean.text !== undefined) await host.writeClipboard(clean.text);
+      }
       return;
     }
     if (m.w === "cursor") {
@@ -428,11 +439,16 @@ export function attachUnkernelWayland(
           clearAttention(id, frame);
           surface.focus();
           send({ w: "focus", id });
-          void host
-            .readClipboard()
-            .then((text) => {
-              if (text !== null && windows.has(id) && host.frameState(frame).active)
-                send({ w: "selection", text });
+          const readHostClipboard: Promise<WaylandClipboardData | null> = host.readClipboardData
+            ? host.readClipboardData()
+            : host.readClipboard().then((text) => (text !== null ? { text } : null));
+          void readHostClipboard
+            .then((raw) => {
+              if (!windows.has(id) || !host.frameState(frame).active) return;
+              const clean = sanitizeClipboardData(raw);
+              if (!clean) return;
+              const { payload, transfer } = clipboardDataTransferables(clean);
+              send({ w: "selection", ...payload }, transfer);
             })
             .catch(() => {});
         };

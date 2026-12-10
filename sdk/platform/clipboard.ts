@@ -1,3 +1,13 @@
+/** Multi-MIME clipboard snapshot exchanged across the OS clipboard boundary. */
+export interface ClipboardData {
+  readonly text?: string;
+  readonly html?: string;
+  /** Binary or extra MIME payloads keyed by canonical lowercase MIME type
+   *  (e.g. `image/png`, `image/jpeg`, `image/webp`, `image/gif`, `image/bmp`,
+   *  `image/svg+xml`, `text/uri-list`). */
+  readonly mimes?: Readonly<Record<string, Uint8Array>>;
+}
+
 /** OS clipboard mechanism. Permission refusals are values; unbound hosts are errors. */
 export interface ClipboardHost {
   readText(): Promise<string | null>;
@@ -9,8 +19,15 @@ export interface ClipboardHost {
   writeText(text: string): Promise<boolean>;
   /** Optional exact host receipt: rejection is preserved rather than converted to false. */
   writeTextOrThrow?(text: string): Promise<void>;
+  /** Optional rich text writer (`text/plain` + `text/html`). */
+  writeRich?(text: string, html: string): Promise<boolean>;
   readImage(): Promise<Uint8Array | null>;
   writeImage(png: Uint8Array): Promise<boolean>;
+  /** Reads all supported clipboard MIME types in ONE host request, or null
+   *  when the host will not give any up. */
+  readData?(): Promise<ClipboardData | null>;
+  /** Replaces the clipboard with a multi-MIME payload in ONE host request. */
+  writeData?(data: ClipboardData): Promise<boolean>;
 }
 let current: ClipboardHost | null = null;
 export function bindClipboardHost(host: ClipboardHost): () => void {
@@ -58,11 +75,52 @@ export async function readClipboardRich(): Promise<{
   const text = await bound.readText();
   return text === null ? null : { text, html: "" };
 }
+export async function writeClipboardRich(text: string, html: string): Promise<boolean> {
+  const bound = host();
+  if (bound.writeRich) return bound.writeRich(text, html);
+  return bound.writeText(text);
+}
 export async function writeClipboardImage(png: Uint8Array): Promise<boolean> {
   return host().writeImage(png);
 }
 export async function readClipboardImage(): Promise<Uint8Array | null> {
   return host().readImage();
+}
+/** Reads all supported clipboard representations (text, HTML, images, extra
+ *  MIMEs) in one host call when the host supports it, falling back to image +
+ *  rich/plain reads on simpler hosts. */
+export async function readClipboardData(): Promise<ClipboardData | null> {
+  const bound = host();
+  if (bound.readData) return bound.readData();
+  const [png, rich] = await Promise.all([
+    bound.readImage().catch(() => null),
+    bound.readRich
+      ? bound.readRich().catch(() => null)
+      : bound
+          .readText()
+          .then((text) => (text === null ? null : { text, html: "" }))
+          .catch(() => null),
+  ]);
+  const text = rich?.text ? rich.text : undefined;
+  const html = rich?.html ? rich.html : undefined;
+  const mimes = png && png.byteLength > 0 ? { "image/png": png } : undefined;
+  if (text === undefined && html === undefined && !mimes) return null;
+  return {
+    ...(text !== undefined ? { text } : {}),
+    ...(html !== undefined ? { html } : {}),
+    ...(mimes ? { mimes } : {}),
+  };
+}
+/** Writes a multi-MIME clipboard payload, delegating to `host.writeData` when
+ *  available and otherwise falling back to PNG image, rich HTML, or plain text. */
+export async function writeClipboardData(data: ClipboardData): Promise<boolean> {
+  const bound = host();
+  if (bound.writeData) return bound.writeData(data);
+  const png = data.mimes?.["image/png"];
+  if (png && png.byteLength > 0) return bound.writeImage(png);
+  if (data.html && bound.writeRich) return bound.writeRich(data.text ?? "", data.html);
+  if (data.text !== undefined) return bound.writeText(data.text);
+  return false;
 }
 
 export interface PortableLinkClipboardPolicy {

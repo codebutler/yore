@@ -5,12 +5,16 @@
 
 import {
   clipboardHostBound,
+  readClipboardData,
   readClipboardImage,
   readClipboardRich,
   readClipboardText,
+  writeClipboardData,
   writeClipboardImage,
+  writeClipboardRich,
   writeClipboardText,
   writeClipboardTextOrThrow,
+  type ClipboardData,
 } from "../../../../platform/clipboard.ts";
 import {
   createSpeechAudio,
@@ -163,9 +167,14 @@ export function createWorkerServiceHandlers(
     "clipboard.writeText": (text) =>
       clipboardHostBound() ? writeClipboardText(text as string) : false,
     "clipboard.writeTextOrThrow": (text) => writeClipboardTextOrThrow(text as string),
+    "clipboard.writeRich": (text, html) =>
+      clipboardHostBound() ? writeClipboardRich(text as string, html as string) : false,
     "clipboard.readImage": () => (clipboardHostBound() ? readClipboardImage() : null),
     "clipboard.writeImage": (png) =>
       clipboardHostBound() ? writeClipboardImage(png as Uint8Array) : false,
+    "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
+    "clipboard.writeData": (data) =>
+      clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
 
     // ── Storage persistence ─────────────────────────────────────────────
     "storage.persisted": () => persisted(),

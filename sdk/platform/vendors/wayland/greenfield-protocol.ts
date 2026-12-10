@@ -3,6 +3,8 @@
 // thread (compositor.ts), which owns the desktop windows. Plain values only;
 // a surface is named by its Greenfield id and client id.
 
+import type { WaylandClipboardData } from "./clipboard.ts";
+
 /** A Greenfield surface, by id: what CompositorSurface carries. */
 export interface WaylandSurfaceRef {
   readonly id: number;
@@ -112,10 +114,10 @@ export type GreenfieldEvent =
   /** Bytes for a guest pipe (a paste into the guest), then its end. */
   | { readonly type: "guest-pipe-write"; readonly pipe: number; readonly bytes: Uint8Array }
   | { readonly type: "guest-pipe-close"; readonly pipe: number }
-  /** Greenfield asks for the desktop's clipboard text (answered by
-   *  `clipboard-text` with the same id) or replaces it. */
+  /** Greenfield asks for the desktop's clipboard (answered by
+   *  `clipboard-data` with the same id) or replaces it with a guest copy. */
   | { readonly type: "clipboard-read"; readonly id: number }
-  | { readonly type: "clipboard-write"; readonly text: string };
+  | { readonly type: "clipboard-write"; readonly data: WaylandClipboardData };
 
 /** Shell → worker. */
 export type GreenfieldCommand =
@@ -175,8 +177,12 @@ export type GreenfieldCommand =
    *  guest). */
   | { readonly type: "host-pipe-data"; readonly pipe: number; readonly bytes: Uint8Array }
   | { readonly type: "host-pipe-close"; readonly pipe: number }
-  /** The desktop's clipboard text (null when it has none to give). */
-  | { readonly type: "clipboard-text"; readonly id: number; readonly text: string | null };
+  /** The desktop's multi-MIME clipboard snapshot (null when it has none to give). */
+  | {
+      readonly type: "clipboard-data";
+      readonly id: number;
+      readonly data: WaylandClipboardData | null;
+    };
 
 export type GreenfieldCursor =
   | { readonly name: string }

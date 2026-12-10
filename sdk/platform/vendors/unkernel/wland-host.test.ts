@@ -28,6 +28,12 @@ async function setup(
     keyboardEnter: mock(),
     keyboardLeave: mock(),
     key: mock(),
+    selection: mock(() => ({ conn: 0, mimes: [] as string[] })),
+    selectionBridged: mock(() => true as boolean | null),
+    setSelection: mock(() => true),
+    readSelection: mock((_mime: string, _opts?: { maxBytes?: number; timeout?: number }) =>
+      Promise.resolve(null as Uint8Array | null),
+    ),
   };
   const listener = { close: mock() };
   const vm = { vsock: { listen: () => listener }, shm: {}, gl: opts.gl };
@@ -724,6 +730,111 @@ test("reopening an unmapped toplevel marks open with remap:true", async () => {
     const opens = t.messages.filter((m) => m.w === "open");
     expect(opens).toHaveLength(2);
     expect(opens[1]).toMatchObject({ w: "open", id: "2-9", remap: true });
+  } finally {
+    t.stop();
+  }
+});
+
+const WLAND_VALID_PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x11, 0x22,
+]);
+const WLAND_VALID_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+test("wland selection bridges guest PNG, HTML, and text to the page and negotiates fallback on invalid PNG", async () => {
+  const t = await setup();
+  try {
+    // Guest offers valid PNG + HTML + UTF-8 text.
+    t.engine.readSelection.mockImplementation((mime: string) => {
+      if (mime === "image/png") return Promise.resolve(WLAND_VALID_PNG);
+      if (mime === "text/html") return Promise.resolve(new TextEncoder().encode("<b>hi</b>"));
+      if (mime === "text/plain;charset=utf-8")
+        return Promise.resolve(new TextEncoder().encode("hi"));
+      return Promise.resolve(null);
+    });
+    t.emit({
+      type: "selection",
+      conn: 2,
+      mimes: ["image/jpeg", "image/png", "text/html", "text/plain;charset=utf-8"],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(t.messages.at(-1)).toEqual({
+      w: "selection",
+      text: "hi",
+      html: "<b>hi</b>",
+      mimes: { "image/png": WLAND_VALID_PNG },
+    });
+    // JPEG was not wastefully read when PNG succeeded.
+    expect(t.engine.readSelection.mock.calls.map((c) => c[0])).toEqual([
+      "image/png",
+      "text/html",
+      "text/plain;charset=utf-8",
+    ]);
+
+    // When PNG payload is invalid, negotiation falls back to JPEG.
+    t.messages.length = 0;
+    t.engine.readSelection.mockClear();
+    t.engine.readSelection.mockImplementation((mime: string) => {
+      if (mime === "image/png") return Promise.resolve(new Uint8Array([0, 1, 2, 3]));
+      if (mime === "image/jpeg") return Promise.resolve(WLAND_VALID_JPEG);
+      return Promise.resolve(null);
+    });
+    t.emit({ type: "selection", conn: 2, mimes: ["image/png", "image/jpeg"] });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(t.messages).toEqual([{ w: "selection", mimes: { "image/jpeg": WLAND_VALID_JPEG } }]);
+
+    // Unsupported-only offers or host-owned (conn=0) selection emit nothing.
+    t.messages.length = 0;
+    t.emit({ type: "selection", conn: 2, mimes: ["application/x-unknown"] });
+    t.emit({ type: "selection", conn: 0, mimes: ["image/png"] });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(t.messages).toEqual([]);
+  } finally {
+    t.stop();
+  }
+});
+
+test("wland selection drops superseded guest reads and expands host multi-MIME offers into engine.setSelection", async () => {
+  const t = await setup();
+  try {
+    let resolveFirst!: (bytes: Uint8Array | null) => void;
+    t.engine.readSelection.mockImplementation((mime: string) => {
+      if (mime === "image/png") {
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      return Promise.resolve(new TextEncoder().encode("newer"));
+    });
+    t.emit({ type: "selection", conn: 2, mimes: ["image/png"] });
+    t.emit({ type: "selection", conn: 3, mimes: ["UTF8_STRING"] });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    resolveFirst(WLAND_VALID_PNG);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(t.messages).toEqual([{ w: "selection", text: "newer" }]);
+
+    // Host → guest multi-MIME selection sets image, HTML, and text aliases.
+    t.post({
+      w: "selection",
+      text: "copy",
+      html: "<i>copy</i>",
+      mimes: { "image/png": WLAND_VALID_PNG },
+    });
+    const lastSet = t.engine.setSelection.mock.calls.at(-1)?.[0] as Record<string, Uint8Array>;
+    expect(lastSet["image/png"]).toEqual(WLAND_VALID_PNG);
+    expect(new TextDecoder().decode(lastSet["text/html"])).toBe("<i>copy</i>");
+    expect(new TextDecoder().decode(lastSet["text/html;charset=utf-8"])).toBe("<i>copy</i>");
+    expect(new TextDecoder().decode(lastSet["text/plain;charset=utf-8"])).toBe("copy");
+    expect(new TextDecoder().decode(lastSet["UTF8_STRING"])).toBe("copy");
+
+    // Image-only host selection advertises only the image MIME (no empty text).
+    t.post({ w: "selection", mimes: { "image/jpeg": WLAND_VALID_JPEG } });
+    const imgOnly = t.engine.setSelection.mock.calls.at(-1)?.[0] as Record<string, Uint8Array>;
+    expect(Object.keys(imgOnly)).toEqual(["image/jpeg"]);
+    expect(imgOnly["image/jpeg"]).toEqual(WLAND_VALID_JPEG);
+
+    // Invalid/empty host selection clears selection via setSelection(null).
+    t.post({ w: "selection", mimes: { "image/png": new Uint8Array([1, 2]) } });
+    expect(t.engine.setSelection.mock.calls.at(-1)?.[0]).toBeNull();
   } finally {
     t.stop();
   }

@@ -665,3 +665,39 @@ test("an inset outline beside a scroll bar is repainted where it is drawn", asyn
     }
   }
 });
+
+test("an outer outline of an ancestor that does not clip is repainted over the view", async () => {
+  // The list is wider than its box, which does not clip it: the box's
+  // dashed outer outline crosses the list's view, and a copy would move
+  // its dashes.
+  for (const top of [22, 7.5]) {
+    const h = shiftWindow((rows) => {
+      const scroller = new Box()
+        .w(260)
+        .h(180)
+        .flexNone()
+        .scrollY()
+        .flexCol()
+        .background(Color.rgb(255, 255, 255))
+        .children(rows);
+      const narrow = new Box()
+        .w(120)
+        .h(180)
+        .outline(Color.rgb(0, 0, 255), 2, 1, "dashed")
+        .children([scroller]);
+      const stage = new Box()
+        .flexCol()
+        .p(8)
+        .background(Color.rgb(255, 255, 255))
+        .children([new Text("Ring"), narrow]);
+      return { stage, scroller };
+    });
+    try {
+      h.root.reveal(false);
+      await h.settle();
+      expect({ top, ...h.step(top) }).toEqual({ top, copy: top === 22, maximum: 0 });
+    } finally {
+      h.dispose();
+    }
+  }
+});

@@ -2492,8 +2492,6 @@ export class SkiaTree {
         if (moved.includes(at)) return "a scroller moved inside another";
       const item = this.layout.get(id);
       const style = item.paint;
-      if (!clips(item.layout.overflowX) && !clips(item.layout.overflowY))
-        return `scroller #${String(id)} does not clip`;
       if (radius(style)) return `scroller #${String(id)} is rounded`;
       // What the painter clips the content to: the padding box less the bars.
       let view = clientBoxRect(item.rect, style, item.scrollbarGutter);
@@ -2503,6 +2501,13 @@ export class SkiaTree {
         dx: (was?.left ?? 0) - (now?.left ?? 0),
         dy: (was?.top ?? 0) - (now?.top ?? 0),
       };
+      // Content offset along an axis the scroller does not clip moves
+      // outside the view as well: the copy would leave those pixels behind.
+      if (
+        (move.dx !== 0 && !clips(item.layout.overflowX)) ||
+        (move.dy !== 0 && !clips(item.layout.overflowY))
+      )
+        return `scroller #${String(id)} moved along an axis it does not clip`;
       // Walk out from the scroller: everything under the content in the
       // viewport must be one fill, and nothing but its content over it.
       let floor = false;

@@ -461,6 +461,31 @@ export class EngineSceneLayout implements LaidOutScene {
   #visited = 0;
   #laid = 0;
   #layReason = "";
+  /** Whether flushes time their phases (the flush watch asks,
+   *  skia-flush-debug.ts): a clock read a phase otherwise. */
+  phaseTiming = false;
+  #phases: Map<string, number> | null = null;
+  #phaseAt = 0;
+
+  /** Charges the time since the last mark to `phase` (a timed flush only). */
+  #mark(phase: string): void {
+    const phases = this.#phases;
+    if (!phases) return;
+    const now = performance.now();
+    phases.set(phase, (phases.get(phase) ?? 0) + now - this.#phaseAt);
+    this.#phaseAt = now;
+  }
+  /** Adds `count` to a timed flush's `tally`. */
+  #tally(tally: string, count: number): void {
+    const phases = this.#phases;
+    if (phases) phases.set(tally, (phases.get(tally) ?? 0) + count);
+  }
+  /** What the last flush spent where, in ms by phase, with its tallies
+   *  (`n:` keys: nodes visited, laid out, Yoga boxes read); null unless
+   *  `phaseTiming` was on. */
+  get lastFlushPhases(): ReadonlyMap<string, number> | null {
+    return this.#phases;
+  }
 
   constructor(engine: LayoutYogaEngine) {
     this.#engine = engine;
@@ -566,6 +591,8 @@ export class EngineSceneLayout implements LaidOutScene {
 
   flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
     if (this.#disposed) throw new Error("Scene layout is disposed");
+    this.#phases = this.phaseTiming ? new Map() : null;
+    if (this.#phases) this.#phaseAt = performance.now();
     // The box tree mirrors the scene's structure; with no structural patch
     // since the last check there is nothing to compare, nor any node to
     // find (#1991, #2014).
@@ -579,7 +606,9 @@ export class EngineSceneLayout implements LaidOutScene {
         if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
           this.#windowBodyViewports.set(node.id, new EngineLayoutBox(this.#engine));
       });
+      this.#mark("structure walk");
       this.#restructure(scene, walked);
+      this.#mark("structure boxes");
       this.#order = walked;
       this.#orderIndex.clear();
       walked.forEach((id, index) => this.#orderIndex.set(id, index));
@@ -611,6 +640,8 @@ export class EngineSceneLayout implements LaidOutScene {
         if (!this.#orderIndex.has(id)) this.#readsContaining.delete(id);
     }
     this.#structure = { scene, revision: scene.structureRevision };
+    this.#mark("structure order");
+    this.#tally(structureKnown ? "n:flushes same structure" : "n:flushes restructured", 1);
     const order = this.#order;
     const frameBodies = this.#frameBodies;
     // A scroll lays nothing out: reads shift by the offsets (a resize or
@@ -790,6 +821,8 @@ export class EngineSceneLayout implements LaidOutScene {
         seeds = found;
       }
     }
+    this.#mark("seeds");
+    this.#tally("n:nodes", order.length);
     let previousProjected = this.#output;
     let movedInPlace = false;
     let metricsInPlace = false;
@@ -1729,6 +1762,8 @@ export class EngineSceneLayout implements LaidOutScene {
           }
           if (flows.size) readsFlow = true;
         } else for (const id of order) place(id);
+        this.#mark("style");
+        this.#tally("n:passes", 1);
         this.#settled = results;
         const floatBottoms = new Map<WidgetId, number>();
         for (const [id, flow] of flows)
@@ -1774,6 +1809,7 @@ export class EngineSceneLayout implements LaidOutScene {
         // nodes lay out anew, in the maps of the pass before (#2014).
         // Not after a structural change: a box moved into a hidden subtree
         // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
+        this.#mark("yoga");
         const inPlace =
           sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !moved;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
@@ -2068,6 +2104,7 @@ export class EngineSceneLayout implements LaidOutScene {
         };
         if (inPlace) for (const id of restyled) lay(id);
         else for (const id of order) lay(id);
+        this.#mark("lay");
         let projected: Map<WidgetId, LaidOutNode>;
         if (inPlace) {
           projected = previousProjected;
@@ -2088,6 +2125,7 @@ export class EngineSceneLayout implements LaidOutScene {
               if (height !== null) inlineHeights.set(id, height);
             }
         }
+        this.#mark("project");
         // On the boxes paint shows: an inline run's raw Yoga box is unwrapped.
         const barsChanged = this.#decideScrollbars(
           scene,
@@ -2097,6 +2135,7 @@ export class EngineSceneLayout implements LaidOutScene {
           environment,
           inPlace ? rescrolled : undefined,
         );
+        this.#mark("bars");
         if (!plainEqual([...inlineHeights], [...previousInlineHeights])) stable = false;
         // What the next pass would read differently from this one: a child its
         // parent's content box, a Window body its viewport, an inline paragraph
@@ -2138,6 +2177,7 @@ export class EngineSceneLayout implements LaidOutScene {
         // A bar that came or went changes its container's content box next
         // pass, though nothing read this pass differs yet.
         if (barsChanged.size) stable = false;
+        this.#mark("settle");
         previousProjected = projected;
         previous = next;
         previousStyles = nextStyles;
@@ -2162,6 +2202,10 @@ export class EngineSceneLayout implements LaidOutScene {
               : changedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects);
           if (movedInPlace || changed.moved) this.#geometryRevision++;
           if (metricsInPlace || changed.metrics) this.#boxRevision++;
+          this.#mark("changed");
+          this.#tally("n:visited", this.#visited);
+          this.#tally("n:laid", this.#laid);
+          this.#tally("n:styled", this.#styled);
           this.#rawOutput = next;
           this.#rawStyles = nextStyles;
           this.#rawOrigins = nextOrigins;

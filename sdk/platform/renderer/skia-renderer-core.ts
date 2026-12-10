@@ -185,7 +185,12 @@ import {
   noteLayoutPhase,
 } from "./skia-layout-phase-debug.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
-import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import {
+  flushDebugEnabled,
+  noteFlush,
+  noteFlushPhase,
+  noteSkippedFlush,
+} from "./skia-flush-debug.ts";
 import { hitDebugEnabled, noteHitReuse, noteHitWalk } from "./skia-hit-debug.ts";
 import {
   legacyScrollMetricsKey,
@@ -6181,6 +6186,7 @@ export class SkiaTree {
     )
       this.#escalate(`${String(this.scene.size)} nodes (mode ${mode})`);
     const started = flushDebugEnabled() ? performance.now() : 0;
+    if (this.layout instanceof EngineSceneLayout) this.layout.phaseTiming = started !== 0;
     const timed =
       mode !== "off" && this.layout instanceof EngineSceneLayout ? performance.now() : 0;
     const budget = windowBudget();
@@ -6202,6 +6208,7 @@ export class SkiaTree {
         performance.now() - started,
         this.layout.size,
         this.layout instanceof EngineSceneLayout ? this.layout.lastFlushLay : undefined,
+        this.layout instanceof EngineSceneLayout ? this.layout.lastFlushPhases : null,
       );
     // Shows this layout until the worker's first one lands; the next flush
     // (forced: `#escalate` forgets the inputs) sends the worker its request.
@@ -6473,12 +6480,17 @@ export class SkiaTree {
       scene: this.scene.revision,
     };
     const timed = layoutPhaseDebugEnabled();
-    const sizesAt = timed ? performance.now() : 0;
+    const watched = flushDebugEnabled();
+    const sizesAt = timed || watched ? performance.now() : 0;
     if (sizes) this.#observeSizes();
     if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
-    const visibilityAt = timed ? performance.now() : 0;
+    const visibilityAt = timed || watched ? performance.now() : 0;
     this.#observeVisibility();
     if (timed) noteLayoutPhase(this.scene.rootId, "visibility", performance.now() - visibilityAt);
+    if (watched) {
+      noteFlushPhase("tree: observe sizes", visibilityAt - sizesAt);
+      noteFlushPhase("tree: observe visibility", performance.now() - visibilityAt);
+    }
   }
 
   /** Last padding-box size reported to each widget watching its size. */
@@ -6680,9 +6692,14 @@ export class SkiaTree {
       if (debug) noteScrollMetrics(true);
       return cached.metrics;
     }
-    const started = debug ? performance.now() : 0;
+    const timed = flushDebugEnabled();
+    const started = debug || timed ? performance.now() : 0;
     const metrics = Object.freeze(this.#measureScroll(id));
     if (debug) noteScrollMetrics(false, performance.now() - started, cached?.key, key);
+    if (timed) {
+      noteFlushPhase("tree: scroll metrics", performance.now() - started);
+      noteFlushPhase("n:scroll metrics", 1);
+    }
     if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
     this.#scrollMetrics.set(id, { key, metrics });
     return metrics;

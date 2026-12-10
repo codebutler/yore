@@ -28,6 +28,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame-profile.ts";
+import { markFlushSegment } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 
 interface DriveTarget {
   readonly host: NativeWindowHost;
@@ -411,6 +412,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
     if (index === 0) {
       started = performance.now();
       markNativeFrames(segment.label);
+      markFlushSegment(segment.label);
       logVerify();
       shoot(win, `before-${segment.label}`);
       log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());

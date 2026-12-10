@@ -30,9 +30,18 @@ interface FlushStats {
   /** Nodes placed under a scroll when read, by the reader that first asked. */
   placed: Map<string, number>;
   callers: Map<string, number>;
+  /** Time by phase, ms, and tallies (`n:` keys), by the mark they fell
+   *  under (`markFlushSegment`; "" before the first): the layout's own
+   *  phases (`EngineSceneLayout.lastFlushPhases`) and the tree's
+   *  (`noteFlushPhase`). */
+  phases: Map<string, Map<string, number>>;
+  mark: string;
 }
 
 let stats: FlushStats | null | undefined;
+/** The sample a host's switch was collecting when it was unbound: a dump at
+ *  exit, after the host's seams are released, still reports it. */
+let retired: FlushStats | null = null;
 
 // A host's own switch (native: `YORE_SKIA_FLUSH_DEBUG=1`), bound by its root
 // like the output-damage kill switch: this module never reads a host's
@@ -49,6 +58,7 @@ export function bindFlushDebugSwitch(on: () => boolean): () => void {
   return () => {
     if (boundSwitch !== on) return;
     boundSwitch = null;
+    retired = stats ?? null;
     stats = undefined;
   };
 }
@@ -79,6 +89,8 @@ function fresh(): FlushStats {
     lay: new Map(),
     placed: new Map(),
     callers: new Map(),
+    phases: new Map(),
+    mark: "",
   };
 }
 
@@ -93,7 +105,7 @@ function install(): void {
       stats = fresh();
     },
     dump() {
-      const s = stats;
+      const s = stats ?? retired;
       if (!s) throw new Error("Skia flush diagnostics are not initialized");
       const callers = [...s.callers].sort((a, b) => b[1] - a[1]).slice(0, 20);
       const summary = {
@@ -106,10 +118,21 @@ function install(): void {
       };
       console.log("[skia-flush]", summary);
       console.table(callers.map(([caller, count]) => ({ caller, count })));
+      const phases = Object.fromEntries(
+        [...s.phases].map(([mark, values]) => [
+          mark,
+          Object.fromEntries(
+            [...values]
+              .sort((a, b) => b[1] - a[1])
+              .map(([phase, value]) => [phase, Math.round(value * 100) / 100]),
+          ),
+        ]),
+      );
+      if (s.phases.size) console.log("[skia-flush] phases", JSON.stringify(phases));
       const placed = [...s.placed].sort((a, b) => b[1] - a[1]).slice(0, 20);
       if (placed.length)
         console.table(placed.map(([reader, count]) => ({ placedBy: reader, count })));
-      return { ...summary, callers };
+      return { ...summary, callers, phases };
     },
   };
 }
@@ -149,6 +172,7 @@ export function noteFlush(
   ms: number,
   nodes: number,
   lay?: { readonly laid: number; readonly reason: string },
+  phases?: ReadonlyMap<string, number> | null,
 ): void {
   const s = enabled();
   if (!s) return;
@@ -159,8 +183,29 @@ export function noteFlush(
     s.laid += lay.laid;
     s.lay.set(lay.reason, (s.lay.get(lay.reason) ?? 0) + 1);
   }
+  if (phases) for (const [phase, value] of phases) addPhase(s, phase, value);
   const at = caller();
   s.callers.set(at, (s.callers.get(at) ?? 0) + 1);
+}
+
+function addPhase(s: FlushStats, phase: string, value: number): void {
+  let values = s.phases.get(s.mark);
+  if (!values) s.phases.set(s.mark, (values = new Map()));
+  values.set(phase, (values.get(phase) ?? 0) + value);
+}
+
+/** Charges `ms` (or a count, for an `n:` key) outside the layout's flush to
+ *  `phase`: what follows layout on the frame path (scroll metrics,
+ *  observers). */
+export function noteFlushPhase(phase: string, value: number): void {
+  const s = enabled();
+  if (s) addPhase(s, phase, value);
+}
+
+/** Phases noted from now on fall under `mark` (a driver's segment). */
+export function markFlushSegment(mark: string): void {
+  const s = enabled();
+  if (s) s.mark = mark;
 }
 
 /** Whether to time flushes at all (a clock read per flush otherwise). */

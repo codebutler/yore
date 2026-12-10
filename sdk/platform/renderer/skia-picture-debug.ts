@@ -101,6 +101,11 @@ export function noteScrollCopy(copies: number): void {
   if (damageDebug) console.info(`[skia-damage-debug] scroll shift-copy: ${String(copies)} rect(s)`);
   publishVerifyCounts();
 }
+/** Frames whose repaint began with a scroll shift-copy, since the last
+ *  `resetPictureDebug` (tests: whether a frame copied or refused). */
+export function scrollCopiedFrames(): number {
+  return verifyCounts.copiedFrames;
+}
 export function noteDamageVerified(shifted: boolean, matches: boolean): void {
   verifyCounts.checked++;
   if (!matches) verifyCounts.mismatches++;

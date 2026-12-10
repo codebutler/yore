@@ -18,6 +18,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { PaintCull } from "./paint-extent.ts";
+import { scrollCopiedFrames } from "./skia-picture-debug.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -448,4 +449,128 @@ test("an image that arrives in a row beyond a scroller's viewport paints nothing
         ? { index, painted: 1, partial: true, exact: true }
         : { index, painted: 0, partial: false, exact: true },
     );
+});
+
+/** A 60-row list in a 260×180 scroller, placed by `build` (which may add
+ *  neighbours), at scale 1: what a scroll copies must be what a full paint
+ *  draws. */
+function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
+  const surface = requireFixture(kit.MakeSurface(420, 320), "expected a surface");
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const rows = Array.from({ length: 60 }, (_, i) =>
+    new Box()
+      .flexRow()
+      .h(22)
+      .flexNone()
+      .padX(4)
+      .children([
+        new Box()
+          .w(14)
+          .h(14)
+          .flexNone()
+          .background(Color.rgb((i * 37) % 255, 90, 160)),
+        new Text(`Row ${String(i)}`),
+      ]),
+  );
+  const { stage, scroller } = build(rows);
+  const root = new Window({ frame: { name: "Shift", width: 320, height: 260 } }).child(stage);
+  root.move(11, 9);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 420,
+        viewportHeight: 320,
+        containingWidth: 420,
+        containingHeight: 320,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width: 420,
+        height: 320,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+  };
+  /** Draw until the raster and its extent snapshot are current. */
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      pixels();
+      await Bun.sleep(0);
+    }
+  };
+  /** Scroll to `top` (after `change`, in the same frame): whether the
+   *  frame copied, and how far it is from a full paint. */
+  const step = (top: number, change?: () => void) => {
+    const copied = scrollCopiedFrames();
+    change?.();
+    scroller.scrollTo(0, top);
+    mounted.flush();
+    const shifted = pixels();
+    const copy = scrollCopiedFrames() > copied;
+    tree.invalidate();
+    return { copy, maximum: maximumPixelDelta(shifted, pixels()) };
+  };
+  return {
+    root,
+    tree,
+    settle,
+    step,
+    dispose: () => {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("a sibling under a transparent scroller is not copied with its content", async () => {
+  // The stage's fill is under everything; the red box, an earlier child, is
+  // over that fill and under the list, so it must stay where it is.
+  for (const top of [22, 7.5]) {
+    const h = shiftWindow((rows) => {
+      const scroller = new Box().w(260).h(180).scrollY().flexCol().children(rows);
+      const under = new Box()
+        .absolute()
+        .left(60)
+        .top(70)
+        .w(60)
+        .h(30)
+        .background(Color.rgb(200, 30, 30));
+      const stage = new Box()
+        .relative()
+        .flexCol()
+        .p(8)
+        .background(Color.rgb(255, 255, 255))
+        .children([new Text("Under"), under, scroller]);
+      return { stage, scroller };
+    });
+    try {
+      h.root.reveal(false);
+      await h.settle();
+      // A half-pixel step never copies: the control.
+      expect({ top, ...h.step(top) }).toEqual({ top, copy: false, maximum: 0 });
+    } finally {
+      h.dispose();
+    }
+  }
 });

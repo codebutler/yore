@@ -2527,6 +2527,9 @@ export class SkiaTree {
             }
         }
         if (view.width <= 0 || view.height <= 0) break;
+        // Whether something nearer the content covers this node's earlier
+        // children. Its own fill does not: they paint over it.
+        const covered = floor;
         // Its own paint under its children.
         if (!floor) {
           const fill = paint.background;
@@ -2581,8 +2584,8 @@ export class SkiaTree {
           )
             return `#${String(at)}'s border crosses the viewport`;
         }
-        // Its other children: under the content (before it) unless a floor
-        // covers them, over it (after it) always.
+        // Its other children: under the content (before it) unless a fill
+        // nearer the content covers them, over it (after it) always.
         if (child !== null) {
           const siblings = this.scene.paintChildren(at);
           if (siblings.length > 64) return `#${String(at)} has ${String(siblings.length)} children`;
@@ -2592,7 +2595,7 @@ export class SkiaTree {
               after = true;
               continue;
             }
-            if (!after && floor) continue;
+            if (!after && covered) continue;
             const extent = this.#paintExtent(sibling);
             if (extent === undefined || (extent !== null && !rectsMeet(extent, view))) continue;
             // A neighbour that reaches over one edge of the viewport (a

@@ -1,17 +1,11 @@
 #include "abi.h"
-#import "file-drag.h"
+#include "macos-peers.h"
 
 extern "C" {
 bool yore_input_normalize_sdl_modifiers(uint16_t modifiers, uint32_t *semanticModifiers);
 uint16_t yore_input_sdl_key_location(uint32_t scancode);
 bool yore_input_normalize_sdl_pinch(double scale, double *normalizedDeltaY);
 }
-#import "file-receive.h"
-#import "print.h"
-#import "../macos/file-panels.h"
-#import "../macos/menu-bar.h"
-#import "text-accessibility.h"
-#import "accessibility-tree.h"
 #include "include/gpu/ganesh/GrBackendSurface.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
 #include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
@@ -533,11 +527,11 @@ struct MetalHost : Host {
   uint32_t handle = 0;
   SDL_Window *window = nullptr;
   SDL_MetalView view = nullptr;
-  YoreFileDragPeer *fileDrag = nil;
-  YoreFilePromiseDestination *filePromises = nil;
-  YorePrintPeer *print = nil;
-  YoreTextAccessibilityPeer *textAccessibility = nil;
-  YoreAccessibilityTree *accessibilityTree = nil;
+  uint32_t fileDrag = 0;
+  uint32_t filePromises = 0;
+  uint32_t print = 0;
+  uint32_t textAccessibility = 0;
+  uint32_t accessibilityTree = 0;
   CAMetalLayer *layer = nil;
   // The app's, held here for the window's own Metal and Skia calls.
   id<MTLDevice> device = nil;
@@ -710,16 +704,26 @@ struct MetalHost : Host {
         if (handle)
           app->purge(handle);
       }
-      [accessibilityTree detach];
-      accessibilityTree = nil;
-      [textAccessibility detach];
-      textAccessibility = nil;
-      [fileDrag detach];
-      fileDrag = nil;
-      [filePromises detach];
-      filePromises = nil;
-      [print detach];
-      print = nil;
+      if (accessibilityTree) {
+        yore_ax_tree_detach(accessibilityTree);
+        accessibilityTree = 0;
+      }
+      if (textAccessibility) {
+        yore_text_ax_detach(textAccessibility);
+        textAccessibility = 0;
+      }
+      if (fileDrag) {
+        yore_file_drag_detach(fileDrag);
+        fileDrag = 0;
+      }
+      if (filePromises) {
+        yore_file_receive_detach(filePromises);
+        filePromises = 0;
+      }
+      if (print) {
+        yore_print_detach(print);
+        print = 0;
+      }
       for (auto &p : pending)
         [p.command waitUntilCompleted];
       pending.clear();
@@ -1197,47 +1201,54 @@ uint32_t makeWindow(const std::shared_ptr<MetalApp> &app, int w, int h, int flag
   NSWindow *nativeWindow = (__bridge NSWindow *)SDL_GetPointerProperty(
       SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
   require(nativeWindow, "native window unavailable");
-  host->fileDrag = [[YoreFileDragPeer alloc] initWithView:nativeWindow.contentView];
-  host->print = [[YorePrintPeer alloc] initWithWindow:nativeWindow];
+  host->fileDrag = yore_file_drag_create((__bridge void *)nativeWindow.contentView);
+  host->print = yore_print_create((__bridge void *)nativeWindow);
   MetalHost *owner = host.get();
   // Above SDL's Metal view; SDL's window still takes every path drop.
-  host->filePromises = [[YoreFilePromiseDestination alloc] initWithContent:nativeWindow.contentView emit:^(int kind, double x, double y, uint64_t token, NSString *text) {
+  auto dropEmit = +[](int kind, double x, double y, uint64_t token, const uint8_t *text,
+                      size_t textLen, void *ctx) {
+    auto *h = static_cast<MetalHost *>(ctx);
     Event event;
     event.values[0] = kind;
     event.values[2] = x;
     event.values[3] = y;
     event.values[4] = token;
-    event.values[15] = owner->handle;
-    if (text) {
-      NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-      event.text.assign(static_cast<const char *>(data.bytes), data.length);
-    }
+    event.values[15] = h->handle;
+    if (text && textLen > 0)
+      event.text.assign(reinterpret_cast<const char *>(text), textLen);
     event.values[12] = event.text.size();
-    owner->app->events.push_back(std::move(event));
-  }];
-  host->textAccessibility = [[YoreTextAccessibilityPeer alloc] initWithView:nativeWindow.contentView action:^(uint64_t token, uint64_t revision, int kind, NSUInteger start, NSUInteger length, NSString *text) {
+    h->app->events.push_back(std::move(event));
+  };
+  host->filePromises = yore_file_receive_create((__bridge void *)nativeWindow.contentView,
+                                                dropEmit, owner);
+  auto textAxAction = +[](uint64_t token, uint64_t revision, int kind, size_t start, size_t length,
+                          const uint8_t *text, size_t textLen, void *ctx) {
+    auto *h = static_cast<MetalHost *>(ctx);
     Event event;
     event.values[0] = 16 + kind;
     event.values[1] = token;
     event.values[2] = revision;
     event.values[3] = start;
     event.values[4] = start + length;
-    event.values[15] = owner->handle;
-    if (text) {
-      NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-      event.text.assign(static_cast<const char *>(data.bytes), data.length);
-    }
-    owner->app->events.push_back(std::move(event));
-  }];
-  host->accessibilityTree = [[YoreAccessibilityTree alloc] initWithView:nativeWindow.contentView text:host->textAccessibility action:^(int kind, uint64_t root, uint64_t widget) {
+    event.values[15] = h->handle;
+    if (text && textLen > 0)
+      event.text.assign(reinterpret_cast<const char *>(text), textLen);
+    h->app->events.push_back(std::move(event));
+  };
+  host->textAccessibility = yore_text_ax_create((__bridge void *)nativeWindow.contentView,
+                                                textAxAction, owner);
+  auto axTreeAction = +[](int kind, uint64_t root, uint64_t widget, void *ctx) {
+    auto *h = static_cast<MetalHost *>(ctx);
     // 20: press, 21: focus — the shared renderer decides what they do.
     Event event;
     event.values[0] = 20 + kind;
     event.values[1] = root;
     event.values[2] = widget;
-    event.values[15] = owner->handle;
-    owner->app->events.push_back(std::move(event));
-  }];
+    event.values[15] = h->handle;
+    h->app->events.push_back(std::move(event));
+  };
+  host->accessibilityTree = yore_ax_tree_create((__bridge void *)nativeWindow.contentView,
+                                                host->textAccessibility, axTreeAction, owner);
   host->layer = (__bridge CAMetalLayer *)SDL_Metal_GetLayer(host->view);
   host->layer.device = host->device;
   host->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -1268,8 +1279,8 @@ NSWindow *nativeWindowOf(const MetalHost &host) {
 int closeWindow(uint32_t h) {
   auto host = get<MetalHost>(h);
   require(!host->active, "host has active frame");
-  require(![host->fileDrag pending], "host has pending file export");
-  require(![host->print pending], "host has a print in progress");
+  require(!yore_file_drag_pending(host->fileDrag), "host has pending file export");
+  require(!yore_print_pending(host->print), "host has a print in progress");
   require(host.use_count() == 2, "host has live GPU resources");
   host->close();
   handles.erase(h);
@@ -1346,26 +1357,27 @@ YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) noexcept {
     }
   });
 }
-// The app's menu bar (../macos/menu-bar.mm) from `json`, the description
-// sdk/platform/native/macos/menu-bar.ts sends. Choosing an item queues
-// app-wide event 38 with its command id as the text; a key-down the menu bar
-// takes is not also queued as the window's key. A many-window app's only.
+// The app's menu bar (yore-native macos/menu_bar.rs) from `json`, the
+// description sdk/platform/native/macos/menu-bar.ts sends. Choosing an item
+// queues app-wide event 38 with its command id as the text; a key-down the
+// menu bar takes is not also queued as the window's key. A many-window app's
+// only.
 YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto owner = get<MetalApp>(app);
       require(owner->systemRequests, "only a many-window app has a menu bar");
       require(json && bytes > 0, "missing menu bar description");
-      YoreMenuBar *bar = YoreMenuBar.shared;
       // No C++ exception may unwind through AppKit's frames (a full event
       // queue throws): the choice is then dropped, with a warning.
-      bar.onCommand = ^(NSString *command) {
+      auto onCommand = +[](const uint8_t *command, size_t len, void *) {
         try {
           if (auto live = liveApp.lock()) {
             Event out;
             out.values[0] = 38;
             out.values[1] = CACurrentMediaTime() * 1000;
-            out.text = command.UTF8String ?: "";
+            if (command && len > 0)
+              out.text.assign(reinterpret_cast<const char *>(command), len);
             live->push(std::move(out));
           }
         } catch (const std::exception &error) {
@@ -1375,16 +1387,19 @@ YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes)
           fprintf(stderr, "[yore-skia] warning: a menu choice could not be queued\n");
         }
       };
-      bar.onKeyTaken = ^(unsigned short keyCode, NSEventModifierFlags flags) {
+      auto onKeyTaken = +[](uint16_t keyCode, uint64_t flags, void *) {
         if (auto live = liveApp.lock()) {
           // Bounded: each pump forgets what it did not find.
           if (live->menuTaken.size() < 64)
-            live->menuTaken.push_back({keyCode, MetalApp::takenModifiers(flags)});
+            live->menuTaken.push_back(
+                {keyCode, MetalApp::takenModifiers(static_cast<NSEventModifierFlags>(flags))});
         }
       };
-      NSString *failure = nil;
-      require([bar apply:[NSData dataWithBytes:json length:bytes] failure:&failure],
-              failure.UTF8String ?: "menu bar description unreadable");
+      yore_menu_bar_set_callbacks(onCommand, nullptr, onKeyTaken, nullptr);
+      const char *err = nullptr;
+      const int applied = yore_menu_bar_apply(json, bytes);
+      if (applied != 1) err = yore_macos_last_error();
+      require(applied == 1, (err && *err) ? err : "menu bar description unreadable");
       return 1;
     }
   });
@@ -1405,30 +1420,29 @@ YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t
     @autoreleasepool {
       auto owner = get<MetalApp>(app);
       require(owner->testHooks, "app test hooks are off");
-      id input = nil;
-      if (op != 1) {
-        require(in && inBytes > 0, "missing menu test input");
-        input = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:in length:inBytes]
-                                                options:0
-                                                  error:nil];
-      }
       switch (op) {
       case 1: {
-        NSData *json = [[YoreMenuBar.shared snapshot] dataUsingEncoding:NSUTF8StringEncoding];
-        if (outBytes < json.length + 1) {
+        uint32_t needed = 0;
+        const int rc = yore_menu_bar_snapshot(out, outBytes, &needed);
+        if (rc == 3) {
           require(out && outBytes >= 4, "short menu snapshot buffer");
-          const uint32_t needed = uint32_t(json.length + 1);
           memcpy(out, &needed, 4);
           return 3;
         }
-        memcpy(out, json.bytes, json.length);
-        out[json.length] = 0;
+        require(rc == 1, "menu snapshot failed");
         return 1;
       }
-      case 2:
-        require([input isKindOfClass:NSArray.class], "menu path is not an array");
-        return [YoreMenuBar.shared performItemAtPath:input] ? 1 : 0;
+      case 2: {
+        require(in && inBytes > 0, "missing menu test input");
+        const int rc = yore_menu_bar_perform_path(in, inBytes);
+        require(rc >= 0, *yore_macos_last_error() ? yore_macos_last_error() : "menu path is not an array");
+        return rc;
+      }
       case 3: {
+        require(in && inBytes > 0, "missing menu test input");
+        id input = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:in length:inBytes]
+                                                   options:0
+                                                     error:nil];
         require([input isKindOfClass:NSDictionary.class], "key press is not an object");
         NSDictionary *press = input;
         auto host = get<MetalHost>(uint32_t([press[@"window"] unsignedIntValue]));
@@ -2476,10 +2490,9 @@ YORE_EXPORT int ys_host_file_export(uint32_t h, const uint8_t *name, size_t name
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      NSString *filename = [[NSString alloc] initWithBytes:name length:nameBytes encoding:NSUTF8StringEncoding];
-      require(filename != nil, "invalid export filename");
-      NSData *data = [NSData dataWithBytes:bytes length:count];
-      return [host->fileDrag beginFile:filename data:data] ? 1 : 0;
+      const int rc = yore_file_drag_begin_file(host->fileDrag, name, nameBytes, bytes, count);
+      require(rc >= 0, *yore_macos_last_error() ? yore_macos_last_error() : "invalid export filename");
+      return rc;
     }
   });
 }
@@ -2488,44 +2501,18 @@ YORE_EXPORT int ys_host_files_export(uint32_t h, const uint8_t *metadata, size_t
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      NSData *json = [NSData dataWithBytes:metadata length:metadataSize];
-      id entries = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
-      require([entries isKindOfClass:[NSArray class]], "invalid export metadata");
-      size_t offset = 0;
-      std::function<NSArray *(NSArray *, unsigned)> decode = [&](NSArray *items, unsigned depth) -> NSArray * {
-        require(depth < 256, "export tree is too deep");
-        NSMutableArray *result = [NSMutableArray array];
-        for (id entry in items) {
-          require([entry isKindOfClass:[NSDictionary class]], "invalid export entry");
-          NSString *name = entry[@"name"];
-          require([name isKindOfClass:[NSString class]], "invalid export name");
-          id children = entry[@"children"];
-          if (children) {
-            require([children isKindOfClass:[NSArray class]] && !entry[@"size"], "invalid export directory");
-            [result addObject:@{@"name": name, @"children": decode(children, depth + 1)}];
-          } else {
-            NSNumber *size = entry[@"size"];
-            require([size isKindOfClass:[NSNumber class]], "invalid export size");
-            double length = size.doubleValue;
-            require(length >= 0 && length <= count - offset && length == (size_t)length, "invalid export span");
-            [result addObject:@{@"name": name, @"data": [NSData dataWithBytes:bytes + offset length:(size_t)length]}];
-            offset += (size_t)length;
-          }
-        }
-        return result;
-      };
-      NSArray *files = decode(entries, 0);
-      require(offset == count, "unclaimed export bytes");
-      return [host->fileDrag beginEntries:files] ? 1 : 0;
+      const int rc = yore_file_drag_begin_entries(host->fileDrag, metadata, metadataSize, bytes, count);
+      require(rc >= 0, *yore_macos_last_error() ? yore_macos_last_error() : "invalid export metadata");
+      return rc;
     }
   });
 }
 YORE_EXPORT int ys_host_file_export_pending(uint32_t h) noexcept {
   return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
-    if ([host->fileDrag pending]) return 1;
-    NSString *failure = [host->fileDrag failure];
-    require(failure == nil, failure ? failure.UTF8String : "file export failed");
+    if (yore_file_drag_pending(host->fileDrag)) return 1;
+    const char *failure = yore_file_drag_failure(host->fileDrag);
+    require(failure == nullptr, failure ? failure : "file export failed");
     return 0;
   });
 }
@@ -2541,12 +2528,10 @@ YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
     @autoreleasepool {
       auto host = get<MetalHost>(h);
       require(pdf && count > 0, "missing print document");
-      NSString *name = [[NSString alloc] initWithBytes:title length:titleBytes encoding:NSUTF8StringEncoding];
-      NSString *path = [[NSString alloc] initWithBytes:destination length:destinationBytes encoding:NSUTF8StringEncoding];
-      require(name != nil && path != nil, "invalid print title or destination");
-      NSData *data = [NSData dataWithBytes:pdf length:count];
-      BOOL started = [host->print printPdf:data title:name landscape:landscape != 0 destination:path];
-      require(started, [host->print failure].UTF8String ?: "print failed");
+      const int started = yore_print_pdf(host->print, pdf, count, title, titleBytes,
+                                         landscape != 0 ? 1 : 0, destination, destinationBytes);
+      const char *failure = yore_print_failure(host->print);
+      require(started == 1, failure ? failure : "print failed");
       return 1;
     }
   });
@@ -2555,30 +2540,30 @@ YORE_EXPORT int ys_host_print_pdf(uint32_t h, const uint8_t *pdf, size_t count,
 YORE_EXPORT int ys_host_print_status(uint32_t h) noexcept {
   return mainBoundary<int>(-1, [&] {
     auto host = get<MetalHost>(h);
-    if ([host->print pending]) return 2;
-    NSString *failure = [host->print failure];
-    require(failure == nil, failure ? failure.UTF8String : "print failed");
-    return [host->print completed] ? 1 : 0;
+    if (yore_print_pending(host->print)) return 2;
+    const char *failure = yore_print_failure(host->print);
+    require(failure == nullptr, failure ? failure : "print failed");
+    return yore_print_completed(host->print) ? 1 : 0;
   });
 }
 
-// Open and Save panels (../macos/file-panels.mm): a sheet on host `h`'s
+// Open and Save panels (yore-native macos/file_panels.rs): a sheet on host `h`'s
 // window, or a free-standing panel when `h` is 0. `json` is the request. 1
 // once started; poll ys_host_file_panel_status. One panel at a time.
 YORE_EXPORT int ys_host_file_panel_open(uint32_t h, const uint8_t *json, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
-      NSWindow *window = nil;
+      void *window = nullptr;
       if (h) {
         auto host = get<MetalHost>(h);
-        window = (__bridge NSWindow *)SDL_GetPointerProperty(
-            SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-        require(window, "native window unavailable");
+        window = SDL_GetPointerProperty(SDL_GetWindowProperties(host->window),
+                                        SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+        require(window != nullptr, "native window unavailable");
       }
       require(json && bytes > 0, "missing file panel request");
-      YoreFilePanels *panels = [YoreFilePanels shared];
-      BOOL started = [panels openRequest:[NSData dataWithBytes:json length:bytes] window:window];
-      require(started, panels.failure.UTF8String ?: "file panel failed");
+      const int started = yore_file_panels_open(json, bytes, window);
+      const char *failure = yore_file_panels_failure();
+      require(started == 1, failure ? failure : "file panel failed");
       return 1;
     }
   });
@@ -2590,28 +2575,22 @@ YORE_EXPORT int ys_host_file_panel_open(uint32_t h, const uint8_t *json, size_t 
 YORE_EXPORT int ys_host_file_panel_status(uint8_t *out, size_t cap) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
-      YoreFilePanels *panels = [YoreFilePanels shared];
-      int state = [panels state];
+      const int state = yore_file_panels_state();
       require(state != -2, "no file panel is open");
       if (state == 0) return 0;
       if (state == 2) {
-        [panels finish];
+        yore_file_panels_finish();
         return 2;
       }
-      NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"paths": [panels paths]}
-                                                     options:0
-                                                       error:nil];
-      require(json != nil, "file panel paths are not encodable");
-      size_t needed = json.length + 1;
-      if (!out || cap < needed) {
-        require(out && cap >= 4 && needed <= UINT32_MAX, "file panel result buffer too small");
-        uint32_t size = uint32_t(needed);
-        for (int i = 0; i < 4; i++) out[i] = uint8_t(size >> (8 * i));
+      uint32_t needed = 0;
+      const int rc = yore_file_panels_paths_json(out, cap, &needed);
+      if (rc == 3) {
+        require(out && cap >= 4, "file panel result buffer too small");
+        for (int i = 0; i < 4; i++) out[i] = uint8_t(needed >> (8 * i));
         return 3;
       }
-      std::memcpy(out, json.bytes, json.length);
-      out[json.length] = 0;
-      [panels finish];
+      require(rc == 1, *yore_macos_last_error() ? yore_macos_last_error() : "file panel paths are not encodable");
+      yore_file_panels_finish();
       return 1;
     }
   });
@@ -2620,9 +2599,8 @@ YORE_EXPORT int ys_host_file_panel_status(uint8_t *out, size_t cap) noexcept {
 // status for the outcome. 1 when a panel was showing, else 0.
 YORE_EXPORT int ys_host_file_panel_cancel() noexcept {
   return mainBoundary<int>(-1, [&] {
-    YoreFilePanels *panels = [YoreFilePanels shared];
-    if ([panels state] != 0) return 0;
-    [panels cancel];
+    if (yore_file_panels_state() != 0) return 0;
+    yore_file_panels_cancel();
     return 1;
   });
 }
@@ -2632,185 +2610,87 @@ YORE_EXPORT int ys_host_trash(const uint8_t *path, size_t pathBytes, uint8_t *ou
                               size_t cap) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
-      NSString *item = [[NSString alloc] initWithBytes:path length:pathBytes encoding:NSUTF8StringEncoding];
-      require(item != nil && item.length > 0, "invalid path to trash");
-      NSString *failure = nil;
-      NSString *trashed = [[YoreFilePanels shared] trash:item failure:&failure];
-      require(trashed != nil, failure ? failure.UTF8String : "move to trash failed");
-      const char *bytes = trashed.UTF8String;
-      size_t length = std::strlen(bytes);
-      require(out && cap >= length && length <= INT32_MAX, "trash result buffer too small");
-      std::memcpy(out, bytes, length);
-      return int(length);
+      const int length = yore_file_panels_trash(path, pathBytes, out, cap);
+      require(length >= 0, *yore_macos_last_error() ? yore_macos_last_error() : "move to trash failed");
+      return length;
     }
   });
 }
 
-template <typename Query>
-static int setTextGeometry(uint32_t h, Query query, bool active) noexcept {
+namespace {
+int textGeometryNoCtx(double kind, double token, double revision, double first, double second,
+                      double *result, void *ctx) {
+  auto fn = reinterpret_cast<YoreTextGeometry>(ctx);
+  return fn(kind, token, revision, first, second, result);
+}
+int axFrameNoCtx(double root, double widget, double *out, void *ctx) {
+  auto fn = reinterpret_cast<YoreAccessibleFrame>(ctx);
+  return fn(root, widget, out);
+}
+} // namespace
+
+YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
   return mainBoundary<int>(-1, [&] {
-    @autoreleasepool {
-      auto host = get<MetalHost>(h);
-      if (!active) { [host->textAccessibility setGeometry:nil]; [host->textAccessibility setHit:nil]; return 1; }
-      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-      require(window, "native window unavailable");
-      __weak NSView *view = window.contentView;
-      // boundary's C++ lambda captures parameters by reference. Give the
-      // escaping Objective-C block its own value, not that stack reference.
-      auto callback = query;
-      [host->textAccessibility setGeometry:^BOOL(uint64_t token, uint64_t revision, NSRange range, NSRect *frame) {
-        NSView *current = view;
-        if (!NSThread.isMainThread || !current.window) return NO;
-        double rect[4] = {};
-        if (callback(0, token, revision, range.location, NSMaxRange(range), rect) != 1) return NO;
-        for (double value : rect) if (!std::isfinite(value)) return NO;
-        if (rect[2] < 0 || rect[3] < 0) return NO;
-        NSRect local = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
-        if (!current.isFlipped) local.origin.y = current.bounds.size.height - NSMaxY(local);
-        *frame = [current.window convertRectToScreen:[current convertRect:local toView:nil]];
-        return YES;
-      }];
-      [host->textAccessibility setHit:^BOOL(uint64_t token, uint64_t revision, NSPoint point, NSRange *range) {
-        NSView *current = view;
-        if (!NSThread.isMainThread || !current.window) return NO;
-        NSPoint local = [current convertPoint:[current.window convertPointFromScreen:point] fromView:nil];
-        if (!current.isFlipped) local.y = current.bounds.size.height - local.y;
-        double result[4] = {};
-        if (callback(1, token, revision, local.x, local.y, result) != 1) return NO;
-        double start = result[0], end = result[1];
-        if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start || end > 9007199254740991.0 || floor(start) != start || floor(end) != end) return NO;
-        *range = NSMakeRange(start, end - start);
-        return YES;
-      }];
-      return 1;
-    }
+    auto host = get<MetalHost>(h);
+    const int rc = query
+        ? yore_text_ax_set_geometry(host->textAccessibility, textGeometryNoCtx,
+                                    reinterpret_cast<void *>(query))
+        : yore_text_ax_set_geometry(host->textAccessibility, nullptr, nullptr);
+    require(rc == 1, *yore_macos_last_error() ? yore_macos_last_error() : "text geometry failed");
+    return 1;
   });
 }
-YORE_EXPORT int ys_host_text_geometry(uint32_t h, YoreTextGeometry query) noexcept {
-  return setTextGeometry(h, query, query != nullptr);
+YORE_EXPORT int ys_host_text_geometry_context(uint32_t h, YoreTextGeometryContext query,
+                                              void *context) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    const int rc = yore_text_ax_set_geometry(host->textAccessibility, query, context);
+    require(rc == 1, *yore_macos_last_error() ? yore_macos_last_error() : "text geometry failed");
+    return 1;
+  });
 }
-YORE_EXPORT int ys_host_text_geometry_context(uint32_t h, YoreTextGeometryContext query, void *context) noexcept {
-  return setTextGeometry(h, [query, context](double kind, double token, double revision, double first, double second, double *result) {
-    return query(kind, token, revision, first, second, result, context);
-  }, query != nullptr);
-}
-namespace {
-bool validAccessibleNode(id node, int depth) {
-  if (depth > 256 || ![node isKindOfClass:NSDictionary.class]) return false;
-  NSDictionary *n = node;
-  if (![n[@"id"] isKindOfClass:NSNumber.class] || ![n[@"role"] isKindOfClass:NSString.class] ||
-      ![n[@"name"] isKindOfClass:NSString.class] || ![n[@"children"] isKindOfClass:NSArray.class])
-    return false;
-  double identity = [n[@"id"] doubleValue];
-  if (!(identity >= 0 && identity <= 9007199254740991.0 && floor(identity) == identity)) return false;
-  for (NSString *key in @[ @"value", @"description" ])
-    if (n[key] && ![n[key] isKindOfClass:NSString.class]) return false;
-  for (id child in n[@"children"])
-    if (!validAccessibleNode(child, depth + 1)) return false;
-  return true;
-}
-}  // namespace
 
 /** Measures an accessible element's frame on demand: `query(root, widget,
  *  out)` writes [left, top, width, height] and returns 1; null removes it. */
-template <typename Query>
-static int setAccessibleFrames(uint32_t h, Query query, bool active) noexcept {
-  return mainBoundary<int>(-1, [&] {
-    @autoreleasepool {
-      auto host = get<MetalHost>(h);
-      if (!active) { [host->accessibilityTree setFrame:nil]; return 1; }
-      auto callback = query;
-      [host->accessibilityTree setFrame:^BOOL(uint64_t root, uint64_t widget, NSRect *frame) {
-        double rect[4] = {};
-        if (callback(root, widget, rect) != 1) return NO;
-        for (double value : rect) if (!std::isfinite(value)) return NO;
-        if (rect[2] < 0 || rect[3] < 0) return NO;
-        *frame = NSMakeRect(rect[0], rect[1], rect[2], rect[3]);
-        return YES;
-      }];
-      return 1;
-    }
-  });
-}
 YORE_EXPORT int ys_host_accessibility_frames(uint32_t h, YoreAccessibleFrame query) noexcept {
-  return setAccessibleFrames(h, query, query != nullptr);
+  return mainBoundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    if (query)
+      yore_ax_tree_set_frame(host->accessibilityTree, axFrameNoCtx,
+                             reinterpret_cast<void *>(query));
+    else
+      yore_ax_tree_set_frame(host->accessibilityTree, nullptr, nullptr);
+    return 1;
+  });
 }
-YORE_EXPORT int ys_host_accessibility_frames_context(uint32_t h, YoreAccessibleFrameContext query, void *context) noexcept {
-  return setAccessibleFrames(h, [query, context](double root, double widget, double *result) {
-    return query(root, widget, result, context);
-  }, query != nullptr);
+YORE_EXPORT int ys_host_accessibility_frames_context(uint32_t h, YoreAccessibleFrameContext query,
+                                                     void *context) noexcept {
+  return mainBoundary<int>(-1, [&] {
+    auto host = get<MetalHost>(h);
+    yore_ax_tree_set_frame(host->accessibilityTree, query, context);
+    return 1;
+  });
 }
-/** The desktop's accessibility tree (accessibility-tree.h): a JSON array of
- *  `{ root, nodes }`; an empty buffer clears it. */
-YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json, size_t count) noexcept {
+/** The desktop's accessibility tree (yore-native macos/accessibility_tree.rs):
+ *  a JSON array of `{ root, nodes }`; an empty buffer clears it. */
+YORE_EXPORT int ys_host_accessibility_tree(uint32_t h, const uint8_t *json,
+                                           size_t count) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      if (!count) { [host->accessibilityTree clear]; return 1; }
-      require(json, "missing accessibility tree");
-      id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:count] options:0 error:nil];
-      require([parsed isKindOfClass:NSArray.class], "invalid accessibility tree");
-      for (id root in (NSArray *)parsed) {
-        require([root isKindOfClass:NSDictionary.class] && [root[@"root"] isKindOfClass:NSNumber.class] &&
-                    [root[@"nodes"] isKindOfClass:NSArray.class],
-                "invalid accessibility root");
-        for (id node in root[@"nodes"]) require(validAccessibleNode(node, 0), "invalid accessibility node");
-      }
-      [host->accessibilityTree applyRoots:parsed];
+      const int rc = yore_ax_tree_apply_json(host->accessibilityTree, json, count);
+      require(rc == 1, *yore_macos_last_error() ? yore_macos_last_error() : "invalid accessibility tree");
       return 1;
     }
   });
 }
-YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json, size_t count) noexcept {
+YORE_EXPORT int ys_host_text_accessibility(uint32_t h, const uint8_t *json,
+                                           size_t count) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
       auto host = get<MetalHost>(h);
-      if (!count) { [host->textAccessibility clear]; return 1; }
-      require(json, "missing accessibility snapshot");
-      id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:count] options:0 error:nil];
-      require([parsed isKindOfClass:NSDictionary.class], "invalid accessibility snapshot");
-      NSDictionary *state = parsed;
-      require([state[@"text"] isKindOfClass:NSString.class] && [state[@"label"] isKindOfClass:NSString.class], "invalid accessibility text");
-      for (NSString *key in @[@"token", @"revision", @"anchor", @"focus", @"left", @"top", @"width", @"height", @"readOnly", @"protected", @"composing", @"multiline"])
-        require([state[key] isKindOfClass:NSNumber.class] && std::isfinite([state[key] doubleValue]), "invalid accessibility number");
-      for (NSString *key in @[@"token", @"revision"]) {
-        double value = [state[key] doubleValue];
-        require(value >= 0 && value <= 9007199254740991.0 && floor(value) == value, "invalid accessibility identity");
-      }
-      NSString *text = state[@"text"];
-      double anchor = [state[@"anchor"] doubleValue], focus = [state[@"focus"] doubleValue];
-      require(anchor >= 0 && focus >= 0 && anchor <= text.length && focus <= text.length && floor(anchor) == anchor && floor(focus) == focus, "invalid accessibility selection");
-      require([state[@"selections"] isKindOfClass:NSArray.class] && [state[@"selections"] count] > 0, "invalid accessibility selections");
-      NSMutableArray<NSValue *> *selections = [NSMutableArray new];
-      for (id pair in state[@"selections"]) {
-        require([pair isKindOfClass:NSArray.class] && [pair count] == 2 && [pair[0] isKindOfClass:NSNumber.class] && [pair[1] isKindOfClass:NSNumber.class], "invalid accessibility range");
-        double a = [pair[0] doubleValue], b = [pair[1] doubleValue];
-        require(std::isfinite(a) && std::isfinite(b) && a >= 0 && b >= 0 && a <= text.length && b <= text.length && floor(a) == a && floor(b) == b, "invalid accessibility range bounds");
-        [selections addObject:[NSValue valueWithRange:NSMakeRange(std::min(a, b), std::abs(b-a))]];
-      }
-      require(NSEqualRanges(selections.firstObject.rangeValue, NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor))), "accessibility primary range mismatch");
-      NSMutableArray<NSValue *> *lines = nil;
-      require(state[@"lines"] == NSNull.null || [state[@"lines"] isKindOfClass:NSArray.class], "invalid accessibility lines");
-      if (state[@"lines"] != NSNull.null) {
-        lines = [NSMutableArray new];
-        double previous = 0;
-        for (id pair in state[@"lines"]) {
-          require([pair isKindOfClass:NSArray.class] && [pair count] == 2 && [pair[0] isKindOfClass:NSNumber.class] && [pair[1] isKindOfClass:NSNumber.class], "invalid accessibility line");
-          double a = [pair[0] doubleValue], b = [pair[1] doubleValue];
-          require(std::isfinite(a) && std::isfinite(b) && a == previous && b >= a && b <= text.length && floor(a) == a && floor(b) == b, "invalid accessibility line bounds");
-          [lines addObject:[NSValue valueWithRange:NSMakeRange(a, b-a)]];
-          previous = b;
-        }
-        require(lines.count > 0 && previous == text.length, "incomplete accessibility lines");
-      }
-      NSWindow *window = (__bridge NSWindow *)SDL_GetPointerProperty(SDL_GetWindowProperties(host->window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
-      require(window, "native window unavailable");
-      NSView *view = window.contentView;
-      NSRect local = NSMakeRect([state[@"left"] doubleValue], [state[@"top"] doubleValue], [state[@"width"] doubleValue], [state[@"height"] doubleValue]);
-      require(local.size.width >= 0 && local.size.height >= 0, "invalid accessibility frame");
-      if (!view.isFlipped) local.origin.y = view.bounds.size.height - NSMaxY(local);
-      NSRect screen = [window convertRectToScreen:[view convertRect:local toView:nil]];
-      [host->textAccessibility updateToken:[state[@"token"] unsignedLongLongValue] revision:[state[@"revision"] unsignedLongLongValue] label:state[@"label"] text:text selection:NSMakeRange(std::min(anchor, focus), std::abs(focus-anchor)) selections:selections lines:lines frame:screen multiline:[state[@"multiline"] boolValue] readOnly:[state[@"readOnly"] boolValue] protected:[state[@"protected"] boolValue] composing:[state[@"composing"] boolValue]];
+      const int rc = yore_text_ax_update_json(host->textAccessibility, json, count);
+      require(rc == 1, *yore_macos_last_error() ? yore_macos_last_error() : "invalid accessibility snapshot");
       return 1;
     }
   });

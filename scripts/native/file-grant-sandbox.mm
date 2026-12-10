@@ -1,12 +1,38 @@
 #import <AppKit/AppKit.h>
-#import "file-receive.h"
+#include "macos-peers.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
 static NSString *sourcePath;
-static YoreFilePromiseDestination *destination;
+static uint32_t destinationHandle = 0;
+
+static void onDropEmit(int kind, double x, double y, uint64_t token, const uint8_t *text,
+                       size_t textLen, void *ctx) {
+  (void)ctx;
+  @autoreleasepool {
+    if (kind == 13 || kind == 16 || kind == 26)
+      printf("EVENT kind=%d x=%.1f y=%.1f token=%llu\n", kind, x, y, (unsigned long long)token);
+    if (kind == 27 && text && textLen > 0) {
+      NSData *data = [NSData dataWithBytes:text length:textLen];
+      NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+      printf("RESULT %s\n", json.UTF8String ?: "null");
+      NSDictionary *result = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+      for (NSString *path in result[@"paths"] ?: @[]) {
+        NSData *bytes = [NSData dataWithContentsOfFile:path];
+        const unsigned char expected[] = {0, 1, 255, 128, 0};
+        BOOL exact = bytes.length == sizeof(expected) &&
+            memcmp(bytes.bytes, expected, sizeof(expected)) == 0;
+        NSString *name = [path.lastPathComponent precomposedStringWithCanonicalMapping];
+        printf("COPIED name=%s size=%lu exact=%d\n", name.UTF8String,
+            (unsigned long)bytes.length, exact);
+      }
+      printf("SOURCE_READABLE_AFTER %d\n", [NSData dataWithContentsOfFile:sourcePath] != nil);
+    }
+    fflush(stdout);
+  }
+}
 
 @interface ProbeDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSWindow *window;
@@ -22,28 +48,7 @@ static YoreFilePromiseDestination *destination;
   self.window.title = @"Yore Sandbox Grant Probe";
   self.window.delegate = self;
   NSView *content = self.window.contentView;
-  destination = [[YoreFilePromiseDestination alloc] initWithContent:content
-      emit:^(int kind, double x, double y, uint64_t token, NSString *text) {
-    if (kind == 13 || kind == 16 || kind == 26)
-      printf("EVENT kind=%d x=%.1f y=%.1f token=%llu\n", kind, x, y,
-          (unsigned long long)token);
-    if (kind == 27 && text) {
-      printf("RESULT %s\n", text.UTF8String ?: "null");
-      NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-      NSDictionary *result = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-      for (NSString *path in result[@"paths"] ?: @[]) {
-        NSData *bytes = [NSData dataWithContentsOfFile:path];
-        const unsigned char expected[] = {0, 1, 255, 128, 0};
-        BOOL exact = bytes.length == sizeof(expected) &&
-            memcmp(bytes.bytes, expected, sizeof(expected)) == 0;
-        NSString *name = [path.lastPathComponent precomposedStringWithCanonicalMapping];
-        printf("COPIED name=%s size=%lu exact=%d\n", name.UTF8String,
-            (unsigned long)bytes.length, exact);
-      }
-      printf("SOURCE_READABLE_AFTER %d\n", [NSData dataWithContentsOfFile:sourcePath] != nil);
-    }
-    fflush(stdout);
-  }];
+  destinationHandle = yore_file_receive_create((__bridge void *)content, onDropEmit, nullptr);
   [self.window makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
   BOOL readableBefore = [NSData dataWithContentsOfFile:sourcePath] != nil;
@@ -57,7 +62,10 @@ static YoreFilePromiseDestination *destination;
 }
 - (void)windowWillClose:(NSNotification *)note {
   (void)note;
-  [destination detach];
+  if (destinationHandle) {
+    yore_file_receive_detach(destinationHandle);
+    destinationHandle = 0;
+  }
   [NSApp terminate:nil];
 }
 @end

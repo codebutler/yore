@@ -5,12 +5,17 @@ import type { GeckoScopes } from "../../../sdk/lib/gecko/internal/protocol.ts";
 export interface GeckoProbeEngine {
   cmd: boolean;
   destroyed: boolean;
+  displayPaced: boolean;
+  presents: number;
+  resizes: number;
+  pickers: Set<number>;
   worker: Worker;
   canvas: HTMLCanvasElement | null;
   opts: { env: Record<string, string> };
   scopes: GeckoScopes["scopes"];
   evalChrome(js: string): Promise<string>;
   load(url: string): Promise<unknown>;
+  resize(width: number, height: number): Promise<unknown>;
   save(url: string, options: unknown): Promise<unknown>;
   setTheme(theme: unknown): Promise<unknown>;
 }

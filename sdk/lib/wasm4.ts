@@ -3,8 +3,12 @@
 // audio. All renderers consume the same Canvas pixels from this worker.
 import { workerHost } from "../platform/worker-host.ts";
 import { createPcmStream } from "../platform/audio.ts";
-import { WASM4_HEIGHT, WASM4_WIDTH } from "../platform/vendors/wasm4-runtime.ts";
-export { WASM4_HEIGHT, WASM4_WIDTH };
+import {
+  WASM4_HEIGHT,
+  WASM4_WIDTH,
+  type Wasm4SavedState,
+} from "../platform/vendors/wasm4-runtime.ts";
+export { WASM4_HEIGHT, WASM4_WIDTH, type Wasm4SavedState };
 
 export interface Wasm4ConsoleState {
   readonly phase: "idle" | "loading" | "playing" | "error";

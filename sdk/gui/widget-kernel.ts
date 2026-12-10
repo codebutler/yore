@@ -2294,9 +2294,10 @@ export class WidgetNode {
     return this._root.whenReady(this.id);
   }
 
-  /** Gives the widget the keyboard focus. A widget not mounted yet (a
-   *  dialog's field asked for before its sheet is on screen) takes it once
-   *  it mounts; one disposed first never does. */
+  /** Gives the widget the keyboard focus. A widget not mounted yet, or
+   *  whose window is not on screen yet (a dialog's field focused in the
+   *  dialog's Load), takes it once its window shows; one disposed first
+   *  never does. */
   focus(preventScroll = false): this {
     if (!live(this)) return this;
     if (!this._root) {
@@ -3038,6 +3039,12 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
    *  keys (`releaseInputFocus`), restored when the root leads again. */
   #releasedFocus: WidgetId | null = null;
   #cancelLeadRestore: (() => void) | null = null;
+  /** A focus a program asked for while this root's window could not take
+   *  the keys (a dialog's field focused in the dialog's Load, before the
+   *  dialog shows; a hidden or minimized window): given when the frame
+   *  shows. */
+  #requestedFocus: { readonly id: WidgetId; readonly preventScroll: boolean } | null = null;
+  #cancelRequestedFocus: (() => void) | null = null;
   #coalesced = new Map<string, PendingRenderPatch>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
@@ -3544,6 +3551,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       publishAccepted: (_state, revision) => {
         this.node._publishWindowFrameState(revision);
+        if (this.#requestedFocus && this.#frameTakesKeys()) this.#scheduleRequestedFocus();
       },
       suspend: ({ state, current }) => {
         this.#suspendWindowInput(state, current);
@@ -4595,6 +4603,13 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.flush();
     if (this.#stopped) throw new Error("Widget tree was unmounted while flushing a command");
     if (this.#inputScope && (command.type === "focus" || command.type === "blur")) {
+      if (command.type === "focus" && !this.#frameTakesKeys()) {
+        this.#requestedFocus = { id: command.id, preventScroll: command.preventScroll ?? false };
+        ownerDbg("held", { frame: this.node.id, id: command.id });
+        return { type: "none" };
+      }
+      // A later focus or blur supersedes one still waiting for the frame.
+      this.#dropRequestedFocus();
       if (command.type === "blur") {
         const current = this.#inputScope.focus.current();
         if (current?.root !== this || current.id !== command.id) return { type: "none" };
@@ -5142,6 +5157,58 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       current = current.parent;
     }
     return false;
+  }
+
+  /** Whether this root's window frame can take the keys: shown, not
+   *  minimized, closed or on another desktop. A root that is not a window
+   *  always can. */
+  #frameTakesKeys(): boolean {
+    if (this.node.kind !== "application-window") return true;
+    const frame = this.#windowState?.accepted;
+    return Boolean(
+      frame && frame.visible && !frame.minimized && !frame.closed && !frame.offDesktop,
+    );
+  }
+
+  /** The frame shows: the focus a program asked for before lands, past the
+   *  transition that showed it. A focus taken in the window meanwhile (a
+   *  press in it) is newer and wins. */
+  #scheduleRequestedFocus(): void {
+    if (this.#cancelRequestedFocus) return;
+    const run = () => {
+      this.#cancelRequestedFocus = null;
+      const request = this.#requestedFocus;
+      if (!request || this.#stopped || !this.#inputScope || !this.#frameTakesKeys()) return;
+      this.#requestedFocus = null;
+      if (this.#inputScope.focus.current()?.root === this) {
+        ownerDbg("held-superseded", { frame: this.node.id, id: request.id });
+        return;
+      }
+      const landed = this.#requestFocus(
+        request.id,
+        true,
+        request.preventScroll,
+        "center-if-needed",
+      );
+      ownerDbg("held-landed", { frame: this.node.id, id: request.id, landed });
+    };
+    if (this.environment)
+      this.#cancelRequestedFocus = this.environment.services.scheduler.microtask(run);
+    else {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) run();
+      });
+      this.#cancelRequestedFocus = () => {
+        cancelled = true;
+      };
+    }
+  }
+
+  #dropRequestedFocus(): void {
+    this.#requestedFocus = null;
+    this.#cancelRequestedFocus?.();
+    this.#cancelRequestedFocus = null;
   }
 
   #realizedAvailable(id: WidgetId): boolean {
@@ -6737,6 +6804,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#cancelLeadRestore?.();
     this.#cancelLeadRestore = null;
     this.#releasedFocus = null;
+    this.#dropRequestedFocus();
     this.#drags.clear();
     attempt(() => this.#inputScope?.removeOutsidePressRoute(this));
     attempt(() => this.#inputScope?.remove(this));

@@ -185,12 +185,19 @@ test("a later sibling over the scrolled view refuses the copy and paints in full
   const h = harness(1, true);
   try {
     h.root.reveal(false);
-    h.pixels();
-    await Bun.sleep(0);
-    h.pixels();
+    // Until the raster and its extent snapshot are current: without the
+    // sibling, this frame would copy.
+    for (let i = 0; i < 3; i++) {
+      h.pixels();
+      await Bun.sleep(0);
+    }
     h.culls.length = 0;
+    const copied = scrollCopiedFrames();
     h.scroller.scrollTo(0, 30);
     const scrolled = h.pixels();
+    // No copy was taken, and the frame painted the window whole.
+    expect(scrollCopiedFrames()).toBe(copied);
+    expect(h.culls.length > 0 && h.culls.every((cull) => cull === undefined)).toBe(true);
     h.tree.invalidate();
     expect(maximumPixelDelta(scrolled, h.pixels())).toBe(0);
   } finally {

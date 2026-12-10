@@ -8,7 +8,31 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-10 (**Wayland non-text clipboard MIME types, #2715 item 4**).
+> **Last updated:** 2026-12-10 (**Linux 9P root Phase 1 foundation + measurement harness, #2562**).
+> Added the YoreFS and worker-side 9P2000.L foundation for serving the Linux
+> guest root directly from `/Home/Library/linux` without deleting the existing
+> disk image or state-disk boot path yet (Phase 2 owns initramfs/`switch_root`
+> cutover and removal of the legacy image):
+> `sdk/system/files/internal/linux-posix.ts` stores full POSIX metadata (`uid`,
+> `gid`, `mode` with SUID/SGID/sticky, nanosecond `atime`/`mtime`/`ctime`, raw
+> symlink targets, shared-inode hard links with `nlink`, FIFO/socket/char/block
+> device nodes with Linux `rdev`, and binary `xattrs`) while keeping Filer-safe
+> `"file"`/`"folder"`/`"alias"` record types;
+> `sdk/system/files/internal/folder-policy.ts` (`sdk/system/files/policy.ts`)
+> enforces the `/Home/Library/linux` folder policy (no version capture unless
+> explicitly opted in, no folder-sync or YoreLink/neighbor sharing, no external
+> search walk in Filer Find, no Desktop/Recents side effects, hard delete on
+> guest `unlink` while Filer deletion still moves to Trash) plus case-sensitive
+> NUL-free entry validation in `user-fs-core.ts`;
+> `sdk/lib/linux/internal/{ninep-protocol,posix-locks,linux-root-fs,ninep-root-server,ninep-root-protocol,ninep-root-worker-runtime,ninep-root-worker,ninep-root-client}.ts`
+> implement a worker-native 9P2000.L root server directly over OPFS `ByteTree` +
+> `MirroredMetaStore` (supporting `Tlink`, `Tmknod`, `Txattrwalk`/`Txattrcreate`,
+> `Tlock`/`Tgetlock`, `Tfsync`, atomic `Trenameat`, `O_TMPFILE`, unlinked open
+> inodes, and per-path `cache=loose` vs `cache=none` coherence); and
+> `scripts/bench-linux-9p-root.ts` benchmarks worker-direct vs legacy VFS-proxy
+> 9P workloads.
+>
+> **Previously** (2026-12-10, **Wayland non-text clipboard MIME types, #2715 item 4**).
 > Both Wayland bridges (Greenfield/`nix-wasm` and `wland`/`unkernel`) now carry
 > non-text and rich clipboard MIME types (`image/png`, `image/jpeg`, `image/webp`,
 > `image/gif`, `image/bmp`, `image/svg+xml`, `text/html`, `text/uri-list`)

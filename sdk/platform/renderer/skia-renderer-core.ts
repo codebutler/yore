@@ -5118,7 +5118,12 @@ export class SkiaTree {
     if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
       this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
-    if (started) noteFlush(performance.now() - started, this.layout.size);
+    if (started)
+      noteFlush(
+        performance.now() - started,
+        this.layout.size,
+        this.layout instanceof EngineSceneLayout ? this.layout.lastFlushLay : undefined,
+      );
     // Shows this layout until the worker's first one lands; the next flush
     // (forced: `#escalate` forgets the inputs) sends the worker its request.
     if (timed && performance.now() - timed >= ESCALATE_FLUSH_MS)

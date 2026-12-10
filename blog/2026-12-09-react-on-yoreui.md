@@ -153,8 +153,8 @@ made assumptions:
    widgets, so there's no single place to add removal.
 2. **Pull-style APIs** — `ListView`'s `onRowNeeded`, designer slots,
    `DocumentLayout`'s `onPaneNeeded`, dock panels — ask the program for
-   widgets. React would need a nested root per row; not built, so the todo
-   list renders rows as children of a scrolling box and isn't virtualized.
+   widgets. The first cut didn't build them, so the todo list rendered rows
+   as children of a scrolling box; the next section is the follow-up.
 3. **Some setters have no readers**, and no-argument modifiers have no inverse
    at all, so "remove this prop" isn't always expressible.
 4. **A few widgets configure only through their constructor.** That's rare,
@@ -163,6 +163,72 @@ made assumptions:
 None of these blocked a working app, and that's the real answer to the
 original question: the toolkit isn't tied to its reactive model. Signals are
 one way to call the setters. React is another.
+
+## Rows, slots and panes
+
+The gap that mattered most was the second one. A `ListView` doesn't take
+children: it holds keys, and for each row it is about to show it hands the
+program an empty row widget and asks for content. That is how a 5,000-row
+list costs only the rows on screen, and it is exactly backwards from how
+React thinks.
+
+The obvious bridge is a nested React root per row. It would work and it
+would be wrong: each row would be a separate tree, cut off from the app's
+context, committing on its own schedule. The reconciler already has the right
+tool — `createPortal(children, container)`, the thing React DOM uses to render
+a modal into `document.body` while it stays part of the component that owns
+it. The host's container type is just "a widget and its React children", so a
+portal into any widget the toolkit hands over costs one record per widget:
+
+```tsx
+<ListView
+  items={visible}
+  getKey={(todo) => todo.id}
+  rowProps={{ gap: 4, padX: 8, padY: 2 }}
+  renderRow={(todo) => <TodoRow todo={todo} dispatch={dispatch} />}
+/>
+```
+
+The component diffs the keys into one `spliceRowKeys` when they changed in one
+place (the list moves rows by key rather than rebuilding them), keeps a store
+of the row widgets the list has handed over, and renders a portal into each.
+When the list takes a row back it is retired, its portal drops on the next
+render, and the commit after that disposes it. The same few dozen lines give
+`Repeater` and `Select` their React forms, because all three share the
+rows-by-key API — matched by shape, not by name.
+
+Three details took longer than the idea:
+
+- **Timing.** A list answers `rowKeys` by asking for rows on the spot. If the
+  keys were a prop applied while React builds the element, the request would
+  arrive in the middle of a render, where setting state is off limits. So the
+  pull APIs are driven from layout effects, and rows land in a second
+  synchronous commit — still in place before `render()` returns, and a scroll
+  that asks for rows has them filled before the scroll event finishes.
+- **One key, two rows.** A `Select` shows the picked key's row on its closed
+  face *and* in its open list. Tracking rows by key would have collapsed
+  them; the store tracks them by row widget.
+- **Widgets someone else disposes.** A list disposes rows, and a document
+  layout disposes a closed tab's pane, sometimes before React has removed the
+  portal's children. The commit now skips a parent that is already gone and
+  never disposes twice.
+
+Slots (`SplitView`'s `a` and `b`, `TabbedPane`'s pages, `Artboard`'s
+surface) and panes (`DocumentLayout`'s `renderPane`, `DockLayout`'s
+panels) are the same portal over a different hand-over. Two things stay
+honest gaps: a pane torn off into another window keeps its content only
+while the tree that rendered it is alive, and a `DockLayout` has no way to
+forget a panel.
+
+The tests caught one self-inflicted bug worth admitting: a row component
+labelled its button through `args`, which the host reads once at
+construction, so the "row keeps its state" test failed with the state
+intact and a stale label. The fix was in the test (the label as children,
+which follow every render). React Todo's list is a `ListView` now. With todos in it, a
+pixel diff against the first cut differs only in the text caret and the clock.
+Three things did change: an empty filter shows the list's own centred empty
+state instead of a line of dim text at the top, the list is a Tab stop, and
+a row lights up under the pointer.
 
 ## Lessons
 
@@ -178,3 +244,5 @@ one way to call the setters. React is another.
   written down.
 - **When a gate fires on a name, check what the name means before teaching the
   gate an exception.** `JSX.Element` belonged in the vendor typings all along.
+- **Reach for the framework's own escape hatch before inventing one.** A
+  portal, not a root per row, kept every list row inside the app's tree.

@@ -5,14 +5,20 @@ edition = "2024"
 publish = false
 
 [lib]
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "rlib"]
+
+[[test]]
+name = "macos_appkit"
+harness = false
+required-features = ["macos"]
 
 [features]
-default = ["input", "rtc", "pdfkit", "webgl"]
+default = ["input", "rtc", "pdfkit", "webgl", "macos"]
 input = []
 rtc = []
 pdfkit = ["dep:objc2", "dep:block2", "dep:serde", "dep:serde_json"]
 webgl = ["dep:objc2", "dep:libc"]
+macos = ["dep:objc2", "objc2/exception", "dep:block2", "dep:libc", "dep:serde", "dep:serde_json"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }

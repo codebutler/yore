@@ -140,27 +140,23 @@ const sources = [
   "fonts.mm",
   "metal.mm",
   "camera.mm",
-  "file-drag.mm",
-  "file-receive.mm",
-  "print.mm",
-  "../macos/file-panels.mm",
-  "../macos/menu-bar.mm",
-  "text-accessibility.mm",
-  "accessibility-tree.mm",
 ].map((name) => join(native, name));
-const headers = [
-  "abi.h",
-  "file-drag.h",
-  "file-receive.h",
-  "print.h",
-  "../macos/file-panels.h",
-  "../macos/menu-bar.h",
-  "text-accessibility.h",
-  "accessibility-tree.h",
-].map((name) => join(native, name));
-const rustInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/input.rs", "src/pdfkit.rs"].map(
-  (name) => join(rustCrate, name),
-);
+const headers = ["abi.h", "macos-peers.h"].map((name) => join(native, name));
+const rustInputs = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "src/lib.rs",
+  "src/input.rs",
+  "src/pdfkit.rs",
+  "src/macos/mod.rs",
+  "src/macos/print.rs",
+  "src/macos/file_panels.rs",
+  "src/macos/menu_bar.rs",
+  "src/macos/file_drag.rs",
+  "src/macos/file_receive.rs",
+  "src/macos/text_accessibility.rs",
+  "src/macos/accessibility_tree.rs",
+].map((name) => join(rustCrate, name));
 const rustTarget = join(cache, "yore-native-target");
 const rustArchive = join(rustTarget, "release/libyore_native.a");
 const rustKey = createHash("sha256")
@@ -183,7 +179,7 @@ if (
       join(rustCrate, "Cargo.toml"),
       "--no-default-features",
       "--features",
-      "input,pdfkit",
+      "input,pdfkit,macos",
     ],
     {
       env: {

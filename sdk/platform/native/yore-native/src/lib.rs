@@ -8,6 +8,9 @@
 #[cfg(feature = "input")]
 pub mod input;
 
+#[cfg(all(feature = "macos", target_os = "macos"))]
+pub mod macos;
+
 #[cfg(all(feature = "pdfkit", target_os = "macos"))]
 pub mod pdfkit;
 

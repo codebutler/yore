@@ -48,27 +48,30 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
   const rustCrate = join(repository, "sdk/platform/native/yore-native");
   const inputs = [
     "abi.h",
+    "macos-peers.h",
     "bindings.cc",
     "paragraph-jobs.cc",
     "svg.cc",
     "fonts.mm",
     "metal.mm",
     "camera.mm",
-    "file-drag.h",
-    "file-drag.mm",
-    "file-receive.h",
-    "file-receive.mm",
-    "../macos/file-panels.h",
-    "../macos/file-panels.mm",
-    "../macos/menu-bar.h",
-    "../macos/menu-bar.mm",
-    "text-accessibility.h",
-    "text-accessibility.mm",
-    "accessibility-tree.h",
-    "accessibility-tree.mm",
   ].map((name) => join(native, name));
-  const rustInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/input.rs", "src/pdfkit.rs"];
-  const rustFeatures = ["input", "pdfkit"];
+  const rustInputs = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "src/lib.rs",
+    "src/input.rs",
+    "src/pdfkit.rs",
+    "src/macos/mod.rs",
+    "src/macos/print.rs",
+    "src/macos/file_panels.rs",
+    "src/macos/menu_bar.rs",
+    "src/macos/file_drag.rs",
+    "src/macos/file_receive.rs",
+    "src/macos/text_accessibility.rs",
+    "src/macos/accessibility_tree.rs",
+  ];
+  const rustFeatures = ["input", "pdfkit", "macos"];
   if (angleSource) {
     inputs.push(join(native, "../webgl/frames.h"), join(native, "../webgl/skia-image.mm"));
     rustInputs.push("src/webgl.rs");
@@ -147,13 +150,6 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "fonts.mm"),
     join(native, "metal.mm"),
     join(native, "camera.mm"),
-    join(native, "file-drag.mm"),
-    join(native, "file-receive.mm"),
-    join(native, "print.mm"),
-    join(native, "../macos/file-panels.mm"),
-    join(native, "../macos/menu-bar.mm"),
-    join(native, "text-accessibility.mm"),
-    join(native, "accessibility-tree.mm"),
     `-Wl,-force_load,${rustArchive}`,
     ...archives.map((entry) => join(cache, entry.path)),
     "-L" + join(sdl, "lib"),

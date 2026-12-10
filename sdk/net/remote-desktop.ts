@@ -22,11 +22,23 @@ import {
   remoteDesktopTransportDebug,
 } from "./remote-desktop/internal/transport-debug.ts";
 import { DesktopTileDecoder } from "../platform/desktop-tile-decoder.ts";
+import { pcm16BytesToFloat32 } from "../platform/desktop-audio-tap.ts";
+import {
+  availableDesktopVideoCodecs,
+  desktopVideoCodec,
+  type DesktopVideoDecoderSession,
+} from "../platform/desktop-video-codec.ts";
 import {
   APP,
   VERSION,
   CHUNK_BYTES,
   MAX_IMAGE_BYTES,
+  MAX_CLIPBOARD_BYTES,
+  MIN_DISPLAY_WIDTH,
+  MIN_DISPLAY_HEIGHT,
+  MAX_DISPLAY_WIDTH,
+  MAX_DISPLAY_HEIGHT,
+  MAX_PIXELS,
   HELLO_TAG,
   REQUEST_TAG,
   DECISION_TAG,
@@ -35,15 +47,38 @@ import {
   requestFields,
   decisionFields,
   bindingFields,
+  parseAudioFrameMeta,
+  parseClipboardMessage,
+  parseDisplayResizeResult,
   parseHello,
+  parseHostCaps,
   parseDecision,
   parseFrameMeta,
+  parsePointerLockMessage,
   pngMatchesFrame,
   type Decision,
+  type DisplayResizeResult,
   type FrameMeta,
+  type HostCaps,
   type Request,
   type SessionBinding,
 } from "./remote-desktop/internal/protocol.ts";
+export type { DisplayResizeResult, HostCaps } from "./remote-desktop/internal/protocol.ts";
+
+export interface RemoteAudioFrame {
+  readonly sampleRate: number;
+  readonly channels: 1 | 2;
+  readonly frames: number;
+  readonly pcm: Float32Array<ArrayBuffer>[];
+}
+
+export interface RemoteDesktopConnectionExtensions {
+  readonly onCapabilities?: (caps: HostCaps) => void;
+  readonly onClipboard?: (text: string) => void;
+  readonly onResizeResult?: (result: DisplayResizeResult) => void;
+  readonly onPointerLockRequest?: (locked: boolean) => void;
+  readonly onAudio?: (frame: RemoteAudioFrame) => void;
+}
 
 export interface RemoteHost {
   readonly name: string;
@@ -99,6 +134,14 @@ export class RemoteDesktopConnection {
   #control = false;
   #controlLease = 0;
   #onGrant: (control: boolean) => void;
+  readonly #extensions: RemoteDesktopConnectionExtensions | undefined;
+  #capabilities: HostCaps | null = null;
+  #videoCodecName: string | null = null;
+  #videoDecoder: DesktopVideoDecoderSession | null = null;
+  #clipboardSendSeq = 0;
+  #lastClipboardSeq = 0;
+  #resizeSeq = 0;
+  #lastAudioSeq = 0;
   readonly #endClient: () => void;
 
   constructor(
@@ -109,6 +152,7 @@ export class RemoteDesktopConnection {
     onFrame: (frame: RemoteFrame) => void,
     onClose: (reason: string) => void,
     onGrant: (control: boolean) => void = () => {},
+    extensions?: RemoteDesktopConnectionExtensions,
   ) {
     this.#room = room;
     this.#peer = peer;
@@ -117,6 +161,7 @@ export class RemoteDesktopConnection {
     this.#onFrame = onFrame;
     this.#onClose = onClose;
     this.#onGrant = onGrant;
+    this.#extensions = extensions;
     this.#endClient = beginRemoteDesktopClient();
     room.channel("grant").onMessage(({ from, data }) => {
       if (
@@ -138,8 +183,74 @@ export class RemoteDesktopConnection {
         return;
       this.#control = grant.control;
       this.#controlLease = this.#control ? (grant.lease as number) : 0;
+      if (!this.#control) this.#extensions?.onPointerLockRequest?.(false);
       this.#onGrant(this.#control);
     });
+    room.channel("caps").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const caps = parseHostCaps(data, this.#sid);
+      if (!caps) return;
+      this.#capabilities = caps;
+      if (caps.videoCodec !== this.#videoCodecName) {
+        this.#videoDecoder?.close();
+        this.#videoDecoder = null;
+        this.#videoCodecName = null;
+        if (caps.videoCodec) {
+          const codec = desktopVideoCodec(caps.videoCodec);
+          if (codec) {
+            try {
+              const decoder = codec.createDecoder();
+              if (decoder) {
+                this.#videoDecoder = decoder;
+                this.#videoCodecName = caps.videoCodec;
+              }
+            } catch (error) {
+              console.warn("[remote-desktop] video decoder init failed", error);
+            }
+          }
+        }
+      }
+      this.#extensions?.onCapabilities?.(caps);
+    });
+    room.channel("clip").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const message = parseClipboardMessage(data, this.#sid);
+      if (!message || message.seq <= this.#lastClipboardSeq) return;
+      this.#lastClipboardSeq = message.seq;
+      this.#extensions?.onClipboard?.(message.text);
+    });
+    room.channel("resize").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const result = parseDisplayResizeResult(data, this.#sid);
+      if (!result) return;
+      this.#extensions?.onResizeResult?.(result);
+    });
+    room.channel("ptrlock").onMessage(({ from, data }) => {
+      if (from !== this.#peer || this.#isClosed()) return;
+      const msg = parsePointerLockMessage(data, this.#sid);
+      if (!msg) return;
+      if (msg.locked && (!this.#control || msg.lease !== this.#controlLease)) {
+        this.reportPointerLock(false);
+        return;
+      }
+      this.#extensions?.onPointerLockRequest?.(msg.locked);
+    });
+    if (this.#extensions?.onAudio) {
+      room.byteChannel("audio").onMessage(({ from, bytes, meta }) => {
+        if (from !== this.#peer || this.#isClosed()) return;
+        const parsed = parseAudioFrameMeta(meta, this.#sid);
+        if (!parsed || parsed.seq <= this.#lastAudioSeq) return;
+        const pcm = pcm16BytesToFloat32(bytes, parsed.channels, parsed.frames);
+        if (!pcm) return;
+        this.#lastAudioSeq = parsed.seq;
+        this.#extensions?.onAudio?.({
+          sampleRate: parsed.sampleRate,
+          channels: parsed.channels,
+          frames: parsed.frames,
+          pcm,
+        });
+      });
+    }
     room.byteChannel("pixels").onMessage(({ from, bytes, meta }) => {
       if (from !== this.#peer || this.#isClosed()) return;
       if (this.#decoding) {
@@ -168,7 +279,23 @@ export class RemoteDesktopConnection {
     });
     const ready = () => {
       if (!this.#isClosed() && this.#lastFrame === 0) {
-        room.channel("caps").send({ sid: this.#sid, formats: ["tiles-deflate"] }, this.#peer);
+        const codecs = availableDesktopVideoCodecs();
+        const features = [
+          "clipboard",
+          "resize",
+          "pointer-lock",
+          ...(this.#extensions?.onAudio ? ["audio"] : []),
+          ...(codecs.length > 0 ? ["video"] : []),
+        ];
+        room.channel("caps").send(
+          {
+            sid: this.#sid,
+            formats: ["tiles-deflate"],
+            features,
+            ...(codecs.length > 0 ? { codecs } : {}),
+          },
+          this.#peer,
+        );
         room.channel("bind").send(this.#binding as unknown as JsonValue, this.#peer);
         room.channel("ready").send(this.#sid, this.#peer);
       }
@@ -211,6 +338,70 @@ export class RemoteDesktopConnection {
 
   get control(): boolean {
     return this.#control;
+  }
+
+  get capabilities(): HostCaps | null {
+    return this.#capabilities;
+  }
+
+  sendClipboard(text: string): boolean {
+    if (this.#isClosed() || !this.#control || !text) return false;
+    const mode = this.#capabilities?.clipboard ?? "off";
+    if (mode !== "client-to-host" && mode !== "bidirectional") return false;
+    if (new TextEncoder().encode(text).length > MAX_CLIPBOARD_BYTES) return false;
+    this.#room.channel("clip").send(
+      {
+        v: VERSION,
+        sid: this.#sid,
+        seq: ++this.#clipboardSendSeq,
+        text,
+      },
+      this.#peer,
+    );
+    return true;
+  }
+
+  requestDisplayResize(width: number, height: number): boolean {
+    if (this.#isClosed() || !this.#control || !this.#controlLease) return false;
+    if (!this.#capabilities?.resize) return false;
+    const w = Math.round(width);
+    const h = Math.round(height);
+    if (
+      !Number.isSafeInteger(w) ||
+      !Number.isSafeInteger(h) ||
+      w < MIN_DISPLAY_WIDTH ||
+      w > MAX_DISPLAY_WIDTH ||
+      h < MIN_DISPLAY_HEIGHT ||
+      h > MAX_DISPLAY_HEIGHT ||
+      w * h > MAX_PIXELS
+    )
+      return false;
+    this.#room.channel("resize").send(
+      {
+        v: VERSION,
+        sid: this.#sid,
+        seq: ++this.#resizeSeq,
+        lease: this.#controlLease,
+        width: w,
+        height: h,
+      },
+      this.#peer,
+    );
+    return true;
+  }
+
+  reportPointerLock(locked: boolean): void {
+    if (this.#isClosed()) return;
+    if (locked && (!this.#control || !this.#controlLease)) return;
+    this.#room.channel("ptrlock").send(
+      {
+        v: VERSION,
+        sid: this.#sid,
+        lease: this.#controlLease,
+        locked,
+      },
+      this.#peer,
+    );
   }
 
   requestControl(): boolean {
@@ -329,6 +520,8 @@ export class RemoteDesktopConnection {
     if (
       assembly.meta.frame !== meta.frame ||
       assembly.meta.encoding !== meta.encoding ||
+      assembly.meta.codec !== meta.codec ||
+      assembly.meta.keyframe !== meta.keyframe ||
       assembly.meta.base !== meta.base ||
       assembly.meta.parts !== meta.parts ||
       assembly.meta.length !== meta.length ||
@@ -389,6 +582,33 @@ export class RemoteDesktopConnection {
         pixels = await desktopImageDecoder().decode(payload, meta.width, meta.height);
         if (this.#isClosed()) return;
         this.#tileDecoder.reset(pixels);
+      } else if (meta.encoding === "video") {
+        if (
+          !this.#videoDecoder ||
+          meta.codec !== this.#videoCodecName ||
+          (!meta.keyframe && meta.base !== this.#lastFrame)
+        ) {
+          this.#resync();
+          return;
+        }
+        const decoded = await this.#videoDecoder.decode(
+          payload,
+          meta.width,
+          meta.height,
+          meta.keyframe === true,
+        );
+        if (this.#isClosed()) return;
+        if (
+          !decoded ||
+          decoded.width !== meta.width ||
+          decoded.height !== meta.height ||
+          decoded.data.length !== meta.width * meta.height * 4
+        ) {
+          this.#resync();
+          return;
+        }
+        pixels = decoded;
+        this.#tileDecoder.reset(pixels);
       } else {
         if (
           meta.base !== this.#lastFrame ||
@@ -409,7 +629,8 @@ export class RemoteDesktopConnection {
       }
       if (this.#isClosed()) return;
       const decodedAt = performance.now();
-      if (meta.encoding === "png") this.#resyncs = 0;
+      if (meta.encoding === "png" || (meta.encoding === "video" && meta.keyframe))
+        this.#resyncs = 0;
       this.#lastFrame = meta.frame;
       this.#lastPong = performance.now();
       this.#unansweredPings = 0;
@@ -455,8 +676,10 @@ export class RemoteDesktopConnection {
     }
     this.#pixels = null;
     this.#tileDecoder.reset(null);
+    this.#videoDecoder?.reset();
     this.#control = false;
     this.#controlLease = 0;
+    this.#extensions?.onPointerLockRequest?.(false);
     this.#onGrant(false);
     this.#room.channel("resync").send({ sid: this.#sid, frame: this.#lastFrame }, this.#peer);
   }
@@ -466,6 +689,8 @@ export class RemoteDesktopConnection {
     remoteDesktopFramesDebug("client-close", { reason, frame: this.#lastFrame });
     this.#closed = true;
     this.#tileDecoder.close();
+    this.#videoDecoder?.close();
+    this.#videoDecoder = null;
     const hadControl = this.#control;
     this.#control = false;
     this.#controlLease = 0;
@@ -620,6 +845,7 @@ export class RemoteDesktopDirectory {
     onGrant: (control: boolean) => void = () => {},
     invite?: string,
     signal?: AbortSignal,
+    extensions?: RemoteDesktopConnectionExtensions,
   ): Promise<RemoteDesktopConnection> {
     const aborted = () => new Error("Remote Desktop request cancelled");
     if (signal?.aborted) throw aborted();
@@ -765,6 +991,7 @@ export class RemoteDesktopDirectory {
         onFrame,
         onClose,
         onGrant,
+        extensions,
       );
     } finally {
       signal?.removeEventListener("abort", cancel);

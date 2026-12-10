@@ -832,14 +832,77 @@ The SwiftShader results (448 ms p95 physical-client latency at 1920 × 1080,
 4.35 fps on an ordinary animation) remain the documented software-GL floor:
 GPU-to-CPU readback, not Remote Desktop code, dominates there.
 
+### Phase 7 software extensions (December 2026)
+
+Capability-negotiated Phase 7 extensions are implemented on top of protocol v3
+without breaking baseline v3 interoperability (all extensions are opt-in and
+advertised via the private session `"caps"` channel after signed session binding):
+
+- **Multiple simultaneous viewers & single-controller arbitration:** `server.ts`
+  manages a bounded multi-viewer pool (`remoteDesktopMaxViewers`, default `4`,
+  clamped `1..8`, protected from remote input modification). Each viewer has its
+  own private room, signed binding, tile encoder, ACK pacing, and capture-pressure
+  scale while sharing host capture, clipboard, and audio subscriptions. At most
+  one viewer holds control at a time: approving control for another viewer
+  synchronously revokes and cancels the prior controller's lease before granting
+  a fresh lease; local host input revokes whichever viewer holds control while
+  leaving all viewers connected. `activeRemoteDesktopSessions()`, targeted
+  `stopRemoteDesktopSession(sid?)` / `revokeRemoteDesktopControl(sid?)`, Settings,
+  and the Sharing tray reflect all active viewers.
+- **Policy-gated bidirectional clipboard sync:** Controlled by
+  `remoteDesktopClipboardSync` (`"off" | "host-to-client" | "client-to-host" | "bidirectional"`,
+  default `"off"`, protected from remote modification). Uses the `"clip"` channel
+  with a 64 KiB UTF-8 payload bound, monotonic sequence numbers, rate limiting,
+  and echo suppression (`onClipboardCopied` / `rememberCopiedSilent`). Host-to-viewer
+  sync forwards explicit host desktop copies only; viewer-to-host writes require
+  an active control grant and never bounce back to the sender.
+- **Virtual displays / guest resize:** Controlled by `remoteDesktopAllowResize`
+  (default `false`, protected from remote modification) and negotiated on the
+  `"resize"` channel with `[320..4096] × [240..4096]` and `MAX_PIXELS` bounds.
+  Browser Skia (`browser-skia-desktop.ts`) and Native Skia (`scripts/native/desktop.ts`)
+  expose `DesktopCaptureSource.supportsResize` / `resize()` / `resetDisplay()`;
+  DOM tabs omit it and advertise `resize: false`. An accepted resize from the
+  controlling viewer invalidates the old lease during the geometry transition,
+  delivers a full keyframe at the new logical dimensions to all viewers, and
+  re-arms a fresh control lease generation once the initiating viewer ACKs that
+  frame. Disconnecting the final viewer restores the host's original display size.
+- **Pointer-lock relative-motion forwarding:** Controlled by
+  `remoteDesktopAllowPointerLock` (default `true`, protected from remote
+  modification) and negotiated on `"ptrlock"`. When a controlling viewer
+  advertises `"pointer-lock"`, DOM (`DomCanvasSurface`), Browser Skia, and Native
+  Skia pointer-lock hosts delegate host Canvas `request-pointer-lock` calls
+  through `remoteDesktopPointerLockDelegate()` to the viewer without locking the
+  host's physical pointer. `RemoteDesktopSurface` requests pointer lock on its
+  Canvas, forwards `movementX`/`movementY` even when locked or outside letterbox
+  bounds, and releases pointer lock cleanly on Escape, control revocation, or
+  disconnect. When no delegate is active (or policy is off), host pointer-lock
+  requests remain refused while under remote control.
+- **Audio forwarding:** Controlled by `remoteDesktopAudioEnabled` (default
+  `false`, protected from remote modification). `sdk/platform/desktop-audio-tap.ts`
+  provides a zero-overhead PCM tap hooked into `sdk/platform/audio.ts` that
+  converts planar Float32 output into bounded interleaved 16-bit PCM chunks
+  (`<= 4096` frames, 8–48 kHz, mono/stereo) and streams them best-effort over
+  byte channel `"audio"` without blocking frames or input; viewers play them
+  through `createUntappedPcmStream()` when unmuted.
+- **Video codec hooks:** `sdk/platform/desktop-video-codec.ts` adds a
+  dependency-free codec hook registry (`registerDesktopVideoCodec`,
+  `negotiateDesktopVideoCodec`) and optional `encoding: "video"` frame metadata
+  (`codec`, `keyframe`) validated in `parseFrameMeta()`. Negotiated codecs encode
+  and decode frames with automatic resync and seamless fallback to baseline
+  lossless `tiles-deflate` / `tiles` / `png` when unavailable or on error.
+
 ## Release status
 
 The attended server and client are implemented and verified across DOM
 html-in-canvas, browser Skia and native Skia, in every host/client pairing,
 with the real-GPU DOM-host baseline above, over direct and relay-only WebRTC, and through the
 interruption, resize, zoom, lock, context-loss, guest-input and 30-minute
-soak cases recorded above. The four repository gates and the opt-in native GPU
-journeys pass.
+soak cases recorded above. The Phase 7 software extensions (multi-viewer fan-out
+and single-controller arbitration, policy-gated clipboard sync, virtual display /
+guest resize negotiation, pointer-lock relative-motion forwarding, PCM audio
+forwarding, and extensible video codec hooks) are implemented and covered by
+unit, protocol, and multi-client host integration tests. The four repository
+gates and the opt-in native GPU journeys pass.
 
 The remaining items cannot be exercised from this workspace. Each needs
 specific hardware, a second network, a provider credential or a person at the
@@ -853,7 +916,7 @@ keyboard. They are follow-ups, not known defects:
 | Native sleep/wake | Window minimize/restore on both native peers passed; suspending the machine would end this workspace's session | Sleep and wake a native host and a native viewer mid-session; expect control revoked and fresh consent required |
 | Native GPU device loss | Browser Skia WebGL context loss passed; Metal device loss cannot be forced from a test | Unplug an external GPU or trigger a Metal device removal during a native host session |
 | Longer native paragraph-cache plateau | The cache has a tested bound and grows one entry a minute with the taskbar clock; the cap is reached only after hours | Run the native soak for longer than the cache cap's worth of minutes and confirm the handle count levels off |
-| Native pointer-lock content | Host pointer-lock requests are refused while remote control is active (verified on a DOM host); relative-pointer forwarding is not implemented | Decide whether to forward relative motion for games, then test ClassiCube through a remote session |
+| Live pointer-lock game validation | Relative-motion pointer-lock forwarding (`ptrlock`) is implemented and verified across DOM/Skia adapters and protocol/integration tests; interactive 3D game play needs a headed session with physical mouse hardware | Launch ClassiCube in a live two-peer session with pointer-lock forwarding enabled and confirm smooth 360° camera look and Escape release |
 
 None of these needs another renderer fallback or a test-only app workaround.
 The detailed checklist below defines each gate.

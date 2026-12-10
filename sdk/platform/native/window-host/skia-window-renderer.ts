@@ -91,6 +91,12 @@ export interface NativeWindowRenderer {
    *  resize, a move, `exposed`): it gets a drawable from the OS, not from
    *  the run loop asking again, and a pump still retries it. */
   wantsDraw(): boolean;
+  /** Whether `win`'s OS window should stay hidden for now although `win` is
+   *  shown: its first frame is not complete yet (its masks and images are
+   *  still loading) and its short hold has not run out (`SkiaTree.
+   *  updateFirstPaintHold`). The host shows the OS window once this is
+   *  false, and draws it in the same turn. */
+  holdsFirstFrame(win: Window): boolean;
   /** Draws `win`'s OS window if anything in it changed. True when it
    *  wanted a frame and should get another turn soon: it drew, or two
    *  frames were still on the GPU. A window with nothing new, one off
@@ -1106,6 +1112,18 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     if (view) view.refused = false;
   }
 
+  function holdsFirstFrame(win: Window): boolean {
+    const view = views.get(win);
+    if (!view || !frameTree(view)) return false;
+    // The frame's projection (its tree shown, the hold armed) lands with the
+    // window's flush.
+    win.flush();
+    const tree = frameTree(view);
+    if (!tree?.firstPaintHeld) return false;
+    tree.updateFirstPaintHold();
+    return tree.firstPaintHeld;
+  }
+
   function draw(win: Window): boolean {
     const view = views.get(win);
     const tree = view && frameTree(view);
@@ -1311,6 +1329,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     moved,
     exposed,
     edgeResize,
+    holdsFirstFrame,
     draw,
     desktopChanged,
     /** The surface `win`'s OS window last presented, which its host keeps

@@ -9,6 +9,7 @@ import type { FileHost } from "../host-services.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 import { itemAt } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 /**
  * The files in a folder that match a pattern (`*.txt;*.md`; empty or `*.*`
@@ -44,9 +45,9 @@ export class FileList extends Widget {
   #generation = 0;
   #loaded = false;
   #hooked = false;
-  #change: ((value: string | null) => void)[] = [];
-  #doubleClick: ((value: string) => void)[] = [];
-  #load: ((files: string[]) => void)[] = [];
+  readonly #change = new Listeners<(value: string | null) => void>();
+  readonly #doubleClick = new Listeners<(value: string) => void>();
+  readonly #load = new Listeners<(files: string[]) => void>();
 
   /** Makes a list of the files in a folder (a path, or a named folder such as "documents", the default) that match a pattern. */
   constructor(folder = "documents", pattern = "*.*") {
@@ -59,12 +60,12 @@ export class FileList extends Widget {
       .onChange((index) => {
         if (typeof index !== "number") return;
         this.#show(this.#files[index] ?? null);
-        for (const fn of this.#change) fn(this.#value);
+        for (const fn of this.#change.values()) fn(this.#value);
       })
       .onItemDoubleClick((index) => {
         if (typeof index !== "number") return;
         const name = itemAt(this.#files, index);
-        if (name !== undefined) for (const fn of this.#doubleClick) fn(name);
+        if (name !== undefined) for (const fn of this.#doubleClick.values()) fn(name);
       });
     this.reload();
   }
@@ -151,7 +152,7 @@ export class FileList extends Widget {
       this.#loaded = true;
       this.#rows.set(this.#files.map((name, index) => ({ id: index, label: name })));
       this.#show(this.#value);
-      for (const fn of this.#load) fn([...this.#files]);
+      for (const fn of this.#load.values()) fn([...this.#files]);
     });
   }
 
@@ -161,7 +162,7 @@ export class FileList extends Widget {
    * @wren-design
    */
   onChange(handler: (value: string | null) => void): this {
-    this.#change.push(handler);
+    this.#change.add(handler);
     return this;
   }
 
@@ -171,13 +172,13 @@ export class FileList extends Widget {
    * @wren-design
    */
   onItemDoubleClick(handler: (value: string) => void): this {
-    this.#doubleClick.push(handler);
+    this.#doubleClick.add(handler);
     return this;
   }
 
   /** The folder was read: the names of the files now listed. */
   onLoad(handler: (files: string[]) => void): this {
-    this.#load.push(handler);
+    this.#load.add(handler);
     return this;
   }
 

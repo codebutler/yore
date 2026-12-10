@@ -3,6 +3,7 @@
 import { Surface, type SurfaceOptions } from "./surface.ts";
 import type { PressSample } from "./widget.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
+import { Listeners } from "../listeners.ts";
 
 /** How an overlay behaves. */
 export interface OverlayOptions extends SurfaceOptions {
@@ -27,7 +28,7 @@ export interface OverlayOptions extends SurfaceOptions {
  */
 export class Overlay extends Surface {
   readonly #options: OverlayOptions;
-  readonly #dismiss: (() => void)[] = [];
+  readonly #dismiss = new Listeners<() => void>();
   #unregisterEscape: (() => void) | null = null;
   #escapeCancelled = false;
 
@@ -63,7 +64,7 @@ export class Overlay extends Surface {
 
   /** Runs when the overlay is dismissed: its backdrop pressed, or Escape with `dismissOnEscape`. */
   onDismiss(handler: () => void): this {
-    this.#dismiss.push(handler);
+    this.#dismiss.add(handler);
     return this;
   }
 
@@ -87,7 +88,7 @@ export class Overlay extends Surface {
   }
 
   #dismissed(): void {
-    for (const handler of this.#dismiss.slice()) handler();
+    for (const handler of this.#dismiss.values()) handler();
   }
 
   #wireEscape(): void {

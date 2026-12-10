@@ -1,4 +1,4 @@
-import { effect, signal } from "../../../std/signal.ts";
+import { effect, signal, untrack } from "../../../std/signal.ts";
 import { SeekBar } from "../../seek-bar.ts";
 import { Box } from "./box.ts";
 import { Button } from "./button.ts";
@@ -10,6 +10,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Z_BANDS } from "../floating-layer.ts";
 import { Widget, rgbColor, fillLength, px } from "./widget.ts";
 import type { MediaPlayer } from "./media-player.ts";
+import { subscribed } from "../listeners.ts";
 
 function time(seconds: number, showHours: boolean): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -209,7 +210,11 @@ export class MediaControls extends Widget {
 
   /** Offers a save action for the current media. The app supplies file policy. */
   onDownload(handler: () => Promise<void> | void): this {
+    const previous = untrack(() => this.#download.get());
     this.#download.set(handler);
+    subscribed(() => {
+      if (untrack(() => this.#download.get()) === handler) this.#download.set(previous);
+    });
     return this;
   }
 

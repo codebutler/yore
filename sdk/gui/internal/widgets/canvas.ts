@@ -3,6 +3,7 @@
 // a worker transfer, a window mirror — are private here
 // and reached through sdk/gui/canvas-surface.ts, TypeScript only.
 
+import { uncaptured } from "../listeners.ts";
 import { explicitTrue } from "../coercion.ts";
 import type { DrawingTarget, DrawingPicture } from "../../../platform/drawing/thread.ts";
 import type {
@@ -330,11 +331,15 @@ export class Canvas extends Widget {
     if (this.#painting) return this.#painting;
     const painting = new CanvasPainting(this);
     this.#painting = painting;
-    this.onResize(({ id, width, height }) => {
-      if (id === this.id) painting.resized(width, height);
-    });
-    this.#onWorkerFrameDue(() => {
-      painting.frameDue();
+    // The canvas's own relays, installed on first use: never part of the
+    // caller's `onPaint`/`onUpdate` subscription.
+    uncaptured(() => {
+      this.onResize(({ id, width, height }) => {
+        if (id === this.id) painting.resized(width, height);
+      });
+      this.#onWorkerFrameDue(() => {
+        painting.frameDue();
+      });
     });
     this.own(() => {
       painting.dispose();

@@ -43,6 +43,7 @@ import {
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
+import { HandlerSlot, Listeners, uncaptured } from "../listeners.ts";
 
 /** One column of a data table: its id, header, width and how it sorts and aligns. */
 export interface DataTableColumn {
@@ -228,15 +229,17 @@ const HEAD_ESTIMATE = 22;
 export class DataTable extends Widget {
   readonly #model: TableGridModel<T>;
   #columns: readonly DataTableColumn[] = [];
-  #rowClick: ((click: DataTableRowClick) => void)[] = [];
-  #rowDoubleClick: ((id: string) => void)[] = [];
-  #rowBuilt: ((id: string) => void)[] = [];
+  readonly #rowClick = new Listeners<(click: DataTableRowClick) => void>();
+  readonly #rowDoubleClick = new Listeners<(id: string) => void>();
+  readonly #rowBuilt = new Listeners<(id: string) => void>();
   #rowById = new Map<string, TableRow>();
   #cellsByRow = new Map<string, Map<string, TableCell>>();
-  #rowContext: ((context: DataTableRowContext) => void)[] = [];
+  readonly #rowContext = new Listeners<(context: DataTableRowContext) => void>();
   /** Cell widgets the app handed over, kept across renders until their row leaves. */
   #cellWidgets = new Set<Widget>();
-  #onEmptyContextMenu: ((info: DataTableBackgroundContextMenuInfo) => void) | null = null;
+  readonly #onEmptyContextMenu = new HandlerSlot<
+    (info: DataTableBackgroundContextMenuInfo) => void
+  >();
   #renderedTable: Table | null = null;
   #columnCells = new Map<string, Widget[]>();
   #headerCells = new Map<string, TableHeaderCell>();
@@ -275,7 +278,7 @@ export class DataTable extends Widget {
    *  the row with `#pickedKey` shows selected, and a click or a key picks. */
   #keyed = false;
   #pickedKey: string | null = null;
-  #selectionChange: ((key: string | null) => void)[] = [];
+  readonly #selectionChange = new Listeners<(key: string | null) => void>();
 
   /** Whether the last render had a column and a row. */
   readonly #hasRows = signal(false);
@@ -329,8 +332,8 @@ export class DataTable extends Widget {
         if (this.#windowed) this.#renderWindow();
       })
       .onContextPressEvent((event) => {
-        if (!this.#onEmptyContextMenu) return;
-        this.#onEmptyContextMenu({
+        if (!this.#onEmptyContextMenu.get()) return;
+        this.#onEmptyContextMenu.get()?.({
           x: event.clientX,
           y: event.clientY,
           modifiers: event.modifiers,
@@ -409,7 +412,7 @@ export class DataTable extends Widget {
     this.#model.setData(rows);
     for (const widget of this.#cellWidgets) if (!kept.has(widget)) widget.dispose();
     this.#cellWidgets = kept;
-    if (dropped) for (const handler of this.#selectionChange.slice()) handler(null);
+    if (dropped) for (const handler of this.#selectionChange.values()) handler(null);
     return this;
   }
 
@@ -478,7 +481,7 @@ export class DataTable extends Widget {
    */
   onSelectionChange(handler: (key: string | null) => void): this {
     this.#keyed = true;
-    this.#selectionChange.push(handler);
+    this.#selectionChange.add(handler);
     return this;
   }
 
@@ -494,7 +497,7 @@ export class DataTable extends Widget {
    * @wren-design
    */
   onRowClick(handler: (click: DataTableRowClick) => void): this {
-    this.#rowClick.push(handler);
+    this.#rowClick.add(handler);
     return this;
   }
 
@@ -504,7 +507,7 @@ export class DataTable extends Widget {
    * @wren-design
    */
   onRowDblClick(handler: (id: string) => void): this {
-    this.#rowDoubleClick.push(handler);
+    this.#rowDoubleClick.add(handler);
     return this;
   }
 
@@ -531,16 +534,21 @@ export class DataTable extends Widget {
    * @wren-design
    */
   onRowContextMenu(handler: (context: DataTableRowContext) => void): this {
-    const first = this.#rowContext.length === 0;
-    this.#rowContext.push(handler);
-    if (first) this.#render();
+    const first = this.#rowContext.size === 0;
+    this.#rowContext.add(handler);
+    if (first)
+      uncaptured(() => {
+        this.#render();
+      });
     return this;
   }
 
   /** Runs when the table's empty area is right-clicked. */
   onEmptyContextMenu(value: (info: DataTableBackgroundContextMenuInfo) => void): this {
-    this.#onEmptyContextMenu = value;
-    this.#render();
+    this.#onEmptyContextMenu.set(value);
+    uncaptured(() => {
+      this.#render();
+    });
     return this;
   }
 
@@ -549,7 +557,7 @@ export class DataTable extends Widget {
    * with the same id retain their widget; access it through `rowWidget(id)`.
    */
   onRowBuilt(handler: (id: string) => void): this {
-    this.#rowBuilt.push(handler);
+    this.#rowBuilt.add(handler);
     return this;
   }
 
@@ -678,7 +686,7 @@ export class DataTable extends Widget {
       this.focus(true);
     }
     for (const id of this.#rowById.keys())
-      for (const handler of this.#rowBuilt.slice()) handler(id);
+      for (const handler of this.#rowBuilt.values()) handler(id);
   }
 
   /** The rows to realize: all of them, or (windowed) the ones near the view. */
@@ -715,7 +723,7 @@ export class DataTable extends Widget {
       this.focus(true);
     }
     // Rows that were already realized were reported when they were made.
-    for (const id of built) for (const handler of this.#rowBuilt.slice()) handler(id);
+    for (const id of built) for (const handler of this.#rowBuilt.values()) handler(id);
   }
 
   /** A realized row's (or the header row's) height, once laid out. Spacer
@@ -783,14 +791,14 @@ export class DataTable extends Widget {
             if (event.clickCount > 1) this.#doubleClickRow(value.original.id);
           });
         widgetKernel(row).onContextPressEvent((event) => {
-          if (!this.#rowContext.length) return;
+          if (!this.#rowContext.size) return;
           const context = {
             id: value.original.id,
             x: event.clientX,
             y: event.clientY,
             modifiers: event.modifiers,
           };
-          for (const handler of this.#rowContext.slice()) handler(context);
+          for (const handler of this.#rowContext.values()) handler(context);
           return { type: "consume" };
         });
         if (this.#windowed) {
@@ -868,24 +876,24 @@ export class DataTable extends Widget {
     if (this.#keyed && click.id !== this.#pickedKey) {
       this.#pickedKey = click.id;
       this.#render();
-      for (const handler of this.#selectionChange.slice()) handler(click.id);
+      for (const handler of this.#selectionChange.values()) handler(click.id);
     }
-    for (const handler of this.#rowClick.slice()) handler(click);
+    for (const handler of this.#rowClick.values()) handler(click);
   }
 
   #doubleClickRow(id: string): void {
-    for (const handler of this.#rowDoubleClick.slice()) handler(id);
+    for (const handler of this.#rowDoubleClick.values()) handler(id);
   }
 
   /** A table shows a selection when a row is marked `selected` and it takes
    *  row clicks; the keys then move that selection. */
   #selectable(): boolean {
-    return this.#keyed || (this.#rowSelection && this.#rowClick.length > 0);
+    return this.#keyed || (this.#rowSelection && this.#rowClick.size > 0);
   }
 
   /** Whether rows have an action for the keys to reach. */
   #navigable(): boolean {
-    return this.#keyed || this.#rowClick.length > 0 || this.#rowDoubleClick.length > 0;
+    return this.#keyed || this.#rowClick.size > 0 || this.#rowDoubleClick.size > 0;
   }
 
   #isSelected(row: T): boolean {
@@ -942,8 +950,8 @@ export class DataTable extends Widget {
       const index = this.#cursorIndex();
       const value = itemAt(rows, index);
       if (!value) return false;
-      if (this.#rowDoubleClick.length) this.#doubleClickRow(value.id);
-      else if (!selectable && this.#rowClick.length)
+      if (this.#rowDoubleClick.size) this.#doubleClickRow(value.id);
+      else if (!selectable && this.#rowClick.size)
         this.#clickRow({ id: value.id, shift: false, ctrlOrMeta: false });
       else return false;
       return true;

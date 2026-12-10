@@ -8,6 +8,7 @@ import { Icon } from "./icon.ts";
 import { Input } from "./input.ts";
 import type { TextControlKeySample } from "./text-control.ts";
 import { Widget, foregroundColor, transparentColor } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a SearchField starts with. */
 export interface SearchFieldOptions {
@@ -42,7 +43,7 @@ export class SearchField extends Widget {
     return this.#input;
   }
   readonly #value = signal("");
-  readonly #onInput: ((value: string) => void)[] = [];
+  readonly #onInput = new Listeners<(value: string) => void>();
 
   /** An empty search box; `placeholder` is its hint (default "Find"), and
    *  `magnifier: false` leaves its magnifier out. */
@@ -111,7 +112,7 @@ export class SearchField extends Widget {
    * @wren-design
    */
   onInput(handler: (value: string) => void): this {
-    this.#onInput.push(handler);
+    this.#onInput.add(handler);
     return this;
   }
 
@@ -172,6 +173,6 @@ export class SearchField extends Widget {
 
   #typed(next: string): void {
     this.#value.set(next);
-    for (const handler of this.#onInput) handler(next);
+    for (const handler of this.#onInput.values()) handler(next);
   }
 }

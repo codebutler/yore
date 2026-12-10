@@ -34,6 +34,7 @@ import {
   percent,
   transparentColor as transparent,
 } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 const DEBUG_FLAG = "yore.gui.addressFieldDebug";
 const DEBUG_TAG = "address-field";
@@ -141,9 +142,9 @@ export class AddressField extends Widget {
   #listbox: Listbox | null = null;
   #highlight = -1;
   #parts: Widget[] = [];
-  readonly #onNavigate: ((address: string) => void)[] = [];
-  readonly #onSubmit: ((text: string) => void)[] = [];
-  readonly #onInput: ((text: string) => void)[] = [];
+  readonly #onNavigate = new Listeners<(address: string) => void>();
+  readonly #onSubmit = new Listeners<(text: string) => void>();
+  readonly #onInput = new Listeners<(text: string) => void>();
 
   /** An empty address field; the options name its parts for assistive
    *  technology and tooltips. */
@@ -280,7 +281,7 @@ export class AddressField extends Widget {
    * @wren-design
    */
   onNavigate(handler: (address: string) => void): this {
-    this.#onNavigate.push(handler);
+    this.#onNavigate.add(handler);
     return this;
   }
 
@@ -291,7 +292,7 @@ export class AddressField extends Widget {
    * @wren-design
    */
   onSubmit(handler: (text: string) => void): this {
-    this.#onSubmit.push(handler);
+    this.#onSubmit.add(handler);
     return this;
   }
 
@@ -301,7 +302,7 @@ export class AddressField extends Widget {
    * @wren-design
    */
   onInput(handler: (text: string) => void): this {
-    this.#onInput.push(handler);
+    this.#onInput.add(handler);
     return this;
   }
 
@@ -365,7 +366,7 @@ export class AddressField extends Widget {
       return;
     }
     this.#exitEdit("submit");
-    for (const handler of this.#onSubmit) handler(text);
+    for (const handler of this.#onSubmit.values()) handler(text);
   }
 
   #pick(item: AddressCompletion): void {
@@ -490,7 +491,7 @@ export class AddressField extends Widget {
   }
 
   #navigate(address: string): void {
-    for (const handler of this.#onNavigate) handler(address);
+    for (const handler of this.#onNavigate.values()) handler(address);
   }
 
   #add(parent: Widget, widget: Widget): void {
@@ -548,7 +549,7 @@ export class AddressField extends Widget {
           this.#exitEdit("blur");
         })
         .onInput((text) => {
-          for (const handler of this.#onInput) handler(text);
+          for (const handler of this.#onInput.values()) handler(text);
         });
       this.#field = field;
       this.#add(scroll, field);

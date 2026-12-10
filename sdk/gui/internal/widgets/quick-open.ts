@@ -36,6 +36,7 @@ import {
   type Widget,
 } from "./widget.ts";
 import { itemAt } from "../../../std/array.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** One row of a quick-open palette. */
 export interface QuickOpenItem {
@@ -319,10 +320,10 @@ let makeQuickOpen: (options: PopoverOptions) => QuickOpen;
  * (`onDismiss`, after a pick as well). Open one with `openQuickOpen`.
  */
 export class QuickOpen extends Popover {
-  #pick: ((sample: QuickOpenPick) => void) | null = null;
+  readonly #pick = new HandlerSlot<(sample: QuickOpenPick) => void>();
 
   static {
-    firePick = (palette, id) => palette.#pick?.({ id });
+    firePick = (palette, id) => palette.#pick.get()?.({ id });
     makeQuickOpen = (options) => new QuickOpen(options);
   }
 
@@ -332,7 +333,7 @@ export class QuickOpen extends Popover {
 
   /** A row was picked (Enter, or a click): its id. The palette has closed. */
   onPick(handler: (sample: QuickOpenPick) => void): this {
-    this.#pick = handler;
+    this.#pick.set(handler);
     return this;
   }
 }

@@ -42,6 +42,7 @@ import { pictureThread } from "../picture-thread.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
 import { ACCENT_IDS, themePalette } from "../../../platform/theme-palette.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a Canvas's Paint event carries. */
 export interface CanvasPaintEvent {
@@ -80,8 +81,8 @@ const dbg = (...values: unknown[]) => {
 
 export class CanvasPainting {
   readonly #canvas: Canvas;
-  readonly #paints: ((e: CanvasPaintEvent) => void)[] = [];
-  readonly #updates: ((e: CanvasUpdateEvent) => void)[] = [];
+  readonly #paints = new Listeners<(e: CanvasPaintEvent) => void>();
+  readonly #updates = new Listeners<(e: CanvasUpdateEvent) => void>();
   #thread: DrawingThread | null = null;
   #surface: number | null = null;
   #size: DrawingSurfaceSize | null = null;
@@ -143,20 +144,20 @@ export class CanvasPainting {
     // program wired it: its error is the program's, not a renderer event's.
     const unavailable = (thread ?? windowDrawing(this.#canvas))?.unavailable;
     if (unavailable) throw new Error(unavailable);
-    this.#paints.push(handler);
+    this.#paints.add(handler);
     if (thread && !this.#thread) this.#thread = thread;
     this.#claim();
   }
 
   onUpdate(handler: (e: CanvasUpdateEvent) => void): void {
-    this.#updates.push(handler);
+    this.#updates.add(handler);
   }
 
   /** Hand the surface, and the Update and Paint handlers with it, to a
    *  thread that runs them (a painter worker). `release` ends that thread
    *  when the canvas goes. */
   remote(thread: DrawingThread, release: () => void): void {
-    if (this.#thread || this.#paints.length) throw new Error("Canvas: it already paints");
+    if (this.#thread || this.#paints.size) throw new Error("Canvas: it already paints");
     this.#thread = thread;
     this.#remote = true;
     this.#owned = release;
@@ -309,7 +310,7 @@ export class CanvasPainting {
   /** Hand the surface over once there is a thread, a painter and a size.
    *  True when it did so now. */
   #claim(): boolean {
-    if (this.#surface !== null || (!this.#paints.length && !this.#picture && !this.#remote))
+    if (this.#surface !== null || (!this.#paints.size && !this.#picture && !this.#remote))
       return false;
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
@@ -318,7 +319,7 @@ export class CanvasPainting {
     // packaged app's Wren worker), is drawn by the host's picture thread.
     if (!this.#thread) {
       const program = windowDrawing(this.#canvas);
-      const pictureOnly = !!this.#picture && !this.#paints.length && !this.#remote;
+      const pictureOnly = !!this.#picture && !this.#paints.size && !this.#remote;
       this.#thread = program && !(pictureOnly && program.unavailable) ? program : null;
       if (!this.#thread && pictureOnly) this.#thread = pictureThread();
       if (!this.#thread && program) {
@@ -350,7 +351,7 @@ export class CanvasPainting {
     // WebGL context of its own (thread.ts's DrawingSurfaceOptions). So is one
     // whose owner asked (paper: print content).
     const software =
-      (!!this.#picture && !this.#paints.length && !this.#remote) ||
+      (!!this.#picture && !this.#paints.size && !this.#remote) ||
       canvasModes(this.#canvas).drawsInSoftware();
     this.#surface = this.#thread.attach(
       transfer,
@@ -452,7 +453,7 @@ export class CanvasPainting {
       this.#askedAt = this.#nextAskedAt ?? performance.now();
       this.#nextAskedAt = null;
     }
-    if (want === "update" && (this.#updates.length || this.#remote)) {
+    if (want === "update" && (this.#updates.size || this.#remote)) {
       const now = this.#now();
       const elapsed = this.#lastUpdate === null ? 0 : (now - this.#lastUpdate) / 1000;
       this.#lastUpdate = now;
@@ -465,7 +466,7 @@ export class CanvasPainting {
         if (!thread?.frame)
           throw new TypeError("Canvas: a remote drawing thread needs frame dispatch");
         thread.frame(this.#surface, { kind: "update", ...e });
-      } else for (const fn of this.#updates) fn(e);
+      } else for (const fn of this.#updates.values()) fn(e);
       dbg(`update frame=${String(this.#frame)}`);
       return;
     }
@@ -488,7 +489,7 @@ export class CanvasPainting {
     } else {
       const painter = makePainter(surface, this.#frame, size.width, size.height, size.density);
       const e: CanvasPaintEvent = { painter };
-      for (const fn of this.#paints) fn(e);
+      for (const fn of this.#paints.values()) fn(e);
     }
     dbg(`paint frame=${String(this.#frame)}`);
   }

@@ -51,31 +51,32 @@ import {
 import "./drawing.ts";
 import { makePainter } from "./internal/painters.ts";
 import type { CanvasPaintEvent, CanvasUpdateEvent } from "./internal/widgets/canvas-painting.ts";
+import { Listeners } from "./internal/listeners.ts";
 
 // Declared before the class: its static block assigns it.
 let make: () => WorkerCanvas;
 
 /** The canvas a painter worker draws for, seen from inside the worker. */
 export class WorkerCanvas {
-  readonly #paints: ((e: CanvasPaintEvent) => void)[] = [];
-  readonly #updates: ((e: CanvasUpdateEvent) => void)[] = [];
-  readonly #messages: ((data: JsonValue) => void)[] = [];
+  readonly #paints = new Listeners<(e: CanvasPaintEvent) => void>();
+  readonly #updates = new Listeners<(e: CanvasUpdateEvent) => void>();
+  readonly #messages = new Listeners<(data: JsonValue) => void>();
   readonly #port: PainterWorkerPort;
 
   private constructor() {
     this.#port = servePainterWorker({
       update: (_surface, elapsed, now) => {
         const e: CanvasUpdateEvent = { elapsed, now };
-        for (const fn of this.#updates) fn(e);
+        for (const fn of this.#updates.values()) fn(e);
       },
       paint: (surface, frame, size) => {
         const e: CanvasPaintEvent = {
           painter: makePainter(surface, frame, size.width, size.height, size.density),
         };
-        for (const fn of this.#paints) fn(e);
+        for (const fn of this.#paints.values()) fn(e);
       },
       message: (data) => {
-        for (const fn of this.#messages) fn(data);
+        for (const fn of this.#messages.values()) fn(data);
       },
     });
   }
@@ -86,20 +87,20 @@ export class WorkerCanvas {
 
   /** The canvas needs its picture: draw all of it with `e.painter`. */
   onPaint(handler: (e: CanvasPaintEvent) => void): this {
-    this.#paints.push(handler);
+    this.#paints.add(handler);
     return this;
   }
 
   /** A new frame is starting while the canvas animates: move things on by
    *  `e.elapsed` seconds (Paint follows). */
   onUpdate(handler: (e: CanvasUpdateEvent) => void): this {
-    this.#updates.push(handler);
+    this.#updates.add(handler);
     return this;
   }
 
   /** A message the page sent with `PainterWorker.post`. */
   onMessage(handler: (data: JsonValue) => void): this {
-    this.#messages.push(handler);
+    this.#messages.add(handler);
     return this;
   }
 

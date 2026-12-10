@@ -16,6 +16,7 @@
 
 import { property, type BusProperty } from "./bus.ts";
 import { SMB_OFF, type SmbStatus } from "./smb/internal/service.ts";
+import { smbWorkerTransport } from "./smb/internal/transport.ts";
 
 export type { SmbClientInfo, SmbState, SmbStatus } from "./smb/internal/service.ts";
 
@@ -43,6 +44,8 @@ export async function startSmb(): Promise<void> {
  * Returns true when no SMB guest is writing or the user chooses to proceed.
  */
 export async function confirmSmbWritesStop(action: string): Promise<boolean> {
+  const remote = smbWorkerTransport();
+  if (remote) return remote.confirmSmbWritesStop(action);
   const status = smbStatus.get();
   if (!started || status.state !== "serving" || !status.clients.length) return true;
   const writing = (await started).filesBeingWritten;

@@ -122,7 +122,7 @@ export async function setEnabled(on: boolean, options: NetworkOptions = {}): Pro
 
 /** The network's TCP/IP settings now. */
 export function config(): NetworkConfig {
-  const cfg = getConfig() as VnetConfig;
+  const cfg = getConfig();
   return { ...cfg, dnsRecords: cfg.dnsRecords ?? [] };
 }
 

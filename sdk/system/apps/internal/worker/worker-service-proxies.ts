@@ -1,8 +1,11 @@
 // Worker-side host-service proxies installed inside an isolated app worker
 // realm (#2703). Binds PageHost, ClipboardHost, StoragePersistence,
-// SpeechAudio, and the Dialog / Notify / Permissions / Screensaver /
-// Packages / Sync worker transports over the worker's RPC channel.
+// SpeechAudio, WindowEffects, Typography, and the Dialog / Notify /
+// Permissions / Screensaver / Packages / Sync / Vnet / AppleTalk / SMB /
+// YoreNet / Nostr / Neighbors / Sharing / ShellServer / RemoteDesktop /
+// WebStorage / WebRequestLog worker transports over the worker's RPC channel.
 
+import { promiseFrom } from "../../../../std/promise.ts";
 import { bindClipboardHost } from "../../../../platform/clipboard.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import {
@@ -10,10 +13,31 @@ import {
   type SpeechAudio,
   type SpeechPlayback,
 } from "../../../../platform/speech.ts";
+import { registerWindowEffects } from "../../../../platform/renderer/window-effects.ts";
+import {
+  configureCoreCodeFont,
+  configureCoreCodeSize,
+  configureCoreMonoFont,
+  configureCoreMonoSize,
+} from "../../../../platform/font-assets.ts";
+import {
+  codeFontId,
+  codeFontSizePreference,
+  monoFontId,
+  monoFontSizePreference,
+  setCodeFontId,
+  setCodeFontSizePreference,
+  setMonoFontId,
+  setMonoFontSizePreference,
+} from "../../../../platform/mono-font-prefs.ts";
 import type {
   InitEnvironment,
   WindowRef,
+  WorkerRemoteDesktopState,
   WorkerScreensaverState,
+  WorkerVnetState,
+  WorkerWebRequestLogEntry,
+  WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
 import { bindStoragePersistence } from "../../../storage.ts";
@@ -29,9 +53,31 @@ import {
 } from "../../../screensaver/internal/policy.ts";
 import { setPackagesWorkerTransport } from "../../../packages/internal/transport.ts";
 import { setSyncWorkerTransport } from "../../../sync/internal/transport.ts";
+import { setTypographyWorkerTransport } from "../../../typography/internal/transport.ts";
+import { setVnetWorkerTransport } from "../../../vnet/internal/transport.ts";
+import { DEFAULT_CONFIG, type VnetConfig } from "../../../vnet/internal/config.ts";
+import { setAppleTalkWorkerTransport } from "../../../appletalk/internal/transport.ts";
+import { setSmbWorkerTransport } from "../../../smb/internal/transport.ts";
+import { setYoreNetWorkerTransport } from "../../../yorenet/internal/transport.ts";
+import { setNostrWorkerTransport } from "../../../nostr/internal/transport.ts";
+import { setNeighborsWorkerTransport } from "../../../neighbors/internal/transport.ts";
+import { setSharingWorkerTransport } from "../../../sharing/internal/transport.ts";
+import { setShellServerWorkerTransport } from "../../../shell-server/internal/transport.ts";
+import {
+  setRemoteDesktopHostWorkerTransport,
+  setRemoteDesktopWorkerTransport,
+} from "../../../remote-desktop/internal/transport.ts";
+import {
+  setWebRequestLogWorkerTransport,
+  setWebStorageWorkerTransport,
+} from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
 import type { SyncShare } from "../../../sync.ts";
+import type { NostrAccount } from "../../../nostr.ts";
+import type { NetFsIdentity } from "../../../neighbors/identity.ts";
+import type { RemoteDesktopAvailability } from "../../../remote-desktop.ts";
+import type { RequestEntry } from "../../../web/request-log.ts";
 
 export type WorkerRpcCall = <T = unknown>(
   service: string,
@@ -42,6 +88,16 @@ export type WorkerRpcCall = <T = unknown>(
 export interface WorkerServiceProxyController {
   handleSpeechEvent(handle: number, event: "ended" | "error", error?: string): void;
   updateScreensaverState(state: WorkerScreensaverState): void;
+  updateVnetState(state: WorkerVnetState): void;
+  updateVnetStatus(status: unknown): void;
+  updateYorenetRelayCount(count: number): void;
+  updateRemoteDesktopState(state: WorkerRemoteDesktopState): void;
+  handleWebRequestLog(
+    snapshot: WorkerWebRequestLogSnapshot,
+    entry: WorkerWebRequestLogEntry | null,
+    notify: boolean,
+  ): void;
+  syncTypographyFromStorage(): void;
   release(): void;
 }
 
@@ -380,6 +436,306 @@ export function installWorkerServiceProxies(options: {
     }),
   );
 
+  // ── WindowEffects availability mirror ─────────────────────────────────
+  cleanups.push(
+    registerWindowEffects({
+      sheet: () => promiseFrom(() => false),
+      hostsEnabled: () => environment.effectsAvailable,
+      flip: (_windows, _target, _direction, onComplete) => {
+        onComplete();
+      },
+      genieMinimize: () => promiseFrom(() => false),
+      genieRestore: () => promiseFrom(() => false),
+      dissolve: () => {},
+      reveal: () => promiseFrom(() => false),
+      morphResize: (_window, apply) =>
+        promiseFrom(() => {
+          apply();
+        }),
+      wobble: () => null,
+    }),
+  );
+
+  // ── Typography transport + initial font-assets sync ───────────────────
+  const syncTypographyFromStorage = (): void => {
+    configureCoreMonoFont(monoFontId());
+    configureCoreCodeFont(codeFontId());
+    configureCoreMonoSize(monoFontSizePreference());
+    configureCoreCodeSize(codeFontSizePreference());
+  };
+  syncTypographyFromStorage();
+  cleanups.push(
+    setTypographyWorkerTransport({
+      setSystemMonoFont: async (id) => {
+        await callVoid("typography", "setMonoFont", [id]);
+        setMonoFontId(id);
+        configureCoreMonoFont(id);
+      },
+      setSystemCodeFont: async (id) => {
+        await callVoid("typography", "setCodeFont", [id]);
+        setCodeFontId(id);
+        configureCoreCodeFont(id);
+      },
+      setSystemMonoSize: async (size) => {
+        await callVoid("typography", "setMonoSize", [size]);
+        setMonoFontSizePreference(size);
+        configureCoreMonoSize(size);
+      },
+      setSystemCodeSize: async (size) => {
+        await callVoid("typography", "setCodeSize", [size]);
+        setCodeFontSizePreference(size);
+        configureCoreCodeSize(size);
+      },
+    }),
+  );
+
+  // ── Virtual Network (vnet) transport ──────────────────────────────────
+  const defaultVnetStatus = () => ({
+    enabled: false,
+    gateway: null,
+    gateway6: null,
+    prefix6: "fdcb:0:0:2::/64",
+    gateway6Auto: true,
+    identityAddress: null,
+    dhcpServerEnabled: DEFAULT_CONFIG.dhcpServerEnabled,
+    routerAdvertisementsEnabled: DEFAULT_CONFIG.routerAdvertisementsEnabled,
+    wan6: "fdcb:0:0:2::2",
+    cidr: DEFAULT_CONFIG.gatewayCidr,
+    ports: [],
+    hostStation: null,
+    services: [],
+    leases: [],
+    wan: null,
+    wanError: null,
+    yore6: null,
+  });
+  let vnetConfig: VnetConfig = environment.vnet?.config
+    ? ({ ...(environment.vnet.config as VnetConfig) } as VnetConfig)
+    : { ...DEFAULT_CONFIG };
+  let vnetStatus: unknown = environment.vnet?.status ?? defaultVnetStatus();
+  const applyVnetState = (next: WorkerVnetState): void => {
+    if (next.config && typeof next.config === "object")
+      vnetConfig = { ...(next.config as VnetConfig) };
+    if (next.status !== undefined) vnetStatus = next.status;
+  };
+  cleanups.push(
+    setVnetWorkerTransport({
+      getConfig: () => ({ ...vnetConfig }),
+      isEnabled: () => Boolean((vnetStatus as { enabled?: unknown } | null)?.enabled),
+      getStatus: () => vnetStatus,
+      setConfig: async (next) => {
+        const updated = await call<WorkerVnetState | undefined>("vnet", "setConfig", [next]);
+        if (updated) applyVnetState(updated);
+      },
+      enable: async (opts) => {
+        const updated = await call<WorkerVnetState | undefined>("vnet", "enable", [opts ?? {}]);
+        if (updated) applyVnetState(updated);
+      },
+      disable: async (opts) => {
+        const updated = await call<WorkerVnetState | undefined>("vnet", "disable", [opts ?? {}]);
+        if (updated) applyVnetState(updated);
+      },
+      applyWanPrefs: async (prefs) => {
+        const res = await call<{ error: string | null; state?: WorkerVnetState }>(
+          "vnet",
+          "applyWanPrefs",
+          [prefs],
+        );
+        if (res.state) applyVnetState(res.state);
+        return res.error;
+      },
+    }),
+  );
+
+  // ── AppleTalk & SMB write-stop confirmation transports ────────────────
+  cleanups.push(
+    setAppleTalkWorkerTransport({
+      confirmMacWritesStop: (action) => call<boolean>("appletalk", "confirmWritesStop", [action]),
+    }),
+  );
+  cleanups.push(
+    setSmbWorkerTransport({
+      confirmSmbWritesStop: (action) => call<boolean>("smb", "confirmWritesStop", [action]),
+    }),
+  );
+
+  // ── YoreNet fabric transport ──────────────────────────────────────────
+  let yorenetRelayCount = environment.yorenetRelayCount;
+  cleanups.push(
+    setYoreNetWorkerTransport({
+      ensureOnline: () => callVoid("yorenet", "ensureOnline", []),
+      disconnect: () => callVoid("yorenet", "disconnect", []),
+      getRelayCount: () => yorenetRelayCount,
+    }),
+  );
+
+  // ── Nostr transport ───────────────────────────────────────────────────
+  cleanups.push(
+    setNostrWorkerTransport({
+      account: () => call<NostrAccount>("nostr", "account", []),
+    }),
+  );
+
+  // ── Neighbors identity / sharing transport ────────────────────────────
+  cleanups.push(
+    setNeighborsWorkerTransport({
+      getIdentity: () => call<NetFsIdentity>("neighbors", "getIdentity", []),
+      setHostname: (name) => call<NetFsIdentity>("neighbors", "setHostname", [name]),
+      getSharedPaths: () => call<string[]>("neighbors", "getSharedPaths", []),
+      setSharedPaths: (paths) => call<string[]>("neighbors", "setSharedPaths", [paths]),
+      getSharingEnabled: () => call<boolean>("neighbors", "getSharingEnabled", []),
+      setSharingEnabled: (enabled) => call<boolean>("neighbors", "setSharingEnabled", [enabled]),
+    }),
+  );
+
+  // ── Sharing service transport ─────────────────────────────────────────
+  cleanups.push(
+    setSharingWorkerTransport({
+      computerName: () => call<string>("sharing", "computerName", []),
+      setComputerName: (name) => call<"saved" | "empty">("sharing", "setComputerName", [name]),
+      setFileSharing: (on) => callVoid("sharing", "setFileSharing", [on]),
+      shareFolder: (path) =>
+        call<"added" | "reserved" | "duplicate">("sharing", "shareFolder", [path]),
+      unshareFolder: (path) => callVoid("sharing", "unshareFolder", [path]),
+      setWebServing: (on) => callVoid("sharing", "setWebServing", [on]),
+      setShellServing: (on) => callVoid("sharing", "setShellServing", [on]),
+    }),
+  );
+
+  // ── Remote Desktop policy + host transports ───────────────────────────
+  let remoteDesktopState: WorkerRemoteDesktopState = {
+    availability: environment.remoteDesktop.availability,
+    remoteControlActive: environment.remoteDesktop.remoteControlActive,
+    sessions: [...environment.remoteDesktop.sessions],
+  };
+  const remoteAvailabilityListeners = new Set<() => void>();
+  cleanups.push(
+    setShellServerWorkerTransport({
+      forgetPeer: (pubkey) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("shellServer", "forgetPeer", [pubkey]).catch(() => undefined);
+        return true;
+      },
+    }),
+  );
+  cleanups.push(
+    setRemoteDesktopWorkerTransport({
+      availability: () => remoteDesktopState.availability as RemoteDesktopAvailability,
+      onAvailabilityChanged: (listener) => {
+        remoteAvailabilityListeners.add(listener);
+        return () => {
+          remoteAvailabilityListeners.delete(listener);
+        };
+      },
+      setEnabled: (on) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("remoteDesktop", "setEnabled", [on]).catch(() => undefined);
+        return true;
+      },
+      setClipboardSync: (mode) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        if (!["off", "host-to-client", "client-to-host", "bidirectional"].includes(mode))
+          return false;
+        void call("remoteDesktop", "setClipboardSync", [mode]).catch(() => undefined);
+        return true;
+      },
+      setMaxViewers: (count) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        if (!Number.isSafeInteger(count) || count < 1 || count > 8) return false;
+        void call("remoteDesktop", "setMaxViewers", [count]).catch(() => undefined);
+        return true;
+      },
+      setAllowResize: (on) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("remoteDesktop", "setAllowResize", [on]).catch(() => undefined);
+        return true;
+      },
+      setAudioEnabled: (on) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("remoteDesktop", "setAudioEnabled", [on]).catch(() => undefined);
+        return true;
+      },
+      setAllowPointerLock: (on) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("remoteDesktop", "setAllowPointerLock", [on]).catch(() => undefined);
+        return true;
+      },
+      forgetPeer: (pubkey) => {
+        if (remoteDesktopState.remoteControlActive) return false;
+        void call("remoteDesktop", "forgetPeer", [pubkey]).catch(() => undefined);
+        return true;
+      },
+    }),
+  );
+  cleanups.push(
+    setRemoteDesktopHostWorkerTransport({
+      activeSessions: () => [...remoteDesktopState.sessions],
+      createInvite: () => call<string>("remoteDesktop", "createInvite", []),
+      stopSession: (sid) => {
+        remoteDesktopState = {
+          ...remoteDesktopState,
+          sessions: sid ? remoteDesktopState.sessions.filter((s) => s.sid !== sid) : [],
+        };
+        void call("remoteDesktop", "stopSession", [sid ?? null]).catch(() => undefined);
+      },
+    }),
+  );
+
+  // ── Web Storage & Request Log transports ──────────────────────────────
+  cleanups.push(
+    setWebStorageWorkerTransport({
+      kvGet: (key) => call("webStorage", "kvGet", [key]),
+      kvSet: (key, value) => callVoid("webStorage", "kvSet", [key, value]),
+      kvDelete: (key) => callVoid("webStorage", "kvDelete", [key]),
+      kvClear: () => callVoid("webStorage", "kvClear", []),
+      kvSnapshot: () => call<Record<string, unknown>>("webStorage", "kvSnapshot", []),
+      kvVersions: (key) =>
+        call<Array<{ ts: number; value: unknown }>>("webStorage", "kvVersions", [key]),
+      kvVersionedKeys: () => call<string[]>("webStorage", "kvVersionedKeys", []),
+      kvRestore: (key, value) => callVoid("webStorage", "kvRestore", [key, value]),
+      kvDeleteVersions: (key) => callVoid("webStorage", "kvDeleteVersions", [key]),
+    }),
+  );
+  let webLogState: WorkerWebRequestLogSnapshot = environment.webRequestLog
+    ? {
+        log: [...environment.webRequestLog.log],
+        stats: { ...environment.webRequestLog.stats },
+      }
+    : { log: [], stats: { total: 0, last: null, peerCount: 0 } };
+  const webLogListeners = new Set<(entry: RequestEntry | null) => void>();
+  cleanups.push(
+    setWebRequestLogWorkerTransport({
+      getLog: () => webLogState.log.map((entry) => ({ ...entry })),
+      getStats: () => ({
+        total: webLogState.stats.total,
+        last: webLogState.stats.last ? { ...webLogState.stats.last } : null,
+        peerCount: webLogState.stats.peerCount,
+      }),
+      clearLog: () => {
+        webLogState = { log: [], stats: { total: 0, last: null, peerCount: 0 } };
+        void call("webLog", "clear", []).catch(() => undefined);
+        for (const fn of Array.from(webLogListeners)) {
+          try {
+            fn(null);
+          } catch (error) {
+            console.warn("[net-web/request-log] subscriber threw:", error);
+          }
+        }
+      },
+      subscribe: (fn) => {
+        const wasEmpty = webLogListeners.size === 0;
+        webLogListeners.add(fn);
+        if (wasEmpty) void call("webLog", "subscribe", [true]).catch(() => undefined);
+        return () => {
+          const removed = webLogListeners.delete(fn);
+          if (removed && webLogListeners.size === 0)
+            void call("webLog", "subscribe", [false]).catch(() => undefined);
+          return removed;
+        };
+      },
+    }),
+  );
+
   return {
     handleSpeechEvent(handle, event, error) {
       const cb = speechCallbacks.get(handle);
@@ -395,8 +751,51 @@ export function installWorkerServiceProxies(options: {
         active: next.active,
       };
     },
+    updateVnetState(next) {
+      applyVnetState(next);
+    },
+    updateVnetStatus(status) {
+      if (status !== undefined) vnetStatus = status;
+    },
+    updateYorenetRelayCount(count) {
+      yorenetRelayCount = count;
+    },
+    updateRemoteDesktopState(next) {
+      const prevAvail = remoteDesktopState.availability;
+      remoteDesktopState = {
+        availability: next.availability,
+        remoteControlActive: next.remoteControlActive,
+        sessions: [...next.sessions],
+      };
+      if (prevAvail !== next.availability) {
+        for (const listener of Array.from(remoteAvailabilityListeners)) {
+          try {
+            listener();
+          } catch (error) {
+            console.warn("[remote-desktop] availability listener threw:", error);
+          }
+        }
+      }
+    },
+    handleWebRequestLog(snapshot, entry, notify) {
+      webLogState = {
+        log: [...snapshot.log],
+        stats: { ...snapshot.stats },
+      };
+      if (!notify) return;
+      for (const fn of Array.from(webLogListeners)) {
+        try {
+          fn(entry);
+        } catch (error) {
+          console.warn("[net-web/request-log] subscriber threw:", error);
+        }
+      }
+    },
+    syncTypographyFromStorage,
     release() {
       speechCallbacks.clear();
+      remoteAvailabilityListeners.clear();
+      webLogListeners.clear();
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();
     },
   };

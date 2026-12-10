@@ -13,6 +13,8 @@
 //   error: error code if !ok ("ENOENT", "EDISABLED", …)
 //   ms:    server-side render time, rounded ms
 
+import { webRequestLogWorkerTransport } from "./internal/transport.ts";
+
 export type RequestEntry = {
   time: number;
   peer: string;
@@ -64,6 +66,8 @@ export function logRequest(entry: RequestEntry) {
 
 // Returns a shallow copy (so callers can sort / filter without mutating us).
 export function getLog() {
+  const remote = webRequestLogWorkerTransport();
+  if (remote) return remote.getLog();
   return log.slice();
 }
 
@@ -71,10 +75,17 @@ export function getLog() {
 // (null if none yet), and the set of distinct peers ever seen. The log
 // buffer may have dropped older entries; these counters don't.
 export function getStats() {
+  const remote = webRequestLogWorkerTransport();
+  if (remote) return remote.getStats();
   return { total: totalCount, last: lastEntry, peerCount: peersSeen.size };
 }
 
 export function clearLog() {
+  const remote = webRequestLogWorkerTransport();
+  if (remote) {
+    remote.clearLog();
+    return;
+  }
   log.length = 0;
   totalCount = 0;
   lastEntry = null;
@@ -91,6 +102,8 @@ export function clearLog() {
 // fn is called with the entry on each new request, and with null after a
 // clearLog(). Returns an unsubscribe function.
 export function subscribe(fn: (entry: RequestEntry | null) => void) {
+  const remote = webRequestLogWorkerTransport();
+  if (remote) return remote.subscribe(fn);
   subscribers.add(fn);
   return () => subscribers.delete(fn);
 }

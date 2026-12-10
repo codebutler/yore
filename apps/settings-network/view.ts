@@ -508,7 +508,7 @@ function networkView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<NetworkV
             onCopyText(r.ipv6 || r.ipv4, btn, "Copy");
           });
           return {
-            id: r.label,
+            id: `${String(r.id)}:${r.label}`,
             cells: [
               new Badge().dot(8).background(r.listening ? success(1) : fg(0.3)),
               r.label,

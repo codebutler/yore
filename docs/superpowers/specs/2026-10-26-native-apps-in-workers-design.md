@@ -817,7 +817,7 @@ Order by downstream leverage and by which sync hooks an app uses:
 - `apps/cam` (camera is a system service) and `apps/butler` until its model
   loader's Cache API use is proxied — both are candidates later, not blockers.
 
-### Registered native-app disposition (updated 2026-12-09 for #2703)
+### Registered native-app disposition (updated 2026-12-10 for #2703)
 
 The list below makes the decision for **every app named in the migration order**
 explicit. “Main for now” means the app remains registered without
@@ -826,8 +826,9 @@ window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
 Tips, Glyphs (promoted off `workerOptIn` after `TileGrid` virtualization in
 #2201, `workerFrameMailbox` in #2091, and worker `UiEnvironment`/`assets.read`),
-and the five Stage 3a Settings panels (`settings-security`,
-`settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`)
+and all eight Stage 3 Settings panels (`settings-security`,
+`settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`,
+`settings-display`, `settings-network`, `settings-yorenet`)
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -839,9 +840,9 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Settings: Security | **Worker by default** (#2703, Stage 3a) — uses mirrored `APPS`, `permissions.*` worker transport, `ShadowTree` `PaintState.titledFrame` widget-ID translation, and floating overlay `Select`. |
 | Settings: Speech | **Worker by default** (#2703, Stage 3a) — uses proxied `SpeechAudio` + `speech-event`, `notify.*`, storage prefs, and floating overlay `Select`. |
 | Settings: Sync | **Worker by default** (#2703, Stage 3a) — uses `sync.*` desktop service RPCs, parented `dialog.prompt` / `dialog.openFolder`, `clipboard.writeText`, and string `openUrl`. |
-| Settings: Display | Main for now (Stage 3b) — needs bridged `desktopPicture` system bus property plus live `appearance`/`typography` proxies. |
-| Settings: Network | Main for now (Stage 3b) — edits live VNet/AppleTalk/SMB/proxy configuration and subscribes to the system bus, neither mirrored into workers yet. |
-| Settings: YoreNet | Main for now (Stage 3b) — YoreNet, sharing, remote desktop, web server, neighbors, Nostr, and bus state are main-owned and unproxied. |
+| Settings: Display | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`desktopPicture` property + `TOPIC_FX_CHANGED`), `WindowEffects.hostsEnabled` mirror, `typography.*` RPCs, live storage sync (`snapEnabled`), `hostServices.files` for `Image.file`, and floating `Popover` + nested `Select` overlays. |
+| Settings: Network | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`TOPIC_VNET_STATE`), desktop `vnet.*` state bridge & RPCs, `appletalk`/`smb` write-stop confirmation RPCs, and `ShadowTree` `write-clipboard` command forwarding. |
+| Settings: YoreNet | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`networkState`, `peerStats`, `sharingEnabledProp`, `shellServingEnabledProp`, `appleTalkStatus`, `smbStatus`, `remoteDesktop*`, `TOPIC_KV_CHANGED`), desktop `yorenet`/`nostr`/`neighbors`/`sharing`/`shellServer`/`remoteDesktop`/`webStorage`/`webLog` proxies, `desktopEnvironment()` bound to the worker's `UiEnvironment` for floating `Menu` overlays, and `set-text-selection` / `write-clipboard` commands. |
 | Cards | Main for now — contacts and presence updates arrive over the system bus; the worker has no contacts/presence mirror. |
 | Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
 | Calendar | Main for now — its invitation/mail flow, tray and bus subscriptions need the same unproxied services as Mail. |
@@ -2019,18 +2020,41 @@ To support Glyphs and the Stage 3a Settings panels without touching core
   `packages.*` and `sync.*` handlers register from `shell/boot-services-full.ts`
   so minimal slice entry graphs (`slice-session.ts`) remain lean.
 
-### Migrated in Stage 3a and remaining #2703 work
+### Migrated in Stage 3a and Stage 3b (Stage 3 complete)
 
-- **Shipped (worker by default):** `glyphs`, `settings-security`,
+- **Stage 3a (shipped, worker by default):** `glyphs`, `settings-security`,
   `settings-screensaver`, `settings-packages`, `settings-sync`,
   `settings-speech`.
-- **Remaining on #2703:**
-  - **Stage 3b (Settings panels):** `settings-display`, `settings-network`,
-    `settings-yorenet` (require a bridged system `bus` plus live
-    `appearance`/`typography`, `vnet`/`appletalk`/`smb`, and
-    `yorenet`/`sharing`/`web`/`neighbors`/`nostr` proxies).
-  - **Stage 4 (Communication & presence):** `cards`, `mail`, `calendar`,
-    `beacon`.
-  - **Stage 5 (Catalog & media):** `usage`, `help`, `omnia`, `atlas`, `viewer`.
-  - **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
-    `slide`, `brush`, `burst`, `scribe`, `wrench`.
+- **Stage 3b (shipped, worker by default):** `settings-display`,
+  `settings-network`, `settings-yorenet`.
+  - **Bridged system bus (`sdk/system/bus.ts`, `app-worker.ts`, `app-worker-client.ts`):**
+    Seeds cloneable main-thread `BusProperty` values in `InitEnvironment`,
+    forwards `on`/`emit` signals and `property` reads/writes/subscriptions
+    bidirectionally without echo loops, and flushes worker roots on inbound bus
+    updates.
+  - **Worker `UiEnvironment` & `ShadowTree` completions:** Bound
+    `desktopEnvironment()` to the worker's `UiEnvironment` (enabling
+    `openMenu(..., desktopEnvironment())` overlays), wired `hostServices.files`
+    (`readURL`, `listFolder`, `folder`) so `Image.file(path)` resolves previews
+    through the process VFS, registered overlay `contentId` immediately on
+    `ShadowTree` construction so `Popover.#place()` can `measure()` on mount,
+    forwarded `write-clipboard` and `set-text-selection` commands, and synced
+    main-thread `storage.onLocalChange` updates back into the worker's storage
+    mirror.
+  - **Stage 3b host-service transports & desktop state bridge:** Added worker
+    transports and desktop RPC/state handlers (`shell/boot-services-full.ts`,
+    keeping `slice-session.ts` entry graphs clean) for `WindowEffects`
+    availability, `Typography`, `Vnet`, `AppleTalk`/`SMB` write-stop
+    confirmations, `YoreNet` fabric, `Nostr.account`, `Neighbors`, `Sharing`,
+    `ShellServer` peer policy, `RemoteDesktop` availability/policy/host
+    sessions (preserving `remoteDesktopControlActive` write protection on main),
+    and `WebStorage`/`WebRequestLog`.
+
+### Remaining on #2703
+
+- **Stage 4 (Communication & presence):** `cards`, `mail`, `calendar`,
+  `beacon` (need contacts/presence/mail/rooms/tray worker proxies; the bridged
+  system bus from Stage 3b is now in place).
+- **Stage 5 (Catalog & media):** `usage`, `help`, `omnia`, `atlas`, `viewer`.
+- **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
+  `slide`, `brush`, `burst`, `scribe`, `wrench`.

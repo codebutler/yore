@@ -5,6 +5,7 @@ import {
   type ServiceStorageTransaction,
 } from "../../platform/service-storage-host.ts";
 import { emit as busEmit } from "../bus.ts";
+import { webStorageWorkerTransport } from "./internal/transport.ts";
 
 const STORE = "kv";
 const VERSIONS_STORE = "kv-versions";
@@ -34,10 +35,14 @@ async function captureVersion(tx: ServiceStorageTransaction, key: string, prior:
 }
 
 export async function kvGet(key: string) {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvGet(key);
   return serviceStorageHost().transaction("web", [STORE], "readonly", (tx) => tx.get(STORE, key));
 }
 
 export async function kvSet(key: string, value: unknown) {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvSet(key, value);
   const k = key;
   await serviceStorageHost().transaction(
     "web",
@@ -53,6 +58,8 @@ export async function kvSet(key: string, value: unknown) {
 }
 
 export async function kvDelete(key: string) {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvDelete(key);
   const k = key;
   await serviceStorageHost().transaction(
     "web",
@@ -67,6 +74,8 @@ export async function kvDelete(key: string) {
 }
 
 export async function kvClear() {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvClear();
   await serviceStorageHost().transaction(
     "web",
     [STORE, VERSIONS_STORE],
@@ -81,6 +90,8 @@ export async function kvClear() {
 
 /** Plain snapshot for page-script Store reads. */
 export async function kvSnapshot() {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvSnapshot();
   const entries = await serviceStorageHost().transaction("web", [STORE], "readonly", (tx) =>
     tx.entries(STORE),
   );
@@ -90,6 +101,8 @@ export async function kvSnapshot() {
 }
 
 export async function kvVersions(key: string): Promise<KvVersion[]> {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvVersions(key);
   return serviceStorageHost().transaction(
     "web",
     [VERSIONS_STORE],
@@ -99,6 +112,8 @@ export async function kvVersions(key: string): Promise<KvVersion[]> {
 }
 
 export async function kvVersionedKeys() {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvVersionedKeys();
   const entries = await serviceStorageHost().transaction(
     "web",
     [VERSIONS_STORE],
@@ -110,10 +125,14 @@ export async function kvVersionedKeys() {
 
 /** Restore itself captures the current value, so it remains undoable. */
 export async function kvRestore(key: string, value: unknown) {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvRestore(key, value);
   return kvSet(key, value);
 }
 
 export async function kvDeleteVersions(key: string) {
+  const remote = webStorageWorkerTransport();
+  if (remote) return remote.kvDeleteVersions(key);
   await serviceStorageHost().transaction("web", [VERSIONS_STORE], "readwrite", async (tx) => {
     await tx.delete(VERSIONS_STORE, key);
   });

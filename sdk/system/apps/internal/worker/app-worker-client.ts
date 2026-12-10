@@ -58,11 +58,20 @@ import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tr
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
+import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
+import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
 import { getConfig as getScreensaverConfig } from "../../../screensaver/internal/policy.ts";
 import { screensaverActive } from "../../../screensaver/internal/active.ts";
+import {
+  emit as busEmit,
+  onAny as busOnAny,
+  readExistingProperty,
+  setBridgedProperty,
+  snapshotProperties,
+} from "../../../bus.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import {
@@ -78,6 +87,8 @@ import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
 import {
   createWorkerServiceHandlers,
   desktopWorkerServiceHandler,
+  desktopWorkerStateBridge,
+  type DesktopWorkerStateSubscription,
 } from "./worker-service-handlers.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
@@ -376,12 +387,16 @@ export function spawnAppWorker(
   };
   const syncViewportFrom = (env: UiEnvironment | null): void => {
     if (!env) return;
-    post({ kind: "viewport", viewport: env.services.geometry.read() });
+    post({ kind: "viewport", viewport: env.services.geometry.read(), workArea: desktopWorkArea() });
     if (trackedViewportEnv === env) return;
     viewportUnsub?.();
     trackedViewportEnv = env;
     viewportUnsub = env.services.geometry.subscribe(() => {
-      post({ kind: "viewport", viewport: env.services.geometry.read() });
+      post({
+        kind: "viewport",
+        viewport: env.services.geometry.read(),
+        workArea: desktopWorkArea(),
+      });
     });
   };
   const releaseOverlaysAndGrabs = (): void => {
@@ -650,6 +665,93 @@ export function spawnAppWorker(
     post: (message) => post(message),
   });
 
+  // ── Bridged bus + storage + desktop state subscriptions ───────────────
+  const busSignalSubs = new Set<string>();
+  const busPropertySubs = new Set<string>();
+  let applyingWorkerBus = false;
+  let applyingWorkerStorage = false;
+  let desktopStateSub: DesktopWorkerStateSubscription | null = null;
+  const sanitizeCloneable = (value: unknown, seen = new WeakSet()): unknown => {
+    if (value === null || typeof value !== "object")
+      return typeof value === "function" ? undefined : value;
+    if (value instanceof Uint8Array || value instanceof ArrayBuffer || value instanceof Date)
+      return value;
+    if (seen.has(value)) return undefined;
+    seen.add(value);
+    if (Array.isArray(value)) return value.map((item) => sanitizeCloneable(item, seen));
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (typeof v === "function") continue;
+      out[k] = sanitizeCloneable(v, seen);
+    }
+    return out;
+  };
+  const cloneSafe = (value: unknown): { ok: true; value: unknown } | { ok: false } => {
+    try {
+      return { ok: true, value: structuredClone(value) };
+    } catch {
+      try {
+        return { ok: true, value: structuredClone(sanitizeCloneable(value)) };
+      } catch {
+        return { ok: false };
+      }
+    }
+  };
+  const snapshotCloneableProperties = (): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [topic, value] of Object.entries(snapshotProperties())) {
+      const cloned = cloneSafe(value);
+      if (cloned.ok) out[topic] = cloned.value;
+    }
+    return out;
+  };
+  const unsubBus = busOnAny((topic, payload, kind) => {
+    if (!worker || applyingWorkerBus) return;
+    if (kind === "signal") {
+      if (!busSignalSubs.has(topic)) return;
+      const cloned = cloneSafe(payload);
+      if (cloned.ok) post({ kind: "bus-signal", topic, payload: cloned.value });
+      return;
+    }
+    if (!busPropertySubs.has(topic)) return;
+    if (topic === "yore.network.state" || topic === "yore.network.peer-stats") {
+      desktopStateSub?.refreshYorenetRelayCount();
+    }
+    const cloned = cloneSafe(payload);
+    if (cloned.ok) post({ kind: "bus-property", topic, value: cloned.value });
+  });
+  let unsubStorage: (() => void) | null = null;
+  try {
+    unsubStorage = storageHost().onLocalChange(({ key }) => {
+      if (!worker || applyingWorkerStorage) return;
+      try {
+        if (key === null) {
+          post({
+            kind: "storage-change",
+            key: null,
+            value: null,
+            entries: storageHost().local.entries(),
+          });
+        } else {
+          post({ kind: "storage-change", key, value: storageHost().local.get(key) });
+        }
+      } catch {
+        /* Storage host may be unavailable during teardown. */
+      }
+    });
+  } catch {
+    unsubStorage = null;
+  }
+  const disposeHostBridges = (): void => {
+    unsubBus();
+    unsubStorage?.();
+    unsubStorage = null;
+    desktopStateSub?.dispose();
+    desktopStateSub = null;
+    busSignalSubs.clear();
+    busPropertySubs.clear();
+  };
+
   const readScreensaverState = (): WorkerScreensaverState => {
     try {
       const cfg = getScreensaverConfig();
@@ -800,10 +902,33 @@ export function spawnAppWorker(
         program: context.program,
       });
     },
-    "storage.set": (key, value) =>
-      (storageHost().local as RpcStorage).set(key as string, value as string),
-    "storage.delete": (key) => (storageHost().local as RpcStorage).delete(key as string),
-    "storage.clear": () => (storageHost().local as RpcStorage).clear(),
+    "storage.set": (key, value) => {
+      applyingWorkerStorage = true;
+      try {
+        return (storageHost().local as RpcStorage).set(key as string, value as string);
+      } finally {
+        applyingWorkerStorage = false;
+      }
+    },
+    "storage.delete": (key) => {
+      applyingWorkerStorage = true;
+      try {
+        return (storageHost().local as RpcStorage).delete(key as string);
+      } finally {
+        applyingWorkerStorage = false;
+      }
+    },
+    "storage.clear": () => {
+      applyingWorkerStorage = true;
+      try {
+        return (storageHost().local as RpcStorage).clear();
+      } finally {
+        applyingWorkerStorage = false;
+      }
+    },
+    "webLog.subscribe": (active) => {
+      desktopStateSub?.setWebRequestLogSubscribed(Boolean(active));
+    },
     ...serviceHandlers.handlers,
   };
   // A frame-state change is also a roster change (activation moves the
@@ -992,6 +1117,7 @@ export function spawnAppWorker(
         const shadow = new ShadowTree({
           overlay: true,
           root,
+          contentId: message.contentId,
           ref: message.overlay,
           post: postWithRoster,
           resolveMainId,
@@ -1062,6 +1188,42 @@ export function spawnAppWorker(
         }
         return;
       }
+      case "bus-emit":
+        if (!options.current()) return;
+        applyingWorkerBus = true;
+        try {
+          busEmit(message.topic, message.payload);
+        } finally {
+          applyingWorkerBus = false;
+        }
+        return;
+      case "bus-set-property":
+        if (!options.current()) return;
+        applyingWorkerBus = true;
+        try {
+          setBridgedProperty(message.topic, message.value);
+        } finally {
+          applyingWorkerBus = false;
+        }
+        return;
+      case "bus-sub":
+        if (message.kindOf === "signal") {
+          if (message.active) busSignalSubs.add(message.topic);
+          else busSignalSubs.delete(message.topic);
+        } else {
+          if (message.active) {
+            busPropertySubs.add(message.topic);
+            const current = readExistingProperty(message.topic);
+            if (current.found) {
+              const cloned = cloneSafe(current.value);
+              if (cloned.ok)
+                post({ kind: "bus-property", topic: message.topic, value: cloned.value });
+            }
+          } else {
+            busPropertySubs.delete(message.topic);
+          }
+        }
+        return;
       case "created":
         created?.(message.methods);
         return;
@@ -1122,6 +1284,7 @@ export function spawnAppWorker(
     worker = null;
     closeFrameDrains();
     releaseOverlaysAndGrabs();
+    disposeHostBridges();
     serviceHandlers.dispose();
     orderedMessages.clear();
     stopProbe();
@@ -1148,6 +1311,7 @@ export function spawnAppWorker(
     show: (...args) =>
       createdPromise.then(() => {
         post({ kind: "screensaver-state", state: readScreensaverState() });
+        desktopStateSub?.refreshBeforeShow();
         return rpc("show", args);
       }),
     hide: () => void createdPromise.then(() => rpc("hide")),
@@ -1245,6 +1409,7 @@ export function spawnAppWorker(
       worker = null;
       closeFrameDrains();
       releaseOverlaysAndGrabs();
+      disposeHostBridges();
       serviceHandlers.dispose();
       orderedMessages.clear();
       stats.alive = false;
@@ -1305,6 +1470,26 @@ export function spawnAppWorker(
           ...(entry.help !== undefined ? { help: entry.help } : {}),
           dynamic: entry.dynamic,
         }));
+      const bridge = desktopWorkerStateBridge();
+      const desktopInit = bridge?.readInitState();
+      if (bridge) {
+        desktopStateSub = bridge.attachWorker({
+          pushVnetState: (state) => {
+            if (worker) post({ kind: "vnet-state", state });
+          },
+          pushYorenetRelayCount: (relayCount) => {
+            if (worker) post({ kind: "yorenet-state", relayCount });
+          },
+          pushRemoteDesktopState: (state) => {
+            if (worker) post({ kind: "remote-desktop-state", state });
+          },
+          pushWebRequestLog: (snapshot, entry, notify) => {
+            if (worker) post({ kind: "web-request-log", snapshot, entry, notify });
+          },
+        });
+      }
+      const busProperties = snapshotCloneableProperties();
+      for (const topic of Object.keys(busProperties)) busPropertySubs.add(topic);
       post({
         kind: "init",
         app,
@@ -1321,10 +1506,21 @@ export function spawnAppWorker(
           automated: safePage(isAutomatedBrowser, false),
           colorScheme: prefs?.colorScheme ?? "light",
           reducedMotion: prefs?.reducedMotion ?? false,
+          effectsAvailable: windowEffects().hostsEnabled(),
           viewport,
+          workArea: desktopWorkArea(),
           appsCatalog,
           eligibleSavers: options.eligibleSavers ?? [],
           screensaver: readScreensaverState(),
+          busProperties,
+          yorenetRelayCount: desktopInit?.yorenetRelayCount ?? 0,
+          remoteDesktop: desktopInit?.remoteDesktop ?? {
+            availability: "offline",
+            remoteControlActive: false,
+            sessions: [],
+          },
+          ...(desktopInit?.vnet ? { vnet: desktopInit.vnet } : {}),
+          ...(desktopInit?.webRequestLog ? { webRequestLog: desktopInit.webRequestLog } : {}),
           speechAudio: speechAudioBound(),
           storage: (() => {
             try {

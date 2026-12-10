@@ -5,6 +5,7 @@
 import { property as busProperty } from "../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../platform/storage.ts";
 import { access } from "./internal/access.ts";
+import { shellServerWorkerTransport } from "./internal/transport.ts";
 
 const SERVING_KEY = "yore.shellServer.serving";
 export const TOPIC_SERVING_ENABLED = "yore.shellServer.enabled";
@@ -43,5 +44,7 @@ export const shellPeers = access.state;
 /** Forgets a requester's trust or block so they are asked again. False while
  *  a remote viewer is driving this desktop. */
 export function forgetShellPeer(pubkey: string): boolean {
+  const remote = shellServerWorkerTransport();
+  if (remote) return remote.forgetPeer(pubkey);
   return access.forget(pubkey);
 }

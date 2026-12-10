@@ -75,6 +75,8 @@ export interface ShadowTreeOptions {
   /** The real root WidgetNode for an overlay shadow (surface, menu, popover). */
   readonly root?: WidgetNode;
   readonly overlay?: boolean;
+  /** Worker widget id of the overlay root so commands (e.g. `measure`) can address it immediately. */
+  readonly contentId?: WidgetId;
   readonly ref: WindowRef;
   readonly post: ShadowPost;
   /** Preserve one input order across every window owned by a worker. */
@@ -253,6 +255,11 @@ export class ShadowTree {
     this.window = this.overlay ? null : (options.window ?? null);
     this.rootNode = rootNode;
     this.ref = options.ref;
+    if (options.contentId !== undefined) {
+      this.#contentId = options.contentId;
+      this.#byWorker.set(options.contentId, rootNode);
+      this.#byMain.set(rootNode.id, options.contentId);
+    }
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
     this.#resolveMainId = options.resolveMainId;
@@ -1110,6 +1117,12 @@ export class ShadowTree {
         break;
       case "scroll-to-end":
         node.scrollToEnd();
+        break;
+      case "write-clipboard":
+        node.writeClipboard(command.text);
+        break;
+      case "set-text-selection":
+        node.setTextSelection(command.selection);
         break;
       default:
         flagLog(APP_WORKER_DEBUG, "apps-worker", "dropped command", command.type);

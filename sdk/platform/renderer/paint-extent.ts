@@ -195,59 +195,76 @@ export function ownScrollFreePaintExtent(
 
 /** Walk `from`'s subtree, returning its extent and recording each node's in
  *  `record` when given. `still` names the nodes whose own animation is left
- *  out (`animatedPaintExtent` bounds their motion itself). */
+ *  out (`animatedPaintExtent` bounds their motion itself). `unboundedAbove`:
+ *  an ancestor of `from` moves (a transform or an animation). */
 function walkExtents(
   scene: RetainedScene,
   layout: ExtentReads,
   from: WidgetId,
   record?: Map<WidgetId, PaintExtent>,
   still?: WidgetId | ReadonlySet<WidgetId>,
+  unboundedAbove = false,
 ): PaintExtent | undefined {
   const isStill = (id: WidgetId): boolean =>
     still === undefined ? false : typeof still === "number" ? id === still : still.has(id);
-  const free = layout.scrollFree;
   const visit = (id: WidgetId, unbounded: boolean): PaintExtent | undefined => {
     if (!layout.has(id)) return undefined;
-    const node = scene.get(id),
-      item = layout.get(id),
+    const item = layout.get(id),
       style = item.paint;
     if (item.layout.hidden || style.visibility === "hidden") return undefined;
     // A transform or an animation moves everything under it.
     const moved =
       unbounded || !identity(item.transform) || (style.animation !== undefined && !isStill(id));
-    let extent: PaintExtent = moved
-      ? null
-      : boundedOwnExtent(node.kind, item, node.state.content.glyph);
-    const clip = clipsChildren(item.layout) ? item.rect : undefined;
-    const body = frameBodyOf(scene, id);
-    for (const child of scene.paintChildren(id)) {
-      let reach = visit(child, moved);
-      if (reach === undefined) continue;
-      if (child === body) {
-        const viewport = layout.windowBodyViewport(child);
-        reach = free
-          ? clipReach(reach, viewport, true, true)
-          : reach === null
-            ? viewport
-            : (intersect(reach, viewport) ?? undefined);
-        if (reach === undefined) continue;
-      }
-      if (clip) {
-        reach = free
-          ? clipReach(reach, clip, clips(item.layout.overflowX), clips(item.layout.overflowY))
-          : reach === null
-            ? clip
-            : (intersect(reach, clip) ?? undefined);
-        if (reach === undefined) continue;
-      }
-      if (extent !== null) extent = reach === null ? null : unionRects(extent, reach);
-    }
-    // Inside a transform nothing is bounded (`extent` stayed null), and its
-    // parent cannot bound it either unless the parent clips.
+    const extent = combineExtent(scene, layout, id, item, moved, visit);
     record?.set(id, extent);
     return extent;
   };
-  return visit(from, false);
+  return visit(from, unboundedAbove);
+}
+
+/** One node's extent: its own (null when `moved`) with each child's `reach`
+ *  (`reach(child, moved)`: the child's extent, absent when it paints nothing)
+ *  through the window body's viewport and the node's clip. */
+function combineExtent(
+  scene: RetainedScene,
+  layout: ExtentReads,
+  id: WidgetId,
+  item: LaidOutNode,
+  moved: boolean,
+  reach: (child: WidgetId, moved: boolean) => PaintExtent | undefined,
+): PaintExtent {
+  const node = scene.get(id);
+  const free = layout.scrollFree;
+  let extent: PaintExtent = moved
+    ? null
+    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
+  const clip = clipsChildren(item.layout) ? item.rect : undefined;
+  const body = frameBodyOf(scene, id);
+  for (const child of scene.paintChildren(id)) {
+    let childReach = reach(child, moved);
+    if (childReach === undefined) continue;
+    if (child === body) {
+      const viewport = layout.windowBodyViewport(child);
+      childReach = free
+        ? clipReach(childReach, viewport, true, true)
+        : childReach === null
+          ? viewport
+          : (intersect(childReach, viewport) ?? undefined);
+      if (childReach === undefined) continue;
+    }
+    if (clip) {
+      childReach = free
+        ? clipReach(childReach, clip, clips(item.layout.overflowX), clips(item.layout.overflowY))
+        : childReach === null
+          ? clip
+          : (intersect(childReach, clip) ?? undefined);
+      if (childReach === undefined) continue;
+    }
+    if (extent !== null) extent = childReach === null ? null : unionRects(extent, childReach);
+  }
+  // Inside a transform nothing is bounded (`extent` stayed null), and its
+  // parent cannot bound it either unless the parent clips.
+  return extent;
 }
 
 /** What an extent walk reads of a layout: where the painter places each
@@ -297,19 +314,113 @@ export function scrollFreePaintExtents(
   layout: ScrollFreeLayout,
 ): ScrollFreeExtents {
   const extents = new Map<WidgetId, PaintExtent>();
-  if (scene.has(scene.rootId))
-    walkExtents(
-      scene,
-      {
-        scrollFree: true,
-        has: (id) => layout.has(id),
-        get: (id) => layout.scrollFree(id),
-        windowBodyViewport: (id) => layout.scrollFreeViewport(id),
-      },
-      scene.rootId,
-      extents,
-    );
+  if (scene.has(scene.rootId)) walkExtents(scene, scrollFreeReads(layout), scene.rootId, extents);
   return new ScrollFreeExtents(extents);
+}
+
+function scrollFreeReads(layout: ScrollFreeLayout): ExtentReads {
+  return {
+    scrollFree: true,
+    has: (id) => layout.has(id),
+    get: (id) => layout.scrollFree(id),
+    windowBodyViewport: (id) => layout.scrollFreeViewport(id),
+  };
+}
+
+/**
+ * `scrollFreePaintExtents` brought up to date from `previous` after the
+ * nodes in `dirty` changed: their state, their children, or their laid-out
+ * box, or they came or went. A windowed list's turnover recomputes the rows
+ * that came and the ancestors they reach, not the window (#2026). Each dirty
+ * node is recomputed from its children's extents, deepest first; one that is
+ * new, moves, or was unbounded walks its whole subtree; then each ancestor
+ * is recomputed from its children once. A node that left, or is hidden or
+ * under a hidden ancestor, loses its entry with its subtree's. The result
+ * equals a fresh walk. `touched` names every entry set or removed.
+ */
+export function updateScrollFreePaintExtents(
+  scene: RetainedScene,
+  layout: ScrollFreeLayout,
+  previous: ScrollFreeExtents,
+  dirty: Iterable<WidgetId>,
+): { extents: ScrollFreeExtents; touched: Set<WidgetId> } {
+  const reads = scrollFreeReads(layout);
+  const map = new Map(previous.map);
+  const touched = new Set<WidgetId>();
+  const drop = (id: WidgetId): void => {
+    if (map.delete(id)) touched.add(id);
+    if (!scene.has(id)) return;
+    for (const child of scene.get(id).children)
+      if (scene.has(child) && scene.get(child).parent === id) drop(child);
+  };
+  const moves = (id: WidgetId): boolean => {
+    const item = reads.get(id);
+    return !identity(item.transform) || item.paint.animation !== undefined;
+  };
+  const paints = (id: WidgetId): boolean => {
+    if (!reads.has(id)) return false;
+    const item = reads.get(id);
+    return !item.layout.hidden && item.paint.visibility !== "hidden";
+  };
+  /** Its depth and whether an ancestor moves, or null when it is not
+   *  attached or something above it paints nothing. */
+  const place = (id: WidgetId): { depth: number; movedAbove: boolean } | null => {
+    let depth = 0,
+      movedAbove = false;
+    for (let at = scene.get(id).parent; ; depth++) {
+      if (at === null) return id === scene.rootId ? { depth: 0, movedAbove: false } : null;
+      if (!scene.has(at) || !paints(at)) return null;
+      if (moves(at)) movedAbove = true;
+      if (at === scene.rootId) return { depth: depth + 1, movedAbove };
+      at = scene.get(at).parent;
+    }
+  };
+  const work = new Map<WidgetId, { depth: number; movedAbove: boolean; dirty: boolean }>();
+  for (const id of dirty) {
+    if (work.get(id)?.dirty) continue;
+    const at = scene.has(id) ? place(id) : null;
+    if (at !== null && paints(id)) work.set(id, { ...at, dirty: true });
+    else drop(id);
+    // Detached, or under something that paints nothing: no ancestor shows it
+    // (one it left is in the scene log itself).
+    if (at === null) continue;
+    // Its ancestors take its new extent, or its absence, into their own.
+    for (let up = scene.get(id).parent; up !== null && !work.has(up); up = scene.get(up).parent) {
+      const above = place(up);
+      if (above === null) break;
+      work.set(up, { ...above, dirty: false });
+    }
+  }
+  const ordered = [...work].sort((a, b) => b[1].depth - a[1].depth);
+  for (const [id, { movedAbove, dirty: changed }] of ordered) {
+    const before = map.get(id);
+    if (changed && (movedAbove || before === undefined || before === null || moves(id))) {
+      drop(id);
+      const record = new Map<WidgetId, PaintExtent>();
+      walkExtents(scene, reads, id, record, undefined, movedAbove);
+      for (const [each, extent] of record) {
+        map.set(each, extent);
+        touched.add(each);
+      }
+      continue;
+    }
+    const extent = combineExtent(
+      scene,
+      reads,
+      id,
+      reads.get(id),
+      movedAbove || moves(id),
+      (child) => map.get(child),
+    );
+    if (before === undefined || extent === null || before === null || !sameRect(before, extent))
+      touched.add(id);
+    map.set(id, extent);
+  }
+  return { extents: new ScrollFreeExtents(map), touched };
+}
+
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 }
 
 /** Painted extents as if nothing were scrolled (`scrollFreePaintExtents`).

@@ -35,14 +35,25 @@ function cells(rect: Rect): string[] | null {
 export class PaintExtentIndex {
   readonly #parents = new Map<WidgetId, ParentIndex>();
   readonly #entries = new Map<WidgetId, Entry>();
-  readonly #extents: Map<WidgetId, PaintExtent>;
+  #extents: ReadonlyMap<WidgetId, PaintExtent>;
 
-  constructor(scene: RetainedScene, extents: Map<WidgetId, PaintExtent>) {
+  constructor(scene: RetainedScene, extents: ReadonlyMap<WidgetId, PaintExtent>) {
     this.#extents = extents;
     scene.walk((node) => {
       this.updateChildren(node.id, node.children);
       if (node.parent !== null) this.update(node.id, node.parent, extents.get(node.id));
     });
+  }
+
+  /** The extents the index answers from. */
+  get extents(): ReadonlyMap<WidgetId, PaintExtent> {
+    return this.#extents;
+  }
+
+  /** Answer from `extents` (a newer map of the same nodes): the caller then
+   *  updates every entry that differs. */
+  retarget(extents: ReadonlyMap<WidgetId, PaintExtent>): void {
+    this.#extents = extents;
   }
 
   /** A changed parent with a large new child list takes the full paint path. */

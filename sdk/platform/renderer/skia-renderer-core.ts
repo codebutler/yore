@@ -235,6 +235,7 @@ import {
   ownScrollFreePaintExtent,
   placeExtent,
   scrollFreePaintExtents,
+  updateScrollFreePaintExtents,
   unionRects,
   type PaintCull,
   type PaintExtent,
@@ -700,6 +701,23 @@ interface PictureNodes {
     WidgetId,
     { readonly state: unknown; readonly children: readonly WidgetId[] }
   >;
+  /** Each scroller's content extent then, which its bars show: no node of
+   *  its own says when that changes (a row added to the list it holds). */
+  readonly scrollSizes?: Map<WidgetId, ScrollSize>;
+}
+type ScrollSize = { readonly width: number; readonly height: number };
+
+/** Where a scroller's bars paint (scroll-free): its padding box beside the
+ *  client box it clips its content to. */
+function scrollBarRects(laid: LaidOutNode): Rect[] {
+  const padding = paddingBoxRect(laid.rect, laid.paint);
+  const view = clientBoxRect(laid.rect, laid.paint, laid.scrollbarGutter);
+  const bars: Rect[] = [];
+  if (view.right < padding.right)
+    bars.push({ ...padding, left: view.right, width: padding.right - view.right });
+  if (view.bottom < padding.bottom)
+    bars.push({ ...padding, top: view.bottom, height: padding.bottom - view.bottom });
+  return bars;
 }
 
 /** The box `id`'s clipping ancestors leave it to paint in (window units),
@@ -1061,6 +1079,36 @@ interface SkiaReleasedCanvas {
 
 /** What a display list is charged when its host cannot size it. */
 const DISPLAY_LIST_FALLBACK_BYTES = 256 * 1024;
+
+/** Every node's scroll-free painted extent, for one scene revision and one
+ *  layout's scroll-free nodes: a scroll keeps it. */
+interface ExtentRecord {
+  readonly scene: number;
+  readonly layout: object;
+  readonly nodes: number;
+  readonly extents: ScrollFreeExtents;
+  /** The scroll-free node each extent was computed from: one that is not the
+   *  layout's now has moved (`#updatedExtents` recomputes only those). The
+   *  synchronous layout only. */
+  readonly laid?: ReadonlyMap<WidgetId, LaidOutNode>;
+  /** The entries of the last whole walk: entries left by nodes that went
+   *  away without their subtree in the log are bounded by a walk once the
+   *  map holds twice as many. */
+  readonly walked?: number;
+  /** What changed since `from`, the first record of an unbroken run of
+   *  updates: the entries set or removed (`touched`) and the nodes whose
+   *  children changed (`structural`). A paint index built from `from` is
+   *  patched with them rather than rebuilt. */
+  readonly since?: {
+    readonly from: ScrollFreeExtents;
+    readonly touched: ReadonlySet<WidgetId>;
+    readonly structural: ReadonlySet<WidgetId>;
+  };
+}
+
+/** The most changed nodes whose extents are brought up to date rather than
+ *  walked again: a windowed list's turnover is a row or two of tiles. */
+const EXTENT_UPDATE_LIMIT = 512;
 
 /** Every appearance key a Skia frame realizes: typed against the contract,
  *  so a new key is a tsc error here until Skia handles it. */
@@ -1880,12 +1928,7 @@ export class SkiaTree {
   readonly #damaged = new Set<WidgetId>();
   /** Every node's scroll-free painted extent, for this scene and these
    *  scroll-free nodes of this layout: a scroll keeps it. */
-  #extents: {
-    readonly scene: number;
-    readonly layout: object;
-    readonly nodes: number;
-    readonly extents: ScrollFreeExtents;
-  } | null = null;
+  #extents: ExtentRecord | null = null;
   /** The layout and painted extents represented by the cached window image,
    *  as if nothing were scrolled, and the offsets it was drawn at. */
   #pictureNodes: PictureNodes | null = null;
@@ -1965,9 +2008,10 @@ export class SkiaTree {
           });
         return;
       }
-      this.#pictureNodes = this.#laidOutNodes();
+      this.#pictureNodes = this.#laidOutNodes("measure");
       this.#pictureExtents = this.#extentMap();
       this.#pictureIndex = new PaintExtentIndex(this.scene, this.#pictureExtents.map);
+      this.#indexedFrom(this.#pictureExtents);
       const sceneNodes = new Map<
         WidgetId,
         Pick<SceneNode, "kind" | "state" | "children" | "parent">
@@ -2015,17 +2059,81 @@ export class SkiaTree {
   /** Every node's painted extent as if nothing were scrolled: a scroll
    *  reuses it (`#paintExtent` places one at the current offsets). */
   #extentMap(): ScrollFreeExtents {
-    let extents = this.#extents;
-    if (!extents || !this.#extentsCurrent()) {
-      extents = {
-        scene: this.scene.revision,
-        layout: this.layout,
-        nodes: this.layout.nodeRevision,
-        extents: scrollFreePaintExtents(this.scene, this.layout),
-      };
-      this.#extents = extents;
-    }
+    const current = this.#extents;
+    if (current && this.#extentsCurrent()) return current.extents;
+    const extents = this.#updatedExtents() ?? this.#walkedExtents();
+    this.#extents = extents;
     return extents.extents;
+  }
+
+  #walkedExtents(): ExtentRecord {
+    const extents = scrollFreePaintExtents(this.scene, this.layout);
+    const record = {
+      scene: this.scene.revision,
+      layout: this.layout,
+      nodes: this.layout.nodeRevision,
+      extents,
+    };
+    if (this.layout instanceof ThreadedSceneLayout) return record;
+    const laid = new Map<WidgetId, LaidOutNode>();
+    for (const id of extents.map.keys()) laid.set(id, this.layout.scrollFree(id));
+    return { ...record, laid, walked: extents.map.size };
+  }
+
+  /** The last extents brought up to date for what changed since them
+   *  (`updateScrollFreePaintExtents`): a windowed list's turnover, a hover.
+   *  Null when they cannot say what changed (another layout, a scene log
+   *  that no longer reaches them, the window's own box moved): walk. */
+  #updatedExtents(): ExtentRecord | null {
+    const prior = this.#extents;
+    if (
+      !prior?.laid ||
+      prior.walked === undefined ||
+      prior.layout !== this.layout ||
+      this.layout instanceof ThreadedSceneLayout ||
+      prior.extents.map.size > 2 * prior.walked + 256
+    )
+      return null;
+    const changed = this.scene.changesSince(prior.scene);
+    if (!changed || changed.size > EXTENT_UPDATE_LIMIT) return null;
+    const root = this.scene.rootId;
+    if (!this.layout.has(root) || this.layout.scrollFree(root) !== prior.laid.get(root))
+      return null;
+    const dirty = new Set(changed);
+    const laid = new Map(prior.laid);
+    for (const [id, was] of prior.laid) {
+      const now = this.layout.has(id) ? this.layout.scrollFree(id) : undefined;
+      if (now === was) continue;
+      dirty.add(id);
+      if (dirty.size > EXTENT_UPDATE_LIMIT) return null;
+    }
+    const { extents, touched } = updateScrollFreePaintExtents(
+      this.scene,
+      this.layout,
+      prior.extents,
+      dirty,
+    );
+    for (const id of touched)
+      if (extents.map.has(id)) laid.set(id, this.layout.scrollFree(id));
+      else laid.delete(id);
+    for (const id of dirty)
+      if (extents.map.has(id) && this.layout.has(id)) laid.set(id, this.layout.scrollFree(id));
+    const since = prior.since
+      ? {
+          from: prior.since.from,
+          touched: new Set([...prior.since.touched, ...touched]),
+          structural: new Set([...prior.since.structural, ...changed]),
+        }
+      : { from: prior.extents, touched, structural: new Set(changed) };
+    return {
+      scene: this.scene.revision,
+      layout: this.layout,
+      nodes: this.layout.nodeRevision,
+      extents,
+      laid,
+      walked: prior.walked,
+      ...(since.touched.size + since.structural.size <= 4 * EXTENT_UPDATE_LIMIT ? { since } : {}),
+    };
   }
 
   /** A rect holding `id`'s border box and every hit box under it that its
@@ -2086,18 +2194,68 @@ export class SkiaTree {
     );
   }
 
-  /** Every laid-out node as if nothing were scrolled, with its parent. */
-  #laidOutNodes(): PictureNodes {
+  /** Every laid-out node as if nothing were scrolled, with its parent; and,
+   *  when `sizes` is given, the scrollers' content extents (the frame just
+   *  painted measured them) or `sizes` itself, carried from an earlier
+   *  snapshot. */
+  #laidOutNodes(sizes?: "measure" | Map<WidgetId, ScrollSize>): PictureNodes {
     const nodes = new Map<WidgetId, LaidOutNode>();
     const parents = new Map<WidgetId, WidgetId | null>();
     const scene = new Map<WidgetId, { state: unknown; children: readonly WidgetId[] }>();
+    const scrollSizes =
+      sizes === undefined || sizes === "measure" ? new Map<WidgetId, ScrollSize>() : sizes;
     this.scene.walk((node) => {
       if (!this.layout.has(node.id)) return;
-      nodes.set(node.id, this.layout.scrollFree(node.id));
+      const laid = this.layout.scrollFree(node.id);
+      nodes.set(node.id, laid);
       parents.set(node.id, node.parent);
       scene.set(node.id, { state: node.state, children: node.children });
+      if (sizes === "measure" && laid.scrollbarGutter) {
+        const size = this.#scrollSize(node.id);
+        if (size) scrollSizes.set(node.id, size);
+      }
     });
-    return { nodes, parents, scene };
+    return sizes === undefined ? { nodes, parents, scene } : { nodes, parents, scene, scrollSizes };
+  }
+
+  /** The content extent a scroller's bars show, when it has bars. */
+  #scrollSize(id: WidgetId): ScrollSize | undefined {
+    if (!this.layout.has(id) || !this.layout.scrollFree(id).scrollbarGutter) return undefined;
+    const { scrollWidth, scrollHeight } = this.#paintScrollMetrics(id);
+    return { width: scrollWidth, height: scrollHeight };
+  }
+
+  /** The bars of the scrollers at and above `affected` whose content extent
+   *  changed since `sizes` (brought up to date): a row added to a list moves
+   *  its thumb while the list's own node stays the same. A scroller in
+   *  `whole` repaints in full anyway. `add` damages a bar (scroll-free, in
+   *  the scroller's units) where the image drew it and where it is now;
+   *  false when that does not fit. A scroller without a size then repaints
+   *  its bars: nothing said what they showed. */
+  #scrollBarDamage(
+    affected: Iterable<WidgetId>,
+    sizes: Map<WidgetId, ScrollSize>,
+    whole: ReadonlySet<WidgetId>,
+    add: (id: WidgetId, bar: Rect) => boolean,
+  ): boolean {
+    const seen = new Set<WidgetId>();
+    for (const from of affected)
+      for (
+        let at: WidgetId | null = this.scene.has(from) ? from : null;
+        at !== null && !seen.has(at);
+        at = this.scene.get(at).parent
+      ) {
+        seen.add(at);
+        const now = this.#scrollSize(at);
+        if (!now) continue;
+        const was = sizes.get(at);
+        sizes.set(at, now);
+        if (whole.has(at) || (was && was.width === now.width && was.height === now.height))
+          continue;
+        for (const bar of scrollBarRects(this.layout.scrollFree(at)))
+          if (!add(at, bar)) return false;
+      }
+    return true;
   }
 
   /** A retained point hit survives changes whose old and new hit extents
@@ -2613,8 +2771,10 @@ export class SkiaTree {
         oldExtents.get(id),
         scrollShift(id, oldParent, (at) => offsets.get(at)),
       );
+    const repainted = new Set<WidgetId>();
     for (const id of affected) {
       if (skipUnpaintedMetadata(id)) continue;
+      repainted.add(id);
       const nextExtent = currentExtent(id);
       if (
         !add(placedOld(id, oldScroll)) ||
@@ -2627,6 +2787,20 @@ export class SkiaTree {
       )
         return fail(`unbounded/area #${String(id)}`);
     }
+    const shiftedBy = (offsets: ReadonlyMap<WidgetId, ScrollOffset>) => (id: WidgetId) =>
+      scrollShift(id, oldParent, (at) => offsets.get(at));
+    if (
+      !this.#scrollBarDamage(
+        [...sceneChanged, ...affected],
+        snapshot.scrollSizes ?? new Map<WidgetId, ScrollSize>(),
+        repainted,
+        (id, bar) =>
+          add(placeExtent(bar, shiftedBy(oldScroll)(id))) &&
+          (!scrolled || add(placeExtent(bar, shiftedBy(newScroll)(id)))) &&
+          add(placeExtent(bar, this.layout.scrollShift(id))),
+      )
+    )
+      return fail("scroll bars");
     // Extend ancestor cull bounds monotonically. Removing a child need not
     // shrink them: an overestimate costs a visit, never misses a pixel.
     for (const [id, extent] of calculated) {
@@ -2711,8 +2885,45 @@ export class SkiaTree {
       this.#pictureScroll,
       maxArea,
     );
-    if (change?.damage) this.#pictureIndex = new PaintExtentIndex(this.scene, change.extents.map);
+    if (change?.damage) this.#pictureIndex = this.#patchedIndex(change.extents);
     return change;
+  }
+
+  /** The picture's cull index for `extents`: the last one patched with what
+   *  the extents' run of updates changed since the extents it was built
+   *  from, or a new one. */
+  #patchedIndex(extents: ScrollFreeExtents): PaintExtentIndex {
+    const index = this.#pictureIndex,
+      record = this.#extents,
+      since = record?.extents === extents ? record.since : undefined;
+    if (!index || !since || since.from.map !== index.extents) {
+      this.#indexedFrom(extents);
+      return new PaintExtentIndex(this.scene, extents.map);
+    }
+    index.retarget(extents.map);
+    // Child lists first: a node's entry goes into its parent's buckets.
+    for (const id of [...since.structural, ...since.touched])
+      if (extents.map.has(id) && this.scene.has(id))
+        index.updateChildren(id, this.scene.get(id).children);
+    for (const id of since.touched) {
+      const extent = extents.map.get(id);
+      const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
+      if (extent === undefined || parent === null) index.forget(id);
+      else index.update(id, parent, extent);
+    }
+    this.#indexedFrom(extents);
+    return index;
+  }
+
+  /** A cull index now holds `extents`: later updates count their changes
+   *  from them, so the index can be patched with those. */
+  #indexedFrom(extents: ScrollFreeExtents): void {
+    const record = this.#extents;
+    if (record?.extents === extents && record.laid)
+      this.#extents = {
+        ...record,
+        since: { from: extents, touched: new Set(), structural: new Set() },
+      };
   }
 
   /** What changed since `previousScene` against a snapshot of the laid-out
@@ -2746,7 +2957,8 @@ export class SkiaTree {
       );
       return null;
     }
-    const current = this.#laidOutNodes();
+    const scrollSizes = new Map(snapshot.scrollSizes);
+    const current = this.#laidOutNodes(scrollSizes);
     const nodes = current.nodes;
     const extents = this.#extentMap();
     const affected = new Set(changed);
@@ -2834,6 +3046,30 @@ export class SkiaTree {
             (at) => this.layout.scrollShift(at),
           )
         : null;
+    const barsFit = this.#scrollBarDamage(
+      [...changed, ...affected],
+      scrollSizes,
+      affected,
+      (id, bar) =>
+        add(
+          clipExtent(
+            placeExtent(bar, this.#shiftIn(id, snapshot, oldScroll)),
+            oldClip(id, oldScroll),
+          ),
+        ) &&
+        (!scrolled ||
+          add(
+            clipExtent(
+              placeExtent(bar, this.#shiftIn(id, snapshot, newScroll)),
+              oldClip(id, newScroll),
+            ),
+          )) &&
+        add(clipExtent(placeExtent(bar, this.layout.scrollShift(id)), newClip(id))),
+    );
+    if (!barsFit) {
+      noteDamageDebug(this.scene.rootId, "full repaint", "scroll bars");
+      return { damage: null, nodes: current, extents };
+    }
     for (const id of affected)
       if (
         !add(clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll))) ||
@@ -4681,7 +4917,7 @@ export class SkiaTree {
       noteDamageDebug(this.scene.rootId, "display list bounds", reason);
       return {
         damage: null,
-        snapshot: { nodes: this.#laidOutNodes(), extents: this.#extentMap(), scroll },
+        snapshot: { nodes: this.#laidOutNodes("measure"), extents: this.#extentMap(), scroll },
       };
     };
     const snapshot = this.#listSnapshot;

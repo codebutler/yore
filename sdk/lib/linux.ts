@@ -72,6 +72,15 @@ import {
   writeBootMirror,
   type BootMirrorManifest,
 } from "./linux/internal/linux-store.ts";
+import {
+  isNinePRootEnabled,
+  resetLinuxNinePRoot,
+  type LinuxNinePResetVfs,
+} from "./linux/internal/ninep-boot-plan.ts";
+import {
+  startNinePRootSession,
+  type NinePRootSession,
+} from "./linux/internal/ninep-root-session.ts";
 
 function linuxDebug(flag: string, prefix: string, payload: Record<string, unknown>) {
   if (readLocalStorage(flag) === "1") console.log(prefix, payload);
@@ -159,11 +168,23 @@ export type LinuxBootProgress =
 /**
  * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]
  */
+export interface LinuxNinePRootOption {
+  readonly enabled: boolean;
+  readonly perArchStore?: boolean;
+  readonly nixCacheBaseUrl?: string;
+  readonly trustedPublicKeys?: readonly string[];
+  readonly startSession?: typeof startNinePRootSession;
+  readonly resetVfs?: LinuxNinePResetVfs;
+}
+
 export interface KernelServiceOptions {
   vfs?: typeof vfs & { mount: typeof mountBackend };
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
+  /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562 Phase 2).
+   *  Gated off by default until external initramfs images support `rootfstype=9p` + `switch_root`. */
+  ninepRoot?: boolean | LinuxNinePRootOption;
 }
 export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
@@ -211,7 +232,14 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   // incremental CBHD frames; linux-store appends them as a durable journal.
   let stateLock: ResourceLock | null = null;
   let activeMode: NixWasmMode | null = null;
+  let ninepRootSession: NinePRootSession | null = null;
   let stateDiskBytes = DEFAULT_STATE_DISK_BYTES;
+
+  function resolveNinePRoot(): LinuxNinePRootOption {
+    if (typeof opts.ninepRoot === "boolean") return { enabled: opts.ninepRoot };
+    if (opts.ninepRoot) return opts.ninepRoot;
+    return { enabled: isNinePRootEnabled() };
+  }
   // True after a compatible guest boot export is observed. Disk progress is
   // persisted before this flips; installed metadata is committed only after
   // the export's matching final disk frame.
@@ -389,142 +417,163 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       }
       stateLock = lock;
 
-      let state = await loadLinuxState(undefined, mode);
+      const ninepRootCfg = resolveNinePRoot();
+      let state = ninepRootCfg.enabled ? null : await loadLinuxState(undefined, mode);
       // A preseeded installation pins the immutable image beneath its journal.
       // Resolve metadata first so channel updates never silently apply an old
       // writable delta to a different ext2 baseline.
       const img = await ensureLinuxImage({ mode, pinnedSource: state?.base });
 
-      if (!state) {
-        const diskBytes = img.stateBaseline?.diskBytes ?? DEFAULT_STATE_DISK_BYTES;
-        const shortfall = await vfs.storageQuotaShortfall(diskBytes);
-        if (shortfall)
-          throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
-        state = {
-          installed: false,
-          diskBytes,
-          base: img.stateBaseline?.source,
-        };
-        await saveLinuxState(state, undefined, mode);
-      } else {
-        const recovered = await recoverInterruptedLinuxInstall(state, undefined, mode);
-        if (recovered !== state) {
-          console.warn(
-            `[linux] recovering interrupted ${mode.toUpperCase()} install with no durable state disk`,
-          );
-          state = recovered;
-        }
-        // An interrupted legacy seed has no usable installed sectors. When a
-        // preseeded image is available, discard only that incomplete journal
-        // and restart from the verified baseline. Installed zero-based disks
-        // remain legacy forever and are never rebased.
-        if (!state.installed && !state.base && img.stateBaseline) {
-          await deleteStateDiskOverlay(undefined, mode);
-          state = {
-            installed: false,
-            diskBytes: img.stateBaseline.diskBytes,
-            base: img.stateBaseline.source,
-          };
-          await saveLinuxState(state, undefined, mode);
-        } else if (state.installed && !state.base && img.stateBaseline) {
-          // An earlier commit dropped `base` after first activation. Re-pin the
-          // current image so rematerialize applies the preseeded ext2 under the
-          // incremental journal instead of replaying dirties onto zeros.
-          state = { ...state, base: img.stateBaseline.source };
-          await saveLinuxState(state, undefined, mode);
-        }
-      }
-      if (state.base) {
-        if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
-          throw new Error(
-            "The Linux system baseline is missing or does not match this installation. " +
-              "Restore the pinned image or use Reset Linux.",
-          );
-        }
-      }
-      stateDiskBytes = state.diskBytes;
-      stateDiskInstalled = state.installed;
-      activeMode = mode;
-      reportBootProgress({ stage: "restoring", mode, installed: state.installed });
-      const stateImage = await materializeStateDiskImage(
-        state.diskBytes,
-        undefined,
-        mode,
-        state.base ? img.stateBaseline : undefined,
-        state.base
-          ? (written, total) => {
-              reportBootProgress({
-                stage: "restoring",
-                mode,
-                installed: state.installed,
-                written,
-                total,
-              });
-            }
-          : undefined,
-      );
-      await advertiseGuestBootDurability();
-
-      // A published guest exports the shared compatibility handoff only after
-      // activation. Import it once, then use the selected mode's namespaced
-      // current pointer; never cross-boot an MMU kernel as NOMMU (or vice versa).
       let vmlinux = img.vmlinux;
       let initramfs = img.initramfs;
-      // Import a legacy guest export before another memory mode can reuse its
-      // generation number, then boot only from this mode's durable namespace.
-      await archiveGuestBootMirror(mode, undefined, true);
-      const mirror = await loadBootMirror(undefined, mode);
-      const mirrorMode = mirror?.manifest?.mode ?? state.bootMode;
-      if (
-        mirror &&
-        state.installed &&
-        mirrorMode === mode &&
-        mirror.manifest?.kernelAbi === ENGINE_ABI &&
-        Number.isInteger(mirror.manifest.generation) &&
-        (mirror.manifest.generation as number) >= 1
-      ) {
-        vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
-        initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
-        await writeBootSelection(mirror.manifest, undefined, mode);
+      let stateImage: Uint8Array | undefined;
+      let bootCmdline: string | undefined;
+
+      if (ninepRootCfg.enabled) {
+        const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
+        ninepRootSession = await startSession({
+          engine: mode,
+          perArchStore: ninepRootCfg.perArchStore,
+          nixCacheBaseUrl: ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined,
+          trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
+        });
+        bootCmdline = ninepRootSession.buildCmdline();
+        stateDiskBytes = 0;
+        stateDiskInstalled = true;
+        activeMode = mode;
+        guestBootDirHidden = false;
+        hostBaselineMirror = null;
       } else {
-        await writeBootSelection(null, undefined, mode);
+        if (!state) {
+          const diskBytes = img.stateBaseline?.diskBytes ?? DEFAULT_STATE_DISK_BYTES;
+          const shortfall = await vfs.storageQuotaShortfall(diskBytes);
+          if (shortfall)
+            throw new Error(`Not enough storage for the Linux system disk (${shortfall}).`);
+          state = {
+            installed: false,
+            diskBytes,
+            base: img.stateBaseline?.source,
+          };
+          await saveLinuxState(state, undefined, mode);
+        } else {
+          const recovered = await recoverInterruptedLinuxInstall(state, undefined, mode);
+          if (recovered !== state) {
+            console.warn(
+              `[linux] recovering interrupted ${mode.toUpperCase()} install with no durable state disk`,
+            );
+            state = recovered;
+          }
+          // An interrupted legacy seed has no usable installed sectors. When a
+          // preseeded image is available, discard only that incomplete journal
+          // and restart from the verified baseline. Installed zero-based disks
+          // remain legacy forever and are never rebased.
+          if (!state.installed && !state.base && img.stateBaseline) {
+            await deleteStateDiskOverlay(undefined, mode);
+            state = {
+              installed: false,
+              diskBytes: img.stateBaseline.diskBytes,
+              base: img.stateBaseline.source,
+            };
+            await saveLinuxState(state, undefined, mode);
+          } else if (state.installed && !state.base && img.stateBaseline) {
+            // An earlier commit dropped `base` after first activation. Re-pin the
+            // current image so rematerialize applies the preseeded ext2 under the
+            // incremental journal instead of replaying dirties onto zeros.
+            state = { ...state, base: img.stateBaseline.source };
+            await saveLinuxState(state, undefined, mode);
+          }
+        }
+        if (state.base) {
+          if (!img.stateBaseline || img.stateBaseline.source.id !== state.base.id) {
+            throw new Error(
+              "The Linux system baseline is missing or does not match this installation. " +
+                "Restore the pinned image or use Reset Linux.",
+            );
+          }
+        }
+        const resolvedState = state;
+        stateDiskBytes = resolvedState.diskBytes;
+        stateDiskInstalled = resolvedState.installed;
+        activeMode = mode;
+        reportBootProgress({ stage: "restoring", mode, installed: resolvedState.installed });
+        stateImage = await materializeStateDiskImage(
+          resolvedState.diskBytes,
+          undefined,
+          mode,
+          resolvedState.base ? img.stateBaseline : undefined,
+          resolvedState.base
+            ? (written, total) => {
+                reportBootProgress({
+                  stage: "restoring",
+                  mode,
+                  installed: resolvedState.installed,
+                  written,
+                  total,
+                });
+              }
+            : undefined,
+        );
+        await advertiseGuestBootDurability();
+
+        // A published guest exports the shared compatibility handoff only after
+        // activation. Import it once, then use the selected mode's namespaced
+        // current pointer; never cross-boot an MMU kernel as NOMMU (or vice versa).
+        // Import a legacy guest export before another memory mode can reuse its
+        // generation number, then boot only from this mode's durable namespace.
+        await archiveGuestBootMirror(mode, undefined, true);
+        const mirror = await loadBootMirror(undefined, mode);
+        const mirrorMode = mirror?.manifest?.mode ?? state.bootMode;
+        if (
+          mirror &&
+          state.installed &&
+          mirrorMode === mode &&
+          mirror.manifest?.kernelAbi === ENGINE_ABI &&
+          Number.isInteger(mirror.manifest.generation) &&
+          (mirror.manifest.generation as number) >= 1
+        ) {
+          vmlinux = new Blob([mirror.vmlinux], { type: "application/wasm" });
+          initramfs = new Blob([mirror.initramfs], { type: "application/gzip" });
+          await writeBootSelection(mirror.manifest, undefined, mode);
+        } else {
+          await writeBootSelection(null, undefined, mode);
+        }
+        const baseline = img.stateBaseline;
+        const pinnedBaseline = !!baseline && !!state.base && baseline.source.id === state.base.id;
+        const baselineMatchesState =
+          pinnedBaseline &&
+          state.generation === baseline.generation &&
+          state.systemPath === baseline.systemPath;
+        const mirrorMatchesState =
+          !!mirror?.manifest &&
+          state.installed &&
+          mirror.manifest.mode === mode &&
+          mirror.manifest.generation === state.generation &&
+          mirror.manifest.system === state.systemPath &&
+          mirror.manifest.kernelAbi === ENGINE_ABI;
+        // The current MMU guest blocks init while it copies 50+ MiB back over
+        // software-MMU 9P, even though this host already owns those boot blobs.
+        // Hide only the boot export directory during startup. Reveal it at the
+        // shell prompt so later in-guest generation changes can still export.
+        // A rollback must see selected.json and synchronize its guest profile.
+        guestBootDirHidden =
+          mode === "mmu" &&
+          !state.pendingProfileSwitch &&
+          ((pinnedBaseline && !state.installed) || baselineMatchesState || mirrorMatchesState);
+        hostBaselineMirror =
+          guestBootDirHidden && !state.installed && baseline
+            ? {
+                manifest: {
+                  kernelAbi: ENGINE_ABI,
+                  generation: baseline.generation,
+                  system: baseline.systemPath,
+                  mode,
+                },
+                vmlinux: img.vmlinux,
+                initramfs: img.initramfs,
+                ready: false,
+              }
+            : null;
       }
-      const baseline = img.stateBaseline;
-      const pinnedBaseline = !!baseline && !!state.base && baseline.source.id === state.base.id;
-      const baselineMatchesState =
-        pinnedBaseline &&
-        state.generation === baseline.generation &&
-        state.systemPath === baseline.systemPath;
-      const mirrorMatchesState =
-        !!mirror?.manifest &&
-        state.installed &&
-        mirror.manifest.mode === mode &&
-        mirror.manifest.generation === state.generation &&
-        mirror.manifest.system === state.systemPath &&
-        mirror.manifest.kernelAbi === ENGINE_ABI;
-      // The current MMU guest blocks init while it copies 50+ MiB back over
-      // software-MMU 9P, even though this host already owns those boot blobs.
-      // Hide only the boot export directory during startup. Reveal it at the
-      // shell prompt so later in-guest generation changes can still export.
-      // A rollback must see selected.json and synchronize its guest profile.
-      guestBootDirHidden =
-        mode === "mmu" &&
-        !state.pendingProfileSwitch &&
-        ((pinnedBaseline && !state.installed) || baselineMatchesState || mirrorMatchesState);
-      hostBaselineMirror =
-        guestBootDirHidden && !state.installed && baseline
-          ? {
-              manifest: {
-                kernelAbi: ENGINE_ABI,
-                generation: baseline.generation,
-                system: baseline.systemPath,
-                mode,
-              },
-              vmlinux: img.vmlinux,
-              initramfs: img.initramfs,
-              ready: false,
-            }
-          : null;
       const guestVfs = guestBootDirHidden
         ? {
             ...baseVfs,
@@ -538,7 +587,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         kernelBytes: blobByteLength(vmlinux),
         initramfsBytes: blobByteLength(initramfs),
       };
-      reportBootProgress({ stage: "starting", mode, installed: state.installed });
+      const bootInstalled = ninepRootCfg.enabled ? true : Boolean(state?.installed);
+      reportBootProgress({ stage: "starting", mode, installed: bootInstalled });
       // Turn a kernel-worker death during boot into a real, surfaced error. The
       // vendored kernel-host's worker.onerror can only see a detail-less
       // ErrorEvent (blob-URL module worker) — it logs an opaque "[object Event]"
@@ -556,13 +606,16 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       const booted: Promise<NixSystemHandle> = bootNixSystem({
         vmlinux,
         initramfs,
-        squashfs: img.squashfs,
-        stateDisk: {
-          image: stateImage,
-          onDirty: () => {
-            scheduleDiskAutosave();
-          },
-        },
+        cmdline: bootCmdline,
+        squashfs: ninepRootCfg.enabled ? undefined : img.squashfs,
+        stateDisk: stateImage
+          ? {
+              image: stateImage,
+              onDirty: () => {
+                scheduleDiskAutosave();
+              },
+            }
+          : undefined,
         nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
         vfs: ninePVfs(guestVfs),
         onLog: (t) => {
@@ -704,16 +757,16 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         // consent prompt and brings wan0 up (sdk/system/vnet/internal — on-demand dial, shared by
         // every guest). Nothing Linux-specific to do here.
       }
-      startDiskAutosave();
-      if (state.installed && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
-      if (!state.installed || guestBootDirHidden) {
+      if (!ninepRootCfg.enabled) startDiskAutosave();
+      if (bootInstalled && !guestBootDirHidden) reportBootProgress({ stage: "ready", mode });
+      if (!bootInstalled || guestBootDirHidden) {
         try {
           const dec = new TextDecoder();
           stopInstallStatus = h.console(0).onData((bytes: Uint8Array) => {
             rememberGuestConsoleChunk(dec.decode(bytes, { stream: true }));
           });
         } catch {}
-        if (!state.installed) void reportInstallingProgress(mode);
+        if (!bootInstalled) void reportInstallingProgress(mode);
       }
       return h;
     })();
@@ -725,6 +778,10 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         message: error instanceof Error ? error.message : String(error),
       });
       stopDiskAutosave();
+      try {
+        await ninepRootSession?.dispose();
+      } catch {}
+      ninepRootSession = null;
       activeMode = null;
       stateDiskInstalled = false;
       guestBootDirHidden = false;
@@ -1108,6 +1165,10 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     bootExportExpected = null;
     handle?.kill();
     handle = null;
+    try {
+      await ninepRootSession?.dispose();
+    } catch {}
+    ninepRootSession = null;
     bootPromise = null;
     nextConsole = 0;
     freeList.length = 0;
@@ -1130,8 +1191,9 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     }
   }
 
-  /** Factory reset: wipe the installed disk and boot mirror after shutdown. */
-  async function resetLinux(opts: { keepHome?: boolean } = {}) {
+  /** Factory reset: wipe the installed disk and boot mirror (or `appDataFolder("linux")`
+   *  when 9P root mode is enabled) after shutdown. */
+  async function resetLinux(resetOpts: { keepHome?: boolean } = {}) {
     let lock = stateLock;
     if (!lock) {
       lock = await acquireResourceLock(LINUX_LOCK_NAME);
@@ -1145,7 +1207,14 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // VFS commit manifests are removed. A contender must not cold-boot in
       // the gap between shutdown and reset.
       await shutdown({ releaseLock: false });
-      await resetLinuxState(opts);
+      const ninepRootCfg = resolveNinePRoot();
+      if (ninepRootCfg.enabled) {
+        await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? opts.vfs ?? vfs, {
+          deleteHome: !resetOpts.keepHome,
+        });
+      } else {
+        await resetLinuxState(resetOpts);
+      }
     } finally {
       try {
         await lock.release();

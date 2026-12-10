@@ -1,13 +1,23 @@
 // Thin async client for the worker-side 9P2000.L Linux root server (#2562).
 //
 // Follows `.claude/rules/workers.md`: spawns the module worker lazily,
-// transfers 9P request/reply ArrayBuffers, rejects all in-flight calls on
-// worker error, and cleanly terminates on dispose.
+// transfers 9P request/reply ArrayBuffers and dedicated worker-to-worker
+// MessagePorts, rejects all in-flight calls on worker error, and cleanly
+// terminates on dispose.
 
 import { createModuleWorker, type ModuleWorker } from "../../../platform/make-worker.ts";
 import type { LinuxRootCachePolicy, LinuxRootFsMetrics } from "./linux-root-fs.ts";
 import type { NinePRootServerStats } from "./ninep-root-server.ts";
-import type { NinePRootWorkerReply, NinePRootWorkerRequest } from "./ninep-root-protocol.ts";
+import type {
+  NinePPortCacheMode,
+  NinePRootPortAttachConfig,
+  NinePRootWorkerReply,
+  NinePRootWorkerRequest,
+} from "./ninep-root-protocol.ts";
+import type {
+  NixStoreMaterializerConfig,
+  NixStoreMaterializerMetrics,
+} from "./nix-store-materializer.ts";
 
 const WORKER_URL = new URL("./ninep-root-worker.ts", import.meta.url);
 
@@ -15,16 +25,40 @@ export interface NinePRootClientOptions {
   readonly rootSubPath?: string;
   readonly cachePolicy?: LinuxRootCachePolicy;
   readonly maxMsize?: number;
+  readonly nixStore?: NixStoreMaterializerConfig;
   /** Optional custom worker factory (for tests). */
   readonly createWorker?: () => ModuleWorker;
+}
+
+export interface AttachedNinePPortInfo {
+  readonly cid: number;
+  readonly msize: number;
+  readonly mountTag: string;
+  readonly aname: string;
+  readonly cacheMode: NinePPortCacheMode;
+  readonly readOnly: boolean;
+}
+
+export interface ConnectedNinePChannel extends AttachedNinePPortInfo {
+  /** Peer port ready to transfer directly into a Linux kernel worker. */
+  readonly port: MessagePort;
 }
 
 export interface NinePRootClient {
   init(): Promise<{ msize: number; cachePolicy: LinuxRootCachePolicy }>;
   handle(reqBytes: Uint8Array, cid?: number): Promise<Uint8Array<ArrayBuffer>>;
+  /** Transfer `port` directly into `ninep-root-worker.ts` for zero-main-thread-hop 9P I/O. */
+  attachPort(port: MessagePort, config: NinePRootPortAttachConfig): Promise<AttachedNinePPortInfo>;
+  /** Allocate a `MessageChannel`, transfer one end into `ninep-root-worker.ts`, and return the peer port. */
+  connectChannel(config: NinePRootPortAttachConfig): Promise<ConnectedNinePChannel>;
+  configureNixStore(config: NixStoreMaterializerConfig | null): Promise<void>;
   setCachePolicy(cachePolicy: LinuxRootCachePolicy): Promise<void>;
   invalidate(path?: string): Promise<void>;
-  stats(): Promise<{ server: NinePRootServerStats; fs: LinuxRootFsMetrics }>;
+  stats(): Promise<{
+    server: NinePRootServerStats;
+    fs: LinuxRootFsMetrics;
+    nixStore?: NixStoreMaterializerMetrics;
+  }>;
   dispose(): Promise<void>;
 }
 
@@ -70,7 +104,7 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
     return spawned;
   }
 
-  function call(request: RequestBody, transfer?: ArrayBuffer[]): Promise<NinePRootWorkerReply> {
+  function call(request: RequestBody, transfer?: Transferable[]): Promise<NinePRootWorkerReply> {
     return new Promise((resolve, reject) => {
       let target: ModuleWorker;
       try {
@@ -87,6 +121,25 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
     });
   }
 
+  async function attachPort(
+    port: MessagePort,
+    config: NinePRootPortAttachConfig,
+  ): Promise<AttachedNinePPortInfo> {
+    const reply = await call({ op: "attachPort", port, config }, [port]);
+    if (!reply.ok) throw new Error(reply.error);
+    if (reply.op !== "attachPort") {
+      throw new Error(`Unexpected 9P root worker reply: ${reply.op}`);
+    }
+    return {
+      cid: reply.cid,
+      msize: reply.msize,
+      mountTag: reply.mountTag,
+      aname: reply.aname,
+      cacheMode: reply.cacheMode,
+      readOnly: reply.readOnly,
+    };
+  }
+
   return {
     async init() {
       const reply = await call({
@@ -94,6 +147,7 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
         rootSubPath: options.rootSubPath,
         cachePolicy: options.cachePolicy,
         maxMsize: options.maxMsize,
+        nixStore: options.nixStore,
       });
       if (!reply.ok) throw new Error(reply.error);
       if (reply.op !== "init") throw new Error(`Unexpected 9P root worker reply: ${reply.op}`);
@@ -110,6 +164,25 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
       return new Uint8Array(reply.data);
     },
 
+    attachPort,
+
+    async connectChannel(config) {
+      const channel = new MessageChannel();
+      try {
+        const info = await attachPort(channel.port2, config);
+        return { ...info, port: channel.port1 };
+      } catch (error) {
+        channel.port1.close();
+        channel.port2.close();
+        throw error;
+      }
+    },
+
+    async configureNixStore(config) {
+      const reply = await call({ op: "configureNixStore", config });
+      if (!reply.ok) throw new Error(reply.error);
+    },
+
     async setCachePolicy(cachePolicy) {
       const reply = await call({ op: "setCachePolicy", cachePolicy });
       if (!reply.ok) throw new Error(reply.error);
@@ -124,7 +197,11 @@ export function createNinePRootClient(options: NinePRootClientOptions = {}): Nin
       const reply = await call({ op: "stats" });
       if (!reply.ok) throw new Error(reply.error);
       if (reply.op !== "stats") throw new Error(`Unexpected 9P root worker reply: ${reply.op}`);
-      return { server: reply.server, fs: reply.fs };
+      return {
+        server: reply.server,
+        fs: reply.fs,
+        ...(reply.nixStore ? { nixStore: reply.nixStore } : {}),
+      };
     },
 
     async dispose() {

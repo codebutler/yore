@@ -32,14 +32,34 @@ import {
   type P9Reply,
 } from "./ninep-protocol.ts";
 import { createPosixLockTable, type PosixLockTable } from "./posix-locks.ts";
-import type { LinuxRootFs, LinuxRootOpenHandle, LinuxRootStat } from "./linux-root-fs.ts";
+import type {
+  LinuxRootCacheMode,
+  LinuxRootFs,
+  LinuxRootOpenHandle,
+  LinuxRootStat,
+} from "./linux-root-fs.ts";
+import type { NixStoreMaterializer } from "./nix-store-materializer.ts";
 import type { PosixNodeKind } from "../../../system/files/internal/linux-posix.ts";
+
+export interface NinePRootConnectionConfig {
+  readonly mountTag?: string;
+  /** Guest-root-relative prefix anchored when this connection sends Tattach. */
+  readonly anamePrefix?: string;
+  /** Coherence mode advertised for this mount (`"loose"` or `"none"`). */
+  readonly cacheMode?: LinuxRootCacheMode;
+  /** Reject mutating 9P requests on this connection with EROFS. */
+  readonly readOnly?: boolean;
+  /** Ensure the attach prefix directory exists on Tattach (useful for `/nix/store/<arch>`). */
+  readonly autoCreateAttachDir?: boolean;
+}
 
 export interface NinePRootServerOptions {
   readonly fs: LinuxRootFs;
   readonly locks?: PosixLockTable;
   /** Maximum negotiated message size in bytes (default: 512 KiB). */
   readonly maxMsize?: number;
+  /** Optional lazy `/nix/store` NAR materializer invoked on first lookup miss. */
+  readonly nixStore?: NixStoreMaterializer | null;
   /** Optional RPC trace callback for diagnostics. */
   readonly trace?: (line: string) => void;
 }
@@ -55,6 +75,9 @@ export interface NinePRootServerStats {
 
 export interface NinePRootServer {
   handle(reqBytes: Uint8Array, cid?: number): Promise<Uint8Array<ArrayBuffer>>;
+  registerConnection(cid: number, config: NinePRootConnectionConfig): void;
+  unregisterConnection(cid: number): Promise<void>;
+  setNixStoreMaterializer(materializer: NixStoreMaterializer | null): void;
   readonly msize: number;
   readonly locks: PosixLockTable;
   stats(): NinePRootServerStats;
@@ -85,6 +108,7 @@ interface FidState {
 interface ConnState {
   msize: number;
   readonly fids: Map<number, FidState>;
+  config: NinePRootConnectionConfig;
 }
 
 const DEFAULT_MAX_MSIZE = 512 * 1024;
@@ -187,6 +211,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
   const { fs, trace } = options;
   const locks = options.locks ?? createPosixLockTable();
   const maxMsize = options.maxMsize ?? DEFAULT_MAX_MSIZE;
+  let nixStore: NixStoreMaterializer | null = options.nixStore ?? null;
 
   const conns = new Map<number, ConnState>();
   let latestMsize = maxMsize;
@@ -198,10 +223,16 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
   function connFor(cid: number): ConnState {
     let conn = conns.get(cid);
     if (!conn) {
-      conn = { msize: maxMsize, fids: new Map() };
+      conn = { msize: maxMsize, fids: new Map(), config: {} };
       conns.set(cid, conn);
     }
     return conn;
+  }
+
+  function requireWritable(conn: ConnState): void {
+    if (conn.config.readOnly) {
+      throw p9Error(P9_ERRNO.EROFS);
+    }
   }
 
   function requireFid(cid: number, fid: number): FidState {
@@ -225,17 +256,42 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
     f.xattrReadBuf = null;
   }
 
-  async function resolveAttachInode(aname: string): Promise<string> {
-    const clean = aname.replace(/^\/+/, "").replace(/\/+$/, "");
-    if (!clean) return fs.rootInodeId;
+  async function resolveAttachInode(conn: ConnState, aname: string): Promise<string> {
+    const prefixClean = (conn.config.anamePrefix ?? "").replace(/^\/+/, "").replace(/\/+$/, "");
+    const reqClean = aname.replace(/^\/+/, "").replace(/\/+$/, "");
+    const combined =
+      prefixClean && reqClean ? `${prefixClean}/${reqClean}` : prefixClean || reqClean;
+    if (!combined) return fs.rootInodeId;
     let cur = fs.rootInodeId;
-    for (const seg of clean.split("/")) {
-      if (!seg || seg === ".") continue;
-      const next = await fs.lookup(cur, seg);
+    const prefixSegCount = prefixClean ? prefixClean.split("/").filter(Boolean).length : 0;
+    const segs = combined.split("/").filter((seg) => seg && seg !== ".");
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (!seg) continue;
+      let next = await fs.lookup(cur, seg);
+      if (!next && conn.config.autoCreateAttachDir && i < prefixSegCount) {
+        try {
+          next = await fs.mkdir(cur, seg, 0o755, 0, 0);
+        } catch {
+          next = await fs.lookup(cur, seg);
+        }
+      }
       if (!next) throw p9Error(P9_ERRNO.ENOENT);
       cur = next.inodeId;
     }
     return cur;
+  }
+
+  async function lookupWithLazyNixStore(
+    dirInodeId: string,
+    seg: string,
+  ): Promise<LinuxRootStat | null> {
+    const existing = await fs.lookup(dirInodeId, seg);
+    if (existing) return existing;
+    if (!nixStore || !nixStore.isStoreEntryName(seg)) return null;
+    const dirPath = fs.pathOfInode(dirInodeId);
+    if (dirPath !== nixStore.storeDirPath) return null;
+    return await nixStore.ensureMaterialized(seg);
   }
 
   async function loadDirents(dirInodeId: string): Promise<P9Dirent[]> {
@@ -268,7 +324,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         throw p9Error(P9_ERRNO.EOPNOTSUPP);
 
       case P9.Tattach: {
-        const inodeId = await resolveAttachInode(msg.aname);
+        const inodeId = await resolveAttachInode(c, msg.aname);
         const st = await fs.getattr(inodeId);
         const uid = msg.n_uname === 0xffffffff ? 0 : msg.n_uname >>> 0;
         c.fids.set(msg.fid, {
@@ -298,7 +354,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         for (let i = 0; i < msg.wnames.length; i++) {
           const seg = msg.wnames[i];
           if (seg === undefined) throw p9Error(P9_ERRNO.EINVAL);
-          const next = await fs.lookup(curInodeId, seg);
+          const next = await lookupWithLazyNixStore(curInodeId, seg);
           if (!next) {
             if (i === 0) throw p9Error(P9_ERRNO.ENOENT);
             break;
@@ -360,6 +416,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tsetattr: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         await fs.setattr(f.inodeId, {
           valid: msg.valid,
@@ -375,11 +432,16 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
 
       case P9.Tlopen: {
         const f = requireFid(cid, msg.fid);
+        const isTmpFile = (msg.flags & P9_DOTL_O.TMPFILE) === P9_DOTL_O.TMPFILE;
+        const wantsWrite =
+          isTmpFile ||
+          (msg.flags & 0x3) !== 0 ||
+          (msg.flags & (P9_DOTL_O.CREAT | P9_DOTL_O.TRUNC)) !== 0;
+        if (wantsWrite) requireWritable(c);
         if (f.handle) {
           await fs.close(f.handle);
           f.handle = null;
         }
-        const isTmpFile = (msg.flags & P9_DOTL_O.TMPFILE) === P9_DOTL_O.TMPFILE;
         if (isTmpFile) {
           const created = await fs.createTmpFile(f.inodeId, 0o600, f.uid, f.gid, msg.flags);
           f.inodeId = created.stat.inodeId;
@@ -397,6 +459,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tlcreate: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         if (f.handle) {
           await fs.close(f.handle);
@@ -448,6 +511,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Twrite: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         if (f.xattrWrite) {
           const xw = f.xattrWrite;
@@ -486,12 +550,14 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tmkdir: {
+        requireWritable(c);
         const dir = requireFid(cid, msg.dfid);
         const st = await fs.mkdir(dir.inodeId, msg.name, msg.mode, dir.uid, msg.gid);
         return { type: P9.Rmkdir, qid: qidFromStat(st) };
       }
 
       case P9.Tsymlink: {
+        requireWritable(c);
         const dir = requireFid(cid, msg.fid);
         const st = await fs.symlink(dir.inodeId, msg.name, msg.symtgt, dir.uid, msg.gid);
         return { type: P9.Rsymlink, qid: qidFromStat(st) };
@@ -503,6 +569,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tmknod: {
+        requireWritable(c);
         const dir = requireFid(cid, msg.dfid);
         const st = await fs.mknod(
           dir.inodeId,
@@ -517,6 +584,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tlink: {
+        requireWritable(c);
         const dir = requireFid(cid, msg.dfid);
         const target = requireFid(cid, msg.fid);
         await fs.link(target.inodeId, dir.inodeId, msg.name);
@@ -524,6 +592,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Trename: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         const dstDir = requireFid(cid, msg.dfid);
         if (!f.parentInodeId || !f.entryName) {
@@ -536,6 +605,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Trenameat: {
+        requireWritable(c);
         const oldDir = requireFid(cid, msg.olddirfid);
         const newDir = requireFid(cid, msg.newdirfid);
         await fs.rename(oldDir.inodeId, msg.oldname, newDir.inodeId, msg.newname);
@@ -543,6 +613,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tunlinkat: {
+        requireWritable(c);
         const dir = requireFid(cid, msg.dirfid);
         const isDir = (msg.flags & P9_AT_REMOVEDIR) !== 0;
         const target = await fs.lookup(dir.inodeId, msg.name);
@@ -556,6 +627,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Tremove: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         const parentId = f.parentInodeId;
         const entryName = f.entryName;
@@ -651,6 +723,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       }
 
       case P9.Txattrcreate: {
+        requireWritable(c);
         const f = requireFid(cid, msg.fid);
         if (!msg.name || msg.name.includes("\0")) {
           throw p9Error(P9_ERRNO.EINVAL);
@@ -707,6 +780,22 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
       return latestMsize;
     },
     locks,
+    registerConnection(cid, config) {
+      const conn = connFor(cid);
+      conn.config = { ...config };
+    },
+    async unregisterConnection(cid) {
+      const conn = conns.get(cid);
+      if (!conn) return;
+      for (const f of conn.fids.values()) {
+        await closeFidState(f).catch(() => undefined);
+      }
+      conn.fids.clear();
+      conns.delete(cid);
+    },
+    setNixStoreMaterializer(materializer) {
+      nixStore = materializer;
+    },
     async handle(reqBytes, cid = 0) {
       requests += 1;
       let tag = peekP9Tag(reqBytes);

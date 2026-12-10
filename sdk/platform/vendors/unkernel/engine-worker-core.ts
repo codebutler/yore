@@ -1,6 +1,7 @@
 import { attachGpu } from "./gpu-bridge.ts";
 import { soundSinkOverPort } from "./sound-bridge.ts";
 import { portFs } from "./yore-fs.ts";
+import { createNinePPortFs } from "./ninep-port-fs.ts";
 import { bridgeVsock } from "./vsock-bridge.ts";
 import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
@@ -37,6 +38,7 @@ export interface EngineWorkerDeps {
   attachGpu?: typeof attachGpu;
   bridgeVsock?: typeof bridgeVsock;
   portFs?: typeof portFs;
+  createNinePPortFs?: typeof createNinePPortFs;
   workerNetDevice?: typeof workerNetDevice;
   soundSinkOverPort?: typeof soundSinkOverPort;
   hasSyncAccessHandle?: () => boolean;
@@ -53,6 +55,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
   let stopGpu: (() => void) | undefined;
   let stopDisplay: (() => void) | undefined;
   let stopVsock: (() => void) | undefined;
+  const stopNinePRootMounts: (() => Promise<void>)[] = [];
   let debug = false;
   let logSync: UnkernelLog = unkernelLog("sync", false);
   let lastImageErrorAt = -Infinity;
@@ -208,11 +211,39 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
       const result = await vm.exec("sh", ["-c", "exit 0"]);
       if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
       await vm.mount("/mnt/yore", (deps.portFs ?? portFs)(request.files));
+      if (request.ninepRoot?.enabled) {
+        const makePortFs = deps.createNinePPortFs ?? createNinePPortFs;
+        if (request.ninepRoot.rootPort) {
+          const rootFs = makePortFs(request.ninepRoot.rootPort, {
+            aname: "/",
+            cacheMode: "none",
+            readOnly: false,
+          });
+          stopNinePRootMounts.push(async () => {
+            await rootFs.close();
+          });
+          await vm.mount(request.ninepRoot.rootMountPoint ?? "/mnt/linux-root", rootFs);
+        }
+        if (request.ninepRoot.nixStorePort) {
+          const nixStoreFs = makePortFs(request.ninepRoot.nixStorePort, {
+            aname: "/",
+            cacheMode: "loose",
+            readOnly: true,
+          });
+          stopNinePRootMounts.push(async () => {
+            await nixStoreFs.close();
+          });
+          await vm.mount(request.ninepRoot.nixStoreMountPoint ?? "/nix/store", nixStoreFs, {
+            readOnly: true,
+          });
+        }
+      }
       booted = true;
       progress("ready");
       send({ t: "booted", ms: now() - start });
     } catch (err) {
       closeAllPtys();
+      await Promise.allSettled(stopNinePRootMounts.splice(0).map((stop) => stop()));
       stopGpu?.();
       stopGpu = undefined;
       stopDisplay?.();
@@ -367,6 +398,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           // failure with op:shutdown after the VM has stopped.
           booted = false;
           closeAllPtys();
+          await Promise.allSettled(stopNinePRootMounts.splice(0).map((stop) => stop()));
           stopGpu?.();
           stopGpu = undefined;
           stopDisplay?.();

@@ -1,6 +1,21 @@
 export const portNames = ["net", "vsock", "wayland", "sound", "files", "gpu"] as const;
 export type EnginePorts = Record<(typeof portNames)[number], MessagePort>;
 
+export interface NinePRootBootConfig {
+  readonly enabled: boolean;
+  readonly arch?: string;
+  readonly nixStoreAname?: string;
+  /** Mount point inside the guest for the coherent `/` 9P root export
+   *  (defaults to `"/mnt/linux-root"` until initramfs `switch_root` ships). */
+  readonly rootMountPoint?: string;
+  /** Mount point inside the guest for the loose `/nix/store` 9P export (default `"/nix/store"`). */
+  readonly nixStoreMountPoint?: string;
+  /** Dedicated worker-to-worker MessagePort to `ninep-root-worker.ts` for `/` & `/home` (`cache=none`). */
+  readonly rootPort?: MessagePort;
+  /** Dedicated worker-to-worker MessagePort to `ninep-root-worker.ts` for `/nix/store` (`cache=loose`). */
+  readonly nixStorePort?: MessagePort;
+}
+
 export interface Boot {
   t: "boot";
   glScanout?: boolean;
@@ -13,6 +28,7 @@ export interface Boot {
   cmdline: string;
   memoryMiB: number;
   cpus?: number;
+  ninepRoot?: NinePRootBootConfig;
 }
 
 export type ToWorker =
@@ -57,16 +73,62 @@ export type FromWorker =
   | { t: "synced" }
   | { t: "exited" };
 
-export function buildCmdline(o: { user: string; host: string; reset?: "system" }): string {
-  return `console=hvc0 rdinit=/init kw.wayland=1 yore.user=${o.user} yore.host=${o.host}${o.reset ? " yore.reset=system" : ""}`;
+export function buildCmdline(o: {
+  user: string;
+  host: string;
+  reset?: "system";
+  ninepRoot?: {
+    rootTag?: string;
+    nixStoreTag?: string;
+    nixStoreAname?: string;
+    arch?: string;
+    msize?: number;
+  };
+}): string {
+  const parts = [`console=hvc0`, `rdinit=/init`, `kw.wayland=1`];
+  if (o.ninepRoot) {
+    const rootTag = o.ninepRoot.rootTag ?? "linuxroot";
+    const nixStoreTag = o.ninepRoot.nixStoreTag ?? "nixstore";
+    const nixStoreAname = o.ninepRoot.nixStoreAname ?? "/nix/store";
+    const msize = o.ninepRoot.msize ?? 512 * 1024;
+    parts.push(
+      `root=${rootTag}`,
+      `rootfstype=9p`,
+      `rootflags=trans=vsock,version=9p2000.L,msize=${String(msize)},cache=none`,
+      `rw`,
+      `yore.root=9p`,
+      `yore.switch_root=1`,
+    );
+    if (o.ninepRoot.arch) parts.push(`yore.arch=${o.ninepRoot.arch}`);
+    parts.push(
+      `yore.nixstore=${nixStoreTag}`,
+      `yore.nixstore_aname=${nixStoreAname}`,
+      `yore.nixstore_flags=trans=vsock,version=9p2000.L,msize=${String(msize)},cache=loose,ro`,
+    );
+  }
+  parts.push(`yore.user=${o.user}`, `yore.host=${o.host}`);
+  if (o.reset) parts.push(`yore.reset=system`);
+  return parts.join(" ");
 }
 
 export function parseCmdline(cmdline: string): {
   user?: string;
   host?: string;
   reset?: "system";
+  rootfstype?: string;
+  switchRoot?: boolean;
+  arch?: string;
+  nixStoreAname?: string;
 } {
-  const result: { user?: string; host?: string; reset?: "system" } = {};
+  const result: {
+    user?: string;
+    host?: string;
+    reset?: "system";
+    rootfstype?: string;
+    switchRoot?: boolean;
+    arch?: string;
+    nixStoreAname?: string;
+  } = {};
   for (const token of cmdline.split(" ")) {
     if (token.startsWith("yore.user=")) {
       const value = token.slice("yore.user=".length);
@@ -76,6 +138,17 @@ export function parseCmdline(cmdline: string): {
       if (value) result.host = value;
     } else if (token === "yore.reset=system") {
       result.reset = "system";
+    } else if (token.startsWith("rootfstype=")) {
+      const value = token.slice("rootfstype=".length);
+      if (value) result.rootfstype = value;
+    } else if (token === "yore.switch_root=1") {
+      result.switchRoot = true;
+    } else if (token.startsWith("yore.arch=")) {
+      const value = token.slice("yore.arch=".length);
+      if (value) result.arch = value;
+    } else if (token.startsWith("yore.nixstore_aname=")) {
+      const value = token.slice("yore.nixstore_aname=".length);
+      if (value) result.nixStoreAname = value;
     }
   }
   return result;

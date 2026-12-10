@@ -1866,6 +1866,10 @@ export class SkiaTree {
   #pictureScale = 1;
   #pictureTitle: { id: WidgetId; rect: Rect; typography: TypographyState } | null = null;
   #pictureBacking: Surface | null = null;
+  /** A software backing's partial repaints draw here first, unclipped, and
+   *  only their damage is copied back (`#repaintDamage`). Same size as the
+   *  backing; none for a GPU backing. */
+  #damageScratch: Surface | null = null;
   #pictureContext: object | null = null;
   #pictureOrigin = { left: 0, top: 0 };
   /** `#pictureOrigin` quantized in device pixels, as `prepare` keys it. */
@@ -1926,6 +1930,8 @@ export class SkiaTree {
     this.cachedPicture = null;
     this.#pictureBacking?.dispose();
     this.#pictureBacking = null;
+    this.#damageScratch?.dispose();
+    this.#damageScratch = null;
     this.#pictureContext = null;
     this.#pictureNodes = null;
     this.#pictureExtents = null;
@@ -4397,9 +4403,7 @@ export class SkiaTree {
       )
         this.releasePicture();
       if (!this.#pictureBacking) {
-        // Reserve before allocation; the estimate includes transient COW
-        // storage even though a live surface and its snapshot normally share.
-        if (!windowPictures.reserve(this, width * height * 8)) {
+        const refused = () => {
           this.releasePicture();
           noteWindowPicture(this.scene.rootId, "direct");
           this.#tracePaint(
@@ -4408,15 +4412,38 @@ export class SkiaTree {
             () => `${String(width)}x${String(height)} raster refused`,
           );
           this.#blitPlan = { kind: "direct" };
-          return "bounds";
-        }
-        this.#pictureBacking = into.makeSurface({
+          return "bounds" as const;
+        };
+        // Reserve before allocation; the estimate includes transient COW
+        // storage even though a live surface and its snapshot normally share.
+        // A software backing repaints damage through a scratch of its size
+        // (`#repaintDamage`): another 4 bytes a pixel. The backing is made
+        // from the target's canvas, so the target says which it will be.
+        const bytes = (software: boolean) => width * height * (software ? 12 : 8);
+        const expected = !this.target.surface.reportBackendTypeIsGPU();
+        if (!windowPictures.reserve(this, bytes(expected))) return refused();
+        const info = {
           width,
           height,
           alphaType: kit.AlphaType.Premul,
           colorType: kit.ColorType.RGBA_8888,
           colorSpace: kit.ColorSpace.SRGB,
-        });
+        };
+        this.#pictureBacking = into.makeSurface(info);
+        const software = this.#pictureBacking?.reportBackendTypeIsGPU() === false;
+        if (
+          this.#pictureBacking &&
+          software !== expected &&
+          !windowPictures.reserve(this, bytes(software))
+        )
+          return refused();
+        if (this.#pictureBacking && software) {
+          this.#damageScratch = into.makeSurface(info);
+          if (!this.#damageScratch) {
+            this.#pictureBacking.dispose();
+            this.#pictureBacking = null;
+          }
+        }
       }
       const backing = this.#pictureBacking;
       if (!backing) {
@@ -4586,6 +4613,16 @@ export class SkiaTree {
           colorSpace: kit.ColorSpace.SRGB,
         })
       : null;
+    // A software raster clips a path's edges to the clip whenever the path
+    // is not inside it, so a stroke or rounded corner the damage rect cuts
+    // would rasterize differently from a full paint, inside the rect too
+    // (a scroll bar's arrow 8 levels apart, a rounded corner 45). There the
+    // damage paints into the scratch with no clip, as a full paint does,
+    // and only its pixels are copied in. A GPU raster does not depend on
+    // the clip (Metal and WebGL: 0), so it paints in place, clipped.
+    const scratch = this.#damageScratch;
+    const copyBack = scratch ? new kit.Paint() : null;
+    copyBack?.setBlendMode(kit.BlendMode.Src);
     try {
       for (const damaged of damage) {
         // Out to whole raster pixels. At a fractional scale an edge can land
@@ -4606,27 +4643,58 @@ export class SkiaTree {
           width: (right - left) / scale,
           height: (bottom - top) / scale,
         };
+        const cull: PaintCull = {
+          rect,
+          extent: (id) => this.#paintExtent(id),
+          children: (id) => this.#indexChildren(id, rect),
+        };
+        const bounds = kit.LTRBRect(left, top, right, bottom);
+        if (scratch && copyBack) {
+          const canvas = scratch.getCanvas();
+          canvas.save();
+          try {
+            canvas.clipRect(bounds, kit.ClipOp.Intersect, false);
+            canvas.clear(kit.TRANSPARENT);
+          } finally {
+            canvas.restore();
+          }
+          canvas.save();
+          try {
+            canvas.scale(scale, scale);
+            canvas.translate(-origin.left, -origin.top);
+            paint(canvas, cull, true);
+          } finally {
+            canvas.restore();
+          }
+          // A snapshot is cut to the surface: copy only what is on it.
+          const keptLeft = Math.max(0, left),
+            keptTop = Math.max(0, top),
+            keptRight = Math.min(scratch.width(), right),
+            keptBottom = Math.min(scratch.height(), bottom);
+          if (keptLeft < keptRight && keptTop < keptBottom) {
+            const pixels = scratch.makeImageSnapshot([keptLeft, keptTop, keptRight, keptBottom]);
+            try {
+              target.drawImage(pixels, keptLeft, keptTop, copyBack);
+            } finally {
+              pixels.delete();
+            }
+          }
+          continue;
+        }
         target.save();
         try {
-          target.clipRect(kit.LTRBRect(left, top, right, bottom), kit.ClipOp.Intersect, false);
+          target.clipRect(bounds, kit.ClipOp.Intersect, false);
           target.scale(scale, scale);
           target.translate(-origin.left, -origin.top);
           target.clear(kit.TRANSPARENT);
-          paint(
-            target,
-            {
-              rect,
-              extent: (id) => this.#paintExtent(id),
-              children: (id) => this.#indexChildren(id, rect),
-            },
-            true,
-          );
+          paint(target, cull, true);
         } finally {
           target.restore();
         }
       }
       this.cachedPicture = backing.makeImageSnapshot();
     } finally {
+      copyBack?.delete();
       if (!this.cachedPicture) this.releasePicture();
     }
     return before;

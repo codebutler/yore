@@ -606,6 +606,9 @@ class Surface extends NativeResource implements API.SkiaSurface {
       this.#context.symbols.ys_surface_canvas(this.handle),
     ));
   }
+  reportBackendTypeIsGPU() {
+    return this.#context.status(this.#context.symbols.ys_surface_gpu_backed(this.handle)) === 1;
+  }
   flush() {
     timed(this.#context.diagnostic, "surface.flush", () =>
       this.#context.status(this.#context.symbols.ys_surface_flush(this.handle)),

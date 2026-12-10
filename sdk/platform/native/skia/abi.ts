@@ -94,6 +94,7 @@ export const symbols = {
   ys_paragraph_paint: { args: ["u32", "u32", "f32", "f32"], returns: "i32" },
   ys_surface_width: { args: ["u32"], returns: "f64" },
   ys_surface_height: { args: ["u32"], returns: "f64" },
+  ys_surface_gpu_backed: { args: ["u32"], returns: "i32" },
   ys_surface_flush: { args: ["u32"], returns: "i32" },
   ys_canvas_read: {
     args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length", "i32"],

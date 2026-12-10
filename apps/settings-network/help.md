@@ -51,6 +51,39 @@ register a listener but declare no proxy, so they have no keyed address.
 - **This machine → Identity address (IPv6)** — this PC's keyed `/128`. Surf
   answers here with no DNS name involved at all.
 
+### HTTPS (`*.yore.internal`) & Local CA
+
+Surf also terminates **TLS 1.3** on port **443** for `*.yore.internal` using a
+per-profile Root CA (`Yore Local CA`, ECDSA P-256). Leaf certificates are minted
+on demand exclusively for `*.yore.internal` SNI hostnames (public domains are
+rejected with `unrecognized_name`).
+
+Guests can retrieve the public Root CA certificate via any of:
+
+- **HTTP gateway:** `http://10.0.2.1/.yore/ca.pem` (or `http://yore.internal/.yore/ca.pem`)
+- **`/Ctl` bridge (`:1024` or vsock):** `printf 'CAGET 0\n' | nc 10.0.2.1 1024`
+- **9P YoreFS mount:** `<mount>/Home/Library/vnet/yore-local-ca.pem`
+
+To trust `Yore Local CA` inside a guest OS:
+
+- **Linux (Debian / Ubuntu / Alpine):**
+  ```sh
+  curl -fsSL http://10.0.2.1/.yore/ca.pem -o /usr/local/share/ca-certificates/yore-local-ca.crt
+  update-ca-certificates
+  ```
+  (Or per-command: `curl --cacert yore-local-ca.pem https://…` / `SSL_CERT_FILE=yore-local-ca.pem`.)
+- **Windows:**
+  ```cmd
+  curl -fsSL http://10.0.2.1/.yore/ca.pem -o yore-local-ca.crt
+  certutil -addstore -f Root yore-local-ca.crt
+  ```
+- **macOS:**
+  ```sh
+  curl -fsSL http://10.0.2.1/.yore/ca.pem -o yore-local-ca.pem
+  sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain yore-local-ca.pem
+  ```
+- **Firefox / Gecko:** Settings → Privacy & Security → View Certificates → Authorities → Import `yore-local-ca.pem`.
+
 ## Internet
 
 - A Wisp uplink carries off-LAN IPv4 and IPv6. It is on by default through

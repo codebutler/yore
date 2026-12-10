@@ -26,6 +26,8 @@ export interface ProxyConn {
   protocol: string;
   /** Dest IPv6 text the guest connected to. */
   destAddr: string;
+  /** Verified TLS SNI hostname when terminated over TLS (e.g. port 443). */
+  tlsSni?: string;
   socket: TcpConn;
 }
 

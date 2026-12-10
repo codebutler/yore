@@ -97,4 +97,30 @@ describe("proxy directory fallback", () => {
     await handleConnection(conn);
     expect(out()).toContain("Surf directory");
   });
+
+  test("GET and HEAD /.yore/ca.pem serve the Local CA PEM; POST returns 405", async () => {
+    const { conn: getConn, out: getOut } = connFor(
+      "GET /.yore/ca.pem HTTP/1.1\r\nHost: 10.0.2.1\r\n\r\n",
+      "",
+    );
+    await handleConnection(getConn);
+    expect(getOut()).toContain("HTTP/1.1 200 OK");
+    expect(getOut()).toContain("content-type: application/x-pem-file");
+    expect(getOut()).toContain("-----BEGIN CERTIFICATE-----");
+
+    const { conn: headConn, out: headOut } = connFor(
+      "HEAD /.yore/ca.pem HTTP/1.1\r\nHost: 10.0.2.1\r\n\r\n",
+      "",
+    );
+    await handleConnection(headConn);
+    expect(headOut()).toContain("HTTP/1.1 200 OK");
+    expect(headOut()).not.toContain("-----BEGIN CERTIFICATE-----");
+
+    const { conn: postConn, out: postOut } = connFor(
+      "POST /.yore/ca.pem HTTP/1.1\r\nHost: 10.0.2.1\r\n\r\n",
+      "",
+    );
+    await handleConnection(postConn);
+    expect(postOut()).toContain("HTTP/1.1 405 Method Not Allowed");
+  });
 });

@@ -206,6 +206,13 @@ describe("service rows", () => {
     expect(yoreAddressFor(b, { yore: KEY }, "buttercup")).toBe(
       `buttercup-${KEY_LABELS}.buzz.internal:5190`,
     );
+    expect(
+      yoreAddressFor(
+        { identity: "yore", port: 443, protocol: "https", dnsZone: "yore.internal" },
+        { yore: KEY },
+        "buttercup",
+      ),
+    ).toBe(`https://buttercup-${KEY_LABELS}.yore.internal/`);
     // No zone → no keyed address at all.
     expect(yoreAddressFor({ ...b, dnsZone: undefined }, { yore: KEY }, "buttercup")).toBe("");
   });

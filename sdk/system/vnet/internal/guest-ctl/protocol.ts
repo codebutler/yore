@@ -28,6 +28,7 @@
 //   NOTIFY   notification text        (empty)         — post a desktop toast
 //   CLIPGET  (empty)                  clipboard text  — read pc's clipboard
 //   CLIPSET  new clipboard text       (empty)         — set pc's clipboard
+//   CAGET    (empty)                  CA cert PEM     — read local TLS Root CA
 //
 // Empty OPEN/NOTIFY payloads are no-ops (matching the 9P device's truncate-
 // artifact handling); CLIPSET with an empty payload clears the clipboard (it is
@@ -78,6 +79,8 @@ export interface CtlSeams {
   getClipboard: () => unknown;
   setClipboard: (s: string) => unknown;
   notify: (s: string) => unknown;
+  /** Optional: return the per-profile Yore Local CA certificate PEM for guest trust stores. */
+  getCaCert?: () => unknown;
 }
 
 /** Run one parsed request against the seams; return the framed reply bytes. */
@@ -103,6 +106,12 @@ async function dispatch(verb: string, text: string, seams: CtlSeams) {
       case "CLIPSET": {
         await seams.setClipboard(text); // empty clears (data node, literal)
         return frameResponse("OK", "");
+      }
+      case "CAGET": {
+        if (!seams.getCaCert) return frameResponse("ERR", "local CA unavailable");
+        const pem = await seams.getCaCert();
+        // oxlint-disable-next-line typescript/no-base-to-string
+        return frameResponse("OK", pem == null ? "" : String(pem));
       }
       default:
         return frameResponse("ERR", `unknown verb: ${verb}`);

@@ -151,6 +151,9 @@ export interface RemoteRootOptions {
   /** True for a floating overlay root (menu, popover, listbox, tooltip)
    *  mounted via `environment.mount()` rather than a window frame. */
   readonly overlay?: boolean;
+  /** Whether the worker's `WebView` widgets should emit content state for main
+   *  to realize (always true when main's ShadowTree owns WebView realization). */
+  readonly nativeWebContent?: boolean;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -171,7 +174,7 @@ function stronger(current: WidgetEventResponse, next: unknown): WidgetEventRespo
 export class RemoteRoot implements WidgetRoot {
   readonly environment: UiEnvironment | undefined;
   readonly hostServices: UiHostServices | undefined;
-  readonly renderer = Object.freeze({});
+  readonly renderer: { readonly nativeWebContent?: boolean };
   readonly window: WindowRef;
   readonly #overlay: boolean;
   readonly #post: RemotePost;
@@ -216,6 +219,9 @@ export class RemoteRoot implements WidgetRoot {
     this.#mirror = options.mirror;
     this.hostServices = options.hostServices;
     this.environment = options.environment;
+    this.renderer = Object.freeze(
+      options.nativeWebContent !== false ? { nativeWebContent: true } : {},
+    );
     this.#content = content;
     if (this.#overlay) {
       this.#window = null;
@@ -823,7 +829,11 @@ export class RemoteRoot implements WidgetRoot {
       const read = this.#readCodeEditor(command.id, command.action.type);
       if (read) return { type: "code-editor", result: read };
     }
-    this.#post({ kind: "command", window: this.window, command });
+    const transfer =
+      command.type === "web-view-post-message" && command.transfer.length
+        ? [...command.transfer]
+        : undefined;
+    this.#post({ kind: "command", window: this.window, command }, transfer);
     return { type: "none" };
   }
 

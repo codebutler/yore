@@ -3,6 +3,7 @@ import { propertyAt } from "../../../std/record.ts";
 
 import { property as busProperty } from "../../bus.ts";
 import type { ShareRole } from "./protocol.ts";
+import { syncWorkerTransport } from "./transport.ts";
 
 export type PathSyncState = "idle" | "synced" | "syncing-up" | "syncing-down";
 
@@ -136,10 +137,36 @@ export function getSnapshot(): Snapshot {
 }
 
 export function getSyncStatus(absPath: string): PathSyncState {
+  if (syncWorkerTransport()) {
+    return propertyAt(statusProp.get().pathStates, absPath) || "idle";
+  }
   return propertyAt(snap.pathStates, absPath) || "idle";
 }
 
 export function subscribeSyncStatus(cb: (path: string, state: PathSyncState) => void): () => void {
+  if (syncWorkerTransport()) {
+    let prev: Record<string, PathSyncState> = { ...statusProp.get().pathStates };
+    const off = statusProp.on((nextSnap, prevSnap) => {
+      if (prevSnap === undefined) return;
+      const next: Record<string, PathSyncState> = nextSnap.pathStates;
+      const paths = new Set([...Object.keys(prev), ...Object.keys(next)]);
+      for (const p of paths) {
+        const a: PathSyncState = propertyAt(prev, p) || "idle";
+        const b: PathSyncState = propertyAt(next, p) || "idle";
+        if (a !== b) {
+          try {
+            cb(p, b);
+          } catch (e) {
+            console.warn("[folder-sync/status] sub", e);
+          }
+        }
+      }
+      prev = { ...next };
+    });
+    return () => {
+      off();
+    };
+  }
   pathSubs.add(cb);
   return () => pathSubs.delete(cb);
 }

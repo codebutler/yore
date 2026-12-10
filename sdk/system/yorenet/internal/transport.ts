@@ -4,6 +4,7 @@ export interface YoreNetWorkerTransport {
   ensureOnline(): Promise<void>;
   disconnect(): Promise<void>;
   getRelayCount(): number;
+  noteActivity(direction?: string): void;
 }
 
 let transport: YoreNetWorkerTransport | null = null;

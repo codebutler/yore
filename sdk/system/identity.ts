@@ -33,6 +33,7 @@ import {
 import type { Program } from "./program/internal/program.ts";
 import { checkProgramMay, PermissionError } from "./scripting/internal/permissions.ts";
 import { isSystemSigningMessage } from "./identity/internal/signing-domain.ts";
+import { identityWorkerTransport } from "./identity/internal/transport.ts";
 
 const programPrefix = new TextEncoder().encode("yore-program:");
 
@@ -77,6 +78,8 @@ function card(id: { nostrPubkey: string; screenName: string | null; profile: str
  * @wren-name me
  */
 export async function publicIdentity(): Promise<PublicIdentity> {
+  const remote = identityWorkerTransport();
+  if (remote) return remote.publicIdentity();
   return card(await loadOrCreate());
 }
 
@@ -96,6 +99,8 @@ export async function publicIdentity(): Promise<PublicIdentity> {
  * @wren-name current
  */
 export function currentIdentity(): PublicIdentity | null {
+  const remote = identityWorkerTransport();
+  if (remote) return remote.currentIdentity();
   const id = current();
   return id ? card(id) : null;
 }
@@ -104,11 +109,15 @@ export function currentIdentity(): PublicIdentity | null {
  * Changes the user's screen name: what Buzz, Mail and the log-on panel show.
  */
 export async function setScreenName(name: string): Promise<void> {
+  const remote = identityWorkerTransport();
+  if (remote) return remote.setScreenName(name);
   await saveIdentityFields({ screenName: name });
 }
 
 /** Changes the user's profile text (Buzz's Get Info shows it). */
 export async function setProfile(text: string): Promise<void> {
+  const remote = identityWorkerTransport();
+  if (remote) return remote.setProfile(text);
   await saveIdentityFields({ profile: text });
 }
 
@@ -144,6 +153,11 @@ export interface SignOptions {
  * ```
  */
 export async function sign(message: Uint8Array, options: SignOptions = {}): Promise<string> {
+  const remote = identityWorkerTransport();
+  if (remote && !options.program) {
+    debugSignature("sign", false);
+    return remote.sign(message);
+  }
   if (options.program && isSystemSigningMessage(message))
     throw new PermissionError("a program may not sign a system credential");
   const id = await loadOrCreate();

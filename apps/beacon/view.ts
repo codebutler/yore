@@ -114,6 +114,7 @@ import { currentIdentity as current } from "../../sdk/system/identity.ts";
 import { now } from "../../sdk/std/time.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { toExternalLink } from "../../sdk/system/urls.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
 import * as tray from "../../sdk/system/tray.ts";
 
 const TRAY_ID = "beacon";
@@ -164,25 +165,6 @@ function articleBody(body: string, format: string | undefined, baseUrl?: string)
 import type { BeaconEvent } from "./service/feed-store.ts";
 import { bindWidget } from "../../sdk/gui/reactive.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-
-type ClipboardWriter = { writeText(text: string): Promise<void> };
-
-function clipboardWriter(value: unknown): value is ClipboardWriter {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "writeText" in value &&
-    typeof value.writeText === "function"
-  );
-}
-
-function availableClipboardWriter(): ClipboardWriter | undefined {
-  const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
-  if (typeof navigatorValue !== "object" || navigatorValue === null) return undefined;
-  if (!("clipboard" in navigatorValue)) return undefined;
-  const clipboard = navigatorValue.clipboard;
-  return clipboardWriter(clipboard) ? clipboard : undefined;
-}
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -385,9 +367,7 @@ function beaconView(
       : ev.link || ev.author;
     let copiedNotice: Promise<void> | undefined;
     try {
-      const clipboard = availableClipboardWriter();
-      if (!clipboard) throw new Error("Clipboard unavailable");
-      await clipboard.writeText(link);
+      await copyText(link);
       copiedNotice = alertDialog("A link to this post has been copied to the clipboard.", {
         parent: cx.window,
         title: "Copy Link",
@@ -599,9 +579,7 @@ function beaconView(
     const link = toExternalLink(`beacon:follow?k=${pk}`);
     let copiedNotice: Promise<void> | undefined;
     try {
-      const clipboard = availableClipboardWriter();
-      if (!clipboard) throw new Error("Clipboard unavailable");
-      await clipboard.writeText(link);
+      await copyText(link);
       copiedNotice = alertDialog("A link to your feed has been copied to the clipboard.", {
         parent: cx.window,
         title: "Share Feed",

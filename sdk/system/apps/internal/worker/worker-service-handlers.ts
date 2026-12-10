@@ -26,11 +26,21 @@ import type {
   Unsequenced,
   WindowRef,
   WorkerDocumentCfg,
+  WorkerMailPeer,
+  WorkerPublicIdentity,
   WorkerRemoteDesktopState,
   WorkerVnetState,
   WorkerWebRequestLogEntry,
   WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
+import { Color } from "../../../../std/color.ts";
+import {
+  serviceStorageHost,
+  type ServiceDatabaseName,
+  type ServiceStoreName,
+} from "../../../../platform/service-storage-host.ts";
+import type { CustomDialog } from "../../../dialog.ts";
+import { registerMainWorkerPreviewProvider } from "../../../mail/internal/preview-transport.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
 import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { spawnPainterWorker } from "../../../../gui/internal/painter-workers.ts";
@@ -59,9 +69,17 @@ import type { SavedPermission } from "../../../scripting/internal/permissions.ts
 import type { Notification, ProgressNotification, ProgressUpdate } from "../../../notify.ts";
 import { hasDesktopWindowSystem } from "../../../windows/internal/desktop-window-binding.ts";
 
+export interface EmbeddedShadowHandle {
+  readonly root: WidgetNode;
+  resolveNode(workerId: WidgetId): WidgetNode | null;
+  dispose(): void;
+}
+
 export interface WorkerServiceHandlerContext {
   readonly resolveWindow: (ref: WindowRef) => Window | null;
   readonly resolveWidget: (windowRef: WindowRef, widgetId: WidgetId) => WidgetNode | null;
+  readonly mountEmbeddedShadow: (ref: WindowRef, contentId: WidgetId) => EmbeddedShadowHandle;
+  readonly mountWorkerPreview: (slot: WidgetNode, kind: string, envelope: unknown) => () => void;
   readonly showWindow: (ref: WindowRef) => void;
   readonly hideWindow: (ref: WindowRef) => void;
   readonly closeWindow: (ref: WindowRef) => Promise<boolean>;
@@ -108,6 +126,8 @@ export interface DesktopWorkerInitState {
   readonly yorenetRelayCount: number;
   readonly remoteDesktop: WorkerRemoteDesktopState;
   readonly webRequestLog?: WorkerWebRequestLogSnapshot;
+  readonly identity?: WorkerPublicIdentity | null;
+  readonly mailPeers?: readonly WorkerMailPeer[];
 }
 
 export interface DesktopWorkerStateEmitter {
@@ -119,12 +139,24 @@ export interface DesktopWorkerStateEmitter {
     entry: WorkerWebRequestLogEntry | null,
     notify: boolean,
   ): void;
+  pushIdentity(identity: WorkerPublicIdentity | null): void;
+  pushMailPeers(peers: readonly WorkerMailPeer[]): void;
+  pushRoomEvent(roomId: number, event: "join" | "leave", peerId: string): void;
+  pushRoomMessage(
+    roomId: number,
+    channel: string,
+    binary: boolean,
+    from: string,
+    data: unknown,
+    meta: unknown,
+  ): void;
 }
 
 export interface DesktopWorkerStateSubscription {
   refreshBeforeShow(): void;
   refreshYorenetRelayCount(): void;
   setWebRequestLogSubscribed(active: boolean): void;
+  handleService?(name: string, args: readonly unknown[]): Promise<unknown> | undefined;
   dispose(): void;
 }
 
@@ -187,6 +219,15 @@ export function createWorkerServiceHandlers(
 
   // Owned notifications: dismissed when the worker exits.
   const notifications = new Map<number, Notification | ProgressNotification>();
+  const customDialogs = new Map<number, CustomDialog>();
+  const pendingCustomShadows = new Map<
+    WindowRef,
+    ReturnType<WorkerServiceHandlerContext["mountEmbeddedShadow"]>
+  >();
+  const ownedTrayIds = new Set<string>();
+  const registeredPreviewCleanups: Array<() => void> = [];
+  let nextMountedPreviewId = 0;
+  const mountedPreviews = new Map<number, () => void>();
 
   // Owned canvas painter workers: terminated when the worker exits.
   const painterWorkers = new Map<
@@ -303,6 +344,55 @@ export function createWorkerServiceHandlers(
       const { promptDialog } = await import("../../../dialog.ts");
       return promptDialog(message as string, resolveDialogOpts(opts, ctx.resolveWindow));
     },
+    "dialog.color": async (colorStr, opts) => {
+      const { colorDialog } = await import("../../../dialog.ts");
+      const initial = typeof colorStr === "string" ? (Color.parse(colorStr) ?? null) : null;
+      const picked = await colorDialog(initial, resolveDialogOpts(opts, ctx.resolveWindow));
+      return picked ? picked.toString() : null;
+    },
+    "dialog.prepareCustom": (bodyRef, bodyContentId) => {
+      const ref = bodyRef as WindowRef;
+      const prev = pendingCustomShadows.get(ref);
+      if (prev) prev.dispose();
+      pendingCustomShadows.set(ref, ctx.mountEmbeddedShadow(ref, bodyContentId as WidgetId));
+    },
+    "dialog.custom": (dialogId, bodyRef, bodyContentId, initialFocusId, opts) => {
+      const id = dialogId as number;
+      const ref = bodyRef as WindowRef;
+      const shadow =
+        pendingCustomShadows.get(ref) ?? ctx.mountEmbeddedShadow(ref, bodyContentId as WidgetId);
+      pendingCustomShadows.delete(ref);
+      return (async () => {
+        try {
+          const { customDialog } = await import("../../../dialog.ts");
+          const resolved = resolveDialogOpts(opts, ctx.resolveWindow);
+          const focusNode =
+            typeof initialFocusId === "number"
+              ? shadow.resolveNode(initialFocusId as WidgetId)
+              : null;
+          const dialog = customDialog({
+            ...resolved,
+            body: shadow.root,
+            ...(focusNode ? { initialFocus: focusNode } : {}),
+          });
+          customDialogs.set(id, dialog);
+          try {
+            return await dialog.result();
+          } finally {
+            customDialogs.delete(id);
+          }
+        } finally {
+          shadow.dispose();
+        }
+      })();
+    },
+    "dialog.customAction": (dialogId, action, value) => {
+      const dialog = customDialogs.get(dialogId as number);
+      if (!dialog) return;
+      if (action === "setPrimaryEnabled") dialog.setPrimaryEnabled(Boolean(value));
+      else if (action === "accept") dialog.accept();
+      else if (action === "dismiss") dialog.dismiss();
+    },
     "dialog.openFile": async (opts) => {
       const { openFileDialog } = await import("../../../dialog.ts");
       return openFileDialog(resolveDialogOpts(opts, ctx.resolveWindow));
@@ -321,18 +411,36 @@ export function createWorkerServiceHandlers(
     },
 
     // ── Notify ──────────────────────────────────────────────────────────
-    "notify.show": async (id, text, opts) => {
+    "notify.show": async (id, text, opts, hasAction) => {
       const { notify } = await import("../../../notify.ts");
-      const handle = notify(text as string, (opts as Record<string, unknown> | undefined) ?? {});
-      notifications.set(id as number, handle);
+      const nid = id as number;
+      const onAction = hasAction
+        ? (label: string) => {
+            notifications.delete(nid);
+            ctx.post({ kind: "notify-action", id: nid, label });
+          }
+        : undefined;
+      const handle = notify(
+        text as string,
+        (opts as Record<string, unknown> | undefined) ?? {},
+        onAction,
+      );
+      notifications.set(nid, handle);
     },
-    "notify.progress": async (id, text, opts) => {
+    "notify.progress": async (id, text, opts, hasAction) => {
       const { notifyProgress } = await import("../../../notify.ts");
+      const nid = id as number;
+      const onAction = hasAction
+        ? (label: string) => {
+            ctx.post({ kind: "notify-action", id: nid, label });
+          }
+        : undefined;
       const handle = notifyProgress(
         text as string,
         (opts as Record<string, unknown> | undefined) ?? {},
+        onAction,
       );
-      notifications.set(id as number, handle);
+      notifications.set(nid, handle);
     },
     "notify.progressUpdate": (id, progress) => {
       const handle = notifications.get(id as number);
@@ -744,11 +852,178 @@ export function createWorkerServiceHandlers(
       const opts = (rawOpts as { tab?: "new" | "open" } | undefined) ?? {};
       return launchDocumentDialog(app as string, toDocumentCfg(rawCfg as WorkerDocumentCfg), opts);
     },
+
+    // ── Service storage (programDatabase: beacon, chat, …) ───────────────
+    "serviceStorage.get": async (database, store, key) => {
+      const db = database as ServiceDatabaseName;
+      const st = store as ServiceStoreName;
+      return serviceStorageHost().transaction(db, [st], "readonly", (tx) =>
+        tx.get(st, key as string),
+      );
+    },
+    "serviceStorage.entries": async (database, store, prefix) => {
+      const db = database as ServiceDatabaseName;
+      const st = store as ServiceStoreName;
+      return serviceStorageHost().transaction(db, [st], "readonly", (tx) =>
+        tx.entries(st, typeof prefix === "string" ? prefix : undefined),
+      );
+    },
+    "serviceStorage.commit": async (database, stores, rawOps) => {
+      const db = database as ServiceDatabaseName;
+      const storeList = stores as ServiceStoreName[];
+      const ops = rawOps as Array<{
+        readonly op: "put" | "delete" | "clear";
+        readonly store: ServiceStoreName;
+        readonly key?: string;
+        readonly value?: unknown;
+      }>;
+      await serviceStorageHost().transaction(db, storeList, "readwrite", async (tx) => {
+        for (const op of ops) {
+          if (op.op === "put" && op.key !== undefined) await tx.put(op.store, op.key, op.value);
+          else if (op.op === "delete" && op.key !== undefined) await tx.delete(op.store, op.key);
+          else if (op.op === "clear") await tx.clear(op.store);
+        }
+      });
+    },
+
+    // ── System tray ─────────────────────────────────────────────────────
+    "tray.add": async (id, rawSpec) => {
+      const trayMod = await import("../../../tray.ts");
+      const spec: Record<string, unknown> = {
+        ...(rawSpec as Record<string, unknown>),
+        id: id as string,
+      };
+      if (typeof spec.color === "string") spec.color = Color.parse(spec.color) ?? undefined;
+      ownedTrayIds.add(id as string);
+      trayMod.add(spec as unknown as Parameters<typeof trayMod.add>[0]);
+    },
+    "tray.update": async (id, rawPatch) => {
+      const trayMod = await import("../../../tray.ts");
+      const patch = { ...(rawPatch as Record<string, unknown>) };
+      if (typeof patch.color === "string") patch.color = Color.parse(patch.color) ?? undefined;
+      trayMod.update(id as string, patch as Parameters<typeof trayMod.update>[1]);
+    },
+    "tray.flashActivity": async (id) => {
+      const trayMod = await import("../../../tray.ts");
+      trayMod.flashActivity(id as string);
+    },
+    "tray.remove": async (id) => {
+      const trayMod = await import("../../../tray.ts");
+      ownedTrayIds.delete(id as string);
+      trayMod.remove(id as string);
+    },
+    "tray.setPixels": async (id, width, height, rgba) => {
+      const trayMod = await import("../../../tray.ts");
+      trayMod.setPixels(
+        id as string,
+        width as number,
+        height as number,
+        rgba instanceof Uint8Array ? rgba : new Uint8Array(rgba as ArrayBufferLike),
+      );
+    },
+    "tray.setClickHandler": async (id, active) => {
+      const trayMod = await import("../../../tray.ts");
+      const key = id as string;
+      if (active) {
+        trayMod.onClick(key, (sample) => {
+          ctx.post({ kind: "tray-event", id: key, event: "click", sample });
+        });
+      } else {
+        const { setHandler } = await import("../../../tray/internal/model.ts");
+        setHandler(key, "click", null);
+      }
+    },
+    "tray.setContextHandler": async (id, active) => {
+      const trayMod = await import("../../../tray.ts");
+      const key = id as string;
+      if (active) {
+        trayMod.onContextMenu(key, (sample) => {
+          ctx.post({ kind: "tray-event", id: key, event: "context-menu", sample });
+        });
+      } else {
+        const { setHandler } = await import("../../../tray/internal/model.ts");
+        setHandler(key, "contextMenu", null);
+      }
+    },
+
+    // ── Cross-process Mail previews ─────────────────────────────────────
+    "mailPreviews.register": (kind) => {
+      const previewKind = kind as string;
+      const cleanup = registerMainWorkerPreviewProvider(previewKind, {
+        mount: (slot, k, envelope) => ctx.mountWorkerPreview(slot, k, envelope),
+      });
+      registeredPreviewCleanups.push(cleanup);
+    },
+    "mailPreviews.ensureOwner": async (ownerId) => {
+      const { ensureMailPreviewOwner } = await import("../../../mail/previews.ts");
+      await ensureMailPreviewOwner(ownerId as string);
+    },
+    "mailPreviews.mount": async (windowRef, slotWidgetId, kind, envelope) => {
+      const slot = ctx.resolveWidget(windowRef as WindowRef, slotWidgetId as WidgetId);
+      if (!slot) return { mounted: false };
+      const { mountMainPreview } = await import("../../../mail/previews.ts");
+      const dispose = mountMainPreview(slot, kind as string, envelope);
+      if (!dispose) return { mounted: false };
+      const previewId = ++nextMountedPreviewId;
+      mountedPreviews.set(previewId, dispose);
+      return { mounted: true, previewId };
+    },
+    "mailPreviews.unmount": (previewId) => {
+      const id = previewId as number;
+      const dispose = mountedPreviews.get(id);
+      if (!dispose) return;
+      mountedPreviews.delete(id);
+      try {
+        dispose();
+      } catch {
+        /* Best-effort teardown. */
+      }
+    },
   };
 
   return {
     handlers,
     dispose() {
+      for (const cleanup of registeredPreviewCleanups.splice(0)) {
+        try {
+          cleanup();
+        } catch {
+          /* Best-effort teardown. */
+        }
+      }
+      for (const dispose of mountedPreviews.values()) {
+        try {
+          dispose();
+        } catch {
+          /* Best-effort teardown. */
+        }
+      }
+      mountedPreviews.clear();
+      for (const dialog of customDialogs.values()) {
+        try {
+          dialog.dismiss();
+        } catch {
+          /* Best-effort teardown. */
+        }
+      }
+      customDialogs.clear();
+      for (const shadow of pendingCustomShadows.values()) {
+        try {
+          shadow.dispose();
+        } catch {
+          /* Best-effort teardown. */
+        }
+      }
+      pendingCustomShadows.clear();
+      if (ownedTrayIds.size > 0) {
+        const ids = [...ownedTrayIds];
+        ownedTrayIds.clear();
+        void import("../../../tray.ts")
+          .then((trayMod) => {
+            for (const id of ids) trayMod.remove(id);
+          })
+          .catch(() => undefined);
+      }
       for (const resolve of pdfPasswordWaiters.values()) {
         try {
           resolve(null);

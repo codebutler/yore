@@ -49,6 +49,7 @@ import {
   noteProgramIcon,
   programTrayIconCount,
 } from "./tray/internal/program-icons.ts";
+import { trayWorkerTransport } from "./tray/internal/transport.ts";
 import type { Color, Menu } from "../gui/toolkit.ts";
 
 export type {
@@ -111,6 +112,18 @@ function trayId(id: string, options: TrayOptions): string {
 export function add(spec: TrayIconSpec | null | undefined, options: TrayOptions = {}): void {
   if (!spec || !spec.id) throw new Error("tray.add: id required");
   const id = trayId(spec.id, options);
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.add(id, { ...spec, id });
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        remote.remove(id);
+      },
+      { once: true },
+    );
+    return;
+  }
   const icon = putIcon({ ...spec, id });
   const program = options.program;
   if (program) noteProgramIcon(program, id, icon);
@@ -126,6 +139,8 @@ export function add(spec: TrayIconSpec | null | undefined, options: TrayOptions 
 
 /** Whether an icon with this id is in the tray. */
 export function has(id: string, options: TrayOptions = {}): boolean {
+  const remote = trayWorkerTransport();
+  if (remote) return remote.has(trayId(id, options));
   return iconById(trayId(id, options)) !== null;
 }
 
@@ -147,6 +162,8 @@ export function has(id: string, options: TrayOptions = {}): boolean {
  * @wren-int
  */
 export function count(options: TrayOptions = {}): number {
+  const remote = trayWorkerTransport();
+  if (remote) return remote.count();
   // A Wren caller always supplies its program; the desktop's own TypeScript,
   // which has none, gets how many icons the whole tray has.
   return options.program ? programTrayIconCount(options.program) : trayIcons.get().length;
@@ -164,17 +181,32 @@ export function count(options: TrayOptions = {}): number {
  * ```
  */
 export function update(id: string, patch: TrayIconPatch, options: TrayOptions = {}): void {
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.update(trayId(id, options), patch);
+    return;
+  }
   patchIcon(trayId(id, options), patch);
 }
 
 /** Pulses the icon once (network traffic, a sync). */
 export function flashActivity(id: string, options: TrayOptions = {}): void {
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.flashActivity(trayId(id, options));
+    return;
+  }
   pulseIcon(trayId(id, options));
 }
 
 /** Takes the icon out of the tray. */
 export function remove(id: string, options: TrayOptions = {}): void {
   const key = trayId(id, options);
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.remove(key);
+    return;
+  }
   removeIcon(key);
   if (options.program) dropProgramIcon(options.program, key);
 }
@@ -200,6 +232,11 @@ export function setPixels(
   rgba: Uint8Array,
   options: TrayOptions = {},
 ): void {
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.setPixels(trayId(id, options), width, height, rgba);
+    return;
+  }
   const pixels =
     rgba.length && width > 0 && height > 0
       ? { width, height, data: new Uint8ClampedArray(rgba) }
@@ -228,6 +265,18 @@ export function onClick(
   options: TrayOptions = {},
 ): void {
   const key = trayId(id, options);
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.onClick(key, handler);
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        remote.onClick(key, null);
+      },
+      { once: true },
+    );
+    return;
+  }
   setHandler(key, "click", handler);
   options.signal?.addEventListener(
     "abort",
@@ -257,6 +306,18 @@ export function onContextMenu(
   options: TrayOptions = {},
 ): void {
   const key = trayId(id, options);
+  const remote = trayWorkerTransport();
+  if (remote) {
+    remote.onContextMenu(key, handler);
+    options.signal?.addEventListener(
+      "abort",
+      () => {
+        remote.onContextMenu(key, null);
+      },
+      { once: true },
+    );
+    return;
+  }
   setHandler(key, "contextMenu", handler);
   options.signal?.addEventListener(
     "abort",

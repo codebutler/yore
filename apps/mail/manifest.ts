@@ -12,6 +12,7 @@ export const manifest = {
   opens: ["mail"],
   help: "apps/mail/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 
   // Guest SMTP/Submission + IMAP4rev1 bridge (mail.internal).
   proxy: {

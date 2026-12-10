@@ -828,8 +828,10 @@ Tips, Glyphs (promoted off `workerOptIn` after `TileGrid` virtualization in
 #2201, `workerFrameMailbox` in #2091, and worker `UiEnvironment`/`assets.read`),
 all eight Stage 3 Settings panels (`settings-security`,
 `settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`,
-`settings-display`, `settings-network`, `settings-yorenet`), and the four
-Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`)
+`settings-display`, `settings-network`, `settings-yorenet`), the four
+Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`), and the four
+Stage 4b desktop apps (`omnia`, `beacon`, `mail`, `calendar`, plus
+`settings-sync` Folder Sync v2 worker verification)
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -840,17 +842,17 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Settings: Packages | **Worker by default** (#2703, Stage 3a) — uses `packages.*` desktop service RPCs, `storage.persisted`/`storage.persist`, and parented `dialog.confirm`. |
 | Settings: Security | **Worker by default** (#2703, Stage 3a) — uses mirrored `APPS`, `permissions.*` worker transport, `ShadowTree` `PaintState.titledFrame` widget-ID translation, and floating overlay `Select`. |
 | Settings: Speech | **Worker by default** (#2703, Stage 3a) — uses proxied `SpeechAudio` + `speech-event`, `notify.*`, storage prefs, and floating overlay `Select`. |
-| Settings: Sync | **Worker by default** (#2703, Stage 3a) — uses `sync.*` desktop service RPCs, parented `dialog.prompt` / `dialog.openFolder`, `clipboard.writeText`, and string `openUrl`. |
+| Settings: Sync | **Worker by default** (#2703, Stage 3a; Folder Sync v2 verified in Stage 4b) — uses `sync.*` desktop service RPCs (`shares`, `devices`, `setShareOfflineRelay`, `joinFromDevice`, read-only `invite`), bridged `yore.folder-sync.status` `pathStates`, parented `dialog.prompt` / `dialog.openFolder`, `clipboard.writeText`, and string `openUrl`. |
 | Settings: Display | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`desktopPicture` property + `TOPIC_FX_CHANGED`), `WindowEffects.hostsEnabled` mirror, `typography.*` RPCs, live storage sync (`snapEnabled`), `hostServices.files` for `Image.file`, and floating `Popover` + nested `Select` overlays. |
 | Settings: Network | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`TOPIC_VNET_STATE`), desktop `vnet.*` state bridge & RPCs, `appletalk`/`smb` write-stop confirmation RPCs, and `ShadowTree` `write-clipboard` command forwarding. |
 | Settings: YoreNet | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`networkState`, `peerStats`, `sharingEnabledProp`, `shellServingEnabledProp`, `appleTalkStatus`, `smbStatus`, `remoteDesktop*`, `TOPIC_KV_CHANGED`), desktop `yorenet`/`nostr`/`neighbors`/`sharing`/`shellServer`/`remoteDesktop`/`webStorage`/`webLog` proxies, `desktopEnvironment()` bound to the worker's `UiEnvironment` for floating `Menu` overlays, and `set-text-selection` / `write-clipboard` commands. |
 | Cards | **Worker by default** (#2703, Stage 4a) — uses the desktop `contacts.*` RPC transport (`shell/boot-services-full.ts`), bridged `yore.presence.buddies` `BusProperty` presence transport, and `sdk/system/clipboard.ts` (`copyText`). |
-| Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
-| Calendar | Main for now (deferred from Stage 4a) — blocked by three concrete seams: (1) `sdk/system/mail/previews.ts` (`PreviewRenderer = (envelope) => Widget`) synchronously mounts Calendar-returned live `Widget` trees directly inside Mail's main-thread window; (2) `apps/calendar/index.ts` imports `subscribeSyncStatus` from `sdk/system/sync/watch.ts` (unproxied status map, hands-off while PR #2774 is rebasing); (3) unproxied Mail/Beacon/Tray communication stack (`mail`, `tray` + `keepsRunning`, `awareness`, `identity`, `net/rooms`, `net/chat/store`, `dialog/custom` widget modal host, `neighbors` volume mounts, and `notify` action callbacks). Pairs naturally with Mail & Beacon in Stage 4b. |
-| Beacon | Main for now — Rooms/YoreNet peer state, identity keys and tray ownership are not supplied through worker services. |
+| Mail | **Worker by default** (#2703, Stage 4b) — uses the desktop `mail.*` & `identity.*` transports, bridged `tray.*` (`keepsRunning` + `apps.toggleAppVisibility`), `dialog.custom` (`prepareCustom` → embedded `ShadowTree` body + `initialFocus`), `lifecycle-event` (`onPageHide` draft flush), `before-close` → `onWindowClose` signal delivery, `sdk/system/clipboard.ts` (`copyText`), and cross-process Mail preview embedding (`mailPreviews.*`). |
+| Calendar | **Worker by default** (#2703, Stage 4b) — uses cross-process Mail preview embedding (`mailPreviews.register` + `mail-preview-mount`/`unmount` mounting Calendar's worker `ShadowTree` inside Mail's preview slot), bridged `yore.folder-sync.status` (`subscribeSyncStatus`), `mail.*`, `identity.*`, `tray.*`, `dialog.custom` / `dialog.color`, `notify` action callbacks (`notify-action`), `neighbors.{mountVolume,unmountVolume}`, `ServiceStorageHost`, `rooms.*`, and `yore.awareness` / `yore.activity` bridged `BusProperty` state. |
+| Beacon | **Worker by default** (#2703, Stage 4b) — uses `ServiceStorageHost` (`serviceStorage.{get,entries,commit}` buffered transactions), `tray.*`, `identity.*`, per-worker `rooms.*` (`join`/`openChannel`/`send`/`leave` + `room-event`/`room-message` with automatic `leave()` on worker exit), `yorenet.noteActivity`, `sdk/system/clipboard.ts` (`copyText`), and `WebView` navigation/load/message proxying in `RemoteRoot`/`ShadowTree`. |
 | Usage | **Worker by default** (#2703, Stage 4a) — scans through `sdk/system/files.ts` backed by the worker process VFS, paints its sunburst chart through the proxied `painterWorker.*` bridge (`remote-canvas-targets.ts` + `painter-event`), and forwards `capture-pointer` / `release-pointer`. |
 | Help | **Worker by default** (#2703, Stage 4a) — uses mirrored `APPS` `verbs`/`events`/`installedPath`/`scriptClass`, live `preferences` (`colorScheme`/`reducedMotion`) sync, `hostServices.files`, and worker-side `CodeEditor` read/write command handling in `RemoteRoot`/`ShadowTree`. |
-| Omnia | Main for now — its catalog flow calls the main package manager and VFS directly; package operations are not proxied. |
+| Omnia | **Worker by default** (#2703, Stage 4b) — uses `packages.ensureDisc` with `CancelError` preservation across the worker RPC boundary (`__yorePackageCancel`) and the worker process VFS for corpus disc reads and `omnia:` URL routing. |
 | Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
 | Viewer | **Worker by default** (#2703, Stage 4a) — uses proxied `PdfEngine` (`pdf.*` + `pdf-password` prompt), proxied `MeshHost` (`mesh.*` + `mesh-event` for 3D `.obj` `MeshView`), `vfs.watch`/`unwatch` (`vfs-watch-event` for `followById`), read-only `DocumentCfg` + `documents.*` (`choose`/`launch`/`document-open`), `bindWindowMounts`, and `windows.*` single/group lifecycle RPCs. |
 | Text | Main for now — document windows and the live Y.Doc collaboration/editor session need instance-window and editing RPCs. |
@@ -2122,11 +2124,66 @@ To support Glyphs and the Stage 3a Settings panels without touching core
      volume mounts, and `notify` action callbacks — the same communication
      service layer needed by `mail` and `beacon`.
 
+### Migrated in Stage 4b (`omnia`, `beacon`, `mail`, `calendar`; `settings-sync` v2 verified)
+
+- **Stage 4b (shipped, worker by default):** `omnia`, `beacon`, `mail`,
+  `calendar`, plus live `pathState` / `subscribeSyncStatus` bridging and Folder
+  Sync v2 worker verification for `settings-sync` (which already shipped on a
+  worker in Stage 3a and gained v2 RPCs in #2774). Verified end-to-end in real
+  Bun `Worker` tests (`sdk/system/apps/internal/worker/worker-stage4b-apps.test.ts`)
+  and interactively in `agent-browser` on both Skia (default) and DOM
+  (`?renderer=dom`) renderers with zero page errors and zero worker stalls.
+- **New worker bridges and host-service proxies:**
+  - **Cross-process Mail preview embedding (`sdk/system/mail/internal/preview-transport.ts`,
+    `sdk/system/mail/previews.ts`, `mailPreviews.*`, `mail-preview-mount`/`unmount`):**
+    Resolves the Stage 4a `apps/calendar` blocker cleanly across all four
+    worker/main combinations (Mail × provider, including `apps/atlas` still on
+    main). `apps/mail` mounts an empty `Box` slot via `mountPreview(slot, kind,
+    envelope)`; main resolves the provider (launching `mailKinds`-owning apps
+    like Calendar on demand via `ensureMailPreviewOwner`), mounts either a
+    main-thread provider widget or a provider-worker `ShadowTree` (allocated
+    from a negative `WindowRef` space) directly inside Mail's slot, and routes
+    pointer/button events from the embedded subtree to the provider worker
+    (while Mail's `ShadowTree.#relayEvent` ignores foreign nodes not in its
+    `#byMain` map).
+  - **Custom & color modal dialogs (`dialog.prepareCustom`, `dialog.custom`,
+    `dialog.customAction`, `dialog.color`):** Proxies `customDialog` and
+    `colorDialog` across the worker boundary using `mountEmbeddedRoot` /
+    `mountEmbeddedShadow`. Posting `dialog.prepareCustom` → `embedded.flush()`
+    → `dialog.custom` over the FIFO worker channel guarantees the embedded
+    `ShadowTree` body and `initialFocus` node are already populated before main
+    opens the modal/sheet dialog.
+  - **Tray, identity, mail, rooms, `ServiceStorageHost`, and lifecycle bridges:**
+    - `sdk/system/tray/internal/transport.ts` + `tray.*` / `tray-event` (with
+      automatic tray icon removal on worker teardown) and
+      `apps.toggleAppVisibility` for `keepsRunning` tray apps (`mail`,
+      `calendar`, `beacon`).
+    - `sdk/system/identity/internal/transport.ts` + `identity.*` & live
+      `identity` snapshot pushes from `shell/boot-services-full.ts`.
+    - `sdk/system/mail/internal/transport.ts` + `mail.*` & live `mail-peers`
+      mirror synced with `yore.mail.roster`.
+    - `sdk/system/yorenet/internal/rooms-transport.ts` (in `sdk/system` to
+      preserve layer direction) + per-worker `rooms.{join,openChannel,send,leave}`
+      and `room-event`/`room-message` with automatic `room.leave()` on worker
+      teardown, plus `yorenet.noteActivity` and
+      `neighbors.{mountVolume,unmountVolume}`.
+    - Buffered atomic `ServiceStorageHost` proxy (`serviceStorage.{get,entries,commit}`)
+      with read-your-own-writes transaction overlay for `sdk/net/chat/store.ts`
+      and `apps/beacon`'s IndexedDB store.
+    - `LifecycleHost` bound in the worker (`lifecycle-event` forwarding
+      `onPageHide`/`onVisibilityChange`), automatic `before-close` →
+      `TOPIC_BEFORE_CLOSE` delivery for `onWindowClose(win, fn)`, `notify`
+      action callback delivery (`notify-action`), `CancelError` preservation
+      across `packages.ensure*` (`__yorePackageCancel`), live `pathStates`
+      bridging for `getSyncStatus` / `subscribeSyncStatus` in
+      `sdk/system/sync/internal/status.ts`, and `WebView` navigation/load/message
+      + Skia engine-mode support in `RemoteRoot`/`ShadowTree`.
+  - **App clipboard cleanups:** Replaced direct `navigator.clipboard` calls in
+    `apps/beacon/view.ts` and `apps/mail/index.ts` with `copyText` from
+    `sdk/system/clipboard.ts`.
+
 ### Remaining on #2703
 
-- **Stage 4b (Communication, tray & cross-app previews):** `mail`, `calendar`,
-  `beacon` (need mail/identity/awareness/rooms/tray/customDialog/sync-status
-  proxies and a cross-thread Mail preview embedding seam).
-- **Stage 5 (Catalog & package apps):** `omnia`, `atlas`.
+- **Stage 5 (Catalog & package apps):** `atlas`.
 - **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
   `slide`, `brush`, `burst`, `scribe`, `wrench`.

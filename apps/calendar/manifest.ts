@@ -18,6 +18,7 @@ export const manifest = {
     "calendar-rsvp",
   ],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
   fileActions: [
     {
       id: "subscribe",

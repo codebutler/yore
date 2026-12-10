@@ -66,6 +66,7 @@ import {
   type MailItem,
   type StoredEnvelope,
 } from "./mail/internal/mail-model.ts";
+import { mailWorkerTransport } from "./mail/internal/transport.ts";
 
 export {
   forwardBody,
@@ -167,12 +168,16 @@ function item(id: string, envelope: StoredEnvelope): MailItem {
  * ```
  */
 export async function list(folder: MailFolder): Promise<MailItem[]> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.list(folder);
   await ready();
   return (await listFolder(folder)).map((m) => item(m.id, m.envelope));
 }
 
 /** The message with mailbox id `id`, or null when there is none. */
 export async function read(id: string): Promise<MailItem | null> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.read(id);
   await ready();
   const envelope = await readEnvelope(id).catch(() => null);
   return envelope?.msgId ? item(id, envelope) : null;
@@ -181,6 +186,8 @@ export async function read(id: string): Promise<MailItem | null> {
 /** The signed proof stored with a letter, if it has one. Drafts and the
  *  welcome letter are unsigned. The inspector verifies this again on open. */
 export async function proofFor(id: string): Promise<SignedProof | null> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.proofFor(id);
   await ready();
   const envelope = await readEnvelope(id).catch(() => null);
   return envelope?.proof && (await verifyMailProof(envelope)) ? envelope.proof : null;
@@ -188,6 +195,8 @@ export async function proofFor(id: string): Promise<SignedProof | null> {
 
 /** Marks the message `id` read (a message already read keeps its first time). */
 export async function markRead(id: string): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.markRead(id);
   await storeMarkRead(id);
 }
 
@@ -202,6 +211,8 @@ export async function markRead(id: string): Promise<void> {
  * ```
  */
 export async function saveDraft(draft: MailDraft, id?: string): Promise<string> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.saveDraft(draft, id);
   await ready();
   const me = currentIdentity();
   const envelope: StoredEnvelope = {
@@ -237,6 +248,8 @@ export async function saveDraft(draft: MailDraft, id?: string): Promise<string> 
  * ```
  */
 export async function send(letter: MailDraft, options: SendOptions = {}): Promise<SentMail> {
+  const remote = mailWorkerTransport();
+  if (remote && !options.program) return remote.send(letter, options);
   const to = (letter.to || "").trim();
   if (!isMailPubkey(to)) throw new Error("Mail.send: `to` must be a 64-digit hex public key.");
   const msgId = letter.msgId || mintMsgId();
@@ -283,12 +296,16 @@ export async function send(letter: MailDraft, options: SendOptions = {}): Promis
  * a program that only reads calls it to receive.
  */
 export async function connect(): Promise<void> {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.connect();
   await ready();
   await startTransport();
 }
 
 /** The desktops this one knows a mail address for, from YoreNet and from letters seen. */
 export function peers(): MailPeer[] {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.peers();
   return getKnownPeers().map((p) => ({
     pubkey: p.pubkey,
     screenName: p.screenName || "",
@@ -303,6 +320,8 @@ export function peers(): MailPeer[] {
  * the address book's job, not a letter's or a program's.
  */
 export function addPeer(pubkey: string, screenName = ""): MailPeer {
+  const remote = mailWorkerTransport();
+  if (remote) return remote.addPeer(pubkey, screenName);
   const known = peers().find((p) => p.pubkey === pubkey);
   if (known) return known;
   registerKnownPeer(pubkey, screenName);

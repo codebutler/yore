@@ -36,6 +36,8 @@ import { canSpawnPainterWorkers } from "../../../../gui/internal/painter-workers
 import { hasMeshHost } from "../../../../gui/internal/mesh-host.ts";
 import {
   isAutomatedBrowser,
+  onPageHide,
+  onVisibilityChange,
   pageHref,
   pageOrigin,
   pageSearch,
@@ -120,6 +122,7 @@ export interface AppWorkerApps {
   /** The RPC forwards the actual host result, including an awaitable completion. */
   killApp(id: string): unknown;
   openApp(id: string, ...args: unknown[]): Promise<void>;
+  toggleAppVisibility?(id: string, ...args: unknown[]): Promise<void>;
   isAppWindowVisible(id: string): boolean;
   /** Optional override for `scripting.tell` RPCs (tests); defaults to `tell()`
    *  from `sdk/system/scripting/apps.ts` with the worker's trusted `Program`. */
@@ -478,6 +481,7 @@ export function spawnAppWorker(
   const beforeClose = new Map<WindowRef, () => void>();
   let lastRelayed: ShadowTree | null = null;
   let nextRef = 0;
+  let nextPreviewRef = 0;
   let retired = false;
 
   const post = (
@@ -691,6 +695,60 @@ export function spawnAppWorker(
   const serviceHandlers = createWorkerServiceHandlers({
     resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
     resolveWidget: (windowRef, widgetId) => shadows.get(windowRef)?.nodeForWorker(widgetId) ?? null,
+    mountEmbeddedShadow: (ref, contentId) => {
+      const root = createShadowNode("box");
+      const shadow = new ShadowTree({
+        overlay: true,
+        root,
+        contentId,
+        ref,
+        post: postWithRoster,
+        resolveMainId,
+        trace: traceEnabled,
+        beforeRelay: (tree) => {
+          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+          lastRelayed = tree;
+        },
+      });
+      shadows.set(ref, shadow);
+      return {
+        root,
+        resolveNode: (workerId) => shadow.nodeForWorker(workerId) ?? null,
+        dispose: () => {
+          if (shadows.get(ref) === shadow) shadows.delete(ref);
+          shadow.dispose();
+        },
+      };
+    },
+    mountWorkerPreview: (slot, previewKind, envelope) => {
+      const ref = -1_000_000 - ++nextPreviewRef;
+      const box = createShadowNode("box");
+      const shadow = new ShadowTree({
+        overlay: true,
+        root: box,
+        ref,
+        post: postWithRoster,
+        resolveMainId,
+        trace: traceEnabled,
+        beforeRelay: (tree) => {
+          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+          lastRelayed = tree;
+        },
+      });
+      shadows.set(ref, shadow);
+      slot.replaceChildren([box]);
+      post({ kind: "mail-preview-mount", ref, previewKind, envelope });
+      let disposed = false;
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        if (shadows.get(ref) === shadow) shadows.delete(ref);
+        shadow.dispose();
+        if (box.parent === slot) slot.remove(box);
+        box.dispose();
+        if (worker) post({ kind: "mail-preview-unmount", ref });
+      };
+    },
     showWindow: (ref) => {
       if (staged.has(ref)) return;
       context.windows.show(windowOf(ref));
@@ -785,10 +843,27 @@ export function spawnAppWorker(
   } catch {
     unsubStorage = null;
   }
+  let unsubPageHide: (() => void) | null = null;
+  let unsubVisibility: (() => void) | null = null;
+  try {
+    unsubPageHide = onPageHide(() => {
+      if (worker) post({ kind: "lifecycle-event", event: "page-hide" });
+    });
+    unsubVisibility = onVisibilityChange((hidden) => {
+      if (worker) post({ kind: "lifecycle-event", event: "visibility-change", hidden });
+    });
+  } catch {
+    unsubPageHide = null;
+    unsubVisibility = null;
+  }
   const disposeHostBridges = (): void => {
     unsubBus();
     unsubStorage?.();
     unsubStorage = null;
+    unsubPageHide?.();
+    unsubPageHide = null;
+    unsubVisibility?.();
+    unsubVisibility = null;
     desktopStateSub?.dispose();
     desktopStateSub = null;
     for (const watch of vfsWatches.values()) {
@@ -908,6 +983,14 @@ export function spawnAppWorker(
       });
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
+      if (!beforeClose.has(shadow.ref)) {
+        beforeClose.set(
+          shadow.ref,
+          context.windows.onBeforeClose(mounted, () =>
+            post({ kind: "before-close", window: shadow.ref }),
+          ),
+        );
+      }
       ownFrameDrain(shadow.ref, mounted);
       syncViewportFrom(mountedEnvironmentOf(mounted));
       postRoster();
@@ -930,8 +1013,8 @@ export function spawnAppWorker(
         stagedBeforeClose.add(ref as WindowRef);
         return;
       }
+      if (beforeClose.has(ref as WindowRef)) return;
       const target = windowOf(ref);
-      beforeClose.get(ref as WindowRef)?.();
       beforeClose.set(
         ref as WindowRef,
         context.windows.onBeforeClose(target, () =>
@@ -941,8 +1024,6 @@ export function spawnAppWorker(
     },
     "windows.offBeforeClose": (ref) => {
       stagedBeforeClose.delete(ref as WindowRef);
-      beforeClose.get(ref as WindowRef)?.();
-      beforeClose.delete(ref as WindowRef);
     },
     "content.readText": (path) => context.content.readText(path as string),
     "assets.read": async (path) => {
@@ -964,6 +1045,12 @@ export function spawnAppWorker(
     "apps.quitApp": (id) => options.apps.quitApp(id as string),
     "apps.killApp": (id) => options.apps.killApp(id as string),
     "apps.openApp": (id, ...args) => options.apps.openApp(id as string, ...args),
+    "apps.toggleAppVisibility": (id, ...args) => {
+      if (options.apps.toggleAppVisibility) {
+        return options.apps.toggleAppVisibility(id as string, ...args);
+      }
+      return options.apps.openApp(id as string, ...args);
+    },
     "apps.isAppWindowVisible": (id) => options.apps.isAppWindowVisible(id as string),
     "scripting.tell": async (id, verb, args, opts) => {
       const o = (opts as { timeout?: number; window?: string } | null | undefined) ?? undefined;
@@ -1062,10 +1149,11 @@ export function spawnAppWorker(
       // acts by app id or on the desktop is refused once the generation is gone.
       if (service !== "windows" && !options.current())
         throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
-      const handler =
-        propertyAt(services, `${service}.${method}`) ??
-        desktopWorkerServiceHandler(`${service}.${method}`);
-      if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
+      const serviceKey = `${service}.${method}`;
+      const perWorker = desktopStateSub?.handleService?.(serviceKey, args);
+      if (perWorker !== undefined) return perWorker;
+      const handler = propertyAt(services, serviceKey) ?? desktopWorkerServiceHandler(serviceKey);
+      if (!handler) throw new Error(`${serviceKey} is not available to an app worker`);
       return handler(...args);
     });
   };
@@ -1567,6 +1655,7 @@ export function spawnAppWorker(
           ...(entry.category !== undefined ? { category: entry.category } : {}),
           ...(entry.description !== undefined ? { description: entry.description } : {}),
           ...(entry.help !== undefined ? { help: entry.help } : {}),
+          ...(entry.mailKinds?.length ? { mailKinds: [...entry.mailKinds] } : {}),
           ...(entry.verbs !== undefined ? { verbs: entry.verbs } : {}),
           dynamic: entry.dynamic,
         }));
@@ -1585,6 +1674,18 @@ export function spawnAppWorker(
           },
           pushWebRequestLog: (snapshot, entry, notify) => {
             if (worker) post({ kind: "web-request-log", snapshot, entry, notify });
+          },
+          pushIdentity: (identity) => {
+            if (worker) post({ kind: "identity", identity });
+          },
+          pushMailPeers: (peers) => {
+            if (worker) post({ kind: "mail-peers", peers });
+          },
+          pushRoomEvent: (roomId, event, peerId) => {
+            if (worker) post({ kind: "room-event", roomId, event, peerId });
+          },
+          pushRoomMessage: (roomId, channel, binary, from, data, meta) => {
+            if (worker) post({ kind: "room-message", roomId, channel, binary, from, data, meta });
           },
         });
       }
@@ -1621,6 +1722,8 @@ export function spawnAppWorker(
           },
           ...(desktopInit?.vnet ? { vnet: desktopInit.vnet } : {}),
           ...(desktopInit?.webRequestLog ? { webRequestLog: desktopInit.webRequestLog } : {}),
+          ...(desktopInit?.identity !== undefined ? { identity: desktopInit.identity } : {}),
+          ...(desktopInit?.mailPeers ? { mailPeers: desktopInit.mailPeers } : {}),
           speechAudio: speechAudioBound(),
           hasPdfEngine: pdfEngineBound(),
           hasPainterWorkers: canSpawnPainterWorkers(),

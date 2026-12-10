@@ -76,6 +76,7 @@ import {
 import { authorizeDocumentClose } from "./documents/internal/document-close-lifecycle.ts";
 import { saveFailureNotice } from "./documents/internal/save-failure.ts";
 import { documentVersions } from "./documents/internal/version-availability.ts";
+import { documentsWorkerTransport } from "./documents/internal/transport.ts";
 import { windowSystem } from "../gui/internal/widgets/window.ts";
 import {
   consumeRestoredDocumentEdited,
@@ -858,6 +859,8 @@ export async function chooseDocument(
   documentCfg: DocumentCfg,
   options: DocumentDialogOptions = {},
 ): Promise<boolean> {
+  const transport = documentsWorkerTransport();
+  if (transport) return transport.chooseDocument(documentCfg, options);
   const [{ showDocumentDialog }, recents] = await Promise.all([
     import("./documents/internal/document-dialog.ts"),
     presentRecents(documentCfg),
@@ -897,6 +900,8 @@ export function launchDocumentDialog(
   documentCfg: DocumentCfg,
   options: Pick<DocumentDialogOptions, "tab"> = {},
 ): Promise<boolean> {
+  const transport = documentsWorkerTransport();
+  if (transport) return transport.launchDocumentDialog(app, documentCfg, options);
   const inFlight = launches.get(app);
   if (inFlight) return inFlight;
   const launch = (async () => {

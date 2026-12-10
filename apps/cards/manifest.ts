@@ -8,6 +8,7 @@ export const manifest = {
   opens: ["card"],
   help: "apps/cards/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 
   // Scriptable surface — see docs/app-isolation.md §4.
   scripting: () => import("./scripting.ts"),

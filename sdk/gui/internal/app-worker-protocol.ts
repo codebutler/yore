@@ -36,6 +36,8 @@ import type { WindowKeyInfo } from "../widget-kernel.ts";
 import type { CommandIndicator } from "../commands.ts";
 import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
+import type { DrawingFrameTiming } from "../../platform/drawing/thread.ts";
+import type { JsonValue } from "../../std/json-value.ts";
 
 export interface MirroredMenu {
   readonly token: number;
@@ -299,6 +301,16 @@ export type WorkerMessage =
    *  rejection in a handler). */
   | { readonly seq: number; readonly kind: "fault"; readonly message: string };
 
+export interface WorkerAppVerbArgMeta {
+  readonly type?: string;
+}
+
+export interface WorkerAppVerbMeta {
+  readonly description?: string;
+  readonly args?: Readonly<Record<string, WorkerAppVerbArgMeta>>;
+  readonly returns?: WorkerAppVerbArgMeta;
+}
+
 /** Safe read-only app metadata mirrored into a worker for `APPS` / `catalog.list()`. */
 export interface WorkerAppMeta {
   readonly id: string;
@@ -308,7 +320,23 @@ export interface WorkerAppMeta {
   readonly icon?: string;
   readonly description?: string;
   readonly help?: string;
+  readonly installedPath?: string;
+  readonly scriptClass?: string;
+  readonly verbs?: Readonly<Record<string, WorkerAppVerbMeta>>;
+  readonly events?: Readonly<Record<string, unknown>>;
   readonly dynamic: boolean;
+}
+
+/** Serializable subset of a read-only `DocumentCfg` that can cross to main. */
+export interface WorkerDocumentCfg {
+  readonly app: string;
+  readonly appLabel: string;
+  readonly type?: string;
+  readonly fileIcon?: string;
+  readonly folderIcon?: string;
+  readonly canCreate: false;
+  readonly fileAccept?: string;
+  readonly openId: number;
 }
 
 /** Mirrored desktop viewport dimensions for floating overlay placement. */
@@ -412,6 +440,12 @@ export interface InitEnvironment {
   readonly webRequestLog?: WorkerWebRequestLogSnapshot;
   /** Whether the main host has bound a SpeechAudio playback backend. */
   readonly speechAudio: boolean;
+  /** Whether the main host has bound a PDF engine (`pdfEngine()`). */
+  readonly hasPdfEngine: boolean;
+  /** Whether the main host can spawn canvas painter workers. */
+  readonly hasPainterWorkers: boolean;
+  /** Whether the main host has bound a 3D mesh worker host. */
+  readonly hasMeshHost: boolean;
   /** A snapshot of the desktop's local storage, for synchronous reads. */
   readonly storage: readonly (readonly [string, string])[];
   /** The method names of the process VFS, for the files proxy. */
@@ -538,6 +572,13 @@ export type MainMessage =
       readonly viewport: WorkerViewport;
       readonly workArea: WorkerWorkArea | null;
     }
+  /** Desktop appearance preferences (color scheme / reduced motion) changed. */
+  | {
+      readonly seq: number;
+      readonly kind: "preferences";
+      readonly colorScheme: "light" | "dark";
+      readonly reducedMotion: boolean;
+    }
   /** A key routed to the worker's active transient keyboard grab (open menu/popover). */
   | { readonly seq: number; readonly kind: "keyboard-event"; readonly sample: KeyValueSample }
   /** Lifecycle event from a main-thread speech audio playback owned by this worker. */
@@ -547,6 +588,46 @@ export type MainMessage =
       readonly handle: number;
       readonly event: "ended" | "error";
       readonly error?: string;
+    }
+  /** Lifecycle or app message from a main-thread canvas painter worker. */
+  | {
+      readonly seq: number;
+      readonly kind: "painter-event";
+      readonly hostId: number;
+      readonly event: "message" | "error" | "idle" | "committed";
+      readonly surfaceId?: number;
+      readonly data?: JsonValue;
+      readonly message?: string;
+      readonly timing?: DrawingFrameTiming;
+    }
+  /** Failure report from a main-thread 3D mesh worker host. */
+  | {
+      readonly seq: number;
+      readonly kind: "mesh-event";
+      readonly meshId: number;
+      readonly event: "failed";
+      readonly message: string;
+    }
+  /** Password prompt callback from a main-thread PDF document open. */
+  | {
+      readonly seq: number;
+      readonly kind: "pdf-password";
+      readonly requestId: number;
+      readonly retry: boolean;
+    }
+  /** Forwarded VFS file-watch change event. */
+  | {
+      readonly seq: number;
+      readonly kind: "vfs-watch-event";
+      readonly watchId: number;
+      readonly event: unknown;
+    }
+  /** Main-thread document chrome/dialog asked the worker to open a document path. */
+  | {
+      readonly seq: number;
+      readonly kind: "document-open";
+      readonly openId: number;
+      readonly path: string;
     }
   /** Updated screensaver config/active state pushed before show or on change. */
   | {

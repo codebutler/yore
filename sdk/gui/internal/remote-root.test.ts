@@ -1691,3 +1691,76 @@ test("ShadowTree forwards write-clipboard, set-text-selection, and overlay root 
   overlayShadow.dispose();
   h.dispose();
 });
+
+test("kept child gaining a new descendant in the same flush as its parent sends the descendant snapshot", async () => {
+  const h = harness({ name: "kept-child-new-descendant" });
+  const list = new Box();
+  const rowA = new Box().child(new Text("Alice"));
+  list.child(rowA);
+  h.remote.child(list);
+  await h.settle();
+
+  // In one flush: parent `list` adds a sibling rowB (so list queues a children
+  // patch referencing kept `rowA`), AND `rowA` adds a brand-new child `badge`
+  // (so rowA also queues a children patch). `rowA` being referenced by id in
+  // `list`'s patch must NOT mark `badge` as known before `rowA`'s patch runs.
+  const rowB = new Box().child(new Text("Bob"));
+  const badge = new Text("online");
+  list.replaceChildren([rowA, rowB]);
+  rowA.replaceChildren([badge, ...rowA.childNodes]);
+  await h.settle();
+
+  const shadowRowA = h.shadowOf(rowA.id);
+  expect(shadowRowA.childNodes).toHaveLength(2);
+  expect(h.shadowOf(badge.id)).toBe(shadowRowA.childNodes[0]);
+  h.dispose();
+});
+
+test("ShadowTree forwards capture-pointer, release-pointer, and RemoteRoot answers canvas/code-editor reads", async () => {
+  const h = harness({ name: "pointer-capture-and-canvas" });
+  const target = new Box();
+  h.remote.child(target);
+  await h.settle();
+
+  target.capturePointer(5);
+  target.releasePointer(5);
+  await h.settle();
+
+  expect(
+    h.renderer.commands.some(
+      (cmd) =>
+        cmd.type === "capture-pointer" &&
+        cmd.id === h.shadowOf(target.id).id &&
+        cmd.pointerId === 5,
+    ),
+  ).toBe(true);
+  expect(
+    h.renderer.commands.some(
+      (cmd) =>
+        cmd.type === "release-pointer" &&
+        cmd.id === h.shadowOf(target.id).id &&
+        cmd.pointerId === 5,
+    ),
+  ).toBe(true);
+  expect(h.shadow.nodeForWorker(target.id)).toBe(h.shadowOf(target.id));
+
+  const begin = h.root.command({
+    type: "canvas-surface",
+    id: target.id,
+    action: { type: "begin-drawing", width: 200, height: 100 },
+  });
+  expect(begin.type).toBe("canvas-drawing");
+  const transfer = h.root.command({
+    type: "canvas-surface",
+    id: target.id,
+    action: { type: "transfer-to-worker", width: 200, height: 100, context: "webgl" },
+  });
+  expect(transfer.type).toBe("canvas-transfer");
+  const codeDoc = h.root.command({
+    type: "code-editor",
+    id: target.id,
+    action: { type: "read-document" },
+  });
+  expect(codeDoc).toEqual({ type: "code-editor", result: { type: "string", value: "" } });
+  h.dispose();
+});

@@ -31,6 +31,11 @@ export function bindMeshHost(value: MeshHostFactory): () => void {
     if (factory === value) factory = null;
   };
 }
+/** Whether this host has bound a mesh-host factory. */
+export function hasMeshHost(): boolean {
+  return factory !== null;
+}
+
 export function createMeshHost(...args: Parameters<MeshHostFactory>): MeshHost {
   if (!factory) throw new Error("MeshView needs a desktop renderer.");
   return factory(...args);

@@ -31,6 +31,9 @@ import {
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
 import { speechAudioBound } from "../../../../platform/speech.ts";
+import { pdfEngineBound } from "../../../../platform/pdf.ts";
+import { canSpawnPainterWorkers } from "../../../../gui/internal/painter-workers.ts";
+import { hasMeshHost } from "../../../../gui/internal/mesh-host.ts";
 import {
   isAutomatedBrowser,
   pageHref,
@@ -51,6 +54,7 @@ import {
   type Unsequenced,
   type WindowRef,
   type WorkerAppMeta,
+  type WorkerDocumentCfg,
   type WorkerMessage,
   type WorkerScreensaverState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
@@ -74,6 +78,7 @@ import {
 } from "../../../bus.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import type { FileWatch } from "../../../files.ts";
 import {
   closeFramePatchMailbox,
   createFramePatchMailbox,
@@ -369,6 +374,7 @@ export function spawnAppWorker(
   const overlayMounts = new Map<WindowRef, UiMount>();
   let keyboardGrabDispose: (() => void) | null = null;
   let viewportUnsub: (() => void) | null = null;
+  let preferencesUnsub: (() => void) | null = null;
   let trackedViewportEnv: UiEnvironment | null = null;
   const resolveDesktopEnv = (): UiEnvironment | null => {
     for (const shadow of shadows.values()) {
@@ -388,8 +394,15 @@ export function spawnAppWorker(
   const syncViewportFrom = (env: UiEnvironment | null): void => {
     if (!env) return;
     post({ kind: "viewport", viewport: env.services.geometry.read(), workArea: desktopWorkArea() });
+    const currentPrefs = env.services.preferences.read();
+    post({
+      kind: "preferences",
+      colorScheme: currentPrefs.colorScheme,
+      reducedMotion: currentPrefs.reducedMotion,
+    });
     if (trackedViewportEnv === env) return;
     viewportUnsub?.();
+    preferencesUnsub?.();
     trackedViewportEnv = env;
     viewportUnsub = env.services.geometry.subscribe(() => {
       post({
@@ -398,12 +411,22 @@ export function spawnAppWorker(
         workArea: desktopWorkArea(),
       });
     });
+    preferencesUnsub = env.services.preferences.subscribe(() => {
+      const nextPrefs = env.services.preferences.read();
+      post({
+        kind: "preferences",
+        colorScheme: nextPrefs.colorScheme,
+        reducedMotion: nextPrefs.reducedMotion,
+      });
+    });
   };
   const releaseOverlaysAndGrabs = (): void => {
     keyboardGrabDispose?.();
     keyboardGrabDispose = null;
     viewportUnsub?.();
     viewportUnsub = null;
+    preferencesUnsub?.();
+    preferencesUnsub = null;
     trackedViewportEnv = null;
     for (const [ref, mount] of Array.from(overlayMounts)) {
       overlayMounts.delete(ref);
@@ -660,12 +683,32 @@ export function spawnAppWorker(
     return shadow.window;
   };
 
+  const openDocument = (openId: number, path: string): Promise<void> => {
+    post({ kind: "document-open", openId, path });
+    return Promise.resolve();
+  };
+
   const serviceHandlers = createWorkerServiceHandlers({
     resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
+    resolveWidget: (windowRef, widgetId) => shadows.get(windowRef)?.nodeForWorker(widgetId) ?? null,
+    showWindow: (ref) => {
+      if (staged.has(ref)) return;
+      context.windows.show(windowOf(ref));
+      postRoster();
+    },
+    hideWindow: (ref) => {
+      if (staged.has(ref)) return;
+      context.windows.hide(windowOf(ref));
+      postRoster();
+    },
+    closeWindow: (ref) =>
+      staged.has(ref) ? Promise.resolve(false) : context.windows.close(windowOf(ref)),
+    openDocument,
     post: (message) => post(message),
   });
 
-  // ── Bridged bus + storage + desktop state subscriptions ───────────────
+  // ── Bridged bus + storage + VFS watch + desktop state subscriptions ───
+  const vfsWatches = new Map<number, FileWatch>();
   const busSignalSubs = new Set<string>();
   const busPropertySubs = new Set<string>();
   let applyingWorkerBus = false;
@@ -748,6 +791,14 @@ export function spawnAppWorker(
     unsubStorage = null;
     desktopStateSub?.dispose();
     desktopStateSub = null;
+    for (const watch of vfsWatches.values()) {
+      try {
+        watch.cancel();
+      } catch {
+        /* Best-effort watch teardown on worker exit. */
+      }
+    }
+    vfsWatches.clear();
     busSignalSubs.clear();
     busPropertySubs.clear();
   };
@@ -766,13 +817,42 @@ export function spawnAppWorker(
 
   const services: Record<string, (...args: unknown[]) => unknown> = {
     "windows.mount": async (manifest, flags) => {
-      const plain = manifest as WindowManifest;
-      const { hadOnClose } = flags as { hadOnClose: boolean };
+      const rawPlain = manifest as WindowManifest & { document?: WorkerDocumentCfg };
+      const { hadOnClose, hasDocument } = flags as {
+        hadOnClose: boolean;
+        hasDocument?: boolean;
+      };
+      const plain: WindowManifest =
+        hasDocument && rawPlain.document
+          ? {
+              ...rawPlain,
+              document: {
+                app: rawPlain.document.app,
+                appLabel: rawPlain.document.appLabel,
+                ...(rawPlain.document.type !== undefined ? { type: rawPlain.document.type } : {}),
+                ...(rawPlain.document.fileIcon !== undefined
+                  ? { fileIcon: rawPlain.document.fileIcon }
+                  : {}),
+                ...(rawPlain.document.folderIcon !== undefined
+                  ? { folderIcon: rawPlain.document.folderIcon }
+                  : {}),
+                canCreate: false,
+                ...(rawPlain.document.fileAccept !== undefined
+                  ? { fileAccept: rawPlain.document.fileAccept }
+                  : {}),
+                open: (path?: string) =>
+                  path && rawPlain.document
+                    ? openDocument(rawPlain.document.openId, path)
+                    : Promise.resolve(),
+              },
+            }
+          : rawPlain;
       if (handoffWindow) {
         const mounted = handoffWindow;
         if (
           !plain.singleton ||
           hadOnClose ||
+          hasDocument ||
           plain.app !== app ||
           !context.windows.windows().includes(mounted)
         )
@@ -789,7 +869,7 @@ export function spawnAppWorker(
       }
       // Keep this conservative even after a transient second window closes:
       // the runtime cannot replay that window's arguments into a replacement.
-      if (!plain.singleton || hadOnClose) handoffEligible = false;
+      if (!plain.singleton || hadOnClose || hasDocument) handoffEligible = false;
       let fresh = false;
       const mounted = await context.windows.mount({
         ...plain,
@@ -954,6 +1034,25 @@ export function spawnAppWorker(
         throw new Error(`${app}'s retired worker cannot call windows.${method}`);
       }
       if (service === "vfs") {
+        if (method === "watch") {
+          const watchId = args[0] as number;
+          const path = args[1] as string;
+          if (typeof context.vfs.watch !== "function") throw new Error("vfs has no watch");
+          const watch = context.vfs.watch(path, (event) => {
+            if (!worker) return;
+            const cloned = cloneSafe(event);
+            if (cloned.ok) post({ kind: "vfs-watch-event", watchId, event: cloned.value });
+          });
+          vfsWatches.set(watchId, watch);
+          return undefined;
+        }
+        if (method === "unwatch") {
+          const watchId = args[0] as number;
+          const watch = vfsWatches.get(watchId);
+          vfsWatches.delete(watchId);
+          watch?.cancel();
+          return undefined;
+        }
         // Fenced by the process context itself (createProcessVfs).
         const operation = (context.vfs as unknown as Record<string, unknown>)[method];
         if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
@@ -1468,6 +1567,7 @@ export function spawnAppWorker(
           ...(entry.category !== undefined ? { category: entry.category } : {}),
           ...(entry.description !== undefined ? { description: entry.description } : {}),
           ...(entry.help !== undefined ? { help: entry.help } : {}),
+          ...(entry.verbs !== undefined ? { verbs: entry.verbs } : {}),
           dynamic: entry.dynamic,
         }));
       const bridge = desktopWorkerStateBridge();
@@ -1522,6 +1622,9 @@ export function spawnAppWorker(
           ...(desktopInit?.vnet ? { vnet: desktopInit.vnet } : {}),
           ...(desktopInit?.webRequestLog ? { webRequestLog: desktopInit.webRequestLog } : {}),
           speechAudio: speechAudioBound(),
+          hasPdfEngine: pdfEngineBound(),
+          hasPainterWorkers: canSpawnPainterWorkers(),
+          hasMeshHost: hasMeshHost(),
           storage: (() => {
             try {
               return storageHost().local.entries();

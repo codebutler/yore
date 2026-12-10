@@ -83,7 +83,7 @@ import {
 } from "./store.ts";
 import { createWrenCatalog, type IndexEntry } from "./wren-store.ts";
 import { goToDefinition } from "../../sdk/wren/language/declaration-window.ts";
-import { openWrenHelp, wrenLibrary } from "../../sdk/wren/language/desktop.ts";
+import { wrenLibrary } from "../../sdk/wren/language/desktop.ts";
 import { wireCodeLanguage } from "../../sdk/wren/language/editor.ts";
 import { createWrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { HelpRef } from "../../sdk/wren/language/types.ts";
@@ -261,7 +261,7 @@ function helpView(
         editor.focus();
       },
       openHelp: (help: HelpRef) => {
-        ownNavigation(() => openWrenHelp(help, "help"));
+        ownNavigation(() => navigateToClass(help.wrenClass));
       },
     };
     const code = wireCodeLanguage(editor, {

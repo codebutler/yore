@@ -281,6 +281,11 @@ export class ShadowTree {
     return this.#byMain.get(mainId);
   }
 
+  /** Look up the main-side shadow node for a worker widget id, if owned by this tree. */
+  nodeForWorker(workerId: WidgetId): WidgetNode | undefined {
+    return this.#byWorker.get(workerId);
+  }
+
   get disposed(): boolean {
     return this.#disposed;
   }
@@ -1123,6 +1128,15 @@ export class ShadowTree {
         break;
       case "set-text-selection":
         node.setTextSelection(command.selection);
+        break;
+      case "capture-pointer":
+        node.capturePointer(command.pointerId);
+        break;
+      case "release-pointer":
+        node.releasePointer(command.pointerId);
+        break;
+      case "code-editor":
+        node._root?.command({ ...command, id: node.id });
         break;
       default:
         flagLog(APP_WORKER_DEBUG, "apps-worker", "dropped command", command.type);

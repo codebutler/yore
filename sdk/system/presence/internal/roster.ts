@@ -17,6 +17,7 @@ import { now } from "../../../std/time.ts";
 import { encodeMeeting, decodeMeeting } from "./meeting-wire.ts";
 import type { ActivityMeeting } from "../../awareness/internal/activity.ts";
 import { initialStatus, reduceStatus, visibleStatus, type StatusEvent } from "./status-policy.ts";
+import { presenceWorkerTransport } from "./transport.ts";
 
 /** The bus signal fired whenever the roster or this user's own status changes. */
 export const TOPIC_PRESENCE_CHANGED = "yore.buzz.presence.changed";
@@ -195,16 +196,22 @@ export function putRoster(
  * ```
  */
 export function getRoster(): RosterEntry[] {
+  const transport = presenceWorkerTransport();
+  if (transport) return transport.getRoster();
   return [...roster.values()].map((rec) => ({ ...rec }));
 }
 
 /** The peer id `pubkey` is reachable at now, or null when they are not online. */
 export function findPeerByPubkey(pubkey: string): string | null {
+  const transport = presenceWorkerTransport();
+  if (transport) return transport.findPeerByPubkey(pubkey);
   return pubkeyIndex.get(pubkey) || null;
 }
 
 /** The roster entry for `pubkey`, or null when they are not online. */
 export function getByPubkey(pubkey: string): RosterEntry | null {
+  const transport = presenceWorkerTransport();
+  if (transport) return transport.getByPubkey(pubkey);
   if (!pubkey) return null;
   return roster.get(pubkey) || null;
 }
@@ -216,6 +223,8 @@ export function getByPubkey(pubkey: string): RosterEntry | null {
  * hosts): `recordsForPeer` lists them all, `getByPubkey` finds one.
  */
 export function getRecord(peerId: string): RosterEntry | null {
+  const transport = presenceWorkerTransport();
+  if (transport) return transport.getRecord(peerId);
   if (!peerId) return null;
   for (const rec of roster.values()) {
     if (rec.peerId === peerId) return rec;
@@ -225,6 +234,8 @@ export function getRecord(peerId: string): RosterEntry | null {
 
 /** Every roster entry that comes from `peerId`. */
 export function recordsForPeer(peerId: string): RosterEntry[] {
+  const transport = presenceWorkerTransport();
+  if (transport) return transport.recordsForPeer(peerId);
   if (!peerId) return [];
   return [...roster.values()].filter((r) => r.peerId === peerId);
 }

@@ -21,19 +21,47 @@ import type {
   MainMessage,
   Unsequenced,
   WindowRef,
+  WorkerDocumentCfg,
   WorkerRemoteDesktopState,
   WorkerVnetState,
   WorkerWebRequestLogEntry,
   WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
+import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
+import { spawnPainterWorker } from "../../../../gui/internal/painter-workers.ts";
+import { createMeshHost, type MeshHost } from "../../../../gui/internal/mesh-host.ts";
+import type {
+  DrawingAppearance,
+  DrawingFrame,
+  DrawingSurfaceOptions,
+  DrawingSurfaceSize,
+  PainterWorkerHost,
+} from "../../../../platform/drawing/thread.ts";
+import type { PictureCommand } from "../../../../platform/drawing/surfaces.ts";
+import type { MeshScene } from "../../../../platform/renderer/mesh-contract.ts";
+import type { CanvasWorkerContext } from "../../../../platform/renderer/types.ts";
+import type { WindowEffectRect } from "../../../../platform/renderer/window-effects.ts";
+import type { JsonValue } from "../../../../std/json-value.ts";
+import {
+  pdfEngine,
+  PdfOpenError,
+  type PdfDocument,
+  type PdfDocumentId,
+} from "../../../../platform/pdf.ts";
 import type { MonoFontId } from "../../../../platform/mono-font-options.ts";
 import { persisted, requestPersistence } from "../../../storage.ts";
 import type { SavedPermission } from "../../../scripting/internal/permissions.ts";
 import type { Notification, ProgressNotification, ProgressUpdate } from "../../../notify.ts";
+import { hasDesktopWindowSystem } from "../../../windows/internal/desktop-window-binding.ts";
 
 export interface WorkerServiceHandlerContext {
   readonly resolveWindow: (ref: WindowRef) => Window | null;
+  readonly resolveWidget: (windowRef: WindowRef, widgetId: WidgetId) => WidgetNode | null;
+  readonly showWindow: (ref: WindowRef) => void;
+  readonly hideWindow: (ref: WindowRef) => void;
+  readonly closeWindow: (ref: WindowRef) => Promise<boolean>;
+  readonly openDocument: (openId: number, path: string) => Promise<void>;
   readonly post: (message: Unsequenced<MainMessage>) => number;
 }
 
@@ -155,6 +183,34 @@ export function createWorkerServiceHandlers(
 
   // Owned notifications: dismissed when the worker exits.
   const notifications = new Map<number, Notification | ProgressNotification>();
+
+  // Owned canvas painter workers: terminated when the worker exits.
+  const painterWorkers = new Map<
+    number,
+    {
+      readonly host: PainterWorkerHost;
+      readonly surfaces: Map<number, number>;
+      readonly unsubs: Array<() => void>;
+    }
+  >();
+
+  // Owned 3D mesh hosts: disposed when the worker exits.
+  const meshHosts = new Map<number, MeshHost>();
+
+  // Owned open PDF documents & pending password prompts: closed on exit.
+  const pdfDocs = new Map<PdfDocumentId, PdfDocument>();
+  const pdfPasswordWaiters = new Map<number, (password: string | null) => void>();
+
+  const toDocumentCfg = (raw: WorkerDocumentCfg) => ({
+    app: raw.app,
+    appLabel: raw.appLabel,
+    ...(raw.type !== undefined ? { type: raw.type } : {}),
+    ...(raw.fileIcon !== undefined ? { fileIcon: raw.fileIcon } : {}),
+    ...(raw.folderIcon !== undefined ? { folderIcon: raw.folderIcon } : {}),
+    canCreate: false as const,
+    ...(raw.fileAccept !== undefined ? { fileAccept: raw.fileAccept } : {}),
+    open: (path?: string) => (path ? ctx.openDocument(raw.openId, path) : Promise.resolve()),
+  });
 
   const handlers: Record<string, (...args: unknown[]) => unknown> = {
     // ── Clipboard ───────────────────────────────────────────────────────
@@ -337,11 +393,387 @@ export function createWorkerServiceHandlers(
       const { setSystemCodeSize } = await import("../../../typography.ts");
       await setSystemCodeSize(size as number);
     },
+
+    // ── Canvas painter workers ──────────────────────────────────────────
+    "painterWorker.spawn": (hostId, url) => {
+      const id = hostId as number;
+      const host = spawnPainterWorker(url as string);
+      const unsubs = [
+        host.onMessage((data) => {
+          ctx.post({ kind: "painter-event", hostId: id, event: "message", data });
+        }),
+        host.onError((message) => {
+          ctx.post({ kind: "painter-event", hostId: id, event: "error", message });
+        }),
+      ];
+      painterWorkers.set(id, { host, surfaces: new Map(), unsubs });
+    },
+    "painterWorker.post": (hostId, data) => {
+      painterWorkers.get(hostId as number)?.host.post(data as JsonValue);
+    },
+    "painterWorker.attach": (
+      hostId,
+      surfaceId,
+      windowRef,
+      widgetId,
+      width,
+      height,
+      size,
+      appearance,
+      options,
+    ) => {
+      const entry = painterWorkers.get(hostId as number);
+      if (!entry) throw new Error(`Unknown painter worker ${String(hostId)}`);
+      const node = ctx.resolveWidget(windowRef as WindowRef, widgetId as WidgetId);
+      if (!node || node.lifecycle !== "mounted" || !node._root)
+        throw new Error(`Canvas widget ${String(widgetId)} is not mounted`);
+      const begin = node._root.command({
+        type: "canvas-surface",
+        id: node.id,
+        action: { type: "begin-drawing", width: width as number, height: height as number },
+      });
+      if (begin.type !== "canvas-drawing")
+        throw new Error("Main renderer returned no canvas drawing target");
+      const realTarget = begin.target;
+      const sid = surfaceId as number;
+      const hid = hostId as number;
+      const realSurface = entry.host.thread.attach(
+        realTarget,
+        size as DrawingSurfaceSize,
+        appearance as DrawingAppearance,
+        {
+          picture: (value) => {
+            if (node.lifecycle !== "mounted" || !node._root) return;
+            node._root.command({
+              type: "canvas-surface",
+              id: node.id,
+              action: { type: "drawing-picture", value },
+            });
+          },
+          committed: () => {
+            if (realTarget.displayPaced && node.lifecycle === "mounted" && node._root) {
+              node._root.command({
+                type: "canvas-surface",
+                id: node.id,
+                action: { type: "worker-frame-committed" },
+              });
+            }
+            ctx.post({ kind: "painter-event", hostId: hid, surfaceId: sid, event: "committed" });
+          },
+          idle: (timing) => {
+            ctx.post({
+              kind: "painter-event",
+              hostId: hid,
+              surfaceId: sid,
+              event: "idle",
+              ...(timing ? { timing } : {}),
+            });
+          },
+        },
+        options as DrawingSurfaceOptions | undefined,
+      );
+      entry.surfaces.set(sid, realSurface);
+    },
+    "painterWorker.resize": (hostId, surfaceId, size) => {
+      const entry = painterWorkers.get(hostId as number);
+      const realSurface = entry?.surfaces.get(surfaceId as number);
+      if (entry && realSurface !== undefined)
+        entry.host.thread.resize(realSurface, size as DrawingSurfaceSize);
+    },
+    "painterWorker.appearance": (hostId, surfaceId, appearance) => {
+      const entry = painterWorkers.get(hostId as number);
+      const realSurface = entry?.surfaces.get(surfaceId as number);
+      if (entry && realSurface !== undefined)
+        entry.host.thread.appearance(realSurface, appearance as DrawingAppearance);
+    },
+    "painterWorker.picture": (hostId, surfaceId, frame, picture) => {
+      const entry = painterWorkers.get(hostId as number);
+      const realSurface = entry?.surfaces.get(surfaceId as number);
+      if (entry && realSurface !== undefined)
+        entry.host.thread.picture(realSurface, frame as number, picture as PictureCommand[]);
+    },
+    "painterWorker.read": (hostId, surfaceId) => {
+      const entry = painterWorkers.get(hostId as number);
+      const realSurface = entry?.surfaces.get(surfaceId as number);
+      if (!entry || realSurface === undefined || !entry.host.thread.read)
+        return Promise.reject(new Error("Canvas: its drawing thread cannot read pixels back"));
+      return entry.host.thread.read(realSurface);
+    },
+    "painterWorker.frame": (hostId, surfaceId, frame) => {
+      const entry = painterWorkers.get(hostId as number);
+      const realSurface = entry?.surfaces.get(surfaceId as number);
+      if (entry && realSurface !== undefined)
+        entry.host.thread.frame?.(realSurface, frame as DrawingFrame);
+    },
+    "painterWorker.detach": (hostId, surfaceId) => {
+      const entry = painterWorkers.get(hostId as number);
+      const sid = surfaceId as number;
+      const realSurface = entry?.surfaces.get(sid);
+      if (entry && realSurface !== undefined) {
+        entry.surfaces.delete(sid);
+        entry.host.thread.detach(realSurface);
+      }
+    },
+    "painterWorker.terminate": (hostId) => {
+      const id = hostId as number;
+      const entry = painterWorkers.get(id);
+      if (!entry) return;
+      painterWorkers.delete(id);
+      for (const unsub of entry.unsubs) unsub();
+      entry.surfaces.clear();
+      entry.host.terminate();
+    },
+
+    // ── 3D Mesh host ────────────────────────────────────────────────────
+    "mesh.create": (
+      meshId,
+      windowRef,
+      widgetId,
+      width,
+      height,
+      context,
+      scene,
+      cssWidth,
+      cssHeight,
+      dpr,
+    ) => {
+      const id = meshId as number;
+      const node = ctx.resolveWidget(windowRef as WindowRef, widgetId as WidgetId);
+      if (!node || node.lifecycle !== "mounted" || !node._root)
+        throw new Error(`Mesh canvas widget ${String(widgetId)} is not mounted`);
+      const transferred = node._root.command({
+        type: "canvas-surface",
+        id: node.id,
+        action: {
+          type: "transfer-to-worker",
+          width: width as number,
+          height: height as number,
+          context: context as CanvasWorkerContext,
+        },
+      });
+      if (transferred.type !== "canvas-transfer")
+        throw new Error("Main renderer returned no canvas transfer for MeshView");
+      const host = createMeshHost(
+        transferred.transfer,
+        scene as MeshScene,
+        cssWidth as number,
+        cssHeight as number,
+        dpr as number,
+        () => {
+          if (node.lifecycle !== "mounted" || !node._root) return;
+          node._root.command({
+            type: "canvas-surface",
+            id: node.id,
+            action: { type: "worker-frame-committed" },
+          });
+        },
+        (message) => {
+          ctx.post({ kind: "mesh-event", meshId: id, event: "failed", message });
+        },
+        () => {},
+      );
+      meshHosts.set(id, host);
+    },
+    "mesh.update": (meshId, scene) => {
+      meshHosts.get(meshId as number)?.update(scene as MeshScene);
+    },
+    "mesh.resize": (meshId, width, height, dpr) => {
+      meshHosts.get(meshId as number)?.resize(width as number, height as number, dpr as number);
+    },
+    "mesh.frameDue": (meshId) => {
+      meshHosts.get(meshId as number)?.frameDue();
+    },
+    "mesh.run": (meshId, running) => {
+      meshHosts.get(meshId as number)?.run(Boolean(running));
+    },
+    "mesh.dispose": async (meshId) => {
+      const id = meshId as number;
+      const host = meshHosts.get(id);
+      if (!host) return;
+      meshHosts.delete(id);
+      await host.dispose();
+    },
+
+    // ── PDF engine ──────────────────────────────────────────────────────
+    "pdf.open": async (requestId, rawBytes) => {
+      const id = requestId as number;
+      const bytes =
+        rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes as ArrayBufferLike);
+      try {
+        const doc = await pdfEngine().open(bytes, {
+          password: (retry) =>
+            new Promise<string | null>((resolve) => {
+              pdfPasswordWaiters.set(id, resolve);
+              ctx.post({ kind: "pdf-password", requestId: id, retry });
+            }),
+        });
+        pdfPasswordWaiters.delete(id);
+        pdfDocs.set(doc.id, doc);
+        return { ok: true, id: doc.id, pageSizes: doc.pageSizes };
+      } catch (error) {
+        pdfPasswordWaiters.delete(id);
+        if (error instanceof PdfOpenError) {
+          return { ok: false, reason: error.reason, message: error.message };
+        }
+        return {
+          ok: false,
+          reason: "invalid",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    "pdf.passwordReply": (requestId, password) => {
+      const id = requestId as number;
+      const resolve = pdfPasswordWaiters.get(id);
+      pdfPasswordWaiters.delete(id);
+      resolve?.(typeof password === "string" ? password : null);
+    },
+    "pdf.outline": (docId) => {
+      const doc = pdfDocs.get(docId as PdfDocumentId);
+      if (!doc) throw new Error("PDF document is closed");
+      return doc.outline();
+    },
+    "pdf.pageText": (docId, page) => {
+      const doc = pdfDocs.get(docId as PdfDocumentId);
+      if (!doc) throw new Error("PDF document is closed");
+      return doc.pageText(page as number);
+    },
+    "pdf.close": (docId) => {
+      const id = docId as PdfDocumentId;
+      const doc = pdfDocs.get(id);
+      if (!doc) return;
+      pdfDocs.delete(id);
+      doc.close();
+    },
+    "pdf.rasterize": (docId, page, scale) =>
+      pdfEngine().rasterize(docId as PdfDocumentId, page as number, scale as number),
+    "pdf.textRuns": (docId, page) => pdfEngine().textRuns(docId as PdfDocumentId, page as number),
+
+    // ── Window actions (show/hide/close groups & single windows) ────────
+    "windows.showGroup": async (ref, opts) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      if (!hasDesktopWindowSystem()) {
+        ctx.showWindow(ref as WindowRef);
+        return;
+      }
+      const { showWindowGroup } = await import("../../../windows.ts");
+      showWindowGroup(win, (opts as { bringToFront?: boolean } | undefined) ?? {});
+    },
+    "windows.hideGroup": async (ref, opts) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      if (!hasDesktopWindowSystem()) {
+        ctx.hideWindow(ref as WindowRef);
+        return;
+      }
+      const { hideWindowGroup } = await import("../../../windows.ts");
+      hideWindowGroup(win, (opts as { skipDirtyCheck?: boolean } | undefined) ?? {});
+    },
+    "windows.destroyGroup": async (ref, opts) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      if (!hasDesktopWindowSystem()) {
+        await ctx.closeWindow(ref as WindowRef);
+        return;
+      }
+      const { destroyWindowGroup } = await import("../../../windows.ts");
+      destroyWindowGroup(win, (opts as { origin?: WindowEffectRect | null } | undefined) ?? {});
+    },
+    "windows.closeWindow": async (ref, opts) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return false;
+      if (!hasDesktopWindowSystem()) return ctx.closeWindow(ref as WindowRef);
+      const { closeWindow } = await import("../../../windows.ts");
+      return closeWindow(win, (opts as { origin?: WindowEffectRect | null } | undefined) ?? {});
+    },
+    "windows.showSingle": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      if (!hasDesktopWindowSystem()) {
+        ctx.showWindow(ref as WindowRef);
+        return;
+      }
+      const { showSingleWindow } = await import("../../../windows.ts");
+      showSingleWindow(win);
+    },
+    "windows.hideSingle": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      if (!hasDesktopWindowSystem()) {
+        ctx.hideWindow(ref as WindowRef);
+        return;
+      }
+      const { hideSingleWindow } = await import("../../../windows.ts");
+      hideSingleWindow(win);
+    },
+    "windows.requestAttention": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win || !hasDesktopWindowSystem()) return;
+      const { requestAttention } = await import("../../../windows.ts");
+      requestAttention(win);
+    },
+    "windows.setDirty": async (ref, dirty) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win || !hasDesktopWindowSystem()) return;
+      const { setWindowDirty } = await import("../../../windows.ts");
+      setWindowDirty(win, Boolean(dirty));
+    },
+
+    // ── Document dialogs (read-only document apps like Viewer) ──────────
+    "documents.choose": async (rawCfg, rawOpts) => {
+      const { chooseDocument } = await import("../../../documents.ts");
+      const opts = (rawOpts as { parentRef?: WindowRef; tab?: "new" | "open" } | undefined) ?? {};
+      const parent = typeof opts.parentRef === "number" ? ctx.resolveWindow(opts.parentRef) : null;
+      return chooseDocument(toDocumentCfg(rawCfg as WorkerDocumentCfg), {
+        ...(parent ? { parent } : {}),
+        ...(opts.tab ? { tab: opts.tab } : {}),
+      });
+    },
+    "documents.launch": async (app, rawCfg, rawOpts) => {
+      const { launchDocumentDialog } = await import("../../../documents.ts");
+      const opts = (rawOpts as { tab?: "new" | "open" } | undefined) ?? {};
+      return launchDocumentDialog(app as string, toDocumentCfg(rawCfg as WorkerDocumentCfg), opts);
+    },
   };
 
   return {
     handlers,
     dispose() {
+      for (const resolve of pdfPasswordWaiters.values()) {
+        try {
+          resolve(null);
+        } catch {
+          /* Best-effort teardown on worker exit. */
+        }
+      }
+      pdfPasswordWaiters.clear();
+      for (const doc of pdfDocs.values()) {
+        try {
+          doc.close();
+        } catch {
+          /* Best-effort teardown on worker exit. */
+        }
+      }
+      pdfDocs.clear();
+      for (const host of meshHosts.values()) {
+        try {
+          void host.dispose();
+        } catch {
+          /* Best-effort teardown on worker exit. */
+        }
+      }
+      meshHosts.clear();
+      for (const entry of painterWorkers.values()) {
+        try {
+          for (const unsub of entry.unsubs) unsub();
+          entry.surfaces.clear();
+          entry.host.terminate();
+        } catch {
+          /* Best-effort teardown on worker exit. */
+        }
+      }
+      painterWorkers.clear();
       for (const playback of playbacks.values()) {
         try {
           playback.stop();

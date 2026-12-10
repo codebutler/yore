@@ -33,6 +33,7 @@ import {
 import type {
   InitEnvironment,
   WindowRef,
+  WorkerDocumentCfg,
   WorkerRemoteDesktopState,
   WorkerScreensaverState,
   WorkerVnetState,
@@ -40,7 +41,39 @@ import type {
   WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
+import { providePainterWorkers } from "../../../../gui/internal/painter-workers.ts";
+import { bindMeshHost } from "../../../../gui/internal/mesh-host.ts";
+import {
+  remoteCanvasTransferOf,
+  remoteDrawingTargetOf,
+} from "../../../../gui/internal/remote-canvas-targets.ts";
+import type {
+  DrawingFrameTiming,
+  DrawingSurfaceEvents,
+  DrawingThread,
+  PainterWorkerHost,
+} from "../../../../platform/drawing/thread.ts";
+import type { PixelsSpec } from "../../../../platform/drawing/surfaces.ts";
+import type { CanvasPixels } from "../../../../platform/renderer/canvas-values-contract.ts";
+import {
+  PdfOpenError,
+  type PdfDocument,
+  type PdfDocumentId,
+  type PdfEngine,
+  type PdfOutlineEntry,
+  type PdfPageSize,
+  type PdfTextRun,
+} from "../../../../platform/pdf.ts";
+import type { JsonValue } from "../../../../std/json-value.ts";
+import { property as busProperty } from "../../../bus.ts";
 import { bindStoragePersistence } from "../../../storage.ts";
+import { setContactsWorkerTransport } from "../../../contacts/internal/transport.ts";
+import type { AddressBookCard } from "../../../contacts/internal/model.ts";
+import { setPresenceWorkerTransport } from "../../../presence/internal/transport.ts";
+import type { RosterEntry } from "../../../presence/internal/roster.ts";
+import { setWindowsWorkerTransport } from "../../../windows/internal/transport.ts";
+import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
+import type { DocumentCfg } from "../../../documents/model.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
 import { setNotifyWorkerTransport } from "../../../notify/internal/transport.ts";
 import {
@@ -86,7 +119,20 @@ export type WorkerRpcCall = <T = unknown>(
 ) => Promise<T>;
 
 export interface WorkerServiceProxyController {
+  readonly pdfEngine: PdfEngine | null;
+  serializeDocumentCfg(cfg: DocumentCfg): WorkerDocumentCfg;
   handleSpeechEvent(handle: number, event: "ended" | "error", error?: string): void;
+  handlePainterEvent(event: {
+    readonly hostId: number;
+    readonly event: "message" | "error" | "idle" | "committed";
+    readonly surfaceId?: number;
+    readonly data?: JsonValue;
+    readonly message?: string;
+    readonly timing?: DrawingFrameTiming;
+  }): void;
+  handleMeshEvent(meshId: number, event: "failed", message: string): void;
+  handlePdfPassword(requestId: number, retry: boolean): void;
+  handleDocumentOpen(openId: number, path: string): void;
   updateScreensaverState(state: WorkerScreensaverState): void;
   updateVnetState(state: WorkerVnetState): void;
   updateVnetStatus(status: unknown): void;
@@ -736,13 +782,382 @@ export function installWorkerServiceProxies(options: {
     }),
   );
 
+  // ── Contacts transport ────────────────────────────────────────────────
+  cleanups.push(
+    setContactsWorkerTransport({
+      load: () => call<AddressBookCard[]>("contacts", "load", []),
+      save: (cards) => callVoid("contacts", "save", [cards]),
+      upsert: (card) => call<AddressBookCard>("contacts", "upsert", [card]),
+      remove: (cardId) => callVoid("contacts", "remove", [cardId]),
+    }),
+  );
+
+  // ── Presence transport (reads live bridged `yore.presence.buddies`) ───
+  const presenceBuddies = busProperty<RosterEntry[]>("yore.presence.buddies", []);
+  cleanups.push(
+    setPresenceWorkerTransport({
+      getRoster: () => presenceBuddies.get().map((entry) => ({ ...entry })),
+      getByPubkey: (pubkey) => {
+        if (!pubkey) return null;
+        return presenceBuddies.get().find((entry) => entry.pubkey === pubkey) ?? null;
+      },
+      findPeerByPubkey: (pubkey) => {
+        if (!pubkey) return null;
+        return presenceBuddies.get().find((entry) => entry.pubkey === pubkey)?.peerId ?? null;
+      },
+      getRecord: (peerId) => {
+        if (!peerId) return null;
+        return presenceBuddies.get().find((entry) => entry.peerId === peerId) ?? null;
+      },
+      recordsForPeer: (peerId) => {
+        if (!peerId) return [];
+        return presenceBuddies.get().filter((entry) => entry.peerId === peerId);
+      },
+    }),
+  );
+
+  // ── Window actions transport ──────────────────────────────────────────
+  cleanups.push(
+    setWindowsWorkerTransport({
+      showWindowGroup: (win, opts) => {
+        const ref = windowRefOf(win);
+        if (ref !== null)
+          void call("windows", "showGroup", [ref, opts ?? {}]).catch(() => undefined);
+      },
+      hideWindowGroup: (win, opts) => {
+        const ref = windowRefOf(win);
+        if (ref !== null)
+          void call("windows", "hideGroup", [ref, opts ?? {}]).catch(() => undefined);
+      },
+      destroyWindowGroup: (win, opts) => {
+        const ref = windowRefOf(win);
+        if (ref !== null)
+          void call("windows", "destroyGroup", [ref, opts ?? {}]).catch(() => undefined);
+      },
+      closeWindow: (win, opts) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return Promise.resolve(false);
+        return call<boolean>("windows", "closeWindow", [ref, opts ?? {}]);
+      },
+      showSingleWindow: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("windows", "showSingle", [ref]).catch(() => undefined);
+      },
+      hideSingleWindow: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("windows", "hideSingle", [ref]).catch(() => undefined);
+      },
+      requestAttention: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("windows", "requestAttention", [ref]).catch(() => undefined);
+      },
+      setWindowDirty: (win, dirty) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("windows", "setDirty", [ref, dirty]).catch(() => undefined);
+      },
+    }),
+  );
+
+  // ── Read-only document config & dialog transport ──────────────────────
+  let nextDocOpenId = 0;
+  const docOpenHandlers = new Map<number, (path: string) => unknown>();
+  const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
+  const serializeDocumentCfg = (cfg: DocumentCfg): WorkerDocumentCfg => {
+    if (
+      cfg.canCreate !== false ||
+      cfg.draftBody !== undefined ||
+      cfg.exporter !== undefined ||
+      cfg.beforeClose !== undefined ||
+      cfg.sources !== undefined ||
+      cfg.templates !== undefined ||
+      cfg.help !== undefined
+    ) {
+      throw new Error(
+        `Writable/custom document windows are not supported in an app worker yet (${cfg.app})`,
+      );
+    }
+    let openId = docOpenByFn.get(cfg.open);
+    if (openId === undefined) {
+      openId = ++nextDocOpenId;
+      docOpenByFn.set(cfg.open, openId);
+      docOpenHandlers.set(openId, (path) => cfg.open(path));
+    }
+    return {
+      app: cfg.app,
+      appLabel: cfg.appLabel,
+      ...(cfg.type !== undefined ? { type: cfg.type } : {}),
+      ...(cfg.fileIcon !== undefined ? { fileIcon: cfg.fileIcon } : {}),
+      ...(cfg.folderIcon !== undefined ? { folderIcon: cfg.folderIcon } : {}),
+      canCreate: false,
+      ...(cfg.fileAccept !== undefined ? { fileAccept: cfg.fileAccept } : {}),
+      openId,
+    };
+  };
+  cleanups.push(
+    setDocumentsWorkerTransport({
+      chooseDocument: (cfg, opts) => {
+        const serialized = serializeDocumentCfg(cfg);
+        const parentRef = windowRefOf(opts?.parent);
+        return abortable(opts?.signal, false, () =>
+          call<boolean>("documents", "choose", [
+            serialized,
+            {
+              ...(parentRef !== null ? { parentRef } : {}),
+              ...(opts?.tab ? { tab: opts.tab } : {}),
+            },
+          ]),
+        );
+      },
+      launchDocumentDialog: (app, cfg, opts) =>
+        call<boolean>("documents", "launch", [app, serializeDocumentCfg(cfg), opts ?? {}]),
+    }),
+  );
+
+  // ── Canvas painter worker proxy ───────────────────────────────────────
+  let nextPainterHostId = 0;
+  let nextPainterSurfaceId = 0;
+  const painterHosts = new Map<
+    number,
+    {
+      readonly messages: Set<(data: JsonValue) => void>;
+      readonly errors: Set<(message: string) => void>;
+      readonly surfaces: Map<number, DrawingSurfaceEvents>;
+    }
+  >();
+  if (environment.hasPainterWorkers) {
+    providePainterWorkers((url): PainterWorkerHost => {
+      const hostId = ++nextPainterHostId;
+      const messages = new Set<(data: JsonValue) => void>();
+      const errors = new Set<(message: string) => void>();
+      const surfaces = new Map<number, DrawingSurfaceEvents>();
+      painterHosts.set(hostId, { messages, errors, surfaces });
+      let dead = false;
+      const fail = (message: string) => {
+        for (const fn of errors) fn(message);
+        if (!errors.size) console.warn("[painter-worker]", message);
+      };
+      void call("painterWorker", "spawn", [hostId, String(url)]).catch((error: unknown) => {
+        dead = true;
+        fail(error instanceof Error ? error.message : String(error));
+      });
+      const thread: DrawingThread = {
+        attach(transfer, size, appearance, events, options) {
+          const info = remoteDrawingTargetOf(transfer);
+          if (!info) throw new Error("Canvas: drawing target did not originate from RemoteRoot");
+          const surfaceId = ++nextPainterSurfaceId;
+          surfaces.set(surfaceId, events);
+          if (!dead) {
+            void call("painterWorker", "attach", [
+              hostId,
+              surfaceId,
+              info.window,
+              info.id,
+              info.width,
+              info.height,
+              size,
+              appearance,
+              options ?? null,
+            ]).catch((error: unknown) => {
+              fail(error instanceof Error ? error.message : String(error));
+              events.idle();
+            });
+          }
+          return surfaceId;
+        },
+        resize(surface, size) {
+          if (!dead) void call("painterWorker", "resize", [hostId, surface, size]).catch(() => {});
+        },
+        picture(surface, frame, picture) {
+          if (!dead)
+            void call("painterWorker", "picture", [hostId, surface, frame, picture]).catch(
+              () => {},
+            );
+        },
+        appearance(surface, appearance) {
+          if (!dead)
+            void call("painterWorker", "appearance", [hostId, surface, appearance]).catch(() => {});
+        },
+        read(surface) {
+          if (dead) return Promise.reject(new Error("Canvas: the drawing thread stopped"));
+          return call<PixelsSpec>("painterWorker", "read", [hostId, surface]);
+        },
+        detach(surface) {
+          surfaces.delete(surface);
+          if (!dead) void call("painterWorker", "detach", [hostId, surface]).catch(() => {});
+        },
+        frame(surface, frame) {
+          if (dead) surfaces.get(surface)?.idle();
+          else void call("painterWorker", "frame", [hostId, surface, frame]).catch(() => {});
+        },
+      };
+      return {
+        thread,
+        post(data) {
+          if (!dead) void call("painterWorker", "post", [hostId, data]).catch(() => {});
+        },
+        onMessage(fn) {
+          messages.add(fn);
+          return () => messages.delete(fn);
+        },
+        onError(fn) {
+          errors.add(fn);
+          return () => errors.delete(fn);
+        },
+        terminate() {
+          if (dead) return;
+          dead = true;
+          surfaces.clear();
+          painterHosts.delete(hostId);
+          void call("painterWorker", "terminate", [hostId]).catch(() => {});
+        },
+      };
+    });
+    cleanups.push(() => {
+      providePainterWorkers(null);
+    });
+  }
+
+  // ── 3D Mesh host proxy ────────────────────────────────────────────────
+  let nextMeshId = 0;
+  const meshFailHandlers = new Map<number, (message: string) => void>();
+  if (environment.hasMeshHost) {
+    cleanups.push(
+      bindMeshHost((transfer, scene, width, height, dpr, _committed, failed, retire) => {
+        const info = remoteCanvasTransferOf(transfer);
+        if (!info) throw new Error("MeshView: canvas transfer did not originate from RemoteRoot");
+        const meshId = ++nextMeshId;
+        meshFailHandlers.set(meshId, failed);
+        let disposed = false;
+        void call("mesh", "create", [
+          meshId,
+          info.window,
+          info.id,
+          info.width,
+          info.height,
+          info.context,
+          scene,
+          width,
+          height,
+          dpr,
+        ]).catch((error: unknown) => {
+          if (!disposed) failed(error instanceof Error ? error.message : String(error));
+        });
+        return {
+          update(nextScene) {
+            if (!disposed) void call("mesh", "update", [meshId, nextScene]).catch(() => {});
+          },
+          resize(nextW, nextH, nextDpr) {
+            if (!disposed)
+              void call("mesh", "resize", [meshId, nextW, nextH, nextDpr]).catch(() => {});
+          },
+          frameDue() {
+            if (!disposed) void call("mesh", "frameDue", [meshId]).catch(() => {});
+          },
+          run(running) {
+            if (!disposed) void call("mesh", "run", [meshId, running]).catch(() => {});
+          },
+          dispose() {
+            if (disposed) return;
+            disposed = true;
+            meshFailHandlers.delete(meshId);
+            const done = callVoid("mesh", "dispose", [meshId]).catch(() => undefined);
+            retire(done);
+            return done;
+          },
+        };
+      }),
+    );
+  }
+
+  // ── PDF engine proxy (hostServices.sessions.pdf) ──────────────────────
+  let nextPdfReqId = 0;
+  const pdfPasswordHandlers = new Map<number, (retry: boolean) => Promise<string | null>>();
+  const proxyPdfEngine: PdfEngine | null = environment.hasPdfEngine
+    ? {
+        async open(bytes, openOpts): Promise<PdfDocument> {
+          const requestId = ++nextPdfReqId;
+          pdfPasswordHandlers.set(requestId, (retry) => openOpts.password(retry));
+          try {
+            const res = await call<
+              | {
+                  readonly ok: true;
+                  readonly id: PdfDocumentId;
+                  readonly pageSizes: readonly PdfPageSize[];
+                }
+              | {
+                  readonly ok: false;
+                  readonly reason: "password" | "invalid";
+                  readonly message: string;
+                }
+            >("pdf", "open", [requestId, bytes]);
+            if (!res.ok) throw new PdfOpenError(res.reason, res.message);
+            const docId = res.id;
+            return {
+              id: docId,
+              pageSizes: res.pageSizes,
+              outline: () => call<readonly PdfOutlineEntry[]>("pdf", "outline", [docId]),
+              pageText: (page) => call<string>("pdf", "pageText", [docId, page]),
+              close: () => {
+                void call("pdf", "close", [docId]).catch(() => undefined);
+              },
+            };
+          } finally {
+            pdfPasswordHandlers.delete(requestId);
+          }
+        },
+        rasterize: (docId, page, scale) =>
+          call<CanvasPixels>("pdf", "rasterize", [docId, page, scale]),
+        textRuns: (docId, page) => call<readonly PdfTextRun[]>("pdf", "textRuns", [docId, page]),
+      }
+    : null;
+
   return {
+    pdfEngine: proxyPdfEngine,
+    serializeDocumentCfg,
     handleSpeechEvent(handle, event, error) {
       const cb = speechCallbacks.get(handle);
       if (!cb) return;
       speechCallbacks.delete(handle);
       if (event === "ended") cb.onEnded();
       else cb.onError(new Error(error ?? "Speech playback failed"));
+    },
+    handlePainterEvent(event) {
+      const host = painterHosts.get(event.hostId);
+      if (!host) return;
+      if (event.event === "message") {
+        for (const fn of host.messages) fn(event.data ?? null);
+      } else if (event.event === "error") {
+        for (const fn of host.errors) fn(event.message ?? "Painter worker error");
+      } else if (event.event === "committed" && event.surfaceId !== undefined) {
+        host.surfaces.get(event.surfaceId)?.committed();
+      } else if (event.event === "idle" && event.surfaceId !== undefined) {
+        host.surfaces.get(event.surfaceId)?.idle(event.timing);
+      }
+    },
+    handleMeshEvent(meshId, _event, message) {
+      meshFailHandlers.get(meshId)?.(message);
+    },
+    handlePdfPassword(requestId, retry) {
+      const handler = pdfPasswordHandlers.get(requestId);
+      if (!handler) {
+        void call("pdf", "passwordReply", [requestId, null]).catch(() => undefined);
+        return;
+      }
+      void handler(retry).then(
+        (answer) => {
+          void call("pdf", "passwordReply", [requestId, answer]).catch(() => undefined);
+        },
+        () => {
+          void call("pdf", "passwordReply", [requestId, null]).catch(() => undefined);
+        },
+      );
+    },
+    handleDocumentOpen(openId, path) {
+      const handler = docOpenHandlers.get(openId);
+      if (!handler) return;
+      void Promise.resolve(handler(path)).catch((error: unknown) => {
+        console.error("[app-worker] document open failed:", error);
+      });
     },
     updateScreensaverState(next) {
       screensaverState = {
@@ -794,6 +1209,10 @@ export function installWorkerServiceProxies(options: {
     syncTypographyFromStorage,
     release() {
       speechCallbacks.clear();
+      painterHosts.clear();
+      meshFailHandlers.clear();
+      pdfPasswordHandlers.clear();
+      docOpenHandlers.clear();
       remoteAvailabilityListeners.clear();
       webLogListeners.clear();
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();

@@ -826,9 +826,10 @@ window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
 Tips, Glyphs (promoted off `workerOptIn` after `TileGrid` virtualization in
 #2201, `workerFrameMailbox` in #2091, and worker `UiEnvironment`/`assets.read`),
-and all eight Stage 3 Settings panels (`settings-security`,
+all eight Stage 3 Settings panels (`settings-security`,
 `settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`,
-`settings-display`, `settings-network`, `settings-yorenet`)
+`settings-display`, `settings-network`, `settings-yorenet`), and the four
+Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`)
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -843,15 +844,15 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Settings: Display | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`desktopPicture` property + `TOPIC_FX_CHANGED`), `WindowEffects.hostsEnabled` mirror, `typography.*` RPCs, live storage sync (`snapEnabled`), `hostServices.files` for `Image.file`, and floating `Popover` + nested `Select` overlays. |
 | Settings: Network | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`TOPIC_VNET_STATE`), desktop `vnet.*` state bridge & RPCs, `appletalk`/`smb` write-stop confirmation RPCs, and `ShadowTree` `write-clipboard` command forwarding. |
 | Settings: YoreNet | **Worker by default** (#2703, Stage 3b) — uses the bridged system bus (`networkState`, `peerStats`, `sharingEnabledProp`, `shellServingEnabledProp`, `appleTalkStatus`, `smbStatus`, `remoteDesktop*`, `TOPIC_KV_CHANGED`), desktop `yorenet`/`nostr`/`neighbors`/`sharing`/`shellServer`/`remoteDesktop`/`webStorage`/`webLog` proxies, `desktopEnvironment()` bound to the worker's `UiEnvironment` for floating `Menu` overlays, and `set-text-selection` / `write-clipboard` commands. |
-| Cards | Main for now — contacts and presence updates arrive over the system bus; the worker has no contacts/presence mirror. |
+| Cards | **Worker by default** (#2703, Stage 4a) — uses the desktop `contacts.*` RPC transport (`shell/boot-services-full.ts`), bridged `yore.presence.buddies` `BusProperty` presence transport, and `sdk/system/clipboard.ts` (`copyText`). |
 | Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
-| Calendar | Main for now — its invitation/mail flow, tray and bus subscriptions need the same unproxied services as Mail. |
+| Calendar | Main for now (deferred from Stage 4a) — blocked by three concrete seams: (1) `sdk/system/mail/previews.ts` (`PreviewRenderer = (envelope) => Widget`) synchronously mounts Calendar-returned live `Widget` trees directly inside Mail's main-thread window; (2) `apps/calendar/index.ts` imports `subscribeSyncStatus` from `sdk/system/sync/watch.ts` (unproxied status map, hands-off while PR #2774 is rebasing); (3) unproxied Mail/Beacon/Tray communication stack (`mail`, `tray` + `keepsRunning`, `awareness`, `identity`, `net/rooms`, `net/chat/store`, `dialog/custom` widget modal host, `neighbors` volume mounts, and `notify` action callbacks). Pairs naturally with Mail & Beacon in Stage 4b. |
 | Beacon | Main for now — Rooms/YoreNet peer state, identity keys and tray ownership are not supplied through worker services. |
-| Usage | Main for now — its scanner dynamically imports the main VFS singleton (`system/files.ts`) rather than the worker's `context.vfs`; its chart also uses the canvas-painter-worker surface. |
-| Help | Main for now — it reads the main VFS, preferences and scripting dictionary directly, without worker-context equivalents. |
+| Usage | **Worker by default** (#2703, Stage 4a) — scans through `sdk/system/files.ts` backed by the worker process VFS, paints its sunburst chart through the proxied `painterWorker.*` bridge (`remote-canvas-targets.ts` + `painter-event`), and forwards `capture-pointer` / `release-pointer`. |
+| Help | **Worker by default** (#2703, Stage 4a) — uses mirrored `APPS` `verbs`/`events`/`installedPath`/`scriptClass`, live `preferences` (`colorScheme`/`reducedMotion`) sync, `hostServices.files`, and worker-side `CodeEditor` read/write command handling in `RemoteRoot`/`ShadowTree`. |
 | Omnia | Main for now — its catalog flow calls the main package manager and VFS directly; package operations are not proxied. |
 | Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
-| Viewer | Main for now — PDF/file-follow windows use document/window chrome that needs the instance-window RPCs. |
+| Viewer | **Worker by default** (#2703, Stage 4a) — uses proxied `PdfEngine` (`pdf.*` + `pdf-password` prompt), proxied `MeshHost` (`mesh.*` + `mesh-event` for 3D `.obj` `MeshView`), `vfs.watch`/`unwatch` (`vfs-watch-event` for `followById`), read-only `DocumentCfg` + `documents.*` (`choose`/`launch`/`document-open`), `bindWindowMounts`, and `windows.*` single/group lifecycle RPCs. |
 | Text | Main for now — document windows and the live Y.Doc collaboration/editor session need instance-window and editing RPCs. |
 | Page | Main for now — document windows and rich-text paste/link policy need the instance-window RPCs and the § 5.1 editing route. |
 | Sheet | Main for now — document windows and the live Y.Doc model binding need instance-window and collaboration RPCs. |
@@ -2050,11 +2051,82 @@ To support Glyphs and the Stage 3a Settings panels without touching core
     sessions (preserving `remoteDesktopControlActive` write protection on main),
     and `WebStorage`/`WebRequestLog`.
 
+### Migrated in Stage 4a (`usage`, `cards`, `help`, `viewer`)
+
+- **Stage 4a (shipped, worker by default):** `usage`, `cards`, `help`,
+  `viewer`. Verified end-to-end in real Bun `Worker` tests
+  (`sdk/system/apps/internal/worker/worker-stage4a-apps.test.ts`) and
+  interactively in `agent-browser` on both DOM and Skia (`?renderer=skia`)
+  renderers with zero page errors and zero worker stalls.
+- **New worker bridges and host-service proxies:**
+  - **Painter-worker & MeshHost canvas bridges (`remote-canvas-targets.ts`,
+    `painterWorker.*`, `mesh.*`, `painter-event`, `mesh-event`):** Bridges
+    `CanvasSurface` `transfer-to-worker` / `begin-drawing` targets across
+    `RemoteRoot` and `ShadowTree` so `apps/usage` paints its sunburst chart
+    through `PainterWorker` and `apps/viewer` renders interactive 3D `.obj`
+    meshes through `MeshView`'s WebGL worker, with main-side teardown cleanup
+    and `capture-pointer` / `release-pointer` command forwarding.
+  - **PDF engine proxy (`pdf.*`, `pdf-password`):** Proxies
+    `hostServices.sessions.pdf()` (`open`, `pageSize`, `renderPage`, `outline`,
+    `search`, `dispose`) across the worker boundary when `pdfEngineBound()` is
+    true on main, forwarding password prompts back to the worker's `onPassword`
+    callback.
+  - **VFS watch bridge (`vfs.watch` / `vfs.unwatch`, `vfs-watch-event`):**
+    Allows worker apps (such as `viewer`'s `followById` rename/delete tracking)
+    to subscribe to live VFS path events without direct access to the main VFS.
+  - **Contacts & presence transports (`contacts.*`, `presence/internal/transport.ts`):**
+    Registers desktop-only `contacts.*` CRUD handlers from
+    `shell/boot-services-full.ts` (keeping `slice-session.ts` entry graphs lean)
+    and reads live presence directly from the bridged `yore.presence.buddies`
+    `BusProperty`. `apps/cards` also switched its public-key copy action from
+    raw `navigator.clipboard.writeText` to `copyText` in `sdk/system/clipboard.ts`.
+  - **Window lifecycle, read-only document windows & `bindWindowMounts`:**
+    Added `windows.*` single/group actions (`show`, `hide`, `close`,
+    `requestAttention`, `setDirty`, group `show`/`hide`/`destroy`),
+    `documents.*` (`choose`, `launch`, `document-open`), read-only
+    `DocumentCfg` serialization on `windows.mount`, and `bindWindowMounts` in
+    the worker so multi-window document viewers (`apps/viewer`) run cleanly
+    with per-file window chrome and File menu open/close flows.
+  - **Mirrored scripting metadata, live preferences & `CodeEditor` bridge:**
+    Projected `verbs`, `events`, `installedPath`, and `scriptClass` onto
+    mirrored `WorkerAppMeta`, pushed live `preferences`
+    (`colorScheme`/`reducedMotion`) updates from main, and wired `CodeEditor`
+    read/write commands in `RemoteRoot` / `ShadowTree` so `apps/help` renders
+    the live Scripting Reference and syntax-highlighted API Reference embeds.
+  - **`RemoteRoot.flush()` kept-child descendant bugfix:** Fixed a protocol
+    bug caught by `apps/cards` where referencing an already-known child in a
+    parent `children` patch recursively recorded brand-new descendants of that
+    kept child in `#knownGenerations` before their own snapshot was emitted,
+    causing `ShadowTree` to fail looking up the descendant ID. Covered by
+    regression tests in `sdk/gui/internal/remote-root.test.ts`.
+- **Deferred from Stage 4a (`apps/calendar`):**
+  1. **Cross-thread synchronous `Widget` embedding into Mail
+     (`sdk/system/mail/previews.ts`):** `PreviewRenderer = (envelope: unknown) => Widget`
+     is called synchronously by Mail (still on main) via
+     `ensureMailPreviewOwner("calendar")` → `getPreviewRenderer(kind)(envelope)`
+     to mount Calendar's live `Widget` trees (`renderInviteCard`,
+     `renderShareCard`, `renderCalendarNotice`, with buttons bound to Calendar's
+     store/invite handlers) inside Mail's own window. A worker cannot
+     synchronously return a live `Widget` tree into another thread's
+     `MountedRoot`; this needs either a declarative/embedded cross-process
+     preview protocol or joint migration alongside Mail.
+  2. **Hands-off `sdk/system/sync/` constraint:** `apps/calendar/index.ts`
+     imports `subscribeSyncStatus` from `sdk/system/sync/watch.ts` (unproxied
+     main-side status map in `sdk/system/sync/internal/status.ts`), which is
+     held untouched while PR #2774 is rebasing.
+  3. **Shared Mail/Beacon communication & tray stack:** Calendar depends on
+     `sdk/system/mail.ts`, `sdk/system/tray.ts` (+ `keepsRunning`),
+     `sdk/system/awareness.ts`, `sdk/system/identity.ts`, `sdk/net/rooms.ts`,
+     `sdk/net/chat/store.ts`, `sdk/system/dialog/custom.ts` (hosting a worker
+     widget subtree inside a main modal sheet), `sdk/system/neighbors.ts`
+     volume mounts, and `notify` action callbacks — the same communication
+     service layer needed by `mail` and `beacon`.
+
 ### Remaining on #2703
 
-- **Stage 4 (Communication & presence):** `cards`, `mail`, `calendar`,
-  `beacon` (need contacts/presence/mail/rooms/tray worker proxies; the bridged
-  system bus from Stage 3b is now in place).
-- **Stage 5 (Catalog & media):** `usage`, `help`, `omnia`, `atlas`, `viewer`.
+- **Stage 4b (Communication, tray & cross-app previews):** `mail`, `calendar`,
+  `beacon` (need mail/identity/awareness/rooms/tray/customDialog/sync-status
+  proxies and a cross-thread Mail preview embedding seam).
+- **Stage 5 (Catalog & package apps):** `omnia`, `atlas`.
 - **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
   `slide`, `brush`, `burst`, `scribe`, `wrench`.

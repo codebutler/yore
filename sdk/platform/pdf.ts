@@ -113,6 +113,11 @@ export function bindPdfEngine(engine: PdfEngine): () => void {
   };
 }
 
+/** Whether this host has bound a PDF engine. */
+export function pdfEngineBound(): boolean {
+  return bound !== null;
+}
+
 /** The host's PDF engine. Throws when this host has bound none. */
 export function pdfEngine(): PdfEngine {
   if (!bound) throw new Error("No PDF engine is bound on this host (bindPdfEngine)");

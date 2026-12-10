@@ -9,4 +9,5 @@ export const manifest = {
   credits: [CREDITS.marked, CREDITS.wrenDocs],
   keywords: ["help", "docs", "documentation", "manual", "guide", "reference", "about", "support"],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

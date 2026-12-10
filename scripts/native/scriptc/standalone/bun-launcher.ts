@@ -5,9 +5,10 @@
 // its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
 // entry points compiled into the executable beside main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
-// from disk. The modules' other resources (wasm, fonts, icons) are read from
-// the resource root the executable was built with
-// (`Symbol.for("yore.packaged.resources")`, set before this module loads).
+// from disk. The modules' other resources (wasm, fonts, icons, Wren sources)
+// are read from the bundle's `Contents/Resources/app`
+// (`Symbol.for("yore.packaged.resources")`, set from `process.execPath` before
+// this module loads).
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

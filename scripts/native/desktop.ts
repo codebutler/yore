@@ -680,6 +680,10 @@ export async function createNativeRenderer(options: {
     const { bindFlushDebugSwitch } =
       await import("../../sdk/platform/renderer/skia-flush-debug.ts");
     cleanups.push(bindFlushDebugSwitch(() => process.env.YORE_SKIA_FLUSH_DEBUG === "1"));
+    // YORE_SKIA_LAYOUT_VERIFY=1 checks every layout flush against a full one.
+    const { bindLayoutVerifySwitch } =
+      await import("../../sdk/platform/renderer/skia-layout-verify.ts");
+    cleanups.push(bindLayoutVerifySwitch(() => process.env.YORE_SKIA_LAYOUT_VERIFY === "1"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,

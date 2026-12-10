@@ -29,6 +29,10 @@ import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objec
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { markFlushSegment } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
+import {
+  layoutVerifyCounts,
+  layoutVerifyMode,
+} from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 
 interface DriveTarget {
   readonly host: NativeWindowHost;
@@ -361,6 +365,8 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
   const logVerify = () => {
     const counts = (globalThis as { yoreSkiaDamageVerify?: object }).yoreSkiaDamageVerify;
     if (counts) log("damage-verify", JSON.stringify(counts));
+    // The layout oracle's counts, the same way (skia-layout-verify.ts).
+    if (layoutVerifyMode() !== "off") log("layout-verify", JSON.stringify(layoutVerifyCounts()));
   };
   const shoot = (win: Window, label: string) => {
     if (!shots) return;

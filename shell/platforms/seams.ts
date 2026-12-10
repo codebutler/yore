@@ -417,6 +417,13 @@ export const SEAMS = [
     adapters: [BUN_DESKTOP],
   },
   {
+    seam: "bindLayoutVerifySwitch",
+    module: "sdk/platform/renderer/skia-layout-verify.ts",
+    // The macOS root reads the same environment switch (macos-app/bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BUN_DESKTOP],
+  },
+  {
     seam: "bindOutputDamageSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).

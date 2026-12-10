@@ -1948,6 +1948,12 @@ export class SkiaTree {
   #pictureExtents: ScrollFreeExtents | null = null;
   #pictureScroll: ReadonlyMap<WidgetId, ScrollOffset> = NO_SCROLL;
   #pictureIndex: PaintExtentIndex | null = null;
+  /** The cull index the cached image's partial repaints query: patched in
+   *  place for what a frame changed, built anew after a full record (tests
+   *  compare it with a fresh build). */
+  get pictureIndex(): PaintExtentIndex | null {
+    return this.#pictureIndex;
+  }
   #pictureSceneNodes: Map<
     WidgetId,
     Pick<SceneNode, "kind" | "state" | "children" | "parent">
@@ -2969,8 +2975,10 @@ export class SkiaTree {
     for (const id of since.touched) {
       const extent = extents.map.get(id);
       const parent = this.scene.has(id) ? this.scene.get(id).parent : null;
-      if (extent === undefined || parent === null) index.forget(id);
-      else index.update(id, parent, extent);
+      // A node that left the scene takes its child buckets with it; one
+      // that paints nothing now (hidden) keeps them for its children.
+      if (!this.scene.has(id)) index.forget(id);
+      else if (parent !== null) index.update(id, parent, extent);
     }
     this.#indexedFrom(extents);
     return index;

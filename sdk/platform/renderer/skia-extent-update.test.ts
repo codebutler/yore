@@ -16,6 +16,7 @@ import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import { scrollFreePaintExtents, updateScrollFreePaintExtents } from "./paint-extent.ts";
+import { PaintExtentIndex } from "./paint-extent-index.ts";
 import type { WidgetId } from "./types.ts";
 
 const kit = await init({
@@ -145,10 +146,45 @@ test("updated extents and a patched paint index match a fresh walk and a full pa
     revision = tree.scene.revision;
     remember();
   };
-  /** A frame drawn from the window's raster equals a full paint. */
-  const expectExactFrame = (step: string) => {
+  /** What `index` answers for every parent and every 64 px tile of the
+   *  window (and the tiles' quarters): what a partial repaint culls with. */
+  const answers = (index: PaintExtentIndex) => {
+    const result: Record<string, readonly WidgetId[] | null> = {};
+    tree.scene.walk((node) => {
+      if (node.children.length === 0) return;
+      for (const size of [64, 32])
+        for (let top = 0; top < 320; top += size)
+          for (let left = 0; left < 420; left += size)
+            result[`${String(node.id)}@${String(left)},${String(top)}/${String(size)}`] =
+              index.children(tree.scene, node.id, {
+                left,
+                top,
+                right: left + size,
+                bottom: top + size,
+                width: size,
+                height: size,
+              });
+    });
+    return result;
+  };
+  /** A frame drawn from the window's raster equals a full paint, and its
+   *  cull index was patched in place (`index`, the one before the change;
+   *  null where the frame records in full) to answer as one built afresh. */
+  const expectExactFrame = (step: string, index: PaintExtentIndex | null) => {
     expectFreshExtents(step);
     const partial = pixels();
+    const patched = tree.pictureIndex;
+    expect({ step, patched: patched !== null && patched === index }).toEqual({
+      step,
+      patched: index !== null,
+    });
+    if (patched) {
+      const fresh = new PaintExtentIndex(
+        tree.scene,
+        scrollFreePaintExtents(tree.scene, tree.layout).map,
+      );
+      expect({ step, answers: answers(patched) }).toEqual({ step, answers: answers(fresh) });
+    }
     tree.invalidate();
     const full = pixels();
     // Where the frames differ, so a failure says what was left unpainted.
@@ -220,9 +256,13 @@ test("updated extents and a patched paint index match a fresh walk and a full pa
       ],
       ["recolour a badge", () => rows[1]?.background(Color.rgb(20, 160, 60))],
     ];
+    // A transformed node's extent is unbounded: those frames record in full
+    // and build the index anew.
+    const transformed = new Set(["move a row", "move it back"]);
     for (const [step, change] of steps) {
+      const index = tree.pictureIndex;
       change();
-      expectExactFrame(step);
+      expectExactFrame(step, transformed.has(step) ? null : index);
       await settle();
     }
   } finally {

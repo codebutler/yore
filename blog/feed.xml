@@ -5,7 +5,22 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-09T16:42:34Z</updated>
+  <updated>2026-12-09T16:46:27Z</updated>
+  <entry>
+    <title>React on YoreUI: a Second Framework Drives the Same Widgets</title>
+    <id>2026-12-09-react-on-yoreui</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-09-react-on-yoreui.md"/>
+    <published>2026-12-09T16:46:27Z</published>
+    <updated>2026-12-09T16:46:27Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="toolkit"/>
+    <category term="react"/>
+    <category term="jsx"/>
+    <category term="reconciler"/>
+    <category term="architecture"/>
+    <summary>A react-reconciler host whose host instances are the desktop&#39;s own retained widgets, typed JSX derived from each widget class&#39;s fluent API, JSX switched on for .tsx through the no-build-step transpilers, and a React Todo app.</summary>
+    <content type="text/markdown" src="2026-12-09-react-on-yoreui.md"/>
+  </entry>
   <entry>
     <title>Pixel emoji, from a font we built ourselves</title>
     <id>2026-12-09-pixel-emoji-from-a-font</id>

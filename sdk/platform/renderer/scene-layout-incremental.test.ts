@@ -126,6 +126,64 @@ test("a hover restyles the hovered tile, not the tree", () => {
   }
 });
 
+test("a changed outside answer visits the nodes measured from outside, not the tree", () => {
+  // The inputs say only that some answer may differ (an image loaded, a
+  // scroll): the nodes in measuredOutside are the only ones that may.
+  const { scene, scroller } = grid(2000);
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    state.scroll.set(scroller.id, { left: 0, top: 120 });
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushVisited).toBeLessThanOrEqual(2 * layout.lastFlushPasses);
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, environment(state));
+      expect(differences(scene, layout, fresh)).toEqual([]);
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a node that stops being measured from outside is still visited", () => {
+  // An image whose entry the environment drops without a scene patch (its
+  // answer now undefined) is no longer in measuredOutside, but its answer
+  // changed: the flush that sees the new inputs must still restyle it.
+  const image = new Image().w(48);
+  const root = new Box().w(640).h(480).flexCol().child(image);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  let size: { width: number; height: number } | undefined = { width: 48, height: 32 };
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    imageSize: (id) => (id === image.id ? size : undefined),
+    changes: {
+      unrested: state.hovered,
+      measuredOutside: new Set(size ? [image.id] : []),
+      inputs: [size ?? null],
+    },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    size = undefined;
+    layout.flush(scene, env());
+    const fresh = new SceneLayout();
+    try {
+      fresh.flush(scene, env());
+      expect(differences(scene, layout, fresh)).toEqual([]);
+    } finally {
+      fresh.dispose();
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
 test("a filter restyles what it changes, not the tiles it keeps", () => {
   // Glyphs' search: the kernel re-sends every kept tile's snapshot with the
   // grid's children patch and disposes the rest. The grid shrinks, so every
@@ -242,6 +300,157 @@ test("an incremental layout equals a fresh one after every kind of change", () =
         fresh.dispose();
       }
     }
+  } finally {
+    layout.dispose();
+  }
+});
+
+/** Glyphs' windowed grid: a scroller over a spacer of absolutely placed
+ *  tiles, realized only near the view, turning rows over as it scrolls. */
+function windowedGrid() {
+  const columns = 8,
+    row = 40,
+    rows = 400,
+    view = 480;
+  const tiles = new Map<number, Box>();
+  const tile = (index: number) => {
+    let frame = tiles.get(index);
+    if (!frame) {
+      frame = new Box()
+        .absolute()
+        .left(8 + (index % columns) * 40)
+        .top(8 + Math.floor(index / columns) * row)
+        .w(36)
+        .h(36)
+        .child(
+          new Box()
+            .w(36)
+            .h(36)
+            .child(new Text(String(index))),
+        );
+      tiles.set(index, frame);
+    }
+    return frame;
+  };
+  const shown = (top: number) => {
+    const first = Math.max(0, Math.floor((top - 200) / row));
+    const last = Math.min(rows, Math.ceil((top + view + 200) / row));
+    return Array.from({ length: (last - first) * columns }, (_, i) => first * columns + i);
+  };
+  const spacer = new Box()
+    .relative()
+    .h(rows * row + 16)
+    .children(shown(0).map(tile));
+  const scroller = new Box().w(340).h(view).scrollY().relative().child(spacer);
+  const scene = new RetainedScene(new Box().w(640).h(view).child(scroller).snapshot());
+  /** Scrolls to `top`: the scene's patches for the rows that turn over. */
+  const scrollTo = (top: number, previous: number) => {
+    const before = new Set(shown(previous));
+    const after = shown(top);
+    scene.apply([
+      { type: "children", id: spacer.id, children: after.map((i) => tile(i).snapshot()) },
+      ...[...before]
+        .filter((i) => !after.includes(i))
+        .map((i) => {
+          const frame = tile(i);
+          tiles.delete(i);
+          return { type: "dispose" as const, id: frame.id };
+        }),
+    ]);
+  };
+  return { scene, scroller, scrollTo };
+}
+
+test("a windowed grid's scroll restyles the rows it turns over, and stays exact", () => {
+  const { scene, scroller, scrollTo } = windowedGrid();
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  // The renderer's shape: the offsets apart from the other inputs.
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    changes: {
+      unrested: state.hovered,
+      measuredOutside: new Set(state.scroll.keys()),
+      inputs: [],
+      scrollOffsets: [...state.scroll],
+    },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    let top = 0;
+    for (let step = 0; step < 40; step++) {
+      const next = top + 48;
+      scrollTo(next, top);
+      top = next;
+      state.scroll.set(scroller.id, { left: 0, top });
+      layout.flush(scene, env());
+      // The spacer, its tiles' sibling order, and the rows that turned over
+      // (a frame, its tile and the tile's text), never the whole grid.
+      expect(layout.lastFlushVisited).toBeLessThan(scene.size / 2);
+      // A new frame's tile places in px: it needs no second pass to read
+      // the frame's size.
+      expect(layout.lastFlushPasses).toBe(1);
+      if (step % 8 === 7) {
+        const fresh = new SceneLayout();
+        try {
+          fresh.flush(scene, env());
+          expect({ step, differ: differences(scene, layout, fresh) }).toEqual({
+            step,
+            differ: [],
+          });
+        } finally {
+          fresh.dispose();
+        }
+      }
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a growing sibling that joins a hugging row changes its other grower's basis", () => {
+  // A menu's row: a column as wide as its widest row, each row stretched
+  // across it. Its only growing child takes its content as its basis; with
+  // two, the zero bases split the row. The child that stays reads its new
+  // sibling, so the sparse pass must visit it.
+  const label = new Text("A long menu label").grow();
+  const hint = new Text("Ctrl+K");
+  const row = new Box().flexRow().children([label, hint]);
+  const column = new Box().flexCol().child(row);
+  const menu = new Box().absolute().left(10).top(10).child(column);
+  const scene = new RetainedScene(new Box().w(640).h(480).relative().child(menu).snapshot());
+  const state = { width: 640, hovered: new Set<WidgetId>(), scroll: new Map() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    const exact = (name: string) => {
+      const fresh = new SceneLayout();
+      try {
+        fresh.flush(scene, environment(state));
+        expect({ name, differ: differences(scene, layout, fresh) }).toEqual({ name, differ: [] });
+      } finally {
+        fresh.dispose();
+      }
+    };
+    // The hint starts to grow: the label is no longer the only grower.
+    scene.apply([
+      { type: "layout", id: hint.id, changes: { grow: 1, basis: { unit: "px", value: 0 } } },
+    ]);
+    layout.flush(scene, environment(state));
+    exact("sibling grows");
+    scene.apply([{ type: "layout", id: hint.id, changes: { grow: 0, basis: { unit: "auto" } } }]);
+    layout.flush(scene, environment(state));
+    exact("sibling stops growing");
+    const second = new Text("More").grow();
+    scene.apply([
+      {
+        type: "children",
+        id: row.id,
+        children: [label.snapshot(), second.snapshot(), hint.snapshot()],
+      },
+    ]);
+    layout.flush(scene, environment(state));
+    exact("a grower joins");
   } finally {
     layout.dispose();
   }

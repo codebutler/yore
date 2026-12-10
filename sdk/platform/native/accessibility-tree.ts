@@ -26,6 +26,10 @@ function wire(node: AccessibleNode): unknown {
 export interface NativeAccessibleSource {
   /** The roots the window shows, topmost first. */
   roots(): readonly SkiaAccessibleRoot[];
+  /** A cheap token that changes whenever `roots()` may (scene and focus
+   *  revisions). While it is unchanged the tree is not rebuilt at all, so an
+   *  idle window does no accessibility work. */
+  revision(): string;
   /** Where a root's widget is drawn in the window, or null when it is gone. */
   frame(
     root: number,
@@ -43,6 +47,7 @@ export function createNativeAccessibilityTree(
   // An element's frame is measured when VoiceOver asks for it.
   window.accessibilityTreeFrames((root, widget) => source.frame(root, widget));
   let published = "";
+  let publishedRevision: string | null = null;
   let checked = -Infinity;
   let disposed = false;
   return {
@@ -50,6 +55,9 @@ export function createNativeAccessibilityTree(
     update(now = performance.now()): void {
       if (disposed || now - checked < intervalMs) return;
       checked = now;
+      const revision = source.revision();
+      if (revision === publishedRevision) return;
+      publishedRevision = revision;
       const roots = source.roots().map((root) => ({
         root: root.rootId,
         nodes: root.nodes.map(wire),
@@ -66,6 +74,7 @@ export function createNativeAccessibilityTree(
       dbg(kind === 20 ? "press" : "focus", { root, widget });
       source.action(root, widget, kind === 20 ? "press" : "focus");
       checked = -Infinity; // show the result at once
+      publishedRevision = null;
     },
     dispose(): void {
       if (disposed) return;

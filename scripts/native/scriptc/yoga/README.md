@@ -75,3 +75,29 @@ replacement for every API in the vendored Yoga wrapper.
 The passing layout executable does not render a desktop, instantiate Calc,
 prove native text shaping, or validate the full toolkit import graph. Those
 remain separate integration milestones.
+
+## Bun FFI engine (standalone `--bun` apps)
+
+`bun-engine.ts` runs the same adapter policy over `libyore-yoga.dylib` through
+Bun's FFI, with its dlopen descriptors read from `ffi.json`. A Bun executable
+compiled with `--aot` interprets WebAssembly, so the vendored wasm engine
+relays a 1000-node grid out in ~15 ms there and this library in ~0.2 ms.
+
+```sh
+YOGA_SOURCE_ARCHIVE=/path/to/yoga-f42d532.tar.gz \
+  bun scripts/native/scriptc/yoga/build-dylib.mjs /outside/repo/yoga-dylib
+bun scripts/native/scriptc/standalone/build-app.ts <app> --bun [--aot] \
+  --yoga /outside/repo/yoga-dylib/libyore-yoga.dylib … --bundle <out>.app --library …
+YORE_YOGA_LIBRARY=/outside/repo/yoga-dylib/libyore-yoga.dylib \
+  bun test scripts/native/scriptc/yoga/bun-engine.test.ts
+```
+
+The bundled launcher uses the library when `Contents/Resources/native` carries
+it (`YORE_YOGA_LIBRARY` overrides the path, `YORE_YOGA_ENGINE=wasm` forces the
+wasm engine). The library stamps its bridge ABI (`yore_yoga_bridge_abi`,
+`YORE_YOGA_BRIDGE_ABI` in `bun-engine.ts`; bump both with any entry-point
+change): one without the stamp or with another ABI is refused, and the
+launcher says so once on stderr and lays out with wasm Yoga. `--bundle` also
+checks the library's `manifest.json` against the checkout (`verify-build.ts`:
+the Yoga revision, grid patch and `bridge.cpp`) before it builds. The build uses Apple's clang: Homebrew LLVM 22's headers lose
+`INFINITY`/`FLT_MAX` under `-include cfloat` against the macOS 27 SDK.

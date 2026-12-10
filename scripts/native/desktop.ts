@@ -55,6 +55,7 @@ import type {
 import {
   skiaAccessibleAction,
   skiaAccessibleDesktop,
+  skiaAccessibleDesktopRevision,
   skiaAccessibleFrame,
   skiaControlBounds,
   skiaKeyboardIngress,
@@ -675,6 +676,10 @@ export async function createNativeRenderer(options: {
       await import("../../sdk/platform/renderer/output-damage-debug.ts");
     cleanups.push(bindOutputDamageSwitch(() => process.env.YORE_SKIA_OUTPUT_DAMAGE === "0"));
     cleanups.push(bindOpaqueRegionsSwitch(() => process.env.YORE_SKIA_OPAQUE_REGIONS === "0"));
+    // YORE_SKIA_FLUSH_DEBUG=1 turns on the layout-flush watch.
+    const { bindFlushDebugSwitch } =
+      await import("../../sdk/platform/renderer/skia-flush-debug.ts");
+    cleanups.push(bindFlushDebugSwitch(() => process.env.YORE_SKIA_FLUSH_DEBUG === "1"));
     const host = await desktop.createSkiaDesktopEnvironment({
       kit: native.kit,
       pictureContext: native.kit,
@@ -861,6 +866,7 @@ export async function createNativeRenderer(options: {
     const accessibilityTree = createNativeAccessibilityTree(
       {
         roots: () => skiaAccessibleDesktop(host),
+        revision: () => skiaAccessibleDesktopRevision(host),
         frame: (root, widget) => skiaAccessibleFrame(host, root, widget),
         action: (root, widget, action) => {
           skiaAccessibleAction(host, root, widget, action);

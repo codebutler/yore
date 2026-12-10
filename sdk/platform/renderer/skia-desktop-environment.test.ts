@@ -39,7 +39,7 @@ import {
   type OutputDamageFrame,
 } from "./output-damage-debug.ts";
 import type { SurfaceFrame } from "./skia-renderer.ts";
-import { bindStorageHost, type KeyValueStorage } from "../storage-host.ts";
+import { bindStorageHost, type KeyValueStorage, type StorageChange } from "../storage-host.ts";
 import { desktopEffects } from "./desktop-effects.ts";
 import { configureCoreMonoSize } from "../font-assets.ts";
 
@@ -2519,20 +2519,32 @@ test("kill switch forces full frames", async () => {
     current.scheduler.advance(16);
     hostSwitch = false;
     const values = new Map<string, string>([["yore.skia.outputDamage", "0"]]);
+    const listeners = new Set<(change: StorageChange) => void>();
     const local: KeyValueStorage = {
       get: (key) => values.get(key) ?? null,
       set: (key, value) => void values.set(key, value),
-      delete: (key) => void values.delete(key),
+      delete: (key) => {
+        values.delete(key);
+        for (const listener of listeners) listener({ key, origin: "local" });
+      },
       clear: () => {
         values.clear();
       },
       entries: () => [...values],
     };
-    const release = bindStorageHost({ local, session: local, onLocalChange: () => () => {} });
+    const release = bindStorageHost({
+      local,
+      session: local,
+      onLocalChange: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
     try {
       current.swatch.background(rgbColor(30, 200, 30));
       current.scheduler.advance(16);
-      values.delete("yore.skia.outputDamage");
+      // The switch is cached; a write in this session takes effect at once.
+      local.delete("yore.skia.outputDamage");
       current.swatch.background(rgbColor(200, 200, 30));
       current.scheduler.advance(16);
     } finally {

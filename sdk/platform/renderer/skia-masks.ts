@@ -2,6 +2,7 @@ import { storageHost } from "../storage-host.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
+import { countImageDraws, takeImageFrameMisses } from "./skia-images.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type {
   SkiaApi,
@@ -25,6 +26,42 @@ type ParsedSvg = { width: number; height: number; paths: ParsedPath[] };
 interface MaskOwner {
   restored(source: string): void;
   atlasReady(variants: ReadonlySet<string>): void;
+}
+
+function isSvgSource(bytes: Uint8Array): boolean {
+  return /<svg[\s>]/.test(new TextDecoder().decode(bytes.subarray(0, 1024)));
+}
+
+/** The size an SVG mask is recorded at: its authored width and height, the
+ *  missing one from the viewBox's ratio, and the viewBox itself when neither
+ *  is authored (its user units: a vector mask only needs the shape's aspect,
+ *  and the atlas redraws it at every drawn size). Only a document with
+ *  neither keeps CSS's 300x150 default object size. */
+function svgNaturalSize(
+  bytes: Uint8Array,
+  document: SkiaSvgDocument,
+): { width: number; height: number } {
+  const root = /<svg\b[^>]*>/.exec(new TextDecoder().decode(bytes.subarray(0, 4096)))?.[0] ?? "";
+  const box =
+    /\bviewBox=["']\s*[\d.eE+-]+[\s,]+[\d.eE+-]+[\s,]+([\d.eE+]+)[\s,]+([\d.eE+]+)\s*["']/.exec(
+      root,
+    );
+  const boxWidth = Number(box?.[1]),
+    boxHeight = Number(box?.[2]);
+  const ratio = boxWidth > 0 && boxHeight > 0 ? boxWidth / boxHeight : null;
+  let width = document.width,
+    height = document.height;
+  if (width === null && height === null) {
+    width = ratio === null ? 300 : boxWidth;
+    height = ratio === null ? 150 : boxHeight;
+  } else if (width === null) width = ratio === null ? 300 : (height ?? 150) * ratio;
+  else if (height === null) height = ratio === null ? 150 : width / ratio;
+  const size = {
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height ?? 150)),
+  };
+  if (size.width > 4096 || size.height > 4096) throw new Error("SVG mask is too large");
+  return size;
 }
 
 // Pixelarticons' plain filled paths can be recorded once at their viewBox
@@ -88,8 +125,23 @@ const MAX_ATLAS_SIDE = 512;
 /** Atlas pages have their own small LRU so an unusual series of icon sizes
  * cannot evict retained window display lists from the shared picture budget. */
 export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024, 8 * 1024 * 1024);
-const IDLE_ICON_BYTES = 2 * 1024 * 1024;
-const IDLE_ICON_COUNT = 512;
+/** What idle vector masks may hold: their source bytes, recorded pictures and
+ *  snapshots together (`idleMemory`). Sized by memory, not by count: a
+ *  512-entry count once evicted Glyphs' 2,496 icons while scrolling back over
+ *  them, about 7 KB each, re-reading and re-recording them. The masks' own
+ *  picture budget (`maskPictures`, 32 MB) still bounds the pictures. */
+export const IDLE_ICON_BYTES = 24 * 1024 * 1024;
+/** An idle entry's memory: its source bytes plus, for a vector mask, its
+ *  picture and snapshot (as `#realizeVector` reserves them). */
+function idleMemory(entry: Entry): number {
+  const mask = entry.mask;
+  if (mask?.kind !== "vector") return entry.bytes.byteLength;
+  return (
+    entry.bytes.byteLength +
+    Math.max(1, mask.picture.approximateBytesUsed?.() ?? 4096) +
+    mask.width * mask.height * 8
+  );
+}
 function atlasSide(stride: number): number {
   let side = 1;
   while (side < stride * 4 && side < MAX_ATLAS_SIDE) side *= 2;
@@ -230,6 +282,8 @@ class MaskAtlas implements PictureOwner {
 const caches = new WeakMap<SkiaApi, SharedMasks>();
 
 const vectorJobs = new SkiaMaskJobs();
+/** What a frame may spend loading on-screen masks at once (`loadNow`). */
+const SYNC_MASK_BUDGET_MS = 2;
 
 /** Shared per CanvasKit instance and JS realm. Worker and main each own their
  * native Skia context; neither may pass native pictures across that boundary. */
@@ -260,6 +314,22 @@ class SharedMasks {
   readonly atlasJobs = new Map<string, Promise<void>>();
   readonly atlasFailures = new Set<string>();
   readonly drawMisses: Array<{ source: string; width: number; height: number; dpr: number }> = [];
+  /** Masks asked to draw this frame that drew nothing, by why
+   *  (`yore.skia.maskMissDebug`): `unset` (no source given to this owner
+   *  yet), `loading` (the source's bytes or picture
+   *  are not ready yet), `evicted` (ready once, its picture since released
+   *  and being restored); `now` counts masks that were loading and were
+   *  loaded in the frame instead (`loadNow`). */
+  readonly frameMisses = { drawn: 0, unset: 0, loading: 0, evicted: 0, now: 0 };
+  /** Milliseconds `loadNow` has spent this frame. */
+  syncSpentMs = 0;
+  /** Sources `loadNow` declined (not parsed paths) or could not read: they
+   *  load only asynchronously, so a frame never spends its budget on them. */
+  readonly notNow = new Set<string>();
+  /** Sources `loadNow` tried this frame and could not keep (the picture
+   *  budget was full): every other draw of them in the frame skips the
+   *  read and the recording. Cleared as each frame begins. */
+  readonly missedNow = new Set<string>();
   readonly stats = {
     sourceReads: 0,
     parses: 0,
@@ -392,6 +462,9 @@ class SharedMasks {
   get atlasSnapshotsFrozen(): boolean {
     return this.#atlasSnapshotFreeze > 0;
   }
+  /** Draws without changing what a later frame samples: no new atlas
+   *  snapshot and no mask loaded in the frame (`loadNow`). For the verify
+   *  oracles' scratch paints. */
   withoutAtlasChanges<T>(draw: () => T): T {
     this.#atlasSnapshotFreeze++;
     try {
@@ -434,15 +507,21 @@ class SharedMasks {
   }
   #collect(source: string): void {
     if (this.references.has(source)) return;
-    if (!source.startsWith("img/icons/pixelarticons/")) {
+    const entry = this.ready.get(source);
+    // Still loading: `load` collects it again when it lands.
+    if (!entry && this.entries.has(source)) return;
+    // A vector mask is a few KiB: it stays while idle (bounded below), so a
+    // list scrolled back over it does not read and record it again. Anything
+    // else goes as soon as nothing uses it.
+    if (entry?.mask?.kind !== "vector") {
       this.#purge(source);
       return;
     }
-    const entry = this.ready.get(source);
-    if (!entry || this.idleIcons.has(source)) return;
-    this.idleIcons.set(source, entry.bytes.byteLength);
-    this.idleBytes += entry.bytes.byteLength;
-    while (this.idleBytes > IDLE_ICON_BYTES || this.idleIcons.size > IDLE_ICON_COUNT) {
+    if (this.idleIcons.has(source)) return;
+    const size = idleMemory(entry);
+    this.idleIcons.set(source, size);
+    this.idleBytes += size;
+    while (this.idleBytes > IDLE_ICON_BYTES) {
       const oldest = this.idleIcons.keys().next().value;
       if (oldest === undefined) break;
       this.#purge(oldest);
@@ -581,38 +660,29 @@ class SharedMasks {
     }
     const token = {};
     this.tokens.set(source, token);
+    const stamp = maskMissDebug ? { frame: maskFrame, at: performance.now(), read: 0 } : null;
+    if (stamp) maskLatency.started++;
     const task = (async () => {
       // Starting hundreds of asynchronous fetches still has synchronous cost.
       // Share the recording/atlas budget; warm entries above remain immediate.
-      const bytes = await vectorJobs.enqueue(async () => {
-        if (this.#isDisposed() || this.tokens.get(source) !== token) return new Uint8Array();
-        this.stats.sourceReads++;
-        return read(source, new AbortController().signal);
-      }, "read");
-      const head = new TextDecoder().decode(bytes.subarray(0, 1024));
-      const isSvg = /<svg[\s>]/.test(head);
-      const parsed =
-        isSvg && source.includes("img/icons/pixelarticons/") ? parsePlainSvg(bytes) : null;
-      if (parsed) this.stats.parses++;
-      const entry: Entry = {
-        source,
-        bytes,
-        parsed,
-        mask: null,
-        releasePicture: () => {
-          if (!entry.mask) return;
-          if (entry.mask.kind === "vector") {
-            entry.mask.picture.delete();
-            entry.mask.image.delete();
-          } else entry.mask.image.delete();
-          entry.mask = null;
-          for (const key of this.atlasFailures)
-            if (key.startsWith(`${source}|`)) this.atlasFailures.delete(key);
-          this.stats.evictions++;
+      const bytes = await vectorJobs.enqueue(
+        async () => {
+          if (this.#isDisposed() || this.tokens.get(source) !== token) return new Uint8Array();
+          this.stats.sourceReads++;
+          if (stamp) stamp.read = performance.now();
+          return read(source, new AbortController().signal);
         },
-      };
+        "read",
+        false,
+        source,
+      );
+      const entry = this.#entry(source, bytes);
+      const parsed = entry.parsed;
       if (this.#isDisposed() || this.tokens.get(source) !== token) return entry;
-      if (parsed) await vectorJobs.enqueue(() => this.realize(entry, svg, rasterizeSvg), "source");
+      // Recording parsed paths is cheap: do it as the bytes arrive, within
+      // the budget, so the icon is ready a frame sooner.
+      if (parsed)
+        await vectorJobs.soon(() => this.realize(entry, svg, rasterizeSvg), "source", source);
       else await this.realize(entry, svg, rasterizeSvg);
       if (this.#isDisposed() || this.tokens.get(source) !== token) {
         maskPictures.forget(entry);
@@ -621,6 +691,7 @@ class SharedMasks {
       }
       this.ready.set(source, entry);
       this.#collect(source);
+      if (stamp) noteMaskLatency(stamp);
       return entry;
     })().catch((error: unknown) => {
       if (this.tokens.get(source) === token) {
@@ -632,6 +703,92 @@ class SharedMasks {
     });
     this.entries.set(source, task);
     return task;
+  }
+  #entry(source: string, bytes: Uint8Array): Entry {
+    const isSvg = isSvgSource(bytes);
+    const parsed =
+      isSvg && source.includes("img/icons/pixelarticons/") ? parsePlainSvg(bytes) : null;
+    if (parsed) this.stats.parses++;
+    const entry: Entry = {
+      source,
+      bytes,
+      parsed,
+      mask: null,
+      releasePicture: () => {
+        if (!entry.mask) return;
+        if (entry.mask.kind === "vector") {
+          entry.mask.picture.delete();
+          entry.mask.image.delete();
+        } else entry.mask.image.delete();
+        entry.mask = null;
+        for (const key of this.atlasFailures)
+          if (key.startsWith(`${source}|`)) this.atlasFailures.delete(key);
+        this.stats.evictions++;
+      },
+    };
+    return entry;
+  }
+  /** Loads a mask whose bytes the host can read at once, while this frame's
+   *  budget for it lasts: a tile drawn before its icon arrived shows the
+   *  icon instead of a blank. Only an icon recorded from its parsed paths
+   *  qualifies (cheap and synchronous); anything else, and an asset the host
+   *  cannot read, keeps loading as usual and is not tried again. A load
+   *  already under way is superseded and its result dropped. */
+  loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
+    // A verify oracle's scratch paint (`withoutAtlasChanges`) draws what the
+    // frame could draw: loading here would show it icons the frame it checks
+    // still had pending, and report that as a missed repaint.
+    if (
+      this.disposed ||
+      this.#atlasSnapshotFreeze > 0 ||
+      this.syncSpentMs >= SYNC_MASK_BUDGET_MS ||
+      this.notNow.has(source) ||
+      this.missedNow.has(source)
+    )
+      return null;
+    const start = performance.now();
+    try {
+      let bytes: Uint8Array;
+      try {
+        bytes = readNow(source);
+      } catch {
+        // The asynchronous load reports a missing or unreadable asset once.
+        this.notNow.add(source);
+        return null;
+      }
+      const entry = this.#entry(source, bytes);
+      this.stats.sourceReads++;
+      // Only an icon recorded from its parsed paths qualifies: anything else
+      // (and a host with no picture recorder) never will, so it is not
+      // tried again.
+      if (!entry.parsed || !this.kit.PictureRecorder) {
+        this.notNow.add(source);
+        return null;
+      }
+      let recorded: boolean;
+      try {
+        recorded = this.#recordParsed(entry);
+      } catch (error) {
+        // A path Skia rejects never records: said once, then left to the
+        // asynchronous load, which reports its own failure.
+        this.notNow.add(source);
+        console.error("[skia-icon-cache] Unable to record mask", error);
+        return null;
+      }
+      if (!recorded) {
+        // Not kept this time (the picture budget is full): not asked again
+        // in this frame, by this draw or the next one of the same icon.
+        this.missedNow.add(source);
+        return null;
+      }
+      this.tokens.set(source, {});
+      this.entries.set(source, Promise.resolve(entry));
+      this.ready.set(source, entry);
+      this.#collect(source);
+      return entry;
+    } finally {
+      this.syncSpentMs += performance.now() - start;
+    }
   }
   async realize(
     entry: Entry,
@@ -648,58 +805,25 @@ class SharedMasks {
       return;
     }
     const kit = this.kit;
-    if (entry.parsed && kit.PictureRecorder) {
-      const started = performance.now();
-      const recorder = new kit.PictureRecorder();
+    if (this.#recordParsed(entry)) return;
+    // Any other SVG the host can parse is recorded the same way, through its
+    // own SVG renderer: a picture at the document's natural size that the
+    // atlas redraws at each drawn pixel size. A raster at the 300x150 default
+    // object size (what a document with only a viewBox reports) cost 360 KB
+    // a mask, overflowed the budget with one window of icons and drew a
+    // square icon at half its box.
+    if (!entry.parsed && svg && kit.PictureRecorder && isSvgSource(entry.bytes)) {
+      const document = svg(entry.bytes);
       try {
-        const { width, height, paths } = entry.parsed;
-        const canvas = recorder.beginRecording(kit.LTRBRect(0, 0, width, height));
-        const paint = new kit.Paint();
-        try {
-          paint.setColor(kit.BLACK);
-          paint.setAntiAlias(true);
-          for (const spec of paths) {
-            const path = kit.Path.MakeFromSVGString(spec.d);
-            if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
-            try {
-              path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
-              paint.setColor(kit.Color(0, 0, 0, spec.opacity));
-              canvas.drawPath(path, paint);
-            } finally {
-              path.delete();
-            }
-          }
-        } finally {
-          paint.delete();
-        }
-        const picture = recorder.finishRecordingAsPicture();
-        const surface = kit.MakeSurface(width, height);
-        let image: SkiaImage | null = null;
-        if (surface) {
-          try {
-            const canvas = surface.getCanvas();
-            if (canvas.drawPicture) {
-              canvas.clear(kit.TRANSPARENT);
-              canvas.drawPicture(picture);
-              image = surface.makeImageSnapshot();
-            }
-          } finally {
-            surface.dispose();
-          }
-        }
-        const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
-        if (image && maskPictures.reserve(entry, bytes)) {
-          entry.mask = { kind: "vector", width, height, picture, image };
-          this.stats.vectorBuilds++;
-          const elapsed = performance.now() - started;
-          this.stats.vectorBuildMs += elapsed;
-          this.stats.worstVectorBuildMs = Math.max(this.stats.worstVectorBuildMs, elapsed);
+        const { width, height } = svgNaturalSize(entry.bytes, document);
+        if (
+          this.#realizeVector(entry, width, height, (canvas) => {
+            document.render(canvas, 0, 0, width, height);
+          })
+        )
           return;
-        }
-        picture.delete();
-        image?.delete();
       } finally {
-        recorder.delete();
+        document.delete();
       }
     }
     this.stats.rasterMisses++;
@@ -720,9 +844,7 @@ class SharedMasks {
     } else if (!image && svg) {
       const document = svg(entry.bytes);
       try {
-        const width = Math.max(1, Math.round(document.width ?? 300));
-        const height = Math.max(1, Math.round(document.height ?? 150));
-        if (width > 4096 || height > 4096) throw new Error("SVG mask is too large");
+        const { width, height } = svgNaturalSize(entry.bytes, document);
         const surface = kit.MakeSurface(width, height);
         if (!surface) throw new Error("Could not create SVG mask surface");
         try {
@@ -748,6 +870,79 @@ class SharedMasks {
       height: image.height(),
       image,
     };
+  }
+  /** Records an icon from its parsed paths as a vector mask, synchronously.
+   *  False when it has none, the host has no picture recorder, or the mask
+   *  cannot be kept (the picture budget); throws on a path Skia rejects. */
+  #recordParsed(entry: Entry): boolean {
+    const kit = this.kit;
+    if (!entry.parsed || !kit.PictureRecorder) return false;
+    const { width, height, paths } = entry.parsed;
+    return this.#realizeVector(entry, width, height, (canvas) => {
+      const paint = new kit.Paint();
+      try {
+        paint.setColor(kit.BLACK);
+        paint.setAntiAlias(true);
+        for (const spec of paths) {
+          const path = kit.Path.MakeFromSVGString(spec.d);
+          if (!path) throw new Error(`Invalid SVG path in ${entry.source}`);
+          try {
+            path.setFillType(spec.evenOdd ? kit.FillType.EvenOdd : kit.FillType.Winding);
+            paint.setColor(kit.Color(0, 0, 0, spec.opacity));
+            canvas.drawPath(path, paint);
+          } finally {
+            path.delete();
+          }
+        }
+      } finally {
+        paint.delete();
+      }
+    });
+  }
+  /** Record `draw` at `width`x`height` as a vector mask. False when it
+   *  cannot be recorded or kept (the caller decodes a raster instead). */
+  #realizeVector(
+    entry: Entry,
+    width: number,
+    height: number,
+    draw: (canvas: SkiaCanvas) => void,
+  ): boolean {
+    const kit = this.kit;
+    if (!kit.PictureRecorder) return false;
+    const started = performance.now();
+    const recorder = new kit.PictureRecorder();
+    try {
+      draw(recorder.beginRecording(kit.LTRBRect(0, 0, width, height)));
+      const picture = recorder.finishRecordingAsPicture();
+      const surface = kit.MakeSurface(width, height);
+      let image: SkiaImage | null = null;
+      if (surface) {
+        try {
+          const canvas = surface.getCanvas();
+          if (canvas.drawPicture) {
+            canvas.clear(kit.TRANSPARENT);
+            canvas.drawPicture(picture);
+            image = surface.makeImageSnapshot();
+          }
+        } finally {
+          surface.dispose();
+        }
+      }
+      const bytes = Math.max(1, picture.approximateBytesUsed?.() ?? 4096) + width * height * 8;
+      if (image && maskPictures.reserve(entry, bytes)) {
+        entry.mask = { kind: "vector", width, height, picture, image };
+        this.stats.vectorBuilds++;
+        const elapsed = performance.now() - started;
+        this.stats.vectorBuildMs += elapsed;
+        this.stats.worstVectorBuildMs = Math.max(this.stats.worstVectorBuildMs, elapsed);
+        return true;
+      }
+      picture.delete();
+      image?.delete();
+      return false;
+    } finally {
+      recorder.delete();
+    }
   }
   dispose(): void {
     if (this.disposed) return;
@@ -776,6 +971,66 @@ class SharedMasks {
   }
 }
 
+let maskMissDebug: boolean | null = null;
+/** Frames logged so far (`yore.skia.maskMissDebug`): a cold mask's latency is
+ *  counted in them. */
+let maskFrame = 0;
+/** Cold masks since the last logged frame: how many loads began, how many
+ *  became ready, how many frames and milliseconds after their load began,
+ *  and how long the read job waited in the queue before it started. */
+const maskLatency = { started: 0, ready: 0, frames: 0, maxFrames: 0, ms: 0, maxMs: 0, queueMs: 0 };
+function noteMaskLatency(stamp: { frame: number; at: number; read: number }): void {
+  const frames = maskFrame - stamp.frame;
+  const ms = performance.now() - stamp.at;
+  maskLatency.ready++;
+  maskLatency.frames += frames;
+  maskLatency.maxFrames = Math.max(maskLatency.maxFrames, frames);
+  maskLatency.ms += ms;
+  maskLatency.maxMs = Math.max(maskLatency.maxMs, ms);
+  maskLatency.queueMs += stamp.read ? stamp.read - stamp.at : 0;
+}
+/** Begins a window's frame: restores `loadNow`'s budget and, with
+ *  `yore.skia.maskMissDebug` = "1", logs the previous frame's masks that drew
+ *  nothing (`[skia-mask-miss]`) and cold-mask latency (`[skia-mask-ready]`),
+ *  then resets the counts. The renderer calls it as each frame begins. */
+export function beginMaskFrame(kit: SkiaApi): void {
+  const cache = caches.get(kit);
+  if (cache) {
+    cache.syncSpentMs = 0;
+    cache.missedNow.clear();
+  }
+  if (maskMissDebug === null) {
+    try {
+      maskMissDebug = storageHost().local.get("yore.skia.maskMissDebug") === "1";
+    } catch {
+      return;
+    }
+  }
+  countImageDraws(maskMissDebug);
+  if (!maskMissDebug) return;
+  maskFrame++;
+  const work = vectorJobs.takeWork();
+  if (maskLatency.ready || maskLatency.started || work.jobs) {
+    const n = Math.max(1, maskLatency.ready);
+    console.log(
+      `[skia-mask-ready] started=${String(maskLatency.started)} n=${String(maskLatency.ready)} frames=${(maskLatency.frames / n).toFixed(1)} maxFrames=${String(maskLatency.maxFrames)} ms=${(maskLatency.ms / n).toFixed(1)} maxMs=${maskLatency.maxMs.toFixed(1)} queueMs=${(maskLatency.queueMs / n).toFixed(1)} queued=${String(vectorJobs.queued)} slices=${String(work.slices)} jobs=${String(work.jobs)} sliceMs=${work.ms.toFixed(2)}`,
+    );
+    maskLatency.started = maskLatency.ready = maskLatency.frames = maskLatency.maxFrames = 0;
+    maskLatency.ms = maskLatency.maxMs = maskLatency.queueMs = 0;
+  }
+  const misses = cache?.frameMisses;
+  const images = takeImageFrameMisses();
+  if (images.drawn + images.pending)
+    console.log(
+      `[skia-image-miss] drawn=${String(images.drawn)} pending=${String(images.pending)}`,
+    );
+  if (!misses || misses.drawn + misses.unset + misses.loading + misses.evicted === 0) return;
+  console.log(
+    `[skia-mask-miss] drawn=${String(misses.drawn)} unset=${String(misses.unset)} loading=${String(misses.loading)} evicted=${String(misses.evicted)} now=${String(misses.now)}`,
+  );
+  misses.drawn = misses.unset = misses.loading = misses.evicted = misses.now = 0;
+}
+
 export class SkiaMasks<TKey = WidgetId> {
   readonly #sources = new Map<TKey, string>();
   /** Variants drawn as fallback pixels that still need a convergence repaint.
@@ -802,6 +1057,8 @@ export class SkiaMasks<TKey = WidgetId> {
     private readonly invalidate: (id: TKey) => void = () => {},
     private readonly rasterScale: () => number = () => 1,
     private readonly invalidateAtlas?: () => void,
+    /** The host's synchronous read (`UiEnvironmentServices.assets.readNow`). */
+    private readonly readNow?: (source: string) => Uint8Array,
   ) {
     this.cache.owners.add(this);
   }
@@ -915,9 +1172,16 @@ export class SkiaMasks<TKey = WidgetId> {
     // Avoid building offscreen sprites during a full window re-record.
     if (canvas.quickReject(this.#clipRect)) return;
     const source = this.#sources.get(id);
-    if (!source) return;
     const cache = this.cache;
-    const entry = cache.ready.get(source);
+    if (!source) {
+      cache.frameMisses.unset++;
+      return;
+    }
+    let entry = cache.ready.get(source);
+    if (!entry && this.readNow) {
+      entry = cache.loadNow(source, this.readNow) ?? undefined;
+      if (entry) cache.frameMisses.now++;
+    }
     const mask = entry?.mask;
     if (entry && !mask && !cache.rebuilding.has(source)) {
       const task = vectorJobs
@@ -948,7 +1212,15 @@ export class SkiaMasks<TKey = WidgetId> {
       cache.rebuilding.set(source, task);
     }
     const dimensions = mask ?? entry?.parsed;
-    if (!entry || !dimensions) return;
+    if (!entry || !dimensions) {
+      if (!entry) {
+        cache.frameMisses.loading++;
+        // Drawn before it loaded: its tile is on screen, so its jobs go
+        // ahead of icons only prefetched.
+        vectorJobs.promote(source);
+      } else cache.frameMisses.evicted++;
+      return;
+    }
     const started = performance.now();
     if (mask) {
       maskPictures.touch(entry);
@@ -1042,6 +1314,8 @@ export class SkiaMasks<TKey = WidgetId> {
     } finally {
       // After the draw: a sprite it snapshotted is what it sampled.
       if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
+      if (!painted) cache.frameMisses.evicted++;
+      else cache.frameMisses.drawn++;
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

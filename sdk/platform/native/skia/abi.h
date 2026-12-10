@@ -437,8 +437,11 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
 /* An app with many windows (metal.mm MetalApp): SDL, the Metal device and the
    Skia context they share, and one event queue. failStage as ys_host_create's,
-   applied to each window. ys_host_create is a one-window app. */
-YORE_EXPORT uint32_t ys_app_create(int failStage) YORE_NOEXCEPT;
+   applied to each window. flags: 1, the GPU-time instrument for every window
+   (YORE_SKIA_GPU_TIME=1), as in ys_host_create's flags; each window chooses
+   its output texture (ys_window_create). ys_host_create is a one-window
+   app. */
+YORE_EXPORT uint32_t ys_app_create(int failStage, int flags) YORE_NOEXCEPT;
 YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
 /* Answers the quit requests (app event 37: the Dock's Quit, logout) waiting
    now: allow != 0 lets the quit go on, 0 cancels it (a logout stops).
@@ -456,6 +459,9 @@ YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t
                                  uint8_t *out, size_t outBytes) YORE_NOEXCEPT;
 /* out: dark, reducedMotion, active (frontmost). Drains SDL's queue too. */
 YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCEPT;
+/* Drains SDL's queue like ys_app_poll; returns how many events wait for
+   ys_app_event (an idle run loop's check before running a turn). */
+YORE_EXPORT int ys_app_pending(uint32_t app) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */

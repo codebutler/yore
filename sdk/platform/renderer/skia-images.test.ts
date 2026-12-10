@@ -4,7 +4,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { SkiaImages } from "./skia-images.ts";
+import { immutableImageSource, SkiaImages } from "./skia-images.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -123,4 +123,92 @@ test("SVG images use host pixels at intrinsic size and release stale rasterizati
   expect(images.nativeImages).toBe(1);
   images.dispose();
   expect(images.nativeImages).toBe(0);
+});
+
+test("widgets showing one URL share its decoded image, kept after the last goes", async () => {
+  let reads = 0;
+  const read = () =>
+    fixturePromise(() => {
+      reads++;
+      return bytes;
+    });
+  const images = new SkiaImages(kit, read);
+  const other = new SkiaImages(kit, read);
+  const a = new TestWidgetNode("image").id;
+  const b = new TestWidgetNode("image").id;
+  try {
+    expect(await images.set(a, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(await other.set(b, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(reads).toBe(1);
+    expect(other.get(b)).toBe(images.get(a));
+    images.delete(a);
+    // Still shown by b: its image stays usable.
+    expect(other.get(b)?.width()).toBe(3);
+    other.delete(b);
+    expect(images.idleBytes).toBeGreaterThanOrEqual(3 * 2 * 4);
+    // Scrolled back into view: drawn from the idle image, not read again.
+    expect(await images.set(a, "shared-red.png")).toMatchObject({ state: "ready" });
+    expect(reads).toBe(1);
+    expect(images.get(a)?.height()).toBe(2);
+  } finally {
+    images.dispose();
+    other.dispose();
+  }
+});
+
+test("only sources that cannot change are shared; a remote or file URL is read per widget", async () => {
+  expect(immutableImageSource("data:image/png;base64,AAAA")).toBe(true);
+  expect(immutableImageSource("blob:http://localhost/3f2a")).toBe(true);
+  expect(immutableImageSource("img/icons/x.png")).toBe(true);
+  expect(immutableImageSource("/img/icons/x.png")).toBe(true);
+  expect(immutableImageSource("https://example.com/avatar.png")).toBe(false);
+  expect(immutableImageSource("file:///Users/me/picture.png")).toBe(false);
+  // The server's picture changes under the same URL: a widget shown after
+  // the change reads it again instead of sharing the first decode.
+  const blue = (() => {
+    const surface = requireFixture(kit.MakeSurface(3, 2), "blue surface");
+    surface.getCanvas().clear(kit.BLUE);
+    const image = surface.makeImageSnapshot();
+    const encoded = requireFixture(image.encodeToBytes(), "blue bytes");
+    image.delete();
+    surface.dispose();
+    return encoded;
+  })();
+  let served = bytes;
+  let reads = 0;
+  const images = new SkiaImages(kit, () =>
+    fixturePromise(() => {
+      reads++;
+      return served;
+    }),
+  );
+  const a = new TestWidgetNode("image").id;
+  const b = new TestWidgetNode("image").id;
+  const pixel = (id: typeof a) =>
+    Array.from(
+      requireFixture(images.get(id), "image").readPixels(0, 0, {
+        width: 1,
+        height: 1,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+    );
+  try {
+    const url = "https://example.com/avatar.png";
+    expect(await images.set(a, url)).toMatchObject({ state: "ready" });
+    served = blue;
+    expect(await images.set(b, url)).toMatchObject({ state: "ready" });
+    expect(reads).toBe(2);
+    expect(pixel(a)).toEqual([255, 0, 0, 255]);
+    expect(pixel(b)).toEqual([0, 0, 255, 255]);
+    // Not shared, so not kept idle either: each widget's image is its own.
+    const idle = images.idleBytes;
+    images.delete(a);
+    images.delete(b);
+    expect(images.idleBytes).toBe(idle);
+    expect(images.nativeImages).toBe(0);
+  } finally {
+    images.dispose();
+  }
 });

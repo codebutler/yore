@@ -16,12 +16,12 @@
 // Kept in tree on purpose: this is the instrument that distinguishes
 // "never fired" from "fired and was overridden".
 
-import { readPersistentValue } from "./renderer/persistent-storage.ts";
+import { debugFlag } from "./perf-debug.ts";
 
 const FLAG = "yore.focus.tabDebug";
 
 export function tabRoutingDebugEnabled(): boolean {
-  return readPersistentValue(FLAG) === "1";
+  return debugFlag(FLAG);
 }
 
 /** Log one routing step. Callers gate on the key being Tab/Escape first so
@@ -49,7 +49,7 @@ export function tabDbg(stage: string, detail: Record<string, unknown>): void {
 const KEY_FLAG = "yore.focus.keyDebug";
 
 export function keyDebugEnabled(): boolean {
-  return readPersistentValue(KEY_FLAG) === "1";
+  return debugFlag(KEY_FLAG);
 }
 
 export function keyDbg(route: string, detail: Record<string, unknown>): void {
@@ -59,7 +59,7 @@ export function keyDbg(route: string, detail: Record<string, unknown>): void {
 
 /** Trace held defaults across the toolkit and Wren bindings. */
 export function keyHoldDbg(stage: string, detail: Record<string, unknown>): void {
-  if (readPersistentValue("yore.focus.keyHoldDebug") !== "1") return;
+  if (!debugFlag("yore.focus.keyHoldDebug")) return;
   console.log(`[focus-key-hold] ${stage} ${JSON.stringify(detail)}`);
 }
 
@@ -75,7 +75,7 @@ export function keyHoldDbg(stage: string, detail: Record<string, unknown>): void
 // left shows as a press elsewhere with no `shared` line after it.
 
 export function ownerDebugEnabled(): boolean {
-  return readPersistentValue("yore.focus.ownerDebug") === "1";
+  return debugFlag("yore.focus.ownerDebug");
 }
 
 export function ownerDbg(stage: string, detail: Record<string, unknown>): void {

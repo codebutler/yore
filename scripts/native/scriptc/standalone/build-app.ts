@@ -20,6 +20,8 @@ import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
+import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
+import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 
@@ -247,7 +249,8 @@ export function packagedResourceRootLines(): string[] {
 }
 
 /** The bundling flags of a build: `--bundle <out>.app` with the
- *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
+ *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>` and
+ *  `--yoga <libyore-yoga.dylib>`, native layout for a `--bun` build) it
  *  carries, `--version <version>` (package.json's when absent; one is
  *  required), `--bun` for a Bun-compiled executable instead of ScriptC's, and
  *  `--aot` (with `--bun`) to have Bun compile it to machine code ahead of time.
@@ -258,6 +261,7 @@ function bundleFlags(args: readonly string[]) {
     bundle?: string;
     library?: string;
     rtc?: string;
+    yoga?: string;
     version?: string;
     bun: boolean;
     aot: boolean;
@@ -270,15 +274,16 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
       flags.version = value;
-    } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc") {
+    } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc" || arg === "--yoga") {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs a path`);
-      flags[arg.slice(2) as "bundle" | "library" | "rtc"] = resolve(value);
+      flags[arg.slice(2) as "bundle" | "library" | "rtc" | "yoga"] = resolve(value);
     } else rest.push(arg);
   }
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
+  if (flags.yoga && !flags.bun) throw new Error("--yoga is for a Bun build: give --bun");
   return { flags, rest };
 }
 
@@ -496,6 +501,9 @@ export async function buildApp(id: string, args: string[]) {
         JSON.parse(readFileSync(join(repository, "package.json"), "utf8")) as unknown,
       )
     : undefined;
+  // So is a library built from another revision, before the long compile.
+  if (flags.bundle && flags.library) await verifiedNativeBuild(resolve(flags.library));
+  if (flags.bundle && flags.yoga) await verifiedYogaBuild(flags.yoga);
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
@@ -515,6 +523,7 @@ export async function buildApp(id: string, args: string[]) {
       resources,
       library: flags.library,
       ...(flags.rtc ? { rtc: flags.rtc } : {}),
+      ...(flags.yoga ? { yoga: flags.yoga } : {}),
       out: flags.bundle,
       ...(version ? { version } : {}),
     });

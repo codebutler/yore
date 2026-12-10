@@ -405,16 +405,23 @@ export const SEAMS = [
   {
     seam: "bindOpaqueRegionsSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS root reads the same environment switch (macos-app/bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BUN_DESKTOP],
-    unbound: PROBED,
+  },
+  {
+    seam: "bindFlushDebugSwitch",
+    module: "sdk/platform/renderer/skia-flush-debug.ts",
+    // The macOS root reads the same environment switch (macos-app/bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BUN_DESKTOP],
   },
   {
     seam: "bindOutputDamageSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS root reads the same environment switch (macos-app/bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindPackageFileStore",

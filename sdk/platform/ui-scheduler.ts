@@ -9,6 +9,7 @@ export class ManualUiScheduler implements UiScheduler {
   readonly #microtasks = new Map<number, () => void>();
   readonly #frames = new Map<number, (time: number) => void>();
   readonly #timers = new Map<number, { time: number; callback: () => void }>();
+  readonly #scheduleListeners = new Set<() => void>();
 
   now(): number {
     return this.#time;
@@ -16,14 +17,38 @@ export class ManualUiScheduler implements UiScheduler {
   get pending(): number {
     return this.#microtasks.size + this.#frames.size + this.#timers.size;
   }
+  /** Milliseconds of scheduler time until it next has work: 0 while a
+   *  microtask or a frame callback waits, the earliest timer's delay
+   *  otherwise, null when nothing is scheduled. A run loop sleeps this long
+   *  (or less) when nothing else wants a turn. */
+  nextDue(): number | null {
+    if (this.#microtasks.size || this.#frames.size) return 0;
+    let earliest: number | null = null;
+    for (const timer of this.#timers.values())
+      if (earliest === null || timer.time < earliest) earliest = timer.time;
+    return earliest === null ? null : Math.max(0, earliest - this.#time);
+  }
   #assertLive(): void {
     if (this.#disposed) throw new Error("UI scheduler is disposed");
+  }
+  /** Calls `listener` whenever work is scheduled (a microtask, a frame
+   *  callback, a timer), so a run loop waiting out `nextDue` can wake for
+   *  work scheduled while it waits. Returns the unsubscribe. */
+  onSchedule(listener: () => void): () => void {
+    this.#scheduleListeners.add(listener);
+    return () => {
+      this.#scheduleListeners.delete(listener);
+    };
+  }
+  #scheduled(): void {
+    for (const listener of this.#scheduleListeners) listener();
   }
 
   microtask(callback: () => void): () => void {
     this.#assertLive();
     const id = ++this.#next;
     this.#microtasks.set(id, callback);
+    this.#scheduled();
     return () => {
       this.#microtasks.delete(id);
     };
@@ -32,6 +57,7 @@ export class ManualUiScheduler implements UiScheduler {
     this.#assertLive();
     const id = ++this.#next;
     this.#frames.set(id, callback);
+    this.#scheduled();
     return () => {
       this.#frames.delete(id);
     };
@@ -41,6 +67,7 @@ export class ManualUiScheduler implements UiScheduler {
     if (!Number.isFinite(milliseconds) || milliseconds < 0) throw new Error("Invalid UI delay");
     const id = ++this.#next;
     this.#timers.set(id, { time: this.#time + milliseconds, callback });
+    this.#scheduled();
     return () => {
       this.#timers.delete(id);
     };
@@ -94,5 +121,6 @@ export class ManualUiScheduler implements UiScheduler {
     this.#microtasks.clear();
     this.#frames.clear();
     this.#timers.clear();
+    this.#scheduleListeners.clear();
   }
 }

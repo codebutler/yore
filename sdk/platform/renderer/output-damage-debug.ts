@@ -11,6 +11,7 @@
 // `yoreOutputDamage.frames()` returns them. Log prefix `[skia-output-damage]`.
 // Installed by the first `drawSurface`.
 import { storageHost, storageHostBound } from "../storage-host.ts";
+import { debugValue } from "../perf-debug.ts";
 import type { Rect } from "./types.ts";
 
 /** One composed frame, as the renderer saw it. */
@@ -119,8 +120,9 @@ export function noteOutputDamageFrame(frame: Omit<OutputDamageFrame, "frame">): 
 
 // The kill switch: every frame draws at age 0, so in full. The browser reads
 // `localStorage["yore.skia.outputDamage"]="0"`; a host with a switch of its
-// own (native: `YORE_SKIA_OUTPUT_DAMAGE=0`) binds a reader for it. Read on
-// every frame, so an A/B needs no reload.
+// own (native: `YORE_SKIA_OUTPUT_DAMAGE=0`) binds a reader for it. Checked on
+// every frame through `debugValue`, so an A/B needs no reload (it takes
+// effect within a second).
 let boundSwitch: (() => boolean) | null = null;
 
 /** Bind a host's own kill switch: `disabled()` true draws every frame in
@@ -135,20 +137,15 @@ export function bindOutputDamageSwitch(disabled: () => boolean): () => void {
 /** Whether the kill switch is on: the bound host switch, or the storage key. */
 export function outputDamageDisabled(): boolean {
   if (boundSwitch?.()) return true;
-  if (!storageHostBound()) return false;
-  try {
-    return storageHost().local.get("yore.skia.outputDamage") === "0";
-  } catch {
-    return false;
-  }
+  return debugValue("yore.skia.outputDamage") === "0";
 }
 
 // Opaque regions' own switch, for an A/B of their increment alone:
 // `localStorage["yore.skia.opaqueRegions"]="0"` (native:
 // `YORE_SKIA_OPAQUE_REGIONS=0`, bound by the host) composes every root
 // whatever covers it, as before opaque regions. The output-damage kill
-// switch turns them off too (a full frame never subtracts them). Read on
-// every frame.
+// switch turns them off too (a full frame never subtracts them). Checked on
+// every frame, like the kill switch.
 let boundOpaqueSwitch: (() => boolean) | null = null;
 
 /** Bind a host's own opaque-regions switch: `disabled()` true draws every
@@ -163,10 +160,5 @@ export function bindOpaqueRegionsSwitch(disabled: () => boolean): () => void {
 /** Whether opaque regions are off: the bound host switch, or the storage key. */
 export function opaqueRegionsDisabled(): boolean {
   if (boundOpaqueSwitch?.()) return true;
-  if (!storageHostBound()) return false;
-  try {
-    return storageHost().local.get("yore.skia.opaqueRegions") === "0";
-  } catch {
-    return false;
-  }
+  return debugValue("yore.skia.opaqueRegions") === "0";
 }

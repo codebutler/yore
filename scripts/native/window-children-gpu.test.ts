@@ -97,7 +97,7 @@ gpuTest("closing a parent closes its popup and utility children first", async ()
 
 gpuTest("the native host closes a parent's children itself", () => {
   const lib = dlopen(required(library, "window-children-gpu: library"), {
-    ys_app_create: { args: [FFIType.i32], returns: FFIType.u32 },
+    ys_app_create: { args: [FFIType.i32, FFIType.i32], returns: FFIType.u32 },
     ys_app_close: { args: [FFIType.u32], returns: FFIType.i32 },
     ys_window_create: {
       args: [
@@ -117,7 +117,7 @@ gpuTest("the native host closes a parent's children itself", () => {
   });
   const s = lib.symbols;
   try {
-    const app = s.ys_app_create(0);
+    const app = s.ys_app_create(0, 0);
     expect(app).not.toBe(0);
     const parent = s.ys_window_create(app, 200, 150, 0, 0, 0, 0);
     const menu = s.ys_window_create(app, 60, 40, 8, parent, 5, 5); // popup menu
@@ -139,7 +139,7 @@ gpuTest("the native host closes a parent's children itself", () => {
     s.ys_window_create(app, 30, 20, 8, last, 2, 2);
     expect(s.ys_window_destroy(last)).toBe(1);
     expect(s.ys_app_close(app)).toBe(1);
-    const again = s.ys_app_create(0);
+    const again = s.ys_app_create(0, 0);
     expect(again).not.toBe(0); // the app (and SDL) really ended
     expect(s.ys_app_close(again)).toBe(1);
   } finally {

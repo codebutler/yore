@@ -14,6 +14,11 @@ import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
+import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
+import {
+  bindOpaqueRegionsSwitch,
+  bindOutputDamageSwitch,
+} from "../../../sdk/platform/renderer/output-damage-debug.ts";
 import {
   bindRealFileOperations,
   type RealFileOperations,
@@ -51,6 +56,26 @@ export function bindMacosAppPlatform(
     );
     releases.push(bindSeam("bindIdentityPersistence", () => bindIdentityPersistence(identity)));
     releases.push(bindSeam("bindRealFileOperations", () => bindRealFileOperations(realFiles)));
+    // The output-damage kill switches, read per frame from the environment
+    // as the full-screen Bun desktop reads them (scripts/native/desktop.ts):
+    // YORE_SKIA_OUTPUT_DAMAGE=0 draws every frame in full, and
+    // YORE_SKIA_OPAQUE_REGIONS=0 composes roots under opaque windows too.
+    releases.push(
+      bindSeam("bindOutputDamageSwitch", () =>
+        bindOutputDamageSwitch(() => process.env["YORE_SKIA_OUTPUT_DAMAGE"] === "0"),
+      ),
+    );
+    releases.push(
+      bindSeam("bindOpaqueRegionsSwitch", () =>
+        bindOpaqueRegionsSwitch(() => process.env["YORE_SKIA_OPAQUE_REGIONS"] === "0"),
+      ),
+    );
+    // The layout-flush watch (skia-flush-debug.ts): YORE_SKIA_FLUSH_DEBUG=1.
+    releases.push(
+      bindSeam("bindFlushDebugSwitch", () =>
+        bindFlushDebugSwitch(() => process.env["YORE_SKIA_FLUSH_DEBUG"] === "1"),
+      ),
+    );
     releases.push(
       bindSeam("bindBootPresentation", () =>
         bindBootPresentation({

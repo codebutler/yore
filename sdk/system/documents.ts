@@ -51,6 +51,7 @@ import { pickPath } from "./dialog/internal/file-picker.ts";
 import { getProc, maybeQuit } from "./apps.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
+import { folderPolicyForPath } from "./files/policy.ts";
 import { getInstanceWindow } from "./windows/mount.ts";
 import {
   buildExportMenuItem,
@@ -1275,6 +1276,7 @@ function saveRecents(documentCfg: DocumentCfg, list: string[]) {
 }
 function noteRecent(documentCfg: DocumentCfg, path: string | null) {
   if (!path || isDraftPath(documentCfg, path)) return;
+  if (!folderPolicyForPath(path).recents) return;
   const list = loadRecents(documentCfg);
   const filtered = list.filter((p) => p !== path);
   filtered.unshift(path);

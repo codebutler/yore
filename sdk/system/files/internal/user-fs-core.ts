@@ -13,6 +13,8 @@ import {
 import type { WriteCtx, SessionInfo } from "./file-records.ts";
 import type { SessionRow } from "./versions-policy.ts";
 import { contentChanged } from "./versions-policy.ts";
+import { folderPolicyForSubPath } from "./folder-policy.ts";
+import { validateEntryName } from "./linux-posix.ts";
 import {
   USER_FS_ROOT_ID,
   type UserFsBackend,
@@ -118,13 +120,24 @@ export function createUserFs({
   const prepare = (input: object) => storage.prepareInput(input);
 
   const owner = storage.ownerId ?? createId();
+  async function versioningEnabled(
+    tx: UserFsReadTransaction,
+    record: UserRecord,
+    knownSubPath?: string | null,
+  ): Promise<boolean> {
+    if (record.type === "folder" || record.versioning === false) return false;
+    const subPath = knownSubPath ?? (await pathOf(tx, record));
+    if (!subPath) return true;
+    return folderPolicyForSubPath(subPath, { recordVersioning: record.versioning }).versioning;
+  }
   async function accountWrite(
     tx: UserFsWriteTransaction,
     prior: UserRecord | null | undefined,
     next: UserRecord,
     ctx?: WriteCtx,
+    knownSubPath?: string | null,
   ) {
-    if (prior?.type === "folder" || next.type === "folder" || next.versioning === false) return;
+    if (prior?.type === "folder" || !(await versioningEnabled(tx, next, knownSubPath))) return;
     if (prior && !contentChanged(prior, next)) return;
     let source = ctx?.source;
     if (!source && typeof next.creator === "string") source = next.creator;
@@ -288,6 +301,7 @@ export function createUserFs({
         }
         const name = basename(subPath);
         if (!name) throw new Error("EINVAL: empty path segment: " + subPath);
+        validateEntryName(name);
         const parentPath = dirname(subPath);
         const parent = await resolveSubPath(tx, parentPath);
         if (!parent || parent.type !== "folder") {
@@ -301,7 +315,7 @@ export function createUserFs({
           name,
           modifiedAt: now(),
         } as UserRecord;
-        await accountWrite(tx, existing, next, ctx);
+        await accountWrite(tx, existing, next, ctx, subPath);
         return { ...(await tx.putRecord(next)), path: subPath };
       });
     },
@@ -335,6 +349,7 @@ export function createUserFs({
         const record = await resolveSubPath(tx, srcSubPath);
         if (!record) throw new Error("ENOENT: " + srcSubPath);
         const destinationName = basename(dstSubPath);
+        validateEntryName(destinationName);
         const destinationParentPath = dirname(dstSubPath);
         const destinationParent = await resolveSubPath(tx, destinationParentPath);
         if (!destinationParent || destinationParent.type !== "folder") {
@@ -351,7 +366,7 @@ export function createUserFs({
           name: destinationName,
           modifiedAt: now(),
         };
-        if (record.type !== "folder")
+        if (await versioningEnabled(tx, record, srcSubPath))
           await captureLive(tx.ledger, record, "rename", updated.modifiedAt);
         await tx.putRecord(updated);
         return { ...updated, path: dstSubPath };
@@ -425,6 +440,7 @@ export function createUserFs({
         if (!record) throw new Error("ENOENT: id " + id);
         const nextParentId = parentId !== undefined ? parentId : record.parentId;
         const nextName = name !== undefined ? name : record.name;
+        if (record.id !== USER_FS_ROOT_ID) validateEntryName(nextName);
         if (nextParentId !== record.parentId) {
           const destinationParent = await tx.getRecord(nextParentId as string);
           if (!destinationParent || destinationParent.type !== "folder") {
@@ -443,7 +459,7 @@ export function createUserFs({
           name: nextName,
           modifiedAt: now(),
         };
-        if (record.type !== "folder")
+        if (await versioningEnabled(tx, record))
           await captureLive(tx.ledger, record, "rename", updated.modifiedAt);
         await tx.putRecord(updated);
         const result = await withPath(tx, updated);
@@ -488,7 +504,7 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const rec = await tx.getRecord(id);
         if (!rec) throw new Error("ENOENT: id " + id);
-        if (rec.type === "folder") return null;
+        if (!(await versioningEnabled(tx, rec))) return null;
         const vid = await captureLive(tx.ledger, rec, "checkpoint", now(), label);
         dbg("checkpoint", id, vid, label ?? "");
         if (vid === null) return null;
@@ -508,7 +524,13 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const rec = await tx.getRecord(id);
         if (!rec) throw new Error("ENOENT: id " + id);
-        const row = await beginSession(tx.ledger, rec, { ...options, now: now(), tab: owner });
+        const captureOpen = await versioningEnabled(tx, rec);
+        const row = await beginSession(tx.ledger, rec, {
+          ...options,
+          now: now(),
+          tab: owner,
+          captureOpen,
+        });
         dbg("begin", id, options.app, row.sid, "open vid", row.openVid);
         return sessionInfo(row);
       });
@@ -517,7 +539,9 @@ export function createUserFs({
       return storage.write(async (tx) => {
         const row = await tx.ledger.getSession(sid);
         if (!row) return null;
-        const ended = await endSession(tx.ledger, sid, await tx.getRecord(row.recordId), {
+        const live = await tx.getRecord(row.recordId);
+        const captureLiveRecord = live && (await versioningEnabled(tx, live)) ? live : null;
+        const ended = await endSession(tx.ledger, sid, captureLiveRecord, {
           now: now(),
         });
         dbg("end", row.recordId, row.app, sid, "close vid", ended?.closeVid);

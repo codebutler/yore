@@ -81,6 +81,8 @@ export interface FileRecord {
   creator?: string;
 }
 
+import type { LinuxPosixMeta } from "./linux-posix.ts";
+
 /** Native ingestion payload before VFS icon projection. Imported files retain
  * their bytes, resource forks and legacy metadata. */
 export type WriteRecord = Omit<FileRecord, "icon"> & {
@@ -91,4 +93,6 @@ export type WriteRecord = Omit<FileRecord, "icon"> & {
   macCreator?: string;
   finderFlags?: number;
   title?: string;
+  /** Optional Linux POSIX metadata for entries under the Linux guest root (#2562). */
+  posix?: LinuxPosixMeta;
 };

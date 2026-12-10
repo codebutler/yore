@@ -257,7 +257,8 @@ export async function recordWrite(
   return { captured };
 }
 
-/** Open an explicit session on a record: its open state is kept. */
+/** Open an explicit session on a record: its open state is kept unless
+ *  `captureOpen` is false (e.g. a non-versioned folder policy). */
 export async function beginSession(
   store: LedgerStore,
   live: LedgerRecord,
@@ -266,9 +267,11 @@ export async function beginSession(
     now: number;
     tab?: string;
     participants?: SessionParticipantRow[];
+    captureOpen?: boolean;
   },
 ): Promise<SessionRow> {
-  const openVid = await captureLive(store, live, "open", opts.now);
+  const openVid =
+    opts.captureOpen === false ? null : await captureLive(store, live, "open", opts.now);
   const row: SessionRow = {
     sid: store.newId(),
     recordId: live.id,

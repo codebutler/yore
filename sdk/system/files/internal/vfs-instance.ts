@@ -314,6 +314,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
   function samePatchValue(a: unknown, b: unknown): boolean {
     if (a === b) return true;
     if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+    if (a instanceof Uint8Array && b instanceof Uint8Array) {
+      if (a.byteLength !== b.byteLength) return false;
+      for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }
     if (Array.isArray(a) || Array.isArray(b)) {
       if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
       return a.every((item, i) => samePatchValue(item, b[i]));

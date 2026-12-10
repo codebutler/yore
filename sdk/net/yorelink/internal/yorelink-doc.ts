@@ -38,6 +38,8 @@ import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { folderPolicyForPath } from "../../../system/files/policy.ts";
 
 interface DocBinding {
   seed?: () => void | Promise<void>;
@@ -139,6 +141,12 @@ export function createYoreLink<TEntry extends object>({
   }
 
   async function startHost(entry: TEntry, hooks: YoreLinkHooks = {}) {
+    const entryPath =
+      (entry as { path?: unknown; filePath?: unknown }).path ??
+      (entry as { filePath?: unknown }).filePath;
+    if (typeof entryPath === "string" && !folderPolicyForPath(entryPath).sharing) {
+      throw new YoreError(`Folder policy disables YoreLink sharing for ${entryPath}`, "EACCES");
+    }
     if (sharedEntry && sharedEntry !== entry) await stopSharing(sharedEntry);
     if (session) await leaveSession();
     await loadIdentity();

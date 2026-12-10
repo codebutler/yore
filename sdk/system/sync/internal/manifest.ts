@@ -2,6 +2,7 @@ import { propertyAt } from "../../../std/record.ts";
 // Walk a local sync root into SyncEntry records.
 
 import { list, readBlob, stat } from "../../files.ts";
+import { folderPolicyForPath } from "../../files/policy.ts";
 import { sha256Blob } from "./hash.ts";
 import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { libraryRoot } from "./folders.ts";
@@ -43,9 +44,10 @@ export async function walkLocalTree(
   const out = new Map<string, SyncEntry>();
   const unavailable = new Set<string>();
   async function walk(abs: string): Promise<void> {
-    // Never walk the Library sync sidecars even if nested somehow.
+    // Never walk the Library sync sidecars or sync-excluded subtrees.
     const library = libraryRoot();
     if (abs === library || abs.startsWith(library + "/")) return;
+    if (!folderPolicyForPath(abs).sync) return;
     let entries: Awaited<ReturnType<typeof list>>;
     try {
       entries = await list(abs);

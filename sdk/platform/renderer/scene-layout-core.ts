@@ -12,6 +12,7 @@ import { nonZeroScrollOffsets, ScrollPlacement } from "./layout-delta.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { debugFlag } from "../perf-debug.ts";
+import { layoutVerifyMode, noteLayoutVerify } from "./skia-layout-verify.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -487,9 +488,15 @@ export class EngineSceneLayout implements LaidOutScene {
     return this.#phases;
   }
 
-  constructor(engine: LayoutYogaEngine) {
+  /** Every flush lays the whole scene out with no shortcut: the oracle's
+   *  shadow (skia-layout-verify.ts). */
+  readonly #exhaustive: boolean;
+  #shadow: EngineSceneLayout | null = null;
+
+  constructor(engine: LayoutYogaEngine, options?: { readonly exhaustive?: boolean }) {
     this.#engine = engine;
     this.#rootContainingBox = new EngineLayoutBox(engine);
+    this.#exhaustive = options?.exhaustive === true;
   }
 
   get size(): number {
@@ -503,6 +510,7 @@ export class EngineSceneLayout implements LaidOutScene {
     for (const entry of this.#measures.values()) entry.inputs = { stale: true };
     this.#inlineCache.clear();
     this.#forgetStyles();
+    this.#shadow?.invalidateTextMeasurements();
   }
 
   #forgetStyles(): void {
@@ -590,14 +598,106 @@ export class EngineSceneLayout implements LaidOutScene {
   }
 
   flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
+    const mode = this.#exhaustive ? "off" : layoutVerifyMode();
+    if (mode === "off") {
+      this.#shadow?.dispose();
+      this.#shadow = null;
+      this.#flushCore(scene, environment);
+      return;
+    }
+    // The oracle: the same flush through a shadow with every shortcut off,
+    // then the two compared whole (skia-layout-verify.ts).
+    const revisions = [this.#geometryRevision, this.#boxRevision, this.#nodeRevision] as const;
+    let failure: { readonly error: unknown } | null = null;
+    try {
+      this.#flushCore(scene, environment);
+    } catch (error) {
+      failure = { error };
+    }
+    const fresh = this.#shadow === null;
+    const shadow = (this.#shadow ??= new EngineSceneLayout(this.#engine, { exhaustive: true }));
+    const shadowOutput = shadow.#output;
+    const shadowViewports = shadow.#windowBodyViewportRects;
+    const differences: string[] = [];
+    try {
+      shadow.#flushCore(scene, environment);
+    } catch (error) {
+      if (!failure) differences.push(`the full layout threw: ${String(error)}`);
+    }
+    if (failure) {
+      // Neither has a layout to compare; the next flush starts both over.
+      throw failure.error;
+    }
+    const note = (line: string) => {
+      if (differences.length < 32) differences.push(line);
+    };
+    const describe = (id: WidgetId) =>
+      `#${String(id)} ${scene.has(id) ? scene.get(id).kind : "(gone)"}`;
+    for (const [id, theirs] of shadow.#output) {
+      const ours = this.#output.get(id);
+      if (!ours) note(`${describe(id)} is not laid out`);
+      else if (!plainEqual(ours, theirs)) {
+        const key = (Object.keys(theirs) as (keyof LaidOutNode)[]).find(
+          (name) => !plainEqual(ours[name], theirs[name]),
+        );
+        note(
+          `${describe(id)} ${String(key)}: ${JSON.stringify(key ? ours[key] : null)} for ${JSON.stringify(key ? theirs[key] : null)}`,
+        );
+      }
+    }
+    for (const id of this.#output.keys())
+      if (!shadow.#output.has(id)) note(`${describe(id)} is laid out and should not be`);
+    if (!plainEqual([...this.#windowBodyViewportRects], [...shadow.#windowBodyViewportRects])) {
+      const ours = new Map(this.#windowBodyViewportRects);
+      for (const [id, rect] of shadow.#windowBodyViewportRects)
+        if (!plainEqual(ours.get(id), rect))
+          note(
+            `${describe(id)} viewport: ${JSON.stringify(ours.get(id))} for ${JSON.stringify(rect)}`,
+          );
+      if (ours.size !== shadow.#windowBodyViewportRects.size) note("viewports differ in number");
+    }
+    if (!plainEqual([...this.scrollOffsets], [...shadow.scrollOffsets]))
+      note("scroll offsets differ");
+    // A revision is a cache key: it must have advanced wherever a full
+    // layout's answer changed (it may advance more often).
+    if (!fresh) {
+      let moved =
+        shadowOutput.size !== shadow.#output.size ||
+        !plainEqual([...shadowViewports], [...shadow.#windowBodyViewportRects]);
+      let metrics = moved;
+      let changed = moved;
+      for (const [id, node] of shadow.#output) {
+        const old = shadowOutput.get(id);
+        if (!old) moved = metrics = changed = true;
+        else if (!plainEqual(old, node)) {
+          changed = true;
+          if (movedBox(old, node)) moved = true;
+          if (scrollMetricsDiffer(old, node)) metrics = true;
+        }
+        if (moved && metrics) break;
+      }
+      if (moved && this.#geometryRevision === revisions[0])
+        note("boxes moved and the geometry revision did not advance");
+      if (metrics && this.#boxRevision === revisions[1])
+        note("scroll-free boxes changed and the box revision did not advance");
+      if (changed && this.#nodeRevision === revisions[2])
+        note("laid-out nodes changed and the node revision did not advance");
+    }
+    noteLayoutVerify(mode, differences);
+  }
+
+  #flushCore(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
     if (this.#disposed) throw new Error("Scene layout is disposed");
+    if (this.#exhaustive) this.#forgetStyles();
     this.#phases = this.phaseTiming ? new Map() : null;
     if (this.#phases) this.#phaseAt = performance.now();
     // The box tree mirrors the scene's structure; with no structural patch
     // since the last check there is nothing to compare, nor any node to
     // find (#1991, #2014).
     const structureKnown =
-      this.#structure?.scene === scene && this.#structure.revision === scene.structureRevision;
+      !this.#exhaustive &&
+      this.#structure?.scene === scene &&
+      this.#structure.revision === scene.structureRevision;
     if (!structureKnown) {
       const walked: WidgetId[] = [];
       scene.walk((node) => {
@@ -830,7 +930,7 @@ export class EngineSceneLayout implements LaidOutScene {
     try {
       for (let pass = 0; pass < 8; pass++) {
         this.#passes = pass + 1;
-        const sparse = seeds !== null && sparseAllowed();
+        const sparse = !this.#exhaustive && seeds !== null && sparseAllowed();
         const settled = this.#settled;
         if (sparse && settled === null) throw new Error("Sparse layout requires a settled pass");
         const results: PassResults =
@@ -2884,6 +2984,8 @@ export class EngineSceneLayout implements LaidOutScene {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#shadow?.dispose();
+    this.#shadow = null;
     this.#rootContainingBox.children([]);
     this.#rootContainingBox.dispose();
     for (const box of this.#boxes.values()) box.children([]);

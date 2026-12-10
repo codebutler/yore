@@ -7245,11 +7245,22 @@ One pinned Remote Desktop connection as a Canvas-backed retained widget. Add it 
 - `hasFrame` → `net/remote-desktop-client.RemoteDesktopViewer.hasFrame` — `hasFrame as Bool (read-only)`. Whether a host frame has arrived.
 - `controlling` → `net/remote-desktop-client.RemoteDesktopViewer.controlling` — `controlling as Bool (read-only)`. Whether the host has granted input control.
 - `fitting` → `net/remote-desktop-client.RemoteDesktopViewer.fitting` — `fitting as Bool (read-only)`. Whether the received image fits the pane.
+- `pointerLocked` → `net/remote-desktop-client.RemoteDesktopViewer.pointerLocked` — `pointerLocked as Bool (read-only)`. Whether pointer lock is currently forwarded to this viewer.
+- `viewerCount` → `net/remote-desktop-client.RemoteDesktopViewer.viewerCount` — `viewerCount as Num (read-only)`. How many viewers are currently connected to the host.
+- `canSendClipboard` → `net/remote-desktop-client.RemoteDesktopViewer.canSendClipboard` — `canSendClipboard as Bool (read-only)`. Whether this viewer can push local clipboard text to the host.
+- `clipboardSync` → `net/remote-desktop-client.RemoteDesktopViewer.clipboardSync` — `clipboardSync as Bool (read-only)`. Whether incoming host clipboard sync is enabled on this viewer.
+- `canResizeHost` → `net/remote-desktop-client.RemoteDesktopViewer.canResizeHost` — `canResizeHost as Bool (read-only)`. Whether the host permits virtual display resize requests from this viewer.
+- `canStreamAudio` → `net/remote-desktop-client.RemoteDesktopViewer.canStreamAudio` — `canStreamAudio as Bool (read-only)`. Whether the host is forwarding desktop audio.
+- `audioEnabled` → `net/remote-desktop-client.RemoteDesktopViewer.audioEnabled` — `audioEnabled as Bool (read-only)`. Whether remote audio playback is unmuted on this viewer.
 - `widget()` → `net/remote-desktop-client.RemoteDesktopViewer.widget` — `widget() as Widget`. The retained widget to put in a document pane.
 - `open(_)` → `net/remote-desktop-client.RemoteDesktopViewer.open` — `open(address as String) as Bool`. Opens one address; returns false for invalid input or an already opened viewer.
 - `requestOrReleaseControl()` → `net/remote-desktop-client.RemoteDesktopViewer.requestOrReleaseControl` — `requestOrReleaseControl()`. Requests control, or releases an active grant.
 - `sendKey()` → `net/remote-desktop-client.RemoteDesktopViewer.sendKey` — `sendKey()`. Prompts for a special key or key chord.
 - `toggleDisplay()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleDisplay` — `toggleDisplay()`. Toggles fit and actual-pixel display.
+- `toggleClipboardSync()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleClipboardSync` — `toggleClipboardSync()`. Toggles accepting clipboard updates pushed from the host.
+- `sendClipboard()` → `net/remote-desktop-client.RemoteDesktopViewer.sendClipboard` — `sendClipboard() as Bool`. Sends this desktop's current clipboard text to the controlled host.
+- `requestResize(_,_)` → `net/remote-desktop-client.RemoteDesktopViewer.requestResize` — `requestResize(width as Num, height as Num) as Bool`. Requests the host virtual display to resize to the given logical pixels.
+- `toggleAudio()` → `net/remote-desktop-client.RemoteDesktopViewer.toggleAudio` — `toggleAudio()`. Toggles playing forwarded host desktop audio.
 - `disconnect()` → `net/remote-desktop-client.RemoteDesktopViewer.disconnect` — `disconnect()`. Ends the session and asks its tab to close.
 - `dispose()` → `net/remote-desktop-client.RemoteDesktopViewer.dispose` — `dispose()`. Removes the pane and releases its session.
 - `onStatus(_)` → `net/remote-desktop-client.RemoteDesktopViewer.onStatus` — `onStatus(fn as Fn(RemoteDesktopViewerStatusEvent))`. Reports connection and frame status, immediately and on change.
@@ -7734,6 +7745,14 @@ Number formatting shared by Wren programs and TypeScript apps. Wren's Num.toStri
 - `static significant(_,_)` → `std/number-format.NumberFormat.significant` — `significant(value as Num, digits as Num) as String`. Round to significant decimal digits, then write the shortest decimal form.
 - `static exponential(_,_)` → `std/number-format.NumberFormat.exponential` — `exponential(value as Num, digits as Num) as String`. Write a number in scientific notation with this many fractional digits.
 - `static byteSize(_)` → `std/number-format.NumberFormat.byteSize` — `byteSize(bytes as Num) as String`. A byte count as a size in decimal units: "512 B", "41 KB", "491 MB", "2.5 GB".
+
+## Strings (service, import "std/strings")
+
+Unicode case conversion and glob pattern matching shared by Wren programs and TypeScript apps.
+
+- `static upcase(_)` → `std/strings.Strings.upcase` — `upcase(text as String) as String`. Converts `text` to uppercase using Unicode case mapping.
+- `static downcase(_)` → `std/strings.Strings.downcase` — `downcase(text as String) as String`. Converts `text` to lowercase using Unicode case mapping.
+- `static globMatch(_,_)` → `std/strings.Strings.globMatch` — `globMatch(text as String, pattern as String) as Bool`. Whether `text` matches the Tcl-style glob `pattern`.
 
 ## Time (service, import "std/time")
 
@@ -8809,6 +8828,13 @@ Launches, arranges and controls other apps: the Standard Suite every app answers
 - `static tell(_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
 - `static tell(_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String, args as Any) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
 - `static tell(_,_,_,_)` → `system/scripting/apps.Apps.tell` — `tell(id as String, verb as String, args as Any, options as TellOptions) as Any`. Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
+- `static tellBin(_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any, bytes as Bytes) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBin(_,_,_,_,_)` → `system/scripting/apps.Apps.tellBin` — `tellBin(id as String, verb as String, args as Any, bytes as Bytes, options as TellOptions) as Bytes`. Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+- `static tellBytes(_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
+- `static tellBytes(_,_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes, args as Any) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
+- `static tellBytes(_,_,_,_,_)` → `system/scripting/apps.Apps.tellBytes` — `tellBytes(id as String, verb as String, bytes as Bytes, args as Any, options as TellOptions) as Any`. Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
 
 ## AppInfo (value, import "system/scripting/apps")
 

@@ -274,3 +274,81 @@ test("removed 1026 listener receives no connection while 1025 stays available", 
     page.dispose();
   }
 });
+
+test("page-side queue overflow closes the stalled connection cleanly", async () => {
+  const { port1, port2 } = new MessageChannel();
+  const listeners = new Map<number, Accept>();
+  const stop = bridgeVsock(
+    {
+      listen(port, cb) {
+        listeners.set(port, cb);
+        return { close() {} };
+      },
+    },
+    port1,
+    [1025],
+  );
+  const page = pageVsockDevice(port2, undefined, { maxPendingBytes: 16 });
+  const gate = signal();
+  const guestClosed = signal();
+  const pageClosed = signal();
+  page.listen(1025, (c) => {
+    c.onClose(pageClosed.resolve);
+    c.write(new Uint8Array(8)); // sent immediately (in-flight)
+    c.write(new Uint8Array(12)); // queued (pendingBytes = 12)
+    c.write(new Uint8Array(8)); // exceeds 16 -> closes connection cleanly
+  });
+  try {
+    const accept = listeners.get(1025);
+    if (!accept) throw new Error("expected listener");
+    accept({
+      readable: new ReadableStream(),
+      writable: new WritableStream({
+        async write() {
+          await gate.promise;
+        },
+      }),
+      close: guestClosed.resolve,
+    });
+    await Promise.all([pageClosed.promise, guestClosed.promise]);
+  } finally {
+    gate.resolve();
+    stop();
+    page.dispose();
+  }
+});
+
+test("queued page writes coalesce into a single MessagePort frame on flush", async () => {
+  const { stop, page, dial, port1 } = bridge();
+  const release = signal();
+  const receivedFrames: Uint8Array[] = [];
+  port1.addEventListener("message", ({ data }: MessageEvent<{ c: number; data?: Uint8Array }>) => {
+    if (data.c === 1 && data.data) receivedFrames.push(data.data);
+  });
+  page.listen(1025, (c) => {
+    c.write(Uint8Array.of(1));
+    c.write(Uint8Array.of(2));
+    c.write(Uint8Array.of(3));
+    c.write(Uint8Array.of(4));
+    c.close();
+  });
+  const guest = dial(
+    1025,
+    new WritableStream({
+      async write(bytes) {
+        if (bytes[0] === 1) await release.promise;
+      },
+    }),
+  );
+  try {
+    await Bun.sleep(10);
+    release.resolve();
+    await guest.ended.promise;
+    // First write sent immediately, remaining 3 coalesced into one frame
+    expect(receivedFrames.map((f) => [...f])).toEqual([[1], [2, 3, 4]]);
+  } finally {
+    release.resolve();
+    stop();
+    page.dispose();
+  }
+});

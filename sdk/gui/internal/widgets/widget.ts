@@ -66,6 +66,7 @@ import {
 } from "../drag-drop.ts";
 import type { DropFilter } from "../drag-rules.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Listeners } from "../listeners.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 function publicPressEvent(event: PressEvent): Omit<PressEvent, "pointerId"> {
@@ -613,7 +614,7 @@ export class Widget extends WidgetNode {
       widget.designRowsChanged(rows);
     };
     runEdit = (widget, operation) => {
-      for (const handler of widget.#editHandlers.slice()) handler(operation);
+      for (const handler of widget.#editHandlers.snapshot()) handler(operation);
     };
   }
   #designMode = false;
@@ -622,7 +623,7 @@ export class Widget extends WidgetNode {
   #editOperations: Signal<
     { readonly list: readonly EditOperation[] } | { readonly source: () => EditOperation[] }
   > | null = null;
-  readonly #editHandlers: Array<(operation: EditOperation) => void> = [];
+  readonly #editHandlers = new Listeners<(operation: EditOperation) => void>();
   /** The whitespace mode `nowrap(true)` replaced with pre, for `nowrap(false)`. */
   #whitespaceBeforeNowrap: { pre: boolean | undefined; preWrap: boolean } | null = null;
   #pulse: { from: Color; to: Color; durationMs: number; on?: boolean } = {
@@ -640,8 +641,8 @@ export class Widget extends WidgetNode {
   static #reorderActive: ReorderActive | null = null;
 
   #reorderOptions: ReorderableOptions | null = null;
-  readonly #itemReorderHandlers: Array<(move: ItemReorder) => void> = [];
-  readonly #itemAdoptHandlers: Array<(move: ItemAdopt) => void> = [];
+  readonly #itemReorderHandlers = new Listeners<(move: ItemReorder) => void>();
+  readonly #itemAdoptHandlers = new Listeners<(move: ItemAdopt) => void>();
   #reorderMime: string | null = null;
   #reorderItemId: string | null = null;
   #reorderRegistered = false;
@@ -1007,7 +1008,7 @@ export class Widget extends WidgetNode {
 
   /** A standard editing command (Undo, Copy…) went to this widget: the operation to perform. */
   onEditCommand(handler: (operation: EditOperation) => void): this {
-    this.#editHandlers.push(handler);
+    this.#editHandlers.add(handler);
     return this;
   }
 
@@ -3131,7 +3132,7 @@ export class Widget extends WidgetNode {
 
   /** An item of this strip was dropped at another place in it (see `reorderable`). */
   onItemReorder(handler: (move: ItemReorder) => void): this {
-    this.#itemReorderHandlers.push(handler);
+    this.#itemReorderHandlers.add(handler);
     return this;
   }
 
@@ -3140,7 +3141,7 @@ export class Widget extends WidgetNode {
    * A strip with no handler refuses such drags.
    */
   onItemAdopt(handler: (move: ItemAdopt) => void): this {
-    this.#itemAdoptHandlers.push(handler);
+    this.#itemAdoptHandlers.add(handler);
     return this;
   }
 
@@ -4012,11 +4013,11 @@ export class Widget extends WidgetNode {
     if (host === active.sourceHost) {
       if (drop.id && drop.id !== active.sourceId) {
         const move = { item: active.sourceId, target: drop.id, after: drop.after };
-        for (const handler of host.#itemReorderHandlers.slice()) handler(move);
+        for (const handler of host.#itemReorderHandlers.snapshot()) handler(move);
       }
     } else {
       const move = { item: active.sourceId, target: drop.id, after: drop.after };
-      for (const handler of host.#itemAdoptHandlers.slice()) handler(move);
+      for (const handler of host.#itemAdoptHandlers.snapshot()) handler(move);
     }
     return { type: "consume" };
   }
@@ -4032,7 +4033,7 @@ export class Widget extends WidgetNode {
     const hosts: Widget[] = [];
     for (const host of Widget.#reorderHosts) {
       if (host.lifecycle !== "mounted" || host.#reorderMime !== active.mime) continue;
-      if (host !== active.sourceHost && host.#itemAdoptHandlers.length === 0) continue;
+      if (host !== active.sourceHost && host.#itemAdoptHandlers.size === 0) continue;
       const bounds = host.measure();
       if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
       hosts.push(host);

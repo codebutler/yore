@@ -42,6 +42,7 @@ import { shortcutContent } from "./shortcut-glyphs.ts";
 import { Menu, menuOpening, menuRows, watchMenu } from "./menu-tree.ts";
 import { MenuSurface } from "./widgets/menu-surface.ts";
 import { menuFrame } from "./menu-frame.ts";
+import { dismissTooltip } from "./tooltips.ts";
 import {
   EDGE_MARGIN,
   SLIDE_MS,
@@ -196,12 +197,13 @@ export function placeFlyoutMenu(
   menuH: number,
   vp: Viewport,
   margin = EDGE_MARGIN,
+  preferredSide: "left" | "right" = "right",
 ): FlyoutPlacement {
   const fit = fitFloating(
     { left: parentRect.left, right: parentRect.right, top: rowRect.top, bottom: rowRect.bottom },
     menuW,
     menuH,
-    "right-start",
+    preferredSide === "left" ? "left-start" : "right-start",
     vp,
     margin,
   );
@@ -619,6 +621,8 @@ interface LevelCtrl {
   parentRow?: MenuRow;
   /** The item whose submenu is open from this level, and that level. */
   child?: { item: MenuItem; ctrl: LevelCtrl };
+  /** Which side of its parent this flyout opened on; deeper submenus continue that way. */
+  side?: "left" | "right";
   keyboard?: MenuKeyboard;
   closed?: boolean;
   /** Where it slid in from, and slides back to as it closes. */
@@ -669,6 +673,7 @@ interface MountOpts {
 }
 
 function mountLevel(opts: MountOpts): void {
+  dismissTooltip(opts.environment);
   const { stack } = menuContext(opts.environment);
   stack.closeFrom(opts.depth);
 
@@ -677,6 +682,7 @@ function mountLevel(opts: MountOpts): void {
   surface.transformOrigin("left", "top").visibility("hidden");
 
   const container = menuFrame().minW(120);
+  widgetKernel(container).semantics({ role: "menu" });
   surface.child(container).open(opts.environment);
 
   const ctrl: LevelCtrl = {
@@ -838,7 +844,10 @@ function layoutLevel(ctrl: LevelCtrl, opts: MountOpts): void {
       menuW,
       menuH,
       vp,
+      EDGE_MARGIN,
+      attachment.parentCtrl.side ?? "right",
     );
+    ctrl.side = side;
     cap(maxHeight);
     position(left, top);
     opts.attachTo.parentRow.setOpen(true);
@@ -963,7 +972,9 @@ function buildRow(
 ): { el: Widget; kb: KbRow | null } {
   const { stack, safeZone } = menuContext(ctrl.environment);
   if (it.separator) {
-    return { el: new Box().h(1).marginY(2).background(accentColor(0.35)), kb: null };
+    const el = new Box().h(1).marginY(2).background(accentColor(0.35));
+    widgetKernel(el).semantics({ role: "separator" });
+    return { el, kb: null };
   }
   if (it.header != null) {
     const el = new Box()
@@ -979,6 +990,7 @@ function buildRow(
 
   const row = new MenuRow(!!it.current, it.indicator)
     .flexRow()
+    .items("center")
     .gap(8)
     .padX(10)
     .padY(6)
@@ -987,6 +999,12 @@ function buildRow(
       it.disabled ? foregroundColor(0.35) : it.muted ? foregroundColor(0.5) : foregroundColor(0.85),
     );
   const hasSub = !!it.items;
+  if (it.disabled || hasSub) {
+    widgetKernel(row).semantics({
+      ...(it.disabled ? { disabled: true } : {}),
+      ...(hasSub ? { hasPopup: "menu" } : {}),
+    });
+  }
   if (it.disabled) row.noPointer();
 
   if (it.icon) row.child(it.icon);
@@ -1138,6 +1156,7 @@ function buildRow(
  *  matchWidth? }` (dropdowns — Select/MenuButton). */
 export function openMenu(opts: MenuOpenOpts, environment: UiEnvironment): MenuHandle {
   if (environment.disposed) throw new Error("UI environment is disposed");
+  dismissTooltip(environment);
   const context = menuContext(environment);
   const sequence = ++context.sequence;
   let cancelled = false;

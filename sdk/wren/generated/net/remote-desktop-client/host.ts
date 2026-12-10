@@ -47,6 +47,13 @@ export const membersRemoteDesktopViewer = (
       hasFrame: { get: () => o.hasFrame },
       controlling: { get: () => o.controlling },
       fitting: { get: () => o.fitting },
+      pointerLocked: { get: () => o.pointerLocked },
+      viewerCount: { get: () => o.viewerCount },
+      canSendClipboard: { get: () => o.canSendClipboard },
+      clipboardSync: { get: () => o.clipboardSync },
+      canResizeHost: { get: () => o.canResizeHost },
+      canStreamAudio: { get: () => o.canStreamAudio },
+      audioEnabled: { get: () => o.audioEnabled },
     },
     methods: {
       widget: (_a, _c) => {
@@ -62,6 +69,14 @@ export const membersRemoteDesktopViewer = (
       },
       toggleDisplay: (_a, _c) => {
         o.toggleDisplay();
+      },
+      toggleClipboardSync: (_a, _c) => {
+        o.toggleClipboardSync();
+      },
+      sendClipboard: async (_a, _c) => await o.sendClipboard(),
+      requestResize: (a, _c) => o.requestResize(a.width, a.height),
+      toggleAudio: (_a, _c) => {
+        o.toggleAudio();
       },
       disconnect: (_a, _c) => {
         o.disconnect();

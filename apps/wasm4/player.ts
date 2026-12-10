@@ -12,6 +12,7 @@ import {
   createWasm4Audio,
   WASM4_HEIGHT,
   WASM4_WIDTH,
+  type Wasm4SavedState,
   type Wasm4Worker,
   type Wasm4ConsoleState,
 } from "../../sdk/lib/wasm4.ts";
@@ -46,6 +47,12 @@ type WorkerMessage =
       readonly id: number;
       readonly bytes?: Uint8Array;
       readonly error?: string;
+    }
+  | {
+      readonly type: "state-result";
+      readonly id: number;
+      readonly state?: Wasm4SavedState;
+      readonly error?: string;
     };
 
 async function diskPath(name: string): Promise<string> {
@@ -67,8 +74,17 @@ export class Wasm4Console extends Canvas {
     number,
     { resolve: (bytes?: Uint8Array) => void; reject: (error: Error) => void }
   >();
+  #nextStateRequest = 0;
+  readonly #stateRequests = new Map<
+    number,
+    { resolve: (state?: Wasm4SavedState) => void; reject: (error: Error) => void }
+  >();
   readonly #keys = new Set<string>();
   readonly #gamepads = [0, 0, 0, 0];
+  readonly #remoteGamepads = [0, 0, 0, 0];
+  #netplayActive = false;
+  #netplayPlayerIndex = 0;
+  #localInputHandler: ((mask: number) => void) | null = null;
   #virtualGamepad = 0;
   #lastFrame: Uint8ClampedArray | null = null;
   #lastInput = "";
@@ -163,10 +179,20 @@ export class Wasm4Console extends Canvas {
 
   #sendInput(): void {
     const physical = wasm4Gamepads(gamepadSnapshots());
-    const gamepads = this.#gamepads.map(
-      (buttons, index) =>
-        buttons | (physical[index] ?? 0) | (index === 0 ? this.#virtualGamepad : 0),
-    );
+    let gamepads: number[];
+    if (this.#netplayActive) {
+      const localMask =
+        ((this.#gamepads[0] ?? 0) | (physical[0] ?? 0) | this.#virtualGamepad) & 0xf3;
+      this.#localInputHandler?.(localMask);
+      gamepads = this.#remoteGamepads.map((remote, index) =>
+        index === this.#netplayPlayerIndex ? localMask : remote & 0xf3,
+      );
+    } else {
+      gamepads = this.#gamepads.map(
+        (buttons, index) =>
+          buttons | (physical[index] ?? 0) | (index === 0 ? this.#virtualGamepad : 0),
+      );
+    }
     const signature = `${gamepads.join(",")}:${String(this.#mouseX)}:${String(this.#mouseY)}:${String(this.#buttons)}`;
     if (signature === this.#lastInput) return;
     this.#lastInput = signature;
@@ -178,6 +204,63 @@ export class Wasm4Console extends Canvas {
       x: this.#mouseX,
       y: this.#mouseY,
       buttons: this.#buttons,
+    });
+  }
+
+  onLocalInput(handler: ((mask: number) => void) | null): this {
+    this.#localInputHandler = handler;
+    return this;
+  }
+
+  setNetplay(active: boolean, playerIndex = 0): this {
+    this.#netplayActive = active;
+    this.#netplayPlayerIndex = Math.max(0, Math.min(3, Math.trunc(playerIndex)));
+    if (!active) this.#remoteGamepads.fill(0);
+    this.#worker?.worker.postMessage({
+      type: "netplay",
+      active: this.#netplayActive,
+      playerIndex: this.#netplayPlayerIndex,
+    });
+    this.#lastInput = "";
+    this.#sendInput();
+    return this;
+  }
+
+  setRemoteGamepad(playerIndex: number, mask: number): this {
+    if (playerIndex < 0 || playerIndex >= 4) return this;
+    this.#remoteGamepads[playerIndex] = mask & 0xf3;
+    this.#sendInput();
+    return this;
+  }
+
+  exportState(): Promise<Wasm4SavedState> {
+    const worker = this.#worker?.worker;
+    if (!worker) return Promise.reject(new Error("No cartridge is running"));
+    const id = ++this.#nextStateRequest;
+    return new Promise((resolve, reject) => {
+      this.#stateRequests.set(id, {
+        resolve: (state) => {
+          if (!state) reject(new Error("Cartridge returned no state snapshot"));
+          else resolve(state);
+        },
+        reject,
+      });
+      worker.postMessage({ type: "export-state", id });
+    });
+  }
+
+  importState(state: Wasm4SavedState): Promise<void> {
+    const worker = this.#worker?.worker;
+    if (!worker) return Promise.reject(new Error("No cartridge is running"));
+    const id = ++this.#nextStateRequest;
+    return new Promise((resolve, reject) => {
+      this.#stateRequests.set(id, {
+        resolve: () => {
+          resolve();
+        },
+        reject,
+      });
+      worker.postMessage({ type: "import-state", id, state });
     });
   }
 
@@ -307,7 +390,22 @@ export class Wasm4Console extends Canvas {
           else request.resolve(message.bytes);
           return;
         }
+        if (message.type === "state-result") {
+          const request = this.#stateRequests.get(message.id);
+          if (!request) return;
+          this.#stateRequests.delete(message.id);
+          if (message.error) request.reject(new Error(message.error));
+          else request.resolve(message.state);
+          return;
+        }
         if (message.type === "ready") {
+          if (this.#netplayActive) {
+            owned.worker.postMessage({
+              type: "netplay",
+              active: true,
+              playerIndex: this.#netplayPlayerIndex,
+            });
+          }
           this.#state({ phase: "playing" });
           this.#lastInput = "";
           this.#sendInput();
@@ -339,6 +437,9 @@ export class Wasm4Console extends Canvas {
           for (const request of this.#diskRequests.values())
             request.reject(new Error(event.message || "WASM-4 worker failed"));
           this.#diskRequests.clear();
+          for (const request of this.#stateRequests.values())
+            request.reject(new Error(event.message || "WASM-4 worker failed"));
+          this.#stateRequests.clear();
           this.#state({
             phase: "error",
             message: event.message || "WASM-4 worker failed",
@@ -367,6 +468,9 @@ export class Wasm4Console extends Canvas {
     for (const request of this.#diskRequests.values())
       request.reject(new Error("WASM-4 cartridge stopped"));
     this.#diskRequests.clear();
+    for (const request of this.#stateRequests.values())
+      request.reject(new Error("WASM-4 cartridge stopped"));
+    this.#stateRequests.clear();
     const owned = this.#worker;
     this.#worker = null;
     this.#audio?.close();

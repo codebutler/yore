@@ -35,6 +35,7 @@
  */
 
 import { signal, untrack } from "../std/signal.ts";
+import { Listeners } from "./internal/listeners.ts";
 
 /** One step of a history: a stable id and what it did ("Add Ada"). */
 export interface UndoHistoryStep {
@@ -78,9 +79,9 @@ export interface UndoHistoryRequest {
 /** A program's undo history as its window shows it. */
 export class UndoHistory {
   readonly #timeline = signal<UndoHistoryTimeline>({ steps: [], position: 0 });
-  readonly #undo: ((e: UndoHistoryRequest) => void)[] = [];
-  readonly #redo: ((e: UndoHistoryRequest) => void)[] = [];
-  readonly #jump: ((e: UndoHistoryJump) => void)[] = [];
+  readonly #undo = new Listeners<(e: UndoHistoryRequest) => void>();
+  readonly #redo = new Listeners<(e: UndoHistoryRequest) => void>();
+  readonly #jump = new Listeners<(e: UndoHistoryJump) => void>();
 
   /** Makes an empty history. */
   // The explicit documented constructor is part of the generated Wren factory surface.
@@ -113,13 +114,13 @@ export class UndoHistory {
   /** Asks the program to undo the last step: its onUndo handlers run. */
   undo(): void {
     if (!untrack(() => this.canUndo())) return;
-    for (const fn of this.#undo.slice()) fn({ history: this });
+    for (const fn of this.#undo.values()) fn({ history: this });
   }
 
   /** Asks the program to redo the last undone step: its onRedo handlers run. */
   redo(): void {
     if (!untrack(() => this.canRedo())) return;
-    for (const fn of this.#redo.slice()) fn({ history: this });
+    for (const fn of this.#redo.values()) fn({ history: this });
   }
 
   /** Asks the program to apply exactly `position` steps: its onJumpTo
@@ -129,24 +130,24 @@ export class UndoHistory {
     const t = untrack(() => this.#timeline.get());
     if (t.enabled === false || !Number.isInteger(position)) return;
     if (position < 0 || position > t.steps.length || position === t.position) return;
-    for (const fn of this.#jump.slice()) fn({ history: this, position });
+    for (const fn of this.#jump.values()) fn({ history: this, position });
   }
 
   /** Undo was asked for (the Undo command, its key, the History panel). */
   onUndo(handler: (e: UndoHistoryRequest) => void): this {
-    this.#undo.push(handler);
+    this.#undo.add(handler);
     return this;
   }
 
   /** Redo was asked for. */
   onRedo(handler: (e: UndoHistoryRequest) => void): this {
-    this.#redo.push(handler);
+    this.#redo.add(handler);
     return this;
   }
 
   /** A step was picked in the History panel: apply `e.position` steps. */
   onJumpTo(handler: (e: UndoHistoryJump) => void): this {
-    this.#jump.push(handler);
+    this.#jump.add(handler);
     return this;
   }
 }

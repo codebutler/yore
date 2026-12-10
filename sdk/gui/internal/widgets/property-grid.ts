@@ -97,6 +97,7 @@ import {
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { describeDockLayout } from "../dock-layout-model.ts";
 import { itemAt } from "../../../std/array.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** What a property row reads and writes. */
 export type PropertyValue = string | number | boolean;
@@ -424,8 +425,8 @@ export class PropertyGrid extends Widget {
   readonly #bound: Signal<ReadonlyMap<string, PropertyBinding>> = signal<
     ReadonlyMap<string, PropertyBinding>
   >(new Map());
-  #onEditFormula: ((request: PropertyFormulaRequest) => void) | null = null;
-  #onRowContext: ((key: string, x: number, y: number) => void) | null = null;
+  readonly #onEditFormula = new HandlerSlot<(request: PropertyFormulaRequest) => void>();
+  readonly #onRowContext = new HandlerSlot<(key: string, x: number, y: number) => void>();
   readonly #mixed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #collapsed: Signal<ReadonlySet<string>> = signal<ReadonlySet<string>>(new Set());
   readonly #selected: Signal<string | null> = signal<string | null>(null);
@@ -451,10 +452,10 @@ export class PropertyGrid extends Widget {
   #visibleVirtual: VirtualPropertyEntry[] = [];
   /** Row editors by key, for focusRow — rebuilt with the sections. */
   readonly #editors = new Map<string, Widget>();
-  #onSelect: ((key: string | null) => void) | null = null;
-  #onEdit: ((edit: PropertyEdit) => void) | null = null;
-  #onPickPath: ((request: PropertyPathRequest) => void) | null = null;
-  #onEditValue: ((request: PropertyValueRequest) => void) | null = null;
+  readonly #onSelect = new HandlerSlot<(key: string | null) => void>();
+  readonly #onEdit = new HandlerSlot<(edit: PropertyEdit) => void>();
+  readonly #onPickPath = new HandlerSlot<(request: PropertyPathRequest) => void>();
+  readonly #onEditValue = new HandlerSlot<(request: PropertyValueRequest) => void>();
   /** The row currently taking keystrokes. Its values echo must not replace them. */
   #draftKey: string | null = null;
 
@@ -632,13 +633,13 @@ export class PropertyGrid extends Widget {
   /** The host edits a row's formula: a bound cell clicked, `=` typed on the
    *  selected row, or `editFormula(key)`. */
   onEditFormula(handler: (request: PropertyFormulaRequest) => void): this {
-    this.#onEditFormula = handler;
+    this.#onEditFormula.set(handler);
     return this;
   }
 
   /** Report a context press on a property row to the host. */
   onRowContext(handler: (key: string, x: number, y: number) => void): this {
-    this.#onRowContext = handler;
+    this.#onRowContext.set(handler);
     return this;
   }
 
@@ -646,9 +647,9 @@ export class PropertyGrid extends Widget {
   editFormula(key: string, typed?: string, preferCustom?: boolean): boolean {
     this.#reveal(key);
     const cell = this.#cells.get(key);
-    if (!cell || !this.#onEditFormula) return false;
+    if (!cell || !this.#onEditFormula.get()) return false;
     this.#select(key);
-    this.#onEditFormula({
+    this.#onEditFormula.get()?.({
       key,
       bounds: cell.measure(),
       ...(typed !== undefined ? { typed } : {}),
@@ -663,7 +664,7 @@ export class PropertyGrid extends Widget {
    * @wren-design
    */
   onEdit(handler: (edit: PropertyEdit) => void): this {
-    this.#onEdit = handler;
+    this.#onEdit.set(handler);
     return this;
   }
 
@@ -672,7 +673,7 @@ export class PropertyGrid extends Widget {
    *  a handler, path rows are a plain text field — give it before the
    *  sections. */
   onPickPath(handler: (request: PropertyPathRequest) => void): this {
-    this.#onPickPath = handler;
+    this.#onPickPath.set(handler);
     return this;
   }
 
@@ -688,7 +689,7 @@ export class PropertyGrid extends Widget {
    *  the user cancelled). Without a handler, such rows are multi-line text —
    *  give it before the sections. */
   onEditValue(handler: (request: PropertyValueRequest) => void): this {
-    this.#onEditValue = handler;
+    this.#onEditValue.set(handler);
     return this;
   }
 
@@ -740,7 +741,7 @@ export class PropertyGrid extends Widget {
   /** The user moved to another row (or a rebuild dropped the selected one:
    *  null). */
   onSelect(handler: (key: string | null) => void): this {
-    this.#onSelect = handler;
+    this.#onSelect.set(handler);
     return this;
   }
 
@@ -796,11 +797,11 @@ export class PropertyGrid extends Widget {
   #select(key: string | null): void {
     if (untrack(() => this.#selected.get()) === key) return;
     this.#selected.set(key);
-    this.#onSelect?.(key);
+    this.#onSelect.get()?.(key);
   }
 
   #emit(key: string, value: PropertyValue, phase: PropertyEdit["phase"]): void {
-    this.#onEdit?.({ key, value, phase });
+    this.#onEdit.get()?.({ key, value, phase });
   }
 
   #disposeBuilt(): void {
@@ -1048,9 +1049,9 @@ export class PropertyGrid extends Widget {
       if (event.focused) this.#select(key);
     });
     widgetKernel(row).onContextPressEvent((event) => {
-      if (!this.#onRowContext) return;
+      if (!this.#onRowContext.get()) return;
       this.#select(key);
-      this.#onRowContext(key, event.clientX, event.clientY);
+      this.#onRowContext.get()?.(key, event.clientX, event.clientY);
       return { type: "prevent-default" };
     });
     return row;
@@ -1156,7 +1157,7 @@ export class PropertyGrid extends Widget {
     // A formula-only row's "editor" is the host's formula popover.
     const kind = this.#rowList.get().find((r) => r.key === key)?.spec.kind;
     if (kind === "formula") return this.editFormula(key);
-    if (kind === "dockLayout" && this.#onEditValue) return this.#requestValue(key);
+    if (kind === "dockLayout" && this.#onEditValue.get()) return this.#requestValue(key);
     this.#reveal(key);
     const editor = this.#editors.get(key);
     if (!editor) return false;
@@ -1208,7 +1209,14 @@ export class PropertyGrid extends Widget {
     }
     // `=` on the selected row asks for its formula (F16 § 5.1), when the
     // host edits formulas and the row is not read-only.
-    if (selected !== null && event.key === "=" && !alt && !ctrl && !meta && this.#onEditFormula) {
+    if (
+      selected !== null &&
+      event.key === "=" &&
+      !alt &&
+      !ctrl &&
+      !meta &&
+      this.#onEditFormula.get()
+    ) {
       const entry = this.#rowList.get().find((r) => r.key === selected);
       if (entry && entry.spec.kind !== "readonly" && this.editFormula(selected, "="))
         return { type: "consume" };
@@ -1316,7 +1324,7 @@ export class PropertyGrid extends Widget {
       .onClick(() => {
         this.#select(key);
         const bounds = this.#cells.get(key)?.measure();
-        if (bounds) this.#onEditFormula?.({ key, bounds });
+        if (bounds) this.#onEditFormula.get()?.({ key, bounds });
       });
     const glyph = new Icon("arrow-left").flexNone();
     glyph.own(
@@ -1626,7 +1634,7 @@ export class PropertyGrid extends Widget {
   /** A path is free text (type it, or clear it) plus the caller's picker. */
   #pathEditor(spec: PathPropertySpec): Input | readonly Widget[] {
     const input = this.#liveEditor(spec, cellField(new Input({ bare: true })));
-    const pick = this.#onPickPath;
+    const pick = this.#onPickPath.get();
     if (!pick) return input;
     const browse = moreButton()
       .tooltip("Browse")
@@ -1639,7 +1647,7 @@ export class PropertyGrid extends Widget {
 
   /** A summary of the arrangement plus the host's editor. */
   #dockLayoutEditor(spec: DockLayoutPropertySpec): TextArea | readonly Widget[] {
-    if (!this.#onEditValue) return this.#multilineEditor(spec);
+    if (!this.#onEditValue.get()) return this.#multilineEditor(spec);
     const summary = this.#emphasis(
       new Text().style("inline").padX(4).ellipsis().minW(0).grow(),
       spec.key,
@@ -1660,7 +1668,7 @@ export class PropertyGrid extends Widget {
   }
 
   #requestValue(key: string): boolean {
-    const ask = this.#onEditValue;
+    const ask = this.#onEditValue.get();
     if (!ask || this.#mixed.get().has(key)) return false;
     this.#reveal(key);
     ask({ key, current: String(this.#values.get()[key] ?? "") });

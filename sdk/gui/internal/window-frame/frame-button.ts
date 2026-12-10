@@ -16,10 +16,18 @@ const BUTTON_KIND: Record<WinButtonKind, WindowControlWidgetKind> = {
   collapse: "window-collapse",
 };
 
+const BUTTON_LABEL: Record<WinButtonKind, string> = {
+  close: "Close",
+  min: "Minimize",
+  max: "Zoom",
+  collapse: "Collapse",
+};
+
 /** Semantic titlebar/window-control square realized by the frame renderer. */
 export class WinButton extends Widget {
   constructor(kind: WinButtonKind, size: number, paper = false) {
     super(BUTTON_KIND[kind]);
+    this.semantics({ role: "button", label: BUTTON_LABEL[kind] });
     this.w(size)
       .h(size)
       .relative()

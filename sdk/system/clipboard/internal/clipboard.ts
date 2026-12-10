@@ -14,14 +14,35 @@ import { installPortableLinkClipboard } from "../../../platform/clipboard.ts";
 // (sdk/lib/emulator/internal/guest-ctl). It reflects pc-side copies, not arbitrary OS copies made
 // outside the page.
 let lastCopied = "";
+const copyListeners = new Set<(text: string) => void>();
 
 /** The text the desktop last copied ("" before any copy). */
 export function lastCopiedText(): string {
   return lastCopied;
 }
 
-/** Records text as the desktop's last copy. */
+/** Subscribes to explicit copies made on this desktop (not remote echoes). */
+export function onClipboardCopied(listener: (text: string) => void): () => void {
+  copyListeners.add(listener);
+  return () => {
+    copyListeners.delete(listener);
+  };
+}
+
+/** Records text as the desktop's last copy and notifies local copy listeners. */
 export function rememberCopied(text: string): void {
+  lastCopied = text;
+  for (const listener of copyListeners) {
+    try {
+      listener(text);
+    } catch (error) {
+      console.warn("[clipboard] copy listener failed", error);
+    }
+  }
+}
+
+/** Records text copied from a remote peer without echoing back to listeners. */
+export function rememberCopiedSilent(text: string): void {
   lastCopied = text;
 }
 

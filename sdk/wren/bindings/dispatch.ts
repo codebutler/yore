@@ -1488,8 +1488,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
         const nl = bytes.indexOf(0x0a);
         const header: unknown = JSON.parse(td.decode(nl < 0 ? bytes : bytes.subarray(0, nl)));
         const raw = { ...(header as Record<string, unknown>) };
-        if (bytesParam !== undefined)
-          raw[bytesParam] = nl < 0 ? new Uint8Array(0) : bytes.slice(nl + 1);
+        if (bytesParam !== undefined) {
+          const optional = checkedInvariant(params[bytesParam], "required bytesParam").optional;
+          raw[bytesParam] = nl < 0 ? (optional ? null : new Uint8Array(0)) : bytes.slice(nl + 1);
+        }
         return binAnswer(wire, returns, () => run(raw, args(params, raw, wire)));
       };
     } else {

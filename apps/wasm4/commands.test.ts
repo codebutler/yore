@@ -43,6 +43,9 @@ test("WASM-4 declares its commands, the title list and the toolbar default", () 
     ["wasm4.import-disk", "Import Disk…", null, [], "Disk"],
     ["wasm4.export-disk", "Export Disk…", null, [], "Disk"],
     ["wasm4.clear-disk", "Clear Disk…", null, [], "Disk"],
+    ["wasm4.host-netplay", "Host Netplay", null, [], "Netplay"],
+    ["wasm4.join-netplay", "Join Netplay…", null, [], "Netplay"],
+    ["wasm4.leave-netplay", "Leave Netplay", null, [], "Netplay"],
   ];
   for (const [id, label, icon, chords, group] of spec) {
     const command = requiredFixtureValue(
@@ -64,6 +67,10 @@ test("WASM-4 declares its commands, the title list and the toolbar default", () 
     "wasm4.import-disk",
     "wasm4.export-disk",
     "wasm4.clear-disk",
+    "separator",
+    "wasm4.host-netplay",
+    "wasm4.join-netplay",
+    "wasm4.leave-netplay",
   ]);
   expect(win.toolbarEntries()).toEqual([
     "wasm4.open",
@@ -98,6 +105,9 @@ test("only Open is available until a cartridge is playing", () => {
     "wasm4.import-disk",
     "wasm4.export-disk",
     "wasm4.clear-disk",
+    "wasm4.host-netplay",
+    "wasm4.join-netplay",
+    "wasm4.leave-netplay",
   ])
     expect([id, enabled.includes(id)]).toEqual([id, false]);
 });

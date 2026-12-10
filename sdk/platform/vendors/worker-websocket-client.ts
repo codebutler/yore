@@ -90,9 +90,9 @@ export function installWorkerWebSockets(port: MessagePort): void {
         this.readyState = 3;
         sockets.delete(this.id);
         event = Object.assign(new Event("close"), {
-          code: message.code,
-          reason: message.reason,
-          wasClean: message.wasClean,
+          code: message.code ?? 1000,
+          reason: message.reason ?? "",
+          wasClean: message.wasClean ?? false,
         });
       } else event = new Event("error");
       this.dispatchEvent(event);

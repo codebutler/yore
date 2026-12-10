@@ -256,7 +256,7 @@
         "state": "manual",
         "url": "https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980",
         "checked": "2026-12-09",
-        "method": "GeoNetwork JSON record read: CC BY 4.0; WMS/WMTS/ESRI REST services + CD report publication record, no bulk vector zip"
+        "method": "GeoNetwork JSON record + MapServer read 2026-12-09: CC BY 4.0; WMS/WMTS/ESRI REST services cover hydrography/ice/coast/town margins only (no road layer), plus CD report publication record"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -276,7 +276,7 @@
         "date": "2026-11-25"
       },
       "extentNote": "North and Northeast Greenland",
-      "caveats": "Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON inspected 2026-12-09: licensed CC BY 4.0; publishes ArcGIS REST/WMS/WMTS and report CD publication metadata, no bulk vector download URL."
+      "caveats": "Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON and MapServer inspected 2026-12-09: licensed CC BY 4.0; vector Arc layer 125 (gm_label classes: ALVMRG, RIV, RIVBNK, RIVSEA, DELTFR, ICEMRG, ICELAK, LAKCST, SEACST, HUM, HUM_0, TOWN0) covers hydrography, ice, coastlines, and town margins only — no road layer exists in North & Northeast Greenland; no bulk vector zip."
     },
     {
       "extent": "national",

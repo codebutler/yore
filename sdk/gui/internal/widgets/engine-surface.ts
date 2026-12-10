@@ -19,6 +19,7 @@ import { windowColor } from "./widget.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { effect, signal, type ReadSignal } from "../../../std/signal.ts";
 import { Window } from "./window.ts";
+import { Listeners } from "../listeners.ts";
 
 /** Where an engine's page went, and how it got there. */
 export interface EngineSurfaceLocationSample {
@@ -68,12 +69,12 @@ export class EngineSurface extends Widget {
   #session: EngineSession | null = null;
   #starting: AbortController | null = null;
   #overlay: EmptyState | null = null;
-  readonly #statusHandlers = new Set<(message: string) => void>();
-  readonly #titleHandlers = new Set<(title: string) => void>();
-  readonly #locationHandlers = new Set<(sample: EngineSurfaceLocationSample) => void>();
-  readonly #newWindowHandlers = new Set<(url: string) => void>();
-  readonly #consoleHandlers = new Set<(level: "log" | "error", text: string) => void>();
-  readonly #busyHandlers = new Set<(sample: EngineSurfaceBusySample) => void>();
+  readonly #statusHandlers = new Listeners<(message: string) => void>();
+  readonly #titleHandlers = new Listeners<(title: string) => void>();
+  readonly #locationHandlers = new Listeners<(sample: EngineSurfaceLocationSample) => void>();
+  readonly #newWindowHandlers = new Listeners<(url: string) => void>();
+  readonly #consoleHandlers = new Listeners<(level: "log" | "error", text: string) => void>();
+  readonly #busyHandlers = new Listeners<(sample: EngineSurfaceBusySample) => void>();
   /** A load made while the session was still starting. */
   #pendingLoad: EngineSurfaceLoad | null = null;
   /** What the session was started with, for a reload after it failed. */
@@ -127,7 +128,7 @@ export class EngineSurface extends Widget {
   }
 
   #status(message: string): void {
-    for (const handler of this.#statusHandlers) handler(message);
+    for (const handler of this.#statusHandlers.values()) handler(message);
   }
 
   #setParked(parked: boolean): this {
@@ -178,19 +179,19 @@ export class EngineSurface extends Widget {
         this.#canvases = [];
       },
       title: (title: string) => {
-        for (const handler of this.#titleHandlers) handler(title);
+        for (const handler of this.#titleHandlers.values()) handler(title);
       },
       overlay: (message: string | null) => {
         this.#showOverlay(message);
       },
       location: (location: EngineSurfaceLocation, change: EngineSurfaceLocationChange) => {
-        for (const handler of this.#locationHandlers) handler({ location, change });
+        for (const handler of this.#locationHandlers.values()) handler({ location, change });
       },
       newWindow: (url: string) => {
-        for (const handler of this.#newWindowHandlers) handler(url);
+        for (const handler of this.#newWindowHandlers.values()) handler(url);
       },
       console: (level: "log" | "error", text: string) => {
-        for (const handler of this.#consoleHandlers) handler(level, text);
+        for (const handler of this.#consoleHandlers.values()) handler(level, text);
       },
     };
     factory.start(canvas, options, events, starting.signal, stageApi).then(

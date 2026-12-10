@@ -44,6 +44,7 @@ import {
   type PressSample,
   type ResizeSample,
 } from "./internal/widgets/widget.ts";
+import { Listeners } from "./internal/listeners.ts";
 
 /** A window that loads once, shows (or shows as a dialog) and closes. */
 export class Form extends Window {
@@ -52,10 +53,10 @@ export class Form extends Window {
   #isClosed(): boolean {
     return this.#closed;
   }
-  readonly #load: ((arg: JsonValue) => void | Promise<void>)[] = [];
+  readonly #load = new Listeners<(arg: JsonValue) => void | Promise<void>>();
   /** The load under way (or done): every Load handler, one after another. */
   #loading: Promise<void> | null = null;
-  readonly #unload: (() => void | Promise<void>)[] = [];
+  readonly #unload = new Listeners<() => void | Promise<void>>();
   /** The close under way: its Unload handlers, one after another. */
   #closing: Promise<this> | null = null;
   #answer: ((result: JsonValue) => void) | null = null;
@@ -222,7 +223,7 @@ export class Form extends Window {
       this.#loading = (async () => {
         // The handlers there when the load began, each called inside this
         // form's Load (load-context.ts).
-        for (const fn of this.#load.slice()) {
+        for (const fn of this.#load.values()) {
           if (this.#closed) return;
           try {
             await withLoadContext([this], () => fn(arg));
@@ -379,7 +380,7 @@ export class Form extends Window {
     // From inside its own Unload: the close under way is that handler's
     // caller, so waiting for it would wait for itself.
     if (this.#closing) return inLoad(this) ? Promise.resolve(this) : this.#closing;
-    const handlers = this.#loaded ? this.#unload.slice() : [];
+    const handlers = this.#loaded ? this.#unload.values() : [];
     let failure: { cause: unknown } | null = null;
     const finish = (): this => {
       this.#loaded = false;
@@ -447,14 +448,14 @@ export class Form extends Window {
   /** The form is loading: set it up here. It gets showDialog's argument. A
    *  handler may be async: the form shows once it has finished. */
   onLoad(handler: (arg: JsonValue) => void | Promise<void>): this {
-    this.#load.push(handler);
+    this.#load.add(handler);
     return this;
   }
 
   /** The form is closing (close(), or its close box). A handler may be
    *  async: the window goes once it has finished. */
   onUnload(handler: () => void | Promise<void>): this {
-    this.#unload.push(handler);
+    this.#unload.add(handler);
     return this;
   }
 }

@@ -3,6 +3,7 @@ import { root, untrack } from "../../../std/signal.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Box } from "./box.ts";
 import { Widget } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 interface TileRecord {
   readonly id: string;
@@ -34,7 +35,7 @@ function pixels(value: number, positive = false): number {
  */
 export class TileGrid extends Widget {
   #items: TileRecord[] = [];
-  #needed: ((id: string, tile: Widget) => void) | null = null;
+  readonly #needed = new HandlerSlot<(id: string, tile: Widget) => void>();
   readonly #window: TileWindow<TileRecord> = new TileWindow<TileRecord>(
     this,
     () => this.#items,
@@ -44,7 +45,7 @@ export class TileGrid extends Widget {
           .w(this.#window.width)
           .h(requiredValue(this.#window.height, "tile-grid.ts: expected this.#window.height"));
         try {
-          this.#needed?.(record.id, tile);
+          this.#needed.get()?.(record.id, tile);
           return tile.own(dispose);
         } catch (error) {
           dispose();
@@ -139,7 +140,7 @@ export class TileGrid extends Widget {
   /** Fills each realized tile. Content is disposed when it leaves the window;
    * keep selection and other item state in the model. Set this before `keys`. */
   onTileNeeded(handler: (id: string, tile: Widget) => void): this {
-    this.#needed = handler;
+    this.#needed.set(handler);
     return this.keys(this.#items.map((record) => record.id));
   }
 

@@ -6,7 +6,35 @@ import { list } from "../../sdk/system/files.ts";
 import { createNativeVfs } from "../../sdk/system/apps/internal/native-app-vfs.ts";
 import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
 import { applicationVfs } from "../../sdk/system/files/internal/vfs-instance.ts";
-import { createStickyFile, listStickies, nextStickyName, stickiesDir } from "./store.ts";
+import {
+  createStickyFile,
+  isManagedStickyPath,
+  listStickies,
+  nextStickyName,
+  stickiesDir,
+} from "./store.ts";
+
+test("isManagedStickyPath distinguishes Stickies' own folder from external files", () => {
+  expect(isManagedStickyPath("/Home/Library/stickies/Sticky 1", "/Home/Library/stickies")).toBe(
+    true,
+  );
+  expect(
+    isManagedStickyPath(
+      "/Users/eric/Library/Application Support/Yore/stickies/Note.txt",
+      "/Users/eric/Library/Application Support/Yore/stickies",
+    ),
+  ).toBe(true);
+  expect(
+    isManagedStickyPath("/Home/Library/stickies-backup/Note.txt", "/Home/Library/stickies"),
+  ).toBe(false);
+  expect(
+    isManagedStickyPath(
+      "/Users/eric/Desktop/todo.txt",
+      "/Users/eric/Library/Application Support/Yore/stickies",
+    ),
+  ).toBe(false);
+  expect(isManagedStickyPath("/Home/Library/stickies", "/Home/Library/stickies")).toBe(false);
+});
 
 // First launch: nothing of Stickies' exists yet, not even its data folder.
 test("on an empty filesystem Stickies lists no notes and makes its first under its data folder", async () => {

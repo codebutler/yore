@@ -76,6 +76,12 @@ export interface AppRuntimeOptions {
   /** What asking for an app the catalog does not have throws: "Unknown
    *  app" by default; a standalone app names the app it cannot reach. */
   readonly missingApp?: (id: string) => never;
+  /** Optional raw host asset reader for worker apps (`environment.services.assets.read`). */
+  readonly readAsset?: (path: string) => Promise<Uint8Array>;
+  /** Whether manifests declaring `worker` spawn isolated app workers (default
+   *  true). Standalone single-app packages pass false because they already run
+   *  one bundled app inside its own OS process. */
+  readonly allowAppWorkers?: boolean;
 }
 
 export class AppRuntimeDisposedError extends Error {
@@ -112,6 +118,8 @@ export function createAppRuntime({
   missingApp = (id) => {
     throw new Error("Unknown app: " + id);
   },
+  readAsset,
+  allowAppWorkers = true,
 }: AppRuntimeOptions) {
   const APPS: Record<string, AppManifest> = { ...catalog };
   const providedOwners = new Map<string, string>();
@@ -793,8 +801,21 @@ export function createAppRuntime({
   // every worker app on main, so the same interaction can be measured both
   // ways on one build.
   const workerAppsEnabled = (id: string, entry: AppManifest) =>
+    allowAppWorkers &&
     readLocalStorage(WORKER_APPS_FLAG) !== "0" &&
     (!entry.workerOptIn || readLocalStorage(`yore.apps.workerOptIn.${id}`) === "1");
+
+  const workerAppCatalog = () =>
+    Object.entries(APPS).map(([appId, manifest]) => ({
+      id: appId,
+      label: manifest.label,
+      kind: manifest.kind,
+      ...(typeof manifest.category === "string" ? { category: manifest.category } : {}),
+      ...(typeof manifest.icon === "string" ? { icon: manifest.icon } : {}),
+      ...(typeof manifest.description === "string" ? { description: manifest.description } : {}),
+      ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
+      dynamic: manifest._dynamic === true,
+    }));
 
   // A worker app's module is a stub whose create() returns the proxy
   // instance; the worker itself imports the real entry (#1973 § 7.1). The
@@ -810,6 +831,9 @@ export function createAppRuntime({
       context: rec.factoryContext,
       current: () => recordScopeCurrent(rec) && rec.worker === handle,
       apps: { quitApp, killApp, openApp, isAppWindowVisible },
+      readAsset,
+      appsCatalog: workerAppCatalog(),
+      eligibleSavers: eligibleSaverIds(),
       onDeath: (error) => {
         if (processes.get(id) !== rec || rec.worker !== handle) return;
         console.error("[registry] app worker died:", id, error);
@@ -1354,6 +1378,9 @@ export function createAppRuntime({
             handoffWindow: frame,
             current: () => recordScopeCurrent(rec) && rec.worker === replacement,
             apps: { quitApp, killApp, openApp, isAppWindowVisible },
+            readAsset,
+            appsCatalog: workerAppCatalog(),
+            eligibleSavers: eligibleSaverIds(),
             onDeath: (error) => {
               if (processes.get(id) !== rec || rec.worker !== replacement) return;
               console.error("[registry] replacement app worker died:", id, error);
@@ -1696,6 +1723,9 @@ export function createAppRuntime({
   interface ServiceSpec {
     label?: string;
     isActive: () => boolean;
+    /** Optional per-package check for multi-package apps: when false, removing
+     *  `pkgId` does not require quitting the running owner app. */
+    usesPackage?: (pkgId: string) => boolean;
     quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
   }
   const services = new Map<string, ServiceSpec>();
@@ -1705,6 +1735,17 @@ export function createAppRuntime({
     if (!id || typeof spec?.isActive !== "function") return;
     services.set(id, spec);
     notifyServicesChanged();
+  }
+
+  function serviceUsesPackage(id: string, pkgId: string): boolean | undefined {
+    const spec = services.get(id);
+    if (!spec?.usesPackage) return undefined;
+    try {
+      return spec.usesPackage(pkgId);
+    } catch (e) {
+      console.warn("[registry] service usesPackage threw:", id, e);
+      return true;
+    }
   }
 
   function listActiveServices() {
@@ -2161,6 +2202,7 @@ export function createAppRuntime({
     replaceAppModuleForDevelopment,
     listRunningProcesses,
     registerService,
+    serviceUsesPackage,
     listActiveServices,
     notifyServicesChanged,
     loadAppModule,

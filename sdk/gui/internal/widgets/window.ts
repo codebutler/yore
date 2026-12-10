@@ -109,6 +109,7 @@ import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { registeredWindowSystemAdapter } from "../window-system-adapters.ts";
+import { HandlerSlot, subscribed } from "../listeners.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -598,7 +599,7 @@ export class Window extends WindowBody {
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
         pressCloseBox: () => {
-          const request = w.#closeRequest;
+          const request = w.#closeRequest.get();
           if (request) request();
           else w.leave();
         },
@@ -1981,7 +1982,7 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       ...(how.modal ? { modal: true } : {}),
       center: how.center && !this.#pendingPosition,
-      closeRequest: this.#closeRequest,
+      closeRequest: this.#closeRequest.get(),
     });
     if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
     // A caller waiting for this present (`presented`) waits for its host too.
@@ -2006,7 +2007,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  #closeRequest: (() => void) | null = null;
+  readonly #closeRequest = new HandlerSlot<() => void>();
 
   #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
 
@@ -2107,7 +2108,7 @@ export class Window extends WindowBody {
    * window is shown.
    */
   onCloseRequest(handler: () => void): this {
-    this.#closeRequest = handler;
+    this.#closeRequest.set(handler);
     return this;
   }
 
@@ -2819,10 +2820,12 @@ export class Window extends WindowBody {
   onContextMenu(handler: (sample: WindowContextSample) => void): this {
     this.#contextHandlers.add(handler);
     this.#listenForContext();
-    return this.own(() => {
-      this.#contextHandlers.delete(handler);
+    const release = (): void => {
+      if (!this.#contextHandlers.delete(handler)) return;
       this.#releaseContextListener();
-    });
+    };
+    subscribed(release);
+    return this.own(release);
   }
 
   // The program's frame right-click handlers and the window system's frame

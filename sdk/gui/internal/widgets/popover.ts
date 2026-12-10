@@ -13,6 +13,7 @@ import {
   type ZBand,
 } from "../floating-layer.ts";
 import { Widget, px } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a popover shows and where it hangs. */
 export interface PopoverOptions {
@@ -59,7 +60,7 @@ export class Popover extends Widget {
   #options: PopoverOptions;
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
-  readonly #dismiss: ((reason: "escape" | "outside" | "close") => void)[] = [];
+  readonly #dismiss = new Listeners<(reason: "escape" | "outside" | "close") => void>();
   // Where it slides in from and back to: toward the anchor it hangs from.
   #from: { x: number; y: number } = { x: 0, y: 0 };
   // Whether the last placement capped it below its natural height.
@@ -116,7 +117,7 @@ export class Popover extends Widget {
 
   /** The popover closed: Escape, a press outside it, or `close()`. */
   onDismiss(handler: (reason: "escape" | "outside" | "close") => void): this {
-    this.#dismiss.push(handler);
+    this.#dismiss.add(handler);
     return this;
   }
 
@@ -140,7 +141,7 @@ export class Popover extends Widget {
         .translate(this.#from.x, this.#from.y);
       this.own(environment.services.scheduler.delay(SLIDE_MS, finalize));
     }
-    for (const handler of this.#dismiss) handler(reason);
+    for (const handler of this.#dismiss.values()) handler(reason);
   }
 
   #place(animate = true): void {

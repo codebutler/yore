@@ -1,15 +1,37 @@
-/** Opt-in ABI exercise for every cartridge in the shipped WASM-4 catalog.
- * Usage: bun scripts/wasm4-catalog-matrix.ts /path/to/carts --download
+/** Opt-in ABI, visual-frame, and APU synthesis exercise for every cartridge in
+ * the shipped WASM-4 catalog.
+ * Usage: bun scripts/wasm4-catalog-matrix.ts /path/to/carts [--download]
  * A populated cache may be checked offline by omitting --download. This is
  * kept outside CI because those cartridges are hosted by a third party.
  */
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { Wasm4Apu } from "../sdk/platform/vendors/wasm4-apu.ts";
 import { Wasm4Runtime } from "../sdk/platform/vendors/wasm4-runtime.ts";
 
 interface CatalogEntry {
   readonly slug: string;
   readonly label: string;
+}
+
+function frameChecksum(pixels: Uint8ClampedArray): number {
+  let hash = 2166136261;
+  for (let i = 0; i < pixels.length; i += 4) {
+    hash = Math.imul(hash ^ (pixels[i] ?? 0), 16777619) >>> 0;
+    hash = Math.imul(hash ^ (pixels[i + 1] ?? 0), 16777619) >>> 0;
+    hash = Math.imul(hash ^ (pixels[i + 2] ?? 0), 16777619) >>> 0;
+  }
+  return hash;
+}
+
+function hasMultipleColors(pixels: Uint8ClampedArray): boolean {
+  const r0 = pixels[0];
+  const g0 = pixels[1];
+  const b0 = pixels[2];
+  for (let i = 4; i < pixels.length; i += 4) {
+    if (pixels[i] !== r0 || pixels[i + 1] !== g0 || pixels[i + 2] !== b0) return true;
+  }
+  return false;
 }
 
 const cache = process.argv[2];
@@ -21,6 +43,8 @@ const catalog = (await Bun.file(
 ).json()) as CatalogEntry[];
 const failures: string[] = [];
 const upstreamFaults: string[] = [];
+let visualVisible = 0;
+let audioActive = 0;
 
 for (const game of catalog) {
   const file = Bun.file(resolve(cache, `${game.slug}.wasm`));
@@ -43,23 +67,50 @@ for (const game of catalog) {
     failures.push(`${game.slug}: cartridge is empty`);
     continue;
   }
+  const apu = new Wasm4Apu();
+  let toneCalls = 0;
+  let audibleSamples = 0;
+  let visibleFrames = 0;
   const runtime = new Wasm4Runtime(game.slug, {
     readDisk: () => null,
     writeDisk: () => {},
-    tone: () => {},
+    tone: (frequency, duration, volume, flags) => {
+      toneCalls++;
+      apu.tone(frequency, duration, volume, flags);
+    },
     trace: () => {},
   });
   try {
     await runtime.load(bytes);
+    let lastHash = 0;
     for (let tick = 0; tick < 30; tick++) {
       runtime.input([tick % 10 === 0 ? 1 : 0, 0, 0, 0], 80, 80, tick % 10 === 0 ? 1 : 0);
-      if (runtime.update().length !== 160 * 160 * 4) throw new Error("unexpected framebuffer size");
+      const frame = runtime.update();
+      if (frame.length !== 160 * 160 * 4) throw new Error("unexpected framebuffer size");
+      if (hasMultipleColors(frame)) visibleFrames++;
+      lastHash = frameChecksum(frame);
+      apu.tick();
+      const [left, right] = apu.render();
+      for (let s = 0; s < left.length; s++) {
+        const l = left[s] ?? 0;
+        const r = right[s] ?? 0;
+        if (!Number.isFinite(l) || !Number.isFinite(r)) throw new Error("non-finite APU sample");
+        if (Math.abs(l) > 1e-6 || Math.abs(r) > 1e-6) audibleSamples++;
+      }
     }
     const state = runtime.saveState();
+    const afterSave = runtime.update();
     runtime.restoreState(state);
+    const afterRestore = runtime.update();
+    if (frameChecksum(afterRestore) !== frameChecksum(afterSave))
+      throw new Error("save/restore framebuffer mismatch");
     await runtime.restart();
     runtime.update();
-    console.log(`PASS ${game.slug}`);
+    if (visibleFrames > 0) visualVisible++;
+    if (audibleSamples > 0) audioActive++;
+    console.log(
+      `PASS ${game.slug} (visible=${String(visibleFrames)}/30 tones=${String(toneCalls)} audio=${String(audibleSamples)} hash=0x${lastHash.toString(16)})`,
+    );
   } catch (error) {
     // The original vendored WASM-4 player traps on this cartridge under the
     // same synthetic input. Keep the exception visible until upstream changes.
@@ -74,7 +125,7 @@ for (const game of catalog) {
 }
 
 console.log(
-  `${String(catalog.length - failures.length - upstreamFaults.length)} pass, ${String(upstreamFaults.length)} known upstream fault, ${String(failures.length)} fail / ${String(catalog.length)} catalog cartridges`,
+  `${String(catalog.length - failures.length - upstreamFaults.length)} pass (${String(visualVisible)} visible, ${String(audioActive)} audible), ${String(upstreamFaults.length)} known upstream fault, ${String(failures.length)} fail / ${String(catalog.length)} catalog cartridges`,
 );
 for (const failure of failures) console.error(`FAIL ${failure}`);
 if (failures.length) process.exitCode = 1;

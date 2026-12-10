@@ -5,7 +5,7 @@
   "researchedBy": [
     "asia"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en",
     "hi"
@@ -944,16 +944,6 @@
         "2026-11-25T01:13:02Z",
         "2026-11-25T01:13:33Z"
       ]
-    },
-    {
-      "category": "directories",
-      "host": "www.ciol.com",
-      "query": "MTNL company review (claimed CD-ROM directory)",
-      "error": "page fetched; no CD-ROM mention, so the search snippet's claim is unconfirmed",
-      "attempts": [
-        "2026-11-25 WebFetch OK"
-      ],
-      "language": "en"
     }
   ],
   "directories": {

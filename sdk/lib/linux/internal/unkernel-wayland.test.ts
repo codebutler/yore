@@ -68,7 +68,14 @@ function setup() {
     capturePointer: mock(),
     releasePointer: mock(),
   };
-  const popup = { place: mock(), dispose: mock(), onPointer: mock(), blitPixels: mock() };
+  const popup = {
+    place: mock(),
+    dispose: mock(),
+    onPointer: mock(),
+    blitPixels: mock(),
+    capturePointer: mock(),
+    releasePointer: mock(),
+  };
   let presentChange = () => {};
   const presentationFrame = mock((callback: typeof frame) => {
     frame = callback;
@@ -92,6 +99,7 @@ function setup() {
     workingArea: () => ({ width: 800, height: 600 }),
     frameState: () => ({ active, maximized: false }),
     setTaskButtonHidden: mock(),
+    setAttention: mock(),
     readClipboard: () => Promise.resolve(null),
     writeClipboard: mock(),
   };
@@ -394,4 +402,300 @@ test("keyboard events forward key alongside code for empty-code synthetic input"
   t.key({ kind: "up", code: "", key: "A" });
   expect(t.posted).toContainEqual({ w: "key", id, code: "", key: "A", down: true });
   expect(t.posted).toContainEqual({ w: "key", id, code: "", key: "A", down: false });
+});
+
+test("attention forwards set and withdraw to host.setAttention and clears on focus", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "attention", id, on: true });
+  expect(t.host.setAttention).toHaveBeenCalledTimes(1);
+  expect(t.host.setAttention).toHaveBeenLastCalledWith(t.win, true);
+
+  // Activating the window clears pending attention once.
+  t.active(true);
+  expect(t.host.setAttention).toHaveBeenCalledTimes(2);
+  expect(t.host.setAttention).toHaveBeenLastCalledWith(t.win, false);
+
+  // Subsequent focus without a new attention request does not re-clear.
+  t.active(false);
+  t.active(true);
+  expect(t.host.setAttention).toHaveBeenCalledTimes(2);
+
+  // Explicit guest withdrawal clears via host.setAttention(..., false).
+  t.active(false);
+  await t.send({ w: "attention", id, on: true });
+  await t.send({ w: "attention", id, on: false });
+  expect(t.host.setAttention).toHaveBeenCalledTimes(4);
+  expect(t.host.setAttention).toHaveBeenLastCalledWith(t.win, false);
+  // Focusing after explicit withdrawal does not emit a duplicate clear.
+  t.active(true);
+  expect(t.host.setAttention).toHaveBeenCalledTimes(4);
+});
+
+test("pointer press, close request, destroy, and stop clear active attention", async () => {
+  const t = setup();
+  await t.open();
+  await t.send({ w: "attention", id, on: true });
+  t.pointer("down");
+  expect(t.host.setAttention).toHaveBeenCalledWith(t.win, false);
+
+  // Close button clears attention before forwarding close to guest.
+  await t.send({ w: "attention", id, on: true });
+  const beforeClose = t.host.setAttention.mock.calls.length;
+  t.close();
+  expect(t.host.setAttention.mock.calls.length).toBe(beforeClose + 1);
+  expect(t.host.setAttention).toHaveBeenLastCalledWith(t.win, false);
+  expect(t.posted).toContainEqual({ w: "close", id });
+
+  // Guest destroy clears active attention before host.close.
+  await t.send({ w: "attention", id, on: true });
+  const order: string[] = [];
+  t.host.setAttention.mockImplementation((_w: unknown, requested: boolean) => {
+    order.push(`attention:${String(requested)}`);
+  });
+  t.host.close.mockImplementation(() => {
+    order.push("close");
+  });
+  await t.send({ w: "destroy", id });
+  expect(order).toEqual(["attention:false", "close"]);
+});
+
+test("pre-open attention applies once mounted unless withdrawn or already active", async () => {
+  const t = setup();
+  await t.send({ w: "attention", id, on: true });
+  expect(t.host.setAttention).not.toHaveBeenCalled();
+  await t.open();
+  expect(t.host.setAttention).toHaveBeenCalledTimes(1);
+  expect(t.host.setAttention).toHaveBeenCalledWith(t.win, true);
+
+  // Stop clears remaining open window attention before closing.
+  t.wayland();
+  expect(t.host.setAttention).toHaveBeenCalledTimes(2);
+  expect(t.host.setAttention).toHaveBeenLastCalledWith(t.win, false);
+
+  // Withdrawn before open does not request attention on mount.
+  const t2 = setup();
+  await t2.send({ w: "attention", id, on: true });
+  await t2.send({ w: "attention", id, on: false });
+  await t2.open();
+  expect(t2.host.setAttention).not.toHaveBeenCalled();
+
+  // Destroyed before open drops stale attention so a later window does not inherit it.
+  const t3 = setup();
+  await t3.send({ w: "attention", id, on: true });
+  await t3.send({ w: "destroy", id });
+  await t3.open();
+  expect(t3.host.setAttention).not.toHaveBeenCalled();
+
+  // Already active on mount does not pulse.
+  const t4 = setup();
+  t4.active(true);
+  await t4.send({ w: "attention", id, on: true });
+  await t4.open();
+  expect(t4.host.setAttention).not.toHaveBeenCalled();
+});
+
+test("tray popup menus ignore attention and focus-request activates only the target window", async () => {
+  const t = setup();
+  t.wayland.expectTrayPopup(500, 590);
+  await t.send(openSized(id, "YAD", 120, 60));
+  await t.send({ w: "attention", id, on: true });
+  expect(t.host.setAttention).not.toHaveBeenCalled();
+
+  await t.send({ w: "focus-request", id: "9-9" });
+  expect(t.win.activate).not.toHaveBeenCalled();
+  await t.send({ w: "focus-request", id });
+  expect(t.win.activate).toHaveBeenCalledTimes(1);
+});
+
+test("attention targets only the named window when multiple windows are open", async () => {
+  const byId = new Map<
+    string,
+    { win: ReturnType<typeof setup>["win"]; activate: (v: boolean) => void; active: boolean }
+  >();
+  const setAttention = mock();
+  const host = {
+    presentationFrame: () => () => {},
+    isPresented: () => true,
+    onPresentationChange: () => () => {},
+    mountToplevel: mock((opts: { instanceKey: string }) => {
+      const key = opts.instanceKey.replace(/^debian-/, "");
+      let onActive = (_: boolean) => {};
+      const entry = {
+        active: false,
+        activate: (v: boolean) => {
+          entry.active = v;
+          onActive(v);
+        },
+        win: {
+          setTitle: mock(),
+          onActiveChange: (fn: (v: boolean) => void) => {
+            onActive = fn;
+          },
+          onGeometrySettled: mock(),
+          onContentResize: mock(),
+          activate: mock(),
+          frame: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+          setFrame: mock(),
+          setClientDecorated: mock(),
+          setContentSizeLimits: mock(),
+        },
+      };
+      byId.set(key, entry);
+      const surface = {
+        transfer: mock(),
+        committed: mock(),
+        onPointer: mock(),
+        onKey: mock(),
+        clientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+        backingSize: () => ({ width: 100, height: 100 }),
+        setBacking: mock(),
+        blitPixels: mock(),
+        setDragBlocked: mock(),
+        focus: mock(),
+        dispose: mock(),
+        capturePointer: mock(),
+        releasePointer: mock(),
+      };
+      return Promise.resolve({ window: entry.win, surface });
+    }),
+    mountPopup: mock(),
+    setCloseAction: mock(),
+    close: mock(),
+    setBodySize: mock(() => true),
+    isResizing: () => false,
+    workingArea: () => ({ width: 800, height: 600 }),
+    frameState: (w: unknown) => {
+      for (const entry of byId.values())
+        if (entry.win === w) return { active: entry.active, maximized: false };
+      return { active: false, maximized: false };
+    },
+    setTaskButtonHidden: mock(),
+    setAttention,
+    readClipboard: () => Promise.resolve(null),
+    writeClipboard: mock(),
+  };
+  const port = {
+    onmessage: (_: { data: WlToPage }) => {},
+    postMessage: mock(),
+    close: mock(),
+  };
+  const stop = attachUnkernelWayland(
+    port as unknown as MessagePort,
+    host as unknown as WaylandWindowHost,
+  );
+  cleanup.push(stop);
+  const send = async (data: WlToPage) => {
+    port.onmessage({ data });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  await send({ w: "open", id: "1-2", kind: "toplevel", title: "One" });
+  await send({ w: "open", id: "1-3", kind: "toplevel", title: "Two" });
+  const first = byId.get("1-2");
+  const second = byId.get("1-3");
+  if (!first || !second) throw new Error("expected both windows");
+
+  await send({ w: "attention", id: "1-2", on: true });
+  expect(setAttention).toHaveBeenCalledTimes(1);
+  expect(setAttention).toHaveBeenLastCalledWith(first.win, true);
+
+  // Focusing the other window does not clear the first window's attention.
+  second.activate(true);
+  expect(setAttention).toHaveBeenCalledTimes(1);
+
+  // Focusing the first window clears its attention only.
+  first.activate(true);
+  expect(setAttention).toHaveBeenCalledTimes(2);
+  expect(setAttention).toHaveBeenLastCalledWith(first.win, false);
+});
+
+test("occluded surface reported by canvasWorkerPresented is hidden even when host.isPresented is true", async () => {
+  const t = setup();
+  let compositorVisible = true;
+  t.surface.transfer = (width: number, height: number) => {
+    const token = { type: "canvas-worker-transfer" as const, width, height, displayPaced: true };
+    registerCanvasWorkerBinding(token, {
+      surface: {},
+      transferables: [],
+      presented: () => compositorVisible,
+    });
+    return token;
+  };
+  await t.open();
+  await t.send({ w: "frame", id, width: 80, height: 40, rects: [] });
+  t.present(true);
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [id] });
+  // Window is still unminimized on host, but compositor reports it occluded.
+  compositorVisible = false;
+  t.present(true);
+  expect(t.posted.at(-1)).toEqual({ w: "visible", ids: [] });
+});
+
+test("fullscreen fills workingArea without chrome and restores previous frame on exit", async () => {
+  const t = setup();
+  await t.send({ w: "open", id, kind: "toplevel", title: "Video", clientDecorated: false });
+  await t.send({ w: "fullscreen", id, on: true });
+  expect(t.win.setClientDecorated).toHaveBeenLastCalledWith(true);
+  expect(t.surface.setDragBlocked).toHaveBeenLastCalledWith(true);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 0, top: 0, width: 800, height: 600 });
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 800, height: 600 });
+  // Frames while fullscreen do not shrink the window back via setBodySize.
+  await t.send({ w: "frame", id, width: 400, height: 300, rects: [] });
+  expect(t.host.setBodySize).not.toHaveBeenCalled();
+
+  await t.send({ w: "fullscreen", id, on: false });
+  expect(t.win.setClientDecorated).toHaveBeenLastCalledWith(false);
+  expect(t.surface.setDragBlocked).toHaveBeenLastCalledWith(false);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 50, top: 60, width: 80, height: 40 });
+});
+
+test("resize drag subtracts window chrome before configuring guest content size", async () => {
+  const t = setup();
+  // Frame is 140x110 while client content rect is 120x80 (chrome: 20x30).
+  t.win.frame = () => ({ left: 50, top: 60, width: 140, height: 110 });
+  t.surface.clientRect = () => ({ left: 60, top: 80, width: 120, height: 80 });
+  await t.open();
+  t.pointer("down", 190, 170);
+  // edges = 10 (right=8 | bottom=2)
+  await t.send({ w: "resize-request", id, edges: 10 });
+  t.pointer("move", 210, 185);
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 50, top: 60, width: 160, height: 125 });
+  expect(t.posted).toContainEqual({ w: "resize", id, width: 140, height: 95 });
+});
+
+test("unmapped-then-remapped window restores its previous position", async () => {
+  const t = setup();
+  t.win.frame = () => ({ left: 210, top: 140, width: 80, height: 40 });
+  await t.open();
+  await t.send({ w: "destroy", id });
+  await t.send({ w: "open", id, kind: "toplevel", title: "Editor", remap: true });
+  expect(t.win.setFrame).toHaveBeenLastCalledWith({ left: 210, top: 140 });
+});
+
+test("orphan popups are ignored, popups clamp to workingArea, and clicking a popup does not focus it", async () => {
+  const t = setup();
+  let popupPointer = (_: WaylandPointerSample) => {};
+  t.popup.onPointer = mock((fn: typeof popupPointer) => {
+    popupPointer = fn;
+  });
+  await t.send({ w: "open", kind: "popup", id: "1-9", parent: "9-9", x: 5, y: 5 });
+  expect(t.popup.place).not.toHaveBeenCalled();
+
+  await t.open();
+  await t.send({ w: "open", kind: "popup", id: "1-3", parent: id, x: 900, y: 700 });
+  expect(t.popup.place).toHaveBeenLastCalledWith({ left: 799, top: 599, width: 1, height: 1 });
+  t.posted.length = 0;
+  popupPointer({ phase: "down", clientX: 799, clientY: 599, pointerId: 1, button: 0 });
+  expect(t.posted.filter((m) => m.w === "focus")).toEqual([]);
+});
+
+test("fractional geometry settled rounds to integer pixels to prevent 1px resize noise", async () => {
+  const t = setup();
+  t.surface.clientRect = () => ({ left: 50.4, top: 60.6, width: 60.2, height: 29.8 });
+  t.surface.backingSize = () => ({ width: 60, height: 30 });
+  await t.open();
+  t.posted.length = 0;
+  t.settle();
+  expect(t.posted).toEqual([{ w: "position", id, x: 50, y: 61 }]);
 });

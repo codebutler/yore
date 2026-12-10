@@ -53,3 +53,19 @@ test("concurrent starts open one room and watcher", async () => {
 test("a slow share does not block another share from starting", async () => {
   await runFixture("parallel-shares");
 });
+
+test("resumable download persists partial chunks via openWrite and resumes after peer reconnect", async () => {
+  await runFixture("resumable-download");
+});
+
+test("tombstone GC removes tombstones once all known peers acknowledge past their seq", async () => {
+  await runFixture("tombstone-gc-ack");
+});
+
+test("tombstone GC removes TTL-expired tombstones at startup while keeping fresh ones", async () => {
+  await runFixture("tombstone-gc-ttl");
+});
+
+test("paused shares remain visible in published status snapshots", async () => {
+  await runFixture("paused-share-visible");
+});

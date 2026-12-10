@@ -1,10 +1,7 @@
-// Security settings view, on the sdk/gui toolkit (DOM-free). Currently one
-// tenant: the script-permissions table (issue #66) — which apps Wren scripts
-// may control, macOS-Automation style. Hoisted out of settings-sharing (it
-// was local automation policy living in a network-presence panel); future
-// security/privacy controls land here. Same visual language as the Sharing
-// redesign: header band with an icon tile + live summary line, full-bleed
-// panel rows.
+// Security settings view, on the sdk/gui toolkit (DOM-free). Hosts two tabs:
+//   - Permissions: script-control and "Programs Acting as You" decisions (#66)
+//   - Profile Transfer: unified atomic browser profile export and native
+//     reauthorization of imported browser folder grants (#2706)
 
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -17,6 +14,7 @@ import {
   accentColor as accent,
   foregroundColor as fg,
   Style,
+  TabbedPane,
   Text,
   Frame,
 } from "../../sdk/gui/toolkit.ts";
@@ -29,18 +27,22 @@ import {
   type PermValue,
   type ProgramDecision,
 } from "./store.ts";
+import { buildProfileTransferTab } from "./profile-tab.ts";
 
 // Registry entries are inferred-typed .js modules keyed by dynamic ids —
 // widen once at the boundary.
 const APP_META = APPS as Record<string, { label?: string; icon?: string } | undefined>;
 export interface SecurityView {
   refresh(): Promise<void>;
+  selectTab(tab: "permissions" | "profile"): void;
   dispose(): void;
 }
 
 function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispose"> {
   const perms = signal<AppDecision[]>([]);
   const programs = signal<ProgramDecision[]>([]);
+  const activeTab = signal<"permissions" | "profile">("permissions");
+  const profileTab = buildProfileTransferTab();
 
   // ── shared recipes (the Sharing redesign's header/panel language) ──
   function iconTile(name: string, size: number, iconSize: number): Box {
@@ -68,9 +70,11 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
 
   // ── data ──
   async function refresh(): Promise<void> {
-    const { apps, programs: acting } = await loadDecisions();
-    perms.set(apps);
-    programs.set(acting);
+    const [decisions] = await Promise.allSettled([loadDecisions(), profileTab.refresh()]);
+    if (decisions.status === "fulfilled") {
+      perms.set(decisions.value.apps);
+      programs.set(decisions.value.programs);
+    }
   }
 
   async function setPermission(key: string, value: string): Promise<void> {
@@ -92,8 +96,14 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
   // ── header band ──
   const summaryLine = computed(() => {
     const n = perms.get().length + programs.get().length;
-    if (!n) return "No saved script decisions";
-    return n === 1 ? "1 saved script decision" : `${String(n)} saved script decisions`;
+    const pending = profileTab.pendingCount.get();
+    const base = !n
+      ? "No saved script decisions"
+      : n === 1
+        ? "1 saved script decision"
+        : `${String(n)} saved script decisions`;
+    if (!pending) return base;
+    return `${base} · ${String(pending)} folder grant${pending === 1 ? "" : "s"} awaiting reauthorization`;
   });
 
   const header = new Box()
@@ -218,27 +228,57 @@ function securityView(cx: ViewCx): { root: Window } & Omit<SecurityView, "dispos
     )
     .child(programRows);
 
+  const permissionsBody = new Box()
+    .flexCol()
+    .gap(10)
+    .p(8)
+    .grow()
+    .minH(0)
+    .scrollY()
+    .child(permsPanel)
+    .child(programsPanel);
+
+  const tabs = new TabbedPane(
+    [
+      { value: "permissions", label: "Permissions" },
+      { value: "profile", label: "Profile Transfer" },
+    ],
+    { variant: "connected" },
+  )
+    .grow()
+    .minH(0)
+    .bindValue(activeTab)
+    .onChange((value) => {
+      if (value === "permissions" || value === "profile") activeTab.set(value);
+    })
+    .pane("permissions", permissionsBody)
+    .pane("profile", profileTab.widget);
+
+  function selectTab(tab: "permissions" | "profile"): void {
+    activeTab.set(tab);
+  }
+
   const root = cx.window;
   root
     .title("Security")
+    .fill()
+    .clip()
     .gap(10)
     .padY(14)
     .padX(14)
     .technicalFont()
     .size(16)
-    .w(384)
     .foreground(fg(0.9))
     .child(header)
-    .child(permsPanel)
-    .child(programsPanel);
+    .child(tabs);
 
-  return { root, refresh };
+  return { root, refresh, selectTab };
 }
 
 export function buildSecurityView(window: Window): SecurityView {
   const {
-    handle: { refresh },
+    handle: { refresh, selectTab },
     dispose,
   } = mountView(window, (cx) => securityView(cx));
-  return { refresh, dispose };
+  return { refresh, selectTab, dispose };
 }

@@ -17,6 +17,8 @@ import {
   toggleBreakpoint,
   debugResume,
   debugPause,
+  submitReplLine,
+  releaseVM,
   type ScribeRuntimeState,
 } from "./store.ts";
 import type { WrenDebugPause, WrenDebugVariable } from "../../sdk/wren/index.ts";
@@ -406,5 +408,55 @@ describe("breakpoints and resume", () => {
       "status Running…",
       "resume stepOver",
     ]);
+  });
+});
+
+describe("REPL polish", () => {
+  test("submitReplLine suppresses double-print on side-effecting printers and emits per-prompt timing", async () => {
+    const out: { text: string; kind: string }[] = [];
+    const entry: ScribeRuntimeState = {
+      vm: null,
+      vmBusy: false,
+      foregroundBusy: false,
+      blockDebugBusy: false,
+      vmEpoch: 0,
+      replBuffer: "",
+      replCounter: 0,
+      runErrors: null,
+      breakpoints: [],
+      debugState: "idle",
+      diagnostics: {
+        edit() {},
+        beginRun: () => 0,
+        finishRun() {},
+        dispose() {},
+      },
+      errorPrinter: createWrenErrorPrinter(),
+      view: {
+        getEditorValue: () => "",
+        appendOutput: (text, kind) => out.push({ text, kind }),
+        setVmBusy() {},
+        setVmStatus() {},
+        setPromptCont() {},
+        setBreakpoints() {},
+        setDebugState() {},
+        showPause() {},
+      },
+    };
+    try {
+      await submitReplLine(entry, 'class G { static hi(x) { System.print("Hi, %(x)!") } }');
+      out.length = 0;
+
+      await submitReplLine(entry, 'G.hi("Ada")');
+      expect(out.filter((e) => e.kind === "stdout").map((e) => e.text)).toEqual(["Hi, Ada!"]);
+      expect(out.some((e) => e.kind === "info" && /^\[\d+ms\]$/.test(e.text))).toBe(true);
+
+      out.length = 0;
+      await submitReplLine(entry, "2 + 2");
+      expect(out.filter((e) => e.kind === "stdout").map((e) => e.text)).toEqual(["4"]);
+      expect(out.some((e) => e.kind === "info" && /^\[\d+ms\]$/.test(e.text))).toBe(true);
+    } finally {
+      releaseVM(entry);
+    }
   });
 });

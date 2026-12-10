@@ -42,6 +42,7 @@ import {
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or
@@ -221,14 +222,14 @@ export class WindowFramePreview extends Widget {
   #chrome: WindowChrome = { titlebar: null, resizeHandle: null };
   #label: WindowTitleLabel | null = null;
   #structure = "";
-  #onTitlebarPress: ((sample: PressSample) => void) | null = null;
-  #onToolbarPress: ((sample: PressSample) => void) | null = null;
+  readonly #onTitlebarPress = new HandlerSlot<(sample: PressSample) => void>();
+  readonly #onToolbarPress = new HandlerSlot<(sample: PressSample) => void>();
   /** The toolbar to draw (null: none), and the slot that holds its strip. */
   readonly #toolbar = signal<WindowFrameToolbar | null>(null);
   #slot: Box | null = null;
   /** The strip's laid-out height while the slot is in the frame. */
   #slotHeight = 0;
-  readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
+  readonly #onInsets = new Listeners<(insets: WindowFrameInsets) => void>();
 
   /** A frame around `client`. */
   private constructor(client: Widget) {
@@ -296,20 +297,20 @@ export class WindowFramePreview extends Widget {
   /** The frame's metrics changed with its look (an artboard hosting the
    *  picture follows them itself). */
   onInsetsChange(handler: (insets: WindowFrameInsets) => void): this {
-    this.#onInsets.push(handler);
+    this.#onInsets.add(handler);
     return this;
   }
 
   /** A press on the titlebar (its buttons included — they do not act). */
   onTitlebarPress(handler: (sample: PressSample) => void): this {
-    this.#onTitlebarPress = handler;
+    this.#onTitlebarPress.set(handler);
     return this;
   }
 
   /** A press on the toolbar strip (its buttons included — they do not act):
    *  where a designer opens its toolbar's customizer. */
   onToolbarPress(handler: (sample: PressSample) => void): this {
-    this.#onToolbarPress = handler;
+    this.#onToolbarPress.set(handler);
     return this;
   }
 
@@ -340,7 +341,7 @@ export class WindowFramePreview extends Widget {
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
       }
       if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
-      titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));
+      titlebar.onClick((sample) => this.#onTitlebarPress.get()?.(sample));
     }
     resizeHandle?.noPointer();
     this.opacity(look.active === false ? FRAME_INACTIVE_OPACITY : 1);
@@ -364,7 +365,7 @@ export class WindowFramePreview extends Widget {
     const now = this.#insetsNow();
     if (JSON.stringify(this.#told) === JSON.stringify(now)) return;
     this.#told = now;
-    for (const handler of this.#onInsets) handler(now);
+    for (const handler of this.#onInsets.values()) handler(now);
   }
 
   #slotShown(): boolean {
@@ -408,7 +409,7 @@ export class WindowFramePreview extends Widget {
     const slot = new Box()
       .flexNone()
       .child(strip)
-      .onClick((sample) => this.#onToolbarPress?.(sample))
+      .onClick((sample) => this.#onToolbarPress.get()?.(sample))
       .onResize((sample) => {
         if (sample.id !== slot.id) return;
         this.#slotHeight = Math.round(sample.height);

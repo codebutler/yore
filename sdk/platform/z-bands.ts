@@ -10,8 +10,8 @@
 //
 // Bands, bottom to top:
 //   background < desktop < sticky < windowBase < alwaysOnTop < dockGuide
-//   < modal < taskbar < vignette < curtain < dialog < saver < lock < menu
-//   < crash
+//   < modal < taskbar < vignette < curtain < dialog < saver < lock < tooltip
+//   < menu < crash
 //
 // Ordinary windows count up from `windowBase` and wrap before `alwaysOnTop`;
 // always-on-top windows count up from `alwaysOnTop` and wrap before
@@ -44,11 +44,11 @@ export const Z_LAYERS = Object.freeze({
   // takeover always wins.
   saver: 100600,
   lock: 100700,
-  // Above every dialog host; shared by menus, standalone listboxes, and the
-  // retained popover portal.
+  /** Passive hover hints above ordinary UI, below open menus. */
+  tooltip: 109900,
+  // Above every dialog host and tooltip; shared by menus, standalone listboxes,
+  // and the retained popover portal.
   menu: 110000,
-  /** Passive hover hints above ordinary floating UI. */
-  tooltip: 110100,
   /** The crash screen (shell/bsod.ts): over everything, menus included. */
   crash: 120000,
 });

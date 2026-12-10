@@ -16,6 +16,7 @@ import { Widget, accentColor, px } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** A press outside an open listbox, where it would dismiss it. */
 export interface ListboxDismissRequest {
@@ -84,10 +85,10 @@ export class Listbox extends Widget {
   #closed = false;
   #unmountOverlay: (() => void) | null = null;
   #cancelHighlight: (() => void) | null = null;
-  #activate: ((sample: ListboxRowSample) => void) | null = null;
-  #hover: ((sample: ListboxRowSample) => void) | null = null;
-  #dismissRequest: ((request: ListboxDismissRequest) => void) | null = null;
-  #dismiss: (() => void) | null = null;
+  readonly #activate = new HandlerSlot<(sample: ListboxRowSample) => void>();
+  readonly #hover = new HandlerSlot<(sample: ListboxRowSample) => void>();
+  readonly #dismissRequest = new HandlerSlot<(request: ListboxDismissRequest) => void>();
+  readonly #dismiss = new HandlerSlot<() => void>();
 
   /** A listbox hung from `options.anchor`, with no rows yet. */
   private constructor(options: ListboxOptions) {
@@ -104,7 +105,7 @@ export class Listbox extends Widget {
     this.onOutsidePressEvent((event) => {
       let kept = false;
       const wasKept = () => kept;
-      this.#dismissRequest?.({
+      this.#dismissRequest.get()?.({
         x: event.clientX,
         y: event.clientY,
         preventDefault: () => {
@@ -112,7 +113,7 @@ export class Listbox extends Widget {
         },
       });
       if (wasKept()) return;
-      this.#dismiss?.();
+      this.#dismiss.get()?.();
       this.close();
     });
   }
@@ -142,9 +143,9 @@ export class Listbox extends Widget {
         .bindSelected(highlighted)
         .selectedStyle(new Style().background(accentColor(0.32)).outline(accentColor(0.7), 1, -1))
         .onPointer((event) => {
-          if (event.phase === "enter") this.#hover?.({ index });
+          if (event.phase === "enter") this.#hover.get()?.({ index });
           if (event.phase !== "down") return;
-          this.#activate?.({ index });
+          this.#activate.get()?.({ index });
           return { type: "consume" };
         });
       this.child(row);
@@ -171,25 +172,25 @@ export class Listbox extends Widget {
 
   /** A row was pressed. */
   onActivate(handler: (sample: ListboxRowSample) => void): this {
-    this.#activate = handler;
+    this.#activate.set(handler);
     return this;
   }
 
   /** The pointer moved onto a row. */
   onHover(handler: (sample: ListboxRowSample) => void): this {
-    this.#hover = handler;
+    this.#hover.set(handler);
     return this;
   }
 
   /** A press outside would dismiss the listbox; `preventDefault()` keeps it open. */
   onDismissRequest(handler: (request: ListboxDismissRequest) => void): this {
-    this.#dismissRequest = handler;
+    this.#dismissRequest.set(handler);
     return this;
   }
 
   /** An outside press dismissed the listbox (it closes next). */
   onDismiss(handler: () => void): this {
-    this.#dismiss = handler;
+    this.#dismiss.set(handler);
     return this;
   }
 

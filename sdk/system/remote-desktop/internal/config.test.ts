@@ -5,7 +5,22 @@ import {
   desktopRemoteInput,
   remoteDesktopInputActive,
 } from "../../../platform/desktop-remote-input.ts";
-import { access, enabled, setEnabled } from "./config.ts";
+import {
+  access,
+  allowPointerLock,
+  allowResize,
+  audioEnabled,
+  clipboardSync,
+  DEFAULT_MAX_VIEWERS,
+  enabled,
+  maxViewers,
+  setAllowPointerLock,
+  setAllowResize,
+  setAudioEnabled,
+  setClipboardSync,
+  setEnabled,
+  setMaxViewers,
+} from "./config.ts";
 
 test("remote widget actions cannot persist their own sharing permission", () => {
   const release = bindDesktopRemoteInput({
@@ -93,4 +108,55 @@ test("trust and block are per requester, and a viewer cannot change either", () 
   expect(access.forget(key)).toBe(true);
   expect(access.decide(key, "view")).toBe("ask");
   expect(access.state.get()).toEqual({ trusted: [], blocked: [] });
+});
+
+test("Phase 7 host policies validate bounds and cannot be altered by remote input", () => {
+  expect(setMaxViewers(0)).toBe(false);
+  expect(setMaxViewers(9)).toBe(false);
+  expect(setMaxViewers(2)).toBe(true);
+  expect(maxViewers.get()).toBe(2);
+  expect(setClipboardSync("bidirectional")).toBe(true);
+  expect(clipboardSync.get()).toBe("bidirectional");
+  expect(setAllowResize(true)).toBe(true);
+  expect(allowResize.get()).toBe(true);
+  expect(setAudioEnabled(true)).toBe(true);
+  expect(audioEnabled.get()).toBe(true);
+  expect(setAllowPointerLock(false)).toBe(true);
+  expect(allowPointerLock.get()).toBe(false);
+
+  const release = bindDesktopRemoteInput({
+    pointer: () => {
+      expect(setClipboardSync("off")).toBe(false);
+      expect(setMaxViewers(8)).toBe(false);
+      expect(setAllowResize(false)).toBe(false);
+      expect(setAudioEnabled(false)).toBe(false);
+      expect(setAllowPointerLock(true)).toBe(false);
+      return true;
+    },
+    wheel: () => false,
+    key: () => {},
+    text: () => {},
+    preedit: () => {},
+    cancelComposition: () => {},
+    cancel: () => {},
+  });
+  try {
+    requireFixture(desktopRemoteInput(), "config.test.ts: expected desktopRemoteInput()").pointer({
+      type: "down",
+      x: 1,
+      y: 1,
+    });
+    expect(clipboardSync.get()).toBe("bidirectional");
+    expect(maxViewers.get()).toBe(2);
+    expect(allowResize.get()).toBe(true);
+    expect(audioEnabled.get()).toBe(true);
+    expect(allowPointerLock.get()).toBe(false);
+  } finally {
+    release();
+    setClipboardSync("off");
+    setMaxViewers(DEFAULT_MAX_VIEWERS);
+    setAllowResize(false);
+    setAudioEnabled(false);
+    setAllowPointerLock(true);
+  }
 });

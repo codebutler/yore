@@ -429,3 +429,35 @@ test("typeMatches answers what validateArgs checks of one argument, without thro
       expect([spec, value, typeMatches(spec, value)]).toEqual([spec, value, passes]);
     }
 });
+
+test("synthesizeAppClasses routes binary-arg and binary-return verbs through Apps.tellBin / tellBytes", () => {
+  const apps = {
+    paint: {
+      label: "Paint",
+      verbs: {
+        exportPng: { description: "Export PNG", args: { scale: "num" }, returns: "bytes" },
+        importPng: {
+          description: "Import PNG",
+          args: { png: "bytes", name: "string" },
+          returns: "record",
+        },
+        invert: {
+          description: "Invert PNG",
+          args: { data: "bytes", strength: "num" },
+          returns: "bytes",
+        },
+        clear: { description: "Clear canvas" },
+      },
+    },
+  };
+  const src = synthesizeAppClasses(apps);
+  expect(src).toContain('static exportPng() { Apps.tellBin("paint", "exportPng") }');
+  expect(src).toContain(
+    'static exportPng(args, opts) { Apps.tellBin("paint", "exportPng", args, null, opts) }',
+  );
+  expect(src).toContain('static importPng() { Apps.tellBytes("paint", "importPng", "") }');
+  expect(src).toContain('return Apps.tellBytes("paint", "importPng", b, rest, opts)');
+  expect(src).toContain('static invert() { Apps.tellBin("paint", "invert") }');
+  expect(src).toContain('return Apps.tellBin("paint", "invert", rest, b, opts)');
+  expect(src).toContain('static clear() { Apps.tell("paint", "clear") }');
+});

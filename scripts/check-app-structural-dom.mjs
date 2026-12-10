@@ -27,6 +27,7 @@ const STRUCTURAL_MEMBERS = new Set([
   "ownerDocument",
   "localStorage",
   "sessionStorage",
+  "indexedDB",
   "showDirectoryPicker",
 ]);
 

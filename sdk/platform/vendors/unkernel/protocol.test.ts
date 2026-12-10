@@ -1,16 +1,22 @@
 import { expect, test } from "bun:test";
-import { buildCmdline, type FromWorker, type ToWorker } from "./protocol.ts";
+import { buildCmdline, parseCmdline, type FromWorker, type ToWorker } from "./protocol.ts";
 
 test("Debian kernel command line", () => {
-  expect(buildCmdline({ user: "eric", host: "yore" })).toBe(
-    "console=hvc0 rdinit=/init kw.wayland=1 yore.user=eric yore.host=yore",
-  );
+  const cmdline = buildCmdline({ user: "eric", host: "yore" });
+  expect(cmdline).toBe("console=hvc0 rdinit=/init kw.wayland=1 yore.user=eric yore.host=yore");
+  expect(parseCmdline(cmdline)).toEqual({ user: "eric", host: "yore" });
 });
 
 test("system reset is a boot parameter", () => {
-  expect(
-    buildCmdline({ user: "eric", host: "yore", reset: "system" }).endsWith(" yore.reset=system"),
-  ).toBe(true);
+  const cmdline = buildCmdline({ user: "eric", host: "yore", reset: "system" });
+  expect(cmdline.endsWith(" yore.reset=system")).toBe(true);
+  expect(parseCmdline(cmdline)).toEqual({ user: "eric", host: "yore", reset: "system" });
+});
+
+test("parseCmdline handles partial or empty cmdlines", () => {
+  expect(parseCmdline("")).toEqual({});
+  expect(parseCmdline("console=hvc0 yore.user= yore.reset=other")).toEqual({});
+  expect(parseCmdline("yore.user=alice console=hvc0")).toEqual({ user: "alice" });
 });
 
 test("boot options survive structured clone", () => {

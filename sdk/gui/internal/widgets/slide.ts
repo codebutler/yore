@@ -29,6 +29,7 @@ import {
   type MotionFrame,
 } from "./widget.ts";
 import { itemAt } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 export type {
   SlideBackground,
@@ -153,9 +154,9 @@ export class Slide extends Widget {
   readonly #face: Box;
   readonly #printHost = new PrintHost();
   #presentation: Presentation | null = null;
-  readonly #links: ((link: SlidePlayLink) => void)[] = [];
-  readonly #navigations: ((navigation: SlidePlayNavigation) => void)[] = [];
-  readonly #stops: (() => void)[] = [];
+  readonly #links = new Listeners<(link: SlidePlayLink) => void>();
+  readonly #navigations = new Listeners<(navigation: SlidePlayNavigation) => void>();
+  readonly #stops = new Listeners<() => void>();
 
   /** A player showing `document` (an empty 640×400 stack when none). */
   constructor(document: SlideDocument = EMPTY_DOCUMENT) {
@@ -309,7 +310,7 @@ export class Slide extends Widget {
     presentation.index = next;
     this.#fill(presentation.card, presentation.document, next);
     this.#transition(presentation.card, presentation.document.cards[next]);
-    for (const report of this.#navigations.slice()) report({ card: next });
+    for (const report of this.#navigations.values()) report({ card: next });
     return this;
   }
 
@@ -349,7 +350,7 @@ export class Slide extends Widget {
    * @wren-design
    */
   onPlayLink(handler: (link: SlidePlayLink) => void): this {
-    this.#links.push(handler);
+    this.#links.add(handler);
     return this;
   }
 
@@ -359,7 +360,7 @@ export class Slide extends Widget {
    * @wren-design
    */
   onPlayNavigation(handler: (navigation: SlidePlayNavigation) => void): this {
-    this.#navigations.push(handler);
+    this.#navigations.add(handler);
     return this;
   }
 
@@ -369,7 +370,7 @@ export class Slide extends Widget {
    * @wren-design
    */
   onPlayStop(handler: () => void): this {
-    this.#stops.push(handler);
+    this.#stops.add(handler);
     return this;
   }
 
@@ -453,18 +454,19 @@ export class Slide extends Widget {
 
   #press(id: string, layer: SlideLayer): void {
     if (this.#mode !== "present" && !this.#presentation) return;
-    for (const report of this.#links.slice()) report({ id, layer });
+    for (const report of this.#links.values()) report({ id, layer });
   }
 
   #key(sample: KeyStrokeSample) {
     if (sample.kind !== "down" || this.#mode !== "present") return;
     if (sample.key === "Escape") {
-      for (const stop of this.#stops.slice()) stop();
+      for (const stop of this.#stops.values()) stop();
       return { type: "consume" } as const;
     }
     const next = navigationKey(sample.key, this.#card, this.#document.cards.length);
     if (next === null) return;
-    if (next !== this.#card) for (const report of this.#navigations.slice()) report({ card: next });
+    if (next !== this.#card)
+      for (const report of this.#navigations.values()) report({ card: next });
     return { type: "consume" } as const;
   }
 
@@ -475,7 +477,7 @@ export class Slide extends Widget {
     presentation.unregister();
     presentation.surface.close();
     if (!report) return;
-    for (const navigation of this.#navigations.slice()) navigation({ card: presentation.index });
-    for (const stop of this.#stops.slice()) stop();
+    for (const navigation of this.#navigations.values()) navigation({ card: presentation.index });
+    for (const stop of this.#stops.values()) stop();
   }
 }

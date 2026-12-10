@@ -646,7 +646,14 @@ export function createTreeUserFsStorage(options: TreeUserFsOptions): TreeUserFsS
 
   async function presentBlob(file: Blob, size: number, type: string, origin: Origin) {
     if (size <= INLINE_BLOB_BYTES) return new Blob([await file.arrayBuffer()], { type });
-    const blob = type && file.type !== type ? file.slice(0, size, type) : file;
+    // OPFS fileHandle.getFile() returns a File (subclass of Blob). Slice to a
+    // plain zero-copy Blob so transfer/storage codecs never see a File object;
+    // fall back to copying bytes only on runtimes whose File.slice keeps File.
+    const isFile = typeof File !== "undefined" && file instanceof File;
+    let blob =
+      isFile || (type && file.type !== type) ? file.slice(0, size, type || file.type) : file;
+    if (typeof File !== "undefined" && blob instanceof File)
+      blob = new Blob([await file.arrayBuffer()], { type: type || file.type });
     unstable.set(blob, origin);
     return blob;
   }

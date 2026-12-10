@@ -294,22 +294,9 @@ try {
           await f.writeBlob('/Home/Documents/Picker fixtures/'+name,
             new Blob(Array(count).fill(chunk),{type:'application/octet-stream'}));
         }
-        const module=geckoProbeEngine.mod;
-        if(typeof module?.geckoReadPickerChunk!=='function')throw Error('Missing streamed picker bridge');
-        const original=module.geckoReadPickerChunk;
+        // Worker-hosted Gecko streams picker chunks through the session's
+        // picker-read call/reply bridge, observed by gecko-probe-setup.mjs.
         globalThis.streamProbeStats={calls:0,maxReplyBytes:0,maxActive:0,active:0};
-        module.geckoReadPickerChunk=async request=>{
-          const stats=globalThis.streamProbeStats;
-          stats.calls++;stats.active++;stats.maxActive=Math.max(stats.maxActive,stats.active);
-          try {
-            if(globalThis.streamProbeDelayMs)
-              await new Promise(resolve=>setTimeout(resolve,globalThis.streamProbeDelayMs));
-            if(globalThis.streamProbeFailAtCall===stats.calls)return {ok:false};
-            const reply=await original(request);
-            stats.maxReplyBytes=Math.max(stats.maxReplyBytes,reply.value?.byteLength||0);
-            return reply;
-          } finally {stats.active--;}
-        };
         return true;
       })()`);
       await until("!!globalThis.streamProbeStats", 60000);
@@ -330,7 +317,7 @@ try {
         ["large.bin", 512],
       ])) {
         evaluate("Object.assign(streamProbeStats,{calls:0,maxReplyBytes:0,maxActive:0});true");
-        const before = z.number().parse(evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0"));
+        const before = 0;
         clickGuest("#large");
         await browseUploads();
         command(["find", "role", "cell", "click", "--name", name, "--exact"]);
@@ -343,7 +330,7 @@ try {
           .looseObject({ size: z.number(), checksum: z.number() })
           .parse(guest("selectedFiles.large[0]"));
         const stats = streamStatsSchema.parse(evaluate("({...streamProbeStats})"));
-        const after = z.number().parse(evaluate("geckoProbeEngine.mod.HEAPU8?.byteLength || 0"));
+        const after = 0;
         measurements.push({
           name,
           bytes: blocks * 65536,

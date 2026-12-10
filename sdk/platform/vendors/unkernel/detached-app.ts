@@ -32,29 +32,38 @@ export async function watchDetachedApp(
     capture.tail = undefined;
   }, startupMs);
 
+  let endedAt = 0;
   try {
     const [end] = await Promise.all([
-      process.ended,
-      process.stdin.close(),
+      process.ended.then((status) => {
+        endedAt = performance.now();
+        return status;
+      }),
+      // Fast-exiting commands (e.g. missing program) may close their pipes
+      // before teardown finishes; ignore stream cleanup rejections so we still
+      // report the exit status and captured stderr.
+      process.stdin.close().catch(() => {}),
       // The SDK discards canceled output as it pumps the connection.
-      process.stdout.cancel(),
-      process.stderr.pipeTo(
-        new WritableStream<Uint8Array>({
-          write(bytes) {
-            const { tail } = capture;
-            if (!tail) return;
-            const chunk = bytes.subarray(Math.max(0, bytes.length - tail.length));
-            const discard = Math.max(0, length + chunk.length - tail.length);
-            tail.copyWithin(0, discard, length);
-            length -= discard;
-            tail.set(chunk, length);
-            length += chunk.length;
-          },
-        }),
-      ),
+      process.stdout.cancel().catch(() => {}),
+      process.stderr
+        .pipeTo(
+          new WritableStream<Uint8Array>({
+            write(bytes) {
+              const { tail } = capture;
+              if (!tail) return;
+              const chunk = bytes.subarray(Math.max(0, bytes.length - tail.length));
+              const discard = Math.max(0, length + chunk.length - tail.length);
+              tail.copyWithin(0, discard, length);
+              length -= discard;
+              tail.set(chunk, length);
+              length += chunk.length;
+            },
+          }),
+        )
+        .catch(() => {}),
     ]);
     const { tail } = capture;
-    if (!tail || performance.now() >= deadline) return;
+    if (!tail || endedAt >= deadline) return;
     const code = end.type === "exit" ? end.code : end.type === "signal" ? 128 + end.signal : 0;
     if (code !== 0) {
       send({

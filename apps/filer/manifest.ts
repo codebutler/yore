@@ -29,6 +29,15 @@ export const manifest = {
   ],
   module: () => import("./index.ts"),
 
+  // Guest 9P2000.L bridge for peer Neighbors shares on port 5640 (keeps
+  // gateway-local VFS 9P on :564 untouched).
+  proxy: {
+    identity: "yore",
+    listen: [{ port: 5640, protocol: "9p" }],
+    dns: { zone: "files.internal" },
+    module: () => import("../../sdk/system/neighbors/proxy.ts"),
+  },
+
   // Scriptable surface — see docs/app-isolation.md §4.
   scriptClass: "Filer",
   scripting: () => import("./scripting.ts"),

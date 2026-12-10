@@ -50,6 +50,7 @@ import { Menu } from "../menu-tree.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, buttonColor, foregroundColor, transparentColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** What pressing a palette item does. */
 export type ToolPaletteItemKind = "tool" | "action" | "toggle";
@@ -210,11 +211,11 @@ export class ToolPalette<T extends string = string> extends Widget {
    *  outlive a rebuild, so a value set before `groups` still applies. */
   readonly #groupValues = new Map<string, Signal<string | null>>();
   readonly #groupShown = new Map<string, Signal<boolean>>();
-  #onPick: ((tool: T) => void) | null = null;
-  #onGroupPick: ((pick: ToolPaletteGroupPick) => void) | null = null;
-  #onAction: ((id: string) => void) | null = null;
-  #onToggle: ((id: string) => void) | null = null;
-  #onLock: ((tool: T) => void) | null = null;
+  readonly #onPick = new HandlerSlot<(tool: T) => void>();
+  readonly #onGroupPick = new HandlerSlot<(pick: ToolPaletteGroupPick) => void>();
+  readonly #onAction = new HandlerSlot<(id: string) => void>();
+  readonly #onToggle = new HandlerSlot<(id: string) => void>();
+  readonly #onLock = new HandlerSlot<(tool: T) => void>();
   /** Whether the tools drag out (`dragTools`). */
   readonly #toolDrag = signal(false);
   /** The roving tab stop: the last cell the keyboard or a click landed on,
@@ -394,7 +395,7 @@ export class ToolPalette<T extends string = string> extends Widget {
    * @wren-design
    */
   onPick(handler: (tool: T) => void): this {
-    this.#onPick = handler;
+    this.#onPick.set(handler);
     return this;
   }
 
@@ -435,7 +436,7 @@ export class ToolPalette<T extends string = string> extends Widget {
    *  armed (`locked`). Reported after the second click's `onPick`. */
   onLock(handler: (tool: T) => void): this {
     this.#makeLockable();
-    this.#onLock = handler;
+    this.#onLock.set(handler);
     return this;
   }
 
@@ -452,7 +453,7 @@ export class ToolPalette<T extends string = string> extends Widget {
 
   /** A tool of an `own` group was picked. */
   onGroupPick(handler: (pick: ToolPaletteGroupPick) => void): this {
-    this.#onGroupPick = handler;
+    this.#onGroupPick.set(handler);
     return this;
   }
 
@@ -470,7 +471,7 @@ export class ToolPalette<T extends string = string> extends Widget {
 
   /** An `action` item was pressed. */
   onAction(handler: (id: string) => void): this {
-    this.#onAction = handler;
+    this.#onAction.set(handler);
     return this;
   }
 
@@ -492,7 +493,7 @@ export class ToolPalette<T extends string = string> extends Widget {
   /** A `toggle` item was pressed: the app flips its option and sets
    *  `toggled` back. */
   onToggle(handler: (id: string) => void): this {
-    this.#onToggle = handler;
+    this.#onToggle.set(handler);
     return this;
   }
 
@@ -683,7 +684,7 @@ export class ToolPalette<T extends string = string> extends Widget {
         this.#activate(index);
         // The second click of a double-click: pick first, then lock.
         if (sample.clickCount > 1 && (item.kind ?? "tool") === "tool" && run.selection === null)
-          this.#onLock?.(item.id as T);
+          this.#onLock.get()?.(item.id as T);
       }),
     ).onKeyEvent((event): WidgetEventResponse | undefined => {
       if (event.kind !== "down" || event.composing) return;
@@ -737,10 +738,10 @@ export class ToolPalette<T extends string = string> extends Widget {
     const cell = this.#cells[index];
     if (!cell) return;
     const { item, run } = cell;
-    if (item.kind === "action") this.#onAction?.(item.id);
-    else if (item.kind === "toggle") this.#onToggle?.(item.id);
-    else if (run.selection === null) this.#onPick?.(item.id as T);
-    else this.#onGroupPick?.({ group: run.selection, tool: item.id });
+    if (item.kind === "action") this.#onAction.get()?.(item.id);
+    else if (item.kind === "toggle") this.#onToggle.get()?.(item.id);
+    else if (run.selection === null) this.#onPick.get()?.(item.id as T);
+    else this.#onGroupPick.get()?.({ group: run.selection, tool: item.id });
   }
 
   /** The cell a navigation key moves to, `index` itself at an edge, or null

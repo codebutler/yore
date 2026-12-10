@@ -5,10 +5,18 @@
 // hammering the network; page GETs are never cached — each navigation is a
 // real request, so the host's hit counter ticks once per genuine view.
 
-import { getActions, findPeerByPubkey } from "./lobby.ts";
+import { getActions, findPeerByPubkey, type NetWebActions } from "./lobby.ts";
 import { getIdentitySync } from "../../neighbors/identity.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { SELF } from "../../yorenet/internal/fabric.ts";
+import {
+  dialRendezvous,
+  getVerifiedRendezvousPeer,
+  onRendezvousResponse,
+  stopRendezvousClients,
+  type VerifiedRendezvousTarget,
+} from "./rendezvous.ts";
+import { serveLocal } from "./host.ts";
 import {
   KIND_INFO,
   KIND_GET,
@@ -36,6 +44,29 @@ const pending = new Map<
 const infoCache = new Map<string, { data: WebInfoData; ts: number }>();
 
 let started = false;
+let offRendezvousResp: (() => void) | null = null;
+
+/** Optional test override for pubkey rendezvous dialing/lookup. */
+export interface RendezvousResolverOverride {
+  getVerified(pubkey: string): VerifiedRendezvousTarget | null;
+  dial(pubkey: string): Promise<VerifiedRendezvousTarget | null>;
+  onResponse?(fn: (payload: unknown) => void): () => void;
+}
+let rendezvousOverride: RendezvousResolverOverride | null = null;
+
+/** Test seam: inject a deterministic pubkey rendezvous resolver. */
+export function setRendezvousResolverForTests(override: RendezvousResolverOverride | null): void {
+  rendezvousOverride = override;
+}
+
+function handleIncomingResp(payload: unknown): void {
+  if (!isWebRespPayload(payload)) return;
+  const entry = pending.get(payload.reqId);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  pending.delete(payload.reqId);
+  entry.resolve(payload);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -73,15 +104,12 @@ function isWebRespPayload(value: unknown): value is WebRespPayload {
 export function start() {
   if (started) return;
   const actions = getActions();
-  if (!actions) return;
-  actions.recvResp((payload: unknown) => {
-    if (!isWebRespPayload(payload)) return;
-    const entry = pending.get(payload.reqId);
-    if (!entry) return;
-    clearTimeout(entry.timer);
-    pending.delete(payload.reqId);
-    entry.resolve(payload);
-  });
+  if (actions) {
+    actions.recvResp(handleIncomingResp);
+  }
+  offRendezvousResp = rendezvousOverride?.onResponse
+    ? rendezvousOverride.onResponse(handleIncomingResp)
+    : onRendezvousResponse(handleIncomingResp);
   started = true;
 }
 
@@ -92,6 +120,9 @@ export function stop() {
   }
   pending.clear();
   infoCache.clear();
+  offRendezvousResp?.();
+  offRendezvousResp = null;
+  stopRendezvousClients();
   started = false;
 }
 
@@ -100,28 +131,74 @@ export function evictForPubkey(pubkey: string) {
 }
 
 /**
- * Map an app pubkey to a Trystero send target.
- * Lobby / hello today; pubkey rendezvous may replace this later (yore6 plan M8).
- * Returns SELF for our own key, a peerId string when known, or null if offline.
+ * Map an app pubkey to a Trystero send target (synchronous fast path).
+ * Checks SELF, then verified pubkey rendezvous (M8.3), then the optional
+ * discovery lobby. Returns SELF for our own key, a peerId string when known,
+ * or null if not yet connected.
  */
 export function resolvePeer(pubkey: string): string | typeof SELF | null {
   const self = getIdentitySync();
   if (self && pubkey === self.pubkey) return SELF;
+  const rv = rendezvousOverride
+    ? rendezvousOverride.getVerified(pubkey)
+    : getVerifiedRendezvousPeer(pubkey);
+  if (rv) return rv.peerId;
   return findPeerByPubkey(pubkey);
 }
 
-function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
-  // A request addressed to our own pubkey routes to the network layer's
-  // SELF target, which loops it back to our own host handler — the full
-  // req→serve→resp path a peer would take, no special-case here.
-  // resolvePeer is the swappable seam (lobby today; pubkey rendezvous later).
-  const target = resolvePeer(pubkey);
-  if (!target) return Promise.resolve({ ok: false, error: "EOFFLINE" });
-  const actions = getActions();
-  if (!actions) return Promise.resolve({ ok: false, error: "EOFFLINE" });
+async function resolvePeerChannel(
+  pubkey: string,
+): Promise<{ target: string | typeof SELF; actions: NetWebActions } | null> {
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey) {
+    const lobbyActions = getActions();
+    if (lobbyActions) return { target: SELF, actions: lobbyActions };
+    return null;
+  }
+
+  // Prefer already-verified pubkey rendezvous channel.
+  const cachedRv = rendezvousOverride
+    ? rendezvousOverride.getVerified(pubkey)
+    : getVerifiedRendezvousPeer(pubkey);
+  if (cachedRv) return { target: cachedRv.peerId, actions: cachedRv.actions };
+
+  // Dial the per-pubkey rendezvous room (Hyperswarm-style; lobby optional).
+  const dialedRv = rendezvousOverride
+    ? await rendezvousOverride.dial(pubkey)
+    : await dialRendezvous(pubkey);
+  if (dialedRv) return { target: dialedRv.peerId, actions: dialedRv.actions };
+
+  // Fallback to the optional discovery lobby (backward compatibility with
+  // peers that haven't joined their pubkey rendezvous room).
+  const lobbyPeer = findPeerByPubkey(pubkey);
+  const lobbyActions = getActions();
+  if (lobbyPeer && lobbyActions) {
+    return { target: lobbyPeer, actions: lobbyActions };
+  }
+  return null;
+}
+
+async function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
+  // Ensure rendezvous response dispatch is armed even if start() ran without lobby.
+  if (!offRendezvousResp) {
+    offRendezvousResp = rendezvousOverride?.onResponse
+      ? rendezvousOverride.onResponse(handleIncomingResp)
+      : onRendezvousResponse(handleIncomingResp);
+  }
 
   const reqId = newReqId();
   const req = { ...body, v: PROTOCOL_VERSION, reqId };
+
+  // Own-pubkey requests work via lobby SELF loopback when lobby is up, or
+  // direct in-process serveLocal when lobby is omitted.
+  const self = getIdentitySync();
+  if (self && pubkey === self.pubkey && !getActions()) {
+    return serveLocal(req);
+  }
+
+  const channel = await resolvePeerChannel(pubkey);
+  if (!channel) return { ok: false, error: "EOFFLINE" };
+
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       pending.delete(reqId);
@@ -129,7 +206,7 @@ function sendAndWait(pubkey: string, body: WebReqBody): Promise<WebResp> {
     }, REQ_TIMEOUT_MS);
     pending.set(reqId, { resolve, timer });
     try {
-      actions.sendReq(req, target);
+      channel.actions.sendReq(req, channel.target);
     } catch {
       clearTimeout(timer);
       pending.delete(reqId);

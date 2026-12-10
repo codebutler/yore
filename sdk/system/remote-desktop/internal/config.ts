@@ -2,6 +2,7 @@ import { property } from "../../bus.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { remoteDesktopInputActive } from "../../../platform/desktop-remote-input.ts";
 import { peerPolicy } from "../../yorenet/internal/peer-policy.ts";
+import { remoteDesktopWorkerTransport } from "./transport.ts";
 
 const KEY = "yore.remoteDesktop.serving";
 const CLIPBOARD_KEY = "yore.remoteDesktop.clipboard";
@@ -31,6 +32,8 @@ function parseMaxViewers(raw: string | null): number {
 export const enabled = property("yore.remoteDesktop.enabled", readLocalStorage(KEY) === "1");
 
 export function setEnabled(on: boolean): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setEnabled(on);
   // The host's physical input revokes control before routing. A remote
   // callback cannot persist its own future sharing permission.
   if (remoteDesktopInputActive()) return false;
@@ -45,6 +48,8 @@ export const clipboardSync = property<ClipboardSyncMode>(
 );
 
 export function setClipboardSync(mode: ClipboardSyncMode): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setClipboardSync(mode);
   if (remoteDesktopInputActive()) return false;
   const valid = parseClipboardMode(mode);
   if (valid !== mode && mode !== "off") return false;
@@ -59,6 +64,8 @@ export const maxViewers = property<number>(
 );
 
 export function setMaxViewers(count: number): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setMaxViewers(count);
   if (remoteDesktopInputActive()) return false;
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_VIEWERS_LIMIT) return false;
   writeLocalStorage(MAX_VIEWERS_KEY, String(count));
@@ -72,6 +79,8 @@ export const allowResize = property<boolean>(
 );
 
 export function setAllowResize(on: boolean): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setAllowResize(on);
   if (remoteDesktopInputActive()) return false;
   writeLocalStorage(ALLOW_RESIZE_KEY, on ? "1" : "0");
   allowResize.set(on);
@@ -84,6 +93,8 @@ export const audioEnabled = property<boolean>(
 );
 
 export function setAudioEnabled(on: boolean): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setAudioEnabled(on);
   if (remoteDesktopInputActive()) return false;
   writeLocalStorage(AUDIO_KEY, on ? "1" : "0");
   audioEnabled.set(on);
@@ -96,6 +107,8 @@ export const allowPointerLock = property<boolean>(
 );
 
 export function setAllowPointerLock(on: boolean): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.setAllowPointerLock(on);
   if (remoteDesktopInputActive()) return false;
   writeLocalStorage(POINTER_LOCK_KEY, on ? "1" : "0");
   allowPointerLock.set(on);

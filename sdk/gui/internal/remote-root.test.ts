@@ -1636,3 +1636,58 @@ test("overlay RemoteRoot + ShadowTree bridge patches and cross-tree outside-pres
   channel.port2.close();
   h.dispose();
 });
+
+test("ShadowTree forwards write-clipboard, set-text-selection, and overlay root measure", async () => {
+  const h = harness({ name: "commands" });
+  const btn = new Button("Copy");
+  const field = new Input().value("hello");
+  h.remote.child(btn).child(field);
+  await h.settle();
+
+  btn.writeClipboard("10.0.2.1:80");
+  field.selectAll();
+  await h.settle();
+
+  expect(
+    h.renderer.commands.some((cmd) => cmd.type === "write-clipboard" && cmd.text === "10.0.2.1:80"),
+  ).toBe(true);
+  expect(
+    h.renderer.commands.some(
+      (cmd) =>
+        cmd.type === "set-text-selection" &&
+        cmd.id === h.shadowOf(field.id).id &&
+        cmd.selection.start === 0,
+    ),
+  ).toBe(true);
+
+  // Overlay root registered via contentId can be measured before any children patch.
+  const overlayMain = createShadowNode("box");
+  widgetKernel(overlayMain).mount(h.renderer, "desktop");
+  const workerOverlayId = 7777 as WidgetId;
+  const results: unknown[] = [];
+  const overlayShadow = new ShadowTree({
+    root: overlayMain,
+    overlay: true,
+    contentId: workerOverlayId,
+    ref: -2,
+    post: (msg) => {
+      results.push(msg);
+      return 1;
+    },
+  });
+  h.renderer.commandResults.push({
+    type: "rect",
+    rect: { left: 10, top: 20, width: 200, height: 100, right: 210, bottom: 120 },
+  });
+  overlayShadow.applyCommand({ type: "measure", id: workerOverlayId }, 42);
+  expect(results).toContainEqual({
+    kind: "result",
+    to: 42,
+    result: {
+      type: "rect",
+      rect: { left: 10, top: 20, width: 200, height: 100, right: 210, bottom: 120 },
+    },
+  });
+  overlayShadow.dispose();
+  h.dispose();
+});

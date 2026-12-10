@@ -48,6 +48,7 @@ export const manifest = {
   ],
   help: "apps/settings-yorenet/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 
   // Guest IPv6 bridge — data eager, handlers lazy (sdk/system/vnet/internal/proxy/). Moved
   // verbatim from the retired Server app's manifest.

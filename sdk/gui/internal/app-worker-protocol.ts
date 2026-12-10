@@ -273,6 +273,28 @@ export type WorkerMessage =
   | { readonly seq: number; readonly kind: "overlay-dispose"; readonly overlay: WindowRef }
   /** Grab or release main's transient keyboard lane while a worker overlay is open. */
   | { readonly seq: number; readonly kind: "keyboard-grab"; readonly active: boolean }
+  /** Forward a worker bus signal emit to main's bus. */
+  | {
+      readonly seq: number;
+      readonly kind: "bus-emit";
+      readonly topic: string;
+      readonly payload: unknown;
+    }
+  /** Forward a worker bus property update to main's bus. */
+  | {
+      readonly seq: number;
+      readonly kind: "bus-set-property";
+      readonly topic: string;
+      readonly value: unknown;
+    }
+  /** Subscribe or unsubscribe from main's bus signals or properties. */
+  | {
+      readonly seq: number;
+      readonly kind: "bus-sub";
+      readonly kindOf: "signal" | "property";
+      readonly topic: string;
+      readonly active: boolean;
+    }
   /** The worker failed outside any request (an import error, an unhandled
    *  rejection in a handler). */
   | { readonly seq: number; readonly kind: "fault"; readonly message: string };
@@ -296,6 +318,14 @@ export interface WorkerViewport {
   readonly scale: number;
 }
 
+/** Mirrored desktop work area (viewport minus taskbar struts) for popovers and layout. */
+export interface WorkerWorkArea {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Mirrored screensaver config + active flag for synchronous reads in workers. */
 export interface WorkerScreensaverState {
   readonly config: {
@@ -303,6 +333,49 @@ export interface WorkerScreensaverState {
     readonly enabled: Readonly<Record<string, boolean>>;
   };
   readonly active: boolean;
+}
+
+/** Mirrored virtual-network config + status snapshot for synchronous reads in workers. */
+export interface WorkerVnetState {
+  readonly config: unknown;
+  readonly status: unknown;
+}
+
+/** Mirrored active Remote Desktop session metadata. */
+export interface WorkerRemoteDesktopSession {
+  readonly sid: string;
+  readonly peer: string;
+  readonly name: string;
+  readonly pubkey: string;
+  readonly control: boolean;
+}
+
+/** Mirrored Remote Desktop host availability + active sessions + control flag. */
+export interface WorkerRemoteDesktopState {
+  readonly availability: string;
+  readonly remoteControlActive: boolean;
+  readonly sessions: readonly WorkerRemoteDesktopSession[];
+}
+
+/** Mirrored net-web request log entry. */
+export interface WorkerWebRequestLogEntry {
+  readonly time: number;
+  readonly peer: string;
+  readonly kind: string;
+  readonly path: string;
+  readonly ok: boolean;
+  readonly error?: string;
+  readonly ms: number;
+}
+
+/** Mirrored net-web request log snapshot + lifetime counters. */
+export interface WorkerWebRequestLogSnapshot {
+  readonly log: readonly WorkerWebRequestLogEntry[];
+  readonly stats: {
+    readonly total: number;
+    readonly last: WorkerWebRequestLogEntry | null;
+    readonly peerCount: number;
+  };
 }
 
 /** The page state an app reads synchronously that the worker cannot (§ 4.2). */
@@ -318,13 +391,25 @@ export interface InitEnvironment {
   readonly automated: boolean;
   readonly colorScheme: "light" | "dark";
   readonly reducedMotion: boolean;
+  readonly effectsAvailable: boolean;
   readonly viewport: WorkerViewport;
+  readonly workArea: WorkerWorkArea | null;
   /** Safe read-only app catalog metadata (no loaders or mutable manifest refs). */
   readonly appsCatalog: readonly WorkerAppMeta[];
   /** App ids eligible as screen savers. */
   readonly eligibleSavers: readonly string[];
   /** Current screensaver config and active status. */
   readonly screensaver: WorkerScreensaverState;
+  /** Initial snapshot of cloneable main-thread system bus properties. */
+  readonly busProperties: Readonly<Record<string, unknown>>;
+  /** Current YoreNet open signaling relay count. */
+  readonly yorenetRelayCount: number;
+  /** Current Remote Desktop host availability, control lock, and active sessions. */
+  readonly remoteDesktop: WorkerRemoteDesktopState;
+  /** Optional virtual network config + status snapshot (desktop hosts). */
+  readonly vnet?: WorkerVnetState;
+  /** Optional net-web request log snapshot (desktop hosts). */
+  readonly webRequestLog?: WorkerWebRequestLogSnapshot;
   /** Whether the main host has bound a SpeechAudio playback backend. */
   readonly speechAudio: boolean;
   /** A snapshot of the desktop's local storage, for synchronous reads. */
@@ -447,7 +532,12 @@ export type MainMessage =
       readonly args: readonly unknown[];
     }
   /** Desktop viewport dimensions changed. */
-  | { readonly seq: number; readonly kind: "viewport"; readonly viewport: WorkerViewport }
+  | {
+      readonly seq: number;
+      readonly kind: "viewport";
+      readonly viewport: WorkerViewport;
+      readonly workArea: WorkerWorkArea | null;
+    }
   /** A key routed to the worker's active transient keyboard grab (open menu/popover). */
   | { readonly seq: number; readonly kind: "keyboard-event"; readonly sample: KeyValueSample }
   /** Lifecycle event from a main-thread speech audio playback owned by this worker. */
@@ -463,6 +553,46 @@ export type MainMessage =
       readonly seq: number;
       readonly kind: "screensaver-state";
       readonly state: WorkerScreensaverState;
+    }
+  /** Forwarded main-thread system bus signal. */
+  | {
+      readonly seq: number;
+      readonly kind: "bus-signal";
+      readonly topic: string;
+      readonly payload: unknown;
+    }
+  /** Forwarded main-thread system bus property update. */
+  | {
+      readonly seq: number;
+      readonly kind: "bus-property";
+      readonly topic: string;
+      readonly value: unknown;
+    }
+  /** Mirrored main-thread localStorage mutation (or full snapshot when key is null). */
+  | {
+      readonly seq: number;
+      readonly kind: "storage-change";
+      readonly key: string | null;
+      readonly value: string | null;
+      readonly entries?: readonly (readonly [string, string])[];
+    }
+  /** Updated virtual-network config + status snapshot. */
+  | { readonly seq: number; readonly kind: "vnet-state"; readonly state: WorkerVnetState }
+  /** Updated YoreNet relay count mirror. */
+  | { readonly seq: number; readonly kind: "yorenet-state"; readonly relayCount: number }
+  /** Updated Remote Desktop host availability / control lock / sessions mirror. */
+  | {
+      readonly seq: number;
+      readonly kind: "remote-desktop-state";
+      readonly state: WorkerRemoteDesktopState;
+    }
+  /** Updated net-web request log snapshot or entry event. */
+  | {
+      readonly seq: number;
+      readonly kind: "web-request-log";
+      readonly snapshot: WorkerWebRequestLogSnapshot;
+      readonly entry: WorkerWebRequestLogEntry | null;
+      readonly notify: boolean;
     }
   /** The answer to a service call. */
   | {

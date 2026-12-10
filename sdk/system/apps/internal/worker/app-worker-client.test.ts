@@ -506,7 +506,8 @@ test("the instance is ready with its published methods; its reads keep their typ
     );
     expect(await instance.catalog()).toEqual([]);
     expect(await refusal(instance.suspend())).toContain("lifecycle.onSuspend is not available");
-    expect(await refusal(instance.bus())).toContain("the system bus is not available");
+    // The system bus is now bridged across main ↔ worker (#2703 Stage 3b).
+    expect(await refusal(instance.bus())).toBe("resolved");
   } finally {
     await handle.terminate();
     for (const win of desktop.windows.slice()) win.dispose();

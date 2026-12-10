@@ -21,6 +21,7 @@ import { bindAppWorkers } from "./worker-factories.ts";
 import type { WidgetEventResponse } from "../../../../platform/renderer/types.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../../platform/storage-host.ts";
 import { bindMobileHost } from "../../../../platform/mobile.ts";
+import { installDesktopArea } from "../../../../platform/desktop-area.ts";
 import { UiEnvironment, type UiScheduler } from "../../../../platform/ui-environment.ts";
 import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
 import { themePalette } from "../../../../platform/theme-palette.ts";
@@ -37,6 +38,7 @@ import {
   type WindowRef,
   type WorkerMessage,
   type WorkerViewport,
+  type WorkerWorkArea,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
 import { attachHostServices, type UiHostServices } from "../../../../gui/internal/host-services.ts";
@@ -52,7 +54,8 @@ import { bindFileSystem, type FileSystemHost } from "../../../files/internal/fil
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
 import { setScriptingTellTransport } from "../../../scripting/internal/tell-transport.ts";
-import { markBusUnavailable } from "../../../bus.ts";
+import { deliverBridgedProperty, deliverBridgedSignal, installBusBridge } from "../../../bus.ts";
+import { installDesktopEnvironment } from "../../../environment/internal/ui-environment.ts";
 import type { AppRuntime } from "../app-runtime.ts";
 import type {
   AppCatalogMetadata,
@@ -205,8 +208,13 @@ let hostServices: UiHostServices = Object.freeze({});
 let workerEnvironment: UiEnvironment | null = null;
 let workerKeyboard: UiKeyboard | null = null;
 let workerViewport: WorkerViewport = { width: 1280, height: 800, scale: 1 };
+let workerWorkArea: WorkerWorkArea | null = null;
 const viewportListeners = new Set<() => void>();
 let serviceProxies: WorkerServiceProxyController | null = null;
+let mirroredStorage: Map<string, string> | null = null;
+let releaseDesktopEnv: (() => void) | null = null;
+let releaseDesktopArea: (() => void) | null = null;
+let releaseBusBridge: (() => void) | null = null;
 
 const EMPTY_FRAME_MIRROR: FrameMirror = Object.freeze({
   state: Object.freeze({
@@ -305,6 +313,7 @@ function createWorkerEnvironment(
   context: AppFactoryContext,
 ): UiEnvironment {
   workerViewport = { ...environment.viewport };
+  workerWorkArea = environment.workArea ? { ...environment.workArea } : null;
   const kb = new UiKeyboard();
   workerKeyboard = kb;
   let grabCount = 0;
@@ -574,6 +583,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
 
 function bindSeams(environment: InitEnvironment, context: AppFactoryContext): void {
   const local = new Map<string, string>(environment.storage);
+  mirroredStorage = local;
   const memory = (store: Map<string, string>, mirror: boolean): KeyValueStorage => ({
     get: (key) => store.get(key) ?? null,
     set: (key, value) => {
@@ -600,8 +610,8 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     },
   });
   // Widgets keep their state (a split's width, a dock's arrangement) in the
-  // same mirrored map, under the keys they use on the desktop. Windows,
-  // files, floating panels and engines are not offered in a worker yet.
+  // same mirrored map, under the keys they use on the desktop, and read files
+  // (`Image.file`, `FileList`, `FolderList`) through the process VFS.
   hostServices = Object.freeze({
     widgetState: Object.freeze({
       read: (key: string) => mirrored.get(key),
@@ -610,16 +620,56 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
         else mirrored.set(key, value);
       },
     }),
+    files: Object.freeze({
+      fileUrl: (path: string) => context.vfs.readURL(path),
+      listFolder: async (path: string) => {
+        const rows = (await context.vfs.list(path)) as ReadonlyArray<{
+          readonly name: string;
+          readonly type?: string;
+        }>;
+        return rows.map((entry) => ({
+          name: entry.name,
+          ...(entry.type !== undefined ? { type: entry.type } : {}),
+        }));
+      },
+      folder: (name: string) => context.vfs.folder(name as FolderName),
+    }),
   });
   workerEnvironment = createWorkerEnvironment(environment, context);
+  releaseDesktopEnv = installDesktopEnvironment(workerEnvironment);
+  // Bridge the system bus across main ↔ worker BEFORE importing the app so
+  // top-level `property()` declarations inherit main's live values and all
+  // signal/property traffic crosses transparently.
+  releaseBusBridge = installBusBridge({
+    initialProperties: environment.busProperties,
+    emit: (topic, payload) => {
+      post({ kind: "bus-emit", topic, payload });
+    },
+    setProperty: (topic, value) => {
+      post({ kind: "bus-set-property", topic, value });
+    },
+    subscribeSignal: (topic) => {
+      post({ kind: "bus-sub", kindOf: "signal", topic, active: true });
+    },
+    unsubscribeSignal: (topic) => {
+      post({ kind: "bus-sub", kindOf: "signal", topic, active: false });
+    },
+    subscribeProperty: (topic) => {
+      post({ kind: "bus-sub", kindOf: "property", topic, active: true });
+    },
+    unsubscribeProperty: (topic) => {
+      post({ kind: "bus-sub", kindOf: "property", topic, active: false });
+    },
+    trackProperty: (topic) => {
+      post({ kind: "bus-sub", kindOf: "property", topic, active: true });
+    },
+  });
   serviceProxies = installWorkerServiceProxies({
     environment,
     call,
     windowRefOf,
     unavailable,
   });
-  // The bus would be a private Map here that crosses to nothing.
-  markBusUnavailable(unavailable("the system bus").message);
   bindMobileHost({
     initializeShell: () => environment.mobile,
     coarsePointer: () => environment.touch,
@@ -725,10 +775,17 @@ async function releaseAppServices(): Promise<void> {
   } finally {
     for (const overlay of overlays.values()) overlay.dispose();
     overlays.clear();
+    releaseDesktopEnv?.();
+    releaseDesktopEnv = null;
+    releaseDesktopArea?.();
+    releaseDesktopArea = null;
     workerEnvironment?.dispose();
     workerEnvironment = null;
     serviceProxies?.release();
     serviceProxies = null;
+    releaseBusBridge?.();
+    releaseBusBridge = null;
+    mirroredStorage = null;
     releaseAppAudioAssets?.();
     releaseAppCompression?.();
   }
@@ -777,6 +834,20 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   releaseAppWorkers = bindAppWorkers();
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
+  // Install the mirrored DesktopArea AFTER importing the app module so it
+  // supersedes any module-load registration (such as windows/internal/index.ts,
+  // whose local workingArea() is 0×0 in an isolated worker).
+  releaseDesktopArea?.();
+  releaseDesktopArea = installDesktopArea({
+    workArea: () =>
+      workerWorkArea ?? {
+        left: 0,
+        top: 0,
+        width: workerViewport.width,
+        height: workerViewport.height,
+      },
+    normalFrame: () => null,
+  });
   dbg("imported", message.entry, `${(performance.now() - started).toFixed(1)}ms`);
   if (typeof module.create !== "function")
     throw new Error(`${message.app}'s entry exports no create()`);
@@ -970,6 +1041,7 @@ function handleMessage(message: MainMessage): void {
     }
     case "viewport":
       workerViewport = { ...message.viewport };
+      workerWorkArea = message.workArea ? { ...message.workArea } : null;
       for (const listener of Array.from(viewportListeners)) listener();
       return;
     case "keyboard-event": {
@@ -998,6 +1070,56 @@ function handleMessage(message: MainMessage): void {
       return;
     case "screensaver-state":
       serviceProxies?.updateScreensaverState(message.state);
+      return;
+    case "bus-signal":
+      if (message.topic === "vnet:state") serviceProxies?.updateVnetStatus(message.payload);
+      deliverBridgedSignal(message.topic, message.payload);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "bus-property":
+      deliverBridgedProperty(message.topic, message.value);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "storage-change":
+      if (mirroredStorage) {
+        if (message.key === null) {
+          mirroredStorage.clear();
+          if (message.entries) {
+            for (const [k, v] of message.entries) mirroredStorage.set(k, v);
+          }
+        } else if (message.value === null) {
+          mirroredStorage.delete(message.key);
+        } else {
+          mirroredStorage.set(message.key, message.value);
+        }
+        if (
+          message.key === null ||
+          message.key === "yore.monospaceFont" ||
+          message.key === "yore.codeFont" ||
+          message.key === "yore.monospaceFontSize" ||
+          message.key === "yore.codeFontSize"
+        ) {
+          serviceProxies?.syncTypographyFromStorage();
+        }
+      }
+      return;
+    case "vnet-state":
+      serviceProxies?.updateVnetState(message.state);
+      return;
+    case "yorenet-state":
+      serviceProxies?.updateYorenetRelayCount(message.relayCount);
+      return;
+    case "remote-desktop-state":
+      serviceProxies?.updateRemoteDesktopState(message.state);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "web-request-log":
+      serviceProxies?.handleWebRequestLog(message.snapshot, message.entry, message.notify);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
       return;
     case "ack":
       for (const remote of windows.values()) remote.root.acked(message.handled);

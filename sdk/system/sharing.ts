@@ -45,6 +45,7 @@ import {
   servingEnabledProp as shellServingProp,
   setServingEnabled as setShellServingNow,
 } from "./shell-server/config.ts";
+import { sharingWorkerTransport } from "./sharing/internal/transport.ts";
 
 /** Whether neighbors see this desktop's shared folders under `/Neighbors`. */
 export const fileSharing = sharingEnabledProp;
@@ -78,6 +79,8 @@ async function announce(paths: readonly string[]): Promise<void> {
 
 /** This desktop's name as its neighbors see it. */
 export async function computerName(): Promise<string> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.computerName();
   return (await getIdentity()).hostname;
 }
 
@@ -90,6 +93,8 @@ export async function setComputerName(
   name: string,
   options: SharingOptions = {},
 ): Promise<"saved" | "empty"> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.setComputerName(name);
   const trimmed = name.trim();
   if (!trimmed) return "empty";
   await checkProgramMay(options.program, "network");
@@ -107,6 +112,8 @@ export async function setComputerName(
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function setFileSharing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.setFileSharing(on);
   await checkProgramMay(options.program, "network");
   await setSharingEnabled(on);
 }
@@ -120,6 +127,8 @@ export async function shareFolder(
   path: string,
   options: SharingOptions = {},
 ): Promise<"added" | "reserved" | "duplicate"> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.shareFolder(path);
   if (isReserved(path)) return "reserved";
   const current = await getSharedPaths();
   if (current.includes(path)) return "duplicate";
@@ -135,6 +144,8 @@ export async function shareFolder(
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function unshareFolder(path: string, options: SharingOptions = {}): Promise<void> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.unshareFolder(path);
   await checkProgramMay(options.program, "network");
   const current = await getSharedPaths();
   await setSharedPaths(current.filter((p: string) => p !== path));
@@ -147,6 +158,8 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function setWebServing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.setWebServing(on);
   await checkProgramMay(options.program, "network");
   setWebServingNow(on);
 }
@@ -157,6 +170,8 @@ export async function setWebServing(on: boolean, options: SharingOptions = {}): 
  * A program is asked once whether it may change what this desktop shares.
  */
 export async function setShellServing(on: boolean, options: SharingOptions = {}): Promise<void> {
+  const remote = sharingWorkerTransport();
+  if (remote) return remote.setShellServing(on);
   await checkProgramMay(options.program, "network");
   setShellServingNow(on);
 }

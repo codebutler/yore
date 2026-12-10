@@ -42,4 +42,5 @@ export const manifest = {
   ],
   help: "apps/settings-display/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

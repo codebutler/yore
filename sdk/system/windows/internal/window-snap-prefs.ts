@@ -13,18 +13,21 @@ import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.t
 
 const KEY = "yore.desktop.snap";
 
-let cached: boolean | undefined;
-
-function load(): boolean {
-  if (cached !== undefined) return cached;
-  const on = readLocalStorage(KEY) !== "0";
-  cached = on;
-  return on;
-}
+let cached: boolean | null = null;
 
 /** Whether windows snap to the desktop's 10-pixel grid as they move and resize. */
 export function snapEnabled(): boolean {
-  return load();
+  const stored = readLocalStorage(KEY);
+  if (stored === "0") {
+    cached = false;
+    return false;
+  }
+  if (stored === "1") {
+    cached = true;
+    return true;
+  }
+  if (cached !== null) return cached;
+  return true;
 }
 
 /** Turns snapping windows to the grid on or off (remembered). */

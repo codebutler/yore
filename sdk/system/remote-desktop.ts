@@ -7,6 +7,7 @@ import {
   onRemoteDesktopClientActivity,
   remoteDesktopClientActive,
 } from "./remote-desktop/internal/client-activity.ts";
+import { remoteDesktopWorkerTransport } from "./remote-desktop/internal/transport.ts";
 
 export type RemoteDesktopAvailability =
   | "ready"
@@ -17,6 +18,8 @@ export type RemoteDesktopAvailability =
   | "capture-unavailable";
 
 export function remoteDesktopAvailability(): RemoteDesktopAvailability {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.availability();
   if (networkState.get() !== "online") return "offline";
   if (isPageHidden()) return "hidden";
   if (screensaverActive.get()) return "screensaver";
@@ -30,6 +33,8 @@ export function remoteDesktopAvailable(): boolean {
 }
 
 export function onRemoteDesktopAvailabilityChanged(listener: () => void): () => void {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.onAvailabilityChanged(listener);
   const offCapture = desktopCapture()?.onChanged(listener) ?? (() => {});
   const offSaver = screensaverActive.on(listener);
   const offClient = onRemoteDesktopClientActivity(listener);
@@ -69,5 +74,7 @@ export const remoteDesktopPeers = access.state;
 /** Forgets a requester's trust or block so they are asked again. False while
  *  a remote viewer is driving this desktop. */
 export function forgetRemoteDesktopPeer(pubkey: string): boolean {
+  const remote = remoteDesktopWorkerTransport();
+  if (remote) return remote.forgetPeer(pubkey);
   return access.forget(pubkey);
 }

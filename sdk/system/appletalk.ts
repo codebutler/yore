@@ -33,6 +33,7 @@
 
 import { property, type BusProperty } from "./bus.ts";
 import { OFF, type AppleTalkStatus } from "./appletalk/internal/service.ts";
+import { appleTalkWorkerTransport } from "./appletalk/internal/transport.ts";
 
 export type { AppleTalkState, AppleTalkStatus } from "./appletalk/internal/service.ts";
 
@@ -77,6 +78,8 @@ export async function startAppleTalk(): Promise<void> {
  * ```
  */
 export async function confirmMacWritesStop(action: string): Promise<boolean> {
+  const remote = appleTalkWorkerTransport();
+  if (remote) return remote.confirmMacWritesStop(action);
   const status = appleTalkStatus.get();
   if (!started || status.state !== "serving" || !status.macs.length) return true;
   const writing = (await started).filesBeingWritten;

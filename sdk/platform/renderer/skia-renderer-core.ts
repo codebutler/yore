@@ -64,7 +64,13 @@ import {
 import { inverseTransformPoint, isIdentityTransform, transformPoint } from "./paint-transform.ts";
 import { SLIDER_DEFAULTS, sliderGeometry, sliderPointerFraction } from "./slider-defaults.ts";
 import { glyphRaster } from "./glyph-layout.ts";
-import { clientBoxRect, paddingBoxRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import {
+  clientBoxRect,
+  outlineRect,
+  paddingBoxRect,
+  roundedBox,
+  roundedBoxContains,
+} from "./box-geometry.ts";
 import type {
   SkiaApi as CanvasKit,
   SkiaSurface as Surface,
@@ -2616,12 +2622,30 @@ export class SkiaTree {
             view = band.rest;
           }
         }
-        // What it paints over its children near its edges.
-        let depth = 0;
+        // What it paints over its children near its edges: its outline
+        // where the painter draws it (beside its scroll bars, or outside
+        // it), a pixel either side; its edge strokes.
         const outline = paint.outline;
-        if (outline && outline !== "none") depth = Math.max(depth, -outline.offset + outline.width);
-        if (paint.edgeStrokes) depth = Math.max(depth, 8);
-        if (depth > 0) bands.push({ box: laid.rect, depth: depth + 2 });
+        if (outline && outline !== "none") {
+          const ring = outlineRect(
+            laid.rect,
+            outline,
+            laid.scrollbarGutter,
+            node.kind === "code-editor" ? (this.painter.editor(at)?.gutterWidth ?? 0) : 0,
+          );
+          bands.push({
+            box: {
+              left: ring.left - 1,
+              top: ring.top - 1,
+              right: ring.right + 1,
+              bottom: ring.bottom + 1,
+              width: ring.width + 2,
+              height: ring.height + 2,
+            },
+            depth: outline.width + 2,
+          });
+        }
+        if (paint.edgeStrokes) bands.push({ box: laid.rect, depth: 10 });
         if (node.kind === "application-window" && child !== null)
           try {
             const viewport = this.layout.windowBodyViewport(child);
@@ -2643,7 +2667,12 @@ export class SkiaTree {
       if (!plan) return `a move of part of a pixel (${String(move.dx)}, ${String(move.dy)})`;
       if (plan.copy) copies.push(plan.copy);
       damage.push(...plan.exposed, ...overlaps);
-      for (const band of bands) damage.push(...edgeBand(band.box, band.depth, view));
+      // Paint over the content near the view's edges stays where it is,
+      // so the copy moves its old pixels: repaint them there as well.
+      for (const band of bands) {
+        const parts = edgeBand(band.box, band.depth, view);
+        damage.push(...parts, ...carriedDamage(parts, view, move));
+      }
       // The scroll bars, beside the viewport.
       const padding = paddingBoxRect(item.rect, style);
       if (view.right < padding.right)

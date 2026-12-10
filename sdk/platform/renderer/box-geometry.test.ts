@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { roundedBox, roundedBoxContains } from "./box-geometry.ts";
+import { outlineRect, roundedBox, roundedBoxContains } from "./box-geometry.ts";
 import type { PaintState, Rect } from "./types.ts";
 
 const rect: Rect = {
@@ -95,4 +95,23 @@ test("padding geometry clamps borders thicker than the box", () => {
       "padding",
     ).rect,
   ).toEqual({ left: 40, top: 30, right: 40, bottom: 30, width: 0, height: 0 });
+});
+
+test("an inset outline stops at the scroll bars; an outer one surrounds the box", () => {
+  const gutter = { right: 16, bottom: 12 };
+  // Inset 2, 1 wide: its outer edge 1 inside the box, beside the bars and
+  // after a code editor's line numbers.
+  expect(outlineRect(rect, { offset: -2, width: 1 }, gutter, 30)).toMatchObject({
+    left: 31,
+    top: 1,
+    right: 83,
+    bottom: 27,
+  });
+  // Outside the box, the bars and line numbers are inside it.
+  expect(outlineRect(rect, { offset: 1, width: 2 }, gutter, 30)).toMatchObject({
+    left: -3,
+    top: -3,
+    right: 103,
+    bottom: 43,
+  });
 });

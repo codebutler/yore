@@ -636,3 +636,32 @@ test("an overlay that leaves the view in the scrolled frame leaves no copy of it
       }
     }
 });
+
+test("an inset outline beside a scroll bar is repainted where it is drawn", async () => {
+  // A list's dashed inset outline stops at its bar, not its border box:
+  // its right side lies inside the copied view.
+  for (const top of [7, 11, 7.5]) {
+    const h = shiftWindow((rows) => {
+      const scroller = new Box()
+        .w(260)
+        .h(180)
+        .scrollY()
+        .flexCol()
+        .background(Color.rgb(255, 255, 255))
+        .outline(Color.rgb(0, 0, 255), 1, -2, "dashed")
+        .children(rows);
+      const stage = new Box()
+        .flexCol()
+        .p(8)
+        .children([new Text("Ring"), scroller]);
+      return { stage, scroller };
+    });
+    try {
+      h.root.reveal(false);
+      await h.settle();
+      expect({ top, ...h.step(top) }).toEqual({ top, copy: top !== 7.5, maximum: 0 });
+    } finally {
+      h.dispose();
+    }
+  }
+});

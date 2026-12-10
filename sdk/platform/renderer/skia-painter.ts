@@ -44,6 +44,7 @@ import {
 } from "./widget-defaults.ts";
 import {
   clientBoxRect,
+  outlineRect,
   roundedBox,
   paddingBoxRect,
   spreadRoundedBox,
@@ -2357,25 +2358,16 @@ export class SkiaPainter {
               canvas.restore();
               ownOverflowClip = false;
             }
-            const out = style.outline,
-              offset = out.offset + out.width;
+            const out = style.outline;
             // Inset outlines frame the client area, beside the scrollbars.
-            const gutter = out.offset < 0 ? item.scrollbarGutter : undefined;
-            const left =
-              rect.left +
-              (out.offset < 0 && node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0);
-            const right = rect.right - (gutter?.right ?? 0);
-            const bottom = rect.bottom - (gutter?.bottom ?? 0);
             this.#border(
               canvas,
-              {
-                left: left - offset,
-                right: right + offset,
-                top: rect.top - offset,
-                bottom: bottom + offset,
-                width: right - left + offset * 2,
-                height: bottom - rect.top + offset * 2,
-              },
+              outlineRect(
+                rect,
+                out,
+                item.scrollbarGutter,
+                node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0,
+              ),
               { ...out, pattern: out.pattern ?? "solid" },
               foreground,
             );

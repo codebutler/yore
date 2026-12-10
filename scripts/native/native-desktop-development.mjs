@@ -38,8 +38,6 @@ export async function nativeDesktopBuildFingerprint({
     for (const name of (await readdir(directory, { recursive: true })).sort())
       if (/\.(?:cc|mm|h)$/.test(name)) await add(resolve(directory, name));
   }
-  for (const name of ["native-input-sdl.cc", "native-input-sdl.h", "native-input-codec.h"])
-    await add(resolve(repository, "sdk/platform/native/macos-helper", name));
   for (const name of [
     "build-skia-ffi.mjs",
     "build-skia-dependencies.mjs",

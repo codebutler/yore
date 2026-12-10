@@ -146,7 +146,7 @@ const sources = [
   "../macos/menu-bar.mm",
   "text-accessibility.mm",
   "accessibility-tree.mm",
-  "../macos-helper/native-input-sdl.cc",
+  "native-input-sdl.cc",
 ].map((name) => join(native, name));
 const headers = [
   "abi.h",
@@ -157,8 +157,8 @@ const headers = [
   "../macos/menu-bar.h",
   "text-accessibility.h",
   "accessibility-tree.h",
-  "../macos-helper/native-input-sdl.h",
-  "../macos-helper/native-input-codec.h",
+  "native-input-sdl.h",
+  "native-input-codec.h",
 ].map((name) => join(native, name));
 const flags = [
   "-std=c++20",

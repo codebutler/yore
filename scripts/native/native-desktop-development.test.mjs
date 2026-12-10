@@ -15,13 +15,11 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
   const repository = await mkdtemp(join(tmpdir(), "yore-native-inputs-"));
   try {
     const source = join(repository, "sdk/platform/native/skia");
-    const helper = join(repository, "sdk/platform/native/macos-helper");
     const scripts = join(repository, "scripts/native");
     const sdl = join(repository, "sdl");
     const cache = join(repository, "cache");
     for (const directory of [
       source,
-      helper,
       scripts,
       join(sdl, "include"),
       join(sdl, "lib"),
@@ -30,7 +28,7 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
     ])
       await mkdir(directory, { recursive: true });
     for (const name of ["native-input-sdl.cc", "native-input-sdl.h", "native-input-codec.h"])
-      await writeFile(join(helper, name), name);
+      await writeFile(join(source, name), name);
     for (const name of [
       "build-skia-ffi.mjs",
       "build-skia-dependencies.mjs",

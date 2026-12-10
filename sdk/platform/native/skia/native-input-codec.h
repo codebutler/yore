@@ -1,7 +1,5 @@
 #pragma once
 
-#include "transport-core.h"
-
 #include <array>
 #include <cstddef>
 #include <cstdint>

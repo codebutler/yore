@@ -1,4 +1,4 @@
-#include "../macos-helper/native-input-sdl.h"
+#include "native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
 #import "file-receive.h"

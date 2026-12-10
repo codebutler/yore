@@ -66,9 +66,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "text-accessibility.mm",
     "accessibility-tree.h",
     "accessibility-tree.mm",
-    "../macos-helper/native-input-sdl.cc",
-    "../macos-helper/native-input-sdl.h",
-    "../macos-helper/native-input-codec.h",
+    "native-input-sdl.cc",
+    "native-input-sdl.h",
+    "native-input-codec.h",
   ].map((name) => join(native, name));
   if (angleSource)
     inputs.push(
@@ -132,7 +132,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "../macos/menu-bar.mm"),
     join(native, "text-accessibility.mm"),
     join(native, "accessibility-tree.mm"),
-    join(native, "../macos-helper/native-input-sdl.cc"),
+    join(native, "native-input-sdl.cc"),
     ...archives.map((entry) => join(cache, entry.path)),
     "-L" + join(sdl, "lib"),
     "-lSDL3",

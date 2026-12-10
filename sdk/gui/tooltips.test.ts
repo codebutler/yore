@@ -3,7 +3,7 @@ import { Text } from "./internal/widgets/text.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { Box } from "./internal/widgets/box.ts";
-import { tooltipPlacement } from "./internal/tooltips.ts";
+import { dismissTooltip, tooltipPlacement } from "./internal/tooltips.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import type { WidgetEvent } from "../platform/renderer/types.ts";
 
@@ -157,6 +157,26 @@ test("disabled controls still explain themselves, but hidden and inert trees do 
   expect(environment.mountedRoots).toBe(1);
   root.inert(false).visible(false);
   tree.events(pointer(button.id, "enter"));
+  scheduler.advance(350);
+  expect(environment.mountedRoots).toBe(1);
+  environment.dispose();
+});
+
+test("dismissTooltip hides an active tooltip and cancels a pending hover timer", () => {
+  const { environment, renderer, scheduler } = recordingEnvironment();
+  const target = new Box().tooltip("Linux");
+  const original = renderer.command.bind(renderer);
+  renderer.command = (tree, command) =>
+    command.type === "measure" ? { type: "rect", rect: bounds } : original(tree, command);
+  environment.mount(target);
+  const tree = renderer.mounts[0];
+  tree.events(pointer(target.id, "enter"));
+  scheduler.advance(350);
+  expect(environment.mountedRoots).toBe(2);
+  dismissTooltip(environment);
+  expect(environment.mountedRoots).toBe(1);
+  tree.events(pointer(target.id, "enter"));
+  dismissTooltip(environment);
   scheduler.advance(350);
   expect(environment.mountedRoots).toBe(1);
   environment.dispose();

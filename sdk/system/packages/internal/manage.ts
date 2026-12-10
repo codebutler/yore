@@ -15,6 +15,7 @@ import {
   APPS,
   listRunningProcesses,
   listActiveServices,
+  serviceUsesPackage,
   quitApp,
 } from "../../apps.ts";
 import { moveToTrash, stat } from "../../files.ts";
@@ -50,7 +51,9 @@ export function runningOwner(pkgId: string): string | null {
   const running =
     listRunningProcesses().some((p: { id: string }) => p.id === owner) ||
     listActiveServices().some((s: { id: string }) => s.id === owner);
-  return running ? owner : null;
+  if (!running) return null;
+  if (serviceUsesPackage(owner, pkgId) === false) return null;
+  return owner;
 }
 
 /** Quit the package's running owner (if any) and wait — bounded — for it to

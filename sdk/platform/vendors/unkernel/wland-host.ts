@@ -157,6 +157,7 @@ export async function attachWland(
       csd?: boolean;
       floatingCsd?: boolean;
       minimized?: boolean;
+      unmapped?: boolean;
       initialRequests?: Map<string, WlToPage>;
       limits?: Extract<WlToPage, { w: "size-limits" }>;
     }
@@ -186,6 +187,7 @@ export async function attachWland(
     synthShift = false;
     engine.key(conn, time, KEY_LEFTSHIFT, false);
   }
+  let requestTick = () => {};
   function send(m: WlToPage, transfer: Transferable[] = []) {
     port.postMessage(m, transfer);
   }
@@ -218,7 +220,12 @@ export async function attachWland(
     logWayland("unmap", id);
     send({ w: "destroy", id });
     const m = metadata.get(id);
-    if (m) delete m.csd;
+    if (m) {
+      delete m.csd;
+      m.unmapped = true;
+    } else {
+      metadata.set(id, { unmapped: true });
+    }
     const [c, n] = id.split("-").map(Number);
     if (c !== undefined && n !== undefined) displays.get(c)?.remove(n);
     if (hover === id) {
@@ -310,6 +317,7 @@ export async function attachWland(
         hotspots.set(e.conn, e);
         if (e.surface) showCursor(e.conn);
         else send({ w: "cursor", name: e.cursor });
+        requestTick();
         break;
       case "title":
         meta().title = clientDisplayTitle(e);
@@ -396,6 +404,7 @@ export async function attachWland(
               );
           }
           if (hotspots.get(e.conn)?.surface === e.surface) showCursor(e.conn);
+          requestTick();
           return;
         }
         if (
@@ -454,6 +463,8 @@ export async function attachWland(
         const changed = d.viewport(e.surface, geom);
         if (!surfaces.has(id)) {
           const parent = popup ? String(e.conn) + "-" + String(e.root) : undefined;
+          const remap = !popup && Boolean(m.unmapped);
+          delete m.unmapped;
           surfaces.set(id, parent);
           const origin = popup ? d.views.get(e.root)?.box : undefined;
           logWayland(
@@ -473,6 +484,7 @@ export async function attachWland(
             title: m.title ?? "",
             width: geom.width,
             height: geom.height,
+            ...(remap ? { remap: true as const } : {}),
           });
           if (m.limits) send(m.limits);
           for (const request of m.initialRequests?.values() ?? []) send(request);
@@ -541,31 +553,18 @@ export async function attachWland(
       : (fn) => {
           setTimeout(fn, 16);
         };
-  // One tick on the worker's next frame, for input the engine holds until a
-  // tick (pointer motion is coalesced there).
+  // One tick on the worker's next frame, for input and cursor updates the
+  // engine holds until a tick (pointer motion is coalesced there, and animated
+  // cursors advance via cursor-surface frame callbacks).
   let tickQueued = false;
-  function requestTick() {
+  requestTick = () => {
     if (tickQueued) return;
     tickQueued = true;
     frame(() => {
       tickQueued = false;
       tick();
     });
-  }
-  // A slow tick while any surface is visible, so whatever the engine does on
-  // a tick besides frame callbacks (an animated cursor, a frame request we
-  // were not told about) still happens when no frame comes due. Worker only.
-  const SAFETY_TICK_MS = 250;
-  const safety = setInterval(() => {
-    if (tickQueued || (lastTick !== undefined && performance.now() - lastTick < SAFETY_TICK_MS))
-      return;
-    for (const d of displays.values())
-      for (const v of d.views.values())
-        if (v.visible && v.target) {
-          tick();
-          return;
-        }
-  }, SAFETY_TICK_MS);
+  };
   let selfPaced = false;
   function selfPacedFrame() {
     selfPaced = false;
@@ -719,6 +718,18 @@ export async function attachWland(
           hover = target;
           hoverView = m.id;
         }
+        if (m.kind === "wheel") {
+          if (m.dy) {
+            const v120 = Math.round(m.dy * 1.2) || Math.sign(m.dy);
+            engine.pointerAxis(conn, time, 0, m.dy, v120);
+          }
+          if (m.dx) {
+            const v120 = Math.round(m.dx * 1.2) || Math.sign(m.dx);
+            engine.pointerAxis(conn, time, 1, m.dx, v120);
+          }
+          requestTick();
+          break;
+        }
         engine.pointerMotion(conn, time, hit.x, hit.y);
         // The engine coalesces motion and sends it on its next tick.
         requestTick();
@@ -728,8 +739,6 @@ export async function attachWland(
             engine.pointerButton(conn, time, 0x110 + i, !!(m.buttons & bit));
         }
         buttons = m.buttons;
-        if (m.dy) engine.pointerAxis(conn, time, 0, m.dy, 0);
-        if (m.dx) engine.pointerAxis(conn, time, 1, m.dx, 0);
         break;
       }
       case "close":
@@ -743,8 +752,10 @@ export async function attachWland(
         break;
     }
   };
+  port.onmessageerror = () => {
+    console.warn("[linux] Wayland worker port messageerror");
+  };
   return () => {
-    clearInterval(safety);
     for (const d of displays.values()) d.clear();
     displays.clear();
     acked.clear();

@@ -3,6 +3,7 @@ import { bindTestStorage } from "../../../platform/storage-test-fixture.ts";
 import { createUnkernelService } from "./unkernel-service.ts";
 import { failureMessage } from "../../../platform/vendors/unkernel/dispatch.ts";
 import { UnsupportedJspiError } from "../../../platform/vendors/unkernel/protocol.ts";
+import { DebianImageUnavailableError } from "../../../system/packages/internal/linux-debian-channel.ts";
 import type {
   FromWorker,
   ToWorker,
@@ -26,8 +27,12 @@ function setup(
   const posts: ToWorker[] = [];
   let emit!: (m: FromWorker) => void;
   let version: string | null = null;
+  let pendingReset = false;
   const notify = mock(() => {}),
-    erase = mock(async () => {});
+    erase = mock(async () => {}),
+    checkSupport = mock(() =>
+      fail ? Promise.reject(new UnsupportedJspiError()) : Promise.resolve(),
+    );
   const terminate = mock(() => {}),
     release = mock(() => Promise.resolve()),
     prune = mock(() => Promise.resolve());
@@ -57,7 +62,14 @@ function setup(
     prune,
     erase,
     notify,
+    pendingReset: () => pendingReset,
+    setPendingReset: (p) => {
+      pendingReset = p;
+    },
+    checkSupport,
   };
+  let netPeer: MessagePort | undefined;
+  let startCount = 0;
   const service = createUnkernelService({
     network: {
       enable,
@@ -83,50 +95,60 @@ function setup(
     memoryMiB: () => 2048,
     cpus: () => 4,
     shutdownTimeoutMs: 15,
-    startEngine: () => ({
-      ports: {
-        wayland: new MessageChannel().port1,
-        vsock: new MessageChannel().port1,
-        net: new MessageChannel().port1,
-      } as EnginePorts,
-      on(cb) {
-        emit = cb;
-        return () => {};
-      },
-      terminate,
-      post(m) {
-        posts.push(m);
-        if (m.t === "check-support")
-          queueMicrotask(() => {
-            emit(fail ? failureMessage(m, new UnsupportedJspiError()) : { t: "supported" });
-          });
-        if (m.t === "exec-detached")
-          queueMicrotask(() => {
-            emit(execReply);
-          });
-        if (m.t === "boot")
-          queueMicrotask(() => {
-            beforeBooted();
-            emit(
-              fail
-                ? { t: "error", message: "JSPI unavailable", code: "unsupported-jspi", op: "boot" }
-                : { t: "booted", ms: 1 },
-            );
-          });
-        if (m.t === "shutdown" && shutdown !== "silent")
-          queueMicrotask(() => {
-            emit(
-              shutdown === "timeout"
-                ? {
-                    t: "error",
-                    op: "shutdown",
-                    message: "Changes disk sync timed out during shutdown",
-                  }
-                : { t: "exited" },
-            );
-          });
-      },
-    }),
+    startEngine: () => {
+      startCount++;
+      const netChannel = new MessageChannel();
+      netPeer = netChannel.port2;
+      return {
+        ports: {
+          wayland: new MessageChannel().port1,
+          vsock: new MessageChannel().port1,
+          net: netChannel.port1,
+        } as EnginePorts,
+        on(cb) {
+          emit = cb;
+          return () => {};
+        },
+        terminate,
+        post(m) {
+          posts.push(m);
+          if (m.t === "check-support")
+            queueMicrotask(() => {
+              emit(fail ? failureMessage(m, new UnsupportedJspiError()) : { t: "supported" });
+            });
+          if (m.t === "exec-detached")
+            queueMicrotask(() => {
+              emit(execReply);
+            });
+          if (m.t === "boot")
+            queueMicrotask(() => {
+              beforeBooted();
+              emit(
+                fail
+                  ? {
+                      t: "error",
+                      message: "JSPI unavailable",
+                      code: "unsupported-jspi",
+                      op: "boot",
+                    }
+                  : { t: "booted", ms: 1 },
+              );
+            });
+          if (m.t === "shutdown" && shutdown !== "silent")
+            queueMicrotask(() => {
+              emit(
+                shutdown === "timeout"
+                  ? {
+                      t: "error",
+                      op: "shutdown",
+                      message: "Changes disk sync timed out during shutdown",
+                    }
+                  : { t: "exited" },
+              );
+            });
+        },
+      };
+    },
     resolveImage: () =>
       Promise.resolve({
         version: "2",
@@ -142,6 +164,10 @@ function setup(
     service,
     deps: () => deps,
     devices,
+    checkSupport,
+    startCount: () => startCount,
+    netPeer: () => netPeer,
+    networkListenerCount: () => networkListeners.size,
     setNetwork(on: boolean) {
       enabled = on;
       for (const fn of networkListeners) fn();
@@ -212,20 +238,24 @@ test("deduplicates boot, passes image, cache and sanitized identity", async () =
     cmdline: "console=hvc0 rdinit=/init kw.wayland=1 yore.user=spike yore.host=my-pc",
   });
 });
-test("a cold full Reset checks worker support before erasing and booting", async () => {
+test("a cold full Reset checks support without spawning a probe worker before erasing and booting", async () => {
   const f = setup();
   await f.service.reset({ deleteHome: true });
-  expect(f.posts.map((m) => m.t)).toEqual(["check-support", "boot"]);
+  expect(f.checkSupport).toHaveBeenCalledTimes(1);
+  expect(f.startCount()).toBe(1);
+  expect(f.posts.map((m) => m.t)).toEqual(["boot"]);
   expect(f.erase).toHaveBeenCalledTimes(1);
   expect(f.service.isBooted()).toBe(true);
   await f.service.shutdown();
 });
-test("an unsupported cold Reset leaves both the changes disk and system untouched", async () => {
+test("an unsupported cold Reset leaves both the changes disk and system untouched without spawning a worker", async () => {
   for (const deleteHome of [true, false]) {
     const f = setup(true);
     const error = await f.service.reset({ deleteHome }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(UnsupportedJspiError);
-    expect(f.posts).toEqual([{ t: "check-support" }]);
+    expect(f.checkSupport).toHaveBeenCalledTimes(1);
+    expect(f.startCount()).toBe(0);
+    expect(f.posts).toEqual([]);
     expect(f.erase).not.toHaveBeenCalled();
     expect(f.release).toHaveBeenCalledTimes(1);
   }
@@ -520,4 +550,219 @@ test("with GL scanout on, the GPU starts before boot and stops on shutdown and o
   } finally {
     unbind();
   }
+});
+
+test("pending reset survives a failed boot and reload, then clears after succeeding", async () => {
+  const store = new Map<string, string>();
+  const unbind = bindTestStorage(store);
+  try {
+    let failBoot = true;
+    const makeService = () => {
+      const posts: ToWorker[] = [];
+      let emit!: (m: FromWorker) => void;
+      const svc = createUnkernelService({
+        deps: {
+          identity: () => Promise.resolve({ screenName: "alice", host: "yore" }),
+          lock: () => Promise.resolve({ release: () => Promise.resolve() }),
+          persist: () => Promise.resolve(true),
+          version: () => "2",
+          record: () => {},
+          erase: () => Promise.resolve(),
+          prune: () => Promise.resolve(),
+          notify: () => {},
+          checkSupport: () => Promise.resolve(),
+        },
+        attach: {
+          gpu: () => () => {},
+          sound: () => () => {},
+          files: () => () => {},
+          wayland: () => Promise.resolve(Object.assign(() => {}, { expectTrayPopup() {} })),
+        },
+        network: {
+          enable: () => Promise.resolve(),
+          addPort: () => ({ id: "p", detach() {} }),
+          isEnabled: () => false,
+          loadEnabledPref: () => false,
+          onStateChange: () => () => {},
+        },
+        resolveImage: () =>
+          Promise.resolve({
+            version: "2",
+            abi: 4,
+            url: "https://example.org/d",
+            bytes: 512,
+            sha256: "abc",
+          }),
+        startEngine: () => ({
+          ports: {
+            wayland: new MessageChannel().port1,
+            vsock: new MessageChannel().port1,
+            net: new MessageChannel().port1,
+          } as EnginePorts,
+          on(cb) {
+            emit = cb;
+            return () => {};
+          },
+          terminate() {},
+          post(m) {
+            posts.push(m);
+            if (m.t === "boot")
+              queueMicrotask(() => {
+                emit(
+                  failBoot
+                    ? { t: "error", op: "boot", message: "offline" }
+                    : { t: "booted", ms: 1 },
+                );
+              });
+            if (m.t === "shutdown")
+              queueMicrotask(() => {
+                emit({ t: "exited" });
+              });
+          },
+        }),
+      });
+      return { svc, posts };
+    };
+    const first = makeService();
+    await first.svc.reset({ deleteHome: false }).catch(() => {});
+    expect(cmdline(first.posts[0])).toContain("yore.reset=system");
+
+    // Simulate reload: fresh service instance picks up persisted pendingReset
+    failBoot = false;
+    const second = makeService();
+    await second.svc.ensureBooted();
+    expect(cmdline(second.posts[0])).toContain("yore.reset=system");
+    await second.svc.shutdown();
+
+    // Next boot after success no longer carries yore.reset=system
+    await second.svc.ensureBooted();
+    expect(cmdline(second.posts.at(-1))).not.toContain("yore.reset");
+    await second.svc.shutdown();
+  } finally {
+    unbind();
+  }
+});
+
+test("image-change notice is not repeated across failed retries for the same version", async () => {
+  const f = setup(true);
+  f.old();
+  await f.service.ensureBooted().catch(() => {});
+  await f.service.ensureBooted().catch(() => {});
+  expect(f.notify).toHaveBeenCalledTimes(1);
+});
+
+test("image-unavailable boot error maps to DebianImageUnavailableError and sets fallbackOffered", async () => {
+  const progress: Array<{ stage: string; fallbackOffered?: boolean }> = [];
+  const f = setup(false, false, "ok", false, {
+    onBootProgress(p) {
+      progress.push({
+        stage: p.stage,
+        fallbackOffered: p.stage === "error" ? p.fallbackOffered : undefined,
+      });
+    },
+    startEngine: () => {
+      let emit!: (m: FromWorker) => void;
+      return {
+        ports: {
+          wayland: new MessageChannel().port1,
+          vsock: new MessageChannel().port1,
+          net: new MessageChannel().port1,
+        } as EnginePorts,
+        on(cb) {
+          emit = cb;
+          return () => {};
+        },
+        terminate() {},
+        post(m) {
+          if (m.t === "boot")
+            queueMicrotask(() => {
+              emit({
+                t: "error",
+                op: "boot",
+                code: "image-unavailable",
+                message: "offline piece miss",
+              });
+            });
+        },
+      };
+    },
+  });
+  const err = await f.service.ensureBooted().catch((e: unknown) => e);
+  expect(err).toBeInstanceOf(DebianImageUnavailableError);
+  expect((err as DebianImageUnavailableError).reason).toBe("unreachable");
+  expect(progress.at(-1)).toEqual({ stage: "error", fallbackOffered: true });
+});
+
+test("mid-session image-fetch-error notifies the host", async () => {
+  const f = setup();
+  await f.service.ensureBooted();
+  f.emit({ t: "image-fetch-error", message: "Couldn't load part of the Debian system image" });
+  expect(f.notify).toHaveBeenCalledWith("Couldn't load part of the Debian system image");
+  await f.service.shutdown();
+});
+
+test("early pty-data and pty-exit before onData are buffered and delivered", async () => {
+  const f = setup();
+  const shell = await f.service.openConsole();
+  const openMsg = f.posts.find((m) => m.t === "pty-open");
+  if (openMsg?.t !== "pty-open") throw new Error("expected pty-open");
+  f.emit({ t: "pty-data", id: openMsg.id, bytes: new TextEncoder().encode("hello ") });
+  f.emit({ t: "pty-exit", id: openMsg.id, code: 0 });
+  const chunks: string[] = [];
+  shell.onData((bytes) => {
+    chunks.push(new TextDecoder().decode(bytes));
+  });
+  expect(chunks.join("")).toContain("hello ");
+  expect(chunks.join("")).toContain("exited with status 0");
+  await f.service.shutdown();
+});
+
+test("network link-follow delivers initial link up, toggles, and stops after shutdown", async () => {
+  const f = setup(false, false, "ok", true);
+  const events: unknown[] = [];
+  await f.service.ensureBooted();
+  const peer = f.netPeer();
+  if (!peer) throw new Error("expected net peer");
+  peer.onmessage = (e) => {
+    events.push(e.data);
+  };
+  await Bun.sleep(10);
+  expect(events).toEqual([{ link: true }]);
+  f.setNetwork(false);
+  f.setNetwork(true);
+  await Bun.sleep(10);
+  expect(events).toEqual([{ link: true }, { link: false }, { link: true }]);
+  await f.service.shutdown();
+  expect(f.networkListenerCount()).toBe(0);
+  f.setNetwork(false);
+  await Bun.sleep(10);
+  expect(events).toEqual([{ link: true }, { link: false }, { link: true }]);
+});
+
+test("network enable() rejection degrades cleanly without attaching a NIC", async () => {
+  const addPort = mock(() => ({ id: "port1", detach: mock(() => {}) }));
+  const enable = mock(() => Promise.reject(new Error("vnet failed")));
+  const f = setup(false, false, "ok", true, {
+    network: {
+      enable,
+      addPort,
+      isEnabled: () => false,
+      loadEnabledPref: () => true,
+      onStateChange: () => () => {},
+    },
+  });
+  await f.service.ensureBooted();
+  expect(enable).toHaveBeenCalledTimes(1);
+  expect(addPort).not.toHaveBeenCalled();
+  expect(f.posts[0]).toMatchObject({ t: "boot", networkEnabled: false });
+  expect(f.service.isBooted()).toBe(true);
+  await f.service.shutdown();
+});
+
+test("failed boot after NIC attach detaches the port and unsubscribes from link changes", async () => {
+  const f = setup(true, false, "ok", true);
+  await f.service.ensureBooted().catch(() => {});
+  expect(f.addPort).toHaveBeenCalledTimes(1);
+  expect(f.detach).toHaveBeenCalledTimes(1);
+  expect(f.networkListenerCount()).toBe(0);
 });

@@ -1,4 +1,7 @@
-import { postCanvasToWorker } from "../../../platform/canvas-worker-bridge.ts";
+import {
+  canvasWorkerPresented,
+  postCanvasToWorker,
+} from "../../../platform/canvas-worker-bridge.ts";
 import { computeResizeGeometry } from "../../../platform/vendors/wayland/resize.ts";
 import {
   applyWaylandBodySize,
@@ -72,6 +75,12 @@ export function attachUnkernelWayland(
   const stopPresentation = new Map<string, () => void>();
   const limits = new Map<string, Extract<WlToPage, { w: "size-limits" }>>();
   const attention = new Set<string>();
+  const fullscreenState = new Map<
+    string,
+    { frame: WaylandRect; maximized: boolean; clientDecorated: boolean }
+  >();
+  const clientDecoratedState = new Map<string, boolean>();
+  const unmappedPositions = new Map<string, { left: number; top: number }>();
   let cancelFrame: (() => void) | undefined;
   let previousVisible = "";
   let shown = new Set<string>();
@@ -119,7 +128,28 @@ export function attachUnkernelWayland(
       top: Math.max(0, Math.min(area.height - height, top)),
     });
   }
-  let grab: { id: string; edges: number; start: WaylandRect; x: number; y: number } | undefined;
+  let grab:
+    | {
+        id: string;
+        edges: number;
+        start: WaylandRect;
+        chromeW: number;
+        chromeH: number;
+        x: number;
+        y: number;
+      }
+    | undefined;
+  function ownerWindow(id: string): WaylandMountedWindow | undefined {
+    let cur: string | undefined = id;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const win = windows.get(cur);
+      if (win) return win;
+      cur = popups.get(cur)?.parent;
+    }
+    return undefined;
+  }
   // Nothing here runs per display frame. Visibility is recomputed when a
   // window's presentation may have changed (minimize, desktop switch, roll
   // up, show) and sent only when it differs; a display-paced surface's frame
@@ -129,9 +159,10 @@ export function attachUnkernelWayland(
     cancelFrame = undefined;
     if (closed) return;
     const visible: string[] = [];
-    for (const id of bindings.keys()) {
-      const owner = windows.get(popups.get(id)?.parent ?? id);
-      if (owner && host.isPresented(owner.window)) visible.push(id);
+    for (const [id, binding] of bindings) {
+      const owner = ownerWindow(id);
+      if (owner && (canvasWorkerPresented(binding.token) ?? host.isPresented(owner.window)))
+        visible.push(id);
     }
     const key = visible.join(",");
     if (key === previousVisible) return;
@@ -189,7 +220,9 @@ export function attachUnkernelWayland(
     stopPresentation.delete(id);
     visibilityChanged();
     limits.delete(id);
-    anchors.delete(id);
+    const wasAnchor = anchors.delete(id);
+    fullscreenState.delete(id);
+    clientDecoratedState.delete(id);
     const sizeRec = sizeRecords.get(id);
     if (sizeRec) {
       sizeRec.destroying = true;
@@ -200,6 +233,10 @@ export function attachUnkernelWayland(
     if (grab?.id === id) grab = undefined;
     const item = windows.get(id);
     if (item) {
+      if (!wasAnchor) {
+        const f = item.window.frame();
+        unmappedPositions.set(id, { left: f.left, top: f.top });
+      }
       windows.delete(id);
       clearAttention(id, item.window);
       host.setCloseAction(item.window, null);
@@ -212,7 +249,10 @@ export function attachUnkernelWayland(
   function place(p: Popup, width = p.rect.width, height = p.rect.height) {
     const parent = windows.get(p.parent)?.surface.clientRect() ?? popups.get(p.parent)?.rect;
     if (parent) {
-      p.rect = { left: parent.left + p.x, top: parent.top + p.y, width, height };
+      const area = host.workingArea();
+      const left = Math.max(0, Math.min(Math.max(0, area.width - width), parent.left + p.x));
+      const top = Math.max(0, Math.min(Math.max(0, area.height - height), parent.top + p.y));
+      p.rect = { left, top, width, height };
       p.view.place(p.rect);
     }
   }
@@ -237,11 +277,27 @@ export function attachUnkernelWayland(
             grab.edges,
             dx,
             dy,
-            { w: limit?.minWidth || 60, h: limit?.minHeight || 60 },
-            { w: limit?.maxWidth, h: limit?.maxHeight },
+            {
+              w: (limit?.minWidth || 60) + grab.chromeW,
+              h: (limit?.minHeight || 60) + grab.chromeH,
+            },
+            {
+              w: limit?.maxWidth ? limit.maxWidth + grab.chromeW : undefined,
+              h: limit?.maxHeight ? limit.maxHeight + grab.chromeH : undefined,
+            },
           );
-          item.window.setFrame({ left: next.left, top: next.top, width: next.w, height: next.h });
-          send({ w: "resize", id, width: next.w, height: next.h });
+          item.window.setFrame({
+            left: Math.round(next.left),
+            top: Math.round(next.top),
+            width: Math.round(next.w),
+            height: Math.round(next.h),
+          });
+          send({
+            w: "resize",
+            id,
+            width: Math.max(1, Math.round(next.w - grab.chromeW)),
+            height: Math.max(1, Math.round(next.h - grab.chromeH)),
+          });
         } else item.window.setFrame({ left: g.left + dx, top: g.top + dy });
         return;
       }
@@ -261,8 +317,8 @@ export function attachUnkernelWayland(
         if (target) {
           clearAttention(id, target.window);
           target.surface.focus();
+          send({ w: "focus", id });
         }
-        send({ w: "focus", id });
       }
       if (e.phase === "up" || e.phase === "cancel") {
         grab = undefined;
@@ -309,7 +365,7 @@ export function attachUnkernelWayland(
     const id = m.id;
     if (m.w === "open") {
       if (m.kind === "popup") {
-        if (!m.parent) return;
+        if (!m.parent || (!windows.has(m.parent) && !popups.has(m.parent))) return;
         const existing = popups.get(id);
         const p = existing ?? {
           view: host.mountPopup({ stack: popups.size }),
@@ -337,11 +393,12 @@ export function attachUnkernelWayland(
       } else if (!windows.has(id)) {
         if (!windows.size) send({ w: "output", ...host.workingArea() });
         const anchor = claimTrayAnchor(id, m.width, m.height);
+        const clientDecorated = anchor ? true : (m.clientDecorated ?? false);
         const item = await host.mountToplevel({
           app: "linux",
           instanceKey: "debian-" + id,
           title: m.title ?? "",
-          clientDecorated: anchor ? true : (m.clientDecorated ?? false),
+          clientDecorated,
           hideFromTaskbar: anchor ? true : !m.title,
         });
         if (anchor) anchors.set(id, { ...anchor, placed: false });
@@ -353,6 +410,10 @@ export function attachUnkernelWayland(
           return;
         }
         windows.set(id, item);
+        clientDecoratedState.set(id, clientDecorated);
+        const remappedFrom = m.remap && !anchor ? unmappedPositions.get(id) : undefined;
+        unmappedPositions.delete(id);
+        if (remappedFrom) frame.setFrame(remappedFrom);
         const sizeRec: ToplevelSizeRecord = { win: frame };
         sizeRecords.set(id, sizeRec);
         const resizeInProgress = () =>
@@ -394,7 +455,11 @@ export function attachUnkernelWayland(
         frame.onGeometrySettled(() => {
           clearTimeout(sizeRec.shellResizeTimer);
           sizeRec.shellResizeTimer = undefined;
-          const { width, height, left, top } = surface.clientRect();
+          const rect = surface.clientRect();
+          const width = Math.round(rect.width);
+          const height = Math.round(rect.height);
+          const left = Math.round(rect.left);
+          const top = Math.round(rect.top);
           send({ w: "position", id, x: left, y: top });
           const backing = surface.backingSize();
           if (width > 0 && height > 0 && (width !== backing.width || height !== backing.height)) {
@@ -444,12 +509,19 @@ export function attachUnkernelWayland(
           maxHeight: m.maxHeight,
         });
         break;
-      case "decoration":
+      case "decoration": {
         // A tray menu stays frameless.
         if (anchors.has(id)) break;
+        clientDecoratedState.set(id, m.clientDecorated);
+        const fs = fullscreenState.get(id);
+        if (fs) {
+          fs.clientDecorated = m.clientDecorated;
+          break;
+        }
         item?.window.setClientDecorated(m.clientDecorated);
         item?.surface.setDragBlocked(m.clientDecorated);
         break;
+      }
       case "minimize":
         if (item && m.on) host.minimize(item.window);
         else if (item && !host.frameState(item.window).active) item.window.activate();
@@ -464,20 +536,58 @@ export function attachUnkernelWayland(
         item?.window.activate();
         break;
       case "maximize":
-      case "fullscreen":
-        if (item) {
+        if (item && !fullscreenState.has(id)) {
           const state = host.frameState(item.window);
           if (m.on && !state.maximized) host.maximize(item.window);
           else if (!m.on && state.maximized) host.unmaximize(item.window);
         }
         break;
+      case "fullscreen":
+        if (item) {
+          if (m.on && !fullscreenState.has(id)) {
+            const state = host.frameState(item.window);
+            fullscreenState.set(id, {
+              frame: item.window.frame(),
+              maximized: state.maximized,
+              clientDecorated: clientDecoratedState.get(id) ?? false,
+            });
+            if (state.maximized) host.unmaximize(item.window);
+            item.window.setClientDecorated(true);
+            item.surface.setDragBlocked(true);
+            const area = host.workingArea();
+            item.window.setFrame({ left: 0, top: 0, width: area.width, height: area.height });
+            send({ w: "resize", id, width: area.width, height: area.height });
+          } else if (!m.on) {
+            const saved = fullscreenState.get(id);
+            if (saved) {
+              fullscreenState.delete(id);
+              item.window.setClientDecorated(saved.clientDecorated);
+              item.surface.setDragBlocked(saved.clientDecorated);
+              if (saved.maximized) {
+                host.maximize(item.window);
+              } else {
+                item.window.setFrame(saved.frame);
+              }
+            }
+          }
+        }
+        break;
       case "move":
       case "resize-request":
-        if (item && lastPress?.id === id && !host.frameState(item.window).maximized) {
+        if (
+          item &&
+          lastPress?.id === id &&
+          !host.frameState(item.window).maximized &&
+          !fullscreenState.has(id)
+        ) {
+          const startFrame = item.window.frame();
+          const startClient = item.surface.clientRect();
           grab = {
             ...lastPress,
             edges: m.w === "resize-request" ? m.edges : 0,
-            start: item.window.frame(),
+            start: startFrame,
+            chromeW: Math.max(0, startFrame.width - startClient.width),
+            chromeH: Math.max(0, startFrame.height - startClient.height),
           };
           item.window.activate();
         }
@@ -514,7 +624,7 @@ export function attachUnkernelWayland(
           sizeRec._bufH = m.height;
           applyWaylandBodySize(sizeRec, m.width, m.height, {
             setBodySize: host.setBodySize,
-            isMaximized: (win) => host.frameState(win).maximized,
+            isMaximized: (win) => host.frameState(win).maximized || fullscreenState.has(id),
             isResizing: (win) => host.isResizing(win) || (grab?.id === id && Boolean(grab.edges)),
           });
         }
@@ -535,6 +645,9 @@ export function attachUnkernelWayland(
         console.warn("[linux] Wayland window", err);
       });
   };
+  port.onmessageerror = () => {
+    console.warn("[linux] Wayland page port messageerror");
+  };
   const stop = () => {
     closed = true;
     cancelFrame?.();
@@ -544,6 +657,9 @@ export function attachUnkernelWayland(
     for (const id of windows.keys()) destroy(id);
     for (const id of popups.keys()) destroy(id);
     attention.clear();
+    fullscreenState.clear();
+    clientDecoratedState.clear();
+    unmappedPositions.clear();
   };
   return Object.assign(stop, {
     expectTrayPopup(x: number, y: number) {

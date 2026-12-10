@@ -2,6 +2,7 @@
 // Serve its Range requests from version-scoped, fixed-size immutable pieces.
 const PIECE = 1024 * 1024;
 const IMAGE_ROOT = "yore-debian-images";
+export const DEBIAN_DATA_DISK_NAME = "linux-debian";
 // StorageManager and OPFS can be absent on restricted or non-browser hosts.
 function storageManager(): Partial<StorageManager> | undefined {
   return typeof navigator === "undefined" ? undefined : navigator.storage;
@@ -19,12 +20,51 @@ async function imageRoot(create: boolean, storage = storageManager()) {
     throw err;
   }
 }
-export async function hasDebianImagePieces() {
-  if (await imageRoot(false)) return true;
-  return (
-    typeof caches !== "undefined" &&
-    (await caches.keys()).some((name) => name.startsWith("linux-debian-"))
-  );
+interface PieceDirectory {
+  keys(): Iterable<string> | AsyncIterable<string>;
+}
+interface PresenceRoot extends PieceDirectory {
+  getDirectoryHandle(name: string): Promise<PieceDirectory>;
+}
+interface PresenceCacheStorage {
+  keys(): Promise<string[]>;
+  open(name: string): Promise<{ keys(): Promise<readonly unknown[]> }>;
+}
+interface PresenceStores {
+  root: PresenceRoot | null;
+  cache?: PresenceCacheStorage;
+}
+async function hasAnyEntry(dir: PieceDirectory): Promise<boolean> {
+  for await (const _ of dir.keys()) return true;
+  return false;
+}
+export async function hasDebianImagePieces(stores?: PresenceStores) {
+  const { root, cache } = stores ?? {
+    root: (await imageRoot(false)) as (FileSystemDirectoryHandle & PresenceRoot) | null,
+    cache: typeof caches === "undefined" ? undefined : caches,
+  };
+  if (root) {
+    for await (const name of root.keys()) {
+      if (!name.startsWith("linux-debian-")) continue;
+      try {
+        if (await hasAnyEntry(await root.getDirectoryHandle(name))) return true;
+      } catch {
+        // Ignore non-directory entries or entries removed concurrently.
+      }
+    }
+  }
+  if (cache) {
+    for (const name of await cache.keys()) {
+      if (!name.startsWith("linux-debian-")) continue;
+      try {
+        const opened = await cache.open(name);
+        if ((await opened.keys()).length > 0) return true;
+      } catch {
+        // Ignore caches removed concurrently.
+      }
+    }
+  }
+  return false;
 }
 export async function removeDebianImagePieces() {
   if (await imageRoot(false))
@@ -64,6 +104,7 @@ interface CacheOptions {
   }>;
   baseURL?: string;
   debug?: boolean;
+  onFetchError?: (error: unknown, start: number) => void;
 }
 export async function openImageCache(
   imageURL: string,
@@ -98,14 +139,22 @@ export async function openImageCache(
     const hit = await cache?.match(key.href);
     if (hit) return hit.arrayBuffer();
     if (options.debug) console.debug("[linux-unkernel-boot]", "image piece miss", name, start);
-    const res = await network(url, { headers: { Range: `bytes=${String(start)}-${String(end)}` } });
-    if (
-      res.status !== 206 ||
-      res.headers.get("content-range") !== `bytes ${String(start)}-${String(end)}/${String(size)}`
-    )
-      throw new Error("Invalid Debian image range response");
-    const bytes = await res.arrayBuffer();
-    if (bytes.byteLength !== end - start + 1) throw new Error("Incomplete Debian image piece");
+    let bytes: ArrayBuffer;
+    try {
+      const res = await network(url, {
+        headers: { Range: `bytes=${String(start)}-${String(end)}` },
+      });
+      if (
+        res.status !== 206 ||
+        res.headers.get("content-range") !== `bytes ${String(start)}-${String(end)}/${String(size)}`
+      )
+        throw new Error("Invalid Debian image range response");
+      bytes = await res.arrayBuffer();
+      if (bytes.byteLength !== end - start + 1) throw new Error("Incomplete Debian image piece");
+    } catch (err) {
+      options.onFetchError?.(err, start);
+      throw err;
+    }
     if (dir) {
       const output = await (
         await dir.getFileHandle(String(start), { create: true })
@@ -173,13 +222,14 @@ export async function openImageCache(
   };
 }
 export async function deleteDebianChanges() {
-  const { resetDataDisk } = await import("../../../../vendor/unkernel/dist/web.mjs");
+  const { resetDataDisk, dataDiskStore } = await import("../../../../vendor/unkernel/dist/web.mjs");
   if (storageManager()?.getDirectory)
-    await resetDataDisk({ name: "linux-debian", backend: "opfs" });
+    await resetDataDisk({ name: DEBIAN_DATA_DISK_NAME, backend: "opfs" });
   // The SDK's IDB reset clears blocks and metadata but leaves the database.
-  if (typeof indexedDB !== "undefined")
+  if (typeof indexedDB !== "undefined") {
+    const dbName = dataDiskStore(0, { name: DEBIAN_DATA_DISK_NAME }).store.name;
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.deleteDatabase("kwdisk:linux-debian-v1");
+      const request = indexedDB.deleteDatabase(dbName);
       request.onsuccess = () => {
         resolve();
       };
@@ -187,4 +237,5 @@ export async function deleteDebianChanges() {
         reject(request.error ?? new Error("Could not delete the Debian changes disk"));
       };
     });
+  }
 }

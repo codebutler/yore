@@ -58,6 +58,10 @@ export function create() {
       const toast = bootToast;
       bootToast = null;
       if (tray.has(TRAY_ID)) tray.update(TRAY_ID, { label: "Linux", attention: false });
+      if (progress.stage === "error" && progress.fallbackOffered) {
+        toast?.dismiss();
+        return;
+      }
       if (toast) toast.done(presentation.text);
       else if (presentation.failed) notify(presentation.text, { title: presentation.title });
       return;
@@ -183,7 +187,16 @@ export function create() {
     });
     tray.onClick(TRAY_ID, openTrayMenu);
     tray.onContextMenu(TRAY_ID, openTrayMenu);
-    registerService(TRAY_ID, { isActive: () => kernel.isBooted() });
+    registerService(TRAY_ID, {
+      isActive: () => kernel.isBooted(),
+      usesPackage: (pkgId) => {
+        const active = kernel.activeEngine?.() ?? null;
+        if (!active) return false;
+        if (pkgId === "linux-debian") return active === "debian";
+        if (pkgId === "linux") return active !== "debian";
+        return true;
+      },
+    });
   }
 
   // ── Guest app launcher (issue #472) ────────────────────────────────────

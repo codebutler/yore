@@ -8,7 +8,26 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-09 (**Unkernel Wayland attention & focus host wiring, #2709**).
+> **Last updated:** 2026-12-09 (**Debian host-side review follow-ups, #2619**).
+> Addressed all in-repo host-side follow-ups from #2619: per-engine service
+> instance caching and live mid-switch state; package-scoped `usesPackage` so
+> removing "Linux (Debian)" does not quit Linux while `nix-wasm` runs; offline
+> missing-piece & malformed-pointer fallback to `nix-wasm`, updated fallback
+> copy ("until Linux quits") with duplicate failure toast suppression,
+> persisted `pendingReset` marker, shared `vendor/unkernel/abi.ts` &
+> `dataDiskStore` IDB naming, non-empty `hasDebianImagePieces`, mid-session
+> image-fetch host notices, and main-thread JSPI probe for cold resets;
+> testable `engine-worker-core.ts` with `parseCmdline`, clean PTY bookkeeping,
+> `messageerror` handlers, and bounded/coalesced vsock queueing; `/mnt/yore`
+> modes (`0644`/`0755`/`0777`), `setattr`, relative `readlink` targets,
+> interleaved read/append writer reuse, and live `list()` sizes; Wayland
+> compositor occlusion, cursor-update ticks (replacing the 4 Hz timer), real
+> fullscreen, chrome-adjusted resize drags, unmap/remap position restoration,
+> wheel `value120`, and popup clamping/focus fixes; GPU `due` preservation;
+> and menu/window-frame accessibility, 3rd-level submenu placement, and
+> tooltip z-order/dismissal. Out-of-repo guest-layer fork items remain on #2619.
+>
+> **Previously** (2026-12-09, **Unkernel Wayland attention & focus host wiring, #2709**).
 > `sdk/platform/vendors/unkernel/wayland-protocol.ts`, `wland-host.ts`, and
 > `sdk/lib/linux/internal/unkernel-wayland.ts` now wire `host.setAttention` and
 > `focus-request` to match Greenfield (`compositor.ts:1108-1117`): pre-open

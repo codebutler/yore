@@ -24,6 +24,7 @@ async function setup(
     pointerLeave: mock(),
     pointerButton: mock(),
     pointerMotion: mock(),
+    pointerAxis: mock(),
     keyboardEnter: mock(),
     keyboardLeave: mock(),
     key: mock(),
@@ -674,6 +675,55 @@ test("attention and focus events forward to the page and queue pre-open attentio
     t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
     t.commit(2, 9);
     expect(t.messages.filter((m) => m.w === "attention")).toHaveLength(2);
+  } finally {
+    t.stop();
+  }
+});
+
+test("cursor updates request a worker tick without an idle 4 Hz polling timer", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    t.emit({ type: "cursor", conn: 2, surface: 0, cursor: "pointer", hotspotX: 0, hotspotY: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+    t.commit(2, 10, 3);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(2);
+  } finally {
+    t.stop();
+  }
+});
+
+test("wheel events pass non-zero value120 without spurious motion or button transitions", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "pointer", id: "2-9", x: 10, y: 12, buttons: 0, kind: "wheel", dy: 100, dx: -10 });
+    expect(t.engine.pointerEnter).toHaveBeenCalledWith(2, 9, 10, 12);
+    expect(t.engine.pointerMotion).not.toHaveBeenCalled();
+    expect(t.engine.pointerButton).not.toHaveBeenCalled();
+    expect(t.engine.pointerAxis.mock.calls.map((c) => (c as unknown[]).slice(2))).toEqual([
+      [0, 100, 120],
+      [1, -10, -12],
+    ]);
+  } finally {
+    t.stop();
+  }
+});
+
+test("reopening an unmapped toplevel marks open with remap:true", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    expect(t.messages.find((m) => m.w === "open")).not.toHaveProperty("remap");
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.commit(2, 9);
+    const opens = t.messages.filter((m) => m.w === "open");
+    expect(opens).toHaveLength(2);
+    expect(opens[1]).toMatchObject({ w: "open", id: "2-9", remap: true });
   } finally {
     t.stop();
   }

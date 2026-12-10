@@ -104,6 +104,11 @@ JS
   (
     cd "$stage"
     chmod 644 dist/*.wasm wland/*.wasm
+    cat >abi.ts <<TEXT
+// Single runtime source of truth for the vendored unkernel kernel ABI.
+// Written by vendor/unkernel/build.sh and pinned against vendor/unkernel/SOURCE.md by pin.test.ts.
+export const KERNEL_ABI = $abi;
+TEXT
     cat >SOURCE.md <<TEXT
 # Vendored browser runtime
 
@@ -129,7 +134,7 @@ TEXT
     rm -rf "$dest/$dir"
     mv "$stage/$dir" "$dest/$dir"
   done
-  cp "$stage"/{SOURCE.md,LICENSE,LICENSE-MIT,LICENSE-virglrenderer,THIRD-PARTY.md} "$dest/"
+  cp "$stage"/{abi.ts,SOURCE.md,LICENSE,LICENSE-MIT,LICENSE-virglrenderer,THIRD-PARTY.md} "$dest/"
 }
 
 case "${1:-all}" in

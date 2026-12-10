@@ -20,6 +20,8 @@ export type WlToPage =
       /** The size of the first frame, which this message is sent with. */
       width?: number;
       height?: number;
+      /** Set when reopening a previously unmapped toplevel surface. */
+      remap?: true;
     }
   | { w: "drawn" | "move" | "focus-request"; id: string }
   | { w: "decoration"; id: string; clientDecorated: boolean }

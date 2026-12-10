@@ -1696,6 +1696,9 @@ export function createAppRuntime({
   interface ServiceSpec {
     label?: string;
     isActive: () => boolean;
+    /** Optional per-package check for multi-package apps: when false, removing
+     *  `pkgId` does not require quitting the running owner app. */
+    usesPackage?: (pkgId: string) => boolean;
     quit?: (() => boolean) | (() => void) | (() => Promise<unknown>);
   }
   const services = new Map<string, ServiceSpec>();
@@ -1705,6 +1708,17 @@ export function createAppRuntime({
     if (!id || typeof spec?.isActive !== "function") return;
     services.set(id, spec);
     notifyServicesChanged();
+  }
+
+  function serviceUsesPackage(id: string, pkgId: string): boolean | undefined {
+    const spec = services.get(id);
+    if (!spec?.usesPackage) return undefined;
+    try {
+      return spec.usesPackage(pkgId);
+    } catch (e) {
+      console.warn("[registry] service usesPackage threw:", id, e);
+      return true;
+    }
   }
 
   function listActiveServices() {
@@ -2161,6 +2175,7 @@ export function createAppRuntime({
     replaceAppModuleForDevelopment,
     listRunningProcesses,
     registerService,
+    serviceUsesPackage,
     listActiveServices,
     notifyServicesChanged,
     loadAppModule,

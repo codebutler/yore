@@ -186,6 +186,11 @@ export function observeTooltip(
   controller.enter(target, current);
 }
 
+/** Dismiss any active or pending hover tooltip in this environment (e.g. when a menu opens). */
+export function dismissTooltip(environment: UiEnvironment): void {
+  controllers.get(environment)?.hide();
+}
+
 /** A target or one of its ancestors changed or left its mounted lifetime. */
 export function invalidateTooltip(node: WidgetNode): void {
   const environment = widgetKernel(node).environment;

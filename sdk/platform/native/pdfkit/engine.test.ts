@@ -13,26 +13,32 @@ test.skipIf(process.platform !== "darwin")(
   "PDFKit worker opens, extracts, draws and closes a real PDF",
   async () => {
     const directory = mkdtempSync(join(tmpdir(), "yore-pdfkit-"));
-    const library = process.env.YORE_PDFKIT_LIBRARY ?? join(directory, "libyore-pdf.dylib");
+    const library =
+      process.env.YORE_PDFKIT_LIBRARY ?? join(directory, "release/libyore_native.dylib");
     if (!process.env.YORE_PDFKIT_LIBRARY) {
-      const source = new URL("./bridge.mm", import.meta.url).pathname;
+      const manifest = new URL("../yore-native/Cargo.toml", import.meta.url).pathname;
       const built = spawnSync(
-        "xcrun",
+        "cargo",
         [
-          "clang++",
-          "-std=c++20",
-          "-fobjc-arc",
-          "-dynamiclib",
-          "-fvisibility=hidden",
-          source,
-          "-framework",
-          "PDFKit",
-          "-framework",
-          "Cocoa",
-          "-o",
-          library,
+          "rustc",
+          "--release",
+          "--locked",
+          "--manifest-path",
+          manifest,
+          "--no-default-features",
+          "--features",
+          "pdfkit",
+          "--crate-type",
+          "cdylib",
         ],
-        { encoding: "utf8" },
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            CARGO_TARGET_DIR: directory,
+            MACOSX_DEPLOYMENT_TARGET: "14.0",
+          },
+        },
       );
       expect(built.status, built.stderr).toBe(0);
     }

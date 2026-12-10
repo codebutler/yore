@@ -135,3 +135,7 @@ scripts/e2e/clipboard-guest/ca-bundle.crt
 # (Microsoft Open Specifications PDFs + IETF RFCs + extracted text) — never committed.
 /research/smb-specs/*.pdf
 /research/smb-specs/*.txt
+
+# Rust Cargo build artifacts for native shims — never committed.
+/sdk/platform/native/yore-native/target/
+/scripts/native/scriptc/probes/wasmtime/yore-native/target/

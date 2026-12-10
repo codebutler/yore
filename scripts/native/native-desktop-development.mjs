@@ -38,6 +38,10 @@ export async function nativeDesktopBuildFingerprint({
     for (const name of (await readdir(directory, { recursive: true })).sort())
       if (/\.(?:cc|mm|h)$/.test(name)) await add(resolve(directory, name));
   }
+  const rustCrate = resolve(repository, "sdk/platform/native/yore-native");
+  for (const name of ["Cargo.toml", "Cargo.lock"]) await add(resolve(rustCrate, name));
+  for (const name of (await readdir(resolve(rustCrate, "src"), { recursive: true })).sort())
+    if (name.endsWith(".rs")) await add(resolve(rustCrate, "src", name));
   for (const name of [
     "build-skia-ffi.mjs",
     "build-skia-dependencies.mjs",

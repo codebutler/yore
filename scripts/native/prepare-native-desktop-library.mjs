@@ -38,6 +38,8 @@ export async function prepareNativeDesktopLibrary(launch, repository) {
     ["/usr/bin/xcrun", "clang++", "--version"],
     ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
     ["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version"],
+    ["rustc", "--version"],
+    ["cargo", "--version"],
   ].map((command) => {
     const result = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
     assert.equal(result.exitCode, 0, result.stderr.toString());

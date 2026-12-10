@@ -136,6 +136,7 @@
   ],
   "libraries": [
     "./libyore-skia.a",
+    "./libyore_native.a",
     "./skia/libskparagraph.a",
     "./skia/libskshaper.a",
     "./skia/libskunicode_icu.a",

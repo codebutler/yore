@@ -1,0 +1,18 @@
+//! Yore's native C-ABI shims in Rust.
+//!
+//! Each native shim lives behind a Cargo feature so build scripts can produce
+//! a single staticlib containing only the modules a given target links
+//! (`libyore-rtc`, `libyore-skia`, standalone test libraries, or a single-file
+//! native executable).
+
+#[cfg(feature = "input")]
+pub mod input;
+
+#[cfg(all(feature = "pdfkit", target_os = "macos"))]
+pub mod pdfkit;
+
+#[cfg(feature = "rtc")]
+pub mod rtc;
+
+#[cfg(all(feature = "webgl", target_os = "macos"))]
+pub mod webgl;

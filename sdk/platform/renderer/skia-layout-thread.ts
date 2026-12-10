@@ -11,6 +11,7 @@ import { layoutWorkerService } from "./renderer-workers.ts";
 import type { HostWorker, OwnedHostWorker } from "../host-worker.ts";
 import type { NativeFontAssets } from "../font-assets.ts";
 import type { ThemePalette } from "../theme-palette.ts";
+import { addLayoutVerifyCounts, layoutVerifyMode } from "./skia-layout-verify.ts";
 import type { LayoutMetrics } from "./yoga-layout.ts";
 import type { LaidOutDelta } from "./layout-delta.ts";
 import type { SceneLayoutEnvironment } from "./scene-layout.ts";
@@ -71,6 +72,9 @@ export type LayoutToWorker =
        *  against its previous answer only when that answer was `base`. */
       readonly base: number;
       readonly values: LayoutRequestValues;
+      /** The page's layout oracle is on (skia-layout-verify.ts): the worker,
+       *  which has no storage to read the switch from, checks this flush. */
+      readonly verify: boolean;
     }
   | { readonly type: "dispose"; readonly window: WidgetId };
 
@@ -88,6 +92,9 @@ export interface LayoutDeltaMessage extends LaidOutDelta {
   /** The worker's time for this layout: the flush, and the diff. */
   readonly layoutMs: number;
   readonly diffMs: number;
+  /** What the layout oracle found in this flush, when it was asked to check
+   *  it: one line a difference from a full layout. */
+  readonly verified?: readonly string[];
 }
 
 export type LayoutFromWorker =
@@ -213,6 +220,7 @@ class LayoutWorker {
         );
         return;
       case "laid-out":
+        if (data.verified) addLayoutVerifyCounts({ flushes: 1, mismatches: data.verified });
         this.inFlight = Math.max(0, this.inFlight - 1);
         this.windows.get(data.window)?.delta(data);
         return;
@@ -342,7 +350,15 @@ export function attachLayoutThread(
       if (!disposed) worker.post({ type: "patches", window, batch });
     },
     layout(seq, base, values) {
-      if (!disposed) worker.post({ type: "layout", window, seq, base, values });
+      if (!disposed)
+        worker.post({
+          type: "layout",
+          window,
+          seq,
+          base,
+          values,
+          verify: layoutVerifyMode() !== "off",
+        });
     },
     dispose() {
       if (disposed) return;

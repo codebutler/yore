@@ -16,6 +16,7 @@ import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type LaidOutNode, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { SkiaWidgetMotion } from "./skia-widget-motion.ts";
 import { diffLaidOut } from "./layout-delta.ts";
+import { layoutVerifyCounts, setLayoutVerify } from "./skia-layout-verify.ts";
 import type { WidgetPaintContext } from "./widget-defaults.ts";
 import type {
   LayoutDeltaMessage,
@@ -157,7 +158,12 @@ function layOut(
   window: WidgetId,
   entry: WindowLayout,
   measure: SkiaText,
-  request: { readonly seq: number; readonly base: number; readonly values: LayoutRequestValues },
+  request: {
+    readonly seq: number;
+    readonly base: number;
+    readonly values: LayoutRequestValues;
+    readonly verify: boolean;
+  },
 ): LayoutDeltaMessage {
   const started = performance.now();
   const { values } = request;
@@ -225,7 +231,13 @@ function layOut(
       }
     },
   };
+  // The page's oracle switch, for this flush: its differences go back with
+  // the answer and join the page's counts.
+  setLayoutVerify(request.verify ? "count" : "off");
+  const seen = layoutVerifyCounts();
   entry.layout.flush(entry.scene, environment);
+  const verified = request.verify ? layoutVerifyCounts().first.slice(seen.first.length) : null;
+  const differed = layoutVerifyCounts().mismatches - seen.mismatches;
   const layoutMs = performance.now() - started;
   const next = new Map<WidgetId, LaidOutNode>();
   const viewports = new Map<WidgetId, Rect>();
@@ -259,6 +271,14 @@ function layOut(
     motionActive: entry.motion.active,
     layoutMs,
     diffMs: performance.now() - started - layoutMs,
+    ...(verified
+      ? {
+          verified:
+            differed > 0 && verified.length === 0
+              ? [`${String(differed)} difference(s) in a layout worker`]
+              : verified,
+        }
+      : {}),
     ...delta,
   };
 }

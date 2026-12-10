@@ -1,4 +1,4 @@
-// Worker side of one native WebGL drawing buffer (sdk/platform/native/webgl/angle.mm).
+// Worker side of one native WebGL drawing buffer (sdk/platform/native/yore-native/src/webgl.rs).
 // The worker that owns a WebGL surface creates exactly one of these; it binds
 // an ANGLE context to the desktop-opened surface and owns every GL call.
 // @ts-expect-error -- Bun FFI is available only in the native runtime.

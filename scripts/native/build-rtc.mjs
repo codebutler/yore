@@ -1,6 +1,6 @@
 // Native build tooling only: builds the native host's WebRTC library,
 // libyore-rtc.dylib — libdatachannel with Mbed TLS (no OpenSSL, no media, no
-// WebSocket) and the event-queue shim in sdk/platform/native/rtc/yore-rtc.c.
+// WebSocket) and the Rust event-queue shim in sdk/platform/native/yore-native/src/rtc.rs.
 // Sources are the exact commits vendor/libdatachannel/manifest.json pins,
 // fetched into an external cache (never this checkout); runtime never
 // downloads anything.
@@ -18,7 +18,11 @@ import { createHash } from "node:crypto";
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const manifestPath = join(repository, "vendor/libdatachannel/manifest.json");
-const shimPath = join(repository, "sdk/platform/native/rtc/yore-rtc.c");
+const crateDirectory = join(repository, "sdk/platform/native/yore-native");
+const crateManifestPath = join(crateDirectory, "Cargo.toml");
+const shimInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/rtc.rs"].map((name) =>
+  join(crateDirectory, name),
+);
 /** @import {SpawnSyncOptions} from "node:child_process" */
 /** @param {string | NodeJS.ArrayBufferView} bytes */
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -145,6 +149,29 @@ export function buildRtc({ cache, fetch = false }) {
   ]);
   run("ninja", ["-C", datachannel], { stdio: ["ignore", "ignore", "inherit"] });
 
+  const rustTarget = join(build, "yore-native");
+  run(
+    "cargo",
+    [
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      crateManifestPath,
+      "--no-default-features",
+      "--features",
+      "rtc",
+    ],
+    {
+      env: {
+        ...process.env,
+        CARGO_TARGET_DIR: rustTarget,
+        MACOSX_DEPLOYMENT_TARGET: pin.deploymentTarget,
+      },
+    },
+  );
+  const rustArchive = join(rustTarget, "release/libyore_native.a");
+
   const archives = [
     join(datachannel, "libdatachannel.a"),
     join(datachannel, "deps/libjuice/libjuice.a"),
@@ -164,14 +191,7 @@ export function buildRtc({ cache, fetch = false }) {
     "-arch",
     "arm64",
     `-mmacosx-version-min=${pin.deploymentTarget}`,
-    "-x",
-    "c",
-    shimPath,
-    "-x",
-    "none",
-    "-I",
-    join(source, "libdatachannel/include"),
-    "-DRTC_STATIC",
+    `-Wl,-force_load,${rustArchive}`,
     // libdatachannel's C API is the library's own surface too.
     `-Wl,-force_load,${String(archives[0])}`,
     ...archives.slice(1),
@@ -181,11 +201,13 @@ export function buildRtc({ cache, fetch = false }) {
     temporary,
   ]);
   renameSync(temporary, library);
+  const shimHash = createHash("sha256");
+  for (const path of shimInputs) shimHash.update(readFileSync(path));
   const provenance = {
     library: "libyore-rtc.dylib",
     sha256: hash(readFileSync(library)),
     manifestSha256: hash(readFileSync(manifestPath)),
-    shimSha256: hash(readFileSync(shimPath)),
+    shimSha256: shimHash.digest("hex"),
     sources: Object.fromEntries(
       Object.entries(pin.sources).map(([name, entry]) => [name, entry.commit]),
     ),

@@ -45,6 +45,7 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     if (hash(join(cache, entry.path)) !== entry.sha256)
       throw new Error(`Changed native archive: ${entry.path}`);
   const native = join(repository, "sdk/platform/native/skia");
+  const rustCrate = join(repository, "sdk/platform/native/yore-native");
   const inputs = [
     "abi.h",
     "bindings.cc",
@@ -53,7 +54,6 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "fonts.mm",
     "metal.mm",
     "camera.mm",
-    "../pdfkit/bridge.mm",
     "file-drag.h",
     "file-drag.mm",
     "file-receive.h",
@@ -66,16 +66,15 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "text-accessibility.mm",
     "accessibility-tree.h",
     "accessibility-tree.mm",
-    "native-input-sdl.cc",
-    "native-input-sdl.h",
-    "native-input-codec.h",
   ].map((name) => join(native, name));
-  if (angleSource)
-    inputs.push(
-      join(native, "../webgl/angle.mm"),
-      join(native, "../webgl/frames.h"),
-      join(native, "../webgl/skia-image.mm"),
-    );
+  const rustInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/input.rs", "src/pdfkit.rs"];
+  const rustFeatures = ["input", "pdfkit"];
+  if (angleSource) {
+    inputs.push(join(native, "../webgl/frames.h"), join(native, "../webgl/skia-image.mm"));
+    rustInputs.push("src/webgl.rs");
+    rustFeatures.push("webgl");
+  }
+  for (const name of rustInputs) inputs.push(join(rustCrate, name));
   let angle = null;
   if (angleSource) {
     if (!angleCache) throw new Error("ANGLE source is missing its cache selection");
@@ -101,6 +100,30 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     inputs.map(/** @returns {[string,string]} */ (path) => [path, hash(path)]),
   );
   mkdirSync(output, { recursive: true });
+  const rustTarget = join(output, "yore-native-target");
+  const cargoArgs = [
+    "build",
+    "--release",
+    "--locked",
+    "--manifest-path",
+    join(rustCrate, "Cargo.toml"),
+    "--no-default-features",
+    "--features",
+    rustFeatures.join(","),
+  ];
+  const cargoResult = spawnSync("cargo", cargoArgs, {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      CARGO_TARGET_DIR: rustTarget,
+      MACOSX_DEPLOYMENT_TARGET: "14.0",
+    },
+  });
+  if (cargoResult.status !== 0) {
+    writeFileSync(join(output, "rust-build.log"), cargoResult.stdout + cargoResult.stderr);
+    throw new Error(cargoResult.stderr || String(cargoResult.error));
+  }
+  const rustArchive = join(rustTarget, "release/libyore_native.a");
   const library = join(output, "libyore-skia.dylib");
   const temporaryLibrary = join(output, `libyore-skia.${String(process.pid)}.tmp.dylib`);
   const args = [
@@ -124,7 +147,6 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "fonts.mm"),
     join(native, "metal.mm"),
     join(native, "camera.mm"),
-    join(native, "../pdfkit/bridge.mm"),
     join(native, "file-drag.mm"),
     join(native, "file-receive.mm"),
     join(native, "print.mm"),
@@ -132,18 +154,13 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     join(native, "../macos/menu-bar.mm"),
     join(native, "text-accessibility.mm"),
     join(native, "accessibility-tree.mm"),
-    join(native, "native-input-sdl.cc"),
+    `-Wl,-force_load,${rustArchive}`,
     ...archives.map((entry) => join(cache, entry.path)),
     "-L" + join(sdl, "lib"),
     "-lSDL3",
     "-Wl,-rpath," + join(sdl, "lib"),
   ];
-  if (angleSource)
-    args.push(
-      "-I" + join(resolve(angleSource), "include"),
-      join(native, "../webgl/angle.mm"),
-      join(native, "../webgl/skia-image.mm"),
-    );
+  if (angleSource) args.push(join(native, "../webgl/skia-image.mm"));
   for (const framework of [
     "Metal",
     "MetalKit",

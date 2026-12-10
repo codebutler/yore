@@ -50,7 +50,7 @@ const log = (...parts) => {
 };
 
 /** @param {string} command @param {string[]} commandArgs
- * @param {{cwd?:string,allowFailure?:boolean}} [options] */
+ * @param {{cwd?:string,allowFailure?:boolean,env?:NodeJS.ProcessEnv}} [options] */
 function run(command, commandArgs, options = {}) {
   const started = performance.now();
   const result = spawnSync(command, commandArgs, {
@@ -128,9 +128,11 @@ if (
 }
 log("sdl", sdlArchive, statSync(sdlArchive).size);
 
-// 3. Static libyore-skia.a: the dylib's sources (build-skia-ffi.mjs), one
-//    object each, same flags without -dynamiclib. ANGLE is left out.
+// 3. Static libyore-skia.a + libyore_native.a: the dylib's sources
+//    (build-skia-ffi.mjs), one object each, same flags without -dynamiclib.
+//    ANGLE is left out.
 const native = join(repository, "sdk/platform/native/skia");
+const rustCrate = join(repository, "sdk/platform/native/yore-native");
 const sources = [
   "bindings.cc",
   "paragraph-jobs.cc",
@@ -138,7 +140,6 @@ const sources = [
   "fonts.mm",
   "metal.mm",
   "camera.mm",
-  "../pdfkit/bridge.mm",
   "file-drag.mm",
   "file-receive.mm",
   "print.mm",
@@ -146,7 +147,6 @@ const sources = [
   "../macos/menu-bar.mm",
   "text-accessibility.mm",
   "accessibility-tree.mm",
-  "native-input-sdl.cc",
 ].map((name) => join(native, name));
 const headers = [
   "abi.h",
@@ -157,9 +157,45 @@ const headers = [
   "../macos/menu-bar.h",
   "text-accessibility.h",
   "accessibility-tree.h",
-  "native-input-sdl.h",
-  "native-input-codec.h",
 ].map((name) => join(native, name));
+const rustInputs = ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/input.rs", "src/pdfkit.rs"].map(
+  (name) => join(rustCrate, name),
+);
+const rustTarget = join(cache, "yore-native-target");
+const rustArchive = join(rustTarget, "release/libyore_native.a");
+const rustKey = createHash("sha256")
+  .update(JSON.stringify(rustInputs.map((p) => [p, sha(p)])))
+  .digest("hex");
+const rustKeyFile = join(cache, "libyore_native.key");
+if (
+  !existsSync(rustArchive) ||
+  !existsSync(rustKeyFile) ||
+  readFileSync(rustKeyFile, "utf8") !== rustKey
+) {
+  log("compiling libyore_native.a");
+  run(
+    "cargo",
+    [
+      "build",
+      "--release",
+      "--locked",
+      "--manifest-path",
+      join(rustCrate, "Cargo.toml"),
+      "--no-default-features",
+      "--features",
+      "input,pdfkit",
+    ],
+    {
+      env: {
+        ...process.env,
+        CARGO_TARGET_DIR: rustTarget,
+        MACOSX_DEPLOYMENT_TARGET: "14.0",
+      },
+    },
+  );
+  writeFileSync(rustKeyFile, rustKey);
+}
+log("rust archive", rustArchive, statSync(rustArchive).size);
 const flags = [
   "-std=c++20",
   "-O2",
@@ -232,6 +268,7 @@ const dylibKey = createHash("sha256")
   .update(
     JSON.stringify([
       inputKey,
+      rustKey,
       sha(join(repository, "scripts/native/build-skia-ffi.mjs")),
       sha(join(repository, "scripts/native/build-skia-dependencies.mjs")),
       verified.sourceCommit,
@@ -280,6 +317,7 @@ for (const a of skiaArchives) {
   symlinkSync(join(skiaCache, a.path), join(link, rel));
 }
 symlinkSync(archive, join(link, "libyore-skia.a"));
+symlinkSync(rustArchive, join(link, "libyore_native.a"));
 symlinkSync(sdlArchive, join(link, "libSDL3.a"));
 for (const rel of manifest.libraries)
   if (!existsSync(join(link, rel))) throw new Error(`ffi.json lists a missing library: ${rel}`);

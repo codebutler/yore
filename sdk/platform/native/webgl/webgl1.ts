@@ -1,7 +1,7 @@
 // WebGL 1.0 (`WebGLRenderingContext`) for a native Bun worker, over ANGLE's
 // GLES2 C API through Bun FFI. The worker that owns a native WebGL surface has
 // an ANGLE context created with EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE current
-// (sdk/platform/native/webgl/angle.mm), so ANGLE performs WebGL's GL-level
+// (sdk/platform/native/yore-native/src/webgl.rs), so ANGLE performs WebGL's GL-level
 // validation. This module is the JavaScript-facing half: object wrappers and
 // their ownership, argument marshalling, return-type conversion, the
 // default-framebuffer mapping, lost-context semantics, pixel-store behaviour GL

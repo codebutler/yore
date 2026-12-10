@@ -1,6 +1,11 @@
-#include "native-input-sdl.h"
 #include "abi.h"
 #import "file-drag.h"
+
+extern "C" {
+bool yore_input_normalize_sdl_modifiers(uint16_t modifiers, uint32_t *semanticModifiers);
+uint16_t yore_input_sdl_key_location(uint32_t scancode);
+bool yore_input_normalize_sdl_pinch(double scale, double *normalizedDeltaY);
+}
 #import "file-receive.h"
 #import "print.h"
 #import "../macos/file-panels.h"
@@ -964,7 +969,7 @@ void MetalApp::pump() {
         out.values[15] = target->handle;
       }
       double deltaY = 0;
-      if (!yore::native::input::NormalizeSdlPinch(e.pinch.scale, &deltaY)) continue;
+      if (!yore_input_normalize_sdl_pinch(e.pinch.scale, &deltaY)) continue;
       double mx = target->lastMouseX;
       double my = target->lastMouseY;
       if (!target->hasMousePos) {
@@ -998,7 +1003,7 @@ void MetalApp::pump() {
       if (systemRequests && takenByMenu(e.key)) continue;
       uint32_t modifiers = 0;
       require(
-          yore::native::input::NormalizeSdlModifiers(e.key.mod, &modifiers),
+          yore_input_normalize_sdl_modifiers(e.key.mod, &modifiers),
           "unsupported SDL modifiers");
       out.values[0] = e.type == SDL_EVENT_KEY_DOWN ? 6 : 7;
       out.values[6] = e.key.key;
@@ -1006,7 +1011,7 @@ void MetalApp::pump() {
       out.values[8] = modifiers;
       out.values[13] = e.key.raw;
       out.values[14] =
-          uint32_t(yore::native::input::SdlKeyLocation(e.key.scancode));
+          uint32_t(yore_input_sdl_key_location(uint32_t(e.key.scancode)));
       out.values[9] = e.key.repeat;
       out.text = SDL_GetKeyName(e.key.key);
       break;
@@ -1085,7 +1090,7 @@ void MetalApp::pump() {
     out.values[12] = out.text.size();
     if (out.values[0] >= 2 && out.values[0] <= 5) {
       uint32_t modifiers = 0;
-      require(yore::native::input::NormalizeSdlModifiers(SDL_GetModState(), &modifiers),
+      require(yore_input_normalize_sdl_modifiers(SDL_GetModState(), &modifiers),
               "unsupported SDL pointer modifiers");
       out.values[8] = modifiers;
     }

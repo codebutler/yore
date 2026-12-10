@@ -15,11 +15,13 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
   const repository = await mkdtemp(join(tmpdir(), "yore-native-inputs-"));
   try {
     const source = join(repository, "sdk/platform/native/skia");
+    const rustSource = join(repository, "sdk/platform/native/yore-native");
     const scripts = join(repository, "scripts/native");
     const sdl = join(repository, "sdl");
     const cache = join(repository, "cache");
     for (const directory of [
       source,
+      join(rustSource, "src"),
       scripts,
       join(sdl, "include"),
       join(sdl, "lib"),
@@ -27,8 +29,10 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
       join(repository, "vendor/skia"),
     ])
       await mkdir(directory, { recursive: true });
-    for (const name of ["native-input-sdl.cc", "native-input-sdl.h", "native-input-codec.h"])
-      await writeFile(join(source, name), name);
+    await writeFile(join(rustSource, "Cargo.toml"), '[package]\nname = "yore-native"\n');
+    await writeFile(join(rustSource, "Cargo.lock"), "version = 4\n");
+    for (const name of ["lib.rs", "input.rs", "pdfkit.rs"])
+      await writeFile(join(rustSource, "src", name), name);
     for (const name of [
       "build-skia-ffi.mjs",
       "build-skia-dependencies.mjs",
@@ -51,11 +55,14 @@ test("native cache tracks compiler, native sources, SDL headers and verified lib
     await writeFile(join(source, "metal.mm"), "native changed");
     const second = await nativeDesktopBuildFingerprint(options);
     expect(second).not.toBe(first);
+    await writeFile(join(rustSource, "src/input.rs"), "rust changed");
+    const third = await nativeDesktopBuildFingerprint(options);
+    expect(third).not.toBe(second);
     expect(await nativeDesktopBuildFingerprint({ ...options, toolchain: "compiler two" })).not.toBe(
-      second,
+      third,
     );
     await writeFile(join(sdl, "include/SDL.h"), "header changed");
-    expect(await nativeDesktopBuildFingerprint(options)).not.toBe(second);
+    expect(await nativeDesktopBuildFingerprint(options)).not.toBe(third);
     await writeFile(join(cache, "skia/libskia.a"), "modified");
     {
       expect(nativeDesktopBuildFingerprint(options)).rejects.toThrow("Native archive changed");

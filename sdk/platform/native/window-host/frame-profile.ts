@@ -5,7 +5,8 @@
 //                                                "yore.native.frameProfile"="1")
 //   YORE_NATIVE_FRAME_PROFILE_OUT=/path.json    written when the app ends
 //                                                (by the macOS app shell)
-//   globalThis.yoreNativeFrames.dump()          the samples so far
+//   globalThis.yoreNativeFrames.dump()          the samples so far (the
+//                                                newest NATIVE_FRAME_SAMPLES_KEPT)
 //
 // Why it exists: the Skia renderer's own frame profile (skia-performance.ts)
 // covers `drawSurface` only. A standalone app's pump also dispatches input
@@ -94,8 +95,24 @@ export interface NativePumpSample {
   flushes?: { flushes: number; skipped: number; ms: number };
 }
 
+/** The most samples kept: the newest, about seven minutes of 120 Hz pumps.
+ *  A profile left on in a long session drops its oldest past this, a tenth
+ *  at a time, rather than growing without bound. */
+export const NATIVE_FRAME_SAMPLES_KEPT = 50_000;
+
+/** Drops the oldest of `samples` past `kept`, a tenth of `kept` at a time
+ *  (so trimming costs nothing per pump on average); returns how many. */
+export function keepNewest(samples: unknown[], kept: number): number {
+  if (samples.length <= kept) return 0;
+  const drop = samples.length - Math.floor(kept * 0.9);
+  samples.splice(0, drop);
+  return drop;
+}
+
 interface Collector {
   readonly samples: NativePumpSample[];
+  /** Samples dropped (oldest first) to stay within the cap. */
+  dropped: number;
   current: NativePumpSample | null;
   last: number;
   lastEnd: number;
@@ -138,6 +155,7 @@ function round(value: number): number {
 function install(): Collector {
   const c: Collector = {
     samples: [],
+    dropped: 0,
     current: null,
     last: 0,
     lastEnd: 0,
@@ -159,8 +177,11 @@ function install(): Collector {
   });
   (globalThis as { yoreNativeFrames?: unknown }).yoreNativeFrames = {
     dump: () => c.samples.map((sample) => ({ ...sample })),
+    /** Samples dropped to stay within `NATIVE_FRAME_SAMPLES_KEPT`. */
+    dropped: () => c.dropped,
     reset: () => {
       c.samples.length = 0;
+      c.dropped = 0;
     },
     mark: (label: string) => {
       c.mark = label;
@@ -238,6 +259,12 @@ export function beginNativePump(): () => void {
     const flushes = skiaFlushTotals();
     if (flushes) sample.flushes = flushes;
     c.samples.push(sample);
+    const dropped = keepNewest(c.samples, NATIVE_FRAME_SAMPLES_KEPT);
+    if (dropped && !c.dropped)
+      console.warn(
+        `[native-frames] over ${String(NATIVE_FRAME_SAMPLES_KEPT)} samples: dropping the oldest`,
+      );
+    c.dropped += dropped;
     c.current = null;
   };
 }

@@ -5,6 +5,7 @@ import {
   NATIVE_FRAME_SAMPLES_KEPT,
   nativeFrameProfile,
 } from "./frame-profile.ts";
+import { skiaFrameProfiler } from "../../renderer/skia-performance.ts";
 
 test("a profile left on keeps only the newest samples, dropping the oldest in batches", () => {
   const kept = NATIVE_FRAME_SAMPLES_KEPT;
@@ -27,6 +28,7 @@ test("the profile follows the host's bound switch, never the host's environment"
   const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
     ?.env;
   if (env) env["YORE_NATIVE_FRAME_PROFILE"] = "1";
+  let unbindLast = () => {};
   try {
     // Unbound, the environment variable alone does nothing.
     expect(nativeFrameProfile()).toBeNull();
@@ -36,9 +38,11 @@ test("the profile follows the host's bound switch, never the host's environment"
     // An off answer is decided again when a switch is bound.
     unbind();
     on = true;
-    bindFrameProfileSwitch(() => on);
+    unbindLast = bindFrameProfileSwitch(() => on);
     expect(nativeFrameProfile()).not.toBeNull();
   } finally {
+    unbindLast();
+    skiaFrameProfiler.enabled = false;
     if (env) delete env["YORE_NATIVE_FRAME_PROFILE"];
   }
 });

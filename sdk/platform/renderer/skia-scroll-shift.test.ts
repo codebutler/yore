@@ -587,10 +587,11 @@ test("an overlay that leaves the view in the scrolled frame leaves no copy of it
   // pixels were in the raster the copy moves.
   const leaves: Array<[string, (overlay: Box, stage: Box, kept: Array<Box | Text>) => void]> = [
     ["hidden", (overlay) => overlay.hidden(true)],
-    // Below the list, clear of its bar: a damage rect through the bar's
-    // arrows repaints their anti-aliased strokes a few levels apart from a
-    // whole paint (CanvasKit's raster picks its AA method by whether the
-    // clip contains the path), which is not what this checks.
+    // Below the list, clear of its bar. A damage rect whose edge crosses
+    // the bar's down arrow repaints the arrow's anti-aliased stroke up to 9
+    // levels from a whole paint, with or without a scroll (measured: a
+    // hidden box's rect ending inside the arrow, 9; past it, 0). That is a
+    // partial repaint's, not the copy's, and not what this checks.
     ["moved", (overlay) => overlay.left(20).top(210)],
     ["removed", (_overlay, stage, kept) => stage.replaceChildren(kept)],
   ];

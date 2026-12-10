@@ -170,3 +170,20 @@ test("nodes that move, leave and come back are laid out as a full layout lays th
   ];
   expect(checked(scene, state, steps)).toBe(8);
 });
+
+test("a box with text of its own that gains and loses children keeps the right text box", () => {
+  const label = new Box().flexRow().w(120).h(40).text("Label");
+  const root = new Box().fill().flexCol().children([label]);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const inner = new Box().w(10).h(10);
+  const steps = [
+    () => {
+      scene.apply([{ type: "children", id: label.id, children: [inner.snapshot()] }]);
+    },
+    () => {
+      scene.apply([{ type: "children", id: label.id, children: [] }]);
+    },
+  ];
+  expect(checked(scene, state, steps)).toBe(3);
+});

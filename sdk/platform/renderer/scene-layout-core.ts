@@ -1770,12 +1770,17 @@ export class EngineSceneLayout implements LaidOutScene {
               measureSpec.intrinsicWidth,
             );
           if (placedDeps) {
-            const before = this.#placedStyles.get(id)?.item;
+            const last = this.#placedStyles.get(id);
+            const before = last?.item;
             // An equal style keeps its object, and so do an equal layout and
             // paint in a style that changed otherwise (a container the hover
-            // entered): its children compare them by identity.
+            // entered): its children compare them by identity. Not when it
+            // gained its first child or lost its last: `lay` places a box's
+            // own text only while it has none, and keeps the node of a kept
+            // style.
             let kept = layoutEntry(styles, id);
-            if (before && plainEqual(before, kept)) kept = before;
+            const sameLeaf = (last?.deps.children.length === 0) === (node.children.length === 0);
+            if (before && sameLeaf && plainEqual(before, kept)) kept = before;
             else if (before) {
               const layout = plainEqual(before.layout, kept.layout) ? before.layout : kept.layout;
               const paint = plainEqual(before.paint, kept.paint) ? before.paint : kept.paint;

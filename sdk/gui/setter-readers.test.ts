@@ -1112,7 +1112,13 @@ async function publicClasses(): Promise<Record<string, WidgetClass>> {
   for (const file of PUBLIC_MODULES) {
     const module = (await import(file)) as Record<string, unknown>;
     for (const [name, value] of Object.entries(module))
-      if (typeof value === "function" && PUBLIC_WIDGETS.includes(name))
+      // Only classes: sdk/gui/react.ts exports function components named
+      // like the widgets they render (Button, Text, …).
+      if (
+        typeof value === "function" &&
+        Function.prototype.toString.call(value).startsWith("class") &&
+        PUBLIC_WIDGETS.includes(name)
+      )
         all[name] = value as WidgetClass;
   }
   return (modules = all);

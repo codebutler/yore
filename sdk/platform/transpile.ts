@@ -16,13 +16,19 @@ export function isTranspileTarget(pathname: string): boolean {
 
 export function transpileSource(src: string, pathname: string): string {
   const out = transform(src, {
-    // Type-strip only. There is no JSX runtime (views are fluent widget
-    // builders), so JSX in a .tsx is a transpile error naming the file and
-    // line, not a 404 for a runtime module. Keep in sync with sw.js.
-    transforms: ["typescript"],
+    // Type-strip; a .tsx also compiles JSX to the React bindings' `h(…)`
+    // (sdk/gui/react.ts, classic runtime: the file imports `h` and `Fragment`
+    // itself, so no runtime module is resolved by name). Native toolkit views
+    // stay fluent builders: scripts/check-jsx-scope.mjs allows JSX only in a
+    // .tsx that imports sdk/gui/react.ts. Keep in sync with sw.js.
+    transforms: /\.tsx(\?|$)/.test(pathname) ? ["typescript", "jsx"] : ["typescript"],
     // Browsers that run Yore support optional chaining, nullish coalescing,
     // and class fields natively. Avoid Sucrase's helper calls and field rewrite.
     disableESTransforms: true,
+    jsxPragma: "h",
+    jsxFragmentPragma: "Fragment",
+    // No __self/__source development props on every element.
+    production: true,
     filePath: pathname,
     sourceMapOptions: { compiledFilename: pathname },
   });

@@ -3,7 +3,7 @@
 //
 // pc is incrementally adopting .ts/.tsx source with no on-disk build step. This
 // SW intercepts same-origin .ts/.tsx GETs and transpiles them via the vendored
-// sucrase bundle (type-strip + JSX → automatic runtime). Transpilation is
+// sucrase bundle (type-strip, plus JSX → `h(…)` in a .tsx). Transpilation is
 // uncached in Phase 0 — every request transpiles fresh so the edit→reload loop
 // stays instant. The transform options below MUST stay in sync with
 // sdk/platform/transpile.ts (the headless-testable twin); the SW inlines them
@@ -278,10 +278,13 @@ async function transpileAndServe(req, pathname) {
   let code;
   try {
     code = transform(src, {
-      // Type-strip only: there is no JSX runtime, so JSX is a transpile error
-      // with its file and line. Keep in sync with sdk/platform/transpile.ts.
-      transforms: ["typescript"],
+      // Type-strip; a .tsx also compiles JSX to the React bindings' `h(…)`
+      // (classic runtime). Keep in sync with sdk/platform/transpile.ts.
+      transforms: /\.tsx(\?|$)/.test(pathname) ? ["typescript", "jsx"] : ["typescript"],
       disableESTransforms: true,
+      jsxPragma: "h",
+      jsxFragmentPragma: "Fragment",
+      production: true,
       filePath: pathname,
       sourceMapOptions: { compiledFilename: pathname },
     }).code;

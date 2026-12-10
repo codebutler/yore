@@ -1,6 +1,9 @@
 {
   "//": "Strict typecheck for ALL project TypeScript (apps/, sdk/, shell/). The few .js files left are checked separately by jsconfig.json (strict, checkJs). allowJs+checkJs:false lets these .ts resolve their .js imports (the boot scripts) as inferred types without checking them twice; skipLibCheck silences node_modules .d.ts.",
   "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "target": "es2022",
@@ -19,9 +22,10 @@
     "noUnusedParameters": true,
     "noEmit": true
   },
-  "include": ["sdk/**/*.ts", "shell/**/*.ts", "apps/**/*.ts"],
+  "include": ["sdk/**/*.ts", "shell/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx"],
   "exclude": [
     "**/*.test.ts",
+    "**/*.test.tsx",
     "node_modules",
     "vendor",
     "shell/platforms/macos-app/**",

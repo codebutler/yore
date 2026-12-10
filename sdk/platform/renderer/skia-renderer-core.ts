@@ -399,6 +399,10 @@ function addBoundedDamage(regions: Rect[], next: Rect, maxArea: number): boolean
   return regions.reduce((area, region) => area + region.width * region.height, 0) <= maxArea;
 }
 
+function sameRect(a: Rect, b: Rect): boolean {
+  return a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
+}
+
 function area(rect: Rect): number {
   return rect.width * rect.height;
 }
@@ -2824,13 +2828,22 @@ export class SkiaTree {
         oldExtents.get(id),
         scrollShift(id, oldParent, (at) => offsets.get(at)),
       );
-    // The old frame's pixels of what changed, where it drew them: a scroll
-    // copy that carries them along repaints where they land.
+    // The old frame's pixels of what changed and did not move with the
+    // scroll (`then` placed at the old offsets, `moved` at the new), where
+    // it drew them: a scroll copy that carries them along repaints where
+    // they land. What moved with it lands at `moved`, damaged already.
     const stale = { rects: [] as Rect[], bounded: true };
-    const addStale = (extent: PaintExtent | undefined) => {
-      if (extent && stale.bounded && !addBoundedDamage(stale.rects, extent, maxArea))
+    const addStale = (then: PaintExtent | undefined, moved: PaintExtent | undefined) => {
+      if (
+        scrolled &&
+        then &&
+        moved &&
+        sameRect(then, moved) &&
+        stale.bounded &&
+        !addBoundedDamage(stale.rects, then, maxArea)
+      )
         stale.bounded = false;
-      return extent;
+      return then;
     };
     const repainted = new Set<WidgetId>();
     for (const id of affected) {
@@ -2838,7 +2851,7 @@ export class SkiaTree {
       repainted.add(id);
       const nextExtent = currentExtent(id);
       if (
-        !add(addStale(placedOld(id, oldScroll))) ||
+        !add(addStale(placedOld(id, oldScroll), placedOld(id, newScroll))) ||
         (scrolled && !add(placedOld(id, newScroll))) ||
         !add(
           nextExtent && this.layout.has(id)
@@ -2856,7 +2869,12 @@ export class SkiaTree {
         snapshot.scrollSizes ?? new Map<WidgetId, ScrollSize>(),
         repainted,
         (id, bar) =>
-          add(addStale(placeExtent(bar, shiftedBy(oldScroll)(id)))) &&
+          add(
+            addStale(
+              placeExtent(bar, shiftedBy(oldScroll)(id)),
+              placeExtent(bar, shiftedBy(newScroll)(id)),
+            ),
+          ) &&
           (!scrolled || add(placeExtent(bar, shiftedBy(newScroll)(id)))) &&
           add(placeExtent(bar, this.layout.scrollShift(id))),
       )
@@ -3081,13 +3099,22 @@ export class SkiaTree {
     const damage: Rect[] = [];
     const add = (extent: PaintExtent | undefined): boolean =>
       extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
-    // The old frame's pixels of what changed, where it drew them: a scroll
-    // copy that carries them along repaints where they land.
+    // The old frame's pixels of what changed and did not move with the
+    // scroll (`then` placed at the old offsets, `moved` at the new), where
+    // it drew them: a scroll copy that carries them along repaints where
+    // they land. What moved with it lands at `moved`, damaged already.
     const stale = { rects: [] as Rect[], bounded: true };
-    const addStale = (extent: PaintExtent | undefined) => {
-      if (extent && stale.bounded && !addBoundedDamage(stale.rects, extent, maxArea))
+    const addStale = (then: PaintExtent | undefined, moved: PaintExtent | undefined) => {
+      if (
+        scrolled &&
+        then &&
+        moved &&
+        sameRect(then, moved) &&
+        stale.bounded &&
+        !addBoundedDamage(stale.rects, then, maxArea)
+      )
         stale.bounded = false;
-      return extent;
+      return then;
     };
     // Extents are kept as if nothing were scrolled: an old one is placed
     // where the image drew it (its parents then, the offsets then) and, if
@@ -3135,6 +3162,10 @@ export class SkiaTree {
               placeExtent(bar, this.#shiftIn(id, snapshot, oldScroll)),
               oldClip(id, oldScroll),
             ),
+            clipExtent(
+              placeExtent(bar, this.#shiftIn(id, snapshot, newScroll)),
+              oldClip(id, newScroll),
+            ),
           ),
         ) &&
         (!scrolled ||
@@ -3152,7 +3183,12 @@ export class SkiaTree {
     }
     for (const id of affected)
       if (
-        !add(addStale(clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll)))) ||
+        !add(
+          addStale(
+            clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll)),
+            clipExtent(placedOld(id, newScroll), oldClip(id, newScroll)),
+          ),
+        ) ||
         (scrolled && !add(clipExtent(placedOld(id, newScroll), oldClip(id, newScroll)))) ||
         !add(clipExtent(placedNew(id), newClip(id)))
       ) {

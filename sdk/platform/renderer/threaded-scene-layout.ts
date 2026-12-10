@@ -17,7 +17,7 @@
 import { themePalette } from "../theme-palette.ts";
 import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainEqual } from "./plain-equal.ts";
-import { scrollShift, shiftLaidOut, shiftRect } from "./layout-delta.ts";
+import { ScrollPlacement } from "./layout-delta.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import {
   EngineSceneLayout,
@@ -137,10 +137,10 @@ export class ThreadedSceneLayout implements LaidOutScene {
   /** The worker's (or the fallback's) scroll-free output. */
   #store = new Map<WidgetId, LaidOutNode>();
   #viewports = new Map<WidgetId, Rect>();
-  /** Nodes placed under their scrolled ancestors, until offsets change. */
-  readonly #placed = new Map<WidgetId, LaidOutNode>();
-  /** Non-zero scroll offsets as of the last flush. */
-  #scroll = new Map<WidgetId, { left: number; top: number }>();
+  /** Reads of the store under the scroll offsets of the last flush. */
+  readonly #placement = new ScrollPlacement((id) =>
+    this.#scene.has(id) ? this.#scene.get(id).parent : null,
+  );
   #environment: SceneLayoutEnvironment | null = null;
   /** The generation of the shown layout (0: none). */
   #generation = 0;
@@ -156,6 +156,8 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #shownFromFallback = false;
   #passes = 0;
   #geometryRevision = 0;
+  #boxRevision = 0;
+  #nodeRevision = 0;
   #hitRevision = 0;
   #scrollEpoch = 0;
   #scrollRevision = 0;
@@ -169,24 +171,24 @@ export class ThreadedSceneLayout implements LaidOutScene {
 
   /**
    * @param seed a synchronous layout of this scene to show until the first
-   *   delta (escalating a window that was already laid out), read with the
-   *   offsets `scrollOffset` gives; or null (nothing shown until then).
+   *   delta (escalating a window that was already laid out), read at its
+   *   own scroll offsets; or null (nothing shown until then).
    */
   constructor(
     readonly engine: LayoutYogaEngine,
     scene: RetainedScene,
     text: SkiaText,
     host: ThreadedLayoutHost,
-    seed: {
-      readonly layout: EngineSceneLayout;
-      readonly scrollOffset?: SceneLayoutEnvironment["scrollOffset"];
-    } | null,
+    seed: EngineSceneLayout | null,
   ) {
     this.#fallback = new EngineSceneLayout(engine);
     this.#scene = scene;
     this.#text = text;
     this.#host = host;
-    if (seed) this.#adopt(seed.layout, seed.scrollOffset);
+    if (seed) {
+      this.#adopt(seed);
+      this.#placement.scrollTo(seed.scrollOffsets);
+    }
     const snapshot = sceneSnapshot(scene);
     this.#thread = attachLayoutThread(scene.rootId, snapshot, text.fontAssets, text.fontRevision, {
       delta: (message) => {
@@ -232,6 +234,20 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  which places the stored nodes somewhere else (#1991). */
   get geometryRevision(): number {
     return this.#geometryRevision;
+  }
+  /** Advances when the stored, scroll-free layout moves, resizes,
+   *  transforms, adds or removes a box: not on a scroll. */
+  get boxRevision(): number {
+    return this.#boxRevision;
+  }
+  /** Advances when the stored, scroll-free layout changes any node, painted
+   *  state included. Not on a scroll. */
+  get nodeRevision(): number {
+    return this.#nodeRevision;
+  }
+  /** The non-zero scroll offsets reads shift by (the last flush's). */
+  get scrollOffsets(): ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }> {
+    return this.#placement.offsets;
   }
   /** Advances when a shown delta can change point-hit eligibility or bounds. */
   get hitRevision(): number {
@@ -291,6 +307,11 @@ export class ThreadedSceneLayout implements LaidOutScene {
   }
 
   get(id: WidgetId): LaidOutNode {
+    return this.#placement.node(id, this.scrollFree(id));
+  }
+
+  /** `id` laid out as if nothing were scrolled. */
+  scrollFree(id: WidgetId): LaidOutNode {
     this.#live();
     let node = this.#store.get(id);
     if (!node && this.#attached(id)) {
@@ -305,16 +326,20 @@ export class ThreadedSceneLayout implements LaidOutScene {
       node = this.#store.get(id);
     }
     if (!node) throw new Error(`Node ${String(id)} is not laid out`);
-    if (!this.#scroll.size) return node;
-    const placed = this.#placed.get(id);
-    if (placed) return placed;
-    const { dx, dy } = this.#shift(id);
-    const shifted = shiftLaidOut(node, dx, dy);
-    this.#placed.set(id, shifted);
-    return shifted;
+    return node;
+  }
+
+  /** How far `id`'s boxes move for its scrolled ancestors. */
+  scrollShift(id: WidgetId): { dx: number; dy: number } {
+    return this.#placement.shift(id);
   }
 
   windowBodyViewport(id: WidgetId): Rect {
+    return this.#placement.rect(id, this.scrollFreeViewport(id));
+  }
+
+  /** The viewport around Window body `id` as if nothing were scrolled. */
+  scrollFreeViewport(id: WidgetId): Rect {
     this.#live();
     let rect = this.#viewports.get(id);
     if (!rect && this.#attached(id)) {
@@ -322,9 +347,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       rect = this.#viewports.get(id);
     }
     if (!rect) throw new Error(`Node ${String(id)} has no Window body viewport`);
-    if (!this.#scroll.size) return rect;
-    const { dx, dy } = this.#shift(id);
-    return shiftRect(rect, dx, dy);
+    return rect;
   }
 
   /** Post this environment's layout; lay out here only inside an exact read
@@ -392,7 +415,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#thread = null;
     this.#fallback.dispose();
     this.#store.clear();
-    this.#placed.clear();
+    this.#placement.forgetAll();
   }
 
   #live(): void {
@@ -405,14 +428,6 @@ export class ThreadedSceneLayout implements LaidOutScene {
       current = this.#scene.get(current).parent;
     }
     return false;
-  }
-
-  #shift(id: WidgetId): { dx: number; dy: number } {
-    return scrollShift(
-      id,
-      (current) => (this.#scene.has(current) ? this.#scene.get(current).parent : null),
-      (current) => this.#scroll.get(current),
-    );
   }
 
   /** The request values, and the scroll offsets the reads shift by. */
@@ -448,9 +463,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       this.#scene.walk((node) => {
         ask(node.id, true, true);
       });
-    if (!plainEqual([...scroll], [...this.#scroll])) {
-      this.#scroll = scroll;
-      this.#placed.clear();
+    if (this.#placement.scrollTo(scroll)) {
       this.#geometryRevision++;
       this.#hitRevision++;
       this.#fullDamageRevision++;
@@ -505,7 +518,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       if (message.full) {
         this.#store = new Map();
         this.#viewports = new Map();
-        this.#placed.clear();
+        this.#placement.forgetAll();
         this.#subtreeScrollRevisions.clear();
         this.stats.full++;
         this.#fullDamageRevision++;
@@ -520,7 +533,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       const scrollChanged: WidgetId[] = [...message.removed];
       for (const id of message.removed) {
         this.#store.delete(id);
-        this.#placed.delete(id);
+        this.#placement.forget(id);
         if (!this.#scene.has(id)) this.#subtreeScrollRevisions.delete(id);
       }
       for (const node of message.changed) {
@@ -531,9 +544,13 @@ export class ThreadedSceneLayout implements LaidOutScene {
         moved ||= geometryChanged;
         if (!hitChanged) hitChanged = before ? hitDiffers(before, node, geometryChanged) : true;
         this.#store.set(node.id, node);
-        this.#placed.delete(node.id);
+        this.#placement.forget(node.id);
       }
-      if (moved) this.#geometryRevision++;
+      if (moved) {
+        this.#geometryRevision++;
+        this.#boxRevision++;
+      }
+      if (moved || message.changed.length) this.#nodeRevision++;
       if (hitChanged) this.#hitRevision++;
       if (scrollChanged.length) {
         const revision = ++this.#scrollRevision;
@@ -584,7 +601,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     if (!environment) throw new Error("A threaded layout read before its first flush");
     const started = performance.now();
     this.#fallback.flush(this.#scene, { ...environment, scrollOffset: undefined });
-    this.#adopt(this.#fallback, undefined);
+    this.#adopt(this.#fallback);
     this.#generation = this.#nextSeq++;
     // It answers the latest inputs: what was waiting is covered, and the
     // in-flight answer is older than it.
@@ -602,30 +619,30 @@ export class ThreadedSceneLayout implements LaidOutScene {
     );
   }
 
-  /** Show `layout`'s output, read with `offset` and stored scroll-free. */
-  #adopt(layout: EngineSceneLayout, offset: SceneLayoutEnvironment["scrollOffset"]): void {
+  /** Show `layout`'s scroll-free output (a synchronous layout is
+   *  scroll-free too, read through its own offsets). */
+  #adopt(layout: EngineSceneLayout): void {
     this.#lastDelta = null;
     this.#fullDamageRevision++;
     const store = new Map<WidgetId, LaidOutNode>();
     const viewports = new Map<WidgetId, Rect>();
-    const parent = (id: WidgetId) => (this.#scene.has(id) ? this.#scene.get(id).parent : null);
-    const scrolled = (id: WidgetId) => offset?.(id);
     this.#scene.walk((node) => {
       if (!layout.has(node.id)) return;
-      const { dx, dy } = offset ? scrollShift(node.id, parent, scrolled) : { dx: 0, dy: 0 };
-      store.set(node.id, shiftLaidOut(layout.get(node.id), -dx, -dy));
+      store.set(node.id, layout.scrollFree(node.id));
       if (node.kind !== "window-body") return;
       try {
-        viewports.set(node.id, shiftRect(layout.windowBodyViewport(node.id), -dx, -dy));
+        viewports.set(node.id, layout.scrollFreeViewport(node.id));
       } catch {
         // Not its window's frame body: no viewport.
       }
     });
     this.#store = store;
     this.#viewports = viewports;
-    this.#placed.clear();
+    this.#placement.forgetAll();
     this.#subtreeScrollRevisions.clear();
     this.#geometryRevision++;
+    this.#boxRevision++;
+    this.#nodeRevision++;
     this.#hitRevision++;
     this.#scrollEpoch++;
   }

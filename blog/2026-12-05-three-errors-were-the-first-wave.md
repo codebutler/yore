@@ -373,11 +373,51 @@ redraw. Translating the scroller's content instead of relaying it, and
 copying the shifted pixels instead of redrawing them, is the next piece of
 work.
 
+### Toward 120 Hz
+
+The next pass went after that 6 ms. A scroll no longer lays anything out: the
+boxes under a scroller keep scroll-free positions, and the scroll is applied
+when they are placed. The frame then copies the pixels it already drew by
+the scroll distance and paints only the strip that came into view. Draw time
+per scroll step fell from about 4 ms to under 2. A list whose rows turn over
+now rebuilds only those rows, and a pointer hit skips the parts of the window
+it cannot land in.
+
+Copying pixels is exactly the kind of optimization that draws something
+wrong and looks right. A fresh review built three small scenes and compared
+each copied frame against a full repaint. A step of half a pixel never
+copies, so it served as the control. All three scenes failed:
+
+- **Smearing.** A box painted earlier than a transparent list, over an opaque
+  parent, was copied along with the list's content. The skip rule treated the
+  parent's own background as covering its children, which paint after it.
+  Every existing test gave the list an opaque background of its own, so none
+  could see it.
+- **A ghost overlay.** A popover hidden in the same frame as a wheel step left
+  its old pixels inside the copied area, moved by the scroll distance.
+- **A sliding focus ring.** The dashed focus ring of a focused list sits
+  inside its scrollbar gutter. The copy measured it from the box edge, so it
+  was copied with the content and its dashes slid. The painter and the copy
+  plan now get the outline's position from one shared helper.
+
+Each fix came with that scene as its regression test. The first one costs
+Glyphs 0.2–0.5 ms a frame, because two thin strips the old rule had wrongly
+skipped are now repainted honestly. Getting that back is follow-up work.
+
+A slow trackpad drag now fits 8.3 ms on about 90% of AOT frames. A fast
+flick, where rows turn over on nearly every step, still averages 10–11 ms.
+What is left is the layout pass itself, which visits every box in the window
+when any row changes. Making it follow only what changed is a redesign of the
+layout shared by the browser and native renderers.
+
 ### Lessons
 
 - **Make the symptom a number first.** Each of these began as "feels slow"
   or "looks stretched". Each fix came from a counter or a trace that said
   where, and the same driver run proved it.
+- **Test an optimization that reuses pixels against the frame it replaces.**
+  A half-pixel step that cannot take the shortcut is a free control, and the
+  scenes that break the shortcut are the ones its own tests never built.
 - **An interpreted tier hides inside "the same code".** AOT ran our
   JavaScript within a millisecond of the JIT. One wasm module made it look
   five times slower, and nothing in the profile was named after it until

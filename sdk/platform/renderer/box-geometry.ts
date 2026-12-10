@@ -48,6 +48,27 @@ export function clientBoxRect(
   return { ...box, right, bottom, width: right - box.left, height: bottom - box.top };
 }
 
+/** The outer edge of a node's outline, which is drawn `outline.width`
+ *  thick inside it. An outline sits `offset` outside the border box (inside
+ *  it when negative). An inset one frames what the node shows, so it stops
+ *  short of the scroll bars (`gutter`) and, in a code editor, of the line
+ *  numbers (`leftInset`). The painter draws it here and the scroll copy
+ *  repaints it from here, so the two cannot disagree. */
+export function outlineRect(
+  rect: Rect,
+  outline: { readonly offset: number; readonly width: number },
+  gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
+  leftInset = 0,
+): Rect {
+  const inset = outline.offset < 0;
+  const grow = outline.offset + outline.width;
+  const left = rect.left + (inset ? leftInset : 0) - grow;
+  const top = rect.top - grow;
+  const right = rect.right - (inset ? gutter.right : 0) + grow;
+  const bottom = rect.bottom - (inset ? gutter.bottom : 0) + grow;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
 export interface RoundedBox {
   readonly rect: Rect;
   /** Clockwise from top left, horizontal then vertical radius. */

@@ -296,6 +296,17 @@ const SEGMENTS: Record<string, () => Segment[]> = {
     resize("resize-shrink", 40, -16, -12),
     idle("idle", 30),
   ],
+  // A trackpad: one wheel event a display frame, as macOS delivers a
+  // precise scroll. 0.75 lines (12 px) a frame is a steady read-along
+  // scroll; 2 lines (32 px) a brisk flick. Each covers ~2,900 / ~3,800 px.
+  pad: () => [
+    wheel(-0.75, 240, "pad-cold-down"),
+    wheel(0.75, 240, "pad-up"),
+    wheel(-0.75, 240, "pad-warm-down"),
+    wheel(-2, 120, "flick-down"),
+    wheel(2, 120, "flick-up"),
+    idle("idle", 30),
+  ],
   // A fling: 8 lines (128 px) a pump, cold then back up through ~11,500 px.
   fast: () => [wheel(-8, 90, "fast-cold-down"), wheel(8, 90, "fast-up"), idle("idle", 30)],
   // The same warm scroll at ~2x the window area: does it scale with pixels?
@@ -343,6 +354,13 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
   const log = (...values: unknown[]) => {
     console.log("[native-perf-drive]", ...values);
   };
+  // With yore.skia.damageVerify (or damageDebug) on, the renderer keeps running
+  // counts of the frames it checked; the totals at each segment boundary split
+  // them by segment.
+  const logVerify = () => {
+    const counts = (globalThis as { yoreSkiaDamageVerify?: object }).yoreSkiaDamageVerify;
+    if (counts) log("damage-verify", JSON.stringify(counts));
+  };
   const shoot = (win: Window, label: string) => {
     if (!shots) return;
     const png = target.snapshot(win);
@@ -384,6 +402,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
     if (!segment) {
       done = true;
       markNativeFrames("end");
+      logVerify();
       shoot(win, "end");
       log("done", "epochMs", Date.now());
       target.quit();
@@ -392,6 +411,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
     if (index === 0) {
       started = performance.now();
       markNativeFrames(segment.label);
+      logVerify();
       shoot(win, `before-${segment.label}`);
       log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
     }

@@ -14,6 +14,7 @@
 // and names the callers, so a regression shows up as a number.
 
 import { storageHost } from "../storage-host.ts";
+import { ScrollPlacement } from "./layout-delta.ts";
 
 const FLAG = "yore.skia.flushDebug";
 
@@ -22,6 +23,12 @@ interface FlushStats {
   skipped: number;
   ms: number;
   nodes: number;
+  /** Boxes a synchronous layout laid out, and why each flush laid out more
+   *  than its restyled boxes (`EngineSceneLayout.lastFlushLay`). */
+  laid: number;
+  lay: Map<string, number>;
+  /** Nodes placed under a scroll when read, by the reader that first asked. */
+  placed: Map<string, number>;
   callers: Map<string, number>;
 }
 
@@ -63,10 +70,24 @@ function enabled(): FlushStats | null {
 }
 
 function fresh(): FlushStats {
-  return { flushes: 0, skipped: 0, ms: 0, nodes: 0, callers: new Map() };
+  return {
+    flushes: 0,
+    skipped: 0,
+    ms: 0,
+    nodes: 0,
+    laid: 0,
+    lay: new Map(),
+    placed: new Map(),
+    callers: new Map(),
+  };
 }
 
 function install(): void {
+  ScrollPlacement.onPlace = () => {
+    if (!stats) return;
+    const at = placer();
+    stats.placed.set(at, (stats.placed.get(at) ?? 0) + 1);
+  };
   (globalThis as { yoreSkiaFlush?: unknown }).yoreSkiaFlush = {
     reset() {
       stats = fresh();
@@ -80,9 +101,14 @@ function install(): void {
         skipped: s.skipped,
         ms: Math.round(s.ms * 10) / 10,
         avgNodes: s.flushes ? Math.round(s.nodes / s.flushes) : 0,
+        avgLaid: s.flushes ? Math.round(s.laid / s.flushes) : 0,
+        lay: Object.fromEntries(s.lay),
       };
       console.log("[skia-flush]", summary);
       console.table(callers.map(([caller, count]) => ({ caller, count })));
+      const placed = [...s.placed].sort((a, b) => b[1] - a[1]).slice(0, 20);
+      if (placed.length)
+        console.table(placed.map(([reader, count]) => ({ placedBy: reader, count })));
       return { ...summary, callers };
     },
   };
@@ -97,6 +123,19 @@ function caller(): string {
     .join("<");
 }
 
+/** The two frames above a layout's `get` that placed a node (below it:
+ *  this, the watch's hook, `ScrollPlacement.node` and the layout's `get`). */
+function placer(): string {
+  return (new Error().stack ?? "")
+    .split("\n")
+    .slice(5, 7)
+    .map((line) => {
+      const m = /at (?:(\S+) )?\(?(?:.*\/)?([^/\s]+):(\d+):\d+\)?/.exec(line);
+      return m ? `${m[1] ?? "?"}@${m[2] ?? ""}:${m[3] ?? ""}` : "?";
+    })
+    .join("<");
+}
+
 /** Records a flush the tree skipped because its layout inputs were unchanged. */
 export function noteSkippedFlush(): void {
   const s = enabled();
@@ -104,13 +143,22 @@ export function noteSkippedFlush(): void {
   s.skipped++;
 }
 
-/** Records a real flush: its duration and how many nodes the tree laid out. */
-export function noteFlush(ms: number, nodes: number): void {
+/** Records a real flush: its duration and how many nodes the tree laid out
+ *  (and, for a synchronous layout, how many boxes it placed and why). */
+export function noteFlush(
+  ms: number,
+  nodes: number,
+  lay?: { readonly laid: number; readonly reason: string },
+): void {
   const s = enabled();
   if (!s) return;
   s.flushes++;
   s.ms += ms;
   s.nodes += nodes;
+  if (lay) {
+    s.laid += lay.laid;
+    s.lay.set(lay.reason, (s.lay.get(lay.reason) ?? 0) + 1);
+  }
   const at = caller();
   s.callers.set(at, (s.callers.get(at) ?? 0) + 1);
 }

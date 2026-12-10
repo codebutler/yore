@@ -72,6 +72,9 @@ export function resetPictureDebug(): void {
   enabled = undefined;
   verifyDamage = damageDebug = false;
   caching = true;
+  for (const key of Object.keys(verifyCounts) as (keyof typeof verifyCounts)[])
+    verifyCounts[key] = 0;
+  delete (globalThis as { yoreSkiaDamageVerify?: unknown }).yoreSkiaDamageVerify;
   records.clear();
   stopMaskWarning?.();
   stopMaskWarning = null;
@@ -79,6 +82,42 @@ export function resetPictureDebug(): void {
 }
 export function damageVerifyEnabled(): boolean {
   return verifyDamage;
+}
+/** Frames whose damage repaint began with a scroll shift-copy, and what
+ *  `yore.skia.damageVerify` found for the frames it checked: a harness reads
+ *  `yoreSkiaDamageVerify` (the counts) to refuse an empty run, since a
+ *  verify run that checked no shifted frame proves nothing about them. */
+const verifyCounts = {
+  copiedFrames: 0,
+  copies: 0,
+  checked: 0,
+  mismatches: 0,
+  shiftedChecked: 0,
+  shiftedMismatches: 0,
+};
+export function noteScrollCopy(copies: number): void {
+  verifyCounts.copiedFrames++;
+  verifyCounts.copies += copies;
+  if (damageDebug) console.info(`[skia-damage-debug] scroll shift-copy: ${String(copies)} rect(s)`);
+  publishVerifyCounts();
+}
+/** Frames whose repaint began with a scroll shift-copy, since the last
+ *  `resetPictureDebug` (tests: whether a frame copied or refused). */
+export function scrollCopiedFrames(): number {
+  return verifyCounts.copiedFrames;
+}
+export function noteDamageVerified(shifted: boolean, matches: boolean): void {
+  verifyCounts.checked++;
+  if (!matches) verifyCounts.mismatches++;
+  if (shifted) {
+    verifyCounts.shiftedChecked++;
+    if (!matches) verifyCounts.shiftedMismatches++;
+  }
+  publishVerifyCounts();
+}
+function publishVerifyCounts(): void {
+  if (!verifyDamage && !damageDebug) return;
+  (globalThis as { yoreSkiaDamageVerify?: unknown }).yoreSkiaDamageVerify = { ...verifyCounts };
 }
 export function damageDebugEnabled(): boolean {
   return damageDebug;

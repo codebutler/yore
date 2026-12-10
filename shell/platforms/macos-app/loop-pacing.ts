@@ -69,6 +69,29 @@ export interface TurnPacing {
   readonly idleMs?: number;
 }
 
+/** The shortest wait a timer gives, ms. Bun's `setTimeout`, like Node's,
+ *  fires about 1.3 ms after any request from 0 to 1.5 ms (measured 1.25–1.29
+ *  mean on an M1 Pro, stock and canary Bun), and later than asked above it. */
+export const TIMER_FLOOR_MS = 1.5;
+
+/** How the loop waits `ms` for its next turn after a `busy` one (see
+ *  `TurnPacing`): a timer, or, for a busy turn's wait shorter than a timer
+ *  can give, the end of the current event loop pass (`setImmediate`:
+ *  workers' messages and due timers still run first). A turn that presents
+ *  usually ends a fraction of a millisecond before the next is due, because
+ *  its present waited for the display. A timer turned that fraction into
+ *  1.3 ms of nothing every frame, and a turn that ran late into 1.3 ms more.
+ *  Starting such a turn early is harmless: its own present waits for the
+ *  display again, and a busy turn's next is due a display interval later
+ *  (`nextTurnDue`), so busy turns cannot outrun the display. Any other turn
+ *  waits on the timer, however short its wait: an idle turn's next is due
+ *  when the scheduler's next timer is, and a timer that keeps falling due a
+ *  millisecond ahead would otherwise run turn after turn with nothing to
+ *  do. */
+export function turnWait(ms: number, busy: boolean): "timer" | "immediate" {
+  return busy && ms < TIMER_FLOOR_MS ? "immediate" : "timer";
+}
+
 /** When the next turn is due (`performance.now()` time). */
 export function nextTurnDue(turn: TurnPacing): number {
   if (turn.busy) return Math.max(turn.now, turn.due + turn.periodMs);

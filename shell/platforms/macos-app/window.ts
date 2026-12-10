@@ -34,6 +34,7 @@ import {
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
   nextTurnDue,
+  turnWait,
   waitWhileIdle,
 } from "./loop-pacing.ts";
 import {
@@ -72,9 +73,14 @@ function optionalNumber(value: string | undefined): number | null {
 }
 
 /** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
- *  the JavaScript event loop runs between turns). */
-function waitForTurn(milliseconds: number): Promise<void> {
-  return new Promise<void>((done) => setTimeout(done, milliseconds));
+ *  the JavaScript event loop runs between turns): a timer, or, after a busy
+ *  turn, the end of the event loop's pass for a wait shorter than a timer
+ *  can give (loop-pacing.ts `turnWait`). */
+function waitForTurn(milliseconds: number, busy: boolean): Promise<void> {
+  return new Promise<void>((done) => {
+    if (turnWait(milliseconds, busy) === "timer") setTimeout(done, milliseconds);
+    else setImmediate(done);
+  });
 }
 
 /** `YORE_NATIVE_FRAME_PROFILE_OUT=path.json` writes the native frame profile
@@ -413,15 +419,16 @@ export async function runStandaloneWindow(
       }
       const nextDueMs = scheduler.nextDue();
       const now = performance.now();
+      const turnBusy = busy || nextDueMs === 0;
       due = nextTurnDue({
-        busy: busy || nextDueMs === 0,
+        busy: turnBusy,
         due,
         now,
         periodMs: period(),
         nextDueMs,
         idleMs: IDLE_POLL ?? IDLE_POLL_MS,
       });
-      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
+      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now), turnBusy);
     }
   } finally {
     ticker ??= setInterval(advanceScheduler, 8);
@@ -688,7 +695,7 @@ export async function runStandaloneApp(
       busy ||= nextDueMs === 0;
       if (busy || LOOP_SLEEP_MS !== null) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
-        await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
+        await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now), busy);
         continue;
       }
       // Idle: wait for a reason to take the next turn (loop-pacing.ts).

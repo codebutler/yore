@@ -1143,6 +1143,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       const pixels = status.geometry.surfacePixels;
       sample.surfacePixels = pixels.width * pixels.height;
       sample.gpuLatencyMs = status.gpuLatencyMs ?? 0;
+      sample.presentedAt = status.presentedAt;
       sample.gpuFrameMs = status.gpuFrameMs ?? 0;
       for (const each of trees) sample.nodes += each.scene.size;
     });

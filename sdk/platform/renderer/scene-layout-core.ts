@@ -8,6 +8,7 @@ import { RetainedScene, type SceneNode } from "./retained-scene.ts";
 import { EngineLayoutBox, resolveLayoutLength, type LayoutMetrics } from "./yoga-layout-core.ts";
 import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
+import { nonZeroScrollOffsets, ScrollPlacement } from "./layout-delta.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { debugFlag } from "../perf-debug.ts";
@@ -159,7 +160,7 @@ export interface SceneLayoutEnvironment {
    * with the scene's own change log: every node whose `interaction` may
    * answer other than at rest (each one not listed answers the same at-rest
    * value it answered last flush), and a plain value that changes whenever
-   * `imageSize`, `scrollOffset` or `scrollExtent` may answer differently.
+   * `imageSize` or `scrollExtent` may answer differently.
    * Without it, every flush visits every node.
    */
   readonly changes?: SceneLayoutChanges;
@@ -170,13 +171,11 @@ export interface SceneLayoutChanges {
   /** Every node `imageSize`, `scrollOffset` or `scrollExtent` may answer
    *  for: every other node answers nothing. */
   readonly measuredOutside: ReadonlySet<WidgetId>;
-  /** A plain value that changes whenever one of them may answer otherwise:
-   *  a flush then visits them (with what changed) and lays every box out. */
+  /** A plain value that changes whenever `imageSize` or `scrollExtent` may
+   *  answer otherwise: a flush then visits them (with what changed) and
+   *  lays every box out. `scrollOffset` need not be in it: an offset moves
+   *  no box (the layout is scroll-free, shifted when read). */
   readonly inputs: unknown;
-  /** What `scrollOffset` answers from, when it is not in `inputs`. An offset
-   *  moves boxes but restyles none, so a change to it alone still lets a
-   *  flush restyle only what changed; every box is laid out again. */
-  readonly scrollOffsets?: unknown;
 }
 
 /** One settled pass's per-node results, which a sparse pass updates in place:
@@ -403,10 +402,16 @@ export class EngineSceneLayout implements LaidOutScene {
   /** The style each raw output node was laid out from: a node whose style
    *  and boxes are unchanged keeps its laid-out object. */
   #rawStyles = new Map<WidgetId, unknown>();
-  /** Where each raw output node's parent placed it (its parent's position
-   *  less the parent's scroll offset). */
+  /** Where each raw output node's parent placed it. */
   #rawOrigins = new Map<WidgetId, { readonly left: number; readonly top: number }>();
+  /** The laid-out nodes as if nothing were scrolled: a scroll moves a
+   *  scroller's descendants and lays out nothing, and a read places a node
+   *  under its scrolled ancestors (`#placement`). */
   #output = new Map<WidgetId, LaidOutNode>();
+  readonly #placement = new ScrollPlacement((id) => {
+    const scene = this.#structure?.scene;
+    return scene?.has(id) ? scene.get(id).parent : null;
+  });
   /** Which bars each `auto` scroll container showed when last laid out:
    *  whether its content overflowed with the bars it had then. */
   #scrollbars = new Map<WidgetId, { vertical: boolean; horizontal: boolean }>();
@@ -416,6 +421,8 @@ export class EngineSceneLayout implements LaidOutScene {
   #passes = 0;
   #styled = 0;
   #geometryRevision = 0;
+  #boxRevision = 0;
+  #nodeRevision = 0;
   /**
    * The style pass, remembered per node (#1991). A node's resolved style is
    * reused while everything it was resolved from is the same: its own state
@@ -449,10 +456,11 @@ export class EngineSceneLayout implements LaidOutScene {
     readonly revision: number;
     readonly unrested: ReadonlySet<WidgetId>;
     readonly inputs: unknown;
-    readonly scrollOffsets: unknown;
     readonly measuredOutside: ReadonlySet<WidgetId>;
   } | null = null;
   #visited = 0;
+  #laid = 0;
+  #layReason = "";
 
   constructor(engine: LayoutYogaEngine) {
     this.#engine = engine;
@@ -495,11 +503,34 @@ export class EngineSceneLayout implements LaidOutScene {
   get lastFlushVisited(): number {
     return this.#visited;
   }
+  /** How many boxes the last flush's passes laid out (read back from
+   *  Yoga or kept), and why its last pass laid out every box rather than
+   *  only the restyled ones in place ("in place" when it did not): what a
+   *  scroll step costs past the restyle. */
+  get lastFlushLay(): { readonly laid: number; readonly reason: string } {
+    return { laid: this.#laid, reason: this.#layReason };
+  }
   /** Advances when a flush moves, resizes, transforms, adds or removes a
    *  laid-out box: what resize and visibility observers read. A restyle that
    *  keeps every box where it was (a hover) leaves it (#1991). */
   get geometryRevision(): number {
     return this.#geometryRevision;
+  }
+  /** Advances when a flush changes any scroll-free box or what a scroll
+   *  extent reads of one (overflow, end padding): not on a scroll, which
+   *  moves no scroll-free box. */
+  get boxRevision(): number {
+    return this.#boxRevision;
+  }
+  /** Advances when a flush changes any scroll-free laid-out node, painted
+   *  state included: what a scroll-free paint extent reads. Not on a
+   *  scroll. */
+  get nodeRevision(): number {
+    return this.#nodeRevision;
+  }
+  /** How far `id`'s boxes move for its scrolled ancestors. */
+  scrollShift(id: WidgetId): { dx: number; dy: number } {
+    return this.#placement.shift(id);
   }
   /** Whether `id` was laid out by the last flush. */
   has(id: WidgetId): boolean {
@@ -509,9 +540,24 @@ export class EngineSceneLayout implements LaidOutScene {
     if (this.#disposed) throw new Error("Scene layout is disposed");
     const output = this.#output.get(id);
     if (!output) throw new Error(`Node ${String(id)} is not laid out`);
-    return output;
+    return this.#placement.node(id, output);
   }
   windowBodyViewport(id: WidgetId): Rect {
+    return this.#placement.rect(id, this.scrollFreeViewport(id));
+  }
+  /** The non-zero scroll offsets reads shift by (the last flush's). */
+  get scrollOffsets(): ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }> {
+    return this.#placement.offsets;
+  }
+  /** `id` laid out as if nothing were scrolled. */
+  scrollFree(id: WidgetId): LaidOutNode {
+    if (this.#disposed) throw new Error("Scene layout is disposed");
+    const output = this.#output.get(id);
+    if (!output) throw new Error(`Node ${String(id)} is not laid out`);
+    return output;
+  }
+  /** The viewport around Window body `id` as if nothing were scrolled. */
+  scrollFreeViewport(id: WidgetId): Rect {
     if (this.#disposed) throw new Error("Scene layout is disposed");
     const rect = this.#windowBodyViewportRects.get(id);
     if (!rect) throw new Error(`Node ${String(id)} has no Window body viewport`);
@@ -567,11 +613,24 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#structure = { scene, revision: scene.structureRevision };
     const order = this.#order;
     const frameBodies = this.#frameBodies;
+    // A scroll lays nothing out: reads shift by the offsets (a resize or
+    // visibility observer still hears that boxes moved).
+    if (
+      this.#placement.scrollTo(
+        nonZeroScrollOffsets(
+          environment.scrollOffset,
+          environment.changes?.measuredOutside ?? order,
+        ),
+      )
+    )
+      this.#geometryRevision++;
     if (!order.length) {
+      if (this.#output.size) this.#nodeRevision++;
       this.#rawOutput.clear();
       this.#rawStyles.clear();
       this.#rawOrigins.clear();
       this.#output.clear();
+      this.#placement.forgetAll();
       this.#windowBodyViewportRects.clear();
       this.#settled = null;
       this.#since = null;
@@ -646,6 +705,7 @@ export class EngineSceneLayout implements LaidOutScene {
     }
     this.#styled = 0;
     this.#visited = 0;
+    this.#laid = 0;
     this.#inlineDependencyVisits = 0;
     const misses = layoutMemoDebug() ? new Map<string, number>() : null;
     const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
@@ -664,12 +724,13 @@ export class EngineSceneLayout implements LaidOutScene {
     const since = this.#since;
     this.#since = null;
     const changes = environment.changes;
-    // A scroll, or an outside answer (an image's size, a scroll extent),
-    // may move boxes since the last flush: then none is laid out in place.
+    // An outside answer (an image's size, a scroll extent) may move boxes
+    // since the last flush: then none is laid out in place. A scroll moves
+    // none (the layout is scroll-free).
     let moved = true;
     if (since && changes && sparseAllowed()) {
       const sameInputs = plainEqual(since.inputs, changes.inputs);
-      moved = !sameInputs || !plainEqual(since.scrollOffsets, changes.scrollOffsets);
+      moved = !sameInputs;
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
@@ -731,6 +792,7 @@ export class EngineSceneLayout implements LaidOutScene {
     }
     let previousProjected = this.#output;
     let movedInPlace = false;
+    let metricsInPlace = false;
     let wroteInPlace = false;
     try {
       for (let pass = 0; pass < 8; pass++) {
@@ -1722,6 +1784,19 @@ export class EngineSceneLayout implements LaidOutScene {
         const inlineHeights = inPlace ? previousInlineHeights : new Map<WidgetId, number>();
         const viewportRects = inPlace ? previousViewports : new Map<WidgetId, Rect>();
         if (inPlace) wroteInPlace = true;
+        this.#layReason = inPlace
+          ? "in place"
+          : !sparse
+            ? "full pass"
+            : !structureKnown
+              ? "structure"
+              : !yogaClean
+                ? "yoga"
+                : inlineTouched
+                  ? "inline"
+                  : readsFlow
+                    ? "flow"
+                    : "inputs";
         let stable =
           inPlace ||
           (previous.size === order.length &&
@@ -1729,6 +1804,7 @@ export class EngineSceneLayout implements LaidOutScene {
             // A float that moved or grew changes its container's floor next pass.
             plainEqual([...floatBottoms], [...previousFloatBottoms]));
         const lay = (id: WidgetId): void => {
+          this.#laid++;
           const node = scene.get(id);
           // A node in a hidden subtree has no box (CSS display: none), and is
           // never read from Yoga: Yoga zeroes such a subtree only when it
@@ -1744,9 +1820,8 @@ export class EngineSceneLayout implements LaidOutScene {
           const origin = previousOrigins.get(id);
           const beforeViewport = previousViewports.get(id);
           const parent = node.parent === null ? undefined : next.get(node.parent)?.rect;
-          const scroll = node.parent === null ? undefined : environment.scrollOffset?.(node.parent);
-          let parentLeft = (parent?.left ?? 0) - (scroll?.left ?? 0);
-          let parentTop = (parent?.top ?? 0) - (scroll?.top ?? 0);
+          let parentLeft = parent?.left ?? 0;
+          let parentTop = parent?.top ?? 0;
           const viewport = this.#windowBodyViewports.get(id);
           const style = layoutEntry(styles, id);
           nextStyles.set(id, style);
@@ -2000,9 +2075,12 @@ export class EngineSceneLayout implements LaidOutScene {
             const before = projected.get(id);
             const after = layoutEntry(next, id);
             if (before && movedBox(before, after)) movedInPlace = true;
+            if (before && scrollMetricsDiffer(before, after)) metricsInPlace = true;
             projected.set(id, after);
           }
+          if (restyled.size) this.#nodeRevision++;
         } else {
+          this.#nodeRevision++;
           projected = new Map(next);
           if (environment.inlineParagraph)
             for (const id of inlineContexts) {
@@ -2078,12 +2156,12 @@ export class EngineSceneLayout implements LaidOutScene {
           // A layout made in place moved what it says it moved; any other is
           // compared with the last one whole (with anything moved in place
           // before it in this flush).
-          if (
-            movedInPlace ||
-            (projected !== this.#output &&
-              movedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects))
-          )
-            this.#geometryRevision++;
+          const changed =
+            projected === this.#output
+              ? { moved: false, metrics: false }
+              : changedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects);
+          if (movedInPlace || changed.moved) this.#geometryRevision++;
+          if (metricsInPlace || changed.metrics) this.#boxRevision++;
           this.#rawOutput = next;
           this.#rawStyles = nextStyles;
           this.#rawOrigins = nextOrigins;
@@ -2097,7 +2175,6 @@ export class EngineSceneLayout implements LaidOutScene {
                   revision: scene.revision,
                   unrested: new Set(changes.unrested),
                   inputs: plainClone(changes.inputs),
-                  scrollOffsets: plainClone(changes.scrollOffsets),
                   measuredOutside: new Set(changes.measuredOutside),
                 }
               : null;
@@ -2153,7 +2230,6 @@ export class EngineSceneLayout implements LaidOutScene {
       const autoX = extent !== undefined || item.layout.overflowX === "auto",
         autoY = extent !== undefined || item.layout.overflowY === "auto";
       const client = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
-      const offset = environment.scrollOffset?.(id);
       const paddingRight = item.layout.paddingRight ?? item.layout.padding?.right ?? 0;
       const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
       let right = client.right,
@@ -2163,8 +2239,9 @@ export class EngineSceneLayout implements LaidOutScene {
       const visit = (childId: WidgetId, x: boolean, y: boolean) => {
         const child = laidOut.get(childId);
         if (!child || child.layout.hidden) return;
-        if (x) right = Math.max(right, child.rect.right + (offset?.left ?? 0) + paddingRight);
-        if (y) bottom = Math.max(bottom, child.rect.bottom + (offset?.top ?? 0) + paddingBottom);
+        // Scroll-free: a child's box is where it would be unscrolled.
+        if (x) right = Math.max(right, child.rect.right + paddingRight);
+        if (y) bottom = Math.max(bottom, child.rect.bottom + paddingBottom);
         const childX = x && (child.layout.overflowX ?? "visible") === "visible";
         const childY = y && (child.layout.overflowY ?? "visible") === "visible";
         if (childX || childY)
@@ -2701,6 +2778,23 @@ export class EngineSceneLayout implements LaidOutScene {
       const changed = [...wanted].filter(
         ([box, children]) => !sameChildren(this.#attached.get(box), children),
       );
+      // A node moved to another parent may have other scrolled ancestors:
+      // its placement (and its subtree's) is no longer known. A new node or
+      // one that left needs nothing (a placement remembers its node).
+      const formerParent = new Map<EngineLayoutBox, EngineLayoutBox>();
+      for (const [box] of changed)
+        for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
+      for (const box of orphans)
+        for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
+      if (
+        changed.some(([box, children]) =>
+          children.some((child) => {
+            const former = formerParent.get(child);
+            return former !== undefined && former !== box;
+          }),
+        )
+      )
+        this.#placement.forgetAll();
       const idOf = new Map<EngineLayoutBox, WidgetId>();
       for (const [id, box] of this.#boxes) idOf.set(box, id);
       for (const [box, children] of changed) {
@@ -2718,6 +2812,7 @@ export class EngineSceneLayout implements LaidOutScene {
         this.#measures.delete(id);
         this.#resolvedStyles.delete(id);
         this.#forgetPlacedStyle(id);
+        this.#placement.forget(id);
       }
       for (const [, box] of staleViewports) {
         box.children([]);
@@ -2763,6 +2858,7 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#rawStyles.clear();
     this.#rawOrigins.clear();
     this.#output.clear();
+    this.#placement.forgetAll();
     this.#forgetStyles();
     this.#disposed = true;
   }
@@ -3021,20 +3117,38 @@ function sameInteraction(
 /** Whether a layout moved, resized, transformed, added or removed any box.
  *  A transform counts: observers project boxes through every ancestor's
  *  transform, and a transform transition moves boxes without moving a rect. */
-function movedAny(
+/** Whether a layout moved, resized, transformed, added or removed any box,
+ *  and whether it changed anything a scroll extent reads (that, or a
+ *  container's overflow or end padding). */
+function changedAny(
   before: ReadonlyMap<WidgetId, LaidOutNode>,
   after: ReadonlyMap<WidgetId, LaidOutNode>,
   viewportsBefore: ReadonlyMap<WidgetId, Rect>,
   viewportsAfter: ReadonlyMap<WidgetId, Rect>,
-): boolean {
+): { moved: boolean; metrics: boolean } {
   if (before.size !== after.size || !plainEqual([...viewportsBefore], [...viewportsAfter]))
-    return true;
+    return { moved: true, metrics: true };
+  let metrics = false;
   for (const [id, node] of after) {
     const old = before.get(id);
     if (old === node) continue;
-    if (!old || movedBox(old, node)) return true;
+    if (!old || movedBox(old, node)) return { moved: true, metrics: true };
+    if (!metrics && scrollMetricsDiffer(old, node)) metrics = true;
   }
-  return false;
+  return { moved: false, metrics };
+}
+
+/** Whether a node differs in what a scroll extent reads: its box, or its
+ *  overflow and end padding (the threaded layout's `scrollMetricDiffers`). */
+function scrollMetricsDiffer(old: LaidOutNode, node: LaidOutNode): boolean {
+  return (
+    movedBox(old, node) ||
+    old.layout.overflowX !== node.layout.overflowX ||
+    old.layout.overflowY !== node.layout.overflowY ||
+    old.layout.paddingRight !== node.layout.paddingRight ||
+    old.layout.paddingBottom !== node.layout.paddingBottom ||
+    !plainEqual(old.layout.padding, node.layout.padding)
+  );
 }
 
 /** Whether one node's box moved, resized, transformed or was hidden. */

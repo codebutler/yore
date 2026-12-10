@@ -44,6 +44,7 @@ import {
 } from "./widget-defaults.ts";
 import {
   clientBoxRect,
+  outlineRect,
   roundedBox,
   paddingBoxRect,
   spreadRoundedBox,
@@ -99,6 +100,10 @@ export type { ThemePalette } from "../theme-palette.ts";
  *  does not tint its neighbours (a translucent accent fading into an opaque
  *  window colour stays light midway, as in the browser). */
 const INTERPOLATE_PREMUL = 1;
+/** How far past a texel boundary nearest sampling looks, in texels: far above
+ * float rounding at any surface position (about 1e-4 texel), far below anything
+ * visible. */
+const NEAREST_SAMPLE_BIAS = 1 / 128;
 
 type ControlScalar = { target: number; from: number; start: number };
 
@@ -342,6 +347,17 @@ export class SkiaPainter {
 
   #themePalette(): ThemePalette {
     return typeof this.palette === "function" ? this.palette() : this.palette;
+  }
+
+  /** The opacity `value` paints at, taking `inherited` for a colour that
+   *  follows the ink it inherits (unknown here). */
+  colorOpacity(value: ThemeColor, inherited: number): number {
+    return resolveThemeColor(
+      value,
+      this.#themePalette(),
+      { rgb: [0, 0, 0], opacity: inherited },
+      this.colorScheme(),
+    ).opacity;
   }
 
   #scrollbars(
@@ -1628,21 +1644,29 @@ export class SkiaPainter {
                 )
               : null;
             if (shadow) imagePaint.setImageFilter(shadow);
+            const nearest =
+              (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "drawing") ||
+              rasterGlyph ||
+              node.state.content.mediaPixelated ||
+              style.imageRendering === "pixelated" ||
+              style.imageRendering === "crisp-edges";
+            // Nearest sampling picks the texel under each device pixel's centre. When
+            // a scale such as 32 texels into 44 device pixels puts a centre exactly on
+            // a texel boundary, float rounding decides the texel, and that rounding
+            // depends on where on the surface the image is drawn: the same image a
+            // scroll moved by whole device pixels came out different. A scroll that
+            // copies the already-drawn pixels then disagrees with a full repaint.
+            // Sampling a small fraction of a texel past the boundary decides every
+            // such centre the same way wherever the image is.
+            const bias = nearest ? NEAREST_SAMPLE_BIAS : 0;
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
               canvas.drawImageRectOptions(
                 raster,
-                this.kit.LTRBRect(0, 0, width, height),
+                this.kit.LTRBRect(bias, bias, width + bias, height + bias),
                 this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
-                (node.kind === "canvas" &&
-                  node.state.content.canvasSurface?.profile === "drawing") ||
-                  rasterGlyph ||
-                  node.state.content.mediaPixelated ||
-                  style.imageRendering === "pixelated" ||
-                  style.imageRendering === "crisp-edges"
-                  ? this.kit.FilterMode.Nearest
-                  : this.kit.FilterMode.Linear,
+                nearest ? this.kit.FilterMode.Nearest : this.kit.FilterMode.Linear,
                 this.kit.MipmapMode.None,
                 imagePaint,
               );
@@ -2358,25 +2382,16 @@ export class SkiaPainter {
               canvas.restore();
               ownOverflowClip = false;
             }
-            const out = style.outline,
-              offset = out.offset + out.width;
+            const out = style.outline;
             // Inset outlines frame the client area, beside the scrollbars.
-            const gutter = out.offset < 0 ? item.scrollbarGutter : undefined;
-            const left =
-              rect.left +
-              (out.offset < 0 && node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0);
-            const right = rect.right - (gutter?.right ?? 0);
-            const bottom = rect.bottom - (gutter?.bottom ?? 0);
             this.#border(
               canvas,
-              {
-                left: left - offset,
-                right: right + offset,
-                top: rect.top - offset,
-                bottom: bottom + offset,
-                width: right - left + offset * 2,
-                height: bottom - rect.top + offset * 2,
-              },
+              outlineRect(
+                rect,
+                out,
+                item.scrollbarGutter,
+                node.kind === "code-editor" ? (editor?.gutterWidth ?? 0) : 0,
+              ),
               { ...out, pattern: out.pattern ?? "solid" },
               foreground,
             );

@@ -163,12 +163,7 @@ async function startAudio(i) {
   command(["mouse", "move", String(Math.round(box.x + 20)), String(Math.round(box.y + 20))]);
   command(["mouse", "down"]);
   command(["mouse", "up"]);
-  await until(
-    `lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio?.ready && !!lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio?.pending`,
-  );
-  evaluate(
-    `lifecycleProbe.instances[${String(i)}].audio=lifecycleProbe.instances[${String(i)}].g.mod.geckoAudio.ctx; true`,
-  );
+  await until(`lifecycleProbe.instances[${String(i)}].audio?.state === 'running'`);
   check(`instance ${String(i)} starts its audio bridge`, true);
 }
 /** @param {number} i */

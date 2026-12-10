@@ -10,6 +10,8 @@ export const WASM4_HEIGHT = 160;
 const FRAMEBUFFER_OFFSET = 0xa0;
 const FRAMEBUFFER_BYTES = (WASM4_WIDTH * WASM4_HEIGHT) / 4;
 const DISK_BYTES = 1024;
+const NETPLAY_OFFSET = 0x20;
+const NETPLAY_ACTIVE = 0b100;
 const DEFAULT_PALETTE = [0xe0f8cf, 0x86c06c, 0x306850, 0x071821];
 
 export interface Wasm4Ports {
@@ -258,6 +260,7 @@ export class Wasm4Runtime {
   readonly #data: DataView;
   readonly #disk: Uint8Array;
   #diskSize = 0;
+  #netplay = 0;
   #instance: WebAssembly.Instance | null = null;
   #cartridgeBytes: Uint8Array | null = null;
 
@@ -290,6 +293,7 @@ export class Wasm4Runtime {
     new Uint8Array(this.memory.buffer, 22, 4).fill(0);
     this.#data.setUint8(30, 0);
     this.#data.setUint8(31, 0);
+    this.#data.setUint8(NETPLAY_OFFSET, this.#netplay);
     this.framebuffer.clear();
     const start = this.#instance?.exports.start;
     if (typeof start === "function") Reflect.apply(start, undefined, []);
@@ -434,6 +438,8 @@ export class Wasm4Runtime {
     if (state.memory.length !== this.memory.buffer.byteLength || state.disk.length > DISK_BYTES)
       throw new Error("Invalid WASM-4 save state");
     new Uint8Array(this.memory.buffer).set(state.memory);
+    // Each peer keeps its own local NETPLAY register (active bit + local player slot).
+    this.#data.setUint8(NETPLAY_OFFSET, this.#netplay);
     for (const [name, text] of Object.entries(state.globals)) {
       const value = this.#instance.exports[name];
       if (!(value instanceof WebAssembly.Global)) continue;
@@ -456,6 +462,17 @@ export class Wasm4Runtime {
     this.#disk.set(bytes);
     this.#diskSize = bytes.length;
     this.ports.writeDisk(this.diskName, bytes.slice());
+  }
+
+  /** Updates the WASM-4 NETPLAY memory register (0x20): bit 2 = active, bits 0..1 = local player (0..3). */
+  setNetplay(active: boolean, playerIndex = 0): void {
+    const slot = Math.max(0, Math.min(3, Math.trunc(playerIndex)));
+    this.#netplay = active ? NETPLAY_ACTIVE | slot : 0;
+    this.#data.setUint8(NETPLAY_OFFSET, this.#netplay);
+  }
+
+  netplayState(): number {
+    return this.#netplay;
   }
 
   input(gamepads: readonly number[], mouseX: number, mouseY: number, buttons: number): void {

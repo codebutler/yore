@@ -49,7 +49,7 @@ const MATCH_ROOM_PREFIX = "yore-doom-match-";
 // passes through to the real WebSocket. Without this gate, Trystero
 // itself can't talk to its trackers because our polyfill swallows the
 // JSON announces it tries to send.
-const DOOM_WSS_URL = "ws://router/";
+export const DOOM_WSS_URL = "ws://router/";
 
 // ── State ──────────────────────────────────────────────────────────────
 
@@ -308,10 +308,13 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   // Track who's in the room. For clients, the router is whichever peer's
   // pubkey matches routerPubkey (announced ahead of time via the lobby).
   // For routers, every peer is a client to learn UIDs for.
+  if (!asRouter && !session.routerPeerId && typeof room.peers === "function") {
+    const existing = room.peers().find((id) => id !== room.peerId);
+    if (existing) session.routerPeerId = existing;
+  }
   room.onJoin((id) => {
     if (match !== session) return;
     console.log("[doom-net] peer joined match:", id);
-    if (match !== session) return;
     if (!asRouter && !session.routerPeerId) {
       // Simplification for first cut: assume the first peer we see IS
       // the router. Phase D will improve this by passing pubkey + doing
@@ -322,11 +325,10 @@ async function beginMatch(matchId: string, asRouter: boolean, routerPubkey: stri
   room.onLeave((id) => {
     if (match !== session) return;
     console.log("[doom-net] peer left match:", id);
-    if (match !== session) return;
     if (!asRouter && id === session.routerPeerId) {
       console.warn("[doom-net] router peer left; match is dead");
+      session.routerPeerId = null;
     }
-    if (match !== session) return;
     for (const [uid, mappedPeer] of session.uidMap) {
       if (mappedPeer === id) session.uidMap.delete(uid);
     }

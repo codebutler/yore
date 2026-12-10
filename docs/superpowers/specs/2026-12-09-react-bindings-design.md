@@ -81,10 +81,13 @@ framework that is not signal-based.
 
 ## Findings (what YoreUI makes awkward)
 
-1. **Events cannot be unsubscribed.** `onX(handler)` adds and never removes,
-   and composite widgets keep private callback lists, so there is no one
-   place to add removal. The trampoline is a complete answer for React; a
-   toolkit-wide fix would give every widget event a handle it can drop.
+1. **Events could not be unsubscribed.** `onX(handler)` added and never
+   removed, and composite widgets kept private callback lists, so there was
+   no one place to add removal. Fixed toolkit-wide in #2760: every `onX`
+   registration reports itself to `captureSubscriptions`
+   (`sdk/gui/internal/listeners.ts`), and the host now takes an event
+   prop's trampoline back when the prop goes away, with the press target or
+   other interaction it declared.
 2. **Pull-style APIs** (`onRowNeeded`, slots, `onPaneNeeded`, dock panels)
    ask the program for widgets. A nested root per row would split the tree;
    the follow-up below uses reconciler portals instead.

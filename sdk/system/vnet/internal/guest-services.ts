@@ -79,9 +79,25 @@ const lazyServer = {
       import("../../../../vendor/linux-wasm/runtime/ninep/server.ts"),
       import("../../files.ts"),
       import("../../files/internal/ninep-vfs.ts"),
-    ]).then(([{ createNinePServer }, files, { ninePVfs }]) =>
-      createNinePServer({ vfs: ninePVfs(files), msize: 512 * 1024 }),
-    );
+    ]).then(async ([{ createNinePServer }, files, { ninePVfs }]) => {
+      // Best-effort publish the per-profile Local CA PEM into YoreFS so guests
+      // mounting the 9P share can read it as a plain file without HTTP or /Ctl.
+      try {
+        const { getLocalCaPem, LOCAL_CA_FILENAME } = await import("./proxy/local-ca.ts");
+        const dir = files.appDataFolder("vnet");
+        const caPath = `${dir}/${LOCAL_CA_FILENAME}`;
+        const pem = await getLocalCaPem();
+        const existing = await files.stat(caPath);
+        const current = existing ? await files.readText(caPath).catch(() => "") : "";
+        if (current !== pem) {
+          await files.mkdir(dir).catch(() => {});
+          await files.writeText(caPath, pem);
+        }
+      } catch {
+        // VFS may be unbound or read-only in headless environments; ignore.
+      }
+      return createNinePServer({ vfs: ninePVfs(files), msize: 512 * 1024 });
+    });
     return (await serverPromise).handle(bytes, cid);
   },
 };
@@ -121,6 +137,7 @@ function buildSeams(): CtlSeams {
     getClipboard: getClipboardText,
     setClipboard: async (s: string) => (await import("../../clipboard.ts")).copyText(s),
     notify: async (s: string) => (await import("../../notify.ts")).notify(s, { title: "Guest" }),
+    getCaCert: async () => (await import("./proxy/local-ca.ts")).getLocalCaPem(),
   };
 }
 

@@ -214,7 +214,7 @@ export interface ServiceListener {
 
 // Protocols whose keyed address reads as a URL rather than a bare host:port.
 // Keyed off the binding's declared `protocol` — never off which app owns it.
-const URL_SCHEMES: Record<string, string> = { http: "http", irc: "irc" };
+const URL_SCHEMES: Record<string, string> = { http: "http", https: "https", irc: "irc" };
 
 /**
  * The keyed guest-facing address for one yore6 binding, or "" when it can't
@@ -231,6 +231,7 @@ export function yoreAddressFor(
   if (!b.dnsZone || !key) return "";
   const url = formatProxyNodeUrl({ hostname, pubkey: key, zone: b.dnsZone });
   if (b.protocol === "http") return url;
+  if (b.protocol === "https") return url.replace(/^http:\/\//, "https://");
   const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const scheme = URL_SCHEMES[b.protocol];
   return scheme ? `${scheme}://${host}:${String(b.port)}` : `${host}:${String(b.port)}`;

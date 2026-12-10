@@ -251,6 +251,25 @@ describe("guest-ctl protocol", () => {
     expect(c.isClosed()).toBe(true);
   });
 
+  test("CAGET returns the local CA PEM when seam is wired, or ERR when absent", async () => {
+    const { seams } = makeSeams({
+      getCaCert: () => "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+    });
+    const c = makeConn();
+    handleCtlConnection(c.conn, seams);
+    c.feed(req("CAGET"));
+    await flush();
+    expect(parseResponses(c.writes)).toEqual([
+      { status: "OK", text: "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n" },
+    ]);
+
+    const c2 = makeConn();
+    handleCtlConnection(c2.conn, makeSeams().seams);
+    c2.feed(req("CAGET"));
+    await flush();
+    expect(parseResponses(c2.writes)).toEqual([{ status: "ERR", text: "local CA unavailable" }]);
+  });
+
   test("no work happens after onClose fires", async () => {
     const { seams, calls } = makeSeams();
     const c = makeConn();

@@ -26,6 +26,34 @@ export {
   formatProxyNodeUrl,
   sanitizeDnsLabel,
 } from "./dns.ts";
+export {
+  DEFAULT_TLS_ZONES,
+  isAllowedTlsHostname,
+  normalizeTlsHostname,
+  generateLocalCa,
+  mintLeafCertificate,
+  type LocalCa,
+  type MintedLeafCert,
+  type StoredLocalCa,
+} from "./tls-x509.ts";
+export {
+  LOCAL_CA_STORAGE_KEY,
+  LOCAL_CA_HTTP_PATH,
+  LOCAL_CA_FILENAME,
+  createLocalCaStore,
+  getLocalCa,
+  getLocalCaPem,
+  getLeafCertForHostname,
+  resetLocalCaForTests,
+  type LocalCaStore,
+} from "./local-ca.ts";
+export {
+  acceptTls13Connection,
+  TlsAlertError,
+  TLS_ALERT,
+  type TlsServerOptions,
+  type TlsServerSession,
+} from "./tls13.ts";
 let enabled = false;
 let serviceHandles: { unregister(): void }[] = [];
 

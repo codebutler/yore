@@ -211,6 +211,7 @@ export function renderDirectoryPage(opts: DirectoryPageOpts): string {
     Gateway <code>${escapeHtml(gatewayIp)}</code>
     · <code>${escapeHtml(gatewayIp6)}</code>
     · zone <code>${escapeHtml(zone)}</code>
+    · <a href="/.yore/ca.pem" style="color:var(--link)">Local CA (.pem)</a>
   </footer>
 </main>
 </body>

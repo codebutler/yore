@@ -14,3 +14,12 @@ test("guest clipboard reads the current desktop mirror without a module-loading 
     rememberCopied(previous);
   }
 });
+
+test("guest /Ctl CAGET seam returns the local CA PEM certificate", async () => {
+  const seams = buildGuestCtlSeams();
+  expect(typeof seams.getCaCert).toBe("function");
+  const pem = await seams.getCaCert?.();
+  expect(typeof pem).toBe("string");
+  expect(String(pem)).toContain("-----BEGIN CERTIFICATE-----");
+  expect(String(pem)).toContain("-----END CERTIFICATE-----");
+});

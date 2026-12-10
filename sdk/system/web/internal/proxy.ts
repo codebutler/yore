@@ -28,6 +28,7 @@ import {
 } from "../../vnet/internal/config.ts";
 import { WEB_DOCUMENT_CSP, WEB_DOCUMENT_SANDBOX, WEB_ASSET_ROOT } from "../document.ts";
 import { formatProxyNodeUrl } from "../../vnet/internal/proxy/dns.ts";
+import { getLocalCaPem, LOCAL_CA_HTTP_PATH } from "../../vnet/internal/proxy/local-ca.ts";
 import { readHttpRequest, writeHttpResponse } from "./proxy-http.ts";
 import {
   hostLooksLikeAddress,
@@ -268,17 +269,38 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
     return;
   }
 
+  // Gateway-hosted per-profile Root CA certificate for guest trust stores
+  // (e.g. `curl http://10.0.2.1/.yore/ca.pem`). Public certificate only.
+  if (req.path === LOCAL_CA_HTTP_PATH) {
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      await writeHttpResponse(conn.socket.writable, { status: 405, body: "Method Not Allowed" });
+      return;
+    }
+    const caPem = await getLocalCaPem();
+    await writeHttpResponse(conn.socket.writable, {
+      status: 200,
+      headers: {
+        "content-type": "application/x-pem-file",
+        "cache-control": "no-store",
+      },
+      body: req.method === "HEAD" ? "" : caPem,
+    });
+    return;
+  }
+
+  const effectiveHost = req.headers.host || conn.tlsSni;
+
   // http://local.<zone>/<vfs-path> — Surf Gecko file:// gateway (#875).
   // Checked before peer-key / directory routing so the reserved label never
   // falls through as an unknown Host.
-  if (matchLocalFileHost(req.headers.host, listProxyDnsZones())) {
+  if (matchLocalFileHost(effectiveHost, listProxyDnsZones())) {
     if (
       !isSameLocalOrigin(
-        checkedInvariant(req.headers.host, "required req.headers.host"),
+        checkedInvariant(effectiveHost, "required effectiveHost"),
         req.headers.origin,
       ) ||
       !isSameLocalOrigin(
-        checkedInvariant(req.headers.host, "required req.headers.host"),
+        checkedInvariant(effectiveHost, "required effectiveHost"),
         req.headers.referer,
       )
     ) {
@@ -302,7 +324,7 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
       query: req.query,
       post,
       auth,
-      host: req.headers.host,
+      host: effectiveHost,
       origin: req.headers.origin,
       referer: req.headers.referer,
     });
@@ -318,13 +340,11 @@ export async function handleConnection(conn: ProxyConn): Promise<void> {
   }
 
   const key =
-    (await routablePeerKey(req.headers.host, conn.destAddr)) ??
+    (await routablePeerKey(effectiveHost, conn.destAddr)) ??
     // Address-literal requests to our OWN yore6 /128 self-divert instead of
     // showing the directory (a name-keyed Host that mismatched the dest
     // still gets the directory — routablePeerKey handled that above).
-    (hostLooksLikeAddress(req.headers.host)
-      ? selfKeyForAddress(req.headers.host, conn.destAddr)
-      : null);
+    (hostLooksLikeAddress(effectiveHost) ? selfKeyForAddress(effectiveHost, conn.destAddr) : null);
   if (!key) {
     // Missing / IP / unknown Host → directory of hostnames (v4 + v6).
     if (req.method !== "GET" && req.method !== "HEAD") {

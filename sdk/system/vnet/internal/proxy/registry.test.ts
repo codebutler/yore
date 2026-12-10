@@ -94,6 +94,8 @@ describe("proxy registry", () => {
       mail: mail.manifest,
     });
     expect(getProxyBinding(80)?.appId).toBe("settings-yorenet");
+    expect(getProxyBinding(443)?.appId).toBe("settings-yorenet");
+    expect(getProxyBinding(443)?.protocol).toBe("https");
     expect(getProxyBinding(6667)?.appId).toBe("buzz");
     expect(getProxyBinding(5190)?.appId).toBe("buzz");
     expect(getProxyBinding(5640)?.appId).toBe("filer");

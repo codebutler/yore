@@ -47,6 +47,14 @@ import { windowSystem, type Window, type WorkerToolbarState } from "./widgets/wi
 import { menuHasOpenHandler, menuOpening, watchMenu, type Menu } from "./menu-tree.ts";
 import type { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
+import type {
+  CodeEditorSelection,
+  CodeEditorResult,
+} from "../../platform/renderer/code-editor-contract.ts";
+import {
+  registerRemoteCanvasTransfer,
+  registerRemoteDrawingTarget,
+} from "./remote-canvas-targets.ts";
 import {
   APP_WORKER_DEBUG,
   wallMs,
@@ -194,6 +202,7 @@ export class RemoteRoot implements WidgetRoot {
   #stopped = false;
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
+  #codeSelections = new Map<WidgetId, CodeEditorSelection>();
   #lastSeq = 0;
   /** The highest patches `seq` main has applied: readiness asked after it
    *  settles at once instead of waiting for an ack that never comes. */
@@ -411,6 +420,7 @@ export class RemoteRoot implements WidgetRoot {
     this.#snapshotStates.clear();
     for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
     this.#readyWaiters.clear();
+    this.#codeSelections.clear();
     this.#detach?.();
     this.#detach = null;
   }
@@ -470,6 +480,9 @@ export class RemoteRoot implements WidgetRoot {
     const path: WidgetNode[] = [];
     const target = this.#find(event.id);
     if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
+    if (event.type === "code-editor-selection") {
+      this.#codeSelections.set(event.id, event.selection);
+    }
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       path.push(current);
       if (
@@ -657,8 +670,11 @@ export class RemoteRoot implements WidgetRoot {
         };
         const childEntries = parent.childNodes.map((child) => {
           const known = this.#knownGenerations.get(child.id) === child._attachmentGeneration;
+          if (known) {
+            generations.push([child.id, child._attachmentGeneration]);
+            return { id: child.id };
+          }
           collect(child);
-          if (known) return { id: child.id };
           const snapshot = widgetKernel(child).snapshot();
           const remember = (node: RenderSnapshot): void => {
             this.#snapshotStates.set(node.id, node.state);
@@ -772,8 +788,73 @@ export class RemoteRoot implements WidgetRoot {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);
       return { type: "none" };
     }
+    if (command.type === "canvas-surface") {
+      if (command.action.type === "begin-drawing") {
+        return {
+          type: "canvas-drawing",
+          target: registerRemoteDrawingTarget({
+            window: this.window,
+            id: command.id,
+            width: command.action.width,
+            height: command.action.height,
+          }),
+        };
+      }
+      if (command.action.type === "transfer-to-worker") {
+        return {
+          type: "canvas-transfer",
+          transfer: registerRemoteCanvasTransfer({
+            window: this.window,
+            id: command.id,
+            width: command.action.width,
+            height: command.action.height,
+            context: command.action.context,
+          }),
+        };
+      }
+      if (
+        command.action.type === "worker-frame-committed" ||
+        command.action.type === "drawing-picture"
+      ) {
+        return { type: "none" };
+      }
+    }
+    if (command.type === "code-editor") {
+      const read = this.#readCodeEditor(command.id, command.action.type);
+      if (read) return { type: "code-editor", result: read };
+    }
     this.#post({ kind: "command", window: this.window, command });
     return { type: "none" };
+  }
+
+  #readCodeEditor(id: WidgetId, actionType: string): CodeEditorResult | null {
+    const node = this.#find(id);
+    const sel = this.#codeSelections.get(id) ?? { line: 1, col: 1 };
+    switch (actionType) {
+      case "read-document":
+        return {
+          type: "string",
+          value: (node ? widgetKernel(node).state.content.codeEditor?.document : undefined) ?? "",
+        };
+      case "read-selection":
+        return { type: "selection", value: sel };
+      case "read-selection-range":
+        return { type: "range", value: { from: sel, to: sel } };
+      case "read-expression":
+        return { type: "string", value: "" };
+      case "read-caret-bounds":
+        return { type: "bounds", value: null };
+      case "can-undo":
+      case "can-redo":
+      case "close-completion":
+        return { type: "boolean", value: false };
+      case "read-history":
+        return { type: "history", value: { undo: [], redo: [] } };
+      case "count-bookmarks":
+        return { type: "number", value: 0 };
+      default:
+        return null;
+    }
   }
 
   textUserEdit(id: WidgetId): void {

@@ -51,6 +51,7 @@ import {
   navigateId,
 } from "./store.ts";
 import { Buzz, Chirp, Mail } from "../../sdk/system/scripting/clients.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
 import { itemAt } from "../../sdk/std/array.ts";
 
 export interface CardsView {
@@ -367,16 +368,7 @@ function cardsView(cx: ViewCx): {
     const pk = card?.[field];
     if (!pk) return;
     try {
-      const navigatorValue: unknown = Reflect.get(globalThis, "navigator");
-      const clipboard: unknown =
-        typeof navigatorValue === "object" && navigatorValue !== null
-          ? Reflect.get(navigatorValue, "clipboard")
-          : undefined;
-      if (typeof clipboard !== "object" || clipboard === null || !("writeText" in clipboard))
-        throw new Error("Clipboard unavailable");
-      const writeText = clipboard.writeText;
-      if (typeof writeText !== "function") throw new Error("Clipboard unavailable");
-      await writeText.call(clipboard, pk);
+      await copyText(pk);
     } catch (e) {
       console.warn("[cards] clipboard:", e);
       return;

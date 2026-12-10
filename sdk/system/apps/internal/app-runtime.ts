@@ -806,16 +806,25 @@ export function createAppRuntime({
     (!entry.workerOptIn || readLocalStorage(`yore.apps.workerOptIn.${id}`) === "1");
 
   const workerAppCatalog = () =>
-    Object.entries(APPS).map(([appId, manifest]) => ({
-      id: appId,
-      label: manifest.label,
-      kind: manifest.kind,
-      ...(typeof manifest.category === "string" ? { category: manifest.category } : {}),
-      ...(typeof manifest.icon === "string" ? { icon: manifest.icon } : {}),
-      ...(typeof manifest.description === "string" ? { description: manifest.description } : {}),
-      ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
-      dynamic: manifest._dynamic === true,
-    }));
+    Object.entries(APPS).map(([appId, manifest]) => {
+      const verbs = projectVerbs(manifest.verbs);
+      return {
+        id: appId,
+        label: manifest.label,
+        kind: manifest.kind,
+        ...(typeof manifest.category === "string" ? { category: manifest.category } : {}),
+        ...(typeof manifest.icon === "string" ? { icon: manifest.icon } : {}),
+        ...(typeof manifest.description === "string" ? { description: manifest.description } : {}),
+        ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
+        ...(typeof manifest.installedPath === "string"
+          ? { installedPath: manifest.installedPath }
+          : {}),
+        ...(typeof manifest.scriptClass === "string" ? { scriptClass: manifest.scriptClass } : {}),
+        ...(verbs ? { verbs } : {}),
+        ...(manifest.events ? { events: manifest.events } : {}),
+        dynamic: manifest._dynamic === true,
+      };
+    });
 
   // A worker app's module is a stub whose create() returns the proxy
   // instance; the worker itself imports the real entry (#1973 § 7.1). The

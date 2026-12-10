@@ -24,4 +24,5 @@ export const manifest = {
   openExts: ["pdf", "obj"],
   help: "apps/viewer/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

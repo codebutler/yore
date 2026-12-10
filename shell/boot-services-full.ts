@@ -260,6 +260,22 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { setShellServing } = await import("../sdk/system/sharing.ts");
             return setShellServing(on as boolean);
           },
+          "contacts.load": async () => {
+            const { load } = await import("../sdk/system/contacts.ts");
+            return load();
+          },
+          "contacts.save": async (cards) => {
+            const { save } = await import("../sdk/system/contacts.ts");
+            return save(cards as Parameters<typeof save>[0]);
+          },
+          "contacts.upsert": async (card) => {
+            const { upsert } = await import("../sdk/system/contacts.ts");
+            return upsert(card as Parameters<typeof upsert>[0]);
+          },
+          "contacts.remove": async (cardId) => {
+            const { remove } = await import("../sdk/system/contacts.ts");
+            return remove(cardId as string);
+          },
           "shellServer.forgetPeer": async (pubkey) => {
             if (remoteDesktopControlActive() || remoteDesktopInputActive()) return false;
             const { forgetShellPeer } = await import("../sdk/system/shell-server/config.ts");

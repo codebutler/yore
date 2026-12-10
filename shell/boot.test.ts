@@ -47,7 +47,11 @@ module("shell/screensaver-runner.ts", {
   disposeScreensaverRunner: () => {},
 });
 module("sdk/system/keyboard.ts", { pushHandler: () => () => {} });
-module("sdk/gui/internal/painter-workers.ts", { providePainterWorkers: () => {} });
+module("sdk/gui/internal/painter-workers.ts", {
+  providePainterWorkers: () => {},
+  canSpawnPainterWorkers: () => false,
+  spawnPainterWorker: () => {},
+});
 module("sdk/platform/drawing/painter-worker-host.ts", { spawnPainterWorker: () => {} });
 module("sdk/system/clipboard/internal/clipboard.ts", { initClipboard: install("clipboard") });
 module("sdk/system/scripting/internal/system-events.ts", {

@@ -2,6 +2,7 @@
 import { desktopWindowSystem } from "./windows/internal/desktop-window-binding.ts";
 export { hasOpenTransientWindow } from "./windows/internal/desktop-window-binding.ts";
 import { createWindowActions } from "./windows/internal/window-actions.ts";
+import { windowsWorkerTransport } from "./windows/internal/transport.ts";
 function desktopWindowActions() {
   return createWindowActions(desktopWindowSystem());
 }
@@ -31,6 +32,11 @@ export function showWindowGroup(
   value: Window,
   { bringToFront: shouldBringToFront = true } = {},
 ): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.showWindowGroup(value, { bringToFront: shouldBringToFront });
+    return;
+  }
   {
     desktopWindowActions().showWindowGroup(value, { bringToFront: shouldBringToFront });
     return;
@@ -53,6 +59,11 @@ export function playRevealEffect(values: readonly Window[]): void {
 }
 
 export function requestAttention(value: Window): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.requestAttention(value);
+    return;
+  }
   {
     desktopWindowActions().requestAttention(value);
     return;
@@ -60,6 +71,11 @@ export function requestAttention(value: Window): void {
 }
 
 export function setWindowDirty(value: Window, dirty = true): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.setWindowDirty(value, dirty);
+    return;
+  }
   {
     desktopWindowActions().setWindowDirty(value, dirty);
     return;
@@ -67,6 +83,11 @@ export function setWindowDirty(value: Window, dirty = true): void {
 }
 
 export function hideWindowGroup(value: Window, opts: { skipDirtyCheck?: boolean } = {}): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.hideWindowGroup(value, opts);
+    return;
+  }
   {
     desktopWindowActions().hideWindowGroup(value, opts);
     return;
@@ -77,6 +98,11 @@ export function destroyWindowGroup(
   value: Window,
   opts: { origin?: WindowEffectRect | null } = {},
 ): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.destroyWindowGroup(value, opts);
+    return;
+  }
   {
     desktopWindowActions().destroyWindowGroup(value, opts);
     return;
@@ -91,10 +117,17 @@ export function closeWindow(
   value: Window,
   opts: { origin?: WindowEffectRect | null } = {},
 ): Promise<boolean> {
+  const transport = windowsWorkerTransport();
+  if (transport) return transport.closeWindow(value, opts);
   return desktopWindowActions().closeWindow(value, opts);
 }
 
 export function hideSingleWindow(value: Window): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.hideSingleWindow(value);
+    return;
+  }
   {
     desktopWindowActions().hideSingleWindow(value);
     return;
@@ -102,6 +135,11 @@ export function hideSingleWindow(value: Window): void {
 }
 
 export function showSingleWindow(value: Window): void {
+  const transport = windowsWorkerTransport();
+  if (transport) {
+    transport.showSingleWindow(value);
+    return;
+  }
   {
     desktopWindowActions().showSingleWindow(value);
     return;

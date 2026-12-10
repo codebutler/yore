@@ -26,6 +26,7 @@ export const TOPIC_ADDRESS_BOOK_CHANGED = "yore.address-book.changed";
 // consume, so this is the source of truth for the shape).
 export type { AddressBookCard } from "./contacts/internal/model.ts";
 import { parseAddressBook, type AddressBookCard } from "./contacts/internal/model.ts";
+import { contactsWorkerTransport } from "./contacts/internal/transport.ts";
 
 // The Cards app's data folder, asked at call time (the filesystem binds
 // after this module loads).
@@ -141,6 +142,14 @@ async function loadOnce(): Promise<AddressBookCard[]> {
 }
 
 export function load(): Promise<AddressBookCard[]> {
+  const transport = contactsWorkerTransport();
+  if (transport) {
+    return transport.load().then((cards) => {
+      snapshot = cards.map((c) => ({ ...c }));
+      rebuildIndices();
+      return snapshot;
+    });
+  }
   if (!loadPromise) loadPromise = loadOnce();
   return loadPromise;
 }
@@ -157,6 +166,13 @@ async function persist() {
 }
 
 export async function save(cards: AddressBookCard[]) {
+  const transport = contactsWorkerTransport();
+  if (transport) {
+    snapshot = cards.map((c) => ({ ...c }));
+    rebuildIndices();
+    await transport.save(snapshot);
+    return;
+  }
   await load();
   snapshot = cards.map((c) => ({ ...c }));
   rebuildIndices();
@@ -165,6 +181,12 @@ export async function save(cards: AddressBookCard[]) {
 }
 
 export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBookCard> {
+  const transport = contactsWorkerTransport();
+  if (transport) {
+    const next = await transport.upsert(card);
+    await load();
+    return next;
+  }
   await load();
   const now = Date.now();
   let next: AddressBookCard;
@@ -203,6 +225,12 @@ export async function upsert(card: Partial<AddressBookCard>): Promise<AddressBoo
 }
 
 export async function remove(cardId: string) {
+  const transport = contactsWorkerTransport();
+  if (transport) {
+    await transport.remove(cardId);
+    await load();
+    return;
+  }
   await load();
   const idx = snapshot.findIndex((c) => c.id === cardId);
   if (idx < 0) return;

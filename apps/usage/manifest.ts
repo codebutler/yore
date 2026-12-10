@@ -7,4 +7,5 @@ export const manifest = {
   keywords: ["disk", "usage", "space", "storage", "baobab", "analyzer", "size", "du", "sunburst"],
   help: "apps/usage/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

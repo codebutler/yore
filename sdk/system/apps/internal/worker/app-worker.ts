@@ -66,6 +66,8 @@ import type {
   AppWindowContext,
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import { bindWindowMounts } from "../../../windows/mount.ts";
+import type { DocumentCfg } from "../../../documents/model.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { makeProgram } from "../../../program/internal/program.ts";
 import type { FolderName } from "../../../files.ts";
@@ -194,6 +196,8 @@ interface RemoteWindow {
   readonly window: Window;
   readonly root: RemoteRoot;
   readonly beforeClose: Set<() => void>;
+  readonly singleton: boolean;
+  readonly instanceKey: string | number | null;
   onClose: ((win: Window) => void | Promise<void>) | null;
   mounted: boolean;
 }
@@ -209,12 +213,18 @@ let workerEnvironment: UiEnvironment | null = null;
 let workerKeyboard: UiKeyboard | null = null;
 let workerViewport: WorkerViewport = { width: 1280, height: 800, scale: 1 };
 let workerWorkArea: WorkerWorkArea | null = null;
+let workerColorScheme: "light" | "dark" = "light";
+let workerReducedMotion = false;
 const viewportListeners = new Set<() => void>();
+const preferencesListeners = new Set<() => void>();
+let nextVfsWatchId = 0;
+const vfsWatches = new Map<number, (event: unknown) => void>();
 let serviceProxies: WorkerServiceProxyController | null = null;
 let mirroredStorage: Map<string, string> | null = null;
 let releaseDesktopEnv: (() => void) | null = null;
 let releaseDesktopArea: (() => void) | null = null;
 let releaseBusBridge: (() => void) | null = null;
+let releaseWindowMounts: (() => void) | null = null;
 
 const EMPTY_FRAME_MIRROR: FrameMirror = Object.freeze({
   state: Object.freeze({
@@ -314,6 +324,8 @@ function createWorkerEnvironment(
 ): UiEnvironment {
   workerViewport = { ...environment.viewport };
   workerWorkArea = environment.workArea ? { ...environment.workArea } : null;
+  workerColorScheme = environment.colorScheme;
+  workerReducedMotion = environment.reducedMotion;
   const kb = new UiKeyboard();
   workerKeyboard = kb;
   let grabCount = 0;
@@ -354,11 +366,16 @@ function createWorkerEnvironment(
       },
       preferences: {
         read: () => ({
-          palette: themePalette(environment.colorScheme),
-          colorScheme: environment.colorScheme,
-          reducedMotion: environment.reducedMotion,
+          palette: themePalette(workerColorScheme),
+          colorScheme: workerColorScheme,
+          reducedMotion: workerReducedMotion,
         }),
-        subscribe: () => () => {},
+        subscribe: (listener) => {
+          preferencesListeners.add(listener);
+          return () => {
+            preferencesListeners.delete(listener);
+          };
+        },
       },
       scheduler: createWorkerScheduler(),
       keyboard: keyboardPort,
@@ -421,6 +438,7 @@ function createWorkerEnvironment(
       kb.dispose();
       if (workerKeyboard === kb) workerKeyboard = null;
       viewportListeners.clear();
+      preferencesListeners.clear();
     },
   );
   attachHostServices(env, hostServices);
@@ -436,19 +454,25 @@ function remoteWindowContext(appId: string): AppWindowContext {
     async mount(manifest: WindowManifest) {
       if (manifest.app !== appId)
         throw new Error(`Window app ${manifest.app} does not match ${appId}`);
-      // A document window's chrome (a DocumentCfg or a document kind's
-      // WindowDocument) is not proxied to a worker: refuse it, never drop it.
-      if (manifest.document != null)
-        throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
       // Only values cross: the callables and the toolkit objects stay here.
+      // Read-only DocumentCfg (`canCreate: false`) crosses via its plain fields
+      // + an open callback id; writable/custom document configs are refused.
       const plain: Record<string, unknown> = { ...manifest };
       for (const key of ["setup", "onClose", "body", "sheet", "document"])
         Reflect.deleteProperty(plain, key);
+      if (manifest.document != null) {
+        if (!serviceProxies)
+          throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
+        plain.document = serviceProxies.serializeDocumentCfg(manifest.document as DocumentCfg);
+      }
       const { setup, onClose } = manifest;
       const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
         "windows",
         "mount",
-        [plain, { hadOnClose: typeof onClose === "function" }],
+        [
+          plain,
+          { hadOnClose: typeof onClose === "function", hasDocument: manifest.document != null },
+        ],
       );
       const existing = windows.get(reply.ref);
       if (existing && !reply.fresh) return existing.window;
@@ -482,6 +506,8 @@ function remoteWindowContext(appId: string): AppWindowContext {
         window: win,
         root,
         beforeClose: new Set(),
+        singleton: manifest.singleton === true,
+        instanceKey: manifest.instanceKey ?? null,
         onClose: onClose ?? null,
         mounted: true,
       };
@@ -534,8 +560,18 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
   for (const method of environment.vfsMethods) {
     vfs[method] =
       method === "watch"
-        ? () => {
-            throw new Error("files.watch is not available in an app worker yet");
+        ? (path: unknown, handler: unknown) => {
+            const watchId = ++nextVfsWatchId;
+            if (typeof handler === "function") {
+              vfsWatches.set(watchId, handler as (event: unknown) => void);
+            }
+            void call("vfs", "watch", [watchId, path]).catch(() => undefined);
+            return {
+              cancel: () => {
+                if (!vfsWatches.delete(watchId)) return;
+                void call("vfs", "unwatch", [watchId]).catch(() => undefined);
+              },
+            };
           }
         : (...args: unknown[]) => call("vfs", method, args);
   }
@@ -609,37 +645,9 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       throw unavailable("storage.onLocalChange");
     },
   });
-  // Widgets keep their state (a split's width, a dock's arrangement) in the
-  // same mirrored map, under the keys they use on the desktop, and read files
-  // (`Image.file`, `FileList`, `FolderList`) through the process VFS.
-  hostServices = Object.freeze({
-    widgetState: Object.freeze({
-      read: (key: string) => mirrored.get(key),
-      write: (key: string, value: string | null) => {
-        if (value === null) mirrored.delete(key);
-        else mirrored.set(key, value);
-      },
-    }),
-    files: Object.freeze({
-      fileUrl: (path: string) => context.vfs.readURL(path),
-      listFolder: async (path: string) => {
-        const rows = (await context.vfs.list(path)) as ReadonlyArray<{
-          readonly name: string;
-          readonly type?: string;
-        }>;
-        return rows.map((entry) => ({
-          name: entry.name,
-          ...(entry.type !== undefined ? { type: entry.type } : {}),
-        }));
-      },
-      folder: (name: string) => context.vfs.folder(name as FolderName),
-    }),
-  });
-  workerEnvironment = createWorkerEnvironment(environment, context);
-  releaseDesktopEnv = installDesktopEnvironment(workerEnvironment);
-  // Bridge the system bus across main ↔ worker BEFORE importing the app so
-  // top-level `property()` declarations inherit main's live values and all
-  // signal/property traffic crosses transparently.
+  // Bridge the system bus across main ↔ worker BEFORE installing service
+  // proxies or importing the app so top-level `property()` declarations
+  // inherit main's live values and all signal/property traffic crosses transparently.
   releaseBusBridge = installBusBridge({
     initialProperties: environment.busProperties,
     emit: (topic, payload) => {
@@ -669,6 +677,73 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     call,
     windowRefOf,
     unavailable,
+  });
+  // Widgets keep their state (a split's width, a dock's arrangement) in the
+  // same mirrored map, under the keys they use on the desktop, read files
+  // (`Image.file`, `FileList`, `FolderList`) through the process VFS, and open
+  // PDF sessions through main's PDF engine when bound.
+  const pdf = serviceProxies.pdfEngine;
+  hostServices = Object.freeze({
+    widgetState: Object.freeze({
+      read: (key: string) => mirrored.get(key),
+      write: (key: string, value: string | null) => {
+        if (value === null) mirrored.delete(key);
+        else mirrored.set(key, value);
+      },
+    }),
+    files: Object.freeze({
+      fileUrl: (path: string) => context.vfs.readURL(path),
+      listFolder: async (path: string) => {
+        const rows = (await context.vfs.list(path)) as ReadonlyArray<{
+          readonly name: string;
+          readonly type?: string;
+        }>;
+        return rows.map((entry) => ({
+          name: entry.name,
+          ...(entry.type !== undefined ? { type: entry.type } : {}),
+        }));
+      },
+      folder: (name: string) => context.vfs.folder(name as FolderName),
+    }),
+    ...(pdf
+      ? {
+          sessions: Object.freeze({
+            engine: () => null,
+            webContent: () => null,
+            pdf: () => pdf,
+          }),
+        }
+      : {}),
+  });
+  workerEnvironment = createWorkerEnvironment(environment, context);
+  releaseDesktopEnv = installDesktopEnvironment(workerEnvironment);
+  releaseWindowMounts = bindWindowMounts({
+    mountWindow: (manifest) => context.windows.mount(manifest),
+    mountExistingWindow: () => {
+      throw unavailable("windows.mountExistingWindow");
+    },
+    getInstanceWindow: (id, key) => {
+      if (id !== context.appId) return null;
+      for (const remote of windows.values()) {
+        if (remote.mounted && remote.instanceKey === (key ?? null)) return remote.window;
+      }
+      return null;
+    },
+    getSingletonWindow: (id) => {
+      if (id !== context.appId) return null;
+      for (const remote of windows.values()) {
+        if (remote.mounted && remote.singleton) return remote.window;
+      }
+      return null;
+    },
+    clearInstanceCache: () => {},
+    getAllInstanceWindows: (id) => {
+      if (id !== context.appId) return [];
+      return [...windows.values()]
+        .filter((remote) => remote.mounted && remote.instanceKey !== null)
+        .map((remote) => remote.window);
+    },
+    dispose: () => {},
   });
   bindMobileHost({
     initializeShell: () => environment.mobile,
@@ -721,11 +796,17 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
       ...(meta.icon !== undefined ? { icon: meta.icon } : {}),
       ...(meta.description !== undefined ? { description: meta.description } : {}),
       ...(meta.help !== undefined ? { help: meta.help } : {}),
+      ...(meta.installedPath !== undefined ? { installedPath: meta.installedPath } : {}),
+      ...(meta.scriptClass !== undefined ? { scriptClass: meta.scriptClass } : {}),
+      ...(meta.verbs !== undefined ? { verbs: meta.verbs } : {}),
+      ...(meta.events !== undefined ? { events: meta.events } : {}),
+      ...(meta.dynamic ? { _dynamic: true } : {}),
       module: () => Promise.reject(unavailable(`APPS.${meta.id}.module`)),
     }) as AppManifest;
   }
   const apps = Object.freeze(appsRecord);
   const mirrored: Record<string, (...args: unknown[]) => unknown> = {
+    captureProcessScope: () => null,
     appWindows: (id) => {
       own(id, "appWindows");
       return context.windows.windows();
@@ -777,8 +858,11 @@ async function releaseAppServices(): Promise<void> {
     overlays.clear();
     releaseDesktopEnv?.();
     releaseDesktopEnv = null;
+    releaseWindowMounts?.();
+    releaseWindowMounts = null;
     releaseDesktopArea?.();
     releaseDesktopArea = null;
+    vfsWatches.clear();
     workerEnvironment?.dispose();
     workerEnvironment = null;
     serviceProxies?.release();
@@ -1043,6 +1127,30 @@ function handleMessage(message: MainMessage): void {
       workerViewport = { ...message.viewport };
       workerWorkArea = message.workArea ? { ...message.workArea } : null;
       for (const listener of Array.from(viewportListeners)) listener();
+      return;
+    case "preferences":
+      workerColorScheme = message.colorScheme;
+      workerReducedMotion = message.reducedMotion;
+      for (const listener of Array.from(preferencesListeners)) listener();
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "painter-event":
+      serviceProxies?.handlePainterEvent(message);
+      return;
+    case "mesh-event":
+      serviceProxies?.handleMeshEvent(message.meshId, message.event, message.message);
+      for (const remote of windows.values()) remote.root.flush();
+      return;
+    case "pdf-password":
+      serviceProxies?.handlePdfPassword(message.requestId, message.retry);
+      return;
+    case "vfs-watch-event":
+      vfsWatches.get(message.watchId)?.(message.event);
+      for (const remote of windows.values()) remote.root.flush();
+      return;
+    case "document-open":
+      serviceProxies?.handleDocumentOpen(message.openId, message.path);
       return;
     case "keyboard-event": {
       const kb = workerKeyboard;

@@ -90,6 +90,35 @@ export function planScrollCopy(
   };
 }
 
+/** How far a scroll moved a viewport's content (window units: its new
+ *  position less its old one). */
+export interface ScrollMove {
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** Where a copy of `view` moved by `move` lands the old frame's pixels in
+ *  `changed` (window units, as the old frame placed them): each part inside
+ *  the view, moved, within the view again. A node outside the scroller that
+ *  painted there and has since changed (hidden, moved, removed) is damaged
+ *  where it was, but the copy carries its old pixels along with the content,
+ *  so where they land is repainted too. */
+export function carriedDamage(changed: readonly Rect[], view: Rect, move: ScrollMove): Rect[] {
+  const result: Rect[] = [];
+  for (const old of changed) {
+    const l = Math.max(old.left, view.left) + move.dx,
+      t = Math.max(old.top, view.top) + move.dy,
+      r = Math.min(old.right, view.right) + move.dx,
+      b = Math.min(old.bottom, view.bottom) + move.dy;
+    const left = Math.max(l, view.left),
+      top = Math.max(t, view.top),
+      right = Math.min(r, view.right),
+      bottom = Math.min(b, view.bottom);
+    if (right > left && bottom > top) result.push(rect(left, top, right, bottom));
+  }
+  return result;
+}
+
 /** The band `width` deep inside `box`'s edges, within `within`: where a
  *  node's paint over its content (an inset outline, edge strokes) can fall
  *  in a viewport it does not move with. */

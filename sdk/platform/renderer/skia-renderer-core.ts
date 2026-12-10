@@ -243,7 +243,14 @@ import {
 } from "./paint-extent.ts";
 import { PaintExtentIndex } from "./paint-extent-index.ts";
 import { scrollShift, shiftLaidOut } from "./layout-delta.ts";
-import { edgeBand, edgeOverlap, planScrollCopy, type ScrollCopy } from "./scroll-shift.ts";
+import {
+  carriedDamage,
+  edgeBand,
+  edgeOverlap,
+  planScrollCopy,
+  type ScrollCopy,
+  type ScrollMove,
+} from "./scroll-shift.ts";
 import {
   FULL_DAMAGE,
   NO_DAMAGE,
@@ -2432,7 +2439,7 @@ export class SkiaTree {
     oldScroll: ReadonlyMap<WidgetId, ScrollOffset>,
     origin: { readonly left: number; readonly top: number },
     scale: number,
-  ): { copies: ScrollCopy[]; damage: Rect[]; views: Rect[] } | string {
+  ): { copies: ScrollCopy[]; damage: Rect[]; views: Rect[]; moves: ScrollMove[] } | string {
     const newScroll = this.layout.scrollOffsets;
     if (this.#samplesSurfaces) return "the window samples surfaces";
     const moved: WidgetId[] = [];
@@ -2445,7 +2452,8 @@ export class SkiaTree {
     if (moved.length > 4) return `${String(moved.length)} scrollers moved`;
     const copies: ScrollCopy[] = [],
       damage: Rect[] = [],
-      views: Rect[] = [];
+      views: Rect[] = [],
+      moves: ScrollMove[] = [];
     const rectsMeet = (a: Rect, b: Rect) =>
       a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     const intersect = (a: Rect, b: Rect): Rect => {
@@ -2643,8 +2651,9 @@ export class SkiaTree {
       if (view.bottom < padding.bottom)
         damage.push({ ...padding, top: view.bottom, height: padding.bottom - view.bottom });
       views.push(view);
+      moves.push(move);
     }
-    return { copies, damage, views };
+    return { copies, damage, views, moves };
   }
 
   /** A scene batch may restyle, move or remove only some nodes. The old and
@@ -2655,6 +2664,7 @@ export class SkiaTree {
     maxArea: number,
   ): {
     damage: Rect[] | null;
+    before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
   } | null {
@@ -2774,13 +2784,21 @@ export class SkiaTree {
         oldExtents.get(id),
         scrollShift(id, oldParent, (at) => offsets.get(at)),
       );
+    // The old frame's pixels of what changed, where it drew them: a scroll
+    // copy that carries them along repaints where they land.
+    const stale = { rects: [] as Rect[], bounded: true };
+    const addStale = (extent: PaintExtent | undefined) => {
+      if (extent && stale.bounded && !addBoundedDamage(stale.rects, extent, maxArea))
+        stale.bounded = false;
+      return extent;
+    };
     const repainted = new Set<WidgetId>();
     for (const id of affected) {
       if (skipUnpaintedMetadata(id)) continue;
       repainted.add(id);
       const nextExtent = currentExtent(id);
       if (
-        !add(placedOld(id, oldScroll)) ||
+        !add(addStale(placedOld(id, oldScroll))) ||
         (scrolled && !add(placedOld(id, newScroll))) ||
         !add(
           nextExtent && this.layout.has(id)
@@ -2798,7 +2816,7 @@ export class SkiaTree {
         snapshot.scrollSizes ?? new Map<WidgetId, ScrollSize>(),
         repainted,
         (id, bar) =>
-          add(placeExtent(bar, shiftedBy(oldScroll)(id))) &&
+          add(addStale(placeExtent(bar, shiftedBy(oldScroll)(id)))) &&
           (!scrolled || add(placeExtent(bar, shiftedBy(newScroll)(id)))) &&
           add(placeExtent(bar, this.layout.scrollShift(id))),
       )
@@ -2857,7 +2875,7 @@ export class SkiaTree {
       nodes: this.layout.nodeRevision,
       extents,
     };
-    return { damage, nodes: snapshot, extents };
+    return { damage, before: stale.bounded ? stale.rects : null, nodes: snapshot, extents };
   }
 
   /** The synchronous layout has no changed-node delta. Keep the existing
@@ -2867,6 +2885,7 @@ export class SkiaTree {
     maxArea: number,
   ): {
     damage: Rect[] | null;
+    before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
   } | null {
@@ -2880,7 +2899,12 @@ export class SkiaTree {
       this.#extents?.extents === this.#pictureExtents &&
       this.#extentsCurrent()
     )
-      return { damage: [], nodes: this.#pictureNodes, extents: this.#pictureExtents };
+      return {
+        damage: [],
+        before: [],
+        nodes: this.#pictureNodes,
+        extents: this.#pictureExtents,
+      };
     const change = this.#snapshotDamage(
       previousScene,
       this.#pictureNodes,
@@ -2943,6 +2967,7 @@ export class SkiaTree {
     maxArea: number,
   ): {
     damage: Rect[] | null;
+    before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
   } | null {
@@ -3014,6 +3039,14 @@ export class SkiaTree {
     const damage: Rect[] = [];
     const add = (extent: PaintExtent | undefined): boolean =>
       extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
+    // The old frame's pixels of what changed, where it drew them: a scroll
+    // copy that carries them along repaints where they land.
+    const stale = { rects: [] as Rect[], bounded: true };
+    const addStale = (extent: PaintExtent | undefined) => {
+      if (extent && stale.bounded && !addBoundedDamage(stale.rects, extent, maxArea))
+        stale.bounded = false;
+      return extent;
+    };
     // Extents are kept as if nothing were scrolled: an old one is placed
     // where the image drew it (its parents then, the offsets then) and, if
     // a scroll since moved those pixels, where they are now; a new one at
@@ -3055,9 +3088,11 @@ export class SkiaTree {
       affected,
       (id, bar) =>
         add(
-          clipExtent(
-            placeExtent(bar, this.#shiftIn(id, snapshot, oldScroll)),
-            oldClip(id, oldScroll),
+          addStale(
+            clipExtent(
+              placeExtent(bar, this.#shiftIn(id, snapshot, oldScroll)),
+              oldClip(id, oldScroll),
+            ),
           ),
         ) &&
         (!scrolled ||
@@ -3071,11 +3106,11 @@ export class SkiaTree {
     );
     if (!barsFit) {
       noteDamageDebug(this.scene.rootId, "full repaint", "scroll bars");
-      return { damage: null, nodes: current, extents };
+      return { damage: null, before: null, nodes: current, extents };
     }
     for (const id of affected)
       if (
-        !add(clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll))) ||
+        !add(addStale(clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll)))) ||
         (scrolled && !add(clipExtent(placedOld(id, newScroll), oldClip(id, newScroll)))) ||
         !add(clipExtent(placedNew(id), newClip(id)))
       ) {
@@ -3088,9 +3123,9 @@ export class SkiaTree {
             before: placedOld(id, oldScroll),
             after: placedNew(id),
           });
-        return { damage: null, nodes: current, extents };
+        return { damage: null, before: null, nodes: current, extents };
       }
-    return { damage, nodes: current, extents };
+    return { damage, before: stale.bounded ? stale.rects : null, nodes: current, extents };
   }
 
   /** Where node-local invalidations paint, preserving distant regions, each
@@ -3973,6 +4008,7 @@ export class SkiaTree {
       sameScroll(this.#pictureScroll, this.layout.scrollOffsets);
     let sceneChange: {
       damage: Rect[] | null;
+      before: Rect[] | null;
       nodes: PictureNodes;
       extents: ScrollFreeExtents;
     } | null = null;
@@ -4053,8 +4089,16 @@ export class SkiaTree {
         if (typeof plan === "string") {
           noteDamageDebug(this.scene.rootId, "full repaint", `scroll: ${plan}`);
           sceneChange.damage = null;
+        } else if (sceneChange.before === null) {
+          noteDamageDebug(this.scene.rootId, "full repaint", "scroll: changed pixels unbounded");
+          sceneChange.damage = null;
         } else {
-          for (const rect of plan.damage)
+          // What changed, carried along by the copies, then what they expose.
+          const before = sceneChange.before;
+          const carried = plan.views.flatMap((view, i) =>
+            carriedDamage(before, view, plan.moves[i] ?? { dx: 0, dy: 0 }),
+          );
+          for (const rect of [...carried, ...plan.damage])
             if (!addBoundedDamage(sceneChange.damage, rect, maxArea)) {
               noteDamageDebug(this.scene.rootId, "full repaint", "scroll: damage area");
               sceneChange.damage = null;

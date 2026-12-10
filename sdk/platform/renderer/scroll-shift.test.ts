@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { edgeBand, edgeOverlap, planScrollCopy } from "./scroll-shift.ts";
+import { carriedDamage, edgeBand, edgeOverlap, planScrollCopy } from "./scroll-shift.ts";
 import type { Rect } from "./types.ts";
 
 function rect(left: number, top: number, right: number, bottom: number): Rect {
@@ -98,4 +98,18 @@ test("a neighbour over one whole edge is a band kept out of the copy", () => {
   ).toBeNull();
   // Covering the whole view.
   expect(edgeOverlap(view, { ...view, left: 0, right: 700, width: 700 })).toBeNull();
+});
+
+test("a copy carries the old pixels of what changed in the view along with it", () => {
+  const view = rect(10, 20, 110, 220);
+  // An overlay over the view, now gone: its old pixels land 12 up.
+  expect(carriedDamage([rect(30, 60, 80, 90)], view, { dx: 0, dy: -12 })).toEqual([
+    rect(30, 48, 80, 78),
+  ]);
+  // Only the part inside the view moves, and lands within it.
+  expect(carriedDamage([rect(0, 25, 40, 40)], view, { dx: 0, dy: -12 })).toEqual([
+    rect(10, 20, 40, 28),
+  ]);
+  // Outside the view nothing is carried.
+  expect(carriedDamage([rect(120, 60, 140, 90)], view, { dx: 0, dy: -12 })).toEqual([]);
 });

@@ -574,3 +574,65 @@ test("a sibling under a transparent scroller is not copied with its content", as
     }
   }
 });
+
+test("an overlay that leaves the view in the scrolled frame leaves no copy of itself", async () => {
+  // A popover over the list, dismissed by the wheel that scrolls it: its
+  // pixels were in the raster the copy moves.
+  const leaves: Array<[string, (overlay: Box, stage: Box, kept: Array<Box | Text>) => void]> = [
+    ["hidden", (overlay) => overlay.hidden(true)],
+    // Below the list, clear of its bar: a damage rect through the bar's
+    // arrows repaints their anti-aliased strokes a few levels apart from a
+    // whole paint (CanvasKit's raster picks its AA method by whether the
+    // clip contains the path), which is not what this checks.
+    ["moved", (overlay) => overlay.left(20).top(210)],
+    ["removed", (_overlay, stage, kept) => stage.replaceChildren(kept)],
+  ];
+  for (const [how, leave] of leaves)
+    for (const top of [22, 7.5]) {
+      let overlay = new Box();
+      let stage = new Box();
+      let kept: Array<Box | Text> = [];
+      const title = new Text("Over");
+      const h = shiftWindow((rows) => {
+        rows.forEach((row, i) =>
+          row.background(i % 2 ? Color.rgb(240, 240, 250) : Color.rgb(250, 245, 235)),
+        );
+        const scroller = new Box().w(260).h(180).scrollY().flexCol().children(rows);
+        overlay = new Box()
+          .absolute()
+          .left(60)
+          .top(70)
+          .w(60)
+          .h(30)
+          .background(Color.rgb(200, 30, 30));
+        stage = new Box()
+          .relative()
+          .flexCol()
+          .p(8)
+          .background(Color.rgb(255, 255, 255))
+          .children([title, scroller, overlay]);
+        kept = [title, scroller];
+        return { stage, scroller };
+      });
+      try {
+        h.root.reveal(false);
+        await h.settle();
+        // The overlay gone, the view copies again; a half-pixel step
+        // repaints in full (the control).
+        expect({
+          how,
+          top,
+          ...h.step(top, () => {
+            leave(overlay, stage, kept);
+          }),
+        }).toEqual({
+          how,
+          top,
+          copy: top === 22,
+          maximum: 0,
+        });
+      } finally {
+        h.dispose();
+      }
+    }
+});

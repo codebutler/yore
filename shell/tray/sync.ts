@@ -11,37 +11,91 @@ import {
   onContextMenu as onTrayContextMenu,
 } from "../../sdk/system/tray.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
-import { statusProp, type TransferRow } from "../../sdk/system/sync/internal/status.ts";
+import {
+  statusProp,
+  type ShareStatusView,
+  type TransferRow,
+} from "../../sdk/system/sync/internal/status.ts";
 import { openSyncStatus } from "./sync-status.ts";
 import { listShares } from "../../sdk/system/sync/internal/store.ts";
 
 const TRAY_ID = "folder-sync";
 
-function labelFor(transfers: TransferRow[], shareCount: number, conflicts: number): string {
+export function syncTrayState(
+  transfers: readonly TransferRow[],
+  shares: readonly ShareStatusView[],
+  conflicts: number,
+): { label: string; icon: string; attention: boolean } {
   const active = transfers.filter((t) => t.status === "active");
-  if (active.length) return `Sync — ${String(active.length)} transferring`;
-  if (conflicts) return `Sync — ${String(conflicts)} conflict${conflicts === 1 ? "" : "s"}`;
-  if (shareCount) return `Sync — ${String(shareCount)} folder${shareCount === 1 ? "" : "s"}`;
-  return "Sync";
+  if (active.length) {
+    return {
+      label: `Sync — ${String(active.length)} transferring`,
+      icon: "px-sync",
+      attention: true,
+    };
+  }
+  if (conflicts > 0) {
+    return {
+      label: `Sync — ${String(conflicts)} conflict${conflicts === 1 ? "" : "s"}`,
+      icon: "px-sync",
+      attention: true,
+    };
+  }
+  if (!shares.length) {
+    return { label: "Sync", icon: "px-sync", attention: false };
+  }
+  const activeShares = shares.filter((s) => !s.paused);
+  if (!activeShares.length) {
+    return { label: "Sync — Paused", icon: "px-sync", attention: false };
+  }
+  const onlinePeers = new Set<string>();
+  let anySynced = false;
+  for (const s of activeShares) {
+    if (s.lastSyncAt !== null) anySynced = true;
+    for (const p of s.peers) {
+      if (p.online) onlinePeers.add(p.deviceId ? `${p.pubkey}:${p.deviceId}` : p.pubkey);
+    }
+  }
+  const folderCount = activeShares.length;
+  const folderWord = `${String(folderCount)} folder${folderCount === 1 ? "" : "s"}`;
+  if (onlinePeers.size > 0) {
+    const peerCount = onlinePeers.size;
+    const peerWord = `${String(peerCount)} peer${peerCount === 1 ? "" : "s"}`;
+    return {
+      label: `Sync — Up to date (${folderWord}, ${peerWord})`,
+      icon: "px-sync",
+      attention: false,
+    };
+  }
+  if (anySynced) {
+    return {
+      label: `Sync — Up to date (${folderWord})`,
+      icon: "px-sync",
+      attention: false,
+    };
+  }
+  return {
+    label: `Sync — Waiting for peers (${folderWord})`,
+    icon: "px-sync",
+    attention: false,
+  };
 }
 
 function apply() {
   const snap = statusProp.get();
   const shareCount = snap.shares.length;
   const conflicts = snap.conflicts.length;
-  const active = snap.transfers.filter((t) => t.status === "active").length;
 
   if (!snap.enabled && shareCount === 0) {
     if (hasTray(TRAY_ID)) removeTray(TRAY_ID);
     return;
   }
 
-  const label = labelFor(snap.transfers, shareCount, conflicts);
-  const attention = conflicts > 0 || active > 0;
+  const { label, icon, attention } = syncTrayState(snap.transfers, snap.shares, conflicts);
   if (!hasTray(TRAY_ID)) {
     addTray({
       id: TRAY_ID,
-      icon: "px-sync",
+      icon,
       label,
       attention,
     });
@@ -62,7 +116,7 @@ function apply() {
       );
     });
   } else {
-    updateTray(TRAY_ID, { label, attention, icon: "px-sync" });
+    updateTray(TRAY_ID, { label, attention, icon });
   }
 }
 

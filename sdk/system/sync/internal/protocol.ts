@@ -12,6 +12,11 @@ export const ACT_CHUNK = "chunk";
 export const ACT_CHG = "chg";
 export const ACT_ACK = "ack";
 
+// Same-account device roster actions (private room derived from account private key).
+export const ACT_DEV_HELLO = "devHello";
+export const ACT_PAIR_REQ = "pairReq";
+export const ACT_PAIR_PUT = "pairPut";
+
 export const CHUNK_SIZE = 64 * 1024;
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 export const REQ_TIMEOUT_MS = 15_000;
@@ -24,6 +29,17 @@ export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SCHEME = "sync";
 
 export type SyncEntryType = "file" | "folder";
+export type ShareRole = "read-write" | "read-only";
+
+/** Pointer to an AES-GCM-encrypted blob stored on an offline Blossom relay. */
+export interface BlobRef {
+  /** Content-addressed HTTPS URL of the encrypted blob. */
+  url: string;
+  /** Hex SHA-256 of the encrypted blob bytes (Blossom content hash). */
+  cipherHash: string;
+  /** Encrypted byte length. */
+  size: number;
+}
 
 export interface SyncEntry {
   path: string;
@@ -34,6 +50,8 @@ export interface SyncEntry {
   deleted?: boolean;
   /** Wall-clock ms when the tombstone was created (used for tombstone TTL GC). */
   deletedAt?: number;
+  /** Optional encrypted offline relay pointer for Blossom fallback. */
+  blobRef?: BlobRef;
   peer: string;
   seq: number;
 }
@@ -51,6 +69,12 @@ export interface HelloPayload {
   vectorClock: VectorClock;
   ts: number;
   sig: string;
+  /** Per-device identifier distinguishing multiple devices under one account. */
+  deviceId?: string;
+  /** Peer's declared share role (enforced cryptographically via writeSig when writePubkey is present). */
+  role?: ShareRole;
+  /** Signature by the share's write capability key proving read-write authorization. */
+  writeSig?: string;
 }
 
 export interface ManGetPayload {
@@ -96,6 +120,10 @@ export interface ChgPayload {
   entries: SyncEntry[];
   vectorClock: VectorClock;
   sig: string;
+  /** Per-device identifier distinguishing multiple devices under one account. */
+  deviceId?: string;
+  /** Signature by the share's write capability key proving read-write authorization. */
+  writeSig?: string;
 }
 
 export interface AckPayload {
@@ -103,11 +131,55 @@ export interface AckPayload {
   shareId: string;
   pubkey: string;
   vectorClock: VectorClock;
+  deviceId?: string;
+}
+
+export interface DeviceShareSummary {
+  roomId: string;
+  name: string;
+  role: ShareRole;
+}
+
+export interface DeviceHelloPayload {
+  v: number;
+  pubkey: string;
+  deviceId: string;
+  hostname: string;
+  shares: DeviceShareSummary[];
+  ts: number;
+  sig: string;
+}
+
+export interface PairReqPayload {
+  v: number;
+  reqId: string;
+  pubkey: string;
+  deviceId: string;
+  targetDeviceId: string;
+  roomId: string;
+  ts: number;
+  sig: string;
+}
+
+export interface PairPutPayload {
+  v: number;
+  reqId: string;
+  pubkey: string;
+  deviceId: string;
+  roomId: string;
+  name: string;
+  inviteUrl: string;
+  ts: number;
+  sig: string;
 }
 
 export function roomNameForShare(roomId: string): string {
   // Trystero room ids can be long; keep a stable prefix + roomId.
   return `yore-fsync-${roomId}`;
+}
+
+export function roomNameForAccount(accountRoomId: string): string {
+  return `yore-fsync-acct-${accountRoomId}`;
 }
 
 export function newReqId(): string {

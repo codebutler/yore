@@ -4,11 +4,13 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Sync } from "./Sync.ts";
 import { SyncShare } from "./SyncShare.ts";
-export { Sync, SyncShare };
+import { SyncDevice } from "./SyncDevice.ts";
+import { SyncDeviceShare } from "./SyncDeviceShare.ts";
+export { Sync, SyncShare, SyncDevice, SyncDeviceShare };
 
-/** `import "system/sync" for Sync, SyncShare` */
+/** `import "system/sync" for Sync, SyncShare, SyncDevice, SyncDeviceShare` */
 export const MODULE = {
   path: "system/sync",
   file: "sdk/system/sync.ts",
-  descriptors: [Sync, SyncShare] as readonly AnyDesc[],
+  descriptors: [Sync, SyncShare, SyncDevice, SyncDeviceShare] as readonly AnyDesc[],
 } as const;

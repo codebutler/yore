@@ -58,6 +58,8 @@ export function createTestShelf(): TestShelf {
       paused: false,
       lastSyncAt: null,
       isOwner: true,
+      role: "read-write",
+      offlineRelay: false,
     },
   ];
   const packages = seedPackages.map((p) => ({ ...p }));
@@ -120,6 +122,8 @@ export function createTestShelf(): TestShelf {
         paused: false,
         lastSyncAt: null,
         isOwner: true,
+        role: "read-write",
+        offlineRelay: false,
       };
       shares.push(made);
       return { ...made };
@@ -157,7 +161,19 @@ export function createTestShelf(): TestShelf {
           const i = shares.findIndex((s) => s.id === id);
           if (i >= 0) shares[i] = { ...checkedInvariant(shares[i], "required shares[i]"), paused };
         },
-        invite: ({ id }) => `sync:join?s=secret-${id}&k=me`,
+        setShareOfflineRelay: ({ id, enabled }) => {
+          const i = shares.findIndex((s) => s.id === id);
+          if (i >= 0)
+            shares[i] = {
+              ...checkedInvariant(shares[i], "required shares[i]"),
+              offlineRelay: enabled,
+            };
+        },
+        devices: () => [],
+        invite: ({ id, options }) =>
+          options?.readOnly
+            ? `sync:join?s=secret-${id}&k=me&r=ro`
+            : `sync:join?s=secret-${id}&k=me`,
       }),
     ],
   };

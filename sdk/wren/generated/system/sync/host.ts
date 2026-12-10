@@ -23,13 +23,26 @@ export const bindings: readonly ServiceBinding[] = [
         ...((r) => ({ ...compact(r) }))(a.options),
         program: c.program,
       }),
-    invite: async (a, c) => await M.invite(a.id, { program: c.program }),
+    invite: async (a, c) =>
+      await M.invite(a.id, { ...((r) => ({ ...compact(r) }))(a.options), program: c.program }),
     leaveShare: async (a, c) => {
       await M.leaveShare(a.id, { program: c.program });
     },
     setSharePaused: async (a, _c) => {
       await M.setSharePaused(a.id, a.paused);
     },
+    setShareOfflineRelay: async (a, _c) => {
+      await M.setShareOfflineRelay(a.id, a.enabled);
+    },
+    devices: async (_a, _c) => {
+      const r = await M.devices();
+      return [...r];
+    },
+    joinFromDevice: async (a, c) =>
+      await M.joinFromDevice(a.deviceId, a.roomId, {
+        ...((r) => ({ ...compact(r) }))(a.options),
+        program: c.program,
+      }),
     pathState: (a, _c) => M.pathState(a.path),
   }),
 ];

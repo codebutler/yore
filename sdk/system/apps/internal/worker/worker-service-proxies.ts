@@ -73,7 +73,7 @@ import {
 } from "../../../web/internal/transport.ts";
 import { saverOptedOut } from "../../../environment/internal/boot-flags.ts";
 import type { PackageInfo } from "../../../packages.ts";
-import type { SyncShare } from "../../../sync.ts";
+import type { SyncDevice, SyncShare } from "../../../sync.ts";
 import type { NostrAccount } from "../../../nostr.ts";
 import type { NetFsIdentity } from "../../../neighbors/identity.ts";
 import type { RemoteDesktopAvailability } from "../../../remote-desktop.ts";
@@ -429,9 +429,19 @@ export function installWorkerServiceProxies(options: {
           inviteLink,
           opts?.localRoot ? { localRoot: opts.localRoot } : {},
         ]),
-      invite: (id) => call<string>("sync", "invite", [id]),
+      invite: (id, opts) =>
+        call<string>("sync", "invite", opts?.readOnly ? [id, { readOnly: true }] : [id]),
       leaveShare: (id) => callVoid("sync", "leaveShare", [id]),
       setSharePaused: (id, paused) => callVoid("sync", "setSharePaused", [id, paused]),
+      setShareOfflineRelay: (id, enabled) =>
+        callVoid("sync", "setShareOfflineRelay", [id, enabled]),
+      devices: () => call<SyncDevice[]>("sync", "devices", []),
+      joinFromDevice: (deviceId, roomId, opts) =>
+        call<SyncShare>("sync", "joinFromDevice", [
+          deviceId,
+          roomId,
+          opts?.localRoot ? { localRoot: opts.localRoot } : {},
+        ]),
       pathState: () => "idle",
     }),
   );

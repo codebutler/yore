@@ -49,7 +49,11 @@ import { flagLog } from "../../sdk/platform/perf-debug.ts";
 // IconGrid owns tile selection, marquee, context projection, and spatial
 // keyboard navigation. Folder View routes finite key values into the current
 // grid and receives selected path ids back.
-import { getSyncStatus, subscribeSyncStatus } from "../../sdk/system/sync/internal/status.ts";
+import {
+  getSyncStatus,
+  subscribeSyncStatus,
+  type PathSyncState,
+} from "../../sdk/system/sync/internal/status.ts";
 import { dropKeys, dropOnFolder } from "./drop-action.ts";
 import { importExternalDropFilesInto } from "./external-drop.ts";
 import { prepareFileDragSnapshot } from "../../sdk/system/files/internal/file-transfer.ts";
@@ -257,8 +261,29 @@ function sortEntries(entries: FolderEntry[]) {
 }
 
 /** A path's sync state as a file tile's syncing badge. */
-function tileSync(state: string): FileTileSync {
+function tileSync(state: PathSyncState): FileTileSync {
   return state === "syncing-up" ? "up" : state === "syncing-down" ? "down" : null;
+}
+
+function isActivelySyncing(state: PathSyncState): boolean {
+  return state === "syncing-up" || state === "syncing-down";
+}
+
+function syncTooltipFor(state: PathSyncState): string {
+  if (state === "syncing-up") return "Uploading…";
+  if (state === "syncing-down") return "Downloading…";
+  if (state === "synced") return "Synced";
+  return "";
+}
+
+/** Add a quiet checkmark corner overlay when a synced entry is idle and up to date. */
+export function applySyncGlyph(glyph: GlyphSpec | null, state: PathSyncState): GlyphSpec | null {
+  if (state !== "synced" || glyph === null) return glyph;
+  if (typeof glyph === "string") return { base: glyph, overlay: "px-check" };
+  if (!glyph.overlay) {
+    return { ...glyph, overlay: "px-check" };
+  }
+  return glyph;
 }
 
 function kindLabel(entry: { type: string }) {
@@ -680,16 +705,22 @@ export function createFolderView(opts: {
         const entry = entriesByPath.get(id);
         if (!entry) throw new Error(`Missing folder tile entry: ${id}`);
         if (item.glyph === undefined) item.glyph = volumeGlyph(entry, glyphForEntry(entry));
-        const tile = makeFileTile(item.title, item.glyph, {
+        const initialSync = getSyncStatus(id);
+        const tile = makeFileTile(item.title, applySyncGlyph(item.glyph, initialSync), {
           ...item,
-          syncing: tileSync(getSyncStatus(id)),
+          syncing: tileSync(initialSync),
         }).iconSize(tileIconSize);
+        if (initialSync === "synced") tile.tooltip("Synced");
         tiles.set(id, tile);
         tile.own(() => {
           if (tiles.get(id) === tile) tiles.delete(id);
         });
         const unsubscribe = subscribeSyncStatus((path, state) => {
-          if (path === id) tile.syncing(tileSync(state));
+          if (path !== id) return;
+          tile.syncing(tileSync(state));
+          tile.spec(applySyncGlyph(item.glyph ?? null, state));
+          if (state === "synced") tile.tooltip("Synced");
+          else if (state === "idle") tile.tooltip("");
         });
         activeSyncListeners++;
         flagLog(
@@ -714,7 +745,7 @@ export function createFolderView(opts: {
             entry,
             (spec) => {
               item.glyph = spec;
-              tiles.get(id)?.spec(spec);
+              tiles.get(id)?.spec(applySyncGlyph(spec, getSyncStatus(id)));
             },
             { thumbnail: tileIconSize + 4, signal: thumbnails.signal },
           );
@@ -1071,33 +1102,43 @@ export function createFolderView(opts: {
   // sync badges, and the magic-detected icon upgrade).
   function rowGlyph(entry: FolderEntry): Icon {
     const syncStatus = getSyncStatus(entry.path);
-    const glyph = new Icon(glyphForEntry(entry), {
+    let baseGlyph: GlyphSpec | null = glyphForEntry(entry);
+    const glyph = new Icon(applySyncGlyph(baseGlyph, syncStatus), {
       box: 18,
       icon: 18,
-      overlay: 18,
+      overlay: 10,
       overlayOffset: -2,
       inside: 18,
       badge: 9,
       isAlias: entry.type === "alias" || entry.type === "shortcut",
       isShared: entry.type === "folder" && isSharedPath(entry.path),
-      isSyncing: syncStatus !== "idle",
+      isSyncing: isActivelySyncing(syncStatus),
     });
-    if (syncStatus !== "idle") {
-      glyph.tooltip(syncStatus === "syncing-up" ? "Uploading…" : "Downloading…");
-    }
+    const initialTip = syncTooltipFor(syncStatus);
+    if (initialTip) glyph.tooltip(initialTip);
     glyph.own(
       subscribeSyncStatus((path, state) => {
-        if (path === entry.path) glyph.syncing(state !== "idle");
+        if (path !== entry.path) return;
+        glyph.syncing(isActivelySyncing(state));
+        glyph.spec(applySyncGlyph(baseGlyph, state));
+        glyph.tooltip(syncTooltipFor(state));
       }),
     );
     const thumbnails = new AbortController();
     glyph.own(() => {
       thumbnails.abort();
     });
-    upgradeGlyph(entry, (spec) => glyph.spec(spec), {
-      thumbnail: 18,
-      signal: thumbnails.signal,
-    });
+    upgradeGlyph(
+      entry,
+      (spec) => {
+        baseGlyph = spec;
+        glyph.spec(applySyncGlyph(spec, getSyncStatus(entry.path)));
+      },
+      {
+        thumbnail: 18,
+        signal: thumbnails.signal,
+      },
+    );
     return glyph;
   }
 

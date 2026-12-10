@@ -137,9 +137,9 @@ function createWorkerDesktopServices(): DesktopBootService {
               (opts as { localRoot?: string } | undefined) ?? {},
             );
           },
-          "sync.invite": async (id) => {
+          "sync.invite": async (id, opts) => {
             const { invite } = await import("../sdk/system/sync.ts");
-            return invite(id as string);
+            return invite(id as string, (opts as { readOnly?: boolean } | undefined) ?? {});
           },
           "sync.leaveShare": async (id) => {
             const { leaveShare } = await import("../sdk/system/sync.ts");
@@ -148,6 +148,22 @@ function createWorkerDesktopServices(): DesktopBootService {
           "sync.setSharePaused": async (id, paused) => {
             const { setSharePaused } = await import("../sdk/system/sync.ts");
             return setSharePaused(id as string, paused as boolean);
+          },
+          "sync.setShareOfflineRelay": async (id, enabled) => {
+            const { setShareOfflineRelay } = await import("../sdk/system/sync.ts");
+            return setShareOfflineRelay(id as string, enabled as boolean);
+          },
+          "sync.devices": async () => {
+            const { devices } = await import("../sdk/system/sync.ts");
+            return devices();
+          },
+          "sync.joinFromDevice": async (deviceId, roomId, opts) => {
+            const { joinFromDevice } = await import("../sdk/system/sync.ts");
+            return joinFromDevice(
+              deviceId as string,
+              roomId as string,
+              (opts as { localRoot?: string } | undefined) ?? {},
+            );
           },
           "vnet.setConfig": async (next) => {
             const vnet = await ensureVnet();

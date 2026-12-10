@@ -23,10 +23,11 @@ import {
   type ChunkMeta,
   type ChgPayload,
   type AckPayload,
+  type ShareRole,
   type VectorClock,
 } from "./protocol.ts";
-import { signPayload, verifyPayload } from "./sign.ts";
-import type { ShareRecord } from "./store.ts";
+import { signPayload, verifyPayload, signWriteCapability, verifyWriteCapability } from "./sign.ts";
+import { getOrCreateDeviceId, shareRoleOf, type ShareRecord } from "./store.ts";
 import { loadOrCreate } from "../../identity/internal/keys.ts";
 
 export interface PeerInfo {
@@ -35,6 +36,9 @@ export interface PeerInfo {
   hostname: string;
   vectorClock: VectorClock;
   lastSeen: number;
+  role: ShareRole;
+  deviceId?: string;
+  sameAccount?: boolean;
 }
 
 export interface ShareRoomActions {
@@ -63,17 +67,38 @@ export interface ShareRoomHooks {
 export interface ShareRoom {
   shareId: string;
   roomId: string;
+  deviceId: string;
   actions: ShareRoomActions;
   peers: Map<string, PeerInfo>;
   leave: () => Promise<void>;
   announce: () => Promise<void>;
 }
 
+async function resolvePeerRole(share: ShareRecord, payload: HelloPayload): Promise<ShareRole> {
+  if (payload.role === "read-only") return "read-only";
+  if (share.writePubkey) {
+    if (payload.pubkey === share.creatorPubkey) return "read-write";
+    if (
+      typeof verifyWriteCapability === "function" &&
+      (await verifyWriteCapability(
+        payload as HelloPayload & Record<string, unknown>,
+        share.writePubkey,
+      ))
+    ) {
+      return "read-write";
+    }
+    return "read-only";
+  }
+  return payload.role ?? "read-write";
+}
+
 export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): Promise<ShareRoom> {
   const id = await loadOrCreate();
+  const localDeviceId = await getOrCreateDeviceId();
   const trystero = getTrystero();
   const roomName = roomNameForShare(share.roomId);
   const wireShareId = share.roomId;
+  const localRole = shareRoleOf(share);
   let wireDebug = false;
   try {
     const storage = (globalThis as { localStorage?: { getItem(key: string): string | null } })
@@ -108,17 +133,22 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   const [sendAck, recvAck] = room.makeAction(ACT_ACK);
 
   async function buildHello(): Promise<HelloPayload> {
-    const base = {
+    const base: Record<string, unknown> = {
       v: PROTOCOL_VERSION,
       pubkey: id.signingPubkey,
       shareId: wireShareId,
       hostname: hooks.getHostname(),
       vectorClock: hooks.getVectorClock(),
       ts: Date.now(),
+      deviceId: localDeviceId,
+      role: localRole,
     };
+    if (localRole === "read-write" && share.writeKey && typeof signWriteCapability === "function") {
+      base.writeSig = await signWriteCapability(base, share.writeKey);
+    }
     const sig = await signPayload(base, id.signingPrivateKey);
-    debug("hello sent", { localShareId: share.id, roomId: wireShareId });
-    return { ...base, sig };
+    debug("hello sent", { localShareId: share.id, roomId: wireShareId, role: localRole });
+    return { ...(base as Omit<HelloPayload, "sig">), sig };
   }
 
   const presence = installPresenceProtocol(room, {
@@ -132,7 +162,8 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
         debug("reject hello version", { peerId, v: payload.v });
         return;
       }
-      if (payload.pubkey === id.signingPubkey) return;
+      const sameAccount = payload.pubkey === id.signingPubkey;
+      if (sameAccount && (!payload.deviceId || payload.deviceId === localDeviceId)) return;
       if (
         !(await verifyPayload(payload as HelloPayload & Record<string, unknown>, (reason) => {
           debug("reject hello", { reason, peerId });
@@ -141,12 +172,16 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
         console.warn("[folder-sync] bad hello sig from", peerId);
         return;
       }
+      const role = await resolvePeerRole(share, payload);
       const peer: PeerInfo = {
         peerId,
         pubkey: payload.pubkey,
         hostname: payload.hostname || "peer",
         vectorClock: payload.vectorClock,
         lastSeen: Date.now(),
+        role,
+        ...(payload.deviceId ? { deviceId: payload.deviceId } : {}),
+        ...(sameAccount ? { sameAccount: true } : {}),
       };
       peers.set(peerId, peer);
       await hooks.onPeer(peer);
@@ -160,8 +195,13 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   });
   recvManPut((raw, peerId) => {
     const p = wirePayload("manPut", raw);
-    if (p && accepts("manPut", p.shareId)) return hooks.onManPut(p, peerId);
-    return undefined;
+    if (!p || !accepts("manPut", p.shareId)) return undefined;
+    const peer = peers.get(peerId);
+    if (peer?.role === "read-only") {
+      debug("reject manPut from read-only peer", { peerId });
+      return undefined;
+    }
+    return hooks.onManPut(p, peerId);
   });
   recvNeed((raw, peerId) => {
     const p = wirePayload("need", raw);
@@ -186,12 +226,30 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
       debug("reject chg version", { peerId, v: p.v });
       return;
     }
+    if (p.pubkey === id.signingPubkey && (!p.deviceId || p.deviceId === localDeviceId)) {
+      return;
+    }
     if (
       !(await verifyPayload(p as ChgPayload & Record<string, unknown>, (reason) => {
         debug("reject chg", { reason, peerId });
       }))
-    )
+    ) {
       return;
+    }
+    const peer = peers.get(peerId);
+    if (peer?.role === "read-only") {
+      debug("reject chg from read-only peer", { peerId });
+      return;
+    }
+    if (share.writePubkey && p.pubkey !== share.creatorPubkey) {
+      const okWrite =
+        typeof verifyWriteCapability === "function" &&
+        (await verifyWriteCapability(p as ChgPayload & Record<string, unknown>, share.writePubkey));
+      if (!okWrite) {
+        debug("reject chg missing/invalid writeSig", { peerId, pubkey: p.pubkey });
+        return;
+      }
+    }
     await hooks.onChg(p, peerId);
   });
   recvAck((raw, peerId) => {
@@ -228,6 +286,7 @@ export async function joinShareRoom(share: ShareRecord, hooks: ShareRoomHooks): 
   return {
     shareId: share.id,
     roomId: share.roomId,
+    deviceId: localDeviceId,
     actions,
     peers,
     leave: () => {

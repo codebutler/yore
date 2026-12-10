@@ -4,8 +4,11 @@ import { mountWindow } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup } from "../../sdk/system/windows.ts";
 import {
   clearConflicts as clearSyncConflicts,
+  joinSyncShareFromDevice,
+  setSyncShareOfflineRelay,
   setSyncSharePaused,
   statusProp,
+  type AccountDeviceView,
   type TransferRow,
   type ShareStatusView,
   type ConflictRow,
@@ -45,13 +48,17 @@ export interface SyncStatusState {
   readonly transfers: readonly TransferRow[];
   readonly shares: readonly ShareStatusView[];
   readonly conflicts: readonly ConflictRow[];
+  readonly devices?: readonly AccountDeviceView[];
   readonly notice?: string;
 }
 
 export interface SyncStatusActions {
   togglePause(share: ShareStatusView): void | Promise<void>;
   copyInvite(share: ShareStatusView): void | Promise<void>;
+  copyReadOnlyInvite?(share: ShareStatusView): void | Promise<void>;
+  toggleOfflineRelay?(share: ShareStatusView): void | Promise<void>;
   openFolder(share: ShareStatusView): void | Promise<void>;
+  syncFromDevice?(deviceId: string, roomId: string): void | Promise<void>;
   revealConflict(conflict: ConflictRow): void | Promise<void>;
   clearConflicts(): void;
   openSettings(): void | Promise<void>;
@@ -70,12 +77,20 @@ function setNotice(message: string) {
   paint();
 }
 
+function formatPeerLabel(p: ShareStatusView["peers"][number]): string {
+  const tags: string[] = [];
+  if (p.sameAccount) tags.push("this account");
+  if (p.role === "read-only") tags.push("read-only");
+  return tags.length ? `${p.hostname} (${tags.join(", ")})` : p.hostname;
+}
+
 export function renderSyncStatusBody(
   root: Box,
   state: SyncStatusState,
   actions: SyncStatusActions,
 ): void {
   const { transfers, shares, conflicts } = state;
+  const devices = state.devices ?? [];
   root.replaceChildren([]);
   root
     .flexCol()
@@ -84,7 +99,7 @@ export function renderSyncStatusBody(
     .padX(12)
     .font("VT323, monospace")
     .size(14)
-    .minW(320)
+    .minW(340)
     .overflowY("auto");
 
   const h = (text: string) => new Text().text(text).opacity(0.7).size(16);
@@ -118,46 +133,110 @@ export function renderSyncStatusBody(
   if (!shares.length) {
     root.child(new Text().text("No synced folders. Open Sync Settings to add one.").opacity(0.75));
   } else {
+    const activeTransferShares = new Set(
+      transfers.filter((t) => t.status === "active").map((t) => t.shareId),
+    );
     for (const s of shares) {
+      const isReadOnly = s.role === "read-only";
+      const heading = isReadOnly
+        ? `${s.name} (read-only) → ${s.localRoot}`
+        : `${s.name} → ${s.localRoot}`;
+      const isBusy = activeTransferShares.has(s.id);
+      const isUpToDate = !s.paused && !isBusy && (s.lastSyncAt !== null || s.peers.length > 0);
       const statusText = s.paused
         ? "Paused"
         : s.peers.length
-          ? `Peers: ${s.peers.map((p) => p.hostname).join(", ")}`
-          : "Waiting for peers…";
+          ? `${isUpToDate ? "✓ Up to date · " : ""}Peers: ${s.peers.map(formatPeerLabel).join(", ")}`
+          : isUpToDate
+            ? "✓ Up to date · Waiting for peers…"
+            : "Waiting for peers…";
+
+      const metaParts: string[] = [];
+      if (s.lastSyncAt) metaParts.push(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`);
+      if ((s.ignoreRuleCount ?? 0) > 0) {
+        const count = s.ignoreRuleCount ?? 0;
+        metaParts.push(`.syncignore: ${String(count)} rule${count === 1 ? "" : "s"}`);
+      }
+      if (s.offlineRelay) metaParts.push("Blossom relay: On");
+
       const block = new Box()
         .flexCol()
         .gap(4)
         .borderTop(fg(0.15))
         .padT(6)
-        .child(new Text().text(`${s.name} → ${s.localRoot}`))
+        .child(new Text().text(heading))
         .child(new Text().opacity(0.75).text(statusText));
-      if (s.lastSyncAt) {
-        block.child(
-          new Text().opacity(0.65).text(`Last sync: ${new Date(s.lastSyncAt).toLocaleString()}`),
+      if (metaParts.length) {
+        block.child(new Text().opacity(0.65).text(metaParts.join(" · ")));
+      }
+      const actionRow = new Box()
+        .flexRow()
+        .gap(6)
+        .mT(2)
+        .child(
+          new Button(s.paused ? "Resume" : "Pause").tint().onClick(() => {
+            void actions.togglePause(s);
+          }),
+        );
+      if (!isReadOnly) {
+        actionRow.child(
+          new Button("Copy invite").tint().onClick(() => {
+            void actions.copyInvite(s);
+          }),
         );
       }
-      block.child(
-        new Box()
-          .flexRow()
-          .gap(6)
-          .mT(2)
-          .child(
-            new Button(s.paused ? "Resume" : "Pause").tint().onClick(() => {
-              void actions.togglePause(s);
-            }),
-          )
-          .child(
-            new Button("Copy invite").tint().onClick(() => {
-              void actions.copyInvite(s);
-            }),
-          )
-          .child(
-            new Button("Open folder").tint().onClick(() => {
-              void actions.openFolder(s);
-            }),
-          ),
+      if (s.readOnlyInviteUrl && actions.copyReadOnlyInvite) {
+        actionRow.child(
+          new Button("Copy read-only").tint().onClick(() => {
+            void actions.copyReadOnlyInvite?.(s);
+          }),
+        );
+      }
+      actionRow.child(
+        new Button("Open folder").tint().onClick(() => {
+          void actions.openFolder(s);
+        }),
       );
+      block.child(actionRow);
       root.child(block);
+    }
+  }
+
+  if (devices.length) {
+    root.child(h("Your devices"));
+    for (const dev of devices) {
+      const devBlock = new Box()
+        .flexCol()
+        .gap(4)
+        .borderTop(fg(0.15))
+        .padT(6)
+        .child(new Text().text(`${dev.hostname}${dev.online ? " (online)" : " (offline)"}`));
+      if (!dev.shares.length) {
+        devBlock.child(new Text().opacity(0.65).text("No synced folders shared yet."));
+      } else {
+        for (const ds of dev.shares) {
+          const row = new Box()
+            .flexRow()
+            .justify("between")
+            .gap(6)
+            .child(
+              new Text()
+                .opacity(0.85)
+                .text(ds.role === "read-only" ? `${ds.name} (read-only)` : ds.name),
+            );
+          if (ds.joined) {
+            row.child(new Text().opacity(0.65).text("Synced here"));
+          } else if (actions.syncFromDevice) {
+            row.child(
+              new Button("Sync here").tint().onClick(() => {
+                void actions.syncFromDevice?.(dev.deviceId, ds.roomId);
+              }),
+            );
+          }
+          devBlock.child(row);
+        }
+      }
+      root.child(devBlock);
     }
   }
 
@@ -224,12 +303,40 @@ const defaultActions: SyncStatusActions = {
       setNotice("Clipboard unavailable.");
     }
   },
+  async copyReadOnlyInvite(share) {
+    try {
+      await copyText(share.readOnlyInviteUrl || share.inviteUrl);
+      setNotice("Read-only invite link copied.");
+    } catch (e) {
+      console.warn("[sync-status] clipboard failed", e);
+      setNotice("Clipboard unavailable.");
+    }
+  },
+  async toggleOfflineRelay(share) {
+    try {
+      const next = !share.offlineRelay;
+      await setSyncShareOfflineRelay(share.id, next);
+      setNotice(next ? "Blossom offline relay enabled." : "Blossom offline relay disabled.");
+    } catch (e) {
+      console.warn("[sync-status] relay toggle failed", e);
+      setNotice("Could not update offline relay.");
+    }
+  },
   async openFolder(share) {
     try {
       await Filer.openFolder({ path: share.localRoot });
     } catch (e) {
       console.warn("[sync-status] open folder failed", e);
       setNotice("Could not open folder.");
+    }
+  },
+  async syncFromDevice(deviceId, roomId) {
+    try {
+      await joinSyncShareFromDevice(deviceId, roomId);
+      setNotice("Synced folder from your device.");
+    } catch (e) {
+      console.warn("[sync-status] device pairing failed", e);
+      setNotice("Could not sync folder from device.");
     }
   },
   async revealConflict(conflict) {
@@ -257,6 +364,7 @@ function paint() {
       transfers: snap.transfers,
       shares: snap.shares,
       conflicts: snap.conflicts,
+      devices: snap.devices,
       notice,
     },
     defaultActions,
@@ -271,8 +379,8 @@ async function ensureWin(): Promise<Win> {
     const w = await mountWindow({
       app: "folder-sync",
       title: "Sync Status",
-      width: 420,
-      height: 420,
+      width: 440,
+      height: 440,
       singleton: true,
       utility: true,
       noMinimize: true,

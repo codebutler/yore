@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { decideMerge, gcTombstones, mergeClocks, clockLte } from "./merge.ts";
 import { PROTOCOL_VERSION, TOMBSTONE_TTL_MS, type SyncEntry } from "./protocol.ts";
 import { conflictName, sanitizeRelPath, relFromRoot, joinRoot } from "./paths.ts";
-import { buildSyncJoinUrl, mintInvite } from "../invite.ts";
+import { buildSyncJoinUrl, mintInvite, parseSyncJoinParams } from "../invite.ts";
 import { parseJoinParams, roomIdForSecret } from "../../../net/yorelink/invite.ts";
 import { ChunkAssembler, verifyAssembled } from "./transfer.ts";
 import { sha256Hex } from "./hash.ts";
@@ -124,6 +124,47 @@ describe("folder-sync merge", () => {
     expect(clockLte({ a: 1 }, { a: 2 })).toBe(true);
     expect(clockLte({ a: 3 }, { a: 2 })).toBe(false);
   });
+
+  test("read-only role enforcement in decideMerge", () => {
+    const synced = entry({ path: "a.txt", hash: "h1" });
+    const remoteNew = entry({ path: "a.txt", hash: "h2", peer: "bob", seq: 2 });
+
+    // Remote read-only peer mutations are always ignored.
+    expect(
+      decideMerge({
+        synced,
+        diskHash: "h1",
+        diskType: "file",
+        remote: remoteNew,
+        peerHostname: "viewer",
+        remoteRole: "read-only",
+      }).op,
+    ).toBe("noop");
+
+    // Local read-only peer never offers local edits back to remote peers.
+    expect(
+      decideMerge({
+        synced,
+        diskHash: "local-edit",
+        diskType: "file",
+        remote: entry({ path: "a.txt", hash: "h1", peer: "bob" }),
+        peerHostname: "bob",
+        localRole: "read-only",
+      }).op,
+    ).toBe("noop");
+
+    // Local read-only peer still downloads remote updates when clean.
+    expect(
+      decideMerge({
+        synced,
+        diskHash: "h1",
+        diskType: "file",
+        remote: remoteNew,
+        peerHostname: "bob",
+        localRole: "read-only",
+      }).op,
+    ).toBe("download");
+  });
 });
 
 describe("folder-sync invite", () => {
@@ -134,6 +175,41 @@ describe("folder-sync invite", () => {
     expect(parsed?.secret).toBe(secret);
     expect(parsed?.hostPubkey).toBe("abcd".repeat(16));
     expect(buildSyncJoinUrl(secret, "abcd".repeat(16))).toBe(url);
+  });
+
+  test("read-only and write-capability invite parameters round-trip and reject invalid roles", () => {
+    const host = "abcd".repeat(16);
+    const writeKey = "11".repeat(32);
+    const writePubkey = "22".repeat(32);
+
+    const rwUrl = buildSyncJoinUrl("sec1", host, { role: "read-write", writeKey });
+    const rwParsed = parseSyncJoinParams(new URL(rwUrl));
+    expect(rwParsed).toEqual({
+      secret: "sec1",
+      hostPubkey: host,
+      role: "read-write",
+      writeKey,
+    });
+
+    const roUrl = buildSyncJoinUrl("sec1", host, {
+      role: "read-only",
+      writeKey, // must never leak into read-only URL
+      writePubkey,
+    });
+    expect(roUrl).toContain("r=ro");
+    expect(roUrl).not.toContain(`w=${writeKey}`);
+    const roParsed = parseSyncJoinParams(new URL(roUrl));
+    expect(roParsed).toEqual({
+      secret: "sec1",
+      hostPubkey: host,
+      role: "read-only",
+      writePubkey,
+    });
+
+    // Reject unknown role or malformed hex write params.
+    expect(parseSyncJoinParams(new URL(`sync:join?s=sec1&k=${host}&r=admin`))).toBeNull();
+    expect(parseSyncJoinParams(new URL(`sync:join?s=sec1&k=${host}&w=not-hex`))).toBeNull();
+    expect(parseSyncJoinParams(new URL(`sync:join?s=sec1&k=${host}&wp=short`))).toBeNull();
   });
 });
 

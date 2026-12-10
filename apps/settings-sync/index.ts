@@ -10,12 +10,14 @@ export function create(context: AppFactoryContext) {
       app: "settings-sync",
       title: "Sync",
       label: "Sync",
+      width: 420,
+      height: 480,
       singleton: true,
       minimized: true,
       utility: true,
       noMinimize: true,
       noMaximize: true,
-      noResize: true,
+      noResize: false,
     },
     (window) =>
       buildSyncView(window, {

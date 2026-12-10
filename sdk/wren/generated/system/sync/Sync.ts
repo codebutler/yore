@@ -3,6 +3,7 @@
 
 import { defineService, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { SyncDevice } from "./SyncDevice.ts";
 import { SyncShare } from "./SyncShare.ts";
 
 export const Sync = defineService("Sync", {
@@ -31,9 +32,12 @@ export const Sync = defineService("Sync", {
       { docs: "A program is asked once whether it may pair this desktop's folders with others." },
     ),
     invite: method(
-      { id: t.string },
+      {
+        id: t.string,
+        options: t.optional(t.record({ readOnly: t.optional(t.bool) }, "SyncInviteOptions")),
+      },
       t.string,
-      "The invite that joins the share `id`: whoever holds it can join and read the folder.",
+      "The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.",
       { docs: "A program is asked once whether it may pair this desktop's folders with others." },
     ),
     leaveShare: method(
@@ -47,10 +51,30 @@ export const Sync = defineService("Sync", {
       t.void,
       "Pauses or resumes syncing the share `id` on this desktop.",
     ),
+    setShareOfflineRelay: method(
+      { id: t.string, enabled: t.bool },
+      t.void,
+      "Enables or disables encrypted Blossom offline blob relay for the share `id`.",
+    ),
+    devices: method(
+      {},
+      t.list(t.value(SyncDevice)),
+      "Other online desktops discovered under the same Yore/Nostr account.",
+    ),
+    joinFromDevice: method(
+      {
+        deviceId: t.string,
+        roomId: t.string,
+        options: t.optional(t.record({ localRoot: t.optional(t.string) }, "SyncOptions")),
+      },
+      t.value(SyncShare),
+      "Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.",
+      { docs: "A program is asked once whether it may pair this desktop's folders with others." },
+    ),
     pathState: method(
       { path: t.string },
       t.string,
-      'Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down".',
+      'Whether `path` is syncing or synced: "idle", "synced", "syncing-up" or "syncing-down".',
     ),
   },
 });

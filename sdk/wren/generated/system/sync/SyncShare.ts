@@ -16,6 +16,8 @@ export const SyncShare = defineValue("SyncShare", {
     paused: t.bool,
     lastSyncAt: t.optional(t.num),
     isOwner: t.bool,
+    role: t.string,
+    offlineRelay: t.bool,
   },
   fieldDocs: {
     id: "Its id (what `invite`, `leaveShare` and `setSharePaused` take).",
@@ -24,5 +26,7 @@ export const SyncShare = defineValue("SyncShare", {
     paused: "Whether syncing is paused here.",
     lastSyncAt: "When it last synced, in milliseconds since 1970, or null.",
     isOwner: "Whether this desktop started it.",
+    role: 'Access role on this desktop: `"read-write"` or `"read-only"`.',
+    offlineRelay: "Whether encrypted Blossom offline blob relay is enabled for this share.",
   },
 });

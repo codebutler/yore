@@ -23,7 +23,9 @@ test("TileGrid realizes all visible subpixel rows and reveals the correct model 
     renderer.emit({ type: "resize", id: grid.id, width: 32, height: 100 });
     const spacer = grid.childNodes[0];
     expect(grid.columnCount()).toBe(1);
-    expect(spacer.childNodes).toHaveLength(200);
+    // Room for a row more than the viewport: the row a scroll would show
+    // next is already there, so the window's two ends turn over together.
+    expect(spacer.childNodes).toHaveLength(201);
     expect(made.get("199")?.lifecycle).toBe("mounted");
     expect(widgetKernel(spacer).state.layout.height).toEqual({ unit: "px", value: 500 });
     renderer.emit({ type: "scroll", id: grid.id, top: 50.25, left: 0, width: 32, height: 500 });
@@ -236,12 +238,13 @@ test("TileGrid prefetches further ahead of a fast scroll, in its direction, and 
     // A step of 16 px reaches 64 px in four steps: inside the overscan.
     scroll(16);
     scroll(32);
-    // Rows 1-10 are visible, with the overscan's two rows each side.
-    expect(rows()).toEqual({ first: 0, last: 12 });
+    // Rows 1-10 are visible (and room for 11, a partial row at any offset),
+    // with the overscan's two rows each side.
+    expect(rows()).toEqual({ first: 0, last: 13 });
     // A step of 128 px reaches 512 px: 448 px past the overscan, capped at
     // the viewport (320 px, 10 rows), after the visible rows only.
     scroll(160);
-    expect(rows()).toEqual({ first: 3, last: 26 });
+    expect(rows()).toEqual({ first: 3, last: 27 });
     // A slower step eases the lead off by a quarter (240 px, 8 rows).
     scroll(176);
     expect(rows()).toEqual({ first: 3, last: 25 });
@@ -251,7 +254,41 @@ test("TileGrid prefetches further ahead of a fast scroll, in its direction, and 
     // No overscan, no lead.
     grid.overscan(0);
     scroll(2048);
-    expect(rows()).toEqual({ first: 64, last: 73 });
+    expect(rows()).toEqual({ first: 64, last: 74 });
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid turns rows over once a row as it scrolls, not twice", () => {
+  // 32 px tiles 4 px apart: rows 36 px apart; steps of 12 px, a third of a
+  // row, inside the overscan (no lead). A 310 px viewport shows 9 or 10 rows
+  // by offset.
+  const grid = new TileGrid().tileSize(32, 32).tileGap(4).tileInset(0).overscan(72);
+  grid.keys(keys(4000));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-turnover");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 310 });
+    const realized = () => grid.childNodes[0].childNodes.map((frame) => frame.id).join();
+    let before = realized();
+    let turnovers = 0;
+    for (let step = 1; step <= 90; step++) {
+      renderer.emit({
+        type: "scroll",
+        id: grid.id,
+        top: step * 12,
+        left: 0,
+        width: 32,
+        height: 144000,
+      });
+      const now = realized();
+      if (now !== before) turnovers++;
+      before = now;
+    }
+    // 90 steps cross 30 rows: one turnover each (the window's start and end
+    // move in the same step), where they were two.
+    expect(turnovers).toBe(30);
   } finally {
     mounted.dispose();
   }

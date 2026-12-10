@@ -121,13 +121,16 @@ export class TileWindow<T> {
             after: Math.ceil((this.overscan + (this.#leadDown ? this.#lead : 0)) / this.rowHeight),
           };
     // Fixed tiles begin after the inset. Keep IconGrid's measured-row window
-    // origin unchanged, but include partially visible fixed rows at zero overscan.
+    // origin unchanged, but include partially visible fixed rows at zero
+    // overscan. Room for a row more than the viewport holds covers a
+    // partial row at the top at any offset, so the window's end moves only
+    // when its start does: a scroll turns rows over once a row, not twice
+    // (a row leaving the top and one entering the bottom in different steps).
     const offset = this.height === null ? 0 : this.inset;
-    const rowOffset = Math.max(0, this.scrollTop - offset) % this.rowHeight;
     const range = uniformWindow(
       Math.ceil(items.length / columns),
       this.scrollTop,
-      this.viewportHeight + rowOffset,
+      this.viewportHeight + this.rowHeight,
       this.rowHeight,
       offset,
       overscan,

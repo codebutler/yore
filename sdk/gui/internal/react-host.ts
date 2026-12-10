@@ -6,8 +6,9 @@
 //
 //   - `onX={fn}` subscribes ONE trampoline per event the first time the prop
 //     appears; the trampoline calls the prop's current value, so a new closure
-//     on every render never stacks a second handler (the toolkit's `onX`
-//     methods add a handler and have no way to remove one).
+//     on every render never resubscribes. When the prop goes away (or is
+//     `undefined`) the subscription is taken back (`captureSubscriptions`),
+//     with what it declared: a Button without `onClick` is no press target.
 //   - any other prop `k` calls `widget.k(value)`: `true` on a method that
 //     takes no required argument calls it bare (`grow`, `flexCol`), an array
 //     on a method with two or more required arguments is spread (`move`),
@@ -51,6 +52,7 @@ import {
   type ReactNode,
   type Reconciler,
 } from "../../../vendor/react/react.mjs";
+import { captureSubscriptions, type CapturedSubscriptions } from "./listeners.ts";
 import { Text } from "./widgets/text.ts";
 import type { Widget } from "./widgets/widget.ts";
 
@@ -96,8 +98,8 @@ interface Parent {
 export interface HostInstance extends Parent {
   readonly spec: HostSpec;
   props: HostProps;
-  /** The props each event trampoline reads (current props). */
-  readonly subscribed: Set<string>;
+  /** Each event prop's trampoline subscription (it reads the current props). */
+  readonly subscribed: Map<string, CapturedSubscriptions>;
   /** Reader values from before each prop was first set: what removal restores. */
   readonly defaults: Map<string, { value: unknown } | null>;
 }
@@ -221,12 +223,19 @@ function subscribe(instance: HostInstance, prop: string): void {
     );
     return;
   }
-  instance.subscribed.add(prop);
-  method.call(instance.widget, (...args: readonly unknown[]) => {
-    const handler = instance.props[prop];
-    if (typeof handler !== "function") return undefined;
-    return runAsEvent(() => (handler as WidgetMethod)(...args));
+  const subscription = captureSubscriptions(() => {
+    method.call(instance.widget, (...args: readonly unknown[]) => {
+      const handler = instance.props[prop];
+      if (typeof handler !== "function") return undefined;
+      return runAsEvent(() => (handler as WidgetMethod)(...args));
+    });
   });
+  instance.subscribed.set(prop, subscription);
+}
+
+function unsubscribe(instance: HostInstance, prop: string): void {
+  instance.subscribed.get(prop)?.dispose();
+  instance.subscribed.delete(prop);
 }
 
 function applyProps(instance: HostInstance, previous: HostProps | null, next: HostProps): void {
@@ -234,7 +243,8 @@ function applyProps(instance: HostInstance, previous: HostProps | null, next: Ho
   if (previous) {
     for (const prop of Object.keys(previous)) {
       if (RESERVED.has(prop) || prop in next) continue;
-      if (!isEventProp(prop)) resetProp(instance, prop);
+      if (isEventProp(prop)) unsubscribe(instance, prop);
+      else resetProp(instance, prop);
     }
   }
   for (const [prop, value] of Object.entries(next)) {
@@ -244,7 +254,8 @@ function applyProps(instance: HostInstance, previous: HostProps | null, next: Ho
       continue;
     }
     if (isEventProp(prop)) {
-      subscribe(instance, prop);
+      if (value === undefined) unsubscribe(instance, prop);
+      else subscribe(instance, prop);
       continue;
     }
     if (previous && Object.is(previous[prop], value)) continue;
@@ -323,7 +334,7 @@ function newInstance(spec: HostSpec, props: HostProps): HostInstance {
     spec,
     props,
     children: [],
-    subscribed: new Set(),
+    subscribed: new Map(),
     defaults: new Map(),
   };
   applyProps(instance, null, props);
@@ -491,7 +502,7 @@ export function applyWidgetProps(widget: Widget, props: HostProps): void {
       spec: HELD_SPEC,
       props: {},
       children: [],
-      subscribed: new Set(),
+      subscribed: new Map(),
       defaults: new Map(),
     };
     propHolders.set(widget, holder);

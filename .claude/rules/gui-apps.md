@@ -2134,10 +2134,13 @@ from the Start menu: launch it with Run, F2 → "React Todo").
   other prop calls the setter of that name — `true` on a no-argument modifier
   calls it bare (`grow`, `flexCol`), a tuple spreads into a several-argument
   setter, anything else is the one argument. `ref` is the widget.
-- **Events subscribe once.** The toolkit's `onX` methods add a handler and
-  have no way to remove one, so the host subscribes a trampoline the first
-  time an event prop appears and calls the prop's current value. Work an
-  event schedules is flushed before the trampoline returns.
+- **Events subscribe once.** The host subscribes a trampoline the first
+  time an event prop appears and calls the prop's current value, so a new
+  closure each render never resubscribes. When the prop goes away (or is
+  `undefined`) the host takes the subscription back through
+  `captureSubscriptions` (`sdk/gui/internal/listeners.ts`), with what it
+  declared: a Box without `onClick` is no press target. Work an event
+  schedules is flushed before the trampoline returns.
 - **A removed prop goes back** to what the widget's reader (`getX`/`isX`)
   said before the prop was first set. A setter without a reader keeps its
   last value (logged once, `[react-host]`); a no-argument modifier is a

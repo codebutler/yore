@@ -246,6 +246,9 @@ export class RetainedScene {
   #forget(id: WidgetId): void {
     const node = this.#nodes.get(id);
     if (!node) return; // Kernel teardown can emit child then parent disposal.
+    // Logged whether or not it was attached: a layout that follows the log
+    // lets go of the boxes it kept for a detached node (#2014).
+    this.#touched?.add(id);
     this.#detach(node);
     for (const child of node.children) this.#forget(child);
     this.#nodes.delete(id);

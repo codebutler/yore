@@ -8,7 +8,55 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-10 (**Linux 9P root Phase 1 foundation + measurement harness, #2562**).
+> **Last updated:** 2026-12-10 (**Linux 9P root Phase 2 worker-to-worker wiring + lazy `/nix/store` NAR materialization, #2562**).
+> Wired the Linux kernel services and worker directly to the Phase 1 worker-side
+> 9P2000.L root server (`ninep-root-worker.ts`) and added lazy `/nix/store` NAR
+> materialization into `appDataFolder("linux")/nix/store` (`/Home/Library/linux/nix/store`):
+> - **Direct worker-to-worker `MessageChannel` 9P transport & dual mounts:**
+>   `sdk/platform/ninep-protocol.ts` (re-exported by `sdk/lib/linux/internal/ninep-protocol.ts`),
+>   `sdk/platform/ninep-port-protocol.ts`,
+>   `sdk/platform/vendors/unkernel/ninep-port-fs.ts`, and
+>   `sdk/lib/linux/internal/{ninep-root-server,ninep-root-protocol,ninep-root-worker-runtime,ninep-root-client,ninep-root-session}.ts`
+>   transfer dedicated `MessagePort`s straight into `ninep-root-worker.ts` (zero
+>   main-thread hops for 9P frames) with separate per-mount connections:
+>   `linuxroot` (`aname: "/"`, `cache=none`, RW — coherent `/` and `/home` so edits
+>   from Yore/Text are immediately visible) and `nixstore`
+>   (`aname: "/nix/store/<arch>"`, `cache=loose`, RO — per-architecture layout so
+>   `aarch64-linux` and `wasm32-linux` derivations coexist cleanly).
+> - **Lazy `/nix/store` NAR materializer:**
+>   `sdk/lib/linux/internal/nix-store-materializer.ts` populates
+>   `/Home/Library/linux/nix/store/<arch>/<drv>` (or flat `/nix/store/<drv>`) on
+>   first 9P `Twalk`/read directly inside `ninep-root-worker.ts` from a standard
+>   Nix binary cache (`<hash>.narinfo` + `nar/...`), verifying `StorePath`,
+>   optional Ed25519 narinfo signatures, `FileSize`/`FileHash`, `NarSize`/`NarHash`
+>   (SHA-256 in nix-base32, hex, or SRI), and strict `nix-archive-1` framing before
+>   atomically renaming a staging directory into place, coalescing concurrent
+>   first reads, and caching hits in OPFS across reloads.
+> - **Boot plan, cmdline, reset, and safety gate:**
+>   `sdk/lib/linux/internal/ninep-boot-plan.ts`,
+>   `sdk/platform/vendors/unkernel/{protocol,client,engine-worker-core}.ts`,
+>   `sdk/lib/linux/internal/unkernel-service.ts`, and `sdk/lib/linux.ts` add
+>   `rootfstype=9p` + `yore.switch_root=1` cmdline/mount wiring and
+>   reset-by-deleting-`/Home/Library/linux` (`deleteHome: true` wipes the folder;
+>   `deleteHome: false` preserves `home/`). **Gated off by default** behind
+>   `localStorage["yore.linux.ninepRoot"]="1"` (or `ninepRoot: { enabled: true }`)
+>   because both currently published external images (`packages/linux/latest.json`
+>   schema 3 / ABI 14 and `packages/linux-debian/latest.json` ABI 4) do not yet
+>   include a `rootfstype=9p` + `switch_root` initramfs. Legacy disk-image and
+>   state-disk code therefore stays intact until external image cutover:
+>   - `codebutler/nix-wasm`: expose virtio-9p tags `linuxroot` + `nixstore` in the
+>     engine/kernel transport, add `rootfstype=9p` + `switch_root` support to
+>     `initramfs.cpio.gz` (mounting `/tmp`, `/run`, `/dev`, `/proc`, `/sys` as
+>     tmpfs/devtmpfs/proc/sysfs), and republish the `linux` channel.
+>   - `codebutler/unkernel`: teach `rdinit=/init` to honor `yore.root=9p` +
+>     `yore.switch_root=1` over vsock 9P (mounting `linuxroot` at `/newroot` and
+>     `nixstore` at `/newroot/nix/store` before `switch_root`, without requiring
+>     `debian.erofs` + `dataDisk`) and republish `linux-debian`.
+>   Once a rebuilt external image passes end-to-end browser boot, reload, Filer/Text
+>   edit visibility, and benchmark verification, flip the default on and remove
+>   the legacy disk-image and state-disk code.
+>
+> **Previously** (2026-12-10, **Linux 9P root Phase 1 foundation + measurement harness, #2562**).
 > Added the YoreFS and worker-side 9P2000.L foundation for serving the Linux
 > guest root directly from `/Home/Library/linux` without deleting the existing
 > disk image or state-disk boot path yet (Phase 2 owns initramfs/`switch_root`

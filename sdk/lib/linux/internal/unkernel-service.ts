@@ -52,6 +52,23 @@ import { guestCpuCount, guestMemoryMiB } from "./guest-memory.ts";
 import { deviceMemory, hardwareConcurrency } from "../../../platform/system-info.ts";
 import { isTouch } from "../../../system/environment.ts";
 import { unkernelLog } from "../../../platform/vendors/unkernel/debug.ts";
+import {
+  isNinePRootEnabled,
+  resetLinuxNinePRoot,
+  type LinuxNinePResetVfs,
+} from "./ninep-boot-plan.ts";
+import { startNinePRootSession, type NinePRootSession } from "./ninep-root-session.ts";
+
+export interface UnkernelNinePRootOptions {
+  readonly enabled: boolean;
+  readonly nixCacheBaseUrl?: string;
+  readonly trustedPublicKeys?: readonly string[];
+  readonly perArchStore?: boolean;
+  readonly rootMountPoint?: string;
+  readonly nixStoreMountPoint?: string;
+  readonly startSession?: typeof startNinePRootSession;
+  readonly resetVfs?: LinuxNinePResetVfs;
+}
 
 const guestServices = { serveCtlVsock, serveGuestFs, serveGuestTray };
 
@@ -134,6 +151,9 @@ export function createUnkernelService(
     /** Guest vCPU count; sized by device when absent. */
     cpus?: () => number;
     shutdownTimeoutMs?: number;
+    /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562 Phase 2).
+     *  Gated off by default until external initramfs images support `rootfstype=9p` + `switch_root`. */
+    ninepRoot?: boolean | UnkernelNinePRootOptions;
   } = {},
 ): LinuxKernelService {
   const network = opts.network ?? vnet;
@@ -153,6 +173,11 @@ export function createUnkernelService(
   const services = opts.services ?? guestServices;
   const stopServices: (() => void | Promise<void>)[] = [];
   let detachNetwork: (() => void) | undefined;
+  function resolveNinePRoot(): UnkernelNinePRootOptions {
+    if (typeof opts.ninepRoot === "boolean") return { enabled: opts.ninepRoot };
+    if (opts.ninepRoot) return opts.ninepRoot;
+    return { enabled: isNinePRootEnabled() };
+  }
   const deps = {
     identity: () => (opts.deps?.identity ?? defaults.identity)(),
     lock: () => (opts.deps?.lock ?? defaults.lock)(),
@@ -373,6 +398,30 @@ export function createUnkernelService(
         console.warn("[linux] Debian Wayland service failed", error);
       }
       startService("/mnt/yore", () => attach.files(engine.ports.files));
+      const ninepRootCfg = resolveNinePRoot();
+      let ninepRootSession: NinePRootSession | undefined;
+      if (ninepRootCfg.enabled) {
+        const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
+        ninepRootSession = await startSession({
+          engine: "debian",
+          nixCacheBaseUrl: ninepRootCfg.nixCacheBaseUrl,
+          trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
+          perArchStore: ninepRootCfg.perArchStore,
+        });
+        const activeSession = ninepRootSession;
+        stopServices.push(() => activeSession.dispose());
+      }
+      const bootCmdline = ninepRootSession
+        ? ninepRootSession.buildCmdline({
+            user,
+            host: unixHostName(identity.host),
+            reset: resetSystem ? "system" : undefined,
+          })
+        : buildCmdline({
+            user,
+            host: unixHostName(identity.host),
+            reset: resetSystem ? "system" : undefined,
+          });
       await exchange(
         () => {
           engine.post({
@@ -383,14 +432,23 @@ export function createUnkernelService(
             imageSha256: image.sha256,
             imageCache: "linux-debian-" + image.version,
             dataDisk: { name: DEBIAN_DATA_DISK_NAME, backend: "opfs" },
-            cmdline: buildCmdline({
-              user,
-              host: unixHostName(identity.host),
-              reset: resetSystem ? "system" : undefined,
-            }),
+            cmdline: bootCmdline,
             memoryMiB: memoryMiB(),
             cpus: cpus(),
             networkEnabled: !!detachNetwork,
+            ...(ninepRootSession
+              ? {
+                  ninepRoot: {
+                    enabled: true,
+                    arch: ninepRootSession.plan.arch,
+                    nixStoreAname: ninepRootSession.plan.nixStore.aname,
+                    rootMountPoint: ninepRootCfg.rootMountPoint,
+                    nixStoreMountPoint: ninepRootCfg.nixStoreMountPoint,
+                    rootPort: ninepRootSession.rootChannel.port,
+                    nixStorePort: ninepRootSession.nixStoreChannel.port,
+                  },
+                }
+              : {}),
           });
         },
         "booted",
@@ -562,10 +620,16 @@ export function createUnkernelService(
       return queued(async () => {
         await acquire();
         try {
+          const ninepRootCfg = resolveNinePRoot();
           if (!ready) await deps.checkSupport();
-          if (!deleteHome) deps.setPendingReset(true);
+          if (!ninepRootCfg.enabled && !deleteHome) deps.setPendingReset(true);
           await stop();
-          if (deleteHome) {
+          if (ninepRootCfg.enabled) {
+            // Resetting a 9P-rooted Linux guest means deleting `appDataFolder("linux")`
+            // (or everything inside it except `home/` when preserving home).
+            await resetLinuxNinePRoot(ninepRootCfg.resetVfs ?? files, { deleteHome });
+            deps.setPendingReset(false);
+          } else if (deleteHome) {
             await deps.erase();
             deps.setPendingReset(false);
           }

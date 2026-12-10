@@ -213,3 +213,65 @@ test("pty-exit deletes bookkeeping before notifying, pty-kill closes immediately
   await dispatch({ t: "pty-kill", id: 2 });
   expect(sent.length).toBe(before);
 });
+
+test("opt-in ninepRoot mounts dual worker-to-worker MessagePort 9P filesystems and closes them on shutdown", async () => {
+  const sent: FromWorker[] = [];
+  const { vm, mount } = makeFakeVm();
+  const rootClose = mock(() => Promise.resolve());
+  const nixClose = mock(() => Promise.resolve());
+  const createdPorts: Array<{ cacheMode?: string; readOnly?: boolean }> = [];
+  const rootChannel = new MessageChannel();
+  const nixChannel = new MessageChannel();
+
+  const dispatch = createEngineWorker({
+    send(m) {
+      sent.push(m);
+    },
+    checkSupport: () => Promise.resolve({ jspi: true } as never),
+    openImageCache: () =>
+      Promise.resolve({
+        prefetch: () => Promise.resolve(),
+        fetch: () => Promise.resolve(new Response()),
+      }),
+    setGlobalFetch: () => {},
+    createKernel: () => Promise.resolve(vm),
+    attachWland: () => Promise.resolve(() => {}),
+    bridgeVsock: () => () => {},
+    portFs: () => ({}) as never,
+    createNinePPortFs: ((_port: MessagePort, opts?: { cacheMode?: string; readOnly?: boolean }) => {
+      createdPorts.push({ cacheMode: opts?.cacheMode, readOnly: opts?.readOnly });
+      const close = opts?.cacheMode === "loose" ? nixClose : rootClose;
+      return { close } as never;
+    }) as never,
+    soundSinkOverPort: () => ({}) as never,
+  });
+
+  await dispatch(
+    makeBootRequest({
+      ninepRoot: {
+        enabled: true,
+        arch: "aarch64-linux",
+        nixStoreAname: "/nix/store/aarch64-linux",
+        rootPort: rootChannel.port1,
+        nixStorePort: nixChannel.port1,
+      },
+    }),
+  );
+
+  expect(sent.some((m) => m.t === "booted")).toBe(true);
+  expect(createdPorts).toEqual([
+    { cacheMode: "none", readOnly: false },
+    { cacheMode: "loose", readOnly: true },
+  ]);
+  // /mnt/yore + /mnt/linux-root + /nix/store (ro)
+  expect(mount).toHaveBeenCalledTimes(3);
+  expect(mount.mock.calls[1]?.[0]).toBe("/mnt/linux-root");
+  expect(mount.mock.calls[2]?.[0]).toBe("/nix/store");
+  expect(mount.mock.calls[2]?.[2]).toEqual({ readOnly: true });
+
+  await dispatch({ t: "shutdown" });
+  expect(rootClose).toHaveBeenCalledTimes(1);
+  expect(nixClose).toHaveBeenCalledTimes(1);
+  rootChannel.port2.close();
+  nixChannel.port2.close();
+});

@@ -36,3 +36,27 @@ test("worker errors keep their operation across structured clone", () => {
   const error: FromWorker = { t: "error", message: "Changes disk sync timed out", op: "sync" };
   expect(structuredClone(error)).toEqual(error);
 });
+
+test("9P root cmdline encodes rootfstype=9p, switch_root, dual cache flags, and round-trips", () => {
+  const cmdline = buildCmdline({
+    user: "eric",
+    host: "yore",
+    ninepRoot: {
+      arch: "aarch64-linux",
+      nixStoreAname: "/nix/store/aarch64-linux",
+    },
+  });
+  expect(cmdline).toContain("root=linuxroot");
+  expect(cmdline).toContain("rootfstype=9p");
+  expect(cmdline).toContain("cache=none");
+  expect(cmdline).toContain("yore.switch_root=1");
+  expect(cmdline).toContain("cache=loose,ro");
+  expect(parseCmdline(cmdline)).toEqual({
+    user: "eric",
+    host: "yore",
+    rootfstype: "9p",
+    switchRoot: true,
+    arch: "aarch64-linux",
+    nixStoreAname: "/nix/store/aarch64-linux",
+  });
+});

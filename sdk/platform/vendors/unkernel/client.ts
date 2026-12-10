@@ -63,7 +63,10 @@ export function startEngine(opts: { debug?: boolean } = {}): EngineClient {
           ...peers,
           debug,
         };
-        worker.postMessage(boot, Object.values(peers));
+        const transfers: Transferable[] = Object.values(peers);
+        if (m.ninepRoot?.rootPort) transfers.push(m.ninepRoot.rootPort);
+        if (m.ninepRoot?.nixStorePort) transfers.push(m.ninepRoot.nixStorePort);
+        worker.postMessage(boot, transfers);
       } else {
         worker.postMessage(m);
       }

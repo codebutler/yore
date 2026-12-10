@@ -766,3 +766,110 @@ test("failed boot after NIC attach detaches the port and unsubscribes from link 
   expect(f.detach).toHaveBeenCalledTimes(1);
   expect(f.networkListenerCount()).toBe(0);
 });
+
+test("opt-in ninepRoot boots with rootfstype=9p + dual MessageChannel ports, disposes on shutdown, and resets by deleting linux root folder", async () => {
+  const rootCh = new MessageChannel();
+  const nixCh = new MessageChannel();
+  const dispose = mock(() => Promise.resolve());
+  const removedPaths: string[] = [];
+  const entries = new Map<string, "file" | "folder">([
+    ["/Home/Library/linux", "folder"],
+    ["/Home/Library/linux/etc", "folder"],
+    ["/Home/Library/linux/etc/hosts", "file"],
+    ["/Home/Library/linux/home", "folder"],
+    ["/Home/Library/linux/home/spike", "folder"],
+    ["/Home/Library/linux/home/spike/keep.txt", "file"],
+  ]);
+  const resetVfs = {
+    stat(path: string) {
+      const t = entries.get(path);
+      return Promise.resolve(t ? { type: t } : null);
+    },
+    list(path: string) {
+      const prefix = `${path}/`;
+      return Promise.resolve(
+        [...entries.entries()]
+          .filter(([p]) => p.startsWith(prefix) && !p.slice(prefix.length).includes("/"))
+          .map(([p, type]) => ({ path: p, name: p.slice(prefix.length), type })),
+      );
+    },
+    remove(path: string) {
+      removedPaths.push(path);
+      entries.delete(path);
+      return Promise.resolve();
+    },
+  };
+
+  const { buildNinePMountPlan, buildNinePRootCmdline } = await import("./ninep-boot-plan.ts");
+  const plan = buildNinePMountPlan({ engine: "debian" });
+  const startSession = mock(() =>
+    Promise.resolve({
+      plan,
+      client: {} as never,
+      rootChannel: {
+        cid: 1,
+        msize: 512 * 1024,
+        mountTag: "linuxroot",
+        aname: "/",
+        cacheMode: "none" as const,
+        readOnly: false,
+        port: rootCh.port1,
+      },
+      nixStoreChannel: {
+        cid: 2,
+        msize: 512 * 1024,
+        mountTag: "nixstore",
+        aname: "/nix/store/aarch64-linux",
+        cacheMode: "loose" as const,
+        readOnly: true,
+        port: nixCh.port1,
+      },
+      buildCmdline: (extra?: { user?: string; host?: string; reset?: "system" }) =>
+        buildNinePRootCmdline({ engine: "debian", plan, ...extra }),
+      createDualMountServer: () => ({}) as never,
+      stats: () => Promise.resolve({} as never),
+      dispose,
+    }),
+  );
+
+  const f = setup(false, false, "ok", false, {
+    ninepRoot: {
+      enabled: true,
+      startSession: startSession as never,
+      resetVfs,
+    },
+  });
+
+  await f.service.ensureBooted();
+  expect(startSession).toHaveBeenCalledTimes(1);
+  const bootMsg = f.posts.find((m) => m.t === "boot");
+  expect(bootMsg?.t).toBe("boot");
+  if (bootMsg?.t === "boot") {
+    expect(bootMsg.cmdline).toContain("rootfstype=9p");
+    expect(bootMsg.cmdline).toContain("yore.switch_root=1");
+    expect(bootMsg.cmdline).toContain("cache=none");
+    expect(bootMsg.cmdline).toContain("cache=loose,ro");
+    expect(bootMsg.ninepRoot).toMatchObject({
+      enabled: true,
+      arch: "aarch64-linux",
+      nixStoreAname: "/nix/store/aarch64-linux",
+      rootPort: rootCh.port1,
+      nixStorePort: nixCh.port1,
+    });
+  }
+
+  // System reset (deleteHome: false) disposes 9P worker, deletes system files, and preserves home/
+  await f.service.reset({ deleteHome: false });
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(removedPaths).toContain("/Home/Library/linux/etc/hosts");
+  expect(removedPaths).toContain("/Home/Library/linux/etc");
+  expect(entries.has("/Home/Library/linux/home/spike/keep.txt")).toBe(true);
+
+  // Full reset (deleteHome: true) deletes the entire /Home/Library/linux folder
+  await f.service.reset({ deleteHome: true });
+  expect(entries.size).toBe(0);
+
+  await f.service.shutdown();
+  rootCh.port2.close();
+  nixCh.port2.close();
+});

@@ -161,6 +161,10 @@ export interface NativeSkiaStatus {
    *  for the display's refresh and no frame tears (metal.mm checks it at
    *  each present). */
   displaySync?: boolean;
+  /** Presents Metal reported with `presentedTime` 0: drawables that never
+   *  reached the screen (the session locked, the display asleep, the
+   *  window occluded). Completion still counts them. */
+  droppedPresents?: number;
 }
 /** One presented frame's GPU time, from Metal command-buffer timestamps
  * (metal.mm `GpuAttribution::measure`). All in ms. GPU-timeline stamps
@@ -1889,7 +1893,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(26);
+    const pollValues = new Float64Array(27);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
     let frameCallback: NativeSkiaCallback | null = null;
@@ -2042,6 +2046,7 @@ export function createNativeSkiaFromBindings(
           outputTexture: requiredNumberAt(v, 23, "Skia native output") !== 0,
           skippedPresents: requiredNumberAt(v, 24, "Skia native output"),
           displaySync: requiredNumberAt(v, 25, "Skia native output") !== 0,
+          droppedPresents: requiredNumberAt(v, 26, "Skia native output"),
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;

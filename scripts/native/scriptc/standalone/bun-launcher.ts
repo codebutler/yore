@@ -1,9 +1,10 @@
 // A packaged app run by a Bun-compiled executable inside its `.app`
 // (`build-app.ts --bun`), until ScriptC compiles apps: the native library is
 // the bundle's own (Contents/Resources/native), loaded through FFI, and
-// layout is native Yoga when the bundle carries libyore-yoga.dylib, else
-// Yoga's wasm (an executable compiled ahead of time interprets wasm, which
-// makes a relayout ~50x slower there). A Wrench package's VMs run in the Wren worker over
+// layout is native Yoga from the libyore-yoga.dylib build-app puts beside it
+// (an executable compiled ahead of time interprets wasm, which makes a
+// relayout ~50x slower there; Yoga's wasm is only the fallback, said on
+// stderr). A Wrench package's VMs run in the Wren worker over
 // its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
 // entry points compiled into the executable beside main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
@@ -49,14 +50,21 @@ function started(name: string, worker: Worker): Worker {
 }
 
 /** The layout engine: native Yoga from the bundle (or `YORE_YOGA_LIBRARY`),
- *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine, there is no
- *  library, or the library does not load (a stale bridge ABI: warned once,
- *  `nativeYogaOr`). */
+ *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine, or the library
+ *  is missing or does not load (a stale bridge ABI: warned once,
+ *  `nativeYogaOr`). `YORE_YOGA_DEBUG=1` says which engine it chose. */
 function layoutEngine(contents: string): LayoutYogaEngine {
-  if (process.env.YORE_YOGA_ENGINE === "wasm") return wasmYogaEngine;
   const library =
     process.env.YORE_YOGA_LIBRARY ?? join(contents, "Resources/native/libyore-yoga.dylib");
-  return nativeYogaOr(library, wasmYogaEngine);
+  const engine =
+    process.env.YORE_YOGA_ENGINE === "wasm"
+      ? wasmYogaEngine
+      : nativeYogaOr(library, wasmYogaEngine);
+  if (process.env.YORE_YOGA_DEBUG === "1")
+    console.error(
+      `[yoga] layout engine: ${engine === wasmYogaEngine ? "wasm" : `native (${library})`}`,
+    );
+  return engine;
 }
 
 /** The resource root's path (a `file:` URL the executable set). */

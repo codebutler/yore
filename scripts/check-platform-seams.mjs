@@ -97,7 +97,6 @@ export const TOOLS = [
   "scripts/e2e/fixtures/canvas-keyboard-owner.mjs",
   "scripts/e2e/fixtures/dom-owner.ts",
   "scripts/e2e/retained-terminal-surface.mjs",
-  "scripts/native/native-desktop-catalog-child.ts",
   "scripts/native/scriptc/generated-bindings-check.ts",
   "scripts/native/scriptc/glyphs/app.ts",
   "scripts/native/scriptc/standalone/bun-wren-worker.ts",

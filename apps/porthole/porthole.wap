@@ -350,6 +350,8 @@ forms:
       height: 155
       resizable: false
       maximizable: false
+      handlers:
+        Load: formLoad
     controls:
       - id: d_label
         type: Text
@@ -395,10 +397,11 @@ forms:
           defaultButton: true
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/form" for Form, FormLoadEvent
       import "gui/toolkit" for Button, PressSample
 
       class ConnectHost is Form {
+        formLoad(e as FormLoadEvent) { address.focus() }
         cancelClick(e as PressSample(of Button)) { close(null) }
         connectClick(e as PressSample(of Button)) {
           var value = address.value.trim()

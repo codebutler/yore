@@ -1,5 +1,7 @@
 import { propertyAt } from "../../../std/record.ts";
-// Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need.
+// Sync engine: local subscribe → chg; remote merge → need/chunk; uploads on need;
+// read-only role enforcement; `.syncignore`; same-account peers; idle synced state;
+// optional encrypted Blossom offline blob & manifest relay.
 
 import { promiseFrom } from "../../../std/promise.ts";
 import {
@@ -20,6 +22,7 @@ import {
   LOCAL_DEBOUNCE_MS,
   MAX_FILE_BYTES,
   newReqId,
+  type ShareRole,
   type SyncEntry,
   type NeedPayload,
   type ChunkMeta,
@@ -38,13 +41,28 @@ import {
   type ShareRecord,
 } from "./store.ts";
 import { StreamingChunkReceiver, sendFileChunks, verifyBlobHash } from "./transfer.ts";
-import { signPayload } from "./sign.ts";
+import * as sign from "./sign.ts";
 import { joinRoot, relFromRoot, isUnderRoot } from "./paths.ts";
+import {
+  compileSyncIgnore,
+  EMPTY_SYNC_IGNORE,
+  SYNC_IGNORE_FILE,
+  type SyncIgnoreMatcher,
+} from "./ignore.ts";
+import {
+  decryptShareBlob,
+  decryptShareManifest,
+  encryptShareBlob,
+  encryptShareManifest,
+  getBlobRelayAdapter,
+  type RelayManifestSnapshot,
+} from "./blossom-relay.ts";
 import * as status from "./status.ts";
 import type { TransferRow } from "./status.ts";
 import { getIdentity as getNetFsIdentity } from "../../neighbors/identity.ts";
 
 const COMMIT_SLICE_BYTES = 1024 * 1024;
+const RELAY_PEER_PREFIX = "relay:";
 
 interface DownloadState {
   receiver: StreamingChunkReceiver;
@@ -65,6 +83,8 @@ interface Session {
   /** Previous per-path state for files changed during the startup scan. */
   startupBaseline: Map<string, SyncEntry | null>;
   unavailablePaths: Set<string>;
+  ignore: SyncIgnoreMatcher;
+  relayPushPromise: Promise<void> | null;
   resumeDebug: boolean;
 }
 
@@ -72,6 +92,35 @@ const sessions = new Map<string, Session>();
 const starting = new Map<string, Promise<void>>();
 const configuredShares = new Map<string, ShareRecord>();
 let hostnameCache = "pc";
+
+function roleOf(share: Pick<ShareRecord, "role">): ShareRole {
+  return share.role === "read-only" ? "read-only" : "read-write";
+}
+
+function readOnlyUrlOf(share: ShareRecord): string {
+  try {
+    return inviteUrlFor(share, { role: "read-only" });
+  } catch {
+    return inviteUrlFor(share);
+  }
+}
+
+async function loadIgnoreForRoot(localRoot: string): Promise<SyncIgnoreMatcher> {
+  try {
+    const ignorePath = joinRoot(localRoot, SYNC_IGNORE_FILE);
+    const st = await stat(ignorePath);
+    if (!st || st.type !== "file") return EMPTY_SYNC_IGNORE;
+    const blob = await readBlob(ignorePath);
+    return compileSyncIgnore(await blob.text());
+  } catch {
+    return EMPTY_SYNC_IGNORE;
+  }
+}
+
+function clearSyncedPathsIfBound(shareId?: string): void {
+  const clear = (status as { clearSyncedPaths?: (id?: string) => void }).clearSyncedPaths;
+  if (typeof clear === "function") clear(shareId);
+}
 
 async function refreshHostname() {
   try {
@@ -96,22 +145,52 @@ function publishTransfers() {
   status.setTransfers(transfersSnapshot());
 }
 
+function publishSyncedPaths(session: Session) {
+  if (typeof status.setSyncedPaths !== "function") return;
+  const { share, ignore } = session;
+  if (share.paused) {
+    clearSyncedPathsIfBound(share.id);
+    return;
+  }
+  const absPaths: string[] = [];
+  for (const [rel, ent] of Object.entries(share.synced)) {
+    if (ent.deleted) continue;
+    if (ignore.isIgnored(rel, ent.type === "folder")) continue;
+    try {
+      absPaths.push(joinRoot(share.localRoot, rel));
+    } catch {
+      /* ignore malformed path */
+    }
+  }
+  if (share.lastSyncAt !== null || absPaths.length > 0) {
+    absPaths.push(share.localRoot);
+  }
+  status.setSyncedPaths(share.id, absPaths);
+}
+
 function shareViewFor(share: ShareRecord, session?: Session) {
   return {
     id: share.id,
     name: share.name,
     localRoot: share.localRoot,
     inviteUrl: inviteUrlFor(share),
+    readOnlyInviteUrl: readOnlyUrlOf(share),
+    role: roleOf(share),
     peers: session
       ? [...session.peerById.values()].map((p) => ({
           pubkey: p.pubkey,
           hostname: p.hostname,
           online: true,
           peerId: p.peerId,
+          role: p.role,
+          ...(p.deviceId ? { deviceId: p.deviceId } : {}),
+          ...(p.sameAccount ? { sameAccount: true } : {}),
         }))
       : [],
     lastSyncAt: share.lastSyncAt,
     paused: !!share.paused,
+    offlineRelay: !!share.offlineRelay,
+    ignoreRuleCount: session?.ignore.ruleCount ?? 0,
   };
 }
 
@@ -150,18 +229,28 @@ function bumpSeq(share: ShareRecord): number {
   return share.localSeq;
 }
 
+function peerClockKey(pubkey: string, deviceId?: string): string {
+  const self = current()?.signingPubkey;
+  if (self && pubkey === self && deviceId) {
+    return `${pubkey}:${deviceId}`;
+  }
+  return pubkey;
+}
+
 function recordPeerClock(
   share: ShareRecord,
   pubkey: string,
   clock: VectorClock | undefined,
+  deviceId?: string,
 ): boolean {
   if (!pubkey || !clock) return false;
   const self = current()?.signingPubkey;
-  if (self && pubkey === self) return false;
+  if (self && pubkey === self && !deviceId) return false;
+  const key = peerClockKey(pubkey, deviceId);
   const peerClocks = (share.peerClocks ??= {});
-  const prev = propertyAt(peerClocks, pubkey) || {};
+  const prev = propertyAt(peerClocks, key) || {};
   const merged = mergeClocks(prev, clock);
-  let changed = !propertyAt(peerClocks, pubkey);
+  let changed = !propertyAt(peerClocks, key);
   if (!changed) {
     for (const [k, v] of Object.entries(merged)) {
       if ((propertyAt(prev, k) ?? 0) !== v) {
@@ -170,7 +259,7 @@ function recordPeerClock(
       }
     }
   }
-  if (changed) peerClocks[pubkey] = merged;
+  if (changed) peerClocks[key] = merged;
   return changed;
 }
 
@@ -183,7 +272,7 @@ function knownRemotePeersFor(share: ShareRecord, peers?: Iterable<PeerInfo>): Se
   if (share.creatorPubkey) out.add(share.creatorPubkey);
   if (peers) {
     for (const p of peers) {
-      if (p.pubkey) out.add(p.pubkey);
+      if (p.pubkey) out.add(peerClockKey(p.pubkey, p.deviceId));
     }
   }
   const self = current()?.signingPubkey;
@@ -310,6 +399,59 @@ function clearAcknowledgedBaselineForEntry(
   }
 }
 
+async function downloadFromOfflineRelay(
+  session: Session,
+  destEntry: SyncEntry,
+  sourceEntry: SyncEntry,
+  peer: PeerInfo,
+): Promise<boolean> {
+  const ref = sourceEntry.blobRef;
+  if (!ref) return false;
+  const reqId = newReqId();
+  const absPath = joinRoot(session.share.localRoot, destEntry.path);
+  const row: TransferRow = {
+    id: reqId,
+    shareId: session.share.id,
+    path: destEntry.path,
+    absPath,
+    direction: "download",
+    peerId: peer.peerId,
+    peerName: `${peer.hostname} (relay)`,
+    bytesDone: 0,
+    bytesTotal: sourceEntry.size,
+    status: "active",
+  };
+  session.uploads.set(`relay-dl:${reqId}`, row);
+  publishTransfers();
+  try {
+    const adapter = getBlobRelayAdapter();
+    const cipher = await adapter.downloadBlob(ref);
+    const plain = await decryptShareBlob(
+      session.share.secret,
+      session.share.roomId,
+      sourceEntry.hash,
+      cipher,
+    );
+    const copy = new Uint8Array(plain.byteLength);
+    copy.set(plain);
+    const blob = new Blob([copy.buffer], { type: "application/octet-stream" });
+    if (!(await verifyBlobHash(blob, sourceEntry.hash))) {
+      throw new Error("relay blob plaintext hash mismatch");
+    }
+    row.bytesDone = blob.size;
+    row.bytesTotal = blob.size;
+    const ok = await finalizeDownload(session, destEntry.path, "", blob, sourceEntry, row);
+    return ok;
+  } catch (err) {
+    console.warn("[folder-sync/relay] download failed", destEntry.path, err);
+    row.status = "error";
+    return false;
+  } finally {
+    session.uploads.delete(`relay-dl:${reqId}`);
+    publishTransfers();
+  }
+}
+
 async function applyRemoteEntry(
   session: Session,
   remote: SyncEntry,
@@ -317,6 +459,9 @@ async function applyRemoteEntry(
 ): Promise<void> {
   const { share } = session;
   if (share.paused) return;
+  const remoteRole: ShareRole = peer.role === "read-only" ? "read-only" : "read-write";
+  if (remoteRole === "read-only") return;
+  if (session.ignore.isIgnored(remote.path, remote.type === "folder")) return;
   if (pathUnavailable(remote.path, session.unavailablePaths)) return;
   const abs = joinRoot(share.localRoot, remote.path);
   const currentEntry = propertyAt(share.synced, remote.path) || null;
@@ -353,6 +498,8 @@ async function applyRemoteEntry(
     diskType,
     remote,
     peerHostname: peer.hostname,
+    localRole: roleOf(share),
+    remoteRole,
   });
   if (session.resumeDebug && hadStartupChange) {
     console.debug("[sync-resume] remote merge", {
@@ -371,6 +518,7 @@ async function applyRemoteEntry(
         session.startupBaseline.delete(remote.path);
       }
       share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
+      publishSyncedPaths(session);
     }
     return;
   }
@@ -384,6 +532,11 @@ async function applyRemoteEntry(
     acceptRemoteEntry(session, { ...remote, deletedAt: remote.deletedAt ?? Date.now() });
     share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
     await persist(share);
+    if (remote.path === SYNC_IGNORE_FILE) {
+      session.ignore = await loadIgnoreForRoot(share.localRoot);
+      publishShares();
+    }
+    publishSyncedPaths(session);
     return;
   }
 
@@ -403,7 +556,11 @@ async function applyRemoteEntry(
       peerHostname: peer.hostname,
     });
     if (remote.type === "folder" || remote.deleted) return;
-    await requestDownload(session, { ...remote, path: conflictPath }, peer, remote);
+    if (peer.peerId.startsWith(RELAY_PEER_PREFIX)) {
+      await downloadFromOfflineRelay(session, { ...remote, path: conflictPath }, remote, peer);
+    } else {
+      await requestDownload(session, { ...remote, path: conflictPath }, peer, remote);
+    }
     return;
   }
 
@@ -418,9 +575,14 @@ async function applyRemoteEntry(
       acceptRemoteEntry(session, remote);
       share.vectorClock = mergeClocks(share.vectorClock, { [remote.peer]: remote.seq });
       await persist(share);
+      publishSyncedPaths(session);
       return;
     }
-    await requestDownload(session, remote, peer, remote);
+    if (peer.peerId.startsWith(RELAY_PEER_PREFIX)) {
+      await downloadFromOfflineRelay(session, remote, remote, peer);
+    } else {
+      await requestDownload(session, remote, peer, remote);
+    }
   }
 }
 
@@ -435,7 +597,7 @@ async function finalizeDownload(
   const abs = joinRoot(session.share.localRoot, destRel);
   try {
     await commitStagedBlob(abs, stagedBlob);
-    await cleanupStaging(stagePath);
+    if (stagePath) await cleanupStaging(stagePath);
   } catch (e) {
     console.warn("[folder-sync] commit failed", abs, e);
     if (row) row.status = "error";
@@ -449,6 +611,13 @@ async function finalizeDownload(
   session.share.lastSyncAt = Date.now();
   await persist(session.share);
   if (row) row.status = "done";
+  if (destRel === SYNC_IGNORE_FILE) {
+    session.ignore = await loadIgnoreForRoot(session.share.localRoot);
+    if (roleOf(session.share) === "read-write") {
+      void broadcastLocalChanges(session);
+    }
+  }
+  publishSyncedPaths(session);
   publishShares();
   return true;
 }
@@ -557,11 +726,17 @@ async function requestDownload(
     await receiver.abort().catch(() => {});
     session.downloads.delete(reqId);
     publishTransfers();
+    if (session.share.offlineRelay && sourceEntry.blobRef) {
+      const ok = await downloadFromOfflineRelay(session, destEntry, sourceEntry, peer);
+      if (ok) return;
+    }
     throw err;
   }
 }
 
 async function handleNeed(session: Session, payload: NeedPayload, peerId: string): Promise<void> {
+  if (roleOf(session.share) === "read-only") return;
+  if (session.ignore.isIgnored(payload.path, false)) return;
   const peer = session.peerById.get(peerId);
   const abs = joinRoot(session.share.localRoot, payload.path);
   let blob: Blob;
@@ -668,9 +843,166 @@ async function handleChunk(
   publishTransfers();
 }
 
+async function pushEntriesToOfflineRelay(
+  session: Session,
+  changedEntries: SyncEntry[],
+): Promise<void> {
+  const { share } = session;
+  if (!share.offlineRelay || roleOf(share) === "read-only") return;
+  const run = async () => {
+    const adapter = getBlobRelayAdapter();
+    let updatedAny = false;
+
+    for (const entry of changedEntries) {
+      if (entry.deleted || entry.type !== "file") continue;
+      if (session.ignore.isIgnored(entry.path, false)) continue;
+      const latest = propertyAt(share.synced, entry.path);
+      if (entry.blobRef || (latest && latest.hash === entry.hash && latest.blobRef)) {
+        if (!entry.blobRef && latest?.blobRef) entry.blobRef = latest.blobRef;
+        continue;
+      }
+      try {
+        const abs = joinRoot(share.localRoot, entry.path);
+        const blob = await readBlob(abs);
+        if (blob.size > MAX_FILE_BYTES) continue;
+        const plain = new Uint8Array(await blob.arrayBuffer());
+        const cipher = await encryptShareBlob(share.secret, share.roomId, entry.hash, plain);
+        const ref = await adapter.uploadBlob(cipher, {
+          shareId: share.id,
+          roomId: share.roomId,
+        });
+        entry.blobRef = ref;
+        const stored = propertyAt(share.synced, entry.path);
+        if (stored && stored.hash === entry.hash && !stored.deleted) {
+          stored.blobRef = ref;
+        }
+        updatedAny = true;
+      } catch (err) {
+        console.warn("[folder-sync/relay] blob upload failed", entry.path, err);
+      }
+    }
+
+    if (updatedAny) await persist(share);
+
+    if (!adapter.publishManifest) return;
+    try {
+      const id = await loadOrCreate();
+      const manifestObj: Record<string, unknown> = {
+        v: PROTOCOL_VERSION,
+        shareId: share.roomId,
+        pubkey: id.signingPubkey,
+        ...(session.room.deviceId ? { deviceId: session.room.deviceId } : {}),
+        hostname: hostnameCache,
+        entries: allSyncedEntries(session),
+        vectorClock: share.vectorClock,
+        ts: Date.now(),
+      };
+      if (share.writeKey && typeof sign.signWriteCapability === "function") {
+        manifestObj.writeSig = await sign.signWriteCapability(manifestObj, share.writeKey);
+      }
+      const sig = await sign.signPayload(manifestObj, id.signingPrivateKey);
+      const snapshot: RelayManifestSnapshot = {
+        ...(manifestObj as Omit<RelayManifestSnapshot, "sig">),
+        sig,
+      };
+      const encrypted = await encryptShareManifest(share.secret, share.roomId, snapshot);
+      await adapter.publishManifest(share.roomId, encrypted);
+    } catch (err) {
+      console.warn("[folder-sync/relay] manifest publish failed", share.id, err);
+    }
+  };
+  const prev = session.relayPushPromise ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(run);
+  session.relayPushPromise = next;
+  try {
+    await next;
+  } finally {
+    if (session.relayPushPromise === next) session.relayPushPromise = null;
+  }
+}
+
+async function pullFromOfflineRelay(session: Session): Promise<number> {
+  const { share } = session;
+  if (!share.offlineRelay || share.paused) return 0;
+  const adapter = getBlobRelayAdapter();
+  if (!adapter.fetchManifests) return 0;
+  let rawManifests: Uint8Array[];
+  try {
+    rawManifests = await adapter.fetchManifests(share.roomId);
+  } catch (err) {
+    console.warn("[folder-sync/relay] manifest fetch failed", share.id, err);
+    return 0;
+  }
+
+  const selfPubkey = current()?.signingPubkey;
+  let appliedSnapshots = 0;
+
+  for (const raw of rawManifests) {
+    let snapshot: RelayManifestSnapshot;
+    try {
+      snapshot = await decryptShareManifest(share.secret, share.roomId, raw);
+    } catch (err) {
+      console.warn("[folder-sync/relay] manifest decrypt failed", err);
+      continue;
+    }
+    if (snapshot.v !== PROTOCOL_VERSION || snapshot.shareId !== share.roomId) continue;
+    if (
+      selfPubkey &&
+      snapshot.pubkey === selfPubkey &&
+      (!snapshot.deviceId || snapshot.deviceId === session.room.deviceId)
+    ) {
+      continue;
+    }
+    if (
+      typeof sign.verifyPayload === "function" &&
+      !(await sign.verifyPayload(snapshot as RelayManifestSnapshot & Record<string, unknown>))
+    ) {
+      continue;
+    }
+    if (share.writePubkey && snapshot.pubkey !== share.creatorPubkey) {
+      const okWrite =
+        typeof sign.verifyWriteCapability === "function" &&
+        (await sign.verifyWriteCapability(
+          snapshot as RelayManifestSnapshot & Record<string, unknown>,
+          share.writePubkey,
+        ));
+      if (!okWrite) continue;
+    }
+
+    const relayPeer: PeerInfo = {
+      peerId: `${RELAY_PEER_PREFIX}${snapshot.pubkey}`,
+      pubkey: snapshot.pubkey,
+      hostname: snapshot.hostname || "offline peer",
+      vectorClock: snapshot.vectorClock,
+      lastSeen: snapshot.ts || Date.now(),
+      role: "read-write",
+      ...(snapshot.deviceId ? { deviceId: snapshot.deviceId } : {}),
+    };
+
+    const sortedEntries = [...snapshot.entries].sort((a, b) => {
+      if (a.type === b.type) return a.path.length - b.path.length;
+      return a.type === "folder" ? -1 : 1;
+    });
+    for (const ent of sortedEntries) {
+      clearAcknowledgedBaselineForEntry(session, snapshot.vectorClock, ent);
+      await applyRemoteEntry(session, ent, relayPeer);
+    }
+    share.vectorClock = mergeClocks(share.vectorClock, snapshot.vectorClock);
+    appliedSnapshots++;
+  }
+
+  if (appliedSnapshots > 0) {
+    await persist(share);
+    publishSyncedPaths(session);
+    publishShares();
+  }
+  return appliedSnapshots;
+}
+
 async function reconcileLocalTree(
   share: ShareRecord,
   pubkey: string,
+  ignore: SyncIgnoreMatcher = EMPTY_SYNC_IGNORE,
 ): Promise<{ changed: SyncEntry[]; unavailable: Set<string> } | null> {
   const entries: SyncEntry[] = [];
   const scan = await walkLocalTree(
@@ -678,6 +1010,7 @@ async function reconcileLocalTree(
     pubkey,
     (rel) => propertyAt(share.synced, rel)?.seq ?? 0,
     share.synced,
+    ignore,
   );
   if (!scan.rootAvailable) return null;
   const tree = scan.entries;
@@ -691,9 +1024,11 @@ async function reconcileLocalTree(
     }
   }
   // Tombstones for paths removed while the watcher was stopped.
+  // Never emit tombstones for paths now excluded by `.syncignore`.
   const now = Date.now();
   for (const [rel, prev] of Object.entries(share.synced)) {
     if (prev.deleted || tree.has(rel) || pathUnavailable(rel, scan.unavailable)) continue;
+    if (ignore.isIgnored(rel, prev.type === "folder")) continue;
     const seq = bumpSeq(share);
     const ent: SyncEntry = {
       ...prev,
@@ -711,9 +1046,27 @@ async function reconcileLocalTree(
 
 async function broadcastLocalChanges(session: Session, paths?: string[]): Promise<void> {
   const id = await loadOrCreate();
-  const entries: SyncEntry[] = [];
-
+  let ignoreChanged = false;
   if (paths && paths.length) {
+    for (const abs of paths) {
+      if (relFromRoot(session.share.localRoot, abs) === SYNC_IGNORE_FILE) {
+        ignoreChanged = true;
+        break;
+      }
+    }
+  }
+  if (ignoreChanged) {
+    session.ignore = await loadIgnoreForRoot(session.share.localRoot);
+    publishSyncedPaths(session);
+    publishShares();
+  }
+
+  // Read-only shares never publish local changes to peers.
+  if (roleOf(session.share) === "read-only") return;
+
+  const entries: SyncEntry[] = [];
+  // When `.syncignore` changed, run a full reconcile so newly un-ignored files sync immediately.
+  if (paths && paths.length && !ignoreChanged) {
     for (const abs of paths) {
       const rel = relFromRoot(session.share.localRoot, abs);
       if (rel == null || rel === "") continue;
@@ -721,6 +1074,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
         const st = await stat(abs);
         if (!st) throw new Error("ENOENT");
         if (st.type === "folder") {
+          if (session.ignore.isIgnored(rel, true)) continue;
           session.unavailablePaths.delete(rel);
           const seq = bumpSeq(session.share);
           const ent: SyncEntry = {
@@ -735,6 +1089,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
           session.share.synced[rel] = ent;
           entries.push(ent);
         } else {
+          if (session.ignore.isIgnored(rel, false)) continue;
           const h = await hashFileAt(abs);
           if (!h) continue;
           if (h.size > MAX_FILE_BYTES) {
@@ -759,7 +1114,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
       } catch {
         // Deleted
         const prev = propertyAt(session.share.synced, rel);
-        if (prev && !prev.deleted) {
+        if (prev && !prev.deleted && !session.ignore.isIgnored(rel, prev.type === "folder")) {
           const now = Date.now();
           const seq = bumpSeq(session.share);
           const ent: SyncEntry = {
@@ -776,7 +1131,7 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
       }
     }
   } else {
-    const scan = await reconcileLocalTree(session.share, id.signingPubkey);
+    const scan = await reconcileLocalTree(session.share, id.signingPubkey, session.ignore);
     if (!scan) {
       if (session.resumeDebug) console.debug("[sync-resume] scan aborted: root unavailable");
       return;
@@ -787,9 +1142,14 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
 
   if (!entries.length) {
     await persist(session.share);
+    publishSyncedPaths(session);
     return;
   }
   await persist(session.share);
+
+  if (session.share.offlineRelay) {
+    await pushEntriesToOfflineRelay(session, entries);
+  }
 
   const base = {
     v: PROTOCOL_VERSION,
@@ -797,19 +1157,31 @@ async function broadcastLocalChanges(session: Session, paths?: string[]): Promis
     pubkey: id.signingPubkey,
     entries,
     vectorClock: session.share.vectorClock,
+    ...(session.room.deviceId ? { deviceId: session.room.deviceId } : {}),
   };
-  const sig = await signPayload(base, id.signingPrivateKey);
-  const payload: ChgPayload = { ...base, sig };
+  const writeSig =
+    session.share.writeKey && typeof sign.signWriteCapability === "function"
+      ? await sign.signWriteCapability(base, session.share.writeKey)
+      : undefined;
+  const signedObj = writeSig ? { ...base, writeSig } : base;
+  const sig = await sign.signPayload(signedObj, id.signingPrivateKey);
+  const payload: ChgPayload = { ...signedObj, sig };
   await session.room.actions.sendChg(payload);
   session.share.lastSyncAt = Date.now();
   await persist(session.share);
+  publishSyncedPaths(session);
   publishShares();
 }
 
 function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
   return promiseFrom(async () => {
     session.peerById.set(peer.peerId, peer);
-    const clockChanged = recordPeerClock(session.share, peer.pubkey, peer.vectorClock);
+    const clockChanged = recordPeerClock(
+      session.share,
+      peer.pubkey,
+      peer.vectorClock,
+      peer.deviceId,
+    );
     const collected = runTombstoneGcOnShare(session.share, {
       peers: session.peerById.values(),
       protectedPaths: session.startupBaseline,
@@ -832,8 +1204,11 @@ function onPeerJoined(session: Session, peer: PeerInfo): Promise<void> {
 }
 
 function allSyncedEntries(session: Session): SyncEntry[] {
+  if (roleOf(session.share) === "read-only") return [];
   return Object.values(session.share.synced).filter(
-    (entry) => !pathUnavailable(entry.path, session.unavailablePaths),
+    (entry) =>
+      !pathUnavailable(entry.path, session.unavailablePaths) &&
+      !session.ignore.isIgnored(entry.path, entry.type === "folder"),
   );
 }
 
@@ -842,7 +1217,10 @@ async function startSession(share: ShareRecord): Promise<void> {
   if (sessions.has(share.id)) return;
   const pending = starting.get(share.id);
   if (pending) return pending;
-  if (share.paused) return;
+  if (share.paused) {
+    clearSyncedPathsIfBound(share.id);
+    return;
+  }
 
   const task = startSessionImpl(share);
   starting.set(share.id, task);
@@ -865,16 +1243,37 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     // Storage may be unavailable in tests or private browsing.
   }
   const id = await loadOrCreate();
+  const ignore = await loadIgnoreForRoot(share.localRoot);
+  const localRole = roleOf(share);
+
+  let changed: SyncEntry[] = [];
+  let unavailable = new Set<string>();
   const priorSynced = { ...share.synced };
-  const scan = await reconcileLocalTree(share, id.signingPubkey);
-  if (!scan) {
-    console.warn("[folder-sync] share root unavailable; session not started", share.localRoot);
-    if (resumeDebug) {
-      console.debug("[sync-resume] scan aborted: root unavailable", share.localRoot);
+
+  if (localRole === "read-only") {
+    try {
+      const rootStat = await stat(share.localRoot);
+      if (!rootStat || rootStat.type !== "folder") {
+        console.warn("[folder-sync] share root unavailable; session not started", share.localRoot);
+        return;
+      }
+    } catch {
+      console.warn("[folder-sync] share root unavailable; session not started", share.localRoot);
+      return;
     }
-    return;
+  } else {
+    const scan = await reconcileLocalTree(share, id.signingPubkey, ignore);
+    if (!scan) {
+      console.warn("[folder-sync] share root unavailable; session not started", share.localRoot);
+      if (resumeDebug) {
+        console.debug("[sync-resume] scan aborted: root unavailable", share.localRoot);
+      }
+      return;
+    }
+    changed = scan.changed;
+    unavailable = scan.unavailable;
   }
-  const { changed } = scan;
+
   const startupBaseline = new Map<string, SyncEntry | null>(
     changed.map((entry) => [entry.path, propertyAt(priorSynced, entry.path) || null]),
   );
@@ -885,7 +1284,9 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       localShareId: share.id,
       entriesChanged: changed.length,
       entriesKnown: Object.keys(share.synced).length,
-      pathsUnavailable: [...scan.unavailable],
+      pathsUnavailable: [...unavailable],
+      ignoreRules: ignore.ruleCount,
+      role: localRole,
     });
   }
 
@@ -902,17 +1303,30 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     onPeerLeave: (peerId) => {
       const s = sessionRef.s;
       if (!s) return;
+      const leavingPeer = s.peerById.get(peerId);
       s.peerById.delete(peerId);
       // Abort in-flight downloads from this peer while keeping staged partial bytes for resume.
       let removedDownloads = false;
+      const relayFallbacks: Array<{ destEntry: SyncEntry; sourceEntry: SyncEntry }> = [];
       for (const [reqId, dl] of s.downloads) {
         if (dl.row.peerId !== peerId) continue;
         s.downloads.delete(reqId);
         removedDownloads = true;
         void dl.receiver.abort().catch(() => {});
+        if (s.share.offlineRelay && dl.sourceEntry.blobRef) {
+          relayFallbacks.push({
+            destEntry: { ...dl.sourceEntry, path: dl.destPath },
+            sourceEntry: dl.sourceEntry,
+          });
+        }
       }
       if (removedDownloads) publishTransfers();
       publishShares();
+      if (relayFallbacks.length && leavingPeer) {
+        for (const fb of relayFallbacks) {
+          void downloadFromOfflineRelay(s, fb.destEntry, fb.sourceEntry, leavingPeer);
+        }
+      }
     },
     onManGet: (payload, peerId) => {
       const s = sessionRef.s;
@@ -920,7 +1334,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       const peer = s.peerById.get(peerId);
       if (peer && payload.since) {
         peer.vectorClock = mergeClocks(peer.vectorClock, payload.since);
-        const clockChanged = recordPeerClock(s.share, peer.pubkey, payload.since);
+        const clockChanged = recordPeerClock(s.share, peer.pubkey, payload.since, peer.deviceId);
         const collected = runTombstoneGcOnShare(s.share, {
           peers: s.peerById.values(),
           protectedPaths: s.startupBaseline,
@@ -942,7 +1356,7 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       const s = sessionRef.s;
       if (!s) return;
       const peer = s.peerById.get(peerId);
-      if (!peer) return;
+      if (!peer || peer.role === "read-only") return;
       return (async () => {
         // Folders first.
         const entries = [...payload.entries].sort((a, b) => {
@@ -964,9 +1378,11 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
             shareId: s.share.roomId,
             pubkey: current()?.signingPubkey || "",
             vectorClock: s.share.vectorClock,
+            ...(s.room.deviceId ? { deviceId: s.room.deviceId } : {}),
           },
           peerId,
         );
+        publishSyncedPaths(s);
         publishShares();
       })();
     },
@@ -984,10 +1400,10 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       const s = sessionRef.s;
       if (!s) return;
       const peer = s.peerById.get(peerId);
-      if (!peer) return;
+      if (!peer || peer.role === "read-only") return;
       return (async () => {
         peer.vectorClock = mergeClocks(peer.vectorClock, payload.vectorClock);
-        recordPeerClock(s.share, peer.pubkey, payload.vectorClock);
+        recordPeerClock(s.share, peer.pubkey, payload.vectorClock, peer.deviceId);
         for (const ent of payload.entries) {
           clearAcknowledgedBaselineForEntry(s, payload.vectorClock, ent);
           await applyRemoteEntry(s, ent, peer);
@@ -1005,10 +1421,12 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
               shareId: s.share.roomId,
               pubkey: current()?.signingPubkey || "",
               vectorClock: s.share.vectorClock,
+              ...(s.room.deviceId ? { deviceId: s.room.deviceId } : {}),
             },
             peerId,
           );
         }
+        publishSyncedPaths(s);
         publishShares();
       })();
     },
@@ -1017,8 +1435,9 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       if (!s) return;
       const peer = s.peerById.get(peerId);
       const pubkey = peer?.pubkey || payload.pubkey;
+      const deviceId = peer?.deviceId || payload.deviceId;
       if (peer) peer.vectorClock = mergeClocks(peer.vectorClock, payload.vectorClock);
-      const clockChanged = recordPeerClock(s.share, pubkey, payload.vectorClock);
+      const clockChanged = recordPeerClock(s.share, pubkey, payload.vectorClock, deviceId);
       const collected = runTombstoneGcOnShare(s.share, {
         peers: s.peerById.values(),
         protectedPaths: s.startupBaseline,
@@ -1060,12 +1479,22 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
     uploads: new Map(),
     peerById: new Map(),
     startupBaseline,
-    unavailablePaths: scan.unavailable,
+    unavailablePaths: unavailable,
+    ignore,
+    relayPushPromise: null,
     resumeDebug,
   };
   sessionRef.s = session;
   sessions.set(share.id, session);
+  publishSyncedPaths(session);
   publishShares();
+
+  if (share.offlineRelay) {
+    if (localRole === "read-write" && changed.length > 0) {
+      void pushEntriesToOfflineRelay(session, changed);
+    }
+    void pullFromOfflineRelay(session);
+  }
 }
 
 export async function stopSession(shareId: string): Promise<void> {
@@ -1089,6 +1518,7 @@ export async function stopSession(shareId: string): Promise<void> {
   s.downloads.clear();
   const leaving = s.room.leave();
   sessions.delete(shareId);
+  clearSyncedPathsIfBound(shareId);
   publishTransfers();
   publishShares();
   await Promise.all(aborts);
@@ -1121,6 +1551,7 @@ export async function stopAllSessions(): Promise<void> {
   const ids = new Set([...sessions.keys(), ...starting.keys()]);
   for (const id of ids) await stopSession(id);
   configuredShares.clear();
+  clearSyncedPathsIfBound();
   status.setEnabled(false);
   status.setShares([]);
   status.setTransfers([]);
@@ -1136,6 +1567,33 @@ export async function reloadShare(shareId: string): Promise<void> {
     configuredShares.delete(shareId);
   }
   publishShares();
+}
+
+/** Reload `.syncignore` for a running share and reconcile newly un-ignored files. */
+export async function reloadShareIgnore(shareId: string): Promise<number> {
+  const s = sessions.get(shareId);
+  if (!s) return 0;
+  s.ignore = await loadIgnoreForRoot(s.share.localRoot);
+  publishSyncedPaths(s);
+  publishShares();
+  if (roleOf(s.share) === "read-write" && !s.share.paused) {
+    await broadcastLocalChanges(s);
+  }
+  return s.ignore.ruleCount;
+}
+
+/** Explicitly push current synced files & manifest to the offline Blossom relay. */
+export async function pushShareToOfflineRelay(shareId: string): Promise<void> {
+  const s = sessions.get(shareId);
+  if (!s) return;
+  await pushEntriesToOfflineRelay(s, allSyncedEntries(s));
+}
+
+/** Explicitly pull and merge offline Blossom relay manifests for a running share. */
+export async function syncShareFromOfflineRelay(shareId: string): Promise<number> {
+  const s = sessions.get(shareId);
+  if (!s) return 0;
+  return pullFromOfflineRelay(s);
 }
 
 export function getSessions(): Session[] {

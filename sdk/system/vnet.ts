@@ -80,6 +80,7 @@ import {
 import { dbg } from "./vnet/internal/wan/debug.ts";
 import { attachYoreNetTun, type YoreNetTunHandle } from "./vnet/internal/yorenet-tun.ts";
 import { isOscarHijackName } from "./chat-proxy/internal/oscar-hosts.ts";
+import { vnetWorkerTransport } from "./vnet/internal/transport.ts";
 
 /** A paired readable/writable of ethernet frames (a tap) or bytes (a TCP conn). */
 type StreamPair = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> };
@@ -389,9 +390,13 @@ function announce() {
 }
 
 export function getConfig() {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.getConfig();
   return { ...config };
 }
 export function isEnabled() {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.isEnabled();
   return enabled;
 }
 
@@ -415,6 +420,8 @@ export async function restore() {
  * "that isn't a URL", not "the uplink failed"; what was typed is kept).
  */
 export async function applyWanPrefs(prefs: WanPrefs): Promise<string | null> {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.applyWanPrefs(prefs);
   if (prefs.enabled && prefs.provider === CUSTOM_PROVIDER_ID) {
     const checked = validateWispUrl(prefs.custom?.url ?? "");
     if (!checked.ok) {
@@ -434,6 +441,11 @@ export async function applyWanPrefs(prefs: WanPrefs): Promise<string | null> {
 }
 
 export async function setConfig(next: VnetConfig) {
+  const remote = vnetWorkerTransport();
+  if (remote) {
+    await remote.setConfig(next);
+    return;
+  }
   const v = validateConfig(next);
   if (!v.ok) throw new Error(v.error);
   config = { ...next };
@@ -455,6 +467,8 @@ export async function setConfig(next: VnetConfig) {
  *   guest-boot auto-enable passes persist:false to leave the preference alone.
  */
 export function enable({ persist: persistPref = true }: { persist?: boolean } = {}): Promise<void> {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.enable({ persist: persistPref });
   if (persistPref) persistEnabled(true);
   const generation = enableGeneration;
   return serializeLifecycle(async () => {
@@ -719,6 +733,8 @@ async function enableNow(generation: number) {
 export function disable({
   persist: persistPref = true,
 }: { persist?: boolean } = {}): Promise<void> {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.disable({ persist: persistPref });
   if (persistPref) persistEnabled(false);
   // Invalidate queued/in-flight startup before its next publication, even while
   // the serialized cleanup is waiting for that startup to release its resources.
@@ -1180,6 +1196,12 @@ export function addHostPort(
 }
 
 export function getStatus() {
+  const remote = vnetWorkerTransport();
+  if (remote) return remote.getStatus() as ReturnType<typeof readLocalStatus>;
+  return readLocalStatus();
+}
+
+function readLocalStatus() {
   const gw4Cfg = parseCidr(config.gatewayCidr).ip;
   const cidr6Text = activeCidr6();
   let gateway6: string | null = null;

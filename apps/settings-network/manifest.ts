@@ -10,4 +10,5 @@ export const manifest = {
   keywords: ["tcpip", "tcp/ip", "network", "settings", "dhcp", "dns", "gateway", "virtual", "vnet"],
   help: "apps/settings-network/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

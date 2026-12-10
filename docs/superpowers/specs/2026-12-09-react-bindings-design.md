@@ -26,8 +26,8 @@ framework that is not signal-based.
 ## Non-goals
 
 - Pull-style widget APIs (`ListView.onRowNeeded`, slots, `DocumentLayout`
-  panes, `DockLayout` panels). The todo list renders rows as children of a
-  scrolling `Box`. Listed as the main gap for a follow-up.
+  panes, `DockLayout` panels) in the first cut: the todo list rendered rows
+  as children of a scrolling `Box`. Built in the follow-up below.
 - Wren exposure, Skia-only verification beyond what the DOM renderer shows,
   persistence of todos.
 
@@ -81,18 +81,67 @@ framework that is not signal-based.
 
 ## Findings (what YoreUI makes awkward)
 
-1. **Events cannot be unsubscribed.** `onX(handler)` adds and never removes,
-   and composite widgets keep private callback lists, so there is no one
-   place to add removal. The trampoline is a complete answer for React; a
-   toolkit-wide fix would give every widget event a handle it can drop.
+1. **Events could not be unsubscribed.** `onX(handler)` added and never
+   removed, and composite widgets kept private callback lists, so there was
+   no one place to add removal. Fixed toolkit-wide in #2760: every `onX`
+   registration reports itself to `captureSubscriptions`
+   (`sdk/gui/internal/listeners.ts`), and the host now takes an event
+   prop's trampoline back when the prop goes away, with the press target or
+   other interaction it declared.
 2. **Pull-style APIs** (`onRowNeeded`, slots, `onPaneNeeded`, dock panels)
-   ask the program for widgets. React would need a nested root per row or
-   pane. Not built; the todo list renders rows as children, unvirtualized.
+   ask the program for widgets. A nested root per row would split the tree;
+   the follow-up below uses reconciler portals instead.
 3. **Setters without readers** cannot be reset when a prop goes away;
    no-argument modifiers (`grow()`, `flexCol()`) have no inverse at all.
 4. **Constructor-only configuration** (`Segmented`'s options, `Button`'s
    label) needs an `args` escape; most widgets also have setters, so it is
    rarely needed.
+
+## Follow-up: rows, slots and panes
+
+A widget that asks for content (a list's row as it shows, a layout's pane as
+its tab first shows, a split's panes) gets it through a **portal**: the
+reconciler's `createPortal(children, container)` renders React children into
+a host container that is not the element's parent. The host keeps one
+container record per widget (`createHostPortal(node, widget, key)`), so a
+portal into the same widget is the same portal from render to render, and
+the content is part of the app's tree: its context, its state, one commit.
+
+- **Rows** (`rows(WidgetClass)` → `Repeater`, `ListView`, `Select`): props
+  `items`, `getKey`, `renderRow`, `selectedKey`, `onSelectionChange(key,
+  item)`, `rowProps`. A layout effect sends the keys (a common-prefix/suffix
+  diff becomes one `spliceRowKeys`; the first send, or keys someone else
+  changed, `rowKeys`) and applies the pick when its prop changes. The list's
+  `onRowNeeded` adds the row widget to a store; `onRowReleased` retires it,
+  and the commit after its portal unmounted disposes it (subscribing to the
+  release makes the row the program's). Rows are tracked by widget: a
+  Select's face and its open list can hold rows for one key at once.
+- **Slots** (`slotted(name, make, resolvers)`): `SplitView` `a`/`b`,
+  `ListDetail` `list`/`detail` (the panes the widget already exposes),
+  `Artboard` `surface` (a Box handed to `surface()` once), and `TabbedPane`
+  `pages` by tab value (`pane(value, box)` for a new value; a value that
+  leaves disposes its box, since the widget has no un-pane).
+- **Panes:** `DocumentLayout` (`renderPane(tab)`, answered from
+  `onPaneNeeded` with `paneContent(id, box)`; a closed tab's box goes with
+  the layout's pane) and `DockLayout` (`panels` declared once each, headers
+  re-applied with `configurePanel`, content from `onPanelNeeded`; `center`).
+- **Timing.** A widget answers `rowKeys` or `tabs` by asking for content at
+  once, so pull APIs are subscribed and driven from layout effects, never
+  the render phase (where setting state is not allowed). The content lands
+  in a second synchronous commit; callbacks the facade subscribes run
+  through `runAsEvent` (discrete priority, flushed before it returns), so a
+  scroll that asks for rows has them filled when the toolkit event returns.
+- **Owner-disposed widgets.** Lists and layouts dispose rows and panes
+  themselves; a commit skips a disposed parent and never disposes twice.
+- **Gaps:** content moved to another window's layout stays tied to the
+  tree that rendered it; `DockLayout` cannot remove a panel; `headerTools`
+  and ListDetail's header widgets have no ReactNode form; a row that
+  scrolls away and back is new (its state starts over).
+
+React Todo's list is a `ListView` with `renderRow` now; its rows render
+pixel-identically to the old Box rows (checked against the first cut),
+gain the list's hover wash, and its empty message is the list's centered
+empty note.
 
 ## Left to the builder
 

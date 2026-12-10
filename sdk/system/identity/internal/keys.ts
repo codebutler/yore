@@ -117,6 +117,11 @@ export function generateKeypair(): {
   return { nostrPrivKey, nostrPubkey };
 }
 
+/** Derive the x-only hex Schnorr public key for a 32-byte private key. */
+export function publicKeyForPrivateKey(privKey: Uint8Array): string {
+  return bytesToHex(schnorr.getPublicKey(privKey));
+}
+
 // Desktop preferences kept on the identity record (the script permission
 // grants). Buzz's own settings live in Prefs (legacy-buzz-prefs.ts).
 const DEFAULT_PREFS: Record<string, PrefValue> = {};

@@ -42,6 +42,7 @@ class TestRoom {
 
 const rooms: TestRoom[] = [];
 let activeIdentity = "alice";
+let writeSigValid = true;
 await mock.module("../../yorenet/internal/fabric.ts", () => ({
   SELF: "self",
   getTrystero: () => ({
@@ -62,8 +63,12 @@ await mock.module("../../identity/internal/keys.ts", () => ({
 await mock.module("./sign.ts", () => ({
   signPayload: () => fixturePromise(() => "signature"),
   verifyPayload: () => fixturePromise(() => true),
+  signWriteCapability: () => fixturePromise(() => "write-sig"),
+  verifyWriteCapability: (payload: { writeSig?: string }) =>
+    fixturePromise(() => writeSigValid && payload.writeSig === "write-sig"),
 }));
 
+const { setCachedDeviceIdForTest } = await import("./store.ts");
 const { joinShareRoom } = await import("./lobby.ts");
 
 function share(id: string): ShareRecord {
@@ -166,6 +171,150 @@ describe("folder-sync room identity", () => {
       expect(received).toEqual([]);
     } finally {
       await room.leave();
+    }
+  });
+
+  test("downgrades peers without valid writeSig to read-only and blocks their chg/manPut", async () => {
+    rooms.length = 0;
+    writeSigValid = true;
+    const received: string[] = [];
+    const seenRoles: string[] = [];
+    activeIdentity = "alice";
+    setCachedDeviceIdForTest("dev-alice");
+    const ownerShare: ShareRecord = {
+      ...share("owner"),
+      writeKey: "11".repeat(32),
+      writePubkey: "22".repeat(32),
+    };
+    const room = await joinShareRoom(ownerShare, {
+      ...hooks(received),
+      onPeer: (p) => {
+        received.push(`hello:${p.peerId}`);
+        seenRoles.push(`${p.peerId}:${p.role}`);
+      },
+    });
+    try {
+      // Malicious peer strips r=ro and claims read-write without valid writeSig.
+      await rooms[0].receivers.get("hello")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "mallory",
+          hostname: "Mallory",
+          vectorClock: {},
+          ts: 1,
+          sig: "signature",
+          deviceId: "dev-mallory",
+          role: "read-write",
+        },
+        "mallory",
+      );
+      expect(seenRoles).toEqual(["mallory:read-only"]);
+
+      // Both chg and manPut from downgraded read-only peer are dropped.
+      await rooms[0].receivers.get("chg")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "mallory",
+          entries: [],
+          vectorClock: {},
+          sig: "signature",
+          deviceId: "dev-mallory",
+        },
+        "mallory",
+      );
+      await rooms[0].receivers.get("manPut")?.(
+        { v: PROTOCOL_VERSION, shareId: "same-room-id", reqId: "r1", entries: [] },
+        "mallory",
+      );
+      expect(received).toEqual(["hello:mallory"]);
+
+      // Authorized writer with valid writeSig is accepted as read-write.
+      await rooms[0].receivers.get("hello")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "bob",
+          hostname: "Bob",
+          vectorClock: {},
+          ts: 2,
+          sig: "signature",
+          deviceId: "dev-bob",
+          role: "read-write",
+          writeSig: "write-sig",
+        },
+        "bob",
+      );
+      expect(seenRoles).toEqual(["mallory:read-only", "bob:read-write"]);
+      await rooms[0].receivers.get("chg")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "bob",
+          entries: [],
+          vectorClock: {},
+          sig: "signature",
+          deviceId: "dev-bob",
+          writeSig: "write-sig",
+        },
+        "bob",
+      );
+      expect(received).toContain("chg");
+    } finally {
+      await room.leave();
+      setCachedDeviceIdForTest(null);
+    }
+  });
+
+  test("same-account peer with distinct deviceId is accepted while self echo is ignored", async () => {
+    rooms.length = 0;
+    const seenPeers: Array<{ peerId: string; deviceId?: string; sameAccount?: boolean }> = [];
+    activeIdentity = "alice";
+    setCachedDeviceIdForTest("dev-studio");
+    const room = await joinShareRoom(share("studio"), {
+      ...hooks([]),
+      onPeer: (p) => {
+        seenPeers.push({ peerId: p.peerId, deviceId: p.deviceId, sameAccount: p.sameAccount });
+      },
+    });
+    try {
+      // Echo from same deviceId is ignored.
+      await rooms[0].receivers.get("hello")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "alice",
+          hostname: "Studio",
+          vectorClock: {},
+          ts: 1,
+          sig: "signature",
+          deviceId: "dev-studio",
+        },
+        "self-echo",
+      );
+      expect(seenPeers).toEqual([]);
+
+      // Another device under the same account (distinct deviceId) is accepted!
+      await rooms[0].receivers.get("hello")?.(
+        {
+          v: PROTOCOL_VERSION,
+          shareId: "same-room-id",
+          pubkey: "alice",
+          hostname: "Laptop",
+          vectorClock: {},
+          ts: 2,
+          sig: "signature",
+          deviceId: "dev-laptop",
+        },
+        "peer-laptop",
+      );
+      expect(seenPeers).toEqual([
+        { peerId: "peer-laptop", deviceId: "dev-laptop", sameAccount: true },
+      ]);
+    } finally {
+      await room.leave();
+      setCachedDeviceIdForTest(null);
     }
   });
 

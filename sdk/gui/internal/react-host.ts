@@ -6,8 +6,9 @@
 //
 //   - `onX={fn}` subscribes ONE trampoline per event the first time the prop
 //     appears; the trampoline calls the prop's current value, so a new closure
-//     on every render never stacks a second handler (the toolkit's `onX`
-//     methods add a handler and have no way to remove one).
+//     on every render never resubscribes. When the prop goes away (or is
+//     `undefined`) the subscription is taken back (`captureSubscriptions`),
+//     with what it declared: a Button without `onClick` is no press target.
 //   - any other prop `k` calls `widget.k(value)`: `true` on a method that
 //     takes no required argument calls it bare (`grow`, `flexCol`), an array
 //     on a method with two or more required arguments is spread (`move`),
@@ -28,7 +29,16 @@
 // Update priority: events run at React's discrete priority and the work they
 // schedule is flushed before the trampoline returns, so state set in a click
 // or a keystroke has reached the widgets by the time the toolkit's event
-// dispatch continues.
+// dispatch continues. `runAsEvent` gives the same to a callback the facade
+// subscribes itself (a list asking for a row as it scrolls).
+//
+// Portals: `createHostPortal(node, widget, key)` renders React children into
+// a widget React did not make (a list's row, a split's pane, a layout's pane
+// box), as part of the same tree — context, state and commit are the
+// tree's. The widget's container record is kept per widget, so a portal
+// into the same widget is the same portal render to render. Such widgets
+// belong to someone else, who may dispose them while their portal is still
+// mounted: a commit skips a disposed parent, and disposes nothing twice.
 
 import {
   ConcurrentRoot,
@@ -42,6 +52,7 @@ import {
   type ReactNode,
   type Reconciler,
 } from "../../../vendor/react/react.mjs";
+import { captureSubscriptions, type CapturedSubscriptions } from "./listeners.ts";
 import { Text } from "./widgets/text.ts";
 import type { Widget } from "./widgets/widget.ts";
 
@@ -87,15 +98,27 @@ interface Parent {
 export interface HostInstance extends Parent {
   readonly spec: HostSpec;
   props: HostProps;
-  /** The props each event trampoline reads (current props). */
-  readonly subscribed: Set<string>;
+  /** Each event prop's trampoline subscription (it reads the current props). */
+  readonly subscribed: Map<string, CapturedSubscriptions>;
   /** Reader values from before each prop was first set: what removal restores. */
   readonly defaults: Map<string, { value: unknown } | null>;
 }
 
-/** The root a React tree renders into: one container widget. */
+/** A widget React renders children into without having made it: a root's
+ *  container, or a portal's. */
 export interface HostContainer extends Parent {
   readonly kind: "container";
+}
+
+const portalContainers = new WeakMap<Widget, HostContainer>();
+
+function containerOf(widget: Widget): HostContainer {
+  let container = portalContainers.get(widget);
+  if (!container) {
+    container = { kind: "container", widget, children: [] };
+    portalContainers.set(widget, container);
+  }
+  return container;
 }
 
 /** Props the host reads itself; never a widget method. */
@@ -174,6 +197,22 @@ function resetProp(instance: HostInstance, prop: string): void {
 /** The priority React runs work at; events raise it to discrete. */
 let currentPriority: EventPriority = NoEventPriority;
 
+/**
+ * Runs `fn` as an event does: updates it schedules run at React's discrete
+ * priority and are flushed before this returns (inside a commit, at that
+ * commit's end).
+ */
+export function runAsEvent<R>(fn: () => R): R {
+  const previous = currentPriority;
+  currentPriority = DiscreteEventPriority;
+  try {
+    return fn();
+  } finally {
+    currentPriority = previous;
+    reconciler().flushSyncWork();
+  }
+}
+
 function subscribe(instance: HostInstance, prop: string): void {
   if (instance.subscribed.has(prop)) return;
   const method = methodOf(instance.widget, prop);
@@ -184,19 +223,19 @@ function subscribe(instance: HostInstance, prop: string): void {
     );
     return;
   }
-  instance.subscribed.add(prop);
-  method.call(instance.widget, (...args: readonly unknown[]) => {
-    const handler = instance.props[prop];
-    if (typeof handler !== "function") return undefined;
-    const previous = currentPriority;
-    currentPriority = DiscreteEventPriority;
-    try {
-      return (handler as WidgetMethod)(...args);
-    } finally {
-      currentPriority = previous;
-      reconciler().flushSyncWork();
-    }
+  const subscription = captureSubscriptions(() => {
+    method.call(instance.widget, (...args: readonly unknown[]) => {
+      const handler = instance.props[prop];
+      if (typeof handler !== "function") return undefined;
+      return runAsEvent(() => (handler as WidgetMethod)(...args));
+    });
   });
+  instance.subscribed.set(prop, subscription);
+}
+
+function unsubscribe(instance: HostInstance, prop: string): void {
+  instance.subscribed.get(prop)?.dispose();
+  instance.subscribed.delete(prop);
 }
 
 function applyProps(instance: HostInstance, previous: HostProps | null, next: HostProps): void {
@@ -204,7 +243,8 @@ function applyProps(instance: HostInstance, previous: HostProps | null, next: Ho
   if (previous) {
     for (const prop of Object.keys(previous)) {
       if (RESERVED.has(prop) || prop in next) continue;
-      if (!isEventProp(prop)) resetProp(instance, prop);
+      if (isEventProp(prop)) unsubscribe(instance, prop);
+      else resetProp(instance, prop);
     }
   }
   for (const [prop, value] of Object.entries(next)) {
@@ -214,7 +254,8 @@ function applyProps(instance: HostInstance, previous: HostProps | null, next: Ho
       continue;
     }
     if (isEventProp(prop)) {
-      subscribe(instance, prop);
+      if (value === undefined) unsubscribe(instance, prop);
+      else subscribe(instance, prop);
       continue;
     }
     if (previous && Object.is(previous[prop], value)) continue;
@@ -241,8 +282,14 @@ function markDirty(parent: Parent): void {
 }
 
 function commitChildren(): void {
-  for (const parent of dirty)
-    parent.widget.replaceChildren(parent.children.map((child) => child.widget));
+  for (const parent of dirty) {
+    // A portal's widget is someone else's (a list's row, a layout's pane),
+    // and it may already have gone, taking its children with it.
+    if (parent.widget.lifecycle === "disposed") continue;
+    parent.widget.replaceChildren(
+      parent.children.map((child) => child.widget).filter((w) => w.lifecycle !== "disposed"),
+    );
+  }
   dirty.clear();
   for (const instance of removed) instance.widget.dispose();
   removed.clear();
@@ -287,7 +334,7 @@ function newInstance(spec: HostSpec, props: HostProps): HostInstance {
     spec,
     props,
     children: [],
-    subscribed: new Set(),
+    subscribed: new Map(),
     defaults: new Map(),
   };
   applyProps(instance, null, props);
@@ -421,6 +468,47 @@ let shared: Reconciler<HostContainer> | null = null;
 /** The one reconciler (made on first use: an app that never renders React pays nothing). */
 function reconciler(): Reconciler<HostContainer> {
   return (shared ??= createReconciler(config));
+}
+
+/**
+ * A portal: `node` rendered as the children of `widget`, a widget React did
+ * not make, inside the tree that renders the portal.
+ */
+export function createHostPortal(node: ReactNode, widget: Widget, key: string): ReactNode {
+  return reconciler().createPortal(node, containerOf(widget), null, key);
+}
+
+const propHolders = new WeakMap<Widget, HostInstance>();
+
+const HELD_SPEC: HostSpec = {
+  name: "widget",
+  make: () => {
+    throw new Error("[react-host] a held widget is never made");
+  },
+  container: false,
+  textProp: null,
+};
+
+/**
+ * Applies host props to a widget React did not make (a list's row): the same
+ * rules as an element's props, diffed against the props last applied here.
+ */
+export function applyWidgetProps(widget: Widget, props: HostProps): void {
+  let holder = propHolders.get(widget);
+  const first = !holder;
+  if (!holder) {
+    holder = {
+      widget,
+      spec: HELD_SPEC,
+      props: {},
+      children: [],
+      subscribed: new Map(),
+      defaults: new Map(),
+    };
+    propHolders.set(widget, holder);
+  }
+  if (widget.lifecycle === "disposed") return;
+  applyProps(holder, first ? null : holder.props, props);
 }
 
 /** A React root rendering into one container widget. */

@@ -5,12 +5,16 @@
 
 import {
   clipboardHostBound,
+  readClipboardData,
   readClipboardImage,
   readClipboardRich,
   readClipboardText,
+  writeClipboardData,
   writeClipboardImage,
+  writeClipboardRich,
   writeClipboardText,
   writeClipboardTextOrThrow,
+  type ClipboardData,
 } from "../../../../platform/clipboard.ts";
 import {
   createSpeechAudio,
@@ -21,8 +25,13 @@ import type {
   MainMessage,
   Unsequenced,
   WindowRef,
+  WorkerRemoteDesktopState,
+  WorkerVnetState,
+  WorkerWebRequestLogEntry,
+  WorkerWebRequestLogSnapshot,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
+import type { MonoFontId } from "../../../../platform/mono-font-options.ts";
 import { persisted, requestPersistence } from "../../../storage.ts";
 import type { SavedPermission } from "../../../scripting/internal/permissions.ts";
 import type { Notification, ProgressNotification, ProgressUpdate } from "../../../notify.ts";
@@ -61,6 +70,54 @@ export function registerDesktopWorkerServiceHandlers(
 /** Look up a dynamically registered desktop worker service handler, if any. */
 export function desktopWorkerServiceHandler(name: string): WorkerServiceHandler | undefined {
   return desktopHandlers.get(name);
+}
+
+/** Desktop-only live state snapshots and push subscriptions registered by
+ *  `shell/boot-services-full.ts` so reduced slices never pull in vnet,
+ *  yorenet, remote-desktop, or net-web graphs through `app-worker-client.ts`. */
+export interface DesktopWorkerInitState {
+  readonly vnet?: WorkerVnetState;
+  readonly yorenetRelayCount: number;
+  readonly remoteDesktop: WorkerRemoteDesktopState;
+  readonly webRequestLog?: WorkerWebRequestLogSnapshot;
+}
+
+export interface DesktopWorkerStateEmitter {
+  pushVnetState(state: WorkerVnetState): void;
+  pushYorenetRelayCount(relayCount: number): void;
+  pushRemoteDesktopState(state: WorkerRemoteDesktopState): void;
+  pushWebRequestLog(
+    snapshot: WorkerWebRequestLogSnapshot,
+    entry: WorkerWebRequestLogEntry | null,
+    notify: boolean,
+  ): void;
+}
+
+export interface DesktopWorkerStateSubscription {
+  refreshBeforeShow(): void;
+  refreshYorenetRelayCount(): void;
+  setWebRequestLogSubscribed(active: boolean): void;
+  dispose(): void;
+}
+
+export interface DesktopWorkerStateBridge {
+  readInitState(): DesktopWorkerInitState;
+  attachWorker(emitter: DesktopWorkerStateEmitter): DesktopWorkerStateSubscription;
+}
+
+let stateBridge: DesktopWorkerStateBridge | null = null;
+
+/** Register the desktop-only worker state bridge; returns a cleanup. */
+export function registerDesktopWorkerStateBridge(bridge: DesktopWorkerStateBridge): () => void {
+  stateBridge = bridge;
+  return () => {
+    if (stateBridge === bridge) stateBridge = null;
+  };
+}
+
+/** Active desktop worker state bridge, or null in reduced slices/tests. */
+export function desktopWorkerStateBridge(): DesktopWorkerStateBridge | null {
+  return stateBridge;
 }
 
 function resolveDialogOpts(
@@ -110,9 +167,14 @@ export function createWorkerServiceHandlers(
     "clipboard.writeText": (text) =>
       clipboardHostBound() ? writeClipboardText(text as string) : false,
     "clipboard.writeTextOrThrow": (text) => writeClipboardTextOrThrow(text as string),
+    "clipboard.writeRich": (text, html) =>
+      clipboardHostBound() ? writeClipboardRich(text as string, html as string) : false,
     "clipboard.readImage": () => (clipboardHostBound() ? readClipboardImage() : null),
     "clipboard.writeImage": (png) =>
       clipboardHostBound() ? writeClipboardImage(png as Uint8Array) : false,
+    "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
+    "clipboard.writeData": (data) =>
+      clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
 
     // ── Storage persistence ─────────────────────────────────────────────
     "storage.persisted": () => persisted(),
@@ -265,6 +327,24 @@ export function createWorkerServiceHandlers(
     "screensaver.lock": async () => {
       const { lockScreen } = await import("../../../screensaver/internal/policy.ts");
       lockScreen();
+    },
+
+    // ── Typography ──────────────────────────────────────────────────────
+    "typography.setMonoFont": async (id) => {
+      const { setSystemMonoFont } = await import("../../../typography.ts");
+      await setSystemMonoFont(id as MonoFontId);
+    },
+    "typography.setCodeFont": async (id) => {
+      const { setSystemCodeFont } = await import("../../../typography.ts");
+      await setSystemCodeFont(id as MonoFontId);
+    },
+    "typography.setMonoSize": async (size) => {
+      const { setSystemMonoSize } = await import("../../../typography.ts");
+      await setSystemMonoSize(size as number);
+    },
+    "typography.setCodeSize": async (size) => {
+      const { setSystemCodeSize } = await import("../../../typography.ts");
+      await setSystemCodeSize(size as number);
     },
   };
 

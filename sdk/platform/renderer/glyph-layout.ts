@@ -46,14 +46,17 @@ export function glyphIconLayers(glyph: GlyphState, bounds: Rect) {
   if (!spec) return layers;
   if (typeof spec === "string")
     return [{ icon: spec, role: "base" as const, rect: centered(metrics.icon) }];
-  if (spec.img || spec.avatarImg || spec.fileImg) return layers;
-  if (spec.base) layers.push({ icon: spec.base, role: "base", rect: centered(metrics.icon) });
-  if (spec.inside)
+  const isRaster = Boolean(spec.img || spec.avatarImg || spec.fileImg || spec.pixels);
+  if (!isRaster && spec.base) {
+    layers.push({ icon: spec.base, role: "base", rect: centered(metrics.icon) });
+  }
+  if (!isRaster && spec.inside) {
     layers.push({
       icon: spec.inside,
       role: "inside",
       rect: centered(metrics.inside, GLYPH_DEFAULTS.insideTop),
     });
+  }
   if (spec.overlay)
     layers.push({
       icon: spec.overlay,

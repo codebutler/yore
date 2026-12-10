@@ -23,6 +23,7 @@ import {
   identityPersistenceRevision,
   assertIdentityPersistenceRevision,
 } from "../identity/internal/identity-persistence.ts";
+import { neighborsWorkerTransport } from "./internal/transport.ts";
 
 // Bus properties mirroring the persisted state. Initial values match the
 // defaults applied when no identity record exists yet; getIdentity()
@@ -78,6 +79,8 @@ async function machinePubkey(): Promise<string> {
 }
 
 export async function getIdentity() {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.getIdentity();
   syncIdentityLifetime();
   if (cached) return cached;
   // The key comes from the system identity, never from the stored record —
@@ -134,6 +137,8 @@ export function getIdentitySync() {
 }
 
 export async function setHostname(name: string) {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.setHostname(name);
   syncIdentityLifetime();
   // Mutate the cached record in place so anyone holding a reference
   // (e.g. lobby.js after start()) immediately sees the new hostname.
@@ -147,6 +152,8 @@ export async function setHostname(name: string) {
 // Remote-relative paths (e.g. '/Shared', '/Photos') — no /Home prefix.
 // Host.js gates list/stat/read/write against this set.
 export async function getSharedPaths() {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.getSharedPaths();
   syncIdentityLifetime();
   await getIdentity();
   return sharedPathsProp.get();
@@ -161,6 +168,8 @@ export function getSharedPathsSync() {
 }
 
 export async function setSharedPaths(paths: string[] | null) {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.setSharedPaths(paths);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
   const cleaned = [
@@ -177,6 +186,8 @@ export async function setSharedPaths(paths: string[] | null) {
 // don't respond), and lobby/host startup is skipped. Persisted on the
 // identity record so it survives reloads.
 export async function getSharingEnabled() {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.getSharingEnabled();
   syncIdentityLifetime();
   await getIdentity();
   return sharingEnabledProp.get();
@@ -188,6 +199,8 @@ export function getSharingEnabledSync() {
 }
 
 export async function setSharingEnabled(enabled: boolean) {
+  const remote = neighborsWorkerTransport();
+  if (remote) return remote.setSharingEnabled(enabled);
   syncIdentityLifetime();
   const rec = cached ?? (await getIdentity());
   rec.sharingEnabled = enabled;

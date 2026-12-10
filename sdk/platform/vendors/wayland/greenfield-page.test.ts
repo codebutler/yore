@@ -75,6 +75,15 @@ test("the page gives Greenfield 2D canvases, a null scene GL and the desktop's s
       new ImageData(new Uint8ClampedArray([1, 2, 3, 255]), 1, 1),
     );
     expect([...page.pixels(bitmap, 1, 1)]).toEqual([1, 2, 3, 255]);
+
+    // navigator.clipboard is an inert object so Greenfield's built-in
+    // selection shim does not register conflicting text-only listeners.
+    const nav = scope.navigator as { clipboard?: Record<string, unknown> };
+    expect(nav.clipboard).toEqual({});
+    expect("read" in (nav.clipboard ?? {})).toBe(false);
+    expect("readText" in (nav.clipboard ?? {})).toBe(false);
+    expect("write" in (nav.clipboard ?? {})).toBe(false);
+    expect("writeText" in (nav.clipboard ?? {})).toBe(false);
   } finally {
     for (const [name, value] of saved) scope[name] = value;
   }

@@ -43,6 +43,7 @@ import {
   setUserRelays as storeUserRelays,
 } from "./nostr/internal/relays.ts";
 import { onDm, sendDm as sendDirect, sessionDms, type DmMessage } from "./nostr/internal/dm.ts";
+import { nostrWorkerTransport } from "./nostr/internal/transport.ts";
 
 export {
   encodeNpub,
@@ -281,6 +282,8 @@ export function defaultBlossomServers(): string[] {
  * ```
  */
 export async function account(): Promise<NostrAccount> {
+  const remote = nostrWorkerTransport();
+  if (remote) return remote.account();
   const h = await ensureNostr();
   return { pubkey: h.pubkey, npub: h.npub, mock: h.mock };
 }

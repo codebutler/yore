@@ -106,6 +106,29 @@ test("an event prop subscribes once and always calls the current handler", () =>
   dispose();
 });
 
+test("an event prop that goes away takes its subscription back, press target included", () => {
+  const { renderer, container, root, dispose } = mountRoot();
+  const calls: string[] = [];
+  root.render(h(Box, { onClick: () => calls.push("on") }));
+  const box = container.childNodes[0] as Widget;
+  const pressTarget = () => widgetKernel(box).snapshot().state.interactions.press;
+  expect(pressTarget()).toBe(true);
+
+  root.render(h(Box, null));
+  expect(pressTarget()).toBeUndefined();
+  press(renderer, box);
+  expect(calls).toEqual([]);
+
+  root.render(h(Box, { onClick: undefined }));
+  expect(pressTarget()).toBeUndefined();
+
+  root.render(h(Box, { onClick: () => calls.push("again") }));
+  expect(pressTarget()).toBe(true);
+  press(renderer, box);
+  expect(calls).toEqual(["again"]);
+  dispose();
+});
+
 test("state set in an event has reached the widgets when the event returns", () => {
   const { renderer, container, root, dispose } = mountRoot();
   function Counter() {

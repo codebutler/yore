@@ -9046,10 +9046,15 @@ Folder sync: folders this desktop keeps in step with other desktops over YoreNet
 - `static createShare(_,_)` → `system/sync.Sync.createShare` — `createShare(name as String, options as SyncOptions) as SyncShare`. Starts syncing a folder called `name`; share its `invite` with the desktops you want in.
 - `static joinShare(_)` → `system/sync.Sync.joinShare` — `joinShare(invite as String) as SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
 - `static joinShare(_,_)` → `system/sync.Sync.joinShare` — `joinShare(invite as String, options as SyncOptions) as SyncShare`. Joins the share `invite` opens (a `sync:join?…` link); joining one this desktop is already in answers that one.
-- `static invite(_)` → `system/sync.Sync.invite` — `invite(id as String) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder.
+- `static invite(_)` → `system/sync.Sync.invite` — `invite(id as String) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
+- `static invite(_,_)` → `system/sync.Sync.invite` — `invite(id as String, options as SyncInviteOptions) as String`. The invite that joins the share `id`: whoever holds it can join and read the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
 - `static leaveShare(_)` → `system/sync.Sync.leaveShare` — `leaveShare(id as String)`. Stops syncing the share `id` here (the folder's files stay).
 - `static setSharePaused(_,_)` → `system/sync.Sync.setSharePaused` — `setSharePaused(id as String, paused as Bool)`. Pauses or resumes syncing the share `id` on this desktop.
-- `static pathState(_)` → `system/sync.Sync.pathState` — `pathState(path as String) as String`. Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down".
+- `static setShareOfflineRelay(_,_)` → `system/sync.Sync.setShareOfflineRelay` — `setShareOfflineRelay(id as String, enabled as Bool)`. Enables or disables encrypted Blossom offline blob relay for the share `id`.
+- `static devices()` → `system/sync.Sync.devices` — `devices() as List(of SyncDevice)`. Other online desktops discovered under the same Yore/Nostr account.
+- `static joinFromDevice(_,_)` → `system/sync.Sync.joinFromDevice` — `joinFromDevice(deviceId as String, roomId as String) as SyncShare`. Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
+- `static joinFromDevice(_,_,_)` → `system/sync.Sync.joinFromDevice` — `joinFromDevice(deviceId as String, roomId as String, options as SyncOptions) as SyncShare`. Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
+- `static pathState(_)` → `system/sync.Sync.pathState` — `pathState(path as String) as String`. Whether `path` is syncing or synced: "idle", "synced", "syncing-up" or "syncing-down".
 
 ## SyncShare (value, import "system/sync")
 
@@ -9061,6 +9066,26 @@ A folder this desktop syncs.
 - `paused` — `paused as Bool`. Whether syncing is paused here.
 - `lastSyncAt` — `lastSyncAt as Num or Null`. When it last synced, in milliseconds since 1970, or null.
 - `isOwner` — `isOwner as Bool`. Whether this desktop started it.
+- `role` — `role as String`. Access role on this desktop: `"read-write"` or `"read-only"`.
+- `offlineRelay` — `offlineRelay as Bool`. Whether encrypted Blossom offline blob relay is enabled for this share.
+
+## SyncDevice (value, import "system/sync")
+
+Another desktop discovered under the same Yore/Nostr account.
+
+- `deviceId` — `deviceId as String`. The remote device's stable identifier.
+- `hostname` — `hostname as String`. The remote device's computer name.
+- `online` — `online as Bool`. Whether the device is currently online.
+- `shares` — `shares as List(of SyncDeviceShare)`. Folders synced on that device.
+
+## SyncDeviceShare (value, import "system/sync")
+
+A folder offered by another desktop signed into the same Yore/Nostr account.
+
+- `roomId` — `roomId as String`. The share's room id (what `joinFromDevice` takes).
+- `name` — `name as String`. The folder's name on that device.
+- `role` — `role as String`. Role offered by that device (`"read-write"` or `"read-only"`).
+- `joined` — `joined as Bool`. Whether this desktop is already syncing that folder.
 
 ## Terminal (service, import "system/terminal")
 

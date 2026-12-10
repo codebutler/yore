@@ -54,6 +54,103 @@ function assertAvailable(): void {
   if (unavailable) throw new Error(unavailable);
 }
 
+/** Cross-thread bridge installed inside an app worker (#2703) so `on`, `emit`,
+ *  and `property` cross to and from the main thread's bus transparently. */
+export interface BusBridge {
+  /** Initial property snapshot seeded from main before app code loads. */
+  readonly initialProperties?: Readonly<Record<string, unknown>>;
+  emit(topic: string, payload: unknown): void;
+  setProperty(topic: string, value: unknown): void;
+  subscribeSignal(topic: string): void;
+  unsubscribeSignal(topic: string): void;
+  subscribeProperty(topic: string): void;
+  unsubscribeProperty(topic: string): void;
+  /** Notify main that this worker holds a property cell for `topic` so
+   *  subsequent main-side changes reach synchronous `.get()` reads too. */
+  trackProperty?(topic: string): void;
+}
+
+let bridge: BusBridge | null = null;
+
+/** Install a cross-thread bus bridge for this realm; returns a cleanup that
+ *  disconnects it. Seeds existing and future `property()` cells from
+ *  `next.initialProperties`. */
+export function installBusBridge(next: BusBridge): () => void {
+  unavailable = null;
+  bridge = next;
+  if (next.initialProperties) {
+    for (const [topic, value] of Object.entries(next.initialProperties)) {
+      const existing = propertyCells.get(topic);
+      if (existing) existing.value = value;
+      else propertyCells.set(topic, { value, handlers: new Set() });
+    }
+  }
+  for (const [topic, cell] of propertyCells) {
+    next.trackProperty?.(topic);
+    if (cell.handlers.size > 0) next.subscribeProperty(topic);
+  }
+  for (const [topic, set] of signalHandlers) {
+    if (set.size > 0) next.subscribeSignal(topic);
+  }
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    if (bridge === next) bridge = null;
+  };
+}
+
+/** Deliver a signal forwarded from the main thread without echoing it back. */
+export function deliverBridgedSignal(topic: string, payload?: unknown): void {
+  const set = signalHandlers.get(topic);
+  if (set) {
+    for (const fn of set) {
+      try {
+        fn(payload);
+      } catch (e) {
+        console.error("[bus] handler for", topic, "threw:", e);
+      }
+    }
+  }
+  fireAny(topic, payload, "signal");
+}
+
+/** Deliver a property update forwarded from the main thread without echoing it back. */
+export function deliverBridgedProperty(topic: string, value: unknown): void {
+  let cell = propertyCells.get(topic);
+  if (!cell) {
+    cell = { value, handlers: new Set() };
+    propertyCells.set(topic, cell);
+    fireAny(topic, value, "property");
+    return;
+  }
+  const prev = cell.value;
+  if (Object.is(prev, value)) return;
+  cell.value = value;
+  for (const fn of cell.handlers) {
+    try {
+      fn(value, prev);
+    } catch (e) {
+      console.error("[bus] property handler for", topic, "threw:", e);
+    }
+  }
+  fireAny(topic, value, "property");
+}
+
+/** Update a property cell on the host bus (creating it if absent) and notify
+ *  its subscribers. Used by the main-thread bridge when a worker sets a property. */
+export function setBridgedProperty(topic: string, value: unknown): void {
+  deliverBridgedProperty(topic, value);
+}
+
+/** Read a property cell if it already exists on this bus (without creating one). */
+export function readExistingProperty(
+  topic: string,
+): { readonly found: true; readonly value: unknown } | { readonly found: false } {
+  const cell = propertyCells.get(topic);
+  return cell ? { found: true, value: cell.value } : { found: false };
+}
+
 const signalHandlers = new Map<string, Set<SignalHandler>>(); // topic → Set<fn>
 const propertyCells = new Map<string, { value: unknown; handlers: Set<PropertyHandler> }>(); // topic → { value, handlers: Set<fn> }
 const anyHandlers = new Set<AnyHandler>(); // fn(topic, payload, kind)
@@ -71,8 +168,14 @@ export function on<T = unknown>(topic: string, fn: (payload: T) => void) {
   }
   const handlers = set;
   const handler = fn as SignalHandler;
+  const wasEmpty = handlers.size === 0;
   handlers.add(handler);
-  return () => handlers.delete(handler);
+  if (wasEmpty) bridge?.subscribeSignal(topic);
+  return () => {
+    const removed = handlers.delete(handler);
+    if (removed && handlers.size === 0) bridge?.unsubscribeSignal(topic);
+    return removed;
+  };
 }
 
 export function emit(topic: string, payload?: unknown) {
@@ -88,6 +191,7 @@ export function emit(topic: string, payload?: unknown) {
     }
   }
   fireAny(topic, payload, "signal");
+  bridge?.emit(topic, payload);
 }
 
 // ── Properties ───────────────────────────────────────────────────────
@@ -116,6 +220,7 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
     found = { value: initial, handlers: new Set() };
     propertyCells.set(topic, found);
   }
+  bridge?.trackProperty?.(topic);
   const cell = found;
   return {
     get() {
@@ -135,12 +240,15 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
         }
       }
       fireAny(topic, next, "property");
+      bridge?.setProperty(topic, next);
     },
     // Initial delivery has no previous value; later deliveries retain T.
     on(fn: (next: T, prev: T | undefined) => void) {
       assertAvailable();
       const handler = fn as PropertyHandler;
+      const wasEmpty = cell.handlers.size === 0;
       cell.handlers.add(handler);
+      if (wasEmpty) bridge?.subscribeProperty(topic);
       // Fire immediately with current value so subscribers don't have
       // to call .get() themselves to bootstrap.
       try {
@@ -148,7 +256,11 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
       } catch (e) {
         console.error("[bus] property handler for", topic, "threw:", e);
       }
-      return () => cell.handlers.delete(handler);
+      return () => {
+        const removed = cell.handlers.delete(handler);
+        if (removed && cell.handlers.size === 0) bridge?.unsubscribeProperty(topic);
+        return removed;
+      };
     },
   };
 }

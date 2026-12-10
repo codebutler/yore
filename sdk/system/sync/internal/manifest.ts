@@ -5,7 +5,13 @@ import { list, readBlob, stat } from "../../files.ts";
 import { sha256Blob } from "./hash.ts";
 import { MAX_FILE_BYTES, type SyncEntry } from "./protocol.ts";
 import { libraryRoot } from "./folders.ts";
-import { relFromRoot, sanitizeRelPath } from "./paths.ts";
+import { joinRoot, relFromRoot, sanitizeRelPath } from "./paths.ts";
+import {
+  compileSyncIgnore,
+  EMPTY_SYNC_IGNORE,
+  SYNC_IGNORE_FILE,
+  type SyncIgnoreMatcher,
+} from "./ignore.ts";
 
 export interface LocalTreeScan {
   entries: Map<string, SyncEntry>;
@@ -14,11 +20,25 @@ export interface LocalTreeScan {
   rootAvailable: boolean;
 }
 
+/** Load and compile `${localRoot}/.syncignore`, or an empty matcher when absent. */
+export async function loadSyncIgnore(localRoot: string): Promise<SyncIgnoreMatcher> {
+  try {
+    const ignorePath = joinRoot(localRoot, SYNC_IGNORE_FILE);
+    const st = await stat(ignorePath);
+    if (!st || st.type !== "file") return EMPTY_SYNC_IGNORE;
+    const blob = await readBlob(ignorePath);
+    return compileSyncIgnore(await blob.text());
+  } catch {
+    return EMPTY_SYNC_IGNORE;
+  }
+}
+
 export async function walkLocalTree(
   localRoot: string,
   peer: string,
   seqFor: (relPath: string) => number,
   prior: Readonly<Record<string, SyncEntry>> = {},
+  ignore: SyncIgnoreMatcher = EMPTY_SYNC_IGNORE,
 ): Promise<LocalTreeScan> {
   const out = new Map<string, SyncEntry>();
   const unavailable = new Set<string>();
@@ -40,6 +60,7 @@ export async function walkLocalTree(
       if (rel == null || rel === "") continue;
       if (!sanitizeRelPath(rel)) continue;
       if (e.type === "folder") {
+        if (ignore.isIgnored(rel, true)) continue;
         out.set(rel, {
           path: rel,
           type: "folder",
@@ -52,6 +73,7 @@ export async function walkLocalTree(
         await walk(e.path as string);
         continue;
       }
+      if (ignore.isIgnored(rel, false)) continue;
       const listedSize = typeof e.size === "number" ? e.size : null;
       const listedMtime = typeof e.modifiedAt === "number" ? e.modifiedAt : null;
       if (listedSize !== null && listedSize > MAX_FILE_BYTES) {

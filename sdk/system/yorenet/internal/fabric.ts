@@ -38,6 +38,7 @@ import { getTurnServer } from "../../yorenet-turn.ts";
 import { withRelayConfig, YORENET_RELAYS } from "./relays.ts";
 import { firstDeliveredRelay, probeRelayDelivery } from "./relay-probe.ts";
 import { createRelayObserver, type RelaySocket } from "./relay-observer.ts";
+import { yoreNetWorkerTransport } from "./transport.ts";
 
 // ── State ───────────────────────────────────────────────────────────────
 
@@ -980,6 +981,8 @@ function cancelledConnect() {
  * ```
  */
 export async function ensureOnline(): Promise<void> {
+  const remote = yoreNetWorkerTransport();
+  if (remote) return remote.ensureOnline();
   if (disconnectPromise) await disconnectPromise;
   if (state === "online") return;
   if (state === "connecting") return connectPromise ?? undefined;
@@ -1022,6 +1025,8 @@ export async function ensureOnline(): Promise<void> {
  * sees the desktop go offline.
  */
 export function disconnect(): Promise<void> {
+  const remote = yoreNetWorkerTransport();
+  if (remote) return remote.disconnect();
   if (disconnectPromise) return disconnectPromise;
   disconnectPromise = Promise.resolve()
     .then(disconnectNetwork)
@@ -1073,6 +1078,8 @@ export function noteActivity(direction?: string): void {
 
 /** How many of the relays that introduce peers to each other are connected (0 offline). */
 export function getRelayCount(): number {
+  const remote = yoreNetWorkerTransport();
+  if (remote) return remote.getRelayCount();
   try {
     const sockets = trysteroMod ? relaySockets(trysteroMod) : {};
     return Object.values(sockets).filter((socket) => socket.readyState === 1).length;

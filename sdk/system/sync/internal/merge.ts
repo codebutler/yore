@@ -1,6 +1,6 @@
 // Pure merge decisions for folder-sync. Bun-tested; no I/O.
 
-import { TOMBSTONE_TTL_MS, type SyncEntry, type VectorClock } from "./protocol.ts";
+import { TOMBSTONE_TTL_MS, type ShareRole, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { conflictName, basename } from "./paths.ts";
 import { propertyAt } from "../../../std/record.ts";
 
@@ -21,10 +21,17 @@ export interface MergeInput {
   remote: SyncEntry;
   /** Peer hostname for conflict filenames. */
   peerHostname: string;
+  /** Local share's role (defaults to `"read-write"`). */
+  localRole?: ShareRole;
+  /** Remote peer's verified role (defaults to `"read-write"`). */
+  remoteRole?: ShareRole;
 }
 
 export function decideMerge(input: MergeInput): MergeOp {
-  const { synced, diskHash, diskType, remote, peerHostname } = input;
+  const { synced, diskHash, diskType, remote, peerHostname, localRole, remoteRole } = input;
+  // Never accept mutations from a read-only peer.
+  if (remoteRole === "read-only") return { op: "noop" };
+
   const localExists = diskHash !== null && diskType !== null;
   const localDirty =
     localExists &&
@@ -64,9 +71,10 @@ export function decideMerge(input: MergeInput): MergeOp {
     return { op: "download", remote };
   }
 
-  // Peer matches what we last synced; we have local edits → they can need from us.
+  // Peer matches what we last synced; we have local edits → they can need from us
+  // unless this desktop joined as read-only (never offers local mutations back).
   if (synced && !synced.deleted && remote.hash === synced.hash && localDirty) {
-    return { op: "offer" };
+    return localRole === "read-only" ? { op: "noop" } : { op: "offer" };
   }
 
   // Both diverged.

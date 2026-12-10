@@ -1,11 +1,12 @@
 // Folder sync, as a program sees it: the folders this desktop keeps in step
-// with other desktops, starting or joining one, pausing and leaving. A
-// share's invite is its capability (whoever holds it can join and read the
-// folder), so a program never reads one without asking. The operations over
-// full records (secrets included) are sync/internal/shares.ts; the engine
-// and its status are sync/internal/. Settings ▸ Sync is the panel over the
-// same calls; Wren's Sync is generated from this file. A per-path status
-// watch for TypeScript views is sync/watch.ts.
+// with other desktops, starting or joining one, pausing, read-only invites,
+// offline Blossom relay opt-in, same-account devices, and leaving. A share's
+// invite is its capability (whoever holds it can join and read the folder), so
+// a program never reads one without asking. The operations over full records
+// (secrets included) are sync/internal/shares.ts; the engine and its status
+// are sync/internal/. Settings ▸ Sync is the panel over the same calls; Wren's
+// Sync is generated from this file. A per-path status watch for TypeScript
+// views is sync/watch.ts.
 
 /**
  * Folder sync: folders this desktop keeps in step with other desktops over YoreNet.
@@ -29,7 +30,7 @@
 import type { Program } from "./program/internal/program.ts";
 import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
-import { parseJoinParams } from "./sync/invite.ts";
+import { parseSyncJoinParams } from "./sync/invite.ts";
 import { getSyncStatus } from "./sync/internal/status.ts";
 import type { ShareRecord } from "./sync/internal/shares.ts";
 
@@ -47,12 +48,48 @@ export interface SyncShare {
   readonly lastSyncAt: number | null;
   /** Whether this desktop started it. */
   readonly isOwner: boolean;
+  /** Access role on this desktop: `"read-write"` or `"read-only"`. */
+  readonly role: string;
+  /** Whether encrypted Blossom offline blob relay is enabled for this share. */
+  readonly offlineRelay: boolean;
+}
+
+/** A folder offered by another desktop signed into the same Yore/Nostr account. */
+export interface SyncDeviceShare {
+  /** The share's room id (what `joinFromDevice` takes). */
+  readonly roomId: string;
+  /** The folder's name on that device. */
+  readonly name: string;
+  /** Role offered by that device (`"read-write"` or `"read-only"`). */
+  readonly role: string;
+  /** Whether this desktop is already syncing that folder. */
+  readonly joined: boolean;
+}
+
+/** Another desktop discovered under the same Yore/Nostr account. */
+export interface SyncDevice {
+  /** The remote device's stable identifier. */
+  readonly deviceId: string;
+  /** The remote device's computer name. */
+  readonly hostname: string;
+  /** Whether the device is currently online. */
+  readonly online: boolean;
+  /** Folders synced on that device. */
+  readonly shares: SyncDeviceShare[];
 }
 
 /** Who is asking, and where a new share's folder goes. */
 export interface SyncOptions {
   /** The folder to keep in step (default `<name>` in `folder("sync")`). */
   readonly localRoot?: string;
+  /** The program asking (the caller supplies it). */
+  readonly program?: Program;
+}
+
+/** Options for minting an invite link. */
+export interface SyncInviteOptions {
+  /** When true, mint a read-only invite link (`r=ro`). */
+  readonly readOnly?: boolean;
   /** The program asking (the caller supplies it). */
   readonly program?: Program;
 }
@@ -79,6 +116,8 @@ function share(rec: ShareRecord, me: string | undefined): SyncShare {
     paused: rec.paused === true,
     lastSyncAt: rec.lastSyncAt,
     isOwner: !!me && rec.creatorPubkey === me,
+    role: rec.role === "read-only" ? "read-only" : "read-write",
+    offlineRelay: rec.offlineRelay === true,
   };
 }
 
@@ -118,9 +157,9 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
 export async function joinShare(invite: string, options: SyncOptions = {}): Promise<SyncShare> {
   const remote = syncWorkerTransport();
   if (remote) return remote.joinShare(invite, options);
-  let params: { secret: string; hostPubkey: string } | null = null;
+  let params: ReturnType<typeof parseSyncJoinParams> = null;
   try {
-    params = parseJoinParams(new URL(invite.trim()));
+    params = parseSyncJoinParams(new URL(invite.trim()));
   } catch {
     params = null;
   }
@@ -131,6 +170,9 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
     await sharesMod.joinShare({
       secret: params.secret,
       hostPubkey: params.hostPubkey,
+      role: params.role,
+      writeKey: params.writeKey,
+      writePubkey: params.writePubkey,
       ...(options.localRoot ? { localRoot: options.localRoot } : {}),
     }),
     keysMod.current()?.signingPubkey,
@@ -139,17 +181,18 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
 
 /**
  * The invite that joins the share `id`: whoever holds it can join and read the folder.
+ * Pass `{ readOnly: true }` to mint a read-only invite link.
  *
  * A program is asked once whether it may pair this desktop's folders with others.
  */
-export async function invite(id: string, options: SyncCaller = {}): Promise<string> {
+export async function invite(id: string, options: SyncInviteOptions = {}): Promise<string> {
   const remote = syncWorkerTransport();
   if (remote) return remote.invite(id, options);
   await checkProgramMay(options.program, "sync");
   const { sharesMod } = await loadSyncInternals();
   const rec = await sharesMod.loadShare(id);
   if (!rec) throw new Error(`Sync.invite: no share "${id}".`);
-  return sharesMod.inviteUrlFor(rec);
+  return sharesMod.inviteUrlFor(rec, options.readOnly ? { role: "read-only" } : {});
 }
 
 /**
@@ -173,7 +216,57 @@ export async function setSharePaused(id: string, paused: boolean): Promise<void>
   await sharesMod.setSharePaused(id, paused);
 }
 
-/** Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down". */
+/** Enables or disables encrypted Blossom offline blob relay for the share `id`. */
+export async function setShareOfflineRelay(id: string, enabled: boolean): Promise<void> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.setShareOfflineRelay(id, enabled);
+  const { sharesMod } = await loadSyncInternals();
+  await sharesMod.setShareOfflineRelay(id, enabled);
+}
+
+/** Other online desktops discovered under the same Yore/Nostr account. */
+export async function devices(): Promise<SyncDevice[]> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.devices();
+  const { sharesMod } = await loadSyncInternals();
+  return sharesMod.listAccountDevices().map((d) => ({
+    deviceId: d.deviceId,
+    hostname: d.hostname,
+    online: d.online,
+    shares: d.shares.map((s) => ({
+      roomId: s.roomId,
+      name: s.name,
+      role: s.role,
+      joined: s.joined,
+    })),
+  }));
+}
+
+/**
+ * Joins a folder offered by another desktop under the same Yore/Nostr account without pasting an invite link.
+ *
+ * A program is asked once whether it may pair this desktop's folders with others.
+ */
+export async function joinFromDevice(
+  deviceId: string,
+  roomId: string,
+  options: SyncOptions = {},
+): Promise<SyncShare> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.joinFromDevice(deviceId, roomId, options);
+  await checkProgramMay(options.program, "sync");
+  const { sharesMod, keysMod } = await loadSyncInternals();
+  return share(
+    await sharesMod.joinShareFromDevice(
+      deviceId,
+      roomId,
+      options.localRoot ? { localRoot: options.localRoot } : {},
+    ),
+    keysMod.current()?.signingPubkey,
+  );
+}
+
+/** Whether `path` is syncing or synced: "idle", "synced", "syncing-up" or "syncing-down". */
 export function pathState(path: string): string {
   const remote = syncWorkerTransport();
   if (remote) return remote.pathState(path);

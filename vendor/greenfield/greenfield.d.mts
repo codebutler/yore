@@ -113,9 +113,53 @@ export interface UserShellApi {
   actions: UserShellApiActions;
 }
 
+export interface GreenfieldPipeReader {
+  read(): Promise<Blob>;
+  readBlob(): Promise<Blob>;
+  readStream(): Promise<ReadableStream<Uint8Array>>;
+  close(): Promise<void>;
+}
+
+export interface GreenfieldPipeWriter {
+  write(data: Blob): Promise<void>;
+  close(): Promise<void>;
+  fd?: unknown;
+}
+
+export interface GreenfieldDataSource {
+  mimeTypes: string[];
+  inputOutput: {
+    mkfifo(): Promise<[GreenfieldPipeReader, GreenfieldPipeWriter]>;
+  };
+  accepted: boolean;
+  compositorAction: number;
+  currentDndAction: number;
+  dndActions: number;
+  setSelection: boolean;
+  version: number;
+  dataOffer?: unknown;
+  send(mimeType: string, ioFD: GreenfieldPipeWriter): void;
+  accept(mimeType?: string): void;
+  action(action: number): void;
+  cancel(force?: boolean): void;
+  dndDropPerformed(): void;
+  notifyFinish(): void;
+  addDestroyListener(destroyListener: () => void): void;
+  removeDestroyListener(destroyListener: () => void): void;
+  destroyDataSource(): void;
+  onDestroy(): Promise<void>;
+}
+
+export interface CompositorSeat {
+  selectionDataSource?: GreenfieldDataSource;
+  selectionListeners: Array<() => void>;
+  setSelectionInternal(source: GreenfieldDataSource | undefined, serial: number): void;
+}
+
 export interface CompositorGlobals {
   register(): void;
   unregister(): void;
+  seat: CompositorSeat;
 }
 
 // Low-level connection seam (Phase 2: feed a guest Wayland client's raw wire
@@ -148,6 +192,7 @@ export interface CompositorClientLowLevel extends CompositorClient {
 }
 export interface CompositorDisplay {
   createClient(clientId: string): CompositorClientLowLevel;
+  nextEventSerial(): number;
 }
 
 export interface CompositorSession {

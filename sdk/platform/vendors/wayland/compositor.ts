@@ -42,6 +42,11 @@ import type {
 } from "./contract.ts";
 import { applyWaylandBodySize, shellResizedBody } from "./window-body-size.ts";
 import {
+  clipboardDataTransferables,
+  sanitizeClipboardData,
+  type WaylandClipboardData,
+} from "./clipboard.ts";
+import {
   surfaceKey,
   type GreenfieldCommand,
   type GreenfieldEvent,
@@ -211,6 +216,61 @@ type SurfaceRecord = {
   _trayPopupAnchor?: { x: number; y: number; parentLeft?: number };
 };
 
+export function createCompositorClipboardHandler(
+  host: Pick<
+    WaylandWindowHost,
+    "readClipboard" | "writeClipboard" | "readClipboardData" | "writeClipboardData"
+  >,
+  guestFocused: () => boolean,
+  send: (command: GreenfieldCommand, transfer?: Transferable[]) => void,
+) {
+  return {
+    read(id: number): Promise<void> {
+      if (!guestFocused()) {
+        send({ type: "clipboard-data", id, data: null });
+        return Promise.resolve();
+      }
+      const pending: Promise<WaylandClipboardData | null> = host.readClipboardData
+        ? host.readClipboardData().catch(() => null)
+        : host
+            .readClipboard()
+            .then((text) => (text !== null ? { text } : null))
+            .catch(() => null);
+      return pending.then((raw) => {
+        // Re-check focus after the async host clipboard read so a window blur
+        // during a permission prompt never leaks clipboard bytes to an unfocused guest.
+        if (!guestFocused()) {
+          send({ type: "clipboard-data", id, data: null });
+          return;
+        }
+        const clean = sanitizeClipboardData(raw);
+        if (!clean) {
+          send({ type: "clipboard-data", id, data: null });
+          return;
+        }
+        const { payload, transfer } = clipboardDataTransferables(clean);
+        send({ type: "clipboard-data", id, data: payload }, transfer);
+      });
+    },
+    write(raw: WaylandClipboardData): Promise<void> {
+      if (!guestFocused()) {
+        if (wlDebug) console.debug("[wayland] clipboard write from an unfocused guest refused");
+        return Promise.resolve();
+      }
+      const clean = sanitizeClipboardData(raw);
+      if (!clean) return Promise.resolve();
+      const op = host.writeClipboardData
+        ? host.writeClipboardData(clean)
+        : clean.text !== undefined
+          ? host.writeClipboard(clean.text)
+          : Promise.resolve();
+      return op.catch((error: unknown) => {
+        console.warn("[wayland] clipboard write failed", error);
+      });
+    },
+  };
+}
+
 /**
  * Boot (or return the already-booted) Greenfield compositor and wire its
  * surface lifecycle to pc yore-windows. Idempotent — concurrent callers await
@@ -303,6 +363,7 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
       if (record.win && !record.destroying && host.frameState(record.win).active) return true;
     return false;
   };
+  const clipboard = createCompositorClipboardHandler(host, guestFocused, send);
 
   const ready = new Promise<void>((resolve, reject) => {
     worker.onerror = (event: { message: string; preventDefault?(): void }) => {
@@ -358,28 +419,11 @@ async function boot(host: WaylandWindowHost): Promise<WaylandCompositor> {
           return guestPipes?.write(data.pipe, data.bytes);
         case "guest-pipe-close":
           return guestPipes?.close(data.pipe);
-        // The clipboard crosses only while the user is in a Linux window:
-        // Greenfield reads it at start-up and lets any client set a
-        // selection, focused or not, so the desktop is the one that asks.
+        // The clipboard crosses only while the user is in a Linux window.
         case "clipboard-read":
-          if (!guestFocused()) {
-            send({ type: "clipboard-text", id: data.id, text: null });
-            return;
-          }
-          return void host
-            .readClipboard()
-            .catch(() => null)
-            .then((text) => {
-              send({ type: "clipboard-text", id: data.id, text });
-            });
+          return void clipboard.read(data.id);
         case "clipboard-write":
-          if (!guestFocused()) {
-            if (wlDebug) console.debug("[wayland] clipboard write from an unfocused guest refused");
-            return;
-          }
-          return void host.writeClipboard(data.text).catch((error: unknown) => {
-            console.warn("[wayland] clipboard write failed", error);
-          });
+          return void clipboard.write(data.data);
         case "surface-created":
           return events.surfaceCreated?.(data.surface);
         case "frame-drawn": {

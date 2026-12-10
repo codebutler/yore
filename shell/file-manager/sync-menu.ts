@@ -2,10 +2,12 @@
 
 import { Menu } from "../../sdk/gui/toolkit.ts";
 import { isUnderRoot } from "../../sdk/system/sync/internal/paths.ts";
+import type { ShareRole } from "../../sdk/system/sync/internal/protocol.ts";
 
 export interface SyncMenuShare {
   readonly id: string;
   readonly localRoot: string;
+  readonly role?: ShareRole;
 }
 
 export interface SyncMenuFolders {
@@ -84,7 +86,8 @@ export interface SyncMenuHandlers {
 export function buildSyncMenuItems(ctx: SyncMenuContext, handlers: SyncMenuHandlers): Menu[] {
   const action = resolveSyncMenuAction(ctx);
   if (action.kind === "sync-status") {
-    return [new Menu("Sync status").icon("px-sync").onClick(() => handlers.onSyncStatus())];
+    const label = action.share.role === "read-only" ? "Sync status (read-only)" : "Sync status";
+    return [new Menu(label).icon("px-sync").onClick(() => handlers.onSyncStatus())];
   }
   if (action.kind === "share-folder") {
     return [new Menu("Share this folder…").icon("px-sync").onClick(() => handlers.onShareFolder())];

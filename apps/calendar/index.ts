@@ -289,8 +289,8 @@ export function create(context: AppFactoryContext) {
       );
     }, 15 * 60_000);
     syncUnsub = subscribeSyncStatus((path, state) => {
-      if (state === "idle") syncingPaths.delete(path);
-      else syncingPaths.add(path);
+      if (state === "syncing-up" || state === "syncing-down") syncingPaths.add(path);
+      else syncingPaths.delete(path);
       updateSidebar();
     });
     watchVfs();

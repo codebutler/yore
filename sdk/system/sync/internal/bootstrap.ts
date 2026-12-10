@@ -2,9 +2,15 @@
 
 import { getState, networkState } from "../../yorenet.ts";
 import { registerService, notifyServicesChanged } from "../../apps.ts";
-import { listShares, inviteUrlFor } from "./store.ts";
-import { createShare, setSharePaused } from "./shares.ts";
+import { listShares, inviteUrlFor, readOnlyInviteUrlFor, shareRoleOf } from "./store.ts";
+import {
+  createShare,
+  joinShareFromDevice,
+  setShareOfflineRelay,
+  setSharePaused,
+} from "./shares.ts";
 import { startAllSessions, stopAllSessions } from "./engine.ts";
+import { startDeviceRoster, stopDeviceRoster } from "./device-roster.ts";
 import * as status from "./status.ts";
 
 async function refreshEnabled(): Promise<void> {
@@ -29,13 +35,17 @@ export async function start(): Promise<void> {
       return { inviteUrl: inviteUrlFor(rec) };
     },
     setSharePaused,
+    setShareOfflineRelay,
+    async joinFromDevice(deviceId, roomId, localRoot) {
+      await joinShareFromDevice(deviceId, roomId, localRoot ? { localRoot } : {});
+    },
   });
 
   registerService("folder-sync", {
     label: "Folder Sync",
     isActive,
     quit: async () => {
-      await stopAllSessions();
+      await Promise.all([stopAllSessions(), stopDeviceRoster()]);
       status.setEnabled(false);
       status.setShares([]);
       notifyServicesChanged();
@@ -45,7 +55,12 @@ export async function start(): Promise<void> {
   _unsubNetwork = networkState.on((next: string, prev: string | undefined) => {
     if (prev === undefined) return;
     if (next === "online" && prev !== "online") {
-      startAllSessions()
+      Promise.all([
+        startAllSessions(),
+        startDeviceRoster().catch((e: unknown) => {
+          console.warn("[folder-sync] device roster start failed:", e);
+        }),
+      ])
         .then(() => refreshEnabled())
         .catch((e: unknown) => {
           console.warn("[folder-sync] start sessions failed:", e);
@@ -55,7 +70,7 @@ export async function start(): Promise<void> {
         });
     }
     if (prev === "online" && next !== "online") {
-      stopAllSessions()
+      Promise.all([stopAllSessions(), stopDeviceRoster()])
         .then(() => refreshEnabled())
         .catch(() => {})
         .finally(() => {
@@ -73,15 +88,24 @@ export async function start(): Promise<void> {
       name: s.name,
       localRoot: s.localRoot,
       inviteUrl: inviteUrlFor(s),
+      readOnlyInviteUrl: readOnlyInviteUrlFor(s),
+      role: shareRoleOf(s),
       peers: [],
       lastSyncAt: s.lastSyncAt,
       paused: !!s.paused,
+      offlineRelay: !!s.offlineRelay,
+      ignoreRuleCount: 0,
     })),
   );
 
-  if (getState() === "online" && shares.length) {
-    await startAllSessions();
-    notifyServicesChanged();
+  if (getState() === "online") {
+    await startDeviceRoster().catch((e: unknown) => {
+      console.warn("[folder-sync] device roster start failed:", e);
+    });
+    if (shares.length) {
+      await startAllSessions();
+      notifyServicesChanged();
+    }
   }
 }
 
@@ -96,5 +120,5 @@ export async function stop(): Promise<void> {
   _unsubNetwork = null;
   status.setEnabled(false);
   status.setShares([]);
-  await stopAllSessions();
+  await Promise.all([stopAllSessions(), stopDeviceRoster()]);
 }

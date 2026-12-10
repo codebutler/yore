@@ -1543,6 +1543,7 @@ export class SkiaPainter {
             const metrics = glyphMetrics(glyph);
             const boundFilters = glyphFilterBoundsSupported(canvas);
             for (const layer of glyphIconLayers(glyph, content)) {
+              if (layer.role === "overlay") continue;
               const color =
                 layer.role === "base" && glyph.inheritForeground
                   ? foreground
@@ -1562,34 +1563,6 @@ export class SkiaPainter {
                   filters.push(shadow);
                   layerPaint.setImageFilter(shadow);
                 }
-                if (layer.role === "overlay") {
-                  const h = GLYPH_DEFAULTS.overlayHalo;
-                  const offsets: readonly (readonly [number, number])[] = [
-                    [h, 0],
-                    [-h, 0],
-                    [0, h],
-                    [0, -h],
-                  ];
-                  for (const [dx, dy] of offsets) {
-                    const filter = this.kit.ImageFilter.MakeDropShadow(
-                      dx,
-                      dy,
-                      0,
-                      0,
-                      this.#color({ token: "window" }, foreground),
-                      filters.at(-1) ?? null,
-                    );
-                    filters.push(filter);
-                  }
-                  const activeFilter = filters.at(-1);
-                  if (!activeFilter) throw new Error("Text shadow filter is missing");
-                  layerPaint.setImageFilter(activeFilter);
-                }
-                // Bound the source of each glyph's filter. Without this a
-                // cached desktop picture replays a desktop-sized scratch
-                // layer for every small icon. Rotated filter layers need an
-                // additional resampling footprint, so keep them unbounded.
-                // Tree display-list playback enforces the same matrix rule.
                 const margin = 1;
                 canvas.saveLayer(
                   layerPaint,
@@ -1728,7 +1701,58 @@ export class SkiaPainter {
               );
             });
           if (node.kind === "icon" && node.state.content.glyph) {
-            const badge = glyphBadge(node.state.content.glyph, content);
+            const glyph = node.state.content.glyph;
+            const boundFilters = glyphFilterBoundsSupported(canvas);
+            for (const layer of glyphIconLayers(glyph, content)) {
+              if (layer.role !== "overlay") continue;
+              const color = this.#glyphColor(1);
+              const filters = [];
+              const layerPaint = new this.kit.Paint();
+              try {
+                const h = GLYPH_DEFAULTS.overlayHalo;
+                const offsets: readonly (readonly [number, number])[] = [
+                  [h, 0],
+                  [-h, 0],
+                  [0, h],
+                  [0, -h],
+                ];
+                for (const [dx, dy] of offsets) {
+                  const filter = this.kit.ImageFilter.MakeDropShadow(
+                    dx,
+                    dy,
+                    0,
+                    0,
+                    this.#color({ token: "window" }, foreground),
+                    filters.at(-1) ?? null,
+                  );
+                  filters.push(filter);
+                }
+                const activeFilter = filters.at(-1);
+                if (!activeFilter) throw new Error("Text shadow filter is missing");
+                layerPaint.setImageFilter(activeFilter);
+                const margin = 1;
+                canvas.saveLayer(
+                  layerPaint,
+                  boundFilters
+                    ? this.kit.LTRBRect(
+                        layer.rect.left - margin,
+                        layer.rect.top - margin,
+                        layer.rect.right + margin,
+                        layer.rect.bottom + margin,
+                      )
+                    : undefined,
+                );
+                try {
+                  this.#icons.draw(canvas, layer.icon, layer.rect, color);
+                } finally {
+                  canvas.restore();
+                }
+              } finally {
+                layerPaint.delete();
+                for (const filter of filters.reverse()) filter.delete();
+              }
+            }
+            const badge = glyphBadge(glyph, content);
             if (badge) {
               paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));
               canvas.drawRect(this.#rect(badge.box), paint);

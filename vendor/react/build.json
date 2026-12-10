@@ -1,4 +1,4 @@
 {
   "packages": ["react", "react-reconciler"],
-  "expects": ["createContext", "createElement", "useState", "createReconciler", "DefaultEventPriority"]
+  "expects": ["createContext", "createElement", "useState", "createReconciler", "DefaultEventPriority", "useContext"]
 }

@@ -3,15 +3,24 @@
 // sync store/engine directly; inside a worker it forwards sync operations to
 // main over the worker RPC channel.
 
-import type { SyncCaller, SyncOptions, SyncShare } from "../../sync.ts";
+import type {
+  SyncCaller,
+  SyncDevice,
+  SyncInviteOptions,
+  SyncOptions,
+  SyncShare,
+} from "../../sync.ts";
 
 export interface SyncWorkerTransport {
   shares(): Promise<SyncShare[]>;
   createShare(name: string, options?: SyncOptions): Promise<SyncShare>;
   joinShare(invite: string, options?: SyncOptions): Promise<SyncShare>;
-  invite(id: string, options?: SyncCaller): Promise<string>;
+  invite(id: string, options?: SyncInviteOptions): Promise<string>;
   leaveShare(id: string, options?: SyncCaller): Promise<void>;
   setSharePaused(id: string, paused: boolean): Promise<void>;
+  setShareOfflineRelay(id: string, enabled: boolean): Promise<void>;
+  devices(): Promise<SyncDevice[]>;
+  joinFromDevice(deviceId: string, roomId: string, options?: SyncOptions): Promise<SyncShare>;
   pathState(path: string): string;
 }
 

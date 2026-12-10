@@ -15,8 +15,15 @@ export interface ReactElement {
   readonly key: string | null;
 }
 
+/** A portal (a reconciler's `createPortal`): children rendered elsewhere. */
+export interface ReactPortal {
+  readonly key: string | null;
+  readonly children: ReactNode;
+}
+
 export type ReactNode =
   | ReactElement
+  | ReactPortal
   | string
   | number
   | bigint
@@ -38,6 +45,8 @@ export type DependencyList = readonly unknown[];
 
 export interface Context<T> {
   readonly __contextValue?: T;
+  /** `<Ctx.Provider value={…}>…</Ctx.Provider>`: the value below it. */
+  readonly Provider: FunctionComponent<{ value: T; children?: ReactNode }>;
 }
 
 export function createElement<P>(
@@ -58,6 +67,7 @@ export function useMemo<T>(factory: () => T, deps: DependencyList): T;
 // oxlint-disable-next-line typescript/no-unsafe-function-type -- React's own contract: any callback.
 export function useCallback<T extends (...args: never[]) => unknown>(callback: T, deps: DependencyList): T;
 export function useRef<T>(initial: T): RefObject<T>;
+export function useContext<T>(context: Context<T>): T;
 export const version: string;
 
 // ── react-reconciler ──────────────────────────────────────────────────────
@@ -165,6 +175,9 @@ export interface Reconciler<Container> {
   updateContainer(element: ReactNode, root: OpaqueRoot, parent: null, callback: (() => void) | null): number;
   updateContainerSync(element: ReactNode, root: OpaqueRoot, parent: null, callback: (() => void) | null): number;
   flushSyncWork(): boolean;
+  /** `children` rendered into `container` (another host container), as part
+   *  of the tree that renders the portal. */
+  createPortal(children: ReactNode, container: Container, implementation: null, key: string | null): ReactPortal;
 }
 
 // The JSX namespace TypeScript checks `h(…)` elements against (classic

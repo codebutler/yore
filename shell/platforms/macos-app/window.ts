@@ -27,9 +27,24 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import { nativePerfDrive, nativePerfDriveTypes } from "./perf-drive.ts";
+import {
+  createDisplayPeriod,
+  createLoopWake,
+  IDLE_CHECK_MS,
+  IDLE_POLL_MS,
+  nextTurnDue,
+  waitWhileIdle,
+} from "./loop-pacing.ts";
+import {
+  beginNativePump,
+  nativeFrameProfileJson,
+  nativePhase,
+} from "../../../sdk/platform/native/window-host/frame-profile.ts";
+import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
-import { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import { UiEnvironment, type UiEnvironmentServices } from "../../../sdk/platform/ui-environment.ts";
 import { UiKeyboard } from "../../../sdk/platform/ui-keyboard.ts";
 import { ManualUiScheduler } from "../../../sdk/platform/ui-scheduler.ts";
 import { createSkiaWindowRenderer } from "../../../sdk/platform/native/window-host/skia-window-renderer.ts";
@@ -38,6 +53,41 @@ import {
   type NativeWindowHost,
   type NativeWindowPolicy,
 } from "../../../sdk/system/windows/internal/native-window-host.ts";
+
+/** `YORE_NATIVE_LOOP_SLEEP_MS=8` puts back the run loops' old pacing for a
+ *  measurement A/B: a fixed sleep after every turn, whatever the turn did
+ *  (a 20 ms turn still slept 8). Unset, the loops pace by the display
+ *  (loop-pacing.ts). */
+const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
+/** `YORE_NATIVE_IDLE_POLL_MS`: an idle loop's poll for input, ms, for a
+ *  measurement (`IDLE_CHECK_MS` for the app loop, `IDLE_POLL_MS` for the
+ *  one-window loop, by default). */
+const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]);
+
+function optionalNumber(value: string | undefined): number | null {
+  if (value === undefined || value === "") return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) throw new Error(`Not a duration: ${value}`);
+  return number;
+}
+
+/** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
+ *  the JavaScript event loop runs between turns). */
+function waitForTurn(milliseconds: number): Promise<void> {
+  return new Promise<void>((done) => setTimeout(done, milliseconds));
+}
+
+/** `YORE_NATIVE_FRAME_PROFILE_OUT=path.json` writes the native frame profile
+ *  (frame-profile.ts) when the app ends, with the Skia flush watch's callers
+ *  printed beside it when that runs (`YORE_SKIA_FLUSH_DEBUG=1`). */
+const FRAME_PROFILE_OUT = process.env["YORE_NATIVE_FRAME_PROFILE_OUT"];
+if (FRAME_PROFILE_OUT)
+  process.on("exit", () => {
+    const json = nativeFrameProfileJson();
+    if (json) writeFileSync(FRAME_PROFILE_OUT, json);
+    const flush = (globalThis as { yoreSkiaFlush?: { dump(): unknown } }).yoreSkiaFlush;
+    if (flush) flush.dump();
+  });
 
 function metrics(width: number, height: number) {
   return {
@@ -73,10 +123,30 @@ export interface StandaloneApp {
   mount(environment: UiEnvironment): Promise<StandaloneWindow>;
 }
 
+/** Reads a packaged asset. `now` is the same read done at once, for a
+ *  toolchain whose assets are local (`UiEnvironmentServices.assets.readNow`). */
+export interface AssetReader {
+  (path: string): Promise<ArrayBuffer>;
+  now?: (path: string) => ArrayBuffer;
+}
+
+function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
+  const now = readAsset.now;
+  return {
+    async read(path: string, signal?: AbortSignal) {
+      signal?.throwIfAborted();
+      const bytes = await readAsset(path);
+      signal?.throwIfAborted();
+      return new Uint8Array(bytes);
+    },
+    ...(now ? { readNow: (path: string) => new Uint8Array(now(path)) } : {}),
+  };
+}
+
 export async function runStandaloneWindow(
   native: ReturnType<typeof createNativeSkiaFromBindings>,
   layout: SkiaLayoutProvider,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
+  readAsset: AssetReader,
   app: StandaloneApp,
 ) {
   const fonts = await loadCoreFontAssets(readAsset);
@@ -106,14 +176,7 @@ export async function runStandaloneWindow(
     if (!surface) throw new Error("Could not allocate the native backing surface");
     return surface;
   }
-  const assets = {
-    async read(path: string, signal?: AbortSignal) {
-      signal?.throwIfAborted();
-      const bytes = await readAsset(path);
-      signal?.throwIfAborted();
-      return new Uint8Array(bytes);
-    },
-  };
+  const assets = assetService(readAsset);
   let surface = newSurface();
   const layoutEnvironment = {
     metrics: metrics(status.geometry.geometry.width, status.geometry.geometry.height),
@@ -209,13 +272,20 @@ export async function runStandaloneWindow(
       return mount;
     },
   );
-  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  // The scheduler's clock: each turn advances it, and a ticker while no turn
+  // runs (desktop lifecycle calls can await frames during launch and
+  // shutdown).
   let previousTime = performance.now();
-  const timer = setInterval(() => {
+  const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
     previousTime = now;
-  }, 8);
+  };
+  let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
+  const stopTicker = () => {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  };
   try {
     standalone = await app.mount(environment);
 
@@ -238,9 +308,14 @@ export async function runStandaloneWindow(
     function closed() {
       return closeState === "closed";
     }
+    const period = createDisplayPeriod(() => peer.displayBounds().refreshRate ?? null);
+    let due = performance.now();
+    stopTicker();
     for (;;) {
       if (closeFailure) throw closeFailure.cause;
       if (closed() || standalone.closed()) break;
+      advanceScheduler();
+      let busy = false;
       const root = standalone.root;
       if (fitInitial && root) {
         // Adopt the lead window's declared geometry once. Later windows keep
@@ -279,6 +354,7 @@ export async function runStandaloneWindow(
         const v = e.values;
         const kind = v[0];
         dirty = true;
+        busy = true;
         if (kind === 1) {
           requestClose(standalone);
           continue;
@@ -312,6 +388,7 @@ export async function runStandaloneWindow(
       for (const tree of trees) tree.flush();
       if (dirty) {
         dirty = false;
+        busy = true;
         try {
           const frame = peer.acquireFrame(status.geometry);
           try {
@@ -334,9 +411,20 @@ export async function runStandaloneWindow(
           dirty = true;
         }
       }
-      await new Promise<void>((done) => setTimeout(done, 8));
+      const nextDueMs = scheduler.nextDue();
+      const now = performance.now();
+      due = nextTurnDue({
+        busy: busy || nextDueMs === 0,
+        due,
+        now,
+        periodMs: period(),
+        nextDueMs,
+        idleMs: IDLE_POLL ?? IDLE_POLL_MS,
+      });
+      await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
     }
   } finally {
+    ticker ??= setInterval(advanceScheduler, 8);
     try {
       await standalone?.dispose();
     } finally {
@@ -347,7 +435,7 @@ export async function runStandaloneWindow(
           await environment.retirement.settled();
         }
       } finally {
-        clearInterval(timer);
+        stopTicker();
         stopRepaint();
         preferences.dispose();
         surface.dispose();
@@ -410,22 +498,21 @@ export interface StandaloneAppSpec {
 export async function runStandaloneApp(
   native: ReturnType<typeof createNativeSkiaFromBindings>,
   layout: SkiaLayoutProvider,
-  readAsset: (path: string) => Promise<ArrayBuffer>,
+  readAsset: AssetReader,
   spec: StandaloneAppSpec,
 ) {
   const fonts = await loadCoreFontAssets(readAsset);
   const text = new SkiaText(native.kit, fonts);
   const scheduler = new ManualUiScheduler();
   const keyboard = new UiKeyboard();
-  const assets = {
-    async read(path: string, signal?: AbortSignal) {
-      signal?.throwIfAborted();
-      const bytes = await readAsset(path);
-      signal?.throwIfAborted();
-      return new Uint8Array(bytes);
-    },
-  };
-  const app = native.createApp();
+  const assets = assetService(readAsset);
+  // A measuring drive that types needs the app's test hooks (5) to press
+  // keys through the OS.
+  const app = native.createApp(nativePerfDriveTypes() ? 5 : 0);
+  // Wakes the loop's idle wait for work scheduled or a window invalidated
+  // while it waits (an image landing, a timer's callback).
+  const wake = createLoopWake();
+  const stopScheduleWake = scheduler.onSchedule(wake.wake);
   const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
   // macOS's appearance (dark mode, reduced motion), read before the first
   // frame and on every pump, with the user's own choices over it.
@@ -466,6 +553,7 @@ export async function runStandaloneApp(
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
     },
+    invalidated: wake.wake,
   });
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
     promiseFrom(() => {
@@ -514,33 +602,109 @@ export async function runStandaloneApp(
     render.appearanceChanged();
   });
   spec.observe?.({ host, surfaceOf: render.surfaceOf });
-  // Desktop lifecycle calls can await frames during both launch and shutdown.
+  // The scheduler's clock. Each turn of the loop advances it; desktop
+  // lifecycle calls can also await frames during launch and shutdown, when
+  // no turn runs, so a ticker advances it then.
   let previousTime = performance.now();
-  const timer = setInterval(() => {
+  const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
     previousTime = now;
-  }, 8);
+  };
+  let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
+  const stopTicker = () => {
+    if (ticker) clearInterval(ticker);
+    ticker = null;
+  };
   let session: StandaloneSession | undefined;
   try {
     menuBar = spec.menuBar?.(app, host) ?? null;
     session = await spec.mount(environment, host, preferences);
     let started = false;
     const start: { failure: { error: unknown } | null } = { failure: null };
+    // `YORE_NATIVE_PERF_DRIVE`: a measuring script's input, one step a pump.
+    const drive = nativePerfDrive({
+      host,
+      input: (win, event) => {
+        render.input(win, event);
+      },
+      press: (win, key) => {
+        const os = host.nativeWindow(win);
+        if (!os || !app.menuTestHooks) throw new Error("perf keys: no key test hook");
+        app.menuTestHooks.press({ window: os, ...key, modifiers: [] });
+      },
+      snapshot: (win) => {
+        const image = render.surfaceOf(win).makeImageSnapshot();
+        try {
+          return image.encodeToBytes();
+        } finally {
+          image.delete();
+        }
+      },
+      quit: () => {
+        void spec.policy.quit();
+      },
+    });
+    const period = createDisplayPeriod(() => host.refreshRate());
+    // An idle loop's cheap check: the scheduler's due work runs, a measuring
+    // drive steps, and the host says whether OS input or a draw waits.
+    const idleCheck = () => {
+      advanceScheduler();
+      if (drive?.check()) return true;
+      return scheduler.nextDue() === 0 || host.pending();
+    };
+    let due = performance.now();
+    stopTicker();
     while (!session.closed()) {
-      preferences.updateOs(app.status());
-      host.pump();
-      if (!started) {
-        started = true;
-        session.started?.().catch((error: unknown) => {
-          start.failure = { error };
+      // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the wait and
+      // what runs during it are the sample's gap.
+      const endTurn = beginNativePump();
+      // A measuring drive is input every turn while it runs.
+      let busy = false;
+      try {
+        nativePhase("scheduler", advanceScheduler);
+        nativePhase("appPoll", () => {
+          preferences.updateOs(app.status());
         });
+        nativePhase("drive", () => {
+          if (drive?.step()) busy = true;
+        });
+        if (host.pump()) busy = true;
+        if (!started) {
+          started = true;
+          session.started?.().catch((error: unknown) => {
+            start.failure = { error };
+          });
+        }
+        if (start.failure) throw start.failure.error;
+        nativePhase("menuBar", () => {
+          menuBar?.refresh();
+        });
+      } finally {
+        endTurn();
       }
-      if (start.failure) throw start.failure.error;
-      menuBar?.refresh();
-      await new Promise<void>((done) => setTimeout(done, 8));
+      const nextDueMs = scheduler.nextDue();
+      const now = performance.now();
+      busy ||= nextDueMs === 0;
+      if (busy || LOOP_SLEEP_MS !== null) {
+        due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
+        await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now));
+        continue;
+      }
+      // Idle: wait for a reason to take the next turn (loop-pacing.ts).
+      await waitWhileIdle({
+        sleep: wake.sleep,
+        check: idleCheck,
+        nextDueMs: () => scheduler.nextDue(),
+        closed: () => session?.closed() ?? true,
+        now: () => performance.now(),
+        checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
+      });
+      due = performance.now();
     }
   } finally {
+    stopScheduleWake();
+    ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();
     menuBar = null;
     try {
@@ -553,7 +717,7 @@ export async function runStandaloneApp(
           await environment.retirement.settled();
         }
       } finally {
-        clearInterval(timer);
+        stopTicker();
         stopRepaint();
         preferences.dispose();
         host.dispose(session?.quit() ?? false);

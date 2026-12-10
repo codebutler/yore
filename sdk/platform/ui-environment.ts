@@ -58,6 +58,11 @@ export interface UiEnvironmentServices {
   readonly scheduler: UiScheduler;
   readonly assets: {
     read(path: string, signal?: AbortSignal): Promise<Uint8Array>;
+    /** The asset's bytes at once, for a host whose assets are local files or
+     *  in memory (a browser has none). A mask drawn before its icon arrived
+     *  is then loaded in that frame, within a budget, instead of drawing
+     *  blank. Throws when the asset does not exist. */
+    readNow?(path: string): Uint8Array;
     /** Browser SVG decoder for a CanvasKit host without SkSVGDOM. */
     rasterizeSvg?(
       bytes: Uint8Array,

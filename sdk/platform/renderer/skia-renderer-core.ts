@@ -1,6 +1,6 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
-import { flagLog } from "../perf-debug.ts";
+import { debugFlag, flagLog } from "../perf-debug.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -224,7 +224,7 @@ import {
   type SkiaScrollbarHover,
 } from "./skia-scrollbar.ts";
 import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
-import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
+import { beginMaskFrame, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
 import {
@@ -287,6 +287,23 @@ import { nextPointerPress } from "./pointer-press.ts";
  *  than any visible offset (a 2^-20 px error changes no 8-bit value), far
  *  coarser than floating-point drift (~1e-13 px). */
 const PLACEMENT_STEPS = 2 ** 20;
+/** Lengths that do not depend on content: an image box sized in them keeps
+ *  its size whatever the image's natural size turns out to be. */
+const CONTENT_INDEPENDENT_UNITS: ReadonlySet<string> = new Set([
+  "px",
+  "em",
+  "character",
+  "viewport-width",
+  "viewport-height",
+]);
+function imageBoxFixed(layout: LayoutState): boolean {
+  return (
+    !!layout.width &&
+    CONTENT_INDEPENDENT_UNITS.has(layout.width.unit) &&
+    !!layout.height &&
+    CONTENT_INDEPENDENT_UNITS.has(layout.height.unit)
+  );
+}
 
 /** A device coordinate within float drift of a whole pixel is that pixel, so
  *  `floor`/`ceil` of the raster's bounds cannot flip on rounding error. */
@@ -994,6 +1011,16 @@ export class SkiaTree {
   vectorRelease: { id: WidgetId; x: number; y: number; time: number; count: number } | null = null;
   richDrag: { id: WidgetId; pointerId: number } | null = null;
   readonly scrollOffsets = new Map<WidgetId, { left: number; top: number }>();
+  /** Images that finished loading since scroll offsets were last
+   *  reconciled, and whose natural size may move a scroll extent: their
+   *  scroll ancestors are clamped once, at the next frame's observation
+   *  (`reconcileLoadedImages`), not once per image. Each keeps the size
+   *  layout gave it when it landed (null: not laid out yet), so one whose
+   *  box the load does not change reconciles nothing. */
+  readonly #loadedImages = new Map<
+    WidgetId,
+    { readonly width: number; readonly height: number } | null
+  >();
   readonly imageSources = new Map<WidgetId, SkiaImageSource>();
   /** Video leases owned by this tree; the shared video host also has leases
    *  for other trees, so release needs this tree's complete live set. */
@@ -2210,7 +2237,21 @@ export class SkiaTree {
     const affected = new Set(changed);
     for (const [id, now] of nodes) {
       const was = before.get(id);
-      if (was !== now && !plainEqual(was, now)) affected.add(id);
+      if (was === now || plainEqual(was, now)) continue;
+      // A pointer moving between a tile and its glyph flips the hovered flag
+      // of nodes whose pixels never read it; like the layout delta's path,
+      // those are not damage (checked only when that flag moved, so a resize
+      // pays nothing). Root opacity is not excluded here (`false`):
+      // this snapshot also serves pictures that draw the root's opacity.
+      if (
+        was &&
+        was.hovered !== now.hovered &&
+        !changed.has(id) &&
+        this.scene.has(id) &&
+        unpaintedLayoutMetadataOnly(this.scene.get(id).kind, false, was, now)
+      )
+        continue;
+      affected.add(id);
     }
     for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
     const damage: Rect[] = [];
@@ -4347,6 +4388,7 @@ export class SkiaTree {
       },
       () => target.scale,
       () => target.invalidate?.(),
+      target.assets?.readNow?.bind(target.assets),
     );
     let cachedBase: ThemePalette | null = null;
     let cachedPaper: WindowFramePaperPalette | undefined;
@@ -4519,7 +4561,14 @@ export class SkiaTree {
         .then((result) => {
           if (this.stopped || this.imageJobs.get(node.id) !== job || result.state === "cancelled")
             return;
-          this.reconcileScrollOffsets();
+          // Only an image's natural size reaches layout (`imageSize`), and
+          // only when its box does not fix both sides.
+          if (
+            node.kind === "image" &&
+            !imageBoxFixed(node.state.layout) &&
+            !this.#loadedImages.has(node.id)
+          )
+            this.#loadedImages.set(node.id, this.#laidOutSize(node.id));
           if (treeStopped(this) || this.imageJobs.get(node.id) !== job) return;
           if (result.state === "error" && !this.reportedImageErrors.has(source)) {
             this.reportedImageErrors.add(source);
@@ -5242,15 +5291,16 @@ export class SkiaTree {
           ...this.scrollOffsets.keys(),
           ...this.documentScrollerIds(),
         ]),
-        // What imageSize, scrollOffset and scrollExtent answer from.
+        // What imageSize and scrollExtent answer from.
         inputs: [
           this.images.revision,
-          [...this.scrollOffsets],
           this.documentScrollerIds().map((id) => [
             id,
             this.documentScroller(id)?.scrollExtent ?? null,
           ]),
         ],
+        // What scrollOffset answers from: a scroll restyles nothing.
+        scrollOffsets: [...this.scrollOffsets],
       },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
@@ -5598,7 +5648,48 @@ export class SkiaTree {
     };
   }
 
+  /** The size the last layout gave `id`, or null when it has none yet. */
+  #laidOutSize(id: WidgetId): { readonly width: number; readonly height: number } | null {
+    if (!this.layout.has(id)) return null;
+    const { width, height } = this.layout.get(id).rect;
+    return { width, height };
+  }
+
+  /** Clamp the scroll offsets of the scrollers around images that loaded
+   *  since the last reconcile (once per frame, however many landed), and
+   *  only where an image's laid-out box changed: one that loads at the size
+   *  layout already gave it moves nothing. */
+  reconcileLoadedImages(): void {
+    if (!this.#loadedImages.size) return;
+    const loaded = [...this.#loadedImages];
+    this.#loadedImages.clear();
+    // Lay out with the new natural sizes (what `scrollTo` would do first).
+    this.flush();
+    if (treeStopped(this)) return;
+    // A layout worker answers later: until it has, no box is known to be
+    // unchanged, so every loaded image counts as changed.
+    const known = !(this.layout instanceof ThreadedSceneLayout) || this.layout.current;
+    const scrollers = new Set<WidgetId>();
+    for (const [id, before] of loaded) {
+      if (!attachedSceneNode(this, id)) continue;
+      const after = known ? this.#laidOutSize(id) : null;
+      if (before && after && before.width === after.width && before.height === after.height)
+        continue;
+      for (let parent = this.scene.get(id).parent; parent !== null; ) {
+        if (this.scrollOffsets.has(parent)) scrollers.add(parent);
+        parent = this.scene.get(parent).parent;
+      }
+    }
+    // Scroll callbacks may remove nodes, replace assets, or unmount the tree.
+    for (const id of scrollers) {
+      if (this.stopped) return;
+      const offset = this.scrollOffsets.get(id);
+      if (offset && attachedSceneNode(this, id)) this.scrollTo(id, offset.left, offset.top);
+    }
+  }
+
   reconcileScrollOffsets(): void {
+    this.#loadedImages.clear();
     // Scroll callbacks may remove nodes, replace assets, or unmount the tree.
     const ids = [...this.scrollOffsets.keys()];
     for (const id of ids) {
@@ -5893,11 +5984,7 @@ function jsonPreview(value: unknown, limit: number): string {
 }
 
 function applyDebugEnabled(): boolean {
-  try {
-    return storageHost().local.get("yore.skia.applyDebug") === "1";
-  } catch {
-    return false;
-  }
+  return debugFlag("yore.skia.applyDebug");
 }
 
 function attachedWindowBody(tree: SkiaTree, rootId: WidgetId) {
@@ -6910,6 +6997,7 @@ export class SkiaWidgetRenderer
     // make room for another window's.
     windowPictures.beginFrame();
     maskPictures.beginFrame();
+    beginMaskFrame(target.kit);
     for (const tree of trees)
       if (tree.stopped || this.#trees.get(tree.scene.rootId) !== tree)
         throw new Error("Skia tree is unmounted");
@@ -6952,6 +7040,10 @@ export class SkiaWidgetRenderer
           this.#observing = "flush";
           if (tree.motionActive) tree.flush();
           if (!current(tree)) return changed(tree, "flush");
+          // Scroll handlers run here, where a callback may retire the root.
+          this.#observing = "loaded images";
+          tree.reconcileLoadedImages();
+          if (!current(tree)) return changed(tree, "loaded images");
           this.#observing = "progress motion";
           this.observeProgressMotion(tree);
           if (!current(tree)) return changed(tree, "progress motion");

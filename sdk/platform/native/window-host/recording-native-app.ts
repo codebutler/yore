@@ -2,6 +2,7 @@
 // remember what they were told, and a test pushes the events the OS would
 // send. For host tests on a machine with no window server.
 
+import { NativeSkiaGeometryChanged } from "../skia/objects.ts";
 import type {
   NativeCursor,
   NativeHitRegion,
@@ -30,6 +31,16 @@ export class FakeOsWindow {
   onScreen = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
+  /** On screen, but the OS has no drawable to give (a present answers
+   *  false), as when a Metal layer's drawables run out. */
+  noDrawable = false;
+  /** Its output texture: the surface every frame of a geometry revision
+   *  draws on, and whether it holds the last frame presented. */
+  private output: {
+    readonly surface: ReturnType<SkiaTarget["kit"]["MakeSurface"]> & object;
+    readonly revision: number;
+    complete: boolean;
+  } | null = null;
   /** The display it is on (a test moves it to another). */
   display: { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number } = {
     bounds: { x: 0, y: 0, width: 1440, height: 900 },
@@ -128,22 +139,47 @@ export class FakeOsWindow {
         if (this.disposed) throw new Error("Native window disposed");
         return this.status();
       },
+      // Like the real window's output texture (metal.mm MetalHost::
+      // outputMode, every app window's default): one surface a geometry
+      // revision, at buffer age 1 once a present left a whole frame on it.
       acquireFrame: (geometry) => {
-        const surface = this.kit.MakeSurface(
-          geometry.surfacePixels.width,
-          geometry.surfacePixels.height,
-        );
-        if (!surface) throw new Error("no surface");
+        this.alive();
+        // As the host: a frame of a size the window no longer has is refused.
+        const now = this.status().geometry;
+        if (
+          geometry.surfacePixels.width !== now.surfacePixels.width ||
+          geometry.surfacePixels.height !== now.surfacePixels.height ||
+          geometry.geometry.scale !== now.geometry.scale
+        )
+          throw new NativeSkiaGeometryChanged("Native frame geometry changed before acquisition");
+        let output = this.output;
+        if (!output || output.revision !== this.revision) {
+          output?.surface.dispose();
+          this.output = null;
+          const surface = this.kit.MakeSurface(
+            geometry.surfacePixels.width,
+            geometry.surfacePixels.height,
+          );
+          if (!surface) throw new Error("no surface");
+          output = { surface, revision: this.revision, complete: false };
+          this.output = output;
+        }
+        const frame = output;
+        // As the host: the age says only whether a present completed on
+        // it. A frame drawn and released unpresented leaves it 1; the
+        // renderer knows its own frame did not finish.
+        const bufferAge: 0 | 1 = frame.complete ? 1 : 0;
         return {
           id: 0,
-          surface,
+          surface: frame.surface,
+          bufferAge,
+          retained: true,
           present: () => {
             this.presents++;
-            return this.onScreen;
+            frame.complete = true;
+            return this.onScreen && !this.noDrawable;
           },
-          release: () => {
-            surface.dispose();
-          },
+          release: () => {},
         };
       },
       capture: () => {},
@@ -212,6 +248,8 @@ export class FakeOsWindow {
       dispose: () => {
         if (this.disposed) return;
         this.disposed = true;
+        this.output?.surface.dispose();
+        this.output = null;
         this.os.disposed(this);
       },
     };
@@ -293,6 +331,7 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
       return handle;
     },
     events: () => queue.splice(0),
+    pending: () => queue.length,
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

@@ -353,3 +353,78 @@ test("an asynchronous failure does not stall later source jobs", async () => {
     completionMs: 8,
   });
 });
+
+test("a promoted key's waiting jobs run first, in their order", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const job = (name: string, key: string) =>
+    f.queue.enqueue(() => fixturePromise(() => void ran.push(name)), "read", false, key);
+  const jobs = [job("a", "x"), job("b", "y"), job("c", "z"), job("d", "y")];
+  f.queue.promote("y");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["b", "d", "a", "c"]);
+});
+
+test("soon runs a job at once until the jobs run that way spend a slice budget", async () => {
+  const f = fixture();
+  let at = 0;
+  const now: number[] = [];
+  const job = () =>
+    f.queue.soon(
+      () =>
+        fixturePromise(() => {
+          f.cost(0.8);
+          now.push(++at);
+        }),
+      "source",
+    );
+  const jobs = [job(), job(), job(), job()];
+  // 0.8 + 0.8 + 0.8 passes the 2 ms budget: the fourth waits for a slice.
+  expect(now).toEqual([1, 2, 3]);
+  f.frame();
+  await Promise.all(jobs);
+  expect(now).toEqual([1, 2, 3, 4]);
+});
+
+test("jobs promoted between slices keep the order they were promoted in", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const jobs = ["a", "b", "c", "d"].map((name) =>
+    f.queue.enqueue(() => fixturePromise(() => void ran.push(name)), "read", false, name),
+  );
+  f.queue.promote("c");
+  f.queue.promote("d");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["c", "d", "a", "b"]);
+});
+
+test("a key promoted again, or never queued, moves nothing; one promoted after a slice moves again", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const job = (name: string, key: string) =>
+    f.queue.enqueue(
+      () =>
+        fixturePromise(() => {
+          ran.push(name);
+          f.cost(1.5);
+        }),
+      "read",
+      false,
+      key,
+    );
+  const jobs = [job("a", "x"), job("b", "y"), job("c", "z"), job("d", "y")];
+  f.queue.promote("y");
+  f.queue.promote("y");
+  f.queue.promote("absent");
+  f.queue.promote("z");
+  // 1.5 ms a job: the first slice runs two (b, d), leaving c then a.
+  f.frame();
+  expect(ran).toEqual(["b", "d"]);
+  // After the slice the promoted front waits like any job: x goes first.
+  f.queue.promote("x");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["b", "d", "a", "c"]);
+});

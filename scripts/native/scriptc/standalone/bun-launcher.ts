@@ -1,7 +1,9 @@
 // A packaged app run by a Bun-compiled executable inside its `.app`
 // (`build-app.ts --bun`), until ScriptC compiles apps: the native library is
 // the bundle's own (Contents/Resources/native), loaded through FFI, and
-// layout is Yoga's wasm. A Wrench package's VMs run in the Wren worker over
+// layout is native Yoga when the bundle carries libyore-yoga.dylib, else
+// Yoga's wasm (an executable compiled ahead of time interprets wasm, which
+// makes a relayout ~50x slower there). A Wrench package's VMs run in the Wren worker over
 // its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
 // entry points compiled into the executable beside main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
@@ -9,12 +11,15 @@
 // are read from the bundle's `Contents/Resources/app`
 // (`Symbol.for("yore.packaged.resources")`, set from `process.execPath` before
 // this module loads).
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
+import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
+import { nativeYogaOr } from "../yoga/bun-engine.ts";
 import { runPackagedAppOn } from "../../../../shell/platforms/macos-app/run.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
@@ -41,6 +46,17 @@ function started(name: string, worker: Worker): Worker {
     process.exit(1);
   });
   return worker;
+}
+
+/** The layout engine: native Yoga from the bundle (or `YORE_YOGA_LIBRARY`),
+ *  unless `YORE_YOGA_ENGINE=wasm` asks for the wasm engine, there is no
+ *  library, or the library does not load (a stale bridge ABI: warned once,
+ *  `nativeYogaOr`). */
+function layoutEngine(contents: string): LayoutYogaEngine {
+  if (process.env.YORE_YOGA_ENGINE === "wasm") return wasmYogaEngine;
+  const library =
+    process.env.YORE_YOGA_LIBRARY ?? join(contents, "Resources/native/libyore-yoga.dylib");
+  return nativeYogaOr(library, wasmYogaEngine);
 }
 
 /** The resource root's path (a `file:` URL the executable set). */
@@ -71,9 +87,13 @@ export async function runBunPackagedApp(
       () => started("bidi-worker.mjs", new Worker("./bidi-worker.mjs")),
       {
         native: () => createNativeSkia(library, undefined, { systemFontFallback: true }),
-        layout: { engine: wasmYogaEngine, threaded: false },
+        layout: { engine: layoutEngine(contents), threaded: false },
         async readAsset(path) {
           const bytes = await readFile(join(root, path));
+          return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        },
+        readAssetNow(path) {
+          const bytes = readFileSync(join(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
         storage: createNativeStorage,

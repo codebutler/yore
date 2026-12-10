@@ -157,6 +157,10 @@ export interface NativeSkiaStatus {
   outputTexture?: boolean;
   /** Presents the output texture skipped for want of a drawable. */
   skippedPresents?: number;
+  /** The layer's `displaySyncEnabled`: always true, so every present waits
+   *  for the display's refresh and no frame tears (metal.mm checks it at
+   *  each present). */
+  displaySync?: boolean;
 }
 /** One presented frame's GPU time, from Metal command-buffer timestamps
  * (metal.mm `GpuAttribution::measure`). All in ms. GPU-timeline stamps
@@ -204,6 +208,11 @@ export interface NativeSkiaEvent {
 }
 export interface NativeSkiaAcquiredFrame extends SkiaDesktopAcquiredFrame {
   readonly id: number;
+  /** The surface outlives the frame: it is the window's output texture
+   *  (metal.mm MetalHost::outputMode), which keeps what was drawn on it
+   *  until the window's geometry changes. False on the direct path, whose
+   *  surface is the drawable and is gone once the frame is released. */
+  readonly retained: boolean;
   /** Shows the frame (`damage` defaults to all of it). False when the host
    * had no drawable to show it in: the surface keeps the frame, and the next
    * present shows it, so a caller with nothing new to draw should present
@@ -255,6 +264,13 @@ export interface NativeMetalTestHooks {
   drawablePixel(x: number, y: number): number[];
   /** What the window's hit test answers SDL at (x, y), window points. */
   hitTest(x: number, y: number): NativeHitRegionKind;
+  /** The resize hold (metal.mm `MetalApp::holdResize`): whether this window
+   *  waits in it for its new-size frame, and whether any hold is open. */
+  resizeHold(): { waiting: boolean; open: boolean };
+  /** Spins the main run loop in AppKit's event-tracking mode for `ms`, as a
+   *  nested tracking loop (a live resize, an open menu) does: no SDL pump,
+   *  no JavaScript in between. */
+  runTrackingLoop(ms: number): void;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -320,6 +336,10 @@ export interface NativeSkiaApp {
   events(): NativeSkiaAppEvent[];
   /** The system's appearance and whether this app is frontmost. */
   status(): { dark: boolean; reducedMotion: boolean; active: boolean };
+  /** Takes the system's input into the app's queue and answers how many
+   *  events wait for `events` (cheaper than `status`: a run loop with
+   *  nothing to do asks this between turns). */
+  pending(): number;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -436,8 +456,14 @@ export interface NativeSkiaWindow {
    *  `modal` blocks the parent's input and needs a parent. */
   setParent(parent: NativeSkiaWindow | null, modal: boolean): void;
   screenRect(): NativeScreenRect;
-  /** The window's display, screen points, and its scale. */
-  displayBounds(): { bounds: NativeScreenRect; usable: NativeScreenRect; scale: number };
+  /** The window's display, screen points, its scale, and its highest
+   *  refresh rate in Hz (absent when the host cannot tell). */
+  displayBounds(): {
+    bounds: NativeScreenRect;
+    usable: NativeScreenRect;
+    scale: number;
+    refreshRate?: number;
+  };
   textInput(
     rect: { left: number; top: number; width: number; height: number } | null,
     active?: boolean,
@@ -1800,14 +1826,19 @@ export function createNativeSkiaFromBindings(
     },
   };
   const makeFromFontProvider = kit.ParagraphBuilder.MakeFromFontProvider.bind(kit.ParagraphBuilder);
+  // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
+  // `YORE_SKIA_GPU_TIME=1` in this process's environment when the window, or
+  // the many-window app, is made. Off, Skia draws on the raw Metal queue and
+  // nothing is timed.
+  function gpuTimeRequested(): boolean {
+    return (
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+        ?.YORE_SKIA_GPU_TIME === "1"
+    );
+  }
   function createWindow(width = 1024, height = 720, failureStage = 0): NativeSkiaWindow {
     live();
-    // The native GPU-time instrument (metal.mm GpuAttribution) is opt-in:
-    // `YORE_SKIA_GPU_TIME=1` in this process's environment when the window
-    // is made. Off, Skia draws on the raw Metal queue and nothing is timed.
-    const gpuTime =
-      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-        ?.YORE_SKIA_GPU_TIME === "1";
+    const gpuTime = gpuTimeRequested();
     // The persistent output texture (metal.mm MetalHost::outputMode):
     // `YORE_METAL_OUTPUT_TEXTURE=1` or `=0` when the window is made; otherwise
     // the library's build-time default.
@@ -1855,7 +1886,7 @@ export function createNativeSkiaFromBindings(
     // Acquired frame id -> the profiled frame's start, until its GPU time arrives.
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
-    const pollValues = new Float64Array(25);
+    const pollValues = new Float64Array(26);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
     let frameCallback: NativeSkiaCallback | null = null;
@@ -1892,6 +1923,11 @@ export function createNativeSkiaFromBindings(
             if (!kind) throw new Error("Unknown native hit test result");
             return kind;
           },
+          resizeHold: () => {
+            const out = hook(6);
+            return { waiting: out[0] === 1, open: out[1] === 1 };
+          },
+          runTrackingLoop: (ms: number) => void hook(7, Math.round(ms)),
         })
       : undefined;
     const window: NativeSkiaWindow = {
@@ -2002,6 +2038,7 @@ export function createNativeSkiaFromBindings(
           gpuFrames,
           outputTexture: requiredNumberAt(v, 23, "Skia native output") !== 0,
           skippedPresents: requiredNumberAt(v, 24, "Skia native output"),
+          displaySync: requiredNumberAt(v, 25, "Skia native output") !== 0,
         };
         if (previousRevision !== latest.revision) resizeLog("geometry", latest);
         return latest;
@@ -2073,6 +2110,7 @@ export function createNativeSkiaFromBindings(
           id,
           surface,
           bufferAge,
+          retained: receipt !== surface,
           present(damage: OutputDamage = FULL_DAMAGE) {
             if (released) throw new Error("Frame released");
             let rects = fullRects,
@@ -2192,12 +2230,16 @@ export function createNativeSkiaFromBindings(
       },
       displayBounds() {
         assertWindow();
-        const v = new Float64Array(9);
+        // A tenth value asks for the refresh rate; a library that predates it
+        // leaves it 0 (unknown).
+        const v = new Float64Array(10);
         status(s.ys_window_display(h, v, v));
+        const refreshRate = v[9] ?? 0;
         return {
           bounds: rectAt(v, 0),
           usable: rectAt(v, 4),
           scale: requiredNumberAt(v, 8, "Skia native display"),
+          ...(refreshRate > 0 ? { refreshRate } : {}),
         };
       },
       textInput(rect, active = rect !== null) {
@@ -2459,7 +2501,8 @@ export function createNativeSkiaFromBindings(
    *  `failureStage` as `createWindow`'s, applied to each window (5: test hooks). */
   function createApp(failureStage = 0): NativeSkiaApp {
     live();
-    let a = allocated(s.ys_app_create(failureStage));
+    // Its windows share one queue, so the instrument is the app's.
+    let a = allocated(s.ys_app_create(failureStage, gpuTimeRequested() ? 1 : 0));
     const members = new Map<number, NativeSkiaWindow>();
     const membership: NativeAppMembership = {
       adopt: (handle, window) => void members.set(handle, window),
@@ -2538,6 +2581,12 @@ export function createNativeSkiaFromBindings(
             return { ...event, window: handle === 0 ? null : (members.get(handle) ?? null) };
           },
         );
+      },
+      pending() {
+        assertApp();
+        const count = s.ys_app_pending(a);
+        status(count);
+        return count;
       },
       status() {
         assertApp();

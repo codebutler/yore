@@ -36,6 +36,13 @@ hashes and native provenance, copies non-system dynamic dependencies, rewrites
 load paths, and ad-hoc signs and verifies the bundle. Xcode command-line tools
 are required on the packaging machine only. Existing output paths are refused.
 
+A single app's bundle (`scripts/native/scriptc/standalone/build-app.ts <app>
+--bun --bundle <out>.app --library <libyore-skia.dylib>`) makes the same
+source and provenance check before it compiles anything. A library built from
+an earlier revision is refused, naming the native source that changed, instead
+of failing at launch on a symbol it lacks (`ys_app_pending`, for one). Build a
+current one with `build-skia-ffi.mjs` as above.
+
 Resources come from an explicit set of tracked directories; local profiles,
 credentials, node_modules, build caches and verification screenshots are not
 included. Changes to tracked files are included, so commit the intended release

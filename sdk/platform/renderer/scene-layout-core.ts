@@ -10,7 +10,7 @@ import type { LayoutYogaEngine } from "./yoga-engine.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
-import { storageHost } from "../storage-host.ts";
+import { debugFlag } from "../perf-debug.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -170,7 +170,13 @@ export interface SceneLayoutChanges {
   /** Every node `imageSize`, `scrollOffset` or `scrollExtent` may answer
    *  for: every other node answers nothing. */
   readonly measuredOutside: ReadonlySet<WidgetId>;
+  /** A plain value that changes whenever one of them may answer otherwise:
+   *  a flush then visits them (with what changed) and lays every box out. */
   readonly inputs: unknown;
+  /** What `scrollOffset` answers from, when it is not in `inputs`. An offset
+   *  moves boxes but restyles none, so a change to it alone still lets a
+   *  flush restyle only what changed; every box is laid out again. */
+  readonly scrollOffsets?: unknown;
 }
 
 /** One settled pass's per-node results, which a sparse pass updates in place:
@@ -322,11 +328,7 @@ const NO_BOX: Rect = Object.freeze({ left: 0, top: 0, width: 0, height: 0, right
  *  style, so a change that restyles more than it touched names the input that
  *  did it (#2014). Off where no storage is bound (a layout worker, a test). */
 function layoutMemoDebug(): boolean {
-  try {
-    return storageHost().local.get("yore.skia.layoutMemoDebug") === "1";
-  } catch {
-    return false;
-  }
+  return debugFlag("yore.skia.layoutMemoDebug");
 }
 
 /** Whether a style holds a length that resolves against its containing
@@ -426,6 +428,9 @@ export class EngineSceneLayout implements LaidOutScene {
    */
   readonly #resolvedStyles = new Map<WidgetId, ResolvedStyleMemo>();
   readonly #placedStyles = new Map<WidgetId, PlacedStyleMemo>();
+  /** Whether each node's last placement read its containing block's size (a
+   *  percentage or `fill`): only then does a new size there change it. */
+  readonly #readsContaining = new Map<WidgetId, boolean>();
   readonly #inlineHugDependents = new Map<WidgetId, Set<WidgetId>>();
   #inlineDependencyVisits = 0;
   #environmentKey: unknown = null;
@@ -444,6 +449,8 @@ export class EngineSceneLayout implements LaidOutScene {
     readonly revision: number;
     readonly unrested: ReadonlySet<WidgetId>;
     readonly inputs: unknown;
+    readonly scrollOffsets: unknown;
+    readonly measuredOutside: ReadonlySet<WidgetId>;
   } | null = null;
   #visited = 0;
 
@@ -468,6 +475,7 @@ export class EngineSceneLayout implements LaidOutScene {
   #forgetStyles(): void {
     this.#resolvedStyles.clear();
     this.#placedStyles.clear();
+    this.#readsContaining.clear();
     this.#inlineHugDependents.clear();
     // Every node styles again: no flush may skip one.
     this.#since = null;
@@ -553,6 +561,8 @@ export class EngineSceneLayout implements LaidOutScene {
         ])
           for (const id of set) if (gone(id)) set.delete(id);
       }
+      for (const id of this.#readsContaining.keys())
+        if (!this.#orderIndex.has(id)) this.#readsContaining.delete(id);
     }
     this.#structure = { scene, revision: scene.structureRevision };
     const order = this.#order;
@@ -654,18 +664,48 @@ export class EngineSceneLayout implements LaidOutScene {
     const since = this.#since;
     this.#since = null;
     const changes = environment.changes;
-    if (since && changes && sparseAllowed() && plainEqual(since.inputs, changes.inputs)) {
+    // A scroll, or an outside answer (an image's size, a scroll extent),
+    // may move boxes since the last flush: then none is laid out in place.
+    let moved = true;
+    if (since && changes && sparseAllowed()) {
+      const sameInputs = plainEqual(since.inputs, changes.inputs);
+      moved = !sameInputs || !plainEqual(since.scrollOffsets, changes.scrollOffsets);
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
+        const parents = new Set<WidgetId>();
         const attached = (id: WidgetId) => this.#orderIndex.has(id);
         for (const id of touched) {
           if (!attached(id)) continue;
           found.add(id);
           const node = scene.get(id);
-          if (node.parent !== null) found.add(node.parent);
-          for (const child of node.children) found.add(child);
+          if (node.parent !== null) {
+            found.add(node.parent);
+            parents.add(node.parent);
+          }
+          // Its children read its style, which the pass follows as it goes,
+          // and their place among their siblings: only a child that is new,
+          // that became or stopped being first or last, or whose placement
+          // read its siblings (`hugsThrough`: the row's only grower) places
+          // anew (a windowed list keeps most of its rows when rows turn over).
+          const children = node.children;
+          for (let index = 0; index < children.length; index++) {
+            const child = checkedInvariant(children[index], "required children[index]");
+            const remembered = this.#resolvedStyles.get(child);
+            if (
+              !remembered ||
+              this.#placedStyles.get(child)?.deps.hugsThrough !== undefined ||
+              remembered.firstSibling !== (index === 0) ||
+              remembered.lastSibling !== (index === children.length - 1)
+            )
+              found.add(child);
+          }
         }
+        // A sibling whose placement read its row's other children
+        // (`hugsThrough`: whether it is the only grower) reads a changed one.
+        for (const parent of parents)
+          for (const sibling of scene.get(parent).children)
+            if (this.#placedStyles.get(sibling)?.deps.hugsThrough !== undefined) found.add(sibling);
         // A node not at rest now or last time is visited only if its answer
         // changed: a hover keeps every sibling's parentHovered as it was.
         const interactionChanged = (id: WidgetId) => {
@@ -677,6 +717,13 @@ export class EngineSceneLayout implements LaidOutScene {
           )
             found.add(id);
         };
+        // Only a node the environment measures from outside, now or last
+        // flush, may answer otherwise when the inputs change: visit those,
+        // not the tree (an image that loads restyles itself, not every tile
+        // beside it).
+        if (!sameInputs)
+          for (const set of [since.measuredOutside, changes.measuredOutside])
+            for (const id of set) if (attached(id)) found.add(id);
         for (const id of since.unrested) interactionChanged(id);
         for (const id of changes.unrested) interactionChanged(id);
         seeds = found;
@@ -871,6 +918,12 @@ export class EngineSceneLayout implements LaidOutScene {
           const remembers =
             resolved.layout.mode !== "flow" && (node.parent === null || !flows.has(node.parent));
           const placed = remembers ? this.#placedStyles.get(id) : undefined;
+          this.#readsContaining.set(
+            id,
+            placed && placed.deps.layout === resolved.layout && placed.deps.paint === resolved.paint
+              ? placed.deps.readsContaining
+              : readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
+          );
           if (
             placed &&
             placed.deps.layout === resolved.layout &&
@@ -1659,7 +1712,8 @@ export class EngineSceneLayout implements LaidOutScene {
         // nodes lay out anew, in the maps of the pass before (#2014).
         // Not after a structural change: a box moved into a hidden subtree
         // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
-        const inPlace = sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow;
+        const inPlace =
+          sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !moved;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
         const nextStyles = inPlace ? previousStyles : new Map<WidgetId, unknown>();
         const nextOrigins = inPlace
@@ -1986,7 +2040,10 @@ export class EngineSceneLayout implements LaidOutScene {
             const node = scene.get(id);
             if (node.kind === "window-body")
               sizeChanged(previousViewports.get(id), viewportRects.get(id), id);
-            else if (node.parent !== null)
+            // A containing block's new size changes only a node that read it
+            // (a percentage or `fill`): a tile placed in px under a frame
+            // that is new this pass is placed as it will be next pass.
+            else if (node.parent !== null && this.#readsContaining.get(id) !== false)
               sizeChanged(
                 previous.get(node.parent)?.contentRect,
                 next.get(node.parent)?.contentRect,
@@ -2040,6 +2097,8 @@ export class EngineSceneLayout implements LaidOutScene {
                   revision: scene.revision,
                   unrested: new Set(changes.unrested),
                   inputs: plainClone(changes.inputs),
+                  scrollOffsets: plainClone(changes.scrollOffsets),
+                  measuredOutside: new Set(changes.measuredOutside),
                 }
               : null;
           return;

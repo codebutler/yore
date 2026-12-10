@@ -33,6 +33,7 @@ gpuTest("an app presents to two windows and routes events by window", async () =
       const blueHooks = required(blue.testHooks, "stage-5 app windows have test hooks");
       await presentColor(owner, red, [255, 0, 0]);
       await presentColor(owner, blue, [0, 0, 255]);
+      expect([red.poll().displaySync, blue.poll().displaySync]).toEqual([true, true]);
       expect(redHooks.drawablePixel(10, 10)).toEqual([255, 0, 0, 255]);
       expect(blueHooks.drawablePixel(10, 10)).toEqual([0, 0, 255, 255]);
       // Each window keeps its own frame: presenting blue did not touch red.
@@ -96,9 +97,110 @@ gpuTest("the one-window createWindow still works beside no app", async () => {
     try {
       await presentColor(owner, window, [0, 200, 0]);
       expect(required(window.testHooks, "hooks").drawablePixel(5, 5)).toEqual([0, 200, 0, 255]);
+      // Presents wait for the display's refresh: no frame tears.
+      expect(window.poll().displaySync).toBe(true);
       expect(() => owner.createApp()).toThrow();
     } finally {
       window.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTest("an app made with YORE_SKIA_GPU_TIME=1 times its windows' frames", async () => {
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  const previous = process.env.YORE_SKIA_GPU_TIME;
+  try {
+    for (const timed of [true, false]) {
+      if (timed) process.env.YORE_SKIA_GPU_TIME = "1";
+      else delete process.env.YORE_SKIA_GPU_TIME;
+      const app = owner.createApp();
+      try {
+        const window = app.createWindow({ width: 200, height: 150 });
+        await presentColor(owner, window, [40, 80, 120]);
+        // The present's completion lands the timing; poll until it does.
+        const deadline = performance.now() + 3000;
+        while (timed && !(window.poll().gpuFrameMs ?? 0) && performance.now() < deadline)
+          await Bun.sleep(2);
+        const status = window.poll();
+        if (timed) {
+          expect(status.gpuFrameMs).toBeGreaterThan(0);
+          expect(status.gpuTimedFrames).toBeGreaterThan(0);
+        } else {
+          expect([status.gpuTimedFrames, status.gpuFrameMs]).toEqual([0, 0]);
+        }
+        window.dispose();
+      } finally {
+        app.dispose();
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.YORE_SKIA_GPU_TIME;
+    else process.env.YORE_SKIA_GPU_TIME = previous;
+    owner.dispose();
+  }
+});
+
+gpuTest("a resize the app asks for presents with its new-size frame, or lets go", async () => {
+  // metal.mm MetalApp::holdResize: the new bounds wait in a Core Animation
+  // transaction for the window's next present, at most 100 ms.
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      const window = app.createWindow({ width: 200, height: 150 });
+      const hooks = required(window.testHooks, "stage-5 app windows have test hooks");
+      await presentColor(owner, window, [255, 0, 0]);
+      // Resized, then presented at the new size: the hold ends with it.
+      window.resize(240, 170);
+      await presentColor(owner, window, [0, 0, 255]);
+      expect(hooks.drawablePixel(230, 160)).toEqual([0, 0, 255, 255]);
+      // Resized and never presented: a later poll lets the bounds go, and
+      // the next frame presents as usual.
+      window.resize(260, 180);
+      await Bun.sleep(150);
+      window.poll();
+      await presentColor(owner, window, [0, 160, 0]);
+      expect(hooks.drawablePixel(250, 170)).toEqual([0, 160, 0, 255]);
+      // A window closed while its resize is held leaves the hold.
+      const other = app.createWindow({ width: 120, height: 90 });
+      await presentColor(owner, other, [10, 10, 10]);
+      other.resize(140, 100);
+      other.dispose();
+      window.resize(280, 190);
+      await presentColor(owner, window, [200, 200, 0]);
+      expect(hooks.drawablePixel(270, 185)).toEqual([200, 200, 0, 255]);
+      // A present inside a held resize keeps display sync on as well.
+      expect(window.poll().displaySync).toBe(true);
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+
+      // A held present that finds no drawable gives the hold up at once,
+      // rather than keeping the bounds (and every other held window's)
+      // until the hold expires.
+      window.resize(300, 200);
+      expect(hooks.resizeHold()).toEqual({ waiting: true, open: true });
+      hooks.dropNextDrawable();
+      const skipped = window.acquireFrame(window.poll().geometry);
+      skipped.surface.getCanvas().clear(owner.kit.Color(0, 0, 0));
+      expect(skipped.present()).toBe(false);
+      skipped.release();
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+      await presentColor(owner, window, [0, 200, 200]);
+      expect(hooks.drawablePixel(290, 195)).toEqual([0, 200, 200, 255]);
+
+      // A hold nothing presents for ends when it expires even if nothing
+      // pumps or polls: AppKit's tracking loops (a live resize, an open
+      // menu) run the run loop and no JavaScript.
+      window.resize(320, 210);
+      expect(hooks.resizeHold().open).toBe(true);
+      hooks.runTrackingLoop(250);
+      expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+      await presentColor(owner, window, [90, 0, 90]);
+      expect(hooks.drawablePixel(310, 205)).toEqual([90, 0, 90, 255]);
+      window.dispose();
+    } finally {
+      app.dispose();
     }
   } finally {
     owner.dispose();

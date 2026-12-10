@@ -13,8 +13,9 @@ import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import {
   copyNativeLibrary,
   signBundle,
-  nativeBuildRecord,
+  verifiedNativeBuild,
 } from "../../package-compiled-desktop.mjs";
+import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { infoPlist, type PlistManifest } from "./info-plist.ts";
 import { renderAppIcon } from "./app-icon.ts";
 import { fileURLToPath } from "node:url";
@@ -79,7 +80,8 @@ async function repositoryPackageJson(): Promise<unknown> {
 /** Writes `<out>` (a new `.app`) for app `id`: `executable` as
  *  `Contents/MacOS/<Label>`, `resources` (a directory, or a file) under
  *  `Contents/Resources/app`, `library` (a built libyore-skia.dylib, beside
- *  its manifest.json) and its SDL, and `rtc` when given, under
+ *  its manifest.json) and its SDL, and `rtc` and `yoga` (libyore-yoga.dylib,
+ *  native layout for a Bun-compiled executable) when given, under
  *  `Contents/Resources/native`; then signs and verifies the bundle. */
 export async function bundleApp(options: {
   id: string;
@@ -87,6 +89,7 @@ export async function bundleApp(options: {
   resources: string;
   library: string;
   rtc?: string;
+  yoga?: string;
   out: string;
   /** The bundle's version; package.json's when absent (one is required). */
   version?: string;
@@ -102,9 +105,11 @@ export async function bundleApp(options: {
   const manifest = bundleManifest(options.id);
   const version = bundleVersion(options.version, await repositoryPackageJson());
   const library = resolve(options.library);
-  const record = nativeBuildRecord.parse(
-    JSON.parse(await readFile(join(dirname(library), "manifest.json"), "utf8")),
-  );
+  // A library built from another revision fails here, naming the source
+  // that differs, rather than at launch with a missing symbol.
+  const record = await verifiedNativeBuild(library);
+  // So is a Yoga library built from another bridge or Yoga revision.
+  if (options.yoga) await verifiedYogaBuild(resolve(options.yoga));
   await mkdir(dirname(out), { recursive: true });
   const staging = await mkdtemp(join(dirname(out), ".yore-bundle-"));
   const contents = join(staging, "Contents");
@@ -126,6 +131,11 @@ export async function bundleApp(options: {
       throw new Error("Expected libyore-skia.dylib: " + library);
     await copyNativeLibrary(resolve(dirname(library), record.sdl.path), native, copied);
     if (options.rtc) await copyNativeLibrary(resolve(options.rtc), native, copied);
+    if (options.yoga) {
+      const yoga = await copyNativeLibrary(resolve(options.yoga), native, copied);
+      if (basename(yoga) !== "libyore-yoga.dylib")
+        throw new Error("Expected libyore-yoga.dylib: " + options.yoga);
+    }
     signBundle(staging);
     await rename(staging, out);
   } catch (error) {

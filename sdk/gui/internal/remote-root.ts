@@ -14,6 +14,7 @@
 // stays on main.
 
 import { requiredValue } from "./invariant.ts";
+import { debugFlag } from "../../platform/perf-debug.ts";
 import { isWidgetEventResponse } from "./widget-event-response.ts";
 import type { UiHostServices } from "./host-services.ts";
 import type { UiEnvironment } from "../../platform/ui-environment.ts";
@@ -37,7 +38,6 @@ import type {
 } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
 import { effect, root, type Dispose as SignalDispose } from "../../std/signal.ts";
-import { readPersistentValue } from "../../platform/renderer/persistent-storage.ts";
 import type { Dispose, StatePatch, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
@@ -690,8 +690,8 @@ export class RemoteRoot implements WidgetRoot {
       }
       flushDisposals();
       if (!batch.length) return;
-      const bulkDebug = readPersistentValue("yore.apps.patchBulkDebug") === "1";
-      const workerDebug = readPersistentValue(APP_WORKER_DEBUG) === "1";
+      const bulkDebug = debugFlag("yore.apps.patchBulkDebug");
+      const workerDebug = debugFlag(APP_WORKER_DEBUG);
       const summary =
         bulkDebug || workerDebug
           ? {

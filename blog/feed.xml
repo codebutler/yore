@@ -242,7 +242,9 @@
     <category term="glyphs"/>
     <category term="compilers"/>
     <category term="standalone"/>
-    <summary>Glyphs was supposedly three compiler fixes away from a native ScriptC build. Fixing them in Yore&#39;s fork showed what the three had been hiding: about 128 more, across dozens of unrelated compiler features. Three days later Bun&#39;s own ahead-of-time compiler built all six standalone apps in seconds.</summary>
+    <category term="performance"/>
+    <category term="metal"/>
+    <summary>Glyphs was supposedly three compiler fixes away from a native ScriptC build. Fixing them in Yore&#39;s fork showed what the three had been hiding: about 128 more, across dozens of unrelated compiler features. Three days later Bun&#39;s own ahead-of-time compiler built all six standalone apps in seconds, and making Glyphs fast took scroll from 60 ms a frame to 12.</summary>
     <link rel="related" href="https://github.com/codebutler/pc/pull/2674" title="Pull request"/>
     <link rel="related" href="Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)" title="Session"/>
     <content type="text/markdown" src="2026-12-05-three-errors-were-the-first-wave.md"/>

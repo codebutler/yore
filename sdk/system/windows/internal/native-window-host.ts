@@ -46,6 +46,11 @@ import { Surface, foregroundColor } from "../../../gui/toolkit.ts";
 import { mountedEnvironmentOf } from "../../../gui/environment.ts";
 import { SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
 import type { DesktopWindowSystem } from "./desktop-window-system.ts";
+import {
+  beginNativePump,
+  nativePhase,
+  noteNativePump,
+} from "../../../platform/native/window-host/frame-profile.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 
 /** The window system's answers to what the OS did to a window. */
@@ -212,8 +217,19 @@ const PROVISIONAL_SIZE = { width: 320, height: 200 } as const;
 
 export interface NativeWindowHost extends DesktopRootHost {
   /** Reads the OS windows' events, hands them on, and brings every OS window
-   *  in step with its frame, then draws. Call once per frame. */
-  pump(): void;
+   *  in step with its frame, then draws. Call once per frame. True when the
+   *  pump had something to do (an OS event, a frame to draw or one the GPU
+   *  was not ready for): the run loop's next turn is due at the next display
+   *  interval. False when it found nothing: the loop may wait. */
+  pump(): boolean;
+  /** Whether a `pump` now would have something to do: an OS event waits, or
+   *  a window has something to draw. Much cheaper than a pump (it takes the
+   *  OS's input into the app's queue and nothing more), so a run loop with
+   *  nothing to do asks it between turns rather than pumping. */
+  pending(): boolean;
+  /** The key window's display refresh rate in Hz, or null when the host
+   *  cannot tell (or no window is open). */
+  refreshRate(): number | null;
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -790,6 +806,9 @@ export function createNativeWindowHost(
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
         return;
       case 31:
+        // Back from the Dock, or unzoomed: a present it refused meanwhile
+        // can find a drawable now.
+        render.exposed(win);
         if (record.minimized) {
           record.minimized = false;
           if (windowSystem(win).frameState().minimized) policy.restore(win);
@@ -805,6 +824,8 @@ export function createNativeWindowHost(
           windowSystem(win).applyFrameState({ maximized: true });
         return;
       case 32:
+        render.exposed(win);
+        return;
       case 33:
       case 34:
         return;
@@ -948,40 +969,76 @@ export function createNativeWindowHost(
     }
   }
 
-  function pump() {
-    if (disposed) return;
-    const events = app.events();
+  function pump(): boolean {
+    if (disposed) return false;
+    const end = beginNativePump();
+    try {
+      return pumpOnce();
+    } finally {
+      end();
+    }
+  }
+
+  function pumpOnce(): boolean {
+    const events = nativePhase("events", () => app.events());
+    if (events.length)
+      noteNativePump((sample) => {
+        // The OS's clock (`nativeNow`) is any window's.
+        const record = records.values().next().value;
+        if (record && !record.disposed) sample.eventsReadAt = record.os.poll().nativeNow;
+      });
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;
-    for (const event of events) {
-      if (event.window === null) {
-        appEvent(event, closing, quitting);
-        if (event.values[0] === 1) quitting = true;
-        continue;
+    nativePhase("events", () => {
+      for (const event of events) {
+        if (event.window === null) {
+          appEvent(event, closing, quitting);
+          if (event.values[0] === 1) quitting = true;
+          continue;
+        }
+        const record = byOs.get(event.window);
+        if (record && !record.disposed) osEvent(record, event);
+        else {
+          const popup = popupsByOs.get(event.window);
+          if (popup && !popup.disposed) popupEvent(popup, event);
+        }
       }
-      const record = byOs.get(event.window);
-      if (record && !record.disposed) osEvent(record, event);
-      else {
-        const popup = popupsByOs.get(event.window);
-        if (popup && !popup.disposed) popupEvent(popup, event);
-      }
-    }
+    });
     // Losing the key window to another of the app's windows hands it over in
     // the same batch; losing it with no window of ours gaining it is the app
     // going to the background. A key window that closed lost nothing: the
     // window system has already activated the one behind it.
     if (batch.focusLost && focused === null) policy.deactivate();
     batch.focusLost = false;
-    for (const record of records.values()) {
-      observeSize(record);
-      reconcile(record);
-    }
-    for (const record of records.values()) render.draw(record.win);
-    for (const popup of popups.values()) {
-      if (popup.disposed) continue;
-      reconcilePopup(popup);
-      if (popup.os) render.drawPopup(popup.root);
-    }
+    nativePhase("size", () => {
+      for (const record of records.values()) {
+        // Yore's frame first, then what the OS window became: `setRect`
+        // resizes the OS window at once, so the size it took (clamped, say)
+        // is read in the same turn and the frame is drawn at it. Read the
+        // other way round, a frame resized this turn drew against the OS
+        // window's previous geometry (`NativeSkiaGeometryChanged`), and the
+        // next turn's read put the frame back to that geometry.
+        reconcile(record);
+        observeSize(record);
+      }
+    });
+    let busy = events.length > 0;
+    for (const record of records.values()) if (render.draw(record.win)) busy = true;
+    nativePhase("popups", () => {
+      for (const popup of popups.values()) {
+        if (popup.disposed) continue;
+        reconcilePopup(popup);
+        if (popup.os && render.drawPopup(popup.root)) busy = true;
+      }
+    });
+    return busy;
+  }
+
+  function refreshRate(): number | null {
+    const win = keyWindow();
+    const record = win && records.get(win);
+    if (!record || record.disposed) return null;
+    return record.os.displayBounds().refreshRate ?? null;
   }
 
   /** An app-wide event: a quit, a terminate request to answer, something
@@ -1038,6 +1095,8 @@ export function createNativeWindowHost(
     attachWindow() {},
     revealReady: options.revealReady ?? (() => Promise.resolve()),
     pump,
+    pending: () => !disposed && (app.pending() > 0 || render.wantsDraw()),
+    refreshRate,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

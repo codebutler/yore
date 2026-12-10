@@ -3,6 +3,8 @@
 //   localStorage["yore.skia.flushDebug"] = "1"   // then reload
 //   yoreSkiaFlush.reset()                        // start a sample
 //   yoreSkiaFlush.dump()                         // flushes, skips, ms, callers
+//   YORE_SKIA_FLUSH_DEBUG=1                      // the same, in a native host
+//                                                // (its root binds the switch)
 //
 // Why it exists: every geometry read on a Skia tree (`rect`, `visualRect`,
 // a hit test, the desktop's per-root `measure`) calls `SkiaTree.flush()`.
@@ -25,16 +27,37 @@ interface FlushStats {
 
 let stats: FlushStats | null | undefined;
 
+// A host's own switch (native: `YORE_SKIA_FLUSH_DEBUG=1`), bound by its root
+// like the output-damage kill switch: this module never reads a host's
+// environment itself.
+let boundSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own switch for the watch (`on()` true turns it on), beside
+ *  the storage key. Bind it before the first Skia flush: the answer is
+ *  decided then and kept (binding or unbinding decides it again). Returns
+ *  the unbind. */
+export function bindFlushDebugSwitch(on: () => boolean): () => void {
+  boundSwitch = on;
+  stats = undefined;
+  return () => {
+    if (boundSwitch !== on) return;
+    boundSwitch = null;
+    stats = undefined;
+  };
+}
+
 function enabled(): FlushStats | null {
   if (stats !== undefined) return stats;
+  let on = boundSwitch?.() === true;
   try {
-    stats = storageHost().local.get(FLAG) === "1" ? fresh() : null;
+    on ||= storageHost().local.get(FLAG) === "1";
   } catch {
-    // No storage bound (a headless test): the watch stays off. The answer is
-    // kept, so a host must bind storage before its first Skia flush for the
-    // flag to work there (the browser boot does).
-    stats = null;
+    // No storage bound (a headless test): only a bound switch turns the
+    // watch on. The answer is kept, so a host must bind storage (or its
+    // switch) before its first Skia flush for the flag to work there (the
+    // browser boot does).
   }
+  stats = on ? fresh() : null;
   if (stats) install();
   return stats;
 }
@@ -95,4 +118,11 @@ export function noteFlush(ms: number, nodes: number): void {
 /** Whether to time flushes at all (a clock read per flush otherwise). */
 export function flushDebugEnabled(): boolean {
   return enabled() !== null;
+}
+
+/** The running totals (flushes, skips, ms), or null when the watch is off:
+ *  a frame profile reads them around each pump. */
+export function skiaFlushTotals(): { flushes: number; skipped: number; ms: number } | null {
+  const s = enabled();
+  return s ? { flushes: s.flushes, skipped: s.skipped, ms: s.ms } : null;
 }

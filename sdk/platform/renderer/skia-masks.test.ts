@@ -4,7 +4,7 @@ import { required as requireFixture } from "../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
-import { iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
+import { beginMaskFrame, IDLE_ICON_BYTES, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaIcons } from "./skia-icons.ts";
 import { maskPictures, windowPictures, type PictureOwner } from "./skia-picture-budget.ts";
 
@@ -1284,5 +1284,264 @@ test("shared mask listeners retain overrides and unregister during notification"
   } finally {
     first.dispose();
     second.dispose();
+  }
+});
+
+test("an SVG with only a viewBox records a vector at the viewBox size that fills its box", async () => {
+  // Not a plain-path icon (a rect), so the host's SVG renderer records it.
+  const viewBoxOnly = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>',
+  );
+  if (!kit.MakeSVG) throw new Error("CanvasKit SVG support is unavailable");
+  const fonts = kit.TypefaceFontProvider.Make();
+  let reads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () =>
+      fixturePromise(() => {
+        reads++;
+        return viewBoxOnly;
+      }),
+    (bytes) => requireFixture(kit.MakeSVG?.(fonts, bytes), "CanvasKit SVG document"),
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "mask surface");
+  try {
+    const asset = "img/icons/other/viewbox-only.svg";
+    expect((await masks.set(1, asset)).state).toBe("ready");
+    const mask = masks.cache.ready.get(asset)?.mask;
+    expect(mask?.kind).toBe("vector");
+    expect([mask?.width, mask?.height]).toEqual([24, 24]);
+    // The square shape fills the square box, edge to edge (the 300x150
+    // default object size drew it at half the box, centred).
+    masks.draw(1, surface.getCanvas(), rect, color);
+    const pixel = (x: number) =>
+      Array.from(
+        requireFixture(
+          surface.getCanvas().readPixels(x, 12, {
+            width: 1,
+            height: 1,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Unpremul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "mask pixel",
+        ),
+      );
+    expect(pixel(1)).toEqual([23, 45, 67, 255]);
+    expect(pixel(22)).toEqual([23, 45, 67, 255]);
+    // A vector mask stays while idle: the next widget reuses it unread.
+    masks.delete(1);
+    expect(masks.cache.ready.has(asset)).toBe(true);
+    expect((await masks.set(2, asset)).state).toBe("ready");
+    expect(reads).toBe(1);
+  } finally {
+    masks.dispose();
+    surface.dispose();
+    fonts.delete();
+  }
+});
+
+test("idle vector masks are kept by memory, not by count: 600 scrolled-past icons stay unread", async () => {
+  // A grid scrolls past more icons than the old 512-entry idle count; each
+  // stays (about 5 KB), so scrolling back reads and records none again.
+  const reads = new Map<string, number>();
+  const masks = new SkiaMasks(kit, (asset) =>
+    fixturePromise(() => {
+      reads.set(asset, (reads.get(asset) ?? 0) + 1);
+      return svg;
+    }),
+  );
+  try {
+    const assets = Array.from(
+      { length: 600 },
+      (_, i) => `img/icons/pixelarticons/idle-${String(i)}.svg`,
+    );
+    for (const [i, asset] of assets.entries()) {
+      expect((await masks.set(i, asset)).state).toBe("ready");
+      masks.delete(i);
+    }
+    expect(masks.cache.idleBytes).toBeLessThanOrEqual(IDLE_ICON_BYTES);
+    for (const [i, asset] of assets.entries())
+      expect((await masks.set(i + 1000, asset)).state).toBe("ready");
+    expect([...reads.values()].every((count) => count === 1)).toBe(true);
+  } finally {
+    masks.dispose();
+  }
+});
+
+test("a mask drawn before its icon arrived loads in the frame when the host reads at once", () => {
+  const sourceNow = "img/icons/pixelarticons/read-now-test.svg";
+  let asyncReads = 0;
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => {
+      asyncReads++;
+      // Never arrives: only the synchronous read can draw the icon.
+      return new Promise<Uint8Array>(() => {});
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(7, sourceNow);
+    const canvas = surface.getCanvas();
+    canvas.clear(kit.TRANSPARENT);
+    masks.draw(7, canvas, rect, color);
+    expect(syncReads).toBe(1);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+    const pixels = requireFixture(
+      canvas.readPixels(0, 0, {
+        width: 24,
+        height: 24,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Unpremul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+    // The left half of the icon is filled; the right half is empty.
+    expect(pixels[(12 * 24 + 4) * 4 + 3]).toBeGreaterThan(0);
+    expect(pixels[(12 * 24 + 20) * 4 + 3]).toBe(0);
+    expect(masks.cache.frameMisses.loading).toBe(0);
+    expect(asyncReads).toBeLessThanOrEqual(1);
+  } finally {
+    surface.delete();
+    masks.dispose();
+  }
+});
+
+test("a source the host cannot read at once, or that is not parsed paths, is tried once", () => {
+  const missing = "img/icons/pixelarticons/missing-now.svg";
+  const other = "img/icons/other/not-parsed.svg";
+  const tries = new Map<string, number>();
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (path) => {
+      tries.set(path, (tries.get(path) ?? 0) + 1);
+      if (path === missing) throw new Error(`Missing asset: ${path}`);
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(1, missing);
+    void masks.set(2, other);
+    for (let frame = 0; frame < 3; frame++) {
+      masks.cache.syncSpentMs = 0;
+      expect(() => {
+        masks.draw(1, surface.getCanvas(), rect, color);
+        masks.draw(2, surface.getCanvas(), rect, color);
+      }).not.toThrow();
+    }
+    expect(tries.get(missing)).toBe(1);
+    expect(tries.get(other)).toBe(1);
+    expect(masks.cache.ready.has(missing)).toBe(false);
+    expect(masks.cache.ready.has(other)).toBe(false);
+    expect(masks.cache.frameMisses.loading).toBe(6);
+  } finally {
+    surface.delete();
+    masks.dispose();
+  }
+});
+
+test("an icon the picture budget cannot keep this frame is read once per frame, not per draw", async () => {
+  const sourceNow = "img/icons/pixelarticons/budget-full-now.svg";
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  // Fills the mask budget to its ceiling within the frame, so no mask fits.
+  const hog: PictureOwner = { releasePicture() {} };
+  const errors: unknown[] = [];
+  const consoleError = console.error;
+  console.error = (...args: unknown[]) => void errors.push(args);
+  try {
+    void masks.set(7, sourceNow);
+    beginMaskFrame(kit);
+    maskPictures.beginFrame();
+    expect(maskPictures.reserve(hog, maskPictures.ceiling - maskPictures.bytes)).toBe(true);
+    for (let site = 0; site < 4; site++) {
+      // Each draw site gets the frame's time budget, so only the miss
+      // itself keeps a later site from reading the icon again.
+      masks.cache.syncSpentMs = 0;
+      masks.draw(7, surface.getCanvas(), rect, color);
+    }
+    await Promise.resolve();
+    expect(syncReads).toBe(1);
+    expect(errors).toEqual([]);
+    expect(masks.cache.ready.has(sourceNow)).toBe(false);
+    // The next frame, with room again, tries once more and keeps it.
+    maskPictures.forget(hog);
+    beginMaskFrame(kit);
+    maskPictures.beginFrame();
+    masks.draw(7, surface.getCanvas(), rect, color);
+    expect(syncReads).toBe(2);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+  } finally {
+    console.error = consoleError;
+    maskPictures.forget(hog);
+    surface.delete();
+    masks.dispose();
+  }
+});
+
+test("a verify oracle's scratch paint does not load a pending icon in the frame", () => {
+  const sourceNow = "img/icons/pixelarticons/read-now-oracle-test.svg";
+  let syncReads = 0;
+  const masks = new SkiaMasks(
+    kit,
+    () => new Promise<Uint8Array>(() => {}),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      syncReads++;
+      return svg;
+    },
+  );
+  const surface = requireFixture(kit.MakeSurface(24, 24), "expected a 24x24 surface");
+  try {
+    void masks.set(7, sourceNow);
+    // The frame it checks drew the icon pending; the oracle must too.
+    masks.cache.withoutAtlasChanges(() => {
+      masks.draw(7, surface.getCanvas(), rect, color);
+    });
+    expect(syncReads).toBe(0);
+    expect(masks.cache.ready.has(sourceNow)).toBe(false);
+    // An ordinary frame still loads it.
+    masks.draw(7, surface.getCanvas(), rect, color);
+    expect(syncReads).toBe(1);
+    expect(masks.cache.ready.has(sourceNow)).toBe(true);
+  } finally {
+    surface.dispose();
+    masks.dispose();
   }
 });

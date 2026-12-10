@@ -1025,7 +1025,7 @@
     {
       "name": "sc_ys_app_create",
       "symbol": "ys_app_create",
-      "params": ["i32"],
+      "params": ["i32", "i32"],
       "returns": "u32"
     },
     {
@@ -1056,6 +1056,12 @@
       "name": "sc_ys_app_poll",
       "symbol": "ys_app_poll",
       "params": ["u32", "mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_app_pending",
+      "symbol": "ys_app_pending",
+      "params": ["u32"],
       "returns": "i32"
     },
     {

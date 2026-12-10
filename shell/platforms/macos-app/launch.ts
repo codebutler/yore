@@ -1,7 +1,10 @@
 // The ScriptC-compiled app's entry: the packaged app on ScriptC's static
 // native bindings, embedded assets and native Yoga.
 import type { Worker } from "node:worker_threads";
-import { readEmbeddedAsset } from "../../../scripts/native/scriptc/fonts/embedded.ts";
+import {
+  readEmbeddedAsset,
+  readEmbeddedBytes,
+} from "../../../scripts/native/scriptc/fonts/embedded.ts";
 import { createScriptcStorage } from "../../../scripts/native/scriptc/preferences.ts";
 import { scriptcSqliteFileHost } from "../../../scripts/native/scriptc/sqlite.ts";
 import {
@@ -28,6 +31,7 @@ export async function runPackagedApp(
       native: () => createStaticNativeSkia(undefined, { systemFontFallback: true }),
       layout: { engine: nativeYogaEngine, threaded: false },
       readAsset: readEmbeddedAsset,
+      readAssetNow: (path) => readEmbeddedBytes(path).buffer,
       storage: createScriptcStorage,
       sqlite: scriptcSqliteFileHost,
       attributes: scriptcRealFileAttributes(),

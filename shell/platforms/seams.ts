@@ -417,6 +417,12 @@ export const SEAMS = [
     adapters: [BUN_DESKTOP],
   },
   {
+    seam: "bindFrameProfileSwitch",
+    module: "sdk/platform/native/window-host/frame-profile.ts",
+    // Only the macOS app's window host pumps a native frame (macos-app/bindings.ts).
+    owner: { yoreos: "unavailable", "macos-app": "platform" },
+  },
+  {
     seam: "bindOutputDamageSwitch",
     module: "sdk/platform/renderer/output-damage-debug.ts",
     // The macOS root reads the same environment switch (macos-app/bindings.ts).

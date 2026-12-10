@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { keepNewest, NATIVE_FRAME_SAMPLES_KEPT } from "./frame-profile.ts";
+import {
+  bindFrameProfileSwitch,
+  keepNewest,
+  NATIVE_FRAME_SAMPLES_KEPT,
+  nativeFrameProfile,
+} from "./frame-profile.ts";
 
 test("a profile left on keeps only the newest samples, dropping the oldest in batches", () => {
   const kept = NATIVE_FRAME_SAMPLES_KEPT;
@@ -16,4 +21,24 @@ test("a profile left on keeps only the newest samples, dropping the oldest in ba
   expect(samples[0]).toBe(kept + 1 - kept * 0.9);
   // Under the cap nothing is dropped.
   expect(keepNewest([1, 2, 3], 3)).toBe(0);
+});
+
+test("the profile follows the host's bound switch, never the host's environment", () => {
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process
+    ?.env;
+  if (env) env["YORE_NATIVE_FRAME_PROFILE"] = "1";
+  try {
+    // Unbound, the environment variable alone does nothing.
+    expect(nativeFrameProfile()).toBeNull();
+    let on = false;
+    const unbind = bindFrameProfileSwitch(() => on);
+    expect(nativeFrameProfile()).toBeNull();
+    // An off answer is decided again when a switch is bound.
+    unbind();
+    on = true;
+    bindFrameProfileSwitch(() => on);
+    expect(nativeFrameProfile()).not.toBeNull();
+  } finally {
+    if (env) delete env["YORE_NATIVE_FRAME_PROFILE"];
+  }
 });

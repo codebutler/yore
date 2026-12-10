@@ -422,6 +422,7 @@ export class EngineSceneLayout implements LaidOutScene {
   #styled = 0;
   #geometryRevision = 0;
   #boxRevision = 0;
+  #nodeRevision = 0;
   /**
    * The style pass, remembered per node (#1991). A node's resolved style is
    * reused while everything it was resolved from is the same: its own state
@@ -521,6 +522,12 @@ export class EngineSceneLayout implements LaidOutScene {
   get boxRevision(): number {
     return this.#boxRevision;
   }
+  /** Advances when a flush changes any scroll-free laid-out node, painted
+   *  state included: what a scroll-free paint extent reads. Not on a
+   *  scroll. */
+  get nodeRevision(): number {
+    return this.#nodeRevision;
+  }
   /** How far `id`'s boxes move for its scrolled ancestors. */
   scrollShift(id: WidgetId): { dx: number; dy: number } {
     return this.#placement.shift(id);
@@ -618,6 +625,7 @@ export class EngineSceneLayout implements LaidOutScene {
     )
       this.#geometryRevision++;
     if (!order.length) {
+      if (this.#output.size) this.#nodeRevision++;
       this.#rawOutput.clear();
       this.#rawStyles.clear();
       this.#rawOrigins.clear();
@@ -2070,7 +2078,9 @@ export class EngineSceneLayout implements LaidOutScene {
             if (before && scrollMetricsDiffer(before, after)) metricsInPlace = true;
             projected.set(id, after);
           }
+          if (restyled.size) this.#nodeRevision++;
         } else {
+          this.#nodeRevision++;
           projected = new Map(next);
           if (environment.inlineParagraph)
             for (const id of inlineContexts) {

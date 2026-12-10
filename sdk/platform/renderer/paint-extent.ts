@@ -127,11 +127,26 @@ function identity(transform: readonly number[]): boolean {
   );
 }
 
+const clips = (value: string | undefined): boolean =>
+  value === "hidden" || value === "auto" || value === "scroll";
+
 /** Whether the painter clips this node's children to its box. */
 function clipsChildren(layout: { overflowX?: string; overflowY?: string }): boolean {
-  const clips = (value: string | undefined) =>
-    value === "hidden" || value === "auto" || value === "scroll";
   return clips(layout.overflowX) || clips(layout.overflowY);
+}
+
+/** What a scroll-free child extent reaches through a clip that may be
+ *  scrolled: on each clipped axis the clip's whole span, since where the
+ *  content shows inside it depends on the scroll offset; on an axis that
+ *  does not clip, the child's own span. An overestimate costs a visit,
+ *  never a missed pixel, and it holds at every offset. */
+function clipReach(reach: Rect | null, clip: Rect, clipX: boolean, clipY: boolean): Rect {
+  if (reach === null || (clipX && clipY)) return clip;
+  const left = clipX ? clip.left : reach.left,
+    right = clipX ? clip.right : reach.right,
+    top = clipY ? clip.top : reach.top,
+    bottom = clipY ? clip.bottom : reach.bottom;
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 /** The application window's one body, which the painter clips to its
@@ -162,18 +177,35 @@ export function ownPaintExtent(
     : boundedOwnExtent(node.kind, item, node.state.content.glyph);
 }
 
+/** `ownPaintExtent` as if nothing were scrolled (`scrollFreePaintExtents`). */
+export function ownScrollFreePaintExtent(
+  scene: RetainedScene,
+  layout: ScrollFreeLayout,
+  id: WidgetId,
+): PaintExtent | undefined {
+  if (!scene.has(id) || !layout.has(id)) return undefined;
+  const node = scene.get(id),
+    item = layout.scrollFree(id),
+    style = item.paint;
+  if (item.layout.hidden || style.visibility === "hidden") return undefined;
+  return !identity(item.transform) || style.animation !== undefined
+    ? null
+    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
+}
+
 /** Walk `from`'s subtree, returning its extent and recording each node's in
  *  `record` when given. `still` names the nodes whose own animation is left
  *  out (`animatedPaintExtent` bounds their motion itself). */
 function walkExtents(
   scene: RetainedScene,
-  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  layout: ExtentReads,
   from: WidgetId,
   record?: Map<WidgetId, PaintExtent>,
   still?: WidgetId | ReadonlySet<WidgetId>,
 ): PaintExtent | undefined {
   const isStill = (id: WidgetId): boolean =>
     still === undefined ? false : typeof still === "number" ? id === still : still.has(id);
+  const free = layout.scrollFree;
   const visit = (id: WidgetId, unbounded: boolean): PaintExtent | undefined => {
     if (!layout.has(id)) return undefined;
     const node = scene.get(id),
@@ -193,11 +225,19 @@ function walkExtents(
       if (reach === undefined) continue;
       if (child === body) {
         const viewport = layout.windowBodyViewport(child);
-        reach = reach === null ? viewport : (intersect(reach, viewport) ?? undefined);
+        reach = free
+          ? clipReach(reach, viewport, true, true)
+          : reach === null
+            ? viewport
+            : (intersect(reach, viewport) ?? undefined);
         if (reach === undefined) continue;
       }
       if (clip) {
-        reach = reach === null ? clip : (intersect(reach, clip) ?? undefined);
+        reach = free
+          ? clipReach(reach, clip, clips(item.layout.overflowX), clips(item.layout.overflowY))
+          : reach === null
+            ? clip
+            : (intersect(reach, clip) ?? undefined);
         if (reach === undefined) continue;
       }
       if (extent !== null) extent = reach === null ? null : unionRects(extent, reach);
@@ -210,14 +250,94 @@ function walkExtents(
   return visit(from, false);
 }
 
+/** What an extent walk reads of a layout: where the painter places each
+ *  node, or (`scrollFree`) every node as if nothing were scrolled. */
+interface ExtentReads {
+  readonly scrollFree: boolean;
+  has(id: WidgetId): boolean;
+  get(id: WidgetId): LaidOutNode;
+  windowBodyViewport(id: WidgetId): Rect;
+}
+
+function placedReads(layout: LaidOutScene): ExtentReads {
+  return {
+    scrollFree: false,
+    has: (id) => layout.has(id),
+    get: (id) => layout.get(id),
+    windowBodyViewport: (id) => layout.windowBodyViewport(id),
+  };
+}
+
+/** A layout that also keeps its boxes as if nothing were scrolled. */
+export interface ScrollFreeLayout extends LaidOutScene {
+  scrollFree(id: WidgetId): LaidOutNode;
+  scrollFreeViewport(id: WidgetId): Rect;
+  scrollShift(id: WidgetId): { dx: number; dy: number };
+}
+
 /** Every painted node's extent, in the painter's (window) coordinates. */
 export function paintExtents(
   scene: RetainedScene,
-  layout: LaidOutScene & { windowBodyViewport(id: WidgetId): Rect },
+  layout: LaidOutScene,
 ): Map<WidgetId, PaintExtent> {
   const extents = new Map<WidgetId, PaintExtent>();
-  if (scene.has(scene.rootId)) walkExtents(scene, layout, scene.rootId, extents);
+  if (scene.has(scene.rootId)) walkExtents(scene, placedReads(layout), scene.rootId, extents);
   return extents;
+}
+
+/**
+ * Every painted node's extent as if nothing were scrolled, which a scroll
+ * leaves as it is: the window's cached raster keeps these between frames,
+ * so a scroll step recomputes none. A clip's subtree reaches the clip's
+ * whole span on each clipped axis (`clipReach`). `placeExtent` moves one to
+ * where the painter draws it at the current offsets.
+ */
+export function scrollFreePaintExtents(
+  scene: RetainedScene,
+  layout: ScrollFreeLayout,
+): ScrollFreeExtents {
+  const extents = new Map<WidgetId, PaintExtent>();
+  if (scene.has(scene.rootId))
+    walkExtents(
+      scene,
+      {
+        scrollFree: true,
+        has: (id) => layout.has(id),
+        get: (id) => layout.scrollFree(id),
+        windowBodyViewport: (id) => layout.scrollFreeViewport(id),
+      },
+      scene.rootId,
+      extents,
+    );
+  return new ScrollFreeExtents(extents);
+}
+
+/** Painted extents as if nothing were scrolled (`scrollFreePaintExtents`).
+ *  A class of its own so that no reader takes one for window coordinates:
+ *  each read says at which offsets it places the extent. */
+export class ScrollFreeExtents {
+  constructor(readonly map: Map<WidgetId, PaintExtent>) {}
+  /** `id`'s extent moved by `shift` (its scrolling ancestors' offsets,
+   *  negated): where it paints at those offsets. */
+  placed(id: WidgetId, shift: { dx: number; dy: number }): PaintExtent | undefined {
+    return placeExtent(this.map.get(id), shift);
+  }
+}
+
+/** A scroll-free extent moved by `shift`. */
+export function placeExtent(
+  extent: PaintExtent | undefined,
+  shift: { dx: number; dy: number },
+): PaintExtent | undefined {
+  if (!extent || (shift.dx === 0 && shift.dy === 0)) return extent;
+  return {
+    left: extent.left + shift.dx,
+    right: extent.right + shift.dx,
+    top: extent.top + shift.dy,
+    bottom: extent.bottom + shift.dy,
+    width: extent.width,
+    height: extent.height,
+  };
 }
 
 /** Where the root paints, with everything under it, while the `animating`
@@ -231,7 +351,7 @@ export function animatedRootExtent(
   animating: ReadonlySet<WidgetId>,
 ): PaintExtent | undefined {
   if (!scene.has(scene.rootId)) return undefined;
-  let extent = walkExtents(scene, layout, scene.rootId, undefined, animating);
+  let extent = walkExtents(scene, placedReads(layout), scene.rootId, undefined, animating);
   for (const id of animating) {
     if (extent === null) return null;
     const reach = animatedPaintExtent(scene, layout, id);
@@ -327,7 +447,7 @@ export function animatedPaintExtent(
     if (item.layout.hidden || item.paint.visibility === "hidden") return undefined;
     if (!identity(item.transform) || item.paint.animation !== undefined) return null;
   }
-  const still = walkExtents(scene, layout, id, undefined, id);
+  const still = walkExtents(scene, placedReads(layout), id, undefined, id);
   if (!still) return still;
   const item = layout.get(id);
   return item.paint.animation ? animationReach(item.paint.animation, item.rect, still) : still;

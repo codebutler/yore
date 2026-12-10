@@ -354,6 +354,13 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
   const log = (...values: unknown[]) => {
     console.log("[native-perf-drive]", ...values);
   };
+  // With yore.skia.damageVerify (or damageDebug) on, the renderer keeps running
+  // counts of the frames it checked; the totals at each segment boundary split
+  // them by segment.
+  const logVerify = () => {
+    const counts = (globalThis as { yoreSkiaDamageVerify?: object }).yoreSkiaDamageVerify;
+    if (counts) log("damage-verify", JSON.stringify(counts));
+  };
   const shoot = (win: Window, label: string) => {
     if (!shots) return;
     const png = target.snapshot(win);
@@ -395,6 +402,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
     if (!segment) {
       done = true;
       markNativeFrames("end");
+      logVerify();
       shoot(win, "end");
       log("done", "epochMs", Date.now());
       target.quit();
@@ -403,6 +411,7 @@ export function nativePerfDrive(target: DriveTarget): { step(): boolean; check()
     if (index === 0) {
       started = performance.now();
       markNativeFrames(segment.label);
+      logVerify();
       shoot(win, `before-${segment.label}`);
       log("segment", segment.label, segment.pumps, "pumps", "epochMs", Date.now());
     }

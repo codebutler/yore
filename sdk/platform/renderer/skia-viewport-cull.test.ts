@@ -410,6 +410,10 @@ for (const windowed of [true, false])
           boundedLayers = 0;
           mount.flush();
           tree.flush();
+          // Each frame paints whole, so the culled one exercises the extents
+          // kept across the scroll: unforced, a scroll copies the cached
+          // raster and repaints only a strip (skia-scroll-shift.test.ts).
+          tree.invalidate();
           renderer.drawSurface(target, [tree]);
           return {
             saves,

@@ -157,6 +157,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
   #passes = 0;
   #geometryRevision = 0;
   #boxRevision = 0;
+  #nodeRevision = 0;
   #hitRevision = 0;
   #scrollEpoch = 0;
   #scrollRevision = 0;
@@ -238,6 +239,15 @@ export class ThreadedSceneLayout implements LaidOutScene {
    *  transforms, adds or removes a box: not on a scroll. */
   get boxRevision(): number {
     return this.#boxRevision;
+  }
+  /** Advances when the stored, scroll-free layout changes any node, painted
+   *  state included. Not on a scroll. */
+  get nodeRevision(): number {
+    return this.#nodeRevision;
+  }
+  /** The non-zero scroll offsets reads shift by (the last flush's). */
+  get scrollOffsets(): ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }> {
+    return this.#placement.offsets;
   }
   /** Advances when a shown delta can change point-hit eligibility or bounds. */
   get hitRevision(): number {
@@ -325,6 +335,11 @@ export class ThreadedSceneLayout implements LaidOutScene {
   }
 
   windowBodyViewport(id: WidgetId): Rect {
+    return this.#placement.rect(id, this.scrollFreeViewport(id));
+  }
+
+  /** The viewport around Window body `id` as if nothing were scrolled. */
+  scrollFreeViewport(id: WidgetId): Rect {
     this.#live();
     let rect = this.#viewports.get(id);
     if (!rect && this.#attached(id)) {
@@ -332,7 +347,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
       rect = this.#viewports.get(id);
     }
     if (!rect) throw new Error(`Node ${String(id)} has no Window body viewport`);
-    return this.#placement.rect(id, rect);
+    return rect;
   }
 
   /** Post this environment's layout; lay out here only inside an exact read
@@ -535,6 +550,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
         this.#geometryRevision++;
         this.#boxRevision++;
       }
+      if (moved || message.changed.length) this.#nodeRevision++;
       if (hitChanged) this.#hitRevision++;
       if (scrollChanged.length) {
         const revision = ++this.#scrollRevision;
@@ -626,6 +642,7 @@ export class ThreadedSceneLayout implements LaidOutScene {
     this.#subtreeScrollRevisions.clear();
     this.#geometryRevision++;
     this.#boxRevision++;
+    this.#nodeRevision++;
     this.#hitRevision++;
     this.#scrollEpoch++;
   }

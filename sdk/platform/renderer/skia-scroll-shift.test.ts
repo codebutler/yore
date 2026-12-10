@@ -1,0 +1,451 @@
+import { required as requireFixture } from "../../std/testing/required.ts";
+// A scroll of a cached window moves the raster's pixels instead of painting
+// them again: the scroller's viewport is copied by the scroll distance and
+// only the strip it exposes (plus the scrollbar) is repainted. The result
+// must be exactly what a full paint draws, at every scale, including the
+// scales where the distance is not a whole number of device pixels (which
+// repaint in full instead).
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import init from "../../../vendor/canvaskit/canvaskit.cjs";
+import { Color } from "../../std/color.ts";
+import { Box } from "../../gui/internal/widgets/box.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
+import { Image as ImageWidget } from "../../gui/internal/widgets/image.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { SkiaText } from "./skia-text.ts";
+import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { themePalette } from "../theme-palette.ts";
+import type { PaintCull } from "./paint-extent.ts";
+
+const kit = await init({
+  locateFile: (name) =>
+    fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
+});
+const face = new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url)))
+  .buffer;
+
+function maximumPixelDelta(first: Uint8Array, second: Uint8Array): number {
+  if (first.length !== second.length) return Infinity;
+  let maximum = 0;
+  for (let i = 0; i < first.length; i++)
+    maximum = Math.max(maximum, Math.abs(first[i] - second[i]));
+  return maximum;
+}
+
+function harness(scale: number, overlay: boolean) {
+  const width = Math.ceil(420 * scale);
+  const height = Math.ceil(320 * scale);
+  const surface = requireFixture(kit.MakeSurface(width, height), "expected a surface");
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const rows = Array.from({ length: 60 }, (_, i) =>
+    new Box()
+      .flexRow()
+      .h(22)
+      .flexNone()
+      .padX(4)
+      .background(i % 2 ? Color.rgb(240, 240, 250) : Color.rgb(250, 245, 235))
+      .children([
+        new Box()
+          .w(14)
+          .h(14)
+          .flexNone()
+          .background(Color.rgb((i * 37) % 255, 90, 160)),
+        new Text(`Row ${String(i)} of the scrolled list`),
+      ]),
+  );
+  const scroller = new Box()
+    .w(260)
+    .h(180)
+    .scrollY()
+    .flexCol()
+    .background(Color.rgb(255, 255, 255))
+    .children(rows);
+  const stage = new Box()
+    .flexCol()
+    .p(8)
+    .children([new Text("Scroll shift"), scroller]);
+  // A later sibling drawn over the scroller's view: a copy would move it
+  // with the content, so the window paints in full instead.
+  if (overlay)
+    stage.child(
+      new Box()
+        .absolute()
+        .left(40)
+        .top(70)
+        .w(60)
+        .h(30)
+        .background(Color.rgb(200, 30, 30)),
+    );
+  const root = new Window({ frame: { name: "Shift", width: 320, height: 260 } }).child(stage);
+  root.move(11, 9);
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: 420,
+        viewportHeight: 320,
+        containingWidth: 420,
+        containingHeight: 320,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    paint(canvas, scene, layout, sliders, progress, cull);
+  };
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+  };
+  return {
+    root,
+    scroller,
+    tree,
+    culls,
+    pixels,
+    dispose: () => {
+      mounted.dispose();
+      text.dispose();
+      surface.dispose();
+    },
+  };
+}
+
+test("a scroll copies the raster and repaints the exposed strip, exactly as a full paint", async () => {
+  for (const scale of [1, 1.5, 2]) {
+    const h = harness(scale, false);
+    try {
+      h.root.reveal(false);
+      h.pixels();
+      await Bun.sleep(0); // the retained extent snapshot follows the full frame
+      h.pixels();
+      let partial = 0;
+      let top = 0;
+      // Down by whole and odd amounts, back up, and a step of one pixel
+      // (fractional at 1.5: that frame repaints in full).
+      for (const step of [10, 37, 23, -20, 1, -41, 66]) {
+        top += step;
+        h.culls.length = 0;
+        h.scroller.scrollTo(0, top);
+        const shifted = h.pixels();
+        const painted = h.culls.filter((each) => each !== undefined);
+        if (painted.length && painted.length === h.culls.length) {
+          partial++;
+          // Only the exposed strip and the scrollbar were painted, never
+          // the view.
+          const area = painted.reduce((sum, each) => sum + each.rect.width * each.rect.height, 0);
+          expect(area).toBeLessThan((260 * 180) / 2);
+        }
+        h.tree.invalidate();
+        const full = h.pixels();
+        expect({ scale, step, maximum: maximumPixelDelta(shifted, full) }).toEqual({
+          scale,
+          step,
+          maximum: 0,
+        });
+        // A full paint leaves no cached picture to copy: settle again.
+        h.pixels();
+        await Bun.sleep(0);
+        h.pixels();
+      }
+      expect({ scale, partial: partial > 0 }).toEqual({ scale, partial: true });
+    } finally {
+      h.dispose();
+    }
+  }
+});
+
+test("a later sibling over the scrolled view refuses the copy and paints in full", async () => {
+  const h = harness(1, true);
+  try {
+    h.root.reveal(false);
+    h.pixels();
+    await Bun.sleep(0);
+    h.pixels();
+    h.culls.length = 0;
+    h.scroller.scrollTo(0, 30);
+    const scrolled = h.pixels();
+    h.tree.invalidate();
+    expect(maximumPixelDelta(scrolled, h.pixels())).toBe(0);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("a windowed list's turnover in the scrolled frame repaints only the rows that came", async () => {
+  const width = 420,
+    height = 320;
+  const surface = requireFixture(kit.MakeSurface(width, height), "expected a surface");
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const ROW = 22;
+  const made = new Map<number, Box>();
+  const row = (i: number) => {
+    let box = made.get(i);
+    if (!box) {
+      box = new Box()
+        .absolute()
+        .left(0)
+        .top(i * ROW)
+        .w(240)
+        .h(ROW)
+        .background(i % 2 ? Color.rgb(240, 240, 250) : Color.rgb(250, 245, 235))
+        .child(new Text(`Row ${String(i)}`));
+      made.set(i, box);
+    }
+    return box;
+  };
+  // The rows near the view, as a windowed list keeps them.
+  const near = (top: number) => {
+    const first = Math.max(0, Math.floor(top / ROW) - 2);
+    return Array.from({ length: 13 }, (_, k) => row(first + k));
+  };
+  const content = new Box()
+    .relative()
+    .w(240)
+    .h(ROW * 200)
+    .flexNone()
+    .children(near(0));
+  const scroller = new Box()
+    .w(260)
+    .h(180)
+    .scrollY()
+    .background(Color.rgb(255, 255, 255))
+    .child(content);
+  const root = new Window({ frame: { name: "Turnover", width: 320, height: 260 } }).child(
+    new Box().flexCol().p(8).child(scroller),
+  );
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    paint(canvas, scene, layout, sliders, progress, cull);
+  };
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+  };
+  try {
+    root.reveal(false);
+    // Settled: text measured, the raster recorded and its snapshot taken.
+    for (let i = 0; i < 4; i++) {
+      pixels();
+      await Bun.sleep(0);
+    }
+    let partial = 0;
+    for (let top = 15; top <= 15 * 12; top += 15) {
+      culls.length = 0;
+      scroller.scrollTo(0, top);
+      content.children(near(top));
+      mounted.flush();
+      const shifted = pixels();
+      const painted = culls.filter((each) => each !== undefined);
+      if (painted.length && painted.length === culls.length) {
+        partial++;
+        const area = painted.reduce((sum, each) => sum + each.rect.width * each.rect.height, 0);
+        expect(area).toBeLessThan((260 * 180) / 2);
+      }
+      tree.invalidate();
+      expect({ top, maximum: maximumPixelDelta(shifted, pixels()) }).toEqual({ top, maximum: 0 });
+      pixels();
+      await Bun.sleep(0);
+      pixels();
+    }
+    expect(partial).toBe(12);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});
+
+/** Twelve rows with an image each, in the window's body or in a 100px
+ *  scroller. Each image arrives in turn; for each, how many paints the next
+ *  frame made, whether they were all culled to damage, and whether that
+ *  frame matched a full paint. */
+async function imageRows(
+  scroller: boolean,
+): Promise<{ painted: number; partial: boolean; exact: boolean }[]> {
+  const width = 420,
+    height = 420;
+  const pixelSurface = requireFixture(kit.MakeSurface(4, 4), "expected a surface");
+  const ink = new kit.Paint();
+  ink.setColor(kit.Color(30, 120, 200, 1));
+  pixelSurface.getCanvas().clear(kit.WHITE);
+  pixelSurface.getCanvas().drawRect(kit.LTRBRect(1, 1, 3, 3), ink);
+  const snapshotImage = pixelSurface.makeImageSnapshot();
+  const png = requireFixture(snapshotImage.encodeToBytes(), "expected PNG bytes");
+  snapshotImage.delete();
+  ink.delete();
+  pixelSurface.dispose();
+  const surface = requireFixture(kit.MakeSurface(width, height), "expected a surface");
+  const text = new SkiaText(kit, { ui: face, mono: face, code: face });
+  const renderer = new SkiaWidgetRenderer();
+  const pending = new Map<string, () => void>();
+  const rows = Array.from({ length: 12 }, (_, i) =>
+    new Box()
+      .flexRow()
+      .h(24)
+      .flexNone()
+      .children([
+        new ImageWidget(`${scroller ? "scroller" : "body"}-row-${String(i)}.png`).w(16).h(16),
+        new Text(`Row ${String(i)}`),
+      ]),
+  );
+  const list = scroller
+    ? new Box().w(260).h(100).scrollY().child(new Box().flexCol().flexNone().children(rows))
+    : new Box().flexCol().children(rows);
+  const root = new Window({ frame: { name: "Images", width: 320, height: 360 } }).child(
+    new Box().flexCol().p(8).children([list]),
+  );
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    scale: 1,
+    palette: themePalette("light"),
+    reducedMotion: true,
+    assets: {
+      read: (path: string) =>
+        new Promise<Uint8Array>((resolve) =>
+          pending.set(path, () => {
+            resolve(png);
+          }),
+        ),
+    },
+    environment: {
+      typography: { family: "ui", size: 14 },
+      metrics: {
+        viewportWidth: width,
+        viewportHeight: height,
+        containingWidth: width,
+        containingHeight: height,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+    },
+  });
+  const tree = renderer.tree(root.frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    paint(canvas, scene, layout, sliders, progress, cull);
+  };
+  const pixels = () => {
+    surface.getCanvas().clear(kit.TRANSPARENT);
+    renderer.draw(tree);
+    return requireFixture(
+      surface.getCanvas().readPixels(0, 0, {
+        width,
+        height,
+        colorType: kit.ColorType.RGBA_8888,
+        alphaType: kit.AlphaType.Premul,
+        colorSpace: kit.ColorSpace.SRGB,
+      }),
+      "expected pixels",
+    );
+  };
+  try {
+    root.reveal(false);
+    for (let i = 0; i < 4; i++) {
+      pixels();
+      await Bun.sleep(0);
+    }
+    expect(pending.size).toBe(12);
+    const results: { painted: number; partial: boolean; exact: boolean }[] = [];
+    for (const [path, resolve] of pending) {
+      resolve();
+      pending.delete(path);
+      for (let i = 0; i < 8; i++) await Bun.sleep(0);
+      culls.length = 0;
+      const arrived = pixels();
+      const painted = culls.length,
+        partial = culls.length > 0 && culls.every((each) => each !== undefined);
+      tree.invalidate();
+      results.push({ painted, partial, exact: maximumPixelDelta(arrived, pixels()) === 0 });
+      for (let i = 0; i < 3; i++) {
+        pixels();
+        await Bun.sleep(0);
+      }
+    }
+    return results;
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+}
+
+test("an image that arrives repaints its own box in a cached window", async () => {
+  for (const result of await imageRows(false))
+    expect(result).toEqual({ painted: 1, partial: true, exact: true });
+});
+
+test("an image that arrives in a row beyond a scroller's viewport paints nothing", async () => {
+  // 100px shows rows 0-3 (24px each) and part of row 4; rows 5 on are
+  // wholly beyond it.
+  for (const [index, result] of (await imageRows(true)).entries())
+    expect({ index, ...result }).toEqual(
+      index <= 4
+        ? { index, painted: 1, partial: true, exact: true }
+        : { index, painted: 0, partial: false, exact: true },
+    );
+});

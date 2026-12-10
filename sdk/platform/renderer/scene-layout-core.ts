@@ -2373,6 +2373,24 @@ export class EngineSceneLayout implements LaidOutScene {
             }
         }
         this.#mark("project");
+        // The scroll containers whose bars a pass in place decides: the ones
+        // it restyled, and the ones around a node it laid out (a container
+        // reads its descendants' boxes). Every one, once a paragraph was
+        // shaped again.
+        let decided: Set<WidgetId> | undefined;
+        if (inPlace && heightsBefore === null) {
+          decided = rescrolled;
+          const above = new Set<WidgetId>();
+          for (const id of journal.keys())
+            for (
+              let current: WidgetId | null = id;
+              current !== null && !above.has(current);
+              current = scene.get(current).parent
+            ) {
+              above.add(current);
+              if (scrollbarSizes.has(current)) decided.add(current);
+            }
+        }
         // On the boxes paint shows: an inline run's raw Yoga box is unwrapped.
         const barsChanged = this.#decideScrollbars(
           scene,
@@ -2380,7 +2398,7 @@ export class EngineSceneLayout implements LaidOutScene {
           scrollbarSizes,
           barsShownThisFlush,
           environment,
-          quiet ? rescrolled : undefined,
+          decided,
         );
         this.#mark("bars");
         const heightsWere = heightsBefore ?? previousInlineHeights;

@@ -6732,7 +6732,9 @@ export class SkiaTree {
     let bottom = client.bottom;
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
-    const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+    // `plain`: no box from the container down to this one's parent has a
+    // transform.
+    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean) => {
       // Paint may use the prior shown layout while the worker places newly
       // attached children; command reads instead demand their current boxes.
       if (skipPending && !this.layout.has(childId)) return;
@@ -6741,16 +6743,21 @@ export class SkiaTree {
       // Transforms can extend scrollable overflow but cannot shrink its
       // original layout extent. Project through descendants only: this
       // scroll container's own transform does not change its local units.
-      const bounds = this.#projectRect(child.rect, childId, id, true, true);
+      // Nearly every box has no transform above it: its rect is its
+      // projection, and nothing is allocated to find that out.
+      const untransformed = plain && isIdentityTransform(child.transform);
+      const bounds = untransformed
+        ? child.rect
+        : this.#projectRect(child.rect, childId, id, true, true);
       if (x) right = Math.max(right, bounds.right + paddingRight);
       if (y) bottom = Math.max(bottom, bounds.bottom + paddingBottom);
       const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
       const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
       if (childX || childY)
         for (const descendant of this.scene.get(childId).children)
-          visit(descendant, childX, childY);
+          visit(descendant, childX, childY, untransformed);
     };
-    for (const child of this.scene.get(id).children) visit(child, true, true);
+    for (const child of this.scene.get(id).children) visit(child, true, true, true);
     return {
       left,
       top,

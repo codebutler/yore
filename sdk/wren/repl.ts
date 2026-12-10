@@ -128,9 +128,79 @@ export function looksLikeExpression(src: string) {
 // prompt get a unique result variable so subsequent expressions don't
 // trip Wren's "Variable is already declared" error in the module.
 export function buildInterpretSource(src: string, counter: number) {
-  if (!looksLikeExpression(src)) return src;
-  const v = `replR${String(counter)}`;
-  return `var ${v} = (${src})\nif (${v} != null) System.print(${v})\n`;
+  const plan = buildEvalSource(src, counter);
+  if (plan.resultVar === null) return plan.source;
+  return plan.source + buildPrintResultSource(plan.resultVar);
+}
+
+/** Split REPL evaluation from auto-printing so the caller can suppress the
+ *  automatic print when evaluating an expression already wrote to stdout
+ *  (e.g. a method ending in `System.print(...)`, which returns the printed
+ *  value and would otherwise print twice). */
+export function buildEvalSource(
+  src: string,
+  counter: number,
+): { readonly source: string; readonly resultVar: string | null } {
+  if (!looksLikeExpression(src)) return { source: src, resultVar: null };
+  const resultVar = `replR${String(counter)}`;
+  return { source: `var ${resultVar} = (${src})\n`, resultVar };
+}
+
+/** Emit the auto-print statement for a previously bound REPL result variable. */
+export function buildPrintResultSource(resultVar: string): string {
+  return `if (${resultVar} != null) System.print(${resultVar})\n`;
+}
+
+/** Format a per-prompt elapsed duration as a compact `[12ms]` annotation. */
+export function formatReplTiming(elapsedMs: number): string {
+  const ms = Number.isFinite(elapsedMs) ? Math.max(0, Math.round(elapsedMs)) : 0;
+  return `[${String(ms)}ms]`;
+}
+
+export interface ReplInterpretOptions {
+  /** Monotonically increasing counter of stdout writes/characters emitted so
+   *  far. If it grows while evaluating an expression, auto-printing the
+   *  return value is suppressed to prevent double-printing. */
+  readonly getStdoutCount: () => number;
+  /** Optional clock in milliseconds (defaults to `performance.now`). */
+  readonly now?: () => number;
+}
+
+export interface ReplInterpretResult {
+  readonly rc: number;
+  readonly elapsedMs: number;
+  readonly timing: string;
+  readonly suppressedAutoPrint: boolean;
+}
+
+/** Evaluate one REPL submission, suppressing duplicate auto-print when the
+ *  expression wrote to stdout itself and measuring elapsed time. */
+export async function interpretRepl(
+  interpret: (source: string) => Promise<number>,
+  source: string,
+  counter: number,
+  options: ReplInterpretOptions,
+): Promise<ReplInterpretResult> {
+  const clock = options.now ?? (() => performance.now());
+  const plan = buildEvalSource(source, counter);
+  const stdoutBefore = options.getStdoutCount();
+  const start = clock();
+  const rc = await interpret(plan.source);
+  const elapsedMs = Math.max(0, clock() - start);
+  let suppressedAutoPrint = false;
+  if (rc === 0 && plan.resultVar !== null) {
+    if (options.getStdoutCount() > stdoutBefore) {
+      suppressedAutoPrint = true;
+    } else {
+      await interpret(buildPrintResultSource(plan.resultVar));
+    }
+  }
+  return {
+    rc,
+    elapsedMs,
+    timing: formatReplTiming(elapsedMs),
+    suppressedAutoPrint,
+  };
 }
 
 /** The host call a value evaluation reports through (`WrenVM.evaluateValue`):

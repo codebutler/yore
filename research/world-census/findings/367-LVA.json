@@ -1063,13 +1063,14 @@
     {
       "category": "commercial",
       "language": "lv",
-      "host": "kopkatalogs.lv / nla.gov.lv",
+      "host": "kopkatalogs.lv",
       "query": "Latvian National Library union catalogue (robots.txt precondition)",
-      "error": "timeout / DNS failure",
+      "error": "connection timed out",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 12s",
         "2026-11-24 curl robots.txt HTTP 000 after 20s",
-        "2026-12-09T03:34Z kopkatalogs.lv https & http -> curl 28 (timed out after 12 s); nla.gov.lv -> curl 6 (DNS)"
+        "2026-12-09T03:34Z kopkatalogs.lv https & http -> curl 28 (timed out after 12 s); nla.gov.lv -> curl 6 (DNS)",
+        "2026-12-09 GET https://kopkatalogs.lv/robots.txt -> curl 28 (timeout)"
       ]
     },
     {

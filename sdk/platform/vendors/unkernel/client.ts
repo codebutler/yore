@@ -45,6 +45,13 @@ export function startEngine(opts: { debug?: boolean } = {}): EngineClient {
       terminate();
     }
   };
+  worker.onmessageerror = () => {
+    try {
+      emit({ t: "error", message: "Engine worker message deserialization failed" });
+    } finally {
+      terminate();
+    }
+  };
   return {
     ports,
     post(m) {

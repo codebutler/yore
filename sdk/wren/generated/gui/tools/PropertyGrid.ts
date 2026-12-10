@@ -3,11 +3,13 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { PropertyBinding } from "./PropertyBinding.ts";
 import { PropertyEdit } from "./PropertyEdit.ts";
 import { PropertyFormulaRequest } from "./PropertyFormulaRequest.ts";
 import { PropertyGridRowContextEvent } from "./PropertyGridRowContextEvent.ts";
 import { PropertyGridSelectEvent } from "./PropertyGridSelectEvent.ts";
 import { PropertyPathRequest } from "./PropertyPathRequest.ts";
+import { PropertySection } from "./PropertySection.ts";
 import { PropertyValueRequest } from "./PropertyValueRequest.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
@@ -26,11 +28,157 @@ export const PropertyGrid = defineClass("PropertyGrid", {
     ),
   },
   props: {
+    sections: prop(
+      t.list(
+        t.record(
+          {
+            id: t.string,
+            label: t.optional(t.string),
+            tools: t.optional(t.list(t.handle(Widget))),
+            specs: t.optional(
+              t.list(
+                t.record(
+                  {
+                    kind: t.enum([
+                      "number",
+                      "size",
+                      "segmented",
+                      "enum",
+                      "color",
+                      "text",
+                      "multiline",
+                      "boolean",
+                      "readonly",
+                      "formula",
+                      "font",
+                      "icon",
+                      "list",
+                      "path",
+                      "dockLayout",
+                    ]),
+                    min: t.optional(t.num),
+                    max: t.optional(t.num),
+                    step: t.optional(t.num),
+                    key: t.string,
+                    label: t.string,
+                    description: t.optional(t.string),
+                    ariaLabel: t.optional(t.string),
+                    indent: t.optional(t.bool),
+                    bindable: t.optional(t.bool),
+                    modeKey: t.optional(t.string),
+                    modes: t.optional(
+                      t.list(
+                        t.record(
+                          {
+                            value: t.string,
+                            label: t.string,
+                            trailingIcon: t.optional(t.string),
+                            muted: t.optional(t.bool),
+                          },
+                          "SelectOption",
+                        ),
+                      ),
+                    ),
+                    fixedMode: t.optional(t.string),
+                    options: t.optional(
+                      t.list(
+                        t.record(
+                          {
+                            icon: t.optional(t.string),
+                            value: t.string,
+                            label: t.string,
+                            trailingIcon: t.optional(t.string),
+                            muted: t.optional(t.bool),
+                          },
+                          "PropertyOption",
+                        ),
+                      ),
+                    ),
+                    unset: t.optional(t.string),
+                    linkable: t.optional(t.bool),
+                    families: t.optional(
+                      t.list(
+                        t.record(
+                          {
+                            value: t.string,
+                            label: t.string,
+                            trailingIcon: t.optional(t.string),
+                            muted: t.optional(t.bool),
+                          },
+                          "SelectOption",
+                        ),
+                      ),
+                    ),
+                    minSize: t.optional(t.num),
+                    maxSize: t.optional(t.num),
+                    icons: t.optional(t.list(t.string)),
+                  },
+                  "PropertySpec",
+                ),
+              ),
+            ),
+            content: t.optional(t.list(t.handle(Widget))),
+          },
+          "PropertySection",
+        ),
+      ),
+      "The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.",
+      {
+        wren: { get: "return this.getSections()", set: "this.sections(value)" },
+        bind: "bindSections",
+        reads: t.list(t.value(PropertySection)),
+      },
+    ),
     empty: prop(t.string, 'The note shown while it has no properties ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
       reads: t.string,
     }),
+    values: prop(
+      t.map(t.oneOf(t.string, t.num, t.bool)),
+      "The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.",
+      {
+        wren: { get: "return this.getValues()", set: "this.values(value)" },
+        bind: "bindValues",
+        reads: t.map(t.oneOf(t.string, t.num, t.bool)),
+      },
+    ),
+    defaults: prop(
+      t.optional(t.map(t.oneOf(t.string, t.num, t.bool))),
+      "Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.",
+      {
+        wren: { get: "return this.getDefaults()", set: "this.defaults(value)" },
+        bind: "bindDefaults",
+      },
+    ),
+    bound: prop(
+      t.list(
+        t.record(
+          {
+            key: t.string,
+            formula: t.string,
+            twoWay: t.optional(t.bool),
+            stale: t.optional(t.string),
+          },
+          "PropertyBinding",
+        ),
+      ),
+      "The rows a formula drives (F16 § 5): each shows its binding in place of its editor.",
+      {
+        wren: { get: "return this.getBound()", set: "this.bound(value)" },
+        bind: "bindBound",
+        reads: t.list(t.value(PropertyBinding)),
+      },
+    ),
+    mixed: prop(
+      t.list(t.string),
+      "Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.",
+      {
+        wren: { get: "return this.getMixed()", set: "this.mixed(value)" },
+        bind: "bindMixed",
+        reads: t.list(t.string),
+      },
+    ),
     selectedKey: prop(
       t.optional(t.string),
       'Selects the row with this key (null for none) without focusing it. A sections rebuild keeps the selection on the same key when that key still exists, so a property stays selected while the inspected object changes — the "sticky" property.',
@@ -146,6 +294,7 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "The categories and their rows. Replacing them rebuilds the rows (and disposes the widgets the old sections handed in); a values change does not.",
       { fluent: true, nowait: true },
     ),
+    getSections: method({}, t.list(t.value(PropertySection)), "The sections of rows (`sections`)."),
     empty: method(
       { text: t.string },
       t.void,
@@ -273,6 +422,11 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "The value of each row, by its spec's key. A key the map leaves out shows empty. Every editor updates in place; the rows are not rebuilt.",
       { fluent: true, nowait: true },
     ),
+    getValues: method(
+      {},
+      t.map(t.oneOf(t.string, t.num, t.bool)),
+      "The values shown, by key (`values`).",
+    ),
     bindValues: method(
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
       t.void,
@@ -287,6 +441,11 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       t.void,
       "Each key's default. A row whose value differs is drawn in bold (a key with no default counts as set, as `(Name)` does in VB6). Without defaults nothing is bold.",
       { fluent: true, nowait: true },
+    ),
+    getDefaults: method(
+      {},
+      t.optional(t.map(t.oneOf(t.string, t.num, t.bool))),
+      "Each key's default (`defaults`), or null where none were given.",
     ),
     bindDefaults: method(
       { signal: t.follows(t.map(t.oneOf(t.string, t.num, t.bool))) },
@@ -314,6 +473,11 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       t.void,
       "The rows a formula drives (F16 § 5): each shows its binding in place of its editor.",
       { fluent: true, nowait: true },
+    ),
+    getBound: method(
+      {},
+      t.list(t.value(PropertyBinding)),
+      "The rows a formula drives (`bound`), one binding per key.",
     ),
     bindBound: method(
       {
@@ -361,6 +525,11 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       "Keys whose rows render blank because the selection disagrees on them. An edit to a blank row still emits normally, so the caller can apply it to every selected object.",
       { fluent: true, nowait: true },
     ),
+    getMixed: method(
+      {},
+      t.list(t.string),
+      "The keys whose rows show blank for a multi-selection's differing values (`mixed`).",
+    ),
     bindMixed: method(
       { signal: t.follows(t.list(t.string)) },
       t.void,
@@ -399,6 +568,11 @@ export const PropertyGrid = defineClass("PropertyGrid", {
       t.void,
       "Set the name column's width (clamped) and persist it.",
       { fluent: true, nowait: true },
+    ),
+    getNameWidth: method(
+      {},
+      t.num,
+      "The name column's width, in pixels (`setNameWidth`; the same as `nameWidth`).",
     ),
     focusRow: method(
       { key: t.string, typed: t.optional(t.string) },

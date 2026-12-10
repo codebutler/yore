@@ -27,6 +27,7 @@ export interface LinuxKernelService {
   flushCachedDiskOnPageHide(): void;
   isBooted(): boolean;
   isStarting(): boolean;
+  activeEngine?: () => LinuxEngineChoice | null;
   onActivity(cb: (a: LinuxActivity) => void): () => void;
 }
 
@@ -34,21 +35,35 @@ export function selectLinuxService(
   engine: () => LinuxEngineChoice,
   make: (choice: LinuxEngineChoice) => LinuxKernelService,
 ): LinuxKernelService {
-  let choice = engine();
-  let selected = make(choice);
-  let live = selected;
+  const instances = new Map<LinuxEngineChoice, LinuxKernelService>();
+  function instanceFor(choice: LinuxEngineChoice) {
+    let service = instances.get(choice);
+    if (!service) {
+      service = make(choice);
+      instances.set(choice, service);
+    }
+    return service;
+  }
+  let liveChoice = engine();
+  let live = instanceFor(liveChoice);
   const listeners = new Map<(a: LinuxActivity) => void, () => void>();
   function current() {
-    const next = engine();
-    if (next !== choice) {
-      selected = make(next);
-      choice = next;
-    }
-    return selected;
+    const nextChoice = engine();
+    return { choice: nextChoice, service: instanceFor(nextChoice) };
   }
-  let switching: { target: LinuxKernelService; ready: Promise<void> } | undefined;
-  async function run<T>(action: (service: LinuxKernelService) => T | Promise<T>) {
-    const target = current();
+  let switching:
+    | {
+        target: LinuxKernelService;
+        targetChoice: LinuxEngineChoice;
+        starting: boolean;
+        ready: Promise<void>;
+      }
+    | undefined;
+  async function run<T>(
+    action: (service: LinuxKernelService) => T | Promise<T>,
+    startsTarget = false,
+  ) {
+    const { choice: targetChoice, service: target } = current();
     if (!switching && live === target) return action(target);
 
     if (switching?.target !== target) {
@@ -57,6 +72,7 @@ export function selectLinuxService(
         if (live === target) return;
         await live.shutdown();
         live = target;
+        liveChoice = targetChoice;
         for (const [cb, unsubscribe] of listeners) {
           unsubscribe();
           listeners.set(cb, live.onActivity(cb));
@@ -65,21 +81,24 @@ export function selectLinuxService(
       const ready = (previous ?? Promise.resolve()).then(activate, activate).finally(() => {
         if (switching?.ready === ready) switching = undefined;
       });
-      switching = { target, ready };
+      switching = { target, targetChoice, starting: startsTarget, ready };
+    } else if (startsTarget) {
+      switching.starting = true;
     }
     return switching.ready.then(() => action(target));
   }
   return {
-    ensureBooted: () => run((s) => s.ensureBooted()),
-    openConsole: (cols, rows) => run((s) => s.openConsole(cols, rows)),
-    hasFreeConsole: () => current().hasFreeConsole(),
-    applicationsDir: () => current().applicationsDir(),
-    launchGuestApp: (cmd) => run((s) => s.launchGuestApp(cmd)),
+    ensureBooted: () => run((s) => s.ensureBooted(), true),
+    openConsole: (cols, rows) => run((s) => s.openConsole(cols, rows), true),
+    hasFreeConsole: () => live.hasFreeConsole(),
+    applicationsDir: () =>
+      live.isBooted() ? live.applicationsDir() : current().service.applicationsDir(),
+    launchGuestApp: (cmd) => run((s) => s.launchGuestApp(cmd), true),
     shutdown: (opts) => run((s) => s.shutdown(opts)),
-    reset: (opts) => run((s) => s.reset(opts)),
+    reset: (opts) => run((s) => s.reset(opts), true),
     get rollback() {
       return (
-        current().rollback &&
+        current().service.rollback &&
         (() =>
           run((s) => {
             if (!s.rollback) throw new Error("This Linux engine cannot roll back");
@@ -90,8 +109,14 @@ export function selectLinuxService(
     flushCachedDiskOnPageHide() {
       live.flushCachedDiskOnPageHide();
     },
-    isBooted: () => current().isBooted(),
-    isStarting: () => current().isStarting(),
+    isBooted: () => live.isBooted(),
+    isStarting: () => live.isStarting() || Boolean(switching?.starting),
+    activeEngine: () =>
+      live.isBooted() || live.isStarting()
+        ? liveChoice
+        : switching?.starting
+          ? switching.targetChoice
+          : null,
     onActivity(cb) {
       listeners.set(cb, live.onActivity(cb));
       return () => {

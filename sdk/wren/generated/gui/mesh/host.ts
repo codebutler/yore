@@ -31,9 +31,11 @@ export const membersMeshView = (o: M.MeshView): ClassImpl<typeof D.MeshView> => 
       spin: (a, _c) => {
         o.spin(a.radiansPerSecond);
       },
+      getSpin: (_a, _c) => o.getSpin(),
       camera: (a, _c) => {
         o.camera(a.distance);
       },
+      getCamera: (_a, _c) => o.getCamera(),
     },
     events: { ...base.events },
   };

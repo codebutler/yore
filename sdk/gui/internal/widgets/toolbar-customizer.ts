@@ -38,6 +38,7 @@ import { Text } from "./text.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { Window, windowSystem } from "./window.ts";
 import { accentColor, buttonColor, foregroundColor, type Widget } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** One thing the Customize sheet offers for the toolbar: a command or a
  *  toolbar item. */
@@ -147,7 +148,7 @@ export class ToolbarCustomizer extends Box {
   readonly bar: Box;
   #wellOrder: readonly string[] = [];
   #wellFocused = false;
-  readonly #wellFocusHandlers: ((focused: boolean) => void)[] = [];
+  readonly #wellFocusHandlers = new Listeners<(focused: boolean) => void>();
 
   /** Makes the sheet body for a window's own toolbar, or over a model. */
   constructor(source: Window | ToolbarCustomizerModel) {
@@ -182,7 +183,7 @@ export class ToolbarCustomizer extends Box {
       .onKeyStroke((key) => this.#wellKey(key.kind, key.key))
       .onFocusChange((focused) => {
         this.#wellFocused = focused;
-        for (const handler of this.#wellFocusHandlers.slice()) handler(focused);
+        for (const handler of this.#wellFocusHandlers.values()) handler(focused);
       });
     this.bar = new Box()
       .flow("row")
@@ -330,10 +331,9 @@ export class ToolbarCustomizer extends Box {
    *  own Enter would close it listens, to put a key handler of its own above
    *  that one while the well has the focus. Returns what stops listening. */
   onWellFocusChange(handler: (focused: boolean) => void): Dispose {
-    this.#wellFocusHandlers.push(handler);
+    this.#wellFocusHandlers.add(handler);
     return () => {
-      const at = this.#wellFocusHandlers.indexOf(handler);
-      if (at >= 0) this.#wellFocusHandlers.splice(at, 1);
+      this.#wellFocusHandlers.remove(handler);
     };
   }
 

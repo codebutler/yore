@@ -36,6 +36,7 @@ import {
 } from "./drag-rules.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import type { UiHostServices } from "./host-services.ts";
+import { subscribed } from "./listeners.ts";
 
 /** `localStorage["yore.gui.dragDebug"]="1"` traces every drag: the press
  *  that arms it, each pointer report it follows, the targets it gathered,
@@ -119,7 +120,12 @@ export function onDragHandler<K extends keyof Handlers>(
   kind: K,
   handler: Handlers[K][number],
 ): void {
-  (handlersOf(widget)[kind] as Handlers[K][number][]).push(handler);
+  const list = handlersOf(widget)[kind] as Handlers[K][number][];
+  list.push(handler);
+  subscribed(() => {
+    const index = list.lastIndexOf(handler);
+    if (index >= 0) list.splice(index, 1);
+  });
 }
 
 /** Each widget that allows drops now, with its filter. A drag finds its

@@ -2,39 +2,81 @@
   "schema": 1,
   "entity": "x-GRL",
   "status": "complete",
-  "researchedBy": ["nam-car"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["da", "en", "kl"],
+  "researchedBy": [
+    "nam-car"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "da",
+    "en",
+    "kl"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "groads", "diva-rds"],
-      "searches": ["diva-head", "gm-github"]
+      "sources": [
+        "vmap0",
+        "groads",
+        "diva-rds"
+      ],
+      "searches": [
+        "diva-head",
+        "gm-github"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["grl-geus-250k-cd", "grl-kms-sar-1992", "grl-kms-250k"],
-      "searches": ["wb-cdx-gov", "web-budget", "ws-grl-en", "ws-grl-da", "wiki-da", "wiki-kl"]
+      "sources": [
+        "grl-geus-250k-cd",
+        "grl-kms-sar-1992",
+        "grl-kms-250k"
+      ],
+      "searches": [
+        "wb-cdx-gov",
+        "web-budget",
+        "ws-grl-en",
+        "ws-grl-da",
+        "wiki-da",
+        "wiki-kl",
+        "geus-geonetwork-2026"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["wb-cdx-stats", "ws-grl-stat"]
+      "searches": [
+        "wb-cdx-stats",
+        "ws-grl-stat"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["crossref-h", "ipums-i", "ws-grl-hist"]
+      "searches": [
+        "crossref-h",
+        "ipums-i",
+        "ws-grl-hist"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-search-com", "ia-com-da", "ia-com-kl", "ia-com-en"]
+      "searches": [
+        "ia-search-com",
+        "ia-com-da",
+        "ia-com-kl",
+        "ia-com-en"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-search-arc", "ia-arc-da", "ia-arc-kl", "ia-arc-en"]
+      "searches": [
+        "ia-search-arc",
+        "ia-arc-da",
+        "ia-arc-kl",
+        "ia-arc-en"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -58,7 +100,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -100,7 +144,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -142,7 +188,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "diva-rds",
       "name": "DIVA-GIS country roads (VMap0 cut): Greenland",
       "publisher": "UC Davis DIVA-GIS (from NIMA VMap0)",
@@ -185,7 +233,10 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["da", "en"],
+      "languages": [
+        "da",
+        "en"
+      ],
       "id": "grl-geus-250k-cd",
       "name": "Digital topographic data set of North and Northeast Greenland, 1:250,000 (and 1:100,000 for ~90%), on CD-ROM",
       "publisher": "GEUS (Geological Survey of Denmark and Greenland), with KMS and Asiaq",
@@ -202,16 +253,20 @@
       "format": "ArcView project, MapInfo workspace",
       "datum": "WGS84 UTM 24N",
       "availability": {
-        "state": "unknown",
-        "url": "https://data.geus.dk/pure-pdf/25368_GEUS_R_2003_89_opt.pdf",
-        "checked": "2026-11-25",
-        "method": "GEUS report PDF seen in search results; metadata redirect on retry"
+        "state": "manual",
+        "url": "https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980",
+        "checked": "2026-12-09",
+        "method": "GeoNetwork JSON record + MapServer read 2026-12-09: CC BY 4.0; WMS/WMTS/ESRI REST services cover hydrography/ice/coast/town margins only (no road layer), plus CD report publication record"
       },
-      "licence": null,
+      "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://data.geus.dk/pure-pdf/25368_GEUS_R_2003_89_opt.pdf",
           "note": "GEUS report 2003/89 with CD-ROM: ArcView and MapInfo, UTM zone 24N WGS84"
+        },
+        {
+          "url": "https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980",
+          "note": "GEUS ISO 19115/19139 record (CC BY 4.0, GIS-support@geus.dk, G250_Topographic_Map_UTM24N services)"
         }
       ],
       "verified": false,
@@ -221,14 +276,16 @@
         "date": "2026-11-25"
       },
       "extentNote": "North and Northeast Greenland",
-      "caveats": "Drawn from 1978–87 photography per GEUS metadata; the GEUS metadata record redirected on two attempts."
+      "caveats": "Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON and MapServer inspected 2026-12-09: licensed CC BY 4.0; vector Arc layer 125 (gm_label classes: ALVMRG, RIV, RIVBNK, RIVSEA, DELTFR, ICEMRG, ICELAK, LAKCST, SEACST, HUM, HUM_0, TOWN0) covers hydrography, ice, coastlines, and town margins only — no road layer exists in North & Northeast Greenland; no bulk vector zip."
     },
     {
       "extent": "national",
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "grl-kms-sar-1992",
       "name": "KMS digital SAR mosaic and elevation model of Greenland (CD-ROM, 1992)",
       "publisher": "Kort- og Matrikelstyrelsen (KMS)",
@@ -270,7 +327,10 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["da", "en"],
+      "languages": [
+        "da",
+        "en"
+      ],
       "id": "grl-kms-250k",
       "name": "Greenland 1:250,000 topographic series, Geodætisk Institut / KMS (1938–1992; 20 sheets 1991–2004)",
       "publisher": "Geodætisk Institut / Kort- og Matrikelstyrelsen",
@@ -479,7 +539,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["diva-rds"],
+      "sources": [
+        "diva-rds"
+      ],
       "note": "HEAD 200, 7,755 B"
     },
     {
@@ -634,7 +696,10 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["grl-geus-250k-cd", "grl-kms-sar-1992"],
+      "sources": [
+        "grl-geus-250k-cd",
+        "grl-kms-sar-1992"
+      ],
       "note": "No 1990s Asiaq-produced digital 1:250k set found; GEUS 2003 CD-ROM (NE/N Greenland, UTM 24N) and a 1992 KMS SAR mosaic+DEM CD-ROM surfaced."
     },
     {
@@ -649,7 +714,9 @@
         "kind": "agent",
         "region": "nam-car"
       },
-      "sources": ["grl-kms-250k"],
+      "sources": [
+        "grl-kms-250k"
+      ],
       "note": "Library record: 1:250,000 series published by Geodætisk Institut 1938–1992, later KMS; geospatial.com profile lists a 1991–2004 20-sheet series."
     },
     {
@@ -763,6 +830,23 @@
         "region": "nam-car"
       },
       "note": "No kl.wikipedia article at either guessed title (404)."
+    },
+    {
+      "id": "geus-geonetwork-2026",
+      "date": "2026-12-09",
+      "where": "metadata.geus.dk/geonetwork/srv/api/records/",
+      "query": "f3c6c2e4-f161-4c42-83a4-b7acbd127980 (Topographic Map of Greenland 1:250,000)",
+      "language": "en",
+      "category": "nma",
+      "result": "hit",
+      "sources": [
+        "grl-geus-250k-cd"
+      ],
+      "note": "ISO 19115/19139 record returned HTTP 200: CC BY 4.0, WMS/WMTS/ArcGIS REST services and CD report ref; no bulk downloadable vector archive.",
+      "origin": {
+        "kind": "agent",
+        "region": "nam-car"
+      }
     }
   ],
   "manual": [
@@ -774,16 +858,7 @@
     }
   ],
   "notes": "Seeded from earlier Atlas surveys (origin on each source). Seeded world sources are not verified for this entity unless 'verified' is true. | nam-car 2026-11-25: retry pass. Searched archive.org (advancedsearch), DataCite, Harvard Dataverse, IPUMS International boundary page, DIVA-GIS, Global Map repositories, census.gov TIGER listings, BnF SRU (French territories) and web search, in English and the entity's languages. Sources taken only from search summaries are verified:false.",
-  "problems": [
-    {
-      "category": "nma",
-      "host": "data.geus.dk",
-      "query": "geonetwork/srv/api/records/f3c6c2e4… (digital topographic data set record)",
-      "error": "redirect to metadata.geus.dk/geonetwork, record not served",
-      "attempts": ["2026-11-25T01:58Z HTTP 302", "2026-11-25T01:58Z HTTP 302 (retry after 30 s)"],
-      "language": "da"
-    }
-  ],
+  "problems": [],
   "directories": {
     "state": "none-found",
     "products": [],

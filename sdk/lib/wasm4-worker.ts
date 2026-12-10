@@ -25,6 +25,9 @@ type HostMessage =
   | { readonly type: "load-state" }
   | { readonly type: "export-disk"; readonly id: number }
   | { readonly type: "import-disk"; readonly id: number; readonly bytes: Uint8Array }
+  | { readonly type: "netplay"; readonly active: boolean; readonly playerIndex: number }
+  | { readonly type: "export-state"; readonly id: number }
+  | { readonly type: "import-state"; readonly id: number; readonly state: Wasm4SavedState }
   | { readonly type: "stop" };
 
 type WorkerMessage =
@@ -39,6 +42,12 @@ type WorkerMessage =
       readonly type: "disk-result";
       readonly id: number;
       readonly bytes?: Uint8Array;
+      readonly error?: string;
+    }
+  | {
+      readonly type: "state-result";
+      readonly id: number;
+      readonly state?: Wasm4SavedState;
       readonly error?: string;
     }
   | {
@@ -180,6 +189,30 @@ scope.onmessage = (event) => {
       );
     } catch (error) {
       scope.postMessage({ type: "disk-result", id: message.id, error: String(error) });
+    }
+    return;
+  }
+  if (message.type === "netplay") {
+    runtime?.setNetplay(message.active, message.playerIndex);
+    return;
+  }
+  if (message.type === "export-state") {
+    try {
+      if (!runtime) throw new Error("No cartridge is running");
+      scope.postMessage({ type: "state-result", id: message.id, state: runtime.saveState() });
+    } catch (error) {
+      scope.postMessage({ type: "state-result", id: message.id, error: String(error) });
+    }
+    return;
+  }
+  if (message.type === "import-state") {
+    try {
+      if (!runtime) throw new Error("No cartridge is running");
+      runtime.restoreState(message.state);
+      apu = new Wasm4Apu();
+      scope.postMessage({ type: "state-result", id: message.id });
+    } catch (error) {
+      scope.postMessage({ type: "state-result", id: message.id, error: String(error) });
     }
     return;
   }

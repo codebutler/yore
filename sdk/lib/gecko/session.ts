@@ -62,6 +62,7 @@ import type {
   GeckoCommandOp,
 } from "./internal/protocol.ts";
 import { applyGeckoEngineEnvOverrides } from "./internal/engine-env.ts";
+import { createGeckoImeBridge } from "./internal/ime-input.ts";
 import { rejectPendingCommands } from "./internal/pending-commands.ts";
 import { routeEngineFailure } from "./internal/engine-failure.ts";
 import { GeckoAudioOutput } from "./audio.ts";
@@ -776,13 +777,24 @@ export async function startGecko(
     dispose,
   };
 
-  // Input: the canvas's pointer, wheel and keys reach the engine as DOM
-  // events; a right press also places the context menu Gecko then asks for.
-  // A paste chord on the canvas arms one clipboard read.
+  // Input: the canvas's pointer, wheel, keys and IME text commits reach the
+  // engine as DOM events; a right press also places the context menu Gecko
+  // then asks for. A paste chord on the canvas arms one clipboard read.
+  const ime = createGeckoImeBridge((text) => {
+    if (!isDisposed()) post({ type: "input", ev: "text", text });
+  });
   canvas.onKeyStroke((key) => {
+    ime.noteKey(key);
     if (key.kind === "down") audio.resume();
     if (key.kind === "down" && (key.ctrl || key.meta) && !key.alt && key.key.toLowerCase() === "v")
       pasteArmedUntil = performance.now() + 2000;
+  });
+  canvas.onTextInput((input) => {
+    if (input.type === "text") audio.resume();
+    ime.onTextInput(input);
+  });
+  canvas.onBlur(() => {
+    ime.onBlur();
   });
   canvas.onPointer((point) => {
     if (point.phase === "down") audio.resume();

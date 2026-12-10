@@ -36,6 +36,7 @@
  */
 
 import type { Program } from "./program/internal/program.ts";
+import { packagesWorkerTransport } from "./packages/internal/transport.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
 import {
   ensureApp as ensureAppCore,
@@ -99,6 +100,8 @@ export interface PackageInfo {
 
 /** Every package the desktop offers, with what is installed (a channel package's live version when online). */
 export async function packages(): Promise<PackageInfo[]> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.packages();
   const rows = await loadPackageRows();
   return rows.map(({ pkg, state, rec, reason }) => ({
     id: pkg.pkgId,
@@ -125,6 +128,8 @@ export async function packages(): Promise<PackageInfo[]> {
  * A program is asked once whether it may install and remove packages.
  */
 export async function install(id: string, options: PackageOptions = {}): Promise<boolean> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.install(id, options);
   await checkProgramMay(options.program, "packages");
   const rows = await loadPackageRows();
   const row = rows.find((r) => r.pkg.pkgId === id);
@@ -138,6 +143,8 @@ export async function install(id: string, options: PackageOptions = {}): Promise
  * A program is asked once whether it may install and remove packages.
  */
 export async function remove(id: string, options: PackageOptions = {}): Promise<boolean> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.remove(id, options);
   await checkProgramMay(options.program, "packages");
   const rows = await loadPackageRows();
   const row = rows.find((r) => r.pkg.pkgId === id);
@@ -154,6 +161,8 @@ export async function remove(id: string, options: PackageOptions = {}): Promise<
  * whether it may install packages.
  */
 export async function ensureDisc(id: string, options: PackageOptions = {}): Promise<string> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.ensureDisc(id, options);
   await checkProgramMay(options.program, "packages");
   return ensureDiscCore(id);
 }
@@ -168,6 +177,8 @@ export async function ensurePackage(
   id: string,
   options: PackageOptions = {},
 ): Promise<string | null> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.ensurePackage(id, options);
   await checkProgramMay(options.program, "packages");
   return (await ensurePackageCore(id)) ?? null;
 }
@@ -182,6 +193,8 @@ export async function ensureApp(
   appId: string,
   options: PackageOptions = {},
 ): Promise<{ [id: string]: string }> {
+  const remote = packagesWorkerTransport();
+  if (remote) return remote.ensureApp(appId, options);
   await checkProgramMay(options.program, "packages");
   return ensureAppCore(appId);
 }

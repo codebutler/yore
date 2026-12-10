@@ -1,7 +1,10 @@
 # Linux guest tray, notifications, and window attention plan
 
 **Issue:** #2709 (related: #2616, #2617, #2619, #2562)
-Status: implementation plan, 2026-10-18. Host SNI/DBusMenu/Notifications (#1900) and Debian session-bus tray agent + X11 bridge (#2615) have shipped; remaining unkernel Wayland attention wiring and legacy XID cleanup are tracked in #2709.
+Status: implementation plan, updated 2026-12-09. Host SNI/DBusMenu/Notifications (#1900), Debian session-bus tray agent + X11 bridge (#2615), and unkernel Wayland host-side `setAttention` + `focus-request` wiring (`sdk/platform/vendors/unkernel/wayland-protocol.ts`, `wland-host.ts`, and `sdk/lib/linux/internal/unkernel-wayland.ts`) have shipped. Remaining work tracked in #2709:
+
+- **Upstream `wland` attention/activation events:** `vendor/unkernel/wland` (`00238379`) does not yet implement `xdg-activation-v1` or X11 urgency forwarding, so end-to-end guest-initiated window attention on Debian waits on `codebutler/wland` emitting `attention` / `focus` events into `wland-host.ts`.
+- **Legacy XID `'I'`/`'R'`/`'B'` frame retirement:** `sdk/lib/linux/internal/guest-tray.ts` must keep `'I'`/`'R'`/`'B'` support for now because both `codebutler/nix-wasm` (`userspace/x11-tray-bridge.c`, spawned from `userspace/init.nix`) and `codebutler/unkernel` (`guest/yore/x11-tray-bridge.c`, staged as `/usr/lib/kw/yore/x11-tray-bridge`, wired to `onX11ContextMenu` in `sdk/lib/linux/internal/unkernel-service.ts`) still bridge XEmbed tray icons over those frames. Retire them once both guests migrate to `'G'` v1 item frames or an SNI XEmbed proxy.
 
 ## Outcome
 
@@ -201,6 +204,10 @@ may represent several windows.
    `requestAttention(windowOf(frame))`; the `false` path clears that same
    window's attention state. Preserve Yore's policy: an active, visible
    window does not start pulsing, and activating a window clears its state.
+   *(Done on both compositors: Greenfield `sdk/platform/vendors/wayland/compositor.ts`
+   and unkernel `sdk/lib/linux/internal/unkernel-wayland.ts` +
+   `sdk/platform/vendors/unkernel/wland-host.ts`, including pre-open queuing and
+   clearing on focus, pointer press, close, destroy, and shutdown.)*
 2. For X11, observe both `WM_HINTS` urgency and
    `_NET_WM_STATE_DEMANDS_ATTENTION`, including set and clear transitions.
    Instrument Sommelier's XWM mapping from XID to Wayland surface and deliver

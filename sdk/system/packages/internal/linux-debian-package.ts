@@ -7,7 +7,12 @@ import {
 import { removeLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
 import { acquireResourceLock } from "../../locks.ts";
 import { notifyProgress } from "../../notify.ts";
-import { resolveDebianImage, bootVersionKey, offlineVersionKey } from "./linux-debian-channel.ts";
+import {
+  resolveDebianImage,
+  bootVersionKey,
+  offlineVersionKey,
+  pendingResetKey,
+} from "./linux-debian-channel.ts";
 
 export async function makeDebianOffline() {
   const lock = await acquireResourceLock("yore.linux.debian.download");
@@ -44,6 +49,7 @@ export async function removeDebian() {
       await removeDebianImagePieces();
       removeLocalStorage(offlineVersionKey);
       removeLocalStorage(bootVersionKey);
+      removeLocalStorage(pendingResetKey);
     } finally {
       await download.release();
     }

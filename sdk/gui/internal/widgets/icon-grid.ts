@@ -23,6 +23,7 @@ import {
   accentColor,
 } from "./widget.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 /** How one tile of an IconGrid behaves. */
 export interface IconGridTileOptions {
@@ -206,12 +207,12 @@ export class IconGrid extends Widget {
     },
   );
   readonly #pendingTiles = new Set<string>();
-  readonly #tileNeeded: Array<(id: string, tile: Widget) => void> = [];
+  readonly #tileNeeded = new Listeners<(id: string, tile: Widget) => void>();
   #itemNeeded: ((id: string, opts: IconGridTileOptions) => Widget) | null = null;
-  readonly #selectionCallbacks: Array<(ids: readonly string[]) => void> = [];
-  readonly #openCallbacks: Array<(id: string) => void> = [];
-  readonly #tileContextCallbacks: Array<(context: IconGridTileContext) => void> = [];
-  readonly #emptyContextCallbacks: Array<(point: IconGridPoint) => void> = [];
+  readonly #selectionCallbacks = new Listeners<(ids: readonly string[]) => void>();
+  readonly #openCallbacks = new Listeners<(id: string) => void>();
+  readonly #tileContextCallbacks = new Listeners<(context: IconGridTileContext) => void>();
+  readonly #emptyContextCallbacks = new Listeners<(point: IconGridPoint) => void>();
   #selection = new Set<string>();
   #tileWidth = 80;
   /** The names `iconTile` made, so they follow `tileWidth`. */
@@ -254,7 +255,7 @@ export class IconGrid extends Widget {
       })
       .onContextPressEvent((event) => {
         if (event.id !== this.id) return;
-        for (const callback of this.#emptyContextCallbacks) {
+        for (const callback of this.#emptyContextCallbacks.values()) {
           callback({ x: event.clientX, y: event.clientY });
         }
         return { type: "consume" };
@@ -301,6 +302,11 @@ export class IconGrid extends Widget {
     for (const label of this.#iconLabels) label.maxW(px - 8);
     this.#renderWindow();
     return this;
+  }
+
+  /** The width of every tile, in pixels (`tileWidth`). */
+  getTileWidth(): number {
+    return this.#tileWidth;
   }
 
   /** Starts a labelled group. Tiles added after this call belong to it. */
@@ -413,7 +419,7 @@ export class IconGrid extends Widget {
     tile.w(this.#tileWidth);
     tile.setSelected(this.#selection.has(opts.id));
     record.tile = tile;
-    for (const callback of this.#tileNeeded) callback(opts.id, tile);
+    for (const callback of this.#tileNeeded.values()) callback(opts.id, tile);
     return tile;
   }
 
@@ -528,7 +534,7 @@ export class IconGrid extends Widget {
 
   /** Runs whenever a tile wrapper is created, including after a virtual row returns. */
   onTileNeeded(callback: (id: string, tile: Widget) => void): this {
-    this.#tileNeeded.push(callback);
+    this.#tileNeeded.add(callback);
     return this;
   }
 
@@ -549,6 +555,11 @@ export class IconGrid extends Widget {
     return this;
   }
 
+  /** The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`). */
+  getValue(): string[] {
+    return [...this.selectedIds()];
+  }
+
   /** The selected tiles' ids, in the order they were added. */
   selectedIds(): readonly string[] {
     return [...this.#records.keys()].filter((id) => this.#selection.has(id));
@@ -560,7 +571,7 @@ export class IconGrid extends Widget {
    * @wren-design
    */
   onSelectionChange(callback: (ids: readonly string[]) => void): this {
-    this.#selectionCallbacks.push(callback);
+    this.#selectionCallbacks.add(callback);
     return this;
   }
 
@@ -570,7 +581,7 @@ export class IconGrid extends Widget {
    * @wren-design
    */
   onOpen(callback: (id: string) => void): this {
-    this.#openCallbacks.push(callback);
+    this.#openCallbacks.add(callback);
     return this;
   }
 
@@ -580,7 +591,7 @@ export class IconGrid extends Widget {
    * @wren-design
    */
   onTileContextMenu(callback: (context: IconGridTileContext) => void): this {
-    this.#tileContextCallbacks.push(callback);
+    this.#tileContextCallbacks.add(callback);
     return this;
   }
 
@@ -590,7 +601,7 @@ export class IconGrid extends Widget {
    * @wren-design
    */
   onEmptyContextMenu(callback: (point: IconGridPoint) => void): this {
-    this.#emptyContextCallbacks.push(callback);
+    this.#emptyContextCallbacks.add(callback);
     return this;
   }
 
@@ -761,7 +772,7 @@ export class IconGrid extends Widget {
     if (!record) return { type: "consume" };
     if (record.opts.selectable !== false) this.#applySelection(new Set([id]), true);
     if (event.clickCount > 1 || event.pointerType === "touch")
-      for (const callback of this.#openCallbacks) callback(id);
+      for (const callback of this.#openCallbacks.values()) callback(id);
     return { type: "consume" };
   }
 
@@ -769,7 +780,7 @@ export class IconGrid extends Widget {
     const record = this.#records.get(id);
     if (!record) return { type: "consume" };
     if (record.opts.selectable !== false) this.#applySelection(new Set([id]), true);
-    for (const callback of this.#tileContextCallbacks)
+    for (const callback of this.#tileContextCallbacks.values())
       callback({ id, x: event.clientX, y: event.clientY });
     return { type: "consume" };
   }
@@ -789,7 +800,7 @@ export class IconGrid extends Widget {
 
   #emitSelection(): void {
     const ids = this.selectedIds();
-    for (const callback of this.#selectionCallbacks) callback(ids);
+    for (const callback of this.#selectionCallbacks.values()) callback(ids);
   }
 
   /** ONE focus indication, never the browser's own outline (which drew a

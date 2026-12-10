@@ -20,6 +20,7 @@ import { MODULE as m_gui_palette } from "./gui/palette/index.ts";
 import { MODULE as m_gui_pictures } from "./gui/pictures/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
 import { MODULE as m_gui_sheet } from "./gui/sheet/index.ts";
+import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
@@ -46,6 +47,7 @@ import { MODULE as m_std_canonical } from "./std/canonical/index.ts";
 import { MODULE as m_std_color } from "./std/color/index.ts";
 import { MODULE as m_std_font } from "./std/font/index.ts";
 import { MODULE as m_std_number_format } from "./std/number-format/index.ts";
+import { MODULE as m_std_strings } from "./std/strings/index.ts";
 import { MODULE as m_std_time } from "./std/time/index.ts";
 import { MODULE as m_std_timers } from "./std/timers/index.ts";
 import { MODULE as m_system_appearance } from "./system/appearance/index.ts";
@@ -98,6 +100,7 @@ export const GENERATED_MODULES = [
   m_gui_pictures,
   m_gui_printer,
   m_gui_sheet,
+  m_gui_sizing,
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,
@@ -124,6 +127,7 @@ export const GENERATED_MODULES = [
   m_std_color,
   m_std_font,
   m_std_number_format,
+  m_std_strings,
   m_std_time,
   m_std_timers,
   m_system_appearance,

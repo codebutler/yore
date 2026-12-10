@@ -46,6 +46,7 @@ import {
 import type { VectorCanvasPoint } from "../../../platform/renderer/vector-canvas-contract.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { showDropFeedback } from "../drag-drop.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 export type {
   DesignItem,
@@ -208,8 +209,8 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     string,
     { readonly key: string | undefined; readonly wrapper: Box; dispose: (() => void) | null }
   >();
-  #onItemNeeded: ((item: T) => void) | null = null;
-  #onSelectionChange: ((ids: readonly string[]) => void)[] = [];
+  readonly #onItemNeeded = new HandlerSlot<(item: T) => void>();
+  readonly #onSelectionChange = new Listeners<(ids: readonly string[]) => void>();
   #contents = new Map<Box, Widget>();
   /** A flow container's children sit in a row/column box: its content when
    *  that is a Box (`#flowBox`), else one laid over its content. */
@@ -239,14 +240,14 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   );
   #gesture: Gesture | null = null;
   #interactPress = false;
-  #change: ((change: DesignChange) => void)[] = [];
-  #activate: ((id: string | null) => void)[] = [];
-  #dismiss: (() => void)[] = [];
-  #gestures: ((phase: "begin" | "end") => void)[] = [];
-  #contexts: ((sample: DesignContextMenu) => void)[] = [];
-  #handleDoubleClicks: ((sample: DesignHandleDoubleClick) => void)[] = [];
-  #previews: (() => void)[] = [];
-  #connects: ((sample: DesignConnect) => void)[] = [];
+  readonly #change = new Listeners<(change: DesignChange) => void>();
+  readonly #activate = new Listeners<(id: string | null) => void>();
+  readonly #dismiss = new Listeners<() => void>();
+  readonly #gestures = new Listeners<(phase: "begin" | "end") => void>();
+  readonly #contexts = new Listeners<(sample: DesignContextMenu) => void>();
+  readonly #handleDoubleClicks = new Listeners<(sample: DesignHandleDoubleClick) => void>();
+  readonly #previews = new Listeners<() => void>();
+  readonly #connects = new Listeners<(sample: DesignConnect) => void>();
   /** A secondary-shaped press (right button, or Ctrl + primary) on an item:
    *  a connect drag once it moves, else the click it was — the context menu
    *  the platform sent meanwhile is held until then. */
@@ -288,11 +289,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           : null;
       if (single && handle) {
         const sample = { id: single.id, handle, ...handleAxes(handle) };
-        for (const fn of this.#handleDoubleClicks) fn(sample);
+        for (const fn of this.#handleDoubleClicks.values()) fn(sample);
         return;
       }
       const id = this.#hit(x, y)?.id ?? null;
-      for (const fn of this.#activate) fn(id);
+      for (const fn of this.#activate.values()) fn(id);
     });
     this.#capture.onRightClick((sample) => {
       if (this.#swallowContext) {
@@ -307,7 +308,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         this.#connect.held = menu;
         return;
       }
-      for (const fn of this.#contexts) fn(menu);
+      for (const fn of this.#contexts.values()) fn(menu);
     });
     this.onPointer((event) => {
       if (event.phase !== "down" || this.#tool.kind !== "interact") return;
@@ -321,7 +322,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
       this.#interactPress = false;
       if (own) return;
       if (!item || !this.#contains(item, event.clientX - rect.left, event.clientY - rect.top)) {
-        for (const fn of this.#dismiss) fn();
+        for (const fn of this.#dismiss.values()) fn();
       }
     });
     this.own(() => {
@@ -372,7 +373,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   }
   /** A selected item's resize handle was double-clicked (size to content). */
   onHandleDoubleClick(fn: (sample: DesignHandleDoubleClick) => void): this {
-    this.#handleDoubleClicks.push(fn);
+    this.#handleDoubleClicks.add(fn);
     return this;
   }
   #singleSelected(): DesignItem | undefined {
@@ -387,11 +388,19 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     this.#paintGrid();
     return this;
   }
+  /** The grid step gestures snap to, in pixels. */
+  getGrid(): number {
+    return this.#grid;
+  }
   /** Whether gestures snap to the grid step (Alt still bypasses it). Off,
    *  the dots can stay visible while moves and resizes land on any pixel. */
   snap(enabled: boolean): this {
     this.#snap = enabled;
     return this;
+  }
+  /** Whether gestures snap to the grid step. */
+  isSnap(): boolean {
+    return this.#snap;
   }
   /** Draws the grid's dots. */
   showGrid(show: boolean): this {
@@ -399,10 +408,18 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     this.#paintGrid();
     return this;
   }
+  /** Whether the grid's dots are drawn. */
+  isShowGrid(): boolean {
+    return this.#showGrid;
+  }
   /** The smallest a resize or a new item may make an item, in pixels. */
   minItemSize(size: number): this {
     this.#minimum = Math.max(0, size);
     return this;
+  }
+  /** The smallest a resize or a new item may make an item, in pixels (`minItemSize`). */
+  getMinItemSize(): number {
+    return this.#minimum;
   }
   /** The note shown while it has no items ("" shows none). */
   empty(text: string): this {
@@ -441,7 +458,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   /** An item appeared (or its `contentKey` changed) and has no widget:
    *  build it and hand it over with `itemContent(item.id, widget)`. */
   onItemNeeded(handler: (item: T) => void): this {
-    this.#onItemNeeded = handler;
+    this.#onItemNeeded.set(handler);
     // Items already shown (the surface still being declared) ask after the
     // current turn, once the caller's variable is assigned.
     queueMicrotask(() => {
@@ -568,7 +585,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
    *  scope: the content lives as long as the item, longer than whatever
    *  effect asked). */
   #askContent(): void {
-    const handler = this.#onItemNeeded;
+    const handler = this.#onItemNeeded.get();
     if (!handler) return;
     for (const item of this.#itemList.get()) {
       const entry = this.#retained.get(item.id);
@@ -777,7 +794,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
   /** The user changed the selection (a click, a Shift-click, a marquee), or
    *  an item left and took its id out of it. */
   onSelectionChange(fn: (ids: readonly string[]) => void): this {
-    this.#onSelectionChange.push(fn);
+    this.#onSelectionChange.add(fn);
     return this;
   }
 
@@ -813,7 +830,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
    * a container. Nothing moves until the app gives new `designItems`.
    */
   onChange(fn: (change: DesignChange) => void): this {
-    this.#change.push(fn);
+    this.#change.add(fn);
     return this;
   }
 
@@ -841,7 +858,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
           : { parent: place.parent }),
       ...(place.index === undefined ? {} : { index: place.index }),
     };
-    for (const fn of this.#change) fn(change);
+    for (const fn of this.#change.values()) fn(change);
     return true;
   }
 
@@ -904,25 +921,25 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
 
   /** An item was double-clicked (null: the empty surface). */
   onActivate(fn: (id: string | null) => void): this {
-    this.#activate.push(fn);
+    this.#activate.add(fn);
     return this;
   }
 
   /** A press landed outside the `interact` item: leave it. */
   onDismiss(fn: () => void): this {
-    this.#dismiss.push(fn);
+    this.#dismiss.add(fn);
     return this;
   }
 
   /** A drag gesture began or ended (an app batches its undo steps). */
   onGesture(fn: (phase: "begin" | "end") => void): this {
-    this.#gestures.push(fn);
+    this.#gestures.add(fn);
     return this;
   }
 
   /** The surface was right-clicked, over an item or not. */
   onContextMenu(fn: (sample: DesignContextMenu) => void): this {
-    this.#contexts.push(fn);
+    this.#contexts.add(fn);
     return this;
   }
 
@@ -930,7 +947,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
    *  `previewed()` says, not where they are stored (a layer that follows
    *  them live — the cords — re-places on it). */
   onPreview(fn: () => void): this {
-    this.#previews.push(fn);
+    this.#previews.add(fn);
     return this;
   }
 
@@ -948,7 +965,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
    *  A Ctrl-click that does not drag selects as a click does; a right-click
    *  that does not drag opens the context menu on release. */
   onConnect(fn: (sample: DesignConnect) => void): this {
-    this.#connects.push(fn);
+    this.#connects.add(fn);
     return this;
   }
 
@@ -1005,7 +1022,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     if (current.length === ids.length && current.every((id, i) => id === ids[i])) return;
     const next = [...ids];
     this.#selection.set(next);
-    for (const fn of this.#onSelectionChange) fn(next);
+    for (const fn of this.#onSelectionChange.values()) fn(next);
   }
 
   #contains(item: DesignItem, x: number, y: number): boolean {
@@ -1177,7 +1194,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     return modes;
   }
   #realize(): void {
-    if (this.#gesture?.dragged) for (const fn of this.#previews) fn();
+    if (this.#gesture?.dragged) for (const fn of this.#previews.values()) fn();
     const interacting = this.#tool.kind === "interact";
     // The designated item may need room outside the artboard (an in-place
     // editor's format bar); nothing else can overflow while it has the input.
@@ -1482,7 +1499,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     if (gesture.operation.kind === "marquee") this.#select(gesture.selection);
     this.w(this.#size.width).h(this.#size.height);
     this.#realize();
-    for (const fn of this.#gestures) fn("end");
+    for (const fn of this.#gestures.values()) fn("end");
   }
   #pointer(event: PointerSample) {
     if (this.#tool.kind === "interact") return;
@@ -1561,7 +1578,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         operation,
       };
       this.#capture.capturePointer(event.pointerId);
-      for (const fn of this.#gestures) fn("begin");
+      for (const fn of this.#gestures.values()) fn("begin");
       this.#paintChrome();
       return { type: "prevent-default" } as const;
     }
@@ -1787,7 +1804,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     };
     const report = (phase: DesignConnect["phase"]) => {
       const sample: DesignConnect = { from: connect.from, phase, x, y, over: over() };
-      for (const fn of this.#connects) fn(sample);
+      for (const fn of this.#connects.values()) fn(sample);
     };
     if (event.phase === "move") {
       if (!connect.dragged) {
@@ -1814,7 +1831,7 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
     if (event.phase === "up") {
       if (connect.held) {
         const held = connect.held;
-        for (const fn of this.#contexts) fn(held);
+        for (const fn of this.#contexts.values()) fn(held);
       } else if (connect.ctrl) {
         // A Ctrl-click: the selection a click makes.
         const selection = [...this.#selection.get()];
@@ -1848,11 +1865,11 @@ export class DesignSurface<T extends DesignItem = DesignItem> extends Widget {
         }
         if (out.type === "move") Object.freeze(out.ids);
         Object.freeze(out);
-        for (const fn of this.#change) fn(out);
+        for (const fn of this.#change.values()) fn(out);
       }
       this.w(this.#size.width).h(this.#size.height);
       this.#realize();
-      for (const fn of this.#gestures) fn("end");
+      for (const fn of this.#gestures.values()) fn("end");
     }
     return { type: "prevent-default" } as const;
   }

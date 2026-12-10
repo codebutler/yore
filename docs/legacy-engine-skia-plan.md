@@ -412,14 +412,84 @@ the ten seconds of input; software showed 20 changed frames a second for
 the two seconds it took to reach the bottom (the modes scroll differently:
 async pan/zoom on the GPU only), so this is not a like-for-like rate. An
 effects page (blur, shadows, rotation, opacity, canvas,
-blend, SVG) matches the software render. Gaps: WebGL2 calls WebRender has
-not made yet (3D textures, uniform blocks, fences, queries, transform
-feedback) are still absent on native and would fail by name; Surf's bundled
-`/System/Web` welcome page answers "Not Found" on the native host in both
-modes; it renders at 1×; the manual disc-candidate probes in
-`scripts/e2e/surf-gecko-*-probe.mjs` drive a page-hosted engine through
-`gecko-probe-setup.mjs` and need porting to the worker before the next
-candidate is validated; IME composition is not carried (as before).
+blend, SVG) matches the software render.
+
+Follow-up closure slice (2026-12-09, Refs #2715):
+- **DOOM netplay over worker socket bridge:** fixed client discovery of
+  already-present router peers (`room.peers()`), router disconnect cleanup in
+  `apps/doom/net.ts`, and close-event defaults in `worker-websocket-client.ts`.
+  Added automated end-to-end tests (`sdk/lib/worker-websocket.test.ts` and
+  `apps/doom/net.test.ts`) covering unicast, server (UID 1), and broadcast
+  envelope routing, `SharedArrayBuffer` heap-slice copy safety, disallowed URL
+  rejection, and clean match-leave close across the `MessagePort` bridge. Live
+  two-desktop WebRTC relay play still requires multi-peer preview verification.
+- **WASM-4 netplay and audio/visual verification:** implemented the WASM-4
+  `NETPLAY` register (`0x20`) in `sdk/platform/vendors/wasm4-runtime.ts`
+  (preserved per peer across `reset()` and `restoreState()`), worker state
+  export/import and netplay commands in `sdk/lib/wasm4-worker.ts`, and YoreNet
+  room multiplayer in `apps/wasm4/net.ts`, `apps/wasm4/player.ts`, and
+  `apps/wasm4/view.ts` (Host/Join/Leave Netplay commands with 4-slot assignment,
+  `hello` handshake, state-snapshot sync on join, and 2-byte gamepad streaming).
+  Upgraded `scripts/wasm4-catalog-matrix.ts` to synthesize stereo PCM through
+  `Wasm4Apu`, check visual frame coverage, and assert save/restore determinism;
+  added CI tests (`apps/wasm4/net.test.ts` and
+  `sdk/platform/vendors/wasm4-parity.test.ts`) verifying framebuffer primitive
+  parity, 4-channel APU stereo PCM parity against the pinned vendor runtime,
+  two-runtime lockstep frame/audio parity, and trap/restart recovery.
+- **Native Gecko in-repo gaps:**
+  - Added the missing WebGL2 ES 3.0 entry points in
+    `sdk/platform/native/webgl/webgl1.ts` (3D textures: `texStorage3D`,
+    `texSubImage3D`, `copyTexSubImage3D`, `compressedTexImage3D`,
+    `compressedTexSubImage3D`, `framebufferTextureLayer`; UBOs:
+    `getUniformBlockIndex`, `uniformBlockBinding`,
+    `getActiveUniformBlockParameter`, `getUniformIndices`, `getActiveUniforms`,
+    `bindBufferBase`, `bindBufferRange`, `getIndexedParameter`; fence syncs:
+    `fenceSync`, `isSync`, `deleteSync`, `clientWaitSync`, `waitSync`,
+    `getSyncParameter`; queries: `createQuery`, `deleteQuery`, `isQuery`,
+    `beginQuery`, `endQuery`, `getQuery`, `getQueryParameter`; transform
+    feedback: `createTransformFeedback`, `deleteTransformFeedback`,
+    `isTransformFeedback`, `bindTransformFeedback`, `beginTransformFeedback`,
+    `endTransformFeedback`, `transformFeedbackVaryings`,
+    `getTransformFeedbackVarying`, `pauseTransformFeedback`,
+    `resumeTransformFeedback`; plus `readBuffer`,
+    `renderbufferStorageMultisample`, `copyBufferSubData`,
+    `invalidateSubFramebuffer`, `clearBuffer*`, `samplerParameterf`, and
+    `getSamplerParameter`), tested in `sdk/platform/native/webgl/webgl2-es3.test.ts`.
+  - Fixed Surf's bundled `/System/Web` welcome page answering 404 on native by
+    reading static `entry.file` pages through `vfs.readBlob` (site-root-aware)
+    in `sdk/system/web/internal/local-gateway.ts`, verified under native SQLite
+    VFS in `sdk/system/web/internal/local-gateway.test.ts`.
+  - Wired committed IME text from `Canvas.onTextInput` into Gecko
+    (`sdk/lib/gecko/internal/ime-input.ts`, `sdk/lib/gecko/session.ts`,
+    `sdk/platform/vendors/gecko-worker-host.ts`) with physical-key
+    deduplication and `Process` key suppression, tested in
+    `sdk/lib/gecko/internal/ime-input.test.ts` and
+    `sdk/platform/vendors/gecko-worker-host.test.ts`.
+  - Ported the manual disc-candidate probes in `scripts/e2e/gecko-probe-setup.mjs`,
+    `scripts/e2e/gecko-lifecycle-setup.mjs`, `scripts/e2e/surf-gecko-inputs-probe.mjs`,
+    `scripts/e2e/surf-gecko-repaint-probe.mjs`, and
+    `scripts/e2e/surf-gecko-lifecycle-probe.mjs` off page-hosted
+    `geckoProbeEngine.mod` onto the worker-hosted `gecko-session` protocol,
+    verified in `scripts/e2e/gecko-probe-setup.test.ts`.
+- **Automated M8 verification matrix:** added
+  `sdk/platform/vendors/legacy-engines-m8-matrix.test.ts` exercising SQLite VFS
+  reopen persistence, Machines dirty-block overlay streams and truncation
+  detection, `SnapshotIndexedDB` persistence, shared `ScriptProcessor` and
+  scheduled `AudioContext` PCM clocks, Gecko `tcpTransport`, concurrent worker
+  WebSockets, bounded 1-in-flight frame mailboxes, and shared held-input
+  release on blur/teardown.
+- **Remaining gaps:**
+  - External `codebutler/firefox-wasm` fork work: HiDPI (`>1×`) DPR rendering
+    (the vendored `gecko.mjs` command struct carries only a single pixel/layout
+    `W`/`H` pair with no backing-scale field) and live inline IME preedit
+    underlines / candidate-window caret placement (requires an `OP_IME` entry
+    point in `firefox-wasm`).
+  - Linux Wayland non-text clipboard MIME types (images/rich) in `sdk/lib/linux/`
+    (deferred to avoid conflicting with open PR #2766).
+  - Live multi-host P2P DOOM/WASM-4 relay runs, full 143-cart interactive
+    desktop visual/audio review, and live per-profile desktop journeys across
+    Machines, Wine, Executor, DOSBox, ScummVM, and TIC-80 beyond the automated
+    headless M8 matrix.
 
 This checkpoint is still short of the completion criteria below. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The

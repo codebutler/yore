@@ -57,6 +57,10 @@ export function servePcmOverPort(
       sink.onPcm(0, data.pcm, { channels: data.channels, rate: data.rate });
     }
   };
+  port.onmessageerror = () => {
+    console.warn("[linux] sound port messageerror");
+    sink.onStop(0);
+  };
   return () => {
     port.close();
   };

@@ -27,6 +27,7 @@ export type { AssistantGesture } from "./assistant-character-motion.ts";
  */
 export class AssistantCharacter extends Widget {
   #asleep = false;
+  #waveform: number[] | null = null;
   readonly #face = new Box().w(64).h(64).relative().transformOrigin(0.5, 0.9);
   readonly #icon = new Icon("robot").w(64).h(64).block();
   readonly #mouth = new VectorCanvas()
@@ -89,6 +90,7 @@ export class AssistantCharacter extends Widget {
 
   /** The unsigned byte speech waveform its mouth follows (null: silent). */
   waveform(value: readonly number[] | null): this {
+    this.#waveform = value === null ? null : [...value];
     // One pixel of scene padding preserves the outline beyond the mouth's bounds.
     this.#mouth.scene({
       appearance: "plain",
@@ -106,5 +108,10 @@ export class AssistantCharacter extends Widget {
       ],
     });
     return this;
+  }
+
+  /** The speech waveform its mouth follows, or null while it is silent. */
+  getWaveform(): number[] | null {
+    return this.#waveform === null ? null : [...this.#waveform];
   }
 }

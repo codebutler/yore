@@ -23,6 +23,7 @@ import { createSemanticGroupScope } from "./internal/semantic-group-scope.ts";
 import { recordingEnvironment } from "./test-environment.ts";
 import { effect, signal } from "../std/signal.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { captureSubscriptions, HandlerSlot, Listeners, uncaptured } from "./internal/listeners.ts";
 import { bindStorageHost } from "../platform/storage-host.ts";
 import { Box } from "./internal/widgets/box.ts";
 import { CodeEditor } from "./internal/widgets/code-editor.ts";
@@ -4421,4 +4422,170 @@ test("reply-or-discard callbacks preserve identity and precedence while ignoring
   expect(input()).toEqual({ type: "consume" });
   expect(calls).toHaveLength(7);
   mounted.dispose();
+});
+
+describe("removable subscriptions", () => {
+  const press = (id: number) => ({
+    type: "press" as const,
+    id,
+    button: 0,
+    clientX: 4,
+    clientY: 4,
+    clickCount: 1,
+    bounds: { left: 0, top: 0, right: 8, bottom: 8, width: 8, height: 8 },
+    modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+  });
+
+  test("a captured press handler is removed, and so is the press target it declared", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const node = new WidgetNode("span");
+    node.mount(renderer, "desktop");
+    const sub = captureSubscriptions(() => {
+      node.onPressEvent(() => {
+        calls.push("press");
+      });
+    });
+    expect(sub.count).toBe(1);
+    expect(node.snapshot().state.interactions.press).toBe(true);
+    renderer.emit(press(node.id));
+    expect(calls).toEqual(["press"]);
+
+    sub.dispose();
+    sub.dispose();
+    expect(node.snapshot().state.interactions.press).toBeUndefined();
+    renderer.emit(press(node.id));
+    expect(calls).toEqual(["press"]);
+  });
+
+  test("removing one of two handlers keeps the other and the press target", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const node = new WidgetNode("span").onPressEvent(() => {
+      calls.push("kept");
+    });
+    node.mount(renderer, "desktop");
+    const sub = captureSubscriptions(() => {
+      node.onPressEvent(() => {
+        calls.push("removed");
+      });
+    });
+    sub.dispose();
+    renderer.emit(press(node.id));
+    expect(calls).toEqual(["kept"]);
+    expect(node.snapshot().state.interactions.press).toBe(true);
+  });
+
+  test("a content generation keeps handlers by identity, not by count", () => {
+    const renderer = new RecordingRenderer();
+    const calls: string[] = [];
+    const node = new WidgetNode("span");
+    node.mount(renderer, "desktop");
+    const early = captureSubscriptions(() => {
+      node.onPressEvent(() => {
+        calls.push("early");
+      });
+    });
+    node.onPressEvent(() => {
+      calls.push("before mark");
+    });
+    const generation = node.beginContentGeneration();
+    node.onPressEvent(() => {
+      calls.push("after mark");
+    });
+    // Removing a handler from before the mark must not let one added after it survive.
+    early.dispose();
+    generation();
+    renderer.emit(press(node.id));
+    expect(calls).toEqual(["before mark"]);
+  });
+
+  test("a handler removed during a generation stays removed when it ends", () => {
+    const renderer = new RecordingRenderer();
+    const node = new WidgetNode("span");
+    node.mount(renderer, "desktop");
+    const sub = captureSubscriptions(() => {
+      node.onPressEvent(() => undefined);
+    });
+    const generation = node.beginContentGeneration();
+    sub.dispose();
+    generation();
+    expect(node.snapshot().state.interactions.press).toBeUndefined();
+  });
+
+  test("removing a drag handler takes back the dragBlock it brought, not one the widget set", () => {
+    const node = new WidgetNode("span");
+    const sub = captureSubscriptions(() => {
+      node.onDragEvent(() => undefined);
+    });
+    expect(node.snapshot().state.interactions.dragBlock).toBe(true);
+    sub.dispose();
+    expect(node.snapshot().state.interactions.drag).toBeUndefined();
+    expect(node.snapshot().state.interactions.dragBlock).toBeUndefined();
+
+    const blocked = new WidgetNode("span").interactions({ dragBlock: true });
+    const again = captureSubscriptions(() => {
+      blocked.onDragEvent(() => undefined);
+    });
+    again.dispose();
+    expect(blocked.snapshot().state.interactions.dragBlock).toBe(true);
+  });
+
+  test("an onX's own wiring is not the caller's: uncaptured hides it", () => {
+    const list = new Listeners<() => void>();
+    const sub = captureSubscriptions(() => {
+      list.add(() => undefined);
+      uncaptured(() => {
+        list.add(() => undefined);
+      });
+    });
+    expect(sub.count).toBe(1);
+    sub.dispose();
+    expect(list.size).toBe(1);
+  });
+
+  test("Listeners and HandlerSlot report what they register", () => {
+    const list = new Listeners<(n: number) => void>();
+    const heard: number[] = [];
+    const a = (n: number) => heard.push(n);
+    const b = (n: number) => heard.push(n * 10);
+    list.add(a);
+    const sub = captureSubscriptions(() => {
+      list.add(b);
+    });
+    list.emit(1);
+    sub.dispose();
+    list.emit(2);
+    expect(heard).toEqual([1, 10, 2]);
+    expect(list.size).toBe(1);
+
+    const slot = new HandlerSlot<() => string>();
+    slot.set(() => "first");
+    const second = captureSubscriptions(() => {
+      slot.set(() => "second");
+    });
+    const third = captureSubscriptions(() => {
+      slot.set(() => "third");
+    });
+    // Removing a replaced handler leaves the current one alone.
+    second.dispose();
+    expect(slot.get()?.()).toBe("third");
+    third.dispose();
+    expect(slot.get()?.()).toBe("second");
+  });
+
+  test("captures nest: an inner capture's registrations are the outer one's too", () => {
+    const list = new Listeners<() => void>();
+    let inner = captureSubscriptions(() => {});
+    const outer = captureSubscriptions(() => {
+      list.add(() => {});
+      inner = captureSubscriptions(() => {
+        list.add(() => {});
+      });
+    });
+    expect(inner.count).toBe(1);
+    expect(outer.count).toBe(2);
+    outer.dispose();
+    expect(list.size).toBe(0);
+  });
 });

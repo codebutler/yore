@@ -47,6 +47,7 @@ import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor, fr, inputColor, px, windowColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** Provisional, final, or abandoned — see the header. */
 export type ColorPickerPhase = "preview" | "commit" | "cancel";
@@ -260,7 +261,7 @@ export class ColorPickerPanel extends Widget {
   #environment: UiEnvironment | null;
   readonly #transaction: "once" | "repeat";
   readonly #fixed: boolean;
-  #onChange: ((change: ColorChange) => void) | null = null;
+  readonly #onChange = new HandlerSlot<(change: ColorChange) => void>();
   #settled = false;
   /** Descendants currently focused. A docked panel only takes keys while one is. */
   #focusedInside = 0;
@@ -492,7 +493,7 @@ export class ColorPickerPanel extends Widget {
    * @wren-design
    */
   onChange(handler: (change: ColorChange) => void): this {
-    this.#onChange = handler;
+    this.#onChange.set(handler);
     return this;
   }
 
@@ -570,7 +571,7 @@ export class ColorPickerPanel extends Widget {
     // The field outlives a docked panel. Leave the abandoned text in it and
     // the next Enter commits that colour back.
     this.#hex.value(this.#fieldText(this.#initial));
-    this.#onChange?.({ value: this.#initial, phase: "cancel" });
+    this.#onChange.get()?.({ value: this.#initial, phase: "cancel" });
   }
 
   /** The desktop's current mode. */
@@ -664,7 +665,7 @@ export class ColorPickerPanel extends Widget {
       this.#settled = true;
       rememberColor(this.#store(), value);
     }
-    this.#onChange?.({ value, phase });
+    this.#onChange.get()?.({ value, phase });
   }
 
   /** The swatch beside the hex field: the whole colour, or — split — its light

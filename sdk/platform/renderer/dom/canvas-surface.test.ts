@@ -6,7 +6,10 @@ import {
   DomCanvasSurface,
   receivePainterBitmaps,
 } from "./canvas-surface.ts";
-import { setRemoteDesktopControlActive } from "../../desktop-remote-input.ts";
+import {
+  setRemoteDesktopControlActive,
+  setRemoteDesktopPointerLockDelegate,
+} from "../../desktop-remote-input.ts";
 
 test("remote control releases DOM pointer lock and refuses new host capture", () => {
   let locked: unknown = null;
@@ -55,6 +58,75 @@ test("remote control releases DOM pointer lock and refuses new host capture", ()
     expect(requests).toBe(2);
   } finally {
     surface.dispose();
+    setRemoteDesktopControlActive(false);
+  }
+});
+
+test("remote control delegates DOM pointer lock to the controlling viewer without locking the host pointer", () => {
+  let hostLocked: unknown = null;
+  let hostRequests = 0;
+  let delegateRequests = 0;
+  let delegateExits = 0;
+  let notifyViewerState: ((locked: boolean) => void) | null = null;
+  const states: boolean[] = [];
+  const document = {
+    get pointerLockElement() {
+      return hostLocked;
+    },
+    exitPointerLock() {
+      hostLocked = null;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const element = {
+    style: {},
+    ownerDocument: document,
+    getRootNode: () => document,
+    addEventListener() {},
+    removeEventListener() {},
+    requestPointerLock() {
+      hostRequests++;
+      hostLocked = element;
+    },
+  };
+  const surface = new DomCanvasSurface(
+    element as never,
+    { profile: "unclaimed", fixed: false, pixelated: false },
+    (locked) => states.push(locked),
+  );
+  try {
+    setRemoteDesktopControlActive(true);
+    setRemoteDesktopPointerLockDelegate({
+      request(onState) {
+        delegateRequests++;
+        notifyViewerState = onState;
+      },
+      exit() {
+        delegateExits++;
+      },
+    });
+    surface.command({ type: "request-pointer-lock" });
+    expect(hostRequests).toBe(0);
+    expect(hostLocked).toBeNull();
+    expect(delegateRequests).toBe(1);
+    notifyViewerState?.(true);
+    expect(states).toEqual([true]);
+
+    // Host widget releasing pointer lock notifies the remote viewer.
+    surface.command({ type: "exit-pointer-lock" });
+    expect(delegateExits).toBe(1);
+    expect(states).toEqual([true, false]);
+
+    // Re-lock and verify revoking remote control clears remote lock state.
+    surface.command({ type: "request-pointer-lock" });
+    notifyViewerState?.(true);
+    expect(states).toEqual([true, false, true]);
+    setRemoteDesktopControlActive(false);
+    expect(states).toEqual([true, false, true, false]);
+  } finally {
+    surface.dispose();
+    setRemoteDesktopPointerLockDelegate(null);
     setRemoteDesktopControlActive(false);
   }
 });

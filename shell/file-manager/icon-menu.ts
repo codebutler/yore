@@ -23,10 +23,20 @@ import {
   listVersionsById,
   stat as vfsStat,
   folder,
+  appDataFolder,
   type FileIcon,
 } from "../../sdk/system/files.ts";
 import { isHostEntryId } from "../../sdk/system/files/internal/host-mount.ts";
-import { type DialogParent, alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
+import {
+  type DialogParent,
+  alertDialog,
+  confirmDialog,
+  promptDialog,
+} from "../../sdk/system/dialog.ts";
+import { copyText } from "../../sdk/system/clipboard.ts";
+import { createSyncShare, statusProp } from "../../sdk/system/sync/internal/status.ts";
+import { basename as pathBasename } from "../../sdk/system/sync/internal/paths.ts";
+import { buildSyncMenuItems, type SyncMenuFolders } from "./sync-menu.ts";
 import { showProperties } from "./properties-window.ts";
 import { appContextItems, creatableFiles } from "../../sdk/system/apps.ts";
 import { dropletIdForEntry } from "../../sdk/system/scripting/internal/droplet-manifest.ts";
@@ -112,6 +122,46 @@ async function uniqueName(parent: string, base: string) {
   let n = 2;
   while (names.has(`${String(stem)} ${String(n)}${ext}`)) n++;
   return `${String(stem)} ${String(n)}${ext}`;
+}
+
+function syncFolders(): SyncMenuFolders {
+  const data = appDataFolder("sync");
+  const library = data.slice(0, data.lastIndexOf("/"));
+  return {
+    home: folder("home"),
+    trash: folder("trash"),
+    library,
+    sync: folder("sync"),
+  };
+}
+
+async function openSyncStatusWindow(): Promise<void> {
+  const { openSyncStatus } = await import("../tray/sync-status.ts");
+  await openSyncStatus();
+}
+
+async function shareFolderFromMenu(
+  folderPath: string,
+  defaultName: string,
+  parent: DialogParent,
+): Promise<void> {
+  const name = await promptDialog(
+    `Share “${defaultName}” with Folder Sync.\nName for this synced folder:`,
+    {
+      parent,
+      title: "Share Folder",
+      defaultValue: defaultName,
+      okLabel: "Share",
+    },
+  );
+  if (!name) return;
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  await reportFileOperation("Couldn’t share folder", async () => {
+    const { inviteUrl } = await createSyncShare({ name: trimmed, localRoot: folderPath });
+    await copyText(inviteUrl).catch(() => {});
+    await openSyncStatusWindow();
+  });
 }
 
 // Create an alias to `entry`. Lands in the entry's own folder when that
@@ -351,6 +401,28 @@ export async function openIconMenu(
           )
       : null;
 
+  const syncItems = buildSyncMenuItems(
+    {
+      path: entry.path,
+      isFolder: entry.type === "folder",
+      writable,
+      inTrash,
+      isHost,
+      isVolumeRoot,
+      shares: statusProp.get().shares,
+      folders: syncFolders(),
+    },
+    {
+      onShareFolder: () =>
+        shareFolderFromMenu(
+          entry.path,
+          entry.label || entry.name || pathBasename(entry.path),
+          parent,
+        ),
+      onSyncStatus: () => openSyncStatusWindow(),
+    },
+  );
+
   const items: Menu[] = [
     new Menu(entry.launchable ? "Launch App" : "Open").onClick(() => onOpen?.(entry)),
     ...(entry.appError
@@ -420,6 +492,7 @@ export async function openIconMenu(
               reportFileOperation("Couldn’t move file to Trash", () => vfsMoveToTrash(entry.path)),
             ),
     new Menu().separator(),
+    ...(syncItems.length ? [...syncItems, new Menu().separator()] : []),
     ...(canShowVersions
       ? [
           new Menu("Version History").onClick(() =>
@@ -440,6 +513,9 @@ export function openFolderMenu(
   { onRefresh, parent = null }: { onRefresh?: () => unknown; parent?: DialogParent } = {},
 ) {
   const writable = isWritablePath(folderPath) && !isUserReadOnly(folderPath);
+  const isHost = isHostEntryId(folderPath);
+  const isVolumeRoot = isEjectable(folderPath);
+  const inTrash = folderPath === folder("trash") || isInTrash(folderPath);
   // Host folders are now mounted from the persistent "Host" node in the
   // places tree (shell/file-manager/places-tree.ts), not a menu item here — so there is no
   // "Mount Host Folder…" entry in the empty-area menu anymore.
@@ -447,11 +523,28 @@ export function openFolderMenu(
   // up any newly installed app's `creates:` without a menu rebuild here.
   const newMenu = new Menu("New").enabled(writable);
   newMenu.onOpen(() => newMenu.replaceItems(newItemsFor(folderPath)));
+  const syncItems = buildSyncMenuItems(
+    {
+      path: folderPath,
+      isFolder: true,
+      writable,
+      inTrash,
+      isHost,
+      isVolumeRoot,
+      shares: statusProp.get().shares,
+      folders: syncFolders(),
+    },
+    {
+      onShareFolder: () => shareFolderFromMenu(folderPath, pathBasename(folderPath), parent),
+      onSyncStatus: () => openSyncStatusWindow(),
+    },
+  );
   const items = [
     ...(folderPath === folder("trash")
       ? [new Menu("Empty Trash").onClick(() => confirmEmptyTrash(parent)), new Menu().separator()]
       : []),
     newMenu,
+    ...(syncItems.length ? [new Menu().separator(), ...syncItems] : []),
     new Menu().separator(),
     new Menu("Refresh").onClick(() => onRefresh?.()),
   ];

@@ -39,6 +39,7 @@ import { EventModifiers } from "./EventModifiers.ts";
 import { PressSample } from "./PressSample.ts";
 import { SelectEntry } from "./SelectEntry.ts";
 import { WordSample } from "./WordSample.ts";
+import { BoxShadow } from "./BoxShadow.ts";
 import { OutsidePressSample } from "./OutsidePressSample.ts";
 import { DragStartSample } from "./DragStartSample.ts";
 import { DragOverSample } from "./DragOverSample.ts";
@@ -56,10 +57,15 @@ import { TextControlKeySample } from "./TextControlKeySample.ts";
 import { PageSetup } from "./PageSetup.ts";
 import { WindowKeySample } from "./WindowKeySample.ts";
 import { WindowFrameRect } from "./WindowFrameRect.ts";
+import { WindowFramePaperAppearance } from "./WindowFramePaperAppearance.ts";
 import { WindowContextSample } from "./WindowContextSample.ts";
+import { NumericBounds } from "./NumericBounds.ts";
 import { ListboxRowSample } from "./ListboxRowSample.ts";
 import { ListboxDismissRequest } from "./ListboxDismissRequest.ts";
 import { TextSelection } from "./TextSelection.ts";
+import { WindowFramePaperPalette } from "./WindowFramePaperPalette.ts";
+import { RgbColor } from "./RgbColor.ts";
+import { SelectOption } from "./SelectOption.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetEditCommandEvent } from "./WidgetEditCommandEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
@@ -126,6 +132,7 @@ export {
   PressSample,
   SelectEntry,
   WordSample,
+  BoxShadow,
   OutsidePressSample,
   DragStartSample,
   DragOverSample,
@@ -143,10 +150,15 @@ export {
   PageSetup,
   WindowKeySample,
   WindowFrameRect,
+  WindowFramePaperAppearance,
   WindowContextSample,
+  NumericBounds,
   ListboxRowSample,
   ListboxDismissRequest,
   TextSelection,
+  WindowFramePaperPalette,
+  RgbColor,
+  SelectOption,
   WidgetLinkEvent,
   WidgetEditCommandEvent,
   WidgetPointerEvent,
@@ -177,7 +189,7 @@ export {
   ListboxDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowContextSample, ListboxRowSample, ListboxDismissRequest, TextSelection, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, MouseSample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -219,6 +231,7 @@ export const MODULE = {
     PressSample,
     SelectEntry,
     WordSample,
+    BoxShadow,
     OutsidePressSample,
     DragStartSample,
     DragOverSample,
@@ -236,10 +249,15 @@ export const MODULE = {
     PageSetup,
     WindowKeySample,
     WindowFrameRect,
+    WindowFramePaperAppearance,
     WindowContextSample,
+    NumericBounds,
     ListboxRowSample,
     ListboxDismissRequest,
     TextSelection,
+    WindowFramePaperPalette,
+    RgbColor,
+    SelectOption,
     WidgetLinkEvent,
     WidgetEditCommandEvent,
     WidgetPointerEvent,

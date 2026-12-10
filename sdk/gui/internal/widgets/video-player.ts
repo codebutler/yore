@@ -27,8 +27,18 @@ export class VideoPlayer extends MediaPlayer {
     return this.content({ mediaFit: value });
   }
 
+  /** How the picture fills the box ("contain" where none was set). */
+  getFit(): "contain" | "cover" | "fill" {
+    return this.state.content.mediaFit ?? "contain";
+  }
+
   /** Scales the picture up without smoothing (for pixel art). */
   override pixelated(value = true): this {
     return this.content({ mediaPixelated: value });
+  }
+
+  /** Whether the picture scales up without smoothing (it does unless `pixelated(false)`). */
+  isPixelated(): boolean {
+    return this.state.content.mediaPixelated ?? true;
   }
 }

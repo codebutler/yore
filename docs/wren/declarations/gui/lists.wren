@@ -3,17 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record DataTableColumn {
-  id as String
-  header as String
-  sortable as Bool or Null
-  resizable as Bool or Null
-  width as Num or Null
-  minWidth as Num or Null
-  maxWidth as Num or Null
-  align as "left" or "right" or "center" or Null
-}
-
 record DataTableDesign {
   source as "static" or "items"
   persistKey as String or Null
@@ -35,14 +24,6 @@ record DataTableDesignColumn {
 record DataTableDesignRow {
   id as String
   cells as Map(of String, String or Num)
-}
-
-record DataTableRow {
-  id as String
-  cells as List(of String or Num or Widget)
-  sortKeys as List(of String or Num) or Null
-  selected as Bool or Null
-  muted as Bool or Null
 }
 
 record GlyphComposite {
@@ -190,6 +171,12 @@ class ColumnBrowser is Widget {
   // An empty browser.
   construct new()
 
+  // The width of every column (200 by default).
+  columnWidth as Num
+
+  // The width of every column (200 by default).
+  columnWidth=(value as Num)
+
   // Sets the stack of columns, left to right. A column whose id stays where
   // it was keeps its rows and scroll; it is filled again only when its items
   // or error change. A new last column scrolls into view.
@@ -200,6 +187,12 @@ class ColumnBrowser is Widget {
   // or error change. A new last column scrolls into view.
   columns=(value as List(of ColumnBrowserColumn))
 
+  // Marks the chosen entries (highlighted, like the open branches).
+  selectedItems as List(of String)
+
+  // Marks the chosen entries (highlighted, like the open branches).
+  selectedItems=(value as List(of String))
+
   // The entry the arrow keys move from (null: none yet).
   focusedItem as String or Null
 
@@ -208,6 +201,9 @@ class ColumnBrowser is Widget {
 
   // The width of every column (200 by default).
   columnWidth(px as Num) as ColumnBrowser
+
+  // The width of every column, in pixels.
+  getColumnWidth() as Num
 
   // Sets the stack of columns, left to right. A column whose id stays where
   // it was keeps its rows and scroll; it is filled again only when its items
@@ -219,6 +215,9 @@ class ColumnBrowser is Widget {
 
   // Marks the chosen entries (highlighted, like the open branches).
   selectedItems(ids as List(of String)) as ColumnBrowser
+
+  // The chosen entries (`selectedItems`).
+  getSelectedItems() as List(of String)
 
   // The entry the arrow keys move from (null: none yet).
   focusedItem() as ColumnBrowser
@@ -288,6 +287,18 @@ class DataTable is Widget {
   // The note shown while it has no rows ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // Sets the columns.
+  columns as List(of DataTableColumn)
+
+  // Sets the columns.
+  columns=(value as List(of DataTableColumn))
+
+  // Sets the rows. Widgets in cells of rows that are gone are disposed.
+  data as List(of DataTableRow)
+
+  // Sets the rows. Widgets in cells of rows that are gone are disposed.
+  data=(value as List(of DataTableRow) or Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow)))
+
   // Picks the row with this id (null: none), as a click would, and keeps the
   // pick: the row shows selected whatever its own `selected` says, the pick
   // follows its id through new data (new data without it drops it, reported
@@ -302,6 +313,16 @@ class DataTable is Widget {
   // `onSelectionChange`). A pick made here is not reported.
   selectedKey=(value as String or Null)
 
+  // The app shows a selection through its rows' `selected`: the arrow keys
+  // move it (reporting each row through `onRowClick`). Without this they move
+  // a cursor ring and Enter opens the row.
+  rowSelection as Bool
+
+  // The app shows a selection through its rows' `selected`: the arrow keys
+  // move it (reporting each row through `onRowClick`). Without this they move
+  // a cursor ring and Enter opens the row.
+  rowSelection=(value as Bool)
+
   // The note shown while it has no rows ("" shows none).
   empty(text as String) as DataTable
 
@@ -314,8 +335,14 @@ class DataTable is Widget {
   // Sets the columns.
   columns(columns as List(of DataTableColumn)) as DataTable
 
+  // The columns (`columns`).
+  getColumns() as List(of DataTableColumn)
+
   // Sets the rows. Widgets in cells of rows that are gone are disposed.
   data(rows as List(of DataTableRow)) as DataTable
+
+  // The rows (`data`).
+  getData() as List(of DataTableRow)
 
   // `data()` that follows a signal.
   bindData(signal as Signal(of List(of DataTableRow)) or Computed(of List(of DataTableRow)) or (Fn() as List(of DataTableRow))) as DataTable
@@ -355,6 +382,9 @@ class DataTable is Widget {
   // move it (reporting each row through `onRowClick`). Without this they move
   // a cursor ring and Enter opens the row.
   rowSelection(on as Bool) as DataTable
+
+  // Whether the app shows the selection through its rows (`rowSelection`).
+  isRowSelection() as Bool
 
   // The app's selection takes Shift: Shift+Up/Down/Home/End/PageUp/PageDown
   // report the row with `shift` set, as a Shift-click does, so the app can
@@ -422,6 +452,12 @@ class FileTile is Text {
   // thumbnail, and the room its name has under it.
   iconSize=(value as Num)
 
+  // The syncing badge, and the tooltip naming its direction.
+  syncing as "up" or "down" or Null
+
+  // The syncing badge, and the tooltip naming its direction.
+  syncing=(value as "up" or "down" or Null)
+
   // The file's name, under its glyph.
   title(text as String) as FileTile
 
@@ -446,6 +482,9 @@ class FileTile is Text {
 
   // The syncing badge, and the tooltip naming its direction.
   syncing(value as "up" or "down") as FileTile
+
+  // The direction the file is syncing in, or null where it is not.
+  getSyncing() as "up" or "down" or Null
 
   // Edits the name in place: the new name, or null when the edit was
   // cancelled or changed nothing.
@@ -570,6 +609,20 @@ class IconGrid is Widget {
   // An empty grid.
   construct new()
 
+  // The width of every tile and of the grid's columns (80 by default).
+  tileWidth as Num
+
+  // The width of every tile and of the grid's columns (80 by default).
+  tileWidth=(value as Num)
+
+  // Selects these tiles (and no others); ids that are not selectable tiles
+  // are left out.
+  value as List(of String)
+
+  // Selects these tiles (and no others); ids that are not selectable tiles
+  // are left out.
+  value=(value as List(of String))
+
   // The note shown while it has no tiles ("" shows none).
   empty as String
 
@@ -578,6 +631,9 @@ class IconGrid is Widget {
 
   // The width of every tile and of the grid's columns (80 by default).
   tileWidth(px as Num) as IconGrid
+
+  // The width of every tile, in pixels (`tileWidth`).
+  getTileWidth() as Num
 
   // Starts a labelled group. Tiles added after this call belong to it.
   group(label as String) as IconGrid
@@ -608,6 +664,10 @@ class IconGrid is Widget {
   // Selects these tiles (and no others); ids that are not selectable tiles
   // are left out.
   value(ids as List(of String)) as IconGrid
+
+  // The selected tiles' ids, in the order they were added (`value`; the same
+  // as `selectedIds`).
+  getValue() as List(of String)
 
   // The selected tiles' ids, in the order they were added.
   selectedIds() as List(of String)
@@ -679,6 +739,24 @@ class ListView is Repeater {
   // Selects the row with key `id` (null for none).
   value=(value as String or Num or Null or Signal(of String or Num or Null) or Computed(of String or Num or Null) or (Fn() as String or Num or Null))
 
+  // Whether a click or the arrow keys pick a row (on by default). A list of
+  // rows that are not choices — a settings list of checkbox rows — turns it
+  // off and keeps the hover wash.
+  picking as Bool
+
+  // Whether a click or the arrow keys pick a row (on by default). A list of
+  // rows that are not choices — a settings list of checkbox rows — turns it
+  // off and keeps the hover wash.
+  picking=(value as Bool)
+
+  // Picks a row when the button goes down on it, as desktop list boxes do.
+  // Draggable lists also pick on press so DragStart can read the row.
+  selectOnPress as Bool
+
+  // Picks a row when the button goes down on it, as desktop list boxes do.
+  // Draggable lists also pick on press so DragStart can read the row.
+  selectOnPress=(value as Bool)
+
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
   bordered as Bool
@@ -737,6 +815,9 @@ class ListView is Repeater {
   // off and keeps the hover wash.
   picking(on as Bool) as ListView
 
+  // Whether a click or the arrow keys pick a row.
+  isPicking() as Bool
+
   // Picks a row when the button goes down on it, as desktop list boxes do.
   // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress() as ListView
@@ -744,6 +825,10 @@ class ListView is Repeater {
   // Picks a row when the button goes down on it, as desktop list boxes do.
   // Draggable lists also pick on press so DragStart can read the row.
   selectOnPress(value as Bool) as ListView
+
+  // Whether a row is picked when the button goes down on it
+  // (`selectOnPress`).
+  isSelectOnPress() as Bool
 
   // Shows the list's border (the default). Turn it off inside an already
   // framed pane or when using the list to lay out a transcript.
@@ -773,6 +858,12 @@ class ListView is Repeater {
 // a `rule` under it, the hover and selected wash. It is a Repeater's row of
 // ListView's own kind.
 class ListViewRow is RepeaterRow {
+  // Draws a hairline under the row.
+  rule as Bool or Null
+
+  // Draws a hairline under the row.
+  rule=(value as Bool)
+
   // A widget at the row's start (a glyph, a checkbox).
   leading() as ListViewRow
 
@@ -795,6 +886,10 @@ class ListViewRow is RepeaterRow {
 
   // Draws a hairline under the row.
   rule(on as Bool) as ListViewRow
+
+  // Whether `rule` drew a hairline under the row, or null where it was never
+  // set.
+  isRule() as Bool or Null
 }
 
 // A drop-down list: the user picks one of its items. In Wren it is filled
@@ -827,6 +922,14 @@ class Select is Widget {
   // inspector (PropertyGrid) shows it on the row the user is on and nowhere
   // else.
   caretVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
+
+  // Preserve controls whose historical dropdown used the context-menu
+  // presentation.
+  popupStyle as "select" or "context"
+
+  // Preserve controls whose historical dropdown used the context-menu
+  // presentation.
+  popupStyle=(value as "select" or "context")
 
   // Sets the entries the list offers: options (a value and its label) and
   // headers.
@@ -907,6 +1010,9 @@ class Select is Widget {
   // Preserve controls whose historical dropdown used the context-menu
   // presentation.
   popupStyle(value as "select" or "context") as Select
+
+  // Which presentation the open list uses ("select" where none was set).
+  getPopupStyle() as "select" or "context"
 
   // Sets the entries the list offers: options (a value and its label) and
   // headers.
@@ -1055,6 +1161,46 @@ class Tree is Widget {
   // The note shown while it has no items ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
 
+  // The branches that are open (and no others).
+  expanded as List(of String)
+
+  // The branches that are open (and no others).
+  expanded=(value as List(of String))
+
+  // The selected row. A value that differs from the selection last
+  // established (by the app or a click/key) is REVEALED: its collapsed
+  // ancestors open — each reported through `onToggle`, like a twisty — and
+  // the row scrolls into view if it is not already, now or once the tree is
+  // laid out and the node exists. Re-pushing the same value (a refresh, or
+  // the app echoing a click) reveals nothing, so it never re-opens a branch
+  // the user closed. Never takes focus.
+  value as String or Null
+
+  // The selected row. A value that differs from the selection last
+  // established (by the app or a click/key) is REVEALED: its collapsed
+  // ancestors open — each reported through `onToggle`, like a twisty — and
+  // the row scrolls into view if it is not already, now or once the tree is
+  // laid out and the node exists. Re-pushing the same value (a refresh, or
+  // the app echoing a click) reveals nothing, so it never re-opens a branch
+  // the user closed. Never takes focus.
+  value=(value as String or Null)
+
+  // The multi-selection to show (ids that are not in the tree are ignored).
+  // When it changes from outside the tree — the app selected something itself
+  // — and no longer holds the focus row, the focus and anchor move to its
+  // last id so the next key continues from there, and that row is revealed as
+  // `value()` reveals one. The app answering a proposal (a click, a key)
+  // reveals nothing.
+  values as List(of String)
+
+  // The multi-selection to show (ids that are not in the tree are ignored).
+  // When it changes from outside the tree — the app selected something itself
+  // — and no longer holds the focus row, the focus and anchor move to its
+  // last id so the next key continues from there, and that row is revealed as
+  // `value()` reveals one. The app answering a proposal (a click, a key)
+  // reveals nothing.
+  values=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
+
   // The note shown while it has no items ("" shows none).
   empty(text as String) as Tree
 
@@ -1069,6 +1215,9 @@ class Tree is Widget {
 
   // The branches that are open (and no others).
   expanded(value as List(of String)) as Tree
+
+  // The ids of the open branches (`expanded`).
+  getExpanded() as List(of String)
 
   // The selected row. A value that differs from the selection last
   // established (by the app or a click/key) is REVEALED: its collapsed
@@ -1087,6 +1236,9 @@ class Tree is Widget {
   // the app echoing a click) reveals nothing, so it never re-opens a branch
   // the user closed. Never takes focus.
   value(value as String) as Tree
+
+  // The selected row's id (the focus row in a multi-select tree), or null.
+  getValue() as String or Null
 
   // Opt in to multi-select (single-select is the default). The selection is
   // the app's: show it with `values()`/`bindValues()` and take proposals from
@@ -1107,6 +1259,9 @@ class Tree is Widget {
   // `value()` reveals one. The app answering a proposal (a click, a key)
   // reveals nothing.
   values(ids as List(of String)) as Tree
+
+  // The multi-selection shown, in picking order (`values`).
+  getValues() as List(of String)
 
   // Shows a signal's ids as the selection (see `values`).
   bindValues(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as Tree
@@ -1510,23 +1665,59 @@ class TileGrid is Widget {
   // An empty grid with 32 px square tiles.
   construct new()
 
+  // The space between tiles, in pixels (4 by default).
+  tileGap as Num
+
+  // The space between tiles, in pixels (4 by default).
+  tileGap=(value as Num)
+
+  // Space around the whole grid, in pixels (8 by default).
+  tileInset as Num
+
+  // Space around the whole grid, in pixels (8 by default).
+  tileInset=(value as Num)
+
+  // Pixels of content to keep beyond each viewport edge (200 by default).
+  overscan as Num
+
+  // Pixels of content to keep beyond each viewport edge (200 by default).
+  overscan=(value as Num)
+
+  // Replaces the model with unique keys. Only nearby tiles ask for content.
+  keys as List(of String)
+
+  // Replaces the model with unique keys. Only nearby tiles ask for content.
+  keys=(value as List(of String))
+
   // Sets the uniform tile width and height, in pixels (32 × 32 by default).
   tileSize(width as Num, height as Num) as TileGrid
 
   // The space between tiles, in pixels (4 by default).
   tileGap(value as Num) as TileGrid
 
+  // The space between tiles, in pixels (`tileGap`).
+  getTileGap() as Num
+
   // Space around the whole grid, in pixels (8 by default).
   tileInset(value as Num) as TileGrid
 
+  // The space around the whole grid, in pixels (`tileInset`).
+  getTileInset() as Num
+
   // Pixels of content to keep beyond each viewport edge (200 by default).
   overscan(value as Num) as TileGrid
+
+  // The pixels of content kept beyond each viewport edge (`overscan`).
+  getOverscan() as Num
 
   // Column count from the last observed viewport size.
   columnCount() as Num
 
   // Replaces the model with unique keys. Only nearby tiles ask for content.
   keys(ids as List(of String)) as TileGrid
+
+  // The tiles' ids, in order (`keys`).
+  getKeys() as List(of String)
 
   // Brings a model index into view, realizing it before returning.
   revealIndex(index as Num) as Bool
@@ -1680,6 +1871,55 @@ class ColumnBrowserContext(of T as ColumnBrowser) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// One column of a data table: its id, header, width and how it sorts and
+// aligns.
+class DataTableColumn {
+  // The column's id (what persisted order, widths and sorting remember).
+  id as String
+
+  // The header's text.
+  header as String
+
+  // Clicking the header sorts by the column.
+  sortable as Bool or Null
+
+  // Its header has a drag handle to widen it (true by default).
+  resizable as Bool or Null
+
+  // The column's width in pixels.
+  width as Num or Null
+
+  // The least width a drag leaves it.
+  minWidth as Num or Null
+
+  // The greatest width a drag gives it.
+  maxWidth as Num or Null
+
+  // How its cells' content aligns ("left" by default).
+  align as "left" or "right" or "center" or Null
+}
+
+// One row of a data table: its id and its cells, in column order. A widget in
+// a cell belongs to the table from then on (it is disposed when its row
+// leaves the data). `sortKeys` (in column order) sort by something other than
+// the cell's text — a size in bytes behind "12 KB".
+class DataTableRow {
+  // The row's id: what row events report.
+  id as String
+
+  // The row's cells, in the order of the columns.
+  cells as List(of String or Num or Widget)
+
+  // What each column sorts this row by, when not its cell's text.
+  sortKeys as List(of String or Num) or Null
+
+  // The row shows as selected (the keys then move the selection).
+  selected as Bool or Null
+
+  // The row is dimmed.
+  muted as Bool or Null
 }
 
 // A row was clicked (or reached by the keys): which, and with what modifiers.

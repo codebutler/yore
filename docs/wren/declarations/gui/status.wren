@@ -91,6 +91,18 @@ class Badge is Widget {
   // Makes a badge, with its text if one is given.
   construct new(text as String)
 
+  // Fills the badge with a colour (a dot's light).
+  light as Color or Null
+
+  // Fills the badge with a colour (a dot's light).
+  light=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+
+  // Draws a 1px ring inside the badge's edge.
+  ring as Color or Null
+
+  // Draws a 1px ring inside the badge's edge.
+  ring=(value as Color or Null or Signal(of Color or Null) or Computed(of Color or Null) or (Fn() as Color or Null))
+
   // Makes the badge a round light `size` pixels across, with no text and no
   // colour until it is lit (`light`).
   dot() as Badge
@@ -100,13 +112,27 @@ class Badge is Widget {
   dot(size as Num) as Badge
 
   // Fills the badge with a colour (a dot's light).
+  light() as Badge
+
+  // Fills the badge with a colour (a dot's light).
   light(color as Color) as Badge
+
+  // The colour `light` filled the badge with, or null where it is not lit
+  // (its own look).
+  getLight() as Color or Null
 
   // `light()` that follows a signal.
   bindLight(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Badge
 
   // Draws a 1px ring inside the badge's edge.
+  ring() as Badge
+
+  // Draws a 1px ring inside the badge's edge.
   ring(color as Color) as Badge
+
+  // The colour of the ring `ring` drew inside the badge's edge, or null where
+  // there is none.
+  getRing() as Color or Null
 
   // `ring()` that follows a signal.
   bindRing(signal as Signal(of Color) or Computed(of Color) or (Fn() as Color)) as Badge

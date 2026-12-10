@@ -2,11 +2,12 @@ import type { PackageStatus } from "./status.ts";
 import { isRecord } from "../../../std/record.ts";
 import { pageOrigin } from "../../../platform/lifecycle.ts";
 import { readLocalStorage, writeLocalStorage } from "../../../platform/storage.ts";
+import { KERNEL_ABI } from "../../../../vendor/unkernel/abi.ts";
 
 const PRODUCTION_ORIGIN = "https://yore.computer";
-const KERNEL_ABI = 4;
 export const bootVersionKey = "yore.linux.debian.bootVersion";
 export const offlineVersionKey = "yore.linux.debian.offlineVersion";
+export const pendingResetKey = "yore.linux.debian.pendingReset";
 export interface DebianImage {
   version: string;
   abi: number;
@@ -58,32 +59,8 @@ export function debianImageBase() {
   const origin = override || PRODUCTION_ORIGIN;
   return (origin === pageOrigin() ? "" : new URL(origin).origin) + "/packages/linux-debian/";
 }
-export async function resolveDebianImage(
-  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
-): Promise<DebianImage> {
-  const base = new URL(debianImageBase(), pageOrigin() || PRODUCTION_ORIGIN);
-  const key = "yore.linux.debian.pointer." + base.origin;
-  let pointer: unknown;
-  try {
-    const response = await fetchImpl(new URL("latest.json", base).href, { cache: "no-store" });
-    if (response.status === 404)
-      throw new DebianImageUnavailableError("unpublished", "The Debian image is not published yet");
-    if (!response.ok) throw new Error("Debian channel HTTP " + String(response.status));
-    pointer = await response.json();
-  } catch (error) {
-    // A 404 means nothing is published there; any other failure (offline,
-    // a server error, a garbled pointer) falls back to the last good pointer.
-    if (error instanceof DebianImageUnavailableError) throw error;
-    const cached = readLocalStorage(key);
-    if (!cached)
-      throw new DebianImageUnavailableError(
-        "unreachable",
-        "Couldn't reach the Debian image — " +
-          (error instanceof Error ? error.message : String(error)),
-      );
-    pointer = JSON.parse(cached);
-  }
-  if (!isRecord(pointer)) throw new Error("Invalid Debian image pointer");
+function parsePointer(pointer: unknown, base: URL): DebianImage | null {
+  if (!isRecord(pointer)) return null;
   const { version, abi, image } = pointer;
   if (
     typeof version !== "string" ||
@@ -98,20 +75,58 @@ export async function resolveDebianImage(
     typeof image.sha256 !== "string" ||
     !/^[a-f0-9]{64}$/.test(image.sha256)
   )
-    throw new Error("Invalid Debian image pointer");
-  if (abi !== KERNEL_ABI)
+    return null;
+  let url: string;
+  try {
+    url = new URL(image.url, base).href;
+  } catch {
+    return null;
+  }
+  return { version, abi, url, bytes: image.bytes, sha256: image.sha256 };
+}
+
+export async function resolveDebianImage(
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<DebianImage> {
+  const base = new URL(debianImageBase(), pageOrigin() || PRODUCTION_ORIGIN);
+  const key = "yore.linux.debian.pointer." + base.origin;
+  let raw: unknown;
+  let parsed: DebianImage | null = null;
+  try {
+    const response = await fetchImpl(new URL("latest.json", base).href, { cache: "no-store" });
+    if (response.status === 404)
+      throw new DebianImageUnavailableError("unpublished", "The Debian image is not published yet");
+    if (!response.ok) throw new Error("Debian channel HTTP " + String(response.status));
+    raw = await response.json();
+    parsed = parsePointer(raw, base);
+    if (!parsed) throw new Error("Invalid Debian image pointer");
+  } catch (error) {
+    // A 404 means nothing is published there; any other failure (offline,
+    // a server error, a garbled pointer) falls back to the last good pointer.
+    if (error instanceof DebianImageUnavailableError) throw error;
+    const cached = readLocalStorage(key);
+    if (cached) {
+      try {
+        raw = JSON.parse(cached);
+        parsed = parsePointer(raw, base);
+      } catch {
+        parsed = null;
+      }
+    }
+    if (!parsed)
+      throw new DebianImageUnavailableError(
+        "unreachable",
+        "Couldn't reach the Debian image — " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+  }
+  if (parsed.abi !== KERNEL_ABI)
     throw new DebianImageUnavailableError(
       "abi",
-      `Debian image needs engine ABI ${String(abi)}, this build has ${String(KERNEL_ABI)}`,
+      `Debian image needs engine ABI ${String(parsed.abi)}, this build has ${String(KERNEL_ABI)}`,
     );
-  writeLocalStorage(key, JSON.stringify(pointer));
-  return {
-    version,
-    abi,
-    url: new URL(image.url, base).href,
-    bytes: image.bytes,
-    sha256: image.sha256,
-  };
+  writeLocalStorage(key, JSON.stringify(raw));
+  return parsed;
 }
 
 export async function debianStatus(version?: number | string): Promise<PackageStatus> {

@@ -13,6 +13,7 @@ import { Color } from "../../../std/color.ts";
 import { COLOR_PICKER_TRIGGER, ColorPickerPanel, type ColorChange } from "./color-picker-panel.ts";
 import { Button } from "./button.ts";
 import { accentColor, foregroundColor } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 const TRIGGER_WIDTH = COLOR_PICKER_TRIGGER.width;
 const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
@@ -40,8 +41,8 @@ const TRIGGER_HEIGHT = COLOR_PICKER_TRIGGER.height;
  */
 export class ColorPicker extends Button {
   readonly #value = signal(Color.hex("#000000"));
-  #onChange: ((change: ColorChange) => void) | null = null;
-  #onOpen: (() => void) | null = null;
+  readonly #onChange = new HandlerSlot<(change: ColorChange) => void>();
+  readonly #onOpen = new HandlerSlot<() => void>();
   #panel: ColorPickerPanel | null = null;
   #close: (() => void) | null = null;
   #generation = 0;
@@ -103,7 +104,7 @@ export class ColorPicker extends Button {
    * @wren-design
    */
   onChange(handler: (change: ColorChange) => void): this {
-    this.#onChange = handler;
+    this.#onChange.set(handler);
     return this;
   }
 
@@ -112,7 +113,7 @@ export class ColorPicker extends Button {
    *  editor selection, which focus moving into the panel would otherwise
    *  collapse — hangs it here. */
   onOpen(handler: () => void): this {
-    this.#onOpen = handler;
+    this.#onOpen.set(handler);
     return this;
   }
 
@@ -146,7 +147,7 @@ export class ColorPicker extends Button {
       transaction: "once",
     }).onChange((change) => {
       if (change.phase !== "preview") this.value(change.value);
-      this.#onChange?.(change);
+      this.#onChange.get()?.(change);
       if (change.phase !== "preview") this.close();
     });
     const { openPopover } = await import("./popover.ts");
@@ -156,7 +157,7 @@ export class ColorPicker extends Button {
     }
     this.#panel = panel;
     this.semantics({ expanded: true });
-    this.#onOpen?.();
+    this.#onOpen.get()?.();
     const handle = openPopover(
       {
         anchor: anchor ?? this.measure(),

@@ -30,6 +30,27 @@ export const Tree = defineClass("Tree", {
       bind: "bindEmpty",
       reads: t.string,
     }),
+    expanded: prop(t.list(t.string), "The branches that are open (and no others).", {
+      wren: {
+        get: 'Signal.live_(this, "expanded") {|fn| this.onToggle(fn) }\nreturn this.getExpanded()',
+        set: "this.expanded(value)",
+      },
+      reads: t.list(t.string),
+    }),
+    value: prop(
+      t.optional(t.string),
+      "The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.",
+      { wren: { get: "return this.getValue()", set: "this.value(value)" } },
+    ),
+    values: prop(
+      t.list(t.string),
+      "The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.",
+      {
+        wren: { get: "return this.getValues()", set: "this.values(value)" },
+        bind: "bindValues",
+        reads: t.list(t.string),
+      },
+    ),
   },
   methods: {
     empty: method(
@@ -106,11 +127,17 @@ export const Tree = defineClass("Tree", {
       "The branches that are open (and no others).",
       { fluent: true, nowait: true },
     ),
+    getExpanded: method({}, t.list(t.string), "The ids of the open branches (`expanded`)."),
     value: method(
       { value: t.optional(t.string) },
       t.void,
       "The selected row. A value that differs from the selection last established (by the app or a click/key) is REVEALED: its collapsed ancestors open — each reported through `onToggle`, like a twisty — and the row scrolls into view if it is not already, now or once the tree is laid out and the node exists. Re-pushing the same value (a refresh, or the app echoing a click) reveals nothing, so it never re-opens a branch the user closed. Never takes focus.",
       { fluent: true, nowait: true },
+    ),
+    getValue: method(
+      {},
+      t.optional(t.string),
+      "The selected row's id (the focus row in a multi-select tree), or null.",
     ),
     multiSelect: method(
       {},
@@ -123,6 +150,11 @@ export const Tree = defineClass("Tree", {
       t.void,
       "The multi-selection to show (ids that are not in the tree are ignored). When it changes from outside the tree — the app selected something itself — and no longer holds the focus row, the focus and anchor move to its last id so the next key continues from there, and that row is revealed as `value()` reveals one. The app answering a proposal (a click, a key) reveals nothing.",
       { fluent: true, nowait: true },
+    ),
+    getValues: method(
+      {},
+      t.list(t.string),
+      "The multi-selection shown, in picking order (`values`).",
     ),
     bindValues: method(
       { signal: t.follows(t.list(t.string)) },

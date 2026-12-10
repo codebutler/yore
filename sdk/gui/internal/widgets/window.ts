@@ -1,4 +1,4 @@
-import { setWindowGeometryKey } from "../window-frame/geometry-key.ts";
+import { setWindowGeometryKey, windowGeometryKey } from "../window-frame/geometry-key.ts";
 import type { Dispose, WidgetId, WindowKeyHandler } from "../../widget-kernel.ts";
 import type { UiEnvironment } from "../../../platform/ui-environment.ts";
 import type { WidgetEventResponse } from "../../../platform/renderer/types.ts";
@@ -109,6 +109,7 @@ import type { DrawingThread } from "../../../platform/drawing/thread.ts";
 import type { ProgramContext } from "../../../std/program-context.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { registeredWindowSystemAdapter } from "../window-system-adapters.ts";
+import { HandlerSlot, subscribed } from "../listeners.ts";
 
 /** The page a window's prints start from (`Window.pageSetup`). */
 export interface PageSetup {
@@ -598,7 +599,7 @@ export class Window extends WindowBody {
         isGroupDetached: () => w.isGroupDetached(),
         isDocument: () => w.isDocument(),
         pressCloseBox: () => {
-          const request = w.#closeRequest;
+          const request = w.#closeRequest.get();
           if (request) request();
           else w.leave();
         },
@@ -1536,6 +1537,11 @@ export class Window extends WindowBody {
     return this.#saveToolbar({ entries: entries ? entries.slice() : null });
   }
 
+  /** The user's saved arrangement of the toolbar, or null where it follows the app's default. */
+  getToolbarEntries(): readonly ToolbarEntry[] | null {
+    return this.#toolbarSaved.get().entries;
+  }
+
   /** How the toolbar's command buttons look: "icons" or "icons-and-text". */
   toolbarLabels(): ToolbarLabels {
     if (this.#workerToolbarState) return this.#workerToolbarState.labels;
@@ -1552,6 +1558,11 @@ export class Window extends WindowBody {
     return this.#saveToolbar({ labels });
   }
 
+  /** The user's saved look of the toolbar's buttons, or null where it follows the app's default. */
+  getToolbarLabels(): ToolbarLabels | null {
+    return this.#toolbarSaved.get().labels;
+  }
+
   /** Whether the user has hidden the toolbar. */
   toolbarHidden(): boolean {
     if (this.#workerToolbarState) return this.#workerToolbarState.hidden;
@@ -1566,6 +1577,11 @@ export class Window extends WindowBody {
       return this;
     }
     return this.#saveToolbar({ hidden });
+  }
+
+  /** Whether the user saved the toolbar hidden, or null where it follows the default (shown). */
+  isToolbarHidden(): boolean | null {
+    return this.#toolbarSaved.get().hidden;
   }
 
   /** Whether the app shows the toolbar (`toolbarVisible`), apart from the
@@ -1587,6 +1603,13 @@ export class Window extends WindowBody {
   toolbarVisible(visible: boolean): this {
     this.#toolbarVisible.set(visible);
     return this;
+  }
+
+  /**
+   * Whether the app shows the toolbar (`toolbarVisible`), apart from the user's own Hide Toolbar.
+   */
+  isToolbarVisible(): boolean {
+    return this.#toolbarVisible.get();
   }
 
   /** `toolbarVisible()` that follows a signal: the toolbar shows while it
@@ -1959,7 +1982,7 @@ export class Window extends WindowBody {
       sheet: how.sheet,
       ...(how.modal ? { modal: true } : {}),
       center: how.center && !this.#pendingPosition,
-      closeRequest: this.#closeRequest,
+      closeRequest: this.#closeRequest.get(),
     });
     if (shown instanceof Promise) this.#opened = shown.then(noop, noop);
     // A caller waiting for this present (`presented`) waits for its host too.
@@ -1984,7 +2007,7 @@ export class Window extends WindowBody {
     return this;
   }
 
-  #closeRequest: (() => void) | null = null;
+  readonly #closeRequest = new HandlerSlot<() => void>();
 
   #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
 
@@ -2029,6 +2052,11 @@ export class Window extends WindowBody {
     });
     this.own(onWindowBlur(release));
     return this;
+  }
+
+  /** Whether the window lets go of held keys when it stops being the active one. */
+  isReleaseKeysWhenInactive(): boolean {
+    return this.#releasingKeys;
   }
 
   #releasingKeys = false;
@@ -2080,7 +2108,7 @@ export class Window extends WindowBody {
    * window is shown.
    */
   onCloseRequest(handler: () => void): this {
-    this.#closeRequest = handler;
+    this.#closeRequest.set(handler);
     return this;
   }
 
@@ -2473,6 +2501,13 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /**
+   * The key the desktop remembers the window's place and size under, or null for the window's name.
+   */
+  getGeometryPersistenceKey(): string | null {
+    return windowGeometryKey(this, null);
+  }
+
   /** Whether this is the window the user is working in. */
   isActive(): boolean {
     return this.#frame.lifecycle === "mounted" && this.frameState().active;
@@ -2627,6 +2662,11 @@ export class Window extends WindowBody {
     return this.appearance({ icon });
   }
 
+  /** The window's icon (a `px-` glyph name), or null for its app's. */
+  getIcon(): string | null {
+    return this.#icon;
+  }
+
   private setIconImage(imageUrl: string | null | undefined): this {
     return this.appearance({ iconImage: imageUrl ?? null });
   }
@@ -2641,9 +2681,24 @@ export class Window extends WindowBody {
     return this.appearance({ iconPixels: pixels });
   }
 
+  /**
+   * The pixels the window shows as its icon, or null for its app's icon.
+   *
+   * @wren-ts-only A window icon as raw pixels is for programs that produce pixels themselves
+   * (an emulator's guest windows); a Wren program names its icon with setIcon.
+   */
+  getIconPixels(): CanvasPixels | null {
+    return this.#iconPixels;
+  }
+
   /** Sets what the window's taskbar button says (null: its title). */
   setTaskLabel(label: string | null): this {
     return this.appearance({ taskLabel: label });
+  }
+
+  /** What the window's taskbar button says, or null for its title. */
+  getTaskLabel(): string | null {
+    return this.#taskLabel;
   }
 
   /**
@@ -2652,10 +2707,22 @@ export class Window extends WindowBody {
    * is the program's own window.
    */
   owner(owner: Window | null): this {
+    this.#owner = owner;
     this.#command({ type: "set-owner", ownerId: owner?.frameId() ?? null });
     windowOwnerPolicy?.(this, owner);
     return this;
   }
+
+  /**
+   * The window this one is kept above (`owner`), or null for none.
+   *
+   * @wren-ts-only A window reaches a Wren program only as the program's own window (a caller-supplied value), never as a result; a program's `owner()` always names its own window.
+   */
+  getOwner(): Window | null {
+    return this.#owner;
+  }
+
+  #owner: Window | null = null;
 
   /** Takes the window off the desktop for good, without asking. */
   detach(): this {
@@ -2714,12 +2781,17 @@ export class Window extends WindowBody {
   }
 
   /** Sets the paper a `paperSkin` window is drawn on: its colour's id and palette (null: none). */
-  setPaperAppearance(appearance: WindowFramePaperAppearance | undefined): this {
+  setPaperAppearance(appearance: WindowFramePaperAppearance | null | undefined): this {
     widgetKernel(this.#frame).content({
-      windowPaper:
-        appearance === undefined ? undefined : copyWindowFramePaperAppearance(appearance),
+      windowPaper: appearance ? copyWindowFramePaperAppearance(appearance) : undefined,
     });
     return this;
+  }
+
+  /** The paper a `paperSkin` window is drawn on, or null when it has none. */
+  getPaperAppearance(): WindowFramePaperAppearance | null {
+    const paper = widgetKernel(this.#frame).state.content.windowPaper;
+    return paper ? copyWindowFramePaperAppearance(paper) : null;
   }
 
   /** The id of the window's paper colour, or null when it has none. */
@@ -2748,10 +2820,12 @@ export class Window extends WindowBody {
   onContextMenu(handler: (sample: WindowContextSample) => void): this {
     this.#contextHandlers.add(handler);
     this.#listenForContext();
-    return this.own(() => {
-      this.#contextHandlers.delete(handler);
+    const release = (): void => {
+      if (!this.#contextHandlers.delete(handler)) return;
       this.#releaseContextListener();
-    });
+    };
+    subscribed(release);
+    return this.own(release);
   }
 
   // The program's frame right-click handlers and the window system's frame

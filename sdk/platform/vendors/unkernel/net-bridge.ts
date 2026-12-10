@@ -11,6 +11,9 @@ export function workerNetDevice(port: MessagePort, mac: Uint8Array) {
           if (up) kernel.receiveFrame(data);
         } else up = data.link;
       };
+      port.onmessageerror = () => {
+        console.warn("[linux] net worker port messageerror");
+      };
     },
     send(frame: Uint8Array) {
       if (!up) return;
@@ -33,6 +36,9 @@ export function pageNetStreams(port: MessagePort) {
       start(controller) {
         port.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
           controller.enqueue(data);
+        };
+        port.onmessageerror = () => {
+          console.warn("[linux] net page port messageerror");
         };
       },
       cancel() {

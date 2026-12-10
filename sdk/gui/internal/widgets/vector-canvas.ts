@@ -24,6 +24,7 @@ import { CORE_FONT_ASSETS } from "../../../platform/font-assets.ts";
 import { vectorFontRole } from "../../../platform/renderer/vector-canvas-fonts.ts";
 import { TextArea } from "./text-area.ts";
 import { Widget } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 export type {
   VectorCanvasAction,
@@ -150,7 +151,7 @@ export class VectorCanvas extends Widget {
     readonly maxWidth: number;
     readonly lineHeight: number;
   } | null = null;
-  readonly #textEditHandlers: ((edit: VectorCanvasTextEdit) => void)[] = [];
+  readonly #textEditHandlers = new Listeners<(edit: VectorCanvasTextEdit) => void>();
 
   /** A canvas showing a scene (an empty 640×480 one if none is given). */
   constructor(state: VectorCanvasState = EMPTY_STATE) {
@@ -237,7 +238,7 @@ export class VectorCanvas extends Widget {
 
   /** The open text field closed: the shape's key, its text, and how the edit ended. */
   onTextEdit(handler: (edit: VectorCanvasTextEdit) => void): this {
-    this.#textEditHandlers.push(handler);
+    this.#textEditHandlers.add(handler);
     return this;
   }
 
@@ -348,7 +349,7 @@ export class VectorCanvas extends Widget {
     editor.field.dispose();
     if (reason === null) return;
     const edit = { key: editor.key, text, reason };
-    for (const handler of this.#textEditHandlers) handler(edit);
+    for (const handler of this.#textEditHandlers.values()) handler(edit);
   }
 
   #command(action: VectorCanvasAction): RenderResult | undefined {

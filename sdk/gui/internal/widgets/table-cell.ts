@@ -41,7 +41,14 @@ export class TableCell extends Widget {
   }
 
   /** Spans `value` columns. */
-  columnSpan(value: number): this {
-    return this.layout({ columnSpan: Math.max(1, Math.floor(value)) });
+  columnSpan(value: number | null): this {
+    return this.layout({
+      columnSpan: value === null ? undefined : Math.max(1, Math.floor(value)),
+    });
+  }
+
+  /** How many columns the cell spans, or null where it was never given a span (one). */
+  getColumnSpan(): number | null {
+    return this.state.layout.columnSpan ?? null;
   }
 }

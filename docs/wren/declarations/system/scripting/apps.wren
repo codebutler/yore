@@ -64,6 +64,34 @@ class Apps {
   // Calls a verb the app declares, with its arguments (a Map), and returns
   // the verb's answer.
   static tell(id as String, verb as String, args as Any, options as TellOptions) as Any
+
+  // Calls a verb that returns raw bytes, optionally passing JSON arguments
+  // and a raw byte payload.
+  static tellBin(id as String, verb as String) as Bytes
+
+  // Calls a verb that returns raw bytes, optionally passing JSON arguments
+  // and a raw byte payload.
+  static tellBin(id as String, verb as String, args as Any) as Bytes
+
+  // Calls a verb that returns raw bytes, optionally passing JSON arguments
+  // and a raw byte payload.
+  static tellBin(id as String, verb as String, args as Any, bytes as Bytes) as Bytes
+
+  // Calls a verb that returns raw bytes, optionally passing JSON arguments
+  // and a raw byte payload.
+  static tellBin(id as String, verb as String, args as Any, bytes as Bytes, options as TellOptions) as Bytes
+
+  // Calls a verb with a raw byte payload (and optional JSON arguments) and
+  // returns its JSON answer.
+  static tellBytes(id as String, verb as String, bytes as Bytes) as Any
+
+  // Calls a verb with a raw byte payload (and optional JSON arguments) and
+  // returns its JSON answer.
+  static tellBytes(id as String, verb as String, bytes as Bytes, args as Any) as Any
+
+  // Calls a verb with a raw byte payload (and optional JSON arguments) and
+  // returns its JSON answer.
+  static tellBytes(id as String, verb as String, bytes as Bytes, args as Any, options as TellOptions) as Any
 }
 
 // One app on the desktop, as `Apps.list` reports it.

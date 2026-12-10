@@ -23,7 +23,7 @@ import {
 } from "../../sdk/system/sharing.ts";
 import { remoteDesktopEnabled, setRemoteDesktopEnabled } from "../../sdk/system/remote-desktop.ts";
 import {
-  activeRemoteDesktopSession,
+  activeRemoteDesktopSessions,
   revokeRemoteDesktopControl,
   stopRemoteDesktopSession,
 } from "../../sdk/net/remote-desktop-host.ts";
@@ -90,7 +90,7 @@ interface Snapshot {
   readonly web: boolean;
   readonly shell: boolean;
   readonly remote: boolean;
-  readonly desktop: ReturnType<typeof activeRemoteDesktopSession>;
+  readonly desktops: ReturnType<typeof activeRemoteDesktopSessions>;
   readonly shells: ReturnType<typeof listSessions>;
   readonly recent: RecentClient[];
 }
@@ -101,7 +101,7 @@ function snapshot(): Snapshot {
     web: webServing.get(),
     shell: shellServing.get(),
     remote: remoteDesktopEnabled.get(),
-    desktop: activeRemoteDesktopSession(),
+    desktops: activeRemoteDesktopSessions(),
     shells: listSessions(),
     // A service switched off stops counting its recent neighbors at once.
     recent: recentSharingClients().filter((client) =>
@@ -147,15 +147,34 @@ function buildMenu(state: Snapshot): Menu {
     );
 
   items.push(service("Remote Desktop", state.remote, setRemoteDesktopEnabled));
-  const desktop = state.desktop;
-  if (desktop) {
+  if (state.desktops.length > 0) {
+    let anyControl = false;
+    for (const desktop of state.desktops) {
+      if (desktop.control) anyControl = true;
+      const label = `${desktop.control ? "Controlled by" : "Viewed by"} ${who(desktop.name, desktop.pubkey)}`;
+      if (state.desktops.length > 1) {
+        items.push(
+          new Menu(`Disconnect ${label}`).onClick(() => {
+            stopRemoteDesktopSession(desktop.sid);
+          }),
+        );
+      } else {
+        items.push(detail(label));
+      }
+    }
+    if (anyControl)
+      items.push(
+        new Menu("Revoke Control").onClick(() => {
+          revokeRemoteDesktopControl();
+        }),
+      );
     items.push(
-      detail(
-        `${desktop.control ? "Controlled by" : "Viewed by"} ${who(desktop.name, desktop.pubkey)}`,
-      ),
+      new Menu(
+        state.desktops.length > 1 ? "Stop Sharing Screen (All)" : "Stop Sharing Screen",
+      ).onClick(() => {
+        stopRemoteDesktopSession();
+      }),
     );
-    if (desktop.control) items.push(new Menu("Revoke Control").onClick(revokeRemoteDesktopControl));
-    items.push(new Menu("Stop Sharing Screen").onClick(stopRemoteDesktopSession));
   }
 
   items.push(
@@ -183,7 +202,7 @@ function tooltip(state: Snapshot): string {
   const people = new Set<string>([
     ...state.recent.map(neighbor),
     ...state.shells.map((session) => who(session.name, session.peer)),
-    ...(state.desktop ? [who(state.desktop.name, state.desktop.pubkey)] : []),
+    ...state.desktops.map((desktop) => who(desktop.name, desktop.pubkey)),
   ]);
   const connected = people.size ? ` — ${[...people].join(", ")} connected` : "";
   return `Sharing: ${on.join(", ")}${connected}`;
@@ -197,11 +216,11 @@ function refresh(): void {
     if (has(ID)) remove(ID);
     return;
   }
-  const connected = !!state.desktop || state.shells.length > 0 || state.recent.length > 0;
+  const connected = state.desktops.length > 0 || state.shells.length > 0 || state.recent.length > 0;
   const look = {
     label: tooltip(state),
     color: connected ? CONNECTED : IDLE,
-    attention: !!state.desktop,
+    attention: state.desktops.length > 0,
   };
   if (has(ID)) update(ID, look);
   else {

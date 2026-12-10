@@ -40,6 +40,15 @@ test("an unreachable pointer with nothing cached is an unavailable image", async
       () => Promise.reject(new TypeError("Failed to fetch")),
       () => Promise.resolve(new Response("down", { status: 503 })),
       () => Promise.resolve(new Response("<html>", { status: 200 })),
+      () => Promise.resolve(Response.json({ version: "", abi: 4 })),
+      () =>
+        Promise.resolve(
+          Response.json({
+            version: "1",
+            abi: 4,
+            image: { url: "/x", bytes: -1, sha256: "a".repeat(64) },
+          }),
+        ),
     ])
       expect((await failure(resolveDebianImage(reply))).reason).toBe("unreachable");
   } finally {
@@ -55,9 +64,29 @@ test("any failure but a 404 falls back to the cached pointer", async () => {
       () => Promise.reject(new TypeError("Failed to fetch")),
       () => Promise.resolve(new Response("down", { status: 503 })),
       () => Promise.resolve(new Response("<html>", { status: 200 })),
+      () => Promise.resolve(Response.json({ notAPointer: true })),
     ])
       expect((await resolveDebianImage(reply)).version).toBe("1");
     expect((await failure(get(4, 404))).reason).toBe("unpublished");
+  } finally {
+    unbind();
+  }
+});
+test("a corrupted cached pointer falls back to unavailable error instead of throwing raw syntax error", async () => {
+  const local = new Map<string, string>([
+    ["yore.linux.debian.pointer.https://yore.computer", "{not-json"],
+  ]);
+  const unbind = bindTestStorage(local);
+  try {
+    const err = await failure(
+      resolveDebianImage(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    expect(err.reason).toBe("unreachable");
+    local.set("yore.linux.debian.pointer.https://yore.computer", JSON.stringify({ bogus: 1 }));
+    const err2 = await failure(
+      resolveDebianImage(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    expect(err2.reason).toBe("unreachable");
   } finally {
     unbind();
   }

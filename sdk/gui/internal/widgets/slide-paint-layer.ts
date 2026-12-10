@@ -23,6 +23,7 @@ import type { SlidePaintTool } from "../slide-document.ts";
 import { Canvas, canvasModes } from "./canvas.ts";
 import { resolveColorHex } from "./color-picker-panel.ts";
 import { Widget, type PointerSample } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a paint layer shows and how a stroke on it draws. */
 export interface SlidePaintLayerState {
@@ -92,7 +93,7 @@ export class SlidePaintLayer extends Widget {
   #shown: string | undefined;
   #ready = false;
   #stroke: Stroke | null = null;
-  readonly #changes: ((paint: string) => void)[] = [];
+  readonly #changes = new Listeners<(paint: string) => void>();
 
   constructor(state: SlidePaintLayerState) {
     super("box");
@@ -145,7 +146,7 @@ export class SlidePaintLayer extends Widget {
 
   /** A stroke finished: the whole layer, as a PNG data URL. */
   onPaintChange(fn: (paint: string) => void): this {
-    this.#changes.push(fn);
+    this.#changes.add(fn);
     return this;
   }
 
@@ -253,6 +254,6 @@ export class SlidePaintLayer extends Widget {
   #report(): void {
     const paint = pngDataUrl(this.#drawing.encodePng());
     this.#shown = paint;
-    for (const change of this.#changes.slice()) change(paint);
+    for (const change of this.#changes.values()) change(paint);
   }
 }

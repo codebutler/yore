@@ -8,6 +8,7 @@ import type { GpuFrameTimer } from "./gpu-frame-timer.ts";
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
+  remoteDesktopPointerLockDelegate,
 } from "../../desktop-remote-input.ts";
 import { canvasKitEffectMeshBackend } from "../canvaskit-effect-mesh.ts";
 import { loadCoreFontAssets, requireNativeFontRoles } from "../../font-assets.ts";
@@ -130,13 +131,15 @@ export async function createBrowserSkiaDesktop(
     cleanups.push(() => {
       canvas.remove();
     });
-    let lockedCanvas: { id: number; changed: (locked: boolean) => void } | null = null;
+    let lockedCanvas: { id: number; changed: (locked: boolean) => void; remote?: boolean } | null =
+      null;
     const pointerLockChange = () => {
       const owner = lockedCanvas;
       if (!owner) {
         if (document.pointerLockElement === canvas) document.exitPointerLock();
         return;
       }
+      if (owner.remote) return;
       const locked = document.pointerLockElement === canvas;
       owner.changed(locked);
       if (!locked) lockedCanvas = null;
@@ -145,6 +148,7 @@ export async function createBrowserSkiaDesktop(
       if (lockedCanvas) {
         const owner = lockedCanvas;
         lockedCanvas = null;
+        if (owner.remote) remoteDesktopPointerLockDelegate()?.exit();
         owner.changed(false);
       }
       if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -153,10 +157,12 @@ export async function createBrowserSkiaDesktop(
     cleanups.push(
       onRemoteDesktopControlChange((active) => {
         if (active) releasePointerLockForRemoteControl();
+        else if (lockedCanvas?.remote) releasePointerLockForRemoteControl();
       }),
     );
     cleanups.push(() => {
       if (lockedCanvas) {
+        if (lockedCanvas.remote) remoteDesktopPointerLockDelegate()?.exit();
         lockedCanvas.changed(false);
         lockedCanvas = null;
       }
@@ -166,6 +172,18 @@ export async function createBrowserSkiaDesktop(
     const pointerLockHost: SkiaPointerLockHost = {
       request(id, changed) {
         if (remoteDesktopControlActive()) {
+          const delegate = remoteDesktopPointerLockDelegate();
+          if (delegate) {
+            if (document.pointerLockElement === canvas) document.exitPointerLock();
+            if (lockedCanvas && lockedCanvas.id !== id) lockedCanvas.changed(false);
+            lockedCanvas = { id, changed, remote: true };
+            delegate.request((locked) => {
+              if (lockedCanvas?.id !== id || !lockedCanvas.remote) return;
+              if (!locked) lockedCanvas = null;
+              changed(locked);
+            });
+            return;
+          }
           const alreadyOwned = lockedCanvas?.id === id;
           releasePointerLockForRemoteControl();
           if (!alreadyOwned) changed(false);
@@ -189,6 +207,7 @@ export async function createBrowserSkiaDesktop(
         if (lockedCanvas?.id !== id) return;
         const owner = lockedCanvas;
         lockedCanvas = null;
+        if (owner.remote) remoteDesktopPointerLockDelegate()?.exit();
         owner.changed(false);
         if (document.pointerLockElement === canvas) document.exitPointerLock();
       },
@@ -302,19 +321,39 @@ export async function createBrowserSkiaDesktop(
       browser.dispose();
     });
 
+    let virtualSize: { readonly width: number; readonly height: number } | null = null;
+    let resizeRunner: ((publish: () => void) => void) | null = null;
     const measure = (): SkiaDesktopGeometry => {
-      const geometry = browser.services.geometry.read();
-      const width = Math.max(1, geometry.width);
-      const height = Math.max(1, geometry.height);
+      const base = browser.services.geometry.read();
+      const width = Math.max(1, virtualSize?.width ?? base.width);
+      const height = Math.max(1, virtualSize?.height ?? base.height);
+      const scale = virtualSize ? 1 : base.scale;
       return {
-        geometry: { width, height, scale: geometry.scale },
+        geometry: { width, height, scale },
         surfacePixels: {
-          width: Math.ceil(width * geometry.scale),
-          height: Math.ceil(height * geometry.scale),
+          width: Math.ceil(width * scale),
+          height: Math.ceil(height * scale),
         },
       };
     };
     let geometry = measure();
+    const applyGeometry = (next: SkiaDesktopGeometry) => {
+      if (
+        next.surfacePixels.width === geometry.surfacePixels.width &&
+        next.surfacePixels.height === geometry.surfacePixels.height &&
+        next.geometry.width === geometry.geometry.width &&
+        next.geometry.height === geometry.geometry.height &&
+        next.geometry.scale === geometry.geometry.scale
+      )
+        return;
+      const publish = () => {
+        geometry = next;
+        present();
+        host.updateGeometry(next);
+      };
+      if (resizeRunner) resizeRunner(publish);
+      else publish();
+    };
     let presentation: ReturnType<typeof createCanvasPresentation> | null = null;
     // `localStorage["yore.skia.gpuTimerDebug"]="1"`: time each profiled
     // frame's GPU work (`yoreSkiaPerformance` samples' `gpuMs`;
@@ -974,24 +1013,15 @@ export async function createBrowserSkiaDesktop(
       listen(view, "focus", (event: FocusEvent) => {
         if (event.target === view) host.renderer.textInput({ type: "focus", focused: true });
       });
+      resizeRunner = (publish) => {
+        input.resize(publish);
+      };
       const offGeometry = browser.services.geometry.subscribe(() => {
-        const next = measure();
-        if (
-          next.surfacePixels.width === geometry.surfacePixels.width &&
-          next.surfacePixels.height === geometry.surfacePixels.height &&
-          next.geometry.width === geometry.geometry.width &&
-          next.geometry.height === geometry.geometry.height &&
-          next.geometry.scale === geometry.geometry.scale
-        )
-          return;
-        input.resize(() => {
-          geometry = next;
-          present();
-          host.updateGeometry(next);
-        });
+        applyGeometry(measure());
       });
       canvas.focus({ preventScroll: true });
       return () => {
+        resizeRunner = null;
         offGeometry();
         for (const [target, type, listener, options] of listeners.splice(0))
           target.removeEventListener(type, listener, options);
@@ -1010,6 +1040,21 @@ export async function createBrowserSkiaDesktop(
     const capture: DesktopCaptureSource = {
       backend: "browser-skia",
       supportsScale: true,
+      supportsResize: true,
+      resize(width, height) {
+        if (!canCapture()) return false;
+        const nextWidth = Math.max(320, Math.min(4096, Math.round(width)));
+        const nextHeight = Math.max(240, Math.min(4096, Math.round(height)));
+        if (nextWidth * nextHeight > 8 * 1024 * 1024) return false;
+        virtualSize = { width: nextWidth, height: nextHeight };
+        applyGeometry(measure());
+        return true;
+      },
+      resetDisplay() {
+        if (!virtualSize) return;
+        virtualSize = null;
+        if (canCapture()) applyGeometry(measure());
+      },
       available: () => canCapture() && canvas.width > 0,
       onChanged(listener) {
         paintListeners.add(listener);

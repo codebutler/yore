@@ -248,6 +248,11 @@ export class CodeEditor extends Widget {
     return this.#setState({ language });
   }
 
+  /** The language it colours and folds (null: plain text). */
+  getLanguage(): CodeEditorLanguage {
+    return this.#state.language;
+  }
+
   /** Whether the text can be edited. */
   readOnly(readOnly: boolean): this {
     this.#setState({ readOnly });
@@ -255,9 +260,19 @@ export class CodeEditor extends Widget {
     return this;
   }
 
+  /** Whether the text is read-only. */
+  isReadOnly(): boolean {
+    return this.#state.readOnly;
+  }
+
   /** Shows line numbers in a gutter. */
   lineNumbers(lineNumbers = true): this {
     return this.#setState({ lineNumbers });
+  }
+
+  /** Whether line numbers show in a gutter. */
+  isLineNumbers(): boolean {
+    return this.#state.lineNumbers;
   }
 
   /** Soft-wrap long lines at the editor's width. Off by default: long lines
@@ -282,9 +297,19 @@ export class CodeEditor extends Widget {
     return this.#setState({ transparentBackground: on });
   }
 
+  /** Whether a surrounding prompt row supplies the editor's background. */
+  isTransparentBackground(): boolean {
+    return this.#state.transparentBackground;
+  }
+
   /** Text shown while the document is empty; null for none. */
   placeholder(text: string | null): this {
     return this.#setState({ placeholder: text });
+  }
+
+  /** The text shown while the document is empty, or null for none. */
+  getPlaceholder(): string | null {
+    return this.#state.placeholder;
   }
 
   /** A code sample in a page (Help's examples): as tall as its document, in
@@ -303,11 +328,26 @@ export class CodeEditor extends Widget {
     return this.#setState({ wrap: on });
   }
 
+  /** Whether long lines wrap at the edge. */
+  isLineWrap(): boolean {
+    return this.#state.wrap;
+  }
+
   /** The completion vocabulary: bare words complete from `symbols`, and
    *  `<Name>.` completes from that symbol's `members`. Data, not a callback —
    *  no app parsing runs inside the renderer. `null` turns completion off. */
   completions(completions: CodeEditorCompletionScope | null): this {
     return this.#setState({ completions });
+  }
+
+  /**
+   * The completion vocabulary, or null where completion is off.
+   *
+   * @wren-after-release The vocabulary is a deep structure of records (symbols, members, types,
+   * edits) that Wren gives but cannot yet read back as values; Wren sets it with completions().
+   */
+  getCompletions(): CodeEditorCompletionScope | null {
+    return this.#state.completions;
   }
 
   /** Completions for one place, worked out by the app (the values an
@@ -319,6 +359,11 @@ export class CodeEditor extends Widget {
     return this.#setState({ contextCompletions: value });
   }
 
+  /** The completions offered for one place, or null for none. */
+  getContextCompletions(): CodeEditorContextCompletion | null {
+    return this.#state.contextCompletions;
+  }
+
   /** Gutter marks + squiggles, each message shown on hover. `line` is
    *  1-based; `col`/`endCol` narrow the squiggle to a span of the line. The
    *  renderer clamps to the live document, so a stale marker from an earlier
@@ -328,10 +373,20 @@ export class CodeEditor extends Widget {
     return this.#setState({ diagnostics });
   }
 
+  /** The gutter marks and squiggles given last. */
+  getDiagnostics(): readonly CodeEditorDiagnostic[] {
+    return this.#state.diagnostics;
+  }
+
   /** Thin rules above these 1-based lines — a code editor's procedure
    *  separators. Data only: the app decides where procedures begin. */
   separators(lines: readonly number[]): this {
     return this.#setState({ separators: lines });
+  }
+
+  /** The 1-based lines that have a rule above them. */
+  getSeparators(): readonly number[] {
+    return this.#state.separators;
   }
 
   /** Show the breakpoint gutter with a mark on each 1-based line, or remove
@@ -341,6 +396,11 @@ export class CodeEditor extends Widget {
    *  line drops its mark) and `onBreakpointsMoved` reports the new set. */
   breakpoints(lines: readonly number[] | null): this {
     return this.#setState({ breakpoints: lines });
+  }
+
+  /** The 1-based lines with a breakpoint mark, or null where there is no breakpoint gutter. */
+  getBreakpoints(): readonly number[] | null {
+    return this.#state.breakpoints;
   }
 
   /** Show the run gutter with a ▶ beside each marked test line, tinted by
@@ -360,16 +420,31 @@ export class CodeEditor extends Widget {
     return this.#setState({ testMarks: marks });
   }
 
+  /** The run gutter's test marks, or null where there is no run gutter. */
+  getTestMarks(): readonly CodeEditorTestMark[] | null {
+    return this.#state.testMarks;
+  }
+
   /** Highlight the 1-based line a stopped program resumes at; `null` clears
    *  it. The line is also scrolled into view. */
   executionLine(line: number | null): this {
     return this.#setState({ executionLine: line });
   }
 
+  /** The 1-based line a stopped program resumes at, or null for none. */
+  getExecutionLine(): number | null {
+    return this.#state.executionLine;
+  }
+
   /** Report the expression the pointer rests on (`onHoverExpression`), so
    *  the app can answer with `dataTip` — a debugger's data tips. */
   dataTips(on: boolean): this {
     return this.#setState({ dataTips: on, ...(on ? {} : { dataTip: null }) });
+  }
+
+  /** Whether the editor reports the expression the pointer rests on. */
+  isDataTips(): boolean {
+    return this.#state.dataTips;
   }
 
   /** The tip for the last hover: shown under the expression while the
@@ -380,12 +455,22 @@ export class CodeEditor extends Widget {
     return this.#setState({ dataTip: tip });
   }
 
+  /** The tip shown for the last hover, or null for none. */
+  getDataTip(): CodeEditorDataTip | null {
+    return this.#state.dataTip;
+  }
+
   /** The regions a fold gutter offers to fold (1-based lines; the `from`
    *  line stays visible), or null for no fold gutter at all. Data only: the
    *  app decides what a region is (Wrench: its classes and members). Folds
    *  already made follow the text; a region that no longer exists unfolds. */
   foldRanges(ranges: readonly CodeEditorFoldRange[] | null): this {
     return this.#setState({ foldRanges: ranges });
+  }
+
+  /** The regions the fold gutter offers, or null where there is no fold gutter. */
+  getFoldRanges(): readonly CodeEditorFoldRange[] | null {
+    return this.#state.foldRanges;
   }
 
   /** Signature help: every way to call what the caret is inside, the one
@@ -398,6 +483,11 @@ export class CodeEditor extends Widget {
     return this.#setState({ signatureHelp: help });
   }
 
+  /** The signature help shown, or null for none. */
+  getSignatureHelp(): CodeEditorSignatureHelp | null {
+    return this.#state.signatureHelp;
+  }
+
   /** Mark every occurrence of the symbol under the caret (document
    *  highlight): a declaration differently from a use. The marks follow the
    *  text as it is edited until the next list replaces them; an empty list
@@ -405,6 +495,11 @@ export class CodeEditor extends Widget {
   highlights(highlights: readonly CodeEditorHighlight[]): this {
     if (highlights.length === 0 && this.#state.highlights.length === 0) return this;
     return this.#setState({ highlights });
+  }
+
+  /** The occurrences marked by document highlight. */
+  getHighlights(): readonly CodeEditorHighlight[] {
+    return this.#state.highlights;
   }
 
   /** Classify names (semantic colouring): each token draws over the syntax
@@ -416,6 +511,11 @@ export class CodeEditor extends Widget {
     return this.#setState({ semanticTokens: tokens });
   }
 
+  /** The names classified for semantic colouring. */
+  getSemanticTokens(): readonly CodeEditorSemanticToken[] {
+    return this.#state.semanticTokens;
+  }
+
   /** Draw inlay hints — a parameter's name before an argument, a variable's
    *  class after its name — that are never part of the text. They follow
    *  edits until the next list replaces them; an empty list (the default)
@@ -423,6 +523,11 @@ export class CodeEditor extends Widget {
   inlayHints(hints: readonly CodeEditorInlayHint[]): this {
     if (hints.length === 0 && this.#state.inlayHints.length === 0) return this;
     return this.#setState({ inlayHints: hints });
+  }
+
+  /** The inlay hints drawn. */
+  getInlayHints(): readonly CodeEditorInlayHint[] {
+    return this.#state.inlayHints;
   }
 
   /** Lightbulbs on these 1-based lines (code actions are offered there),
@@ -435,6 +540,11 @@ export class CodeEditor extends Widget {
     if (now && lines && now.length === lines.length && now.every((l, i) => l === lines[i]))
       return this;
     return this.#setState({ codeActions: lines });
+  }
+
+  /** The 1-based lines with a lightbulb, or null where there is no lightbulb gutter. */
+  getCodeActions(): readonly number[] | null {
+    return this.#state.codeActions;
   }
 
   /** Fold every innermost region `foldRanges` offers (one that holds no
@@ -477,6 +587,16 @@ export class CodeEditor extends Widget {
    */
   collaboration(collaboration: CodeEditorCollaborationId | null): this {
     return this.#setState({ collaboration });
+  }
+
+  /**
+   * The shared editing session the text is bound to, or null for its own text.
+   *
+   * @wren-ts-only It reads the editor's binding to a live shared-editing document (a Yjs text),
+   * which `collaboration` leaves out of Wren for the same reason.
+   */
+  getCollaboration(): CodeEditorCollaborationId | null {
+    return this.#state.collaboration;
   }
 
   /** The text now. */

@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { ArtboardInsets } from "./ArtboardInsets.ts";
 import { ArtboardResize } from "./ArtboardResize.ts";
 import { ArtboardSize } from "./ArtboardSize.ts";
 import { DesignSurface } from "./DesignSurface.ts";
@@ -27,6 +28,23 @@ export const Artboard = defineClass("Artboard", {
         wren: { get: "return this.getSurfaceSize()", set: "this.surfaceSize(value)" },
         bind: "bindSurfaceSize",
         reads: t.value(ArtboardSize),
+      },
+    ),
+    surfaceMargin: prop(
+      t.num,
+      "Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.",
+      {
+        wren: { get: "return this.getSurfaceMargin()", set: "this.surfaceMargin(value)" },
+        reads: t.num,
+      },
+    ),
+    surfaceInsets: prop(
+      t.record({ left: t.num, top: t.num, right: t.num, bottom: t.num }, "ArtboardInsets"),
+      "A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.",
+      {
+        wren: { get: "return this.getSurfaceInsets()", set: "this.surfaceInsets(value)" },
+        bind: "bindSurfaceInsets",
+        reads: t.value(ArtboardInsets),
       },
     ),
   },
@@ -75,6 +93,11 @@ export const Artboard = defineClass("Artboard", {
       "Space between the backdrop's bevel and the surface's top-left corner, and the scrollable space past its bottom-right corner. Default 1px: Brush's canvas sits right inside the bevel.",
       { fluent: true, nowait: true },
     ),
+    getSurfaceMargin: method(
+      {},
+      t.num,
+      "The space between the backdrop's bevel and the surface (`surfaceMargin`), in pixels.",
+    ),
     surfaceInsets: method(
       {
         insets: t.record(
@@ -85,6 +108,11 @@ export const Artboard = defineClass("Artboard", {
       t.void,
       "A decoration the surface draws around its bound size — a window frame around a form. The bound size, snapping, limits and reported sizes stay the inner box's; the artboard makes room for the decoration and puts the handles and the drag outline on its outer edge.",
       { fluent: true, nowait: true },
+    ),
+    getSurfaceInsets: method(
+      {},
+      t.value(ArtboardInsets),
+      "The decoration around the surface's bound size (`surfaceInsets`).",
     ),
     bindSurfaceInsets: method(
       {

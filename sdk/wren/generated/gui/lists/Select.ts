@@ -58,6 +58,14 @@ export const Select = defineClass("Select", {
         reads: t.bool,
       },
     ),
+    popupStyle: prop(
+      t.enum(["select", "context"]),
+      "Preserve controls whose historical dropdown used the context-menu presentation.",
+      {
+        wren: { get: "return this.getPopupStyle()", set: "this.popupStyle(value)" },
+        reads: t.enum(["select", "context"]),
+      },
+    ),
     entries: prop(
       t.list(
         t.record(
@@ -147,6 +155,11 @@ export const Select = defineClass("Select", {
       t.void,
       "Preserve controls whose historical dropdown used the context-menu presentation.",
       { fluent: true, nowait: true },
+    ),
+    getPopupStyle: method(
+      {},
+      t.enum(["select", "context"]),
+      'Which presentation the open list uses ("select" where none was set).',
     ),
     entries: method(
       {

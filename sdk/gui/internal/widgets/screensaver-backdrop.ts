@@ -20,6 +20,14 @@ export class ScreensaverBackdrop extends Widget {
 
   /** Shows it (a saver is running) or hides it. */
   showing(on: boolean): this {
+    this.#showing = on;
     return this.opacity(on ? 1 : 0).pointerEvents(on ? "auto" : "none");
   }
+
+  /** Whether it shows (a saver is running). */
+  isShowing(): boolean {
+    return this.#showing;
+  }
+
+  #showing = false;
 }

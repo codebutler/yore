@@ -3,6 +3,7 @@ import { root, untrack } from "../../../std/signal.ts";
 import { TileWindow } from "../tile-window.ts";
 import { Box } from "./box.ts";
 import { Widget } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 interface TileRecord {
   readonly id: string;
@@ -34,7 +35,7 @@ function pixels(value: number, positive = false): number {
  */
 export class TileGrid extends Widget {
   #items: TileRecord[] = [];
-  #needed: ((id: string, tile: Widget) => void) | null = null;
+  readonly #needed = new HandlerSlot<(id: string, tile: Widget) => void>();
   readonly #window: TileWindow<TileRecord> = new TileWindow<TileRecord>(
     this,
     () => this.#items,
@@ -44,7 +45,7 @@ export class TileGrid extends Widget {
           .w(this.#window.width)
           .h(requiredValue(this.#window.height, "tile-grid.ts: expected this.#window.height"));
         try {
-          this.#needed?.(record.id, tile);
+          this.#needed.get()?.(record.id, tile);
           return tile.own(dispose);
         } catch (error) {
           dispose();
@@ -102,6 +103,11 @@ export class TileGrid extends Widget {
     return this;
   }
 
+  /** The space between tiles, in pixels (`tileGap`). */
+  getTileGap(): number {
+    return this.#window.gap;
+  }
+
   /** Space around the whole grid, in pixels (8 by default). */
   tileInset(value: number): this {
     this.#window.inset = this.#window.bottomInset = pixels(value);
@@ -109,11 +115,21 @@ export class TileGrid extends Widget {
     return this;
   }
 
+  /** The space around the whole grid, in pixels (`tileInset`). */
+  getTileInset(): number {
+    return this.#window.inset;
+  }
+
   /** Pixels of content to keep beyond each viewport edge (200 by default). */
   overscan(value: number): this {
     this.#window.overscan = pixels(value);
     this.#refresh();
     return this;
+  }
+
+  /** The pixels of content kept beyond each viewport edge (`overscan`). */
+  getOverscan(): number {
+    return this.#window.overscan ?? 0;
   }
 
   /** Column count from the last observed viewport size. */
@@ -124,7 +140,7 @@ export class TileGrid extends Widget {
   /** Fills each realized tile. Content is disposed when it leaves the window;
    * keep selection and other item state in the model. Set this before `keys`. */
   onTileNeeded(handler: (id: string, tile: Widget) => void): this {
-    this.#needed = handler;
+    this.#needed.set(handler);
     return this.keys(this.#items.map((record) => record.id));
   }
 
@@ -148,6 +164,11 @@ export class TileGrid extends Widget {
       this.#refresh();
     });
     return this;
+  }
+
+  /** The tiles' ids, in order (`keys`). */
+  getKeys(): string[] {
+    return this.#items.map((item) => item.id);
   }
 
   /** Brings a model index into view, realizing it before returning. */

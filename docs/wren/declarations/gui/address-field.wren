@@ -3,13 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record AddressCompletion {
-  address as String
-  label as String
-  detail as String or Null
-  icon as String or Null
-}
-
 record AddressFieldOptions {
   label as String or Null
   typeLabel as String or Null
@@ -41,11 +34,27 @@ class AddressField is Widget {
   // back to the default, the parts of a slash path.
   crumbs=(value as List(of AddressCrumb))
 
+  // Sets the text typing starts from, when it is not the address itself (a
+  // peer's key behind a friendly name). Empty goes back to the address.
+  editText as String
+
+  // Sets the text typing starts from, when it is not the address itself (a
+  // peer's key behind a friendly name). Empty goes back to the address.
+  editText=(value as String)
+
   // Sets the hint shown while there is no address.
   placeholder as String
 
   // Sets the hint shown while there is no address.
   placeholder=(value as String)
+
+  // Sets the completions for what is typed, best first (an answer to
+  // `onInput`). An empty list closes the list.
+  completions as List(of AddressCompletion)
+
+  // Sets the completions for what is typed, best first (an answer to
+  // `onInput`). An empty list closes the list.
+  completions=(value as List(of AddressCompletion))
 
   // Shows another address (what is being typed stays).
   value(address as String) as AddressField
@@ -67,6 +76,9 @@ class AddressField is Widget {
   // peer's key behind a friendly name). Empty goes back to the address.
   editText(text as String) as AddressField
 
+  // The text typing starts from ("" when it is the address itself).
+  getEditText() as String
+
   // Sets the hint shown while there is no address.
   placeholder(text as String) as AddressField
 
@@ -76,6 +88,9 @@ class AddressField is Widget {
   // Sets the completions for what is typed, best first (an answer to
   // `onInput`). An empty list closes the list.
   completions(list as List(of AddressCompletion)) as AddressField
+
+  // The completions offered for what is typed, best first.
+  getCompletions() as List(of AddressCompletion)
 
   // Whether the address is being typed.
   isEditing() as Bool
@@ -121,6 +136,21 @@ class AddressCrumb {
   // Kept in view however long the rest is (a web address's origin, so a long
   // path cannot hide whose page it is). Only leading crumbs may be pinned.
   pinned as Bool or Null
+}
+
+// One row of the completion list.
+class AddressCompletion {
+  // The address the row fills in and submits.
+  address as String
+
+  // What the row shows.
+  label as String
+
+  // Dim text after the label (a page's title, a full address).
+  detail as String or Null
+
+  // The row's glyph, a `px-` icon name.
+  icon as String or Null
 }
 
 // What a AddressField's Navigate event carries.

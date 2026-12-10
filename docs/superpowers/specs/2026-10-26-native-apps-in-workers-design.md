@@ -817,29 +817,31 @@ Order by downstream leverage and by which sync hooks an app uses:
 - `apps/cam` (camera is a system service) and `apps/butler` until its model
   loader's Cache API use is proxied — both are candidates later, not blockers.
 
-### Registered native-app disposition (2026-10-27)
+### Registered native-app disposition (updated 2026-12-09 for #2703)
 
 The list below makes the decision for **every app named in the migration order**
 explicit. “Main for now” means the app remains registered without
 `manifest.worker`; enabling that flag today would run it against a service or
 window capability the worker process does not proxy. These are concrete
 migration prerequisites, not exceptions silently accepted by the worker.
-Tips runs in its worker by default under the § 8.2 precedent budget. Glyphs
-retains a worker entry for opt-in testing with
-`localStorage["yore.apps.workerOptIn.glyphs"]="1"` until its Skia click
-budget passes. Native Calc is only the protocol test harness:
+Tips, Glyphs (promoted off `workerOptIn` after `TileGrid` virtualization in
+#2201, `workerFrameMailbox` in #2091, and worker `UiEnvironment`/`assets.read`),
+and the five Stage 3a Settings panels (`settings-security`,
+`settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`)
+run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
 | App | Decision and reason |
 | --- | --- |
-| Settings: Screensaver | Main for now — its screensaver service and icon/environment settings are read through main-side modules, not worker context proxies. |
-| Settings: Packages | Main for now — package install state and its dialogs have no worker service bridge. |
-| Settings: Security | Main for now — scripting permission state is supplied by `system/scripting.ts`, outside the worker service set. |
-| Settings: Speech | Main for now — speech playback and notification services have no worker proxy. |
-| Settings: Display | Main for now — appearance/typography settings and confirmation dialogs have no worker proxy. |
-| Settings: Sync | Main for now — sync state and invitation dialogs have no worker proxy. |
-| Settings: Network | Main for now — it edits live VNet/proxy configuration and subscribes to the system bus, neither mirrored into workers. |
-| Settings: YoreNet | Main for now — YoreNet, sharing, remote desktop, clipboard, web server and bus state are main-owned and unproxied. |
+| Glyphs | **Worker by default** (#2703) — promoted off `workerOptIn`; keeps `workerFrameMailbox: true` and loads its icon corpus over the worker `UiEnvironment.services.assets.read` RPC. |
+| Settings: Screensaver | **Worker by default** (#2703, Stage 3a) — uses mirrored `APPS`/`eligibleSaverIds`, `PageHost`, floating overlay `Select` + `keyboard-grab`, and the `screensaver.*` worker transport. |
+| Settings: Packages | **Worker by default** (#2703, Stage 3a) — uses `packages.*` desktop service RPCs, `storage.persisted`/`storage.persist`, and parented `dialog.confirm`. |
+| Settings: Security | **Worker by default** (#2703, Stage 3a) — uses mirrored `APPS`, `permissions.*` worker transport, `ShadowTree` `PaintState.titledFrame` widget-ID translation, and floating overlay `Select`. |
+| Settings: Speech | **Worker by default** (#2703, Stage 3a) — uses proxied `SpeechAudio` + `speech-event`, `notify.*`, storage prefs, and floating overlay `Select`. |
+| Settings: Sync | **Worker by default** (#2703, Stage 3a) — uses `sync.*` desktop service RPCs, parented `dialog.prompt` / `dialog.openFolder`, `clipboard.writeText`, and string `openUrl`. |
+| Settings: Display | Main for now (Stage 3b) — needs bridged `desktopPicture` system bus property plus live `appearance`/`typography` proxies. |
+| Settings: Network | Main for now (Stage 3b) — edits live VNet/AppleTalk/SMB/proxy configuration and subscribes to the system bus, neither mirrored into workers yet. |
+| Settings: YoreNet | Main for now (Stage 3b) — YoreNet, sharing, remote desktop, web server, neighbors, Nostr, and bus state are main-owned and unproxied. |
 | Cards | Main for now — contacts and presence updates arrive over the system bus; the worker has no contacts/presence mirror. |
 | Mail | Main for now — the mail/identity store, tray, dialogs and bus subscriptions have no worker bindings. |
 | Calendar | Main for now — its invitation/mail flow, tray and bus subscriptions need the same unproxied services as Mail. |
@@ -1973,3 +1975,62 @@ clicks (808,706 nodes visited, 291.38 ms total). The next bounded candidate
 is to reuse a prepared pointer path across scene patches that do not change
 hit-relevant state, with explicit invalidation for geometry, visibility,
 pointer events, order, scroll, and disposal.
+
+## 20. Glyphs promotion and Stage 3a Settings panels (#2703)
+
+### Glyphs promoted off `workerOptIn`
+
+Two prerequisites cleared Glyphs' earlier Skia interaction budget block:
+virtualized `TileGrid` (#2201, reducing realized widgets from ~2,477 to the
+visible viewport) and `workerFrameMailbox` (#2091). Auditing Glyphs in worker
+mode uncovered one regression introduced after October: #2383 switched the
+corpus loader to `environmentOf(window).services.assets.read(path)`, which
+failed in workers because `RemoteRoot.environment` was unset.
+
+Wiring a worker-side `UiEnvironment` into `RemoteRoot` (with `assets.read`
+proxied over RPC to main) restored Glyphs cleanly. Verified on both the DOM
+and Skia (`?renderer=skia`) renderers with `apps/glyphs/manifest.ts` promoted
+off `workerOptIn: true` (retaining `workerFrameMailbox: true`): all 2,496 icons
+load, filter, select, navigate, and park/unpark with 0 stalls and ~0.9 ms
+median event-hop / ~3 ms per-click apply time on Skia.
+
+### New worker bridges and host-service proxies
+
+To support Glyphs and the Stage 3a Settings panels without touching core
+`sdk/gui/` widget primitives:
+
+- **Worker `UiEnvironment` & floating overlays:** `RemoteRoot` accepts an
+  `environment` and `overlay: true` mode; `ShadowTree` supports overlay roots,
+  cross-tree `outside-press` target-ID resolution (`resolveMainId`), and
+  `PaintState.titledFrame.title` widget-ID translation (for `Frame`). Main
+  handles `overlay-mount`, `overlay-dispose`, `keyboard-grab` /
+  `keyboard-event`, and viewport resize sync so `Select`, `Menu`, `Popover`,
+  and `Tooltip` work transparently from worker apps.
+- **Read-only app catalog & environment mirrors:** `InitEnvironment` mirrors
+  read-only `APPS` metadata, `eligibleSaverIds`, `catalog.list()`, `PageHost`
+  fields, `colorScheme`, `reducedMotion`, viewport geometry, and `speechAudio`
+  availability.
+- **Host-service transports & desktop handlers:** Added worker transports and
+  main-thread RPC handlers (`worker-service-proxies.ts`,
+  `worker-service-handlers.ts`) for `Dialog` (with `parent`/`owner` window-ref
+  resolution), `Clipboard`, `StoragePersistence`, `Notify`, `SpeechAudio` (with
+  `speech-event` callbacks, bound only when main has audio bound),
+  `Permissions`, `Screensaver`, `Packages`, and `Sync`. Desktop-only
+  `packages.*` and `sync.*` handlers register from `shell/boot-services-full.ts`
+  so minimal slice entry graphs (`slice-session.ts`) remain lean.
+
+### Migrated in Stage 3a and remaining #2703 work
+
+- **Shipped (worker by default):** `glyphs`, `settings-security`,
+  `settings-screensaver`, `settings-packages`, `settings-sync`,
+  `settings-speech`.
+- **Remaining on #2703:**
+  - **Stage 3b (Settings panels):** `settings-display`, `settings-network`,
+    `settings-yorenet` (require a bridged system `bus` plus live
+    `appearance`/`typography`, `vnet`/`appletalk`/`smb`, and
+    `yorenet`/`sharing`/`web`/`neighbors`/`nostr` proxies).
+  - **Stage 4 (Communication & presence):** `cards`, `mail`, `calendar`,
+    `beacon`.
+  - **Stage 5 (Catalog & media):** `usage`, `help`, `omnia`, `atlas`, `viewer`.
+  - **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
+    `slide`, `brush`, `burst`, `scribe`, `wrench`.

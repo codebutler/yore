@@ -589,15 +589,46 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         preventDefault: prevent,
         stopPropagation: noop,
       };
+      const deliver = (name: string, value: object) => {
+        const dueListeners = [...(listeners.get(name) ?? [])];
+        for (const listener of dueListeners) {
+          try {
+            listener(value);
+          } catch (error) {
+            log(`${name} listener failed: ${geckoErrorText(error)}`);
+          }
+        }
+      };
+      if (data.ev === "text") {
+        // Committed IME text (CJK, dead-key accents): deliver each Unicode code
+        // point through the wrapper's key listeners so OP_KEY receives its UTF-8
+        // key value and charCode without requiring a fork-side OP_IME entry.
+        const committed = text(data.text ?? "");
+        for (const ch of Array.from(committed)) {
+          const keyEvent = {
+            ...mods,
+            key: ch,
+            code: "",
+            keyCode: 0,
+            repeat: false,
+          };
+          deliver("keydown", { ...keyEvent, type: "keydown" });
+          deliver("keyup", { ...keyEvent, type: "keyup" });
+        }
+        return;
+      }
       const type = text(data.kind);
       let event: Record<string, unknown> & { type: string; button?: number };
       if (data.ev === "key") {
+        const keyValue = text(data.key ?? "");
+        const keyCode = Number(data.keyCode) || 0;
+        if (keyValue === "Process" || keyCode === 229) return;
         event = {
           ...mods,
           type,
-          key: text(data.key ?? ""),
+          key: keyValue,
           code: text(data.code ?? ""),
-          keyCode: Number(data.keyCode) || 0,
+          keyCode,
           repeat: !!data.repeat,
         };
       } else {
@@ -629,16 +660,6 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
           };
         }
       }
-      const deliver = (name: string, value: object) => {
-        const dueListeners = [...(listeners.get(name) ?? [])];
-        for (const listener of dueListeners) {
-          try {
-            listener(value);
-          } catch (error) {
-            log(`${name} listener failed: ${geckoErrorText(error)}`);
-          }
-        }
-      };
       deliver(type, event);
       // Gecko opens a context menu only on an explicit contextmenu event.
       if (type === "mouseup" && event.button === 2)

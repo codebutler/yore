@@ -20,6 +20,18 @@ export const IconGrid = defineClass("IconGrid", {
   extends: Widget,
   constructors: { new: ctor({}, "An empty grid.", { host: true }) },
   props: {
+    tileWidth: prop(t.num, "The width of every tile and of the grid's columns (80 by default).", {
+      wren: { get: "return this.getTileWidth()", set: "this.tileWidth(value)" },
+      reads: t.num,
+    }),
+    value: prop(
+      t.list(t.string),
+      "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
+      {
+        wren: { get: "return this.getValue()", set: "this.value(value)" },
+        reads: t.list(t.string),
+      },
+    ),
     empty: prop(t.string, 'The note shown while it has no tiles ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -33,6 +45,7 @@ export const IconGrid = defineClass("IconGrid", {
       "The width of every tile and of the grid's columns (80 by default).",
       { fluent: true, nowait: true },
     ),
+    getTileWidth: method({}, t.num, "The width of every tile, in pixels (`tileWidth`)."),
     group: method(
       { label: t.string },
       t.void,
@@ -124,6 +137,11 @@ export const IconGrid = defineClass("IconGrid", {
       t.void,
       "Selects these tiles (and no others); ids that are not selectable tiles are left out.",
       { fluent: true, nowait: true },
+    ),
+    getValue: method(
+      {},
+      t.list(t.string),
+      "The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`).",
     ),
     selectedIds: method(
       {},

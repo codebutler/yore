@@ -39,6 +39,7 @@ import {
 } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 /** A small on/off button at the end of a row (a layer's lock or eye). */
 export interface TreeNodeToggle {
@@ -650,20 +651,20 @@ export class Tree extends Widget {
   #spacers: readonly [Box, Box] | null = null;
   #watchedScrollers = new WeakSet<Widget>();
   #remeasure: ReturnType<typeof setTimeout> | undefined;
-  #selectCallbacks: Array<(id: string, kind: "branch" | "leaf") => void> = [];
-  #toggleCallbacks: Array<(id: string, expanded: boolean) => void> = [];
-  #contextCallbacks: Array<(detail: TreeContext) => void> = [];
-  #moveCallbacks: Array<
+  readonly #selectCallbacks = new Listeners<(id: string, kind: "branch" | "leaf") => void>();
+  readonly #toggleCallbacks = new Listeners<(id: string, expanded: boolean) => void>();
+  readonly #contextCallbacks = new Listeners<(detail: TreeContext) => void>();
+  readonly #moveCallbacks = new Listeners<
     (sourceId: string, targetId: string | null, ids: readonly string[]) => void
-  > = [];
-  #keyCallbacks: Array<(key: TreeKey) => void> = [];
-  #renameCallbacks: Array<(id: string, name: string) => void> = [];
-  #activateCallbacks: Array<(id: string) => void> = [];
-  #rowToggleCallbacks: Array<(id: string, toggle: string, on: boolean) => void> = [];
-  #checkCallbacks: Array<(id: string, on: boolean) => void> = [];
+  >();
+  readonly #keyCallbacks = new Listeners<(key: TreeKey) => void>();
+  readonly #renameCallbacks = new Listeners<(id: string, name: string) => void>();
+  readonly #activateCallbacks = new Listeners<(id: string) => void>();
+  readonly #rowToggleCallbacks = new Listeners<(id: string, toggle: string, on: boolean) => void>();
+  readonly #checkCallbacks = new Listeners<(id: string, on: boolean) => void>();
   #hasChecks = false;
-  #reorderCallbacks: Array<(move: TreeReorder) => void> = [];
-  #selectionCallbacks: Array<(selection: TreeSelection) => void> = [];
+  readonly #reorderCallbacks = new Listeners<(move: TreeReorder) => void>();
+  readonly #selectionCallbacks = new Listeners<(selection: TreeSelection) => void>();
 
   readonly #empty = signal(true);
   /** "No items" while it has no rows. */
@@ -687,7 +688,7 @@ export class Tree extends Widget {
       // clip it, instead of the browser's own outline.
       .paintState("focus", new Style().focusRing())
       .onContextPressEvent((event) => {
-        for (const callback of this.#contextCallbacks) {
+        for (const callback of this.#contextCallbacks.values()) {
           callback({ kind: "root", id: "", x: event.clientX, y: event.clientY });
         }
         return { type: "prevent-default" };
@@ -699,7 +700,7 @@ export class Tree extends Widget {
         let prevented = false;
         const wasPrevented = () => prevented;
         const sample: TreeKey = { key: event.key, preventDefault: () => void (prevented = true) };
-        for (const callback of this.#keyCallbacks) callback(sample);
+        for (const callback of this.#keyCallbacks.values()) callback(sample);
         // The app acted on the key (Delete removes the selected row): it stops
         // here, so a window command on the same plain chord does not act too.
         if (wasPrevented()) return { type: "consume" };
@@ -785,12 +786,26 @@ export class Tree extends Widget {
     return this;
   }
 
+  /**
+   * The tree's nodes (`nodes`).
+   *
+   * @wren-after-release Reading the nodes back comes to Wren after the release: the node record a program gives cannot yet also be returned as a value.
+   */
+  getNodes(): readonly TreeNode[] {
+    return this.#nodes;
+  }
+
   /** The branches that are open (and no others). */
   expanded(value: readonly string[]): this {
     this.#expanded = new Set(value);
     this.#render();
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The ids of the open branches (`expanded`). */
+  getExpanded(): string[] {
+    return [...this.#expanded];
   }
 
   /** The selected row. A value that differs from the selection last
@@ -814,6 +829,11 @@ export class Tree extends Widget {
     // without reporting a selection.
     this.#keepSelectionVisible();
     return this;
+  }
+
+  /** The selected row's id (the focus row in a multi-select tree), or null. */
+  getValue(): string | null {
+    return this.#selected;
   }
 
   /** The selection set by a click or a key: established, never revealed
@@ -881,6 +901,11 @@ export class Tree extends Widget {
     return this;
   }
 
+  /** The multi-selection shown, in picking order (`values`). */
+  getValues(): readonly string[] {
+    return this.#values;
+  }
+
   /** Shows a signal's ids as the selection (see `values`). */
   bindValues(source: ReadSignal<readonly string[]>): this {
     return this.own(
@@ -899,7 +924,7 @@ export class Tree extends Widget {
    * @wren-design
    */
   onSelectionChange(callback: (selection: TreeSelection) => void): this {
-    this.#selectionCallbacks.push(callback);
+    this.#selectionCallbacks.add(callback);
     return this;
   }
 
@@ -924,7 +949,7 @@ export class Tree extends Widget {
    * @wren-design
    */
   onSelect(callback: (id: string, kind: "branch" | "leaf") => void): this {
-    this.#selectCallbacks.push(callback);
+    this.#selectCallbacks.add(callback);
     return this;
   }
 
@@ -934,7 +959,7 @@ export class Tree extends Widget {
    * @wren-design
    */
   onToggle(callback: (id: string, expanded: boolean) => void): this {
-    this.#toggleCallbacks.push(callback);
+    this.#toggleCallbacks.add(callback);
     return this;
   }
 
@@ -944,7 +969,7 @@ export class Tree extends Widget {
    * @wren-design
    */
   onContext(callback: (detail: TreeContext) => void): this {
-    this.#contextCallbacks.push(callback);
+    this.#contextCallbacks.add(callback);
     return this;
   }
 
@@ -957,14 +982,14 @@ export class Tree extends Widget {
   onMove(
     callback: (sourceId: string, targetId: string | null, ids: readonly string[]) => void,
   ): this {
-    this.#moveCallbacks.push(callback);
+    this.#moveCallbacks.add(callback);
     return this;
   }
 
   /** Runs for each key pressed while the tree has focus, before its own
    *  navigation; `preventDefault()` takes the key. */
   onKeys(callback: (key: TreeKey) => void): this {
-    this.#keyCallbacks.push(callback);
+    this.#keyCallbacks.add(callback);
     return this;
   }
 
@@ -974,7 +999,7 @@ export class Tree extends Widget {
    *  start — a tree whose rows open something (a project explorer) wants
    *  the double-click for that. */
   onActivate(callback: (id: string) => void): this {
-    this.#activateCallbacks.push(callback);
+    this.#activateCallbacks.add(callback);
     return this;
   }
 
@@ -984,14 +1009,14 @@ export class Tree extends Widget {
    *  REQUEST — the row shows the node's label until `nodes()` says
    *  otherwise, so a rejected name simply stays the old one. */
   onRename(callback: (id: string, name: string) => void): this {
-    this.#renameCallbacks.push(callback);
+    this.#renameCallbacks.add(callback);
     return this;
   }
 
   /** Start renaming a row (a menu's Rename). False when rename is not
    *  enabled, the row is not on screen, or the node opts out. */
   beginRename(id: string): boolean {
-    if (!this.#renameCallbacks.length || this.#renaming()) return false;
+    if (!this.#renameCallbacks.size || this.#renaming()) return false;
     const node = this.#find(id);
     if (!node || node.renamable === false || !this.#flatIndex.has(id)) return false;
     // Reveal first: a windowed tree realizes the row as it scrolls to it.
@@ -1003,7 +1028,7 @@ export class Tree extends Widget {
       // not: the control the user clicked already holds focus.
       if (refocus && row.lifecycle !== "disposed" && this.lifecycle !== "disposed") this.focus();
       if (name === null) return;
-      for (const callback of this.#renameCallbacks) callback(id, name);
+      for (const callback of this.#renameCallbacks.values()) callback(id, name);
     });
     return true;
   }
@@ -1012,19 +1037,19 @@ export class Tree extends Widget {
    *  the state it asks for (a partly checked row asks for on). The tree does
    *  not change the box; give it the new `check` through `nodes`. */
   onCheck(callback: (id: string, on: boolean) => void): this {
-    this.#checkCallbacks.push(callback);
+    this.#checkCallbacks.add(callback);
     return this;
   }
 
   #requestCheck(id: string): void {
     const node = this.#find(id);
     if (!node || node.check === undefined || node.checkDisabled) return;
-    for (const callback of this.#checkCallbacks) callback(id, node.check !== "on");
+    for (const callback of this.#checkCallbacks.values()) callback(id, node.check !== "on");
   }
 
   /** A row toggle was pressed: `on` is the state it asks for. */
   onRowToggle(callback: (id: string, toggle: string, on: boolean) => void): this {
-    this.#rowToggleCallbacks.push(callback);
+    this.#rowToggleCallbacks.add(callback);
     return this;
   }
 
@@ -1049,7 +1074,7 @@ export class Tree extends Widget {
    * @wren-design
    */
   onReorder(callback: (move: TreeReorder) => void): this {
-    this.#reorderCallbacks.push(callback);
+    this.#reorderCallbacks.add(callback);
     return this;
   }
 
@@ -1157,14 +1182,14 @@ export class Tree extends Widget {
         // stays on F2 and beginRename).
         activate: (id, modifiers) => {
           if (this.#multi && (modifiers.toggle || modifiers.range)) return undefined;
-          if (this.#activateCallbacks.length) {
-            for (const callback of this.#activateCallbacks) callback(id);
+          if (this.#activateCallbacks.size) {
+            for (const callback of this.#activateCallbacks.values()) callback(id);
             return { type: "consume" };
           }
           return this.beginRename(id) ? { type: "consume" } : undefined;
         },
         rowToggle: (id, toggle, on) => {
-          for (const callback of this.#rowToggleCallbacks) callback(id, toggle, on);
+          for (const callback of this.#rowToggleCallbacks.values()) callback(id, toggle, on);
           return { type: "consume" };
         },
         check: (id) => {
@@ -1277,7 +1302,7 @@ export class Tree extends Widget {
       if (!selected || index < 0) return false;
       this.#selectRow(selected.id);
       this.#reveal(selected.id);
-      for (const callback of this.#activateCallbacks) callback(selected.id);
+      for (const callback of this.#activateCallbacks.values()) callback(selected.id);
       return true;
     }
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return false;
@@ -1331,7 +1356,7 @@ export class Tree extends Widget {
     this.#proposed = values;
     dbg("propose", values.join(","), "focus", focus);
     const selection: TreeSelection = { values, focus, anchor };
-    for (const callback of this.#selectionCallbacks) callback(selection);
+    for (const callback of this.#selectionCallbacks.values()) callback(selection);
   }
 
   #extend(focus: string, add: boolean): void {
@@ -1403,7 +1428,7 @@ export class Tree extends Widget {
       return;
     }
     this.#setSelected(id);
-    for (const callback of this.#selectCallbacks)
+    for (const callback of this.#selectCallbacks.values())
       callback(id, node.children !== undefined ? "branch" : "leaf");
     this.#reveal(id);
   }
@@ -1510,7 +1535,7 @@ export class Tree extends Widget {
       this.#revealing = true;
       try {
         for (const parent of opened)
-          for (const callback of this.#toggleCallbacks) callback(parent, true);
+          for (const callback of this.#toggleCallbacks.values()) callback(parent, true);
       } finally {
         this.#revealing = false;
       }
@@ -1593,7 +1618,7 @@ export class Tree extends Widget {
     if (!node) return { type: "consume" };
     const branch = node.children !== undefined;
     this.#setSelected(id);
-    for (const callback of this.#selectCallbacks) callback(id, branch ? "branch" : "leaf");
+    for (const callback of this.#selectCallbacks.values()) callback(id, branch ? "branch" : "leaf");
     if (branch && !this.#expanded.has(id)) this.#toggle(node);
     return { type: "consume" };
   }
@@ -1611,13 +1636,13 @@ export class Tree extends Widget {
     else this.#expanded.delete(node.id);
     this.#render();
     this.#keepSelectionVisible();
-    for (const callback of this.#toggleCallbacks) callback(node.id, expanded);
+    for (const callback of this.#toggleCallbacks.values()) callback(node.id, expanded);
   }
 
   #contextRow(id: string, event: ContextPressSample): WidgetEventResponse {
     const node = this.#find(id);
     if (node) {
-      for (const callback of this.#contextCallbacks) {
+      for (const callback of this.#contextCallbacks.values()) {
         callback({
           kind: node.children !== undefined ? "branch" : "leaf",
           id,
@@ -1658,7 +1683,7 @@ export class Tree extends Widget {
     this.#dragId = null;
     this.#showDrop(undefined);
     if (target !== undefined) {
-      for (const callback of this.#moveCallbacks) callback(source, target, ids);
+      for (const callback of this.#moveCallbacks.values()) callback(source, target, ids);
     }
     return { type: "consume" };
   }
@@ -1695,7 +1720,7 @@ export class Tree extends Widget {
         parent: insertion.parent,
         index: insertion.index,
       };
-      for (const callback of this.#reorderCallbacks) callback(move);
+      for (const callback of this.#reorderCallbacks.values()) callback(move);
     }
     return { type: "consume" };
   }

@@ -47,6 +47,17 @@ export function onRemoteDesktopAvailabilityChanged(listener: () => void): () => 
 export {
   enabled as remoteDesktopEnabled,
   setEnabled as setRemoteDesktopEnabled,
+  clipboardSync as remoteDesktopClipboardSync,
+  setClipboardSync as setRemoteDesktopClipboardSync,
+  maxViewers as remoteDesktopMaxViewers,
+  setMaxViewers as setRemoteDesktopMaxViewers,
+  allowResize as remoteDesktopAllowResize,
+  setAllowResize as setRemoteDesktopAllowResize,
+  audioEnabled as remoteDesktopAudioEnabled,
+  setAudioEnabled as setRemoteDesktopAudioEnabled,
+  allowPointerLock as remoteDesktopAllowPointerLock,
+  setAllowPointerLock as setRemoteDesktopAllowPointerLock,
+  type ClipboardSyncMode,
 } from "./remote-desktop/internal/config.ts";
 import { access } from "./remote-desktop/internal/config.ts";
 export type { TrustedPeer, BlockedPeer, PeerPolicyState } from "./yorenet/internal/peer-policy.ts";

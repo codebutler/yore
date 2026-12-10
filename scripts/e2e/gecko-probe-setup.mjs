@@ -383,6 +383,10 @@ export function instrumentGeckoSessions({ env, nojit }) {
     const engine = {
       cmd: false,
       destroyed: false,
+      displayPaced: false,
+      presents: 0,
+      resizes: 0,
+      pickers: new Set(),
       worker,
       canvas: null,
       opts: { env: {} },
@@ -393,14 +397,77 @@ export function instrumentGeckoSessions({ env, nojit }) {
         return result;
       },
       load: (url) => command("load", url),
+      resize: (width, height) => command("resize", width, height),
       save: (url, options) => command("save", url, options),
       setTheme: (theme) => command("theme", theme),
     };
     /** @type {Map<number,{host:unknown,port:unknown,scope:unknown}>} */
     const connects = new Map();
+    /** @type {Set<number>} */
+    const pickerCalls = new Set();
+    /** @type {Map<number,number>} */
+    const pickerReads = new Map();
+    /** @param {unknown} value */
+    const trackPickerReply = (value) => {
+      if (!value || typeof value !== "object") return;
+      const record = /** @type {Record<string,unknown>} */ (value);
+      /** @param {unknown} list */
+      const collect = (list) => {
+        if (!Array.isArray(list)) return;
+        for (const item of list) {
+          if (!item || typeof item !== "object") continue;
+          const src = /** @type {Record<string,unknown>} */ (item).source;
+          if (src && typeof src === "object" && "remote" in src) {
+            const remote = /** @type {{remote:unknown}} */ (src).remote;
+            if (typeof remote === "number") engine.pickers.add(remote);
+          }
+        }
+      };
+      collect(record.files);
+      if (record.directory && typeof record.directory === "object")
+        collect(/** @type {Record<string,unknown>} */ (record.directory).files);
+    };
     /** The fixed gecko-session worker exchanges the SDK maintained protocol.
      * @param {GeckoWorkerMessage|null|undefined} message @param {Transferable[]|StructuredSerializeOptions} [transfer] */
     worker.postMessage = (message, transfer) => {
+      const dispatch = (/** @type {GeckoWorkerMessage|null|undefined} */ next) => {
+        if (transfer === undefined) send(next);
+        else if (Array.isArray(transfer)) send(next, transfer);
+        else send(next, transfer);
+      };
+      if (message?.type === "reply" && pickerCalls.has(message.id)) {
+        pickerCalls.delete(message.id);
+        trackPickerReply(message.value);
+      }
+      if (message?.type === "reply" && pickerReads.has(message.id)) {
+        const replyMessage = message;
+        const callIndex = pickerReads.get(replyMessage.id);
+        pickerReads.delete(replyMessage.id);
+        const stats =
+          /** @type {{calls:number,maxReplyBytes:number,maxActive:number,active:number}|undefined} */ (
+            Reflect.get(globalThis, "streamProbeStats")
+          );
+        const delayMs = Number(Reflect.get(globalThis, "streamProbeDelayMs") ?? 0);
+        const failAt = Number(Reflect.get(globalThis, "streamProbeFailAtCall") ?? 0);
+        const finish = () => {
+          /** @type {GeckoWorkerMessage} */
+          let outgoing = replyMessage;
+          if (failAt && callIndex === failAt) {
+            outgoing = {
+              type: "reply",
+              id: replyMessage.id,
+              error: "Injected stream read failure",
+            };
+          } else if (stats && replyMessage.value instanceof Uint8Array) {
+            stats.maxReplyBytes = Math.max(stats.maxReplyBytes, replyMessage.value.byteLength);
+          }
+          if (stats) stats.active = Math.max(0, stats.active - 1);
+          dispatch(outgoing);
+        };
+        if (delayMs > 0) setTimeout(finish, delayMs);
+        else finish();
+        return;
+      }
       if (message?.type === "reply" && connects.has(message.id)) {
         const request = connects.get(message.id);
         connects.delete(message.id);
@@ -420,8 +487,11 @@ export function instrumentGeckoSessions({ env, nojit }) {
         else delete merged.GECKO_NOWASMJIT;
         message = { ...message, env: merged };
         engine.opts.env = merged;
+        engine.displayPaced = message.displayPaced;
         engine.canvas = surfCanvas();
         globalThis.geckoProbeStart = performance.now();
+      } else if (message?.type === "cmd" && message.op === "resize") {
+        engine.resizes++;
       } else if (message?.type === "scopes") engine.scopes = message.scopes;
       else if (message?.type === "input" && message.kind === "wheel")
         globalThis.geckoProbeWheels.push({
@@ -429,10 +499,11 @@ export function instrumentGeckoSessions({ env, nojit }) {
           y: message.deltaY,
           mode: message.deltaMode ?? 0,
         });
-      else if (message?.type === "quit") engine.destroyed = true;
-      if (transfer === undefined) send(message);
-      else if (Array.isArray(transfer)) send(message, transfer);
-      else send(message, transfer);
+      else if (message?.type === "quit") {
+        engine.destroyed = true;
+        engine.pickers.clear();
+      }
+      dispatch(message);
     };
     worker.addEventListener(
       "message",
@@ -447,13 +518,31 @@ export function instrumentGeckoSessions({ env, nojit }) {
           pending.delete(data.id);
           if (data.error !== undefined) reject(new Error(data.error));
           else resolve(data.value);
+        } else if (data?.type === "frame") {
+          engine.presents++;
         } else if (data?.type === "ready") {
           engine.canvas ??= surfCanvas();
           engine.cmd = true;
           globalThis.geckoProbeInitMs = performance.now() - globalThis.geckoProbeStart;
+        } else if (data?.type === "event") {
+          if (data.event.name === "context-menu")
+            callbacks.push({ name: "onContextMenu", values: [data.event.info] });
         } else if (data?.type === "call") {
           callbacks.push({ name: data.method, values: data.args });
-          if (data.method === "connect") {
+          if (data.method === "picker") pickerCalls.add(data.id);
+          else if (data.method === "picker-close") engine.pickers.delete(Number(data.args[0]));
+          else if (data.method === "picker-read") {
+            const stats =
+              /** @type {{calls:number,maxReplyBytes:number,maxActive:number,active:number}|undefined} */ (
+                Reflect.get(globalThis, "streamProbeStats")
+              );
+            if (stats) {
+              stats.calls++;
+              stats.active++;
+              stats.maxActive = Math.max(stats.maxActive, stats.active);
+              pickerReads.set(data.id, stats.calls);
+            }
+          } else if (data.method === "connect") {
             const [host, port, scope] = data.args;
             connects.set(data.id, { host, port, scope });
             socketLog({ op: "connect", host, port, scope });
@@ -465,7 +554,10 @@ export function instrumentGeckoSessions({ env, nojit }) {
             bytes: "bytes" in data ? data.bytes.byteLength : undefined,
             head: head("bytes" in data ? data.bytes : undefined),
           });
-        } else if (data?.type === "quit-done") engine.destroyed = true;
+        } else if (data?.type === "quit-done") {
+          engine.destroyed = true;
+          engine.pickers.clear();
+        }
       },
     );
     if (globalThis.geckoProbeEngine)

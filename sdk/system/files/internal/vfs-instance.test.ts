@@ -920,3 +920,26 @@ test("a patch replacing a Blob, a fork or the payload, is never taken for a no-o
     rmSync(rootDirectory, { recursive: true, force: true });
   }
 });
+
+test("list() overlays live deferred-writer sizes just like stat()", async () => {
+  const rootDirectory = mkdtempSync(join(tmpdir(), "yore-vfs-live-list-size-"));
+  const vfs = createNativeVfs({ rootDirectory, catalog: {} });
+  try {
+    await vfs.init();
+    const path = "/Home/stream.bin";
+    const writer = await vfs.openWrite(path, {
+      append: false,
+      deferPersistence: true,
+      versioning: false,
+    });
+    await writer.write(new Uint8Array(123));
+    expect((await vfs.stat(path))?.size).toBe(123);
+    const listed = (await vfs.list("/Home")).find((entry) => entry.path === path);
+    expect(listed?.size).toBe(123);
+    await writer.close();
+    expect((await vfs.list("/Home")).find((entry) => entry.path === path)?.size).toBe(123);
+  } finally {
+    await vfs.dispose();
+    rmSync(rootDirectory, { recursive: true, force: true });
+  }
+});

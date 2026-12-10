@@ -42,6 +42,28 @@ class RemoteDesktopViewer {
   // Whether the received image fits the pane.
   fitting as Bool // read-only
 
+  // Whether pointer lock is currently forwarded to this viewer.
+  pointerLocked as Bool // read-only
+
+  // How many viewers are currently connected to the host.
+  viewerCount as Num // read-only
+
+  // Whether this viewer can push local clipboard text to the host.
+  canSendClipboard as Bool // read-only
+
+  // Whether incoming host clipboard sync is enabled on this viewer.
+  clipboardSync as Bool // read-only
+
+  // Whether the host permits virtual display resize requests from this
+  // viewer.
+  canResizeHost as Bool // read-only
+
+  // Whether the host is forwarding desktop audio.
+  canStreamAudio as Bool // read-only
+
+  // Whether remote audio playback is unmuted on this viewer.
+  audioEnabled as Bool // read-only
+
   // The retained widget to put in a document pane.
   widget() as Widget
 
@@ -57,6 +79,18 @@ class RemoteDesktopViewer {
 
   // Toggles fit and actual-pixel display.
   toggleDisplay()
+
+  // Toggles accepting clipboard updates pushed from the host.
+  toggleClipboardSync()
+
+  // Sends this desktop's current clipboard text to the controlled host.
+  sendClipboard() as Bool
+
+  // Requests the host virtual display to resize to the given logical pixels.
+  requestResize(width as Num, height as Num) as Bool
+
+  // Toggles playing forwarded host desktop audio.
+  toggleAudio()
 
   // Ends the session and asks its tab to close.
   disconnect()

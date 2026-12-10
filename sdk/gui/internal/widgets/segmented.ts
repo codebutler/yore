@@ -15,6 +15,7 @@ import { tabStripRecipe } from "./tab.ts";
 import { fillTabStrip, type TabStripFill } from "./tab-strip-fill.ts";
 import { structuralLimit } from "./structural-input-limit-error.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** How a segmented control is drawn: filter buttons on a flat bar ("tabs",
  *  the default) or as pills ("pill", "pill-xs" for a toolbar); a tab strip over a body ("strip", or
@@ -117,7 +118,7 @@ const LIST_AND_ICONS: readonly SegmentedOption<string>[] = [
  */
 export class Segmented<T extends string = string> extends Widget {
   readonly #current: Signal<T | "">;
-  readonly #changeCallbacks: Array<(value: T) => void> = [];
+  readonly #changeCallbacks = new Listeners<(value: T) => void>();
   #variant: SegmentedVariant;
   /** The layout and paint an "icons" row replaced (to restore). */
   #iconFrame: { layout: Partial<LayoutState>; paint: Partial<PaintState> } | null = null;
@@ -228,7 +229,7 @@ export class Segmented<T extends string = string> extends Widget {
   }
 
   #report(value: T): void {
-    for (const callback of this.#changeCallbacks) callback(value);
+    for (const callback of this.#changeCallbacks.values()) callback(value);
   }
 
   #pick(value: T): void {
@@ -360,7 +361,7 @@ export class Segmented<T extends string = string> extends Widget {
    * @wren-design
    */
   onChange(callback: (value: T) => void): this {
-    this.#changeCallbacks.push(callback);
+    this.#changeCallbacks.add(callback);
     return this;
   }
 }

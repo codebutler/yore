@@ -23,9 +23,19 @@ export function remoteDesktopPointerId(id = 1): number {
   return 0x1_0000_0000 + id;
 }
 
+/** Remote pointer-lock forwarding delegate installed by the host service when
+ *  the active controlling viewer supports relative pointer-lock forwarding.
+ *  Renderer pointer-lock hosts delegate here instead of locking the host's
+ *  physical pointer. */
+export interface RemotePointerLockDelegate {
+  request(onState: (locked: boolean) => void): void;
+  exit(): void;
+}
+
 let bound: DesktopRemoteInput | null = null;
 let remoteInputDepth = 0;
 let remoteControlActive = false;
+let pointerLockDelegate: RemotePointerLockDelegate | null = null;
 const remoteControlListeners = new Set<(active: boolean) => void>();
 
 /** Host control authority, including asynchronous guest callbacks that run
@@ -35,8 +45,30 @@ export function remoteDesktopControlActive(): boolean {
   return remoteControlActive;
 }
 
-/** The Remote Desktop host service owns this state for its single lease. */
+/** Active remote pointer-lock delegate when the controlling viewer supports
+ *  relative-motion forwarding and host policy permits it. */
+export function remoteDesktopPointerLockDelegate(): RemotePointerLockDelegate | null {
+  return remoteControlActive ? pointerLockDelegate : null;
+}
+
+/** Installs or clears the active remote pointer-lock forwarding delegate. */
+export function setRemoteDesktopPointerLockDelegate(
+  delegate: RemotePointerLockDelegate | null,
+): void {
+  if (pointerLockDelegate === delegate) return;
+  const previous = pointerLockDelegate;
+  pointerLockDelegate = delegate;
+  if (previous)
+    try {
+      previous.exit();
+    } catch (error) {
+      console.warn("[remote-desktop] pointer-lock delegate cleanup failed", error);
+    }
+}
+
+/** The Remote Desktop host service owns this state for its active control lease. */
 export function setRemoteDesktopControlActive(active: boolean): void {
+  if (!active && pointerLockDelegate) setRemoteDesktopPointerLockDelegate(null);
   if (remoteControlActive === active) return;
   remoteControlActive = active;
   for (const listener of remoteControlListeners)

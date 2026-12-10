@@ -6,6 +6,7 @@
 
 import { signal } from "../../std/signal.ts";
 import type { QuickOpenItem, QuickOpenPick } from "./widgets/quick-open.ts";
+import { Listeners } from "./listeners.ts";
 
 let fireItemsNeeded: (search: PaletteSearch) => void;
 let firePick: (search: PaletteSearch, id: string) => void;
@@ -50,10 +51,10 @@ export function paletteSearchPicked(search: PaletteSearch, id: string): void {
 export class PaletteSearch {
   static {
     fireItemsNeeded = (search) => {
-      for (const handler of search.#needed.slice()) handler();
+      for (const handler of search.#needed.snapshot()) handler();
     };
     firePick = (search, id) => {
-      for (const handler of search.#pick.slice()) handler({ id });
+      for (const handler of search.#pick.snapshot()) handler({ id });
     };
   }
 
@@ -61,8 +62,8 @@ export class PaletteSearch {
   readonly #placeholder: string;
   readonly #items = signal<readonly QuickOpenItem[]>([]);
   readonly #empty = signal<string | null>(null);
-  readonly #needed: (() => void)[] = [];
-  readonly #pick: ((sample: QuickOpenPick) => void)[] = [];
+  readonly #needed = new Listeners<() => void>();
+  readonly #pick = new Listeners<(sample: QuickOpenPick) => void>();
 
   /** A search a query starting with `prefix` ("@") reaches; `placeholder`
    *  is the field's hint while it is in use. */
@@ -105,13 +106,13 @@ export class PaletteSearch {
 
   /** The palette began using the search: set its items now if they change. */
   onItemsNeeded(handler: () => void): this {
-    this.#needed.push(handler);
+    this.#needed.add(handler);
     return this;
   }
 
   /** A row was picked: its id. The palette has closed. */
   onPick(handler: (sample: QuickOpenPick) => void): this {
-    this.#pick.push(handler);
+    this.#pick.add(handler);
     return this;
   }
 }

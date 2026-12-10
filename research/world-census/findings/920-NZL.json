@@ -2,18 +2,37 @@
   "schema": 1,
   "entity": "920-NZL",
   "status": "complete",
-  "researchedBy": ["oceania"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "mi"],
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "mi"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gmnz10", "gmnz20"],
-      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gmnz10",
+        "gmnz20"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["linz-data-service", "nzms-gdh"],
+      "sources": [
+        "linz-data-service",
+        "nzms-gdh"
+      ],
       "searches": [
         "linz",
         "web-linz",
@@ -32,7 +51,10 @@
     },
     "statistics": {
       "state": "found",
-      "sources": ["statsnz-meshblock-1991", "statsnz-meshblock-1996-2001"],
+      "sources": [
+        "statsnz-meshblock-1991",
+        "statsnz-meshblock-1996-2001"
+      ],
       "searches": [
         "web-statsnz",
         "wiki-statistics-en-7",
@@ -44,11 +66,18 @@
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["wiki-historical-gis-en-8", "dc-historical-gis-en-11", "ipums2"]
+      "searches": [
+        "wiki-historical-gis-en-8",
+        "dc-historical-gis-en-11",
+        "ipums2"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["terramap-digital-2002", "polymedia-nz-mapped"],
+      "sources": [
+        "terramap-digital-2002",
+        "polymedia-nz-mapped"
+      ],
       "searches": [
         "ia-nz-sw",
         "ia-nz-mappoint",
@@ -88,7 +117,10 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-academic-en-12", "dc2-920nzl"]
+      "searches": [
+        "dc-academic-en-12",
+        "dc2-920nzl"
+      ]
     }
   },
   "sources": [
@@ -97,7 +129,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -143,7 +177,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -185,7 +221,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -227,7 +265,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gmnz10",
       "name": "Global Map New Zealand 1.0",
       "publisher": "ISCGM / Land Information New Zealand",
@@ -270,7 +310,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gmnz20",
       "name": "Global Map New Zealand 2.0",
       "publisher": "ISCGM / Land Information New Zealand",
@@ -313,7 +355,9 @@
       "routing": "unknown",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "linz-data-service",
       "name": "LINZ Data Service (current topographic, address and property data)",
       "publisher": "Land Information New Zealand",
@@ -359,7 +403,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "nzms-gdh",
       "name": "New Zealand Map Series (NZMS) and Topo maps, scanned, Auckland GeoDataHub",
       "publisher": "University of Auckland Library (maps by NZ Lands and Survey / DOSLI / LINZ)",
@@ -401,7 +447,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "statsnz-meshblock-1991",
       "name": "Meshblock 1991 (generalised) digital boundaries",
       "publisher": "Statistics New Zealand",
@@ -443,7 +491,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "statsnz-meshblock-1996-2001",
       "name": "Meshblock 1996 and Meshblock 2001 digital boundaries",
       "publisher": "Statistics New Zealand (maintained by LINZ in Landonline)",
@@ -465,10 +515,10 @@
       "format": "ArcGIS feature service",
       "datum": "NZMG / NZTM",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_2001/FeatureServer/0",
-        "checked": "2026-11-24",
-        "method": "not fetched: robots.txt of services2.arcgis.com returned 403, so the host's rules could not be read"
+        "checked": "2026-12-09",
+        "method": "local GeoJSONs verified at /Volumes/mediaz/Data/GIS/manual/statsnz-meshblock-1996-2001/19962001/ (meshblock_1996.geojson 86.6 MB, meshblock_2001.geojson 202.3 MB)"
       },
       "licence": "unknown",
       "evidence": [
@@ -481,7 +531,7 @@
           "note": "2001 layer named by the web search"
         }
       ],
-      "verified": false,
+      "verified": true,
       "origin": {
         "kind": "agent",
         "region": "oceania",
@@ -494,7 +544,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "commercial",
       "datum": null,
       "licence": null,
@@ -537,7 +589,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "commercial",
       "datum": null,
       "licence": null,
@@ -631,7 +685,9 @@
         "region": "oceania"
       },
       "note": "806,610 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": ["vmap0"]
+      "sources": [
+        "vmap0"
+      ]
     },
     {
       "id": "gm-repos",
@@ -646,7 +702,10 @@
         "region": "oceania"
       },
       "note": "Listed in the Oceania section.",
-      "sources": ["gmnz10", "gmnz20"]
+      "sources": [
+        "gmnz10",
+        "gmnz20"
+      ]
     },
     {
       "id": "web-linz",
@@ -661,7 +720,10 @@
         "region": "oceania"
       },
       "note": "LINZ created July 1996 (from DOSLI), Terralink took over mapping; Topo50/Topo250 first released September 2009; digital topo rebuilt from 2007. Nothing on Terralink or a road-centreline product.",
-      "sources": ["nzms-gdh", "linz-data-service"]
+      "sources": [
+        "nzms-gdh",
+        "linz-data-service"
+      ]
     },
     {
       "id": "web-statsnz",
@@ -676,7 +738,10 @@
         "region": "oceania"
       },
       "note": "Meshblock layers for 1991, 1996 and 2001 exist (catalogue and ArcGIS), boundaries only.",
-      "sources": ["statsnz-meshblock-1991", "statsnz-meshblock-1996-2001"]
+      "sources": [
+        "statsnz-meshblock-1991",
+        "statsnz-meshblock-1996-2001"
+      ]
     },
     {
       "id": "ia-nz-sw",
@@ -1153,7 +1218,9 @@
         "region": "oceania"
       },
       "note": "No 1990s Terralink NZMS 260 CD found; the 2002 Terramap Digital CDs surfaced. Search summaries date NZMS 260 digitising from the late 1980s, capture programme complete 1997 (unread).",
-      "sources": ["terramap-digital-2002"]
+      "sources": [
+        "terramap-digital-2002"
+      ]
     },
     {
       "id": "web2-wises",
@@ -1168,7 +1235,9 @@
         "region": "oceania"
       },
       "note": "Wises sells print street maps (c.1994 MOTAT record); a Herald column says it added directory services to mapping software for 'E-Map' and 'GISMap' (undated, unread); PolyMEDIA's New Zealand Mapped CD (c.2001) surfaced. No Wises or KiwiMaps CD-ROM found.",
-      "sources": ["polymedia-nz-mapped"]
+      "sources": [
+        "polymedia-nz-mapped"
+      ]
     },
     {
       "id": "web2-navman",
@@ -1197,7 +1266,9 @@
         "region": "oceania"
       },
       "note": "Advert text with prices; no product page today.",
-      "sources": ["polymedia-nz-mapped"]
+      "sources": [
+        "polymedia-nz-mapped"
+      ]
     },
     {
       "id": "doc2-geodatahub-topo",

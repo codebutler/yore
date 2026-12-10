@@ -35,6 +35,23 @@ export const DesignSurface = defineClass("DesignSurface", {
         reads: t.value(DesignSize),
       },
     ),
+    grid: prop(t.num, "The grid step, in pixels, that gestures snap to (1: none).", {
+      wren: { get: "return this.getGrid()", set: "this.grid(value)" },
+      reads: t.num,
+    }),
+    snap: prop(
+      t.bool,
+      "Whether gestures snap to the grid step (Alt still bypasses it). Off, the dots can stay visible while moves and resizes land on any pixel.",
+      { wren: { get: "return this.isSnap()", set: "this.snap(value)" }, reads: t.bool },
+    ),
+    showGrid: prop(t.bool, "Draws the grid's dots.", {
+      wren: { get: "return this.isShowGrid()", set: "this.showGrid(value)" },
+      reads: t.bool,
+    }),
+    minItemSize: prop(t.num, "The smallest a resize or a new item may make an item, in pixels.", {
+      wren: { get: "return this.getMinItemSize()", set: "this.minItemSize(value)" },
+      reads: t.num,
+    }),
     empty: prop(t.string, 'The note shown while it has no items ("" shows none).', {
       wren: { get: "return this.getEmpty()", set: "this.empty(value)" },
       bind: "bindEmpty",
@@ -147,21 +164,29 @@ export const DesignSurface = defineClass("DesignSurface", {
       "The grid step, in pixels, that gestures snap to (1: none).",
       { fluent: true, nowait: true },
     ),
+    getGrid: method({}, t.num, "The grid step gestures snap to, in pixels."),
     snap: method(
       { enabled: t.bool },
       t.void,
       "Whether gestures snap to the grid step (Alt still bypasses it). Off, the dots can stay visible while moves and resizes land on any pixel.",
       { fluent: true, nowait: true },
     ),
+    isSnap: method({}, t.bool, "Whether gestures snap to the grid step."),
     showGrid: method({ show: t.bool }, t.void, "Draws the grid's dots.", {
       fluent: true,
       nowait: true,
     }),
+    isShowGrid: method({}, t.bool, "Whether the grid's dots are drawn."),
     minItemSize: method(
       { size: t.num },
       t.void,
       "The smallest a resize or a new item may make an item, in pixels.",
       { fluent: true, nowait: true },
+    ),
+    getMinItemSize: method(
+      {},
+      t.num,
+      "The smallest a resize or a new item may make an item, in pixels (`minItemSize`).",
     ),
     empty: method(
       { text: t.string },

@@ -4,24 +4,27 @@
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { AddressField } from "./AddressField.ts";
 import { AddressCrumb } from "./AddressCrumb.ts";
+import { AddressCompletion } from "./AddressCompletion.ts";
 import { AddressFieldNavigateEvent } from "./AddressFieldNavigateEvent.ts";
 import { AddressFieldSubmitEvent } from "./AddressFieldSubmitEvent.ts";
 import { AddressFieldInputEvent } from "./AddressFieldInputEvent.ts";
 export {
   AddressField,
   AddressCrumb,
+  AddressCompletion,
   AddressFieldNavigateEvent,
   AddressFieldSubmitEvent,
   AddressFieldInputEvent,
 };
 
-/** `import "gui/address-field" for AddressField, AddressCrumb, AddressFieldNavigateEvent, AddressFieldSubmitEvent, AddressFieldInputEvent` */
+/** `import "gui/address-field" for AddressField, AddressCrumb, AddressCompletion, AddressFieldNavigateEvent, AddressFieldSubmitEvent, AddressFieldInputEvent` */
 export const MODULE = {
   path: "gui/address-field",
   file: "sdk/gui/address-field.ts",
   descriptors: [
     AddressField,
     AddressCrumb,
+    AddressCompletion,
     AddressFieldNavigateEvent,
     AddressFieldSubmitEvent,
     AddressFieldInputEvent,

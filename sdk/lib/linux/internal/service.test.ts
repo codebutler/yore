@@ -86,3 +86,72 @@ test("shutdown and reset resolve while the live engine is stuck booting", async 
   await f.service.reset({ deleteHome: false });
   expect(f.events).toEqual(["debian shutdown", "debian stopped", "debian false"]);
 });
+
+test("caches one instance per engine and reports live state accurately mid-switch", async () => {
+  let choice: LinuxEngineChoice = "debian";
+  const created: LinuxEngineChoice[] = [];
+  let finishShutdown!: () => void;
+  const states: Record<
+    LinuxEngineChoice,
+    { booted: boolean; starting: boolean; freeConsole: boolean }
+  > = {
+    debian: { booted: false, starting: false, freeConsole: true },
+    mmu: { booted: false, starting: false, freeConsole: true },
+    nommu: { booted: false, starting: false, freeConsole: true },
+  };
+  const service = selectLinuxService(
+    () => choice,
+    (engine): LinuxKernelService => {
+      created.push(engine);
+      return {
+        ensureBooted: () => {
+          states[engine].booted = true;
+          return Promise.resolve();
+        },
+        openConsole: () => Promise.reject(new Error("unused")),
+        shutdown: async () => {
+          await new Promise<void>((resolve) => {
+            finishShutdown = resolve;
+          });
+          states[engine].booted = false;
+        },
+        reset: () => Promise.resolve(),
+        isBooted: () => states[engine].booted,
+        isStarting: () => states[engine].starting,
+        hasFreeConsole: () => states[engine].freeConsole,
+        onActivity: () => () => {},
+        flushCachedDiskOnPageHide() {},
+        applicationsDir: () => engine + "/applications",
+        launchGuestApp: () => Promise.resolve(),
+      };
+    },
+  );
+  await service.ensureBooted();
+  expect(service.isBooted()).toBe(true);
+  expect(service.activeEngine?.()).toBe("debian");
+
+  // Switching choice before booting still reports the live engine's booted state
+  choice = "mmu";
+  expect(service.isBooted()).toBe(true);
+  expect(service.isStarting()).toBe(false);
+  expect(service.activeEngine?.()).toBe("debian");
+
+  // Mid-switch: debian is shutting down, mmu will boot next
+  const bootingMmu = service.ensureBooted();
+  await Promise.resolve();
+  expect(service.isBooted()).toBe(true);
+  expect(service.isStarting()).toBe(true);
+  finishShutdown();
+  await bootingMmu;
+  expect(service.isBooted()).toBe(true);
+  expect(service.isStarting()).toBe(false);
+  expect(service.activeEngine?.()).toBe("mmu");
+
+  // Switching back to debian reuses the cached instance instead of recreating it
+  choice = "debian";
+  const bootingDebian = service.ensureBooted();
+  await Promise.resolve();
+  finishShutdown();
+  await bootingDebian;
+  expect(created).toEqual(["debian", "mmu"]);
+});

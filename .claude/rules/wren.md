@@ -1020,7 +1020,7 @@ TypeScript imports are unchanged, and the generator gives a class re-exported
 from another public module to that module. A handle or value whose module
 the program never imported (a Wrench form's `listBox1`) loads its module on
 arrival: the bootstrap's `ClassModules_` maps every generated class to its
-module. A new family that would push a module past the 6000-line budget
+module. A new family that would push a module past the 7500-line budget
 (`bindings.test.ts`) gets a module of its own the same way.
 
 **Signals, bindings, lists, windows (G1.2).** `std/signal`

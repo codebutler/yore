@@ -12,6 +12,7 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 const bundle = "/private/tmp/native-package-record-fixture/Yore.app";
 const fontNames = [
   "DepartureMono-Regular.woff2",
+  "DottoEmoji.ttf",
   "IosevkaTermSlab-Regular.woff2",
   "MonaspaceKryptonVar.woff2",
   "NotoSansSymbols-Regular.ttf",

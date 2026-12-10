@@ -121,28 +121,81 @@ test("syntax movement treats HTML tag delimiters as pairs", () => {
   }
 });
 
-test("Wren syntax navigation uses classified tokens and preserves them through snapshots", () => {
+test("Wren syntax navigation uses Lezer structural nodes and preserves them through snapshots", () => {
   const document = "var board = [1, 2]\ntrue false";
   const syntax = new EditorSyntax();
   const received = new EditorSyntax();
   received.accept(document, "wren", structuredClone(syntax.snapshot(document, "wren")));
-  // Recorded from the existing Wren StreamLanguage navigation commands.
-  const left = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 13, 13, 16, 16, 16, 19, 19, 19, 19, 19, 24, 24,
-    24, 24, 24,
-  ];
-  const right = [
-    3, 3, 3, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 17, 17, 17, 23, 23, 23, 23, 23, 23, 29, 29,
-    29, 29, 29, 29, 29,
-  ];
   for (const engine of [syntax, received]) {
-    for (let offset = 0; offset <= document.length; offset++) {
-      expect(engine.move(document, "wren", offset, -1)).toBe(left[offset]);
-      expect(engine.move(document, "wren", offset, 1)).toBe(right[offset]);
-    }
-    expect(engine.parentSelection(document, "wren", 1, 1)).toEqual({ anchor: 3, focus: 0 });
-    expect(engine.parentSelection(document, "wren", 4, 4)).toBeNull();
+    // Structural movement steps through identifiers, operators, and jumps matched brackets.
+    expect(engine.move(document, "wren", 0, 1)).toBe(3); // var|
+    expect(engine.move(document, "wren", 3, 1)).toBe(9); // var board|
+    expect(engine.move(document, "wren", 9, 1)).toBe(11); // =|
+    expect(engine.move(document, "wren", 11, 1)).toBe(18); // jumps [1, 2]|
+    expect(engine.move(document, "wren", 18, -1)).toBe(12); // jumps |[1, 2]
+    expect(engine.move(document, "wren", 19, 1)).toBe(23); // true|
+    expect(engine.move(document, "wren", 23, 1)).toBe(29); // false|
+    expect(engine.move(document, "wren", 29, -1)).toBe(24); // |false
+
+    // Parent selection walks up the Lezer AST: `1` -> `[1, 2]`, `board` -> `var board`.
+    expect(engine.parentSelection(document, "wren", 13, 13)).toEqual({ anchor: 14, focus: 13 });
+    expect(engine.parentSelection(document, "wren", 13, 14)).toEqual({ anchor: 18, focus: 12 });
+    expect(engine.parentSelection(document, "wren", 12, 18)).toBeNull();
+
+    // `board` expands to `var board` (VarDeclaration).
+    expect(engine.parentSelection(document, "wren", 5, 5)).toEqual({ anchor: 9, focus: 4 });
+    expect(engine.parentSelection(document, "wren", 4, 9)).toEqual({ anchor: 9, focus: 0 });
   }
+});
+
+test("Wren Lezer grammar handles nested block comments, raw/interpolated strings, numbers, and incremental edits", () => {
+  const syntax = new EditorSyntax();
+  const source = [
+    "/* outer /* inner */ still comment */",
+    'var raw = """hello "world" """',
+    'var interp = "%(a["b"])"',
+    "var hex = 0xFF + 1.5e-3",
+    "class Box(of T) {",
+    "  apply(fn as Fn(T) as Bool) as List(of T) { [] }",
+    "}",
+  ].join("\n");
+  const ranges = syntax.ranges(source, "wren");
+  expect(ranges[0]).toMatchObject({
+    start: 0,
+    end: "/* outer /* inner */ still comment */".length,
+    format: { italic: true },
+  });
+  expect(
+    ranges.some(
+      (r) =>
+        source.slice(r.start, r.end) === '"""hello "world" """' &&
+        r.format.foreground?.token === "share",
+    ),
+  ).toBe(true);
+  expect(
+    ranges.some(
+      (r) =>
+        source.slice(r.start, r.end) === '"%(a["b"])"' && r.format.foreground?.token === "share",
+    ),
+  ).toBe(true);
+  expect(
+    ranges.some(
+      (r) => source.slice(r.start, r.end) === "0xFF" && r.format.foreground?.token === "warning",
+    ),
+  ).toBe(true);
+  expect(
+    ranges.some(
+      (r) => source.slice(r.start, r.end) === "1.5e-3" && r.format.foreground?.token === "warning",
+    ),
+  ).toBe(true);
+  expect(
+    ranges.some(
+      (r) => source.slice(r.start, r.end) === "Bool" && r.format.foreground?.token === "danger",
+    ),
+  ).toBe(true);
+
+  const edited = source.replace("0xFF", "0x1234");
+  expect(syntax.ranges(edited, "wren")).toEqual(new EditorSyntax().ranges(edited, "wren"));
 });
 
 test("TypeScript parsing highlights annotations and remains incremental", () => {

@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { AddressCompletion } from "./AddressCompletion.ts";
 import { AddressCrumb } from "./AddressCrumb.ts";
 import { AddressFieldInputEvent } from "./AddressFieldInputEvent.ts";
 import { AddressFieldNavigateEvent } from "./AddressFieldNavigateEvent.ts";
@@ -58,10 +59,33 @@ export const AddressField = defineClass("AddressField", {
         reads: t.list(t.value(AddressCrumb)),
       },
     ),
+    editText: prop(
+      t.string,
+      "Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.",
+      { wren: { get: "return this.getEditText()", set: "this.editText(value)" }, reads: t.string },
+    ),
     placeholder: prop(t.string, "Sets the hint shown while there is no address.", {
       wren: { get: "return this.getPlaceholder()", set: "this.placeholder(value)" },
       reads: t.string,
     }),
+    completions: prop(
+      t.list(
+        t.record(
+          {
+            address: t.string,
+            label: t.string,
+            detail: t.optional(t.string),
+            icon: t.optional(t.string),
+          },
+          "AddressCompletion",
+        ),
+      ),
+      "Sets the completions for what is typed, best first (an answer to `onInput`). An empty list closes the list.",
+      {
+        wren: { get: "return this.getCompletions()", set: "this.completions(value)" },
+        reads: t.list(t.value(AddressCompletion)),
+      },
+    ),
   },
   methods: {
     value: method(
@@ -105,6 +129,11 @@ export const AddressField = defineClass("AddressField", {
       "Sets the text typing starts from, when it is not the address itself (a peer's key behind a friendly name). Empty goes back to the address.",
       { fluent: true, nowait: true },
     ),
+    getEditText: method(
+      {},
+      t.string,
+      'The text typing starts from ("" when it is the address itself).',
+    ),
     placeholder: method(
       { text: t.string },
       t.void,
@@ -129,6 +158,11 @@ export const AddressField = defineClass("AddressField", {
       t.void,
       "Sets the completions for what is typed, best first (an answer to `onInput`). An empty list closes the list.",
       { fluent: true, nowait: true },
+    ),
+    getCompletions: method(
+      {},
+      t.list(t.value(AddressCompletion)),
+      "The completions offered for what is typed, best first.",
     ),
     isEditing: method({}, t.bool, "Whether the address is being typed."),
     edit: method(

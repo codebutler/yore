@@ -2,29 +2,63 @@
   "schema": 1,
   "entity": "910-PNG",
   "status": "complete",
-  "researchedBy": ["oceania"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "tpi"],
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "tpi"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gmpg10", "gmpg20", "usgs-ds62-south-pacific"],
-      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gmpg10",
+        "gmpg20",
+        "usgs-ds62-south-pacific"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["eastview-png-250k-vector-2000"],
-      "searches": ["wiki-digital-en-3", "dc-nma-en-8", "ia-digital-en-16", "ia-gis-en-17"]
+      "sources": [
+        "eastview-png-250k-vector-2000"
+      ],
+      "searches": [
+        "wiki-digital-en-3",
+        "dc-nma-en-8",
+        "ia-digital-en-16",
+        "ia-gis-en-17"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["wiki-statistics-en-5", "dc-statistics-en-9", "ia-statistics-en-21"]
+      "searches": [
+        "wiki-statistics-en-5",
+        "dc-statistics-en-9",
+        "ia-statistics-en-21"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["ipums-png-district"],
-      "searches": ["wiki-historical-gis-en-6", "dc-historical-gis-en-7", "ipums2"]
+      "sources": [
+        "ipums-png-district"
+      ],
+      "searches": [
+        "wiki-historical-gis-en-6",
+        "dc-historical-gis-en-7",
+        "ipums2"
+      ]
     },
     "commercial": {
       "state": "none-found",
@@ -59,7 +93,10 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-academic-en-10", "dc2-910png"]
+      "searches": [
+        "dc-academic-en-10",
+        "dc2-910png"
+      ]
     }
   },
   "sources": [
@@ -68,7 +105,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -114,7 +153,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -156,7 +197,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -198,7 +241,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gmpg10",
       "name": "Global Map Papua New Guinea 1.0 (in preparation)",
       "publisher": "ISCGM / National Mapping Bureau (PNG)",
@@ -241,7 +286,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gmpg20",
       "name": "Global Map Papua New Guinea 2.0 (in preparation)",
       "publisher": "ISCGM / National Mapping Bureau (PNG)",
@@ -284,7 +331,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "open",
       "datum": null,
       "licence": "IPUMS terms of use (free; attribution)",
@@ -336,7 +385,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "commercial",
       "datum": null,
       "licence": null,
@@ -378,10 +429,12 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "open",
       "datum": null,
-      "licence": null,
+      "licence": "US government work (assumed public domain)",
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -404,15 +457,19 @@
       "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
       "format": "CD-ROM",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+        "state": "downloadable",
+        "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62D.zip",
+        "checked": "2026-12-09",
+        "method": "USGS Publications Warehouse DS 62-D page read & HEAD 200 (345,007,213 B)"
       },
       "evidence": [
         {
           "url": "https://mdl-data.library.utoronto.ca/items/show/531",
           "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        },
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62D",
+          "note": "USGS Publications Warehouse DS 62-D page (DOI 10.3133/ds62D) linking USGS_DDS62D.zip (345,007,213 B)"
         }
       ],
       "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
@@ -460,7 +517,9 @@
         "region": "oceania"
       },
       "note": "138,523 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": ["vmap0"]
+      "sources": [
+        "vmap0"
+      ]
     },
     {
       "id": "gm-repos",
@@ -475,7 +534,10 @@
         "region": "oceania"
       },
       "note": "Listed in the Oceania section.",
-      "sources": ["gmpg10", "gmpg20"]
+      "sources": [
+        "gmpg10",
+        "gmpg20"
+      ]
     },
     {
       "id": "ia-q-pacific",
@@ -840,7 +902,9 @@
         "region": "oceania"
       },
       "note": "Row found; the three zips HEADed.",
-      "sources": ["ipums-png-district"]
+      "sources": [
+        "ipums-png-district"
+      ]
     },
     {
       "id": "ia2-pg-map",
@@ -915,7 +979,9 @@
       "host": "pacific-data.sprep.org",
       "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
       "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
-      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
     }
   ],
   "directories": {

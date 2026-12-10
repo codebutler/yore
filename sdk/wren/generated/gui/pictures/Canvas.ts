@@ -22,6 +22,19 @@ export const Canvas = defineClass("Canvas", {
       "Asks for a new frame every display frame — an Update, then a Paint — or, given false, only when the picture needs drawing again.",
       { wren: { get: "return this.getAnimate()", set: "this.animate(value)" }, reads: t.bool },
     ),
+    opaque: prop(
+      t.bool,
+      "Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.",
+      { wren: { get: "return this.isOpaque()", set: "this.opaque(value)" }, reads: t.bool },
+    ),
+    keepFocused: prop(
+      t.bool,
+      "Keeps the keyboard on the canvas when its window's frame is clicked (a game's).",
+      {
+        wren: { get: "return this.isKeepFocused()", set: "this.keepFocused(value)" },
+        reads: t.bool,
+      },
+    ),
   },
   methods: {
     animate: method(
@@ -49,17 +62,32 @@ export const Canvas = defineClass("Canvas", {
       "Draws at a fixed `width`×`height` pixels, scaled to the canvas's laid-out size (pixel art: pair it with `pixelated`). Without it the picture is as big as the canvas, at the screen's resolution.",
       { fluent: true, nowait: true },
     ),
+    isPixelated: method(
+      {},
+      t.bool,
+      "Whether a fixed backing scales up in sharp pixels (`pixelated`).",
+    ),
     opaque: method(
       { value: t.optional(t.bool) },
       t.void,
       "Promise that every pixel this canvas presents is fully opaque — a WebGL context created with `alpha: false`, an emulator framebuffer. By default a canvas is assumed to have transparent pixels, so a window containing one never counts as covering the windows behind it. Only declare what is true: a false claim freezes windows that are still visible.",
       { fluent: true, nowait: true },
     ),
+    isOpaque: method(
+      {},
+      t.bool,
+      "Whether the canvas promised that every pixel it presents is fully opaque (`opaque`).",
+    ),
     keepFocused: method(
       { value: t.optional(t.bool) },
       t.void,
       "Keeps the keyboard on the canvas when its window's frame is clicked (a game's).",
       { fluent: true, nowait: true },
+    ),
+    isKeepFocused: method(
+      {},
+      t.bool,
+      "Whether the canvas keeps the keyboard when its window's frame is clicked (`keepFocused`).",
     ),
     requestPointerLock: method(
       {},

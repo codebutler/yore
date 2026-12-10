@@ -16,6 +16,7 @@
 
 import type {
   ControlState,
+  KeyValueSample,
   RenderCommand,
   RenderPatch,
   RenderResult,
@@ -23,6 +24,7 @@ import type {
   WidgetEvent,
   WidgetEventResponse,
   WidgetId,
+  WidgetKind,
 } from "../../platform/renderer/types.ts";
 import type {
   WindowFrameCommand,
@@ -259,9 +261,49 @@ export type WorkerMessage =
       readonly to: number;
       readonly methods: readonly string[];
     }
+  /** Mount a floating overlay root (menu, popover, listbox, tooltip) on main. */
+  | {
+      readonly seq: number;
+      readonly kind: "overlay-mount";
+      readonly overlay: WindowRef;
+      readonly rootKind: WidgetKind;
+      readonly contentId: WidgetId;
+    }
+  /** Dispose a mounted floating overlay root on main. */
+  | { readonly seq: number; readonly kind: "overlay-dispose"; readonly overlay: WindowRef }
+  /** Grab or release main's transient keyboard lane while a worker overlay is open. */
+  | { readonly seq: number; readonly kind: "keyboard-grab"; readonly active: boolean }
   /** The worker failed outside any request (an import error, an unhandled
    *  rejection in a handler). */
   | { readonly seq: number; readonly kind: "fault"; readonly message: string };
+
+/** Safe read-only app metadata mirrored into a worker for `APPS` / `catalog.list()`. */
+export interface WorkerAppMeta {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: string;
+  readonly category?: string;
+  readonly icon?: string;
+  readonly description?: string;
+  readonly help?: string;
+  readonly dynamic: boolean;
+}
+
+/** Mirrored desktop viewport dimensions for floating overlay placement. */
+export interface WorkerViewport {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+}
+
+/** Mirrored screensaver config + active flag for synchronous reads in workers. */
+export interface WorkerScreensaverState {
+  readonly config: {
+    readonly timeoutSec: number | null;
+    readonly enabled: Readonly<Record<string, boolean>>;
+  };
+  readonly active: boolean;
+}
 
 /** The page state an app reads synchronously that the worker cannot (§ 4.2). */
 export interface InitEnvironment {
@@ -270,6 +312,21 @@ export interface InitEnvironment {
   readonly shortcutPlatform: "mac" | "other";
   readonly browserTab: boolean;
   readonly siteRoot: string;
+  readonly pageSearch: string;
+  readonly pageOrigin: string;
+  readonly pageHref: string;
+  readonly automated: boolean;
+  readonly colorScheme: "light" | "dark";
+  readonly reducedMotion: boolean;
+  readonly viewport: WorkerViewport;
+  /** Safe read-only app catalog metadata (no loaders or mutable manifest refs). */
+  readonly appsCatalog: readonly WorkerAppMeta[];
+  /** App ids eligible as screen savers. */
+  readonly eligibleSavers: readonly string[];
+  /** Current screensaver config and active status. */
+  readonly screensaver: WorkerScreensaverState;
+  /** Whether the main host has bound a SpeechAudio playback backend. */
+  readonly speechAudio: boolean;
   /** A snapshot of the desktop's local storage, for synchronous reads. */
   readonly storage: readonly (readonly [string, string])[];
   /** The method names of the process VFS, for the files proxy. */
@@ -388,6 +445,24 @@ export type MainMessage =
       readonly kind: "rpc";
       readonly method: string;
       readonly args: readonly unknown[];
+    }
+  /** Desktop viewport dimensions changed. */
+  | { readonly seq: number; readonly kind: "viewport"; readonly viewport: WorkerViewport }
+  /** A key routed to the worker's active transient keyboard grab (open menu/popover). */
+  | { readonly seq: number; readonly kind: "keyboard-event"; readonly sample: KeyValueSample }
+  /** Lifecycle event from a main-thread speech audio playback owned by this worker. */
+  | {
+      readonly seq: number;
+      readonly kind: "speech-event";
+      readonly handle: number;
+      readonly event: "ended" | "error";
+      readonly error?: string;
+    }
+  /** Updated screensaver config/active state pushed before show or on change. */
+  | {
+      readonly seq: number;
+      readonly kind: "screensaver-state";
+      readonly state: WorkerScreensaverState;
     }
   /** The answer to a service call. */
   | {

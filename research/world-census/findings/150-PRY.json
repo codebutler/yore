@@ -785,12 +785,13 @@
     {
       "category": "commercial",
       "language": "es",
-      "host": "catalogo.bn.gov.py (national library catalogue, host guessed)",
+      "host": "bibliotecanacional.gov.py",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
+      "error": "connection timed out",
       "attempts": [
         "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
-        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)"
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)",
+        "2026-12-09 GET https://bibliotecanacional.gov.py/robots.txt -> curl 28 (timeout)"
       ]
     }
   ],

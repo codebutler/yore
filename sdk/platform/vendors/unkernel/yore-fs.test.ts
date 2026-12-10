@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { portFs, serveFsOverPort } from "./yore-fs.ts";
 import type { NinePVfs } from "../../../../vendor/linux-wasm/runtime/ninep/server.ts";
+import { bindTestStorage } from "../../storage-test-fixture.ts";
 
 function fixture() {
   const files = new Map([["/note", new Blob(["hello"])]]);
@@ -171,7 +172,19 @@ test("renaming an open file orders queued writes and unlink detaches its handle"
 test("an alias is resolved by the guest without reading its target on the host", async () => {
   const { vfs, code } = fixture();
   let reads = 0;
-  vfs.stat = (path) => Promise.resolve({ path, name: "link", type: "alias", target: "/Linux" });
+  vfs.stat = (path) => {
+    if (path === "/link")
+      return Promise.resolve({ path, name: "link", type: "alias", target: "/Linux" });
+    if (path === "/Desktop/doc-link")
+      return Promise.resolve({
+        path,
+        name: "doc-link",
+        type: "alias",
+        target: "/Home/Documents/a.txt",
+      });
+    if (path === "/note") return Promise.resolve({ path, name: "note", type: "file", size: 5 });
+    return Promise.resolve(null);
+  };
   vfs.readBlob = () => {
     reads++;
     return Promise.resolve(new Blob());
@@ -180,7 +193,11 @@ test("an alias is resolved by the guest without reading its target on the host",
     fs = portFs(port2),
     stop = serveFsOverPort(vfs, port1);
   try {
-    expect(await fs.readlink("/link")).toBe("/Linux");
+    expect(await fs.readlink("/link")).toBe("Linux");
+    expect(await fs.readlink("/Desktop/doc-link")).toBe("../Home/Documents/a.txt");
+    expect((await fs.getattr("/Desktop/doc-link")).mode).toBe(0o777);
+    expect((await fs.getattr("/Desktop/doc-link")).size).toBe("../Home/Documents/a.txt".length);
+    expect(await fs.readlink("/note").catch(code)).toBe("EINVAL");
     expect(
       await fs
         .open("/link", { read: true, write: false, append: false, truncate: false })
@@ -191,5 +208,221 @@ test("an alias is resolved by the guest without reading its target on the host",
   } finally {
     await stop();
     fs.close();
+  }
+});
+
+test("mkdir, remove, EEXIST, ENOTDIR, EISDIR, ENOTEMPTY, truncate, append, caps, and setattr", async () => {
+  const dirs = new Set<string>(["/"]);
+  const files = new Map<string, Blob>([["/note", new Blob(["hello"])]]);
+  const code = (error: unknown) =>
+    error instanceof Error && "code" in error ? error.code : undefined;
+  const vfs: NinePVfs = {
+    stat(path) {
+      if (dirs.has(path))
+        return Promise.resolve({ path, name: path.split("/").pop() || "/", type: "folder" });
+      const b = files.get(path);
+      if (b)
+        return Promise.resolve({
+          path,
+          name: path.split("/").pop() ?? "",
+          type: "file",
+          size: b.size,
+        });
+      return Promise.resolve(null);
+    },
+    list(path) {
+      const prefix = path === "/" ? "/" : path + "/";
+      const out = [];
+      for (const d of dirs) {
+        if (d === "/" || !d.startsWith(prefix)) continue;
+        const rest = d.slice(prefix.length);
+        if (!rest.includes("/")) out.push({ path: d, name: rest, type: "folder" });
+      }
+      for (const [p, b] of files) {
+        if (!p.startsWith(prefix)) continue;
+        const rest = p.slice(prefix.length);
+        if (!rest.includes("/")) out.push({ path: p, name: rest, type: "file", size: b.size });
+      }
+      return Promise.resolve(out);
+    },
+    readBlob: (path) => Promise.resolve(files.get(path) ?? new Blob()),
+    write: (path, rec) => {
+      files.set(path, rec.blob ?? new Blob());
+      return Promise.resolve();
+    },
+    move: (src, dst) => {
+      const b = files.get(src);
+      if (b) {
+        files.set(dst, b);
+        files.delete(src);
+      }
+      return Promise.resolve();
+    },
+    mkdir: (path) => {
+      dirs.add(path);
+      return Promise.resolve();
+    },
+    remove: (path) => {
+      dirs.delete(path);
+      files.delete(path);
+      return Promise.resolve();
+    },
+  };
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveFsOverPort(vfs, port1, ["/Linux"], (p) => p !== "/readonly");
+  const fs = portFs(port2);
+  try {
+    // Default modes: file 0o644, dir 0o755
+    expect((await fs.getattr("/note")).mode).toBe(0o644);
+    expect((await fs.getattr("/")).mode).toBe(0o755);
+
+    // mkdir & EEXIST & ENOTDIR & EISDIR & ENOTEMPTY
+    await fs.mkdir("/sub");
+    expect(await fs.mkdir("/sub").catch(code)).toBe("EEXIST");
+    expect(await fs.create("/note").catch(code)).toBe("EEXIST");
+    expect(await fs.readdir("/note").catch(code)).toBe("ENOTDIR");
+    expect(
+      await fs
+        .open("/sub", { read: true, write: false, append: false, truncate: false })
+        .catch(code),
+    ).toBe("EISDIR");
+    expect(await fs.remove("/note", true).catch(code)).toBe("ENOTDIR");
+    expect(await fs.remove("/sub", false).catch(code)).toBe("EISDIR");
+    const nested = await fs.create("/sub/a");
+    await nested.write(0, new TextEncoder().encode("x"));
+    await nested.close();
+    expect(await fs.remove("/sub", true).catch(code)).toBe("ENOTEMPTY");
+    await fs.remove("/sub/a", false);
+    await fs.remove("/sub", true);
+    expect(await fs.getattr("/sub").catch(code)).toBe("ENOENT");
+
+    // Truncate shrink + zero-fill grow + EROFS on read-only handle & read-only path
+    const ro = await fs.open("/note", { read: true, write: false, append: false, truncate: false });
+    expect(await ro.setattr({ size: 2 }).catch(code)).toBe("EROFS");
+    await ro.close();
+    expect(
+      await fs
+        .open("/note", { read: true, write: false, append: false, truncate: true })
+        .catch(code),
+    ).toBe("EROFS");
+    const noteBytes = async () => {
+      const b = files.get("/note");
+      if (!b) throw new Error("expected /note");
+      return [...new Uint8Array(await b.arrayBuffer())];
+    };
+    await fs.setattr("/note", { size: 2 });
+    expect(await files.get("/note")?.text()).toBe("he");
+    await fs.setattr("/note", { size: 5 });
+    expect(await noteBytes()).toEqual([104, 101, 0, 0, 0]);
+
+    // Append mode always writes at end regardless of offset
+    const app = await fs.open("/note", { read: true, write: true, append: true, truncate: false });
+    await app.write(0, new TextEncoder().encode("!"));
+    expect((await app.getattr()).size).toBe(6);
+    await app.close();
+    expect(await noteBytes()).toEqual([104, 101, 0, 0, 0, 33]);
+
+    // setattr mode / uid / gid / mtimeMs preserved across getattr & rename, rejected on EROFS
+    await fs.setattr("/note", { mode: 0o750, uid: 1000, gid: 1000, mtimeMs: 1_700_000_000_000 });
+    expect(await fs.getattr("/note")).toMatchObject({
+      mode: 0o750,
+      uid: 1000,
+      gid: 1000,
+      mtimeMs: 1_700_000_000_000,
+    });
+    await fs.rename("/note", "/moved");
+    expect(await fs.getattr("/moved")).toMatchObject({ mode: 0o750, uid: 1000, gid: 1000 });
+    files.set("/readonly", new Blob(["ro"]));
+    expect(await fs.setattr("/readonly", { mode: 0o777 }).catch(code)).toBe("EROFS");
+
+    // Caps: negative / non-integer offsets fail EIO; >1 MiB reads/writes are capped to 1 MiB
+    const fh = await fs.open("/moved", { read: true, write: true, append: false, truncate: false });
+    expect(await fh.read(-1, 4).catch(code)).toBe("EIO");
+    expect(await fh.read(0.5, 4).catch(code)).toBe("EIO");
+    expect(await fh.write(-1, Uint8Array.of(1)).catch(code)).toBe("EIO");
+    const big = new Uint8Array(1024 * 1024 + 10);
+    expect(await fh.write(0, big)).toBe(1024 * 1024);
+    await fh.close();
+  } finally {
+    await stop();
+    fs.close();
+  }
+});
+
+test("interleaved read and append reuses the openWrite writer without reopening", async () => {
+  const { vfs, files } = fixture();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let opens = 0;
+  let closes = 0;
+  vfs.openWrite = (path, options) => {
+    opens++;
+    const prefix = options.append ? (files.get(path) ?? new Blob()) : new Blob();
+    let written = 0;
+    return Promise.resolve({
+      get size() {
+        return prefix.size + written;
+      },
+      write(bytes) {
+        parts.push(bytes.slice());
+        written += bytes.byteLength;
+        return Promise.resolve();
+      },
+      truncate: () => Promise.resolve(),
+      close: () => {
+        closes++;
+        return Promise.resolve();
+      },
+      flush() {
+        files.set(path, new Blob([prefix, ...parts]));
+        return Promise.resolve();
+      },
+    });
+  };
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveFsOverPort(vfs, port1);
+  const fs = portFs(port2);
+  try {
+    const f = await fs.create("/log");
+    await f.write(0, new TextEncoder().encode("one\n"));
+    expect(new TextDecoder().decode(await f.read(0, 10))).toBe("one\n");
+    await f.write(4, new TextEncoder().encode("two\n"));
+    expect(new TextDecoder().decode(await f.read(0, 10))).toBe("one\ntwo\n");
+    expect(opens).toBe(1);
+    expect(closes).toBe(0);
+    await f.close();
+    expect(opens).toBe(1);
+    expect(closes).toBe(1);
+  } finally {
+    await stop();
+    fs.close();
+  }
+});
+
+test("yore-fs debug flag is cached once at serveFsOverPort startup, not read per request", async () => {
+  const backing = new Map<string, string>();
+  const getItem = mock((key: string) => backing.get(key) ?? null);
+  const unbind = bindTestStorage({
+    getItem,
+    setItem(key: string, value: string) {
+      backing.set(key, value);
+    },
+    removeItem(key: string) {
+      backing.delete(key);
+    },
+  });
+  const { vfs } = fixture();
+  const { port1, port2 } = new MessageChannel();
+  const stop = serveFsOverPort(vfs, port1);
+  const fs = portFs(port2);
+  try {
+    const callsAfterStart = getItem.mock.calls.length;
+    await fs.getattr("/note");
+    await fs.readdir("/");
+    await fs.getattr("/note");
+    expect(getItem.mock.calls.length).toBe(callsAfterStart);
+  } finally {
+    await stop();
+    fs.close();
+    unbind();
   }
 });

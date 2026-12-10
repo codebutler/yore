@@ -1,6 +1,6 @@
 # Vendored @lezer/json, @lezer/html, @lezer/markdown, @lezer/javascript, @lezer/css, @lezer/highlight, @lezer/common, @lezer/lr — provenance
 
-Vendored by `vendor/build.sh` on 2026-10-05T01:39:21.707Z.
+Vendored by `vendor/build.sh` on 2026-12-09T17:28:08.819Z.
 
 **Do not hand-edit `editor-language.mjs` — re-run `vendor/build.sh`.**
 

@@ -190,7 +190,10 @@ export function noteFlush(
 
 function addPhase(s: FlushStats, phase: string, value: number): void {
   let values = s.phases.get(s.mark);
-  if (!values) s.phases.set(s.mark, (values = new Map()));
+  if (!values) {
+    values = new Map<string, number>();
+    s.phases.set(s.mark, values);
+  }
   values.set(phase, (values.get(phase) ?? 0) + value);
 }
 

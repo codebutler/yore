@@ -71,7 +71,11 @@ Machines' v86 — and all three were dead on production for two weeks.
   expensive window (≥ 1,500 widgets, or a ≥ 33 ms flush): a replica scene fed
   by the same patch batches, answering with changed `LaidOutNode`s. Pooled
   (≤ 2). `localStorage["yore.skia.layoutThread"]` = `auto`/`always`/`off`;
-  `yore.skia.layoutThreadDebug` → `yoreSkiaLayout.dump()`. A worker whose
+  `yore.skia.layoutThreadDebug` → `yoreSkiaLayout.dump()`. `yore.skia.layoutVerify`
+  (native `YORE_SKIA_LAYOUT_VERIFY=1`) checks every layout flush, on the page
+  and in the worker, against a full layout of the same inputs
+  (`skia-layout-verify.ts`, `yoreSkiaLayoutVerify.dump()`): run it after any
+  change to what a flush skips. A worker whose
   module graph has a top-level `await` (Yoga) drops messages posted before it
   settles: it must post a ready message first, and the client must queue.
 

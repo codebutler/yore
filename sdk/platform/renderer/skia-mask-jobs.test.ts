@@ -399,3 +399,32 @@ test("jobs promoted between slices keep the order they were promoted in", async 
   await Promise.all(jobs);
   expect(ran).toEqual(["c", "d", "a", "b"]);
 });
+
+test("a key promoted again, or never queued, moves nothing; one promoted after a slice moves again", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const job = (name: string, key: string) =>
+    f.queue.enqueue(
+      () =>
+        fixturePromise(() => {
+          ran.push(name);
+          f.cost(1.5);
+        }),
+      "read",
+      false,
+      key,
+    );
+  const jobs = [job("a", "x"), job("b", "y"), job("c", "z"), job("d", "y")];
+  f.queue.promote("y");
+  f.queue.promote("y");
+  f.queue.promote("absent");
+  f.queue.promote("z");
+  // 1.5 ms a job: the first slice runs two (b, d), leaving c then a.
+  f.frame();
+  expect(ran).toEqual(["b", "d"]);
+  // After the slice the promoted front waits like any job: x goes first.
+  f.queue.promote("x");
+  f.frame();
+  await Promise.all(jobs);
+  expect(ran).toEqual(["b", "d", "a", "c"]);
+});

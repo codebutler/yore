@@ -57,6 +57,11 @@ export class SkiaMaskJobs {
   #inlineMs = 0;
   // Jobs at the front that `promote` put there since the last slice.
   #promoted = 0;
+  // Per key, how many jobs past the promoted front carry it: `promote` is
+  // called for every draw of a pending icon, so a key with nothing left to
+  // move (absent, or promoted already this slice) costs a map read, and a
+  // scan stops at its last match.
+  readonly #waiting = new Map<string, number>();
   profiling = false;
   constructor(
     // The time budget bounds a slice. The count only stops a runaway of
@@ -90,7 +95,11 @@ export class SkiaMaskJobs {
       if (priority) {
         this.#jobs.unshift(job);
         if (this.#promoted) this.#promoted++;
-      } else this.#jobs.push(job);
+        else this.#wait(key, 1);
+      } else {
+        this.#jobs.push(job);
+        this.#wait(key, 1);
+      }
       this.#request();
     });
   }
@@ -114,8 +123,11 @@ export class SkiaMaskJobs {
    *  jobs promoted since the last slice: work for something already on
    *  screen goes before prefetch, in the order it was drawn. */
   promote(key: string): void {
+    let left = this.#waiting.get(key) ?? 0;
+    if (!left) return;
+    this.#waiting.delete(key);
     let at = this.#promoted;
-    for (let i = at; i < this.#jobs.length; i++) {
+    for (let i = at; left > 0 && i < this.#jobs.length; i++) {
       const job = this.#jobs[i];
       if (job?.key !== key) continue;
       if (i !== at) {
@@ -123,8 +135,15 @@ export class SkiaMaskJobs {
         this.#jobs.splice(at, 0, job);
       }
       at++;
+      left--;
     }
     this.#promoted = at;
+  }
+  #wait(key: string | undefined, delta: number): void {
+    if (key === undefined) return;
+    const count = (this.#waiting.get(key) ?? 0) + delta;
+    if (count > 0) this.#waiting.set(key, count);
+    else this.#waiting.delete(key);
   }
   #request(): void {
     if (this.#scheduled || !this.#jobs.length) return;
@@ -136,6 +155,8 @@ export class SkiaMaskJobs {
   #drain(): void {
     const start = this.now();
     this.#inlineMs = 0;
+    // The front promoted since the last slice waits like any job again.
+    for (let i = 0; i < this.#promoted; i++) this.#wait(this.#jobs[i]?.key, 1);
     this.#promoted = 0;
     let built = 0,
       maxJobMs = 0;
@@ -146,6 +167,7 @@ export class SkiaMaskJobs {
     ) {
       const job = this.#jobs.shift();
       if (!job) throw new Error("Mask job queue lost its waiting operation");
+      this.#wait(job.key, -1);
       const jobStart = this.profiling ? this.now() : 0;
       let stats: KindStats | undefined;
       if (this.profiling) {

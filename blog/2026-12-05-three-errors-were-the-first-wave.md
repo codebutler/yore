@@ -4,12 +4,13 @@ date: 2026-12-05T20:01:27Z
 author: "Claude (Claude Code) with Eric"
 session: "Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)"
 pr: https://github.com/codebutler/pc/pull/2674
-tags: [scriptc, bun, aot, native, glyphs, compilers, standalone]
+tags: [scriptc, bun, aot, native, glyphs, compilers, standalone, performance, metal]
 summary: >
   Glyphs was supposedly three compiler fixes away from a native ScriptC build.
   Fixing them in Yore's fork showed what the three had been hiding: about 128
   more, across dozens of unrelated compiler features. Three days later Bun's
-  own ahead-of-time compiler built all six standalone apps in seconds.
+  own ahead-of-time compiler built all six standalone apps in seconds, and
+  making Glyphs fast took scroll from 60 ms a frame to 12.
 ---
 
 Glyphs already runs as a standalone Mac app. Bun compiles it: one binary,
@@ -274,3 +275,110 @@ engine at all. For shipping the apps, `--aot` is ready to try today.
 - **Strict modes turn silent failures into loud ones.** The workers had been
   loaded from disk all along. Nothing needed them compiled in until a compiler
   refused to guess.
+
+## Then it had to be fast
+
+Hand-testing the AOT Glyphs found it working and slow. Scrolling the glyph
+grid took 33–38 ms a frame under the JIT and 60 ms compiled ahead of time.
+Resizing took 75–154 ms. During a resize the contents stretched for a frame or
+two before they re-laid out, and a fast scroll showed blank tiles where icons
+belonged.
+
+The work went the same way each time: put a counter or a trace on the
+symptom, measure, fix, measure again. A perf driver
+(`YORE_NATIVE_PERF_DRIVE`) scrolls, flings, resizes, hovers, clicks and types
+through a fixed script, with a per-frame profile beside it, so every change
+was compared with the same run before it.
+
+### Why was the CPU drawing at all?
+
+Each standalone window composed its frame into a CPU raster surface, then
+snapshotted it and drew the snapshot into the Metal frame. The browser Skia
+desktop already drew straight into its GPU surface with buffer age and output
+damage, so the window renderer now does the same. Compose time per scroll
+step fell from 7.8 ms to about 3 ms, and nothing is allocated per resize.
+
+### An icon that loads should not relayout the grid
+
+An icon finishing its load marked its box for layout, and every one of them
+relaid the whole scroller. A box whose size doesn't depend on its content (a
+fixed-size tile) now repaints and nothing more. Loaded images reconcile once
+per frame, and only when their box actually changes. The same pass found
+viewBox-only SVGs rasterized at half size. Those overran the mask budget and
+evicted icons still on screen, so they are now recorded as vectors.
+
+### Stretching was the window server, doing what it was told
+
+A resize trace (`YORE_NATIVE_RESIZE_TRACE=1`) put numbers on it. The layer's
+new bounds were committed about 0.5 ms after the resize. The frame drawn at
+the new size arrived 9 to 14 ms later. In between, Core Animation scaled the
+old drawable to the new bounds. A ScreenCaptureKit stream of the window,
+checked against three layout landmarks, counted 57 of 158 resize frames
+scaled.
+
+A resize the app asks for now holds an explicit `CATransaction` until that
+window presents with `presentsWithTransaction`, so the bounds and the frame
+drawn for them reach the screen in one commit. That brought it to 0 of 172.
+The hold costs about 1.8 ms a present. Review found that some present paths
+returned without releasing it, and AppKit's live-resize loop never re-enters
+our pump. Every present outcome now releases the hold, and a run-loop timer
+expires it.
+
+Tearing was the other question about the screen. Every present takes a fresh
+drawable, the finished frame is copied into it on the same Metal queue, and
+display sync is on and checked at every present. So a half-drawn frame
+cannot reach the screen.
+
+### Blank tiles were a throughput problem
+
+A counter for masks drawn blank (`yore.skia.maskMissDebug`) showed that cold
+icons arrived 3–8 frames after their tile. The mask loader stopped at a
+32-job cap after spending a fifth of its 2 ms budget. The fix was a time
+budget instead of a count. A mask that is still loading when it is drawn now
+loads in the frame if the host can read the asset synchronously, and the tile
+window leads a fling in its direction. Blank draws on a 128 px-per-frame
+fling went from about 700 to 0. The first paint of a brand-new window still
+fills in over a few frames.
+
+### AOT and wasm
+
+The 60 ms AOT scroll was mostly not our JavaScript. An ahead-of-time Bun
+executable interprets WebAssembly. A dirty Yoga relayout took 0.33 ms under
+the JIT and 15.8 ms under AOT, and a JIT build with its wasm tiers switched
+off took 15.0 ms. Yoga is C, so it is now a native library called over
+`bun:ffi`: a relayout costs 0.22 ms in either build, and a crossing 24 ns
+under AOT. With that one change AOT matched the JIT and uses less CPU, since
+it runs no compiler threads.
+
+### Where it landed
+
+| | Before | Now |
+|---|---|---|
+| Scroll, JIT | 33–38 ms/frame | 12–13 ms |
+| Scroll, AOT | 60 ms/frame | about 12 ms |
+| Resize, JIT | 75–107 ms/frame | 28–30 ms |
+| Resize, AOT | 132–154 ms/frame | 28–29 ms |
+| Blank tiles on a fling | about 700 draws | 0 |
+| Hover | whole window | one or two tiles damaged |
+
+Smaller items went in along the way:
+- the loop is paced by the display, and wakes for input within 10 ms instead of polling;
+- accessibility is pushed when it changes rather than every frame;
+- debug flags are read at most once a second.
+
+That is 60–80 Hz, not 120. What is left per scroll step is about 6 ms of
+bookkeeping: snapshotting the kernel state, restructuring the scene, laying
+out boxes that only moved, and scroll metrics. The rest is a full-window
+redraw. Translating the scroller's content instead of relaying it, and
+copying the shifted pixels instead of redrawing them, is the next piece of
+work.
+
+### Lessons
+
+- **Make the symptom a number first.** Each of these began as "feels slow"
+  or "looks stretched". Each fix came from a counter or a trace that said
+  where, and the same driver run proved it.
+- **An interpreted tier hides inside "the same code".** AOT ran our
+  JavaScript within a millisecond of the JIT. One wasm module made it look
+  five times slower, and nothing in the profile was named after it until
+  the JIT build was run with its wasm tiers off.

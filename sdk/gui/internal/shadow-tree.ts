@@ -20,6 +20,7 @@ import { effect, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
   ControlState,
   InteractionState,
+  PaintState,
   RenderResult,
   RenderSnapshot,
   SemanticsState,
@@ -69,11 +70,18 @@ import { propertyAt } from "../../std/record.ts";
 export type ShadowPost = (message: Unsequenced<MainMessage>) => number;
 
 export interface ShadowTreeOptions {
-  readonly window: Window;
+  /** The real semantic Window for a window shadow; omitted for an overlay shadow. */
+  readonly window?: Window;
+  /** The real root WidgetNode for an overlay shadow (surface, menu, popover). */
+  readonly root?: WidgetNode;
+  readonly overlay?: boolean;
   readonly ref: WindowRef;
   readonly post: ShadowPost;
   /** Preserve one input order across every window owned by a worker. */
   readonly beforeRelay?: (tree: ShadowTree) => void;
+  /** Cross-tree lookup for `outside-press` target widget ids (e.g. a trigger
+   *  button in a parent window when an overlay is open). */
+  readonly resolveMainId?: (mainId: WidgetId) => WidgetId | undefined;
   readonly trace?: boolean;
 }
 
@@ -148,6 +156,12 @@ class ShadowNode extends Widget {
   }
 }
 
+/** Create a bare main-side shadow node (used by `app-worker-client` to mount
+ *  a floating overlay root such as a `surface`). */
+export function createShadowNode(kind: WidgetKind): WidgetNode {
+  return new ShadowNode(kind);
+}
+
 interface SentControl {
   checked?: boolean;
   value?: string;
@@ -177,10 +191,13 @@ const PRESENTATION_INPUT_EVENTS = new Set<WidgetEvent["type"]>(["press", "key"])
 export const APP_WORKER_PRESENTATION_HOLD_MS = 12;
 
 export class ShadowTree {
-  readonly window: Window;
+  readonly window: Window | null;
+  readonly rootNode: WidgetNode;
+  readonly overlay: boolean;
   readonly ref: WindowRef;
   readonly #post: ShadowPost;
   readonly #beforeRelay?: (tree: ShadowTree) => void;
+  readonly #resolveMainId?: (mainId: WidgetId) => WidgetId | undefined;
   readonly #trace: boolean;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
@@ -230,19 +247,31 @@ export class ShadowTree {
   };
 
   constructor(options: ShadowTreeOptions) {
-    this.window = options.window;
+    this.overlay = options.overlay === true;
+    const rootNode = this.overlay ? options.root : (options.window as unknown as WidgetNode);
+    if (!rootNode) throw new Error("ShadowTree requires a window or overlay root");
+    this.window = this.overlay ? null : (options.window ?? null);
+    this.rootNode = rootNode;
     this.ref = options.ref;
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
+    this.#resolveMainId = options.resolveMainId;
     this.#trace = options.trace === true;
     this.#relay("change");
     this.#relay("input");
-    this.#installWindowKey();
-    this.#mirrorFrame();
-    this.#mirrorToolbarState();
-    this.window.own(() => {
+    if (this.window) {
+      this.#installWindowKey();
+      this.#mirrorFrame();
+      this.#mirrorToolbarState();
+    }
+    this.rootNode.own(() => {
       this.dispose();
     });
+  }
+
+  /** Map a main-side shadow widget id back to its worker widget id, if owned by this tree. */
+  workerIdForMain(mainId: WidgetId): WidgetId | undefined {
+    return this.#byMain.get(mainId);
   }
 
   get disposed(): boolean {
@@ -257,11 +286,13 @@ export class ShadowTree {
     this.#latestInputRound = 0;
     this.#acknowledgedInputRound = 0;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
-    for (const id of this.#mirroredCommands.keys()) this.window.removeCommand(id);
-    const system = windowSystem(this.window);
-    for (const id of this.#mirroredItems.keys()) system.removeWorkerToolbarItem(id);
-    system.applyWorkerToolbar(null, true);
-    this.window.titleCommands([]);
+    if (this.window) {
+      for (const id of this.#mirroredCommands.keys()) this.window.removeCommand(id);
+      const system = windowSystem(this.window);
+      for (const id of this.#mirroredItems.keys()) system.removeWorkerToolbarItem(id);
+      system.applyWorkerToolbar(null, true);
+      this.window.titleCommands([]);
+    }
     this.#byWorker.clear();
     this.#byMain.clear();
     this.#mirroredCommands.clear();
@@ -276,6 +307,8 @@ export class ShadowTree {
 
   /** The current frame mirror, for the mount reply. */
   frameMirror(): FrameMirror {
+    if (!this.window)
+      throw new Error("ShadowTree.frameMirror() is only available for window shadows");
     const system = windowSystem(this.window);
     let frame: WindowFrameRect | null = null;
     try {
@@ -303,11 +336,11 @@ export class ShadowTree {
       if (patch.type === "dispose-many") {
         for (const id of patch.ids) {
           const node = this.#byWorker.get(id as WidgetId);
-          if (node && node !== this.window) retired.push(node);
+          if (node && node !== this.rootNode) retired.push(node);
         }
       } else if (patch.type === "dispose") {
         const node = this.#byWorker.get(patch.id);
-        if (node && node !== this.window) retired.push(node);
+        if (node && node !== this.rootNode) retired.push(node);
       }
     }
     const outermost = (nodes: readonly WidgetNode[]): WidgetNode[] => {
@@ -334,7 +367,7 @@ export class ShadowTree {
       if (id !== undefined) this.#disposeId(id);
     }
     const patched = performance.now();
-    this.window.flush();
+    this.rootNode.flush();
     const ms = performance.now() - started;
     this.stats.batches++;
     this.stats.patches += batch.length;
@@ -357,17 +390,18 @@ export class ShadowTree {
   }
 
   applyChrome(mirror: WindowChromeMirror, controlRevision: number): void {
-    if (this.#disposed) return;
+    const win = this.window;
+    if (this.#disposed || !win) return;
     const incoming = new Set(mirror.commands.map((command) => command.id));
     for (const [id] of this.#mirroredCommands) {
       if (incoming.has(id)) continue;
-      this.window.removeCommand(id);
+      win.removeCommand(id);
       this.#mirroredCommands.delete(id);
     }
     for (const state of mirror.commands) {
       let command = this.#mirroredCommands.get(state.id);
       if (!command) {
-        if (this.window.command(state.id))
+        if (win.command(state.id))
           throw new Error(`app worker command bridge: duplicate main-thread command ${state.id}`);
         command = new Command(state.id);
         command.onRun(() => {
@@ -377,15 +411,15 @@ export class ShadowTree {
           this.#postAfterEvents({ kind: "run-command", window: this.ref, path: [state.id] });
         });
         this.#mirroredCommands.set(state.id, command);
-        this.window.addCommand(command);
+        win.addCommand(command);
       }
       this.#updateCommand(command, state, [state.id]);
     }
     this.#commandChords = mirror.commands
       .filter((command) => command.enabled)
       .flatMap((command) => command.chords.map(parseChord));
-    this.window.titleCommands(mirror.titleCommands);
-    const system = windowSystem(this.window);
+    win.titleCommands(mirror.titleCommands);
+    const system = windowSystem(win);
     system.applyWorkerToolbar(mirror.toolbar, mirror.toolbarVisible);
     const itemIds = new Set(mirror.items.map((item) => item.id));
     for (const [id, item] of this.#mirroredItems) {
@@ -402,11 +436,11 @@ export class ShadowTree {
     for (const state of mirror.items) {
       let item = this.#mirroredItems.get(state.id);
       if (!item) {
-        if (this.window.toolbarItems().some((existing) => existing.id === state.id))
+        if (win.toolbarItems().some((existing) => existing.id === state.id))
           throw new Error(`app worker toolbar bridge: duplicate main-thread item ${state.id}`);
         item = new ToolbarItem(state.id, state.label);
         this.#mirroredItems.set(state.id, item);
-        this.window.addToolbarItem(item);
+        win.addToolbarItem(item);
       }
       item.label(state.label).icon(state.icon);
       const previous = item.getContent();
@@ -429,30 +463,33 @@ export class ShadowTree {
   }
 
   applyWindowIntent(intent: WorkerChromeIntent): void {
-    if (this.#disposed) return;
+    const win = this.window;
+    if (this.#disposed || !win) return;
     switch (intent.type) {
       case "open-palette":
-        this.window.openCommandPalette(intent.options);
+        win.openCommandPalette(intent.options);
         break;
       case "toolbar-entries":
-        this.window.setToolbarEntries(intent.entries);
+        win.setToolbarEntries(intent.entries);
         break;
       case "toolbar-labels":
-        this.window.setToolbarLabels(intent.labels);
+        win.setToolbarLabels(intent.labels);
         break;
       case "toolbar-hidden":
-        this.window.setToolbarHidden(intent.hidden);
+        win.setToolbarHidden(intent.hidden);
         break;
     }
   }
 
   #mirrorToolbarState(): void {
+    const win = this.window;
+    if (!win) return;
     let first = true;
     const stop = effect(() => {
       const state = {
-        entries: this.window.toolbarEntries(),
-        labels: this.window.toolbarLabels(),
-        hidden: this.window.toolbarHidden(),
+        entries: win.toolbarEntries(),
+        labels: win.toolbarLabels(),
+        hidden: win.toolbarHidden(),
       };
       if (first) {
         first = false;
@@ -534,8 +571,8 @@ export class ShadowTree {
   #allocate(patch: Extract<WorkerPatch, { type: "children" }>): void {
     if (this.#contentId === null) {
       this.#contentId = patch.id;
-      this.#byWorker.set(patch.id, this.window);
-      this.#byMain.set(this.window.id, patch.id);
+      this.#byWorker.set(patch.id, this.rootNode);
+      this.#byMain.set(this.rootNode.id, patch.id);
     }
     for (const child of patch.children) if ("kind" in child) this.#allocateSnapshot(child);
   }
@@ -592,7 +629,7 @@ export class ShadowTree {
         kernel.layout(patch.changes);
         break;
       case "paint":
-        kernel.paint(patch.changes);
+        kernel.paint(this.#translatePaint(patch.changes));
         break;
       case "content":
         kernel.content(patch.changes);
@@ -612,7 +649,7 @@ export class ShadowTree {
 
   #disposeId(id: WidgetId): void {
     const node = this.#byWorker.get(id);
-    if (!node || node === this.window) return;
+    if (!node || node === this.rootNode) return;
     this.#forget(node);
     node.dispose();
   }
@@ -662,7 +699,7 @@ export class ShadowTree {
     const layout = diff("layout");
     if (layout) kernel.layout(layout);
     const paint = diff("paint");
-    if (paint) kernel.paint(paint);
+    if (paint) kernel.paint(this.#translatePaint(paint));
     const content = diff("content");
     if (content) kernel.content(content);
     const semantics = diff("semantics");
@@ -686,6 +723,12 @@ export class ShadowTree {
   /** A worker widget id in state becomes main's id for its shadow. */
   #mainId(id: WidgetId): WidgetId {
     return this.#byWorker.get(id)?.id ?? id;
+  }
+
+  #translatePaint(changes: Partial<PaintState>): Partial<PaintState> {
+    const titledFrame = changes.titledFrame;
+    if (!titledFrame) return changes;
+    return { ...changes, titledFrame: { ...titledFrame, title: this.#mainId(titledFrame.title) } };
   }
 
   #translateSemantics(changes: Partial<SemanticsState>): Partial<SemanticsState> {
@@ -726,14 +769,10 @@ export class ShadowTree {
   #relay(type: WidgetEvent["type"]): void {
     if (this.#relayed.has(type)) return;
     this.#relayed.add(type);
-    widgetKernel(windowFrameNode(this.window)).onEvent(
-      type,
-      (event) => this.#relayEvent(event),
-      "capture",
-      {
-        declare: false,
-      },
-    );
+    const target = this.window ? windowFrameNode(this.window) : this.rootNode;
+    widgetKernel(target).onEvent(type, (event) => this.#relayEvent(event), "capture", {
+      declare: false,
+    });
   }
 
   #routeFor(mainId: WidgetId): RouteEntry[] | null {
@@ -745,8 +784,7 @@ export class ShadowTree {
       const workerId = this.#byMain.get(current.id);
       if (workerId === undefined) return null;
       route.push({ id: workerId, generation: this.#generations.get(workerId) ?? 0 });
-      if (current === (this.window as unknown as WidgetNode) || this.#toolbarRoots.has(workerId))
-        return route.reverse();
+      if (current === this.rootNode || this.#toolbarRoots.has(workerId)) return route.reverse();
     }
     // A retained worker node can be detached from the shown window. The ID
     // maps still own it, but no input path may reach it until reattachment.
@@ -779,9 +817,9 @@ export class ShadowTree {
     if (relayed.type === "outside-press")
       relayed = {
         ...relayed,
-        // Main ids the worker does not know are outside its tree.
+        // Main ids the worker does not know are outside its trees.
         targetWidgets: relayed.targetWidgets.flatMap((id) => {
-          const mapped = this.#byMain.get(id);
+          const mapped = this.#byMain.get(id) ?? this.#resolveMainId?.(id);
           return mapped === undefined ? [] : [mapped];
         }),
       };
@@ -829,7 +867,7 @@ export class ShadowTree {
   }
 
   #beginPresentationHold(): void {
-    if (this.#presentationHold || this.#presentationTimedOut) return;
+    if (!this.window || this.#presentationHold || this.#presentationTimedOut) return;
     const expiresAt = performance.now() + APP_WORKER_PRESENTATION_HOLD_MS;
     this.#presentationHold = holdWindowPresentation(windowFrameNode(this.window).id, expiresAt);
     this.#presentationTimer = setTimeout(() => {
@@ -864,6 +902,7 @@ export class ShadowTree {
    * rounds and for eventual accounting. */
   workerPatchPresented(round: number): boolean {
     if (
+      !this.window ||
       this.#disposed ||
       this.#presentationTimedOut ||
       !this.#presentationHold ||
@@ -923,7 +962,9 @@ export class ShadowTree {
   }
 
   #installWindowKey(): void {
-    this.window.onKey((key) => {
+    const win = this.window;
+    if (!win) return;
+    win.onKey((key) => {
       // Older window-key providers may omit the local-control capability.
       const compatibilityKey: { readonly inLocalControl?: boolean } = key;
       const sample: WindowKeyInfo & { inLocalControl: boolean } = {
@@ -946,31 +987,33 @@ export class ShadowTree {
       const seq = this.#postAfterEvents({ kind: "window-key", window: this.ref, sample });
       if (!key.inText && !key.inLocalControl) this.#latestInputRound = seq;
     });
-    this.#cleanups.push(() => this.window.onKey(null));
+    this.#cleanups.push(() => win.onKey(null));
   }
 
   #mirrorFrame(): void {
+    const win = this.window;
+    if (!win) return;
     let first = true;
     const stop: SignalDispose = effect(() => {
       // Each is reactive on the frame state tick; the mirror itself is the
       // window system's accepted state.
-      this.window.isShowing();
-      this.window.isSuspended();
-      this.window.isActive();
+      win.isShowing();
+      win.isSuspended();
+      win.isActive();
       if (first) {
         first = false;
         return;
       }
-      if (this.window.lifecycle !== "mounted") return;
+      if (win.lifecycle !== "mounted") return;
       this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(stop);
-    this.window.onGeometryChange(() => {
-      if (this.#disposed || this.window.lifecycle !== "mounted") return;
+    win.onGeometryChange(() => {
+      if (this.#disposed || win.lifecycle !== "mounted") return;
       this.#postAfterEvents({ kind: "frame-state", window: this.ref, mirror: this.frameMirror() });
     });
     this.#cleanups.push(
-      windowSystem(this.window).onFrameEvent((event) => {
+      windowSystem(win).onFrameEvent((event) => {
         if (this.#disposed) return;
         this.#postAfterEvents({ kind: "frame-event", window: this.ref, event });
       }),
@@ -979,29 +1022,30 @@ export class ShadowTree {
 
   /** A frame command the worker's Window sent. */
   applyFrameCommand(command: RemoteFrameCommand): void {
-    if (this.#disposed || this.window.lifecycle !== "mounted") return;
-    const system = windowSystem(this.window);
+    const win = this.window;
+    if (this.#disposed || !win || win.lifecycle !== "mounted") return;
+    const system = windowSystem(win);
     switch (command.type) {
       case "set-title":
-        this.window.title(command.title);
+        win.title(command.title);
         break;
       case "set-geometry":
         system.setFrameGeometry(command.geometry);
         break;
       case "set-body-size":
-        this.window.setBodySize(command.width, command.height);
+        win.setBodySize(command.width, command.height);
         break;
       case "activate":
-        this.window.activate();
+        win.activate();
         break;
       case "move-to":
-        void this.window.moveTo(command.left, command.top, command.durationMs);
+        void win.moveTo(command.left, command.top, command.durationMs);
         break;
       case "detach":
-        this.window.detach();
+        win.detach();
         break;
       case "set-appearance":
-        this.window.appearance(command.appearance);
+        win.appearance(command.appearance);
         break;
       case "set-carried":
         system.setCarried(command.phase);

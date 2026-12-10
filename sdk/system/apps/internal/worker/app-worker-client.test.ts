@@ -504,7 +504,7 @@ test("the instance is ready with its published methods; its reads keep their typ
     expect(await refusal(instance.unsupportedRuntime())).toContain(
       "apps.listRunningProcesses is not available in an app worker",
     );
-    expect(await refusal(instance.catalog())).toContain("catalog.list is not available");
+    expect(await instance.catalog()).toEqual([]);
     expect(await refusal(instance.suspend())).toContain("lifecycle.onSuspend is not available");
     expect(await refusal(instance.bus())).toContain("the system bus is not available");
   } finally {

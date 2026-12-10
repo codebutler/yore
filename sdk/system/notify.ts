@@ -28,6 +28,7 @@
 // YoreUI composition; the renderer owns the final screen-level mount.
 import { Progress } from "../gui/toolkit.ts";
 import { actionRow, buildToast } from "./notify/internal/toast.ts";
+import { notifyWorkerTransport } from "./notify/internal/transport.ts";
 
 /** How a notification looks and how long it stays. */
 export interface NotifyOptions {
@@ -152,6 +153,13 @@ export function notify(
   opts: NotifyOptions = {},
   onAction?: (label: string) => void,
 ): Notification {
+  const remote = notifyWorkerTransport();
+  if (remote) {
+    const handle = remote.show(text, opts, onAction);
+    return notification(() => {
+      handle.dismiss();
+    });
+  }
   const timeout = opts.timeout ?? 4500;
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
@@ -192,6 +200,21 @@ export function notifyProgress(
   opts: ProgressNotifyOptions = {},
   onAction?: (label: string) => void,
 ): ProgressNotification {
+  const remote = notifyWorkerTransport();
+  if (remote) {
+    const handle = remote.progress(text, opts, onAction);
+    return progressNotification(
+      (progress) => {
+        handle.update(progress);
+      },
+      (finalText) => {
+        handle.done(finalText);
+      },
+      () => {
+        handle.dismiss();
+      },
+    );
+  }
   const { toast, body, dismiss } = buildToast(opts);
   body.text(text);
   const bar = new Progress().wFull().mT(6).h(12).value(null);

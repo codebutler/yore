@@ -9,10 +9,11 @@
 // that needs it repaints the whole window.
 
 import type { LaidOutNode, LaidOutScene } from "./scene-layout.ts";
-import type { RetainedScene } from "./retained-scene.ts";
-import type { GlyphState, PaintState, Rect, WidgetId } from "./types.ts";
+import type { RetainedScene, SceneNode } from "./retained-scene.ts";
+import type { PaintState, Rect, WidgetId } from "./types.ts";
 import { GLYPH_DEFAULTS, glyphBadge, glyphIconLayers } from "./glyph-layout.ts";
 import { ANIMATION_FRAMES, type LoopAnimation } from "./animation-frames.ts";
+import { paintsInsideBox } from "./own-paint.ts";
 
 /** A node's painted extent: a rect, `null` when it cannot be bounded, and
  *  absent when it paints nothing (not laid out, hidden, not visible). */
@@ -91,12 +92,17 @@ function overhang(style: PaintState): number {
   return by;
 }
 
-/** Glyph metrics are independent of the widget's layout size. Use the same
- * layer rectangles as paint, including filters and badges, before propagating
- * the extent through parents. Raster glyphs are clipped to the content box. */
-function boundedOwnExtent(kind: string, item: LaidOutNode, glyph?: GlyphState): Rect {
+/** A node's own extent: exactly its box when nothing it draws can pass
+ * its edge (`paintsInsideBox`), else its box with the edge pad and what
+ * draws outside it. Glyph metrics are independent of the widget's layout
+ * size. Use the same layer rectangles as paint, including filters and
+ * badges, before propagating the extent through parents. Raster glyphs are
+ * clipped to the content box. */
+function boundedOwnExtent(node: SceneNode, item: LaidOutNode): Rect {
+  if (paintsInsideBox(node, item)) return item.rect;
   let extent = expand(item.rect, overhang(item.paint));
-  if (kind !== "icon" || !glyph) return extent;
+  const glyph = node.state.content.glyph;
+  if (node.kind !== "icon" || !glyph) return extent;
   for (const layer of glyphIconLayers(glyph, item.contentRect)) {
     let margin = EDGE;
     if (layer.role === "base" && glyph.shadow)
@@ -174,7 +180,7 @@ export function ownPaintExtent(
   if (item.layout.hidden || style.visibility === "hidden") return undefined;
   return !identity(item.transform) || style.animation !== undefined
     ? null
-    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
+    : boundedOwnExtent(node, item);
 }
 
 /** `ownPaintExtent` as if nothing were scrolled (`scrollFreePaintExtents`). */
@@ -190,7 +196,7 @@ export function ownScrollFreePaintExtent(
   if (item.layout.hidden || style.visibility === "hidden") return undefined;
   return !identity(item.transform) || style.animation !== undefined
     ? null
-    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
+    : boundedOwnExtent(node, item);
 }
 
 /** Walk `from`'s subtree, returning its extent and recording each node's in
@@ -235,9 +241,7 @@ function combineExtent(
 ): PaintExtent {
   const node = scene.get(id);
   const free = layout.scrollFree;
-  let extent: PaintExtent = moved
-    ? null
-    : boundedOwnExtent(node.kind, item, node.state.content.glyph);
+  let extent: PaintExtent = moved ? null : boundedOwnExtent(node, item);
   const clip = clipsChildren(item.layout) ? item.rect : undefined;
   const body = frameBodyOf(scene, id);
   for (const child of scene.paintChildren(id)) {

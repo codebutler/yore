@@ -459,10 +459,12 @@ test("an image that arrives in a row beyond a scroller's viewport paints nothing
 });
 
 /** A 60-row list in a 260×180 scroller, placed by `build` (which may add
- *  neighbours), at scale 1: what a scroll copies must be what a full paint
+ *  neighbours), at `scale`: what a scroll copies must be what a full paint
  *  draws. */
-function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
-  const surface = requireFixture(kit.MakeSurface(420, 320), "expected a surface");
+function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }, scale = 1) {
+  const width = Math.ceil(420 * scale);
+  const height = Math.ceil(320 * scale);
+  const surface = requireFixture(kit.MakeSurface(width, height), "expected a surface");
   const text = new SkiaText(kit, { ui: face, mono: face, code: face });
   const renderer = new SkiaWidgetRenderer();
   const rows = Array.from({ length: 60 }, (_, i) =>
@@ -487,7 +489,7 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
     kit,
     surface,
     text,
-    scale: 1,
+    scale,
     palette: themePalette("light"),
     reducedMotion: true,
     environment: {
@@ -504,13 +506,20 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
     },
   });
   const tree = renderer.tree(root.frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    culls.push(cull);
+    paint(canvas, scene, layout, sliders, progress, cull);
+  };
+  let repainted: Array<PaintCull | undefined> = [];
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
     return requireFixture(
       surface.getCanvas().readPixels(0, 0, {
-        width: 420,
-        height: 320,
+        width,
+        height,
         colorType: kit.ColorType.RGBA_8888,
         alphaType: kit.AlphaType.Premul,
         colorSpace: kit.ColorSpace.SRGB,
@@ -532,7 +541,9 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
     change?.();
     scroller.scrollTo(0, top);
     mounted.flush();
+    culls.length = 0;
     const shifted = pixels();
+    repainted = [...culls];
     const copy = scrollCopiedFrames() > copied;
     tree.invalidate();
     return { copy, maximum: maximumPixelDelta(shifted, pixels()) };
@@ -542,6 +553,17 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }) {
     tree,
     settle,
     step,
+    /** Whether the last scrolled frame painted (window) point `x`, `y`:
+     *  inside one of its repaint rects, or the frame painted whole. */
+    repaintedAt: (x: number, y: number) =>
+      repainted.some(
+        (cull) =>
+          cull === undefined ||
+          (x >= cull.rect.left &&
+            x < cull.rect.right &&
+            y >= cull.rect.top &&
+            y < cull.rect.bottom),
+      ),
     dispose: () => {
       mounted.dispose();
       text.dispose();
@@ -708,4 +730,98 @@ test("an outer outline of an ancestor that does not clip is repainted over the v
       h.dispose();
     }
   }
+});
+
+test("a neighbour that only abuts the scrolled view is not repainted with each scroll", async () => {
+  // An earlier sibling under the list, beside its view. Its own paint
+  // stops at its box, so its extent is the box: no band of it is repainted
+  // beside the copy. What the painter may draw past its edge (a rounded
+  // corner's antialiasing, text, a box off whole units) keeps the edge pad,
+  // and that band is repainted every frame. Each copied frame must equal a
+  // full paint; a half-pixel step (7.5, off whole device pixels below
+  // scale 2) does not copy, the control. Scale
+  // 1.5 puts the box's edge inside a device pixel (the window sits at an
+  // odd offset): that pixel is the copy's, which repaints it whole.
+  const rails: Array<[string, () => Box | Text, boolean]> = [
+    [
+      "square",
+      () =>
+        new Box()
+          .w(40)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      true,
+    ],
+    [
+      "rounded",
+      () =>
+        new Box()
+          .w(40)
+          .h(180)
+          .flexNone()
+          .rounded(4)
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+    [
+      "fractional",
+      () =>
+        new Box()
+          .w(40.5)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+    [
+      "text",
+      () =>
+        new Text("Rail")
+          .w(40)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+  ];
+  for (const [rail, make, exact] of rails)
+    for (const scale of rail === "square" ? [1, 1.5, 2] : [1])
+      for (const top of [22, 7.5]) {
+        let scroller = new Box();
+        const h = shiftWindow((rows) => {
+          scroller = new Box().w(260).h(180).flexNone().scrollY().flexCol().children(rows);
+          const stage = new Box()
+            .flexRow()
+            .p(8)
+            .background(Color.rgb(255, 255, 255))
+            .children([make(), scroller]);
+          return { stage, scroller };
+        }, scale);
+        try {
+          h.root.reveal(false);
+          await h.settle();
+          const view = h.tree.layout.get(scroller.id).rect;
+          const result = h.step(top);
+          // A step of whole device pixels copies; any other never does.
+          const copy = Number.isInteger(top * scale);
+          expect({ rail, scale, top, ...result }).toEqual({
+            rail,
+            scale,
+            top,
+            copy,
+            maximum: 0,
+          });
+          // The view's edge beside the rail, well above the strip the scroll
+          // exposes at its bottom.
+          if (copy)
+            expect({
+              rail,
+              scale,
+              band: h.repaintedAt(view.left + 1, view.top + view.height / 2),
+            }).toEqual({ rail, scale, band: !exact });
+        } finally {
+          h.dispose();
+        }
+      }
 });

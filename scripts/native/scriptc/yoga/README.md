@@ -83,21 +83,62 @@ Bun's FFI, with its dlopen descriptors read from `ffi.json`. A Bun executable
 compiled with `--aot` interprets WebAssembly, so the vendored wasm engine
 relays a 1000-node grid out in ~15 ms there and this library in ~0.2 ms.
 
+**Every `--bun` bundle carries it.** `build-app.ts <app> --bun --bundle`
+builds the library from this checkout before it compiles the app
+(`library.ts`), so a release bundle never silently lays out with wasm:
+
+```sh
+# The first build on a machine needs Yoga's pinned source archive once:
+curl -fsSL https://codeload.github.com/react/yoga/tar.gz/f42d532527974a4504e644f6836946ad108d4133 \
+  -o yoga-f42d532.tar.gz
+bun scripts/native/scriptc/standalone/build-app.ts <app> --bun [--aot] <out> \
+  --bundle <out>.app --library <libyore-skia.dylib> --yoga-source yoga-f42d532.tar.gz
+# Later builds need neither the archive nor a flag:
+bun scripts/native/scriptc/standalone/build-app.ts <app> --bun [--aot] <out> \
+  --bundle <out>.app --library <libyore-skia.dylib>
+```
+
+The route keeps its builds in `~/Library/Caches/Yore Native/yoga`, beside the
+Skia, ANGLE and SDL caches: `source/` holds the archive (checked against its
+pinned sha256, then kept), and each build lives under a key that hashes
+everything it is made from (Yoga revision, archive, grid patch, `bridge.cpp`,
+compile flags, compiler). A changed input is a new key and a new build (a few
+seconds), so a stale library is never bundled, and worktrees at different
+revisions keep their builds side by side. A cached library that no longer
+verifies (changed since its build) is said on stderr and rebuilt. Builds are
+made in a scratch directory and renamed into place, so concurrent builds do
+not see each other's output. Nothing is downloaded: like the SDL and Skia
+routes, the source is supplied explicitly. Two builds with the same compiler
+give the same bytes.
+
+The library is built on demand rather than committed, as `libyore-skia` is:
+it is a macOS arm64 binary that Linux CI can neither build nor verify, the
+build needs only Xcode's clang, `python3` and a 2 MB archive, and a committed
+binary would go stale with every `bridge.cpp` change. There is no opt-out:
+`YORE_YOGA_ENGINE=wasm` lays a bundle out with wasm at launch, which is the
+A/B a measurement wants (same bundle, one variable).
+
+`--yoga <libyore-yoga.dylib>` bundles a library of your own instead, built
+with `build-dylib.mjs`:
+
 ```sh
 YOGA_SOURCE_ARCHIVE=/path/to/yoga-f42d532.tar.gz \
   bun scripts/native/scriptc/yoga/build-dylib.mjs /outside/repo/yoga-dylib
-bun scripts/native/scriptc/standalone/build-app.ts <app> --bun [--aot] \
-  --yoga /outside/repo/yoga-dylib/libyore-yoga.dylib … --bundle <out>.app --library …
 YORE_YOGA_LIBRARY=/outside/repo/yoga-dylib/libyore-yoga.dylib \
   bun test scripts/native/scriptc/yoga/bun-engine.test.ts
 ```
 
-The bundled launcher uses the library when `Contents/Resources/native` carries
-it (`YORE_YOGA_LIBRARY` overrides the path, `YORE_YOGA_ENGINE=wasm` forces the
-wasm engine). The library stamps its bridge ABI (`yore_yoga_bridge_abi`,
-`YORE_YOGA_BRIDGE_ABI` in `bun-engine.ts`; bump both with any entry-point
-change): one without the stamp or with another ABI is refused, and the
-launcher says so once on stderr and lays out with wasm Yoga. `--bundle` also
-checks the library's `manifest.json` against the checkout (`verify-build.ts`:
-the Yoga revision, grid patch and `bridge.cpp`) before it builds. The build uses Apple's clang: Homebrew LLVM 22's headers lose
-`INFINITY`/`FLT_MAX` under `-include cfloat` against the macOS 27 SDK.
+It must match the checkout (`verify-build.ts`: its `manifest.json` names the
+Yoga revision, source archive, grid patch, `bridge.cpp` and compile flags this
+checkout has, and the library is unchanged since); a stale one is refused
+before anything is compiled.
+
+The bundled launcher uses the library in `Contents/Resources/native`
+(`YORE_YOGA_LIBRARY` overrides the path, `YORE_YOGA_ENGINE=wasm` forces the
+wasm engine, `YORE_YOGA_DEBUG=1` prints which engine it chose). The library
+stamps its bridge ABI (`yore_yoga_bridge_abi`, `YORE_YOGA_BRIDGE_ABI` in
+`bun-engine.ts`; bump both with any entry-point change): a missing library,
+or one without the stamp or with another ABI, is said once on stderr and the
+app lays out with wasm Yoga. The build uses Apple's clang: Homebrew LLVM 22's
+headers lose `INFINITY`/`FLT_MAX` under `-include cfloat` against the macOS 27
+SDK.

@@ -36,9 +36,10 @@ export function create(context: AppFactoryContext) {
   return {
     ...app,
     async openUrl(url: unknown) {
-      if (!(url instanceof URL)) return;
+      const href = typeof url === "string" ? url : url instanceof URL ? url.href : null;
+      if (!href) return;
       try {
-        await joinShare(url.href);
+        await joinShare(href);
         await app.show();
       } catch (e) {
         console.warn("[settings-sync] openUrl failed:", e);

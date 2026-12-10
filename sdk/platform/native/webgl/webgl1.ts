@@ -30,11 +30,15 @@ function glOutput(values: ArrayLike<number>, index: number, label: string): numb
 // ---------------------------------------------------------------------------
 // GLES symbol table
 
-type FfiType = "u8" | "i32" | "u32" | "f32" | "i64" | "ptr" | "void";
+type FfiType = "u8" | "i32" | "u32" | "f32" | "i64" | "u64" | "ptr" | "void";
 /** A pointer argument: a view (its address), an integer offset, or NULL. */
 export type GlPointer = ArrayBufferView | number | null;
 type FfiArgs<A extends readonly FfiType[]> = {
-  -readonly [I in keyof A]: A[I] extends "ptr" ? GlPointer : number;
+  -readonly [I in keyof A]: A[I] extends "ptr"
+    ? GlPointer
+    : A[I] extends "u64"
+      ? number | bigint
+      : number;
 };
 type FfiSymbol<E> = E extends readonly [infer A extends readonly FfiType[], infer R extends FfiType]
   ? R extends "void"
@@ -205,9 +209,57 @@ const GLES = {
   glSamplerParameteri: [[U, U, I], V],
   glDrawBuffers: [[I, P], V],
   glTexImage3D: [[U, I, I, I, I, I, I, U, U, P], V],
+  glTexStorage3D: [[U, I, U, I, I, I], V],
+  glTexSubImage3D: [[U, I, I, I, I, I, I, I, U, U, P], V],
+  glCopyTexSubImage3D: [[U, I, I, I, I, I, I, I, I], V],
+  glCompressedTexImage3D: [[U, I, U, I, I, I, I, I, P], V],
+  glCompressedTexSubImage3D: [[U, I, I, I, I, I, I, I, U, I, P], V],
+  glFramebufferTextureLayer: [[U, U, U, I, I], V],
   glUniformMatrix3x4fv: [[I, I, B, P], V],
+  glGetUniformBlockIndex: [[U, P], U],
+  glUniformBlockBinding: [[U, U, U], V],
   glGetActiveUniformBlockiv: [[U, U, U, P], V],
   glGetActiveUniformBlockName: [[U, U, I, P, P], V],
+  glGetUniformIndices: [[U, I, P, P], V],
+  glGetActiveUniformsiv: [[U, I, P, U, P], V],
+  glBindBufferBase: [[U, U, U], V],
+  glBindBufferRange: [[U, U, U, "i64", "i64"], V],
+  glGetIntegeri_v: [[U, U, P], V],
+  glGetInteger64i_v: [[U, U, P], V],
+  glFenceSync: [[U, U], P],
+  glIsSync: [[P], B],
+  glDeleteSync: [[P], V],
+  glClientWaitSync: [[P, U, "u64"], U],
+  glWaitSync: [[P, U, "u64"], V],
+  glGetSynciv: [[P, U, I, P, P], V],
+  glGenQueries: [[I, P], V],
+  glDeleteQueries: [[I, P], V],
+  glIsQuery: [[U], B],
+  glBeginQuery: [[U, U], V],
+  glEndQuery: [[U], V],
+  glGetQueryiv: [[U, U, P], V],
+  glGetQueryObjectuiv: [[U, U, P], V],
+  glGenTransformFeedbacks: [[I, P], V],
+  glDeleteTransformFeedbacks: [[I, P], V],
+  glIsTransformFeedback: [[U], B],
+  glBindTransformFeedback: [[U, U], V],
+  glBeginTransformFeedback: [[U], V],
+  glEndTransformFeedback: [[], V],
+  glTransformFeedbackVaryings: [[U, I, P, U], V],
+  glGetTransformFeedbackVarying: [[U, U, I, P, P, P, P], V],
+  glPauseTransformFeedback: [[], V],
+  glResumeTransformFeedback: [[], V],
+  glReadBuffer: [[U], V],
+  glRenderbufferStorageMultisample: [[U, I, U, I, I], V],
+  glCopyBufferSubData: [[U, U, "i64", "i64", "i64"], V],
+  glInvalidateSubFramebuffer: [[U, I, P, I, I, I, I], V],
+  glClearBufferfv: [[U, I, P], V],
+  glClearBufferiv: [[U, I, P], V],
+  glClearBufferuiv: [[U, I, P], V],
+  glClearBufferfi: [[U, I, F, I], V],
+  glSamplerParameterf: [[U, U, F], V],
+  glGetSamplerParameteriv: [[U, U, P], V],
+  glGetSamplerParameterfv: [[U, U, P], V],
 } as const satisfies Record<string, readonly [readonly FfiType[], FfiType]>;
 
 /** The GLES2 entry points, by C name. Tests pass a fake table. */
@@ -1037,6 +1089,20 @@ export class NativeWebGLVertexArrayObject
   implements WebGLVertexArrayObjectOES {}
 /** A WebGL2 sampler object (ES 3.0 glGenSamplers). */
 export class NativeWebGLSampler extends NativeWebGLObject implements WebGLSampler {}
+/** A WebGL2 query object (ES 3.0 glGenQueries). */
+export class NativeWebGLQuery extends NativeWebGLObject implements WebGLQuery {}
+/** A WebGL2 transform feedback object (ES 3.0 glGenTransformFeedbacks). */
+export class NativeWebGLTransformFeedback
+  extends NativeWebGLObject
+  implements WebGLTransformFeedback {}
+/** A WebGL2 fence sync object (ES 3.0 glFenceSync; opaque GLsync pointer). */
+export class NativeWebGLSync implements WebGLSync {
+  deleted = false;
+  constructor(
+    readonly generation: Generation,
+    readonly handle: number,
+  ) {}
+}
 
 export class NativeWebGLUniformLocation implements WebGLUniformLocation {
   constructor(
@@ -1420,13 +1486,52 @@ class NativeWebGLRenderingContext {
     return {
       gles: gl.#gl,
       live: () => !gl.#lost,
+      generation: () => gl.#generation,
       error: (code) => {
         gl.#error(code);
       },
       integer: (pname) => gl.#integer(pname),
       defaultFramebufferBound: () => gl.#framebuffer === null,
+      readFramebufferDefault: () => gl.#readFramebuffer === null,
       read: (run) => gl.#read(run),
       programName: (program) => (gl.#programUsable(program) ? program.glName : null),
+      usable: (object) => gl.#usable(object),
+      deletable: (object): object is NativeWebGLObject => gl.#deletable(object),
+      isOwned: (object) => gl.#isOwned(object),
+      deleteName: (fn, name) => {
+        gl.#deleteName(fn, name);
+      },
+      attachable: (target, attachment) => gl.#attachable(target, attachment),
+      bufferByName: (name) => gl.#buffers.get(name) ?? null,
+      renderbufferBound: () => gl.#renderbuffer,
+      bindIndexedBuffer: (target, index, buffer, offset, size) => {
+        if (gl.#lost) return;
+        if (
+          target !== 0x8a11 /* UNIFORM_BUFFER */ &&
+          target !== 0x8c8e /* TRANSFORM_FEEDBACK_BUFFER */
+        ) {
+          gl.#error(C.INVALID_ENUM);
+          return;
+        }
+        if (buffer) {
+          if (!gl.#usable(buffer)) return;
+          if (buffer.target !== 0 && buffer.target !== C.ARRAY_BUFFER) {
+            gl.#error(C.INVALID_OPERATION);
+            return;
+          }
+          buffer.target = C.ARRAY_BUFFER;
+          buffer.bound = true;
+        }
+        if (offset !== undefined && size !== undefined) {
+          if (offset < 0 || size < 0) {
+            gl.#error(C.INVALID_VALUE);
+            return;
+          }
+          gl.#gl.glBindBufferRange(target, index, buffer ? buffer.glName : 0, offset, size);
+        } else {
+          gl.#gl.glBindBufferBase(target, index, buffer ? buffer.glName : 0);
+        }
+      },
       unpackOffset: (offset) => gl.#unpackOffset(offset),
       unpack3D: (pixels, width, height, depth, format, type) =>
         gl.#unpack3D(pixels, width, height, depth, format, type),
@@ -1462,6 +1567,21 @@ class NativeWebGLRenderingContext {
       parameteri: (sampler, pname, param) => {
         if (!gl.#lost && gl.#usable(sampler))
           gles.glSamplerParameteri(sampler.glName, pname, param);
+      },
+      parameterf: (sampler, pname, param) => {
+        if (!gl.#lost && gl.#usable(sampler))
+          gles.glSamplerParameterf(sampler.glName, pname, param);
+      },
+      getParameter: (sampler, pname) => {
+        if (gl.#lost || !gl.#usable(sampler)) return null;
+        if (pname === 0x813a /* TEXTURE_MIN_LOD */ || pname === 0x813b /* TEXTURE_MAX_LOD */) {
+          gl.#f32[0] = 0;
+          gles.glGetSamplerParameterfv(sampler.glName, pname, gl.#f32);
+          return gl.#f32[0];
+        }
+        gl.#i32[0] = 0;
+        gles.glGetSamplerParameteriv(sampler.glName, pname, gl.#i32);
+        return gl.#i32[0];
       },
     };
   }
@@ -3733,13 +3853,29 @@ for (const [name, value] of Object.entries(WEBGL_CONSTANTS)) {
 interface Es3Access {
   readonly gles: GlesSymbols;
   live(): boolean;
+  generation(): Generation;
   error(code: number): void;
   integer(pname: number): number;
   defaultFramebufferBound(): boolean;
+  readFramebufferDefault(): boolean;
   /** Runs a read of the read framebuffer (the drawing buffer is resolved). */
   read(run: () => unknown): unknown;
   /** The program's GL name, or null after recording why it cannot be used. */
   programName(program: NativeWebGLProgram): number | null;
+  usable(object: NativeWebGLObject): boolean;
+  deletable(object: NativeWebGLObject | null): object is NativeWebGLObject;
+  isOwned(object: NativeWebGLObject | null): boolean;
+  deleteName(fn: (n: number, names: GlPointer) => void, name: number): void;
+  attachable(target: number, attachment: number): boolean;
+  bufferByName(name: number): NativeWebGLBuffer | null;
+  renderbufferBound(): NativeWebGLRenderbuffer | null;
+  bindIndexedBuffer(
+    target: number,
+    index: number,
+    buffer: NativeWebGLBuffer | null,
+    offset?: number,
+    size?: number,
+  ): void;
   /** An upload may read this offset of PIXEL_UNPACK_BUFFER (else an error). */
   unpackOffset(offset: number): boolean;
   /** A texImage3D view, validated and bounds-checked (undefined: an error). */
@@ -3769,6 +3905,8 @@ interface SamplerOps {
   is(sampler: NativeWebGLSampler | null): boolean;
   bind(unit: number, sampler: NativeWebGLSampler | null): void;
   parameteri(sampler: NativeWebGLSampler, pname: number, param: number): void;
+  parameterf(sampler: NativeWebGLSampler, pname: number, param: number): void;
+  getParameter(sampler: NativeWebGLSampler, pname: number): number | null;
 }
 
 /** ES 3.0 limits WebGL2 reports through getParameter, each a GLint. */
@@ -3797,20 +3935,194 @@ const COLOR = 0x1800,
   DEPTH = 0x1801,
   STENCIL = 0x1802,
   BACK = 0x0405,
-  UNIFORM_BLOCK_NAME_LENGTH = 0x8a41;
+  INVALID_INDEX = 0xffffffff,
+  UNIFORM_TYPE = 0x8a37,
+  UNIFORM_SIZE = 0x8a38,
+  UNIFORM_BLOCK_INDEX = 0x8a3a,
+  UNIFORM_OFFSET = 0x8a3b,
+  UNIFORM_ARRAY_STRIDE = 0x8a3c,
+  UNIFORM_MATRIX_STRIDE = 0x8a3d,
+  UNIFORM_IS_ROW_MAJOR = 0x8a3e,
+  UNIFORM_BLOCK_BINDING = 0x8a3f,
+  UNIFORM_BLOCK_DATA_SIZE = 0x8a40,
+  UNIFORM_BLOCK_NAME_LENGTH = 0x8a41,
+  UNIFORM_BLOCK_ACTIVE_UNIFORMS = 0x8a42,
+  UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES = 0x8a43,
+  UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER = 0x8a44,
+  UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER = 0x8a46,
+  UNIFORM_BUFFER = 0x8a11,
+  UNIFORM_BUFFER_BINDING = 0x8a28,
+  UNIFORM_BUFFER_START = 0x8a29,
+  UNIFORM_BUFFER_SIZE = 0x8a2a,
+  TRANSFORM_FEEDBACK = 0x8e22,
+  TRANSFORM_FEEDBACK_BUFFER = 0x8c8e,
+  TRANSFORM_FEEDBACK_BUFFER_BINDING = 0x8c8f,
+  TRANSFORM_FEEDBACK_BUFFER_START = 0x8c84,
+  TRANSFORM_FEEDBACK_BUFFER_SIZE = 0x8c85,
+  TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH = 0x8c76,
+  CURRENT_QUERY = 0x8865,
+  QUERY_RESULT = 0x8866,
+  QUERY_RESULT_AVAILABLE = 0x8867,
+  WAIT_FAILED = 0x911d,
+  SYNC_GPU_COMMANDS_COMPLETE = 0x9117,
+  SYNC_CONDITION = 0x9113,
+  SYNC_STATUS = 0x9114,
+  SYNC_FLAGS = 0x9115,
+  OBJECT_TYPE = 0x9112,
+  TIMEOUT_IGNORED = -1;
 
-/** WebGL2 over an ES 3.0 context: what WebGL 1 has, vertex array objects,
- *  GLSL ES 3.00 shaders (ANGLE compiles those), and the WebGL2 entry points
- *  a guest has needed so far (WebRender: immutable textures, instancing,
- *  integer attributes, invalidation, the ES 3.0 limits; projectM: samplers,
- *  draw buffers, 3D textures, 3×4 matrices, uniform block names, and the
- *  (srcOffset, length) overloads Emscripten passes the wasm heap through).
- *  The rest are absent, so a guest that calls one fails by name. */
+const WEBGL2_CONSTANTS: Record<string, number> = {
+  VERTEX_ARRAY_BINDING: 0x85b5,
+  RASTERIZER_DISCARD,
+  READ_FRAMEBUFFER,
+  DRAW_FRAMEBUFFER,
+  READ_FRAMEBUFFER_BINDING,
+  DRAW_FRAMEBUFFER_BINDING: 0x8ca6,
+  PIXEL_PACK_BUFFER,
+  PIXEL_UNPACK_BUFFER,
+  COPY_READ_BUFFER: 0x8f36,
+  COPY_WRITE_BUFFER: 0x8f37,
+  TEXTURE_3D: 0x806f,
+  TEXTURE_2D_ARRAY: 0x8c1a,
+  TEXTURE_BINDING_3D: 0x806a,
+  TEXTURE_BINDING_2D_ARRAY: 0x8c1d,
+  TEXTURE_WRAP_R: 0x8072,
+  MAX_3D_TEXTURE_SIZE: 0x8073,
+  MAX_ARRAY_TEXTURE_LAYERS: 0x88ff,
+  MAX_DRAW_BUFFERS: 0x8824,
+  MAX_COLOR_ATTACHMENTS: 0x8cdf,
+  MAX_SAMPLES: 0x8d57,
+  COLOR,
+  DEPTH,
+  STENCIL,
+  BACK,
+  INVALID_INDEX,
+  UNIFORM_BUFFER,
+  UNIFORM_BUFFER_BINDING,
+  UNIFORM_BUFFER_START,
+  UNIFORM_BUFFER_SIZE,
+  UNIFORM_BUFFER_OFFSET_ALIGNMENT: 0x8a34,
+  MAX_VERTEX_UNIFORM_BLOCKS: 0x8a2b,
+  MAX_FRAGMENT_UNIFORM_BLOCKS: 0x8a2d,
+  MAX_COMBINED_UNIFORM_BLOCKS: 0x8a2e,
+  MAX_UNIFORM_BUFFER_BINDINGS: 0x8a2f,
+  MAX_UNIFORM_BLOCK_SIZE: 0x8a30,
+  ACTIVE_UNIFORM_BLOCKS,
+  UNIFORM_TYPE,
+  UNIFORM_SIZE,
+  UNIFORM_BLOCK_INDEX,
+  UNIFORM_OFFSET,
+  UNIFORM_ARRAY_STRIDE,
+  UNIFORM_MATRIX_STRIDE,
+  UNIFORM_IS_ROW_MAJOR,
+  UNIFORM_BLOCK_BINDING,
+  UNIFORM_BLOCK_DATA_SIZE,
+  UNIFORM_BLOCK_NAME_LENGTH,
+  UNIFORM_BLOCK_ACTIVE_UNIFORMS,
+  UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES,
+  UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER,
+  UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER,
+  OBJECT_TYPE,
+  SYNC_CONDITION,
+  SYNC_STATUS,
+  SYNC_FLAGS,
+  SYNC_FENCE: 0x9116,
+  SYNC_GPU_COMMANDS_COMPLETE,
+  UNSIGNALED: 0x9118,
+  SIGNALED: 0x9119,
+  ALREADY_SIGNALED: 0x911a,
+  TIMEOUT_EXPIRED: 0x911b,
+  CONDITION_SATISFIED: 0x911c,
+  WAIT_FAILED,
+  SYNC_FLUSH_COMMANDS_BIT: 0x00000001,
+  TIMEOUT_IGNORED,
+  ANY_SAMPLES_PASSED: 0x8c2f,
+  ANY_SAMPLES_PASSED_CONSERVATIVE: 0x8d6a,
+  TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN: 0x8c88,
+  CURRENT_QUERY,
+  QUERY_RESULT,
+  QUERY_RESULT_AVAILABLE,
+  TRANSFORM_FEEDBACK,
+  TRANSFORM_FEEDBACK_BINDING: 0x8e25,
+  TRANSFORM_FEEDBACK_BUFFER,
+  TRANSFORM_FEEDBACK_BUFFER_BINDING,
+  TRANSFORM_FEEDBACK_BUFFER_START,
+  TRANSFORM_FEEDBACK_BUFFER_SIZE,
+  TRANSFORM_FEEDBACK_BUFFER_MODE,
+  TRANSFORM_FEEDBACK_VARYINGS,
+  TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH,
+  TRANSFORM_FEEDBACK_PAUSED: 0x8e23,
+  TRANSFORM_FEEDBACK_ACTIVE: 0x8e24,
+  INTERLEAVED_ATTRIBS: 0x8c8c,
+  SEPARATE_ATTRIBS: 0x8c8d,
+  MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS: 0x8c8a,
+  MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS: 0x8c8b,
+  MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS: 0x8c80,
+  TEXTURE_MIN_LOD: 0x813a,
+  TEXTURE_MAX_LOD: 0x813b,
+  TEXTURE_BASE_LEVEL: 0x813c,
+  TEXTURE_MAX_LEVEL: 0x813d,
+  TEXTURE_COMPARE_MODE: 0x884c,
+  TEXTURE_COMPARE_FUNC: 0x884d,
+  COMPARE_REF_TO_TEXTURE: 0x884e,
+  SAMPLER_BINDING: 0x8919,
+  UNPACK_ROW_LENGTH,
+  UNPACK_SKIP_ROWS,
+  UNPACK_SKIP_PIXELS,
+  UNPACK_IMAGE_HEIGHT,
+  UNPACK_SKIP_IMAGES,
+  PACK_ROW_LENGTH,
+  PACK_SKIP_ROWS,
+  PACK_SKIP_PIXELS,
+};
+
+function cStringPointerArray(names: readonly string[]): {
+  readonly keepAlive: Uint8Array[];
+  readonly pointers: BigUint64Array;
+} {
+  const keepAlive = names.map((name) => cString(name));
+  const pointers = new BigUint64Array(keepAlive.length);
+  for (let i = 0; i < keepAlive.length; i++) {
+    const encoded = keepAlive[i];
+    if (encoded) pointers[i] = BigInt(ptr(encoded));
+  }
+  return { keepAlive, pointers };
+}
+
+/** WebGL2 over an ES 3.0 context: WebGL 1 plus core VAOs, GLSL ES 3.00,
+ *  samplers, instancing, integer attributes, draw/read/blit/invalidate
+ *  framebuffers, 3D textures, UBOs, fence syncs, queries, and transform feedback. */
 class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   readonly #arrays = NativeWebGLRenderingContext.vertexArrays(this);
   readonly #es3 = NativeWebGLRenderingContext.es3(this);
   readonly #samplers = NativeWebGLRenderingContext.samplers(this);
+  readonly #queries = new Map<number, NativeWebGLQuery>();
+  readonly #transformFeedbacks = new Map<number, NativeWebGLTransformFeedback>();
+  #boundTransformFeedback: NativeWebGLTransformFeedback | null = null;
+  #lastGeneration: Generation | null = null;
+
+  #syncGeneration(): void {
+    const current = this.#es3.generation();
+    if (this.#lastGeneration !== current) {
+      this.#lastGeneration = current;
+      this.#queries.clear();
+      this.#transformFeedbacks.clear();
+      this.#boundTransformFeedback = null;
+    }
+  }
+
+  #syncUsable(sync: NativeWebGLSync): boolean {
+    if (sync.generation !== this.#es3.generation() || sync.deleted) {
+      this.#es3.error(C.INVALID_OPERATION);
+      return false;
+    }
+    return true;
+  }
+
   override getParameter(pname: number): ParameterValue {
+    this.#syncGeneration();
+    if (pname === 0x8e25 /* TRANSFORM_FEEDBACK_BINDING */)
+      return this.#es3.live() ? this.#boundTransformFeedback : null;
     if (!WEBGL2_INTEGERS.has(pname)) return super.getParameter(pname);
     return this.#es3.live() ? this.#es3.integer(pname) : null;
   }
@@ -3827,6 +4139,21 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
       return;
     }
     this.#es3.gles.glTexStorage2D(target, levels, internalformat, width, height);
+  }
+  texStorage3D(
+    target: number,
+    levels: number,
+    internalformat: number,
+    width: number,
+    height: number,
+    depth: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (levels < 1 || width < 1 || height < 1 || depth < 1) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glTexStorage3D(target, levels, internalformat, width, height, depth);
   }
   vertexAttribDivisor(index: number, divisor: number): void {
     if (this.#es3.live()) this.#es3.gles.glVertexAttribDivisor(index, divisor);
@@ -3891,11 +4218,8 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
       );
     });
   }
-  invalidateFramebuffer(target: number, attachments: Iterable<number>): void {
-    if (!this.#es3.live()) return;
+  #mapAttachments(attachments: Iterable<number>): Uint32Array {
     const list = [...attachments];
-    // The drawing buffer is a framebuffer of the host's: name its attachments
-    // as GL knows them (WebGL calls them COLOR, DEPTH and STENCIL).
     const names = this.#es3.defaultFramebufferBound()
       ? list.map((a) =>
           a === COLOR
@@ -3907,7 +4231,115 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
                 : a,
         )
       : list;
-    this.#es3.gles.glInvalidateFramebuffer(target, names.length, new Uint32Array(names));
+    return new Uint32Array(names);
+  }
+  invalidateFramebuffer(target: number, attachments: Iterable<number>): void {
+    if (!this.#es3.live()) return;
+    const names = this.#mapAttachments(attachments);
+    this.#es3.gles.glInvalidateFramebuffer(target, names.length, names);
+  }
+  invalidateSubFramebuffer(
+    target: number,
+    attachments: Iterable<number>,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (width < 0 || height < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    const names = this.#mapAttachments(attachments);
+    this.#es3.gles.glInvalidateSubFramebuffer(target, names.length, names, x, y, width, height);
+  }
+  readBuffer(src: number): void {
+    if (!this.#es3.live()) return;
+    if (this.#es3.readFramebufferDefault()) {
+      if (src !== BACK && src !== C.NONE) {
+        this.#es3.error(C.INVALID_OPERATION);
+        return;
+      }
+      this.#es3.gles.glReadBuffer(src === BACK ? C.COLOR_ATTACHMENT0 : C.NONE);
+      return;
+    }
+    this.#es3.gles.glReadBuffer(src);
+  }
+  renderbufferStorageMultisample(
+    target: number,
+    samples: number,
+    internalformat: number,
+    width: number,
+    height: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (target !== C.RENDERBUFFER) {
+      this.#es3.error(C.INVALID_ENUM);
+      return;
+    }
+    if (samples < 0 || width < 0 || height < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    if (!this.#es3.renderbufferBound()) {
+      this.#es3.error(C.INVALID_OPERATION);
+      return;
+    }
+    this.#es3.gles.glRenderbufferStorageMultisample(target, samples, internalformat, width, height);
+  }
+  copyBufferSubData(
+    readTarget: number,
+    writeTarget: number,
+    readOffset: number,
+    writeOffset: number,
+    size: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (readOffset < 0 || writeOffset < 0 || size < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glCopyBufferSubData(readTarget, writeTarget, readOffset, writeOffset, size);
+  }
+  clearBufferfv(buffer: number, drawbuffer: number, values: Iterable<number>, srcOffset = 0): void {
+    if (!this.#es3.live()) return;
+    const array = values instanceof Float32Array ? values : new Float32Array(values);
+    const slice = elementsFrom(array, srcOffset);
+    if (!slice) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glClearBufferfv(buffer, drawbuffer, slice);
+  }
+  clearBufferiv(buffer: number, drawbuffer: number, values: Iterable<number>, srcOffset = 0): void {
+    if (!this.#es3.live()) return;
+    const array = values instanceof Int32Array ? values : new Int32Array(values);
+    const slice = elementsFrom(array, srcOffset);
+    if (!slice) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glClearBufferiv(buffer, drawbuffer, slice);
+  }
+  clearBufferuiv(
+    buffer: number,
+    drawbuffer: number,
+    values: Iterable<number>,
+    srcOffset = 0,
+  ): void {
+    if (!this.#es3.live()) return;
+    const array = values instanceof Uint32Array ? values : new Uint32Array(values);
+    const slice = elementsFrom(array, srcOffset);
+    if (!slice) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glClearBufferuiv(buffer, drawbuffer, slice);
+  }
+  clearBufferfi(buffer: number, drawbuffer: number, depth: number, stencil: number): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glClearBufferfi(buffer, drawbuffer, depth, stencil);
   }
   createVertexArray(): WebGLVertexArrayObject | null {
     return this.#arrays.create();
@@ -3935,6 +4367,15 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   }
   samplerParameteri(sampler: WebGLSampler, pname: number, param: number): void {
     this.#samplers.parameteri(required(sampler, NativeWebGLSampler, "WebGLSampler"), pname, param);
+  }
+  samplerParameterf(sampler: WebGLSampler, pname: number, param: number): void {
+    this.#samplers.parameterf(required(sampler, NativeWebGLSampler, "WebGLSampler"), pname, param);
+  }
+  getSamplerParameter(sampler: WebGLSampler, pname: number): number | null {
+    return this.#samplers.getParameter(
+      required(sampler, NativeWebGLSampler, "WebGLSampler"),
+      pname,
+    );
   }
   drawBuffers(buffers: Iterable<number>): void {
     if (!this.#es3.live()) return;
@@ -4002,6 +4443,214 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
     const pixels = this.#es3.unpack3D(from, width, height, depth, format, type);
     if (pixels !== undefined) upload(pixels);
   }
+  texSubImage3D(
+    target: number,
+    level: number,
+    xoffset: number,
+    yoffset: number,
+    zoffset: number,
+    width: number,
+    height: number,
+    depth: number,
+    format: number,
+    type: number,
+    source: ArrayBufferView | number | null,
+    srcOffset?: number,
+  ): void {
+    if (typeof source === "object" && source !== null && !ArrayBuffer.isView(source))
+      throw new TypeError("TexImageSource is not available in a native worker");
+    if (!this.#es3.live()) return;
+    if (width < 0 || height < 0 || depth < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    const upload = (pixels: GlPointer) => {
+      this.#es3.gles.glTexSubImage3D(
+        target,
+        level,
+        xoffset,
+        yoffset,
+        zoffset,
+        width,
+        height,
+        depth,
+        format,
+        type,
+        pixels,
+      );
+    };
+    if (typeof source === "number") {
+      if (this.#es3.unpackOffset(source)) upload(source || null);
+      return;
+    }
+    if (source === null) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    const from = elementsFrom(source, srcOffset ?? 0);
+    if (from === null) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    const pixels = this.#es3.unpack3D(from, width, height, depth, format, type);
+    if (pixels !== undefined) upload(pixels);
+  }
+  copyTexSubImage3D(
+    target: number,
+    level: number,
+    xoffset: number,
+    yoffset: number,
+    zoffset: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (width < 0 || height < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.read(() => {
+      this.#es3.gles.glCopyTexSubImage3D(
+        target,
+        level,
+        xoffset,
+        yoffset,
+        zoffset,
+        x,
+        y,
+        width,
+        height,
+      );
+    });
+  }
+  compressedTexImage3D(
+    target: number,
+    level: number,
+    internalformat: number,
+    width: number,
+    height: number,
+    depth: number,
+    border: number,
+    source: ArrayBufferView | number,
+    srcOffset?: number,
+    srcLengthOverride?: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (typeof source === "number") {
+      const offset = srcOffset ?? 0;
+      if (source < 0) {
+        this.#es3.error(C.INVALID_VALUE);
+        return;
+      }
+      if (!this.#es3.unpackOffset(offset)) return;
+      this.#es3.gles.glCompressedTexImage3D(
+        target,
+        level,
+        internalformat,
+        width,
+        height,
+        depth,
+        border,
+        source,
+        offset || null,
+      );
+      return;
+    }
+    const data =
+      srcOffset !== undefined ? elementRange(source, srcOffset, srcLengthOverride ?? 0) : source;
+    if (data === null) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glCompressedTexImage3D(
+      target,
+      level,
+      internalformat,
+      width,
+      height,
+      depth,
+      border,
+      data.byteLength,
+      data,
+    );
+  }
+  compressedTexSubImage3D(
+    target: number,
+    level: number,
+    xoffset: number,
+    yoffset: number,
+    zoffset: number,
+    width: number,
+    height: number,
+    depth: number,
+    format: number,
+    source: ArrayBufferView | number,
+    srcOffset?: number,
+    srcLengthOverride?: number,
+  ): void {
+    if (!this.#es3.live()) return;
+    if (typeof source === "number") {
+      const offset = srcOffset ?? 0;
+      if (source < 0) {
+        this.#es3.error(C.INVALID_VALUE);
+        return;
+      }
+      if (!this.#es3.unpackOffset(offset)) return;
+      this.#es3.gles.glCompressedTexSubImage3D(
+        target,
+        level,
+        xoffset,
+        yoffset,
+        zoffset,
+        width,
+        height,
+        depth,
+        format,
+        source,
+        offset || null,
+      );
+      return;
+    }
+    const data =
+      srcOffset !== undefined ? elementRange(source, srcOffset, srcLengthOverride ?? 0) : source;
+    if (data === null) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glCompressedTexSubImage3D(
+      target,
+      level,
+      xoffset,
+      yoffset,
+      zoffset,
+      width,
+      height,
+      depth,
+      format,
+      data.byteLength,
+      data,
+    );
+  }
+  framebufferTextureLayer(
+    target: number,
+    attachment: number,
+    texture: WebGLTexture | null,
+    level: number,
+    layer: number,
+  ): void {
+    const object = expect(texture, NativeWebGLTexture, "WebGLTexture");
+    if (!this.#es3.live() || !this.#es3.attachable(target, attachment)) return;
+    if (object && !this.#es3.usable(object)) return;
+    this.#es3.gles.glFramebufferTextureLayer(
+      target,
+      attachment,
+      object ? object.glName : 0,
+      level,
+      layer,
+    );
+  }
   uniformMatrix3x4fv(
     location: WebGLUniformLocation | null,
     transpose: boolean,
@@ -4011,6 +4660,61 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
   ): void {
     const call = this.#es3.gles.glUniformMatrix3x4fv;
     this.#es3.uniformMatrix(location, transpose, value, 12, call, srcOffset, srcLength);
+  }
+  // --- Uniform Buffer Objects (UBOs) --------------------------------------
+  getUniformBlockIndex(program: WebGLProgram, uniformBlockName: string): number {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return INVALID_INDEX;
+    const name = this.#es3.programName(p);
+    if (name === null) return INVALID_INDEX;
+    return this.#es3.gles.glGetUniformBlockIndex(name, cString(uniformBlockName)) >>> 0;
+  }
+  uniformBlockBinding(
+    program: WebGLProgram,
+    uniformBlockIndex: number,
+    uniformBlockBinding: number,
+  ): void {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return;
+    const name = this.#es3.programName(p);
+    if (name === null) return;
+    this.#es3.gles.glUniformBlockBinding(name, uniformBlockIndex, uniformBlockBinding);
+  }
+  getActiveUniformBlockParameter(
+    program: WebGLProgram,
+    uniformBlockIndex: number,
+    pname: number,
+  ): number | boolean | Uint32Array | null {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return null;
+    const name = this.#es3.programName(p);
+    if (name === null) return null;
+    const gl = this.#es3.gles;
+    const out = new Int32Array(1);
+    if (
+      pname === UNIFORM_BLOCK_BINDING ||
+      pname === UNIFORM_BLOCK_DATA_SIZE ||
+      pname === UNIFORM_BLOCK_ACTIVE_UNIFORMS
+    ) {
+      gl.glGetActiveUniformBlockiv(name, uniformBlockIndex, pname, out);
+      return glOutput(out, 0, "Uniform block parameter") >>> 0;
+    }
+    if (
+      pname === UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER ||
+      pname === UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER
+    ) {
+      gl.glGetActiveUniformBlockiv(name, uniformBlockIndex, pname, out);
+      return glOutput(out, 0, "Uniform block flag") !== 0;
+    }
+    if (pname === UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES) {
+      gl.glGetActiveUniformBlockiv(name, uniformBlockIndex, UNIFORM_BLOCK_ACTIVE_UNIFORMS, out);
+      const count = Math.max(0, glOutput(out, 0, "Uniform block active uniform count"));
+      const indices = new Int32Array(count);
+      if (count > 0) gl.glGetActiveUniformBlockiv(name, uniformBlockIndex, pname, indices);
+      return Uint32Array.from(indices, (v) => v >>> 0);
+    }
+    this.#es3.error(C.INVALID_ENUM);
+    return null;
   }
   getActiveUniformBlockName(program: WebGLProgram, index: number): string | null {
     const p = required(program, NativeWebGLProgram, "WebGLProgram");
@@ -4034,15 +4738,329 @@ class NativeWebGL2RenderingContext extends NativeWebGLRenderingContext {
       bytes.subarray(0, Math.min(glOutput(length, 0, "Uniform block name length"), capacity)),
     );
   }
+  getUniformIndices(program: WebGLProgram, uniformNames: Iterable<string>): number[] | null {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return null;
+    const name = this.#es3.programName(p);
+    if (name === null) return null;
+    const list = [...uniformNames];
+    if (list.length === 0) return [];
+    const { keepAlive, pointers } = cStringPointerArray(list);
+    const indices = new Uint32Array(list.length);
+    this.#es3.gles.glGetUniformIndices(name, list.length, pointers, indices);
+    void keepAlive.length;
+    return Array.from(indices);
+  }
+  getActiveUniforms(
+    program: WebGLProgram,
+    uniformIndices: Iterable<number>,
+    pname: number,
+  ): number[] | boolean[] | null {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return null;
+    const name = this.#es3.programName(p);
+    if (name === null) return null;
+    const list = Uint32Array.from(uniformIndices);
+    const isBool = pname === UNIFORM_IS_ROW_MAJOR;
+    const isInt =
+      pname === UNIFORM_TYPE ||
+      pname === UNIFORM_SIZE ||
+      pname === UNIFORM_BLOCK_INDEX ||
+      pname === UNIFORM_OFFSET ||
+      pname === UNIFORM_ARRAY_STRIDE ||
+      pname === UNIFORM_MATRIX_STRIDE;
+    if (!isBool && !isInt) {
+      this.#es3.error(C.INVALID_ENUM);
+      return null;
+    }
+    if (list.length === 0) return [];
+    const out = new Int32Array(list.length);
+    this.#es3.gles.glGetActiveUniformsiv(name, list.length, list, pname, out);
+    return isBool ? Array.from(out, (v) => v !== 0) : Array.from(out);
+  }
+  bindBufferBase(target: number, index: number, buffer: WebGLBuffer | null): void {
+    this.#es3.bindIndexedBuffer(target, index, expect(buffer, NativeWebGLBuffer, "WebGLBuffer"));
+  }
+  bindBufferRange(
+    target: number,
+    index: number,
+    buffer: WebGLBuffer | null,
+    offset: number,
+    size: number,
+  ): void {
+    this.#es3.bindIndexedBuffer(
+      target,
+      index,
+      expect(buffer, NativeWebGLBuffer, "WebGLBuffer"),
+      offset,
+      size,
+    );
+  }
+  getIndexedParameter(target: number, index: number): NativeWebGLBuffer | number | null {
+    if (!this.#es3.live()) return null;
+    if (index < 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return null;
+    }
+    if (target === UNIFORM_BUFFER_BINDING || target === TRANSFORM_FEEDBACK_BUFFER_BINDING) {
+      const out = new Int32Array(1);
+      this.#es3.gles.glGetIntegeri_v(target, index, out);
+      const id = glOutput(out, 0, "Indexed buffer binding");
+      return id ? this.#es3.bufferByName(id) : null;
+    }
+    if (
+      target === UNIFORM_BUFFER_START ||
+      target === UNIFORM_BUFFER_SIZE ||
+      target === TRANSFORM_FEEDBACK_BUFFER_START ||
+      target === TRANSFORM_FEEDBACK_BUFFER_SIZE
+    ) {
+      const out = new BigInt64Array(1);
+      this.#es3.gles.glGetInteger64i_v(target, index, out);
+      return Number(out[0] ?? 0n);
+    }
+    this.#es3.error(C.INVALID_ENUM);
+    return null;
+  }
+  // --- Fence Sync Objects -------------------------------------------------
+  fenceSync(condition: number, flags: number): WebGLSync | null {
+    if (!this.#es3.live()) return null;
+    if (condition !== SYNC_GPU_COMMANDS_COMPLETE) {
+      this.#es3.error(C.INVALID_ENUM);
+      return null;
+    }
+    if (flags !== 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return null;
+    }
+    const handle = this.#es3.gles.glFenceSync(condition, flags);
+    if (!handle) return null;
+    return new NativeWebGLSync(this.#es3.generation(), handle);
+  }
+  isSync(sync: WebGLSync | null): GLboolean {
+    const object = expect(sync, NativeWebGLSync, "WebGLSync");
+    if (
+      !object ||
+      !this.#es3.live() ||
+      object.deleted ||
+      object.generation !== this.#es3.generation()
+    )
+      return false;
+    return this.#es3.gles.glIsSync(object.handle) !== 0;
+  }
+  deleteSync(sync: WebGLSync | null): void {
+    const object = expect(sync, NativeWebGLSync, "WebGLSync");
+    if (!object || !this.#es3.live() || object.deleted) return;
+    if (object.generation !== this.#es3.generation()) {
+      this.#es3.error(C.INVALID_OPERATION);
+      return;
+    }
+    object.deleted = true;
+    this.#es3.gles.glDeleteSync(object.handle);
+  }
+  clientWaitSync(sync: WebGLSync, flags: number, timeout: number): number {
+    const object = required(sync, NativeWebGLSync, "WebGLSync");
+    if (!this.#es3.live() || !this.#syncUsable(object)) return WAIT_FAILED;
+    return (
+      this.#es3.gles.glClientWaitSync(
+        object.handle,
+        flags,
+        BigInt(Math.max(0, Math.trunc(timeout))),
+      ) >>> 0
+    );
+  }
+  waitSync(sync: WebGLSync, flags: number, timeout: number): void {
+    const object = required(sync, NativeWebGLSync, "WebGLSync");
+    if (!this.#es3.live() || !this.#syncUsable(object)) return;
+    if (flags !== 0) {
+      this.#es3.error(C.INVALID_VALUE);
+      return;
+    }
+    this.#es3.gles.glWaitSync(
+      object.handle,
+      flags,
+      timeout === TIMEOUT_IGNORED ? 0xffffffffffffffffn : BigInt(Math.max(0, Math.trunc(timeout))),
+    );
+  }
+  getSyncParameter(sync: WebGLSync, pname: number): number | null {
+    const object = required(sync, NativeWebGLSync, "WebGLSync");
+    if (!this.#es3.live() || !this.#syncUsable(object)) return null;
+    if (
+      pname !== OBJECT_TYPE &&
+      pname !== SYNC_STATUS &&
+      pname !== SYNC_CONDITION &&
+      pname !== SYNC_FLAGS
+    ) {
+      this.#es3.error(C.INVALID_ENUM);
+      return null;
+    }
+    const length = new Int32Array(1);
+    const out = new Int32Array(1);
+    this.#es3.gles.glGetSynciv(object.handle, pname, 1, length, out);
+    return glOutput(out, 0, "Sync parameter") >>> 0;
+  }
+  // --- Query Objects ------------------------------------------------------
+  createQuery(): WebGLQuery | null {
+    this.#syncGeneration();
+    if (!this.#es3.live()) return null;
+    const out = new Uint32Array(1);
+    this.#es3.gles.glGenQueries(1, out);
+    const name = glOutput(out, 0, "Query name");
+    const query = new NativeWebGLQuery(this.#es3.generation(), name);
+    this.#queries.set(name, query);
+    return query;
+  }
+  deleteQuery(query: WebGLQuery | null): void {
+    const object = expect(query, NativeWebGLQuery, "WebGLQuery");
+    if (this.#es3.deletable(object)) {
+      this.#queries.delete(object.glName);
+      this.#es3.deleteName(this.#es3.gles.glDeleteQueries, object.glName);
+    }
+  }
+  isQuery(query: WebGLQuery | null): GLboolean {
+    const object = expect(query, NativeWebGLQuery, "WebGLQuery");
+    if (!this.#es3.isOwned(object) || object === null) return false;
+    return this.#es3.gles.glIsQuery(object.glName) !== 0;
+  }
+  beginQuery(target: number, query: WebGLQuery): void {
+    const object = required(query, NativeWebGLQuery, "WebGLQuery");
+    if (!this.#es3.live() || !this.#es3.usable(object)) return;
+    object.bound = true;
+    this.#es3.gles.glBeginQuery(target, object.glName);
+  }
+  endQuery(target: number): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glEndQuery(target);
+  }
+  getQuery(target: number, pname: number): WebGLQuery | null {
+    this.#syncGeneration();
+    if (!this.#es3.live()) return null;
+    if (pname !== CURRENT_QUERY) {
+      this.#es3.error(C.INVALID_ENUM);
+      return null;
+    }
+    const out = new Int32Array(1);
+    this.#es3.gles.glGetQueryiv(target, pname, out);
+    const name = glOutput(out, 0, "Current query");
+    return name ? (this.#queries.get(name) ?? null) : null;
+  }
+  getQueryParameter(query: WebGLQuery, pname: number): number | boolean | null {
+    const object = required(query, NativeWebGLQuery, "WebGLQuery");
+    if (!this.#es3.live() || !this.#es3.usable(object)) return null;
+    if (pname !== QUERY_RESULT && pname !== QUERY_RESULT_AVAILABLE) {
+      this.#es3.error(C.INVALID_ENUM);
+      return null;
+    }
+    const out = new Uint32Array(1);
+    this.#es3.gles.glGetQueryObjectuiv(object.glName, pname, out);
+    const value = glOutput(out, 0, "Query parameter") >>> 0;
+    return pname === QUERY_RESULT_AVAILABLE ? value !== 0 : value;
+  }
+  // --- Transform Feedback -------------------------------------------------
+  createTransformFeedback(): WebGLTransformFeedback | null {
+    this.#syncGeneration();
+    if (!this.#es3.live()) return null;
+    const out = new Uint32Array(1);
+    this.#es3.gles.glGenTransformFeedbacks(1, out);
+    const name = glOutput(out, 0, "Transform feedback name");
+    const tf = new NativeWebGLTransformFeedback(this.#es3.generation(), name);
+    this.#transformFeedbacks.set(name, tf);
+    return tf;
+  }
+  deleteTransformFeedback(tf: WebGLTransformFeedback | null): void {
+    this.#syncGeneration();
+    const object = expect(tf, NativeWebGLTransformFeedback, "WebGLTransformFeedback");
+    if (this.#es3.deletable(object)) {
+      if (this.#boundTransformFeedback === object) this.#boundTransformFeedback = null;
+      this.#transformFeedbacks.delete(object.glName);
+      this.#es3.deleteName(this.#es3.gles.glDeleteTransformFeedbacks, object.glName);
+    }
+  }
+  isTransformFeedback(tf: WebGLTransformFeedback | null): GLboolean {
+    const object = expect(tf, NativeWebGLTransformFeedback, "WebGLTransformFeedback");
+    if (!this.#es3.isOwned(object) || object === null) return false;
+    return object.bound && this.#es3.gles.glIsTransformFeedback(object.glName) !== 0;
+  }
+  bindTransformFeedback(target: number, tf: WebGLTransformFeedback | null): void {
+    this.#syncGeneration();
+    const object = expect(tf, NativeWebGLTransformFeedback, "WebGLTransformFeedback");
+    if (!this.#es3.live()) return;
+    if (target !== TRANSFORM_FEEDBACK) {
+      this.#es3.error(C.INVALID_ENUM);
+      return;
+    }
+    if (object && !this.#es3.usable(object)) return;
+    this.#es3.gles.glBindTransformFeedback(target, object ? object.glName : 0);
+    if (object) object.bound = true;
+    this.#boundTransformFeedback = object;
+  }
+  beginTransformFeedback(primitiveMode: number): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glBeginTransformFeedback(primitiveMode);
+  }
+  endTransformFeedback(): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glEndTransformFeedback();
+  }
+  transformFeedbackVaryings(
+    program: WebGLProgram,
+    varyings: Iterable<string>,
+    bufferMode: number,
+  ): void {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return;
+    const name = this.#es3.programName(p);
+    if (name === null) return;
+    const list = [...varyings];
+    const { keepAlive, pointers } = cStringPointerArray(list);
+    this.#es3.gles.glTransformFeedbackVaryings(name, list.length, pointers, bufferMode);
+    void keepAlive.length;
+  }
+  getTransformFeedbackVarying(program: WebGLProgram, index: number): WebGLActiveInfo | null {
+    const p = required(program, NativeWebGLProgram, "WebGLProgram");
+    if (!this.#es3.live()) return null;
+    const name = this.#es3.programName(p);
+    if (name === null) return null;
+    const gl = this.#es3.gles;
+    const count = new Int32Array(1);
+    gl.glGetProgramiv(name, TRANSFORM_FEEDBACK_VARYINGS, count);
+    if (index < 0 || index >= glOutput(count, 0, "Transform feedback varyings count")) {
+      this.#es3.error(C.INVALID_VALUE);
+      return null;
+    }
+    const maxLen = new Int32Array(1);
+    gl.glGetProgramiv(name, TRANSFORM_FEEDBACK_VARYING_MAX_LENGTH, maxLen);
+    const capacity = Math.max(1, glOutput(maxLen, 0, "Transform feedback varying max length"));
+    const length = new Int32Array(1);
+    const size = new Int32Array(1);
+    const type = new Uint32Array(1);
+    const bytes = new Uint8Array(capacity);
+    gl.glGetTransformFeedbackVarying(name, index, capacity, length, size, type, bytes);
+    const text = DECODER.decode(
+      bytes.subarray(
+        0,
+        Math.min(glOutput(length, 0, "Transform feedback varying length"), capacity),
+      ),
+    );
+    return new NativeWebGLActiveInfo(
+      text,
+      glOutput(size, 0, "Transform feedback varying size"),
+      glOutput(type, 0, "Transform feedback varying type"),
+    );
+  }
+  pauseTransformFeedback(): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glPauseTransformFeedback();
+  }
+  resumeTransformFeedback(): void {
+    if (!this.#es3.live()) return;
+    this.#es3.gles.glResumeTransformFeedback();
+  }
 }
-Object.defineProperty(NativeWebGL2RenderingContext.prototype, "VERTEX_ARRAY_BINDING", {
-  value: 0x85b5,
-  enumerable: true,
-});
-Object.defineProperty(NativeWebGL2RenderingContext.prototype, "RASTERIZER_DISCARD", {
-  value: RASTERIZER_DISCARD,
-  enumerable: true,
-});
+for (const [name, value] of Object.entries(WEBGL2_CONSTANTS)) {
+  const property = { value, enumerable: true, writable: false, configurable: false };
+  Object.defineProperty(NativeWebGL2RenderingContext.prototype, name, property);
+  Object.defineProperty(NativeWebGL2RenderingContext, name, property);
+}
 
 function context(gl: object, caller: string): NativeWebGLRenderingContext {
   if (gl instanceof NativeWebGLRenderingContext) return gl;

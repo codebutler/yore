@@ -234,8 +234,30 @@ export interface SaverConfig {
   readonly enabled: { readonly [id: string]: boolean };
 }
 
+export interface ScreensaverWorkerTransport {
+  getConfig(): SaverConfig;
+  setConfig(partial: {
+    readonly enabled?: { readonly [id: string]: boolean };
+    readonly timeoutSec?: number | null;
+  }): void;
+  previewSaver(id: string): boolean;
+  activateSaver(id: string): void;
+  lockScreen(): void;
+}
+
+let screensaverTransport: ScreensaverWorkerTransport | null = null;
+
+/** Install the remote screensaver transport for an isolated app worker realm. */
+export function setScreensaverWorkerTransport(next: ScreensaverWorkerTransport): () => void {
+  screensaverTransport = next;
+  return () => {
+    if (screensaverTransport === next) screensaverTransport = null;
+  };
+}
+
 /** How the screen saver is set up now. */
 export function getConfig(): SaverConfig {
+  if (screensaverTransport) return screensaverTransport.getConfig();
   return {
     timeoutSec: state.timeoutSec,
     enabled: { ...state.enabled },
@@ -256,6 +278,10 @@ export function setConfig(partial: {
   readonly enabled?: { readonly [id: string]: boolean };
   readonly timeoutSec?: number | null;
 }): void {
+  if (screensaverTransport) {
+    screensaverTransport.setConfig(partial);
+    return;
+  }
   if (partial.timeoutSec !== undefined) state.timeoutSec = partial.timeoutSec;
   if (partial.enabled) {
     for (const [id, on] of Object.entries(partial.enabled)) state.enabled[id] = on;
@@ -266,6 +292,7 @@ export function setConfig(partial: {
 
 /** Plays the saver `id` as a preview (any input ends it); false when one is already playing or savers are switched off here. */
 export function previewSaver(id: string): boolean {
+  if (screensaverTransport) return screensaverTransport.previewSaver(id);
   if (isSaverActive()) return false;
   return startSaver(id, { isPreview: true });
 }
@@ -274,6 +301,10 @@ export function previewSaver(id: string): boolean {
 // Lock Screen. Used when the user double-clicks a saver entry in the VFS.
 /** Plays the saver `id` now, exactly as the idle timer would. */
 export function activateSaver(id: string): void {
+  if (screensaverTransport) {
+    screensaverTransport.activateSaver(id);
+    return;
+  }
   if (isSaverActive()) return;
   startSaver(id);
 }
@@ -282,6 +313,10 @@ export function activateSaver(id: string): void {
 // user-triggered. Used by the Start menu and the taskbar context menu.
 /** Plays a saver from the pool now (the Start menu's Lock Screen). */
 export function lockScreen(): void {
+  if (screensaverTransport) {
+    screensaverTransport.lockScreen();
+    return;
+  }
   if (isSaverActive()) return;
   const id = pickRandomSaver();
   if (id) startSaver(id);

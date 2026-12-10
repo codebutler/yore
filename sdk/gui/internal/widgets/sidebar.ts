@@ -12,6 +12,7 @@ import { Text } from "./text.ts";
 import { Widget, accentColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { itemAt } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 /** One row of a sidebar: the value it selects, its label, and what sits beside it. */
 export interface SidebarItemSpec {
@@ -75,8 +76,8 @@ export interface SidebarItemContext {
  */
 export class Sidebar extends Widget {
   readonly #current: Signal<string | null> = signal<string | null>(null);
-  readonly #changeCallbacks: Array<(value: string) => void> = [];
-  readonly #contextCallbacks: Array<(context: SidebarItemContext) => void> = [];
+  readonly #changeCallbacks = new Listeners<(value: string) => void>();
+  readonly #contextCallbacks = new Listeners<(context: SidebarItemContext) => void>();
   /** Whether it was made with nothing to show. */
   readonly #none = signal(false);
   /** "No items" while it has nothing to show. */
@@ -122,7 +123,7 @@ export class Sidebar extends Widget {
     const current = this.#current;
     const pick = (id: string): void => {
       current.set(id);
-      for (const callback of this.#changeCallbacks) callback(id);
+      for (const callback of this.#changeCallbacks.values()) callback(id);
     };
     for (const section of this.#sections) section.dispose();
     this.#disposeBorrowed();
@@ -235,13 +236,13 @@ export class Sidebar extends Widget {
    * @wren-design
    */
   onChange(callback: (value: string) => void): this {
-    this.#changeCallbacks.push(callback);
+    this.#changeCallbacks.add(callback);
     return this;
   }
 
   /** Runs when a row is right-clicked, with its id and where. */
   onItemContextMenu(callback: (context: SidebarItemContext) => void): this {
-    this.#contextCallbacks.push(callback);
+    this.#contextCallbacks.add(callback);
     return this;
   }
 
@@ -296,9 +297,9 @@ export class Sidebar extends Widget {
         return { type: "consume" };
       });
       widgetKernel(row).onContextPressEvent((event) => {
-        if (this.#contextCallbacks.length === 0) return;
+        if (this.#contextCallbacks.size === 0) return;
         const context = { id: item.id, clientX: event.clientX, clientY: event.clientY };
-        for (const callback of this.#contextCallbacks) callback(context);
+        for (const callback of this.#contextCallbacks.values()) callback(context);
         return { type: "prevent-default" };
       });
     } else {

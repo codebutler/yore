@@ -1,6 +1,8 @@
 /** @import {LifecycleProbe,LifecycleInstance} from "./lib/gecko-lifecycle-types.ts" */
+/** @import {GeckoWorkerMessage,GeckoSessionMessage,GeckoCommandOp} from "../../sdk/lib/gecko/internal/protocol.ts" */
 // Evaluated only by the lifecycle probe, after provisioning and before Surf opens.
-// Observe resource ownership without retaining the heap being tested for collection.
+// Observes worker-hosted gecko-session resource ownership through the session
+// Worker protocol without retaining engine heaps.
 // surf-gecko-lifecycle-probe.mjs passes this whole expression to agent-browser
 // eval, which awaits its completion value; preserve that returned Promise.
 // eslint-disable-next-line typescript/no-floating-promises
@@ -17,28 +19,6 @@ new Promise((resolve) => {
     importEvents: [],
   };
   globalThis.lifecycleProbe = probe;
-  /** @param {unknown} value @returns {value is Record<string,unknown>} */
-  const isRecord = (value) => value !== null && typeof value === "object";
-  /** @param {unknown} value @param {string} label @returns {Record<string,unknown>} */
-  const record = (value, label) => {
-    if (!isRecord(value)) throw new TypeError(`Missing lifecycle ${label} object`);
-    return value;
-  };
-  /** @param {unknown} value @returns {value is (...args:unknown[])=>unknown} */
-  const isCallable = (value) => typeof value === "function";
-  /** @param {Record<string,unknown>} owner @param {string} name @param {unknown[]} args @returns {unknown} */
-  const invoke = (owner, name, args) => {
-    const method = owner[name];
-    if (!isCallable(method)) throw new TypeError(`Missing lifecycle ${name} method`);
-    return Reflect.apply(method, owner, args);
-  };
-  /** @param {unknown} value @returns {ArrayBufferLike|undefined} */
-  const heapOf = (value) => {
-    if (!isRecord(value) || value.HEAPU8 === undefined) return undefined;
-    const view = value.HEAPU8;
-    if (!ArrayBuffer.isView(view)) throw new TypeError("Lifecycle heap is not a memory view");
-    return view.buffer;
-  };
   const warn = console.warn.bind(console);
   /** @param {...unknown} args */
   console.warn = (...args) => {
@@ -53,220 +33,254 @@ new Promise((resolve) => {
     const reason = /** @type {unknown} */ (event.reason);
     probe.cleanupErrors.push(String(reason));
   });
+
+  const claimedCanvases = new WeakSet();
+  const findSurfCanvas = () => {
+    const found = [];
+    for (const win of document.querySelectorAll('.yore-window[app="surf"]')) {
+      const root = win.querySelector(".yore-window-body")?.shadowRoot;
+      for (const canvas of root?.querySelectorAll("canvas") ?? []) {
+        if (claimedCanvases.has(canvas)) continue;
+        const r = canvas.getBoundingClientRect();
+        const hit = root.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === canvas;
+        found.push({ canvas, hit, area: r.width * r.height });
+      }
+    }
+    found.sort((a, b) => Number(b.hit) - Number(a.hit) || b.area - a.area);
+    const canvas = found.at(0)?.canvas ?? null;
+    if (canvas) claimedCanvases.add(canvas);
+    return canvas;
+  };
+
+  let probeCommandId = 2_000_000_000;
   const NativeWorker = globalThis.Worker;
   globalThis.Worker = class extends NativeWorker {
     /** @param {string|URL} url @param {WorkerOptions} [options] */
     constructor(url, options) {
       super(url, options);
+      const urlText = String(url);
       /** @type {LifecycleProbe["workers"][number]} */
-      const row = { url: String(url), terminated: false, terminatedAt: null };
-      probe.workers.push(row);
+      const workerRow = { url: urlText, terminated: false, terminatedAt: null };
+      probe.workers.push(workerRow);
       const terminate = this.terminate.bind(this);
+      if (options?.name !== "gecko-session") {
+        this.terminate = () => {
+          workerRow.terminated = true;
+          workerRow.terminatedAt = performance.now();
+          terminate();
+        };
+        return;
+      }
+
+      const send = this.postMessage.bind(this);
+      /** @type {Map<number,{resolve:(v:unknown)=>void,reject:(e:Error)=>void}>} */
+      const pending = new Map();
+      /** @type {Set<number>} */
+      const activeCmds = new Set();
+      /** @type {Map<number,{closed:boolean,held:boolean}>} */
+      const socketsBySid = new Map();
+      /** @type {Map<number,{closed:boolean,held:boolean}>} */
+      const socketsByCall = new Map();
+      let heldBoot = false;
+
+      /** @param {GeckoCommandOp} op @param {...unknown} args */
+      const command = (op, ...args) =>
+        new Promise((res, rej) => {
+          const id = probeCommandId++;
+          pending.set(id, { resolve: res, reject: rej });
+          activeCmds.add(id);
+          send({ type: "cmd", id, op, args });
+        });
+
+      /** @type {Record<string,unknown>} */
+      const g = {
+        cmd: false,
+        destroyed: false,
+        loadSettled: false,
+        canvas: null,
+        queue: [],
+        evalChrome: async (/** @type {string} */ js) => {
+          const result = await command("eval", js);
+          if (typeof result !== "string")
+            throw new Error("Gecko lifecycle eval returned a non-string result");
+          return result;
+        },
+        load: (/** @type {string} */ targetUrl) => command("load", targetUrl),
+      };
+
+      /** @type {LifecycleInstance} */
+      const row = {
+        g,
+        sockets: [],
+        ready: false,
+        settled: false,
+        script: urlText,
+        audio: null,
+      };
+      probe.instances.push(row);
+
+      const markDestroyed = () => {
+        if (!row.destroyStartedAt) row.destroyStartedAt = performance.now();
+        g.destroyed = true;
+        row.settled = true;
+        if (heldBoot) {
+          heldBoot = false;
+          probe.fetchAborted = true;
+        }
+        for (const s of row.sockets) s.closed = true;
+        if (row.audio) row.audio.state = "closed";
+        for (const [id, entry] of pending) {
+          pending.delete(id);
+          activeCmds.delete(id);
+          entry.reject(new Error("Gecko session closed"));
+        }
+        activeCmds.clear();
+        row.destroyReturnedAt = performance.now();
+      };
+
       this.terminate = () => {
-        row.terminated = true;
-        row.terminatedAt = performance.now();
+        workerRow.terminated = true;
+        workerRow.terminatedAt = performance.now();
+        markDestroyed();
         terminate();
       };
-    }
-  };
-  const fetch = globalThis.fetch.bind(globalThis);
-  globalThis.fetch = (input, options) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (
-      probe.badWasm &&
-      probe.instances.some(
-        (r) => record(record(r.g.opts, "engine options").wasm, "wasm source").url === url,
-      )
-    ) {
-      return Promise.resolve(new Response(new Uint8Array(8)));
-    }
-    if (
-      probe.holdWasm &&
-      probe.instances.some(
-        (r) => record(record(r.g.opts, "engine options").wasm, "wasm source").url === url,
-      )
-    ) {
-      probe.fetchHeld = true;
-      return new Promise((_resolve, reject) => {
-        const signal = options?.signal;
-        const abort = () => {
-          probe.fetchAborted = true;
-          const reason = /** @type {unknown} */ (signal?.reason);
-          reject(reason instanceof Error ? reason : new Error(String(reason), { cause: reason }));
+
+      /** @param {GeckoWorkerMessage|null|undefined} message @param {Transferable[]|StructuredSerializeOptions} [transfer] */
+      this.postMessage = (message, transfer) => {
+        const dispatch = (/** @type {GeckoWorkerMessage|null|undefined} */ next) => {
+          if (transfer === undefined) send(next);
+          else if (Array.isArray(transfer)) send(next, transfer);
+          else send(next, transfer);
         };
-        if (signal?.aborted) abort();
-        else signal?.addEventListener("abort", abort, { once: true });
+        if (message?.type === "boot") {
+          g.canvas = findSurfCanvas();
+          if (probe.holdWasm) {
+            heldBoot = true;
+            probe.fetchHeld = true;
+            return;
+          }
+          if (probe.badWasm) {
+            dispatch({ ...message, wasm: new Blob([new Uint8Array(8)]) });
+            return;
+          }
+        } else if (message?.type === "cmd") {
+          activeCmds.add(message.id);
+        } else if (message?.type === "reply" && socketsByCall.has(message.id)) {
+          const rec = socketsByCall.get(message.id);
+          socketsByCall.delete(message.id);
+          if (rec && typeof message.value === "number") socketsBySid.set(message.value, rec);
+          else if (rec) rec.closed = true;
+        } else if (message?.type === "sock" && message.op === "close") {
+          const rec = socketsBySid.get(message.sid);
+          if (rec) {
+            rec.closed = true;
+            socketsBySid.delete(message.sid);
+          }
+        } else if (message?.type === "quit") {
+          markDestroyed();
+        }
+        dispatch(message);
+      };
+
+      this.addEventListener(
+        "message",
+        /** @param {MessageEvent<GeckoSessionMessage|null|undefined>} event */
+        (event) => {
+          const data = event.data;
+          if (!data || typeof data !== "object") return;
+          if (data.type === "ready") {
+            g.canvas ??= findSurfCanvas();
+            g.cmd = true;
+            row.ready = true;
+            row.settled = true;
+          } else if (data.type === "fatal") {
+            row.settled = true;
+            markDestroyed();
+          } else if (data.type === "done") {
+            activeCmds.delete(data.id);
+            if (!pending.has(data.id) && data.error === undefined) {
+              // First page load completion settles loadSettled.
+              if (row.ready && !g.loadSettled) g.loadSettled = true;
+            }
+            if (pending.has(data.id)) {
+              event.stopImmediatePropagation();
+              const entry = pending.get(data.id);
+              pending.delete(data.id);
+              if (data.error !== undefined) entry?.reject(new Error(data.error));
+              else entry?.resolve(data.value);
+            }
+          } else if (data.type === "audio-resume" || data.type === "audio-node") {
+            row.audio ??= { state: "running" };
+            row.audio.state = "running";
+          } else if (data.type === "audio-close") {
+            if (row.audio) row.audio.state = "closed";
+          } else if (data.type === "call") {
+            if (data.method === "profile" && probe.holdProvider) {
+              probe.providerHeld = true;
+              event.stopImmediatePropagation();
+              return;
+            }
+            if (data.method === "connect") {
+              const host = typeof data.args[0] === "string" ? data.args[0] : "";
+              const held = host === "pending.cleanup.test";
+              const rec = { closed: false, held };
+              row.sockets.push(rec);
+              socketsByCall.set(data.id, rec);
+              if (held) {
+                event.stopImmediatePropagation();
+                return;
+              }
+            }
+          } else if (data.type === "sock" && data.op === "close") {
+            const rec = socketsBySid.get(data.sid);
+            if (rec) {
+              rec.closed = true;
+              socketsBySid.delete(data.sid);
+            }
+          } else if (data.type === "quit-done") {
+            markDestroyed();
+          }
+        },
+      );
+
+      Object.defineProperty(g, "activeQueueLength", {
+        get: () => activeCmds.size,
       });
     }
-    return fetch(input, options);
   };
-  /** @param {unknown} mod */
-  const instrument = (mod) => {
-    if (!isRecord(mod) || typeof mod.Gecko !== "function") return;
-    const prototype = record(Reflect.get(mod.Gecko, "prototype"), "Gecko prototype");
-    if (prototype.__lifecycleProbe) return;
-    prototype.__lifecycleProbe = true;
-    const init = prototype.init;
-    if (!isCallable(init)) throw new TypeError("Lifecycle engine has no init method");
-    /** @this {Record<string,unknown>} @param {...unknown} args */
-    prototype.init = async function (...args) {
-      /** @type {LifecycleInstance} */
-      const row = { g: this, sockets: [], ready: false, settled: false, script: null };
-      const options = record(this.opts, "engine options");
-      probe.instances.push(row);
-      if (probe.holdProvider) {
-        // Keep the external promise pending even after close. The provider
-        // bridge must release its engine continuation without a host reply.
-        probe.providerWork = new Promise(() => {});
-        const wait = () => {
-          probe.providerHeld = true;
-          return probe.providerWork;
-        };
-        options.profile = Object.fromEntries(
-          ["stat", "readFile", "writeFile", "readdir", "mkdir", "unlink", "rename"].map((name) => [
-            name,
-            wait,
-          ]),
-        );
-      }
-      const transport = options.tcpTransport;
-      if (!isCallable(transport)) throw new TypeError("Lifecycle engine has no TCP transport");
-      /** @param {unknown} host @param {unknown} port @param {Record<string,unknown>} callbacks */
-      options.tcpTransport = (host, port, callbacks) => {
-        const socketRecord = { closed: false, held: host === "pending.cleanup.test" };
-        row.sockets.push(socketRecord);
-        if (socketRecord.held)
-          return {
-            send() {},
-            close() {
-              socketRecord.closed = true;
-            },
-          };
-        const handle = record(
-          Reflect.apply(transport, undefined, [
-            host,
-            port,
-            {
-              ...callbacks,
-              onEof() {
-                socketRecord.closed = true;
-                invoke(callbacks, "onEof", []);
-              },
-              /** @param {unknown} code */
-              onError(code) {
-                socketRecord.closed = true;
-                invoke(callbacks, "onError", [code]);
-              },
-            },
-          ]),
-          "TCP transport handle",
-        );
-        return {
-          /** @param {unknown} bytes */
-          send: (bytes) => invoke(handle, "send", [bytes]),
-          close() {
-            socketRecord.closed = true;
-            invoke(handle, "close", []);
-          },
-        };
-      };
-      try {
-        const value = await Reflect.apply(init, this, args);
-        row.ready = true;
-        row.script =
-          this.engineUrl || (isRecord(this.mod) ? this.mod.mainScriptUrlOrBlob : undefined);
-        const heap = heapOf(this.mod);
-        if (!heap) throw new TypeError("Lifecycle engine did not expose its initialized heap");
-        row.heap = new WeakRef(heap);
-        return value;
-      } finally {
-        row.settled = true;
-      }
-    };
-    const destroy = prototype.destroy;
-    if (!isCallable(destroy)) throw new TypeError("Lifecycle engine has no destroy method");
-    /** @this {Record<string,unknown>} @param {...unknown} args */
-    prototype.destroy = function (...args) {
-      const row = probe.instances.find((r) => r.g === this);
-      if (row) {
-        row.destroyStartedAt = performance.now();
-        row.script ||=
-          this.engineUrl ||
-          (isRecord(this.mod) ? this.mod.mainScriptUrlOrBlob : undefined) ||
-          (isRecord(this.startingModule) ? this.startingModule.mainScriptUrlOrBlob : undefined);
-        const heap = heapOf(this.mod) || heapOf(this.startingModule);
-        // Memory growth can replace the SharedArrayBuffer wrapper. Check the
-        // current heap at teardown, not an earlier wrapper already collected.
-        if (heap) row.heap = new WeakRef(heap);
-      }
-      const result = Reflect.apply(destroy, this, args);
-      if (row) row.destroyReturnedAt = performance.now();
-      return result;
-    };
-  };
-  const createURL = URL.createObjectURL.bind(URL),
-    revokeURL = URL.revokeObjectURL.bind(URL);
+
+  const createURL = URL.createObjectURL.bind(URL);
+  const revokeURL = URL.revokeObjectURL.bind(URL);
   URL.createObjectURL = (blob) => {
     const url = createURL(blob);
     probe.urls.add(url);
-    if (blob instanceof Blob && /javascript/.test(blob.type) && blob.size > 100000) {
-      probe.importEvents.push({ stage: "blob", at: performance.now(), bytes: blob.size });
-      console.info("[gecko-import-phase] blob", blob.size, performance.now());
-      void import(url)
-        .then((mod) => {
-          probe.importEvents.push({ stage: "module", at: performance.now() });
-          console.info("[gecko-import-phase] module", performance.now());
-          instrument(mod);
-          probe.importEvents.push({ stage: "instrumented", at: performance.now() });
-          console.info("[gecko-import-phase] instrumented", performance.now());
-        })
-        .catch(
-          /** @param {unknown} error */ (error) => {
-            probe.importEvents.push({
-              stage: "import failed",
-              at: performance.now(),
-              error: String(error),
-            });
-            console.info("[gecko-import-phase] failed", String(error), performance.now());
-          },
-        );
-    }
     return url;
   };
   URL.revokeObjectURL = (url) => {
     probe.urls.delete(url);
     revokeURL(url);
   };
+
   probe.state = (i) => {
     const r = probe.instances.at(i);
     if (!r) throw new Error(`Missing lifecycle instance ${String(i)}`);
     const g = r.g;
-    const script =
-      r.script ||
-      g.engineUrl ||
-      (isRecord(g.mod) ? g.mod.mainScriptUrlOrBlob : undefined) ||
-      (isRecord(g.startingModule) ? g.startingModule.mainScriptUrlOrBlob : undefined);
-    const workers = probe.workers.filter((w) => w.url === script);
+    const workers = probe.workers.filter((w) => w.url === r.script);
+    const activeQueue = typeof g.activeQueueLength === "number" ? g.activeQueueLength : 0;
     return {
       workers: workers.length,
       aliveWorkers: workers.filter((w) => !w.terminated).length,
       lastWorkerTerminationAt: Math.max(0, ...workers.map((w) => w.terminatedAt || 0)),
       destroyStartedAt: r.destroyStartedAt || null,
       destroyReturnedAt: r.destroyReturnedAt || null,
-      module: !!g.mod,
-      startingModule: !!g.startingModule,
-      scriptUrl: typeof script === "string" && probe.urls.has(script),
+      module: !g.destroyed && r.ready,
+      startingModule: !g.destroyed && !r.settled,
+      scriptUrl: typeof r.script === "string" && probe.urls.has(r.script),
       sockets: r.sockets.filter((s) => !s.closed).length,
-      queue: Array.isArray(g.queue)
-        ? g.queue.length
-        : (() => {
-            throw new TypeError("Lifecycle engine queue is not an array");
-          })(),
+      queue: activeQueue,
       destroyed: g.destroyed,
       settled: r.settled,
     };
   };
-  // Let real Surf boot trigger the module import. Pre-importing the large
-  // bundle in this setup task can block the browser driver's eval command.
   resolve(true);
 });

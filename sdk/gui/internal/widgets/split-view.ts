@@ -212,8 +212,22 @@ export class SplitView extends Widget {
    *
    * @wren-design label=Split_Position min=0
    * @wren-default 160
+   * @wren-type value = Num
    */
-  position(value: number): this {
+  position(value: number | null): this {
+    if (value === null) {
+      // A pixel split back to unplaced: the fixed pane sizes itself.
+      if (this.#mode !== "px" || this.#currentPx === null) return this;
+      if (this.lifecycle === "detached") this.#positioned = false;
+      this.#currentPx = null;
+      widgetKernel(this.#fixedPane()).layout({
+        grow: undefined,
+        shrink: undefined,
+        basis: undefined,
+        ...(this.#axis === "x" ? { width: undefined } : { height: undefined }),
+      });
+      return this;
+    }
     if (this.lifecycle === "detached") this.#positioned = true;
     if (this.#mode === "px") this.#applyPx(value);
     else this.#applyRatio(value);

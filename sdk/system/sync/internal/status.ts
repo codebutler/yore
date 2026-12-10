@@ -135,3 +135,40 @@ export function clearConflicts() {
   snap = { ...snap, conflicts: [] };
   publish();
 }
+
+/**
+ * Runtime action seam bound by `bootstrap.ts` when Folder Sync is active.
+ * Chrome (`shell/file-manager/icon-menu.ts`, `shell/tray/sync-status.ts`) calls
+ * through this seam so minimal slices without YoreNet/Trystero never pull the
+ * network stack into their module graph.
+ */
+export interface SyncServiceActions {
+  createShare(opts: { name: string; localRoot?: string }): Promise<{ inviteUrl: string }>;
+  setSharePaused(shareId: string, paused: boolean): Promise<void>;
+}
+
+let serviceActions: SyncServiceActions | null = null;
+
+export function registerSyncServiceActions(actions: SyncServiceActions): () => void {
+  serviceActions = actions;
+  return () => {
+    if (serviceActions === actions) serviceActions = null;
+  };
+}
+
+export function hasSyncServiceActions(): boolean {
+  return serviceActions !== null;
+}
+
+export async function createSyncShare(opts: {
+  name: string;
+  localRoot?: string;
+}): Promise<{ inviteUrl: string }> {
+  if (!serviceActions) throw new Error("Folder Sync service is unavailable.");
+  return serviceActions.createShare(opts);
+}
+
+export async function setSyncSharePaused(shareId: string, paused: boolean): Promise<void> {
+  if (!serviceActions) throw new Error("Folder Sync service is unavailable.");
+  await serviceActions.setSharePaused(shareId, paused);
+}

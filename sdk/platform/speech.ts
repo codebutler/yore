@@ -37,6 +37,9 @@ export function bindSpeechAudio(create: () => SpeechAudio) {
     if (factory === create) factory = null;
   };
 }
+export function speechAudioBound(): boolean {
+  return factory !== null;
+}
 export function createSpeechAudio(): SpeechAudio {
   if (!factory) throw new Error("Speech audio host is not bound");
   return factory();

@@ -4,6 +4,7 @@
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { Color } from "../../std/color/Color.ts";
+import { DocumentResource } from "./DocumentResource.ts";
 import { Length } from "../toolkit/Length.ts";
 import { StyledDocument } from "../styled-document/StyledDocument.ts";
 import { Widget } from "../toolkit/Widget.ts";
@@ -23,10 +24,32 @@ export const MarkdownView = defineClass("MarkdownView", {
     ),
   },
   props: {
+    document: prop(t.value(StyledDocument), "The document to show.", {
+      wren: { get: "return this.getDocument()", set: "this.document(value)" },
+      bind: "bindDocument",
+      reads: t.value(StyledDocument),
+    }),
     markdown: prop(
       t.string,
       "Shows Markdown text — headings, lists, emphasis, code, links, tables — as the document.",
       { wren: { get: "return this.getMarkdown()", set: "this.markdown(value)" }, reads: t.string },
+    ),
+    resources: prop(
+      t.list(
+        t.record(
+          {
+            key: t.string,
+            state: t.enum(["ready", "loading", "missing", "hidden"]),
+            source: t.optional(t.string),
+          },
+          "DocumentResource",
+        ),
+      ),
+      "Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.",
+      {
+        wren: { get: "return this.getResources()", set: "this.resources(value)" },
+        reads: t.list(t.value(DocumentResource)),
+      },
     ),
   },
   methods: {
@@ -40,6 +63,7 @@ export const MarkdownView = defineClass("MarkdownView", {
       fluent: true,
       nowait: true,
     }),
+    getDocument: method({}, t.value(StyledDocument), "The document shown."),
     markdown: method(
       { text: t.string },
       t.void,
@@ -138,6 +162,11 @@ export const MarkdownView = defineClass("MarkdownView", {
       t.void,
       "Resolve resource-keyed images: a ready source shows, loading and hidden images take no space, a missing one says so.",
       { fluent: true, nowait: true },
+    ),
+    getResources: method(
+      {},
+      t.list(t.value(DocumentResource)),
+      "The resources the document's resource-keyed images resolve to.",
     ),
     embed: method(
       { key: t.string, widget: t.optional(t.handle(Widget)) },

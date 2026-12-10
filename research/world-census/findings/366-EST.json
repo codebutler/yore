@@ -1037,7 +1037,8 @@
       "attempts": [
         "2026-11-24 curl robots.txt timeout 15s",
         "2026-11-24 curl robots.txt HTTP 000 after 20s",
-        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)"
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://dspace.ut.ee/robots.txt -> curl 28 (timeout)"
       ]
     }
   ],

@@ -84,6 +84,9 @@ const SKIP_DIR = /(^|\/)(node_modules|vendor|generated|internal|fixtures)(\/|$)/
  *  "main", and the VM's own optional modules. */
 const RESERVED_MODULES = new Set(["apps", "main", "meta", "random"]);
 
+/** Wren's Object getters, which a generated property must not shadow. */
+const OBJECT_MEMBERS = new Set(["type", "toString", "hashCode"]);
+
 const join = (...parts: string[]) => parts.join("/").replace(/\/+/g, "/");
 const relative = (root: string, file: string) =>
   file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file;
@@ -1866,6 +1869,10 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
     // sugar over the two methods, so Wrench's assignments and a chain are
     // the same member.
     for (const [name, { fn, type, design }] of fluentOne) {
+      // A property named like an Object member would shadow it: a Button's
+      // `type` getter hid Object.type, which the bindings read to find a
+      // value's class. The setter and reader stay plain methods.
+      if (OBJECT_MEMBERS.has(name)) continue;
       const cap = checkedInvariant(name[0], "required name[0]").toUpperCase() + name.slice(1);
       const reader = [name, `is${cap}`, `get${cap}`].map((n) => readers.get(n)).find(Boolean);
       if (!reader) continue;

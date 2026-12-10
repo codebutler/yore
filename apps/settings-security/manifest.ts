@@ -3,7 +3,8 @@ export const manifest = {
   kind: "app",
   category: "setting",
   icon: "px-vpn",
-  description: "Control which apps scripts are allowed to control.",
+  description:
+    "Script permissions, browser-to-native profile transfer, and imported folder grants.",
   keywords: [
     "security",
     "settings",
@@ -13,7 +14,16 @@ export const manifest = {
     "scripting",
     "automation",
     "privacy",
+    "profile",
+    "migration",
+    "export",
+    "transfer",
+    "backup",
+    "native",
+    "folders",
+    "mounts",
   ],
   help: "apps/settings-security/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

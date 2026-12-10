@@ -105,10 +105,13 @@ export interface CodeEditorCompletionScope {
 /** One value a place in the text takes: an argument's literal (`"left"`),
  *  a record's key. */
 export interface CodeEditorContextOption {
+  /** The value as the list shows it. */
   readonly label: string;
   /** What accepting it writes, when not the label (`"title": `). */
   readonly apply?: string;
+  /** Whether it is a value an argument takes or a record key. */
   readonly kind: "value" | "key";
+  /** A dim note beside the label (its type). */
   readonly detail?: string;
 }
 
@@ -119,12 +122,15 @@ export interface CodeEditorContextOption {
  *  typed — inside a string literal too, where the vocabulary scope offers
  *  nothing. The app pushes a new value as the caret moves; null offers none. */
 export interface CodeEditorContextCompletion {
+  /** The 1-based line the completed word starts on. */
   readonly line: number;
+  /** The 1-based column the completed word starts at. */
   readonly col: number;
   /** The place is inside a string literal: the typed word has no quote. */
   readonly inString: boolean;
   /** Only these; otherwise they lead the scope's own names. */
   readonly exclusive: boolean;
+  /** The values offered. */
   readonly options: readonly CodeEditorContextOption[];
 }
 
@@ -136,10 +142,15 @@ export interface CodeEditorContextCompletion {
  *  document, so a diagnostic left over from a run against longer source can
  *  never address past the end. */
 export interface CodeEditorDiagnostic {
+  /** The 1-based line it marks. */
   readonly line: number;
+  /** The 1-based column its squiggle starts at (absent: the line's text). */
   readonly col?: number;
+  /** The 1-based column its squiggle ends before. */
   readonly endCol?: number;
+  /** What is wrong, shown when the pointer rests on it. */
   readonly message: string;
+  /** How bad it is: "error", "warning" or "info". */
   readonly severity: "error" | "warning" | "info";
 }
 
@@ -147,8 +158,11 @@ export interface CodeEditorDiagnostic {
  *  data tip). `line`/`col` are the 1-based start of the expression the
  *  editor reported in its hover; a tip for any other place is not shown. */
 export interface CodeEditorDataTip {
+  /** The 1-based line of the expression it describes. */
   readonly line: number;
+  /** The 1-based column the expression starts at. */
   readonly col: number;
+  /** The value shown. */
   readonly text: string;
   /** A second paragraph under `text` (documentation under a signature). */
   readonly detail?: string;
@@ -160,13 +174,17 @@ export interface CodeEditorDataTip {
 /** One parameter of a signature: where it is written in the label
  *  (`[start, end)` string offsets), so the one being typed can be marked. */
 export interface CodeEditorSignatureParameter {
+  /** Where the parameter starts in the signature's label (a string offset). */
   readonly start: number;
+  /** Where the parameter ends in the label (exclusive). */
   readonly end: number;
 }
 
 /** One way to call something: `every(ms: num, fn: Fn) → TimerHandle`. */
 export interface CodeEditorSignature {
+  /** The signature as written (`every(ms: num, fn: Fn) → TimerHandle`). */
   readonly label: string;
+  /** Where each parameter is written in the label. */
   readonly parameters: readonly CodeEditorSignatureParameter[];
   /** A paragraph under the list while this signature is the active one. */
   readonly documentation?: string;
@@ -179,9 +197,13 @@ export interface CodeEditorSignature {
  *  call's opening parenthesis) and, like completion's list, stays inside
  *  the editor's box. */
 export interface CodeEditorSignatureHelp {
+  /** The 1-based line of the call's opening parenthesis. */
   readonly line: number;
+  /** The 1-based column of the call's opening parenthesis. */
   readonly col: number;
+  /** Every way to call it. */
   readonly signatures: readonly CodeEditorSignature[];
+  /** Which signature the arguments written so far match. */
   readonly active: number;
   /** In the active signature; -1 when the argument is past its last. */
   readonly activeParameter: number;
@@ -191,9 +213,13 @@ export interface CodeEditorSignatureHelp {
  *  1-based line and columns, the end exclusive. A `declaration` is drawn
  *  differently from a use; a `write` is an assignment. */
 export interface CodeEditorHighlight {
+  /** The 1-based line of the occurrence. */
   readonly line: number;
+  /** The 1-based column it starts at. */
   readonly col: number;
+  /** The 1-based column it ends before. */
   readonly endCol: number;
+  /** Whether it is the declaration, a write or a read. */
   readonly kind: "declaration" | "write" | "read";
 }
 
@@ -223,10 +249,15 @@ export type CodeEditorSemanticModifier =
 /** One classified name: 1-based line and columns, the end exclusive. The
  *  renderer draws it over the syntax colouring; the app decides what it is. */
 export interface CodeEditorSemanticToken {
+  /** The 1-based line of the name. */
   readonly line: number;
+  /** The 1-based column it starts at. */
   readonly col: number;
+  /** The 1-based column it ends before. */
   readonly endCol: number;
+  /** What the name is (a class, a method, a field…). */
   readonly type: CodeEditorSemanticType;
+  /** How it is drawn beyond its type (declaration, static, library…). */
   readonly modifiers: readonly CodeEditorSemanticModifier[];
 }
 
@@ -235,9 +266,13 @@ export interface CodeEditorSemanticToken {
  *  variable's class after its name (`type`, `: Date`). It never becomes
  *  text: copying, the caret and the document skip it. */
 export interface CodeEditorInlayHint {
+  /** The 1-based line it is drawn on. */
   readonly line: number;
+  /** The 1-based column it is drawn before. */
   readonly col: number;
+  /** A parameter's name before an argument, or a variable's type after it. */
   readonly kind: "parameter" | "type";
+  /** The text drawn. */
   readonly label: string;
   /** Double-clicking the hint writes this into the text at its place, as
    *  one ordinary edit (a type hint's annotation); absent, the hint is only
@@ -344,7 +379,9 @@ export const CODE_EDITOR_MARK_LOOK = {
  *  header), `to` its last line, both 1-BASED. A last line that ends in a
  *  closing bracket keeps that bracket visible (`foo() {…}`). */
 export interface CodeEditorFoldRange {
+  /** The 1-based line that stays visible (the header). */
   readonly from: number;
+  /** The 1-based last line it folds. */
   readonly to: number;
 }
 

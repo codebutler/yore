@@ -4,6 +4,7 @@ import type {
   FsDirEntry,
   FsFile,
   FsOpenFlags,
+  FsSetAttr,
 } from "../../../../vendor/unkernel/dist/web.mjs";
 import type {
   NinePVfs,
@@ -22,15 +23,23 @@ type Operation =
   | { op: "open"; path: string; flags: FsOpenFlags }
   | { op: "remove"; path: string; dir: boolean }
   | { op: "rename"; path: string; to: string }
+  | { op: "setattr"; path: string; attrs: FsSetAttr }
   | { op: "read"; handle: number; offset: number; length: number }
   | { op: "write"; handle: number; offset: number; data: Uint8Array<ArrayBuffer> }
-  | { op: "truncate"; handle: number; length: number }
+  | { op: "fsetattr"; handle: number; attrs: FsSetAttr }
   | { op: "size" | "close" | "sync"; handle: number };
 type Request = Operation & { id: number };
 interface Reply {
   id: number;
   value?: unknown;
   code?: string;
+}
+interface MetaOverride {
+  mode?: number;
+  uid?: number;
+  gid?: number;
+  atimeMs?: number;
+  mtimeMs?: number;
 }
 interface State {
   path: string | null;
@@ -39,10 +48,26 @@ interface State {
   blocks: Map<number, Uint8Array<ArrayBuffer>>;
   writer?: VfsWriter;
   dirty: boolean;
+  mtimeMs?: number;
   refs: number;
 }
-function type(rec: VfsRecord) {
+function type(rec: VfsRecord): "dir" | "symlink" | "file" {
   return rec.type === "folder" ? "dir" : rec.type === "alias" ? "symlink" : "file";
+}
+function defaultMode(kind: "dir" | "symlink" | "file"): number {
+  return kind === "dir" ? 0o755 : kind === "symlink" ? 0o777 : 0o644;
+}
+function resolveSymlinkTarget(linkPath: string, target: string): string {
+  if (!target.startsWith("/")) return target;
+  const slash = linkPath.lastIndexOf("/");
+  const fromDir = slash <= 0 ? "/" : linkPath.slice(0, slash);
+  const from = fromDir.split("/").filter(Boolean);
+  const to = target.split("/").filter(Boolean);
+  let i = 0;
+  while (i < from.length && i < to.length && from[i] === to[i]) i++;
+  const up = Array<string>(from.length - i).fill("..");
+  const down = to.slice(i);
+  return [...up, ...down].join("/") || ".";
 }
 function range(n: number) {
   if (!Number.isSafeInteger(n) || n < 0) fail("EIO");
@@ -69,7 +94,25 @@ export function serveFsOverPort(
 ) {
   const handles = new Map<number, { state: State; write: boolean; append: boolean }>();
   const live = new Map<string, State>();
+  const meta = new Map<string, MetaOverride>();
   let next = 0;
+  function applyMeta(path: string | null, attrs: FsSetAttr) {
+    if (!path) return;
+    const hasMeta =
+      attrs.mode !== undefined ||
+      attrs.uid !== undefined ||
+      attrs.gid !== undefined ||
+      attrs.atimeMs !== undefined ||
+      attrs.mtimeMs !== undefined;
+    if (!hasMeta) return;
+    const entry = meta.get(path) ?? {};
+    if (attrs.mode !== undefined) entry.mode = attrs.mode & 0o7777;
+    if (attrs.uid !== undefined) entry.uid = attrs.uid;
+    if (attrs.gid !== undefined) entry.gid = attrs.gid;
+    if (attrs.atimeMs !== undefined) entry.atimeMs = attrs.atimeMs;
+    if (attrs.mtimeMs !== undefined) entry.mtimeMs = attrs.mtimeMs;
+    meta.set(path, entry);
+  }
   function hidden(path: string) {
     return hiddenRoots.some((root) => path === root || path.startsWith(root + "/"));
   }
@@ -122,14 +165,17 @@ export function serveFsOverPort(
     if (end > at) parts.push(resize(s.blob.slice(at, end), end - at));
     return new Blob(parts);
   }
-  async function flush(s: State) {
+  async function flush(s: State, closeWriter = true) {
     if (!s.path) return;
     if (s.writer) {
-      await s.writer.flush();
-      const blob = await vfs.readBlob(s.path);
-      await s.writer.close();
-      s.writer = undefined;
-      s.blob = blob;
+      if (s.dirty) {
+        await s.writer.flush();
+        s.blob = await vfs.readBlob(s.path);
+      }
+      if (closeWriter) {
+        await s.writer.close();
+        s.writer = undefined;
+      }
     } else if (s.dirty) {
       const blob = view(s, 0, s.size);
       await persist(s.path, blob);
@@ -154,11 +200,12 @@ export function serveFsOverPort(
       if (s.writer) {
         await s.writer.write(data);
         s.size += data.length;
+        s.mtimeMs = Date.now();
         s.dirty = true;
         return;
       }
     }
-    if (s.writer) await flush(s);
+    if (s.writer) await flush(s, true);
     for (let pos = 0; pos < data.length; ) {
       const offset = at + pos,
         index = Math.floor(offset / blockSize),
@@ -176,11 +223,12 @@ export function serveFsOverPort(
       pos += count;
     }
     s.size = Math.max(s.size, at + data.length);
+    s.mtimeMs = Date.now();
     s.dirty = true;
   }
   async function truncate(s: State, size: number) {
     range(size);
-    if (s.writer) await flush(s);
+    if (s.writer) await flush(s, true);
     if (size < s.size) {
       s.blob = s.blob.slice(0, size);
       for (const [i, b] of s.blocks) {
@@ -189,6 +237,7 @@ export function serveFsOverPort(
       }
     }
     s.size = size;
+    s.mtimeMs = Date.now();
     s.dirty = true;
   }
   async function dispatch(q: Request) {
@@ -200,7 +249,7 @@ export function serveFsOverPort(
           const at = range(q.offset),
             len = range(q.length);
           if (len > limit) fail("EIO");
-          if (s.writer) await flush(s);
+          if (s.writer && s.dirty) await flush(s, false);
           return view(s, at, Math.min(s.size, at + len)).arrayBuffer();
         }
         case "write": {
@@ -213,20 +262,48 @@ export function serveFsOverPort(
           }
           return data.length;
         }
-        case "size":
-          return { type: "file", size: s.size };
-        case "truncate":
-          if (!h.write) fail("EROFS");
-          await truncate(s, q.length);
-          return;
-        case "sync":
-        case "close":
-          await flush(s);
-          if (q.op === "close") {
-            handles.delete(q.handle);
-            if (--s.refs === 0 && s.path) live.delete(s.path);
+        case "size": {
+          const m = s.path ? meta.get(s.path) : undefined;
+          const mtimeMs = s.mtimeMs ?? m?.mtimeMs;
+          return {
+            type: "file",
+            size: s.size,
+            mode: m?.mode ?? defaultMode("file"),
+            ...(m?.uid !== undefined ? { uid: m.uid } : {}),
+            ...(m?.gid !== undefined ? { gid: m.gid } : {}),
+            ...(m?.atimeMs !== undefined ? { atimeMs: m.atimeMs } : {}),
+            ...(mtimeMs !== undefined ? { mtimeMs } : {}),
+          };
+        }
+        case "fsetattr": {
+          const { attrs } = q;
+          if (attrs.size !== undefined) {
+            if (!h.write) fail("EROFS");
+            await truncate(s, attrs.size);
+          }
+          const hasMeta =
+            attrs.mode !== undefined ||
+            attrs.uid !== undefined ||
+            attrs.gid !== undefined ||
+            attrs.atimeMs !== undefined ||
+            attrs.mtimeMs !== undefined;
+          if (hasMeta) {
+            if (s.path && writable && !(await writable(s.path))) fail("EROFS");
+            applyMeta(s.path, attrs);
+            if (attrs.mtimeMs !== undefined) s.mtimeMs = attrs.mtimeMs;
           }
           return;
+        }
+        case "sync":
+          await flush(s, false);
+          return;
+        case "close": {
+          const lastRef = s.refs <= 1;
+          await flush(s, lastRef);
+          handles.delete(q.handle);
+          if (--s.refs === 0 && s.path) live.delete(s.path);
+          return;
+        }
         default:
           fail("EIO");
       }
@@ -236,26 +313,72 @@ export function serveFsOverPort(
     if (q.op === "rename") check(q.to);
     const rec = await vfs.stat(path);
     switch (q.op) {
-      case "attr":
+      case "attr": {
         if (!rec) fail("ENOENT");
+        const kind = type(rec);
+        const state = live.get(path);
+        const m = meta.get(path);
+        const target =
+          kind === "symlink" && rec.target ? resolveSymlinkTarget(path, rec.target) : undefined;
+        const size =
+          state?.size ??
+          (kind === "symlink"
+            ? target
+              ? new TextEncoder().encode(target).byteLength
+              : 0
+            : (rec.size ?? (kind === "file" ? (await vfs.readBlob(path)).size : 0)));
+        const mtimeMs = state?.mtimeMs ?? m?.mtimeMs ?? rec.modifiedAt;
         return {
-          type: type(rec),
-          size:
-            live.get(path)?.size ??
-            rec.size ??
-            (type(rec) === "file" ? (await vfs.readBlob(path)).size : 0),
-          mtimeMs: rec.modifiedAt,
-          mode: 0o755,
+          type: kind,
+          size,
+          mode: m?.mode ?? defaultMode(kind),
+          ...(m?.uid !== undefined ? { uid: m.uid } : {}),
+          ...(m?.gid !== undefined ? { gid: m.gid } : {}),
+          ...(m?.atimeMs !== undefined ? { atimeMs: m.atimeMs } : {}),
+          ...(mtimeMs !== undefined ? { mtimeMs } : {}),
         };
+      }
       case "link":
         if (!rec) fail("ENOENT");
-        return rec.target ?? fail("EIO");
+        if (type(rec) !== "symlink") fail("EINVAL");
+        return rec.target ? resolveSymlinkTarget(path, rec.target) : fail("EIO");
       case "list":
         if (!rec) fail("ENOENT");
         if (type(rec) !== "dir") fail("ENOTDIR");
         return (await vfs.list(path))
           .filter((r) => !hidden(r.path))
           .map((r) => ({ name: r.name, type: type(r) }));
+      case "setattr": {
+        if (!rec) fail("ENOENT");
+        if (writable && !(await writable(path))) fail("EROFS");
+        const { attrs } = q;
+        if (attrs.size !== undefined) {
+          if (type(rec) === "dir") fail("EISDIR");
+          if (rec.type === "alias") fail("ELOOP");
+          const existing = live.get(path);
+          if (existing) {
+            await truncate(existing, attrs.size);
+          } else {
+            const blob = await vfs.readBlob(path);
+            const s: State = {
+              path,
+              blob,
+              size: blob.size,
+              blocks: new Map(),
+              refs: 0,
+              dirty: false,
+            };
+            await truncate(s, attrs.size);
+            await flush(s, true);
+          }
+        }
+        applyMeta(path, attrs);
+        if (attrs.mtimeMs !== undefined) {
+          const existing = live.get(path);
+          if (existing) existing.mtimeMs = attrs.mtimeMs;
+        }
+        return;
+      }
       case "open":
       case "create": {
         if (q.op === "create" && rec) fail("EEXIST");
@@ -282,34 +405,46 @@ export function serveFsOverPort(
       }
       case "mkdir":
         if (rec) fail("EEXIST");
+        if (writable && !(await writable(path))) fail("EROFS");
         await vfs.mkdir(path);
         return;
-      case "remove":
+      case "remove": {
         if (!rec) fail("ENOENT");
+        if (writable && !(await writable(path))) fail("EROFS");
         if (q.dir !== (type(rec) === "dir")) fail(q.dir ? "ENOTDIR" : "EISDIR");
         if (q.dir && (await vfs.list(path)).length) fail("ENOTEMPTY");
         const current = live.get(path);
-        if (current?.writer) await flush(current);
+        if (current?.writer) await flush(current, true);
         await vfs.remove(path);
+        meta.delete(path);
         const removed = live.get(path);
         if (removed) {
           removed.path = null;
           live.delete(path);
         }
         return;
+      }
       case "rename": {
         const to = q.to;
         if (!rec) fail("ENOENT");
+        if (writable && (!(await writable(path)) || !(await writable(to)))) fail("EROFS");
         if (path === to) return;
         for (const [name, state] of live)
           if (state.writer && (name === path || name === to || name.startsWith(path + "/")))
-            await flush(state);
+            await flush(state, true);
         await vfs.move(path, to);
         const replaced = live.get(to);
         if (replaced) {
           replaced.path = null;
           live.delete(to);
         }
+        meta.delete(to);
+        const originalMeta = new Map(meta);
+        for (const [name, entry] of originalMeta)
+          if (name === path || name.startsWith(path + "/")) {
+            meta.delete(name);
+            meta.set(to + name.slice(path.length), entry);
+          }
         // Snapshot the original names before inserting replacement keys.
         const originalNames = new Map(live);
         for (const [name, s] of originalNames)
@@ -388,9 +523,10 @@ export function serveFsOverPort(
       finish();
     });
   };
-  return () => {
+  function stop() {
     if (stopping) return stopping;
     port.onmessage = null;
+    port.onmessageerror = null;
     port.postMessage({ closed: true });
     port.close();
     let expired = false;
@@ -410,14 +546,14 @@ export function serveFsOverPort(
         await Promise.all(
           active.filter((j) => overlaps(j.request, { op: "attr", path, id: 0 })).map((j) => j.done),
         );
-        if (!expired && s.dirty) await flush(s);
+        if (!expired && (s.dirty || s.writer)) await flush(s, true);
       };
       const first = Promise.allSettled([...live].map(([path, s]) => save(path, s)));
       for (const result of await first)
         if (result.status === "rejected")
           console.warn("[linux] Yore filesystem flush failed", result.reason);
       await Promise.all(active.map((j) => j.done));
-      if (!expired) for (const s of live.values()) if (s.dirty) await flush(s);
+      if (!expired) for (const s of live.values()) if (s.dirty || s.writer) await flush(s, true);
     };
     stopping = Promise.race([drain(), deadline])
       .catch((error: unknown) => {
@@ -429,7 +565,12 @@ export function serveFsOverPort(
         live.clear();
       });
     return stopping;
+  }
+  port.onmessageerror = () => {
+    console.warn("[linux] Yore filesystem port messageerror; stopping");
+    void stop();
   };
+  return stop;
 }
 
 export function portFs(port: MessagePort) {
@@ -483,9 +624,7 @@ export function portFs(port: MessagePort) {
           data: new Uint8Array(data.subarray(0, limit)),
         }),
       getattr: () => call<FsAttr>({ op: "size", handle }),
-      setattr: async (a) => {
-        if (a.size !== undefined) await call({ op: "truncate", handle, length: a.size });
-      },
+      setattr: (attrs) => call({ op: "fsetattr", handle, attrs }),
       fsync: () => call({ op: "sync", handle }),
       close: () => call({ op: "close", handle }),
     } satisfies FsFile;
@@ -500,20 +639,6 @@ export function portFs(port: MessagePort) {
     mkdir: (path) => call({ op: "mkdir", path }),
     remove: (path, dir) => call({ op: "remove", path, dir }),
     rename: (path, to) => call({ op: "rename", path, to }),
-    async setattr(path, a) {
-      if (a.size === undefined) return;
-      const f = file(
-        await call<number>({
-          op: "open",
-          path,
-          flags: { read: false, write: true, truncate: false, append: false },
-        }),
-      );
-      try {
-        await f.setattr(a);
-      } finally {
-        await f.close();
-      }
-    },
+    setattr: (path, attrs) => call({ op: "setattr", path, attrs }),
   } satisfies Fs;
 }

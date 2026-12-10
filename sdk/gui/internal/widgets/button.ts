@@ -134,9 +134,8 @@ export class Button extends Widget {
     menuRowOf = (button) => button.#menuRow();
     recipeOf = (button, recipe) => void button.paint({ recipe });
     rowsFor = (button, rows) => {
-      const first = button.#menu === null && button.#rows === null;
       button.#rows = rows;
-      if (first) button.#wirePopup();
+      if (!button.#popupWired) button.#wirePopup();
     };
   }
   #caption: string | null = null;
@@ -430,10 +429,16 @@ export class Button extends Widget {
   }
 
   /** Sets the glyph's size in pixels (the look's own size by default). */
-  iconSize(px: number): this {
+  iconSize(px: number | null): this {
     this.#iconPx = px;
-    this.#iconWidget?.w(px).h(px);
+    const size = px ?? ICON_PX[this.#look];
+    this.#iconWidget?.w(size).h(size);
     return this;
+  }
+
+  /** The glyph's size in pixels, or null where the look's own size applies. */
+  getIconSize(): number | null {
+    return this.#iconPx;
   }
 
   /** Puts a glyph on the button. A `tool` button takes the 24×22 icon face;
@@ -465,6 +470,11 @@ export class Button extends Widget {
     return this;
   }
 
+  /** The keyboard shortcut hint the tooltip shows, or null for none. */
+  getShortcut(): string | null {
+    return this.#shortcut;
+  }
+
   /**
    * Pressing the button (click, Enter, Space or Down) opens this menu's items,
    * anchored under it; pressing it again closes it. The menu is live: bind
@@ -480,15 +490,29 @@ export class Button extends Widget {
    * var button = Button.new().look("tool").icon("menu").tooltip("Order").menu(order)
    * System.print(button.getMenu().items().count) //> 1
    * ```
+   *
+   * @wren-type menu = Menu
    */
-  menu(menu: Menu): this {
-    const first = this.#menu === null && this.#rows === null;
+  menu(menu: Menu | null): this {
+    if (menu === null) {
+      // No menu: pressing opens nothing. The press and key handlers stay
+      // wired (inert) for a later menu.
+      if (this.#menu === null) return this;
+      this.#close();
+      this.#menu = null;
+      if (this.#rows === null) this.semantics({ hasPopup: undefined, expanded: undefined });
+      return this;
+    }
     this.#menu = menu;
-    if (first) this.#wirePopup();
+    if (!this.#popupWired) this.#wirePopup();
+    else this.semantics({ hasPopup: "menu", expanded: this.#open });
     return this;
   }
 
+  #popupWired = false;
+
   #wirePopup(): void {
+    this.#popupWired = true;
     this.semantics({ hasPopup: "menu", expanded: false });
     this.onClick((event) => void this.#toggle(event.bounds));
     this.onKeyStroke((key) => {
@@ -522,6 +546,11 @@ export class Button extends Widget {
     this.#padBeforeDropdown = undefined;
     this.paint({ menuCaret: undefined });
     return before ? this.layout({ paddingRight: before.value }) : this;
+  }
+
+  /** Whether the button draws a caret after its label (`dropdown`). */
+  isDropdown(): boolean {
+    return this.state.paint.menuCaret === "trailing";
   }
 
   /** An icon menu button whose glyph already says "menu" (a ⋯) draws no
@@ -618,6 +647,11 @@ export class Button extends Widget {
   /** Sets what the button does in a form: "button" (nothing more), "submit" or "reset". */
   type(value: "button" | "submit" | "reset"): this {
     return this.control({ buttonType: value });
+  }
+
+  /** What the button does in a form: "button", "submit" or "reset". */
+  getType(): "button" | "submit" | "reset" {
+    return this.state.control.buttonType ?? "button";
   }
 
   /** Gives the button the tinted face of a secondary action. */

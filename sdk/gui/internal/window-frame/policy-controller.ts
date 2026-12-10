@@ -6,6 +6,7 @@ import type {
   WindowFrameEventSink,
 } from "../../../platform/renderer/window-frame-contract.ts";
 import type { Dispose } from "../../widget-kernel.ts";
+import { Listeners } from "../listeners.ts";
 
 export interface WindowFramePolicyControllerOptions {
   readonly command: WindowFrameCommandHandler;
@@ -21,7 +22,7 @@ export interface WindowFramePolicyControllerOptions {
  */
 export class WindowFramePolicyController {
   readonly #command: WindowFrameCommandHandler;
-  readonly #events = new Set<WindowFrameEventSink>();
+  readonly #events = new Listeners<WindowFrameEventSink>();
 
   constructor(options: WindowFramePolicyControllerOptions) {
     this.#command = options.command;
@@ -33,11 +34,11 @@ export class WindowFramePolicyController {
   }
 
   emit(value: WindowFrameEvent): void {
-    for (const event of this.#events) event(value);
+    for (const event of this.#events.values()) event(value);
   }
 
   onEvent(event: WindowFrameEventSink): Dispose {
     this.#events.add(event);
-    return () => this.#events.delete(event);
+    return () => this.#events.remove(event);
   }
 }

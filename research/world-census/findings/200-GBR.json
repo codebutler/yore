@@ -718,7 +718,7 @@
         "region": "w-europe",
         "date": "2026-11-24"
       },
-      "caveats": "Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached."
+      "caveats": "Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached. NAS folder /Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/ holds GB1900 gazetteer dumps (1888-1914 place names) rather than 1980-2001 census boundaries."
     },
     {
       "extent": "partial",

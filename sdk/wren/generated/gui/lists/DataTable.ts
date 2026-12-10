@@ -4,6 +4,8 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { DataTableBackgroundContextMenuInfo } from "./DataTableBackgroundContextMenuInfo.ts";
+import { DataTableColumn } from "./DataTableColumn.ts";
+import { DataTableRow } from "./DataTableRow.ts";
 import { DataTableRowBuiltEvent } from "./DataTableRowBuiltEvent.ts";
 import { DataTableRowClick } from "./DataTableRowClick.ts";
 import { DataTableRowContext } from "./DataTableRowContext.ts";
@@ -33,10 +35,60 @@ export const DataTable = defineClass("DataTable", {
       bind: "bindEmpty",
       reads: t.string,
     }),
+    columns: prop(
+      t.list(
+        t.record(
+          {
+            id: t.string,
+            header: t.string,
+            sortable: t.optional(t.bool),
+            resizable: t.optional(t.bool),
+            width: t.optional(t.num),
+            minWidth: t.optional(t.num),
+            maxWidth: t.optional(t.num),
+            align: t.optional(t.enum(["left", "right", "center"])),
+          },
+          "DataTableColumn",
+        ),
+      ),
+      "Sets the columns.",
+      {
+        wren: { get: "return this.getColumns()", set: "this.columns(value)" },
+        reads: t.list(t.value(DataTableColumn)),
+      },
+    ),
+    data: prop(
+      t.list(
+        t.record(
+          {
+            id: t.string,
+            cells: t.list(t.oneOf(t.string, t.num, t.handle(Widget))),
+            sortKeys: t.optional(t.list(t.oneOf(t.string, t.num))),
+            selected: t.optional(t.bool),
+            muted: t.optional(t.bool),
+          },
+          "DataTableRow",
+        ),
+      ),
+      "Sets the rows. Widgets in cells of rows that are gone are disposed.",
+      {
+        wren: { get: "return this.getData()", set: "this.data(value)" },
+        bind: "bindData",
+        reads: t.list(t.value(DataTableRow)),
+      },
+    ),
     selectedKey: prop(
       t.optional(t.string),
       "Picks the row with this id (null: none), as a click would, and keeps the pick: the row shows selected whatever its own `selected` says, the pick follows its id through new data (new data without it drops it, reported as null), and a click or the arrow keys pick (reported through `onSelectionChange`). A pick made here is not reported.",
       { wren: { get: "return this.getSelectedKey()", set: "this.selectedKey(value)" } },
+    ),
+    rowSelection: prop(
+      t.bool,
+      "The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.",
+      {
+        wren: { get: "return this.isRowSelection()", set: "this.rowSelection(value)" },
+        reads: t.bool,
+      },
     ),
   },
   methods: {
@@ -78,6 +130,7 @@ export const DataTable = defineClass("DataTable", {
       "Sets the columns.",
       { fluent: true, nowait: true },
     ),
+    getColumns: method({}, t.list(t.value(DataTableColumn)), "The columns (`columns`)."),
     data: method(
       {
         rows: t.list(
@@ -97,6 +150,7 @@ export const DataTable = defineClass("DataTable", {
       "Sets the rows. Widgets in cells of rows that are gone are disposed.",
       { fluent: true, nowait: true },
     ),
+    getData: method({}, t.list(t.value(DataTableRow)), "The rows (`data`)."),
     bindData: method(
       {
         signal: t.follows(
@@ -175,6 +229,11 @@ export const DataTable = defineClass("DataTable", {
       t.void,
       "The app shows a selection through its rows' `selected`: the arrow keys move it (reporting each row through `onRowClick`). Without this they move a cursor ring and Enter opens the row.",
       { fluent: true, nowait: true },
+    ),
+    isRowSelection: method(
+      {},
+      t.bool,
+      "Whether the app shows the selection through its rows (`rowSelection`).",
     ),
     multiSelect: method(
       {},

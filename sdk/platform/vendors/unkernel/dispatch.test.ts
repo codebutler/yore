@@ -1,4 +1,4 @@
-import { UnsupportedJspiError } from "./protocol.ts";
+import { ImageUnavailableError, UnsupportedJspiError } from "./protocol.ts";
 import { expect, test } from "bun:test";
 import { createDispatcher, failureMessage } from "./dispatch.ts";
 import type { FromWorker, WorkerRequest } from "./protocol.ts";
@@ -82,5 +82,37 @@ test("JSPI preflight failure carries the typed error code over the worker bounda
     t: "error",
     op: "check-support",
     code: "unsupported-jspi",
+  });
+});
+
+test("ImageUnavailableError carries the image-unavailable code over the worker boundary", () => {
+  const ports = {
+    net: new MessageChannel().port1,
+    vsock: new MessageChannel().port1,
+    wayland: new MessageChannel().port1,
+    sound: new MessageChannel().port1,
+    files: new MessageChannel().port1,
+    gpu: new MessageChannel().port1,
+  };
+  expect(
+    failureMessage(
+      {
+        t: "boot",
+        imageUrl: "https://example.org/d",
+        imageBytes: 512,
+        imageSha256: "a".repeat(64),
+        dataDisk: { name: "linux-debian", backend: "opfs" },
+        cmdline: "",
+        memoryMiB: 512,
+        debug: false,
+        ...ports,
+      },
+      new ImageUnavailableError("offline"),
+    ),
+  ).toMatchObject({
+    t: "error",
+    op: "boot",
+    code: "image-unavailable",
+    message: "offline",
   });
 });

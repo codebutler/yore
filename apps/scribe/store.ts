@@ -11,7 +11,7 @@ import type {
   WrenWatchdogOptions,
 } from "../../sdk/wren/index.ts";
 import { WATCHDOG_MESSAGE } from "../../sdk/wren/debug-protocol.ts";
-import { needsMore, buildInterpretSource } from "../../sdk/wren/repl.ts";
+import { needsMore, interpretRepl } from "../../sdk/wren/repl.ts";
 import { USER_MODULE } from "../../sdk/wren/source-lines.ts";
 import { compileErrorSpan } from "../../sdk/wren/diagnostics.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -245,6 +245,7 @@ export interface ScribeRuntimeState {
   vmEpoch: number;
   replBuffer: string;
   replCounter: number;
+  stdoutCount?: number;
   runErrors: WrenErrorRecord[] | null;
   /** Editor lines with a breakpoint. Survive Stop and Reset VM. */
   breakpoints: number[];
@@ -528,6 +529,7 @@ async function ensureVM(entry: ScribeRuntimeState, epoch: number): Promise<WrenV
     ...(entry.watchdog ? { watchdog: guardedWatchdog(entry, epoch, entry.watchdog) } : {}),
     write: (s: string) => {
       if (entry.vmEpoch !== epoch) return;
+      if (s.length > 0) entry.stdoutCount = (entry.stdoutCount ?? 0) + s.length;
       const trimmed = s.replace(/\n$/, "");
       if (trimmed) entry.view.appendOutput(trimmed, "stdout");
     },
@@ -613,6 +615,7 @@ export function releaseVM(entry: ScribeRuntimeState): void {
   entry.errorPrinter.flush();
   entry.replBuffer = "";
   entry.replCounter = 0;
+  entry.stdoutCount = 0;
   setDebugState(entry, "idle");
   entry.view.showPause(null);
   entry.view.setVmBusy(false);
@@ -663,11 +666,16 @@ export async function submitReplLine(entry: ScribeRuntimeState, line: string): P
   entry.view.setVmStatus("Running…", "running");
   try {
     const vm = await ensureVM(entry, epoch);
-    const toRun = buildInterpretSource(source, entry.replCounter++);
-    const result = await vm.interpret(toRun);
+    const { rc, timing } = await interpretRepl(
+      (code) => vm.interpret(code),
+      source,
+      entry.replCounter++,
+      { getStdoutCount: () => entry.stdoutCount ?? 0 },
+    );
     if (entry.vmEpoch !== epoch) return;
     entry.blockErrors?.flush();
-    finishedStatus(entry, result, "Last statement failed");
+    entry.view.appendOutput(timing, "info");
+    finishedStatus(entry, rc, "Last statement failed");
   } catch (e) {
     if (entry.vmEpoch !== epoch) return;
     const failedVM = entry.vm;

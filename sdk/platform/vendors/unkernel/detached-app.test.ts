@@ -98,3 +98,38 @@ test("stderr keeps draining after the startup window and late exits stay silent"
   await watched;
   expect(send).not.toHaveBeenCalled();
 });
+
+test("fast-exiting missing program still reports exit status when stream teardown rejects", async () => {
+  const { promise: ended, resolve: finish } = Promise.withResolvers<PtyEnd>();
+  const encoder = new TextEncoder();
+  const proc = {
+    stdin: new WritableStream<Uint8Array | string>({
+      close() {
+        return Promise.reject(new Error("broken pipe"));
+      },
+    }),
+    stdout: new ReadableStream<Uint8Array>({
+      cancel() {
+        return Promise.reject(new Error("stream closed"));
+      },
+    }),
+    stderr: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("sh: 1: no-such-app: not found\n"));
+        controller.close();
+      },
+    }),
+    ended,
+  };
+  const send = mock(() => {});
+  const watched = watchDetachedApp(proc, "no-such-app", send);
+  finish({ type: "exit", code: 127 });
+  await watched;
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith({
+    t: "exec-exit",
+    cmd: "no-such-app",
+    code: 127,
+    stderrTail: "sh: 1: no-such-app: not found\n",
+  });
+});

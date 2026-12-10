@@ -177,6 +177,9 @@ const EDITION_SOURCE: Record<EditionSpec["kind"], string> = {
   dime: "dime-1980",
   nhpn: "nhpn",
   expedia: "automap-streets",
+  "streets-trips": "streets-and-trips",
+  vmap0: "vmap0",
+  regional: "regional",
 };
 
 /**

@@ -17,6 +17,7 @@ import { getTrystero, SELF } from "../../yorenet/internal/fabric.ts";
 import { installPresenceProtocol } from "../../presence/internal/protocol.ts";
 import { getWebIdentity, getServingEnabledSync } from "../config.ts";
 import { emit as busEmit } from "../../bus.ts";
+import { listProxyBindings } from "../../vnet/internal/proxy/registry.ts";
 import {
   ROOM,
   APP_ID,
@@ -26,6 +27,8 @@ import {
   HEARTBEAT_MS,
   STALE_MS,
   PROTOCOL_VERSION,
+  sanitizeAdvertisedPorts,
+  type AdvertisedPort,
   type HelloPayload,
   type WebReqPayload,
   type WebRespPayload,
@@ -64,7 +67,30 @@ interface RosterRec {
   peerId: string;
   hostname: string;
   pubkey: string;
+  ports: AdvertisedPort[];
   ts: number;
+}
+
+function ownAdvertisedPorts(): AdvertisedPort[] {
+  return sanitizeAdvertisedPorts(
+    listProxyBindings().map((b) => ({
+      port: b.port,
+      protocol: b.protocol,
+      ...(b.dnsZone ? { zone: b.dnsZone } : {}),
+    })),
+  );
+}
+
+function samePorts(a: readonly AdvertisedPort[], b: readonly AdvertisedPort[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y || x.port !== y.port || x.protocol !== y.protocol || x.zone !== y.zone) {
+      return false;
+    }
+  }
+  return true;
 }
 
 let room: NetWebRoom | null = null;
@@ -119,12 +145,14 @@ export function start() {
       // A `serving: false` hello drops us from peers' lists promptly.
       build: async (): Promise<HelloPayload> => {
         const id = await getWebIdentity();
+        const ports = ownAdvertisedPorts();
         return {
           v: PROTOCOL_VERSION,
           hostname: id.hostname,
           pubkey: id.pubkey,
           serving: getServingEnabledSync(),
           ts: Date.now(),
+          ...(ports.length > 0 ? { ports } : {}),
         };
       },
       recv: (payload: HelloPayload, peerId: string) => {
@@ -172,9 +200,13 @@ export function stop() {
   notify();
 }
 
-function isRosterHello(
-  value: unknown,
-): value is { v: number; hostname: string; pubkey: string; serving?: unknown } {
+function isRosterHello(value: unknown): value is {
+  v: number;
+  hostname: string;
+  pubkey: string;
+  serving?: unknown;
+  ports?: unknown;
+} {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -202,10 +234,24 @@ function handleHello(payload: unknown, peerId: string) {
   }
 
   const prev = roster.get(peerId);
-  const rec = { peerId, hostname: payload.hostname, pubkey: payload.pubkey, ts: Date.now() };
+  const ports = sanitizeAdvertisedPorts(payload.ports);
+  const rec: RosterRec = {
+    peerId,
+    hostname: payload.hostname,
+    pubkey: payload.pubkey,
+    ports,
+    ts: Date.now(),
+  };
   roster.set(peerId, rec);
   byPubkey.set(payload.pubkey, peerId);
-  if (!prev || prev.hostname !== rec.hostname || prev.pubkey !== rec.pubkey) notify();
+  if (
+    !prev ||
+    prev.hostname !== rec.hostname ||
+    prev.pubkey !== rec.pubkey ||
+    !samePorts(prev.ports, rec.ports)
+  ) {
+    notify();
+  }
 }
 
 function sweepStale() {

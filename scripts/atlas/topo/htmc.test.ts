@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { filterHtmcSeries, HTMC_250K_SCALE, parseHtmcCsv } from "./htmc.ts";
+import {
+  dedupeHtmcByQuadYear,
+  filterHtmcSeries,
+  HTMC_250K_SCALE,
+  overviewCellsForSheets,
+  parseHtmcCsv,
+  topoTilePixelSize,
+} from "./htmc.ts";
 
 describe("USGS HTMC CSV parser", () => {
   test("parses quoted CSV fields, year fallback, and normalized headers", () => {
@@ -89,5 +96,78 @@ describe("USGS HTMC CSV parser", () => {
       "3",
       "5",
     ]);
+  });
+
+  test("parses real USGS historicaltopo.csv column names and prefers geotiff_url", () => {
+    const csv = [
+      "scan_id,map_name,primary_state,westbc,eastbc,northbc,southbc,date_on_map,imprint_year,map_scale,product_url,geotiff_url",
+      "305904,Andalusia,Alabama,-88.0,-86.0,32.0,31.0,1953,1973,250000,https://prod.test/al.pdf,https://tif.test/al.tif",
+    ].join("\n");
+
+    const sheets = parseHtmcCsv(csv);
+    expect(sheets).toEqual([
+      {
+        scanId: "305904",
+        mapName: "Andalusia",
+        scale: 250_000,
+        dateOnMap: 1953,
+        imprintYear: 1973,
+        year: 1953,
+        west: -88,
+        south: 31,
+        east: -86,
+        north: 32,
+        state: "Alabama",
+        downloadUrl: "https://tif.test/al.tif",
+      },
+    ]);
+  });
+
+  test("dedupes by (quad, year) preferring latest imprintYear and builds overview cells", () => {
+    const csv = [
+      "scan_id,map_name,primary_state,westbc,eastbc,northbc,southbc,date_on_map,imprint_year,map_scale,geotiff_url",
+      "10,Andalusia,Alabama,-88,-86,32,31,1953,1960,250000,https://t/10",
+      "20,Andalusia,Alabama,-88,-86,32,31,1953,1973,250000,https://t/20",
+      "30,Andalusia,Alabama,-88,-86,32,31,1970,1971,250000,https://t/30",
+      "40,Montgomery,Alabama,-88,-86,33,32,1965,1966,250000,https://t/40",
+    ].join("\n");
+
+    const deduped = dedupeHtmcByQuadYear(parseHtmcCsv(csv));
+    expect(deduped.map((s) => s.scanId)).toEqual(["20", "30", "40"]);
+
+    const cells = overviewCellsForSheets(deduped, 8, 4);
+    expect(cells).toHaveLength(2);
+    expect(cells[0]).toMatchObject({
+      west: -88,
+      south: 28,
+      east: -80,
+      north: 32,
+      year: 1970,
+    });
+    expect(cells[0]?.sheets.map((s) => s.scanId)).toEqual(["30"]);
+    expect(cells[1]).toMatchObject({
+      west: -88,
+      south: 32,
+      east: -80,
+      north: 36,
+      year: 1965,
+    });
+    expect(cells[1]?.sheets.map((s) => s.scanId)).toEqual(["40"]);
+
+    const csvTwoInSameCell = [
+      "scan_id,map_name,primary_state,westbc,eastbc,northbc,southbc,date_on_map,imprint_year,map_scale,geotiff_url",
+      "10,North Quad,Alabama,-88,-86,32,31,1970,1971,250000,https://t/10",
+      "20,South Quad,Alabama,-88,-86,31,30,1965,1966,250000,https://t/20",
+    ].join("\n");
+    const cellsWithBoth = overviewCellsForSheets(parseHtmcCsv(csvTwoInSameCell), 8, 4);
+    expect(cellsWithBoth).toHaveLength(1);
+    expect(cellsWithBoth[0]?.year).toBe(1970);
+    expect(cellsWithBoth[0]?.sheets.map((s) => s.scanId)).toEqual(["20", "10"]);
+  });
+
+  test("computes cos(midLat)-compensated multiples-of-8 pixel dimensions", () => {
+    expect(topoTilePixelSize(-88, 31, -86, 32, 400)).toEqual([680, 400]);
+    expect(topoTilePixelSize(-150, 60, -147, 61, 400)).toEqual([592, 400]);
+    expect(topoTilePixelSize(-73, 41, -72.9, 41.05, 100)).toEqual([64, 64]);
   });
 });

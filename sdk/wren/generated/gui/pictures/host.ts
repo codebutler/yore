@@ -35,12 +35,15 @@ export const membersCanvas = (o: M.Canvas): ClassImpl<typeof D.Canvas> => {
       backing: (a, _c) => {
         o.backing(a.width, a.height);
       },
+      isPixelated: (_a, _c) => o.isPixelated(),
       opaque: (a, _c) => {
         o.opaque(opt(a.value));
       },
+      isOpaque: (_a, _c) => o.isOpaque(),
       keepFocused: (a, _c) => {
         o.keepFocused(opt(a.value));
       },
+      isKeepFocused: (_a, _c) => o.isKeepFocused(),
       requestPointerLock: (_a, _c) => {
         o.requestPointerLock();
       },
@@ -103,6 +106,10 @@ export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
       metrics: (a, _c) => {
         o.metrics(((r) => ({ ...compact(r) }))(a.value));
       },
+      getMetrics: (_a, _c) => {
+        const r = o.getMetrics();
+        return nul(r);
+      },
       spec: (a, _c) => {
         o.spec(
           a.value == null
@@ -122,12 +129,21 @@ export const membersIcon = (o: M.Icon): ClassImpl<typeof D.Icon> => {
       inheritForeground: (a, _c) => {
         o.inheritForeground(opt(a.value));
       },
+      isInheritForeground: (_a, _c) => {
+        const r = o.isInheritForeground();
+        return nul(r);
+      },
       pictureShadow: (a, _c) => {
         o.pictureShadow(a.value == null ? null : revive(T_Color, a.value));
+      },
+      getPictureShadow: (_a, _c) => {
+        const r = o.getPictureShadow();
+        return nul(r);
       },
       syncing: (a, _c) => {
         o.syncing(a.value);
       },
+      isSyncing: (_a, _c) => o.isSyncing(),
     },
     events: { ...base.events },
   };
@@ -160,6 +176,7 @@ export const membersImage = (o: M.Image): ClassImpl<typeof D.Image> => {
       alt: (a, _c) => {
         o.alt(a.value);
       },
+      getAlt: (_a, _c) => o.getAlt(),
       fit: (a, _c) => {
         o.fit(a.value);
       },
@@ -231,6 +248,10 @@ export const membersAssistantCharacter = (
       },
       waveform: (a, _c) => {
         o.waveform(nul(a.value));
+      },
+      getWaveform: (_a, _c) => {
+        const r = o.getWaveform();
+        return ((value) => (value == null ? null : [...value]))(r);
       },
     },
     events: { ...base.events },

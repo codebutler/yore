@@ -90,10 +90,13 @@ export class FileTile extends Text {
   readonly #glyph: Icon;
   readonly #label: IconGridLabel;
   #iconSize = FILE_TILE_ICON;
+  #spec: IconSpec | null;
+  #syncing: FileTileSync = null;
 
   /** A tile named `title`, with the glyph `spec` (a plain file's when null). */
   private constructor(title: string, spec: IconSpec | null, badges: FileTileBadges) {
     super();
+    this.#spec = spec ?? "px-file";
     this.style("inline");
     this.#glyph = new Icon(spec ?? "px-file", {
       ...fileTileMetrics(FILE_TILE_ICON),
@@ -129,8 +132,18 @@ export class FileTile extends Text {
 
   /** A better glyph, once the file's content type is known. */
   spec(value: IconSpec | null): this {
+    this.#spec = value;
     this.#glyph.spec(value);
     return this;
+  }
+
+  /**
+   * The file's glyph (`spec`): a plain file's unless a better one was given.
+   *
+   * @wren-after-release Reading the glyph back comes to Wren after the release: a Wren result cannot yet be either a glyph name or a composite glyph.
+   */
+  getSpec(): IconSpec | null {
+    return this.#spec;
   }
 
   /** The size of the file's picture, in pixels (24 by default): its glyph
@@ -150,9 +163,15 @@ export class FileTile extends Text {
 
   /** The syncing badge, and the tooltip naming its direction. */
   syncing(value: FileTileSync): this {
+    this.#syncing = value;
     this.#glyph.syncing(value !== null);
     if (value) this.#glyph.tooltip(SYNC_TOOLTIP[value]);
     return this;
+  }
+
+  /** The direction the file is syncing in, or null where it is not. */
+  getSyncing(): FileTileSync {
+    return this.#syncing;
   }
 
   /** Edits the name in place: the new name, or null when the edit was

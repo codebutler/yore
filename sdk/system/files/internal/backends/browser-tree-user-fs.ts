@@ -3,6 +3,7 @@
 // The tree backend opens the existing tree or creates an empty one.
 
 import { TREE_OPFS_ROOT, TREE_SEED_MARKER } from "../../../../platform/browser-home-paths.ts";
+import { inventoryUserFs } from "../user-fs-inventory.ts";
 import { createIdbMetaStore } from "./idb-meta-store.ts";
 import { createMirroredMetaStore } from "./mirrored-meta-store.ts";
 import { createOpfsTree, createOpfsWriter } from "./opfs-tree.ts";
@@ -66,6 +67,10 @@ export async function createBrowserTreeUserFs(root: FileSystemDirectoryHandle) {
   const backend = createTreeUserFs(storage);
   return {
     ...backend,
+    /** Read-only logical inventory of the active OPFS Home for profile export. */
+    inventory() {
+      return inventoryUserFs(storage);
+    },
     async dispose() {
       try {
         await storage.dispose();

@@ -158,7 +158,8 @@
       "sources": [],
       "searches": [
         "dc-academic-en-7",
-        "dc2-900aus"
+        "dc2-900aus",
+        "usgs-pubs-ds62d"
       ]
     }
   },
@@ -324,10 +325,10 @@
       "format": "shapefile",
       "datum": "GDA94",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://d28rz98at9flks.cloudfront.net/64058/64058.zip",
-        "checked": "2026-11-24",
-        "method": "HEAD 200, 1,094,062,052 B"
+        "checked": "2026-12-09",
+        "method": "local ZIP verified at /Volumes/mediaz/Data/GIS/manual/ga-geodata-topo250k/series3/64058.zip (1,094,062,052 B, 719 entries)"
       },
       "licence": "CC BY 4.0 (GA default; not confirmed for this record)",
       "evidence": [
@@ -893,10 +894,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-1991-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-1991-gpkg/1991/asgc1991.gpkg (203,433,984 B)"
       },
       "evidence": [
         {
@@ -937,10 +938,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-1996-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-1996-gpkg/1996/asgc1996.gpkg (631,566,336 B)"
       },
       "evidence": [
         {
@@ -981,10 +982,10 @@
       "detail": "boundaries",
       "format": "GeoPackage",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.gov.au/data/dataset/asgc-2001-edition-boundaries",
-        "checked": "2026-11-25",
-        "method": "CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU."
+        "checked": "2026-12-09",
+        "method": "local GeoPackage verified at /Volumes/mediaz/Data/GIS/manual/asgc-2001-gpkg/2001/asgc2001.gpkg (963,979,264 B)"
       },
       "evidence": [
         {
@@ -1116,8 +1117,8 @@
       "availability": {
         "state": "manual",
         "url": "https://datashare.maps.vic.gov.au/search?md=13c53605-ee2a-50b5-b24b-b00087e7de71",
-        "checked": "2026-11-25",
-        "method": "CKAN API record read; the resources all point to Vic DataShare, whose robots.txt was not read"
+        "checked": "2026-12-09",
+        "method": "CKAN API record read; all 7 resources point to Vic DataShare whose robots.txt disallows /search* (checked 2026-12-09)"
       },
       "evidence": [
         {
@@ -2337,6 +2338,20 @@
         "region": "oceania"
       },
       "note": "Hema maps article (the capitalised title 404s): first HN1 navigator 2008, no CD-ROM."
+    },
+    {
+      "id": "usgs-pubs-ds62d",
+      "date": "2026-12-09",
+      "where": "pubs.usgs.gov/publication/ds62D",
+      "query": "USGS Data Series 62-D Global GIS database",
+      "language": "en",
+      "category": "academic",
+      "result": "none",
+      "note": "Fetched HTTP 200 (robots.txt allows /publication/ and /ds/): Global GIS database: Digital atlas of South Pacific (2001, 1:1M, USGS_DDS62D.zip 345 MB). Covers South Pacific Islands, not mainland Australia.",
+      "origin": {
+        "kind": "agent",
+        "region": "oceania"
+      }
     }
   ],
   "manual": [
@@ -2391,8 +2406,8 @@
     {
       "source": "vic-lga-1991-historic",
       "url": "https://datashare.maps.vic.gov.au/search?md=13c53605-ee2a-50b5-b24b-b00087e7de71",
-      "reason": "other",
-      "note": "Vic DataShare robots.txt not read; fetch by hand."
+      "reason": "robots",
+      "note": "Vic DataShare robots.txt Disallow: /search* (checked 2026-12-09); fetch by hand."
     },
     {
       "source": "geodata-topo-250k-s1-s2",
@@ -2418,23 +2433,13 @@
     {
       "category": "commercial",
       "language": "en",
-      "host": "devfeature-collection.sl.nsw.gov.au",
+      "host": "collection.sl.nsw.gov.au",
       "query": "State Library of NSW record 74Vvw6RODb0y (GEODATA 250K, 1996 CD-ROM)",
-      "error": "HTTP 502 Bad Gateway on /record/74Vvw6RODb0y (HTTP 500 earlier; record seen only in a search summary)",
+      "error": "HTTP 403 Forbidden on /robots.txt (devfeature alias returned 502; record seen in search summary only)",
       "attempts": [
         "2026-11-25 (time not logged) HTTP 500",
-        "2026-12-09T03:36Z /robots.txt HTTP 200 (Allow: /record/, Crawl-delay 10); GET /record/74Vvw6RODb0y -> HTTP 502 Bad Gateway"
-      ]
-    },
-    {
-      "category": "academic",
-      "language": "en",
-      "host": "pubs.usgs.gov",
-      "query": "USGS Data Series 62 publication page",
-      "error": "HTTP 403 to the page-reading tool; the /ds/ds62... paths 404",
-      "attempts": [
-        "2026-11-25 (time not logged) HTTP 403 (pubs.usgs.gov/publication/ds62D)",
-        "2026-11-25 (time not logged) HTTP 404 (pubs.usgs.gov/ds/62/, /ds/ds62/)"
+        "2026-12-09T03:36Z /robots.txt HTTP 200 (Allow: /record/, Crawl-delay 10); GET /record/74Vvw6RODb0y -> HTTP 502 Bad Gateway",
+        "2026-12-09 GET https://collection.sl.nsw.gov.au/robots.txt -> HTTP 403"
       ]
     },
     {

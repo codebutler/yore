@@ -22,6 +22,7 @@ import { widgetKernel } from "../widget-kernel-access.ts";
 import { Icon } from "./icon.ts";
 import { onCoreCodeFontChange } from "../../../platform/font-assets.ts";
 import { codeEditorType } from "../../../platform/renderer/code-editor-presentation.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a transcript line is: printed output, a result, an error, the echoed input, or a note. */
 export type ConsoleEntryKind = "stdout" | "result" | "error" | "input" | "info";
@@ -91,14 +92,15 @@ export class Console extends Widget {
   readonly #output = new Box();
   readonly #prompt: CodeEditor | null;
   readonly #promptIcon = new Icon("chevron-right").w(14).h(14);
-  readonly #subscribers: Array<(event: ConsoleSubmission) => unknown> = [];
-  readonly #historySubscribers: Array<(history: readonly string[]) => void> = [];
-  readonly #linkSubscribers: Array<(entry: ConsoleEntry) => void> = [];
-  readonly #promptSubscribers: Array<(text: string, replaced: boolean) => void> = [];
+  readonly #subscribers = new Listeners<(event: ConsoleSubmission) => unknown>();
+  readonly #historySubscribers = new Listeners<(history: readonly string[]) => void>();
+  readonly #linkSubscribers = new Listeners<(entry: ConsoleEntry) => void>();
+  readonly #promptSubscribers = new Listeners<(text: string, replaced: boolean) => void>();
   readonly #options: ConsoleOptions;
   #virtual: ListView<string> | null = null;
   #history: string[] = [];
   #recordHistory = true;
+  #continuation = false;
   #copyMenu: MenuHandle | null = null;
   #cursor = 0;
   #draft = "";
@@ -245,13 +247,13 @@ export class Console extends Widget {
    * @wren-design
    */
   onSubmit(handler: (event: ConsoleSubmission) => unknown): this {
-    this.#subscribers.push(handler);
+    this.#subscribers.add(handler);
     return this;
   }
 
   /** A linked entry (`ConsoleEntry.link`) was clicked. */
   onLinkActivate(handler: (entry: ConsoleEntry) => void): this {
-    this.#linkSubscribers.push(handler);
+    this.#linkSubscribers.add(handler);
     return this;
   }
 
@@ -259,6 +261,11 @@ export class Console extends Widget {
   recordHistory(enabled: boolean): this {
     this.#recordHistory = enabled;
     return this;
+  }
+
+  /** Whether entered lines join the history. */
+  isRecordHistory(): boolean {
+    return this.#recordHistory;
   }
 
   /** The lines entered so far, oldest first (what Up recalls). */
@@ -276,7 +283,7 @@ export class Console extends Widget {
 
   /** The history changed: a line was entered, or it was replaced. */
   onHistoryChange(handler: (history: readonly string[]) => void): this {
-    this.#historySubscribers.push(handler);
+    this.#historySubscribers.add(handler);
     return this;
   }
 
@@ -284,7 +291,7 @@ export class Console extends Widget {
    *  the Console — a submit's clear, a history recall — which the editor
    *  reports as no edit of its own. */
   onPromptChange(handler: (text: string, replaced: boolean) => void): this {
-    this.#promptSubscribers.push(handler);
+    this.#promptSubscribers.add(handler);
     return this;
   }
 
@@ -302,10 +309,16 @@ export class Console extends Widget {
 
   /** Marks the prompt as continuing an unfinished entry. */
   continuation(value: boolean): this {
+    this.#continuation = value;
     this.#promptIcon
       .name(value ? "more-horizontal" : "chevron-right")
       .foreground(value ? foregroundColor(0.45) : accentColor());
     return this;
+  }
+
+  /** Whether the prompt is marked as continuing an unfinished entry. */
+  isContinuation(): boolean {
+    return this.#continuation;
   }
 
   /** Empties the transcript. */
@@ -360,7 +373,7 @@ export class Console extends Widget {
     const prompt = requiredValue(this.#prompt, "console.ts: expected this.#prompt");
     this.#promptText = text;
     if (replace) prompt.setValue(text);
-    for (const handler of this.#promptSubscribers) handler(text, replace);
+    for (const handler of this.#promptSubscribers.values()) handler(text, replace);
   }
 
   /** Up on the prompt's first line / Down on its last: the history entry
@@ -390,14 +403,14 @@ export class Console extends Widget {
     this.#setPromptText("", true);
     if (this.#recordHistory && line.trim() && this.#history.at(-1) !== line) {
       this.#history.push(line);
-      for (const handler of this.#historySubscribers) handler(this.getHistory());
+      for (const handler of this.#historySubscribers.values()) handler(this.getHistory());
     }
     // The prompt was cleared. A busy submit does not record the line, but it
     // must still leave Up/Down at the empty field or the next draft is dropped.
     this.#cursor = this.#history.length;
     this.#draft = "";
     const event = Object.freeze({ line });
-    for (const handler of this.#subscribers) {
+    for (const handler of this.#subscribers.values()) {
       const completion = handler(event);
       if (completion instanceof Promise) {
         const pending: Promise<unknown> = completion;
@@ -484,7 +497,7 @@ export class Console extends Widget {
         .cursor("pointer")
         .hover(new Style().underline())
         .onClick(() => {
-          for (const fn of this.#linkSubscribers) fn(entry);
+          for (const fn of this.#linkSubscribers.values()) fn(entry);
         });
     }
     let measured = 0;

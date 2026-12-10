@@ -13,6 +13,8 @@ import { Canvas } from "./canvas.ts";
 import { EmptyState } from "./empty-state.ts";
 import { Window } from "./window.ts";
 import type { WebContentPage, WebContentSession } from "../engine-sessions.ts";
+import { Listeners } from "../listeners.ts";
+import { subscribed } from "../listeners.ts";
 
 /** A message as JSON, or undefined when it carries binary data or `undefined`. */
 function jsonMessage(message: WebViewMessage): JsonValue | undefined {
@@ -78,7 +80,7 @@ export class WebView extends Widget {
   #revision = 0;
   #overlay: EmptyState | null = null;
   readonly #navigation = new Set<(navigation: WebViewNavigation) => void>();
-  readonly #loads = new Set<() => void>();
+  readonly #loads = new Listeners<() => void>();
   readonly #messages = new Set<(message: WebViewMessage) => void>();
 
   /** An empty view. */
@@ -188,7 +190,7 @@ export class WebView extends Widget {
             this.#showOverlay(message);
           },
           loaded: () => {
-            for (const handler of this.#loads) handler();
+            for (const handler of this.#loads.values()) handler();
           },
           link: (href) => {
             for (const handler of this.#navigation) handler({ type: "link", href });
@@ -235,6 +237,11 @@ export class WebView extends Widget {
     return this;
   }
 
+  /** The address shown, or null where it shows none (or HTML text). */
+  getSource(): string | null {
+    return this.state.content.webSource ?? null;
+  }
+
   /** Follows a signal with the address. */
   bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
@@ -258,14 +265,22 @@ export class WebView extends Widget {
    * nothing — no scripts, a unique origin, no forms). A view never
    * sandboxed runs the page with the desktop's own permissions.
    */
-  sandbox(permits: WebViewSandbox): this {
+  sandbox(permits: WebViewSandbox | null): this {
     // Applies from the next page, as an iframe's sandbox attribute does.
-    this.#sandbox = {
-      ...(permits.scripts ? { scripts: true } : {}),
-      ...(permits.sameOrigin ? { sameOrigin: true } : {}),
-      ...(permits.forms ? { forms: true } : {}),
-    };
+    this.#sandbox =
+      permits === null
+        ? undefined
+        : {
+            ...(permits.scripts ? { scripts: true } : {}),
+            ...(permits.sameOrigin ? { sameOrigin: true } : {}),
+            ...(permits.forms ? { forms: true } : {}),
+          };
     return this.content({ webSandbox: this.#sandbox });
+  }
+
+  /** What the page may do, or null where the view was never sandboxed (the desktop's own permissions). */
+  getSandbox(): WebViewSandbox | null {
+    return this.#sandbox ?? null;
   }
 
   #onNavigation(handler: (navigation: WebViewNavigation) => void): this {
@@ -322,6 +337,9 @@ export class WebView extends Widget {
       if (message !== undefined) handler(message);
     };
     this.#messages.add(deliver);
+    subscribed(() => {
+      this.#messages.delete(deliver);
+    });
     return this.onWebViewMessageEvent((event) => {
       deliver(event.message);
     });

@@ -2,17 +2,26 @@
 // bindings source reduced to what its program reaches, and the entry that
 // binds them. The running package is session.test.ts's.
 import { afterAll, expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
+import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
+import { ICON_ASSETS } from "../../../../sdk/platform/icon-assets.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
+import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
+import { repository } from "./build.ts";
 import {
   bunCompilesAheadOfTime,
+  bundleBunWrenWorker,
   installedNodeTypes,
   mainEntrySource,
+  packagedResourceRootLines,
+  sharedUiAssets,
+  stageBundleAssets,
   writeAppPackage,
 } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
@@ -144,3 +153,211 @@ test("Node's types are looked for on disk, where ScriptC looks, not in Bun's ins
   await mkdir(join(installed, "app", "source"), { recursive: true });
   expect(installedNodeTypes(join(installed, "app", "source"))).toBe(true);
 });
+
+test("shared UI assets include core fonts, SVGs, packed .picon icons, manifests and cursors", () => {
+  const assets = new Set(sharedUiAssets());
+  for (const font of coreFontFilePaths()) expect(assets.has(font)).toBe(true);
+  for (const [, iconPath] of Object.entries(ICON_ASSETS)) expect(assets.has(iconPath)).toBe(true);
+  expect(assets.has("img/icons/manifest.json")).toBe(true);
+  expect([...assets].some((path) => path.endsWith(".picon"))).toBe(true);
+  expect([...assets].some((path) => path.startsWith("img/cursors/"))).toBe(true);
+});
+
+test("packaged entries carry Wren sources and credits and never bake in the build checkout", async () => {
+  const out = join(folder, "assets-check");
+  await mkdir(out);
+  const calc = await writeAppPackage("calc", join(out, "calc-package.ts"));
+  expect(calc.assets).toContain("vendor/wren/wren.wasm");
+  for (const file of STDLIB_FILES) expect(calc.assets).toContain(file);
+  for (const file of Object.values(STDLIB_MODULE_FILES)) expect(calc.assets).toContain(file);
+
+  const glyphs = await writeAppPackage("glyphs", join(out, "glyphs-package.ts"));
+  expect(glyphs.assets).toContain("img/icons/pixelarticons/LICENSE");
+
+  const calcMain = await mainEntrySource(calc, { bun: true });
+  const glyphsMain = await mainEntrySource(glyphs, { bun: true });
+  expect(calcMain).not.toContain(pathToFileURL(repository).href);
+  expect(glyphsMain).not.toContain(pathToFileURL(repository).href);
+  expect(calcMain).toContain("Resources/app");
+  expect(glyphsMain).toContain("Resources/app");
+}, 60_000);
+
+test("stageBundleAssets rejects paths that escape the repository root", async () => {
+  const out = join(folder, "stage-escape");
+  await mkdir(out);
+  expect(() => {
+    stageBundleAssets(repository, out, ["../outside.txt"]);
+  }).toThrow(/escapes/);
+});
+
+test("a relocated .app bundle resolves fonts, icons, Wren stdlib and wren.wasm from Contents/Resources/app", async () => {
+  const work = await realpath(await mkdtemp(join(tmpdir(), "yore-standalone-relocate-")));
+  try {
+    const source = join(work, "source");
+    const bundle = join(work, "Original.app");
+    const macos = join(bundle, "Contents/MacOS");
+    const appResources = join(bundle, "Contents/Resources/app");
+    await mkdir(source, { recursive: true });
+    await mkdir(macos, { recursive: true });
+    await mkdir(appResources, { recursive: true });
+
+    const wrenAssets = [
+      "vendor/wren/wren.wasm",
+      ...STDLIB_FILES,
+      ...Object.values(STDLIB_MODULE_FILES),
+    ];
+    stageBundleAssets(repository, appResources, [
+      ...coreFontFilePaths(),
+      "img/icons/manifest.json",
+      "img/icons/pixelarticons/close.svg",
+      "img/icons/pixelarticons-pro/pin.picon",
+      ...wrenAssets,
+    ]);
+
+    // Stamp unique sentinels into the bundle's own copies (never the checkout)
+    // so the test proves the running binary reads strictly from the bundle.
+    const wrenSentinel = "// bundled-wren-sentinel-2704";
+    const ensurePath = join(appResources, "sdk/wren/stdlib/ensure.wren");
+    await writeFile(ensurePath, `${wrenSentinel}\n${await readFile(ensurePath, "utf8")}`);
+    const iconManifestPath = join(appResources, "img/icons/manifest.json");
+    await writeFile(iconManifestPath, JSON.stringify({ sentinel: "bundled-icon-2704" }));
+
+    const workerPath = await bundleBunWrenWorker(source);
+    const entry = join(source, "probe.ts");
+    await writeFile(
+      entry,
+      [
+        ...packagedResourceRootLines(),
+        'import { readFile } from "node:fs/promises";',
+        'import { join } from "node:path";',
+        'import { fileURLToPath } from "node:url";',
+        'import { Worker } from "node:worker_threads";',
+        `const { loadCoreFontAssets } = await import(${JSON.stringify(join(repository, "sdk/platform/font-assets.ts"))});`,
+        `const { loadStdlibSource, loadStdlibModules } = await import(${JSON.stringify(join(repository, "sdk/wren/stdlib.ts"))});`,
+        `const { bindGeneratedBindingsSource } = await import(${JSON.stringify(join(repository, "sdk/wren/generated-bindings-source.ts"))});`,
+        'const rootUrl = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));',
+        'if (typeof rootUrl !== "string") throw new Error("Missing packaged resource root");',
+        "const rootDir = fileURLToPath(rootUrl);",
+        "const readAsset = async (path: string) => {",
+        "  const bytes = await readFile(join(rootDir, path));",
+        "  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);",
+        "};",
+        "const fonts = await loadCoreFontAssets(readAsset);",
+        'const manifest = JSON.parse(new TextDecoder().decode(await readAsset("img/icons/manifest.json")));',
+        'const svgBytes = (await readAsset("img/icons/pixelarticons/close.svg")).byteLength;',
+        'const piconBytes = (await readAsset("img/icons/pixelarticons-pro/pin.picon")).byteLength;',
+        "const release = bindGeneratedBindingsSource({",
+        '  name: "RelocationProbe",',
+        "  complete: false,",
+        '  modules: ["std/json"],',
+        "  generated: [],",
+        "  libraryModules: [],",
+        "  load: () => Promise.resolve([]),",
+        "});",
+        'const bootstrap = await loadStdlibSource(["std/json"]);',
+        'const modules = await loadStdlibModules(["std/json"]);',
+        "release();",
+        'const worker = new Worker("./wren-worker.mjs");',
+        "const writes: string[] = [];",
+        "const workerResult = await new Promise<{ initOk: boolean; evalOk: boolean; output: string }>((resolve, reject) => {",
+        "  let initOk = false;",
+        '  worker.on("error", reject);',
+        '  worker.on("message", (msg: { type: string; id?: number; error?: string; text?: string; result?: number }) => {',
+        '    if (msg.type === "write" && msg.text) writes.push(msg.text);',
+        '    if (msg.type === "result" && msg.id === 1) {',
+        "      if (msg.error) return reject(new Error(msg.error));",
+        "      initOk = true;",
+        '      worker.postMessage({ type: "interpret", id: 2, source: \'import "std/json" for JSON\\nSystem.print(JSON.stringify([2 + 3]))\' });',
+        '    } else if (msg.type === "result" && msg.id === 2) {',
+        "      if (msg.error) return reject(new Error(msg.error));",
+        '      resolve({ initOk, evalOk: msg.result === 0, output: writes.join("").trim() });',
+        "    }",
+        "  });",
+        '  worker.postMessage({ type: "init", id: 1, bootstrap, modules });',
+        "});",
+        "await worker.terminate();",
+        "console.log(JSON.stringify({",
+        "  rootUrl,",
+        "  fontCount: Object.keys(fonts.faces).length,",
+        "  iconSentinel: manifest.sentinel,",
+        "  svgBytes,",
+        "  piconBytes,",
+        `  hasWrenSentinel: bootstrap.includes(${JSON.stringify(wrenSentinel)}),`,
+        '  hasJsonModule: typeof modules["std/json"] === "string" && modules["std/json"].length > 0,',
+        "  workerResult,",
+        "}));",
+        "",
+      ].join("\n"),
+    );
+
+    const build = await Bun.build({
+      entrypoints: [entry, workerPath],
+      target: "bun",
+      compile: {
+        outfile: join(macos, "Probe"),
+        autoloadDotenv: false,
+        autoloadBunfig: false,
+      },
+      plugins: [compiledResourcePaths(repository)],
+    });
+    expect(build.success).toBe(true);
+
+    // Delete the build source and relocate the .app bundle to a path with
+    // spaces and Unicode, completely outside the checkout.
+    await rm(source, { recursive: true, force: true });
+    const relocated = join(work, "Relocated ü App.app");
+    await rename(bundle, relocated);
+
+    const proc = Bun.spawn([join(relocated, "Contents/MacOS/Probe")], {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stdout, stderr, exit] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+    const result = JSON.parse(stdout) as {
+      rootUrl: string;
+      fontCount: number;
+      iconSentinel: string;
+      svgBytes: number;
+      piconBytes: number;
+      hasWrenSentinel: boolean;
+      hasJsonModule: boolean;
+      workerResult: { initOk: boolean; evalOk: boolean; output: string };
+    };
+    expect(result.rootUrl).toBe(
+      pathToFileURL(join(relocated, "Contents/Resources/app") + "/").href,
+    );
+    expect(result.fontCount).toBeGreaterThanOrEqual(16);
+    expect(result.iconSentinel).toBe("bundled-icon-2704");
+    expect(result.svgBytes).toBeGreaterThan(0);
+    expect(result.piconBytes).toBeGreaterThan(0);
+    expect(result.hasWrenSentinel).toBe(true);
+    expect(result.hasJsonModule).toBe(true);
+    expect(result.workerResult).toEqual({ initOk: true, evalOk: true, output: "[5]" });
+
+    // Removing the bundle's own wren.wasm must break the relocated worker
+    // (proving it never falls back to the build checkout's copy).
+    await rm(join(relocated, "Contents/Resources/app/vendor/wren/wren.wasm"));
+    const missingWasm = Bun.spawn([join(relocated, "Contents/MacOS/Probe")], {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [, missingStderr, missingExit] = await Promise.all([
+      new Response(missingWasm.stdout).text(),
+      new Response(missingWasm.stderr).text(),
+      missingWasm.exited,
+    ]);
+    expect(missingExit).not.toBe(0);
+    expect(missingStderr).toContain("wren.wasm");
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}, 60_000);

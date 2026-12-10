@@ -20,11 +20,13 @@ export type WlToPage =
       /** The size of the first frame, which this message is sent with. */
       width?: number;
       height?: number;
+      /** Set when reopening a previously unmapped toplevel surface. */
+      remap?: true;
     }
-  | { w: "drawn" | "move"; id: string }
+  | { w: "drawn" | "move" | "focus-request"; id: string }
   | { w: "decoration"; id: string; clientDecorated: boolean }
   | { w: "resize-request"; id: string; edges: number }
-  | { w: "maximize" | "fullscreen" | "minimize"; id: string; on: boolean }
+  | { w: "maximize" | "fullscreen" | "minimize" | "attention"; id: string; on: boolean }
   | {
       w: "size-limits";
       id: string;

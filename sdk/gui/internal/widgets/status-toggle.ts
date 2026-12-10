@@ -4,6 +4,7 @@ import { Style } from "../style.ts";
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { accentColor, foregroundColor, transparentColor } from "./widget.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a status-bar toggle shows: its glyph (and, optionally, another while
  *  it is off) and the tooltip for each state, which says what a click does. */
@@ -47,7 +48,7 @@ export interface StatusToggleLook {
 export class StatusToggle extends Button {
   #look: StatusToggleLook;
   #icon: Icon;
-  #handlers: ((on: boolean) => void)[] = [];
+  readonly #handlers = new Listeners<(on: boolean) => void>();
 
   /** Makes a toggle, off, with its glyphs and tooltips (a sidebar's, when none are given). */
   constructor(look: StatusToggleLook = { icon: "sidebar", tipOn: "Hide", tipOff: "Show" }) {
@@ -68,7 +69,7 @@ export class StatusToggle extends Button {
       .onClick(() => {
         const on = !this.isPressed();
         this.pressed(on);
-        for (const handler of this.#handlers) handler(on);
+        for (const handler of this.#handlers.values()) handler(on);
       })
       .child(this.#icon);
     this.pressed(false);
@@ -89,7 +90,7 @@ export class StatusToggle extends Button {
    * @wren-design
    */
   onToggle(handler: (on: boolean) => void): this {
-    this.#handlers.push(handler);
+    this.#handlers.add(handler);
     return this;
   }
 }

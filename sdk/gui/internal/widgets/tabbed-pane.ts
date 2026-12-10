@@ -9,6 +9,7 @@ import { structuralLimit } from "./structural-input-limit-error.ts";
 import type { TabOption, TabsOptions, TabsVariant } from "./tabs-types.ts";
 import { Widget } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { Listeners } from "../listeners.ts";
 
 /** A tab control: a strip of tabs over the pages they show, one widget.
  *
@@ -57,7 +58,7 @@ export class TabbedPane<T extends string = string> extends Widget {
   readonly panes: Box;
 
   readonly #current: Signal<T | "">;
-  readonly #changeCallbacks: Array<(value: T) => void> = [];
+  readonly #changeCallbacks = new Listeners<(value: T) => void>();
   readonly #fill: TabStripFill<T>;
   /** Whether it was made with no tabs. */
   readonly #none = signal(false);
@@ -87,7 +88,7 @@ export class TabbedPane<T extends string = string> extends Widget {
     this.#current = current;
     widgetKernel(this.strip).semantics({ role: "tablist" });
     this.#fill = fillTabStrip(this.strip, options, current, variant, (value) => {
-      for (const callback of this.#changeCallbacks) callback(value);
+      for (const callback of this.#changeCallbacks.values()) callback(value);
     });
     this.#none.set(options.length === 0);
     // Keep the page's intrinsic size when the parent sizes itself from its
@@ -180,7 +181,7 @@ export class TabbedPane<T extends string = string> extends Widget {
    * @wren-design
    */
   onChange(callback: (value: T) => void): this {
-    this.#changeCallbacks.push(callback);
+    this.#changeCallbacks.add(callback);
     return this;
   }
 }

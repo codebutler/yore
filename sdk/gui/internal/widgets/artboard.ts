@@ -17,6 +17,7 @@ import { Box } from "./box.ts";
 import { type DesignItem, type DesignSurface, makeDesignSurface } from "./design-surface.ts";
 import { type WindowFramePreview, makeWindowFramePreview } from "./window-frame-preview.ts";
 import { type PointerSample, Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** A surface size, in pixels. */
 export interface ArtboardSize {
@@ -39,9 +40,13 @@ export type ArtboardEdge = "right" | "bottom" | "corner";
 /** Fixed decoration the surface draws around its sized box (a window frame
  *  around a form's client area), in px. */
 export interface ArtboardInsets {
+  /** The decoration left of the box, in pixels. */
   readonly left: number;
+  /** The decoration above the box, in pixels. */
   readonly top: number;
+  /** The decoration right of the box, in pixels. */
   readonly right: number;
+  /** The decoration below the box, in pixels. */
   readonly bottom: number;
 }
 
@@ -118,7 +123,7 @@ export class Artboard extends Widget {
   #margin = INSET;
   #resize: Required<Pick<ArtboardResizeOptions, "snap">> & ArtboardResizeOptions = { snap: 1 };
   #drag: Drag | null = null;
-  #onResize: ((change: ArtboardResize) => void) | null = null;
+  readonly #onResize = new HandlerSlot<(change: ArtboardResize) => void>();
   /** The surface last given (`surface`, `designSurface`, `windowFrame`). */
   #surface: Widget | null = null;
 
@@ -256,6 +261,11 @@ export class Artboard extends Widget {
     return this;
   }
 
+  /** The space between the backdrop's bevel and the surface (`surfaceMargin`), in pixels. */
+  getSurfaceMargin(): number {
+    return this.#margin;
+  }
+
   /** A decoration the surface draws around its bound size — a window frame
    *  around a form. The bound size, snapping, limits and reported sizes stay
    *  the inner box's; the artboard makes room for the decoration and puts the
@@ -269,6 +279,11 @@ export class Artboard extends Widget {
     };
     this.#place();
     return this;
+  }
+
+  /** The decoration around the surface's bound size (`surfaceInsets`). */
+  getSurfaceInsets(): ArtboardInsets {
+    return this.#insets;
   }
 
   /** Follows a signal with the surface's decoration (`surfaceInsets`). */
@@ -329,7 +344,7 @@ export class Artboard extends Widget {
    * @wren-design
    */
   onSurfaceResize(handler: (change: ArtboardResize) => void): this {
-    this.#onResize = handler;
+    this.#onResize.set(handler);
     return this;
   }
 
@@ -362,7 +377,7 @@ export class Artboard extends Widget {
     this.#drag = null;
     this.#outline.setHidden(true);
     for (const handle of this.#handles) handle.widget.opacity(0);
-    this.#onResize?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
+    this.#onResize.get()?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
   }
 
   #wire(edge: ArtboardEdge, widget: Box): void {
@@ -373,7 +388,7 @@ export class Artboard extends Widget {
       this.#outline.setHidden(true);
       for (const handle of this.#handles) handle.widget.opacity(0);
       const size = phase === "commit" ? drag : drag.start;
-      this.#onResize?.({ width: size.width, height: size.height, phase });
+      this.#onResize.get()?.({ width: size.width, height: size.height, phase });
     };
     widget.onPointer((p) => {
       if (p.phase === "down") {
@@ -418,7 +433,7 @@ export class Artboard extends Widget {
         drag.height = height;
         const outer = this.#outer({ width, height });
         this.#outline.w(outer.width).h(outer.height);
-        this.#onResize?.({ width, height, phase: "preview" });
+        this.#onResize.get()?.({ width, height, phase: "preview" });
       }
       return undefined;
     });

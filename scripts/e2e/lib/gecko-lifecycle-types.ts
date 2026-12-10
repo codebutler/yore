@@ -6,6 +6,7 @@ export interface LifecycleInstance {
   ready: boolean;
   settled: boolean;
   script: unknown;
+  audio?: { state: "running" | "closed" } | null;
   heap?: WeakRef<ArrayBufferLike>;
   destroyStartedAt?: number;
   destroyReturnedAt?: number;

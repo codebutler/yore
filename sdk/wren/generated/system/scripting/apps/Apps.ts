@@ -82,5 +82,37 @@ export const Apps = defineService("Apps", {
         docs: '`options`: `{"timeout": ms}` aborts with TIMEOUT when the verb takes\nlonger (it still finishes); `{"window": id or title}` raises that window\nfirst, so the verb acts on it.\n\n```wren\nimport "system/scripting/apps" for Apps\nvar fiber = Fiber.new { Apps.tell("calc", "press", {"key": "7"}) }\nfiber.try()\nif (fiber.error != null) System.print("Couldn\'t use Calc: %(fiber.error)")\n```',
       },
     ),
+    tellBin: method(
+      {
+        id: t.string,
+        verb: t.string,
+        args: t.optional(t.any),
+        bytes: t.optional(t.bytes),
+        options: t.optional(
+          t.record({ timeout: t.optional(t.num), window: t.optional(t.string) }, "TellOptions"),
+        ),
+      },
+      t.bytes,
+      "Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.",
+      {
+        docs: 'Rides the binary host channel (`Host.callBin`) so arbitrary bytes cross without\nUTF-8 transcoding or JSON escaping. When `bytes` is provided, it is placed into\nthe verb\'s declared `bytes` argument (or `"bytes"` if the verb has no manifest\ndeclaration).\n\n```wren\nimport "system/scripting/apps" for Apps\nvar fiber = Fiber.new { Apps.tellBin("paint", "exportPng") }\nfiber.try()\nif (fiber.error != null) System.print("Couldn\'t export: %(fiber.error)")\n```',
+      },
+    ),
+    tellBytes: method(
+      {
+        id: t.string,
+        verb: t.string,
+        bytes: t.bytes,
+        args: t.optional(t.any),
+        options: t.optional(
+          t.record({ timeout: t.optional(t.num), window: t.optional(t.string) }, "TellOptions"),
+        ),
+      },
+      t.any,
+      "Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.",
+      {
+        docs: 'Rides the binary host channel (`Host.callBin`) so `bytes` crosses without UTF-8\ntranscoding or JSON escaping, then decodes the verb\'s JSON response. `bytes` is\nplaced into the verb\'s declared `bytes` argument (or `"bytes"` when undeclared).\n\n```wren\nimport "system/scripting/apps" for Apps\nvar fiber = Fiber.new { Apps.tellBytes("paint", "importPng", "\\x89PNG", {"name": "dot.png"}) }\nfiber.try()\nif (fiber.error != null) System.print("Couldn\'t import: %(fiber.error)")\n```',
+      },
+    ),
   },
 });

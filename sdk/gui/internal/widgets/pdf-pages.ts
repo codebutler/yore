@@ -35,6 +35,7 @@ import { Box } from "./box.ts";
 import { EmptyNote } from "./empty-note.ts";
 import { PdfPageView } from "./pdf-page-view.ts";
 import { itemAt, requiredItem } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 export type { PdfOutlineEntry } from "../../../platform/pdf.ts";
 export type { PdfFit } from "../pdf-layout.ts";
@@ -198,12 +199,12 @@ export class PdfPages extends Widget {
   /** The page whose current highlight is to be centred once it is placed. */
   #revealPage: number | null = null;
 
-  readonly #loadHandlers: ((document: PdfDocumentInfo) => void)[] = [];
-  readonly #loadErrorHandlers: ((error: PdfLoadError) => void)[] = [];
-  readonly #passwordHandlers: ((request: PdfPasswordRequest) => void)[] = [];
-  readonly #pageHandlers: ((page: number) => void)[] = [];
-  readonly #zoomHandlers: ((zoom: number, fit: PdfFit | null) => void)[] = [];
-  readonly #findHandlers: ((results: PdfFindResults) => void)[] = [];
+  readonly #loadHandlers = new Listeners<(document: PdfDocumentInfo) => void>();
+  readonly #loadErrorHandlers = new Listeners<(error: PdfLoadError) => void>();
+  readonly #passwordHandlers = new Listeners<(request: PdfPasswordRequest) => void>();
+  readonly #pageHandlers = new Listeners<(page: number) => void>();
+  readonly #zoomHandlers = new Listeners<(zoom: number, fit: PdfFit | null) => void>();
+  readonly #findHandlers = new Listeners<(results: PdfFindResults) => void>();
 
   /** Pages with no document, fitted to their width. */
   constructor() {
@@ -281,7 +282,7 @@ export class PdfPages extends Widget {
 
   #loadFailed(message: string): void {
     const failure: PdfLoadError = { reason: "invalid", message };
-    for (const handler of this.#loadErrorHandlers) handler(failure);
+    for (const handler of this.#loadErrorHandlers.values()) handler(failure);
   }
 
   #openWith(services: UiHostServices, bytes: Uint8Array, seq: number): void {
@@ -301,7 +302,7 @@ export class PdfPages extends Widget {
               return;
             }
             this.#password = { seq, answer: resolve };
-            for (const handler of this.#passwordHandlers) handler({ retry });
+            for (const handler of this.#passwordHandlers.values()) handler({ retry });
           }),
       })
       .then(
@@ -317,7 +318,7 @@ export class PdfPages extends Widget {
             error instanceof PdfOpenError
               ? { reason: error.reason, message: error.message }
               : { reason: "invalid", message: pdfFailureMessage(error) };
-          for (const handler of this.#loadErrorHandlers) handler(failure);
+          for (const handler of this.#loadErrorHandlers.values()) handler(failure);
         },
       );
   }
@@ -487,20 +488,20 @@ export class PdfPages extends Widget {
    * @wren-design
    */
   onLoad(handler: (document: PdfDocumentInfo) => void): this {
-    this.#loadHandlers.push(handler);
+    this.#loadHandlers.add(handler);
     return this;
   }
 
   /** The document did not open. */
   onLoadError(handler: (error: PdfLoadError) => void): this {
-    this.#loadErrorHandlers.push(handler);
+    this.#loadErrorHandlers.add(handler);
     return this;
   }
 
   /** The document wants a password: answer with `password` or
    *  `cancelPassword`. */
   onPasswordRequest(handler: (request: PdfPasswordRequest) => void): this {
-    this.#passwordHandlers.push(handler);
+    this.#passwordHandlers.add(handler);
     return this;
   }
 
@@ -510,20 +511,20 @@ export class PdfPages extends Widget {
    * @wren-design
    */
   onPageChange(handler: (page: number) => void): this {
-    this.#pageHandlers.push(handler);
+    this.#pageHandlers.add(handler);
     return this;
   }
 
   /** The zoom changed (1 is 100%): a new fit or zoom, or a fit's zoom
    *  after the view changed size. `fit` is null for a fixed zoom. */
   onZoomChange(handler: (zoom: number, fit: PdfFit | null) => void): this {
-    this.#zoomHandlers.push(handler);
+    this.#zoomHandlers.add(handler);
     return this;
   }
 
   /** `find` finished looking. */
   onFindResults(handler: (results: PdfFindResults) => void): this {
-    this.#findHandlers.push(handler);
+    this.#findHandlers.add(handler);
     return this;
   }
 
@@ -550,7 +551,7 @@ export class PdfPages extends Widget {
     this.#scrollTo(0, false);
     this.#scrollTop = 0;
     // The document first, so the page in view arrives with its page count.
-    for (const handler of this.#loadHandlers) handler({ pages: sizes.length, outline });
+    for (const handler of this.#loadHandlers.values()) handler({ pages: sizes.length, outline });
     this.#setPage(0, true);
     if (this.#query) void this.#runSearch(this.#query);
     const pending = this.#pendingNavigation;
@@ -601,7 +602,7 @@ export class PdfPages extends Widget {
       });
       this.#drawNear();
     }
-    for (const handler of this.#zoomHandlers) handler(this.#zoomScale, this.#fit);
+    for (const handler of this.#zoomHandlers.values()) handler(this.#zoomScale, this.#fit);
   }
 
   /** Draws the pages near the view (a fit waits for the view's size). */
@@ -656,7 +657,7 @@ export class PdfPages extends Widget {
     const page = Math.max(0, Math.min(this.#views.length - 1, index));
     const changed = page !== this.#page.get();
     this.#page.set(page);
-    if (changed || always) for (const handler of this.#pageHandlers) handler(page);
+    if (changed || always) for (const handler of this.#pageHandlers.values()) handler(page);
   }
 
   // ── find ──
@@ -699,7 +700,7 @@ export class PdfPages extends Widget {
       matches: this.#matches.map((m) => m.found),
       current: this.#current,
     };
-    for (const handler of this.#findHandlers) handler(results);
+    for (const handler of this.#findHandlers.values()) handler(results);
   }
 
   /** Hands each page its matches. */

@@ -42,6 +42,7 @@ import {
 import { WindowTitleLabel } from "../window-frame/title-label.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { WindowToolbar } from "./window-toolbar.ts";
+import { HandlerSlot, Listeners } from "../listeners.ts";
 
 /** The frame a window wears. `sizable` is the ordinary resizable window;
  *  `fixed` cannot be resized or maximized; `dialog` also has no minimize or
@@ -73,14 +74,19 @@ export interface WindowFrameToolbar {
 /** A closed description of a window's chrome. Buttons default to shown and
  *  are then limited by the border (a `dialog` never shows maximize). */
 export interface WindowFrameLook {
+  /** The text in the titlebar. */
   readonly title: string;
   /** Active windows wear the striped titlebar; inactive ones fade. Default true. */
   readonly active?: boolean;
+  /** The kind of frame: sizable, fixed, dialog, tool or none. */
   readonly border?: WindowFrameBorder;
   /** A compact utility titlebar on any border. `tool` implies it. */
   readonly utility?: boolean;
+  /** Whether the close button shows. */
   readonly close?: boolean;
+  /** Whether the minimize button shows. */
   readonly minimize?: boolean;
+  /** Whether the maximize button shows. */
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
@@ -89,6 +95,7 @@ export interface WindowFrameLook {
   readonly toolbar?: WindowFrameToolbar;
   /** Document title casing and icon. */
   readonly document?: boolean;
+  /** The document icon beside the title, by name. */
   readonly documentIcon?: string;
 }
 
@@ -124,8 +131,11 @@ export interface WindowFrameInsets {
   readonly bottom: number;
 }
 
+/** A window's client box: its body's size, in pixels. */
 export interface WindowFrameClientSize {
+  /** The body's width, in pixels. */
   readonly width: number;
+  /** The body's height, in pixels. */
   readonly height: number;
 }
 
@@ -212,14 +222,14 @@ export class WindowFramePreview extends Widget {
   #chrome: WindowChrome = { titlebar: null, resizeHandle: null };
   #label: WindowTitleLabel | null = null;
   #structure = "";
-  #onTitlebarPress: ((sample: PressSample) => void) | null = null;
-  #onToolbarPress: ((sample: PressSample) => void) | null = null;
+  readonly #onTitlebarPress = new HandlerSlot<(sample: PressSample) => void>();
+  readonly #onToolbarPress = new HandlerSlot<(sample: PressSample) => void>();
   /** The toolbar to draw (null: none), and the slot that holds its strip. */
   readonly #toolbar = signal<WindowFrameToolbar | null>(null);
   #slot: Box | null = null;
   /** The strip's laid-out height while the slot is in the frame. */
   #slotHeight = 0;
-  readonly #onInsets: ((insets: WindowFrameInsets) => void)[] = [];
+  readonly #onInsets = new Listeners<(insets: WindowFrameInsets) => void>();
 
   /** A frame around `client`. */
   private constructor(client: Widget) {
@@ -237,6 +247,7 @@ export class WindowFramePreview extends Widget {
 
   /** The chrome to draw. A title-only change retitles in place. */
   look(look: WindowFrameLook): this {
+    this.#look = look;
     // The picture's own state is not what a bound look follows.
     untrack(() => {
       this.#rebuild(look);
@@ -246,16 +257,32 @@ export class WindowFramePreview extends Widget {
     return this;
   }
 
+  /** The chrome it draws (`look`). */
+  getLook(): WindowFrameLook {
+    return this.#look;
+  }
+
+  #look: WindowFrameLook = { title: "" };
+
   /** Follows a signal with the chrome to draw (`look`). */
   bindLook(look: ReadSignal<WindowFrameLook>): this {
     return this.own(effect(() => this.look(look.get())));
   }
 
   /** The client box — the window's body size, not its outer size. */
-  clientSize(size: WindowFrameClientSize): this {
-    this.#client.w(size.width).h(size.height);
+  clientSize(size: WindowFrameClientSize | null): this {
+    this.#clientSize = size;
+    if (size === null) this.#client.w(null).h(null);
+    else this.#client.w(size.width).h(size.height);
     return this;
   }
+
+  /** The client box's size (`clientSize`), or null where it sizes to its content. */
+  getClientSize(): WindowFrameClientSize | null {
+    return this.#clientSize;
+  }
+
+  #clientSize: WindowFrameClientSize | null = null;
 
   /** Follows a signal with the client box's size (`clientSize`). */
   bindClientSize(size: ReadSignal<WindowFrameClientSize>): this {
@@ -270,20 +297,20 @@ export class WindowFramePreview extends Widget {
   /** The frame's metrics changed with its look (an artboard hosting the
    *  picture follows them itself). */
   onInsetsChange(handler: (insets: WindowFrameInsets) => void): this {
-    this.#onInsets.push(handler);
+    this.#onInsets.add(handler);
     return this;
   }
 
   /** A press on the titlebar (its buttons included — they do not act). */
   onTitlebarPress(handler: (sample: PressSample) => void): this {
-    this.#onTitlebarPress = handler;
+    this.#onTitlebarPress.set(handler);
     return this;
   }
 
   /** A press on the toolbar strip (its buttons included — they do not act):
    *  where a designer opens its toolbar's customizer. */
   onToolbarPress(handler: (sample: PressSample) => void): this {
-    this.#onToolbarPress = handler;
+    this.#onToolbarPress.set(handler);
     return this;
   }
 
@@ -314,7 +341,7 @@ export class WindowFramePreview extends Widget {
           widgetKernel(part).paint(FRAME_INACTIVE_PAINT);
       }
       if (look.active === false) widgetKernel(titlebar).paint(FRAME_INACTIVE_PAINT);
-      titlebar.onClick((sample) => this.#onTitlebarPress?.(sample));
+      titlebar.onClick((sample) => this.#onTitlebarPress.get()?.(sample));
     }
     resizeHandle?.noPointer();
     this.opacity(look.active === false ? FRAME_INACTIVE_OPACITY : 1);
@@ -338,7 +365,7 @@ export class WindowFramePreview extends Widget {
     const now = this.#insetsNow();
     if (JSON.stringify(this.#told) === JSON.stringify(now)) return;
     this.#told = now;
-    for (const handler of this.#onInsets) handler(now);
+    for (const handler of this.#onInsets.values()) handler(now);
   }
 
   #slotShown(): boolean {
@@ -382,7 +409,7 @@ export class WindowFramePreview extends Widget {
     const slot = new Box()
       .flexNone()
       .child(strip)
-      .onClick((sample) => this.#onToolbarPress?.(sample))
+      .onClick((sample) => this.#onToolbarPress.get()?.(sample))
       .onResize((sample) => {
         if (sample.id !== slot.id) return;
         this.#slotHeight = Math.round(sample.height);

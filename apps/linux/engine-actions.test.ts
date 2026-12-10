@@ -97,8 +97,10 @@ test("an unavailable Debian image offers nix-wasm and says why", async () => {
     ["nommu", false],
   ]);
   expect(asked).toHaveLength(3);
-  for (const message of asked)
+  for (const message of asked) {
     expect(message).toStartWith("The Debian system image isn't available right now: ");
+    expect(message).toEndWith("Use nix-wasm until Linux quits?");
+  }
   expect(asked[0]).toContain("hasn't been published yet");
   expect(asked[2]).toContain("newer Linux engine");
 });

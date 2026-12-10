@@ -91,6 +91,11 @@ export class Image extends Widget {
     return this.content({ imageAlt: value });
   }
 
+  /** The text that describes the picture ("" for none). */
+  getAlt(): string {
+    return this.state.content.imageAlt ?? "";
+  }
+
   /**
    * Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).
    *

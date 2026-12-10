@@ -9,7 +9,7 @@ Generated from `docs/superpowers/specs/atlas-manual-downloads.json` by `bun scri
 - Keep the original file names. Do not unzip anything.
 - Login-gated downloads go in the same structure.
 - Done check: dropping a file in place is all there is to do. The script reports present, missing and wrong-size files; it compares sizes only where the size is exact, allows ±15% where it is approximate, and only looks for the file where it is unknown. `--mkdirs` creates every folder.
-- 33 single files, 3.06 GB where the size is known (3 unknown), plus 167 folders of many files (12,794 tiles counted).
+- 33 single files, 3.06 GB where the size is known (3 unknown), plus 172 folders of many files (12,794 tiles counted).
 - URLs, sizes and robots rules checked 2026-11-25. Atlas code never fetches any of these URLs.
 
 ## Robots-forbidden or challenged, no account needed
@@ -26,8 +26,9 @@ Highest value first.
 - Gotchas: www12.statcan.gc.ca answers scripts with a Cloudflare challenge (403, cf-mitigated). A 2017 Wayback copy exists with the same size: https://web.archive.org/web/20170720015130id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip (whether to use it is the owner's call).
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/statcan-rnf/2005/`
+- Obtained: 2026-11-25
 
-- [ ] `grnf000r05a_e.zip` (242.5 MB, 254,323,291 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip
+- [x] `grnf000r05a_e.zip` (242.5 MB, 254,323,291 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r05a_e.zip
 
 ### Statistics Canada Road Network File, 2006 Census (Canada, English, ArcGIS)
 
@@ -37,8 +38,9 @@ Highest value first.
 - Gotchas: Size is the Wayback copy's (Last-Modified 2006-09-28): https://web.archive.org/web/20170719134314id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r06a_e.zip
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/statcan-rnf/2006/`
+- Obtained: 2026-11-25
 
-- [ ] `grnf000r06a_e.zip` (209.1 MB, 219,260,850 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r06a_e.zip
+- [x] `grnf000r06a_e.zip` (209.1 MB, 219,260,850 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r06a_e.zip
 
 ### Statistics Canada Road Network File 2007 (Canada, English, ArcGIS)
 
@@ -48,8 +50,9 @@ Highest value first.
 - Gotchas: Size is the Wayback copy's (Last-Modified 2007-11-21): https://web.archive.org/web/20170719233218id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r07a_e.zip
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/statcan-rnf/2007/`
+- Obtained: 2026-11-25
 
-- [ ] `grnf000r07a_e.zip` (204.3 MB, 214,246,348 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r07a_e.zip
+- [x] `grnf000r07a_e.zip` (204.3 MB, 214,246,348 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grnf000r07a_e.zip
 
 ### Statistics Canada Road Network and Geographic Attribute File, 2006 Census (English, ArcGIS)
 
@@ -59,8 +62,9 @@ Highest value first.
 - Gotchas: Size is the Wayback copy's (Last-Modified 2012-06-29): https://web.archive.org/web/20170719094447id_/http://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grgf000r06a_e.zip
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/statcan-rngaf/2006/`
+- Obtained: 2026-11-25
 
-- [ ] `grgf000r06a_e.zip` (218.7 MB, 229,275,119 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grgf000r06a_e.zip
+- [x] `grgf000r06a_e.zip` (218.7 MB, 229,275,119 B) — https://www12.statcan.gc.ca/census-recensement/2011/geo/RNF-FRR/files-fichiers/grgf000r06a_e.zip
 
 ### Statistics Canada 2001 Census Road Network File
 
@@ -92,19 +96,20 @@ Highest value first.
 - Gotchas: borealisdata.ca's robots.txt disallows everything except dataset pages, so no script may fetch the files. Licence is non-commercial.
 - Licence: CC BY-NC-SA 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/borealis-historical-canadian-railroads/v1/`
+- Obtained: 2026-11-25
 
-- [ ] `HR_rails_new.zip` (815 kB, 834,050 B)
-- [ ] `hr_places_all-1.zip` (74 kB, 75,693 B)
-- [ ] `transactions.zip` (80 kB, 82,227 B)
-- [ ] `hr_codes.dbf.zip` (12 kB, 12,177 B)
-- [ ] `Historical Railways Distribution Info.doc` (41 kB, 41,984 B)
+- [x] `HR_rails_new.zip` (815 kB, 834,050 B)
+- [x] `hr_places_all-1.zip` (74 kB, 75,693 B)
+- [x] `transactions.zip` (80 kB, 82,227 B)
+- [x] `hr_codes.dbf.zip` (12 kB, 12,177 B)
+- [x] `Historical Railways Distribution Info.doc` (41 kB, 41,984 B)
 
 ### NRCan National Topographic Data Base 1:250,000 (shapefile, English)
 
 - What it adds: Canada's 1:250k topographic vectors (roads by class, rail, built-up areas, names), each tile dated by its own edition, 1980s–2000s.
 - Page: https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/250k_shp_en/
 - Steps: 1,243 tile zips in <block>/<letter>/ folders (e.g. 031/g/). Keep that folder layout under the destination.
-- Gotchas: robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known.
+- Gotchas: robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known. NAS snapshot (2026-11-25) has 970 of 1,243 tile zips across 90 NTS blocks (partial).
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/nrcan-ntdb/250k/`
 
@@ -115,7 +120,7 @@ Highest value first.
 - What it adds: Canada's 1:50k topographic vectors: roads with classes (some names), rail, buildings, per-tile editions. The nearest thing to a pre-2005 Canadian street layer outside cities.
 - Page: https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/50k_shp_en/
 - Steps: 11,525 tile zips in <block>/<letter>/ folders. Keep that layout.
-- Gotchas: Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known.
+- Gotchas: Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known. NAS snapshot (2026-11-25) has 11,501 of 11,525 tile zips across 86 NTS blocks (partial).
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/nrcan-ntdb/50k/`
 
@@ -129,8 +134,9 @@ Highest value first.
 - Gotchas: robots.txt disallows /pub. File count and size not known.
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/nrcan-canvec-archive/2013-05-15/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `*.zip` (file count unknown)
+- [x] the whole folder: files matching `*.zip` (file count unknown)
 
 ### Geoscience Australia GEODATA TOPO 250K Series 3 (shapefile)
 
@@ -140,8 +146,9 @@ Highest value first.
 - Gotchas: The CloudFront host's robots.txt disallows /.
 - Licence: CC BY 4.0 (GA default; not confirmed for this record)
 - Destination: `/Volumes/mediaz/Data/GIS/manual/ga-geodata-topo250k/series3/`
+- Obtained: 2026-11-25
 
-- [ ] `64058.zip` (1.02 GB, 1,094,062,052 B) — https://d28rz98at9flks.cloudfront.net/64058/64058.zip
+- [x] `64058.zip` (1.02 GB, 1,094,062,052 B) — https://d28rz98at9flks.cloudfront.net/64058/64058.zip
 
 ### VMap Level 1 libraries (NRCan copy, shapefile)
 
@@ -151,8 +158,9 @@ Highest value first.
 - Gotchas: robots.txt disallows /pub. 24 libraries of 32–184 MB each (world survey, 2026-11-24).
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/nrcan-vmap1/shp/`
+- Obtained: 2026-11-25
 
-- [ ] the whole folder: files matching `vmap1_lib_*_shp.zip` (24 files)
+- [x] the whole folder: files matching `vmap1_lib_*_shp.zip` (24 files)
 
 ### GeoNames dump: places, alternate names with from/to dates, hierarchy
 
@@ -162,10 +170,11 @@ Highest value first.
 - Gotchas: robots.txt on download.geonames.org disallows everything. The files are rebuilt daily, so sizes are approximate (from a Wayback capture of the listing, 2026-11-17).
 - Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/geonames/2026-11/`
+- Obtained: 2026-11-25
 
-- [ ] `allCountries.zip` (≈ 403.0 MB) — https://download.geonames.org/export/dump/allCountries.zip
-- [ ] `alternateNamesV2.zip` (≈ 196.0 MB) — https://download.geonames.org/export/dump/alternateNamesV2.zip
-- [ ] `hierarchy.zip` (≈ 2.0 MB) — https://download.geonames.org/export/dump/hierarchy.zip
+- [x] `allCountries.zip` (≈ 403.0 MB) — https://download.geonames.org/export/dump/allCountries.zip
+- [x] `alternateNamesV2.zip` (≈ 196.0 MB) — https://download.geonames.org/export/dump/alternateNamesV2.zip
+- [x] `hierarchy.zip` (≈ 2.0 MB) — https://download.geonames.org/export/dump/hierarchy.zip
 
 ### Itiner-e: roads of the Roman Empire, static version 2024 (Zenodo 17122148)
 
@@ -175,9 +184,10 @@ Highest value first.
 - Gotchas: zenodo.org's robots.txt disallows /api; record pages are fine for a person. Sizes as the record page shows them.
 - Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/zenodo-itinere/2024-v1.3/`
+- Obtained: 2026-11-25
 
-- [ ] `itinere_roads.gpkg` (≈ 32.0 MB) — https://zenodo.org/records/17122148/files/itinere_roads.gpkg?download=1
-- [ ] `Data field description.docx` (≈ 18 kB) — https://zenodo.org/records/17122148/files/Data%20field%20description.docx?download=1
+- [x] `itinere_roads.gpkg` (≈ 32.0 MB) — https://zenodo.org/records/17122148/files/itinere_roads.gpkg?download=1
+- [x] `Data field description.docx` (≈ 18 kB) — https://zenodo.org/records/17122148/files/Data%20field%20description.docx?download=1
 
 ### Atlas of Canada 1:1,000,000 roads, railways and place names (shapefile)
 
@@ -187,10 +197,11 @@ Highest value first.
 - Gotchas: robots.txt disallows /pub. Sizes are approximate (Wayback CDX record lengths, 2017).
 - Licence: Open Government Licence – Canada
 - Destination: `/Volumes/mediaz/Data/GIS/manual/nrcan-atlas-1m/2014/`
+- Obtained: 2026-11-25
 
-- [ ] `AC_1M_Roads.shp.zip` (≈ 7.4 MB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Roads.shp.zip
-- [ ] `AC_1M_Railways.shp.zip` (≈ 968 kB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Railways.shp.zip
-- [ ] `AC_1M_PlaceNames.shp.zip` (≈ 846 kB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/place_names/AC_1M_PlaceNames.shp.zip
+- [x] `AC_1M_Roads.shp.zip` (≈ 7.4 MB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Roads.shp.zip
+- [x] `AC_1M_Railways.shp.zip` (≈ 968 kB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/transportation/AC_1M_Railways.shp.zip
+- [x] `AC_1M_PlaceNames.shp.zip` (≈ 846 kB) — https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/framework_cadre/Atlas_of_Canada_1M/place_names/AC_1M_PlaceNames.shp.zip
 
 ### Digital Atlas of Roman and Medieval Civilizations (Harvard)
 
@@ -203,17 +214,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)
-
-- What it adds: World census: boundaries data, 1980-2001, for United Kingdom. Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached.
-- Page: https://www.visionofbritain.org.uk/data/
-- Steps: Open https://www.visionofbritain.org.uk/data/ in a browser, then save the downloads here.
-- Gotchas: Why manual: other. host not reachable this session (TLS error via the sandbox proxy, timeout when unproxied); catalogue pages and download links not read TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached.
-- Licence: not recorded
-- Destination: `/Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised) (Benin, Burkina Faso, Cameroon, Cape Verde, Central African Republic, Chad, Côte d'Ivoire, Democratic Republic of the Congo and 17 more)
 
 - What it adds: World census: roads data, 1985-1986, for Benin, Burkina Faso, Cameroon, Cape Verde, Central African Republic, Chad, Côte d'Ivoire, Democratic Republic of the Congo and 17 more. Continental layer traced from three Michelin sheets (Africa North and West 1985, North-East 1985, Central and South/Madagascar 1986), scale 1:4,000,000; attributes road category, surface, obstacles; georeferenced against 2015 GADM; tracks and railways included. Digitised 2015, published 2021. Coverage of this entity not checked (Cape Verde, Sao Tome and Saint Helena may fall off the sheets).
@@ -222,8 +222,9 @@ Highest value first.
 - Gotchas: Why manual: robots. catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)
 - Licence: CC BY-NC-SA 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/michelin-africa-1980s/1985-1986/`
+- Obtained: 2026-11-25
 
-- [ ] `4703cbfa-83b2-42e2-accc-bd5fd20d4f75` (size unknown) — https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75
+- [x] `4703cbfa-83b2-42e2-accc-bd5fd20d4f75` (size unknown) — https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75
 
 ### Africa road network, 1990s (Michelin 1:4,000,000 maps, digitised) (Benin, Burkina Faso, Cameroon, Cape Verde, Central African Republic, Chad, Côte d'Ivoire, Democratic Republic of the Congo and 17 more)
 
@@ -233,8 +234,9 @@ Highest value first.
 - Gotchas: Why manual: robots. catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched figgy.princeton.edu/robots.txt is 'User-agent: * / Disallow: /' (read 2026-11-25), so the download is not fetched; a person must get it by hand. (Earlier note: host did not respond and maps.princeton.edu showed a bot-check.)
 - Licence: CC BY-NC-SA 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/michelin-africa-1990s/1993-1995/`
+- Obtained: 2026-11-25
 
-- [ ] `2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6` (size unknown) — https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6
+- [x] `2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6` (size unknown) — https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6
 
 ### Digital Chart of the World, Edition 1 (4 optical discs, July 1992) (Benin, Burkina Faso, Cameroon, Cape Verde, Central African Republic, Chad, Côte d'Ivoire, Democratic Republic of the Congo and 17 more)
 
@@ -244,6 +246,102 @@ Highest value first.
 - Gotchas: Why manual: size. archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark 3.3 GB item
 - Licence: public domain mark (as set on the archive.org item)
 - Destination: `/Volumes/mediaz/Data/GIS/manual/dcw-archive-org/1992/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### ASGC (1991 Edition) digital boundaries, GeoPackage (Australia)
+
+- What it adds: World census: boundaries data, 1991, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
+- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-1991-edition-boundaries
+- Steps: Open https://data.gov.au/data/dataset/asgc-1991-edition-boundaries in a browser, then save the downloads here.
+- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001. data.gov.au robots.txt: Disallow / except /data/api/; the download URL is under /data/dataset/, so a person fetches it (203 MB for 1991).
+- Licence: CC BY 2.5 AU
+- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-1991-gpkg/1991/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### ASGC (1996 Edition) digital boundaries, GeoPackage (Australia)
+
+- What it adds: World census: boundaries data, 1996, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
+- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-1996-edition-boundaries
+- Steps: Open https://data.gov.au/data/dataset/asgc-1996-edition-boundaries in a browser, then save the downloads here.
+- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU. same path restriction
+- Licence: CC BY 2.5 AU
+- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-1996-gpkg/1996/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### ASGC (2001 Edition) digital boundaries, GeoPackage (Australia)
+
+- What it adds: World census: boundaries data, 2001, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
+- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-2001-edition-boundaries
+- Steps: Open https://data.gov.au/data/dataset/asgc-2001-edition-boundaries in a browser, then save the downloads here.
+- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU. same path restriction
+- Licence: CC BY 2.5 AU
+- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-2001-gpkg/2001/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### Meshblock 1996 and Meshblock 2001 digital boundaries (New Zealand)
+
+- What it adds: World census: boundaries data, 1996,2001, for New Zealand. Census meshblocks (the smallest statistical area, with area-unit correspondence), not streets. Stats NZ says digital boundary data became freely available on 1 July 2007.
+- Page: https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_1996/FeatureServer/0
+- Steps: Open https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_2001/FeatureServer/0 in a browser, then save the downloads here.
+- Gotchas: Why manual: other. not fetched: robots.txt of services2.arcgis.com returned 403, so the host's rules could not be read robots.txt of services2.arcgis.com returned 403, so access rules are unknown: left for a person to fetch.
+- Licence: unknown
+- Destination: `/Volumes/mediaz/Data/GIS/manual/statsnz-meshblock-1996-2001/19962001/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### Svalbard S100/S250/S1000 map data (and Jan Mayen J-series) (Svalbard)
+
+- What it adds: World census: roads data, 2009, for Svalbard. The record date is 2009; the content dates (1990s digitisation of the 1:100,000 series) are not stated. S250 and S1000 are generalisations. Jan Mayen is in the same ISO entity.
+- Page: https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874
+- Steps: Open https://geodata.npolar.no in a browser, then save the downloads here.
+- Gotchas: Why manual: other. record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request) www.npolar.no answered 403 to the robots.txt request; geodata.npolar.no/robots.txt 404; downloads not attempted.
+- Licence: not recorded
+- Destination: `/Volumes/mediaz/Data/GIS/manual/npi-s100/2009/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### Serbia city graphic 1:15,000, Beograd (Princeton catalogue record) (Serbia and Montenegro (FR Yugoslavia))
+
+- What it adds: World census: unknown data, 1999, for Serbia and Montenegro (FR Yugoslavia). Possibly a printed map: unconfirmed whether this is map data at all.
+- Page: https://maps.princeton.edu/catalog/princeton-9k41zg10t
+- Steps: Open https://maps.princeton.edu/catalog/princeton-9k41zg10t in a browser and let the bot check pass, then save the downloads here.
+- Gotchas: Why manual: bot-challenge. fetch returned a bot-detection interstitial; not retried Interstitial served to a generic client; not evaded.
+- Licence: not recorded
+- Destination: `/Volumes/mediaz/Data/GIS/manual/princeton-beograd-1999/1999/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### N50 Kartdata – historiske data (yearly snapshots, 2006 and 2007 records seen) (Norway)
+
+- What it adds: World census: roads data, 2006-2007, for Norway. Yearly snapshots published in 2020 as 'historiske data <year>'; whether the 2006/2007 snapshot content is dated to that year is not stated on the page (the page's temporal scope reads 2020). No record older than 2006 was found. 1:50k topographic data: roads yes, address ranges no.
+- Page: https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007
+- Steps: Open https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007 in a browser, then save the downloads here.
+- Gotchas: Why manual: other. dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: / Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made.
+- Licence: CC BY 4.0
+- Destination: `/Volumes/mediaz/Data/GIS/manual/n50-historical/2006-2007/`
+- Obtained: 2026-11-25
+
+- [x] the whole folder: files matching `*` (file count unknown)
+
+### Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)
+
+- What it adds: World census: boundaries data, 1980-2001, for United Kingdom. Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached. NAS folder /Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/ holds GB1900 gazetteer dumps (1888-1914 place names) rather than 1980-2001 census boundaries.
+- Page: https://www.visionofbritain.org.uk/data/
+- Steps: Open https://www.visionofbritain.org.uk/data/ in a browser, then save the downloads here.
+- Gotchas: Why manual: other. host not reachable this session (TLS error via the sandbox proxy, timeout when unproxied); catalogue pages and download links not read TLS certificate error through the sandbox proxy; connection timed out unproxied. Not reached.
+- Licence: not recorded
+- Destination: `/Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -255,39 +353,6 @@ Highest value first.
 - Gotchas: Why manual: other. listed in the ISCGM REPOS.md as "at the national site"; the seeded search found the CloudFront zip 403 Legacy GA catalogue URL for Global Map Australia; the actual zip is on the CloudFront host whose robots.txt is "Disallow: /" (checked 2026-11-24), so it is a by-hand download.
 - Licence: CC BY 4.0 (GA default, unconfirmed)
 - Destination: `/Volumes/mediaz/Data/GIS/manual/globalmap/2000-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### ASGC (1991 Edition) digital boundaries, GeoPackage (Australia)
-
-- What it adds: World census: boundaries data, 1991, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
-- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-1991-edition-boundaries
-- Steps: Open https://data.gov.au/data/dataset/asgc-1991-edition-boundaries in a browser, then save the downloads here.
-- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1991 Edition) - Boundaries', CC BY 2.5 AU. One HEAD to the resource's /data/dataset/... download URL returned 200, 203,433,984 B, before it was noticed that robots.txt disallows that path; not repeated and not fetched for 1996 or 2001. data.gov.au robots.txt: Disallow / except /data/api/; the download URL is under /data/dataset/, so a person fetches it (203 MB for 1991).
-- Licence: CC BY 2.5 AU
-- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-1991-gpkg/1991/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### ASGC (1996 Edition) digital boundaries, GeoPackage (Australia)
-
-- What it adds: World census: boundaries data, 1996, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
-- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-1996-edition-boundaries
-- Steps: Open https://data.gov.au/data/dataset/asgc-1996-edition-boundaries in a browser, then save the downloads here.
-- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (1996 Edition) - Boundaries', CC BY 2.5 AU. same path restriction
-- Licence: CC BY 2.5 AU
-- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-1996-gpkg/1996/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### ASGC (2001 Edition) digital boundaries, GeoPackage (Australia)
-
-- What it adds: World census: boundaries data, 2001, for Australia. The ASGC editions' statistical areas (the ABS page for the CD-ROM product lists CDs only for 1981, 1986, 1991 and 1996; the GeoPackage's levels were not opened). The file is a 2018 conversion of the edition, so its release date is not the content date.
-- Page: https://data.gov.au/data/api/3/action/package_show?id=asgc-2001-edition-boundaries
-- Steps: Open https://data.gov.au/data/dataset/asgc-2001-edition-boundaries in a browser, then save the downloads here.
-- Gotchas: Why manual: robots. CKAN API package_show (path /data/api/ is robots-allowed): one GeoPackage resource, title 'ASGC (2001 Edition) - Boundaries', CC BY 2.5 AU. same path restriction
-- Licence: CC BY 2.5 AU
-- Destination: `/Volumes/mediaz/Data/GIS/manual/asgc-2001-gpkg/2001/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -307,7 +372,7 @@ Highest value first.
 - What it adds: World census: boundaries data, 1980-1991, for Australia. Content date inferred from the amalgamation date in the abstract, not stated.
 - Page: https://data.gov.au/data/api/3/action/package_show?id=lga-boundaries-victoria-1991-historic
 - Steps: Open https://datashare.maps.vic.gov.au/search?md=13c53605-ee2a-50b5-b24b-b00087e7de71 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. CKAN API record read; the resources all point to Vic DataShare, whose robots.txt was not read Vic DataShare robots.txt not read; fetch by hand.
+- Gotchas: Why manual: robots. CKAN API record read; all 7 resources point to Vic DataShare whose robots.txt disallows /search* (checked 2026-12-09) Vic DataShare robots.txt Disallow: /search* (checked 2026-12-09); fetch by hand.
 - Licence: CC BY 3.0 AU
 - Destination: `/Volumes/mediaz/Data/GIS/manual/vic-lga-1991-historic/1980-1991/`
 
@@ -346,36 +411,14 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### Meshblock 1996 and Meshblock 2001 digital boundaries (New Zealand)
-
-- What it adds: World census: boundaries data, 1996,2001, for New Zealand. Census meshblocks (the smallest statistical area, with area-unit correspondence), not streets. Stats NZ says digital boundary data became freely available on 1 July 2007.
-- Page: https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_1996/FeatureServer/0
-- Steps: Open https://services2.arcgis.com/vKb0s8tBIA3bdocZ/ArcGIS/rest/services/Meshblock_2001/FeatureServer/0 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. not fetched: robots.txt of services2.arcgis.com returned 403, so the host's rules could not be read robots.txt of services2.arcgis.com returned 403, so access rules are unknown: left for a person to fetch.
-- Licence: unknown
-- Destination: `/Volumes/mediaz/Data/GIS/manual/statsnz-meshblock-1996-2001/19962001/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### CDNGI Geospatial Portal (historic sheet downloads) (Bophuthatswana, Ciskei, South Africa, Transkei, Venda)
 
 - What it adds: World census: roads data, 1980-1994, for Bophuthatswana, Ciskei, South Africa, Transkei, Venda. Third-party mention only; raster; homeland coverage not checked.
 - Page: https://github.com/afrith/historical-boundary-data
 - Steps: Open http://www.cdngiportal.co.za/cdngiportal/ in a browser, then save the downloads here.
-- Gotchas: Why manual: other. not reachable from the sandbox (HTTP 502) HTTP 502 from the sandbox; retry elsewhere. Portal returned HTTP 502 from the sandbox; retry from another network.
+- Gotchas: Why manual: other. not reachable from the sandbox (HTTP 502) HTTP 502 from the sandbox; retry elsewhere. Portal returned HTTP 502 from the sandbox on 2026-11-24 and failed to connect on ports 80/443 on 2026-12-09 (ngi.dalrrd.gov.za also timed out); retry from another network.
 - Licence: unknown
 - Destination: `/Volumes/mediaz/Data/GIS/manual/cdngi-geoportal/1980-1994/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Svalbard S100/S250/S1000 map data (and Jan Mayen J-series) (Svalbard)
-
-- What it adds: World census: roads data, 2009, for Svalbard. The record date is 2009; the content dates (1990s digitisation of the 1:100,000 series) are not stated. S250 and S1000 are generalisations. Jan Mayen is in the same ISO entity.
-- Page: https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874
-- Steps: Open https://geodata.npolar.no in a browser, then save the downloads here.
-- Gotchas: Why manual: other. record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request) www.npolar.no answered 403 to the robots.txt request; geodata.npolar.no/robots.txt 404; downloads not attempted.
-- Licence: not recorded
-- Destination: `/Volumes/mediaz/Data/GIS/manual/npi-s100/2009/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -387,17 +430,6 @@ Highest value first.
 - Gotchas: Why manual: other. landing page 200; file download not attempted Landing page only; licence and file size not checked.
 - Licence: see landing page
 - Destination: `/Volumes/mediaz/Data/GIS/manual/kenya-hist-roads/1950-1989/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Serbia city graphic 1:15,000, Beograd (Princeton catalogue record) (Serbia and Montenegro (FR Yugoslavia))
-
-- What it adds: World census: unknown data, 1999, for Serbia and Montenegro (FR Yugoslavia). Possibly a printed map: unconfirmed whether this is map data at all.
-- Page: https://maps.princeton.edu/catalog/princeton-9k41zg10t
-- Steps: Open https://maps.princeton.edu/catalog/princeton-9k41zg10t in a browser and let the bot check pass, then save the downloads here.
-- Gotchas: Why manual: bot-challenge. fetch returned a bot-detection interstitial; not retried Interstitial served to a generic client; not evaded.
-- Licence: not recorded
-- Destination: `/Volumes/mediaz/Data/GIS/manual/princeton-beograd-1999/1999/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -414,23 +446,12 @@ Highest value first.
 
 ### Municipal Demarcation Board municipal/district boundaries (2000 demarcation) (South Africa)
 
-- What it adds: World census: boundaries data, 2000-2007, for South Africa. No 2000-vintage file located; current download page not confirmed.
+- What it adds: World census: boundaries data, 2000-2007, for South Africa. NAS folder /Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/ holds MDBWard2000.gdb.zip (7,016,826 B, 3,754 ward polygons in WGS84 with OBJECTID/Shape_Length/Shape_Area only, no ward/municipality code or name fields, verified 2026-12-09) plus NW.zip and NC-1.zip (scanned Gazette PDFs). MDBUser1 on ArcGIS Online publishes no 2000 local or district municipality polygon file.
 - Page: https://static.pmg.org.za/000317appendix3.htm
-- Steps: Open https://www.demarcation.org.za in a browser, then save the downloads here.
-- Gotchas: Why manual: other. board site not fetched; a 2016 OSGeo list post pointed to its boundary download page Not fetched; check for 2000-era boundary shapefiles.
+- Steps: Open https://www.arcgis.com/sharing/rest/content/items/7d0dbcaaabc0429a9e5a73a118f8ed99/data in a browser, then save the downloads here.
+- Gotchas: Why manual: other. downloaded MDBWard2000.gdb.zip (7,016,826 B) from official MDBUser1 ArcGIS Online item; contains 3,754 ward polygons (OBJECTID, Shape, Shape_Length, Shape_Area only, no ward/municipality code or name attributes) MDBWard2000.gdb.zip (7,016,826 B, 3,754 polygons, geometry/OBJECTID only — no ward or municipality names/codes) saved to NAS alongside NW.zip/NC-1.zip; 2000 municipal/district boundary polygons with attributes still not located.
 - Licence: no resale / no commercial use (CSIR-hosted metadata record)
 - Destination: `/Volumes/mediaz/Data/GIS/manual/mdb-boundaries/2000-2007/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### N50 Kartdata – historiske data (yearly snapshots, 2006 and 2007 records seen) (Norway)
-
-- What it adds: World census: roads data, 2006-2007, for Norway. Yearly snapshots published in 2020 as 'historiske data <year>'; whether the 2006/2007 snapshot content is dated to that year is not stated on the page (the page's temporal scope reads 2020). No record older than 2006 was found. 1:50k topographic data: roads yes, address ranges no.
-- Page: https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007
-- Steps: Open https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: / Delivered through the Geonorge download cart; data.geonorge.no robots.txt is Disallow: /, so no file request was made.
-- Licence: CC BY 4.0
-- Destination: `/Volumes/mediaz/Data/GIS/manual/n50-historical/2006-2007/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -447,11 +468,11 @@ Highest value first.
 
 ### Digital topographic data set of North and Northeast Greenland, 1:250,000 (and 1:100,000 for ~90%), on CD-ROM (Greenland)
 
-- What it adds: World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata; the GEUS metadata record redirected on two attempts.
-- Page: https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980
-- Steps: Open https://data.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. GEUS report PDF seen in search results; metadata redirect on retry Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.
-- Licence: not recorded
+- What it adds: World census: roads data, 2003, for Greenland. Drawn from 1978–87 photography per GEUS metadata (based on 1930s–1980s mapping). GeoNetwork JSON and MapServer inspected 2026-12-09: licensed CC BY 4.0; vector Arc layer 125 (gm_label classes: ALVMRG, RIV, RIVBNK, RIVSEA, DELTFR, ICEMRG, ICELAK, LAKCST, SEACST, HUM, HUM_0, TOWN0) covers hydrography, ice, coastlines, and town margins only — no road layer exists in North & Northeast Greenland; no bulk vector zip.
+- Page: https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980
+- Steps: Open https://metadata.geus.dk/geonetwork/srv/api/records/f3c6c2e4-f161-4c42-83a4-b7acbd127980 in a browser, then save the downloads here.
+- Gotchas: Why manual: other. GeoNetwork JSON record + MapServer read 2026-12-09: CC BY 4.0; WMS/WMTS/ESRI REST services cover hydrography/ice/coast/town margins only (no road layer), plus CD report publication record Metadata record redirected (HTTP 302 to metadata.geus.dk/geonetwork) on 2 attempts and WebFetch; PDF report is the evidence.
+- Licence: CC BY 4.0
 - Destination: `/Volumes/mediaz/Data/GIS/manual/grl-geus-250k-cd/2003/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
@@ -616,6 +637,17 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### plus.cobiss.net: 2 searches for Serbia, Slovenia
+
+- What it adds: World census: catalogue searches the census could not run (2 entities). A hit may add a source the census missed.
+- Page: https://plus.cobiss.net/
+- Steps: In a browser, open https://plus.cobiss.net/ and run: Serbian library network catalogue (robots.txt precondition) [sr]; COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows ClaudeBot (User-agent: ClaudeBot / Disallow: / on Serbian COBISS+ successor) / robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/plus.cobiss.net/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### catalogue.nla.gov.au: 2 searches for Australia
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -748,6 +780,17 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### catalogo.sinabi.go.cr: 1 search for Costa Rica
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://catalogo.sinabi.go.cr/
+- Steps: In a browser, open https://catalogo.sinabi.go.cr/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real SINABI OPAC host)
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogo.sinabi.go.cr/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### www.caymancompass.com: 1 search for Cayman Islands
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -814,14 +857,14 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### pubs.usgs.gov: 1 search for Australia
+### collection.sl.nsw.gov.au: 1 search for Australia
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://pubs.usgs.gov/
-- Steps: In a browser, open https://pubs.usgs.gov/ and run: USGS Data Series 62 publication page [en]. Save useful record pages or files here.
-- Gotchas: Automated access failed: HTTP 403 to the page-reading tool; the /ds/ds62... paths 404
+- Page: https://collection.sl.nsw.gov.au/
+- Steps: In a browser, open https://collection.sl.nsw.gov.au/ and run: State Library of NSW record 74Vvw6RODb0y (GEODATA 250K, 1996 CD-ROM) [en]. Save useful record pages or files here.
+- Gotchas: Automated access failed: HTTP 403 Forbidden on /robots.txt (devfeature alias returned 502; record seen in search summary only)
 - Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/pubs.usgs.gov/searches/`
+- Destination: `/Volumes/mediaz/Data/GIS/manual/collection.sl.nsw.gov.au/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -844,6 +887,17 @@ Highest value first.
 - Gotchas: Automated access failed: HTTP 403 Forbidden on pages and robots.txt
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/www.nbs.gov.sc/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
+### catalogoenlinea.bibliotecanacional.gov.co: 1 search for Colombia
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://catalogoenlinea.bibliotecanacional.gov.co/
+- Steps: In a browser, open https://catalogoenlinea.bibliotecanacional.gov.co/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: robots.txt disallows / (User-agent: * / Disallow: / on real OPAC host)
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/catalogoenlinea.bibliotecanacional.gov.co/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -946,17 +1000,6 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
-### plus.cobiss.net: 1 search for Slovenia
-
-- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
-- Page: https://plus.cobiss.net/
-- Steps: In a browser, open https://plus.cobiss.net/ and run: COBISS+ records for Telefonski imenik / CD-ROM (e.g. /cobiss/si/en/bib/4045852) [sl]. Save useful record pages or files here.
-- Gotchas: Automated access failed: robots.txt disallows ClaudeBot (User-agent: * allowed); not fetched
-- Licence: per record
-- Destination: `/Volumes/mediaz/Data/GIS/manual/plus.cobiss.net/searches/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### pcbs.gov.ps: 1 search for Palestinian territories
 
 - What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
@@ -976,6 +1019,17 @@ Highest value first.
 - Gotchas: Automated access failed: robots.txt (HTTP 200) is 'User-agent: * Disallow: /'; not queried
 - Licence: per record
 - Destination: `/Volumes/mediaz/Data/GIS/manual/jsru.kb.nl/searches/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
+### archivoybibliotecanacionales.org.bo: 1 search for Bolivia
+
+- What it adds: World census: catalogue searches the census could not run (1 entities). A hit may add a source the census missed.
+- Page: https://archivoybibliotecanacionales.org.bo/
+- Steps: In a browser, open https://archivoybibliotecanacionales.org.bo/ and run: map CD-ROM / digital map catalogue search [es]. Save useful record pages or files here.
+- Gotchas: Automated access failed: HTTP 403 Forbidden on ABNB institutional portal
+- Licence: per record
+- Destination: `/Volumes/mediaz/Data/GIS/manual/archivoybibliotecanacionales.org.bo/searches/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -1905,6 +1959,18 @@ Highest value first.
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
+### Les Pages PRO (Pages Jaunes CD-ROM) (France)
+
+- What it adds: World census: phone-directory data, 1996-2001, for France. Phone directory (business listings).
+- Page: https://catalogue.bnf.fr/ark:/12148/cb386342490
+- Steps: A library holds the disc for consultation on site (https://catalogue.bnf.fr/ark:/12148/cb386342490). Ask the library, or a colleague who can visit, whether a copy or an extract can be made.
+- Sign up: On-site consultation at catalogue.bnf.fr; no download.
+- Gotchas: Why manual: other. BnF catalogue SRU: PER MDC-373, Tolbiac Audiovisuel (on-site consultation) Held by the BnF (PER MDC-373, Tolbiac Audiovisuel, on-site consultation only).
+- Licence: commercial
+- Destination: `/Volumes/mediaz/Data/GIS/manual/fr-pagespro-cd/1996-2001/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
 ### Kompass Southern Africa: incorporating South Africa exporters: product locator, 2004 ed. (CD-ROM) (South Africa)
 
 - What it adds: World census: phone-directory data, 2004, for South Africa. Phone directory (business listings). Titled 'Southern Africa' but the catalogue's subjects name only South Africa, so it is recorded here alone. Fields are not described by any fetched page.
@@ -1970,6 +2036,18 @@ Highest value first.
 Sold, or released only on written request, by a vendor or a national agency. Listed so the gap is on record; buy or request one only if it is worth it.
 
 Highest value first.
+
+### Jamaica 1:50,000 topographic series (235 sheets) converted to ARC/INFO digital map data (Jamaica)
+
+- What it adds: World census: roads data, 1990-2007, for Jamaica. Conversion date unclear. Live NLA digital maps price list lists All-Island shapefiles (20 sheets, 1:50,000, available on request) and 1:12,500 Planimetric/Contours DXF (235 sheets).
+- Page: https://geospatial.com/country_profiles/jamaica/?pdf=true
+- Steps: Order or request it from Survey Department / National Land Agency (originally DOS) (https://nla.gov.jm/maps-digital-maps-and-services).
+- Sign up: Purchase or written request to Survey Department / National Land Agency (originally DOS).
+- Gotchas: Why manual: manual. NLA digital maps price list read HTTP 200 (migrated from /content/... 404)
+- Licence: not recorded
+- Destination: `/Volumes/mediaz/Data/GIS/manual/jam-dos-50k-digital/1990-2007/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
 
 ### Kosovo Cadastral Agency data (KCID, digital orthophotos, scanned and vector maps) (Kosovo)
 

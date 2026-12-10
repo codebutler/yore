@@ -14,9 +14,18 @@ import {
   MAX_IMAGE_BYTES,
   MAX_PARTS,
   MAX_PIXELS,
+  MAX_CLIPBOARD_BYTES,
+  MAX_AUDIO_FRAMES,
+  parseAudioFrameMeta,
+  parseClientCaps,
+  parseClipboardMessage,
   parseDecision,
+  parseDisplayResizeRequest,
+  parseDisplayResizeResult,
   parseFrameMeta,
   parseHello,
+  parseHostCaps,
+  parsePointerLockMessage,
   parseRequest,
   parseRequestCancel,
   parseSessionBinding,
@@ -397,4 +406,150 @@ test("all four remote credentials reject raw signatures and program signing", as
       await Promise.resolve();
     }
   }
+});
+
+test("Phase 7 capability, clipboard, resize, pointer-lock, audio, and video frame parsers enforce strict bounds", () => {
+  const sid = "session-1";
+  // Client & Host capabilities
+  expect(
+    parseClientCaps(
+      {
+        sid,
+        formats: ["tiles-deflate"],
+        features: ["clipboard", "resize", "pointer-lock", "audio", "video"],
+        codecs: ["vp8", "h264"],
+      },
+      sid,
+    ),
+  ).toEqual({
+    sid,
+    formats: ["tiles-deflate"],
+    features: ["clipboard", "resize", "pointer-lock", "audio", "video"],
+    codecs: ["vp8", "h264"],
+  });
+  expect(parseClientCaps({ sid, formats: ["tiles-deflate"] }, sid)).toEqual({
+    sid,
+    formats: ["tiles-deflate"],
+    features: [],
+    codecs: [],
+  });
+  expect(
+    parseClientCaps({ sid, formats: ["tiles-deflate"], codecs: ["BAD_CODEC"] }, sid),
+  ).toBeNull();
+  expect(
+    parseClientCaps({ sid, formats: ["tiles-deflate"], features: Array(17).fill("audio") }, sid),
+  ).toBeNull();
+
+  const hostCaps = {
+    v: VERSION,
+    sid,
+    clipboard: "bidirectional" as const,
+    resize: true,
+    pointerLock: true,
+    audio: true,
+    videoCodec: "vp8",
+    viewers: 2,
+    maxViewers: 4,
+  };
+  expect(parseHostCaps(hostCaps, sid)).toEqual(hostCaps);
+  expect(parseHostCaps({ ...hostCaps, viewers: 5, maxViewers: 4 }, sid)).toBeNull();
+  expect(parseHostCaps({ ...hostCaps, clipboard: "all" }, sid)).toBeNull();
+  expect(parseHostCaps({ ...hostCaps, videoCodec: "INVALID" }, sid)).toBeNull();
+
+  // Video codec FrameMeta
+  const videoKey = {
+    v: VERSION,
+    sid,
+    frame: 1,
+    encoding: "video",
+    codec: "vp8",
+    keyframe: true,
+    base: 0,
+    part: 0,
+    parts: 1,
+    length: 512,
+    width: 1280,
+    height: 720,
+    logicalWidth: 1280,
+    logicalHeight: 720,
+  };
+  expect(parseFrameMeta(videoKey, sid)).toEqual(videoKey);
+  expect(parseFrameMeta({ ...videoKey, frame: 2, keyframe: false, base: 1 }, sid)).toMatchObject({
+    encoding: "video",
+    keyframe: false,
+    base: 1,
+  });
+  expect(parseFrameMeta({ ...videoKey, keyframe: false, base: 0 }, sid)).toBeNull();
+  expect(parseFrameMeta({ ...videoKey, frame: 2, keyframe: true, base: 1 }, sid)).toBeNull();
+  expect(parseFrameMeta({ ...videoKey, codec: undefined }, sid)).toBeNull();
+  expect(
+    parseFrameMeta({ ...videoKey, encoding: "png", codec: "vp8", keyframe: true }, sid),
+  ).toBeNull();
+
+  // Clipboard messages
+  expect(parseClipboardMessage({ v: VERSION, sid, seq: 1, text: "hello" }, sid)).toEqual({
+    v: VERSION,
+    sid,
+    seq: 1,
+    text: "hello",
+  });
+  expect(parseClipboardMessage({ v: VERSION, sid, seq: 1, text: "" }, sid)).toBeNull();
+  expect(
+    parseClipboardMessage(
+      { v: VERSION, sid, seq: 1, text: "x".repeat(MAX_CLIPBOARD_BYTES + 1) },
+      sid,
+    ),
+  ).toBeNull();
+  // Multi-byte UTF-8 boundary check (3 bytes per char).
+  expect(
+    parseClipboardMessage(
+      { v: VERSION, sid, seq: 1, text: "あ".repeat(Math.floor(MAX_CLIPBOARD_BYTES / 3) + 1) },
+      sid,
+    ),
+  ).toBeNull();
+
+  // Virtual display / guest resize
+  const resizeReq = { v: VERSION, sid, seq: 1, lease: 2, width: 1280, height: 720 };
+  expect(parseDisplayResizeRequest(resizeReq, sid)).toEqual(resizeReq);
+  expect(parseDisplayResizeRequest({ ...resizeReq, width: 319 }, sid)).toBeNull();
+  expect(parseDisplayResizeRequest({ ...resizeReq, height: 239 }, sid)).toBeNull();
+  expect(parseDisplayResizeRequest({ ...resizeReq, width: 4096, height: 4096 }, sid)).toBeNull();
+  expect(parseDisplayResizeRequest({ ...resizeReq, lease: 0 }, sid)).toBeNull();
+
+  const resizeRes = {
+    v: VERSION,
+    sid,
+    seq: 1,
+    accepted: false,
+    width: 1024,
+    height: 768,
+    reason: "denied" as const,
+  };
+  expect(parseDisplayResizeResult(resizeRes, sid)).toEqual(resizeRes);
+  expect(parseDisplayResizeResult({ ...resizeRes, reason: "other" }, sid)).toBeNull();
+
+  // Pointer-lock messages
+  expect(parsePointerLockMessage({ v: VERSION, sid, lease: 3, locked: true }, sid)).toEqual({
+    v: VERSION,
+    sid,
+    lease: 3,
+    locked: true,
+  });
+  expect(parsePointerLockMessage({ v: VERSION, sid, lease: -1, locked: true }, sid)).toBeNull();
+
+  // Audio metadata
+  const audio = {
+    v: VERSION,
+    sid,
+    seq: 1,
+    sampleRate: 48000,
+    channels: 2 as const,
+    frames: 960,
+    format: "pcm16" as const,
+  };
+  expect(parseAudioFrameMeta(audio, sid)).toEqual(audio);
+  expect(parseAudioFrameMeta({ ...audio, channels: 3 }, sid)).toBeNull();
+  expect(parseAudioFrameMeta({ ...audio, sampleRate: 4000 }, sid)).toBeNull();
+  expect(parseAudioFrameMeta({ ...audio, frames: MAX_AUDIO_FRAMES + 1 }, sid)).toBeNull();
+  expect(parseAudioFrameMeta({ ...audio, format: "opus" }, sid)).toBeNull();
 });

@@ -16,6 +16,7 @@
 
 import type { JsonValue } from "../../std/json-value.ts";
 import type { Window } from "./widgets/window.ts";
+import { Listeners } from "./listeners.ts";
 
 /** What the embedder does for a document (the program never sees it). */
 export interface DocumentHost {
@@ -160,9 +161,9 @@ export function documentOf(window: Window): WindowDocument | null {
 export class WindowDocument {
   readonly #host: DocumentHost;
   #value: JsonValue;
-  readonly #changes: ((e: DocumentChange) => void)[] = [];
-  readonly #moves: ((e: DocumentPathChange) => void)[] = [];
-  readonly #shares: ((e: DocumentShare) => void)[] = [];
+  readonly #changes = new Listeners<(e: DocumentChange) => void>();
+  readonly #moves = new Listeners<(e: DocumentPathChange) => void>();
+  readonly #shares = new Listeners<(e: DocumentShare) => void>();
 
   static {
     make = (host, value) => new WindowDocument(host, value);
@@ -170,12 +171,12 @@ export class WindowDocument {
       doc.#replace(value, local);
     };
     moved = (doc, path) => {
-      for (const fn of doc.#moves) fn({ path });
+      for (const fn of doc.#moves.values()) fn({ path });
     };
     hostOf = (doc) => doc.#host;
     shareChanged = (doc) => {
       const state = doc.#host.shareState();
-      for (const fn of doc.#shares) fn(state);
+      for (const fn of doc.#shares.values()) fn(state);
     };
   }
 
@@ -186,7 +187,7 @@ export class WindowDocument {
 
   #replace(value: JsonValue, local: boolean): void {
     this.#value = value;
-    for (const fn of this.#changes) fn({ value, local });
+    for (const fn of this.#changes.values()) fn({ value, local });
   }
 
   /** The file's path (it follows the file when it is renamed or moved). */
@@ -258,12 +259,12 @@ export class WindowDocument {
    * restored version, a collaborator — when the form should show it.
    */
   onChange(handler: (e: DocumentChange) => void): void {
-    this.#changes.push(handler);
+    this.#changes.add(handler);
   }
 
   /** The file was renamed or moved. */
   onPathChange(handler: (e: DocumentPathChange) => void): void {
-    this.#moves.push(handler);
+    this.#moves.add(handler);
   }
 
   /** Where its YoreLink sharing is: whether it is shared, who hosts it, how many are here. */
@@ -309,6 +310,6 @@ export class WindowDocument {
    * editing (`e.editable`).
    */
   onShareChange(handler: (e: DocumentShare) => void): void {
-    this.#shares.push(handler);
+    this.#shares.add(handler);
   }
 }

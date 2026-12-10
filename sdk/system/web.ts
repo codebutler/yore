@@ -16,6 +16,10 @@ import { getRoster, getActions, TOPIC_ROSTER_CHANGED, TOPIC_READY } from "./web/
 import { on as busOn } from "./bus.ts";
 import { getIdentitySync } from "./neighbors/identity.ts";
 import { getServingEnabledSync } from "./web/config.ts";
+import { listProxyBindings } from "./vnet/internal/proxy/registry.ts";
+import type { AdvertisedPort } from "./web/protocol.ts";
+
+export type { AdvertisedPort };
 
 export { TOPIC_ROSTER_CHANGED };
 
@@ -49,7 +53,12 @@ export { ensureNetworkForBrowse } from "./web/internal/bootstrap.ts";
 function selfServer() {
   const id = getIdentitySync();
   if (!id) return null;
-  return { hostname: id.hostname, pubkey: id.pubkey, isSelf: true };
+  const ports: AdvertisedPort[] = listProxyBindings().map((b) => ({
+    port: b.port,
+    protocol: b.protocol,
+    ...(b.dnsZone ? { zone: b.dnsZone } : {}),
+  }));
+  return { hostname: id.hostname, pubkey: id.pubkey, isSelf: true, ports };
 }
 
 // Discovered servers — self first, then peers. Callers sort.
@@ -59,6 +68,7 @@ export function getServers() {
     hostname: p.hostname,
     pubkey: p.pubkey,
     isSelf: false,
+    ports: p.ports,
   }));
   return me ? [me, ...peers] : peers;
 }

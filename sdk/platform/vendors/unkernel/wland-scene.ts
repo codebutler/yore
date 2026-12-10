@@ -70,17 +70,25 @@ export function compose(layers: Layer[], box: Box): DamageRect {
   const { x, y, width: w, height: h } = box,
     data = new Uint8ClampedArray(w * h * 4);
   for (const [index, l] of layers.entries()) {
+    if (l.width <= 0 || l.height <= 0 || l.logicalWidth <= 0 || l.logicalHeight <= 0) continue;
     const clip = intersect(box, layerBox(l));
     if (!clip) continue;
     for (let py = clip.y; py < clip.y + clip.height; py++) {
-      const sy = Math.floor(((py - l.y) * l.height) / l.logicalHeight);
+      const sy = Math.min(
+        l.height - 1,
+        Math.max(0, Math.floor(((py - l.y) * l.height) / l.logicalHeight)),
+      );
       if (index === 0 && l.width === l.logicalWidth) {
         const start = (sy * l.width + clip.x - l.x) * 4;
         data.set(l.pixels.subarray(start, start + clip.width * 4), ((py - y) * w + clip.x - x) * 4);
         continue;
       }
       for (let px = clip.x; px < clip.x + clip.width; px++) {
-        const src = (sy * l.width + Math.floor(((px - l.x) * l.width) / l.logicalWidth)) * 4,
+        const sx = Math.min(
+          l.width - 1,
+          Math.max(0, Math.floor(((px - l.x) * l.width) / l.logicalWidth)),
+        );
+        const src = (sy * l.width + sx) * 4,
           dst = ((py - y) * w + px - x) * 4;
         const alpha = l.pixels[src + 3] ?? 0;
         if (!alpha) continue;

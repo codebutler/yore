@@ -2,46 +2,92 @@
   "schema": 1,
   "entity": "385-NOR",
   "status": "complete",
-  "researchedBy": ["nc-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "nb", "nn"],
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "nb",
+    "nn"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["dcw-original", "egm-old", "iscgm", "natural-earth"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "dcw-original",
+        "egm-old",
+        "iscgm",
+        "natural-earth"
+      ],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": ["n50-historical", "kartverket-opplev-norge-2000"],
-      "searches": ["nb-nma", "r2-nb-veiatlas"]
+      "sources": [
+        "n50-historical",
+        "kartverket-opplev-norge-2000"
+      ],
+      "searches": [
+        "nb-nma",
+        "r2-nb-veiatlas"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["ssb-kommunegrenser-1986-2019", "grunnkretser-historical"],
-      "searches": ["nb-stat"]
+      "sources": [
+        "ssb-kommunegrenser-1986-2019",
+        "grunnkretser-historical"
+      ],
+      "searches": [
+        "nb-stat"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["adm-enheter-historical-1998"],
-      "searches": ["en-hgis-nordic"]
+      "sources": [
+        "adm-enheter-historical-1998"
+      ],
+      "searches": [
+        "en-hgis-nordic"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["mappoint-eu-2006"],
-      "searches": ["ia-en-commercial", "ia-nb-commercial", "ia-nn-commercial", "nb-gulesider"],
+      "sources": [
+        "mappoint-eu-2006"
+      ],
+      "searches": [
+        "ia-en-commercial",
+        "ia-nb-commercial",
+        "ia-nn-commercial",
+        "nb-gulesider"
+      ],
       "note": "seeded sources"
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-en-archive", "ia-nb-archive", "ia-nn-archive"]
+      "searches": [
+        "ia-en-archive",
+        "ia-nb-archive",
+        "ia-nn-archive"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["b2find", "dataverse", "zenodo"],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -51,7 +97,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -93,7 +141,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -135,7 +185,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -177,7 +229,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -219,7 +273,9 @@
       "routing": "yes",
       "names": "yes",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "mappoint-eu-2006",
       "name": "Microsoft MapPoint 2006 Europe",
       "publisher": "Microsoft",
@@ -276,10 +332,10 @@
       "format": "file geodatabase (older years also SOSI/GML per the series record)",
       "datum": "ETRS89 / EUREF89 (assumed)",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://data.norge.no/en/datasets/4774d251-168e-3ee5-a927-1104d5cd4bd3/n50-kartdata-historiske-data-2007",
-        "checked": "2026-11-24",
-        "method": "dataset page read; delivery is the Geonorge download cart (nedlasting.geonorge.no API), file URL not confirmed; data.geonorge.no robots.txt is Disallow: /"
+        "checked": "2026-12-09",
+        "method": "local zips verified at /Volumes/mediaz/Data/GIS/manual/n50-historical/2006-2007/ (2006 SOSI 3,004 files 1.11 GB; 2007 FGDB 184 entries 2.51 GB)"
       },
       "licence": "CC BY 4.0",
       "evidence": [
@@ -292,8 +348,10 @@
           "note": "2006 record (seen in a search listing, not opened)"
         }
       ],
-      "languages": ["nb"],
-      "verified": false,
+      "languages": [
+        "nb"
+      ],
+      "verified": true,
       "origin": {
         "kind": "agent",
         "region": "nc-europe",
@@ -334,7 +392,9 @@
           "note": "SSB geodata page: municipal boundaries 1986–2019, annual files, FGDB; earlier years reconstructed backward from 2019"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -376,7 +436,9 @@
           "note": "2001 record (state of 23 Jan and 23 Jul 2001 per a search snippet)"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -418,7 +480,9 @@
           "note": "1998 snapshot record (from a search listing)"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -460,7 +524,9 @@
           "note": "NB catalogue record: publisher Kartverket, issued 1999"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": true,
       "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected.",
       "origin": {
@@ -581,7 +647,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["n50-historical"],
+      "sources": [
+        "n50-historical"
+      ],
       "note": "Yearly 'historiske data' snapshots found from 2006; nothing earlier; nothing on N250/FKB history."
     },
     {
@@ -596,7 +664,10 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["ssb-kommunegrenser-1986-2019", "grunnkretser-historical"],
+      "sources": [
+        "ssb-kommunegrenser-1986-2019",
+        "grunnkretser-historical"
+      ],
       "note": "No census street or address-register history found."
     },
     {
@@ -611,7 +682,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["adm-enheter-historical-1998"],
+      "sources": [
+        "adm-enheter-historical-1998"
+      ],
       "note": "Kartverket historical administrative units (1998 record)."
     },
     {
@@ -720,7 +793,9 @@
       "language": "nb",
       "category": "nma",
       "result": "hit",
-      "sources": ["kartverket-opplev-norge-2000"],
+      "sources": [
+        "kartverket-opplev-norge-2000"
+      ],
       "note": "480 and 70,625 records; 'Opplev Norge! 2000' (Kartverket 1999) listed as a source. Veiatlas Norge 1997/1999/2002 records exist but their medium (printed or CD) was not established.",
       "origin": {
         "kind": "agent",
@@ -744,7 +819,9 @@
       "host": "zenodo.org",
       "query": "Norway digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
     },
     {
       "category": "academic",

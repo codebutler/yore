@@ -41,6 +41,9 @@ export function setFauxBoldFace(
   for (const [name, value] of props) style.setProperty(name, value);
 }
 
+// Dotto's pixel emoji, second after each text face (see CORE_FONT_FACES.emoji).
+const emoji = `'${CORE_FONT_FACES.emoji.family}'`;
+
 /** Native font spelling shared by style lowering and readiness requests. */
 export function domFontFamily(
   family: TypographyState["family"],
@@ -56,19 +59,19 @@ export function domFontFamily(
     case "classic-mono":
       return "'Courier','Courier New',monospace";
     case "serif":
-      return "'Instrument Serif',serif";
+      return `'Instrument Serif',${emoji},serif`;
     case "display":
       return `${coreFontStackNames("display")},monospace`;
     case "workbench":
-      return "'Workbench',monospace";
+      return `'Workbench',${emoji},monospace`;
     case "technical":
       return `${coreFontStackNames("technical")},monospace`;
     case "chat":
-      return `'Cairo','${CORE_FONT_FACES.krypton.family}',sans-serif`;
+      return `'Cairo',${emoji},'${CORE_FONT_FACES.krypton.family}',sans-serif`;
     case "prose":
-      return "'Cairo',sans-serif";
+      return `'Cairo',${emoji},sans-serif`;
     case "handwriting":
-      return "'Comic Neue','Comic Sans MS',cursive";
+      return `'Comic Neue',${emoji},'Comic Sans MS',cursive`;
     case undefined:
       return undefined;
   }

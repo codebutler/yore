@@ -1,9 +1,17 @@
 /** A complete Remote Desktop viewer session in one retained widget. */
 import { Widget, Box, Canvas, effect, windowColor, type Window } from "../gui/toolkit.ts";
 import { blitCanvasPixels } from "../gui/canvas-surface.ts";
+import { createUntappedPcmStream, type PcmStream } from "../platform/audio.ts";
+import {
+  getClipboardText,
+  readSystemClipboard,
+  writeSystemClipboardRaw,
+} from "../system/clipboard.ts";
 import { promptDialog } from "../system/dialog.ts";
 import { isPageHidden, onPageHide, onVisibilityChange } from "../system/host-lifecycle.ts";
 import {
+  type HostCaps,
+  type RemoteAudioFrame,
   type RemoteDesktopConnection,
   type RemoteDesktopDirectory,
   type RemoteFrame,
@@ -36,10 +44,16 @@ export class RemoteDesktopSurface extends Widget {
   #openingDirectory = false;
   #pendingRequest: AbortController | null = null;
   #frame: RemoteFrame | null = null;
+  #hostCaps: HostCaps | null = null;
   #status = "Waiting for this desktop to advertise on YoreNet…";
   #connecting = false;
   #control = false;
   #fit = true;
+  #pointerLocked = false;
+  #lastHostPoint: { x: number; y: number } = { x: 0, y: 0 };
+  #clipboardSync = false;
+  #audioEnabled = false;
+  #audioStream: PcmStream | null = null;
   #closed = false;
 
   constructor(
@@ -110,6 +124,40 @@ export class RemoteDesktopSurface extends Widget {
 
   get fitting(): boolean {
     return this.#fit;
+  }
+
+  get pointerLocked(): boolean {
+    return this.#pointerLocked;
+  }
+
+  get viewerCount(): number {
+    return this.#hostCaps?.viewers ?? (this.#frame ? 1 : 0);
+  }
+
+  get canSendClipboard(): boolean {
+    const mode = this.#hostCaps?.clipboard ?? "off";
+    return this.#control && (mode === "client-to-host" || mode === "bidirectional");
+  }
+
+  get canReceiveClipboard(): boolean {
+    const mode = this.#hostCaps?.clipboard ?? "off";
+    return mode === "host-to-client" || mode === "bidirectional";
+  }
+
+  get clipboardSync(): boolean {
+    return this.#clipboardSync;
+  }
+
+  get canResizeHost(): boolean {
+    return this.#control && this.#hostCaps?.resize === true;
+  }
+
+  get canStreamAudio(): boolean {
+    return this.#hostCaps?.audio === true;
+  }
+
+  get audioEnabled(): boolean {
+    return this.#audioEnabled;
   }
 
   onStatus(handler: (text: string) => void): this {
@@ -192,6 +240,39 @@ export class RemoteDesktopSurface extends Widget {
         },
         this.#invite,
         request.signal,
+        {
+          onCapabilities: (caps) => {
+            if (this.#closed) return;
+            this.#hostCaps = caps;
+            if (!caps.audio) this.#closeAudioStream();
+            this.#changed();
+          },
+          onClipboard: (text) => {
+            if (this.#closed || !this.#clipboardSync) return;
+            void writeSystemClipboardRaw(text).catch(() => {});
+          },
+          onResizeResult: (result) => {
+            if (this.#closed || result.accepted) return;
+            const reason =
+              result.reason === "denied"
+                ? "Host declined display resize"
+                : result.reason === "rate-limited"
+                  ? "Display resize rate-limited"
+                  : "Host does not support virtual display resize";
+            this.#reportStatus(reason);
+          },
+          onPointerLockRequest: (locked) => {
+            if (this.#closed) return;
+            if (locked && this.#control) {
+              this.#requestScreenPointerLock();
+            } else if (!locked && this.#pointerLocked) {
+              this.#exitScreenPointerLock();
+            }
+          },
+          onAudio: (frame) => {
+            this.#playRemoteAudio(frame);
+          },
+        },
       )
       .then((connection) => {
         if (this.#closed) connection.close();
@@ -210,6 +291,33 @@ export class RemoteDesktopSurface extends Widget {
       });
   }
 
+  #playRemoteAudio(frame: RemoteAudioFrame): void {
+    if (this.#closed || !this.#audioEnabled) return;
+    try {
+      this.#audioStream ??= createUntappedPcmStream();
+      this.#audioStream.play(frame.sampleRate, frame.pcm);
+    } catch {
+      // Unbound audio host or suspended browser gesture; ignore best-effort audio.
+    }
+  }
+
+  #closeAudioStream(): void {
+    try {
+      this.#audioStream?.close();
+    } catch {
+      // Already closed.
+    }
+    this.#audioStream = null;
+  }
+
+  #requestScreenPointerLock(): void {
+    if (this.#screen.lifecycle === "mounted") this.#screen.requestPointerLock();
+  }
+
+  #exitScreenPointerLock(): void {
+    if (this.#screen.lifecycle === "mounted") this.#screen.exitPointerLock();
+  }
+
   #suspended(): boolean {
     return this.#window.isSuspended() || isPageHidden();
   }
@@ -225,7 +333,42 @@ export class RemoteDesktopSurface extends Widget {
   }
 
   releaseControl(): void {
+    if (this.#pointerLocked) {
+      this.#exitScreenPointerLock();
+      this.#pointerLocked = false;
+    }
     this.#connection?.releaseControl();
+  }
+
+  toggleClipboardSync(): void {
+    this.#clipboardSync = !this.#clipboardSync;
+    this.#changed();
+  }
+
+  async sendClipboard(): Promise<boolean> {
+    if (!this.canSendClipboard) return false;
+    let text: string | null = null;
+    try {
+      text = await readSystemClipboard();
+    } catch {
+      text = null;
+    }
+    const payload = text || getClipboardText();
+    if (!payload) return false;
+    const sent = this.#connection?.sendClipboard(payload) ?? false;
+    if (sent) this.#reportStatus("Sent clipboard text to remote desktop");
+    return sent;
+  }
+
+  requestResize(width: number, height: number): boolean {
+    if (!this.canResizeHost) return false;
+    return this.#connection?.requestDisplayResize(width, height) ?? false;
+  }
+
+  toggleAudio(): void {
+    this.#audioEnabled = !this.#audioEnabled;
+    if (!this.#audioEnabled) this.#closeAudioStream();
+    this.#changed();
   }
 
   sendKey(): void {
@@ -270,6 +413,11 @@ export class RemoteDesktopSurface extends Widget {
     this.#pendingRequest?.abort();
     this.#pendingRequest = null;
     this.#promptLifetime.abort();
+    if (this.#pointerLocked) {
+      this.#exitScreenPointerLock();
+      this.#pointerLocked = false;
+    }
+    this.#closeAudioStream();
     this.#connection?.close();
     this.#connection = null;
     this.#stopHosts?.();
@@ -277,6 +425,7 @@ export class RemoteDesktopSurface extends Widget {
     this.#releaseDirectory?.();
     this.#releaseDirectory = null;
     this.#frame = null;
+    this.#hostCaps = null;
     this.#control = false;
     this.#heldPointers.clear();
     this.#changed();
@@ -293,13 +442,23 @@ export class RemoteDesktopSurface extends Widget {
       frame.pixels.width === frame.logicalWidth && frame.pixels.height === frame.logicalHeight
         ? ""
         : ` · stream ${String(frame.pixels.width)} × ${String(frame.pixels.height)}`;
+    const viewers =
+      this.#hostCaps && this.#hostCaps.viewers > 1
+        ? ` · ${String(this.#hostCaps.viewers)} viewers`
+        : "";
     this.#reportStatus(
-      `${this.#control ? "Controlling" : "Viewing"} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize} · frame ${String(frame.number)}`,
+      `${this.#control ? "Controlling" : "Viewing"} · ${String(frame.logicalWidth)} × ${String(frame.logicalHeight)}${streamSize}${viewers} · frame ${String(frame.number)}`,
     );
   }
 
   #setControl(value: boolean): void {
-    if (this.#control && !value) for (const handler of this.#controlLostHandlers) handler();
+    if (this.#control && !value) {
+      if (this.#pointerLocked) {
+        this.#exitScreenPointerLock();
+        this.#pointerLocked = false;
+      }
+      for (const handler of this.#controlLostHandlers) handler();
+    }
     this.#control = value;
     if (!value) this.#heldPointers.clear();
     this.#changed();
@@ -308,6 +467,11 @@ export class RemoteDesktopSurface extends Widget {
 
   #bindInput(): void {
     const screen = this.#screen;
+    screen.onPointerLockChange((locked) => {
+      this.#pointerLocked = locked;
+      this.#connection?.reportPointerLock(locked);
+      this.#changed();
+    });
     screen.onPointer((event) => {
       const frame = this.#frame;
       if (!this.#control || !frame || event.phase === "enter" || event.phase === "leave") return;
@@ -322,23 +486,25 @@ export class RemoteDesktopSurface extends Widget {
           logicalWidth: frame.logicalWidth,
           logicalHeight: frame.logicalHeight,
         },
-        !!held,
+        !!held || this.#pointerLocked,
       );
-      if (!point && !held) return;
+      if (!point && !held && !this.#pointerLocked) return;
+      if (point) this.#lastHostPoint = point;
       // Hover is separate so another local pointer cannot move a remote drag.
       let id = held?.id ?? 0;
       if (event.phase === "down") {
-        if (!point || held) return;
+        const downPoint = point ?? (this.#pointerLocked ? this.#lastHostPoint : null);
+        if (!downPoint || held) return;
         const inUse = new Set(Array.from(this.#heldPointers.values(), (pointer) => pointer.id));
         const available = Array.from({ length: 16 }, (_, index) => index + 1).find(
           (candidate) => !inUse.has(candidate),
         );
         if (!available) return;
         id = available;
-        this.#heldPointers.set(event.pointerId, { id, last: point });
+        this.#heldPointers.set(event.pointerId, { id, last: downPoint });
         screen.focus();
       } else if (held && point) held.last = point;
-      const position = point ?? held?.last;
+      const position = point ?? held?.last ?? (this.#pointerLocked ? this.#lastHostPoint : null);
       if (!position) return;
       this.#connection?.pointer({
         type: event.phase,
@@ -382,6 +548,13 @@ export class RemoteDesktopSurface extends Widget {
     screen.onKeyStroke((event) => {
       if (!this.#control) return;
       if (event.kind === "down" && event.key === "Escape" && !event.composing) {
+        if (this.#pointerLocked) {
+          this.#exitScreenPointerLock();
+          this.#pointerLocked = false;
+          this.#connection?.reportPointerLock(false);
+          this.#changed();
+          return { type: "consume" };
+        }
         for (const handler of this.#controlLostHandlers) handler();
         return { type: "consume" };
       }

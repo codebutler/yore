@@ -255,12 +255,15 @@ Pubkeys today are 32-hex (128-bit). Embedding is **truncated**; collisions are h
 
 # M8 — Further work (after M7)
 
-**Ships when:** follow-ups land as separate PRs without rewriting yore6.
+**Ships when:** follow-ups land cleanly on top of the M0–M7 plugin seam without rewriting yore6. Note: identity unification landed after M7 — all services now share the unified 64-hex Nostr secp256k1 x-only family (`IDENTITY_YORE = "yore"`, code `0x0002`), and source modules moved under `sdk/system/` and `apps/`.
 
-- [ ] **M8.1 Sharing / net-fs** — `proxy` on `settings-sharing` (or chosen owner), `js/net-fs/proxy.ts`. Must not break gateway-local :564 9P; use a distinct guest-facing binding or explicit demux documented in the PR.
-- [ ] **M8.2 Mail** — `identity: "ed25519"`, ports 25/587, `mail.internal`, after a second-family vector exists in `yore6-addr` tests.
-- [ ] **M8.3 Pubkey rendezvous** — replace lobby behind `resolvePeer(pubkey)` with room-per-key / topic = f(pubkey) (Hyperswarm-style; Trystero `joinRoom`). Lobby/`hello` becomes optional for sidebar only. **No yore6 or DNS changes** if M5/M6 seams were respected.
-- [ ] **M8.4 Optional companions** — SOCKS5 on the gateway; peer port ads in net-web `hello`; TLS / local CA for `*.yore.internal`.
+- [x] **M8.1 Sharing / net-fs** — `proxy` on `apps/filer/manifest.ts` (`port: 5640`, `protocol: "9p"`, `dns: { zone: "files.internal" }`), `sdk/system/neighbors/proxy.ts` → `sdk/system/neighbors/internal/proxy.ts` + `proxy-vfs.ts`. Distinct port `:5640` leaves gateway-local VFS 9P on `:564` completely untouched; supports both yore6 single-peer mounts (with `Tattach` pubkey `aname` verification) and gateway multi-peer `/Neighbors` browsing.
+- [x] **M8.2 Mail** — `proxy` on `apps/mail/manifest.ts` (`identity: "yore"`, ports `25`/`587` SMTP/Submission + `143` IMAP4rev1, `dns: { zone: "mail.internal" }`), `sdk/system/mail/proxy.ts` → `sdk/system/mail/internal/proxy{,-format,-smtp,-imap}.ts`. Uses unified `IDENTITY_YORE` (64-hex Nostr pubkey), verifies yore6 destination pubkeys on SMTP `RCPT TO`, and restricts IMAP to the local desktop mailbox.
+- [x] **M8.3 Pubkey rendezvous** — `sdk/system/web/internal/rendezvous.ts` behind `resolvePeer(pubkey)` in `sdk/system/web/internal/client.ts` + host listener in `sdk/system/web/internal/host.ts`. Uses deterministic opaque per-pubkey topics (`rv-<sha256>`) with BIP-340 signed hellos (`signSystem` / `verifySystem`), bounded LRU room pool + idle eviction, and lobby fallback for mixed-version peers / sidebar discovery. **Zero yore6 or DNS changes required.**
+- [ ] **M8.4 Optional companions** —
+  - [x] **SOCKS5 on the gateway** — RFC 1928 CONNECT server on port `1080` (`sdk/system/vnet/internal/socks5.ts`, registered in `guest-services.ts`), routed through `vnet.hostConnect` (honors lwIP FIB, proxy DNS zones, yore6, and Wisp policy).
+  - [x] **Peer port ads in net-web `hello`** — optional `ports?: AdvertisedPort[]` on `HelloPayload` (`sdk/system/web/protocol.ts`), populated from `listProxyBindings()` in `lobby.ts` and exposed via `getServers()` in `sdk/system/web.ts` (backward-compatible with older peers).
+  - [ ] **TLS / local CA for `*.yore.internal`** *(deferred)* — requires a browser-hosted TLS 1.2/1.3 server implementation, X.509 CA minting, and guest OS trust-store provisioning across Linux/Windows/Mac/Gecko images; tracked separately under #2697.
 
 ---
 

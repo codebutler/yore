@@ -50,6 +50,7 @@ import type { Canvas } from "../../sdk/gui/toolkit.ts";
 import { postCanvasToWorker } from "../../sdk/lib/engine-worker.ts";
 import { commitCanvasWorkerFrame, transferCanvasToWorker } from "../../sdk/gui/canvas-surface.ts";
 import { bindLegacyWorkerInput } from "../../sdk/lib/legacy-worker-input.ts";
+import { workerPersistentStore } from "../../sdk/lib/worker-persistent-store.ts";
 
 // Promise rejection handlers forward the logger's opaque completion; keep
 // runtime console member lookup, receiver and promise adoption unchanged.
@@ -142,7 +143,7 @@ export async function bootEngine({
     await ensureVfsDir(userGamesDir()).catch((e: unknown) =>
       console.warn("[scummvm] Games folder ensure failed:", e),
     );
-    const nativeSaves = typeof indexedDB === "undefined";
+    const nativeSaves = workerPersistentStore() === "vfs";
     if (nativeSaves) await ensureVfsDir(saveDir());
     bootGate.throwIfCancelled(token);
 

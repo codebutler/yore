@@ -106,9 +106,11 @@ export interface BusProperty<T> {
 }
 
 export function property<T = unknown>(topic: string, initial: T): BusProperty<T> {
-  assertAvailable();
   // First caller wins the initial value. Later callers get the existing
   // cell so multiple modules importing the same topic see the same state.
+  // Availability is checked on use (.get/.set/.on) rather than declaration so
+  // service modules that declare a bus property at top level can still be
+  // imported in an app worker for their proxied functions.
   let found = propertyCells.get(topic);
   if (!found) {
     found = { value: initial, handlers: new Set() };
@@ -117,9 +119,11 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
   const cell = found;
   return {
     get() {
+      assertAvailable();
       return cell.value as T;
     },
     set(next: T | Loosened<T>) {
+      assertAvailable();
       const prev = cell.value;
       if (Object.is(prev, next)) return;
       cell.value = next;
@@ -134,6 +138,7 @@ export function property<T = unknown>(topic: string, initial: T): BusProperty<T>
     },
     // Initial delivery has no previous value; later deliveries retain T.
     on(fn: (next: T, prev: T | undefined) => void) {
+      assertAvailable();
       const handler = fn as PropertyHandler;
       cell.handlers.add(handler);
       // Fire immediately with current value so subscribers don't have

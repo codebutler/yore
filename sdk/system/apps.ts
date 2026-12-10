@@ -109,6 +109,8 @@ export const listRunningProcesses: AppRuntime["listRunningProcesses"] = (...args
 export const registerService: AppRuntime["registerService"] = (...args) => {
   currentRuntime().registerService(...args);
 };
+export const serviceUsesPackage: AppRuntime["serviceUsesPackage"] = (...args) =>
+  currentRuntime().serviceUsesPackage(...args);
 export const listActiveServices: AppRuntime["listActiveServices"] = (...args) =>
   currentRuntime().listActiveServices(...args);
 export const notifyServicesChanged: AppRuntime["notifyServicesChanged"] = (...args) => {

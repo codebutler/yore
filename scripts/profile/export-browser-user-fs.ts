@@ -1,4 +1,4 @@
-import { inventoryBrowserUserFs } from "../../sdk/system/files/internal/user-fs.ts";
+import { inventoryBrowserHome } from "../../sdk/system/files/internal/browser-file-operations.ts";
 import { exportUserFsTransfer } from "../../sdk/system/files/internal/user-fs-transfer.ts";
 
 type ByteWriter = {
@@ -6,9 +6,10 @@ type ByteWriter = {
 };
 
 /** Keep the browser filesystem idle while exporting. The caller supplies a
- * file-backed writer so the complete VFS never becomes one in-memory Blob. */
+ * file-backed writer so the complete VFS never becomes one in-memory Blob.
+ * Automatically inventories the active OPFS Home or IndexedDB fallback. */
 export async function writeBrowserUserFsTransfer(writer: ByteWriter): Promise<void> {
-  const inventory = await inventoryBrowserUserFs();
+  const inventory = await inventoryBrowserHome();
   for await (const chunk of exportUserFsTransfer(inventory)) await writer.write(chunk);
 }
 

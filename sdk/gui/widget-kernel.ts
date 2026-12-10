@@ -35,6 +35,7 @@ import {
 import type { UiEnvironment } from "../platform/ui-environment.ts";
 import type { UiHostServices } from "./internal/host-services.ts";
 import { untrack } from "../std/signal.ts";
+import { subscribed } from "./internal/listeners.ts";
 import type { KeyInput } from "../platform/keyboard.ts";
 import {
   keyDbg,
@@ -323,7 +324,12 @@ interface ContentGeneration {
   active: boolean;
   readonly children: ReadonlySet<WidgetNode>;
   readonly cleanups: number;
-  readonly handlers: ReadonlyMap<WidgetEvent["type"], { capture: number; bubble: number }>;
+  /** The handler registrations live at the mark, by identity (a handler
+   *  removed since stays removed; one added since is dropped). */
+  readonly handlers: ReadonlySet<HandlerEntry>;
+  /** The interactions `#on` had declared at the mark. */
+  readonly declared: ReadonlySet<keyof InteractionState>;
+  readonly declaredDragBlock: boolean;
   readonly state: RenderSnapshot["state"];
   readonly fileDragSource: FileDragSource | null;
   readonly fileDropTarget: FileDropTarget | null;
@@ -332,6 +338,12 @@ interface ContentGeneration {
   readonly stateOverrides: NamedPaintStates;
   /** Subclass state captured by `_contentGenerationMark()` at the mark. */
   readonly extra: unknown;
+}
+
+/** One registration of an event handler; its identity is the registration. */
+interface HandlerEntry {
+  readonly handler: WidgetEventHandler;
+  readonly declare: boolean;
 }
 
 function emptyState(): WidgetState {
@@ -966,10 +978,12 @@ export class WidgetNode {
   /** Anchoring (anchoring.ts): lowered to offsets against the frame, again
    *  whenever the sizing or the frame (a re-parent) changes. */
   #anchoring: AnchoredPlacement | null = null;
-  #handlers = new Map<
-    WidgetEvent["type"],
-    { capture: WidgetEventHandler[]; bubble: WidgetEventHandler[] }
-  >();
+  #handlers = new Map<WidgetEvent["type"], { capture: HandlerEntry[]; bubble: HandlerEntry[] }>();
+  /** Interactions `#on` declared, so removing their last handler can take
+   *  them back (one the widget declared itself stays). */
+  #declaredInteractions = new Set<keyof InteractionState>();
+  /** Whether `#on("drag")` set `dragBlock` (rather than the widget itself). */
+  #declaredDragBlock = false;
 
   protected constructor(readonly kind: WidgetKind) {
     if (ownsPointer(kind)) merge<InteractionState>(this.state.interactions, { dragBlock: true });
@@ -2114,14 +2128,16 @@ export class WidgetNode {
    */
   protected beginContentGeneration(): Dispose {
     assertAlive(this);
-    const handlers = new Map<WidgetEvent["type"], { capture: number; bubble: number }>();
-    for (const [type, lists] of this.#handlers)
-      handlers.set(type, { capture: lists.capture.length, bubble: lists.bubble.length });
+    const handlers = new Set<HandlerEntry>();
+    for (const lists of this.#handlers.values())
+      for (const entry of [...lists.capture, ...lists.bubble]) handlers.add(entry);
     const generation: ContentGeneration = {
       active: true,
       children: new Set(this.childNodes),
       cleanups: this.#cleanups.length,
       handlers,
+      declared: new Set(this.#declaredInteractions),
+      declaredDragBlock: this.#declaredDragBlock,
       state: this.snapshot().state,
       fileDragSource: this.#fileDragSource,
       fileDropTarget: this.#fileDropTarget,
@@ -2145,13 +2161,9 @@ export class WidgetNode {
       if (!generation.children.has(child)) child.dispose();
     for (const cleanup of this.#cleanups.splice(generation.cleanups).reverse()) cleanup();
     for (const [type, lists] of this.#handlers) {
-      const mark = generation.handlers.get(type);
-      if (!mark) {
-        this.#handlers.delete(type);
-        continue;
-      }
-      lists.capture.length = mark.capture;
-      lists.bubble.length = mark.bubble;
+      lists.capture = lists.capture.filter((entry) => generation.handlers.has(entry));
+      lists.bubble = lists.bubble.filter((entry) => generation.handlers.has(entry));
+      if (lists.capture.length === 0 && lists.bubble.length === 0) this.#handlers.delete(type);
     }
     if (this.#fileDragSource !== generation.fileDragSource)
       this.fileDragSource(generation.fileDragSource);
@@ -2164,6 +2176,14 @@ export class WidgetNode {
       const patch = restoreStatePatch(this.state, generation.state, area);
       if (patch) this.#update(patch);
     }
+    // What `#on` declared is what it had at the mark; a declaring handler
+    // removed since then takes its interaction with it even though the
+    // state restore just put it back.
+    this.#declaredInteractions = new Set(
+      [...generation.declared].filter((interaction) => this.state.interactions[interaction]),
+    );
+    this.#declaredDragBlock = generation.declaredDragBlock && !!this.state.interactions.dragBlock;
+    for (const interaction of this.#declaredInteractions) this.#releaseInteraction(interaction);
     this.#queueTooltipSemantics(true);
     this._contentGenerationDisposed(generation.extra);
   }
@@ -2627,6 +2647,8 @@ export class WidgetNode {
     this._environmentHooks = null;
     this._absentHooks = null;
     this.#handlers.clear();
+    this.#declaredInteractions.clear();
+    this.#declaredDragBlock = false;
     for (const retired of this.#generations.splice(0)) retired.active = false;
     for (const cleanup of this.#cleanups.splice(0).reverse()) cleanup();
     this._lifecycle = "disposed";
@@ -2714,12 +2736,49 @@ export class WidgetNode {
       // A widget that handles drags owns the press, so a drag-anywhere or
       // titlebar-less window must not move from it too: it blocks the frame
       // drag exactly as `noDrag()` and the pointer-owning controls do.
+      if (type === "drag" && !this.state.interactions.dragBlock) this.#declaredDragBlock = true;
       this.interactions(
         type === "drag" ? { [interaction]: true, dragBlock: true } : { [interaction]: true },
       );
+      this.#declaredInteractions.add(interaction);
     }
-    handlers[phase].push(handler as WidgetEventHandler);
+    const entry: HandlerEntry = { handler: handler as WidgetEventHandler, declare };
+    handlers[phase].push(entry);
+    subscribed(() => {
+      this.#off(type, phase, entry);
+    });
     return this;
+  }
+
+  /** Removes one registration; the interaction `#on` declared for it goes
+   *  too once no declaring handler of that interaction is left. */
+  #off(type: WidgetEvent["type"], phase: WidgetEventPhase, entry: HandlerEntry): void {
+    if (!live(this)) return;
+    const lists = this.#handlers.get(type);
+    if (!lists) return;
+    const index = lists[phase].indexOf(entry);
+    if (index < 0) return;
+    lists[phase] = lists[phase].filter((other) => other !== entry);
+    if (lists.capture.length === 0 && lists.bubble.length === 0) this.#handlers.delete(type);
+    this.#releaseInteraction(interactionFor(type));
+  }
+
+  /** Un-declares an interaction `#on` declared once no declaring handler
+   *  of it is left (with the `dragBlock` a drag handler brought). */
+  #releaseInteraction(interaction: keyof InteractionState): void {
+    if (!this.#declaredInteractions.has(interaction)) return;
+    for (const [other, remaining] of this.#handlers)
+      if (
+        interactionFor(other) === interaction &&
+        [...remaining.capture, ...remaining.bubble].some((candidate) => candidate.declare)
+      )
+        return;
+    this.#declaredInteractions.delete(interaction);
+    const dragBlock = interaction === interactionFor("drag") && this.#declaredDragBlock;
+    if (dragBlock) this.#declaredDragBlock = false;
+    this.interactions(
+      dragBlock ? { [interaction]: undefined, dragBlock: undefined } : { [interaction]: undefined },
+    );
   }
 
   _dispatch(
@@ -2736,7 +2795,7 @@ export class WidgetNode {
     )
       return response;
     const handlers = this.#handlers.get(event.type)?.[phase] ?? [];
-    for (const handler of handlers) {
+    for (const { handler } of handlers) {
       if (!isCurrent()) return response;
       response = strongerEventResponse(
         response,

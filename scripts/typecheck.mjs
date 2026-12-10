@@ -110,6 +110,7 @@ const light = [
   ["bun", ["scripts/check-gui-realization-imports.mjs"]],
   ["bun", ["scripts/check-app-platform-dom.mjs"]],
   ["bun", ["scripts/check-app-structural-dom.mjs"]],
+  ["bun", ["scripts/check-app-indexeddb.mjs"]],
   ["bun", ["scripts/check-app-canvas-facade.mjs"]],
   ["bun", ["scripts/check-canvas-capability-declarations.mjs"]],
   ["bun", ["scripts/check-deprecated-widget-el.mjs"]],

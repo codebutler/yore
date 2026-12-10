@@ -18,6 +18,7 @@ import { documentTabRow, readTabTitle, type DocumentLayoutTab } from "./document
 import { Button } from "./button.ts";
 import { Icon } from "./icon.ts";
 import { type PointerSample, Widget, buttonColor, foregroundColor, inputColor } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** One pointer sample from a tab, in client pixels. */
 export interface DocumentGroupGrip {
@@ -50,11 +51,11 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
   #gripPointer: number | null = null;
   #gripTab = "";
   #overflowMenu: MenuHandle | null = null;
-  #onActivate: ((id: string) => void) | null = null;
-  #onClose: ((id: string) => void) | null = null;
-  #onGrip: ((sample: DocumentGroupGrip) => void) | null = null;
-  #onTabMenu: ((id: string, x: number, y: number) => void) | null = null;
-  #onFocusRequest: (() => void) | null = null;
+  readonly #onActivate = new HandlerSlot<(id: string) => void>();
+  readonly #onClose = new HandlerSlot<(id: string) => void>();
+  readonly #onGrip = new HandlerSlot<(sample: DocumentGroupGrip) => void>();
+  readonly #onTabMenu = new HandlerSlot<(id: string, x: number, y: number) => void>();
+  readonly #onFocusRequest = new HandlerSlot<() => void>();
 
   constructor(group: string) {
     super("box");
@@ -101,7 +102,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     // Any press inside the group — its strip or its pane — gives it the
     // focus. Capture phase, so a pane that consumes its presses still counts.
     this.onPointerEvent((event) => {
-      if (event.phase === "down") this.#onFocusRequest?.();
+      if (event.phase === "down") this.#onFocusRequest.get()?.();
     }, "capture");
     this.own(() => {
       this.#overflowMenu?.close();
@@ -161,27 +162,27 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
   }
 
   onActivate(fn: (id: string) => void): this {
-    this.#onActivate = fn;
+    this.#onActivate.set(fn);
     return this;
   }
 
   onClose(fn: (id: string) => void): this {
-    this.#onClose = fn;
+    this.#onClose.set(fn);
     return this;
   }
 
   onGrip(fn: (sample: DocumentGroupGrip) => void): this {
-    this.#onGrip = fn;
+    this.#onGrip.set(fn);
     return this;
   }
 
   onTabMenu(fn: (id: string, x: number, y: number) => void): this {
-    this.#onTabMenu = fn;
+    this.#onTabMenu.set(fn);
     return this;
   }
 
   onFocusRequest(fn: () => void): this {
-    this.#onFocusRequest = fn;
+    this.#onFocusRequest.set(fn);
     return this;
   }
 
@@ -206,8 +207,8 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
     const parts = documentTabRow(tab, {
       active: computed(() => this.#activeId.get() === tab.id),
       strong: this.#strong,
-      activate: () => this.#onActivate?.(tab.id),
-      close: () => this.#onClose?.(tab.id),
+      activate: () => this.#onActivate.get()?.(tab.id),
+      close: () => this.#onClose.get()?.(tab.id),
       titleChanged: () => {
         this.afterMount(() => {
           this.#updateOverflow();
@@ -228,11 +229,11 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       if (this.#gripPointer !== null && this.#gripTab === tab.id) {
         const pointerId = this.#gripPointer;
         this.#gripPointer = null;
-        this.#onGrip?.({ phase: "cancel", tab: tab.id, pointerId, x: 0, y: 0 });
+        this.#onGrip.get()?.({ phase: "cancel", tab: tab.id, pointerId, x: 0, y: 0 });
       }
     });
     row.onRightClick((event) => {
-      this.#onTabMenu?.(tab.id, event.x, event.y);
+      this.#onTabMenu.get()?.(tab.id, event.x, event.y);
       return { type: "consume" };
     });
     // The row is a drag grip: no browser pan on touch, no text selection.
@@ -263,7 +264,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
       this.#gripPointer = null;
       row.releasePointer(pointerId);
     }
-    this.#onGrip?.({
+    this.#onGrip.get()?.({
       phase: event.phase,
       tab: this.#gripTab,
       pointerId,
@@ -307,7 +308,7 @@ export class DocumentGroupFrame<T extends DocumentLayoutTab = DocumentLayoutTab>
         menu.add(
           new Menu(readTabTitle(tab).get())
             .checked(tab.id === activeId)
-            .onClick(() => this.#onActivate?.(tab.id)),
+            .onClick(() => this.#onActivate.get()?.(tab.id)),
         );
       this.#overflowMenu = openMenu(
         {

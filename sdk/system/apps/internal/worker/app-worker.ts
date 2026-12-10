@@ -21,6 +21,9 @@ import { bindAppWorkers } from "./worker-factories.ts";
 import type { WidgetEventResponse } from "../../../../platform/renderer/types.ts";
 import { bindStorageHost, type KeyValueStorage } from "../../../../platform/storage-host.ts";
 import { bindMobileHost } from "../../../../platform/mobile.ts";
+import { UiEnvironment, type UiScheduler } from "../../../../platform/ui-environment.ts";
+import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
+import { themePalette } from "../../../../platform/theme-palette.ts";
 import { setShortcutPlatform } from "../../../../gui/shortcuts.ts";
 import {
   APP_WORKER_DEBUG,
@@ -33,9 +36,10 @@ import {
   type Unsequenced,
   type WindowRef,
   type WorkerMessage,
+  type WorkerViewport,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
-import type { UiHostServices } from "../../../../gui/internal/host-services.ts";
+import { attachHostServices, type UiHostServices } from "../../../../gui/internal/host-services.ts";
 import { Window } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
@@ -43,7 +47,7 @@ import {
   waitForSyncRectRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
-import type { Dispose } from "../../../../gui/widget-kernel.ts";
+import type { Dispose, WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
@@ -51,8 +55,10 @@ import { setScriptingTellTransport } from "../../../scripting/internal/tell-tran
 import { markBusUnavailable } from "../../../bus.ts";
 import type { AppRuntime } from "../app-runtime.ts";
 import type {
+  AppCatalogMetadata,
   AppFactoryContext,
   AppInstance,
+  AppManifest,
   AppModule,
   AppWindowContext,
 } from "../app-registry-types.ts";
@@ -62,6 +68,10 @@ import { makeProgram } from "../../../program/internal/program.ts";
 import type { FolderName } from "../../../files.ts";
 import { deliverWorkerInput } from "./app-worker-input.ts";
 import { workerFolders } from "./worker-folders.ts";
+import {
+  installWorkerServiceProxies,
+  type WorkerServiceProxyController,
+} from "./worker-service-proxies.ts";
 import {
   attachFramePatchMailbox,
   encodeFrameMessage,
@@ -186,10 +196,227 @@ interface RemoteWindow {
 }
 
 const windows = new Map<WindowRef, RemoteWindow>();
+const overlays = new Map<WindowRef, RemoteRoot>();
+let nextOverlayRef = 0;
 let frontmost: WindowRef | null = null;
 /** What this worker's windows give their widgets (`bindSeams` builds it):
- *  widget state over the mirrored storage map, and nothing else yet. */
+ *  widget state over the mirrored storage map. */
 let hostServices: UiHostServices = Object.freeze({});
+let workerEnvironment: UiEnvironment | null = null;
+let workerKeyboard: UiKeyboard | null = null;
+let workerViewport: WorkerViewport = { width: 1280, height: 800, scale: 1 };
+const viewportListeners = new Set<() => void>();
+let serviceProxies: WorkerServiceProxyController | null = null;
+
+const EMPTY_FRAME_MIRROR: FrameMirror = Object.freeze({
+  state: Object.freeze({
+    visible: true,
+    minimized: false,
+    active: false,
+    closed: false,
+    collapsed: false,
+    maximized: false,
+    attention: false,
+    notResponding: false,
+    offDesktop: false,
+    carried: null,
+    taskButtonHidden: false,
+    pinned: false,
+    unsaved: false,
+  }),
+  revision: 0,
+  frame: null,
+});
+
+function windowRefOf(win: Window | null | undefined): WindowRef | null {
+  if (!win) return null;
+  for (const remote of windows.values()) if (remote.window === win) return remote.ref;
+  return null;
+}
+
+function remoteRootFor(ref: WindowRef): RemoteRoot | undefined {
+  return windows.get(ref)?.root ?? overlays.get(ref);
+}
+
+function createWorkerScheduler(): UiScheduler {
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const raf =
+    typeof (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame === "function"
+      ? (globalThis as unknown as {
+          requestAnimationFrame(cb: (t: number) => void): number;
+          cancelAnimationFrame(id: number): void;
+        })
+      : null;
+  return {
+    now: () => performance.now(),
+    microtask(callback) {
+      let active = true;
+      queueMicrotask(() => {
+        if (active) callback();
+      });
+      return () => {
+        active = false;
+      };
+    },
+    frame(callback) {
+      if (raf) {
+        let active = true;
+        const id = raf.requestAnimationFrame((time) => {
+          if (active) callback(time);
+        });
+        return () => {
+          if (!active) return;
+          active = false;
+          raf.cancelAnimationFrame(id);
+        };
+      }
+      let active = true;
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        if (active) callback(performance.now());
+      }, 16);
+      timers.add(timer);
+      return () => {
+        if (!active) return;
+        active = false;
+        timers.delete(timer);
+        clearTimeout(timer);
+      };
+    },
+    delay(milliseconds, callback) {
+      let active = true;
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        if (active) callback();
+      }, milliseconds);
+      timers.add(timer);
+      return () => {
+        if (!active) return;
+        active = false;
+        timers.delete(timer);
+        clearTimeout(timer);
+      };
+    },
+  };
+}
+
+function createWorkerEnvironment(
+  environment: InitEnvironment,
+  context: AppFactoryContext,
+): UiEnvironment {
+  workerViewport = { ...environment.viewport };
+  const kb = new UiKeyboard();
+  workerKeyboard = kb;
+  let grabCount = 0;
+  const trackGrab = (dispose: () => void): (() => void) => {
+    grabCount++;
+    if (grabCount === 1) post({ kind: "keyboard-grab", active: true });
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      grabCount = Math.max(0, grabCount - 1);
+      if (grabCount === 0) post({ kind: "keyboard-grab", active: false });
+      dispose();
+    };
+  };
+  const keyboardPort = Object.freeze({
+    push: (
+      name: string,
+      handler: Parameters<UiKeyboard["push"]>[1],
+      opts?: Parameters<UiKeyboard["push"]>[2],
+    ) => trackGrab(kb.push(name, handler, opts)),
+    pushRoute: (
+      name: string,
+      factory: Parameters<UiKeyboard["pushRoute"]>[1],
+      opts?: Parameters<UiKeyboard["pushRoute"]>[2],
+    ) => trackGrab(kb.pushRoute(name, factory, opts)),
+  });
+  const env = new UiEnvironment(
+    {
+      geometry: {
+        read: () => ({ ...workerViewport }),
+        subscribe: (listener) => {
+          viewportListeners.add(listener);
+          return () => {
+            viewportListeners.delete(listener);
+          };
+        },
+      },
+      preferences: {
+        read: () => ({
+          palette: themePalette(environment.colorScheme),
+          colorScheme: environment.colorScheme,
+          reducedMotion: environment.reducedMotion,
+        }),
+        subscribe: () => () => {},
+      },
+      scheduler: createWorkerScheduler(),
+      keyboard: keyboardPort,
+      assets: {
+        read: async (path: string, signal?: AbortSignal): Promise<Uint8Array> => {
+          signal?.throwIfAborted();
+          const result = await call<Uint8Array>("assets", "read", [path]);
+          signal?.throwIfAborted();
+          return result instanceof Uint8Array ? result : new Uint8Array(result as ArrayBufferLike);
+        },
+      },
+      fonts: { ready: async () => {} },
+      links: {
+        open: (href: string) => {
+          void context.urls.openHttp(href);
+        },
+      },
+    },
+    (rootNode: WidgetNode, owner: UiEnvironment) => {
+      const ref = -++nextOverlayRef;
+      post({
+        kind: "overlay-mount",
+        overlay: ref,
+        rootKind: rootNode.kind,
+        contentId: rootNode.id,
+      });
+      const root = new RemoteRoot(rootNode, {
+        overlay: true,
+        window: ref,
+        environment: owner,
+        hostServices,
+        post,
+        mirror: EMPTY_FRAME_MIRROR,
+        measure: (command) => {
+          const sync = createSyncRectRead();
+          post({ kind: "command", window: ref, command, sync });
+          return waitForSyncRectRead(sync);
+        },
+      });
+      overlays.set(ref, root);
+      root.attach();
+      root.flush();
+      let closed = false;
+      const teardown = (): void => {
+        if (closed) return;
+        closed = true;
+        overlays.delete(ref);
+        root.dispose();
+        post({ kind: "overlay-dispose", overlay: ref });
+      };
+      return {
+        flush: () => {
+          if (!closed) root.flush();
+        },
+        unmount: teardown,
+        dispose: teardown,
+      };
+    },
+    () => {
+      kb.dispose();
+      if (workerKeyboard === kb) workerKeyboard = null;
+      viewportListeners.clear();
+    },
+  );
+  attachHostServices(env, hostServices);
+  return env;
+}
 
 function remoteWindowContext(appId: string): AppWindowContext {
   const byWindow = (win: Window): RemoteWindow => {
@@ -231,6 +458,7 @@ function remoteWindowContext(appId: string): AppWindowContext {
       });
       const root = new RemoteRoot(win, {
         window: reply.ref,
+        environment: workerEnvironment ?? undefined,
         hostServices,
         post,
         mirror: reply.mirror,
@@ -325,9 +553,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
     windows: remoteWindowContext(appId),
     vfs: Object.freeze(vfs) as unknown as AppVfs,
     catalog: Object.freeze({
-      list: (): never => {
-        throw unavailable("catalog.list");
-      },
+      list: (): readonly AppCatalogMetadata[] => environment.appsCatalog,
     }),
     content: Object.freeze({
       readText: (path: string) => call<string>("content", "readText", [path]),
@@ -385,6 +611,13 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     }),
   });
+  workerEnvironment = createWorkerEnvironment(environment, context);
+  serviceProxies = installWorkerServiceProxies({
+    environment,
+    call,
+    windowRefOf,
+    unavailable,
+  });
   // The bus would be a private Map here that crosses to nothing.
   markBusUnavailable(unavailable("the system bus").message);
   bindMobileHost({
@@ -402,7 +635,7 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       },
     }),
   );
-  bindAppRuntime(remoteAppRuntime(context));
+  bindAppRuntime(remoteAppRuntime(context, environment));
   setScriptingTellTransport((id, verb, args, opts) =>
     call<JsonValue>("scripting", "tell", [id, verb, args, opts]),
   );
@@ -424,11 +657,24 @@ const APP_RUNTIME_CALLS: ReadonlySet<string> = new Set([
  *  from the window mirror (their public types are kept); every other member
  *  throws, naming itself, instead of handing back a Promise where a value is
  *  expected. */
-function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
+function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironment): AppRuntime {
   const own = (id: unknown, member: string): void => {
     if (id !== context.appId)
       throw new Error(`${member}(${String(id)}) is not available in an app worker: only its own`);
   };
+  const appsRecord = Object.create(null) as Record<string, AppManifest>;
+  for (const meta of environment.appsCatalog) {
+    appsRecord[meta.id] = Object.freeze({
+      label: meta.label,
+      kind: meta.kind,
+      ...(meta.category !== undefined ? { category: meta.category } : {}),
+      ...(meta.icon !== undefined ? { icon: meta.icon } : {}),
+      ...(meta.description !== undefined ? { description: meta.description } : {}),
+      ...(meta.help !== undefined ? { help: meta.help } : {}),
+      module: () => Promise.reject(unavailable(`APPS.${meta.id}.module`)),
+    }) as AppManifest;
+  }
+  const apps = Object.freeze(appsRecord);
   const mirrored: Record<string, (...args: unknown[]) => unknown> = {
     appWindows: (id) => {
       own(id, "appWindows");
@@ -442,15 +688,17 @@ function remoteAppRuntime(context: AppFactoryContext): AppRuntime {
       own(id, "isAppActive");
       return context.windows.windows().some((w) => !w.isMinimized());
     },
+    eligibleSaverIds: () => [...environment.eligibleSavers],
+    appsByKind: (kind) =>
+      environment.appsCatalog.filter((entry) => entry.kind === kind).map((entry) => entry.id),
+    appsByCategory: (category) =>
+      environment.appsCatalog
+        .filter((entry) => entry.category === category)
+        .map((entry) => entry.id),
   };
   const refuse = (name: string) => {
     throw unavailable(`apps.${name}`);
   };
-  const apps = new Proxy(Object.create(null) as Record<string, unknown>, {
-    get: (_t, name) => refuse(`APPS.${String(name)}`),
-    ownKeys: () => refuse("APPS"),
-    has: () => refuse("APPS"),
-  });
   return new Proxy({} as AppRuntime, {
     get: (_target, name) => {
       if (typeof name !== "string") return undefined;
@@ -472,8 +720,15 @@ let releaseAppCompression: (() => void) | null = null;
 
 async function releaseAppServices(): Promise<void> {
   try {
+    if (workerEnvironment) await workerEnvironment.retirement.settled().catch(() => undefined);
     await releaseAppWorkers?.();
   } finally {
+    for (const overlay of overlays.values()) overlay.dispose();
+    overlays.clear();
+    workerEnvironment?.dispose();
+    workerEnvironment = null;
+    serviceProxies?.release();
+    serviceProxies = null;
     releaseAppAudioAssets?.();
     releaseAppCompression?.();
   }
@@ -584,7 +839,7 @@ function handleMessage(message: MainMessage): void {
       return;
     }
     case "events": {
-      const remote = windows.get(message.window);
+      const targetRoot = remoteRootFor(message.window);
       const started = wallMs();
       let response: WidgetEventResponse = { type: "ignored" };
       currentTrace =
@@ -596,16 +851,18 @@ function handleMessage(message: MainMessage): void {
       currentFastMessages = [];
       let flushStarted = wallMs();
       try {
-        if (remote)
+        if (targetRoot)
           for (const { event, route } of message.events)
             response = deliverWorkerInput(
-              () => remote.root.deliverEvent(event, route),
+              () => targetRoot.deliverEvent(event, route),
               (error) => {
                 console.warn("[apps-worker] input handler aborted", error);
               },
             );
         flushStarted = wallMs();
-        remote?.root.flush();
+        targetRoot?.flush();
+        for (const remote of windows.values()) remote.root.flush();
+        for (const overlay of overlays.values()) overlay.flush();
       } finally {
         currentTrace = null;
         currentInputRound = null;
@@ -682,7 +939,7 @@ function handleMessage(message: MainMessage): void {
       return;
     }
     case "control":
-      windows.get(message.window)?.root.applyControl(message.changes, message.revision);
+      remoteRootFor(message.window)?.applyControl(message.changes, message.revision);
       return;
     case "toolbar-state":
       windows.get(message.window)?.root.applyToolbarState(message.state);
@@ -711,8 +968,40 @@ function handleMessage(message: MainMessage): void {
       if (remote) for (const callback of Array.from(remote.beforeClose)) callback();
       return;
     }
+    case "viewport":
+      workerViewport = { ...message.viewport };
+      for (const listener of Array.from(viewportListeners)) listener();
+      return;
+    case "keyboard-event": {
+      const kb = workerKeyboard;
+      if (!kb) return;
+      deliverWorkerInput(
+        () => {
+          kb.dispatch({
+            ...message.sample,
+            preventDefault() {},
+            stopPropagation() {},
+            consume() {},
+          });
+          return { type: "ignored" };
+        },
+        (error) => {
+          console.warn("[apps-worker] overlay key handler aborted", error);
+        },
+      );
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    }
+    case "speech-event":
+      serviceProxies?.handleSpeechEvent(message.handle, message.event, message.error);
+      return;
+    case "screensaver-state":
+      serviceProxies?.updateScreensaverState(message.state);
+      return;
     case "ack":
       for (const remote of windows.values()) remote.root.acked(message.handled);
+      for (const overlay of overlays.values()) overlay.acked(message.handled);
       return;
     case "result":
       return;

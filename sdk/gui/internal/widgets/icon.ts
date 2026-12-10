@@ -20,10 +20,13 @@ export interface IconMetrics {
   readonly icon: number;
   /** A file type mark over the picture. */
   readonly overlay?: number;
+  /** How far the file type mark sits from the picture's corner. */
   readonly overlayOffset?: number;
   /** A symbol inside a folder. */
   readonly inside?: number;
+  /** A badge in the corner (an alias arrow, a share mark). */
   readonly badge?: number;
+  /** A small accent mark on the picture. */
   readonly accent?: number;
 }
 
@@ -57,11 +60,13 @@ function iconName(value: string): string {
  */
 export class Icon extends Widget {
   #glyph: GlyphState | null = null;
+  #pictureShadow: Color | null = null;
 
   /** A small named icon by default; `options` selects a composed picture. */
   constructor(spec: string | GlyphComposite | null = "star", options?: IconOptions) {
     super("icon");
     if (options || spec === null || typeof spec !== "string") {
+      this.#pictureShadow = options?.shadow ?? null;
       this.#glyph = {
         spec: typeof spec === "string" ? (`px-${iconName(spec)}` as IconSpec) : spec,
         metrics: options ?? { box: 32, icon: 24 },
@@ -132,28 +137,62 @@ export class Icon extends Widget {
     return this.content({ icon: undefined, glyph: this.#glyph });
   }
 
+  /** The sizes of the composed picture, or null while the icon is a small symbol. */
+  getMetrics(): IconMetrics | null {
+    return this.#glyph?.metrics ?? null;
+  }
+
   /** Shows an icon, image or composite picture (null: none). */
   spec(value: IconSpec | null): this {
     this.#glyph = { ...this.#rich(), spec: value };
     return this.content({ icon: undefined, glyph: this.#glyph });
   }
 
-  /** Tints the main symbol in the surrounding text colour. */
-  inheritForeground(value = true): this {
-    this.#glyph = { ...this.#rich(), inheritForeground: value };
+  /**
+   * The composed picture's artwork (null where it has none, or while the icon is a small symbol).
+   *
+   * @wren-after-release Wren's bindings cannot yet return a value that is either a name or a composite picture; the reader comes when they can.
+   */
+  getSpec(): IconSpec | null {
+    return this.#glyph?.spec ?? null;
+  }
+
+  /**
+   * Tints the main symbol in the surrounding text colour.
+   *
+   * @wren-type value = Bool
+   */
+  inheritForeground(value: boolean | null = true): this {
+    this.#glyph = { ...this.#rich(), inheritForeground: value ?? undefined };
     return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** Whether the composed picture's main symbol takes the text colour, or null where that was never set. */
+  isInheritForeground(): boolean | null {
+    return this.#glyph?.inheritForeground ?? null;
   }
 
   /** Changes the picture's shadow without replacing its artwork or badges. */
   pictureShadow(value: Color | null): this {
+    this.#pictureShadow = value;
     this.#glyph = { ...this.#rich(), shadow: value ? colorPaint(value) : undefined };
     return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** The composed picture's shadow colour, or null where it has none. */
+  getPictureShadow(): Color | null {
+    return this.#glyph?.shadow ? this.#pictureShadow : null;
   }
 
   /** Shows or hides the syncing badge. */
   syncing(value: boolean): this {
     this.#glyph = { ...this.#rich(), isSyncing: value };
     return this.content({ icon: undefined, glyph: this.#glyph });
+  }
+
+  /** Whether the composed picture shows the syncing badge (false while the icon is a small symbol). */
+  isSyncing(): boolean {
+    return this.#glyph?.isSyncing ?? false;
   }
 
   #rich(): GlyphState {

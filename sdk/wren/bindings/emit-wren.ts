@@ -688,7 +688,17 @@ function callBody(call: Call): string[] {
       `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,
     );
   } else if (bytesParam !== undefined || ret.type === "bytes") {
-    const payload = `JSON_.stringify(${map}) + "\\n"${bytesParam ? ` + ${bytesParam}` : ""}`;
+    const bytesType = bytesParam ? defined(call.params[bytesParam], "required bytesParam") : null;
+    const bytesSuffix =
+      bytesParam === undefined
+        ? ""
+        : bytesType?.optional
+          ? ` + (${bytesParam} != null ? "\\n" + ${bytesParam} : "")`
+          : ` + "\\n" + ${bytesParam}`;
+    const payload =
+      bytesParam === undefined
+        ? `JSON_.stringify(${map}) + "\\n"`
+        : `JSON_.stringify(${map})${bytesSuffix}`;
     const raw = `Host.callBin(${wrenString(call.wire)}, ${payload})`;
     lines.push(
       `return ${ret.type === "bytes" ? raw : decode(`Callbacks_.resume_(Host.parse(${raw}))`, ret)}`,

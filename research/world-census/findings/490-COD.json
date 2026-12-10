@@ -282,16 +282,20 @@
       "format": "CD-ROM / GIS database",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+        "state": "downloadable",
+        "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+        "checked": "2026-12-09",
+        "method": "USGS Publications Warehouse page read & HEAD 200 (251,071,700 B)"
       },
       "licence": "US government work (assumed public domain)",
       "evidence": [
         {
           "url": "https://pubs.usgs.gov/publication/ds62B",
           "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        },
+        {
+          "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+          "note": "Direct USGS Data Series 62-B ZIP archive (251,071,700 B)"
         }
       ],
       "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
@@ -327,10 +331,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1980s/1985-1986/4703cbfa-83b2-42e2-accc-bd5fd20d4f75 (2,115,478 B, Africa_roads_1980s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -372,10 +376,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1990s/1993-1995/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6 (2,040,036 B, Africa_roads_1990s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -503,10 +507,10 @@
       "format": "other",
       "datum": "unknown",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://archive.org/details/digital-chart-of-the-world",
-        "checked": "2026-11-25",
-        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+        "checked": "2026-12-09",
+        "method": "local ISO9660 images verified at /Volumes/mediaz/Data/GIS/manual/dcw-archive-org/1992/ (eurnasia, noamer, sasaus, soamafr ISOs, volume DCW)"
       },
       "licence": "public domain mark (as set on the archive.org item)",
       "evidence": [
@@ -1004,7 +1008,7 @@
         "kind": "agent",
         "region": "africa-wc"
       },
-      "note": "0 record(s); none"
+      "note": "0 record(s); none (www.iscgm.org permanently defunct: HTTP 404 / TLS mismatch; ISCGM archived to github.com/globalmaps)"
     },
     {
       "id": "wc2-4",
@@ -1191,16 +1195,6 @@
       "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
       "attempts": [
         "2026-11-25T03:05Z GET /robots.txt HTTP 403"
-      ]
-    },
-    {
-      "category": "global",
-      "host": "www.iscgm.org",
-      "query": "ISCGM metadata.csv / site",
-      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
-      "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error",
-        "2026-12-09T03:33Z GET https://www.iscgm.org/robots.txt -> curl 60 (TLS cert mismatch); http -> HTTP 404"
       ]
     }
   ],

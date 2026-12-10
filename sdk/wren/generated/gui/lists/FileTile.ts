@@ -22,6 +22,11 @@ export const FileTile = defineClass("FileTile", {
       "The size of the file's picture, in pixels (24 by default): its glyph or thumbnail, and the room its name has under it.",
       { wren: { get: "return this.getIconSize()", set: "this.iconSize(value)" }, reads: t.num },
     ),
+    syncing: prop(
+      t.optional(t.enum(["up", "down"])),
+      "The syncing badge, and the tooltip naming its direction.",
+      { wren: { get: "return this.getSyncing()", set: "this.syncing(value)" } },
+    ),
   },
   methods: {
     title: method({ text: t.string }, t.void, "The file's name, under its glyph.", {
@@ -64,6 +69,11 @@ export const FileTile = defineClass("FileTile", {
       t.void,
       "The syncing badge, and the tooltip naming its direction.",
       { fluent: true, nowait: true },
+    ),
+    getSyncing: method(
+      {},
+      t.optional(t.enum(["up", "down"])),
+      "The direction the file is syncing in, or null where it is not.",
     ),
     beginRename: method(
       {},

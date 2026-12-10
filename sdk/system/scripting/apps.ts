@@ -240,6 +240,13 @@ export async function windowCount(id: string): Promise<number> {
   return (await dispatcher(undefined)).windowCount(id);
 }
 
+function wireTellOptions(options: TellOptions): { timeout?: number; window?: string } | null {
+  const opts: { timeout?: number; window?: string } = {};
+  if (options.timeout !== undefined) opts.timeout = options.timeout;
+  if (options.window !== undefined) opts.window = options.window;
+  return Object.keys(opts).length ? opts : null;
+}
+
 /**
  * Calls a verb the app declares, with its arguments (a Map), and returns the verb's answer.
  *
@@ -271,16 +278,91 @@ export async function tell(
   args?: JsonValue,
   options: TellOptions = {},
 ): Promise<JsonValue> {
-  const opts: { timeout?: number; window?: string } = {};
-  if (options.timeout !== undefined) opts.timeout = options.timeout;
-  if (options.window !== undefined) opts.window = options.window;
-  const wireOpts = Object.keys(opts).length ? opts : null;
+  const wireOpts = wireTellOptions(options);
   const remote = scriptingTellTransport();
   if (remote && !isUntrustedProgram(options.program)) {
     return json(await remote(id, verb, args ?? null, wireOpts));
   }
   const d = await dispatcher(options);
   return json(await d.tell(id, verb, args ?? null, wireOpts));
+}
+
+/**
+ * Calls a verb that returns raw bytes, optionally passing JSON arguments and a raw byte payload.
+ *
+ * Rides the binary host channel (`Host.callBin`) so arbitrary bytes cross without
+ * UTF-8 transcoding or JSON escaping. When `bytes` is provided, it is placed into
+ * the verb's declared `bytes` argument (or `"bytes"` if the verb has no manifest
+ * declaration).
+ *
+ * @example
+ * ```wren
+ * import "system/scripting/apps" for Apps
+ * var fiber = Fiber.new { Apps.tellBin("paint", "exportPng") }
+ * fiber.try()
+ * if (fiber.error != null) System.print("Couldn't export: %(fiber.error)")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tellBin } from "../../sdk/system/scripting/apps.ts";
+ * try {
+ *   const png = await tellBin("paint", "exportPng", { scale: 2 });
+ *   console.log(png.byteLength);
+ * } catch (error) {
+ *   console.log(String(error));
+ * }
+ * ```
+ */
+export async function tellBin(
+  id: string,
+  verb: string,
+  args?: JsonValue,
+  bytes?: Uint8Array,
+  options: TellOptions = {},
+): Promise<Uint8Array> {
+  const wireOpts = wireTellOptions(options);
+  const d = await dispatcher(options);
+  return await d.tellBin(id, verb, args ?? null, bytes ?? null, wireOpts);
+}
+
+/**
+ * Calls a verb with a raw byte payload (and optional JSON arguments) and returns its JSON answer.
+ *
+ * Rides the binary host channel (`Host.callBin`) so `bytes` crosses without UTF-8
+ * transcoding or JSON escaping, then decodes the verb's JSON response. `bytes` is
+ * placed into the verb's declared `bytes` argument (or `"bytes"` when undeclared).
+ *
+ * @example
+ * ```wren
+ * import "system/scripting/apps" for Apps
+ * var fiber = Fiber.new { Apps.tellBytes("paint", "importPng", "\x89PNG", {"name": "dot.png"}) }
+ * fiber.try()
+ * if (fiber.error != null) System.print("Couldn't import: %(fiber.error)")
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { tellBytes } from "../../sdk/system/scripting/apps.ts";
+ * try {
+ *   await tellBytes("paint", "importPng", new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+ *     name: "dot.png",
+ *   });
+ * } catch (error) {
+ *   console.log(String(error));
+ * }
+ * ```
+ */
+export async function tellBytes(
+  id: string,
+  verb: string,
+  bytes: Uint8Array,
+  args?: JsonValue,
+  options: TellOptions = {},
+): Promise<JsonValue> {
+  const wireOpts = wireTellOptions(options);
+  const d = await dispatcher(options);
+  return json(await d.tellBytes(id, verb, bytes, args ?? null, wireOpts));
 }
 
 // ── Windows ──────────────────────────────────────────────────────────────

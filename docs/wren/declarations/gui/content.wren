@@ -35,92 +35,9 @@ record CodeEditorCompletionType {
   element as String or Null
 }
 
-record CodeEditorContextCompletion {
-  line as Num
-  col as Num
-  inString as Bool
-  exclusive as Bool
-  options as List(of CodeEditorContextOption)
-}
-
-record CodeEditorContextOption {
-  label as String
-  apply as String or Null
-  kind as "value" or "key"
-  detail as String or Null
-}
-
-record CodeEditorDataTip {
-  line as Num
-  col as Num
-  text as String
-  detail as String or Null
-  link as String or Null
-}
-
-record CodeEditorDiagnostic {
-  line as Num
-  col as Num or Null
-  endCol as Num or Null
-  message as String
-  severity as "error" or "warning" or "info"
-}
-
-record CodeEditorFoldRange {
-  from as Num
-  to as Num
-}
-
-record CodeEditorHighlight {
-  line as Num
-  col as Num
-  endCol as Num
-  kind as "declaration" or "write" or "read"
-}
-
-record CodeEditorInlayHint {
-  line as Num
-  col as Num
-  kind as "parameter" or "type"
-  label as String
-  insert as String or Null
-}
-
 record CodeEditorLineRange {
   from as Num
   to as Num
-}
-
-record CodeEditorSemanticToken {
-  line as Num
-  col as Num
-  endCol as Num
-  type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"
-  modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")
-}
-
-record CodeEditorSignature {
-  label as String
-  parameters as List(of CodeEditorSignatureParameter)
-  documentation as String or Null
-}
-
-record CodeEditorSignatureHelp {
-  line as Num
-  col as Num
-  signatures as List(of CodeEditorSignature)
-  active as Num
-  activeParameter as Num
-}
-
-record CodeEditorSignatureParameter {
-  start as Num
-  end as Num
-}
-
-record CodeEditorTestMark {
-  line as Num
-  status as "none" or "pass" or "fail" or "skip" or "new"
 }
 
 record CodeEditorTextEdit {
@@ -167,12 +84,6 @@ record DocumentLookOverrides {
   calloutPad as List(of Num) or Null
 }
 
-record DocumentResource {
-  key as String
-  state as "ready" or "loading" or "missing" or "hidden"
-  source as String or Null
-}
-
 record PrintOptions {
   title as String or Null
   orientation as "portrait" or "landscape" or Null
@@ -188,18 +99,210 @@ record WebViewDocumentOptions {
   desktopChrome as Bool or Null
 }
 
-record WebViewSandbox {
-  scripts as Bool or Null
-  sameOrigin as Bool or Null
-  forms as Bool or Null
-}
-
 // A code editor: syntax colouring, bracket closing, find and replace,
 // folding, bookmarks and completion, in the desktop's code face. Every field
 // that edits code is one.
 class CodeEditor is Widget {
   // An empty editor, in plain text.
   construct new()
+
+  // The language it colours and folds (null: plain text).
+  language as "markdown" or "html" or "wren" or "json" or "typescript" or Null
+
+  // The language it colours and folds (null: plain text).
+  language=(value as "markdown" or "html" or "wren" or "json" or "typescript" or Null)
+
+  // Whether the text can be edited.
+  readOnly as Bool
+
+  // Whether the text can be edited.
+  readOnly=(value as Bool)
+
+  // Shows line numbers in a gutter.
+  lineNumbers as Bool
+
+  // Shows line numbers in a gutter.
+  lineNumbers=(value as Bool)
+
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground as Bool
+
+  // Let a surrounding prompt row supply the editor's background.
+  transparentBackground=(value as Bool)
+
+  // Text shown while the document is empty; null for none.
+  placeholder as String or Null
+
+  // Text shown while the document is empty; null for none.
+  placeholder=(value as String or Null)
+
+  // Wraps long lines at the edge (off by default: they scroll sideways).
+  lineWrap as Bool
+
+  // Wraps long lines at the edge (off by default: they scroll sideways).
+  lineWrap=(value as Bool)
+
+  // Completions for one place, worked out by the app (the values an argument
+  // takes: `"left"`, a record's keys). Offered while the caret is there,
+  // inside a string literal too; the list opens by itself when a new place
+  // arrives under the caret. Data only; null offers none.
+  contextCompletions as CodeEditorContextCompletion or Null
+
+  // Completions for one place, worked out by the app (the values an argument
+  // takes: `"left"`, a record's keys). Offered while the caret is there,
+  // inside a string literal too; the list opens by itself when a new place
+  // arrives under the caret. Data only; null offers none.
+  contextCompletions=(value as CodeEditorContextCompletion)
+
+  // Gutter marks + squiggles, each message shown on hover. `line` is 1-based;
+  // `col`/`endCol` narrow the squiggle to a span of the line. The renderer
+  // clamps to the live document, so a stale marker from an earlier run cannot
+  // point past the end. An empty list clears every mark and hides the lint
+  // gutter.
+  diagnostics as List(of CodeEditorDiagnostic)
+
+  // Gutter marks + squiggles, each message shown on hover. `line` is 1-based;
+  // `col`/`endCol` narrow the squiggle to a span of the line. The renderer
+  // clamps to the live document, so a stale marker from an earlier run cannot
+  // point past the end. An empty list clears every mark and hides the lint
+  // gutter.
+  diagnostics=(value as List(of CodeEditorDiagnostic))
+
+  // Thin rules above these 1-based lines — a code editor's procedure
+  // separators. Data only: the app decides where procedures begin.
+  separators as List(of Num)
+
+  // Thin rules above these 1-based lines — a code editor's procedure
+  // separators. Data only: the app decides where procedures begin.
+  separators=(value as List(of Num))
+
+  // Show the breakpoint gutter with a mark on each 1-based line, or remove
+  // the gutter with `null`. A click in the gutter reports
+  // `onToggleBreakpoint`, and the app decides. Marks follow the text as it is
+  // edited (a line inserted above moves them down; deleting a marked line
+  // drops its mark) and `onBreakpointsMoved` reports the new set.
+  breakpoints as List(of Num) or Null
+
+  // Show the breakpoint gutter with a mark on each 1-based line, or remove
+  // the gutter with `null`. A click in the gutter reports
+  // `onToggleBreakpoint`, and the app decides. Marks follow the text as it is
+  // edited (a line inserted above moves them down; deleting a marked line
+  // drops its mark) and `onBreakpointsMoved` reports the new set.
+  breakpoints=(value as List(of Num) or Null)
+
+  // Show the run gutter with a ▶ beside each marked test line, tinted by its
+  // last result, or remove the gutter with `null` (the default). An empty
+  // list keeps the gutter with no marks. A click on a ▶ reports
+  // `onTestMarkClick`; the app decides what runs.
+  testMarks as List(of CodeEditorTestMark) or Null
+
+  // Show the run gutter with a ▶ beside each marked test line, tinted by its
+  // last result, or remove the gutter with `null` (the default). An empty
+  // list keeps the gutter with no marks. A click on a ▶ reports
+  // `onTestMarkClick`; the app decides what runs.
+  testMarks=(value as List(of CodeEditorTestMark) or Null)
+
+  // Highlight the 1-based line a stopped program resumes at; `null` clears
+  // it. The line is also scrolled into view.
+  executionLine as Num or Null
+
+  // Highlight the 1-based line a stopped program resumes at; `null` clears
+  // it. The line is also scrolled into view.
+  executionLine=(value as Num or Null)
+
+  // Report the expression the pointer rests on (`onHoverExpression`), so the
+  // app can answer with `dataTip` — a debugger's data tips.
+  dataTips as Bool
+
+  // Report the expression the pointer rests on (`onHoverExpression`), so the
+  // app can answer with `dataTip` — a debugger's data tips.
+  dataTips=(value as Bool)
+
+  // The tip for the last hover: shown under the expression while the pointer
+  // stays on it. A tip for another place is ignored; null hides. `detail`
+  // adds a paragraph under `text`; `link` adds a link at its foot that
+  // reports `onDataTipLink`.
+  dataTip as CodeEditorDataTip or Null
+
+  // The tip for the last hover: shown under the expression while the pointer
+  // stays on it. A tip for another place is ignored; null hides. `detail`
+  // adds a paragraph under `text`; `link` adds a link at its foot that
+  // reports `onDataTipLink`.
+  dataTip=(value as CodeEditorDataTip)
+
+  // The regions a fold gutter offers to fold (1-based lines; the `from` line
+  // stays visible), or null for no fold gutter at all. Data only: the app
+  // decides what a region is (Wrench: its classes and members). Folds already
+  // made follow the text; a region that no longer exists unfolds.
+  foldRanges as List(of CodeEditorFoldRange) or Null
+
+  // The regions a fold gutter offers to fold (1-based lines; the `from` line
+  // stays visible), or null for no fold gutter at all. Data only: the app
+  // decides what a region is (Wrench: its classes and members). Folds already
+  // made follow the text; a region that no longer exists unfolds.
+  foldRanges=(value as List(of CodeEditorFoldRange) or Null)
+
+  // Signature help: every way to call what the caret is inside, the one the
+  // arguments match, and the parameter being typed — drawn in a popup over
+  // the call that, like completion's list, stays inside the editor. Data
+  // only: the app decides when it shows (a typed `(` or `,`) and what it
+  // says; null hides it.
+  signatureHelp as CodeEditorSignatureHelp or Null
+
+  // Signature help: every way to call what the caret is inside, the one the
+  // arguments match, and the parameter being typed — drawn in a popup over
+  // the call that, like completion's list, stays inside the editor. Data
+  // only: the app decides when it shows (a typed `(` or `,`) and what it
+  // says; null hides it.
+  signatureHelp=(value as CodeEditorSignatureHelp)
+
+  // Mark every occurrence of the symbol under the caret (document highlight):
+  // a declaration differently from a use. The marks follow the text as it is
+  // edited until the next list replaces them; an empty list (the default)
+  // draws nothing.
+  highlights as List(of CodeEditorHighlight)
+
+  // Mark every occurrence of the symbol under the caret (document highlight):
+  // a declaration differently from a use. The marks follow the text as it is
+  // edited until the next list replaces them; an empty list (the default)
+  // draws nothing.
+  highlights=(value as List(of CodeEditorHighlight))
+
+  // Classify names (semantic colouring): each token draws over the syntax
+  // colouring by what it is — a class, a field, a parameter — and how
+  // (static, the library's, deprecated). The marks follow edits until the
+  // next list replaces them; an empty list (the default) draws nothing.
+  semanticTokens as List(of CodeEditorSemanticToken)
+
+  // Classify names (semantic colouring): each token draws over the syntax
+  // colouring by what it is — a class, a field, a parameter — and how
+  // (static, the library's, deprecated). The marks follow edits until the
+  // next list replaces them; an empty list (the default) draws nothing.
+  semanticTokens=(value as List(of CodeEditorSemanticToken))
+
+  // Draw inlay hints — a parameter's name before an argument, a variable's
+  // class after its name — that are never part of the text. They follow edits
+  // until the next list replaces them; an empty list (the default) draws
+  // nothing.
+  inlayHints as List(of CodeEditorInlayHint)
+
+  // Draw inlay hints — a parameter's name before an argument, a variable's
+  // class after its name — that are never part of the text. They follow edits
+  // until the next list replaces them; an empty list (the default) draws
+  // nothing.
+  inlayHints=(value as List(of CodeEditorInlayHint))
+
+  // Lightbulbs on these 1-based lines (code actions are offered there), or
+  // null for no lightbulb gutter at all (the default). An empty list keeps
+  // the gutter, so the text does not shift as lightbulbs come and go. A click
+  // reports `onCodeActionClick`; the app decides what shows.
+  codeActions as List(of Num) or Null
+
+  // Lightbulbs on these 1-based lines (code actions are offered there), or
+  // null for no lightbulb gutter at all (the default). An empty list keeps
+  // the gutter, so the text does not shift as lightbulbs come and go. A click
+  // reports `onCodeActionClick`; the app decides what shows.
+  codeActions=(value as List(of Num) or Null)
 
   // Loads a new document (replacing the text, its history and marks).
   doc(document as String) as CodeEditor
@@ -210,14 +313,23 @@ class CodeEditor is Widget {
   // The language it colours and folds (null: plain text).
   language(language as "markdown" or "html" or "wren" or "json" or "typescript") as CodeEditor
 
+  // The language it colours and folds (null: plain text).
+  getLanguage() as "markdown" or "html" or "wren" or "json" or "typescript" or Null
+
   // Whether the text can be edited.
   readOnly(readOnly as Bool) as CodeEditor
+
+  // Whether the text is read-only.
+  isReadOnly() as Bool
 
   // Shows line numbers in a gutter.
   lineNumbers() as CodeEditor
 
   // Shows line numbers in a gutter.
   lineNumbers(lineNumbers as Bool) as CodeEditor
+
+  // Whether line numbers show in a gutter.
+  isLineNumbers() as Bool
 
   // A command line (a REPL prompt, a watch's expression): Enter reports
   // `onSubmit` (Shift+Enter breaks the line), and Up on the first line or
@@ -239,11 +351,17 @@ class CodeEditor is Widget {
   // Let a surrounding prompt row supply the editor's background.
   transparentBackground(on as Bool) as CodeEditor
 
+  // Whether a surrounding prompt row supplies the editor's background.
+  isTransparentBackground() as Bool
+
   // Text shown while the document is empty; null for none.
   placeholder() as CodeEditor
 
   // Text shown while the document is empty; null for none.
   placeholder(text as String) as CodeEditor
+
+  // The text shown while the document is empty, or null for none.
+  getPlaceholder() as String or Null
 
   // A code sample in a page (Help's examples): as tall as its document, in a
   // thin frame, so nothing scrolls up and down and the page's own scroll
@@ -257,6 +375,9 @@ class CodeEditor is Widget {
   // Wraps long lines at the edge (off by default: they scroll sideways).
   lineWrap(on as Bool) as CodeEditor
 
+  // Whether long lines wrap at the edge.
+  isLineWrap() as Bool
+
   // The completion vocabulary: bare words complete from `symbols`, and
   // `<Name>.` completes from that symbol's `members`. Data, not a callback —
   // no app parsing runs inside the renderer. `null` turns completion off.
@@ -268,6 +389,9 @@ class CodeEditor is Widget {
   // arrives under the caret. Data only; null offers none.
   contextCompletions(value as CodeEditorContextCompletion) as CodeEditor
 
+  // The completions offered for one place, or null for none.
+  getContextCompletions() as CodeEditorContextCompletion or Null
+
   // Gutter marks + squiggles, each message shown on hover. `line` is 1-based;
   // `col`/`endCol` narrow the squiggle to a span of the line. The renderer
   // clamps to the live document, so a stale marker from an earlier run cannot
@@ -275,9 +399,15 @@ class CodeEditor is Widget {
   // gutter.
   diagnostics(diagnostics as List(of CodeEditorDiagnostic)) as CodeEditor
 
+  // The gutter marks and squiggles given last.
+  getDiagnostics() as List(of CodeEditorDiagnostic)
+
   // Thin rules above these 1-based lines — a code editor's procedure
   // separators. Data only: the app decides where procedures begin.
   separators(lines as List(of Num)) as CodeEditor
+
+  // The 1-based lines that have a rule above them.
+  getSeparators() as List(of Num)
 
   // Show the breakpoint gutter with a mark on each 1-based line, or remove
   // the gutter with `null`. A click in the gutter reports
@@ -293,6 +423,10 @@ class CodeEditor is Widget {
   // drops its mark) and `onBreakpointsMoved` reports the new set.
   breakpoints(lines as List(of Num)) as CodeEditor
 
+  // The 1-based lines with a breakpoint mark, or null where there is no
+  // breakpoint gutter.
+  getBreakpoints() as List(of Num) or Null
+
   // Show the run gutter with a ▶ beside each marked test line, tinted by its
   // last result, or remove the gutter with `null` (the default). An empty
   // list keeps the gutter with no marks. A click on a ▶ reports
@@ -305,6 +439,9 @@ class CodeEditor is Widget {
   // `onTestMarkClick`; the app decides what runs.
   testMarks(marks as List(of CodeEditorTestMark)) as CodeEditor
 
+  // The run gutter's test marks, or null where there is no run gutter.
+  getTestMarks() as List(of CodeEditorTestMark) or Null
+
   // Highlight the 1-based line a stopped program resumes at; `null` clears
   // it. The line is also scrolled into view.
   executionLine() as CodeEditor
@@ -313,15 +450,24 @@ class CodeEditor is Widget {
   // it. The line is also scrolled into view.
   executionLine(line as Num) as CodeEditor
 
+  // The 1-based line a stopped program resumes at, or null for none.
+  getExecutionLine() as Num or Null
+
   // Report the expression the pointer rests on (`onHoverExpression`), so the
   // app can answer with `dataTip` — a debugger's data tips.
   dataTips(on as Bool) as CodeEditor
+
+  // Whether the editor reports the expression the pointer rests on.
+  isDataTips() as Bool
 
   // The tip for the last hover: shown under the expression while the pointer
   // stays on it. A tip for another place is ignored; null hides. `detail`
   // adds a paragraph under `text`; `link` adds a link at its foot that
   // reports `onDataTipLink`.
   dataTip(tip as CodeEditorDataTip) as CodeEditor
+
+  // The tip shown for the last hover, or null for none.
+  getDataTip() as CodeEditorDataTip or Null
 
   // The regions a fold gutter offers to fold (1-based lines; the `from` line
   // stays visible), or null for no fold gutter at all. Data only: the app
@@ -335,6 +481,10 @@ class CodeEditor is Widget {
   // made follow the text; a region that no longer exists unfolds.
   foldRanges(ranges as List(of CodeEditorFoldRange)) as CodeEditor
 
+  // The regions the fold gutter offers, or null where there is no fold
+  // gutter.
+  getFoldRanges() as List(of CodeEditorFoldRange) or Null
+
   // Signature help: every way to call what the caret is inside, the one the
   // arguments match, and the parameter being typed — drawn in a popup over
   // the call that, like completion's list, stays inside the editor. Data
@@ -342,11 +492,17 @@ class CodeEditor is Widget {
   // says; null hides it.
   signatureHelp(help as CodeEditorSignatureHelp) as CodeEditor
 
+  // The signature help shown, or null for none.
+  getSignatureHelp() as CodeEditorSignatureHelp or Null
+
   // Mark every occurrence of the symbol under the caret (document highlight):
   // a declaration differently from a use. The marks follow the text as it is
   // edited until the next list replaces them; an empty list (the default)
   // draws nothing.
   highlights(highlights as List(of CodeEditorHighlight)) as CodeEditor
+
+  // The occurrences marked by document highlight.
+  getHighlights() as List(of CodeEditorHighlight)
 
   // Classify names (semantic colouring): each token draws over the syntax
   // colouring by what it is — a class, a field, a parameter — and how
@@ -354,11 +510,17 @@ class CodeEditor is Widget {
   // next list replaces them; an empty list (the default) draws nothing.
   semanticTokens(tokens as List(of CodeEditorSemanticToken)) as CodeEditor
 
+  // The names classified for semantic colouring.
+  getSemanticTokens() as List(of CodeEditorSemanticToken)
+
   // Draw inlay hints — a parameter's name before an argument, a variable's
   // class after its name — that are never part of the text. They follow edits
   // until the next list replaces them; an empty list (the default) draws
   // nothing.
   inlayHints(hints as List(of CodeEditorInlayHint)) as CodeEditor
+
+  // The inlay hints drawn.
+  getInlayHints() as List(of CodeEditorInlayHint)
 
   // Lightbulbs on these 1-based lines (code actions are offered there), or
   // null for no lightbulb gutter at all (the default). An empty list keeps
@@ -371,6 +533,10 @@ class CodeEditor is Widget {
   // the gutter, so the text does not shift as lightbulbs come and go. A click
   // reports `onCodeActionClick`; the app decides what shows.
   codeActions(lines as List(of Num)) as CodeEditor
+
+  // The 1-based lines with a lightbulb, or null where there is no lightbulb
+  // gutter.
+  getCodeActions() as List(of Num) or Null
 
   // Fold every innermost region `foldRanges` offers (one that holds no
   // other): members fold and the classes around them stay open, so the text
@@ -537,6 +703,20 @@ class Console is Widget {
   // A transcript with a prompt, unless `prompt` is null (a print sink).
   construct new(options as ConsoleOptions)
 
+  // Whether entered lines join the history (a busy evaluator can still
+  // receive and echo submissions without saving them).
+  recordHistory as Bool
+
+  // Whether entered lines join the history (a busy evaluator can still
+  // receive and echo submissions without saving them).
+  recordHistory=(value as Bool)
+
+  // Marks the prompt as continuing an unfinished entry.
+  continuation as Bool
+
+  // Marks the prompt as continuing an unfinished entry.
+  continuation=(value as Bool)
+
   // Adds a line, or several, to the transcript (shown in batches, so a flood
   // of output does not stall the desktop).
   appendEntries(entry as List(of ConsoleEntry) or ConsoleEntry) as Console
@@ -547,6 +727,9 @@ class Console is Widget {
   // Whether entered lines join the history (a busy evaluator can still
   // receive and echo submissions without saving them).
   recordHistory(enabled as Bool) as Console
+
+  // Whether entered lines join the history.
+  isRecordHistory() as Bool
 
   // The lines entered so far, oldest first (what Up recalls).
   getHistory() as List(of String)
@@ -563,6 +746,9 @@ class Console is Widget {
 
   // Marks the prompt as continuing an unfinished entry.
   continuation(value as Bool) as Console
+
+  // Whether the prompt is marked as continuing an unfinished entry.
+  isContinuation() as Bool
 
   // Empties the transcript.
   clear() as Console
@@ -591,6 +777,12 @@ class MarkdownView is Widget {
   // A view of a document (none: empty until `document`).
   construct new(document as StyledDocument)
 
+  // The document to show.
+  document as StyledDocument
+
+  // The document to show.
+  document=(value as StyledDocument or Signal(of StyledDocument) or Computed(of StyledDocument) or (Fn() as StyledDocument))
+
   // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
   // the document.
   markdown as String
@@ -598,6 +790,14 @@ class MarkdownView is Widget {
   // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
   // the document.
   markdown=(value as String)
+
+  // Resolve resource-keyed images: a ready source shows, loading and hidden
+  // images take no space, a missing one says so.
+  resources as List(of DocumentResource)
+
+  // Resolve resource-keyed images: a ready source shows, loading and hidden
+  // images take no space, a missing one says so.
+  resources=(value as List(of DocumentResource))
 
   // Window top-level blocks in an owning scroll viewport. The scroller must
   // wrap this view and be the only vertical scroller between them. Pass null
@@ -616,6 +816,9 @@ class MarkdownView is Widget {
   // The document to show.
   document(document as StyledDocument) as MarkdownView
 
+  // The document shown.
+  getDocument() as StyledDocument
+
   // Shows Markdown text — headings, lists, emphasis, code, links, tables — as
   // the document.
   markdown(text as String) as MarkdownView
@@ -633,6 +836,9 @@ class MarkdownView is Widget {
   // Resolve resource-keyed images: a ready source shows, loading and hidden
   // images take no space, a missing one says so.
   resources(resources as List(of DocumentResource)) as MarkdownView
+
+  // The resources the document's resource-keyed images resolve to.
+  getResources() as List(of DocumentResource)
 
   // Fills the `embed` blocks with `key` with a widget (null leaves them
   // empty). The view owns the widget from then on: it disposes the one a key
@@ -864,10 +1070,29 @@ class WebView is Widget {
   construct new()
 
   // Shows the page at an address (null: nothing).
+  source as String or Null
+
+  // Shows the page at an address (null: nothing).
+  source=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
+
+  // Sandboxes the page: it may do only what `permits` allows (`{}` allows
+  // nothing — no scripts, a unique origin, no forms). A view never sandboxed
+  // runs the page with the desktop's own permissions.
+  sandbox as WebViewSandbox or Null
+
+  // Sandboxes the page: it may do only what `permits` allows (`{}` allows
+  // nothing — no scripts, a unique origin, no forms). A view never sandboxed
+  // runs the page with the desktop's own permissions.
+  sandbox=(value as WebViewSandbox)
+
+  // Shows the page at an address (null: nothing).
   source() as WebView
 
   // Shows the page at an address (null: nothing).
   source(value as String) as WebView
+
+  // The address shown, or null where it shows none (or HTML text).
+  getSource() as String or Null
 
   // Follows a signal with the address.
   bindSource(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as WebView
@@ -882,6 +1107,10 @@ class WebView is Widget {
   // nothing — no scripts, a unique origin, no forms). A view never sandboxed
   // runs the page with the desktop's own permissions.
   sandbox(permits as WebViewSandbox) as WebView
+
+  // What the page may do, or null where the view was never sandboxed (the
+  // desktop's own permissions).
+  getSandbox() as WebViewSandbox or Null
 
   // Posts a value (a String, Num, Bool, null, List or Map) to the page's own
   // document.
@@ -912,7 +1141,22 @@ class MediaControls is Widget {
 
   // Pair these controls with a player. Neither widget owns the other's
   // lifetime.
+  player as MediaPlayer or Null
+
+  // Pair these controls with a player. Neither widget owns the other's
+  // lifetime.
+  player=(value as MediaPlayer or Null)
+
+  // Pair these controls with a player. Neither widget owns the other's
+  // lifetime.
+  player() as MediaControls
+
+  // Pair these controls with a player. Neither widget owns the other's
+  // lifetime.
   player(value as MediaPlayer) as MediaControls
+
+  // The player these controls are paired with, or null where there is none.
+  getPlayer() as MediaPlayer or Null
 
   // Offers a save action for the current media. The app supplies file policy.
   onDownload(fn as Fn(MediaControlsDownloadEvent))
@@ -1022,7 +1266,22 @@ class VideoPlayer is MediaPlayer {
 
   // How the picture fills the box: all of it inside (`contain`), the box
   // covered (`cover`, cropping), or stretched (`fill`).
+  fit as "contain" or "cover" or "fill"
+
+  // How the picture fills the box: all of it inside (`contain`), the box
+  // covered (`cover`, cropping), or stretched (`fill`).
+  fit=(value as "contain" or "cover" or "fill")
+
+  // How the picture fills the box: all of it inside (`contain`), the box
+  // covered (`cover`, cropping), or stretched (`fill`).
   fit(value as "contain" or "cover" or "fill") as VideoPlayer
+
+  // How the picture fills the box ("contain" where none was set).
+  getFit() as "contain" or "cover" or "fill"
+
+  // Whether the picture scales up without smoothing (it does unless
+  // `pixelated(false)`).
+  isPixelated() as Bool
 }
 
 // A PDF document's pages, one under another on a grey desk, each drawn as it
@@ -1249,6 +1508,175 @@ class RichTextFailure {
   raise()
 }
 
+// Completions the app worked out for ONE place: the values an argument takes
+// where the caret is. They are offered from 1-based `line`/`col` (where the
+// word being completed starts: after the quote, inside a string) while the
+// caret stays on that line past it with only a word typed — inside a string
+// literal too, where the vocabulary scope offers nothing. The app pushes a
+// new value as the caret moves; null offers none.
+class CodeEditorContextCompletion {
+  // The 1-based line the completed word starts on.
+  line as Num
+
+  // The 1-based column the completed word starts at.
+  col as Num
+
+  // The place is inside a string literal: the typed word has no quote.
+  inString as Bool
+
+  // Only these; otherwise they lead the scope's own names.
+  exclusive as Bool
+
+  // The values offered.
+  options as List(of CodeEditorContextOption)
+}
+
+// A marker in the gutter plus a squiggle under a span of one line, its
+// message shown when the pointer rests on either. `line` is 1-BASED (Wren's
+// convention, and every compiler's); `col`/`endCol` (1-based, end exclusive)
+// narrow the squiggle to a span of it — absent, it underlines the line's
+// text. The renderer converts to character offsets and CLAMPS to the live
+// document, so a diagnostic left over from a run against longer source can
+// never address past the end.
+class CodeEditorDiagnostic {
+  // The 1-based line it marks.
+  line as Num
+
+  // The 1-based column its squiggle starts at (absent: the line's text).
+  col as Num or Null
+
+  // The 1-based column its squiggle ends before.
+  endCol as Num or Null
+
+  // What is wrong, shown when the pointer rests on it.
+  message as String
+
+  // How bad it is: "error", "warning" or "info".
+  severity as "error" or "warning" or "info"
+}
+
+// A ▶ in the run gutter beside a test, tinted by its last result.
+class CodeEditorTestMark {
+  // The 1-based line the ▶ sits on.
+  line as Num
+
+  // The test's last result: not run, passed, failed, skipped, or a new
+  // snapshot.
+  status as "none" or "pass" or "fail" or "skip" or "new"
+}
+
+// A value shown beside an expression the pointer rests on (a debugger's data
+// tip). `line`/`col` are the 1-based start of the expression the editor
+// reported in its hover; a tip for any other place is not shown.
+class CodeEditorDataTip {
+  // The 1-based line of the expression it describes.
+  line as Num
+
+  // The 1-based column the expression starts at.
+  col as Num
+
+  // The value shown.
+  text as String
+
+  // A second paragraph under `text` (documentation under a signature).
+  detail as String or Null
+
+  // A link at the foot of the tip, by its label ("Open in Help"). A click
+  // reports a data-tip-link event; the app knows which tip it showed.
+  link as String or Null
+}
+
+// A foldable region: `from` is the line that stays visible (a member's
+// header), `to` its last line, both 1-BASED. A last line that ends in a
+// closing bracket keeps that bracket visible (`foo() {…}`).
+class CodeEditorFoldRange {
+  // The 1-based line that stays visible (the header).
+  from as Num
+
+  // The 1-based last line it folds.
+  to as Num
+}
+
+// Signature help: the ways to call what the caret is inside (every overload),
+// which one the arguments written so far match, and the parameter being
+// typed. The app decides all three; the renderer only draws them, in a popup
+// that hangs from `line`/`col` (1-based — the call's opening parenthesis)
+// and, like completion's list, stays inside the editor's box.
+class CodeEditorSignatureHelp {
+  // The 1-based line of the call's opening parenthesis.
+  line as Num
+
+  // The 1-based column of the call's opening parenthesis.
+  col as Num
+
+  // Every way to call it.
+  signatures as List(of CodeEditorSignature)
+
+  // Which signature the arguments written so far match.
+  active as Num
+
+  // In the active signature; -1 when the argument is past its last.
+  activeParameter as Num
+}
+
+// One occurrence of the symbol under the caret (document highlight): 1-based
+// line and columns, the end exclusive. A `declaration` is drawn differently
+// from a use; a `write` is an assignment.
+class CodeEditorHighlight {
+  // The 1-based line of the occurrence.
+  line as Num
+
+  // The 1-based column it starts at.
+  col as Num
+
+  // The 1-based column it ends before.
+  endCol as Num
+
+  // Whether it is the declaration, a write or a read.
+  kind as "declaration" or "write" or "read"
+}
+
+// One classified name: 1-based line and columns, the end exclusive. The
+// renderer draws it over the syntax colouring; the app decides what it is.
+class CodeEditorSemanticToken {
+  // The 1-based line of the name.
+  line as Num
+
+  // The 1-based column it starts at.
+  col as Num
+
+  // The 1-based column it ends before.
+  endCol as Num
+
+  // What the name is (a class, a method, a field…).
+  type as "class" or "method" or "property" or "field" or "parameter" or "variable" or "object" or "module" or "type"
+
+  // How it is drawn beyond its type (declaration, static, library…).
+  modifiers as List(of "declaration" or "static" or "library" or "binding" or "imported" or "deprecated")
+}
+
+// A label drawn in the text that is not part of it, at a 1-based place: a
+// parameter's name before an argument (`parameter`, `path:`), a variable's
+// class after its name (`type`, `: Date`). It never becomes text: copying,
+// the caret and the document skip it.
+class CodeEditorInlayHint {
+  // The 1-based line it is drawn on.
+  line as Num
+
+  // The 1-based column it is drawn before.
+  col as Num
+
+  // A parameter's name before an argument, or a variable's type after it.
+  kind as "parameter" or "type"
+
+  // The text drawn.
+  label as String
+
+  // Double-clicking the hint writes this into the text at its place, as one
+  // ordinary edit (a type hint's annotation); absent, the hint is only drawn.
+  insert as String or Null
+}
+
 // A place in the text: a line and column, 1-based.
 class CodeEditorSelection(of T as CodeEditor) {
   // The line, from 1.
@@ -1335,6 +1763,19 @@ class ConsoleEntry(of T as Console) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// A resource-keyed image's state (`MarkdownView.resources`): ready with its
+// source, still loading, missing, or hidden.
+class DocumentResource {
+  // The key an image block names as its source.
+  key as String
+
+  // Whether the image is ready, still loading, missing or hidden.
+  state as "ready" or "loading" or "missing" or "hidden"
+
+  // The address to show once `ready`.
+  source as String or Null
 }
 
 // Admitted document tree shared by editing workers and host projections. HTML
@@ -1538,6 +1979,19 @@ class RichTextEmbedGeometry(of T as RichTextEditor) {
   source as T or Null
 }
 
+// What a sandboxed page may do. Every permission is off unless given.
+class WebViewSandbox {
+  // The page may run scripts.
+  scripts as Bool or Null
+
+  // The page keeps its own origin, so it can read its own storage and its
+  // document can be reached (`postMessage`); off, it is a unique origin.
+  sameOrigin as Bool or Null
+
+  // The page may submit forms (reported through `onForm`).
+  forms as Bool or Null
+}
+
 // A PDF page's dimensions at 100% zoom, in PDF points.
 class PdfPageSize {
   // The page's width at 100% zoom, in PDF points.
@@ -1636,6 +2090,34 @@ class SlidePlayNavigation(of T as Slide) {
   source as T or Null
 }
 
+// One value a place in the text takes: an argument's literal (`"left"`), a
+// record's key.
+class CodeEditorContextOption {
+  // The value as the list shows it.
+  label as String
+
+  // What accepting it writes, when not the label (`"title": `).
+  apply as String or Null
+
+  // Whether it is a value an argument takes or a record key.
+  kind as "value" or "key"
+
+  // A dim note beside the label (its type).
+  detail as String or Null
+}
+
+// One way to call something: `every(ms: num, fn: Fn) → TimerHandle`.
+class CodeEditorSignature {
+  // The signature as written (`every(ms: num, fn: Fn) → TimerHandle`).
+  label as String
+
+  // Where each parameter is written in the label.
+  parameters as List(of CodeEditorSignatureParameter)
+
+  // A paragraph under the list while this signature is the active one.
+  documentation as String or Null
+}
+
 // One named step of the editor's undo history (the History panel).
 class CodeEditorHistoryStep {
   // The step's id (what `jumpTo` names).
@@ -1709,6 +2191,16 @@ class SlideCard {
 
   // Its objects, back to front.
   objects as List(of SlideObject)
+}
+
+// One parameter of a signature: where it is written in the label (`[start,
+// end)` string offsets), so the one being typed can be marked.
+class CodeEditorSignatureParameter {
+  // Where the parameter starts in the signature's label (a string offset).
+  start as Num
+
+  // Where the parameter ends in the label (exclusive).
+  end as Num
 }
 
 // One thing on a card or background: text, a button, an image or a shape

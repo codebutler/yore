@@ -42,6 +42,7 @@ import { ScrollView } from "./scroll-view.ts";
 import { Text } from "./text.ts";
 import { type PointerSample, Widget } from "./widget.ts";
 import { propertyAt } from "../../../std/record.ts";
+import { Listeners } from "../listeners.ts";
 
 /** What a cell shows: text, a number, a truth value, or nothing. */
 export type SheetCellValue = string | number | boolean | null;
@@ -369,13 +370,13 @@ export class Sheet extends Widget {
   #editing: SheetPosition | null = null;
   #gesture: Gesture | null = null;
 
-  readonly #selectionHandlers: Array<(change: SheetSelectionChange) => void> = [];
-  readonly #commitHandlers: Array<(commit: SheetCellCommit) => void> = [];
-  readonly #resizeHandlers: Array<(resize: SheetResize) => void> = [];
-  readonly #imageHandlers: Array<(action: SheetImageAction) => void> = [];
-  readonly #clearHandlers: Array<(clear: SheetClear) => void> = [];
-  readonly #fillHandlers: Array<(fill: SheetFill) => void> = [];
-  readonly #historyHandlers: Array<(request: SheetHistoryRequest) => void> = [];
+  readonly #selectionHandlers = new Listeners<(change: SheetSelectionChange) => void>();
+  readonly #commitHandlers = new Listeners<(commit: SheetCellCommit) => void>();
+  readonly #resizeHandlers = new Listeners<(resize: SheetResize) => void>();
+  readonly #imageHandlers = new Listeners<(action: SheetImageAction) => void>();
+  readonly #clearHandlers = new Listeners<(clear: SheetClear) => void>();
+  readonly #fillHandlers = new Listeners<(fill: SheetFill) => void>();
+  readonly #historyHandlers = new Listeners<(request: SheetHistoryRequest) => void>();
 
   readonly #columnStrip: Box;
   readonly #columnHeaders: Box;
@@ -667,7 +668,7 @@ export class Sheet extends Widget {
 
   /** The active cell or the selection moved (the sheet keeps it already). */
   onSelectionChange(handler: (change: SheetSelectionChange) => void): this {
-    this.#selectionHandlers.push(handler);
+    this.#selectionHandlers.add(handler);
     return this;
   }
 
@@ -678,31 +679,31 @@ export class Sheet extends Widget {
    * @wren-design
    */
   onCellCommit(handler: (commit: SheetCellCommit) => void): this {
-    this.#commitHandlers.push(handler);
+    this.#commitHandlers.add(handler);
     return this;
   }
 
   /** A column or row was dragged to a new size. */
   onCellResize(handler: (resize: SheetResize) => void): this {
-    this.#resizeHandlers.push(handler);
+    this.#resizeHandlers.add(handler);
     return this;
   }
 
   /** An image was selected, moved, resized, deleted, or double-clicked to edit. */
   onImageAction(handler: (action: SheetImageAction) => void): this {
-    this.#imageHandlers.push(handler);
+    this.#imageHandlers.add(handler);
     return this;
   }
 
   /** The selected cells were cleared (Delete). */
   onClear(handler: (clear: SheetClear) => void): this {
-    this.#clearHandlers.push(handler);
+    this.#clearHandlers.add(handler);
     return this;
   }
 
   /** The fill handle was dragged across cells. */
   onFill(handler: (fill: SheetFill) => void): this {
-    this.#fillHandlers.push(handler);
+    this.#fillHandlers.add(handler);
     return this;
   }
 
@@ -711,7 +712,7 @@ export class Sheet extends Widget {
    * undo); `preventDefault()` when the program did it.
    */
   onHistory(handler: (request: SheetHistoryRequest) => void): this {
-    this.#historyHandlers.push(handler);
+    this.#historyHandlers.add(handler);
     return this;
   }
 
@@ -722,7 +723,7 @@ export class Sheet extends Widget {
       active: copyPosition(this.#active),
       selection: copySelection(this.#selection),
     };
-    for (const handler of this.#selectionHandlers) handler(change);
+    for (const handler of this.#selectionHandlers.values()) handler(change);
   }
 
   #emitImage(action: SheetImageAction): void {
@@ -730,7 +731,7 @@ export class Sheet extends Widget {
       this.#selectedImageId = action.imageId;
       this.#renderImageSelection();
     }
-    for (const handler of this.#imageHandlers) handler(action);
+    for (const handler of this.#imageHandlers.values()) handler(action);
   }
 
   #select(active: SheetPosition, selection: SheetSelection | null, reveal = true): void {
@@ -782,7 +783,7 @@ export class Sheet extends Widget {
             prevented = true;
           },
         };
-        for (const handler of this.#historyHandlers) handler(request);
+        for (const handler of this.#historyHandlers.values()) handler(request);
         return wasPrevented() ? { type: "consume" } : undefined;
       }
       case "select":
@@ -798,7 +799,7 @@ export class Sheet extends Widget {
             "sheet.ts: expected copySelection(intent.selection)",
           ),
         };
-        for (const handler of this.#clearHandlers) handler(clear);
+        for (const handler of this.#clearHandlers.values()) handler(clear);
         return { type: "consume" };
       }
       case "delete-image":
@@ -849,7 +850,7 @@ export class Sheet extends Widget {
     const position = this.#stopEdit();
     if (!position) return;
     const commit: SheetCellCommit = { position: copyPosition(position), text };
-    for (const handler of this.#commitHandlers) handler(commit);
+    for (const handler of this.#commitHandlers.values()) handler(commit);
     if (dCol || dRow)
       this.#select(
         {
@@ -922,7 +923,7 @@ export class Sheet extends Widget {
               "sheet.ts: expected copySelection(this.#selection)",
             ),
           };
-          for (const handler of this.#fillHandlers) handler(fill);
+          for (const handler of this.#fillHandlers.values()) handler(fill);
         }
       }
       return { type: "consume" };
@@ -985,7 +986,7 @@ export class Sheet extends Widget {
       this.#render();
       if (event.phase === "up" && size !== gesture.start) {
         const resize: SheetResize = { axis, index: gesture.index, size };
-        for (const handler of this.#resizeHandlers) handler(resize);
+        for (const handler of this.#resizeHandlers.values()) handler(resize);
       }
     }
     return { type: "consume" };

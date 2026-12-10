@@ -11,11 +11,21 @@ test("WinButton preserves each semantic window-control state", () => {
     max: "window-maximize",
     collapse: "window-collapse",
   } as const;
+  const labels = {
+    close: "Close",
+    min: "Minimize",
+    max: "Zoom",
+    collapse: "Collapse",
+  } as const;
   for (const kind of kinds) {
     const button = new WinButton(kind, 11);
     expect(widgetKernel(button).snapshot()).toMatchObject({
       kind: widgetKinds[kind],
       state: {
+        semantics: {
+          role: "button",
+          label: labels[kind],
+        },
         layout: {
           width: { unit: "px", value: 11 },
           height: { unit: "px", value: 11 },

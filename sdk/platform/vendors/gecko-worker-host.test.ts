@@ -34,3 +34,40 @@ test("Gecko worker bridge preserves frame pacing, software pixels, input and pth
     '{"calls":[["commit"],["cursor","pointer"],["cursor","auto"]],"events":[["first","mouseup"],["second","mouseup",32,16,2],["menu","contextmenu",32,16,2],["key","x","KeyX",88,true]],"fired":[100,101],"pixels":[7,7,7,7,7,7,7,7],"dynamicFetches":0,"worker":{"name":"em-pthread-render","type":"module","boot":{"type":"yore-gecko-pthread","name":"em-pthread-render","engineUrl":"https://fixture.invalid/engine.js","glTrace":false},"bootReceiver":true,"postReceiver":true,"transfers":[3]}}\n',
   );
 });
+
+const imeProof = String.raw`
+let serial=1;
+Object.assign(globalThis,{self:globalThis,Worker:class{},setTimeout(){return serial++;},clearTimeout(){},setInterval(){return serial++;},clearInterval(){}});
+Object.defineProperty(globalThis,'performance',{configurable:true,value:{now:()=>100}});
+const {installGeckoWorkerHost}=await import(MODULE);
+const host=installGeckoWorkerHost({engineUrl:'https://fixture.invalid/engine.js',displayPaced:false,onCursor(){},onCommit(){},clipboard:{readText:async()=>'',writeText:async()=>{}}});
+const {element:canvas}=host.canvas({type:'native-pixel-surface',width:64,height:64});
+const events=[];
+canvas.addEventListener('keydown',e=>events.push(['down',e.key,e.keyCode]));
+canvas.addEventListener('keyup',e=>events.push(['up',e.key,e.keyCode]));
+host.dispatchInput({ev:'key',kind:'keydown',key:'Process',code:'KeyA',keyCode:229});
+host.dispatchInput({ev:'text',text:'日本'});
+host.stop();
+console.log(JSON.stringify(events));
+`;
+
+test("Gecko worker host forwards committed IME text as keydown/keyup pairs and suppresses Process keys", async () => {
+  const moduleUrl = new URL("./gecko-worker-host.ts", import.meta.url).href;
+  const child = Bun.spawn(
+    [process.execPath, "--eval", imeProof.replace("MODULE", JSON.stringify(moduleUrl))],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect(stderr).toBe("");
+  expect(code).toBe(0);
+  expect(JSON.parse(stdout)).toEqual([
+    ["down", "日", 0],
+    ["up", "日", 0],
+    ["down", "本", 0],
+    ["up", "本", 0],
+  ]);
+});

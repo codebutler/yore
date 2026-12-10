@@ -89,7 +89,11 @@ export type DispatchWm<W extends DispatchWin = Window> = {
   clampToViewport?(win: W, left: number, top: number): { left: number; top: number };
 };
 // The slice of a normalized verb declaration the dispatcher reads/relays.
-type VerbDeclLike = { args?: Record<string, unknown>; raises?: boolean };
+type VerbDeclLike = {
+  args?: Record<string, unknown>;
+  returns?: { type?: string };
+  raises?: boolean;
+};
 type DictionaryLike = {
   getVerbDecl(
     apps: Record<string, DispatchAppEntry>,
@@ -626,8 +630,7 @@ function buildAppDispatcher<W extends DispatchWin>({
   //     targeting every app already uses picks exactly that window. Omitted →
   //     today's frontmost behavior. Intent verbs only — Standard Suite verbs
   //     are app-level (use the AppWindow proxy's focus/minimize for those).
-  async function tell(id: string, verb: string, args: unknown, opts: unknown = null) {
-    entryOrThrow(registry, id);
+  function parseTellOpts(verb: string, opts: unknown) {
     const o = opts as { timeout?: unknown; window?: unknown } | null | undefined;
     const timeout = o?.timeout ?? null;
     if (
@@ -652,14 +655,18 @@ function buildAppDispatcher<W extends DispatchWin>({
         `opts.window doesn't apply to Standard Suite verb "${verb}" — use the window proxy (focus/minimize/restore/close) to act on one window`,
       );
     }
-    const call = STANDARD_VERBS.has(verb)
-      ? // Mutating standard verbs gate inside their own implementations;
-        // read-only ones stay ungated.
-        standardCall(id, verb, args)
-      : intentCall(id, verb, args, windowSel);
+    return { timeout, windowSel };
+  }
+
+  async function withTimeout<T>(
+    id: string,
+    verb: string,
+    timeout: number | null,
+    call: Promise<T>,
+  ): Promise<T> {
     if (timeout == null) return await call;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const expiry = new Promise((_, reject) => {
+    const expiry = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new DispatchError("TIMEOUT", `${id}.${verb} exceeded ${String(timeout)}ms`));
       }, timeout);
@@ -672,6 +679,89 @@ function buildAppDispatcher<W extends DispatchWin>({
       // not surface an unhandled rejection when it eventually settles.
       call.catch(() => {});
     }
+  }
+
+  function bytesArgName(decl: VerbDeclLike | null): string {
+    for (const [name, spec] of Object.entries(decl?.args ?? {})) {
+      if (
+        typeof spec === "object" &&
+        spec !== null &&
+        (spec as { type?: unknown }).type === "bytes"
+      ) {
+        return name;
+      }
+    }
+    return "bytes";
+  }
+
+  function mergeBinaryArgs(
+    decl: VerbDeclLike | null,
+    args: unknown,
+    bytes: Uint8Array | null | undefined,
+    ctx: string,
+  ): unknown {
+    if (bytes == null) return args;
+    if (args != null && (typeof args !== "object" || Array.isArray(args))) {
+      fail("BAD_ARGS", `${ctx}: args must be a record`);
+    }
+    const base = (args as Record<string, unknown> | null) ?? {};
+    return { ...base, [bytesArgName(decl)]: bytes };
+  }
+
+  function toBytes(value: unknown, ctx: string): Uint8Array {
+    if (value == null) return new Uint8Array(0);
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value))
+      return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    fail("BAD_RESULT", `${ctx}: expected binary bytes result (got ${typeof value})`);
+  }
+
+  async function tell(id: string, verb: string, args: unknown, opts: unknown = null) {
+    entryOrThrow(registry, id);
+    const { timeout, windowSel } = parseTellOpts(verb, opts);
+    const call = STANDARD_VERBS.has(verb)
+      ? // Mutating standard verbs gate inside their own implementations;
+        // read-only ones stay ungated.
+        standardCall(id, verb, args)
+      : intentCall(id, verb, args, windowSel, false);
+    return withTimeout(id, verb, timeout, call);
+  }
+
+  async function tellBin(
+    id: string,
+    verb: string,
+    args: unknown = null,
+    bytes: Uint8Array | null = null,
+    opts: unknown = null,
+  ): Promise<Uint8Array> {
+    entryOrThrow(registry, id);
+    if (STANDARD_VERBS.has(verb)) {
+      fail("BAD_ARGS", `Standard Suite verb "${verb}" does not return binary bytes`);
+    }
+    const { timeout, windowSel } = parseTellOpts(verb, opts);
+    const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
+    const merged = mergeBinaryArgs(decl, args, bytes, `${id}.${verb}`);
+    const call = intentCall(id, verb, merged, windowSel, true) as Promise<Uint8Array>;
+    return withTimeout(id, verb, timeout, call);
+  }
+
+  async function tellBytes(
+    id: string,
+    verb: string,
+    bytes: Uint8Array,
+    args: unknown = null,
+    opts: unknown = null,
+  ): Promise<unknown> {
+    entryOrThrow(registry, id);
+    if (STANDARD_VERBS.has(verb)) {
+      fail("BAD_ARGS", `Standard Suite verb "${verb}" does not accept binary bytes`);
+    }
+    const { timeout, windowSel } = parseTellOpts(verb, opts);
+    const decl = dictionary?.getVerbDecl ? dictionary.getVerbDecl(registry.APPS, id, verb) : null;
+    const merged = mergeBinaryArgs(decl, args, bytes, `${id}.${verb}`);
+    const call = intentCall(id, verb, merged, windowSel, false);
+    return withTimeout(id, verb, timeout, call);
   }
 
   function runSchema(
@@ -703,6 +793,7 @@ function buildAppDispatcher<W extends DispatchWin>({
     verb: string,
     args: unknown,
     windowSel: string | null = null,
+    binaryResult = false,
   ) {
     // Every non-standard tell is a control verb — gate before loading
     // the app module so a denied script doesn't even boot the target.
@@ -764,7 +855,7 @@ function buildAppDispatcher<W extends DispatchWin>({
         console.warn(`[app-dispatch] raise after ${id}.${verb} failed:`, e);
       }
     }
-    return serialize(result);
+    return binaryResult ? toBytes(result, `${id}.${verb}`) : serialize(result);
   }
 
   async function standardCall(id: string, verb: string, _args: unknown) {
@@ -814,6 +905,8 @@ function buildAppDispatcher<W extends DispatchWin>({
     windows,
     windowCount,
     tell,
+    tellBin,
+    tellBytes,
     getWindow,
     actOnWindow,
     windowSnapshot,

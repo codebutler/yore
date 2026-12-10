@@ -36,11 +36,32 @@ export const TextControl = defineClass("TextControl", {
       wren: { get: "return this.getMaxLen()", set: "this.maxLen(value)" },
       reads: t.num,
     }),
+    autocomplete: prop(
+      t.optional(t.enum(["on", "off"])),
+      'Sets whether the browser may offer earlier entries: "on" or "off".',
+      { wren: { get: "return this.getAutocomplete()", set: "this.autocomplete(value)" } },
+    ),
+    autocapitalize: prop(
+      t.optional(t.enum(["none", "sentences", "words", "characters"])),
+      'Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".',
+      { wren: { get: "return this.getAutocapitalize()", set: "this.autocapitalize(value)" } },
+    ),
+    spellcheck: prop(t.optional(t.bool), "Sets whether misspelled words are underlined.", {
+      wren: { get: "return this.isSpellcheck()", set: "this.spellcheck(value)" },
+    }),
     readOnly: prop(t.bool, "Makes the text read-only (or, given false, editable again).", {
       wren: { get: "return this.isReadOnly()", set: "this.readOnly(value)" },
       bind: "bindReadOnly",
       reads: t.bool,
     }),
+    inputMode: prop(
+      t.optional(t.literals(t.string, ["numeric"])),
+      'Sets the on-screen keyboard to use ("numeric").',
+      {
+        wren: { get: "return this.getInputMode()", set: "this.inputMode(value)" },
+        reads: t.optional(t.string),
+      },
+    ),
   },
   methods: {
     value: method(
@@ -71,21 +92,38 @@ export const TextControl = defineClass("TextControl", {
     ),
     getMaxLen: method({}, t.num, "The most characters the field takes (0: no limit)."),
     autocomplete: method(
-      { value: t.enum(["on", "off"]) },
+      { value: t.optional(t.enum(["on", "off"])) },
       t.void,
       'Sets whether the browser may offer earlier entries: "on" or "off".',
       { fluent: true, nowait: true },
     ),
+    getAutocomplete: method(
+      {},
+      t.optional(t.enum(["on", "off"])),
+      "Whether the browser may offer earlier entries, or null where the field never said.",
+    ),
     autocapitalize: method(
-      { value: t.enum(["none", "sentences", "words", "characters"]) },
+      { value: t.optional(t.enum(["none", "sentences", "words", "characters"])) },
       t.void,
       'Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".',
       { fluent: true, nowait: true },
     ),
-    spellcheck: method({ value: t.bool }, t.void, "Sets whether misspelled words are underlined.", {
-      fluent: true,
-      nowait: true,
-    }),
+    getAutocapitalize: method(
+      {},
+      t.optional(t.enum(["none", "sentences", "words", "characters"])),
+      "What an on-screen keyboard capitalizes, or null where the field never said.",
+    ),
+    spellcheck: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Sets whether misspelled words are underlined.",
+      { fluent: true, nowait: true },
+    ),
+    isSpellcheck: method(
+      {},
+      t.optional(t.bool),
+      "Whether misspelled words are underlined, or null where the field never said.",
+    ),
     readOnly: method(
       { value: t.optional(t.bool) },
       t.void,
@@ -94,10 +132,15 @@ export const TextControl = defineClass("TextControl", {
     ),
     isReadOnly: method({}, t.bool, "Whether the text is read-only."),
     inputMode: method(
-      { value: t.literals(t.string, ["numeric"]) },
+      { value: t.optional(t.literals(t.string, ["numeric"])) },
       t.void,
       'Sets the on-screen keyboard to use ("numeric").',
       { fluent: true, nowait: true },
+    ),
+    getInputMode: method(
+      {},
+      t.optional(t.string),
+      'The on-screen keyboard the field asks for ("numeric"), or null for the usual one.',
     ),
     bindValue: method(
       { signal: t.follows(t.string) },

@@ -8,6 +8,18 @@ class MeshView is Widget {
   // Create an empty mesh view. Drag with the left button to orbit.
   construct new()
 
+  // Continuous turntable speed in radians per second; zero stops it.
+  spin as Num
+
+  // Continuous turntable speed in radians per second; zero stops it.
+  spin=(value as Num)
+
+  // Distance from the origin. The camera uses a 36-degree field of view.
+  camera as Num
+
+  // Distance from the origin. The camera uses a 36-degree field of view.
+  camera=(value as Num)
+
   // Load a Wavefront OBJ polygon mesh in the render worker. Geometry is
   // centered and fitted to the view; material libraries and textures are not
   // rendered.
@@ -29,6 +41,12 @@ class MeshView is Widget {
   // Continuous turntable speed in radians per second; zero stops it.
   spin(radiansPerSecond as Num) as MeshView
 
+  // The turntable speed in radians per second (0: still).
+  getSpin() as Num
+
   // Distance from the origin. The camera uses a 36-degree field of view.
   camera(distance as Num) as MeshView
+
+  // The camera's distance from the origin.
+  getCamera() as Num
 }

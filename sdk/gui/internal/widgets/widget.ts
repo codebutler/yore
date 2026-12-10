@@ -12,6 +12,7 @@ import {
   type MotionPose,
 } from "../../motion.ts";
 import type {
+  LayoutState,
   Length,
   MotionProperty,
   NamedPaintStates,
@@ -545,6 +546,10 @@ export const length = (value: LengthValue): Length => {
   }
 };
 
+/** `length(value)`, with null for "none set" (the key unset). */
+const optionalLength = (value: LengthValue | null): Length | undefined =>
+  value === null ? undefined : length(value);
+
 /** Paint recipes whose widgets are positioned (`relative()`), so the
  *  absolutely placed parts inside them are laid out against them. */
 const CONTAINING_RECIPES: ReadonlySet<PaintRecipe> = new Set([
@@ -816,9 +821,18 @@ export class Widget extends WidgetNode {
     return this.state.content.elementId ?? "";
   }
 
-  /** Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus. */
-  capturesInput(value = true): this {
-    return this.semantics({ capturesInput: value });
+  /**
+   * Marks the widget as taking the keyboard for itself (a game, a terminal): window shortcuts stand down while it has focus.
+   *
+   * @wren-type value = Bool
+   */
+  capturesInput(value: boolean | null = true): this {
+    return this.semantics({ capturesInput: value ?? undefined });
+  }
+
+  /** Whether the widget takes the keyboard for itself (`capturesInput`). */
+  isCapturesInput(): boolean | null {
+    return this.state.semantics.capturesInput ?? null;
   }
 
   /** Declare who executes an unmodified Tab / Shift+Tab press while this
@@ -833,8 +847,13 @@ export class Widget extends WidgetNode {
    *  Focus is still never trapped: pressing Escape and then Tab traverses out
    *  of an `"input"` control, and a chord (Ctrl/Alt/Meta + Tab) always
    *  traverses. */
-  tabKey(mode: "traverse" | "input"): this {
-    return this.control({ tabKey: mode });
+  tabKey(mode: "traverse" | "input" | null): this {
+    return this.control({ tabKey: mode ?? undefined });
+  }
+
+  /** Who executes an unmodified Tab while the widget has focus, or null where it never said (Tab traverses). */
+  getTabKey(): "traverse" | "input" | null {
+    return this.state.control.tabKey ?? null;
   }
 
   /** Declare this widget a sequential focus stop: Tab / Shift+Tab reach it in
@@ -1039,13 +1058,27 @@ export class Widget extends WidgetNode {
    * What the widget is to a screen reader ("list", "link", "grid",
    * "checkbox"…) when its kind does not already say: a Box laid out as a list.
    */
-  role(role: WidgetRole): this {
-    return this.semantics({ role });
+  role(role: WidgetRole | null): this {
+    return this.semantics({ role: role ?? undefined });
   }
 
-  /** Hides the widget from screen readers (it still shows). */
-  ariaHidden(value = true): this {
-    return this.semantics({ hidden: value });
+  /** What the widget is to a screen reader, or null where its kind says. */
+  getRole(): WidgetRole | null {
+    return this.state.semantics.role ?? null;
+  }
+
+  /**
+   * Hides the widget from screen readers (it still shows).
+   *
+   * @wren-type value = Bool
+   */
+  ariaHidden(value: boolean | null = true): this {
+    return this.semantics({ hidden: value ?? undefined });
+  }
+
+  /** Whether the widget is hidden from screen readers (`ariaHidden`). */
+  isAriaHidden(): boolean | null {
+    return this.state.semantics.hidden ?? null;
   }
 
   /** Secondary explainer text under a dialog's primary message. */
@@ -1084,8 +1117,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Tells screen readers the widget is checked (a toggle drawn by hand). */
-  checkedState(on: boolean): this {
-    return this.semantics({ checked: on });
+  checkedState(on: boolean | null): this {
+    return this.semantics({ checked: on ?? undefined });
+  }
+
+  /** Whether screen readers hear the widget as checked, or null where it is not a toggle. */
+  isCheckedState(): boolean | null {
+    return this.state.semantics.checked ?? null;
   }
 
   /** Follows a signal with whether screen readers hear the widget as checked. */
@@ -1136,11 +1174,21 @@ export class Widget extends WidgetNode {
     return this.layout({ float: side ?? undefined });
   }
 
+  /** The side the widget floats against in a `textFlow()` container, or null in the flow. */
+  getFloatSide(): "left" | "right" | null {
+    return this.state.layout.float ?? null;
+  }
+
   /** In a `textFlow()` container: start below the earlier floats on these
    *  sides; null clears nothing. A float that clears its own side stacks
    *  under the float before it instead of beside it. */
   clearFloats(side: "left" | "right" | "both" | null): this {
     return this.layout({ clear: side ?? undefined });
+  }
+
+  /** The sides whose earlier floats the widget starts below, or null for none. */
+  getClearFloats(): "left" | "right" | "both" | null {
+    return this.state.layout.clear ?? null;
   }
 
   /**
@@ -1155,11 +1203,14 @@ export class Widget extends WidgetNode {
     return this.state.layout.align ?? "stretch";
   }
 
-  /**
-   * Sets how this widget lines up across its parent's row or column, overriding the parent's `items`.
-   */
-  alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline"): this {
-    return this.layout({ alignSelf: value });
+  /** Sets how this widget lines up across its parent's row or column, overriding the parent's `items`. */
+  alignSelf(value: "auto" | "start" | "center" | "end" | "stretch" | "baseline" | null): this {
+    return this.layout({ alignSelf: value ?? undefined });
+  }
+
+  /** How this widget lines up across its parent's row or column, or null where the parent's `items` decides. */
+  getAlignSelf(): "auto" | "start" | "center" | "end" | "stretch" | "baseline" | null {
+    return this.state.layout.alignSelf ?? null;
   }
 
   /**
@@ -1175,8 +1226,13 @@ export class Widget extends WidgetNode {
   }
 
   /** How wrapped rows (or grid tracks) share the cross-axis space: "start", "center", "end", "stretch", "between" or "around". */
-  alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around"): this {
-    return this.layout({ contentAlign: value });
+  alignContent(value: "start" | "center" | "end" | "stretch" | "between" | "around" | null): this {
+    return this.layout({ contentAlign: value ?? undefined });
+  }
+
+  /** How wrapped rows share the cross-axis space, or null where none was set. */
+  getAlignContent(): "start" | "center" | "end" | "stretch" | "between" | "around" | null {
+    return this.state.layout.contentAlign ?? null;
   }
 
   /** Makes the widget fill its parent's width and height. */
@@ -1196,6 +1252,16 @@ export class Widget extends WidgetNode {
   /** How tall this widget is — see `widthSizing`. */
   heightSizing(value: AxisSizing | "hug" | "fill"): this {
     return this.#resizeAnchored("y", () => this.sizing({ height: axisSizing(value) }));
+  }
+
+  /** How the width is decided (`widthSizing`, `width`), or null where it never was. */
+  getWidthSizing(): AxisSizing | null {
+    return this.sizingValue?.width ?? null;
+  }
+
+  /** How the height is decided (`heightSizing`, `height`), or null where it never was. */
+  getHeightSizing(): AxisSizing | null {
+    return this.sizingValue?.height ?? null;
   }
 
   /**
@@ -1276,9 +1342,18 @@ export class Widget extends WidgetNode {
     return this.layout({ grow: value, shrink: 1, basis: autoLength() });
   }
 
-  /** Lets the widget shrink when its row or column is too small (0: never). */
-  shrink(value = 1): this {
-    return this.layout({ shrink: value });
+  /**
+   * Lets the widget shrink when its row or column is too small (0: never).
+   *
+   * @wren-type value = Num
+   */
+  shrink(value: number | null = 1): this {
+    return this.layout({ shrink: value ?? undefined });
+  }
+
+  /** How much the widget shrinks when its row or column is too small, or null where none was set. */
+  getShrink(): number | null {
+    return this.state.layout.shrink ?? null;
   }
 
   /** Keeps the widget at its own size: it neither grows nor shrinks. */
@@ -1287,13 +1362,23 @@ export class Widget extends WidgetNode {
   }
 
   /** What happens to content that does not fit, both ways: "visible", "hidden", "auto" (scrolls when needed) or "scroll". */
-  overflow(value: "visible" | "hidden" | "auto" | "scroll"): this {
-    return this.layout({ overflowX: value, overflowY: value });
+  overflow(value: "visible" | "hidden" | "auto" | "scroll" | null): this {
+    return this.layout({ overflowX: value ?? undefined, overflowY: value ?? undefined });
+  }
+
+  /** What happens to content that does not fit (the vertical setting, where the two differ), or null where none was set. */
+  getOverflow(): "visible" | "hidden" | "auto" | "scroll" | null {
+    return this.state.layout.overflowY ?? this.state.layout.overflowX ?? null;
   }
 
   /** What happens to content taller than the widget: "visible", "hidden", "auto" or "scroll". */
-  overflowY(value: "visible" | "hidden" | "auto" | "scroll"): this {
-    return this.layout({ overflowY: value });
+  overflowY(value: "visible" | "hidden" | "auto" | "scroll" | null): this {
+    return this.layout({ overflowY: value ?? undefined });
+  }
+
+  /** What happens to content taller than the widget, or null where none was set. */
+  getOverflowY(): "visible" | "hidden" | "auto" | "scroll" | null {
+    return this.state.layout.overflowY ?? null;
   }
 
   /** CSS-compatible shorthand kept at the semantic API boundary for existing
@@ -1338,10 +1423,19 @@ export class Widget extends WidgetNode {
     return this.layout({ position: "absolute" });
   }
 
-  /** Puts all four edges this far in from the frame a placed widget uses (0: fills it). */
-  inset(value = 0): this {
+  /**
+   * Puts all four edges this far in from the frame a placed widget uses (0: fills it).
+   *
+   * @wren-type value = Num
+   */
+  inset(value: number | null = 0): this {
     if (this.anchoringValue) this.anchoring(null);
-    return this.layout({ inset: insets(value) });
+    return this.layout({ inset: value === null ? undefined : insets(value) });
+  }
+
+  /** How far in the edges are from the frame (the top edge's, where they differ), or null where none was set. */
+  getInset(): number | null {
+    return this.state.layout.inset?.top ?? null;
   }
 
   /** Sets the top offset (which places a positioned widget): pixels, or a Length. */
@@ -1350,15 +1444,25 @@ export class Widget extends WidgetNode {
   }
 
   /** How far a placed widget's right edge is from its frame's. */
-  right(value: LengthValue): this {
+  right(value: LengthValue | null): this {
     if (this.anchoringValue) this.anchoring(null);
-    return this.layout({ right: length(value) });
+    return this.layout({ right: optionalLength(value) });
+  }
+
+  /** How far a placed widget's right edge is from its frame's, or null where none was set. */
+  getRight(): Length | null {
+    return this.state.layout.right ?? null;
   }
 
   /** How far a placed widget's bottom edge is from its frame's. */
-  bottom(value: LengthValue): this {
+  bottom(value: LengthValue | null): this {
     if (this.anchoringValue) this.anchoring(null);
-    return this.layout({ bottom: length(value) });
+    return this.layout({ bottom: optionalLength(value) });
+  }
+
+  /** How far a placed widget's bottom edge is from its frame's, or null where none was set. */
+  getBottom(): Length | null {
+    return this.state.layout.bottom ?? null;
   }
 
   /** Sets the left offset (which places a positioned widget): pixels, or a Length. */
@@ -1377,8 +1481,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the width: a number of pixels, or a Length. */
-  w(value: LengthValue): this {
-    return this.layout({ width: length(value) });
+  w(value: LengthValue | null): this {
+    return this.layout({ width: optionalLength(value) });
+  }
+
+  /** The width `w` set, or null where none was set. */
+  getW(): Length | null {
+    return this.state.layout.width ?? null;
   }
 
   /** Follows a signal with the width. */
@@ -1397,8 +1506,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the height: a number of pixels, or a Length. */
-  h(value: LengthValue): this {
-    return this.layout({ height: length(value) });
+  h(value: LengthValue | null): this {
+    return this.layout({ height: optionalLength(value) });
+  }
+
+  /** The height `h` set, or null where none was set. */
+  getH(): Length | null {
+    return this.state.layout.height ?? null;
   }
 
   /**
@@ -1501,23 +1615,43 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the smallest width the widget may have. */
-  minW(value: LengthValue): this {
-    return this.layout({ minWidth: length(value) });
+  minW(value: LengthValue | null): this {
+    return this.layout({ minWidth: optionalLength(value) });
+  }
+
+  /** The smallest width the widget may have, or null where none was set. */
+  getMinW(): Length | null {
+    return this.state.layout.minWidth ?? null;
   }
 
   /** Sets the smallest height the widget may have. */
-  minH(value: LengthValue): this {
-    return this.layout({ minHeight: length(value) });
+  minH(value: LengthValue | null): this {
+    return this.layout({ minHeight: optionalLength(value) });
+  }
+
+  /** The smallest height the widget may have, or null where none was set. */
+  getMinH(): Length | null {
+    return this.state.layout.minHeight ?? null;
   }
 
   /** Sets the largest width the widget may have. */
-  maxW(value: LengthValue): this {
-    return this.layout({ maxWidth: length(value) });
+  maxW(value: LengthValue | null): this {
+    return this.layout({ maxWidth: optionalLength(value) });
+  }
+
+  /** The largest width the widget may have, or null where none was set. */
+  getMaxW(): Length | null {
+    return this.state.layout.maxWidth ?? null;
   }
 
   /** Sets the largest height the widget may have. */
-  maxH(value: LengthValue): this {
-    return this.layout({ maxHeight: length(value) });
+  maxH(value: LengthValue | null): this {
+    return this.layout({ maxHeight: optionalLength(value) });
+  }
+
+  /** The largest height the widget may have, or null where none was set. */
+  getMaxH(): Length | null {
+    return this.state.layout.maxHeight ?? null;
   }
 
   /**
@@ -1593,33 +1727,67 @@ export class Widget extends WidgetNode {
   }
 
   /** The padding above the content, in pixels. */
-  padT(value: number): this {
-    return this.layout({ paddingTop: value });
+  padT(value: number | null): this {
+    return this.layout({ paddingTop: value ?? undefined });
   }
 
-  /** The padding above the content plus the screen's top safe area (a phone's notch). */
-  padTSafeArea(value = 0): this {
-    return this.layout({ paddingTopSafeArea: value });
+  /** The padding above the content this side alone was given, in pixels, or null where the widget's padding decides. */
+  getPadT(): number | null {
+    return this.state.layout.paddingTop ?? null;
+  }
+
+  /**
+   * The padding above the content plus the screen's top safe area (a phone's notch).
+   *
+   * @wren-type value = Num
+   */
+  padTSafeArea(value: number | null = 0): this {
+    return this.layout({ paddingTopSafeArea: value ?? undefined });
+  }
+
+  /** The padding added to the top safe area, or null where the safe area is not padded. */
+  getPadTSafeArea(): number | null {
+    return this.state.layout.paddingTopSafeArea ?? null;
   }
 
   /** The padding below the content, in pixels. */
-  padB(value: number): this {
-    return this.layout({ paddingBottom: value });
+  padB(value: number | null): this {
+    return this.layout({ paddingBottom: value ?? undefined });
+  }
+
+  /** The padding below the content this side alone was given, in pixels, or null where the widget's padding decides. */
+  getPadB(): number | null {
+    return this.state.layout.paddingBottom ?? null;
   }
 
   /** The padding below the content plus the screen's bottom safe area. */
-  padBSafeArea(value: number): this {
-    return this.layout({ paddingBottomSafeArea: value });
+  padBSafeArea(value: number | null): this {
+    return this.layout({ paddingBottomSafeArea: value ?? undefined });
+  }
+
+  /** The padding added to the bottom safe area, or null where the safe area is not padded. */
+  getPadBSafeArea(): number | null {
+    return this.state.layout.paddingBottomSafeArea ?? null;
   }
 
   /** The padding left of the content, in pixels. */
-  padL(value: number): this {
-    return this.layout({ paddingLeft: value });
+  padL(value: number | null): this {
+    return this.layout({ paddingLeft: value ?? undefined });
+  }
+
+  /** The padding left of the content this side alone was given, in pixels, or null where the widget's padding decides. */
+  getPadL(): number | null {
+    return this.state.layout.paddingLeft ?? null;
   }
 
   /** The padding right of the content, in pixels. */
-  padR(value: number): this {
-    return this.layout({ paddingRight: value });
+  padR(value: number | null): this {
+    return this.layout({ paddingRight: value ?? undefined });
+  }
+
+  /** The padding right of the content this side alone was given, in pixels, or null where the widget's padding decides. */
+  getPadR(): number | null {
+    return this.state.layout.paddingRight ?? null;
   }
 
   /** Sets the margin on all four sides, in pixels. */
@@ -1628,46 +1796,97 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the margin on all four sides, in pixels (the same as m). */
-  margin(value: number): this {
-    return this.m(value);
+  margin(value: number | null): this {
+    return value === null ? this.layout({ margin: undefined }) : this.m(value);
+  }
+
+  /** The margin, in pixels (the top side's, where the sides differ), or null where none was set. */
+  getMargin(): number | null {
+    return this.state.layout.margin?.top ?? null;
   }
 
   /** Sets the margin on the left and right, in pixels. */
-  marginX(value: number): this {
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, left: value, right: value } });
+  marginX(value: number | null): this {
+    return this.#marginSides({ left: value, right: value });
+  }
+
+  /** The margin left and right, in pixels (the left side's), or null where no margin was set. */
+  getMarginX(): number | null {
+    return this.state.layout.margin?.left ?? null;
   }
 
   /** Sets the margin on the top and bottom, in pixels. */
-  marginY(value: number): this {
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, top: value, bottom: value } });
+  marginY(value: number | null): this {
+    return this.#marginSides({ top: value, bottom: value });
+  }
+
+  /** The margin above and below, in pixels (the top side's), or null where no margin was set. */
+  getMarginY(): number | null {
+    return this.state.layout.margin?.top ?? null;
   }
 
   /** The margin above the widget, in pixels. */
-  mT(value: number): this {
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, top: value } });
+  mT(value: number | null): this {
+    return this.#marginSides({ top: value });
+  }
+
+  /** The margin above the widget, in pixels, or null where no margin was set. */
+  getMT(): number | null {
+    return this.state.layout.margin?.top ?? null;
   }
 
   /** The margin right of the widget (pixels, or a length). */
-  mR(value: LengthValue): this {
-    if (typeof value !== "number") return this.layout({ marginRight: length(value) });
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, right: value }, marginRight: undefined });
+  mR(value: LengthValue | null): this {
+    if (value !== null && typeof value !== "number")
+      return this.layout({ marginRight: length(value) });
+    return this.#marginSides({ right: value }, { marginRight: undefined });
+  }
+
+  /** The margin right of the widget (a pixel length where it was given in pixels), or null where none was set. */
+  getMR(): Length | null {
+    const { marginRight, margin } = this.state.layout;
+    return marginRight ?? (margin === undefined ? null : px(margin.right));
   }
 
   /** The margin left of the widget (pixels, or a length). */
-  mL(value: LengthValue): this {
-    if (typeof value !== "number") return this.layout({ marginLeft: length(value) });
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, left: value }, marginLeft: undefined });
+  mL(value: LengthValue | null): this {
+    if (value !== null && typeof value !== "number")
+      return this.layout({ marginLeft: length(value) });
+    return this.#marginSides({ left: value }, { marginLeft: undefined });
+  }
+
+  /** The margin left of the widget (a pixel length where it was given in pixels), or null where none was set. */
+  getML(): Length | null {
+    const { marginLeft, margin } = this.state.layout;
+    return marginLeft ?? (margin === undefined ? null : px(margin.left));
   }
 
   /** The margin below the widget, in pixels. */
-  mB(value: number): this {
-    const current = this.state.layout.margin ?? insets(0);
-    return this.layout({ margin: { ...current, bottom: value } });
+  mB(value: number | null): this {
+    return this.#marginSides({ bottom: value });
+  }
+
+  /** The margin below the widget, in pixels, or null where no margin was set. */
+  getMB(): number | null {
+    return this.state.layout.margin?.bottom ?? null;
+  }
+
+  /** Sets some sides of the margin (null: 0); a margin left at 0 on every
+   *  side is no margin at all, so the widget's own (its look's) shows again. */
+  #marginSides(
+    sides: Partial<Record<"top" | "right" | "bottom" | "left", number | null>>,
+    also: Partial<LayoutState> = {},
+  ): this {
+    const next = { ...(this.state.layout.margin ?? insets(0)) };
+    for (const [side, value] of Object.entries(sides) as [keyof typeof next, number | null][])
+      next[side] = value ?? 0;
+    const none =
+      Object.values(sides).every((value) => value === null) &&
+      next.top === 0 &&
+      next.right === 0 &&
+      next.bottom === 0 &&
+      next.left === 0;
+    return this.layout({ margin: none ? undefined : next, ...also });
   }
 
   /** Lets a row's children wrap onto more lines when they do not fit. */
@@ -1755,8 +1974,13 @@ export class Widget extends WidgetNode {
   }
 
   /** How many grid columns the widget spans. */
-  colSpan(value: number): this {
-    return this.layout({ columnSpan: value });
+  colSpan(value: number | null): this {
+    return this.layout({ columnSpan: value ?? undefined });
+  }
+
+  /** How many grid columns the widget spans, or null where none was set (one). */
+  getColSpan(): number | null {
+    return this.state.layout.columnSpan ?? null;
   }
 
   /** Scrolls the widget's content sideways when it is wider than the widget. */
@@ -1794,36 +2018,72 @@ export class Widget extends WidgetNode {
   }
 
   /** When this widget is printed as part of a larger subtree, start it on a
-   *  new page. Fragmentation only — nothing changes on screen. */
-  pageBreakBefore(on = true): this {
-    return this.layout({ pageBreakBefore: on });
+   *  new page. Fragmentation only — nothing changes on screen.
+   *
+   *  @wren-type on = Bool */
+  pageBreakBefore(on: boolean | null = true): this {
+    return this.layout({ pageBreakBefore: on ?? undefined });
+  }
+
+  /** Whether a print starts this widget on a new page. */
+  isPageBreakBefore(): boolean | null {
+    return this.state.layout.pageBreakBefore ?? null;
   }
 
   /** Lets the user drag the widget's corner to resize it: "none", "horizontal", "vertical" or "both". */
-  resize(value: "none" | "horizontal" | "vertical" | "both"): this {
-    return this.layout({ resize: value });
+  resize(value: "none" | "horizontal" | "vertical" | "both" | null): this {
+    return this.layout({ resize: value ?? undefined });
+  }
+
+  /** Which way the user may drag the widget's corner to resize it, or null where none was set. */
+  getResize(): "none" | "horizontal" | "vertical" | "both" | null {
+    return this.state.layout.resize ?? null;
   }
 
   /** Keeps the widget's width divided by its height at this ratio. */
-  aspectRatio(value: number): this {
-    return this.layout({ aspectRatio: value });
+  aspectRatio(value: number | null): this {
+    return this.layout({ aspectRatio: value ?? undefined });
+  }
+
+  /** The width-to-height ratio the widget keeps, or null where none was set. */
+  getAspectRatio(): number | null {
+    return this.state.layout.aspectRatio ?? null;
   }
 
   /** The widget's stacking order among its siblings (higher draws on top). */
-  z(value: number): this {
-    return this.layout({ zIndex: value });
+  z(value: number | null): this {
+    return this.layout({ zIndex: value ?? undefined });
   }
 
-  /** Keeps the widget stuck this far from the top of its scrolling container as it scrolls. */
-  sticky(top = 0): this {
-    return this.layout({ stickyTop: top });
+  /** The widget's stacking order among its siblings, or null where none was set. */
+  getZ(): number | null {
+    return this.state.layout.zIndex ?? null;
+  }
+
+  /**
+   * Keeps the widget stuck this far from the top of its scrolling container as it scrolls.
+   *
+   * @wren-type top = Num
+   */
+  sticky(top: number | null = 0): this {
+    return this.layout({ stickyTop: top ?? undefined });
+  }
+
+  /** How far from the top of its scrolling container the widget sticks, or null where it scrolls away. */
+  getSticky(): number | null {
+    return this.state.layout.stickyTop ?? null;
   }
 
   /** Where this inline box sits on its line, or a table cell's content in
    *  its row (an em number shifts a baseline-tuned glyph). To place a box's
    *  own text between its top and bottom, use `verticalAlignment`. */
-  lineAlign(value: "top" | "middle" | "bottom" | number): this {
-    return this.layout({ lineAlign: value });
+  lineAlign(value: "top" | "middle" | "bottom" | number | null): this {
+    return this.layout({ lineAlign: value ?? undefined });
+  }
+
+  /** Where this inline box sits on its line, or null where none was set. */
+  getLineAlign(): "top" | "middle" | "bottom" | number | null {
+    return this.state.layout.lineAlign ?? null;
   }
 
   /** Where this box's content — its text and inline pieces — sits between
@@ -1867,8 +2127,14 @@ export class Widget extends WidgetNode {
   }
 
   /** Whether the children wrap onto more rows ("wrap") or stay on one ("nowrap"). */
-  flexWrap(value: "wrap" | "nowrap"): this {
-    return this.layout({ wrap: value === "wrap" });
+  flexWrap(value: "wrap" | "nowrap" | null): this {
+    return this.layout({ wrap: value === null ? undefined : value === "wrap" });
+  }
+
+  /** Whether the children wrap onto more rows, or null where none was set. */
+  getFlexWrap(): "wrap" | "nowrap" | null {
+    const wrap = this.state.layout.wrap;
+    return wrap === undefined ? null : wrap ? "wrap" : "nowrap";
   }
 
   /** A border along the top edge: its colour, width and pattern ("solid", "dashed" or "dotted"). */
@@ -1931,9 +2197,17 @@ export class Widget extends WidgetNode {
   }
 
   /** Several shadows of the box at once, the first on top. */
-  shadows(value: readonly BoxShadow[]): this {
-    return this.paint({ shadows: shadowPaint(value) });
+  shadows(value: readonly BoxShadow[] | null): this {
+    this.#shadows = value === null ? null : value.slice();
+    return this.paint({ shadows: value === null ? undefined : shadowPaint(value) });
   }
+
+  /** The box's shadows `shadows` set, the first on top, or null where none were set. */
+  getShadows(): BoxShadow[] | null {
+    return this.#shadows?.slice() ?? null;
+  }
+
+  #shadows: readonly BoxShadow[] | null = null;
 
   /** Follows a signal with the box's shadows. */
   bindShadows(value: ReadSignal<readonly BoxShadow[]>): this {
@@ -1965,16 +2239,34 @@ export class Widget extends WidgetNode {
   }
 
   /** Rotates the widget as it is drawn, in degrees clockwise. */
-  rotate(degrees: number): this {
-    return this.paint({
-      transform: { ...this.#authoredTransform(), rotateDegrees: degrees },
-    });
+  rotate(degrees: number | null): this {
+    return this.#transformPart({ rotateDegrees: degrees ?? undefined });
+  }
+
+  /** How far the widget is rotated as it is drawn, in degrees clockwise, or null where it was never rotated. */
+  getRotate(): number | null {
+    return this.#authoredTransform()?.rotateDegrees ?? null;
   }
 
   /** Turns the widget about its vertical axis, in degrees (a card flip). */
-  rotateY(degrees: number): this {
+  rotateY(degrees: number | null): this {
+    return this.#transformPart({ rotateYDegrees: degrees ?? undefined });
+  }
+
+  /** How far the widget is turned about its vertical axis, in degrees, or null where it was never turned. */
+  getRotateY(): number | null {
+    return this.#authoredTransform()?.rotateYDegrees ?? null;
+  }
+
+  /** The authored transform with `changes` applied: a part set to undefined
+   *  goes, and a transform left with no parts is no transform. */
+  #transformPart(changes: Partial<NonNullable<PaintState["transform"]>>): this {
+    const merged: Record<string, unknown> = { ...this.#authoredTransform(), ...changes };
+    const next = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined));
     return this.paint({
-      transform: { ...this.#authoredTransform(), rotateYDegrees: degrees },
+      transform: Object.keys(next).length
+        ? (next as NonNullable<PaintState["transform"]>)
+        : undefined,
     });
   }
 
@@ -2070,6 +2362,11 @@ export class Widget extends WidgetNode {
     return on ? this.backgroundPulse(true) : this;
   }
 
+  /** Whether the background pulses between its `pulseColors`. */
+  isBackgroundPulse(): boolean {
+    return this.#pulse.on === true;
+  }
+
   /** Pulses the background between its `pulseColors` (on), or stops (off). */
   backgroundPulse(on: boolean): this {
     const pulse = this.#pulse;
@@ -2148,14 +2445,24 @@ export class Widget extends WidgetNode {
     return this.paint({ colorScheme: mode ?? undefined });
   }
 
+  /** The colour scheme the subtree paints in, or null where it follows the desktop. */
+  getColorScheme(): "light" | "dark" | null {
+    return this.state.paint.colorScheme ?? null;
+  }
+
   /** Follows a signal with the colour scheme the widget paints in (see `colorScheme`). */
   bindColorScheme(mode: ReadSignal<"light" | "dark" | null>): this {
     return this.own(effect(() => this.colorScheme(mode.get())));
   }
 
   /** Hides the widget ("hidden") while keeping its space, or shows it ("visible"). */
-  visibility(value: "visible" | "hidden"): this {
-    return this.paint({ visibility: value });
+  visibility(value: "visible" | "hidden" | null): this {
+    return this.paint({ visibility: value ?? undefined });
+  }
+
+  /** Whether the widget is drawn ("visible") or keeps only its space ("hidden"), or null where its parent's setting holds. */
+  getVisibility(): "visible" | "hidden" | null {
+    return this.state.paint.visibility ?? null;
   }
 
   /** Animates the widget in from a pose (faded, scaled, moved) to how it rests, over `durationMs`. */
@@ -2263,8 +2570,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Brightens (above 1) or darkens (below 1) how the widget is drawn. */
-  brightness(value: number): this {
-    return this.paint({ brightness: value });
+  brightness(value: number | null): this {
+    return this.paint({ brightness: value ?? undefined });
+  }
+
+  /** How bright the widget is drawn (1: as it is), or null where none was set. */
+  getBrightness(): number | null {
+    return this.state.paint.brightness ?? null;
   }
 
   /** Follows a signal with the brightness. */
@@ -2273,8 +2585,13 @@ export class Widget extends WidgetNode {
   }
 
   /** Blurs what shows through behind the widget, by this many pixels (frosted glass). */
-  backdropBlur(value: number): this {
-    return this.paint({ backdropBlur: value });
+  backdropBlur(value: number | null): this {
+    return this.paint({ backdropBlur: value ?? undefined });
+  }
+
+  /** How many pixels what shows through behind the widget is blurred by, or null where none was set. */
+  getBackdropBlur(): number | null {
+    return this.state.paint.backdropBlur ?? null;
   }
 
   /** Follows a signal with the background colour. */
@@ -2288,13 +2605,28 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the text size: pixels, a Length, or "inherit". */
-  size(value: number | Length | "inherit"): this {
-    return this.paint({ typography: { ...this.state.paint.typography, size: value } });
+  size(value: number | Length | "inherit" | null): this {
+    return this.#typography({ size: value ?? undefined });
+  }
+
+  /** The text size the widget was given (pixels as a pixel length), or null where it takes its parent's (or its look's). */
+  getSize(): Length | null {
+    const size = this.state.paint.typography?.size;
+    return size === undefined || size === "inherit"
+      ? null
+      : typeof size === "number"
+        ? px(size)
+        : size;
   }
 
   /** Sets the text weight: "normal", "medium", "bold" or a number (100 to 900). */
-  weight(value: "normal" | "medium" | "bold" | number): this {
-    return this.paint({ typography: { ...this.state.paint.typography, weight: value } });
+  weight(value: "normal" | "medium" | "bold" | number | null): this {
+    return this.#typography({ weight: value ?? undefined });
+  }
+
+  /** The text weight the widget was given, or null where it takes its parent's. */
+  getWeight(): "normal" | "medium" | "bold" | number | null {
+    return this.state.paint.typography?.weight ?? null;
   }
 
   /** Follows a signal with the text weight. */
@@ -2441,13 +2773,18 @@ export class Widget extends WidgetNode {
   }
 
   /** Extra space between letters, in multiples of the text size ("inherit": the parent's). */
-  letterSpacing(value: number | "inherit"): this {
-    return this.paint({ typography: { ...this.state.paint.typography, letterSpacing: value } });
+  letterSpacing(value: number | "inherit" | null): this {
+    return this.#typography({ letterSpacing: value ?? undefined });
+  }
+
+  /** The extra space between letters the widget was given, or null where it takes its parent's. */
+  getLetterSpacing(): number | "inherit" | null {
+    return this.state.paint.typography?.letterSpacing ?? null;
   }
 
   /** Ends text that does not fit with an ellipsis (…) instead of wrapping it (false: wraps again). */
   ellipsis(on = true): this {
-    return this.paint({ typography: { ...this.state.paint.typography, ellipsis: on } });
+    return this.#typography({ ellipsis: on });
   }
 
   /** Whether text that does not fit ends with an ellipsis. */
@@ -2605,8 +2942,13 @@ export class Widget extends WidgetNode {
   }
 
   /** How long words break at the edge: "normal", "break-all" or "break-word". */
-  wordBreak(value: "normal" | "break-all" | "break-word"): this {
-    return this.paint({ typography: { ...this.state.paint.typography, wordBreak: value } });
+  wordBreak(value: "normal" | "break-all" | "break-word" | null): this {
+    return this.#typography({ wordBreak: value ?? undefined });
+  }
+
+  /** How long words break at the edge, or null where it takes its parent's. */
+  getWordBreak(): "normal" | "break-all" | "break-word" | null {
+    return this.state.paint.typography?.wordBreak ?? null;
   }
 
   /** Set text top to bottom — a sideways label on a vertical tab strip. */
@@ -2647,9 +2989,18 @@ export class Widget extends WidgetNode {
   }
 
   /** Makes the widget's text italic. */
-  /** Slants the text (on), or sets it upright. */
-  italic(on = true): this {
-    return this.paint({ typography: { ...this.state.paint.typography, italic: on } });
+  /**
+   * Slants the text (on), or sets it upright.
+   *
+   * @wren-type on = Bool
+   */
+  italic(on: boolean | null = true): this {
+    return this.#typography({ italic: on ?? undefined });
+  }
+
+  /** Whether the text is slanted, or null where it takes its parent's. */
+  isItalic(): boolean | null {
+    return this.state.paint.typography?.italic ?? null;
   }
 
   /** Follows a signal with whether the text is italic. */
@@ -2678,9 +3029,36 @@ export class Widget extends WidgetNode {
       | "ew-resize"
       | "ns-resize"
       | "nesw-resize"
-      | "nwse-resize",
+      | "nwse-resize"
+      | null,
   ): this {
-    return this.paint({ cursor: value });
+    return this.paint({ cursor: value ?? undefined });
+  }
+
+  /** The pointer's look over the widget, or null where none was set (or the pointer is an image). */
+  getCursor():
+    | "default"
+    | "pointer"
+    | "text"
+    | "grab"
+    | "grabbing"
+    | "move"
+    | "cell"
+    | "copy"
+    | "crosshair"
+    | "not-allowed"
+    | "none"
+    | "zoom-in"
+    | "zoom-out"
+    | "col-resize"
+    | "row-resize"
+    | "ew-resize"
+    | "ns-resize"
+    | "nesw-resize"
+    | "nwse-resize"
+    | null {
+    const cursor = this.state.paint.cursor;
+    return typeof cursor === "string" ? cursor : null;
   }
 
   /** A pointer drawn from an image over the widget: its address, the hotspot (the pixel that points) and a fallback look. */
@@ -2699,13 +3077,27 @@ export class Widget extends WidgetNode {
   }
 
   /** Whether the widget takes presses ("auto") or lets them through ("none"). */
-  pointerEvents(value: "auto" | "none"): this {
-    return this.paint({ pointerEvents: value });
+  pointerEvents(value: "auto" | "none" | null): this {
+    return this.paint({ pointerEvents: value ?? undefined });
   }
 
-  /** Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false). */
-  ownsTouch(value = true): this {
-    return this.paint({ ownsTouch: value || undefined });
+  /** Whether the widget takes presses ("auto") or lets them through ("none"), or null where it takes its parent's. */
+  getPointerEvents(): "auto" | "none" | null {
+    return this.state.paint.pointerEvents ?? null;
+  }
+
+  /**
+   * Makes a finger's drags on the widget its own (true), so the platform neither scrolls nor zooms under it, or gives them back (false).
+   *
+   * @wren-type value = Bool
+   */
+  ownsTouch(value: boolean | null = true): this {
+    return this.paint({ ownsTouch: value ?? undefined });
+  }
+
+  /** Whether a finger's drags on the widget are its own (`ownsTouch`). */
+  isOwnsTouch(): boolean | null {
+    return this.state.paint.ownsTouch ?? null;
   }
 
   /** Stops the user selecting the widget's text. */
@@ -2785,23 +3177,45 @@ export class Widget extends WidgetNode {
   }
 
   /** How pictures scale: "auto" (smoothly), "pixelated" or "crisp-edges". */
-  imageRendering(value: "auto" | "pixelated" | "crisp-edges"): this {
-    return this.paint({ imageRendering: value });
+  imageRendering(value: "auto" | "pixelated" | "crisp-edges" | null): this {
+    return this.paint({ imageRendering: value ?? undefined });
+  }
+
+  /** How pictures scale, or null where none was set. */
+  getImageRendering(): "auto" | "pixelated" | "crisp-edges" | null {
+    return this.state.paint.imageRendering ?? null;
   }
 
   /** How a picture fits its box: "contain", "cover", "fill", "none" or "scale-down". */
-  objectFit(value: "contain" | "cover" | "fill" | "none" | "scale-down"): this {
-    return this.paint({ objectFit: value });
+  objectFit(value: "contain" | "cover" | "fill" | "none" | "scale-down" | null): this {
+    return this.paint({ objectFit: value ?? undefined });
   }
 
-  /** Hints that the widget's transform will animate, so it is drawn on its own layer. */
-  willChange(value: "transform"): this {
-    return this.paint({ willChange: value });
+  /** How a picture fits its box, or null where none was set. */
+  getObjectFit(): "contain" | "cover" | "fill" | "none" | "scale-down" | null {
+    return this.state.paint.objectFit ?? null;
+  }
+
+  /**
+   * Hints that the widget's transform will animate, so it is drawn on its own layer.
+   */
+  willChange(value: "transform" | null): this {
+    return this.paint({ willChange: value ?? undefined });
+  }
+
+  /** What the widget hints will animate, or null for nothing. */
+  getWillChange(): "transform" | null {
+    return this.state.paint.willChange ?? null;
   }
 
   /** Shows the widget only where this image is opaque (null: no mask). */
   mask(url: string | null): this {
     return this.paint({ maskImage: url ?? undefined });
+  }
+
+  /** The image the widget shows only through, or null for none. */
+  getMask(): string | null {
+    return this.state.paint.maskImage ?? null;
   }
 
   /** Gives the widget's scrollbars the thin look. */
@@ -2826,14 +3240,24 @@ export class Widget extends WidgetNode {
     return this.pointerEvents(on ? "auto" : "none");
   }
 
+  /** Whether the widget takes presses (its own setting: true unless it lets them through). */
+  isPointerEnabled(): boolean {
+    return this.state.paint.pointerEvents !== "none";
+  }
+
   /** Follows a signal with whether the widget takes presses. */
   bindPointerEnabled(value: ReadSignal<boolean>): this {
     return this.own(effect(() => this.pointerEnabled(value.get())));
   }
 
   /** Whether the widget hears presses outside it (`onOutsidePress`): a popup that closes on them. */
-  outsidePress(on: boolean): this {
-    return this.interactions({ outsidePress: on });
+  outsidePress(on: boolean | null): this {
+    return this.interactions({ outsidePress: on ?? undefined });
+  }
+
+  /** Whether the widget hears presses outside it. */
+  isOutsidePress(): boolean | null {
+    return this.state.interactions.outsidePress ?? null;
   }
 
   /**
@@ -2951,9 +3375,16 @@ export class Widget extends WidgetNode {
   }
 
   /** Exclude this entire subtree from focus, interaction and accessibility,
-   * without changing its appearance or descendants' own enabled state. */
-  inert(on = true): this {
-    return this.semantics({ inert: on });
+   * without changing its appearance or descendants' own enabled state.
+   *
+   *  @wren-type on = Bool */
+  inert(on: boolean | null = true): this {
+    return this.semantics({ inert: on ?? undefined });
+  }
+
+  /** Whether the subtree is excluded from focus, interaction and accessibility (`inert`). */
+  isInert(): boolean | null {
+    return this.state.semantics.inert ?? null;
   }
 
   /** Follows a signal with whether the widget is inert (see `inert`). */
@@ -3162,9 +3593,23 @@ export class Widget extends WidgetNode {
   }
 
   /** Sets the widget's place in the Tab order; -1 takes it out. */
-  tabIndex(value: number): this {
+  tabIndex(value: number | null): this {
+    if (value === null) {
+      const before = this.#focusableBeforeTabIndex;
+      this.#focusableBeforeTabIndex = null;
+      return this.semantics({ tabIndex: undefined, focusable: before?.value });
+    }
+    this.#focusableBeforeTabIndex ??= { value: this.state.semantics.focusable };
     return this.semantics({ tabIndex: value, focusable: value >= 0 });
   }
+
+  /** The widget's place in the Tab order (-1: reachable only by a press), or null where none was set. */
+  getTabIndex(): number | null {
+    return this.state.semantics.tabIndex ?? null;
+  }
+
+  /** Whether the widget was focusable before `tabIndex` set it, to put back. */
+  #focusableBeforeTabIndex: { readonly value: boolean | undefined } | null = null;
 
   /**
    * The user clicked the widget (or pressed Enter or Space on it).
@@ -3688,6 +4133,18 @@ export class Widget extends WidgetNode {
     if (active.sourceItem.lifecycle !== "disposed") active.sourceItem.paint(active.restore);
     active.drop = undefined;
     if (Widget.#reorderActive === active) Widget.#reorderActive = null;
+  }
+
+  /** The typography with `changes` applied: a key set to undefined goes,
+   *  and a typography left with no keys is none. */
+  #typography(changes: Partial<NonNullable<PaintState["typography"]>>): this {
+    const merged: Record<string, unknown> = { ...this.state.paint.typography, ...changes };
+    const next = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined));
+    return this.paint({
+      typography: Object.keys(next).length
+        ? (next as NonNullable<PaintState["typography"]>)
+        : undefined,
+    });
   }
 
   /** A caller's look for a state (`hover`, `active`…): laid over the

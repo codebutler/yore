@@ -45,6 +45,14 @@ export const DockLayout = defineClass("DockLayout", {
         reads: t.list(t.string),
       },
     ),
+    defaultLayout: prop(
+      t.value(DockLayoutValue),
+      "Replaces the current mode's default arrangement. Existing user changes keep their positions; Reset Layout uses this new arrangement.",
+      {
+        wren: { get: "return this.getDefaultLayout()", set: "this.defaultLayout(value)" },
+        reads: t.value(DockLayoutValue),
+      },
+    ),
     startupLayout: prop(
       t.string,
       "A serialized default arrangement for form-designed layouts. The Panels row declares its ids first; the designer can then show this arrangement without running the form's program.",
@@ -128,6 +136,11 @@ export const DockLayout = defineClass("DockLayout", {
       t.void,
       "Replaces the current mode's default arrangement. Existing user changes keep their positions; Reset Layout uses this new arrangement.",
       { fluent: true, nowait: true },
+    ),
+    getDefaultLayout: method(
+      {},
+      t.value(DockLayoutValue),
+      "The current mode's default arrangement, which Reset Layout returns to (`defaultLayout`).",
     ),
     startupLayout: method(
       { value: t.string },

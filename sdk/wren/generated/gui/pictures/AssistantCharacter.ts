@@ -19,6 +19,11 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
       bind: "bindAsleep",
       reads: t.bool,
     }),
+    waveform: prop(
+      t.optional(t.list(t.num)),
+      "The unsigned byte speech waveform its mouth follows (null: silent).",
+      { wren: { get: "return this.getWaveform()", set: "this.waveform(value)" } },
+    ),
   },
   methods: {
     asleep: method({ value: t.optional(t.bool) }, t.void, "Dozes off (true) or wakes up (false).", {
@@ -71,6 +76,11 @@ export const AssistantCharacter = defineClass("AssistantCharacter", {
       t.void,
       "The unsigned byte speech waveform its mouth follows (null: silent).",
       { fluent: true, nowait: true },
+    ),
+    getWaveform: method(
+      {},
+      t.optional(t.list(t.num)),
+      "The speech waveform its mouth follows, or null while it is silent.",
     ),
   },
   wrenImports: { "std/signal": ["Computed", "Signal"] },

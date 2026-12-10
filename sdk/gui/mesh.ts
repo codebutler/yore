@@ -142,12 +142,22 @@ export class MeshView extends Widget {
     return this.#commit();
   }
 
+  /** The turntable speed in radians per second (0: still). */
+  getSpin(): number {
+    return this.#scene.spin;
+  }
+
   /** Distance from the origin. The camera uses a 36-degree field of view. */
   camera(distance: number): this {
     if (!Number.isFinite(distance) || distance <= 1)
       throw new Error("MeshView: camera distance must exceed one");
     this.#scene = { ...this.#scene, distance };
     return this.#commit();
+  }
+
+  /** The camera's distance from the origin. */
+  getCamera(): number {
+    return this.#scene.distance;
   }
 
   #density(): number {

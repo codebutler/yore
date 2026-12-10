@@ -206,6 +206,7 @@ export interface FontPropertySpec extends PropertySpecBase {
 /** A named glyph chosen from the host's available icon names. */
 export interface IconPropertySpec extends PropertySpecBase {
   readonly kind: "icon";
+  /** The icons the row offers, by name. */
   readonly icons: readonly string[];
 }
 
@@ -300,6 +301,7 @@ export interface PropertySection {
   /** Right-hand affordances on the category row (Burst's "+ Add", an
    *  effect's move/remove buttons). */
   readonly tools?: readonly Widget[];
+  /** Its rows, in order. */
   readonly specs?: readonly PropertySpec[];
   /** Extra content below the rows, inside the category. */
   readonly content?: readonly Widget[];
@@ -545,6 +547,11 @@ export class PropertyGrid extends Widget {
     return this;
   }
 
+  /** The sections of rows (`sections`). */
+  getSections(): readonly PropertySection[] {
+    return untrack(() => this.#sections.get());
+  }
+
   /**
    * The note shown while it has no properties ("" shows none).
    *
@@ -578,6 +585,11 @@ export class PropertyGrid extends Widget {
     return this;
   }
 
+  /** The values shown, by key (`values`). */
+  getValues(): PropertyValues {
+    return untrack(() => this.#values.get());
+  }
+
   /** Follows a signal of values (see `values`). */
   bindValues(values: ReadSignal<PropertyValues>): this {
     return this.own(effect(() => this.values(values.get())));
@@ -591,6 +603,11 @@ export class PropertyGrid extends Widget {
     return this;
   }
 
+  /** Each key's default (`defaults`), or null where none were given. */
+  getDefaults(): PropertyValues | null {
+    return untrack(() => this.#defaults.get());
+  }
+
   /** Follows a signal of defaults (see `defaults`). */
   bindDefaults(values: ReadSignal<PropertyValues | null>): this {
     return this.own(effect(() => this.defaults(values.get())));
@@ -601,6 +618,11 @@ export class PropertyGrid extends Widget {
   bound(bindings: readonly PropertyBinding[]): this {
     this.#bound.set(new Map(bindings.map((b) => [b.key, b])));
     return this;
+  }
+
+  /** The rows a formula drives (`bound`), one binding per key. */
+  getBound(): PropertyBinding[] {
+    return [...untrack(() => this.#bound.get()).values()];
   }
 
   /** Follows a signal of bindings (see `bound`). */
@@ -686,6 +708,11 @@ export class PropertyGrid extends Widget {
     return this;
   }
 
+  /** The keys whose rows show blank for a multi-selection's differing values (`mixed`). */
+  getMixed(): string[] {
+    return [...untrack(() => this.#mixed.get())];
+  }
+
   /** Follows a signal of mixed keys (see `mixed`). */
   bindMixed(keys: ReadSignal<readonly string[]>): this {
     return this.own(effect(() => this.mixed(keys.get())));
@@ -743,6 +770,11 @@ export class PropertyGrid extends Widget {
     this.#applyNameWidth(width);
     this.#persistNameWidth();
     return this;
+  }
+
+  /** The name column's width, in pixels (`setNameWidth`; the same as `nameWidth`). */
+  getNameWidth(): number {
+    return this.nameWidth();
   }
 
   /** Focus a row's editor. With `typed`, a text-shaped editor (text, multiline,

@@ -304,6 +304,11 @@ export class IconGrid extends Widget {
     return this;
   }
 
+  /** The width of every tile, in pixels (`tileWidth`). */
+  getTileWidth(): number {
+    return this.#tileWidth;
+  }
+
   /** Starts a labelled group. Tiles added after this call belong to it. */
   group(label: string): this {
     if (this.#records.size && !this.#groups.length)
@@ -548,6 +553,11 @@ export class IconGrid extends Widget {
     for (const id of ids) if (this.#records.get(id)?.opts.selectable !== false) next.add(id);
     this.#applySelection(next, false);
     return this;
+  }
+
+  /** The selected tiles' ids, in the order they were added (`value`; the same as `selectedIds`). */
+  getValue(): string[] {
+    return [...this.selectedIds()];
   }
 
   /** The selected tiles' ids, in the order they were added. */

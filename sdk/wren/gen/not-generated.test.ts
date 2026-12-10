@@ -29,6 +29,36 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
       .map(({ key, file, reason }) => ({ key, file, reason }));
   expect(of("after-release")).toEqual([
     {
+      key: "CodeEditor.getCompletions",
+      file: "sdk/gui/internal/widgets/code-editor.ts",
+      reason:
+        "The vocabulary is a deep structure of records (symbols, members, types, edits) that Wren gives but cannot yet read back as values; Wren sets it with completions().",
+    },
+    {
+      key: "DocumentLayout.getTabs",
+      file: "sdk/gui/internal/widgets/document-layout.ts",
+      reason:
+        "Reading the tabs back comes to Wren after the release: a tab's dirty flag may be a live signal, which a returned value cannot carry yet.",
+    },
+    {
+      key: "FileTile.getSpec",
+      file: "sdk/gui/internal/widgets/file-tile.ts",
+      reason:
+        "Reading the glyph back comes to Wren after the release: a Wren result cannot yet be either a glyph name or a composite glyph.",
+    },
+    {
+      key: "Icon.getSpec",
+      file: "sdk/gui/internal/widgets/icon.ts",
+      reason:
+        "Wren's bindings cannot yet return a value that is either a name or a composite picture; the reader comes when they can.",
+    },
+    {
+      key: "MarkdownView.getLook",
+      file: "sdk/gui/internal/widgets/markdown-view.ts",
+      reason:
+        "A look's changes are a partial record (Partial of DocumentLook), which a reader cannot give Wren yet; Wren sets the look with look().",
+    },
+    {
       key: "SlideObjectView",
       file: "sdk/gui/internal/widgets/slide-object-view.ts",
       reason:
@@ -40,6 +70,12 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
       reason:
         "Slide's authoring surface (a card's paint layer in the designer) comes to Wren after the release.",
     },
+    {
+      key: "Tree.getNodes",
+      file: "sdk/gui/internal/widgets/tree.ts",
+      reason:
+        "Reading the nodes back comes to Wren after the release: the node record a program gives cannot yet also be returned as a value.",
+    },
   ]);
   expect(of("ts-only")).toEqual([
     {
@@ -47,6 +83,12 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
       file: "sdk/gui/internal/widgets/code-editor.ts",
       reason:
         "It binds the editor to a live shared-editing document (a Yjs text). A Wren program shares a document through YoreLink's Session instead; sharing a CodeEditor that way comes with G7.3's document sharing.",
+    },
+    {
+      key: "CodeEditor.getCollaboration",
+      file: "sdk/gui/internal/widgets/code-editor.ts",
+      reason:
+        "It reads the editor's binding to a live shared-editing document (a Yjs text), which `collaboration` leaves out of Wren for the same reason.",
     },
     {
       key: "GlyphComposite.pixels",
@@ -119,6 +161,18 @@ test("the tags hold exactly what was ruled out of Wren, and nothing more", () =>
       file: "sdk/gui/internal/widgets/web-view.ts",
       reason:
         "It hands binary buffers to the page without copying them; a script's values cross as JSON, so Wren uses postMessage.",
+    },
+    {
+      key: "Window.getIconPixels",
+      file: "sdk/gui/internal/widgets/window.ts",
+      reason:
+        "A window icon as raw pixels is for programs that produce pixels themselves (an emulator's guest windows); a Wren program names its icon with setIcon.",
+    },
+    {
+      key: "Window.getOwner",
+      file: "sdk/gui/internal/widgets/window.ts",
+      reason:
+        "A window reaches a Wren program only as the program's own window (a caller-supplied value), never as a result; a program's `owner()` always names its own window.",
     },
     {
       key: "Window.setIconPixels",

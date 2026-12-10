@@ -26,6 +26,7 @@ import type { DocTree as U_DocTree } from "../../../../gui/internal/document-lay
 import type { DockAnchor as U_DockAnchor } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockLayoutValue as U_DockLayoutValue } from "../../../../gui/internal/dock-layout-model.ts";
 import type { DockTree as U_DockTree } from "../../../../gui/internal/dock-layout-model.ts";
+import type { PropertySection as U_PropertySection } from "../../../../gui/internal/widgets/property-grid.ts";
 import type { WindowFrameInsets as U_WindowFrameInsets } from "../../../../gui/internal/widgets/window-frame-preview.ts";
 import { membersWidget } from "../toolkit/host.ts";
 import { wrapButton } from "../toolkit/host.ts";
@@ -73,6 +74,10 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
           ),
         );
       },
+      getSections: (_a, _c) => {
+        const r = o.getSections();
+        return r.map((x) => out_PropertySection(x) as never);
+      },
       empty: (a, _c) => {
         o.empty(a.text);
       },
@@ -80,11 +85,20 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       values: (a, _c) => {
         o.values({ ...a.values });
       },
+      getValues: (_a, _c) => o.getValues(),
       defaults: (a, _c) => {
         o.defaults(nul(a.values));
       },
+      getDefaults: (_a, _c) => {
+        const r = o.getDefaults();
+        return nul(r);
+      },
       bound: (a, _c) => {
         o.bound(a.bindings.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getBound: (_a, _c) => {
+        const r = o.getBound();
+        return r.map((x) => x);
       },
       editFormula: (a, _c) => o.editFormula(a.key, opt(a.typed), opt(a.preferCustom)),
       pathPicked: (a, _c) => {
@@ -95,6 +109,10 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       },
       mixed: (a, _c) => {
         o.mixed([...a.keys]);
+      },
+      getMixed: (_a, _c) => {
+        const r = o.getMixed();
+        return [...r];
       },
       selectedKey: (a, _c) => {
         o.selectedKey(nul(a.key));
@@ -111,6 +129,7 @@ export const membersPropertyGrid = (o: M.PropertyGrid): ClassImpl<typeof D.Prope
       setNameWidth: (a, _c) => {
         o.setNameWidth(a.width);
       },
+      getNameWidth: (_a, _c) => o.getNameWidth(),
       focusRow: (a, _c) => o.focusRow(a.key, opt(a.typed)),
     },
     events: {
@@ -174,6 +193,10 @@ export const membersToolPalette = (o: M.ToolPalette): ClassImpl<typeof D.ToolPal
       },
       empty: (a, _c) => {
         o.empty(a.text);
+      },
+      getGroups: (_a, _c) => {
+        const r = o.getGroups();
+        return r.map((x) => x);
       },
       getEmpty: (_a, _c) => o.getEmpty(),
       value: (a, _c) => {
@@ -276,9 +299,11 @@ export const membersArtboard = (o: M.Artboard): ClassImpl<typeof D.Artboard> => 
       surfaceMargin: (a, _c) => {
         o.surfaceMargin(a.px);
       },
+      getSurfaceMargin: (_a, _c) => o.getSurfaceMargin(),
       surfaceInsets: (a, _c) => {
         o.surfaceInsets(compact(a.insets));
       },
+      getSurfaceInsets: (_a, _c) => o.getSurfaceInsets(),
       resizable: (a, _c) => {
         o.resizable(
           ((r) =>
@@ -330,8 +355,13 @@ export const membersWindowFramePreview = (
           }))(a.look),
         );
       },
+      getLook: (_a, _c) => o.getLook(),
       clientSize: (a, _c) => {
         o.clientSize(compact(a.size));
+      },
+      getClientSize: (_a, _c) => {
+        const r = o.getClientSize();
+        return nul(r);
       },
       getInsets: (_a, _c) => {
         const r = o.getInsets();
@@ -448,6 +478,10 @@ export const membersDockLayout = (o: M.DockLayout): ClassImpl<typeof D.DockLayou
       },
       defaultLayout: (a, _c) => {
         o.defaultLayout(in_DockLayoutValue(a.value) as never);
+      },
+      getDefaultLayout: (_a, _c) => {
+        const r = o.getDefaultLayout();
+        return out_DockLayoutValue(r) as never;
       },
       startupLayout: (a, _c) => {
         o.startupLayout(a.value);
@@ -584,15 +618,19 @@ export const membersDesignSurface = (o: M.DesignSurface): ClassImpl<typeof D.Des
       grid: (a, _c) => {
         o.grid(a.step);
       },
+      getGrid: (_a, _c) => o.getGrid(),
       snap: (a, _c) => {
         o.snap(a.enabled);
       },
+      isSnap: (_a, _c) => o.isSnap(),
       showGrid: (a, _c) => {
         o.showGrid(a.show);
       },
+      isShowGrid: (_a, _c) => o.isShowGrid(),
       minItemSize: (a, _c) => {
         o.minItemSize(a.size);
       },
+      getMinItemSize: (_a, _c) => o.getMinItemSize(),
       empty: (a, _c) => {
         o.empty(a.text);
       },
@@ -915,6 +953,14 @@ function out_DesignItem(v: unknown): unknown {
 function out_DockLayoutValue(v: unknown): unknown {
   const r = v as U_DockLayoutValue & { source?: Parameters<typeof wrapDockLayout.wrap>[0] | null };
   return { ...r, source: r.source == null ? r.source : wrapDockLayout.wrap(r.source) };
+}
+function out_PropertySection(v: unknown): unknown {
+  const r = v as U_PropertySection;
+  return {
+    ...r,
+    tools: r.tools == null ? r.tools : r.tools.map((x) => wrapWidget.wrap(x)),
+    content: r.content == null ? r.content : r.content.map((x) => wrapWidget.wrap(x)),
+  };
 }
 function out_WindowFrameInsets(v: unknown): unknown {
   const r = v as U_WindowFrameInsets & {

@@ -2,6 +2,7 @@
 
 import type { Color } from "../../../std/color.ts";
 import { effect, type ReadSignal } from "../../../std/signal.ts";
+import type { PaintState } from "../../../platform/renderer/types.ts";
 import { Widget, accentColor, foregroundColor, transparentColor } from "./widget.ts";
 
 /**
@@ -21,6 +22,11 @@ import { Widget, accentColor, foregroundColor, transparentColor } from "./widget
  * @wren-category Status
  */
 export class Badge extends Widget {
+  #light: Color | null = null;
+  #unlit: { saved: boolean; value: PaintState["background"] } = { saved: false, value: undefined };
+  #ring: Color | null = null;
+  #unringed: { saved: boolean; value: PaintState["shadow"] } = { saved: false, value: undefined };
+
   /** Makes a badge, with its text if one is given. */
   constructor(text?: string) {
     super("badge");
@@ -48,8 +54,17 @@ export class Badge extends Widget {
   }
 
   /** Fills the badge with a colour (a dot's light). */
-  light(color: Color): this {
-    return this.paintBackground(color);
+  light(color: Color | null): this {
+    if (!this.#unlit.saved) this.#unlit = { saved: true, value: this.state.paint.background };
+    this.#light = color;
+    return color === null
+      ? this.paint({ background: this.#unlit.value })
+      : this.paintBackground(color);
+  }
+
+  /** The colour `light` filled the badge with, or null where it is not lit (its own look). */
+  getLight(): Color | null {
+    return this.#light;
   }
 
   /** `light()` that follows a signal. */
@@ -58,8 +73,17 @@ export class Badge extends Widget {
   }
 
   /** Draws a 1px ring inside the badge's edge. */
-  ring(color: Color): this {
-    return this.shadow(color, 0, 0, 0, 1, true);
+  ring(color: Color | null): this {
+    if (!this.#unringed.saved) this.#unringed = { saved: true, value: this.state.paint.shadow };
+    this.#ring = color;
+    return color === null
+      ? this.paint({ shadow: this.#unringed.value })
+      : this.shadow(color, 0, 0, 0, 1, true);
+  }
+
+  /** The colour of the ring `ring` drew inside the badge's edge, or null where there is none. */
+  getRing(): Color | null {
+    return this.#ring;
   }
 
   /** `ring()` that follows a signal. */

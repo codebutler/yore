@@ -40,9 +40,13 @@ export type ArtboardEdge = "right" | "bottom" | "corner";
 /** Fixed decoration the surface draws around its sized box (a window frame
  *  around a form's client area), in px. */
 export interface ArtboardInsets {
+  /** The decoration left of the box, in pixels. */
   readonly left: number;
+  /** The decoration above the box, in pixels. */
   readonly top: number;
+  /** The decoration right of the box, in pixels. */
   readonly right: number;
+  /** The decoration below the box, in pixels. */
   readonly bottom: number;
 }
 
@@ -257,6 +261,11 @@ export class Artboard extends Widget {
     return this;
   }
 
+  /** The space between the backdrop's bevel and the surface (`surfaceMargin`), in pixels. */
+  getSurfaceMargin(): number {
+    return this.#margin;
+  }
+
   /** A decoration the surface draws around its bound size — a window frame
    *  around a form. The bound size, snapping, limits and reported sizes stay
    *  the inner box's; the artboard makes room for the decoration and puts the
@@ -270,6 +279,11 @@ export class Artboard extends Widget {
     };
     this.#place();
     return this;
+  }
+
+  /** The decoration around the surface's bound size (`surfaceInsets`). */
+  getSurfaceInsets(): ArtboardInsets {
+    return this.#insets;
   }
 
   /** Follows a signal with the surface's decoration (`surfaceInsets`). */

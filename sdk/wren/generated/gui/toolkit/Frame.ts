@@ -40,6 +40,10 @@ export const Frame = defineClass("Frame", {
       wren: { get: "return this.getIcon()", set: "this.icon(value)" },
       reads: t.string,
     }),
+    frameColor: prop(t.value(Color), "Sets the colour of a group box's border.", {
+      wren: { get: "return this.getFrameColor()", set: "this.frameColor(value)" },
+      reads: t.value(Color),
+    }),
     titleWidget: prop(
       t.optional(t.handle(Text)),
       "The title's text widget in a group box or panel (null in a section, or with no title), for styling it.",
@@ -74,6 +78,7 @@ export const Frame = defineClass("Frame", {
       "Sets the colour of a group box's border.",
       { fluent: true, nowait: true },
     ),
+    getFrameColor: method({}, t.value(Color), "The colour of a group box's border."),
     section: method(
       { icon: t.string, title: t.string },
       t.void,

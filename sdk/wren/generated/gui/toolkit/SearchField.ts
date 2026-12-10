@@ -39,6 +39,9 @@ export const SearchField = defineClass("SearchField", {
       bind: "bindValue",
       reads: t.string,
     }),
+    spellcheck: prop(t.optional(t.bool), "Turns the browser's spell checking on or off.", {
+      wren: { get: "return this.isSpellcheck()", set: "this.spellcheck(value)" },
+    }),
   },
   methods: {
     value: method({ text: t.string }, t.void, "Sets the text (without reporting it).", {
@@ -55,10 +58,17 @@ export const SearchField = defineClass("SearchField", {
         fluent: true,
       },
     ),
-    spellcheck: method({ value: t.bool }, t.void, "Turns the browser's spell checking on or off.", {
-      fluent: true,
-      nowait: true,
-    }),
+    spellcheck: method(
+      { value: t.optional(t.bool) },
+      t.void,
+      "Turns the browser's spell checking on or off.",
+      { fluent: true, nowait: true },
+    ),
+    isSpellcheck: method(
+      {},
+      t.optional(t.bool),
+      "Whether the browser checks the spelling, or null where the box never said.",
+    ),
     trailing: method(
       { widget: t.handle(Widget) },
       t.void,

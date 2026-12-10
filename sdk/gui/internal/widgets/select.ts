@@ -173,6 +173,11 @@ export class Select extends Widget {
     return this;
   }
 
+  /** Which presentation the open list uses ("select" where none was set). */
+  getPopupStyle(): "select" | "context" {
+    return this.#popupStyle;
+  }
+
   // ── Entries ──────────────────────────────────────────────────────────────
 
   /** Sets the entries the list offers: options (a value and its label) and headers. */

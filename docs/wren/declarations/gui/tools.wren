@@ -3,13 +3,6 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
-record ArtboardInsets {
-  left as Num
-  top as Num
-  right as Num
-  bottom as Num
-}
-
 record ArtboardResizeOptions {
   edges as List(of "right" or "bottom" or "corner") or Null
   min as ArtboardSize or Null
@@ -71,77 +64,8 @@ record DocumentPlacement {
   background as Bool or Null
 }
 
-record PropertyBinding {
-  key as String
-  formula as String
-  twoWay as Bool or Null
-  stale as String or Null
-}
-
 record PropertyGridOptions {
   persistKey as String or Null
-}
-
-record PropertyOption {
-  icon as String or Null
-  value as String
-  label as String
-  trailingIcon as String or Null
-  muted as Bool or Null
-}
-
-record PropertySection {
-  id as String
-  label as String or Null
-  tools as List(of Widget) or Null
-  specs as List(of PropertySpec) or Null
-  content as List(of Widget) or Null
-}
-
-record PropertySpec {
-  kind as "number" or "size" or "segmented" or "enum" or "color" or "text" or "multiline" or "boolean" or "readonly" or "formula" or "font" or "icon" or "list" or "path" or "dockLayout"
-  min as Num or Null
-  max as Num or Null
-  step as Num or Null
-  key as String
-  label as String
-  description as String or Null
-  ariaLabel as String or Null
-  indent as Bool or Null
-  bindable as Bool or Null
-  modeKey as String or Null
-  modes as List(of SelectOption) or Null
-  fixedMode as String or Null
-  options as List(of PropertyOption) or Null
-  unset as String or Null
-  linkable as Bool or Null
-  families as List(of SelectOption) or Null
-  minSize as Num or Null
-  maxSize as Num or Null
-  icons as List(of String) or Null
-}
-
-record SelectOption {
-  value as String
-  label as String
-  trailingIcon as String or Null
-  muted as Bool or Null
-}
-
-record ToolPaletteGroup {
-  items as List(of ToolPaletteItem)
-  id as String or Null
-  own as Bool or Null
-  label as String or Null
-}
-
-record ToolPaletteItem {
-  id as String
-  icon as String
-  label as String
-  shortcut as String or Null
-  kind as "tool" or "action" or "toggle" or Null
-  drags as Bool or Null
 }
 
 record ToolPaletteOptions {
@@ -155,25 +79,6 @@ record ToolPaletteViews {
   initial as "icons" or "list" or Null
 }
 
-record WindowFrameClientSize {
-  width as Num
-  height as Num
-}
-
-record WindowFrameLook {
-  title as String
-  active as Bool or Null
-  border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null
-  utility as Bool or Null
-  close as Bool or Null
-  minimize as Bool or Null
-  maximize as Bool or Null
-  collapse as Bool or Null
-  toolbar as WindowFrameToolbar or Null
-  document as Bool or Null
-  documentIcon as String or Null
-}
-
 record WindowFrameStyle {
   border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null
   active as Bool or Null
@@ -185,17 +90,6 @@ record WindowFrameStyle {
   toolbar as WindowFrameToolbar or Null
   document as Bool or Null
   documentIcon as String or Null
-}
-
-record WindowFrameToolbar {
-  entries as List(of WindowFrameToolbarEntry)
-  labels as "icons" or "icons-and-text"
-}
-
-record WindowFrameToolbarEntry {
-  label as String
-  icon as String or Null
-  kind as "command" or "separator" or "space" or "flexible-space"
 }
 
 // The widgets an editor or designer is built from: `PropertyGrid`,
@@ -266,11 +160,57 @@ class PropertyGrid is Widget {
   // description pane's height under that key.
   construct new(opts as PropertyGridOptions)
 
+  // The categories and their rows. Replacing them rebuilds the rows (and
+  // disposes the widgets the old sections handed in); a values change does
+  // not.
+  sections as List(of PropertySection)
+
+  // The categories and their rows. Replacing them rebuilds the rows (and
+  // disposes the widgets the old sections handed in); a values change does
+  // not.
+  sections=(value as List(of PropertySection) or Signal(of List(of PropertySection)) or Computed(of List(of PropertySection)) or (Fn() as List(of PropertySection)))
+
   // The note shown while it has no properties ("" shows none).
   empty as String
 
   // The note shown while it has no properties ("" shows none).
   empty=(value as String or Signal(of String) or Computed(of String) or (Fn() as String))
+
+  // The value of each row, by its spec's key. A key the map leaves out shows
+  // empty. Every editor updates in place; the rows are not rebuilt.
+  values as Map(of String, String or Num or Bool)
+
+  // The value of each row, by its spec's key. A key the map leaves out shows
+  // empty. Every editor updates in place; the rows are not rebuilt.
+  values=(value as Map(of String, String or Num or Bool) or Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool)))
+
+  // Each key's default. A row whose value differs is drawn in bold (a key
+  // with no default counts as set, as `(Name)` does in VB6). Without defaults
+  // nothing is bold.
+  defaults as Map(of String, String or Num or Bool) or Null
+
+  // Each key's default. A row whose value differs is drawn in bold (a key
+  // with no default counts as set, as `(Name)` does in VB6). Without defaults
+  // nothing is bold.
+  defaults=(value as Map(of String, String or Num or Bool) or Null or Signal(of Map(of String, String or Num or Bool) or Null) or Computed(of Map(of String, String or Num or Bool) or Null) or (Fn() as Map(of String, String or Num or Bool) or Null))
+
+  // The rows a formula drives (F16 § 5): each shows its binding in place of
+  // its editor.
+  bound as List(of PropertyBinding)
+
+  // The rows a formula drives (F16 § 5): each shows its binding in place of
+  // its editor.
+  bound=(value as List(of PropertyBinding) or Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding)))
+
+  // Keys whose rows render blank because the selection disagrees on them. An
+  // edit to a blank row still emits normally, so the caller can apply it to
+  // every selected object.
+  mixed as List(of String)
+
+  // Keys whose rows render blank because the selection disagrees on them. An
+  // edit to a blank row still emits normally, so the caller can apply it to
+  // every selected object.
+  mixed=(value as List(of String) or Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String)))
 
   // Selects the row with this key (null for none) without focusing it. A
   // sections rebuild keeps the selection on the same key when that key still
@@ -294,6 +234,9 @@ class PropertyGrid is Widget {
   // not.
   sections(list as List(of PropertySection)) as PropertyGrid
 
+  // The sections of rows (`sections`).
+  getSections() as List(of PropertySection)
+
   // The note shown while it has no properties ("" shows none).
   empty(text as String) as PropertyGrid
 
@@ -311,6 +254,9 @@ class PropertyGrid is Widget {
   // empty. Every editor updates in place; the rows are not rebuilt.
   values(values as Map(of String, String or Num or Bool)) as PropertyGrid
 
+  // The values shown, by key (`values`).
+  getValues() as Map(of String, String or Num or Bool)
+
   // Follows a signal of values (see `values`).
   bindValues(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool))) as PropertyGrid
 
@@ -324,12 +270,18 @@ class PropertyGrid is Widget {
   // nothing is bold.
   defaults(values as Map(of String, String or Num or Bool)) as PropertyGrid
 
+  // Each key's default (`defaults`), or null where none were given.
+  getDefaults() as Map(of String, String or Num or Bool) or Null
+
   // Follows a signal of defaults (see `defaults`).
   bindDefaults(signal as Signal(of Map(of String, String or Num or Bool)) or Computed(of Map(of String, String or Num or Bool)) or (Fn() as Map(of String, String or Num or Bool))) as PropertyGrid
 
   // The rows a formula drives (F16 § 5): each shows its binding in place of
   // its editor.
   bound(bindings as List(of PropertyBinding)) as PropertyGrid
+
+  // The rows a formula drives (`bound`), one binding per key.
+  getBound() as List(of PropertyBinding)
 
   // Follows a signal of bindings (see `bound`).
   bindBound(signal as Signal(of List(of PropertyBinding)) or Computed(of List(of PropertyBinding)) or (Fn() as List(of PropertyBinding))) as PropertyGrid
@@ -355,6 +307,10 @@ class PropertyGrid is Widget {
   // edit to a blank row still emits normally, so the caller can apply it to
   // every selected object.
   mixed(keys as List(of String)) as PropertyGrid
+
+  // The keys whose rows show blank for a multi-selection's differing values
+  // (`mixed`).
+  getMixed() as List(of String)
 
   // Follows a signal of mixed keys (see `mixed`).
   bindMixed(signal as Signal(of List(of String)) or Computed(of List(of String)) or (Fn() as List(of String))) as PropertyGrid
@@ -389,6 +345,10 @@ class PropertyGrid is Widget {
 
   // Set the name column's width (clamped) and persist it.
   setNameWidth(width as Num) as PropertyGrid
+
+  // The name column's width, in pixels (`setNameWidth`; the same as
+  // `nameWidth`).
+  getNameWidth() as Num
 
   // Focus a row's editor. With `typed`, a text-shaped editor (text,
   // multiline, number) starts a fresh value from that string — the caret
@@ -439,6 +399,16 @@ class ToolPalette is Widget {
   // An empty palette; give it `groups`.
   construct new(options as ToolPaletteOptions)
 
+  // The buttons, in groups a rule apart. Replacing them rebuilds every
+  // button; the value, the toggles and each group's value and visibility are
+  // kept by id.
+  groups as List(of ToolPaletteGroup)
+
+  // The buttons, in groups a rule apart. Replacing them rebuilds every
+  // button; the value, the toggles and each group's value and visibility are
+  // kept by id.
+  groups=(value as List(of ToolPaletteGroup))
+
   // The note shown while it has no tools ("" shows none).
   empty as String
 
@@ -482,6 +452,9 @@ class ToolPalette is Widget {
 
   // The note shown while it has no tools ("" shows none).
   empty(text as String) as ToolPalette
+
+  // The groups of tools (`groups`).
+  getGroups() as List(of ToolPaletteGroup)
 
   // The note shown while it has no tools.
   getEmpty() as String
@@ -602,6 +575,28 @@ class Artboard is Widget {
   // The surface's size: its inner box, without a `surfaceInsets` decoration.
   surfaceSize=(value as ArtboardSize or Signal(of ArtboardSize) or Computed(of ArtboardSize) or (Fn() as ArtboardSize))
 
+  // Space between the backdrop's bevel and the surface's top-left corner, and
+  // the scrollable space past its bottom-right corner. Default 1px: Brush's
+  // canvas sits right inside the bevel.
+  surfaceMargin as Num
+
+  // Space between the backdrop's bevel and the surface's top-left corner, and
+  // the scrollable space past its bottom-right corner. Default 1px: Brush's
+  // canvas sits right inside the bevel.
+  surfaceMargin=(value as Num)
+
+  // A decoration the surface draws around its bound size — a window frame
+  // around a form. The bound size, snapping, limits and reported sizes stay
+  // the inner box's; the artboard makes room for the decoration and puts the
+  // handles and the drag outline on its outer edge.
+  surfaceInsets as ArtboardInsets
+
+  // A decoration the surface draws around its bound size — a window frame
+  // around a form. The bound size, snapping, limits and reported sizes stay
+  // the inner box's; the artboard makes room for the decoration and puts the
+  // handles and the drag outline on its outer edge.
+  surfaceInsets=(value as ArtboardInsets or Signal(of ArtboardInsets) or Computed(of ArtboardInsets) or (Fn() as ArtboardInsets))
+
   // The fixed-size work surface. Its box is the bound size (plus any
   // `bindSurfaceInsets` decoration); content that positions itself absolutely
   // resolves against it.
@@ -631,11 +626,18 @@ class Artboard is Widget {
   // canvas sits right inside the bevel.
   surfaceMargin(px as Num) as Artboard
 
+  // The space between the backdrop's bevel and the surface (`surfaceMargin`),
+  // in pixels.
+  getSurfaceMargin() as Num
+
   // A decoration the surface draws around its bound size — a window frame
   // around a form. The bound size, snapping, limits and reported sizes stay
   // the inner box's; the artboard makes room for the decoration and puts the
   // handles and the drag outline on its outer edge.
   surfaceInsets(insets as ArtboardInsets) as Artboard
+
+  // The decoration around the surface's bound size (`surfaceInsets`).
+  getSurfaceInsets() as ArtboardInsets
 
   // Follows a signal with the surface's decoration (`surfaceInsets`).
   bindSurfaceInsets(signal as Signal(of ArtboardInsets) or Computed(of ArtboardInsets) or (Fn() as ArtboardInsets)) as Artboard
@@ -660,13 +662,32 @@ class Artboard is Widget {
 // nothing acts. An `Artboard` makes one around its surface (`windowFrame`).
 class WindowFramePreview is Widget {
   // The chrome to draw. A title-only change retitles in place.
+  look as WindowFrameLook
+
+  // The chrome to draw. A title-only change retitles in place.
+  look=(value as WindowFrameLook or Signal(of WindowFrameLook) or Computed(of WindowFrameLook) or (Fn() as WindowFrameLook))
+
+  // The client box — the window's body size, not its outer size.
+  clientSize as WindowFrameClientSize or Null
+
+  // The client box — the window's body size, not its outer size.
+  clientSize=(value as WindowFrameClientSize or Signal(of WindowFrameClientSize) or Computed(of WindowFrameClientSize) or (Fn() as WindowFrameClientSize))
+
+  // The chrome to draw. A title-only change retitles in place.
   look(look as WindowFrameLook) as WindowFramePreview
+
+  // The chrome it draws (`look`).
+  getLook() as WindowFrameLook
 
   // Follows a signal with the chrome to draw (`look`).
   bindLook(signal as Signal(of WindowFrameLook) or Computed(of WindowFrameLook) or (Fn() as WindowFrameLook)) as WindowFramePreview
 
   // The client box — the window's body size, not its outer size.
   clientSize(size as WindowFrameClientSize) as WindowFramePreview
+
+  // The client box's size (`clientSize`), or null where it sizes to its
+  // content.
+  getClientSize() as WindowFrameClientSize or Null
 
   // Follows a signal with the client box's size (`clientSize`).
   bindClientSize(signal as Signal(of WindowFrameClientSize) or Computed(of WindowFrameClientSize) or (Fn() as WindowFrameClientSize)) as WindowFramePreview
@@ -748,6 +769,14 @@ class DockLayout is Widget {
   // their titles and icons with `configurePanel` after loading the form.
   panelNames=(value as List(of String))
 
+  // Replaces the current mode's default arrangement. Existing user changes
+  // keep their positions; Reset Layout uses this new arrangement.
+  defaultLayout as DockLayoutValue
+
+  // Replaces the current mode's default arrangement. Existing user changes
+  // keep their positions; Reset Layout uses this new arrangement.
+  defaultLayout=(value as DockLayoutValue)
+
   // A serialized default arrangement for form-designed layouts. The Panels
   // row declares its ids first; the designer can then show this arrangement
   // without running the form's program.
@@ -798,6 +827,10 @@ class DockLayout is Widget {
   // Replaces the current mode's default arrangement. Existing user changes
   // keep their positions; Reset Layout uses this new arrangement.
   defaultLayout(value as DockLayoutValue) as DockLayout
+
+  // The current mode's default arrangement, which Reset Layout returns to
+  // (`defaultLayout`).
+  getDefaultLayout() as DockLayoutValue
 
   // A serialized default arrangement for form-designed layouts. The Panels
   // row declares its ids first; the designer can then show this arrangement
@@ -1018,6 +1051,32 @@ class DesignSurface is Widget {
   // The artboard's size, in pixels.
   surfaceSize=(value as DesignSize or Signal(of DesignSize) or Computed(of DesignSize) or (Fn() as DesignSize))
 
+  // The grid step, in pixels, that gestures snap to (1: none).
+  grid as Num
+
+  // The grid step, in pixels, that gestures snap to (1: none).
+  grid=(value as Num)
+
+  // Whether gestures snap to the grid step (Alt still bypasses it). Off, the
+  // dots can stay visible while moves and resizes land on any pixel.
+  snap as Bool
+
+  // Whether gestures snap to the grid step (Alt still bypasses it). Off, the
+  // dots can stay visible while moves and resizes land on any pixel.
+  snap=(value as Bool)
+
+  // Draws the grid's dots.
+  showGrid as Bool
+
+  // Draws the grid's dots.
+  showGrid=(value as Bool)
+
+  // The smallest a resize or a new item may make an item, in pixels.
+  minItemSize as Num
+
+  // The smallest a resize or a new item may make an item, in pixels.
+  minItemSize=(value as Num)
+
   // The note shown while it has no items ("" shows none).
   empty as String
 
@@ -1076,15 +1135,28 @@ class DesignSurface is Widget {
   // The grid step, in pixels, that gestures snap to (1: none).
   grid(step as Num) as DesignSurface
 
+  // The grid step gestures snap to, in pixels.
+  getGrid() as Num
+
   // Whether gestures snap to the grid step (Alt still bypasses it). Off, the
   // dots can stay visible while moves and resizes land on any pixel.
   snap(enabled as Bool) as DesignSurface
 
+  // Whether gestures snap to the grid step.
+  isSnap() as Bool
+
   // Draws the grid's dots.
   showGrid(show as Bool) as DesignSurface
 
+  // Whether the grid's dots are drawn.
+  isShowGrid() as Bool
+
   // The smallest a resize or a new item may make an item, in pixels.
   minItemSize(size as Num) as DesignSurface
+
+  // The smallest a resize or a new item may make an item, in pixels
+  // (`minItemSize`).
+  getMinItemSize() as Num
 
   // The note shown while it has no items ("" shows none).
   empty(text as String) as DesignSurface
@@ -1388,6 +1460,46 @@ class DocumentLayout is Widget {
   onPress(fn as Fn(DocumentLayoutPressEvent))
 }
 
+// One category and the rows under it. `content` is the composition slot for
+// the affordances a property row cannot express (an align bar, a row of style
+// chips, a button) — not a styling escape hatch.
+class PropertySection {
+  // Stable identity: a collapsed category stays collapsed across pushes.
+  id as String
+
+  // Omitted → the rows sit flush, with no category row.
+  label as String or Null
+
+  // Right-hand affordances on the category row (Burst's "+ Add", an effect's
+  // move/remove buttons).
+  tools as List(of Widget) or Null
+
+  // Its rows, in order.
+  specs as List(of PropertySpec) or Null
+
+  // Extra content below the rows, inside the category.
+  content as List(of Widget) or Null
+}
+
+// A row driven by a formula (a designer's binding, F16 § 5): the grid shows
+// it instead of the row's editor — a direction glyph, then `= ` and the
+// formula's text — and asks the host to edit it.
+class PropertyBinding {
+  // The spec key of the row it drives.
+  key as String
+
+  // The formula's text, as the user wrote it (no leading `=`).
+  formula as String
+
+  // The row writes back to the formula's cell.
+  twoWay as Bool or Null
+
+  // Why the formula's last read failed (one line naming the error), when the
+  // value shown elsewhere is an older one: the row is dimmed and the reason
+  // is its tooltip.
+  stale as String or Null
+}
+
 // The grid asking its host to edit a row's formula: a click on a bound cell,
 // `=` typed on the selected row (`typed`), or Edit Formula…. The bounds are
 // the row's value cell, to hang a popover from.
@@ -1454,6 +1566,24 @@ class PropertyValueRequest(of T as PropertyGrid) {
   source as T or Null
 }
 
+// A run of buttons; a rule separates it from the group before.
+class ToolPaletteGroup {
+  // Its buttons, in order.
+  items as List(of ToolPaletteItem)
+
+  // Names the group, for `groupVisible` and, with `own`, `groupValue`.
+  id as String or Null
+
+  // Its tools are a single-selection set of their own — sub-tools that belong
+  // to one tool, like Slide's paint tools under Paint: pressed against
+  // `groupValue(id)` and reported by `onGroupPick`. Needs an `id`.
+  own as Bool or Null
+
+  // A caption over its buttons, under the rule: whose tools these are
+  // (Wrench's Toolbox names each library's UserControls by its pack).
+  label as String or Null
+}
+
 // A tool of an `own` group was picked (`onGroupPick`).
 class ToolPaletteGroupPick(of T as ToolPalette) {
   // The group's id.
@@ -1475,6 +1605,22 @@ class ArtboardSize {
   height as Num
 }
 
+// Fixed decoration the surface draws around its sized box (a window frame
+// around a form's client area), in px.
+class ArtboardInsets {
+  // The decoration left of the box, in pixels.
+  left as Num
+
+  // The decoration above the box, in pixels.
+  top as Num
+
+  // The decoration right of the box, in pixels.
+  right as Num
+
+  // The decoration below the box, in pixels.
+  bottom as Num
+}
+
 // A proposed surface size and where the drag is.
 class ArtboardResize(of T as Artboard) {
   // `preview` while dragging, `commit` on release (possibly the unchanged
@@ -1490,6 +1636,54 @@ class ArtboardResize(of T as Artboard) {
 
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
+}
+
+// A closed description of a window's chrome. Buttons default to shown and are
+// then limited by the border (a `dialog` never shows maximize).
+class WindowFrameLook {
+  // The text in the titlebar.
+  title as String
+
+  // Active windows wear the striped titlebar; inactive ones fade. Default
+  // true.
+  active as Bool or Null
+
+  // The kind of frame: sizable, fixed, dialog, tool or none.
+  border as "sizable" or "fixed" or "dialog" or "tool" or "none" or Null
+
+  // A compact utility titlebar on any border. `tool` implies it.
+  utility as Bool or Null
+
+  // Whether the close button shows.
+  close as Bool or Null
+
+  // Whether the minimize button shows.
+  minimize as Bool or Null
+
+  // Whether the maximize button shows.
+  maximize as Bool or Null
+
+  // The roll-up button at the titlebar's right.
+  collapse as Bool or Null
+
+  // The window's toolbar, drawn between the titlebar and the client while it
+  // has an entry (a real window draws none for an empty one).
+  toolbar as WindowFrameToolbar or Null
+
+  // Document title casing and icon.
+  document as Bool or Null
+
+  // The document icon beside the title, by name.
+  documentIcon as String or Null
+}
+
+// A window's client box: its body's size, in pixels.
+class WindowFrameClientSize {
+  // The body's width, in pixels.
+  width as Num
+
+  // The body's height, in pixels.
+  height as Num
 }
 
 // A panel dropped onto this layout from another DockLayout sharing its drag
@@ -1736,6 +1930,107 @@ class DocTree {
   active as String or Null
 }
 
+// One row of a property grid, by `kind`: what it shows and how its value is
+// edited.
+class PropertySpec {
+  // The kind of row: how its value is shown and edited.
+  kind as String
+
+  // The smallest value the field takes.
+  min as Num or Null
+
+  // The largest value the field takes.
+  max as Num or Null
+
+  // The field's step (its arrow keys).
+  step as Num or Null
+
+  // The key of the row's value (in `values`, and in its edits).
+  key as String
+
+  // The name the row shows.
+  label as String
+
+  // Shown in the grid's description pane while the row is selected.
+  description as String or Null
+
+  // Spoken row name when the visual label needs surrounding context.
+  ariaLabel as String or Null
+
+  // An opt-in value shown as a child of another property row.
+  indent as Bool or Null
+
+  // Shows a link button on the selected or hovered row (filled while the row
+  // is bound): one press asks the host to edit the row's formula, the same
+  // request as `editFormula(key)`. Needs `onEditFormula`.
+  bindable as Bool or Null
+
+  // The key the mode dropdown edits.
+  modeKey as String or Null
+
+  // The sizing modes on offer (Fixed, Hug, Fill).
+  modes as List(of SelectOption) or Null
+
+  // The mode in which the number is editable.
+  fixedMode as String or Null
+
+  // The choices on offer.
+  options as List(of PropertyOption) or Null
+
+  // A label for "no colour" (clearing commits ""), e.g. "Theme".
+  unset as String or Null
+
+  // The formula may be two-way (`↔`): the control writes it back.
+  linkable as Bool or Null
+
+  // The faces on offer: the value stored, and the name shown.
+  families as List(of SelectOption) or Null
+
+  // The smallest size the editor takes.
+  minSize as Num or Null
+
+  // The largest size the editor takes.
+  maxSize as Num or Null
+
+  // The icons the row offers, by name.
+  icons as List(of String) or Null
+}
+
+// One button of a tool palette.
+class ToolPaletteItem {
+  // Reported by the events; unique across the palette.
+  id as String
+
+  // Bare icon name (no `px-` prefix).
+  icon as String
+
+  // Tooltip and accessible name.
+  label as String
+
+  // Shown in the tooltip as "Label (P)". The app binds the key itself.
+  shortcut as String or Null
+
+  // `tool` (the default): one of a single-selection set, shown pressed while
+  // it is the value, reported by `onPick`. `action`: a momentary command
+  // (Burst's Place image), reported by `onAction`. `toggle`: an on/off option
+  // (Burst's Snap), shown pressed while `toggled`, reported by `onToggle`.
+  kind as "tool" or "action" or "toggle" or Null
+
+  // With `dragTools`, whether this tool drags out (true by default; a
+  // designer's Pointer places nothing, so it does not).
+  drags as Bool or Null
+}
+
+// A toolbar to draw in the frame: its entries in order and how its buttons
+// look.
+class WindowFrameToolbar {
+  // The strip's entries, left to right.
+  entries as List(of WindowFrameToolbarEntry)
+
+  // Icons alone, or icons with their text.
+  labels as "icons" or "icons-and-text"
+}
+
 // A window's frame, in desktop pixels.
 class DocumentWindowRect {
   // Its left edge.
@@ -1758,6 +2053,39 @@ class DocumentTearOffRestore {
 
   // Every tab it held, the request's `tab` first.
   tabs as List(of String)
+}
+
+// One choice of an `enum` or `segmented` row.
+class PropertyOption {
+  // Bare icon name (no `px-` prefix): a segmented row's button shows it (its
+  // label when there is none). An enum row's dropdown shows the label only.
+  icon as String or Null
+
+  // The value the option stands for.
+  value as String
+
+  // The text the option shows.
+  label as String
+
+  // An icon shown after the label.
+  trailingIcon as String or Null
+
+  // Shown dimmed: still picked like any other, but not what the list suggests
+  // (a binding source that does not fit its row).
+  muted as Bool or Null
+}
+
+// One thing on a previewed toolbar.
+class WindowFrameToolbarEntry {
+  // A command's text (its tooltip, and its caption in the icons-and-text
+  // style).
+  label as String
+
+  // A command's glyph, or null for none.
+  icon as String or Null
+
+  // A command's button, or a separator or space.
+  kind as "command" or "separator" or "space" or "flexible-space"
 }
 
 // What a PropertyGrid's RowContext event carries.

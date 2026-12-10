@@ -36,6 +36,10 @@ export const Image = defineClass("Image", {
       "Loads the picture only once it is near the view (or, given false, at once).",
       { wren: { get: "return this.isLazy()", set: "this.lazy(value)" }, reads: t.bool },
     ),
+    alt: prop(t.string, "Sets the text that describes the picture.", {
+      wren: { get: "return this.getAlt()", set: "this.alt(value)" },
+      reads: t.string,
+    }),
     fit: prop(
       t.enum(["contain", "cover", "fill"]),
       'Sets how the picture fills the widget: "contain" (all of it shows), "cover" (it fills, cropped) or "fill" (it stretches).',
@@ -72,6 +76,7 @@ export const Image = defineClass("Image", {
       fluent: true,
       nowait: true,
     }),
+    getAlt: method({}, t.string, 'The text that describes the picture ("" for none).'),
     fit: method(
       { value: t.enum(["contain", "cover", "fill"]) },
       t.void,

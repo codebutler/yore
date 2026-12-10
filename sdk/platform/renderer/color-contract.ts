@@ -1,5 +1,6 @@
 // Concrete color values shared by renderer protocols and native drawing.
 
+/** A fixed colour: red, green and blue, with an opacity. */
 export interface RgbColor {
   /** Red, green and blue, each from 0 to 255. */
   readonly rgb: readonly [number, number, number];

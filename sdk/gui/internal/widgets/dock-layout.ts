@@ -733,6 +733,11 @@ export class DockLayout extends Widget {
     return this;
   }
 
+  /** The current mode's default arrangement, which Reset Layout returns to (`defaultLayout`). */
+  getDefaultLayout(): DockLayoutValue {
+    return untrack(() => this.#mode_().defaultLayout);
+  }
+
   /** A serialized default arrangement for form-designed layouts. The Panels
    * row declares its ids first; the designer can then show this arrangement
    * without running the form's program.

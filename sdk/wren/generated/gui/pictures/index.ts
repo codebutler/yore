@@ -10,6 +10,7 @@ import { AssistantCharacter } from "./AssistantCharacter.ts";
 import { CanvasTextInput } from "./CanvasTextInput.ts";
 import { CanvasPaintEvent } from "./CanvasPaintEvent.ts";
 import { CanvasUpdateEvent } from "./CanvasUpdateEvent.ts";
+import { IconMetrics } from "./IconMetrics.ts";
 import { CanvasPointerLockChangeEvent } from "./CanvasPointerLockChangeEvent.ts";
 import { ImageLoadEvent } from "./ImageLoadEvent.ts";
 import { ImageErrorEvent } from "./ImageErrorEvent.ts";
@@ -22,12 +23,13 @@ export {
   CanvasTextInput,
   CanvasPaintEvent,
   CanvasUpdateEvent,
+  IconMetrics,
   CanvasPointerLockChangeEvent,
   ImageLoadEvent,
   ImageErrorEvent,
 };
 
-/** `import "gui/pictures" for Canvas, Icon, Image, Shape, AssistantCharacter, CanvasTextInput, CanvasPaintEvent, CanvasUpdateEvent, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent` */
+/** `import "gui/pictures" for Canvas, Icon, Image, Shape, AssistantCharacter, CanvasTextInput, CanvasPaintEvent, CanvasUpdateEvent, IconMetrics, CanvasPointerLockChangeEvent, ImageLoadEvent, ImageErrorEvent` */
 export const MODULE = {
   path: "gui/pictures",
   file: "sdk/gui/pictures.ts",
@@ -40,6 +42,7 @@ export const MODULE = {
     CanvasTextInput,
     CanvasPaintEvent,
     CanvasUpdateEvent,
+    IconMetrics,
     CanvasPointerLockChangeEvent,
     ImageLoadEvent,
     ImageErrorEvent,

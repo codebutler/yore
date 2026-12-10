@@ -3,6 +3,7 @@
 
 import { ctor, defineClass, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
+import { NumericBounds } from "./NumericBounds.ts";
 import { TextControl } from "./TextControl.ts";
 
 export const Input = defineClass("Input", {
@@ -23,6 +24,17 @@ export const Input = defineClass("Input", {
       wren: { get: "return this.isPassword()", set: "this.password(value)" },
       reads: t.bool,
     }),
+    numericBounds: prop(
+      t.record(
+        { min: t.optional(t.num), max: t.optional(t.num), step: t.optional(t.num) },
+        "NumericBounds",
+      ),
+      "Sets the smallest and largest number the field takes, and its step.",
+      {
+        wren: { get: "return this.getNumericBounds()", set: "this.numericBounds(value)" },
+        reads: t.optional(t.value(NumericBounds)),
+      },
+    ),
   },
   methods: {
     numeric: method(
@@ -39,10 +51,15 @@ export const Input = defineClass("Input", {
     ),
     isPassword: method({}, t.bool, "Whether what is typed is hidden."),
     type: method(
-      { value: t.enum(["text", "url", "date", "time", "number", "password"]) },
+      { value: t.optional(t.enum(["text", "url", "date", "time", "number", "password"])) },
       t.void,
       'Date and time fields edit ISO-shaped text on Skia, validated when the draft commits; DOM uses its native segmented controls. `"color"` is deliberately absent — use `ColorPicker` — and so is `"search"`: use `SearchField`, whose clear button every renderer draws.',
       { fluent: true, nowait: true },
+    ),
+    getType: method(
+      {},
+      t.optional(t.enum(["text", "url", "date", "time", "number", "password"])),
+      "The field's type, or null for a plain text field that was never given one.",
     ),
     numericBounds: method(
       {
@@ -54,6 +71,11 @@ export const Input = defineClass("Input", {
       t.void,
       "Sets the smallest and largest number the field takes, and its step.",
       { fluent: true, nowait: true },
+    ),
+    getNumericBounds: method(
+      {},
+      t.optional(t.value(NumericBounds)),
+      "The smallest and largest number the field takes, and its step, or null where none were set.",
     ),
     flat: method(
       {},

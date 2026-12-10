@@ -117,9 +117,14 @@ export class SearchField extends Widget {
   }
 
   /** Turns the browser's spell checking on or off. */
-  spellcheck(value: boolean): this {
+  spellcheck(value: boolean | null): this {
     this.#input.spellcheck(value);
     return this;
+  }
+
+  /** Whether the browser checks the spelling, or null where the box never said. */
+  isSpellcheck(): boolean | null {
+    return this.#input.isSpellcheck();
   }
 
   /** A widget after the clear button (a count, a filter menu). */

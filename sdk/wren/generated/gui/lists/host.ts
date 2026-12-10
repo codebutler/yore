@@ -27,6 +27,7 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
       columnWidth: (a, _c) => {
         o.columnWidth(a.px);
       },
+      getColumnWidth: (_a, _c) => o.getColumnWidth(),
       columns: (a, _c) => {
         o.columns(
           a.value.map((x) =>
@@ -43,6 +44,10 @@ export const membersColumnBrowser = (o: M.ColumnBrowser): ClassImpl<typeof D.Col
       },
       selectedItems: (a, _c) => {
         o.selectedItems([...a.ids]);
+      },
+      getSelectedItems: (_a, _c) => {
+        const r = o.getSelectedItems();
+        return [...r];
       },
       focusedItem: (a, _c) => {
         o.focusedItem(nul(a.id));
@@ -128,6 +133,10 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
       columns: (a, _c) => {
         o.columns(a.columns.map((x) => ((r) => ({ ...compact(r) }))(x)));
       },
+      getColumns: (_a, _c) => {
+        const r = o.getColumns();
+        return r.map((x) => x);
+      },
       data: (a, _c) => {
         o.data(
           a.rows.map((x) =>
@@ -137,6 +146,10 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
             }))(x),
           ),
         );
+      },
+      getData: (_a, _c) => {
+        const r = o.getData();
+        return r.map((x) => x);
       },
       design: (a, _c) => {
         o.design(
@@ -159,6 +172,7 @@ export const membersDataTable = (o: M.DataTable): ClassImpl<typeof D.DataTable> 
       rowSelection: (a, _c) => {
         o.rowSelection(opt(a.on));
       },
+      isRowSelection: (_a, _c) => o.isRowSelection(),
       multiSelect: (_a, _c) => {
         o.multiSelect();
       },
@@ -239,6 +253,10 @@ export const membersFileTile = (o: M.FileTile): ClassImpl<typeof D.FileTile> => 
       getIconSize: (_a, _c) => o.getIconSize(),
       syncing: (a, _c) => {
         o.syncing(nul(a.value));
+      },
+      getSyncing: (_a, _c) => {
+        const r = o.getSyncing();
+        return nul(r);
       },
       beginRename: async (_a, _c) => {
         const r = await o.beginRename();
@@ -333,6 +351,7 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       tileWidth: (a, _c) => {
         o.tileWidth(a.px);
       },
+      getTileWidth: (_a, _c) => o.getTileWidth(),
       group: (a, _c) => {
         o.group(a.label);
       },
@@ -367,6 +386,10 @@ export const membersIconGrid = (o: M.IconGrid): ClassImpl<typeof D.IconGrid> => 
       revealTile: (a, _c) => o.revealTile(a.id),
       value: (a, _c) => {
         o.value([...a.ids]);
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return [...r];
       },
       selectedIds: (_a, _c) => {
         const r = o.selectedIds();
@@ -454,9 +477,11 @@ export const membersListView = (o: M.ListView): ClassImpl<typeof D.ListView> => 
       picking: (a, _c) => {
         o.picking(a.on);
       },
+      isPicking: (_a, _c) => o.isPicking(),
       selectOnPress: (a, _c) => {
         o.selectOnPress(opt(a.value));
       },
+      isSelectOnPress: (_a, _c) => o.isSelectOnPress(),
       bordered: (a, _c) => {
         o.bordered(a.value);
       },
@@ -496,6 +521,10 @@ export const membersListViewRow = (o: M.ListViewRow): ClassImpl<typeof D.ListVie
       rule: (a, _c) => {
         o.rule(opt(a.on));
       },
+      isRule: (_a, _c) => {
+        const r = o.isRule();
+        return nul(r);
+      },
     },
     events: { ...base.events },
   };
@@ -517,6 +546,7 @@ export const membersSelect = (o: M.Select): ClassImpl<typeof D.Select> => {
       popupStyle: (a, _c) => {
         o.popupStyle(a.value);
       },
+      getPopupStyle: (_a, _c) => o.getPopupStyle(),
       entries: (a, _c) => {
         o.entries(a.entries.map((x) => ((r) => ({ ...compact(r) }))(x) as S_SelectEntry));
       },
@@ -626,14 +656,26 @@ export const membersTree = (o: M.Tree): ClassImpl<typeof D.Tree> => {
       expanded: (a, _c) => {
         o.expanded([...a.value]);
       },
+      getExpanded: (_a, _c) => {
+        const r = o.getExpanded();
+        return [...r];
+      },
       value: (a, _c) => {
         o.value(nul(a.value));
+      },
+      getValue: (_a, _c) => {
+        const r = o.getValue();
+        return nul(r);
       },
       multiSelect: (_a, _c) => {
         o.multiSelect();
       },
       values: (a, _c) => {
         o.values([...a.ids]);
+      },
+      getValues: (_a, _c) => {
+        const r = o.getValues();
+        return [...r];
       },
       dnd: (_a, _c) => {
         o.dnd();
@@ -822,15 +864,22 @@ export const membersTileGrid = (o: M.TileGrid): ClassImpl<typeof D.TileGrid> => 
       tileGap: (a, _c) => {
         o.tileGap(a.value);
       },
+      getTileGap: (_a, _c) => o.getTileGap(),
       tileInset: (a, _c) => {
         o.tileInset(a.value);
       },
+      getTileInset: (_a, _c) => o.getTileInset(),
       overscan: (a, _c) => {
         o.overscan(a.value);
       },
+      getOverscan: (_a, _c) => o.getOverscan(),
       columnCount: (_a, _c) => o.columnCount(),
       keys: (a, _c) => {
         o.keys([...a.ids]);
+      },
+      getKeys: (_a, _c) => {
+        const r = o.getKeys();
+        return [...r];
       },
       revealIndex: (a, _c) => o.revealIndex(a.index),
       reveal: (a, _c) => o.reveal(a.id),

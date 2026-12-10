@@ -3,7 +3,7 @@
 
 import { Style } from "../style.ts";
 import type { WidgetNode } from "../../widget-kernel.ts";
-import type { PaintRecipe } from "../../../platform/renderer/types.ts";
+import type { PaintRecipe, PaintState } from "../../../platform/renderer/types.ts";
 import { type Widget, accentColor, foregroundColor } from "./widget.ts";
 import { RepeaterRow } from "./repeater-row.ts";
 import { Text } from "./text.ts";
@@ -47,6 +47,9 @@ export class ListViewRow extends RepeaterRow {
   }
   #trailing: WidgetNode | null = null;
   #leading: WidgetNode | null = null;
+  #rule: boolean | null = null;
+  /** The border paint from before `rule` first ran, which `rule(null)` puts back. */
+  #unruled: Pick<PaintState, "border" | "borderBottom"> | null = null;
 
   #itemLook = false;
 
@@ -116,9 +119,24 @@ export class ListViewRow extends RepeaterRow {
       .cursor("default");
   }
 
-  /** Draws a hairline under the row. */
-  rule(on = true): this {
+  /**
+   * Draws a hairline under the row.
+   *
+   * @wren-type on = Bool
+   */
+  rule(on: boolean | null = true): this {
+    this.#unruled ??= {
+      border: this.state.paint.border,
+      borderBottom: this.state.paint.borderBottom,
+    };
+    this.#rule = on;
+    if (on === null) return this.paint(this.#unruled);
     return on ? this.borderBottom(accentColor(0.15)) : this.noBorder();
+  }
+
+  /** Whether `rule` drew a hairline under the row, or null where it was never set. */
+  isRule(): boolean | null {
+    return this.#rule;
   }
 
   /** Adds a child before the trailing slot. A default row's label makes

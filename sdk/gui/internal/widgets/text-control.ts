@@ -243,20 +243,33 @@ export class TextControl extends Widget {
   }
 
   /** Sets whether the browser may offer earlier entries: "on" or "off". */
-  autocomplete(value: "on" | "off"): this {
-    return this.control({ autocomplete: value });
+  autocomplete(value: "on" | "off" | null): this {
+    return this.control({ autocomplete: value ?? undefined });
   }
 
-  /**
-   * Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters".
-   */
-  autocapitalize(value: "none" | "sentences" | "words" | "characters"): this {
-    return this.control({ autocapitalize: value });
+  /** Whether the browser may offer earlier entries, or null where the field never said. */
+  getAutocomplete(): "on" | "off" | null {
+    return this.state.control.autocomplete ?? null;
+  }
+
+  /** Sets what an on-screen keyboard capitalizes: "none", "sentences", "words" or "characters". */
+  autocapitalize(value: "none" | "sentences" | "words" | "characters" | null): this {
+    return this.control({ autocapitalize: value ?? undefined });
+  }
+
+  /** What an on-screen keyboard capitalizes, or null where the field never said. */
+  getAutocapitalize(): "none" | "sentences" | "words" | "characters" | null {
+    return this.state.control.autocapitalize ?? null;
   }
 
   /** Sets whether misspelled words are underlined. */
-  spellcheck(value: boolean): this {
-    return this.control({ spellcheck: value });
+  spellcheck(value: boolean | null): this {
+    return this.control({ spellcheck: value ?? undefined });
+  }
+
+  /** Whether misspelled words are underlined, or null where the field never said. */
+  isSpellcheck(): boolean | null {
+    return this.state.control.spellcheck ?? null;
   }
 
   /**
@@ -276,8 +289,13 @@ export class TextControl extends Widget {
   }
 
   /** Sets the on-screen keyboard to use ("numeric"). */
-  inputMode(value: "numeric"): this {
-    return this.control({ inputMode: value });
+  inputMode(value: "numeric" | null): this {
+    return this.control({ inputMode: value ?? undefined });
+  }
+
+  /** The on-screen keyboard the field asks for ("numeric"), or null for the usual one. */
+  getInputMode(): "numeric" | null {
+    return this.state.control.inputMode ?? null;
   }
 
   /** Follows a signal with the text in the field. */

@@ -20,6 +20,7 @@ import { MODULE as m_gui_palette } from "./gui/palette/index.ts";
 import { MODULE as m_gui_pictures } from "./gui/pictures/index.ts";
 import { MODULE as m_gui_printer } from "./gui/printer/index.ts";
 import { MODULE as m_gui_sheet } from "./gui/sheet/index.ts";
+import { MODULE as m_gui_sizing } from "./gui/sizing/index.ts";
 import { MODULE as m_gui_status } from "./gui/status/index.ts";
 import { MODULE as m_gui_styled_document } from "./gui/styled-document/index.ts";
 import { MODULE as m_gui_styled_text } from "./gui/styled-text/index.ts";
@@ -99,6 +100,7 @@ export const GENERATED_MODULES = [
   m_gui_pictures,
   m_gui_printer,
   m_gui_sheet,
+  m_gui_sizing,
   m_gui_status,
   m_gui_styled_document,
   m_gui_styled_text,

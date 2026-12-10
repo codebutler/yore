@@ -241,6 +241,11 @@ export class ImageDiffView extends Widget {
     return this;
   }
 
+  /** The pictures under review, or null for none. */
+  getValue(): ImageDiffValue | null {
+    return untrack(() => this.#value.get());
+  }
+
   /** Follows a signal of the pictures to review. */
   bindValue(value: ReadSignal<ImageDiffValue | null>): this {
     this.own(effect(() => this.value(value.get())));
@@ -279,6 +284,11 @@ export class ImageDiffView extends Widget {
   acceptLabel(text: string): this {
     this.#acceptLabel.set(text);
     return this;
+  }
+
+  /** The Accept button's text. */
+  getAcceptLabel(): string {
+    return untrack(() => this.#acceptLabel.get());
   }
 
   /** Accept was pressed: keep the actual picture. */

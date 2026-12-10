@@ -124,6 +124,11 @@ export class SeekBar extends Widget {
     return this;
   }
 
+  /** The value the bar's far end stands for (0: no range, so it takes no clicks). */
+  getMax(): number {
+    return this.max;
+  }
+
   setValue(value: number): this {
     if (this.scrubbing) return this;
     this.value = Number.isFinite(value) ? Math.max(0, Math.min(this.max, value)) : 0;

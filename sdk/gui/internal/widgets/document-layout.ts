@@ -480,6 +480,15 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     return this;
   }
 
+  /**
+   * The tab records (`tabs`).
+   *
+   * @wren-after-release Reading the tabs back comes to Wren after the release: a tab's dirty flag may be a live signal, which a returned value cannot carry yet.
+   */
+  getTabs(): readonly T[] {
+    return untrack(() => this.#tabs.get());
+  }
+
   /** Follows a signal of the tab records (see `tabs`). */
   bindTabs(source: ReadSignal<readonly T[]>): this {
     this.own(

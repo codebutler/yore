@@ -165,6 +165,11 @@ export class Listbox extends Widget {
     return this;
   }
 
+  /** The highlighted row's index (-1: none). */
+  getHighlight(): number {
+    return this.#highlightIndex;
+  }
+
   /** A row was pressed. */
   onActivate(handler: (sample: ListboxRowSample) => void): this {
     this.#activate.set(handler);

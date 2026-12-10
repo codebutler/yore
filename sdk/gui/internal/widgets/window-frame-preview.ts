@@ -74,14 +74,19 @@ export interface WindowFrameToolbar {
 /** A closed description of a window's chrome. Buttons default to shown and
  *  are then limited by the border (a `dialog` never shows maximize). */
 export interface WindowFrameLook {
+  /** The text in the titlebar. */
   readonly title: string;
   /** Active windows wear the striped titlebar; inactive ones fade. Default true. */
   readonly active?: boolean;
+  /** The kind of frame: sizable, fixed, dialog, tool or none. */
   readonly border?: WindowFrameBorder;
   /** A compact utility titlebar on any border. `tool` implies it. */
   readonly utility?: boolean;
+  /** Whether the close button shows. */
   readonly close?: boolean;
+  /** Whether the minimize button shows. */
   readonly minimize?: boolean;
+  /** Whether the maximize button shows. */
   readonly maximize?: boolean;
   /** The roll-up button at the titlebar's right. */
   readonly collapse?: boolean;
@@ -90,6 +95,7 @@ export interface WindowFrameLook {
   readonly toolbar?: WindowFrameToolbar;
   /** Document title casing and icon. */
   readonly document?: boolean;
+  /** The document icon beside the title, by name. */
   readonly documentIcon?: string;
 }
 
@@ -125,8 +131,11 @@ export interface WindowFrameInsets {
   readonly bottom: number;
 }
 
+/** A window's client box: its body's size, in pixels. */
 export interface WindowFrameClientSize {
+  /** The body's width, in pixels. */
   readonly width: number;
+  /** The body's height, in pixels. */
   readonly height: number;
 }
 
@@ -238,6 +247,7 @@ export class WindowFramePreview extends Widget {
 
   /** The chrome to draw. A title-only change retitles in place. */
   look(look: WindowFrameLook): this {
+    this.#look = look;
     // The picture's own state is not what a bound look follows.
     untrack(() => {
       this.#rebuild(look);
@@ -247,16 +257,32 @@ export class WindowFramePreview extends Widget {
     return this;
   }
 
+  /** The chrome it draws (`look`). */
+  getLook(): WindowFrameLook {
+    return this.#look;
+  }
+
+  #look: WindowFrameLook = { title: "" };
+
   /** Follows a signal with the chrome to draw (`look`). */
   bindLook(look: ReadSignal<WindowFrameLook>): this {
     return this.own(effect(() => this.look(look.get())));
   }
 
   /** The client box — the window's body size, not its outer size. */
-  clientSize(size: WindowFrameClientSize): this {
-    this.#client.w(size.width).h(size.height);
+  clientSize(size: WindowFrameClientSize | null): this {
+    this.#clientSize = size;
+    if (size === null) this.#client.w(null).h(null);
+    else this.#client.w(size.width).h(size.height);
     return this;
   }
+
+  /** The client box's size (`clientSize`), or null where it sizes to its content. */
+  getClientSize(): WindowFrameClientSize | null {
+    return this.#clientSize;
+  }
+
+  #clientSize: WindowFrameClientSize | null = null;
 
   /** Follows a signal with the client box's size (`clientSize`). */
   bindClientSize(size: ReadSignal<WindowFrameClientSize>): this {

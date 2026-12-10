@@ -237,6 +237,11 @@ export class WebView extends Widget {
     return this;
   }
 
+  /** The address shown, or null where it shows none (or HTML text). */
+  getSource(): string | null {
+    return this.state.content.webSource ?? null;
+  }
+
   /** Follows a signal with the address. */
   bindSource(value: ReadSignal<string | null>): this {
     return this.own(effect(() => this.source(value.get())));
@@ -260,14 +265,22 @@ export class WebView extends Widget {
    * nothing — no scripts, a unique origin, no forms). A view never
    * sandboxed runs the page with the desktop's own permissions.
    */
-  sandbox(permits: WebViewSandbox): this {
+  sandbox(permits: WebViewSandbox | null): this {
     // Applies from the next page, as an iframe's sandbox attribute does.
-    this.#sandbox = {
-      ...(permits.scripts ? { scripts: true } : {}),
-      ...(permits.sameOrigin ? { sameOrigin: true } : {}),
-      ...(permits.forms ? { forms: true } : {}),
-    };
+    this.#sandbox =
+      permits === null
+        ? undefined
+        : {
+            ...(permits.scripts ? { scripts: true } : {}),
+            ...(permits.sameOrigin ? { sameOrigin: true } : {}),
+            ...(permits.forms ? { forms: true } : {}),
+          };
     return this.content({ webSandbox: this.#sandbox });
+  }
+
+  /** What the page may do, or null where the view was never sandboxed (the desktop's own permissions). */
+  getSandbox(): WebViewSandbox | null {
+    return this.#sandbox ?? null;
   }
 
   #onNavigation(handler: (navigation: WebViewNavigation) => void): this {

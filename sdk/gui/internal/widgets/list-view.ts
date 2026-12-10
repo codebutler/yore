@@ -627,6 +627,11 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
     return this;
   }
 
+  /** Whether a click or the arrow keys pick a row. */
+  isPicking(): boolean {
+    return this.#picking;
+  }
+
   #claimKeys(): void {
     this.localKeys(
       !this.#picking ? [] : this.#activating ? [...LIST_VIEW_KEYS, "Enter"] : LIST_VIEW_KEYS,
@@ -638,6 +643,11 @@ export class ListView<K extends ListKey = ListKey> extends Repeater {
   selectOnPress(value = true): this {
     this.#selectOnPress = value;
     return this;
+  }
+
+  /** Whether a row is picked when the button goes down on it (`selectOnPress`). */
+  isSelectOnPress(): boolean {
+    return this.#selectOnPress;
   }
 
   /** Shows the list's border (the default). Turn it off inside an already

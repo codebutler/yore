@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, opt, revive } from "../../../bindings/marshal.ts";
+import { compact, handleClass, nul, opt, revive } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/status.ts";
 import * as D from "./index.ts";
 import { Color as T_Color } from "../../../../std/color.ts";
@@ -56,10 +56,18 @@ export const membersBadge = (o: M.Badge): ClassImpl<typeof D.Badge> => {
         o.dot(opt(a.size));
       },
       light: (a, _c) => {
-        o.light(revive(T_Color, a.color));
+        o.light(a.color == null ? null : revive(T_Color, a.color));
+      },
+      getLight: (_a, _c) => {
+        const r = o.getLight();
+        return nul(r);
       },
       ring: (a, _c) => {
-        o.ring(revive(T_Color, a.color));
+        o.ring(a.color == null ? null : revive(T_Color, a.color));
+      },
+      getRing: (_a, _c) => {
+        const r = o.getRing();
+        return nul(r);
       },
       glow: (a, _c) => {
         o.glow(

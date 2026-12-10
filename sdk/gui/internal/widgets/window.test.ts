@@ -620,8 +620,10 @@ test("a later focus or blur replaces a focus still waiting for the window", asyn
   await turn();
   expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id]);
 
+  // A blur of the waiting widget drops it; a blur of another one does not.
   const other = new Input();
-  const hidden = new Window({ frame: { name: "held-blurred" } }).child(other);
+  const bystander = new Input();
+  const hidden = new Window({ frame: { name: "held-blurred" } }).child(other).child(bystander);
   const hiddenMount = widgetKernel(hidden).mount(renderer, "desktop");
   other.focus();
   other.blur();
@@ -629,7 +631,43 @@ test("a later focus or blur replaces a focus still waiting for the window", asyn
   await turn();
   expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id]);
   hiddenMount.dispose();
+
+  const kept = new Input();
+  const neighbour = new Input();
+  const later = new Window({ frame: { name: "held-kept" } }).child(kept).child(neighbour);
+  const laterMount = widgetKernel(later).mount(renderer, "desktop");
+  kept.focus();
+  neighbour.blur();
+  windowSystem(later).reveal(false);
+  await turn();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id, kept.id]);
+  laterMount.dispose();
   mounted.dispose();
+});
+
+test("a window shown behind another waits to lead before taking the focus", () => {
+  const { environment, renderer, scheduler } = recordingEnvironment();
+  renderer.focusOutcome = "confirmed";
+  const front = new Input();
+  const frontWindow = new Window({ frame: { name: "held-front" } }).child(front);
+  const behind = new Input();
+  const behindWindow = new Window({ frame: { name: "held-behind" } }).child(behind);
+  const frontMount = environment.mount(frontWindow);
+  const behindMount = environment.mount(behindWindow);
+  windowSystem(frontWindow).reveal(false);
+  windowSystem(frontWindow).selectInputLead(true);
+  front.focus();
+  scheduler.flush();
+  behind.focus();
+  windowSystem(behindWindow).reveal(false);
+  scheduler.flush();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([front.id]);
+  windowSystem(behindWindow).selectInputLead(true);
+  scheduler.flush();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([front.id, behind.id]);
+  behindMount.dispose();
+  frontMount.dispose();
+  environment.dispose();
 });
 
 test("a focus waiting for the window is dropped when the window goes", async () => {

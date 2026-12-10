@@ -4608,8 +4608,9 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         ownerDbg("held", { frame: this.node.id, id: command.id });
         return { type: "none" };
       }
-      // A later focus or blur supersedes one still waiting for the frame.
-      this.#dropRequestedFocus();
+      // A later focus, or a blur of the widget, supersedes one still waiting.
+      if (command.type === "focus" || this.#requestedFocus?.id === command.id)
+        this.#dropRequestedFocus();
       if (command.type === "blur") {
         const current = this.#inputScope.focus.current();
         if (current?.root !== this || current.id !== command.id) return { type: "none" };
@@ -4895,6 +4896,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#cancelLeadRestore?.();
     this.#cancelLeadRestore = null;
     if (selected && this.#releasedFocus !== null) this.#scheduleLeadRestore();
+    if (selected && this.#requestedFocus && this.#frameTakesKeys()) this.#scheduleRequestedFocus();
   }
 
   noteWindowPressActivation(pointerId: number, activated: boolean): void {
@@ -5170,17 +5172,25 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     );
   }
 
-  /** The frame shows: the focus a program asked for before lands, past the
-   *  transition that showed it. A focus taken in the window meanwhile (a
-   *  press in it) is newer and wins. */
+  /** The frame shows, or leads while shown: the focus a program asked for
+   *  before lands, past the transition. A focus taken in the window
+   *  meanwhile (a press in it) is newer and wins. */
   #scheduleRequestedFocus(): void {
     if (this.#cancelRequestedFocus) return;
     const run = () => {
       this.#cancelRequestedFocus = null;
       const request = this.#requestedFocus;
       if (!request || this.#stopped || !this.#inputScope || !this.#frameTakesKeys()) return;
+      const current = this.#inputScope.focus.current();
+      // Shown without leading (a float reopened beside its owner, a window
+      // coming back with its desktop) while another window holds the
+      // focus: it waits until this one leads rather than take it away.
+      if (current && current.root !== this && !this.#inputScope.leads(this)) {
+        ownerDbg("held-waiting", { frame: this.node.id, id: request.id });
+        return;
+      }
       this.#requestedFocus = null;
-      if (this.#inputScope.focus.current()?.root === this) {
+      if (current?.root === this) {
         ownerDbg("held-superseded", { frame: this.node.id, id: request.id });
         return;
       }

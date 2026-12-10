@@ -6,6 +6,7 @@ import type { CanvasSurfaceAction, CanvasSurfaceState, RenderResult } from "../t
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
+  remoteDesktopPointerLockDelegate,
 } from "../../desktop-remote-input.ts";
 import { createCanvasPresentation, type CanvasKitLoader } from "./canvas-presentation.ts";
 import {
@@ -97,6 +98,8 @@ export class DomCanvasSurface {
   #refocusEnabled = false;
   #nativeContext: CanvasRenderingContext2D | null = null;
   readonly #pointerLockChange: () => void;
+  readonly #onPointerLockChange: (locked: boolean) => void;
+  #remotePointerLocked = false;
   #stopRemoteControl: () => void = () => {};
   readonly #workerFrameDue: () => void;
   readonly #resolveWindow: (frameId: number) => HTMLElement | null;
@@ -145,13 +148,18 @@ export class DomCanvasSurface {
     this.#workerFrameDue = onWorkerFrameDue;
     this.#resolveWindow = resolveWindow;
     element.addEventListener(HOST_PRESENTED_EVENT, this.#onPresented);
+    this.#onPointerLockChange = onPointerLockChange;
     this.#pointerLockChange = () => {
-      onPointerLockChange(this.#isPointerLocked());
+      if (!this.#remotePointerLocked) onPointerLockChange(this.#isPointerLocked());
     };
     element.ownerDocument.addEventListener("pointerlockchange", this.#pointerLockChange);
     this.update(state);
     this.#stopRemoteControl = onRemoteDesktopControlChange((active) => {
       if (active && this.#isPointerLocked()) this.#exitPointerLock();
+      if (!active && this.#remotePointerLocked) {
+        this.#remotePointerLocked = false;
+        this.#onPointerLockChange(false);
+      }
     });
     if (this.profile === "drawing") this.#startSkia();
   }
@@ -267,6 +275,10 @@ export class DomCanvasSurface {
     this.#refocusPending = false;
     this.#element.ownerDocument.removeEventListener("pointerlockchange", this.#pointerLockChange);
     this.#stopRemoteControl();
+    if (this.#remotePointerLocked) {
+      this.#remotePointerLocked = false;
+      remoteDesktopPointerLockDelegate()?.exit();
+    }
     this.#skia?.presentation.dispose();
     this.#skia = null;
   }
@@ -400,11 +412,25 @@ export class DomCanvasSurface {
       case "request-pointer-lock":
         if (remoteDesktopControlActive()) {
           if (this.#isPointerLocked()) this.#exitPointerLock();
+          const delegate = remoteDesktopPointerLockDelegate();
+          if (delegate) {
+            delegate.request((locked) => {
+              if (this.#disposed) return;
+              if (this.#remotePointerLocked === locked) return;
+              this.#remotePointerLocked = locked;
+              this.#onPointerLockChange(locked);
+            });
+          }
           return { type: "none" };
         }
         if (!this.#isPointerLocked()) this.#requestPointerLock();
         return { type: "none" };
       case "exit-pointer-lock":
+        if (this.#remotePointerLocked) {
+          this.#remotePointerLocked = false;
+          remoteDesktopPointerLockDelegate()?.exit();
+          this.#onPointerLockChange(false);
+        }
         if (this.#isPointerLocked()) this.#exitPointerLock();
         return { type: "none" };
     }

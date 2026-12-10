@@ -13,6 +13,7 @@ export class MenuRow extends Widget {
     private readonly indicatorKind: "radio" | "check" | undefined,
   ) {
     super("box");
+    this.semantics({ role: "menuitem" });
     this.renderState();
   }
 

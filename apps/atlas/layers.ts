@@ -34,6 +34,8 @@ export interface LayerValues {
   scaleBar: boolean;
   /** The terrain overlay's opacity, 0 to 1. */
   terrainOpacity: number;
+  /** The Historical Topo overlay's opacity, 0 to 1. */
+  topoOpacity: number;
   /** Railways supplied by the road edition. */
   editionRail: boolean;
   /** The history disc's layers (drawn only on a year's map). */
@@ -76,6 +78,7 @@ export const DEFAULT_LAYERS: Readonly<LayerValues> = Object.freeze({
   route: true,
   scaleBar: true,
   terrainOpacity: 0.6,
+  topoOpacity: 0.7,
   editionRail: true,
   rail: true,
   japanRail: true,
@@ -140,6 +143,9 @@ export function loadLayers(store: LayerStore): LayerValues {
   if (isCityLabels(rec["cityLabels"])) out.cityLabels = rec["cityLabels"];
   const o = rec["terrainOpacity"];
   if (typeof o === "number" && Number.isFinite(o)) out.terrainOpacity = Math.max(0, Math.min(1, o));
+  const topoOp = rec["topoOpacity"];
+  if (typeof topoOp === "number" && Number.isFinite(topoOp))
+    out.topoOpacity = Math.max(0, Math.min(1, topoOp));
   return out;
 }
 
@@ -157,6 +163,7 @@ export function createLayerVisibility(store?: LayerStore): LayerVisibility {
     route: signal(v.route),
     scaleBar: signal(v.scaleBar),
     terrainOpacity: signal(v.terrainOpacity),
+    topoOpacity: signal(v.topoOpacity),
     editionRail: signal(v.editionRail),
     rail: signal(v.rail),
     japanRail: signal(v.japanRail),
@@ -190,6 +197,7 @@ export function layerValues(layers: LayerVisibility): LayerValues {
     route: layers.route.get(),
     scaleBar: layers.scaleBar.get(),
     terrainOpacity: layers.terrainOpacity.get(),
+    topoOpacity: layers.topoOpacity.get(),
     editionRail: layers.editionRail.get(),
     rail: layers.rail.get(),
     japanRail: layers.japanRail.get(),

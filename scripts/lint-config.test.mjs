@@ -1,18 +1,22 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const oxlint = fileURLToPath(new URL("../node_modules/oxlint/bin/oxlint", import.meta.url));
 const config = fileURLToPath(new URL("../.oxlintrc.json", import.meta.url));
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-/** @param {string} source */
-function lint(source) {
+/** @param {string} source @param {string} [relPath] */
+function lint(source, relPath = "fixture.ts") {
   const directory = mkdtempSync(join(tmpdir(), "pc-lint-config-"));
   try {
+    const target = join(directory, relPath);
+    const localConfig = join(directory, ".oxlintrc.json");
+    copyFileSync(config, localConfig);
+    mkdirSync(dirname(target), { recursive: true });
     writeFileSync(
       join(directory, "tsconfig.json"),
       JSON.stringify({
@@ -23,24 +27,15 @@ function lint(source) {
           moduleResolution: "Bundler",
           noEmit: true,
           types: [],
-          lib: ["ES2022"],
+          lib: ["ES2022", "WebWorker"],
         },
-        files: ["fixture.ts"],
+        files: [relPath],
       }),
     );
-    writeFileSync(join(directory, "fixture.ts"), source);
+    writeFileSync(target, source);
     const result = spawnSync(
       process.execPath,
-      [
-        oxlint,
-        "--config",
-        config,
-        "--format",
-        "json",
-        "--max-warnings",
-        "0",
-        join(directory, "fixture.ts"),
-      ],
+      [oxlint, "--config", localConfig, "--format", "json", "--max-warnings", "0", target],
       { cwd: root, encoding: "utf8", timeout: 30_000 },
     );
     if (result.error) throw result.error;
@@ -140,4 +135,21 @@ register(() => { work().catch(() => {}); });
 `);
   expect(result.status).toBe(0);
   expect(result.codes).toEqual([]);
+});
+
+test("lint bans raw indexedDB in production apps/ files while allowing tests and sdk/", () => {
+  const appViolation = lint('export const req = indexedDB.open("demo");\n', "apps/demo/store.ts");
+  expect(appViolation.status).toBe(1);
+  expect(appViolation.codes).toContain("eslint(no-restricted-globals)");
+
+  const appTest = lint(
+    'export const has = typeof indexedDB === "object";\n',
+    "apps/demo/store.test.ts",
+  );
+  expect(appTest.status).toBe(0);
+  expect(appTest.codes).toEqual([]);
+
+  const sdkFile = lint('export const has = typeof indexedDB === "object";\n', "sdk/platform/db.ts");
+  expect(sdkFile.status).toBe(0);
+  expect(sdkFile.codes).toEqual([]);
 });

@@ -36,6 +36,10 @@ export function attachGpu(
       port.postMessage({ gpu: "frame", width, height, bitmap } satisfies GpuMessage, [bitmap]);
     }
   };
+  port.onmessageerror = () => {
+    pending = false;
+    console.warn("[linux] gpu worker port messageerror");
+  };
   gpu.onFrame = changed;
   changed();
   return () => {

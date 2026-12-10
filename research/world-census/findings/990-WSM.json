@@ -2,34 +2,64 @@
   "schema": 1,
   "entity": "990-WSM",
   "status": "complete",
-  "researchedBy": ["oceania"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "sm"],
+  "researchedBy": [
+    "oceania"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "sm"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "groads", "gmws10", "usgs-ds62-south-pacific"],
-      "searches": ["dcw-original", "natural-earth", "diva-rds", "gm-repos"]
+      "sources": [
+        "vmap0",
+        "groads",
+        "gmws10",
+        "usgs-ds62-south-pacific"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "diva-rds",
+        "gm-repos"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-nma-en-1", "ia-digital-en-10", "ia-gis-en-11"]
+      "searches": [
+        "dc-nma-en-1",
+        "ia-digital-en-10",
+        "ia-gis-en-11"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-statistics-en-2", "ia-statistics-en-15"]
+      "searches": [
+        "dc-statistics-en-2",
+        "ia-statistics-en-15"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-historical-gis-en-3", "ipums2"]
+      "searches": [
+        "dc-historical-gis-en-3",
+        "ipums2"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-route-en-8", "ia-cd-en-9", "ia-cd-sm-14", "ia-commercial-en-16"]
+      "searches": [
+        "ia-route-en-8",
+        "ia-cd-en-9",
+        "ia-cd-sm-14",
+        "ia-commercial-en-16"
+      ]
     },
     "archive": {
       "state": "none-found",
@@ -50,7 +80,10 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["dc-academic-en-4", "dc2-990wsm"]
+      "searches": [
+        "dc-academic-en-4",
+        "dc2-990wsm"
+      ]
     }
   },
   "sources": [
@@ -59,7 +92,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -105,7 +140,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -147,7 +184,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gmws10",
       "name": "Global Map Samoa 1.0",
       "publisher": "ISCGM / Ministry of Natural Resources and Environment, Samoa",
@@ -190,10 +229,12 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "type": "open",
       "datum": null,
-      "licence": null,
+      "licence": "US government work (assumed public domain)",
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -216,15 +257,19 @@
       "extentNote": "regional atlas of the South Pacific; coverage of this entity and its layers not established",
       "format": "CD-ROM",
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "University of Toronto Map & Data Library record read (CD #007); the USGS publication page returned HTTP 403, so layers and countries are unread"
+        "state": "downloadable",
+        "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62D.zip",
+        "checked": "2026-12-09",
+        "method": "USGS Publications Warehouse DS 62-D page read & HEAD 200 (345,007,213 B)"
       },
       "evidence": [
         {
           "url": "https://mdl-data.library.utoronto.ca/items/show/531",
           "note": "'Global GIS Database: Digital Atlas of South Pacific', available on CD-ROM, CD #007 (the USGS citation gives 2001, Hearn et al., Data Series 62)"
+        },
+        {
+          "url": "https://pubs.usgs.gov/publication/ds62D",
+          "note": "USGS Publications Warehouse DS 62-D page (DOI 10.3133/ds62D) linking USGS_DDS62D.zip (345,007,213 B)"
         }
       ],
       "caveats": "Same disc for every entity it covers: do not count twice. A regional GIS atlas, so layers (boundaries, roads, towns) are unconfirmed."
@@ -272,7 +317,9 @@
         "region": "oceania"
       },
       "note": "8,338 B road+rail archive exists: a VMap0 cut, 1:1M, not counted separately from vmap0.",
-      "sources": ["vmap0"]
+      "sources": [
+        "vmap0"
+      ]
     },
     {
       "id": "gm-repos",
@@ -287,7 +334,9 @@
         "region": "oceania"
       },
       "note": "Listed in the Oceania section.",
-      "sources": ["gmws10"]
+      "sources": [
+        "gmws10"
+      ]
     },
     {
       "id": "ia-q-pacific",
@@ -621,7 +670,9 @@
       "host": "pacific-data.sprep.org",
       "query": "Pacific Environment Data Portal (SPREP) record search for base maps/GIS layers",
       "error": "robots.txt request answered with a Cloudflare managed challenge (HTTP 403, 'Just a moment...'); not evaded",
-      "attempts": ["2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"]
+      "attempts": [
+        "2026-11-25 (time not logged) HTTP 403 challenge on /robots.txt"
+      ]
     }
   ],
   "directories": {

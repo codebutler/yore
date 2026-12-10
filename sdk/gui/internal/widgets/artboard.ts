@@ -17,6 +17,7 @@ import { Box } from "./box.ts";
 import { type DesignItem, type DesignSurface, makeDesignSurface } from "./design-surface.ts";
 import { type WindowFramePreview, makeWindowFramePreview } from "./window-frame-preview.ts";
 import { type PointerSample, Widget, accentColor, foregroundColor, windowColor } from "./widget.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** A surface size, in pixels. */
 export interface ArtboardSize {
@@ -118,7 +119,7 @@ export class Artboard extends Widget {
   #margin = INSET;
   #resize: Required<Pick<ArtboardResizeOptions, "snap">> & ArtboardResizeOptions = { snap: 1 };
   #drag: Drag | null = null;
-  #onResize: ((change: ArtboardResize) => void) | null = null;
+  readonly #onResize = new HandlerSlot<(change: ArtboardResize) => void>();
   /** The surface last given (`surface`, `designSurface`, `windowFrame`). */
   #surface: Widget | null = null;
 
@@ -329,7 +330,7 @@ export class Artboard extends Widget {
    * @wren-design
    */
   onSurfaceResize(handler: (change: ArtboardResize) => void): this {
-    this.#onResize = handler;
+    this.#onResize.set(handler);
     return this;
   }
 
@@ -362,7 +363,7 @@ export class Artboard extends Widget {
     this.#drag = null;
     this.#outline.setHidden(true);
     for (const handle of this.#handles) handle.widget.opacity(0);
-    this.#onResize?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
+    this.#onResize.get()?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
   }
 
   #wire(edge: ArtboardEdge, widget: Box): void {
@@ -373,7 +374,7 @@ export class Artboard extends Widget {
       this.#outline.setHidden(true);
       for (const handle of this.#handles) handle.widget.opacity(0);
       const size = phase === "commit" ? drag : drag.start;
-      this.#onResize?.({ width: size.width, height: size.height, phase });
+      this.#onResize.get()?.({ width: size.width, height: size.height, phase });
     };
     widget.onPointer((p) => {
       if (p.phase === "down") {
@@ -418,7 +419,7 @@ export class Artboard extends Widget {
         drag.height = height;
         const outer = this.#outer({ width, height });
         this.#outline.w(outer.width).h(outer.height);
-        this.#onResize?.({ width, height, phase: "preview" });
+        this.#onResize.get()?.({ width, height, phase: "preview" });
       }
       return undefined;
     });

@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   LOCAL_FILE_LABEL,
   isSameLocalOrigin,
@@ -6,6 +9,10 @@ import {
   renderNoFolderPage,
   vfsPathFromRequestPath,
 } from "./local-gateway-host.ts";
+import { createNativeVfs } from "../../apps/internal/native-app-vfs.ts";
+import { bindFileSystem } from "../../files/internal/files-binding.ts";
+import { serveLocalFileRequest } from "./local-gateway.ts";
+import { WELCOME_TO_YORENET_PATH } from "./system-pages.ts";
 
 const ZONES = ["yore.internal", "buzz.internal"];
 
@@ -70,5 +77,34 @@ describe("renderNoFolderPage", () => {
     const html = renderNoFolderPage("/System/<x>/");
     expect(html).toContain("<title>/System/&lt;x&gt; has no page</title>");
     expect(html).not.toContain("<a ");
+  });
+});
+
+describe("serveLocalFileRequest", () => {
+  test("serves bundled /System/Web welcome page via site-root VFS readBlob under Bun/native", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "local-gateway-native-"));
+    const vfs = createNativeVfs({ rootDirectory: dir, catalog: [] });
+    const release = bindFileSystem(vfs);
+    try {
+      const response = await serveLocalFileRequest({
+        path: encodeURI(WELCOME_TO_YORENET_PATH),
+        method: "GET",
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers?.["content-type"]).toContain("text/html");
+      expect(typeof response.body).toBe("string");
+      expect(response.body as string).toContain("Welcome to YoreNet");
+
+      const head = await serveLocalFileRequest({
+        path: encodeURI(WELCOME_TO_YORENET_PATH),
+        method: "HEAD",
+      });
+      expect(head.status).toBe(200);
+      expect(head.body).toBe("");
+    } finally {
+      release();
+      await vfs.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

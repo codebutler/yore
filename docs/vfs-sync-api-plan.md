@@ -1,7 +1,7 @@
 # A synchronous VFS API for guest filesystems (ticket #660 substrate)
 
 **Issue:** #2710
-Status: **plan / pre-code**. Branch `claude/vfs-sync-api-ticket-660`.
+Status: **complete** — all 5 planned guest engines (TIC-80, ScummVM, Wine, DOSBox, Executor — plus PumpkinOS) migrated to live worker `VFSFS`, and the legacy `createVfsMirror`/`persistMirrorOps`/`createFsBridge` code has been deleted from `sdk/lib/wasm-fs.ts`.
 
 ## The problem
 
@@ -478,17 +478,15 @@ chunked under the ring capacity.
 
 ## What gets deleted when the last consumer migrates
 
-- `createVfsMirror` (the whole two-way live mirror) — `sdk/lib/wasm-fs.ts`.
-  **Executor is now its ONLY remaining consumer** (`executor-window.ts` — DOSBox
-  migrated to Strategy A, Wine's legacy main-thread runner was retired). The
-  Strategy-B servicer that replaces it is built + tested (`mac-volume-*.ts`);
-  deleting `createVfsMirror` happens when the Executor rebuild wires it in.
+- ✅ `createVfsMirror`, `persistMirrorOps`, `createFsBridge`, and mirror-only
+  helpers in `sdk/lib/wasm-fs/internal/paths.ts` — deleted from
+  `sdk/lib/wasm-fs.ts` (#2710).
 - ✅ Wine's **worker-runner** `mirror.ts` write-back (the `mirror-ops` protocol +
-  `persistMirrorOps` call) — replaced by `live-fs.ts`'s synchronous write-through
-  (`mirror.ts` itself stays for the legacy main-thread runner).
-- TIC-80's main-thread shadow `Map` + `diffSnapshots` + `postTree` re-walk.
-- Per-engine `readVfsTree`+`writeTree` bulk-copy seeds (kept only where a genuine
-  one-shot RO import is still wanted, e.g. bundled assets).
+  `persistMirrorOps` call) and legacy main-thread runner — replaced by
+  `live-fs.ts`'s synchronous write-through.
+- ✅ TIC-80's main-thread shadow `Map` + `diffSnapshots` + `postTree` re-walk.
+- ✅ Per-engine `readVfsTree`+`writeTree` bulk-copy seeds (kept only where a
+  genuine one-shot RO import is still wanted, e.g. bundled assets).
 
 `readVfsTree`/`writeTree` themselves stay (bundled-asset seeding still uses them).
 

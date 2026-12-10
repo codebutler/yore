@@ -1,6 +1,8 @@
 // The Linux guest's desktop service dials this host port over vsock. Version 1
-// item frames use a guest-owned opaque ID instead of an X11 window ID. The
-// original XEmbed frames remain readable while the guest migrates to SNI.
+// item frames ('G') use a guest-owned opaque ID instead of an X11 window ID.
+// Legacy XID frames ('I'/'R'/'B') remain live because both nix-wasm
+// (`userspace/x11-tray-bridge.c`) and Debian/unkernel (`guest/yore/x11-tray-bridge.c`)
+// still bridge XEmbed tray icons over them.
 // Every frame has a little-endian u32 length, followed by its body.
 
 import * as tray from "../../../system/tray.ts";

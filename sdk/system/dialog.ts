@@ -43,6 +43,7 @@
  */
 
 import { announceAlert, reportAnnouncementFailure } from "./dialog/internal/alert-announcer.ts";
+import { dialogWorkerTransport } from "./dialog/internal/transport.ts";
 import { Color } from "../std/color.ts";
 import type { ColorChange, Window as AppWindow } from "../gui/toolkit.ts";
 import { isMobile } from "./environment/internal/mobile.ts";
@@ -115,6 +116,8 @@ export interface MessageDialogOptions {
  * @wren-name alert
  */
 export function alertDialog(message: string, opts: MessageDialogOptions = {}): Promise<void> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.alert(message, opts);
   const p = openDialog({ ...opts, message, mode: "alert" });
   // Talking Alerts (Speech control panel): announce the alert through the
   // host's announcer (YoreOS's speaks it; a standalone app has none) while
@@ -147,6 +150,8 @@ export function alertDialog(message: string, opts: MessageDialogOptions = {}): P
  * @wren-name confirm
  */
 export function confirmDialog(message: string, opts: MessageDialogOptions = {}): Promise<boolean> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.confirm(message, opts);
   return openDialog({ ...opts, message, mode: "confirm" }).then((ok) => ok === true);
 }
 
@@ -207,6 +212,8 @@ export async function messageDialog(
   message: string,
   opts: MessageBoxOptions = {},
 ): Promise<string | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.message(message, opts);
   const { Box, Text, Icon } = await loadToolkit();
   const buttons = opts.buttons?.length ? opts.buttons : ["OK"];
   const text = new Text(message).preWrap().maxW(420);
@@ -627,6 +634,8 @@ export async function promptDialog(
   message: string,
   opts: PromptOptions = {},
 ): Promise<string | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.prompt(message, opts);
   const { Box, Text, Input } = await loadToolkit();
   const body = new Box();
   if (message) body.child(new Text().text(message));

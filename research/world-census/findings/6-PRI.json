@@ -3,7 +3,7 @@
   "entity": "6-PRI",
   "status": "complete",
   "researchedBy": ["nam-car"],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": ["en", "es"],
   "checklist": {
     "global": {
@@ -1024,13 +1024,26 @@
         "query": "\"Puerto Rico\" phone directory CD-ROM \"Select Phone\" OR PhoneDisc OR \"American Business Information\" includes Puerto Rico listings 1990s",
         "result": "none",
         "note": "No page says the US discs covered Puerto Rico or the US Virgin Islands. Two TAMU catalogue records not fetched (robots names ClaudeBot)."
+      },
+      {
+        "date": "2026-12-09",
+        "language": "en",
+        "origin": {
+          "kind": "agent",
+          "region": "nam-car-dir"
+        },
+        "id": "dir-ws-verizon-superpages",
+        "where": "WebSearch (LA Times, ClickZ, HispanicAd)",
+        "query": "Verizon Information Services Introduces SuperPages.com en Español",
+        "result": "none",
+        "note": "Secondary press coverage confirms Verizon Information Services launched SuperPages.com en Español (espanol.superpages.com) in fall 2001 as a U.S. nationwide Spanish online web directory, not a CD-ROM."
       }
     ],
     "manual": [],
     "researchedBy": [
       "nam-car-dir"
     ],
-    "updated": "2026-11-25",
+    "updated": "2026-12-09",
     "note": "No fetched page says the US PhoneDisc / Pro CD / ABI discs carried Puerto Rico, so no coveredBy. Axesa publishes 8 printed Páginas Amarillas (EcuRed)."
   },
   "problems": [
@@ -1041,15 +1054,6 @@
       "error": "robots.txt disallows ClaudeBot and anthropic-ai; not fetched",
       "attempts": [
         "2026-11-25T17:06Z robots"
-      ]
-    },
-    {
-      "category": "directories",
-      "host": "www.verizon.com",
-      "query": "press release 'Verizon Information Services Introduces SuperPages.com en Español'",
-      "error": "HTTP 302 to a feed URL whose page had no article text",
-      "attempts": [
-        "2026-11-25T17:06Z HTTP 302"
       ]
     }
   ]

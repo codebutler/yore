@@ -291,6 +291,8 @@ export function createDesktopAppRuntime(options: DesktopAppRuntimeOptions) {
     scheduling: options.scheduling,
     windows: options.windows,
     loadDevelopmentHost: options.loadDevelopmentHost,
+    readAsset: (path) => options.appContext.assets.read(path),
+    ...(options.allowAppWorkers !== undefined ? { allowAppWorkers: options.allowAppWorkers } : {}),
     ...(options.missingApp ? { missingApp: options.missingApp } : {}),
     createFactoryContext: (scope, catalog, program) =>
       createProcessContext(

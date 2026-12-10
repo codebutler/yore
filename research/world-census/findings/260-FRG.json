@@ -2,46 +2,83 @@
   "schema": 1,
   "entity": "260-FRG",
   "status": "complete",
-  "researchedBy": ["nc-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["de", "en"],
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "de",
+    "en"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads"],
-      "searches": ["dcw-original", "iscgm", "natural-earth"],
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "iscgm",
+        "natural-earth"
+      ],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": ["vg-hist"],
-      "searches": ["de-dlm"],
+      "sources": [
+        "vg-hist"
+      ],
+      "searches": [
+        "de-dlm"
+      ],
       "note": "seeded sources"
     },
     "statistics": {
       "state": "found",
-      "sources": ["gv-brd-1987"],
-      "searches": ["de-stat"]
+      "sources": [
+        "gv-brd-1987"
+      ],
+      "searches": [
+        "de-stat"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["mpidr-de-districts"],
-      "searches": ["en-hgis-de"]
+      "sources": [
+        "mpidr-de-districts"
+      ],
+      "searches": [
+        "en-hgis-de"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["de-falk", "ia-de-commercial", "ia-en-commercial", "r2-dnb-frg"]
+      "searches": [
+        "de-falk",
+        "ia-de-commercial",
+        "ia-en-commercial",
+        "r2-dnb-frg"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-de-archive", "ia-en-archive"]
+      "searches": [
+        "ia-de-archive",
+        "ia-en-archive"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["b2find", "dataverse", "zenodo"],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -51,7 +88,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -93,7 +132,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -135,7 +176,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -177,7 +220,10 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["de", "en"],
+      "languages": [
+        "de",
+        "en"
+      ],
       "id": "vg-hist",
       "name": "VG-Hist (historical administrative boundaries)",
       "publisher": "BKG",
@@ -246,7 +292,9 @@
           "note": "scan of the 1987 municipality directory"
         }
       ],
-      "languages": ["de"],
+      "languages": [
+        "de"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -288,7 +336,9 @@
           "note": "IPUMS MOSAIC listing of historical GIS datafiles (search listing)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -395,7 +445,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["vg-hist"],
+      "sources": [
+        "vg-hist"
+      ],
       "note": "Product documentation only; ATKIS pilots of the 1980s not described in the results."
     },
     {
@@ -410,7 +462,10 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["vg-hist", "mpidr-de-districts"],
+      "sources": [
+        "vg-hist",
+        "mpidr-de-districts"
+      ],
       "note": "VG-Hist covers the 1990 state; MPIDR district shapes start 1990."
     },
     {
@@ -425,7 +480,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["gv-brd-1987"],
+      "sources": [
+        "gv-brd-1987"
+      ],
       "note": "1987 census-era municipality directory scan; no street files."
     },
     {
@@ -522,7 +579,9 @@
       "host": "zenodo.org",
       "query": "West Germany digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
     },
     {
       "category": "academic",
@@ -534,17 +593,6 @@
         "2026-11-24 three tries HTTP 202 (first pass)",
         "2026-11-25T00:46Z HTTP 202 challenge"
       ]
-    },
-    {
-      "category": "directories",
-      "host": "de.wikipedia.org",
-      "query": "Bildschirmtext",
-      "error": "IncompleteRead (81920 bytes read)",
-      "attempts": [
-        "2026-11-25 IncompleteRead",
-        "2026-11-25 retry OK"
-      ],
-      "language": "de"
     }
   ],
   "directories": {

@@ -18,7 +18,13 @@ import { computed, effect, signal } from "../../sdk/std/signal.ts";
 import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { createWasm4Store, type CatalogGame } from "./store.ts";
 import { Wasm4Console } from "./player.ts";
-import { confirmDialog, openFileDialog, saveFileDialog } from "../../sdk/system/dialog.ts";
+import { createWasm4Netplay } from "./net.ts";
+import {
+  confirmDialog,
+  openFileDialog,
+  promptDialog,
+  saveFileDialog,
+} from "../../sdk/system/dialog.ts";
 import { readBlob, writeBlob, folder } from "../../sdk/system/files.ts";
 import { isTouch } from "../../sdk/system/environment.ts";
 import { Command } from "../../sdk/gui/commands.ts";
@@ -44,6 +50,9 @@ export interface Wasm4Commands {
   importDisk: Command;
   exportDisk: Command;
   clearDisk: Command;
+  hostNetplay: Command;
+  joinNetplay: Command;
+  leaveNetplay: Command;
 }
 export interface Wasm4View {
   root: Window;
@@ -61,6 +70,14 @@ function wasm4View(cx: ViewCx): Wasm4View {
   cx.window.own(() => {
     store.dispose();
   });
+  const showNotice = (message: string) => {
+    notice.set(message);
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      notice.set("");
+    }, 2_000);
+  };
+  const netplayActive = signal(false);
   const player = new Wasm4Console()
     .absolute()
     .inset(0)
@@ -68,13 +85,25 @@ function wasm4View(cx: ViewCx): Wasm4View {
     .h("100%")
     .bindHidden(computed(() => store.mode.get() !== "playing" && store.mode.get() !== "loading"))
     .onState(store.playerState)
-    .onNotice((message) => {
-      notice.set(message);
-      if (noticeTimer) clearTimeout(noticeTimer);
-      noticeTimer = setTimeout(() => {
-        notice.set("");
-      }, 2_000);
-    });
+    .onNotice(showNotice);
+  const netplay = createWasm4Netplay({
+    onStatus(status) {
+      netplayActive.set(status.active);
+      player.setNetplay(status.active, status.playerIndex);
+    },
+    onRemoteGamepad(playerIndex, mask) {
+      player.setRemoteGamepad(playerIndex, mask);
+    },
+    exportState: () => player.exportState(),
+    importState: (state) => player.importState(state),
+    onNotice: showNotice,
+  });
+  player.onLocalInput((mask) => {
+    netplay.sendLocalInput(mask);
+  });
+  cx.window.own(() => {
+    netplay.leave();
+  });
   const grid = new IconGrid().tileWidth(104).gridAutoColumns(104).gap(6).p(8).alignContent("start");
   const launch = (game: CatalogGame) => {
     void store.launch(game).then((cart) => {
@@ -159,6 +188,7 @@ function wasm4View(cx: ViewCx): Wasm4View {
         ]),
     ]);
   const back = () => {
+    netplay.leave();
     player.stop();
     store.back();
   };
@@ -248,9 +278,38 @@ function wasm4View(cx: ViewCx): Wasm4View {
       diskError(error);
     }
   };
+  const hostNetplay = async () => {
+    try {
+      const code = await netplay.host();
+      showNotice(`Hosting netplay room: ${code}`);
+    } catch (error) {
+      diskError(error);
+    }
+  };
+  const joinNetplay = async () => {
+    const code = await promptDialog("Enter a WASM-4 netplay room code:", {
+      title: "Join Netplay Room",
+      okLabel: "Join",
+      cancelLabel: "Cancel",
+      trim: true,
+      parent: cx.window,
+    });
+    if (!code) return;
+    try {
+      await netplay.join(code);
+      showNotice(`Joined netplay room: ${code}`);
+    } catch (error) {
+      diskError(error);
+    }
+  };
+  const leaveNetplay = () => {
+    netplay.leave();
+    showNotice("Left netplay room");
+  };
   // Save/Load/Restart were text buttons: no glyph, so the toolbar shows their
   // label as before. They (and the disk commands) need a running cartridge.
   const playing = computed(() => store.mode.get() === "playing");
+  const canLeaveNetplay = computed(() => playing.get() && netplayActive.get());
   const commands = {
     open: new Command("wasm4.open", "Open Cartridge…")
       .group("File")
@@ -296,6 +355,18 @@ function wasm4View(cx: ViewCx): Wasm4View {
       .group("Disk")
       .bindEnabled(playing)
       .onRun(() => clearDisk()),
+    hostNetplay: new Command("wasm4.host-netplay", "Host Netplay")
+      .group("Netplay")
+      .bindEnabled(playing)
+      .onRun(() => hostNetplay()),
+    joinNetplay: new Command("wasm4.join-netplay", "Join Netplay…")
+      .group("Netplay")
+      .bindEnabled(playing)
+      .onRun(() => joinNetplay()),
+    leaveNetplay: new Command("wasm4.leave-netplay", "Leave Netplay")
+      .group("Netplay")
+      .bindEnabled(canLeaveNetplay)
+      .onRun(leaveNetplay),
   } satisfies Wasm4Commands;
   for (const command of Object.values(commands)) cx.window.addCommand(command);
   cx.window.titleCommands([
@@ -305,6 +376,10 @@ function wasm4View(cx: ViewCx): Wasm4View {
     "wasm4.import-disk",
     "wasm4.export-disk",
     "wasm4.clear-disk",
+    "separator",
+    "wasm4.host-netplay",
+    "wasm4.join-netplay",
+    "wasm4.leave-netplay",
   ]);
   cx.window.toolbar(
     [

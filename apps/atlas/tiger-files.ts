@@ -17,9 +17,10 @@ import type { StreetClass } from "./tiger/streets.ts";
  * overview), and is read for Find and addresses only.
  */
 export interface TigerFiles {
-  format: "street";
+  format: "street" | "street-delta";
   year: number;
   streets: Blob;
+  streetsDelta?: Blob;
   graph: Blob | null;
   lines: Blob | null;
   places: Blob;
@@ -38,18 +39,29 @@ export interface TigerFiles {
 export async function tigerFilesOf(
   t: TigerMeta,
   at: (path: string) => Blob | Promise<Blob>,
+  baseAt?: (path: string) => Blob | Promise<Blob>,
 ): Promise<TigerFiles> {
+  const delta = t.delta;
+  if (delta && !baseAt) {
+    throw new Error(
+      `atlas: ${String(t.year)} street-delta disc requires base disc files (${delta.base})`,
+    );
+  }
+  const unchanged = delta ? new Set(delta.unchanged) : null;
+  const pick = (path: string): Blob | Promise<Blob> =>
+    delta && unchanged?.has(path) && baseAt ? baseAt(path) : at(path);
   const address: Record<string, Blob> = {};
-  for (const st of t.states) address[st] = await at(t.address.replace("{ss}", st));
+  for (const st of t.states) address[st] = await pick(t.address.replace("{ss}", st));
   return {
-    format: "street",
+    format: t.format,
     year: t.year,
-    streets: await at(t.streets),
-    graph: t.graph === null ? null : await at(t.graph),
-    lines: t.lines === null ? null : await at(t.lines),
-    places: await at(t.places),
-    highways: await at(t.highways),
-    ...(t.streetNames ? { streetNames: await at(t.streetNames) } : {}),
+    streets: delta && baseAt ? await baseAt(t.streets) : await at(t.streets),
+    ...(delta ? { streetsDelta: await at(delta.streetsDelta) } : {}),
+    graph: t.graph === null ? null : await pick(t.graph),
+    lines: t.lines === null ? null : await pick(t.lines),
+    places: await pick(t.places),
+    highways: await pick(t.highways),
+    ...(t.streetNames ? { streetNames: await pick(t.streetNames) } : {}),
     address,
     classes: t.classes,
   };

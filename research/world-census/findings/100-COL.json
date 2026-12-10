@@ -2,24 +2,56 @@
   "schema": 1,
   "entity": "100-COL",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads", "global-map-co"],
-      "searches": ["dcw-original", "natural-earth", "gl-5", "gl-6"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads",
+        "global-map-co"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-5",
+        "gl-6"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["igac-digital-100k", "topo-series-eastview"],
-      "searches": ["ws-2", "cdx-7", "wp-r-1", "co-ws-r2"]
+      "sources": [
+        "igac-digital-100k",
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-2",
+        "cdx-7",
+        "wp-r-1",
+        "co-ws-r2"
+      ]
     },
     "statistics": {
       "state": "found",
-      "sources": ["dane-mgn-2005", "dane-census-1993-digital-base"],
-      "searches": ["ws-3", "cdx-8", "wp-r-2", "co-ws-r1"]
+      "sources": [
+        "dane-mgn-2005",
+        "dane-census-1993-digital-base"
+      ],
+      "searches": [
+        "ws-3",
+        "cdx-8",
+        "wp-r-2",
+        "co-ws-r1"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -49,7 +81,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-14", "ia-16", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-14",
+        "ia-16",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -73,7 +110,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -115,7 +154,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -157,7 +198,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -227,7 +270,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -270,7 +315,9 @@
           "note": "repo exists; README credits the national agency"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -313,7 +360,9 @@
           "note": "IGAC FAQ: open downloads of 1:100,000 and 1:500,000"
         }
       ],
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -356,7 +405,9 @@
           "note": "DANE MGN manual: the framework links statistics to geography"
         }
       ],
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "verified": false,
       "origin": {
         "kind": "agent",
@@ -398,7 +449,9 @@
           "note": "Series table: 1:100,000 (DMA E671) DMA 1968-2009 (404 sheets); 1:10,000 IGAC 2008-2019 (3,028 sheets); 1:25,000 IGAC 1995-2018 (4,730 sheets); 1:50,000 IGAC 1959-1987 (403 sheets); 1:100,000 (Historical Series) IGAC 1959-1998 (198 sheets); 1:100,000 IGAC 2005-2016 (607 sheets); 1:200,000 IGAC 1928-1998 (100 sheets); 1:500,000 IGAC 2007-2007 (27 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -412,7 +465,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "id": "dane-census-1993-digital-base",
       "name": "DANE Censo 1993: SAIG digital census cartography (graphic base)",
       "publisher": "DANE (Departamento Administrativo Nacional de Estadística)",
@@ -509,7 +564,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["igac-digital-100k"],
+      "sources": [
+        "igac-digital-100k"
+      ],
       "note": "IGAC says paper cartography pre-1990 covers about 45% of the country; a 2002-2006 report has digital 1:100,000 for about ten departments (51%); open download since Resolution 0364 of 2012."
     },
     {
@@ -524,7 +581,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["dane-mgn-2005"],
+      "sources": [
+        "dane-mgn-2005"
+      ],
       "note": "DANE's MGN framework of 2005 (census cartography) is referenced; nothing found for 1993; downloads found are MGN 2017/2018."
     },
     {
@@ -553,7 +612,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["global-map-co"],
+      "sources": [
+        "global-map-co"
+      ],
       "note": "Repository exists for Colombia."
     },
     {
@@ -568,7 +629,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 471,572 B (VMap0 cut)."
     },
     {
@@ -947,7 +1010,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["dane-census-1993-digital-base"],
+      "sources": [
+        "dane-census-1993-digital-base"
+      ],
       "note": "Census 1993 technical memory (Col-IPUMS) describes the SAIG GIS and a digitised census graphic base; summary only, documents not opened."
     },
     {
@@ -962,7 +1027,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["igac-digital-100k"],
+      "sources": [
+        "igac-digital-100k"
+      ],
       "note": "No 1990s digital programme confirmed; a UN regional cartographic conference paper puts digital 1:100 000 coverage at about half of the national goal for 2002-2006 (supports the existing igac-digital-100k source)."
     },
     {
@@ -1007,10 +1074,14 @@
     {
       "category": "commercial",
       "language": "es",
-      "host": "catalogo.bibliotecanacional.gov.co (national library catalogue, host guessed)",
+      "host": "catalogoenlinea.bibliotecanacional.gov.co",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "error": "robots.txt disallows / (User-agent: * / Disallow: / on real OPAC host)",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)",
+        "2026-12-09 GET https://catalogoenlinea.bibliotecanacional.gov.co/robots.txt -> Disallow: /"
+      ]
     }
   ],
   "directories": {

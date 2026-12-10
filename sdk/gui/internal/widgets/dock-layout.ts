@@ -104,6 +104,7 @@ import {
 } from "./widget.ts";
 import { windowSystem } from "./window.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
+import { HandlerSlot, uncaptured } from "../listeners.ts";
 
 function assertDockLayoutSize(value: DockLayoutValue): void {
   const pending: DockTree[] = [value.root];
@@ -483,7 +484,7 @@ export class DockLayout extends Widget {
   readonly #dragKey: string | null;
   #peer: DockPeer | null = null;
   #unregisterPeer: (() => void) | null = null;
-  #onPanelAdopt: ((request: DockPanelAdoptRequest) => void) | null = null;
+  readonly #onPanelAdopt = new HandlerSlot<(request: DockPanelAdoptRequest) => void>();
   readonly #panels = new Map<string, PanelEntry>();
   #startupLayoutText = "";
   /** Whether it has a panel or a center yet. */
@@ -514,7 +515,7 @@ export class DockLayout extends Widget {
   #flyoutExit: { readonly panel: string; readonly finish: () => void } | null = null;
   #hoverTimer: Dispose | null = null;
   #shells = new Map<DockTree, Shell>();
-  #onLayoutChange: ((value: DockLayoutValue) => void) | null = null;
+  readonly #onLayoutChange = new HandlerSlot<(value: DockLayoutValue) => void>();
   #drag: DragState | null = null;
   #rendered: DockLayoutValue | null = null;
   /** One ownership scope per render. Frames and panel content built in a
@@ -531,7 +532,7 @@ export class DockLayout extends Widget {
    *  is never built. The panels that asked meanwhile. */
   #asksHeld: boolean;
   readonly #heldAsks = new Set<string>();
-  #onPanelNeeded: ((id: string) => void) | null = null;
+  readonly #onPanelNeeded = new HandlerSlot<(id: string) => void>();
   readonly #floats = new Map<string, FloatShell>();
   #floatDrag: FloatDragState | null = null;
   /** How this layout's splits size, resize, and commit (split-shell.ts). A
@@ -779,24 +780,26 @@ export class DockLayout extends Widget {
    * @wren-design
    */
   onLayoutChange(handler: (value: DockLayoutValue) => void): this {
-    this.#onLayoutChange = handler;
+    this.#onLayoutChange.set(handler);
     return this;
   }
 
   /** A panel without `content` is showing for the first time: build it and
    *  hand it over with `panelContent(id, widget)`. */
   onPanelNeeded(handler: (id: string) => void): this {
-    this.#onPanelNeeded = handler;
+    this.#onPanelNeeded.set(handler);
     // Panels already showing ask now.
-    for (const [id, entry] of this.#panels)
-      if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    uncaptured(() => {
+      for (const [id, entry] of this.#panels)
+        if (entry.built && !entry.spec.content) this.#askContent(id, entry, true);
+    });
     return this;
   }
 
   /** A panel dropped onto this layout from another DockLayout sharing its drag
    *  key (D6). Called after the panel has been docked here. */
   onPanelAdopt(handler: (request: DockPanelAdoptRequest) => void): this {
-    this.#onPanelAdopt = handler;
+    this.#onPanelAdopt.set(handler);
     return this;
   }
 
@@ -1225,7 +1228,7 @@ export class DockLayout extends Widget {
       from.closeForPeer(id);
       this.#apply((value) => dockPanel(value, id, target));
       this.#ownerWindow()?.activate();
-      this.#onPanelAdopt?.({ panel: id, from: sourceWindow, transferred: false });
+      this.#onPanelAdopt.get()?.({ panel: id, from: sourceWindow, transferred: false });
       return true;
     }
     structuralLimit("DockLayout", this.#panels.size + 1, 64);
@@ -1245,7 +1248,7 @@ export class DockLayout extends Widget {
     this.#apply((value) => dockPanel(value, id, target));
     release.finish();
     this.#ownerWindow()?.activate();
-    this.#onPanelAdopt?.({ panel: id, from: sourceWindow, transferred: true });
+    this.#onPanelAdopt.get()?.({ panel: id, from: sourceWindow, transferred: true });
     return true;
   }
 
@@ -1443,7 +1446,7 @@ export class DockLayout extends Widget {
     this.#activeLayout.set(null);
     mode.value.set(next);
     if (mode.storageKey) this.#store()?.write(mode.storageKey, serialize(next));
-    this.#onLayoutChange?.(next);
+    this.#onLayoutChange.get()?.(next);
   }
 
   // ── Rendering ─────────────────────────────────────────────────────────────
@@ -1636,7 +1639,7 @@ export class DockLayout extends Widget {
       this.#heldAsks.add(id);
       return;
     }
-    if (entry.asked || !this.#onPanelNeeded) return;
+    if (entry.asked || !this.#onPanelNeeded.get()) return;
     entry.asked = true;
     const ask = () => {
       if (this.lifecycle === "disposed" || entry.host.childNodes.length) return;
@@ -1644,7 +1647,7 @@ export class DockLayout extends Widget {
       // panel transfers to another window's DockLayout.
       root((dispose) => {
         entry.disposeScope = dispose;
-        this.#onPanelNeeded?.(id);
+        this.#onPanelNeeded.get()?.(id);
       });
     };
     if (later) queueMicrotask(ask);

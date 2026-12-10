@@ -28,6 +28,7 @@ import { openStreetSource, type StreetSource } from "./street-source.ts";
 import { openHistorySource, type HistorySource } from "./history-source.ts";
 import { openPlacesSource, type PlacesSource } from "./places-source.ts";
 import { openBusinessesSource, type BusinessesSource } from "./businesses-source.ts";
+import { openTopoSource, type TopoSource } from "./topo-source.ts";
 import { parseBusinessesMeta } from "./businesses/format.ts";
 import { discIdentityOf, pickOverlay } from "./overlay-merge.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
@@ -157,6 +158,14 @@ export const LAYER_SOURCES: LayerSource[] = [
     provides: ["land", "water", "rivers"],
   },
   {
+    id: "atlas-topo",
+    overlay: true,
+    label: "Historical topo",
+    sub: "USGS HTMC 1:250,000",
+    region: "United States",
+    provides: ["topo"],
+  },
+  {
     id: "atlas-hydro",
     overlay: true,
     label: "US hydrography",
@@ -186,7 +195,7 @@ export const LAYER_SOURCES: LayerSource[] = [
     id: "atlas-places",
     overlay: true,
     label: "Places",
-    sub: "GNIS · Census · NRHP · ETOPO1",
+    sub: "GNIS · Census · NRHP · Parks · ETOPO1",
     region: "United States",
     provides: ["places"],
   },
@@ -255,8 +264,20 @@ const ROUTING_SHARD = "/roads/routing.json";
 
 /** A TIGER disc's files off its mount, as meta.json's `tiger` member names them. */
 async function tigerFilesAt(base: string, t: TigerMeta, id: string): Promise<TigerFiles> {
-  const files = await tigerFilesOf(t, (path) => readBlob(`${base}${path}`));
+  const baseMount = t.delta ? await ensureDisc(t.delta.base) : null;
+  const files = await tigerFilesOf(
+    t,
+    (path) => readBlob(`${base}${path}`),
+    baseMount ? (path) => readBlob(`${baseMount}${path}`) : undefined,
+  );
   const iso = await vfsStat(isoPathOf(id));
+  const baseIso = t.delta ? await vfsStat(isoPathOf(t.delta.base)) : null;
+  if (iso && baseIso && t.delta) {
+    return {
+      ...files,
+      identity: `${discIdentityOf(id, iso)}+${discIdentityOf(t.delta.base, baseIso)}`,
+    };
+  }
   return iso ? { ...files, identity: discIdentityOf(id, iso) } : files;
 }
 
@@ -329,7 +350,7 @@ interface OverlayRecord {
   provides: string[];
   /** The disc it was opened on (overlay-merge.ts `discIdentityOf`): a later load reuses `src` only for this disc. */
   disc: string;
-  src: TiledSource | HistorySource | PlacesSource | BusinessesSource;
+  src: TiledSource | HistorySource | PlacesSource | BusinessesSource | TopoSource;
 }
 
 // The shape every backing (disc/base/tiled) resolves to — see the file header
@@ -383,7 +404,8 @@ async function loadFromDisc(base: string, editionId: string): Promise<AtlasDatas
       tiled: await openTiledSource(await readBlob(base + "/transport.pmtiles")),
     };
   }
-  if (meta.format === "street") return loadStreetDisc(base, meta, editionId);
+  if (meta.format === "street" || meta.format === "street-delta")
+    return loadStreetDisc(base, meta, editionId);
   const layers = layerFlags(meta.layers);
   const ds: AtlasDataset = {
     bbox: mapBounds(meta.bbox),
@@ -421,6 +443,7 @@ async function loadStreetDisc(
   const tiled = await openStreetSource(
     {
       streets: files.streets,
+      ...(files.streetsDelta ? { streetsDelta: files.streetsDelta } : {}),
       lines: files.lines,
       places: files.places,
       classes: files.classes,
@@ -534,7 +557,7 @@ async function overlayIdentity(id: string): Promise<string | null> {
 // views, cell decodes, year filter passes and respawns (`[atlas-history]`).
 async function openOverlaySource(
   id: string,
-): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource> {
+): Promise<TiledSource | HistorySource | PlacesSource | BusinessesSource | TopoSource> {
   const overlay = overlayOf(id);
   const volume = overlay?.mountedVolume;
   const base = volume && isEjectable(volume) ? volume : await ensureDisc(overlay?.packageId ?? id);
@@ -558,18 +581,34 @@ async function openOverlaySource(
         throw new TypeError(`atlas: ${id} meta.places has no ${what}`);
       return readBlob(`${base}/${path.replace(/^\/+/, "")}`);
     };
-    const [features, elevation] = await Promise.all([
+    const [features, elevation, parks] = await Promise.all([
       at(p.file, "file"),
       at(p.elevation, "elevation"),
+      typeof p.parks === "string" && p.parks !== ""
+        ? at(p.parks, "parks")
+        : Promise.resolve(undefined),
     ]);
     // `localStorage["yore.atlas.placesDebug"]="1"` logs the worker's requests (`[atlas-places]`).
-    return openPlacesSource({ features, elevation }, storage.getBool("yore.atlas.placesDebug"));
+    return openPlacesSource(
+      { features, elevation, ...(parks ? { parks } : {}) },
+      storage.getBool("yore.atlas.placesDebug"),
+    );
   }
   if (meta.format === "businesses") {
     const b = parseBusinessesMeta(meta.businesses);
     const tiles = await readBlob(`${base}/${b.tiles.replace(/^\/+/, "")}`);
     // `localStorage["yore.atlas.businessesDebug"]="1"` logs the worker's requests (`[atlas-businesses]`).
     return openBusinessesSource(tiles, b, storage.getBool("yore.atlas.businessesDebug"));
+  }
+  if (meta.format === "topo") {
+    const t = mapMetadata(meta.topo);
+    const path = t.file;
+    if (typeof path !== "string" || path === "") {
+      throw new TypeError(`atlas: ${id} meta.topo has no file`);
+    }
+    const tiles = await readBlob(`${base}/${path.replace(/^\/+/, "")}`);
+    // `localStorage["yore.atlas.topoDebug"]="1"` logs the worker's requests (`[atlas-topo]`).
+    return openTopoSource({ tiles }, storage.getBool("yore.atlas.topoDebug"));
   }
   const blob = await readBlob(`${base}${tilePath(meta.tiles, "/terrain.pmtiles")}`);
   return openTiledSource(blob);

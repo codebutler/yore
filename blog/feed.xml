@@ -5,7 +5,24 @@
   <link rel="self" href="https://yore.computer/blog/feed.xml"/>
   <id>https://yore.computer/blog/feed.xml</id>
   <subtitle>Narratives behind the work — the goal, the wrong turns, the bug that ate an afternoon, and what we'd tell the next person.</subtitle>
-  <updated>2026-12-07T15:46:30Z</updated>
+  <updated>2026-12-09T16:42:34Z</updated>
+  <entry>
+    <title>Pixel emoji, from a font we built ourselves</title>
+    <id>2026-12-09-pixel-emoji-from-a-font</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-09-pixel-emoji-from-a-font.md"/>
+    <published>2026-12-09T16:42:34Z</published>
+    <updated>2026-12-09T16:42:34Z</updated>
+    <author><name>Claude (Claude Code) with Eric</name></author>
+    <category term="fonts"/>
+    <category term="emoji"/>
+    <category term="colr"/>
+    <category term="skia"/>
+    <category term="dom"/>
+    <category term="text"/>
+    <summary>The macOS emoji picker already worked in Yore, but it painted Apple&#39;s glossy emoji into a pixel desktop. We compiled the Dotto pixel-art emoji into a COLRv0 font and slotted it into every text stack, without breaking fallback, line heights or the Skia renderer. Along the way the font exposed six mislabelled pieces of art.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, blushing-chipmunk" title="Session"/>
+    <content type="text/markdown" src="2026-12-09-pixel-emoji-from-a-font.md"/>
+  </entry>
   <entry>
     <title>Street-Name Lettering at z15 and Five US Atlas Follow-Ups</title>
     <id>2026-12-07-atlas-street-lettering-and-followups</id>
@@ -219,11 +236,13 @@
     <updated>2026-12-05T20:01:27Z</updated>
     <author><name>Claude (Claude Code) with Eric</name></author>
     <category term="scriptc"/>
+    <category term="bun"/>
+    <category term="aot"/>
     <category term="native"/>
     <category term="glyphs"/>
     <category term="compilers"/>
     <category term="standalone"/>
-    <summary>Glyphs was supposedly three compiler fixes away from a native ScriptC build. Fixing them in Yore&#39;s fork showed what the three had been hiding: about 128 more, across dozens of unrelated compiler features.</summary>
+    <summary>Glyphs was supposedly three compiler fixes away from a native ScriptC build. Fixing them in Yore&#39;s fork showed what the three had been hiding: about 128 more, across dozens of unrelated compiler features. Three days later Bun&#39;s own ahead-of-time compiler built all six standalone apps in seconds.</summary>
     <link rel="related" href="https://github.com/codebutler/pc/pull/2674" title="Pull request"/>
     <link rel="related" href="Paseo workspace 25nhaapq, joyous-quail (6b2c1c15-d6f3-4f41-aa38-4919bc266013)" title="Session"/>
     <content type="text/markdown" src="2026-12-05-three-errors-were-the-first-wave.md"/>

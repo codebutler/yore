@@ -231,3 +231,66 @@ describe("proxy dns second zone", () => {
     );
   });
 });
+
+describe("proxy dns M8 zones (files.internal & mail.internal)", () => {
+  beforeEach(() => {
+    resetProxyRegistryForTests();
+    rebuildProxyTable({
+      filer: {
+        proxy: {
+          identity: IDENTITY_YORE,
+          listen: [{ port: 5640, protocol: "9p" }],
+          dns: { zone: "files.internal" },
+          module: () =>
+            fixturePromise(() => ({
+              async handleConnection() {},
+            })),
+        },
+      },
+      mail: {
+        proxy: {
+          identity: IDENTITY_YORE,
+          listen: [
+            { port: 25, protocol: "smtp" },
+            { port: 587, protocol: "smtp" },
+            { port: 143, protocol: "imap" },
+          ],
+          dns: { zone: "mail.internal" },
+          module: () =>
+            fixturePromise(() => ({
+              async handleConnection() {},
+            })),
+        },
+      },
+    });
+  });
+
+  test("smtp/imap/files/neighbors service labels resolve to gateway", () => {
+    expect(answerProxyDns("smtp.mail.internal", "A", { gatewayIp: "10.0.2.1" })).toEqual({
+      type: "A",
+      ip: "10.0.2.1",
+      ttl: 60,
+    });
+    expect(answerProxyDns("imap.mail.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
+      type: "AAAA",
+      ip: "fdcb:0:0:2::1",
+      ttl: 60,
+    });
+    expect(answerProxyDns("neighbors.files.internal", "A", { gatewayIp: "10.0.2.1" })).toEqual({
+      type: "A",
+      ip: "10.0.2.1",
+      ttl: 60,
+    });
+    expect(answerProxyDns("files.internal", "AAAA", { gatewayIp6: "fdcb:0:0:2::1" })).toEqual({
+      type: "AAAA",
+      ip: "fdcb:0:0:2::1",
+      ttl: 60,
+    });
+  });
+
+  test("key-bearing names under files.internal and mail.internal resolve to yore6 AAAA", () => {
+    const expected = toIpv6(IDENTITY_YORE, KEY);
+    expect(answerProxyDns(`${nodeName("alice")}.files.internal`, "AAAA")?.ip).toBe(expected);
+    expect(answerProxyDns(`${nodeName("alice")}.mail.internal`, "AAAA")?.ip).toBe(expected);
+  });
+});

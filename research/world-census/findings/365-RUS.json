@@ -2,35 +2,68 @@
   "schema": 1,
   "entity": "365-RUS",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "ru"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "vmap1"],
-      "searches": ["en-global-1", "en-global-2", "ru-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "vmap1"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "ru-global-1"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-nma-1", "ru-nma-1", "r-ru-nma-1"],
+      "searches": [
+        "en-nma-1",
+        "ru-nma-1",
+        "r-ru-nma-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "ru-statistics-1", "r-ru-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "ru-statistics-1",
+        "r-ru-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["rlc-fsu-boundaries"],
-      "searches": ["en-historical-gis-1", "ru-historical-gis-1", "r-en-historical-gis-1"]
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
+      "searches": [
+        "en-historical-gis-1",
+        "ru-historical-gis-1",
+        "r-en-historical-gis-1"
+      ]
     },
     "commercial": {
       "state": "found",
-      "sources": ["2gis", "tele-atlas-russia-2005", "avtosputnik", "moscow-atlas-agt-2006"],
+      "sources": [
+        "2gis",
+        "tele-atlas-russia-2005",
+        "avtosputnik",
+        "moscow-atlas-agt-2006"
+      ],
       "searches": [
         "ru-commercial-1",
         "ru-commercial-2",
@@ -71,7 +104,10 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-academic-1", "ru-academic-1"],
+      "searches": [
+        "en-academic-1",
+        "ru-academic-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -81,7 +117,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -123,7 +161,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -165,7 +205,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -207,7 +249,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap1",
       "globalId": "vmap1",
       "name": "Vector Map Level 1 (VMap1), public libraries",
@@ -278,7 +322,10 @@
           "note": "Novosibirsk CDs before 1999; first DoubleGIS release 25 Apr 1999; 15,000 free CDs 2002; Omsk, Tomsk, Barnaul, Novokuznetsk 2004; Chelyabinsk, Perm 2007"
         }
       ],
-      "languages": ["ru", "en"],
+      "languages": [
+        "ru",
+        "en"
+      ],
       "verified": true,
       "caveats": "City by city (Novosibirsk first, Siberian and Urals cities); not national. CD editions only survive as citations; detail and format of the 1999 CD not established. Wikipedia (read 2026-11-24) gives no exact year for the earlier Novosibirsk map CDs.",
       "origin": {
@@ -325,7 +372,10 @@
           "note": "Tele Atlas takes over Navmaps databases, Dec 2006"
         }
       ],
-      "languages": ["en", "ru"],
+      "languages": [
+        "en",
+        "ru"
+      ],
       "verified": true,
       "caveats": "Search-result summaries only. Navmaps was the earlier Russian navigation-map provider; its own disc products were not located.",
       "origin": {
@@ -372,7 +422,9 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -415,7 +467,10 @@
           "note": "University of Toronto Map & Data Library catalogue record (HEAD 200); atlas with CD, 2006"
         }
       ],
-      "languages": ["ru", "en"],
+      "languages": [
+        "ru",
+        "en"
+      ],
       "verified": true,
       "caveats": "Contents of the CD not described in the record; catalogue only.",
       "origin": {
@@ -444,7 +499,9 @@
       "licence": null,
       "caveats": "Disc image only on archive.org (about 691 MB); licence not stated. City coverage is partial (90 cities).",
       "verified": true,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "ingit-all-cities-2002",
       "name": "Все города России 2002 (Большая Энциклопедия Географических Карт, GWCY-01/02)",
       "publisher": "Ingit (ИНГИТ)",
@@ -487,7 +544,9 @@
       "licence": null,
       "caveats": "Disc image only (about 691 MB); licence not stated.",
       "verified": true,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "ingit-all-maps-2002",
       "name": "Все карты России 2002 (GWRU-01/02)",
       "publisher": "Ingit (ИНГИТ)",
@@ -529,7 +588,9 @@
       "licence": null,
       "caveats": "Disc image only (about 761 MB). Disc number suggests December 2000 pressing.",
       "verified": true,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "ingit-nw-russia-2001",
       "name": "Электронный атлас автодорог. Северо-Западная Россия 2.0 (RASZ-12/00)",
       "publisher": "Ingit (ИНГИТ)",
@@ -572,7 +633,9 @@
       "licence": null,
       "caveats": "Item has only a title and scans of a disc; contents not inspected.",
       "verified": false,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "ingit-discovery-atlases-2003",
       "name": "Атласы автодорог. Дискавери. Урал, Сибирь, Дальний Восток (Фирма Ингит, 2003)",
       "publisher": "Ingit (ИНГИТ)",
@@ -615,7 +678,9 @@
       "licence": null,
       "caveats": "Item description gives no detail level. St Petersburg only.",
       "verified": true,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "russobit-spb-2004",
       "name": "Санкт-Петербург 2004: электронная карта нового поколения",
       "publisher": "Руссобит-М",
@@ -658,7 +723,9 @@
       "licence": null,
       "caveats": "Complements the existing 2gis source: the 2007 disc is a real obtainable image. Licence is proprietary; the app is a directory-plus-map, not an open dataset.",
       "verified": true,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "2gis-novosibirsk-1999",
       "name": "DoubleGIS first CD (Novosibirsk, 1999) and 2007 regional disc",
       "publisher": "DoubleGIS (ДубльГИС)",
@@ -705,7 +772,9 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -785,7 +854,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["2gis"],
+      "sources": [
+        "2gis"
+      ],
       "note": "First DoubleGIS release 25 Apr 1999; first-CD name and contents not found."
     },
     {
@@ -800,7 +871,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["moscow-atlas-agt-2006"],
+      "sources": [
+        "moscow-atlas-agt-2006"
+      ],
       "note": "No trace of Ingit, Megapolis or Roskartografiya digital products in results; only a 2006 atlas+CD record (Toronto) and CIA/Princeton paper-map material."
     },
     {
@@ -829,7 +902,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["avtosputnik"],
+      "sources": [
+        "avtosputnik"
+      ],
       "note": "Company Navigation Systems; Tele Atlas maps; no founding year found."
     },
     {
@@ -858,7 +933,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["tele-atlas-russia-2005"],
+      "sources": [
+        "tele-atlas-russia-2005"
+      ],
       "note": "Moscow Apr 2005, St Petersburg autumn 2005; Navmaps taken over Dec 2006."
     },
     {
@@ -873,7 +950,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["vmap1"],
+      "sources": [
+        "vmap1"
+      ],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -1057,7 +1136,9 @@
         "region": "e-europe"
       },
       "note": "Retried 2026-11-24 (was blocked: host timeouts on first pass): HTTP 200, 7 raw matches, top non-CIA titles: Петроград. План города Петрограда, исправленный на 1916; Северо-Западная Россия версия 2.0 (2001); Российские топо карты PRO (3.0.4, Android 2.3.3); Российские топо карты PRO (7.0.0, Android 5.0). Relevant item recorded as a source.",
-      "sources": ["ingit-nw-russia-2001"]
+      "sources": [
+        "ingit-nw-russia-2001"
+      ]
     },
     {
       "id": "ru-academic-1",
@@ -1131,7 +1212,9 @@
       "language": "ru",
       "category": "archive",
       "result": "hit",
-      "sources": ["russobit-spb-2004"],
+      "sources": [
+        "russobit-spb-2004"
+      ],
       "note": "Russobit-M St Petersburg 2004 disc.",
       "origin": {
         "kind": "agent",
@@ -1146,7 +1229,9 @@
       "language": "ru",
       "category": "archive",
       "result": "hit",
-      "sources": ["2gis-novosibirsk-1999"],
+      "sources": [
+        "2gis-novosibirsk-1999"
+      ],
       "note": "DoubleGIS 2007 regional disc image and later issues.",
       "origin": {
         "kind": "agent",
@@ -1221,7 +1306,9 @@
       "language": "ru",
       "category": "commercial",
       "result": "hit",
-      "sources": ["2gis"],
+      "sources": [
+        "2gis"
+      ],
       "note": "Project launched in Novosibirsk 1999, first versions sold on CD.",
       "origin": {
         "kind": "agent",
@@ -1266,7 +1353,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot); Russian historical GIS found covers 18th-20th century only.",
       "origin": {
         "kind": "agent",
@@ -1301,7 +1390,9 @@
       "attempts": [
         "2026-11-24 curl robots.txt timeout 15s",
         "2026-11-24 curl robots.txt timeout 12s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:34Z nlr.ru & primo.nlr.ru https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://primo.nlr.ru/robots.txt -> curl 28 (timeout)"
       ]
     },
     {

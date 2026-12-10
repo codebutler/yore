@@ -6,9 +6,8 @@
 //   nvram         — opaque non-volatile settings memory (a Mac's PRAM)
 //
 // Formerly IndexedDB `yore-machines` (vms + snapshots). Phase 2 of the VFS
-// storage plan: bytes and metadata live in the filesystem so Filer can see
-// / trash them, matching base images in image-store.ts. On first use we
-// deleteDatabase("yore-machines") — no cross-version migrate (toy posture).
+// storage plan moved bytes and metadata into the filesystem so Filer can see /
+// trash them, matching base images in image-store.ts.
 // Persistent disks (phase 5): base images stay pristine under
 // /Home/Library/machines/<imageId>/; per-VM dirties live in disks/hda.
 // The manager flushes that overlay on a timer, on Power Off, and on pagehide.
@@ -161,34 +160,6 @@ export function isVmRecord(v: unknown): v is VmRecord {
 type Vfs = typeof VfsModule;
 const vfs = (): Promise<Vfs> => import("../../sdk/system/files.ts");
 
-const LEGACY_DB = "yore-machines";
-let legacyWipe: Promise<void> | null = null;
-
-/** One-shot drop of the pre-VFS IndexedDB. No migrate — toy posture (L9). */
-function wipeLegacyIdb(): Promise<void> {
-  if (legacyWipe) return legacyWipe;
-  legacyWipe = (async () => {
-    try {
-      if (typeof indexedDB === "undefined") return;
-      await new Promise<void>((resolve) => {
-        const req = indexedDB.deleteDatabase(LEGACY_DB);
-        req.onsuccess = () => {
-          resolve();
-        };
-        req.onerror = () => {
-          resolve();
-        };
-        req.onblocked = () => {
-          resolve();
-        };
-      });
-    } catch {
-      /* ignore */
-    }
-  })();
-  return legacyWipe;
-}
-
 async function mkdirp(v: Vfs, dir: string): Promise<void> {
   const parts = dir.split("/").filter(Boolean);
   let cur = "";
@@ -225,7 +196,6 @@ async function writeVmJson(v: Vfs, rec: VmRecord): Promise<void> {
 }
 
 export async function listVms(): Promise<VmRecord[]> {
-  await wipeLegacyIdb();
   const v = await vfs();
   if (!(await v.stat(vmsDir()))) return [];
   const entries = await v.list(vmsDir()).catch(() => []);
@@ -243,7 +213,6 @@ export async function createVm(opts: {
   backendId: string;
   profileId: string;
 }): Promise<VmRecord> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const taken = (await listVms()).map((vm) => vm.name);
   const rec = makeVmRecord(
@@ -255,7 +224,6 @@ export async function createVm(opts: {
 }
 
 export async function renameVm(id: string, name: string): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const rec = await readVmJson(v, id);
   if (!rec) return;
@@ -268,7 +236,6 @@ export async function updateVmSettings(
   id: string,
   patch: { name?: string; overrides: Record<string, unknown> | null },
 ): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const rec = await readVmJson(v, id);
   if (!rec) return;
@@ -280,7 +247,6 @@ export async function updateVmSettings(
 }
 
 export async function markBooted(id: string, now: number): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const rec = await readVmJson(v, id);
   if (!rec) return;
@@ -288,7 +254,6 @@ export async function markBooted(id: string, now: number): Promise<void> {
 }
 
 export async function deleteVm(id: string): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const dir = vmDir(id);
   if (await v.stat(dir)) await v.moveToTrash(dir);
@@ -299,7 +264,6 @@ export async function deleteVm(id: string): Promise<void> {
  * e.g. TinyEMU) clear any prior snapshot instead of storing a useless file.
  */
 export async function saveSnapshot(vmId: string, blob: Blob | null | undefined): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   if (!blob || blob.size === 0) {
     await deleteSnapshot(vmId);
@@ -317,7 +281,6 @@ export async function saveSnapshot(vmId: string, blob: Blob | null | undefined):
 }
 
 export async function loadSnapshot(vmId: string): Promise<Blob | undefined> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmSnapshotPath(vmId);
   const st = await v.stat(path);
@@ -332,7 +295,6 @@ export async function loadSnapshot(vmId: string): Promise<Blob | undefined> {
 }
 
 export async function deleteSnapshot(vmId: string): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmSnapshotPath(vmId);
   if (await v.stat(path)) await v.remove(path);
@@ -343,7 +305,6 @@ export async function deleteSnapshot(vmId: string): Promise<void> {
  * prior overlay — same posture as saveSnapshot for backends with no disk.
  */
 export async function saveDiskOverlay(vmId: string, blob: Blob | null | undefined): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   if (!blob || blob.size === 0) {
     await deleteDiskOverlay(vmId);
@@ -361,7 +322,6 @@ export async function saveDiskOverlay(vmId: string, blob: Blob | null | undefine
 }
 
 export async function loadDiskOverlay(vmId: string): Promise<Blob | undefined> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmDiskPath(vmId);
   const st = await v.stat(path);
@@ -379,7 +339,6 @@ export async function loadDiskOverlay(vmId: string): Promise<Blob | undefined> {
  *  that has not written its NVRAM this session still has the last one. */
 export async function saveNvram(vmId: string, blob: Blob): Promise<void> {
   if (blob.size === 0) return;
-  await wipeLegacyIdb();
   const v = await vfs();
   await mkdirp(v, vmDir(vmId));
   await v.write(vmNvramPath(vmId), {
@@ -393,7 +352,6 @@ export async function saveNvram(vmId: string, blob: Blob): Promise<void> {
 }
 
 export async function loadNvram(vmId: string): Promise<Blob | undefined> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmNvramPath(vmId);
   const st = await v.stat(path);
@@ -407,14 +365,12 @@ export async function loadNvram(vmId: string): Promise<Blob | undefined> {
 }
 
 export async function deleteNvram(vmId: string): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmNvramPath(vmId);
   if (await v.stat(path)) await v.remove(path);
 }
 
 export async function deleteDiskOverlay(vmId: string): Promise<void> {
-  await wipeLegacyIdb();
   const v = await vfs();
   const path = vmDiskPath(vmId);
   if (await v.stat(path)) await v.remove(path);

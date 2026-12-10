@@ -29,12 +29,20 @@ export interface ShareRecord {
   localSeq: number;
   /** Last known synced entry per relative path. */
   synced: Record<string, SyncEntry>;
+  /** Last acknowledged vector clock per known peer pubkey (for tombstone GC). */
+  peerClocks?: Record<string, VectorClock>;
   lastSyncAt: number | null;
 }
 
 // These fields were added after the original on-disk share format. Keep
 // their absence visible until loadShare applies the established migration.
-type BackfilledShareFields = "vectorClock" | "localSeq" | "synced" | "lastSyncAt" | "roomId";
+type BackfilledShareFields =
+  | "vectorClock"
+  | "localSeq"
+  | "synced"
+  | "peerClocks"
+  | "lastSyncAt"
+  | "roomId";
 type StoredShareRecord = Omit<ShareRecord, BackfilledShareFields> &
   Partial<Pick<ShareRecord, BackfilledShareFields>>;
 
@@ -80,6 +88,7 @@ export async function loadShare(id: string): Promise<ShareRecord | null> {
       vectorClock: stored.vectorClock || {},
       localSeq: stored.localSeq || 0,
       synced: stored.synced || {},
+      peerClocks: stored.peerClocks || {},
       lastSyncAt: stored.lastSyncAt ?? null,
       roomId: stored.roomId ?? "",
     };
@@ -142,7 +151,9 @@ export async function ensureLocalRoot(localRoot: string, name: string): Promise<
   void name;
 }
 
-export function stagingPath(shareId: string, relPath: string): string {
+export function stagingPath(shareId: string, relPath: string, hash?: string): string {
   const safe = relPath.replace(/\//g, "__");
-  return `${shareDir(shareId)}/staging/${safe}.part`;
+  const safeHash = hash ? hash.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16) : "";
+  const suffix = safeHash ? `.${safeHash}` : "";
+  return `${shareDir(shareId)}/staging/${safe}${suffix}.part`;
 }

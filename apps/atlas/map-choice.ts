@@ -40,7 +40,7 @@ function alternateOf(c: MapChoice): string | null {
 
 /** The years the timeline reaches. */
 export const YEAR_MIN = 1790;
-export const YEAR_MAX = 2025;
+export const YEAR_MAX = 2026;
 
 const DETAILED = "atlas-data";
 

@@ -2,24 +2,48 @@
   "schema": 1,
   "entity": "101-VEN",
   "status": "complete",
-  "researchedBy": ["latam"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "es"],
+  "researchedBy": [
+    "latam"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "es"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "diva-gis-roads"],
-      "searches": ["dcw-original", "natural-earth", "gl-4", "gl-5"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "diva-gis-roads"
+      ],
+      "searches": [
+        "dcw-original",
+        "natural-earth",
+        "gl-4",
+        "gl-5"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["topo-series-eastview"],
-      "searches": ["ws-2", "cdx-6", "wp-r-1"]
+      "sources": [
+        "topo-series-eastview"
+      ],
+      "searches": [
+        "ws-2",
+        "cdx-6",
+        "wp-r-1"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["cdx-7", "wp-r-2"]
+      "searches": [
+        "cdx-7",
+        "wp-r-2"
+      ]
     },
     "historical-gis": {
       "state": "none-found",
@@ -34,7 +58,9 @@
     },
     "commercial": {
       "state": "found",
-      "sources": ["esta-es-venezuela-cd-2000"],
+      "sources": [
+        "esta-es-venezuela-cd-2000"
+      ],
       "searches": [
         "ws-1",
         "ws-3",
@@ -48,7 +74,12 @@
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-13", "ia-15", "ia-r-en-b", "ia-r-es-b"]
+      "searches": [
+        "ia-13",
+        "ia-15",
+        "ia-r-en-b",
+        "ia-r-es-b"
+      ]
     },
     "academic": {
       "state": "none-found",
@@ -72,7 +103,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -114,7 +147,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -156,7 +191,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -226,7 +263,9 @@
           "note": "HEAD 200 on the per-country road file"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -269,7 +308,9 @@
           "note": "Series table: 1:25,000 IGVSB 1952-2000 (4,974 sheets); 1:100,000 IGVSB 1962-1991 (345 sheets); 1:250,000 IGVSB 1970-1993 (39 sheets)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "origin": {
         "kind": "agent",
@@ -283,7 +324,9 @@
       "routing": "unknown",
       "names": "unknown",
       "addressRanges": "unknown",
-      "languages": ["es"],
+      "languages": [
+        "es"
+      ],
       "id": "esta-es-venezuela-cd-2000",
       "name": "Esta Es Venezuela (multimedia CD-ROM)",
       "publisher": "Distribuidora Reymered / Aula Siglo XXI",
@@ -418,7 +461,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["diva-gis-roads"],
+      "sources": [
+        "diva-gis-roads"
+      ],
       "note": "HEAD 200, 346,411 B (VMap0 cut)."
     },
     {
@@ -573,7 +618,9 @@
         "kind": "agent",
         "region": "latam"
       },
-      "sources": ["esta-es-venezuela-cd-2000"],
+      "sources": [
+        "esta-es-venezuela-cd-2000"
+      ],
       "note": "18 result(s) at 2026-11-25T01:28Z; first 12 reviewed. Found 'Esta Es Venezuela CD' (2000), a multimedia CD-ROM image whose maps are based on Cartografía Nacional (item metadata read)."
     },
     {
@@ -814,10 +861,14 @@
     {
       "category": "commercial",
       "language": "es",
-      "host": "catalogo.bn.gob.ve (national library catalogue, host guessed)",
+      "host": "bibliotecadigital.bnv.gob.ve",
       "query": "map CD-ROM / digital map catalogue search",
-      "error": "no connection: the guessed host does not resolve or refuses connections, so no catalogue endpoint was found",
-      "attempts": ["2026-11-24 GET /robots.txt -> curl 000 (no connection)"]
+      "error": "connection timed out on search / catalogue query (robots.txt 404)",
+      "attempts": [
+        "2026-11-24 GET /robots.txt -> curl 000 (no connection)",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 6 (could not resolve host)",
+        "2026-12-09 GET https://bibliotecadigital.bnv.gob.ve/?s=mapa+cd -> curl 28 (timeout)"
+      ]
     }
   ],
   "directories": {

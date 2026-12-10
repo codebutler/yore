@@ -376,7 +376,7 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
   // From 2022 the Census Bureau files Connecticut by its nine planning
   // regions in place of its eight counties; Help carries the note verbatim.
-  ...Array.from({ length: 2025 - 2007 + 1 }, (_, i) =>
+  ...Array.from({ length: 2026 - 2007 + 1 }, (_, i) =>
     tigerShp(2007 + i, null, 2007 + i >= 2022 ? CT_PLANNING_REGIONS : null),
   ),
 ]);

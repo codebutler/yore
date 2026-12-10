@@ -213,6 +213,30 @@ describe("createWriter", () => {
     await w.close();
   });
 
+  test("size and stored size stay in agreement when truncate persistence fails or deferred writes truncate and flush", async () => {
+    const store = memStore();
+    const w = await createWriter("/Home/x.bin", store, { append: false });
+    await w.write(new Blob(["0123456789"]));
+    const save = store.save.bind(store);
+    store.save = () => Promise.reject(Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }));
+    expect(await w.truncate(4).catch((e: unknown) => e)).toMatchObject({ code: "ENOSPC" });
+    expect([w.size, store.saved?.size]).toEqual([10, 10]);
+    store.save = save;
+    await w.close();
+
+    const deferred = await createWriter("/Home/y.bin", store, {
+      append: false,
+      deferPersistence: true,
+    });
+    await deferred.write(new Blob(["abcdef"]));
+    expect(deferred.size).toBe(6);
+    await deferred.truncate(2);
+    expect(deferred.size).toBe(2);
+    await deferred.flush();
+    expect([deferred.size, store.saved?.size]).toEqual([2, 2]);
+    await deferred.close();
+  });
+
   test("a write that cannot be stored is forgotten, and a retry stores it once", async () => {
     const store = memStore();
     const w = await createWriter("/Home/x.bin", store, { append: false });

@@ -97,5 +97,86 @@
     "no-unused-expressions": "error",
     "no-unused-vars": "error",
     "no-useless-constructor": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["apps/**/*.ts", "apps/**/*.tsx", "apps/**/*.js", "apps/**/*.mjs"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "indexedDB",
+            "message": "Apps must not use raw indexedDB; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "webkitIndexedDB",
+            "message": "Apps must not use raw indexedDB; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "mozIndexedDB",
+            "message": "Apps must not use raw indexedDB; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "msIndexedDB",
+            "message": "Apps must not use raw indexedDB; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBFactory",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBDatabase",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBRequest",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBOpenDBRequest",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBTransaction",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBObjectStore",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBIndex",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBCursor",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBCursorWithValue",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBKeyRange",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          },
+          {
+            "name": "IDBVersionChangeEvent",
+            "message": "Apps must not use raw IndexedDB APIs; use sdk/system/files.ts (VFS/openWrite) or sdk/system/database.ts."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "apps/**/*.test.js",
+        "apps/**/*.test.mjs"
+      ],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    }
+  ]
 }

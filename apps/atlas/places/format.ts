@@ -450,3 +450,327 @@ export function sampleCell(
 export function cellOf(lon: number, lat: number): [number, number] {
   return [Math.floor(lon), Math.floor(lat)];
 }
+
+// --- Park polygons (ATP1) ---------------------------------------------------
+
+// PhoneDisc Streets '97 US_PARKS / PARKS polygon container:
+//   [0..4]   magic "ATP1"
+//   [4..8]   u32 count (parks)
+//   [8..12]  u32 ringCount
+//   [12..16] u32 pointCount
+//   [16..20] u32 uncompressed body byte length
+//   [20..]   deflate-raw body:
+//     u32 count, u32 ringCount, u32 pointCount
+//     names:  count × (uvarint len + UTF-8 bytes)
+//     states: count × (uvarint len + UTF-8 bytes)
+//     tier:   count bytes (0 = national / US_PARKS, 1 = local / PARKS)
+//     ringsPerPark: count × uvarint
+//     ringHole:     ringCount bytes (0 = outer, 1 = hole)
+//     ringPts:      ringCount × uvarint
+//     points:       per ring, delta-encoded zigzag varints in E6 microdegrees
+
+export const PARKS_MAGIC = "ATP1";
+/** PhoneDisc Streets '97 publication year; park polygons apply to maps from 1996 onward. */
+export const PARKS_PUBLISHED_YEAR = 1996;
+const E6 = 1e6;
+const PARKS_HEADER_BYTES = 20;
+
+/** Tier 0 = national parks and forests (US_PARKS); tier 1 = local/state parks (PARKS). */
+export type ParkTier = 0 | 1;
+
+/** One ring of a park multi-polygon, coordinates in degrees. */
+export interface ParkRing {
+  readonly hole?: boolean;
+  readonly lon: readonly number[];
+  readonly lat: readonly number[];
+}
+
+/** One park record passed to `encodeParks`. */
+export interface ParkRow {
+  readonly name: string;
+  readonly state: string;
+  readonly tier: ParkTier;
+  readonly rings: readonly ParkRing[];
+}
+
+/** Header summary read from the uncompressed ATP1 prefix. */
+export interface ParksHeader {
+  readonly count: number;
+  readonly ringCount: number;
+  readonly pointCount: number;
+  readonly rawLength: number;
+  readonly bodyOffset: number;
+}
+
+/** Decoded park polygons held by the Places worker. */
+export interface ParksTable {
+  readonly count: number;
+  readonly name: readonly string[];
+  readonly state: readonly string[];
+  readonly tier: Uint8Array;
+  readonly west: Float64Array;
+  readonly south: Float64Array;
+  readonly east: Float64Array;
+  readonly north: Float64Array;
+  readonly ringStart: Uint32Array;
+  readonly ringHole: Uint8Array;
+  readonly ptStart: Uint32Array;
+  readonly xy: Float64Array;
+}
+
+function writeVarint(out: number[], value: number): void {
+  if (!Number.isInteger(value) || value < 0)
+    throw new RangeError(`parks: invalid varint ${String(value)}`);
+  let v = value;
+  while (v >= 0x80) {
+    out.push((v % 0x80) | 0x80);
+    v = Math.floor(v / 0x80);
+  }
+  out.push(v);
+}
+
+function encodeZigZag(n: number): number {
+  return n >= 0 ? n * 2 : -n * 2 - 1;
+}
+
+function decodeZigZag(u: number): number {
+  return (u & 1) !== 0 ? -((u + 1) / 2) : u / 2;
+}
+
+function parkSortBounds(r: ParkRow): [number, number] {
+  let west = Infinity;
+  let south = Infinity;
+  for (const ring of r.rings) {
+    for (let i = 0; i < ring.lon.length; i++) {
+      const x = atIndex(ring.lon, i);
+      const y = atIndex(ring.lat, i);
+      if (x < west) west = x;
+      if (y < south) south = y;
+    }
+  }
+  return [Number.isFinite(west) ? west : 0, Number.isFinite(south) ? south : 0];
+}
+
+/** Encodes park polygons into an `ATP1` container using deflate-raw on the body. */
+export function encodeParks(
+  rows: readonly ParkRow[],
+  deflate: (raw: Uint8Array) => Uint8Array,
+): Uint8Array {
+  const ordered = [...rows].sort((a, b) => {
+    const t = a.tier - b.tier;
+    if (t !== 0) return t;
+    const s = byText(a.state, b.state);
+    if (s !== 0) return s;
+    const n = byText(a.name, b.name);
+    if (n !== 0) return n;
+    const [aw, as] = parkSortBounds(a);
+    const [bw, bs] = parkSortBounds(b);
+    return aw - bw || as - bs || a.rings.length - b.rings.length;
+  });
+
+  const enc = new TextEncoder();
+  let ringCount = 0;
+  let pointCount = 0;
+  for (const row of ordered) {
+    ringCount += row.rings.length;
+    for (const ring of row.rings) {
+      if (ring.lon.length !== ring.lat.length)
+        throw new RangeError(`parks: ring ${row.name} lon/lat length mismatch`);
+      pointCount += ring.lon.length;
+    }
+  }
+
+  const body: number[] = [];
+  const pushU32 = (v: number) => {
+    body.push(v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff);
+  };
+  pushU32(ordered.length);
+  pushU32(ringCount);
+  pushU32(pointCount);
+
+  for (const row of ordered) {
+    const b = enc.encode(row.name);
+    writeVarint(body, b.length);
+    for (const byte of b) body.push(byte);
+  }
+  for (const row of ordered) {
+    const b = enc.encode(row.state);
+    writeVarint(body, b.length);
+    for (const byte of b) body.push(byte);
+  }
+  for (const row of ordered) body.push(row.tier);
+  for (const row of ordered) writeVarint(body, row.rings.length);
+
+  for (const row of ordered) {
+    for (const ring of row.rings) body.push(ring.hole ? 1 : 0);
+  }
+  for (const row of ordered) {
+    for (const ring of row.rings) writeVarint(body, ring.lon.length);
+  }
+  for (const row of ordered) {
+    for (const ring of row.rings) {
+      let prevX = 0;
+      let prevY = 0;
+      for (let i = 0; i < ring.lon.length; i++) {
+        const px = Math.round(atIndex(ring.lon, i) * E6);
+        const py = Math.round(atIndex(ring.lat, i) * E6);
+        writeVarint(body, encodeZigZag(px - prevX));
+        writeVarint(body, encodeZigZag(py - prevY));
+        prevX = px;
+        prevY = py;
+      }
+    }
+  }
+
+  const raw = new Uint8Array(body);
+  const compressed = deflate(raw);
+  const out = new Uint8Array(PARKS_HEADER_BYTES + compressed.length);
+  for (let i = 0; i < 4; i++) out[i] = PARKS_MAGIC.charCodeAt(i);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(4, ordered.length, true);
+  dv.setUint32(8, ringCount, true);
+  dv.setUint32(12, pointCount, true);
+  dv.setUint32(16, raw.length, true);
+  out.set(compressed, PARKS_HEADER_BYTES);
+  return out;
+}
+
+/** Validates and reads the 20-byte `ATP1` header before inflating the body. */
+export function readParksHeader(bytes: Uint8Array): ParksHeader {
+  if (bytes.length < PARKS_HEADER_BYTES)
+    throw new TypeError(`parks: truncated header (${String(bytes.length)} bytes)`);
+  const magic = String.fromCharCode(
+    atIndex(bytes, 0),
+    atIndex(bytes, 1),
+    atIndex(bytes, 2),
+    atIndex(bytes, 3),
+  );
+  if (magic !== PARKS_MAGIC) throw new TypeError(`parks: magic ${JSON.stringify(magic)}`);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return {
+    count: dv.getUint32(4, true),
+    ringCount: dv.getUint32(8, true),
+    pointCount: dv.getUint32(12, true),
+    rawLength: dv.getUint32(16, true),
+    bodyOffset: PARKS_HEADER_BYTES,
+  };
+}
+
+/** Decodes an inflated `ATP1` body payload into columnar arrays. */
+export function decodeParksBody(raw: Uint8Array): ParksTable {
+  if (raw.length < 12) throw new TypeError(`parks: truncated body (${String(raw.length)} bytes)`);
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const count = dv.getUint32(0, true);
+  const ringCount = dv.getUint32(4, true);
+  const pointCount = dv.getUint32(8, true);
+  let off = 12;
+
+  const readVarint = (): number => {
+    let val = 0;
+    let mul = 1;
+    while (off < raw.length) {
+      const b = atIndex(raw, off++);
+      val += (b & 0x7f) * mul;
+      if ((b & 0x80) === 0) return val;
+      mul *= 0x80;
+    }
+    throw new TypeError("parks: unexpected end of varint");
+  };
+
+  const dec = new TextDecoder();
+  const readStrings = (): string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const len = readVarint();
+      if (off + len > raw.length) throw new TypeError("parks: string overruns body");
+      out.push(dec.decode(raw.subarray(off, off + len)));
+      off += len;
+    }
+    return out;
+  };
+
+  const name = readStrings();
+  const state = readStrings();
+
+  if (off + count > raw.length) throw new TypeError("parks: tier column overruns body");
+  const tier = new Uint8Array(count);
+  for (let i = 0; i < count; i++) {
+    const v = atIndex(raw, off++);
+    if (v > 1) throw new TypeError(`parks: invalid tier ${String(v)}`);
+    tier[i] = v;
+  }
+
+  const ringStart = new Uint32Array(count + 1);
+  let seenRings = 0;
+  for (let i = 0; i < count; i++) {
+    ringStart[i] = seenRings;
+    seenRings += readVarint();
+  }
+  ringStart[count] = seenRings;
+  if (seenRings !== ringCount)
+    throw new TypeError(
+      `parks: ring count mismatch (${String(seenRings)} vs ${String(ringCount)})`,
+    );
+
+  if (off + ringCount > raw.length) throw new TypeError("parks: ringHole column overruns body");
+  const ringHole = new Uint8Array(ringCount);
+  for (let r = 0; r < ringCount; r++) {
+    const h = atIndex(raw, off++);
+    if (h > 1) throw new TypeError(`parks: invalid ring hole flag ${String(h)}`);
+    ringHole[r] = h;
+  }
+
+  const ptStart = new Uint32Array(ringCount + 1);
+  let seenPts = 0;
+  for (let r = 0; r < ringCount; r++) {
+    ptStart[r] = seenPts;
+    seenPts += readVarint();
+  }
+  ptStart[ringCount] = seenPts;
+  if (seenPts !== pointCount)
+    throw new TypeError(
+      `parks: point count mismatch (${String(seenPts)} vs ${String(pointCount)})`,
+    );
+
+  const xy = new Float64Array(pointCount * 2);
+  const west = new Float64Array(count);
+  const south = new Float64Array(count);
+  const east = new Float64Array(count);
+  const north = new Float64Array(count);
+
+  for (let i = 0; i < count; i++) {
+    let w = Infinity;
+    let s = Infinity;
+    let e = -Infinity;
+    let n = -Infinity;
+    const r0 = atIndex(ringStart, i);
+    const r1 = atIndex(ringStart, i + 1);
+    for (let r = r0; r < r1; r++) {
+      let px = 0;
+      let py = 0;
+      const p0 = atIndex(ptStart, r);
+      const p1 = atIndex(ptStart, r + 1);
+      for (let p = p0; p < p1; p++) {
+        px += decodeZigZag(readVarint());
+        py += decodeZigZag(readVarint());
+        const lon = px / E6;
+        const lat = py / E6;
+        xy[2 * p] = lon;
+        xy[2 * p + 1] = lat;
+        if (lon < w) w = lon;
+        if (lon > e) e = lon;
+        if (lat < s) s = lat;
+        if (lat > n) n = lat;
+      }
+    }
+    west[i] = Number.isFinite(w) ? w : 0;
+    south[i] = Number.isFinite(s) ? s : 0;
+    east[i] = Number.isFinite(e) ? e : 0;
+    north[i] = Number.isFinite(n) ? n : 0;
+  }
+
+  if (off !== raw.length)
+    throw new TypeError(`parks: trailing bytes in body (${String(raw.length - off)})`);
+
+  return { count, name, state, tier, west, south, east, north, ringStart, ringHole, ptStart, xy };
+}

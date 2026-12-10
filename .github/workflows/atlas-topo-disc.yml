@@ -1,0 +1,144 @@
+# Manually-triggered rebuild & publish of the "Atlas Historical Topo" disc
+# (`atlas-topo`), carrying USGS Historical Topographic Map Collection (HTMC)
+# 1:250,000 sheets + z=4 regional overviews in `topo/tiles.bin` (`ATT1`).
+#
+# Publishes as a CHANNEL package (`r2:pc-packages/atlas-topo/<version>.iso` +
+# `latest.json` pointer), so republishing requires no commit to registry.ts.
+#
+# Required repo secrets: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, CLOUDFLARE_ACCOUNT_ID.
+
+name: Rebuild Atlas Historical Topo disc
+
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: "Optional comma-separated USGS primary_state filter (empty = all states)"
+        type: string
+        default: ""
+      px_per_deg:
+        description: "Latitude pixels per degree for z=6 sheets (default 400)"
+        type: string
+        default: "400"
+      quality:
+        description: "JPEG quality 10..100 (default 72)"
+        type: string
+        default: "72"
+      publish:
+        description: "Upload to R2 and flip atlas-topo/latest.json"
+        type: boolean
+        default: false
+
+concurrency: atlas-topo-disc
+
+jobs:
+  rebuild:
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+
+      - name: Install xorriso, unzip, and gdal-bin
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso unzip gdal-bin
+          gdalinfo --version
+
+      - name: Resolve channel version
+        id: params
+        run: |
+          channel_version() {
+            curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/$1/latest.json" 2>/dev/null \
+              | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).version' 2>/dev/null \
+              || echo 0
+          }
+          VERSION=$(( $(channel_version atlas-topo) + 1 ))
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "target atlas-topo v$VERSION (publish=${{ inputs.publish }})"
+
+      - name: Fetch HTMC 1:250,000 sheets and build atlas-topo.iso
+        env:
+          STATES: ${{ inputs.states }}
+          PX_PER_DEG: ${{ inputs.px_per_deg }}
+          QUALITY: ${{ inputs.quality }}
+        run: |
+          args=(
+            --out data/atlas/_dist/atlas-topo.iso
+            --px-per-deg "$PX_PER_DEG"
+            --quality "$QUALITY"
+            --jobs 4
+          )
+          if [ -n "$STATES" ]; then
+            args+=(--states "$STATES")
+          fi
+          bun scripts/atlas/fetch-htmc-tiles.mjs "${args[@]}"
+
+      - name: Verify ATT1 ISO readback and report digest
+        run: |
+          bun -e '
+            import { readFileSync } from "node:fs";
+            import { inflateRawSync } from "node:zlib";
+            import { isoMeta, isoReader } from "./scripts/atlas/tiger/iso-files.ts";
+            import { decodeTopoDirectory, readTopoHeader } from "./apps/atlas/topo/format.ts";
+
+            const iso = new Uint8Array(readFileSync("data/atlas/_dist/atlas-topo.iso"));
+            if (iso.length > 700_000_000) {
+              throw new Error(`atlas-topo.iso size ${String(iso.length)} exceeds 700,000,000 bytes`);
+            }
+            const file = await isoReader(iso);
+            const meta = isoMeta(file);
+            const bin = file("/topo/tiles.bin");
+            const hdr = readTopoHeader(bin);
+            const idx = decodeTopoDirectory(
+              new Uint8Array(inflateRawSync(bin.subarray(hdr.dirOffset, hdr.dirOffset + hdr.dirLen))),
+              hdr.dirOffset,
+            );
+            if (idx.count <= 0) throw new Error("ATT1 index has 0 tiles");
+            console.log(JSON.stringify({ bytes: iso.length, tiles: idx.count, levels: idx.levels, meta }));
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "### Atlas Historical Topo disc built — v${{ steps.params.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat data/atlas/_dist/atlas-topo.iso.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install rclone (S3 multipart -> R2)
+        if: inputs.publish
+        run: |
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
+
+      - name: Upload to R2 and publish channel pointer
+        if: inputs.publish
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACL: private
+          VERSION: ${{ steps.params.outputs.version }}
+        run: |
+          rclone copyto "data/atlas/_dist/atlas-topo.iso" \
+            "r2:pc-packages/atlas-topo/${VERSION}.iso" \
+            --no-check-dest --s3-no-check-bucket --s3-chunk-size 100M -v
+          curl -fsI "https://pc-previews.eric-c6b.workers.dev/packages/atlas-topo/${VERSION}.iso" | grep -iE "http/|content-type|cross-origin-resource-policy|access-control-allow-origin"
+          node -e '
+            const fs = require("node:fs");
+            const { bytes, sha256 } = require("./data/atlas/_dist/atlas-topo.iso.json");
+            const version = Number(process.env.VERSION);
+            const url = `https://pc-previews.eric-c6b.workers.dev/packages/atlas-topo/${version}.iso`;
+            fs.writeFileSync("data/atlas/_dist/latest.json", JSON.stringify({ version, image: { url, bytes, sha256 } }, null, 2) + "\n");
+          '
+          rclone copyto "data/atlas/_dist/latest.json" \
+            "r2:pc-packages/atlas-topo/latest.json" \
+            --no-check-dest --s3-no-check-bucket -v
+          curl -fsS "https://pc-previews.eric-c6b.workers.dev/packages/atlas-topo/latest.json"

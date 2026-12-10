@@ -13,7 +13,7 @@ export function bootFallbackMessage(reason: BootFallbackReason): string {
       : reason.reason === "abi"
         ? "the published image needs a newer Linux engine than this version of Yore has"
         : "it can't be downloaded and no copy is saved on this computer";
-  return `The Debian system image isn't available right now: ${why}. Use nix-wasm until Yore restarts?`;
+  return `The Debian system image isn't available right now: ${why}. Use nix-wasm until Linux quits?`;
 }
 
 /**

@@ -166,6 +166,41 @@ export class RemoteDesktopViewer {
     return this.#surface?.fitting ?? true;
   }
 
+  /** Whether pointer lock is currently forwarded to this viewer. */
+  get pointerLocked(): boolean {
+    return this.#surface?.pointerLocked ?? false;
+  }
+
+  /** How many viewers are currently connected to the host. */
+  get viewerCount(): number {
+    return this.#surface?.viewerCount ?? 0;
+  }
+
+  /** Whether this viewer can push local clipboard text to the host. */
+  get canSendClipboard(): boolean {
+    return this.#surface?.canSendClipboard ?? false;
+  }
+
+  /** Whether incoming host clipboard sync is enabled on this viewer. */
+  get clipboardSync(): boolean {
+    return this.#surface?.clipboardSync ?? false;
+  }
+
+  /** Whether the host permits virtual display resize requests from this viewer. */
+  get canResizeHost(): boolean {
+    return this.#surface?.canResizeHost ?? false;
+  }
+
+  /** Whether the host is forwarding desktop audio. */
+  get canStreamAudio(): boolean {
+    return this.#surface?.canStreamAudio ?? false;
+  }
+
+  /** Whether remote audio playback is unmuted on this viewer. */
+  get audioEnabled(): boolean {
+    return this.#surface?.audioEnabled ?? false;
+  }
+
   /** Reports connection and frame status, immediately and on change. */
   onStatus(handler: (text: string) => void): this {
     this.#statusHandlers.add(handler);
@@ -204,6 +239,26 @@ export class RemoteDesktopViewer {
   /** Toggles fit and actual-pixel display. */
   toggleDisplay(): void {
     this.#surface?.toggleDisplay();
+  }
+
+  /** Toggles accepting clipboard updates pushed from the host. */
+  toggleClipboardSync(): void {
+    this.#surface?.toggleClipboardSync();
+  }
+
+  /** Sends this desktop's current clipboard text to the controlled host. */
+  async sendClipboard(): Promise<boolean> {
+    return (await this.#surface?.sendClipboard()) ?? false;
+  }
+
+  /** Requests the host virtual display to resize to the given logical pixels. */
+  requestResize(width: number, height: number): boolean {
+    return this.#surface?.requestResize(width, height) ?? false;
+  }
+
+  /** Toggles playing forwarded host desktop audio. */
+  toggleAudio(): void {
+    this.#surface?.toggleAudio();
   }
 
   /** Ends the session and asks its tab to close. */

@@ -54,6 +54,7 @@ export async function createShare(opts: {
     vectorClock: { [id.signingPubkey]: 0 },
     localSeq: 0,
     synced: {},
+    peerClocks: {},
     lastSyncAt: null,
   };
   await saveShare(rec);
@@ -91,6 +92,7 @@ export async function joinShare(opts: {
     vectorClock: { [id.signingPubkey]: 0 },
     localSeq: 0,
     synced: {},
+    peerClocks: {},
     lastSyncAt: null,
   };
   await saveShare(rec);
@@ -105,9 +107,7 @@ export async function joinShare(opts: {
 export async function leaveShare(shareId: string): Promise<void> {
   await engine.stopSession(shareId);
   await deleteShare(shareId);
-  refreshEnabled().catch((error: unknown) => {
-    console.error("[sync] status refresh failed", error);
-  });
+  await engine.refreshPublishedShares();
   const left = await listShares();
   status.setEnabled(left.length > 0);
   if (!left.length) {
@@ -121,8 +121,7 @@ export async function setSharePaused(shareId: string, paused: boolean): Promise<
   if (!rec) return;
   rec.paused = paused;
   await saveShare(rec);
-  if (paused) await engine.stopSession(shareId);
-  else await engine.reloadShare(shareId);
+  await engine.reloadShare(shareId);
   refreshEnabled().catch((error: unknown) => {
     console.error("[sync] status refresh failed", error);
   });

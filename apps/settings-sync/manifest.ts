@@ -11,4 +11,5 @@ export const manifest = {
   keywords: ["sync", "folder", "dropbox", "settings", "yorenet", "p2p", "share"],
   help: "apps/settings-sync/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

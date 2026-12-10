@@ -298,7 +298,7 @@ export function encodeTileGeometry(
   return deflate(out.finish());
 }
 
-function decodeTileGeometry(
+export function decodeTileGeometry(
   raw: Uint8Array,
   index: number,
   entry: StreetDirEntry,
@@ -464,7 +464,7 @@ function parseFeature(key: string, what: string): Feature {
  * The features are one object per name id, shared by every chain that
  * carries it: readers must not change them.
  */
-function decodeBucketNames(
+export function decodeBucketNames(
   raw: Uint8Array,
   tiles: readonly StreetDirEntry[],
   what: (slot: number) => string,
@@ -558,7 +558,7 @@ export function encodeStreetDirectory(entries: StreetDirEntry[], deflate: Deflat
   return deflate(w.finish());
 }
 
-function decodeStreetDirectory(raw: Uint8Array): StreetDirEntry[] {
+export function decodeStreetDirectory(raw: Uint8Array): StreetDirEntry[] {
   const r = new ByteReader(raw, `${STREETS_FILE} directory`);
   const n = r.uvarint();
   const out: StreetDirEntry[] = [];
@@ -613,7 +613,7 @@ export function encodeBucketTable(
   return deflate(w.finish());
 }
 
-function decodeBucketTable(raw: Uint8Array): { bx: number; by: number; length: number }[] {
+export function decodeBucketTable(raw: Uint8Array): { bx: number; by: number; length: number }[] {
   const r = new ByteReader(raw, `${STREETS_FILE} bucket table`);
   const n = r.uvarint();
   const out: { bx: number; by: number; length: number }[] = [];
@@ -651,7 +651,7 @@ export function encodeVisitors(byTile: Map<number, number[]>, deflate: Deflate):
   return deflate(w.finish());
 }
 
-function decodeVisitors(raw: Uint8Array): Map<number, number[]> {
+export function decodeVisitors(raw: Uint8Array): Map<number, number[]> {
   const r = new ByteReader(raw, `${STREETS_FILE} visitors`);
   const n = r.uvarint();
   const out = new Map<number, number[]>();
@@ -676,12 +676,12 @@ export function bucketOf(tx: number, ty: number): [number, number] {
   return [Math.floor(tx / BUCKET_TILES), Math.floor(ty / BUCKET_TILES)];
 }
 
-function writeU64(v: DataView, at: number, n: number): void {
+export function writeU64(v: DataView, at: number, n: number): void {
   v.setUint32(at, n % 2 ** 32, true);
   v.setUint32(at + 4, Math.floor(n / 2 ** 32), true);
 }
 
-function readU64(v: DataView, at: number): number {
+export function readU64(v: DataView, at: number): number {
   return v.getUint32(at, true) + v.getUint32(at + 4, true) * 2 ** 32;
 }
 

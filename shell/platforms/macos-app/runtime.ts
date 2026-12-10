@@ -292,6 +292,9 @@ export async function createSingleAppRuntime(
 
     const runtime = createDesktopAppRuntime({
       catalog: { [app.id]: app.manifest },
+      // A packaged macOS app already runs one app in its own OS process and
+      // bundles its entry directly rather than shipping separate worker scripts.
+      allowAppWorkers: false,
       missingApp: (id) => unavailable(id, "macos-app"),
       vfs: options.files,
       events: {

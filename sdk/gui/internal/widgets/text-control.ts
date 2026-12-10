@@ -15,6 +15,7 @@ import {
   sessionEditOperations,
   writeEditClipboard,
 } from "../edit-operations.ts";
+import { Listeners } from "../listeners.ts";
 
 type TextKeyEvent = Extract<WidgetEvent, { type: "key" }>;
 
@@ -75,7 +76,7 @@ export class TextControl extends Widget {
     if (max > 0 && edit.value.length > max && edit.value.length > was.length) return;
     this.editValue(edit.value, edit.caret);
   }
-  readonly #inputHandlers: Array<(value: string) => void> = [];
+  readonly #inputHandlers = new Listeners<(value: string) => void>();
 
   protected constructor(
     kind: "text-field" | "text-area",
@@ -90,7 +91,7 @@ export class TextControl extends Widget {
       // dialogs, formula bars), so update before notifying observers.
       this.control({ value: event.value });
       textEditsChanged(this);
-      for (const handler of this.#inputHandlers) handler(event.value);
+      for (const handler of this.#inputHandlers.values()) handler(event.value);
     });
     this.#offerEditCommands();
   }
@@ -300,7 +301,7 @@ export class TextControl extends Widget {
    * @wren-design
    */
   onInput(handler: (value: string) => void): this {
-    this.#inputHandlers.push(handler);
+    this.#inputHandlers.add(handler);
     return this;
   }
 
@@ -325,7 +326,7 @@ export class TextControl extends Widget {
     textEditsChanged(this);
     this.setSelectionRange(start, end);
     this._root?.textUserEdit(this.id);
-    for (const handler of this.#inputHandlers) handler(value);
+    for (const handler of this.#inputHandlers.values()) handler(value);
     return this;
   }
 

@@ -5,11 +5,7 @@ import { mountToolkitWindow, onWindowClose } from "../../../sdk/system/windows/t
 import { showWindowGroup, destroyWindowGroup } from "../../../sdk/system/windows.ts";
 import { update as updateTray } from "../../../sdk/system/tray.ts";
 import type { ConsoleEntryKind, Window } from "../../../sdk/gui/toolkit.ts";
-import {
-  buildInterpretSource,
-  needsMore,
-  type WrenDebugVariable,
-} from "../../../sdk/wren/index.ts";
+import { interpretRepl, needsMore, type WrenDebugVariable } from "../../../sdk/wren/index.ts";
 import { buildConsoleView, type ConsoleViewHandle, type ScriptEntry } from "./console-view.ts";
 import { effect } from "../../../sdk/gui/toolkit.ts";
 import { createWrenLanguageService } from "../../../sdk/wren/language/service.ts";
@@ -22,6 +18,7 @@ let consoleView: ConsoleViewHandle | null = null;
 let consoleMount: Promise<void> | null = null;
 let scriptCount = 0;
 let errorCount = 0;
+let stdoutCount = 0;
 let autoShownThisSession = false;
 type ScriptVM = {
   source?: string;
@@ -116,6 +113,7 @@ function renderStats() {
 }
 
 function appendLine(script: string, text: string, kind: ConsoleEntryKind) {
+  if (kind === "stdout") stdoutCount += text.length || 1;
   lines.push({ script, text, kind });
   if (lines.length > LINE_CAP) lines.shift();
   if (script === selectedScript || (!selectedScript && !script))
@@ -161,7 +159,16 @@ async function runRepl(source: string, name: string, epoch: number): Promise<voi
       appendLine(name, `${name} is no longer loaded.`, "info");
       return;
     }
-    await script.vm.interpret(buildInterpretSource(source, replCounter++));
+    const { timing } = await interpretRepl(
+      async (code) => {
+        const result = await script.vm.interpret(code);
+        return typeof result === "number" ? result : 0;
+      },
+      source,
+      replCounter++,
+      { getStdoutCount: () => stdoutCount },
+    );
+    if (epoch === replEpoch) appendLine(name, timing, "info");
     void refreshInspector();
   } catch (error) {
     if (epoch === replEpoch)

@@ -20,13 +20,14 @@ import type {
 } from "./app-worker-protocol.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
-import { ShadowTree } from "./shadow-tree.ts";
+import { createShadowNode, ShadowTree } from "./shadow-tree.ts";
 import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
 import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
+import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
 import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
@@ -1537,5 +1538,101 @@ test("a worker root with no host services never runs the hooks", async () => {
   await h.settle();
   expect(runs).toBe(0);
   expect(widgetKernel(text).hostServices).toBeNull();
+  h.dispose();
+});
+
+test("ShadowTree translates PaintState.titledFrame.title widget ids across the wire", async () => {
+  const remote = new Window({ frame: { name: "frame-test" } });
+  const frame = new Frame("Options").child(new Text("body"));
+  remote.child(frame);
+  const h = harness({ name: "frame-test" }, true, undefined, remote);
+  await h.settle();
+  const face = requiredFixtureValue(frame.childNodes[0], "Missing frame face");
+  const legend = requiredFixtureValue(face.childNodes[0], "Missing frame legend");
+  const shadowFace = h.shadowOf(face.id);
+  const shadowLegend = h.shadowOf(legend.id);
+  expect(shadowLegend.id).not.toBe(legend.id);
+  expect(widgetKernel(shadowFace).state.paint.titledFrame?.title).toBe(shadowLegend.id);
+  h.dispose();
+});
+
+test("overlay RemoteRoot + ShadowTree bridge patches and cross-tree outside-press target ids", async () => {
+  const h = harness({ name: "owner" });
+  const trigger = new Button("Open");
+  h.remote.child(trigger);
+  await h.settle();
+  const shadowTrigger = h.shadowOf(trigger.id);
+
+  // Mount an overlay root alongside the owner window.
+  const overlayRemote = new Box().child(new Text("Menu Item"));
+  const overlayMain = createShadowNode("box");
+  widgetKernel(overlayMain).mount(h.renderer, "desktop");
+  const channel = new MessageChannel();
+  let mainSeq = 0;
+  let workerSeq = 0;
+  let inFlight = 0;
+  const overlayShadow = new ShadowTree({
+    root: overlayMain,
+    overlay: true,
+    ref: -1,
+    resolveMainId: (mainId) => h.shadow.workerIdForMain(mainId),
+    post: (message) => {
+      const seq = ++mainSeq;
+      inFlight++;
+      channel.port1.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  const overlayRoot = new RemoteRoot(overlayRemote, {
+    window: -1,
+    overlay: true,
+    post: (message) => {
+      const seq = ++workerSeq;
+      inFlight++;
+      channel.port2.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  let receivedTargets: readonly WidgetId[] | undefined;
+  widgetKernel(overlayRemote).onOutsidePressEvent((event) => {
+    receivedTargets = event.targetWidgets;
+  });
+  overlayRoot.attach();
+  channel.port1.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+    inFlight--;
+    if (data.kind === "patches") overlayShadow.apply(data.batch, data.controlRevision, data.seq);
+    if (data.kind === "ack") overlayShadow.workerAck(data.handled);
+  };
+  channel.port2.onmessage = ({ data }: MessageEvent<MainMessage>) => {
+    inFlight--;
+    if (data.kind === "events") {
+      for (const { event, route } of data.events) overlayRoot.deliverEvent(event, route);
+      overlayRoot.flush();
+    }
+    if (data.kind === "ack") overlayRoot.acked(data.handled);
+  };
+
+  const settleOverlay = async () => {
+    await new Promise((r) => setTimeout(r, 15));
+    while (inFlight > 0) await new Promise((r) => setTimeout(r, 5));
+  };
+  await settleOverlay();
+  expect(overlayMain.childNodes).toHaveLength(1);
+
+  // Deliver an outside-press targeting the owner window's trigger button.
+  h.emit({
+    type: "outside-press",
+    id: overlayMain.id,
+    clientX: 10,
+    clientY: 10,
+    targetWidgets: [shadowTrigger.id],
+  });
+  await settleOverlay();
+  expect(receivedTargets).toEqual([trigger.id]);
+
+  overlayRoot.dispose();
+  overlayShadow.dispose();
+  channel.port1.close();
+  channel.port2.close();
   h.dispose();
 });

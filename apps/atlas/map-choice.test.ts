@@ -16,7 +16,7 @@ const ALL = (): boolean => true;
 
 describe("map choice", () => {
   test("the default is the built-in highways on the latest edition's year", () => {
-    expect(defaultChoice()).toEqual({ map: "base", year: 2025 });
+    expect(defaultChoice()).toEqual({ map: "base", year: 2026 });
   });
 
   test("the edition in effect is the latest catalog edition at or before the year", () => {
@@ -27,6 +27,7 @@ describe("map choice", () => {
     expect(editionInEffect({ map: "year", year: 1980 }, ALL)).toBe("atlas-1980");
     expect(editionInEffect({ map: "year", year: 1979 }, ALL)).toBeNull();
     expect(editionInEffect({ map: "year", year: YEAR_MIN }, ALL)).toBeNull();
+    expect(editionInEffect({ map: "year", year: 2026 }, ALL)).toBe("atlas-2026");
     expect(editionInEffect({ map: "year", year: 2025 }, ALL)).toBe("atlas-2025");
     expect(editionInEffect({ map: "year", year: 2019 }, ALL)).toBe("atlas-2019");
     expect(editionInEffect({ map: "year", year: 2009 }, ALL)).toBe("atlas-2009");

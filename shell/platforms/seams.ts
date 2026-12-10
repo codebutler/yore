@@ -335,7 +335,14 @@ export const SEAMS = [
     seam: "bindHostDirectoryHost",
     module: "sdk/platform/host-directory.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST],
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+    unbound: PROBED,
+  },
+  {
+    seam: "bindProfileMigrationHost",
+    module: "sdk/system/profile-migration.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
     unbound: PROBED,
   },
   {

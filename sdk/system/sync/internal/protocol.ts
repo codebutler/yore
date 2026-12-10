@@ -32,6 +32,8 @@ export interface SyncEntry {
   mtime: number;
   hash: string;
   deleted?: boolean;
+  /** Wall-clock ms when the tombstone was created (used for tombstone TTL GC). */
+  deletedAt?: number;
   peer: string;
   seq: number;
 }
@@ -71,6 +73,8 @@ export interface NeedPayload {
   shareId: string;
   path: string;
   hash: string;
+  /** Optional chunk-aligned byte offset to resume an interrupted transfer. */
+  offset?: number;
 }
 
 export interface ChunkMeta {

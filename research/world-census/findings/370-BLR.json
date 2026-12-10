@@ -2,30 +2,56 @@
   "schema": 1,
   "entity": "370-BLR",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "be", "ru"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "be",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads"],
-      "searches": ["en-global-1", "en-global-2", "be-global-1", "ru-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "be-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-nma-1", "be-nma-1", "ru-nma-1", "r-ru-nma-1"],
+      "searches": [
+        "en-nma-1",
+        "be-nma-1",
+        "ru-nma-1",
+        "r-ru-nma-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "be-statistics-1", "ru-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "be-statistics-1",
+        "ru-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "searches": [
         "en-historical-gis-1",
         "be-historical-gis-1",
@@ -35,12 +61,21 @@
     },
     "commercial": {
       "state": "found",
-      "sources": ["avtosputnik"],
-      "searches": ["ru-commercial-1", "en-commercial-1", "be-commercial-1", "ru-commercial-2"]
+      "sources": [
+        "avtosputnik"
+      ],
+      "searches": [
+        "ru-commercial-1",
+        "en-commercial-1",
+        "be-commercial-1",
+        "ru-commercial-2"
+      ]
     },
     "archive": {
       "state": "found",
-      "sources": ["ingit-belarus"],
+      "sources": [
+        "ingit-belarus"
+      ],
       "searches": [
         "en-archive-1",
         "be-archive-1",
@@ -53,7 +88,11 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-academic-1", "be-academic-1", "ru-academic-1"],
+      "searches": [
+        "en-academic-1",
+        "be-academic-1",
+        "ru-academic-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -63,7 +102,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -105,7 +146,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -147,7 +190,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -221,7 +266,9 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -250,7 +297,9 @@
       "licence": null,
       "caveats": "Only a title and disc scans on archive.org; no description, so coverage and date are unknown. Years are a guess from the sibling Ingit \"Ближнее Зарубежье\" discs (2001); the item gives no date.",
       "verified": false,
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "id": "ingit-belarus",
       "name": "Большая Энциклопедия Географических Карт: Ближнее Зарубежье, Беларусь (Фирма Ингит)",
       "publisher": "Ingit (ИНГИТ)",
@@ -293,7 +342,9 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -373,7 +424,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["avtosputnik"],
+      "sources": [
+        "avtosputnik"
+      ],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -722,7 +775,9 @@
       "language": "ru",
       "category": "archive",
       "result": "hit",
-      "sources": ["ingit-belarus"],
+      "sources": [
+        "ingit-belarus"
+      ],
       "note": "Ingit Belarus volume found (title only).",
       "origin": {
         "kind": "agent",
@@ -737,7 +792,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -766,13 +823,15 @@
     {
       "category": "commercial",
       "language": "ru",
-      "host": "nlb.by / elib.nlb.by",
+      "host": "e-catalog.nlb.by / elib.nlb.by",
       "query": "National Library of Belarus catalogue (robots.txt precondition)",
       "error": "connection timed out",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 15s",
         "2026-11-24 curl robots.txt timeout 12s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:35Z nlb.by & elib.nlb.by https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://e-catalog.nlb.by/robots.txt -> curl 28 (timeout)"
       ]
     }
   ],

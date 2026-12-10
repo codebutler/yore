@@ -140,7 +140,20 @@ async function sample(name, selector) {
   await pause(700);
   const { rect: r, host: h } = geometry(selector);
   cmd(["screenshot", `${String(output)}/${name}.png`]);
-  const dataUrl = z.string().parse(ev("geckoProbeEngine.canvas.toDataURL()"));
+  // A worker-transferred OffscreenCanvas placeholder cannot answer toDataURL()
+  // on the page thread; compare pixels when readable and always record stats.
+  const dataUrl = z
+    .string()
+    .nullable()
+    .parse(ev("(()=>{try{return geckoProbeEngine.canvas.toDataURL()}catch{return null}})()"));
+  const stats = ev(
+    "({hostPaints:repaintStats.hostPaints,presents:geckoProbeEngine.presents,lastPresent:geckoProbeEngine.presents,resizes:geckoProbeEngine.resizes})",
+  );
+  if (dataUrl === null) {
+    const state = { name, mismatches: 0, total: 0, transferredCanvas: true, stats };
+    report.samples.push(state);
+    return state;
+  }
   const payload = dataUrl.split(",").at(1);
   if (payload === undefined) throw new Error("Gecko canvas data URL has no encoded pixels");
   const raw = PNG.sync.read(Buffer.from(payload, "base64"));
@@ -160,7 +173,7 @@ async function sample(name, selector) {
       total++;
     }
   }
-  const state = { name, mismatches, total, stats: ev("repaintStats") };
+  const state = { name, mismatches, total, stats };
   report.samples.push(state);
   // A blinking one-pixel caret may move between captures. Whole missing text,
   // selection, or focus borders exceed this allowance.
@@ -201,16 +214,17 @@ try {
     120000,
   );
   ev(
-    `(async()=>{const c=await import('/sdk/platform/renderer/dom/compositor.ts');globalThis.repaintStats={hostPaints:0,presents:0,lastPresent:0,resizes:0};const e=geckoProbeEngine,resize=e.resize;e.resize=(...args)=>{repaintStats.resizes++;return resize.apply(e,args)};if(c.hostsEnabled())globalThis.stopRepaintTrace=c.onWindowHostPainted(document.querySelector('.yore-window[app="surf"]'),()=>repaintStats.hostPaints++);const m=geckoProbeEngine.mod,old=m.geckoOnPresent;m.geckoOnPresent=n=>{repaintStats.presents++;repaintStats.lastPresent=n;old(n)};return true})()`,
+    `(async()=>{const c=await import('/sdk/platform/renderer/dom/compositor.ts');globalThis.repaintStats={hostPaints:0};if(c.hostsEnabled())globalThis.stopRepaintTrace=c.onWindowHostPainted(document.querySelector('.yore-window[app="surf"]'),()=>repaintStats.hostPaints++);return true})()`,
   );
   await pause(2000);
   report.startingViewport = geckoRectSchema.parse(
     ev("geckoProbeEngine.canvas.getBoundingClientRect().toJSON()"),
   );
-  report.startingResizes = z.number().parse(ev("repaintStats.resizes"));
+  report.startingResizes = z.number().parse(ev("geckoProbeEngine.resizes"));
   check(
     "frame subscription matches presentation mode",
-    ev("typeof geckoProbeEngine.opts.onFrame==='function'") === composited,
+    ev("typeof geckoProbeEngine.displayPaced==='boolean' && geckoProbeEngine.displayPaced") ===
+      composited,
   );
   await sample("initial", "#field");
   click("#field");

@@ -39,7 +39,9 @@ export type MapInk =
    *  older map has, the same road renamed, renumbered or reclassified. */
   | "changeNew"
   | "changeGone"
-  | "changeEdit";
+  | "changeEdit"
+  | "park"
+  | "parkBorder";
 
 /** A stop flag's colour: the start, a stop between, the end. */
 export type FlagTone = "start" | "mid" | "end";
@@ -56,10 +58,24 @@ export const NOTE_WIDTH = 2.5;
 /** How near (px) a press must be to a flag's head or foot to take it. */
 export const FLAG_HIT = 10;
 
+export const RASTER_CACHE_LIMIT = 96;
+
 /** One step of a map draw. Points are flat x, y lists in screen pixels. */
 export type MapStep =
   /** The whole canvas, filled. */
   | { readonly op: "fill"; readonly ink: MapInk }
+  /** Projected raster backdrop tiles (topo quads), drawn in layer coordinates. */
+  | {
+      readonly op: "raster";
+      readonly tiles: readonly {
+        readonly key: string;
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+      }[];
+      readonly alpha?: number;
+    }
   /** Polygons, filled when `fill` is given and outlined in the
    *  border ink `width` wide unless `width` is 0 (no outline at all).
    *  `alpha` (0 to 1, default 1) fades fill and outline (the terrain
@@ -76,6 +92,7 @@ export type MapStep =
       };
       readonly fillRule?: "evenOdd" | "winding";
       readonly fill: MapInk | null;
+      readonly stroke?: MapInk;
       readonly width: number;
       readonly alpha?: number;
     }
@@ -204,6 +221,17 @@ export type MapOverlay = { readonly overlay: MapStep[] };
 /** Let every kept layer go before the next paint (a fresh picture); with
  *  `keepAnchor`, draw the next one where the shown one was anchored. */
 export type MapDropLayers = { readonly dropLayers: true; readonly keepAnchor?: boolean };
+
+/** Raster tile image payloads transferred ahead of any `raster` step referencing them. */
+export type MapRasterTiles = {
+  readonly rasterTiles: readonly { readonly key: string; readonly base64: string }[];
+};
+
+/** Whether a message is a `MapRasterTiles` payload. */
+export function isMapRasterTiles(data: JsonValue): data is MapRasterTiles {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  return Array.isArray((data as { readonly [key: string]: JsonValue })["rasterTiles"]);
+}
 
 /** Whether a message is a `MapDropLayers`. */
 export function isDropLayers(data: JsonValue): data is MapDropLayers {

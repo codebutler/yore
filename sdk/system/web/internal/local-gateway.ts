@@ -154,9 +154,8 @@ async function servePage(
     text = entry.body;
   } else if (entry.file) {
     try {
-      const res = await fetch(entry.file);
-      if (!res.ok) return { status: 404, body: "Not Found" };
-      text = await res.text();
+      const blob = await readBlob(entry.path || opts.path);
+      text = await blob.text();
     } catch {
       return { status: 404, body: "Not Found" };
     }

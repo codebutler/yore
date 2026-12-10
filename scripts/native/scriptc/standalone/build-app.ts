@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
   symlinkSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { APP_TABLE } from "../../../../shell/app-table.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
+import { STDLIB_FILES, STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
 import { coreFontFilePaths } from "../../../../sdk/platform/font-assets.ts";
 import { buildStandalone, repository } from "./build.ts";
 import { bundleApp, bundleVersion } from "./bundle.ts";
@@ -142,7 +144,11 @@ async function writeWapPackage(
   return {
     id,
     kind: "wap",
-    assets: ["vendor/wren/wren.wasm"],
+    assets: [
+      "vendor/wren/wren.wasm",
+      ...STDLIB_FILES,
+      ...Object.values(STDLIB_MODULE_FILES),
+    ].sort(),
     bindingEntries: [...hosts, ...WREN_RUN_ENTRIES],
   };
 }
@@ -178,25 +184,68 @@ export async function writeAppPackage(
         "",
       ].join("\n"),
     );
-    return { id, kind: "manifest", assets: [], bindingEntries: [`apps/${id}/manifest.ts`] };
+    const creditAssets = [
+      ...new Set((manifest.credits ?? []).flatMap((credit) => credit.licenseFiles ?? [])),
+    ].sort();
+    return {
+      id,
+      kind: "manifest",
+      assets: creditAssets,
+      bindingEntries: [`apps/${id}/manifest.ts`],
+    };
   }
   const wap = findWap(id, waps);
   if (wap) return writeWapPackage(id, destination, wap);
   throw new Error("Unknown packaged app: " + id);
 }
 
-function sharedUiAssets() {
-  const assets = coreFontFilePaths();
+/** Shared UI assets every standalone app carries: core font faces, icons
+ *  (SVGs, manifests, and packed `.picon` icons), and cursors. */
+export function sharedUiAssets(): string[] {
+  const assets = new Set(coreFontFilePaths());
   for (const folder of ["img/icons", "img/cursors"]) {
     for (const entry of readdirSync(join(repository, folder), {
       withFileTypes: true,
       recursive: true,
     })) {
-      if (entry.isFile() && /\.(svg|json|png)$/i.test(entry.name))
-        assets.push(relative(repository, join(entry.parentPath, entry.name)));
+      if (entry.isFile() && /\.(svg|json|png|picon)$/i.test(entry.name))
+        assets.add(relative(repository, join(entry.parentPath, entry.name)));
     }
   }
-  return assets.sort();
+  return [...assets].sort();
+}
+
+/** Copies every repo-relative asset in `assets` from `root` into `destination`
+ *  preserving its path so `Contents/Resources/app` is self-contained without
+ *  the build checkout. */
+export function stageBundleAssets(
+  root: string,
+  destination: string,
+  assets: readonly string[],
+): void {
+  const base = resolve(root);
+  const out = resolve(destination);
+  for (const asset of new Set(assets)) {
+    const source = resolve(base, asset);
+    const rel = relative(base, source);
+    if (!rel || rel.startsWith("..") || rel.includes("\0"))
+      throw new Error(`Bundled asset escapes repository root: ${asset}`);
+    const target = join(out, rel);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(source, target);
+  }
+}
+
+/** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
+ *  wren-worker-entry.ts): installs `Contents/Resources/app/` beside
+ *  `Contents/MacOS/<Label>` as `Symbol.for("yore.packaged.resources")` before
+ *  any module that reads it loads, never baking in the build checkout. */
+export function packagedResourceRootLines(): string[] {
+  return [
+    'import { dirname as __yoreDirname, join as __yoreJoin, resolve as __yoreResolve } from "node:path";',
+    'import { pathToFileURL as __yorePathToFileURL } from "node:url";',
+    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.resources"), __yorePathToFileURL(__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app") + "/").href)) throw new TypeError("Cannot install packaged resource root");',
+  ];
 }
 
 /** The bundling flags of a build: `--bundle <out>.app` with the
@@ -256,8 +305,9 @@ export async function mainEntrySource(
   ];
   return bun
     ? [
-        // The resource root is set before any module that reads it loads.
-        `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
+        // The resource root is set from the bundle's Contents/Resources/app
+        // before any module that reads it loads.
+        ...packagedResourceRootLines(),
         'const { appPackage } = await import("./package.ts");',
         ...(wren
           ? [
@@ -304,12 +354,12 @@ export async function mainEntrySource(
  *  sets the resource root before anything that reads it loads, as main.ts
  *  does; its modules read their resources (wren.wasm, the hand-written
  *  library modules) from that root. */
-async function bundleBunWrenWorker(source: string) {
+export async function bundleBunWrenWorker(source: string) {
   const entry = join(source, "wren-worker-entry.ts");
   writeFileSync(
     entry,
     [
-      `Reflect.set(globalThis,Symbol.for("yore.packaged.resources"),${JSON.stringify(pathToFileURL(repository).href)});`,
+      ...packagedResourceRootLines(),
       "await import(" +
         JSON.stringify(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url))) +
         ");",
@@ -367,12 +417,17 @@ async function writeSource(id: string, destination: string, bun: boolean) {
     ],
     { stdio: "inherit" },
   );
-  // What the bundle carries beside its executable: a ScriptC build's bidi
-  // worker. A Bun build compiles its workers (the bidi one, and a Wrench
-  // package's Wren worker) into the executable (compileWithBun).
+  // What the bundle carries beside its executable (`Contents/Resources/app`):
+  // for a Bun build, the shared UI assets (fonts, icons, cursors) plus the
+  // package's own assets (credits, and for Wrench apps wren.wasm and the Wren
+  // stdlib sources), while its workers compile into the executable
+  // (compileWithBun). For a ScriptC build, the bidi worker (its assets are
+  // packed into the binary by buildStandalone).
   const resources = join(resolve(destination), "resources");
+  rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
-  if (!bun) copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
+  else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
@@ -400,10 +455,10 @@ export function bunCompilesAheadOfTime(buildHelp: string): boolean {
 }
 
 /** Compiles `entry` with Bun into the executable `out`; its modules read
- *  their resources from the repository checkout. The workers written beside
- *  it are entry points too, so the executable carries them (bun-launcher.ts
- *  starts them by name). `aot` compiles it to machine code ahead of time
- *  (Bun's `--compile --aot`). */
+ *  their resources from the bundle's `Contents/Resources/app`. The workers
+ *  written beside it are entry points too, so the executable carries them
+ *  (bun-launcher.ts starts them by name). `aot` compiles it to machine code
+ *  ahead of time (Bun's `--compile --aot`). */
 async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
   if (
     aot &&

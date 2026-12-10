@@ -30,7 +30,17 @@ import {
 } from "../../../../platform/window-work.ts";
 import { storageHost } from "../../../../platform/storage-host.ts";
 import { readLocalStorage } from "../../../../platform/storage.ts";
+import { speechAudioBound } from "../../../../platform/speech.ts";
+import {
+  isAutomatedBrowser,
+  pageHref,
+  pageOrigin,
+  pageSearch,
+} from "../../../../platform/lifecycle.ts";
+import type { UiEnvironment, UiMount } from "../../../../platform/ui-environment.ts";
+import type { WidgetId } from "../../../../platform/renderer/types.ts";
 import { shortcutPlatform, shortcutsInBrowserTab } from "../../../../gui/shortcuts.ts";
+import { mountedEnvironmentOf } from "../../../../gui/environment.ts";
 import {
   APP_WORKER_DEBUG,
   APP_WORKER_TRACE_DEBUG,
@@ -40,15 +50,19 @@ import {
   type MainMessage,
   type Unsequenced,
   type WindowRef,
+  type WorkerAppMeta,
   type WorkerMessage,
+  type WorkerScreensaverState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
-import { ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
+import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { isMobile, isTouch } from "../../../environment.ts";
 import { messageDialog } from "../../../dialog.ts";
 import { ResponsivenessPrompt } from "../../../windows/internal/responsiveness-prompt.ts";
+import { getConfig as getScreensaverConfig } from "../../../screensaver/internal/policy.ts";
+import { screensaverActive } from "../../../screensaver/internal/active.ts";
 import type { AppFactoryContext, AppInstance, AppModule } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
 import {
@@ -61,6 +75,10 @@ import {
 import { OrderedWorkerMessages } from "./ordered-worker-messages.ts";
 import { namedFolderTable } from "./worker-folders.ts";
 import { mainTellHandler } from "../../../scripting/internal/tell-transport.ts";
+import {
+  createWorkerServiceHandlers,
+  desktopWorkerServiceHandler,
+} from "./worker-service-handlers.ts";
 
 /** The watchdog's budget: a `pong` later than this is a stall (§ 7.5). */
 export const APP_WORKER_BUDGET_MS = 5000;
@@ -121,6 +139,12 @@ export interface AppWorkerOptions {
   /** What a stall shows; the default is the Wait / Quit App sheet. */
   readonly onNotResponding?: (control: { quit(): void; wait(): void }) => void;
   readonly onResponding?: () => void;
+  /** Read a bundled host asset by relative path (for `environment.services.assets.read`). */
+  readonly readAsset?: (path: string) => Promise<Uint8Array>;
+  /** Safe read-only app catalog metadata mirrored into the worker. */
+  readonly appsCatalog?: readonly WorkerAppMeta[];
+  /** Eligible screensaver app ids mirrored into the worker. */
+  readonly eligibleSavers?: readonly string[];
 }
 
 export interface AppWorkerStats {
@@ -331,6 +355,52 @@ export function spawnAppWorker(
   const sentEvents = new Map<number, { sent: number; window: WindowRef }>();
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
+  const overlayMounts = new Map<WindowRef, UiMount>();
+  let keyboardGrabDispose: (() => void) | null = null;
+  let viewportUnsub: (() => void) | null = null;
+  let trackedViewportEnv: UiEnvironment | null = null;
+  const resolveDesktopEnv = (): UiEnvironment | null => {
+    for (const shadow of shadows.values()) {
+      if (!shadow.window) continue;
+      const env = mountedEnvironmentOf(shadow.window);
+      if (env) return env;
+    }
+    return null;
+  };
+  const resolveMainId = (mainId: WidgetId): WidgetId | undefined => {
+    for (const shadow of shadows.values()) {
+      const mapped = shadow.workerIdForMain(mainId);
+      if (mapped !== undefined) return mapped;
+    }
+    return undefined;
+  };
+  const syncViewportFrom = (env: UiEnvironment | null): void => {
+    if (!env) return;
+    post({ kind: "viewport", viewport: env.services.geometry.read() });
+    if (trackedViewportEnv === env) return;
+    viewportUnsub?.();
+    trackedViewportEnv = env;
+    viewportUnsub = env.services.geometry.subscribe(() => {
+      post({ kind: "viewport", viewport: env.services.geometry.read() });
+    });
+  };
+  const releaseOverlaysAndGrabs = (): void => {
+    keyboardGrabDispose?.();
+    keyboardGrabDispose = null;
+    viewportUnsub?.();
+    viewportUnsub = null;
+    trackedViewportEnv = null;
+    for (const [ref, mount] of Array.from(overlayMounts)) {
+      overlayMounts.delete(ref);
+      shadows.get(ref)?.dispose();
+      shadows.delete(ref);
+      try {
+        mount.dispose();
+      } catch {
+        /* Overlay mount may already be disposed with its environment. */
+      }
+    }
+  };
   const frameDrainOwners = new Map<WindowRef, () => void>();
   let drainFramePatch: (ref: WindowRef) => boolean = () => false;
   let enableFrameMailbox: () => boolean = () => false;
@@ -471,7 +541,7 @@ export function spawnAppWorker(
   const markWindows = (notResponding: boolean): void => {
     for (const shadow of shadows.values()) {
       const win = shadow.window;
-      if (win.lifecycle !== "mounted" || win.isClosed()) continue;
+      if (!win || win.lifecycle !== "mounted" || win.isClosed()) continue;
       if (windowSystem(win).frameState().notResponding === notResponding) continue;
       windowSystem(win).applyFrameState({ notResponding });
     }
@@ -571,8 +641,25 @@ export function spawnAppWorker(
 
   const windowOf = (ref: unknown): Window => {
     const shadow = shadows.get(ref as WindowRef);
-    if (!shadow) throw new Error(`${app} has no window ${String(ref)}`);
+    if (!shadow?.window) throw new Error(`${app} has no window ${String(ref)}`);
     return shadow.window;
+  };
+
+  const serviceHandlers = createWorkerServiceHandlers({
+    resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
+    post: (message) => post(message),
+  });
+
+  const readScreensaverState = (): WorkerScreensaverState => {
+    try {
+      const cfg = getScreensaverConfig();
+      return {
+        config: { timeoutSec: cfg.timeoutSec, enabled: { ...cfg.enabled } },
+        active: screensaverActive.get(),
+      };
+    } catch {
+      return { config: { timeoutSec: 120, enabled: {} }, active: false };
+    }
   };
 
   const services: Record<string, (...args: unknown[]) => unknown> = {
@@ -617,6 +704,7 @@ export function spawnAppWorker(
             window: win,
             ref,
             post: postWithRoster,
+            resolveMainId,
             trace: traceEnabled,
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -639,6 +727,7 @@ export function spawnAppWorker(
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
       ownFrameDrain(shadow.ref, mounted);
+      syncViewportFrom(mountedEnvironmentOf(mounted));
       postRoster();
       return { ref: shadow.ref, mirror: shadow.frameMirror(), fresh };
     },
@@ -674,6 +763,21 @@ export function spawnAppWorker(
       beforeClose.delete(ref as WindowRef);
     },
     "content.readText": (path) => context.content.readText(path as string),
+    "assets.read": async (path) => {
+      const target = path as string;
+      if (options.readAsset) return options.readAsset(target);
+      const env = resolveDesktopEnv();
+      if (env) {
+        try {
+          return await env.services.assets.read(target);
+        } catch (error) {
+          // Fall through to content.readText only if the environment has no assets.
+          if (!(error instanceof Error) || !error.message.includes("No recording host assets"))
+            throw error;
+        }
+      }
+      return new TextEncoder().encode(await context.content.readText(target));
+    },
     "urls.openHttp": (url) => context.urls.openHttp(url as string),
     "apps.quitApp": (id) => options.apps.quitApp(id as string),
     "apps.killApp": (id) => options.apps.killApp(id as string),
@@ -700,6 +804,7 @@ export function spawnAppWorker(
       (storageHost().local as RpcStorage).set(key as string, value as string),
     "storage.delete": (key) => (storageHost().local as RpcStorage).delete(key as string),
     "storage.clear": () => (storageHost().local as RpcStorage).clear(),
+    ...serviceHandlers.handlers,
   };
   // A frame-state change is also a roster change (activation moves the
   // frontmost): the roster rides right behind it.
@@ -733,7 +838,9 @@ export function spawnAppWorker(
       // acts by app id or on the desktop is refused once the generation is gone.
       if (service !== "windows" && !options.current())
         throw new Error(`${app}'s process is retired: ${service}.${method} refused`);
-      const handler = propertyAt(services, `${service}.${method}`);
+      const handler =
+        propertyAt(services, `${service}.${method}`) ??
+        desktopWorkerServiceHandler(`${service}.${method}`);
       if (!handler) throw new Error(`${service}.${method} is not available to an app worker`);
       return handler(...args);
     });
@@ -789,7 +896,7 @@ export function spawnAppWorker(
         return;
       case "frame-state": {
         const shadow = shadows.get(message.window);
-        if (shadow && shadow.window.lifecycle === "mounted")
+        if (shadow?.window && shadow.window.lifecycle === "mounted")
           windowSystem(shadow.window).applyFrameState(message.patch);
         return;
       }
@@ -877,6 +984,84 @@ export function spawnAppWorker(
           responding();
         }
         return;
+      case "overlay-mount": {
+        const env = resolveDesktopEnv();
+        if (!env || env.disposed) return;
+        const root = createShadowNode(message.rootKind);
+        const mount = env.mount(root);
+        const shadow = new ShadowTree({
+          overlay: true,
+          root,
+          ref: message.overlay,
+          post: postWithRoster,
+          resolveMainId,
+          trace: traceEnabled,
+          beforeRelay: (tree) => {
+            if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
+            lastRelayed = tree;
+          },
+        });
+        shadows.set(message.overlay, shadow);
+        overlayMounts.set(message.overlay, mount);
+        syncViewportFrom(env);
+        return;
+      }
+      case "overlay-dispose": {
+        const shadow = shadows.get(message.overlay);
+        shadows.delete(message.overlay);
+        shadow?.dispose();
+        const mount = overlayMounts.get(message.overlay);
+        overlayMounts.delete(message.overlay);
+        try {
+          mount?.dispose();
+        } catch {
+          /* Overlay mount may already be disposed. */
+        }
+        return;
+      }
+      case "keyboard-grab": {
+        if (message.active) {
+          if (keyboardGrabDispose) return;
+          const env = resolveDesktopEnv();
+          if (!env || env.disposed) return;
+          keyboardGrabDispose = env.services.keyboard.push("worker-overlay", (sample) => {
+            post({
+              kind: "keyboard-event",
+              sample: {
+                key: sample.key,
+                code: sample.code,
+                keyCode: sample.keyCode,
+                location: sample.location,
+                repeat: sample.repeat,
+                composing: sample.composing,
+                kind: sample.kind,
+                ctrl: sample.ctrl,
+                meta: sample.meta,
+                alt: sample.alt,
+                shift: sample.shift,
+                inText: sample.inText,
+                inLocalControl: sample.inLocalControl,
+                inMultilineText: sample.inMultilineText,
+              },
+            });
+            return (
+              sample.key === "Escape" ||
+              sample.key === "ArrowUp" ||
+              sample.key === "ArrowDown" ||
+              sample.key === "ArrowLeft" ||
+              sample.key === "ArrowRight" ||
+              sample.key === "Enter" ||
+              sample.key === " " ||
+              sample.key === "Home" ||
+              sample.key === "End"
+            );
+          });
+        } else {
+          keyboardGrabDispose?.();
+          keyboardGrabDispose = null;
+        }
+        return;
+      }
       case "created":
         created?.(message.methods);
         return;
@@ -936,6 +1121,8 @@ export function spawnAppWorker(
     stats.alive = false;
     worker = null;
     closeFrameDrains();
+    releaseOverlaysAndGrabs();
+    serviceHandlers.dispose();
     orderedMessages.clear();
     stopProbe();
     for (const waiting of pending.values()) waiting.reject(error);
@@ -958,7 +1145,11 @@ export function spawnAppWorker(
   };
 
   const instance: AppInstance = {
-    show: (...args) => createdPromise.then(() => rpc("show", args)),
+    show: (...args) =>
+      createdPromise.then(() => {
+        post({ kind: "screensaver-state", state: readScreensaverState() });
+        return rpc("show", args);
+      }),
     hide: () => void createdPromise.then(() => rpc("hide")),
     isVisible: () => options.apps.isAppWindowVisible(app),
     openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
@@ -1020,6 +1211,7 @@ export function spawnAppWorker(
         window: win,
         ref,
         post: postWithRoster,
+        resolveMainId,
         trace: traceEnabled,
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -1052,6 +1244,8 @@ export function spawnAppWorker(
       if (!worker) return retire();
       worker = null;
       closeFrameDrains();
+      releaseOverlaysAndGrabs();
+      serviceHandlers.dispose();
       orderedMessages.clear();
       stats.alive = false;
       stopProbe();
@@ -1088,6 +1282,29 @@ export function spawnAppWorker(
 
       const vfsMethods = Object.keys(context.vfs as unknown as Record<string, unknown>);
       const named = namedFolderTable(context.vfs);
+      const safePage = <T>(read: () => T, fallback: T): T => {
+        try {
+          return read();
+        } catch {
+          return fallback;
+        }
+      };
+      const initEnv = options.handoffWindow
+        ? mountedEnvironmentOf(options.handoffWindow)
+        : resolveDesktopEnv();
+      const prefs = initEnv?.services.preferences.read();
+      const viewport = initEnv?.services.geometry.read() ?? { width: 1280, height: 800, scale: 1 };
+      const appsCatalog: readonly WorkerAppMeta[] =
+        options.appsCatalog ??
+        context.catalog.list().map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          kind: entry.kind,
+          ...(entry.category !== undefined ? { category: entry.category } : {}),
+          ...(entry.description !== undefined ? { description: entry.description } : {}),
+          ...(entry.help !== undefined ? { help: entry.help } : {}),
+          dynamic: entry.dynamic,
+        }));
       post({
         kind: "init",
         app,
@@ -1098,6 +1315,17 @@ export function spawnAppWorker(
           shortcutPlatform: shortcutPlatform(),
           browserTab: shortcutsInBrowserTab(),
           siteRoot: SITE_ROOT,
+          pageSearch: safePage(pageSearch, ""),
+          pageOrigin: safePage(pageOrigin, ""),
+          pageHref: safePage(pageHref, ""),
+          automated: safePage(isAutomatedBrowser, false),
+          colorScheme: prefs?.colorScheme ?? "light",
+          reducedMotion: prefs?.reducedMotion ?? false,
+          viewport,
+          appsCatalog,
+          eligibleSavers: options.eligibleSavers ?? [],
+          screensaver: readScreensaverState(),
+          speechAudio: speechAudioBound(),
           storage: (() => {
             try {
               return storageHost().local.entries();

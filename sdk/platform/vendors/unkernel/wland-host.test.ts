@@ -24,6 +24,7 @@ async function setup(
     pointerLeave: mock(),
     pointerButton: mock(),
     pointerMotion: mock(),
+    pointerAxis: mock(),
     keyboardEnter: mock(),
     keyboardLeave: mock(),
     key: mock(),
@@ -639,6 +640,90 @@ test("empty-code key events fall back to KeyboardEvent.key and synthesize Shift 
       [2, false],
       [42, false],
     ]);
+  } finally {
+    t.stop();
+  }
+});
+
+test("attention and focus events forward to the page and queue pre-open attention cleanly", async () => {
+  const t = await setup();
+  try {
+    // Attention before first commit queues until open; focus before open is dropped.
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: true });
+    t.emit({ type: "focus", conn: 2, surface: 9 });
+    expect(t.messages).toEqual([]);
+
+    t.commit(2, 9);
+    const open = t.messages.findIndex((m) => m.w === "open");
+    const attn = t.messages.findIndex((m) => m.w === "attention");
+    expect(open).toBeGreaterThanOrEqual(0);
+    expect(attn).toBeGreaterThan(open);
+    expect(t.messages[attn]).toEqual({ w: "attention", id: "2-9", on: true });
+    expect(t.messages.filter((m) => m.w === "focus-request")).toEqual([]);
+
+    // Mapped surface forwards withdraw and focus-request immediately.
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: false });
+    t.emit({ type: "focus", conn: 2, surface: 9 });
+    expect(t.messages.slice(-2)).toEqual([
+      { w: "attention", id: "2-9", on: false },
+      { w: "focus-request", id: "2-9" },
+    ]);
+
+    // Unmapping clears any queued attention before a later remap.
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.emit({ type: "attention", conn: 2, surface: 9, requested: true });
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.commit(2, 9);
+    expect(t.messages.filter((m) => m.w === "attention")).toHaveLength(2);
+  } finally {
+    t.stop();
+  }
+});
+
+test("cursor updates request a worker tick without an idle 4 Hz polling timer", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(t.engine.tick).not.toHaveBeenCalled();
+    t.emit({ type: "cursor", conn: 2, surface: 0, cursor: "pointer", hotspotX: 0, hotspotY: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(1);
+    t.commit(2, 10, 3);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(t.engine.tick).toHaveBeenCalledTimes(2);
+  } finally {
+    t.stop();
+  }
+});
+
+test("wheel events pass non-zero value120 without spurious motion or button transitions", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    t.post({ w: "pointer", id: "2-9", x: 10, y: 12, buttons: 0, kind: "wheel", dy: 100, dx: -10 });
+    expect(t.engine.pointerEnter).toHaveBeenCalledWith(2, 9, 10, 12);
+    expect(t.engine.pointerMotion).not.toHaveBeenCalled();
+    expect(t.engine.pointerButton).not.toHaveBeenCalled();
+    expect(t.engine.pointerAxis.mock.calls.map((c) => (c as unknown[]).slice(2))).toEqual([
+      [0, 100, 120],
+      [1, -10, -12],
+    ]);
+  } finally {
+    t.stop();
+  }
+});
+
+test("reopening an unmapped toplevel marks open with remap:true", async () => {
+  const t = await setup();
+  try {
+    t.commit(2, 9);
+    expect(t.messages.find((m) => m.w === "open")).not.toHaveProperty("remap");
+    t.emit({ type: "surface", conn: 2, surface: 9, role: 0, root: 9 });
+    t.commit(2, 9);
+    const opens = t.messages.filter((m) => m.w === "open");
+    expect(opens).toHaveLength(2);
+    expect(opens[1]).toMatchObject({ w: "open", id: "2-9", remap: true });
   } finally {
     t.stop();
   }

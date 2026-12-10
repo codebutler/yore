@@ -79,4 +79,31 @@ describe("proxy registry", () => {
     expect(getProxyBinding(80)).toBeUndefined();
     expect(listProxyBindings()).toEqual([]);
   });
+
+  test("real app proxy manifests register without port conflicts and lazy-load", async () => {
+    const [yorenet, buzz, filer, mail] = await Promise.all([
+      import("../../../../../apps/settings-yorenet/manifest.ts"),
+      import("../../../../../apps/buzz/manifest.ts"),
+      import("../../../../../apps/filer/manifest.ts"),
+      import("../../../../../apps/mail/manifest.ts"),
+    ]);
+    rebuildProxyTable({
+      "settings-yorenet": yorenet.manifest,
+      buzz: buzz.manifest,
+      filer: filer.manifest,
+      mail: mail.manifest,
+    });
+    expect(getProxyBinding(80)?.appId).toBe("settings-yorenet");
+    expect(getProxyBinding(6667)?.appId).toBe("buzz");
+    expect(getProxyBinding(5190)?.appId).toBe("buzz");
+    expect(getProxyBinding(5640)?.appId).toBe("filer");
+    expect(getProxyBinding(25)?.appId).toBe("mail");
+    expect(getProxyBinding(587)?.appId).toBe("mail");
+    expect(getProxyBinding(143)?.appId).toBe("mail");
+
+    const filerMod = await loadProxy("filer");
+    const mailMod = await loadProxy("mail");
+    expect(typeof filerMod.handleConnection).toBe("function");
+    expect(typeof mailMod.handleConnection).toBe("function");
+  });
 });

@@ -28,7 +28,8 @@ function entry(value: unknown): value is SyncEntry {
     typeof value.hash === "string" &&
     typeof value.peer === "string" &&
     typeof value.seq === "number" &&
-    (value.deleted === undefined || typeof value.deleted === "boolean")
+    (value.deleted === undefined || typeof value.deleted === "boolean") &&
+    (value.deletedAt === undefined || typeof value.deletedAt === "number")
   );
 }
 function entries(value: unknown): value is SyncEntry[] {
@@ -64,7 +65,9 @@ const validators: { [K in keyof Payloads]: (value: unknown) => value is Payloads
     base(value) &&
     typeof value.reqId === "string" &&
     typeof value.path === "string" &&
-    typeof value.hash === "string",
+    typeof value.hash === "string" &&
+    (value.offset === undefined ||
+      (typeof value.offset === "number" && Number.isInteger(value.offset) && value.offset >= 0)),
   chunk: (value): value is ChunkMeta =>
     base(value) &&
     typeof value.reqId === "string" &&

@@ -30,6 +30,7 @@ import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
   remoteDesktopPointerId,
+  remoteDesktopPointerLockDelegate,
 } from "../../sdk/platform/desktop-remote-input.ts";
 import { revokeRemoteDesktopControl } from "../../sdk/net/remote-desktop-host.ts";
 // Native host capabilities for the one shared shell boot. Application source
@@ -557,13 +558,18 @@ export async function createNativeRenderer(options: {
       cleanups.push(() => {
         headless.dispose();
       });
-    let pointerLockOwner: { id: number; changed: (locked: boolean) => void } | null = null;
+    let pointerLockOwner: {
+      id: number;
+      changed: (locked: boolean) => void;
+      remote?: boolean;
+    } | null = null;
     const releasePointerLock = (): boolean => {
       const owner = pointerLockOwner;
       if (!owner) return false;
       pointerLockOwner = null;
       try {
-        window.relativeMouse(false);
+        if (owner.remote) remoteDesktopPointerLockDelegate()?.exit();
+        else window.relativeMouse(false);
       } finally {
         owner.changed(false);
       }
@@ -572,11 +578,25 @@ export async function createNativeRenderer(options: {
     cleanups.push(
       onRemoteDesktopControlChange((active) => {
         if (active) releasePointerLock();
+        else if (pointerLockOwner?.remote) releasePointerLock();
       }),
     );
     const pointerLockHost: SkiaPointerLockHost = {
       request(id, changed) {
         if (remoteDesktopControlActive()) {
+          const delegate = remoteDesktopPointerLockDelegate();
+          if (delegate) {
+            if (pointerLockOwner && !pointerLockOwner.remote) releasePointerLock();
+            else if (pointerLockOwner && pointerLockOwner.id !== id)
+              pointerLockOwner.changed(false);
+            pointerLockOwner = { id, changed, remote: true };
+            delegate.request((locked) => {
+              if (pointerLockOwner?.id !== id || !pointerLockOwner.remote) return;
+              if (!locked) pointerLockOwner = null;
+              changed(locked);
+            });
+            return;
+          }
           const alreadyOwned = pointerLockOwner?.id === id;
           releasePointerLock();
           if (!alreadyOwned) changed(false);
@@ -1118,6 +1138,29 @@ export async function startNativeDesktop(options: {
       },
     });
     cleanups.push(() => renderer.dispose());
+    const { bindHostDirectoryHost } = await import("../../sdk/platform/host-directory.ts");
+    const { createNativeHostDirectory } = await import("./host-directory.ts");
+    const { createNativeFilePanelHost } =
+      await import("../../sdk/platform/native/macos/file-panels.ts");
+    const { bindProfileMigrationHost } = await import("../../sdk/system/profile-migration.ts");
+    const { createNativeProfileMigrationHost } =
+      await import("../../sdk/system/profile-migration/internal/native-host.ts");
+    const nativePanels = options.headless ? null : createNativeFilePanelHost(renderer.native.kit);
+    const nativeHostDirectory = createNativeHostDirectory(options.profile, {
+      pickFolder: nativePanels
+        ? async (panelOptions) => {
+            const picked = await nativePanels.pick({
+              mode: "folder",
+              title: panelOptions?.title,
+              message: panelOptions?.message,
+            });
+            return picked?.[0] ?? null;
+          }
+        : undefined,
+    });
+    cleanups.push(bindHostDirectoryHost(nativeHostDirectory));
+    cleanups.push(bindProfileMigrationHost(createNativeProfileMigrationHost(nativeHostDirectory)));
+
     const [{ bindPixelEncodingHost }, { createNativePixelEncoding }] = await Promise.all([
       import("../../sdk/platform/pixel-encoding.ts"),
       import("../../sdk/platform/native/pixel-encoding.ts"),
@@ -1137,10 +1180,29 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/desktop-capture.ts"),
       import("../../sdk/platform/desktop-image.ts"),
     ]);
+    let originalNativeDisplaySize: { width: number; height: number } | null = null;
     cleanups.push(
       bindDesktopCapture({
         backend: "native-skia",
         available: () => true,
+        supportsResize: true,
+        resize(width, height) {
+          const nextWidth = Math.max(320, Math.min(4096, Math.round(width)));
+          const nextHeight = Math.max(240, Math.min(4096, Math.round(height)));
+          if (nextWidth * nextHeight > 8 * 1024 * 1024) return false;
+          if (!originalNativeDisplaySize) {
+            const current = renderer.window.poll().geometry.geometry;
+            originalNativeDisplaySize = { width: current.width, height: current.height };
+          }
+          renderer.window.resize(nextWidth, nextHeight);
+          return true;
+        },
+        resetDisplay() {
+          if (!originalNativeDisplaySize) return;
+          const { width, height } = originalNativeDisplaySize;
+          originalNativeDisplaySize = null;
+          renderer.window.resize(width, height);
+        },
         onChanged: (listener) => renderer.onRemotePaint(listener),
         async snapshot() {
           // A live Metal window can still have its preceding frames in flight
@@ -1992,11 +2054,25 @@ export async function startNativeDesktop(options: {
       process.off("SIGINT", signal);
       process.off("SIGTERM", signal);
     });
-    const ready = desktopSession.boot({
-      user: options.bootUser,
-      loggedOut: options.loggedOut,
-      signal: bootAbort.signal,
-    });
+    const ready = desktopSession
+      .boot({
+        user: options.bootUser,
+        loggedOut: options.loggedOut,
+        signal: bootAbort.signal,
+      })
+      .then(async () => {
+        const pending = await nativeHostDirectory.pendingReauthorizations();
+        if (pending.length > 0 && lifetime.active) {
+          const names = pending.map((grant) => grant.name).join(", ");
+          notify({
+            title: "Imported Folder Grants",
+            body:
+              pending.length === 1
+                ? `Reauthorize “${names}” in Settings ▸ Security ▸ Profile Transfer.`
+                : `${String(pending.length)} imported folders (${names}) need reauthorization in Settings ▸ Security ▸ Profile Transfer.`,
+          });
+        }
+      });
     // Startup in flight stops (Log On) or settles (desktop start) before the
     // owners it uses are released. A pump failure closes the desktop without
     // going through `dispose`, so abort here too. Its failure is reported

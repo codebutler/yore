@@ -10,6 +10,7 @@ import { Icon } from "./icon.ts";
 import { type ListViewItem, ListView } from "./list-view.ts";
 import { Widget, foregroundColor } from "./widget.ts";
 import { itemAt } from "../../../std/array.ts";
+import { Listeners } from "../listeners.ts";
 
 /**
  * The folders from the root down to the open folder, then the folders inside
@@ -43,7 +44,7 @@ export class FolderList extends Widget {
   #listed: readonly DirRow[] = [];
   #generation = 0;
   #hooked = false;
-  #change: ((folder: string) => void)[] = [];
+  readonly #change = new Listeners<(folder: string) => void>();
 
   /** Makes a list that opens that folder (a path, or a named folder such as "home", the default). */
   constructor(folder = "home") {
@@ -58,7 +59,7 @@ export class FolderList extends Widget {
         const row = itemAt(this.#listed, index);
         if (!row || row.path === this.getFolder()) return;
         this.folder(row.path);
-        for (const fn of this.#change) fn(this.#folder);
+        for (const fn of this.#change.values()) fn(this.#folder);
       });
     this.#read();
   }
@@ -99,7 +100,7 @@ export class FolderList extends Widget {
    * @wren-design
    */
   onChange(handler: (folder: string) => void): this {
-    this.#change.push(handler);
+    this.#change.add(handler);
     return this;
   }
 

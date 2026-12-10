@@ -96,6 +96,20 @@ export const bindings: readonly ServiceBinding[] = [
         signal: c.signal,
         program: c.program,
       }),
+    tellBin: async (a, c) =>
+      await M.tellBin(
+        a.id,
+        a.verb,
+        opt(a.args),
+        a.bytes == null ? undefined : new Uint8Array(a.bytes),
+        { ...((r) => ({ ...compact(r) }))(a.options), signal: c.signal, program: c.program },
+      ),
+    tellBytes: async (a, c) =>
+      await M.tellBytes(a.id, a.verb, new Uint8Array(a.bytes), opt(a.args), {
+        ...((r) => ({ ...compact(r) }))(a.options),
+        signal: c.signal,
+        program: c.program,
+      }),
   }),
   constructorsOf(D.AppWindow, {}),
 ];

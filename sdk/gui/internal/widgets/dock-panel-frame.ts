@@ -10,6 +10,7 @@ import { Text } from "./text.ts";
 import { type PointerSample, Widget, buttonColor, foregroundColor } from "./widget.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { requiredItem } from "../../../std/array.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 export interface DockPanelFrameItem {
   readonly id: string;
@@ -88,12 +89,12 @@ export class DockPanelFrame extends Widget {
   readonly #pin: Button;
   readonly #more: Button;
   readonly #gripIds = new Map<WidgetId, string>();
-  #onActivate: ((panel: string) => void) | null = null;
-  #onClose: ((panel: string) => void) | null = null;
-  #onReorder: ((panel: string, index: number) => void) | null = null;
-  #onGrip: ((sample: DockPanelGrip) => void) | null = null;
-  #onPin: ((panel: string) => void) | null = null;
-  #onMenu: ((panel: string, x: number, y: number) => void) | null = null;
+  readonly #onActivate = new HandlerSlot<(panel: string) => void>();
+  readonly #onClose = new HandlerSlot<(panel: string) => void>();
+  readonly #onReorder = new HandlerSlot<(panel: string, index: number) => void>();
+  readonly #onGrip = new HandlerSlot<(sample: DockPanelGrip) => void>();
+  readonly #onPin = new HandlerSlot<(panel: string) => void>();
+  readonly #onMenu = new HandlerSlot<(panel: string, x: number, y: number) => void>();
   #gripPointer: number | null = null;
   #gripPanel = "";
 
@@ -118,7 +119,7 @@ export class DockPanelFrame extends Widget {
       .iconSize(12)
       .noDrag()
       .onClick(() => {
-        this.#onClose?.(this.#active.get());
+        this.#onClose.get()?.(this.#active.get());
         return { type: "consume" };
       });
     this.#pin = new Button("Auto Hide")
@@ -134,7 +135,7 @@ export class DockPanelFrame extends Widget {
       .noDrag()
       .hidden()
       .onClick(() => {
-        this.#onPin?.(this.#active.get());
+        this.#onPin.get()?.(this.#active.get());
         return { type: "consume" };
       });
     this.#more = dockPanelMenuButton(this.#activeItem().menu ?? new Menu());
@@ -188,37 +189,37 @@ export class DockPanelFrame extends Widget {
   }
 
   onActivate(handler: (panel: string) => void): this {
-    this.#onActivate = handler;
+    this.#onActivate.set(handler);
     return this;
   }
 
   onClose(handler: (panel: string) => void): this {
-    this.#onClose = handler;
+    this.#onClose.set(handler);
     return this;
   }
 
   /** A tab was dragged to `index` within this frame's strip. */
   onReorder(handler: (panel: string, index: number) => void): this {
-    this.#onReorder = handler;
+    this.#onReorder.set(handler);
     return this;
   }
 
   onGrip(handler: (sample: DockPanelGrip) => void): this {
-    this.#onGrip = handler;
+    this.#onGrip.set(handler);
     return this;
   }
 
   /** Show the pushpin; a press pins (or, on an auto-hidden frame, docks) the
    *  active panel. */
   onPin(handler: (panel: string) => void): this {
-    this.#onPin = handler;
+    this.#onPin.set(handler);
     this.#pin.hidden(false);
     return this;
   }
 
   /** A right-click on a panel's grip (its band, or its tab) at client (x, y). */
   onMenu(handler: (panel: string, x: number, y: number) => void): this {
-    this.#onMenu = handler;
+    this.#onMenu.set(handler);
     return this;
   }
 
@@ -279,7 +280,7 @@ export class DockPanelFrame extends Widget {
       .onItemReorder(({ item: source, target, after }) => {
         const without = this.#items.map((item) => item.id).filter((id) => id !== source);
         const at = without.indexOf(target);
-        if (at >= 0) this.#onReorder?.(source, at + (after ? 1 : 0));
+        if (at >= 0) this.#onReorder.get()?.(source, at + (after ? 1 : 0));
       });
     for (const item of this.#items) {
       const label = new Text(item.title).style("inline").ellipsis().minW(0);
@@ -315,7 +316,7 @@ export class DockPanelFrame extends Widget {
   #pick(panel: string): void {
     if (this.#active.get() === panel) return;
     this.setActivePanel(panel);
-    this.#onActivate?.(panel);
+    this.#onActivate.get()?.(panel);
   }
 
   /** Grip samples come straight off the retained pointer route, whose `id`
@@ -323,11 +324,11 @@ export class DockPanelFrame extends Widget {
    *  button must never start a dock drag. */
   #wireGrip(grip: Box, fromTab: boolean): void {
     grip.onRightClick((event) => {
-      if (!this.#onMenu) return;
+      if (!this.#onMenu.get()) return;
       const panel = fromTab
         ? (this.#gripIds.get(grip.id) ?? this.#active.get())
         : this.#active.get();
-      this.#onMenu(panel, event.x, event.y);
+      this.#onMenu.get()?.(panel, event.x, event.y);
       return { type: "consume" };
     });
     grip.onPointer((event: PointerSample) => {
@@ -350,7 +351,7 @@ export class DockPanelFrame extends Widget {
         this.#gripPointer = null;
         grip.releasePointer(pointerId);
       }
-      this.#onGrip?.({
+      this.#onGrip.get()?.({
         phase: event.phase,
         panel: this.#gripPanel,
         pointerId,

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { KERNEL_ABI } from "./abi.ts";
 
 function read(name: string) {
   return Bun.file(new URL(name, import.meta.url)).text();
@@ -21,6 +22,8 @@ test("build.sh uses the pinned refs", async () => {
   expect(build).not.toContain("pithings/");
 });
 
-test("kernel ABI is recorded", async () => {
-  expect(await read("SOURCE.md")).toMatch(/^KERNEL_ABI=[0-9]+$/m);
+test("kernel ABI is recorded and matches abi.ts", async () => {
+  const match = /^KERNEL_ABI=([0-9]+)$/m.exec(await read("SOURCE.md"));
+  expect(match).not.toBeNull();
+  expect(Number(match![1])).toBe(KERNEL_ABI);
 });

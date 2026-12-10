@@ -2,30 +2,60 @@
   "schema": 1,
   "entity": "340-SRB",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "sr", "hu"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "sr",
+    "hu"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "global-map", "global-map-gmrs20"],
-      "searches": ["en-global-1", "en-global-2", "sr-global-1", "hu-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "global-map",
+        "global-map-gmrs20"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "sr-global-1",
+        "hu-global-1"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["sr-nma-1", "en-nma-1", "sr-nma-2", "hu-nma-1", "r-sr-nma-1"],
+      "searches": [
+        "sr-nma-1",
+        "en-nma-1",
+        "sr-nma-2",
+        "hu-nma-1",
+        "r-sr-nma-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "sr-statistics-1", "hu-statistics-1", "r-en-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "sr-statistics-1",
+        "hu-statistics-1",
+        "r-en-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["yu-municipalities-gis"],
+      "sources": [
+        "yu-municipalities-gis"
+      ],
       "searches": [
         "en-historical-gis-1",
         "sr-historical-gis-1",
@@ -35,7 +65,10 @@
     },
     "commercial": {
       "state": "found",
-      "sources": ["navteq-balkans-2006", "planplus-cd"],
+      "sources": [
+        "navteq-balkans-2006",
+        "planplus-cd"
+      ],
       "searches": [
         "en-commercial-1",
         "sr-commercial-1",
@@ -59,7 +92,11 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-academic-1", "sr-academic-1", "hu-academic-1"],
+      "searches": [
+        "en-academic-1",
+        "sr-academic-1",
+        "hu-academic-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -69,7 +106,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -111,7 +150,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -153,7 +194,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -195,7 +238,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "global-map",
       "globalId": "global-map",
       "name": "ISCGM Global Map gmrs20",
@@ -265,7 +310,9 @@
           "note": "NAVTEQ continues mapping of Eastern Europe (April 2006)"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Search-result summary only; page not read. Same release also lists earlier Bulgaria, Croatia, Greece, Romania and Slovenia maps (see navteq-ee-earlier).",
       "origin": {
@@ -311,7 +358,9 @@
           "note": "metadata.csv release row"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "1:1M roads from 1:300 000 topographic map and the national 1:1M database; boundaries from cadastral/basic state maps. roadl_srb shapefile present in the repository (GitHub contents API, 2026-11-24). Serbia 2.0 released 2013-05-07 per metadata.csv. Not Montenegro or pre-2006 Yugoslavia. Not in the PR #2485 seed, which listed 11 Global Map countries.",
       "origin": {
@@ -339,7 +388,9 @@
       "licence": null,
       "caveats": "From a search summary of the vendor's own history page; edition years and coverage per edition not established.",
       "verified": false,
-      "languages": ["sr"],
+      "languages": [
+        "sr"
+      ],
       "id": "planplus-cd",
       "name": "PlanPlus Belgrade/Serbia city plan CDs",
       "publisher": "PlanPlus",
@@ -381,7 +432,9 @@
       "licence": null,
       "caveats": "Municipality boundaries only (no roads). Licence and access not checked (GESIS page refused automated fetch).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "yu-municipalities-gis",
       "name": "Spatial data of municipalities in Yugoslavia and its successor states, 1970-2020",
       "publisher": "Budimir and Ondrejka (Croatian State Geodetic Administration), published via GESIS",
@@ -465,7 +518,10 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["global-map-gmrs20", "global-map"],
+      "sources": [
+        "global-map-gmrs20",
+        "global-map"
+      ],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -800,7 +856,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["yu-municipalities-gis"],
+      "sources": [
+        "yu-municipalities-gis"
+      ],
       "note": "Spatial data of municipalities in Yugoslavia and successor states 1970-2020 (GESIS DOI 10.7802/2358).",
       "origin": {
         "kind": "agent",
@@ -830,7 +888,9 @@
       "language": "sr",
       "category": "commercial",
       "result": "hit",
-      "sources": ["planplus-cd"],
+      "sources": [
+        "planplus-cd"
+      ],
       "note": "PlanPlus first Belgrade map CD 1998; no Geographical Institute 1990s CD found.",
       "origin": {
         "kind": "agent",
@@ -874,12 +934,14 @@
     {
       "category": "commercial",
       "language": "sr",
-      "host": "vbs.rs",
+      "host": "plus.cobiss.net",
       "query": "Serbian library network catalogue (robots.txt precondition)",
-      "error": "connection timed out",
+      "error": "robots.txt disallows ClaudeBot (User-agent: ClaudeBot / Disallow: / on Serbian COBISS+ successor)",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 12s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://plus.cobiss.net/robots.txt -> ClaudeBot Disallow: /"
       ]
     }
   ],

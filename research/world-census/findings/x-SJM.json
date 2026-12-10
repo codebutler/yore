@@ -2,45 +2,84 @@
   "schema": 1,
   "entity": "x-SJM",
   "status": "complete",
-  "researchedBy": ["nc-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "nb", "ru", "sv"],
+  "researchedBy": [
+    "nc-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "nb",
+    "ru",
+    "sv"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "groads"],
-      "searches": ["dcw-original", "iscgm", "natural-earth"],
+      "sources": [
+        "vmap0",
+        "groads"
+      ],
+      "searches": [
+        "dcw-original",
+        "iscgm",
+        "natural-earth"
+      ],
       "note": "seeded sources"
     },
     "nma": {
       "state": "found",
-      "sources": ["npi-s100", "kartverket-opplev-norge-2000"],
-      "searches": ["sj-nma", "r2-nb-svalbard-kart"]
+      "sources": [
+        "npi-s100",
+        "kartverket-opplev-norge-2000"
+      ],
+      "searches": [
+        "sj-nma",
+        "r2-nb-svalbard-kart"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["r2-web-nb-ssb"]
+      "searches": [
+        "r2-web-nb-ssb"
+      ]
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["npi-stadnavn-svalbard"],
-      "searches": ["r2-web-nb-hgis"]
+      "sources": [
+        "npi-stadnavn-svalbard"
+      ],
+      "searches": [
+        "r2-web-nb-hgis"
+      ]
     },
     "commercial": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-en-commercial", "ia-nb-commercial", "ia-ru-commercial", "r2-libris-svalbard"]
+      "searches": [
+        "ia-en-commercial",
+        "ia-nb-commercial",
+        "ia-ru-commercial",
+        "r2-libris-svalbard"
+      ]
     },
     "archive": {
       "state": "none-found",
       "sources": [],
-      "searches": ["ia-en-archive", "ia-nb-archive", "ia-ru-archive"]
+      "searches": [
+        "ia-en-archive",
+        "ia-nb-archive",
+        "ia-ru-archive"
+      ]
     },
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["b2find", "dataverse", "zenodo"],
+      "searches": [
+        "b2find",
+        "dataverse",
+        "zenodo"
+      ],
       "note": "only blocked searches: Zenodo (robots), Dataverse (bot challenge), B2FIND (502); not exhausted"
     }
   },
@@ -50,7 +89,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -92,7 +133,9 @@
       "routing": "yes",
       "names": "unknown",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -150,10 +193,10 @@
       "format": "unknown",
       "datum": null,
       "availability": {
-        "state": "unknown",
+        "state": "local",
         "url": "https://www.geonorge.no/geonetworktest/srv/api/records/bd6050e8-7182-459b-9989-66c4ecbae874",
-        "checked": "2026-11-24",
-        "method": "record HEAD 200 (XML); download not tried (data.geonorge.no robots Disallow: /; www.npolar.no returned 403 to the robots.txt request)"
+        "checked": "2026-12-09",
+        "method": "local SOSI zips verified at /Volumes/mediaz/Data/GIS/manual/npi-s100/2009/ (S100, S250, S1000)"
       },
       "licence": null,
       "evidence": [
@@ -162,8 +205,10 @@
           "note": "S100: most detailed map data for all Svalbard, record date 2009, revised 2023"
         }
       ],
-      "languages": ["nb"],
-      "verified": false,
+      "languages": [
+        "nb"
+      ],
+      "verified": true,
       "origin": {
         "kind": "agent",
         "region": "nc-europe",
@@ -205,7 +250,9 @@
           "note": "NB catalogue record: publisher Kartverket, issued 1999"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": true,
       "caveats": "Interactive atlas of Norway and Svalbard from the Norwegian Mapping Authority; content and detail not inspected. Svalbard is one part of it.",
       "origin": {
@@ -251,7 +298,9 @@
           "note": "dataset record"
         }
       ],
-      "languages": ["nb"],
+      "languages": [
+        "nb"
+      ],
       "verified": false,
       "caveats": "A gazetteer with dated name variants (a name source, not map geometry); current registry, dated per name not per release.",
       "origin": {
@@ -358,7 +407,9 @@
         "kind": "agent",
         "region": "nc-europe"
       },
-      "sources": ["npi-s100"],
+      "sources": [
+        "npi-s100"
+      ],
       "note": "Current S100/S250/S1000 and J-series records (2009–2010 record dates); no 1990s history."
     },
     {
@@ -453,7 +504,9 @@
       "language": "nb",
       "category": "nma",
       "result": "hit",
-      "sources": ["kartverket-opplev-norge-2000"],
+      "sources": [
+        "kartverket-opplev-norge-2000"
+      ],
       "note": "113,082 records (mostly books on Svalbard); the Kartverket atlas of Norway and Svalbard (1999) is the only digital map product among the top matches.",
       "origin": {
         "kind": "agent",
@@ -496,7 +549,9 @@
       "language": "nb",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["npi-stadnavn-svalbard"],
+      "sources": [
+        "npi-stadnavn-svalbard"
+      ],
       "note": "The Norwegian Polar Institute place-name registry with historical variants; no georeferenced historical maps were confirmed.",
       "origin": {
         "kind": "agent",
@@ -520,7 +575,9 @@
       "host": "zenodo.org",
       "query": "Svalbard digital map GIS road data",
       "error": "robots.txt (re-read 2026-11-25T00:46Z) Disallow: /search and /api; not queried, not worked around",
-      "attempts": ["2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"]
+      "attempts": [
+        "2026-11-25T00:46Z robots.txt HTTP 200, Disallow /search, /api"
+      ]
     },
     {
       "category": "academic",

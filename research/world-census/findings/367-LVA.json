@@ -2,30 +2,59 @@
   "schema": 1,
   "entity": "367-LVA",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "lv", "ru"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "lv",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco", "global-map", "global-map-v2"],
-      "searches": ["en-global-1", "en-global-2", "lv-global-1", "ru-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco",
+        "global-map",
+        "global-map-v2"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "lv-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-nma-1", "lv-nma-1", "ru-nma-1", "r-lv-nma-1"],
+      "searches": [
+        "en-nma-1",
+        "lv-nma-1",
+        "ru-nma-1",
+        "r-lv-nma-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "lv-statistics-1", "ru-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "lv-statistics-1",
+        "ru-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "searches": [
         "en-historical-gis-1",
         "lv-historical-gis-1",
@@ -35,7 +64,10 @@
     },
     "commercial": {
       "state": "found",
-      "sources": ["navteq-baltics-2005", "avtosputnik"],
+      "sources": [
+        "navteq-baltics-2005",
+        "avtosputnik"
+      ],
       "searches": [
         "lv-commercial-1",
         "en-commercial-1",
@@ -60,8 +92,15 @@
     },
     "academic": {
       "state": "found",
-      "sources": ["lu-digitkarte-1992"],
-      "searches": ["en-academic-1", "lv-academic-1", "ru-academic-1", "r-lv-academic-1"]
+      "sources": [
+        "lu-digitkarte-1992"
+      ],
+      "searches": [
+        "en-academic-1",
+        "lv-academic-1",
+        "ru-academic-1",
+        "r-lv-academic-1"
+      ]
     }
   },
   "sources": [
@@ -70,7 +109,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -112,7 +153,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -154,7 +197,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -196,7 +241,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -238,7 +285,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "global-map",
       "globalId": "global-map",
       "name": "ISCGM Global Map gmlv10",
@@ -312,7 +361,9 @@
           "note": "Digital maps of the Baltics on sale; Lithuanian street data for Vilnius, Kaunas, Klaipeda, Siauliai, Panevezys"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Reached only via search-result summaries (pages not read in full); first sales May 2005 per a summary. City detail varies (street data named for five Lithuanian cities). Embedded in third-party navigation products rather than sold as a map disc.",
       "origin": {
@@ -358,7 +409,9 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -401,7 +454,9 @@
           "note": "Release dates of the 2.0 datasets"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Per-country release years differ (2010 to 2016); the seed lists only the v1.0 releases. Repository contents for v2 not individually listed here except where shown on another source.",
       "origin": {
@@ -429,7 +484,9 @@
       "licence": null,
       "caveats": "Only institute history pages found; data availability unknown.",
       "verified": false,
-      "languages": ["lv"],
+      "languages": [
+        "lv"
+      ],
       "id": "lu-digitkarte-1992",
       "name": "DigitKarte and first digital map of Latvia (University of Latvia)",
       "publisher": "University of Latvia, Institute of Geodesy and Geoinformatics",
@@ -475,7 +532,9 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -569,7 +628,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["navteq-baltics-2005"],
+      "sources": [
+        "navteq-baltics-2005"
+      ],
       "note": "NAVTEQ Baltic maps May 2005."
     },
     {
@@ -584,7 +645,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["avtosputnik"],
+      "sources": [
+        "avtosputnik"
+      ],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -599,7 +662,10 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["global-map-v2", "global-map"],
+      "sources": [
+        "global-map-v2",
+        "global-map"
+      ],
       "note": "Release rows and repository listings checked; Global Map list covers KAZ, KGZ, LVA, GEO, AZE, MDA, ROU, BGR, MKD (seeded) plus ALB, SRB, XKX (added)."
     },
     {
@@ -934,7 +1000,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -964,7 +1032,9 @@
       "language": "lv",
       "category": "academic",
       "result": "hit",
-      "sources": ["lu-digitkarte-1992"],
+      "sources": [
+        "lu-digitkarte-1992"
+      ],
       "note": "University of Latvia DigitKarte and first digital map of Latvia (1992-93).",
       "origin": {
         "kind": "agent",
@@ -993,12 +1063,14 @@
     {
       "category": "commercial",
       "language": "lv",
-      "host": "kopkatalogs.lv / nla.gov.lv",
+      "host": "kopkatalogs.lv",
       "query": "Latvian National Library union catalogue (robots.txt precondition)",
-      "error": "timeout / DNS failure",
+      "error": "connection timed out",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 12s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:34Z kopkatalogs.lv https & http -> curl 28 (timed out after 12 s); nla.gov.lv -> curl 6 (DNS)",
+        "2026-12-09 GET https://kopkatalogs.lv/robots.txt -> curl 28 (timeout)"
       ]
     },
     {

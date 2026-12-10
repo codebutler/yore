@@ -42,6 +42,10 @@ test("cards at the edges and holes", () => {
     heading: "2025 Edition — TIGER/Line Shapefiles 2025 (Census)",
     cursor: null,
   });
+  expect(editionCard({ map: "year", year: 2026 }, missingAll)).toMatchObject({
+    heading: "2026 Edition — TIGER/Line Shapefiles 2026 (Census)",
+    cursor: null,
+  });
   expect(editionCard({ map: "year", year: 2001 }, missingAll)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
     cursor: "2001 — no edition that year; showing the 2000 Edition",

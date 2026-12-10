@@ -1,17 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, inflateRawSync } from "node:zlib";
 import { getPackage } from "../../sdk/system/packages/internal/registry.ts";
 import { manifest } from "../../apps/atlas/manifest.ts";
 import {
   decodeFeatures,
+  decodeParksBody,
   readElevationIndex,
+  readParksHeader,
   type ElevationCell,
+  type ParkRow,
   type PlaceRow,
 } from "../../apps/atlas/places/format.ts";
 import { isoMeta, isoReader } from "./tiger/iso-files.ts";
-import { assemblePlaces, cellsOf, ELEVATION_FILE, FEATURES_FILE } from "./build-places-disc.mjs";
+import {
+  assemblePlaces,
+  cellsOf,
+  ELEVATION_FILE,
+  FEATURES_FILE,
+  PARKS_FILE,
+} from "./build-places-disc.mjs";
 
 // Building a disc shells out to xorriso.
 const BUILD_MS = 60_000;
@@ -68,6 +77,56 @@ describe("the places disc", () => {
       );
       expect(t.name).toEqual(["Apple Hill", "Bear Hill"]);
       expect([...readElevationIndex(file(`/${ELEVATION_FILE}`)).cells.keys()]).toEqual(["-73,41"]);
+    },
+    BUILD_MS,
+  );
+
+  test(
+    "writes /places/parks.bin deterministically when parks are given",
+    async () => {
+      const parks: ParkRow[] = [
+        {
+          name: "Hubbard Park",
+          state: "CT",
+          tier: 1,
+          rings: [{ lon: [-72.84, -72.82, -72.82], lat: [41.55, 41.55, 41.57] }],
+        },
+        {
+          name: "Sleeping Giant",
+          state: "CT",
+          tier: 0,
+          rings: [{ lon: [-72.9, -72.88, -72.88], lat: [41.42, 41.42, 41.44] }],
+        },
+      ];
+      const base = {
+        rows: [row(1, "Apple Hill", -72.6, 41.6)],
+        cells: [cell(-73, 41)],
+        counts: {},
+      };
+      const a = assemblePlaces({ ...base, parks });
+      const b = assemblePlaces({ ...base, parks: parks.slice().reverse() });
+      expect(sha(a.iso)).toBe(sha(b.iso));
+
+      const file = await isoReader(a.iso);
+      const meta = isoMeta(file) as { format: string; places: Record<string, unknown> };
+      expect(meta).toEqual({
+        format: "places",
+        places: {
+          file: FEATURES_FILE,
+          elevation: ELEVATION_FILE,
+          features: 1,
+          cells: 1,
+          parks: PARKS_FILE,
+          parkCount: 2,
+        },
+      });
+      const rawParks = file(`/${PARKS_FILE}`);
+      const hdr = readParksHeader(rawParks);
+      const table = decodeParksBody(
+        new Uint8Array(inflateRawSync(rawParks.subarray(hdr.bodyOffset))),
+      );
+      expect(table.name).toEqual(["Sleeping Giant", "Hubbard Park"]);
+      expect(Array.from(table.tier)).toEqual([0, 1]);
     },
     BUILD_MS,
   );

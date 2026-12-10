@@ -3,14 +3,14 @@ import { isShpYear, shpYear, SHP_YEARS, TIGER_PRJ } from "./shp-years.ts";
 
 describe("shp-years", () => {
   test("a year with no row throws", () => {
-    expect(() => shpYear(2026)).toThrow("TIGER/Line 2026 shapefiles have no year row");
+    expect(() => shpYear(2027)).toThrow("TIGER/Line 2027 shapefiles have no year row");
     expect(() => shpYear(1999)).toThrow(/no year row/);
     expect(isShpYear(2011)).toBe(true);
-    expect(isShpYear(2026)).toBe(false);
+    expect(isShpYear(2027)).toBe(false);
   });
 
-  test("every year 2007–2025 has a row, keyed by its own year", () => {
-    const years = Array.from({ length: 19 }, (_, i) => 2007 + i);
+  test("every year 2007–2026 has a row, keyed by its own year", () => {
+    const years = Array.from({ length: 20 }, (_, i) => 2007 + i);
     expect(Object.keys(SHP_YEARS).map(Number)).toEqual(years);
     for (const y of years) {
       const s = shpYear(y);
@@ -21,7 +21,7 @@ describe("shp-years", () => {
 
   test("2007 has no TNIDs; 2008 on do", () => {
     expect(shpYear(2007).tnid).toBe(false);
-    for (let y = 2008; y <= 2025; y++) expect(shpYear(y).tnid).toBe(true);
+    for (let y = 2008; y <= 2026; y++) expect(shpYear(y).tnid).toBe(true);
   });
 
   test("the nested years and their prefixes", () => {
@@ -32,12 +32,12 @@ describe("shp-years", () => {
       ["nested", "tl_2008", "TIGER2008/"],
       ["nested", "tl_2009", "TIGER2009/"],
     ]);
-    for (let y = 2010; y <= 2025; y++) {
+    for (let y = 2010; y <= 2026; y++) {
       expect(shpYear(y).tree).toBe("flat");
       expect(shpYear(y).prefix).toBe(`tl_${String(y)}`);
       expect(shpYear(y).root).toBe(`TIGER${String(y)}/`);
     }
-    for (let y = 2011; y <= 2025; y++)
+    for (let y = 2011; y <= 2026; y++)
       expect(shpYear(y).stateDirs).toEqual({
         place: "PLACE/",
         cousub: "COUSUB/",
@@ -45,19 +45,20 @@ describe("shp-years", () => {
       });
   });
 
-  test("2025 comes from Census alone; every other year from UChicago first", () => {
+  test("2025 and 2026 come from Census alone; every other year from UChicago first", () => {
     // 2024's re-packaged zips are checked by their data members (uchicago.ts).
     expect(shpYear(2025).uchicago).toBe(false);
+    expect(shpYear(2026).uchicago).toBe(false);
     for (let y = 2007; y <= 2024; y++) expect(shpYear(y).uchicago).toBe(true);
   });
 
   test("from 2022 the fixture's county is the planning region holding Haddam", () => {
     for (let y = 2007; y <= 2021; y++) expect(shpYear(y).haddam).toBe("09007");
-    for (let y = 2022; y <= 2025; y++) expect(shpYear(y).haddam).toBe("09130");
+    for (let y = 2022; y <= 2026; y++) expect(shpYear(y).haddam).toBe("09130");
   });
 
   test("only 2010 suffixes its geography fields", () => {
-    for (let y = 2007; y <= 2025; y++)
+    for (let y = 2007; y <= 2026; y++)
       if (y !== 2010) expect(shpYear(y).fields.faces.state).toBe("STATEFP");
   });
 
@@ -97,9 +98,9 @@ describe("shp-years", () => {
       2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2023, 2024,
     ];
     for (const y of at8) expect(shpYear(y).dpMeters).toBe(8);
-    for (let y = 2007; y <= 2025; y++) if (!at8.includes(y)) expect(shpYear(y).dpMeters).toBe(4);
+    for (let y = 2007; y <= 2026; y++) if (!at8.includes(y)) expect(shpYear(y).dpMeters).toBe(4);
     expect(shpYear(2010).nationalCountyOmits).toEqual(["60", "66", "69", "78"]);
-    for (let y = 2007; y <= 2025; y++)
+    for (let y = 2007; y <= 2026; y++)
       if (y !== 2010) expect(shpYear(y).nationalCountyOmits).toBeUndefined();
   });
 

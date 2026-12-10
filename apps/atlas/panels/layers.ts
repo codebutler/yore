@@ -240,6 +240,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
         route: L.route.get(),
         scaleBar: L.scaleBar.get(),
         terrainOpacity: L.terrainOpacity.get(),
+        topoOpacity: L.topoOpacity.get(),
         editionRail: L.editionRail.get(),
         rail: L.rail.get(),
         japanRail: L.japanRail.get(),
@@ -260,6 +261,7 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       },
       overlays: {
         "atlas-terrain": overlay("atlas-terrain"),
+        "atlas-topo": overlay("atlas-topo"),
         "atlas-hydro": overlay("atlas-hydro"),
         "atlas-japan-history": overlay("atlas-japan-history"),
         "atlas-history": overlay("atlas-history"),
@@ -309,16 +311,18 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
       for (const disc of effectOf.install) setOverlay(disc, true, true);
     })
     .onContext(({ id, x, y }) => {
-      if (id !== "atlas-terrain") return;
-      const now = untrack(() => L.terrainOpacity.get());
+      if (id !== "atlas-terrain" && id !== "atlas-topo") return;
+      const target = id === "atlas-topo" ? L.topoOpacity : L.terrainOpacity;
+      const heading = id === "atlas-topo" ? "Historical topo opacity" : "Terrain opacity";
+      const now = untrack(() => target.get());
       const menu = new Menu().replaceItems([
-        new Menu("Terrain opacity").header(),
+        new Menu(heading).header(),
         ...OPACITIES.map((o) =>
           new Menu(`${String(Math.round(o * 100))}%`)
             .indicator("radio")
             .checked(Math.abs(now - o) < 0.01)
             .onClick(() => {
-              L.terrainOpacity.set(o);
+              target.set(o);
             }),
         ),
       ]);

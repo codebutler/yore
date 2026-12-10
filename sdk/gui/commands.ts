@@ -41,6 +41,7 @@ import { Menu, menuOpening } from "./internal/menu-tree.ts";
 import { Button } from "./internal/widgets/button.ts";
 import { availableShortcuts, formatShortcut } from "./shortcuts.ts";
 import { itemAt } from "../std/array.ts";
+import { Listeners } from "./internal/listeners.ts";
 
 /** How a command's toolbar button looks: "tool", a glyph (or its label when
  *  it has none), or "iconLabel", its glyph over its label. */
@@ -94,7 +95,7 @@ export class Command {
   readonly #checked = signal<boolean | null>(null);
   readonly #indicator = signal<CommandIndicator>("check");
   readonly #submenu = signal<readonly Command[] | Menu | null>(null);
-  readonly #handlers: ((e: CommandRunEvent) => unknown)[] = [];
+  readonly #handlers = new Listeners<(e: CommandRunEvent) => unknown>();
   #tag: JsonValue = null;
   // The effects that follow a bound signal; binding again replaces them.
   #enabledBinding: Dispose | null = null;
@@ -320,18 +321,18 @@ export class Command {
 
   /** The command was run: the handler runs. */
   onRun(handler: (e: CommandRunEvent) => unknown): this {
-    this.#handlers.push(handler);
+    this.#handlers.add(handler);
     return this;
   }
 
   /** Runs the command; false when it is disabled or nothing handles it. */
   run(): boolean {
     return untrack(() => {
-      if (!this.#enabled.get() || this.#handlers.length === 0) return false;
+      if (!this.#enabled.get() || this.#handlers.size === 0) return false;
       const event: CommandRunEvent = { command: this };
       const owner = commandCompletionOwner(this);
       const admitted = new Set<Promise<unknown>>();
-      for (const handler of this.#handlers.slice()) {
+      for (const handler of this.#handlers.values()) {
         const result: unknown = handler(event);
         if (result instanceof Promise) {
           const operation: Promise<unknown> = result;

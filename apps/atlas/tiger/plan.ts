@@ -69,6 +69,7 @@ import {
 import { decodeGraph3Blob } from "./graph3.ts";
 import { geometryCache, stitchEdge, streetTileReader } from "./street-routing.ts";
 import { openStreetStore } from "./streets.ts";
+import { openDeltaStreetStore } from "./streets-delta.ts";
 import { splitChainId } from "./codec.ts";
 
 /** Local tiles kept decoded, most recently used last. */
@@ -199,7 +200,9 @@ export async function openTigerSource(files: TigerFiles): Promise<TigerSource> {
   };
   const [graph, store, placesText, highwaysText] = await Promise.all([
     decodeGraph(files.graph),
-    openStreetStore(files.streets, files.classes),
+    files.streetsDelta
+      ? openDeltaStreetStore(files.streets, files.streetsDelta, files.classes)
+      : openStreetStore(files.streets, files.classes),
     inflate(files.places),
     inflate(files.highways),
   ]);

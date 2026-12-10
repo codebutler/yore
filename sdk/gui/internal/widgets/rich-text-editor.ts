@@ -37,6 +37,7 @@ import {
   textEditsChanged,
   watchTextEdits,
 } from "../edit-operations.ts";
+import { HandlerSlot } from "../listeners.ts";
 
 /** A key the rich-text editor reports to its `onKeys` handler (a key-down,
  *  with the widget's value-event fields). */
@@ -194,7 +195,7 @@ export class RichTextEditor extends Widget {
           if (!selectionStillCurrent()) break;
           // The same verdict the paste key gets (an empty clipboard still
           // asks, so the program can explain itself).
-          const verdict = this.#pasteHandler?.({
+          const verdict = this.#pasteHandler.get()?.({
             text: clipboard?.text ?? "",
             html: clipboard?.html ?? "",
             shift: false,
@@ -589,12 +590,10 @@ export class RichTextEditor extends Widget {
 
   /** The program's paste policy (`onPaste`): the Paste command asks it too, so
    *  a menu row, the palette and the paste key share one rule. */
-  #pasteHandler:
-    | (
-        | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
-        | ((sample: RichTextPasteSample) => void)
-      )
-    | null = null;
+  readonly #pasteHandler = new HandlerSlot<
+    | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
+    | ((sample: RichTextPasteSample) => void)
+  >();
 
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
@@ -663,7 +662,7 @@ export class RichTextEditor extends Widget {
       | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
       | ((sample: RichTextPasteSample) => void),
   ): this {
-    this.#pasteHandler = handler;
+    this.#pasteHandler.set(handler);
     return this.onRichTextPasteEvent((event) => ({
       type: "rich-text-paste",
       verdict: handler(event.sample) ?? "default",

@@ -15,6 +15,7 @@ const missing: DiscStatus = { state: "missing", bytes: 41_000_000, published: tr
 
 const allDiscs = (o: OverlayState): Record<DiscId, OverlayState> => ({
   "atlas-terrain": o,
+  "atlas-topo": o,
   "atlas-hydro": o,
   "atlas-history": o,
   "atlas-japan-history": {
@@ -65,6 +66,7 @@ describe("the tree's rows", () => {
       "Businesses (1999)",
       "History",
       "Terrain (60%)",
+      "Historical topo (70%)",
       "City names",
       "Pushpins (2)",
       "Route",
@@ -81,9 +83,16 @@ describe("the tree's rows", () => {
     for (const key of Object.keys(DEFAULT_LAYERS))
       if (key === "cityLabels") expect(ids.has("cities") && ids.has("towns")).toBe(true);
       else if (key === "terrainOpacity") expect(ids.get("atlas-terrain")?.label).toContain("60%");
+      else if (key === "topoOpacity") expect(ids.get("atlas-topo")?.label).toContain("70%");
       else expect(ids.has(key)).toBe(true);
     // And each overlay disc.
-    for (const id of ["atlas-hydro", "atlas-terrain", "atlas-places", "atlas-history"])
+    for (const id of [
+      "atlas-hydro",
+      "atlas-terrain",
+      "atlas-topo",
+      "atlas-places",
+      "atlas-history",
+    ])
       expect(ids.has(id)).toBe(true);
   });
 

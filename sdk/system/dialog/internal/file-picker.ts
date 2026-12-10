@@ -63,6 +63,7 @@ import type { Window } from "../../../gui/toolkit.ts";
 // null if there's no selection, so Enter-without-selection cancels.
 
 import { acceptsFile } from "./file-accept.ts";
+import { dialogWorkerTransport } from "./transport.ts";
 import { folder, moveToTrash } from "../../files.ts";
 import {
   filePanelHost,
@@ -143,6 +144,8 @@ export interface OpenFileOptions {
  * @wren-name openFile
  */
 export async function openFileDialog(opts: OpenFileOptions = {}): Promise<string | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.openFile(opts);
   boundFilePanels();
   return pickPath({
     title: opts.title || "Open",
@@ -162,6 +165,8 @@ export async function openFileDialog(opts: OpenFileOptions = {}): Promise<string
  * @wren-name openFiles
  */
 export async function openFilesDialog(opts: OpenFileOptions = {}): Promise<string[] | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.openFiles(opts);
   boundFilePanels();
   return pickPath({
     title: opts.title || "Open Files",
@@ -217,6 +222,8 @@ export interface SaveFileOptions {
  * @wren-name saveFile
  */
 export async function saveFileDialog(opts: SaveFileOptions = {}): Promise<string | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.saveFile(opts);
   boundFilePanels();
   return pickPath({
     description: opts.description,
@@ -260,6 +267,8 @@ export interface OpenFolderOptions {
  * @wren-name openFolder
  */
 export async function openFolderDialog(opts: OpenFolderOptions = {}): Promise<string | null> {
+  const remote = dialogWorkerTransport();
+  if (remote) return remote.openFolder(opts);
   boundFilePanels();
   return pickPath({
     title: opts.title || "Choose Folder",

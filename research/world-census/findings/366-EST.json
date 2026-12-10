@@ -2,29 +2,58 @@
   "schema": 1,
   "entity": "366-EST",
   "status": "complete",
-  "researchedBy": ["e-europe"],
-  "updated": "2026-11-25",
-  "languagesSearched": ["en", "et", "ru"],
+  "researchedBy": [
+    "e-europe"
+  ],
+  "updated": "2026-12-09",
+  "languagesSearched": [
+    "en",
+    "et",
+    "ru"
+  ],
   "checklist": {
     "global": {
       "state": "found",
-      "sources": ["vmap0", "cshapes", "groads", "gisco"],
-      "searches": ["en-global-1", "en-global-2", "et-global-1", "ru-global-1"]
+      "sources": [
+        "vmap0",
+        "cshapes",
+        "groads",
+        "gisco"
+      ],
+      "searches": [
+        "en-global-1",
+        "en-global-2",
+        "et-global-1",
+        "ru-global-1"
+      ]
     },
     "nma": {
       "state": "found",
-      "sources": ["maaamet-etak"],
-      "searches": ["et-nma-1", "en-nma-1", "et-nma-2", "ru-nma-1"]
+      "sources": [
+        "maaamet-etak"
+      ],
+      "searches": [
+        "et-nma-1",
+        "en-nma-1",
+        "et-nma-2",
+        "ru-nma-1"
+      ]
     },
     "statistics": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-statistics-1", "et-statistics-1", "ru-statistics-1"],
+      "searches": [
+        "en-statistics-1",
+        "et-statistics-1",
+        "ru-statistics-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     },
     "historical-gis": {
       "state": "found",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "searches": [
         "en-historical-gis-1",
         "et-historical-gis-1",
@@ -34,7 +63,11 @@
     },
     "commercial": {
       "state": "found",
-      "sources": ["navteq-baltics-2005", "avtosputnik", "regio-ee-cd"],
+      "sources": [
+        "navteq-baltics-2005",
+        "avtosputnik",
+        "regio-ee-cd"
+      ],
       "searches": [
         "en-commercial-1",
         "ru-commercial-1",
@@ -60,7 +93,11 @@
     "academic": {
       "state": "none-found",
       "sources": [],
-      "searches": ["en-academic-1", "et-academic-1", "ru-academic-1"],
+      "searches": [
+        "en-academic-1",
+        "et-academic-1",
+        "ru-academic-1"
+      ],
       "note": "Retry pass 2026-11-24: archive.org and Dataverse re-run; library catalogues not searchable (see manual/problems); result is not exhaustive."
     }
   },
@@ -70,7 +107,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "vmap0",
       "globalId": "vmap0",
       "name": "Vector Map Level 0 (VMap0), Edition 5",
@@ -112,7 +151,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "cshapes",
       "globalId": "cshapes",
       "name": "CShapes 2.0",
@@ -154,7 +195,9 @@
       "routing": "yes",
       "names": "no",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "groads",
       "globalId": "groads",
       "name": "Global Roads Open Access Data Set (gROADS) v1",
@@ -196,7 +239,9 @@
       "routing": "no",
       "names": "yes",
       "addressRanges": "no",
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "gisco",
       "globalId": "gisco",
       "name": "Eurostat GISCO administrative units (communes, NUTS)",
@@ -270,7 +315,9 @@
           "note": "Digital maps of the Baltics on sale; Lithuanian street data for Vilnius, Kaunas, Klaipeda, Siauliai, Panevezys"
         }
       ],
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "verified": true,
       "caveats": "Reached only via search-result summaries (pages not read in full); first sales May 2005 per a summary. City detail varies (street data named for five Lithuanian cities). Embedded in third-party navigation products rather than sold as a map disc.",
       "origin": {
@@ -316,7 +363,9 @@
           "note": "Avtosputnik 3.2.7 review (maps for Russia, Ukraine, Belarus, Kazakhstan, Uzbekistan, Armenia, Baltics, Poland)"
         }
       ],
-      "languages": ["ru"],
+      "languages": [
+        "ru"
+      ],
       "verified": false,
       "caveats": "Years are a guess from the review period (Windows CE era); search summaries say its maps came from Tele Atlas. Country list from a summary of a later page, not period-checked.",
       "origin": {
@@ -364,7 +413,10 @@
           "note": "History page (fetched 2026-11-24): project approved 1991; first digital revision 1994-2003, almost full coverage end-2003; second revision 2004-2006; ETAK conversion from 2006"
         }
       ],
-      "languages": ["et", "en"],
+      "languages": [
+        "et",
+        "en"
+      ],
       "verified": true,
       "caveats": "Content years are the survey revision cycles, not a single date per sheet. Whether the 1994-2003 DGN files can still be had was not established (page links a \"Download Basic Map\" page that was not read).",
       "origin": {
@@ -392,7 +444,9 @@
       "licence": null,
       "caveats": "Via a search summary of a country profile; no copy or catalogue record found; end year unknown. End year unknown; clipped to 2007 (end of the census range).",
       "verified": false,
-      "languages": ["et"],
+      "languages": [
+        "et"
+      ],
       "id": "regio-ee-cd",
       "name": "Regio Estonian road atlas, digital CD-ROM edition",
       "publisher": "Regio (Tartu)",
@@ -434,7 +488,9 @@
       "licence": null,
       "caveats": "Single snapshot, not dated boundaries; coarse (1:3M).",
       "verified": false,
-      "languages": ["en"],
+      "languages": [
+        "en"
+      ],
       "id": "rlc-fsu-boundaries",
       "name": "RLC State and Regional Boundaries for the Former Soviet Union",
       "publisher": "ORNL DAAC (from ESRI 1998 1:3M administrative boundaries)",
@@ -542,7 +598,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["maaamet-etak"],
+      "sources": [
+        "maaamet-etak"
+      ],
       "note": "Maa-amet history page read; basic map digital from 1994."
     },
     {
@@ -557,7 +615,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["navteq-baltics-2005"],
+      "sources": [
+        "navteq-baltics-2005"
+      ],
       "note": "NAVTEQ Baltic maps sold from May 2005."
     },
     {
@@ -572,7 +632,9 @@
         "kind": "agent",
         "region": "e-europe"
       },
-      "sources": ["avtosputnik"],
+      "sources": [
+        "avtosputnik"
+      ],
       "note": "Country named in a summary of Avtosputnik map coverage; period not established."
     },
     {
@@ -921,7 +983,9 @@
       "language": "en",
       "category": "historical-gis",
       "result": "hit",
-      "sources": ["rlc-fsu-boundaries"],
+      "sources": [
+        "rlc-fsu-boundaries"
+      ],
       "note": "RLC FSU boundaries (ORNL DAAC, 1998 snapshot, 1:3M) covers this territory.",
       "origin": {
         "kind": "agent",
@@ -936,7 +1000,9 @@
       "language": "et",
       "category": "commercial",
       "result": "hit",
-      "sources": ["regio-ee-cd"],
+      "sources": [
+        "regio-ee-cd"
+      ],
       "note": "Regio digital road atlas on CD-ROM from 1996; no Tallinn plan CD found.",
       "origin": {
         "kind": "agent",
@@ -970,7 +1036,9 @@
       "error": "connection timed out",
       "attempts": [
         "2026-11-24 curl robots.txt timeout 15s",
-        "2026-11-24 curl robots.txt HTTP 000 after 20s"
+        "2026-11-24 curl robots.txt HTTP 000 after 20s",
+        "2026-12-09T03:34Z GET https & http /robots.txt -> curl 28 (timed out after 12 s)",
+        "2026-12-09 GET https://dspace.ut.ee/robots.txt -> curl 28 (timeout)"
       ]
     }
   ],

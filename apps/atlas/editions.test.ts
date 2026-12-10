@@ -14,8 +14,8 @@ import { ROAD_SOURCES } from "./data-source.ts";
 import { TILE_DEG } from "./tiger/format.ts";
 
 describe("TIGER edition ids", () => {
-  test("the 26 years are TIGER editions; nothing else is", () => {
-    expect(TIGER_EDITIONS.length).toBe(26);
+  test("the 27 years are TIGER editions; nothing else is", () => {
+    expect(TIGER_EDITIONS.length).toBe(27);
     expect(TIGER_EDITIONS.every(isTigerEdition)).toBe(true);
     for (const id of ["base", "atlas-data", "atlas-terrain", "atlas-hydro", "atlas-1993"])
       expect(isTigerEdition(id)).toBe(false);
@@ -111,6 +111,39 @@ describe("tigerMeta", () => {
     expect(() => tigerMeta(street({ streets: 3 }))).toThrow(/meta.tiger.streets is not a path/);
   });
 
+  test("reads a street-delta disc and rejects invalid delta metadata", () => {
+    const m = {
+      ...(street() as object),
+      format: "street-delta",
+      delta: {
+        base: "atlas-2010",
+        streetsDelta: "/streets-delta.bin",
+        unchanged: ["/routing/lines.bin", "/address/09.bin"],
+        baseSha256: "a".repeat(64),
+      },
+    } as JsonValue;
+    expect(tigerMeta(m)).toMatchObject({
+      format: "street-delta",
+      year: 1992,
+      delta: {
+        base: "atlas-2010",
+        streetsDelta: "/streets-delta.bin",
+        unchanged: ["/routing/lines.bin", "/address/09.bin"],
+        baseSha256: "a".repeat(64),
+      },
+    });
+    expect(() =>
+      tigerMeta({ ...(street() as object), format: "street-delta" } as JsonValue),
+    ).toThrow(/no delta metadata/);
+    expect(() =>
+      tigerMeta({
+        ...(street() as object),
+        format: "street-delta",
+        delta: { base: "", streetsDelta: "/streets-delta.bin", unchanged: [] },
+      } as JsonValue),
+    ).toThrow(/delta\.base/);
+  });
+
   test("an unknown format fails loudly", () => {
     const m = { ...(street() as object), format: "zstd-street" } as JsonValue;
     expect(() => tigerMeta(m)).toThrow(/format "zstd-street" is unknown/);
@@ -133,6 +166,7 @@ describe("isRetiredDisc", () => {
   });
   test("a street TIGER disc, and any disc that is not TIGER, is not", () => {
     expect(isRetiredDisc("atlas-1992", { format: "street", routing: 1 })).toBe(false);
+    expect(isRetiredDisc("atlas-2011", { format: "street-delta", routing: 1 })).toBe(false);
     expect(isRetiredDisc("atlas-data", { routing: 1 })).toBe(false);
     expect(isRetiredDisc("atlas-terrain", { format: "pmtiles" })).toBe(false);
     expect(isRetiredDisc("atlas-history", { format: "history" })).toBe(false);

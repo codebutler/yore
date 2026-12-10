@@ -154,7 +154,7 @@ export type LinuxBootProgress =
     }
   | { stage: "saving"; mode: LinuxEngineChoice; written?: number; total?: number }
   | { stage: "ready"; mode: LinuxEngineChoice }
-  | { stage: "error"; mode: LinuxEngineChoice; message: string };
+  | { stage: "error"; mode: LinuxEngineChoice; message: string; fallbackOffered?: boolean };
 
 /**
  * @param {{ vfs?: { mount: Function, unmount: Function }, ctl?: CtlSeams, mode?: () => NixWasmMode, onBootProgress?: (progress: LinuxBootProgress) => void }} [opts]

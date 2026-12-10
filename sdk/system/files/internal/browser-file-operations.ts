@@ -2,7 +2,8 @@ import { createFetchFileContentHost } from "../../../platform/fetch-file-content
 // Browser composition. All filesystem behavior lives in createVfsInstance.
 import { createVfsInstance, appFolderIcon } from "./vfs-instance.ts";
 import { defaultLiveWriterRegistry } from "./open-write.ts";
-import { userFS } from "./user-fs.ts";
+import { inventoryBrowserUserFs, userFS } from "./user-fs.ts";
+import type { UserFsInventory } from "./user-fs-inventory.ts";
 import { createBrowserTreeUserFs, openBrowserHome } from "./backends/browser-tree-user-fs.ts";
 import { netFS } from "../../neighbors.ts";
 import { getSharedPathsSync } from "../../neighbors/identity.ts";
@@ -52,8 +53,14 @@ export { appFolderIcon };
 export const TRASH = "/Home/Trash";
 /** The /Home store used by the VFS and the package installer. */
 const home = await openBrowserHome(globalThis.navigator.storage);
+export const browserHomeBackend: "opfs" | "indexeddb" = home ? "opfs" : "indexeddb";
 export const browserHomeSeedScope = home?.scope ?? "legacy";
 export const browserUserFs = home ? await createBrowserTreeUserFs(home.root) : userFS;
+
+/** Read-only inventory of whichever Home backend is active (OPFS or IndexedDB fallback). */
+export function inventoryBrowserHome(): Promise<UserFsInventory> {
+  return "inventory" in browserUserFs ? browserUserFs.inventory() : inventoryBrowserUserFs();
+}
 export const browserFileSystem = createVfsInstance({
   fileContent: createFetchFileContentHost(new URL("../../../../", import.meta.url)),
   liveWriters: defaultLiveWriterRegistry(),

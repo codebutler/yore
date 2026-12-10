@@ -44,6 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "wren.h"
+#include "wren_vm.h"
 
 // ── Host imports (plain wasm imports; sdk/wren/wasm.ts implements them) ───
 // write/error are fire-and-forget. call and call_bin may suspend: build.sh
@@ -941,10 +942,262 @@ static void fn_report_errors(WrenVM* vm) {
   wrenSetSlotNull(vm, 0);
 }
 
+// ── Mirror reflection foreigns (std/mirror) ───────────────────────────────
+// Bound only on `Mirror_` inside module "std/mirror". Reads VM structures
+// (ObjClass, ObjFiber, ObjInstance, ObjModule) directly in C so Wren scripts
+// get full class, method, field and fiber introspection with zero host calls.
+
+static bool mirror_require_class(WrenVM* vm, int slot, ObjClass** out) {
+  Value v = vm->apiStack[slot];
+  if (!IS_CLASS(v)) {
+    wrenSetSlotString(vm, 0, "Expected a Class.");
+    wrenAbortFiber(vm, 0);
+    return false;
+  }
+  *out = AS_CLASS(v);
+  return true;
+}
+
+static bool mirror_require_fiber(WrenVM* vm, int slot, ObjFiber** out) {
+  Value v = vm->apiStack[slot];
+  if (!IS_FIBER(v)) {
+    wrenSetSlotString(vm, 0, "Expected a Fiber.");
+    wrenAbortFiber(vm, 0);
+    return false;
+  }
+  *out = AS_FIBER(v);
+  return true;
+}
+
+static void fn_mirror_class_methods(WrenVM* vm) {
+  ObjClass* cls = NULL;
+  if (!mirror_require_class(vm, 1, &cls)) return;
+  bool isStatic = wrenGetSlotType(vm, 2) == WREN_TYPE_BOOL && wrenGetSlotBool(vm, 2);
+  bool ownOnly = wrenGetSlotType(vm, 3) == WREN_TYPE_BOOL && wrenGetSlotBool(vm, 3);
+
+  wrenEnsureSlots(vm, 6);
+  wrenSetSlotNewList(vm, 0);
+
+  ObjClass* target = isStatic ? cls->obj.classObj : cls;
+  ObjClass* parent = target->superclass;
+  int count = target->methods.count;
+
+  for (int sym = 0; sym < count; sym++) {
+    // Re-read from rooted slot 1 on every iteration.
+    cls = AS_CLASS(vm->apiStack[1]);
+    target = isStatic ? cls->obj.classObj : cls;
+    parent = target->superclass;
+    Method* m = &target->methods.data[sym];
+    if (m->type == METHOD_NONE) continue;
+    if (ownOnly && parent != NULL && sym < parent->methods.count &&
+        memcmp(m, &parent->methods.data[sym], sizeof(Method)) == 0) {
+      continue;
+    }
+    if (sym >= vm->methodNames.count) continue;
+    ObjString* sig = vm->methodNames.data[sym];
+    bool isForeign = m->type != METHOD_BLOCK;
+    ObjString* modName = NULL;
+    int line = -1;
+    if (m->type == METHOD_BLOCK && m->as.closure != NULL && m->as.closure->fn != NULL) {
+      ObjFn* fn = m->as.closure->fn;
+      if (fn->module != NULL) modName = fn->module->name;
+      if (fn->debug != NULL && fn->debug->sourceLines.count > 0) {
+        line = fn->debug->sourceLines.data[0];
+      }
+    }
+
+    wrenSetSlotNewList(vm, 4);
+    wrenSetSlotBytes(vm, 5, sig->value, sig->length);
+    wrenInsertInList(vm, 4, -1, 5);
+    wrenSetSlotBool(vm, 5, isForeign);
+    wrenInsertInList(vm, 4, -1, 5);
+    if (modName != NULL) wrenSetSlotBytes(vm, 5, modName->value, modName->length);
+    else wrenSetSlotNull(vm, 5);
+    wrenInsertInList(vm, 4, -1, 5);
+    if (line >= 0) wrenSetSlotDouble(vm, 5, (double)line);
+    else wrenSetSlotNull(vm, 5);
+    wrenInsertInList(vm, 4, -1, 5);
+
+    wrenInsertInList(vm, 0, -1, 4);
+  }
+}
+
+static void fn_mirror_has_method(WrenVM* vm) {
+  ObjClass* cls = NULL;
+  if (!mirror_require_class(vm, 1, &cls)) return;
+  bool isStatic = wrenGetSlotType(vm, 2) == WREN_TYPE_BOOL && wrenGetSlotBool(vm, 2);
+  if (wrenGetSlotType(vm, 3) != WREN_TYPE_STRING) {
+    wrenSetSlotString(vm, 0, "Method signature must be a String.");
+    wrenAbortFiber(vm, 0);
+    return;
+  }
+  int sigLen = 0;
+  const char* sig = wrenGetSlotBytes(vm, 3, &sigLen);
+  int sym = wrenSymbolTableFind(&vm->methodNames, sig, (size_t)sigLen);
+  ObjClass* target = isStatic ? cls->obj.classObj : cls;
+  bool found = sym >= 0 && sym < target->methods.count &&
+               target->methods.data[sym].type != METHOD_NONE;
+  wrenSetSlotBool(vm, 0, found);
+}
+
+static void append_field_names(WrenVM* vm, int listSlot, int tmpSlot, ObjString* names) {
+  if (names == NULL || names->length == 0) return;
+  const char* p = names->value;
+  const char* end = p + names->length;
+  while (p < end) {
+    while (p < end && *p == ' ') p++;
+    const char* start = p;
+    while (p < end && *p != ' ') p++;
+    if (p > start) {
+      wrenSetSlotBytes(vm, tmpSlot, start, (size_t)(p - start));
+      wrenInsertInList(vm, listSlot, -1, tmpSlot);
+    }
+  }
+}
+
+static void fn_mirror_class_fields(WrenVM* vm) {
+  ObjClass* cls = NULL;
+  if (!mirror_require_class(vm, 1, &cls)) return;
+  bool ownOnly = wrenGetSlotType(vm, 2) == WREN_TYPE_BOOL && wrenGetSlotBool(vm, 2);
+
+  wrenEnsureSlots(vm, 4);
+  wrenSetSlotNewList(vm, 0);
+  if (ownOnly) {
+    append_field_names(vm, 0, 3, AS_CLASS(vm->apiStack[1])->fieldNames);
+    return;
+  }
+
+  // Count ancestor depth so inherited fields appear first, without holding raw
+  // ObjClass* pointers across allocations.
+  int depth = 0;
+  for (ObjClass* c = AS_CLASS(vm->apiStack[1]); c != NULL; c = c->superclass) depth++;
+  for (int target = depth - 1; target >= 0; target--) {
+    ObjClass* c = AS_CLASS(vm->apiStack[1]);
+    for (int step = 0; step < target && c != NULL; step++) c = c->superclass;
+    if (c != NULL && c->numFields >= 0) append_field_names(vm, 0, 3, c->fieldNames);
+  }
+}
+
+static void fn_mirror_class_field_count(WrenVM* vm) {
+  ObjClass* cls = NULL;
+  if (!mirror_require_class(vm, 1, &cls)) return;
+  wrenSetSlotDouble(vm, 0, (double)(cls->numFields < 0 ? 0 : cls->numFields));
+}
+
+static void fn_mirror_class_is_foreign(WrenVM* vm) {
+  ObjClass* cls = NULL;
+  if (!mirror_require_class(vm, 1, &cls)) return;
+  wrenSetSlotBool(vm, 0, cls->numFields < 0);
+}
+
+static void fn_mirror_object_fields(WrenVM* vm) {
+  wrenEnsureSlots(vm, 4);
+  wrenSetSlotNewMap(vm, 0);
+  int count = wrenGetInstanceFieldCount(vm, 1);
+  for (int i = 0; i < count; i++) {
+    const char* name = wrenGetInstanceField(vm, 1, i, 3);
+    if (name == NULL) continue;
+    wrenSetSlotString(vm, 2, name);
+    wrenSetMapValue(vm, 0, 2, 3);
+  }
+}
+
+static void fn_mirror_fiber_state(WrenVM* vm) {
+  ObjFiber* fiber = NULL;
+  if (!mirror_require_fiber(vm, 1, &fiber)) return;
+  const char* state;
+  if (!IS_NULL(fiber->error)) state = "aborted";
+  else if (fiber->numFrames == 0) state = "done";
+  else if (fiber == vm->fiber) state = "running";
+  else if (fiber->state == FIBER_TRY) state = "try";
+  else if (fiber->state == FIBER_ROOT) state = "root";
+  else state = "other";
+  wrenSetSlotString(vm, 0, state);
+}
+
+static void fn_mirror_fiber_caller(WrenVM* vm) {
+  ObjFiber* fiber = NULL;
+  if (!mirror_require_fiber(vm, 1, &fiber)) return;
+  if (fiber->caller == NULL) wrenSetSlotNull(vm, 0);
+  else vm->apiStack[0] = OBJ_VAL(fiber->caller);
+}
+
+static void fn_mirror_fiber_frames(WrenVM* vm) {
+  ObjFiber* fiber = NULL;
+  if (!mirror_require_fiber(vm, 1, &fiber)) return;
+
+  wrenEnsureSlots(vm, 5);
+  wrenSetSlotNewList(vm, 0);
+  int count = fiber->numFrames;
+  for (int i = count - 1; i >= 0; i--) {
+    fiber = AS_FIBER(vm->apiStack[1]);
+    if (i >= fiber->numFrames) continue;
+    CallFrame* frame = &fiber->frames[i];
+    ObjFn* fn = frame->closure->fn;
+    ObjString* modName = fn->module != NULL ? fn->module->name : NULL;
+    const char* fnName = (fn->debug != NULL && fn->debug->name != NULL) ? fn->debug->name : "";
+    int line = -1;
+    if (fn->debug != NULL && fn->debug->sourceLines.count > 0) {
+      int instr = (int)(frame->ip - fn->code.data) - 1;
+      if (instr < 0) instr = 0;
+      if (instr >= fn->debug->sourceLines.count) instr = fn->debug->sourceLines.count - 1;
+      line = fn->debug->sourceLines.data[instr];
+    }
+
+    wrenSetSlotNewMap(vm, 2);
+    wrenSetSlotString(vm, 3, "module");
+    if (modName != NULL) wrenSetSlotBytes(vm, 4, modName->value, modName->length);
+    else wrenSetSlotString(vm, 4, "");
+    wrenSetMapValue(vm, 2, 3, 4);
+
+    wrenSetSlotString(vm, 3, "function");
+    wrenSetSlotString(vm, 4, fnName);
+    wrenSetMapValue(vm, 2, 3, 4);
+
+    wrenSetSlotString(vm, 3, "line");
+    if (line >= 0) wrenSetSlotDouble(vm, 4, (double)line);
+    else wrenSetSlotNull(vm, 4);
+    wrenSetMapValue(vm, 2, 3, 4);
+
+    wrenInsertInList(vm, 0, -1, 2);
+  }
+}
+
+static void fn_mirror_module_variables(WrenVM* vm) {
+  if (wrenGetSlotType(vm, 1) != WREN_TYPE_STRING) {
+    wrenSetSlotString(vm, 0, "Module name must be a String.");
+    wrenAbortFiber(vm, 0);
+    return;
+  }
+  const char* modName = wrenGetSlotString(vm, 1);
+  if (!wrenHasModule(vm, modName)) {
+    wrenSetSlotNull(vm, 0);
+    return;
+  }
+  // Copy module name out before allocations could interact with slots.
+  size_t len = strlen(modName);
+  char* copy = (char*)malloc(len + 1);
+  if (!copy) {
+    wrenSetSlotNull(vm, 0);
+    return;
+  }
+  memcpy(copy, modName, len + 1);
+
+  wrenEnsureSlots(vm, 4);
+  wrenSetSlotNewMap(vm, 0);
+  int count = wrenGetModuleVariableCount(vm, copy);
+  for (int i = 0; i < count; i++) {
+    const char* name = wrenGetModuleVariableAt(vm, copy, i, 3);
+    if (name == NULL) continue;
+    wrenSetSlotString(vm, 2, name);
+    wrenSetMapValue(vm, 0, 2, 3);
+  }
+  free(copy);
+}
+
 static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
     const char* className, bool isStatic, const char* signature) {
   (void)vm;
-  (void)module;
   if (isStatic && strcmp(signature, "call(_,_)") == 0) return fn_call;
   if (isStatic && strcmp(signature, "callBin(_,_)") == 0) return fn_call_bin;
   if (isStatic && strcmp(className, "RawHost_") == 0 &&
@@ -959,6 +1212,19 @@ static WrenForeignMethodFn bindMethod(WrenVM* vm, const char* module,
       strcmp(signature, "reportErrors_(_)") == 0) return fn_report_errors;
   if (isStatic && strcmp(className, "Callbacks_") == 0 &&
       strcmp(signature, "tagContext_(_,_)") == 0) return fn_tag_context;
+  if (isStatic && module != NULL && strcmp(module, "std/mirror") == 0 &&
+      strcmp(className, "Mirror_") == 0) {
+    if (strcmp(signature, "classMethods_(_,_,_)") == 0) return fn_mirror_class_methods;
+    if (strcmp(signature, "hasMethod_(_,_,_)") == 0) return fn_mirror_has_method;
+    if (strcmp(signature, "classFields_(_,_)") == 0) return fn_mirror_class_fields;
+    if (strcmp(signature, "classFieldCount_(_)") == 0) return fn_mirror_class_field_count;
+    if (strcmp(signature, "classIsForeign_(_)") == 0) return fn_mirror_class_is_foreign;
+    if (strcmp(signature, "objectFields_(_)") == 0) return fn_mirror_object_fields;
+    if (strcmp(signature, "fiberState_(_)") == 0) return fn_mirror_fiber_state;
+    if (strcmp(signature, "fiberCaller_(_)") == 0) return fn_mirror_fiber_caller;
+    if (strcmp(signature, "fiberFrames_(_)") == 0) return fn_mirror_fiber_frames;
+    if (strcmp(signature, "moduleVariables_(_)") == 0) return fn_mirror_module_variables;
+  }
   return NULL;
 }
 

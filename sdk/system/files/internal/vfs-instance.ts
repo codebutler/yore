@@ -500,6 +500,11 @@ export function createVfsInstance(options: VfsInstanceOptions) {
 
   // ── Public API: read ─────────────────────────────────────────────────
 
+  function withLiveSize(entry: FileEntry): FileEntry {
+    const live = entry.path ? liveWriters.get(entry.path)?.size : undefined;
+    return live != null && entry.type !== "folder" ? { ...entry, size: live } : entry;
+  }
+
   async function list(path: string, options: { hidden?: boolean } = {}): Promise<FileEntry[]> {
     path = normalize(path);
     const backend = backendFor(path);
@@ -507,7 +512,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const sub = subPathFor(backend, path);
       const items = reshape(backend, await backend.fs.list(sub));
       const visible = options.hidden ? items : items.filter((item) => !item.hidden);
-      return mergeDerived(path, visible).map(withListingId);
+      return mergeDerived(path, visible).map((entry) => withLiveSize(withListingId(entry)));
     }
     // No backend → treat path as an intermediate folder synthesized
     // from sub-mount prefixes.
@@ -531,10 +536,7 @@ export function createVfsInstance(options: VfsInstanceOptions) {
       const sub = subPathFor(backend, path);
       const rec = await backend.fs.stat(sub);
       if (rec) {
-        const entry = reshapeOne(backend, rec);
-        const live = liveWriters.get(path)?.size;
-        if (live != null && entry.type !== "folder") return { ...entry, size: live };
-        return entry;
+        return withLiveSize(reshapeOne(backend, rec));
       }
     }
     // An intermediate folder synthesized from mounts beneath it. None of

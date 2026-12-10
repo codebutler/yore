@@ -1,7 +1,7 @@
 // scripts/atlas/tiger/territory-checks.ts
 // Per-year city, route, and San Juan block expectations for territory
-// verification (scripts/atlas/verify-territories.ts), covering all 26 TIGER
-// editions (1992–2025). Headless and dependency-free.
+// verification (scripts/atlas/verify-territories.ts), covering all 27 TIGER
+// editions (1992–2026). Headless and dependency-free.
 
 import { isSourceYear } from "./sources.ts";
 
@@ -28,7 +28,7 @@ export interface TerritoryExpectations {
 /**
  * Historical place-name encodings and San Juan block queries for each TIGER
  * edition: 1992 uses pre-rename `Agana`, `]`, `subdistrict`, and `50 Calle Fortaleza`;
- * 1999 encodes Hagåtña as `Hagatn#a`; 2000–2025 use standard spelling and either
+ * 1999 encodes Hagåtña as `Hagatn#a`; 2000–2026 use standard spelling and either
  * `104 Calle Fortaleza` or `104 Calle de la Fortaleza`.
  */
 export function territoryExpectations(year: number): TerritoryExpectations {

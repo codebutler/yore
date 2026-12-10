@@ -2,13 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import {
   NO_ELEV,
+  PARKS_MAGIC,
   cellSamples,
   classOf,
   decodeFeatures,
+  decodeParksBody,
   encodeElevation,
   encodeFeatures,
+  encodeParks,
   readElevationIndex,
+  readParksHeader,
   sampleCell,
+  type ParkRow,
   type PlaceRow,
 } from "./format.ts";
 
@@ -87,5 +92,107 @@ describe("elevation", () => {
 
   test("a bad magic is refused", () => {
     expect(() => readElevationIndex(new Uint8Array(16))).toThrow(/magic/);
+  });
+});
+
+describe("ATP1 parks format", () => {
+  const deflate = (b: Uint8Array) => new Uint8Array(deflateRawSync(b));
+
+  test("round-trips names, tiers, outer rings, holes, and bboxes", () => {
+    const rows: ParkRow[] = [
+      {
+        name: "Big Park",
+        state: "CA",
+        tier: 0,
+        rings: [
+          {
+            hole: false,
+            lon: [-119.6, -119.5, -119.5, -119.6],
+            lat: [37.7, 37.7, 37.8, 37.8],
+          },
+          {
+            hole: true,
+            lon: [-119.58, -119.52, -119.52, -119.58],
+            lat: [37.72, 37.72, 37.78, 37.78],
+          },
+        ],
+      },
+      {
+        name: "Pocket Park",
+        state: "CT",
+        tier: 1,
+        rings: [
+          {
+            lon: [-72.66, -72.65, -72.65],
+            lat: [41.55, 41.55, 41.56],
+          },
+        ],
+      },
+    ];
+    const encoded = encodeParks(rows, deflate);
+    expect(String.fromCharCode(...encoded.subarray(0, 4))).toBe(PARKS_MAGIC);
+    const hdr = readParksHeader(encoded);
+    expect(hdr.count).toBe(2);
+    expect(hdr.ringCount).toBe(3);
+    expect(hdr.pointCount).toBe(11);
+    const table = decodeParksBody(new Uint8Array(inflateRawSync(encoded.subarray(hdr.bodyOffset))));
+    expect(table.count).toBe(2);
+    expect(table.name).toEqual(["Big Park", "Pocket Park"]);
+    expect(table.state).toEqual(["CA", "CT"]);
+    expect(Array.from(table.tier)).toEqual([0, 1]);
+    expect(Array.from(table.ringHole)).toEqual([0, 1, 0]);
+    expect(table.west[0]).toBeCloseTo(-119.6, 6);
+    expect(table.east[0]).toBeCloseTo(-119.5, 6);
+    expect(table.south[0]).toBeCloseTo(37.7, 6);
+    expect(table.north[0]).toBeCloseTo(37.8, 6);
+    expect(table.xy[0]).toBeCloseTo(-119.6, 6);
+    expect(table.xy[1]).toBeCloseTo(37.7, 6);
+  });
+
+  test("encoding is deterministic regardless of input row order", () => {
+    const a: ParkRow = {
+      name: "Alpha National",
+      state: "AK",
+      tier: 0,
+      rings: [{ lon: [-140.1, -140.0, -140.0], lat: [60.0, 60.0, 60.1] }],
+    };
+    const b: ParkRow = {
+      name: "Beta Local",
+      state: "CT",
+      tier: 1,
+      rings: [{ lon: [-72.6, -72.5, -72.5], lat: [41.5, 41.5, 41.6] }],
+    };
+    const bytes1 = encodeParks([a, b], deflate);
+    const bytes2 = encodeParks([b, a], deflate);
+    expect(bytes1).toEqual(bytes2);
+  });
+
+  test("rejects bad headers, corrupted bodies, and mismatched ring lengths", () => {
+    expect(() => readParksHeader(new Uint8Array(10))).toThrow(/truncated/);
+    expect(() => readParksHeader(new Uint8Array(24))).toThrow(/magic/);
+    expect(() => decodeParksBody(new Uint8Array(4))).toThrow(/truncated/);
+    const valid = encodeParks(
+      [
+        {
+          name: "Test",
+          state: "CT",
+          tier: 1,
+          rings: [{ lon: [-72.6, -72.5, -72.5], lat: [41.5, 41.5, 41.6] }],
+        },
+      ],
+      deflate,
+    );
+    const hdr = readParksHeader(valid);
+    const raw = new Uint8Array(inflateRawSync(valid.subarray(hdr.bodyOffset)));
+    expect(() => decodeParksBody(raw.subarray(0, raw.length - 1))).toThrow(/parks:/);
+    const extra = new Uint8Array(raw.length + 1);
+    extra.set(raw);
+    expect(() => decodeParksBody(extra)).toThrow(/trailing/);
+    expect(() =>
+      encodeParks(
+        [{ name: "Bad", state: "CT", tier: 0, rings: [{ lon: [1, 2], lat: [1] }] }],
+        deflate,
+      ),
+    ).toThrow(/mismatch/);
   });
 });

@@ -7,4 +7,5 @@ export const manifest = {
   keywords: ["screensaver", "saver", "settings", "preferences", "display", "idle", "lockscreen"],
   help: "apps/settings-screensaver/help.md",
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

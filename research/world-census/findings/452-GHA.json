@@ -5,7 +5,7 @@
   "researchedBy": [
     "africa-wc"
   ],
-  "updated": "2026-11-25",
+  "updated": "2026-12-09",
   "languagesSearched": [
     "en"
   ],
@@ -55,9 +55,10 @@
       "searches": [
         "wc-stat-1",
         "wc2-8",
-        "wc2-11"
+        "wc2-11",
+        "gh-wayback-stats"
       ],
-      "note": "no source found in the searches listed (a national-library catalogue, agency site and Wayback sweep were not reached: see notes)"
+      "note": "no source found in the searches listed (Wayback snapshots of statsghana.gov.gh 2007-2008 show demographic tables and an email/fax request form only; KVK still blocked)"
     },
     "historical-gis": {
       "state": "found",
@@ -271,16 +272,20 @@
       "format": "CD-ROM / GIS database",
       "datum": null,
       "availability": {
-        "state": "unknown",
-        "url": null,
-        "checked": null,
-        "method": "catalogue records seen in web-search results only; pubs.usgs.gov returned 403 to a page fetch"
+        "state": "downloadable",
+        "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+        "checked": "2026-12-09",
+        "method": "USGS Publications Warehouse page read & HEAD 200 (251,071,700 B)"
       },
       "licence": "US government work (assumed public domain)",
       "evidence": [
         {
           "url": "https://pubs.usgs.gov/publication/ds62B",
           "note": "USGS publication record, DOI 10.3133/ds62B; catalogue records give scale 1:1,000,000 and the year 2001"
+        },
+        {
+          "url": "https://pubs.usgs.gov/ds/0062/USGS_DDS62B.zip",
+          "note": "Direct USGS Data Series 62-B ZIP archive (251,071,700 B)"
         }
       ],
       "caveats": "CD-ROM digital atlas of Africa at a nominal 1:1,000,000, compiled from USGS and other data. Whether it holds a road layer, and for which countries, was not confirmed. Its separate Global GIS roads layer is documented as drawn from NIMA ONC sheets (the VMap0 family), so do not double-count."
@@ -316,10 +321,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/ab2b499a-d7a1-46e0-9ef4-2b0f5d908b49/file/4703cbfa-83b2-42e2-accc-bd5fd20d4f75",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1980s/1985-1986/4703cbfa-83b2-42e2-accc-bd5fd20d4f75 (2,115,478 B, Africa_roads_1980s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -361,10 +366,10 @@
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://figgy.princeton.edu/downloads/9c38ae20-6195-4d01-acb1-98552c7bcbc0/file/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6",
-        "checked": "2026-11-24",
-        "method": "catalogue record read through the UWM GeoDiscovery mirror; the figgy download URL gave no response from this network and maps.princeton.edu answers with a bot-check page, so nothing was fetched"
+        "checked": "2026-12-09",
+        "method": "local shapefile zip verified at /Volumes/mediaz/Data/GIS/manual/michelin-africa-1990s/1993-1995/2da7b8be-1b33-44e3-8792-8fb0b1d9a7c6 (2,040,036 B, Africa_roads_1990s.*)"
       },
       "licence": "CC BY-NC-SA 4.0",
       "evidence": [
@@ -541,10 +546,10 @@
       "format": "other",
       "datum": "unknown",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://archive.org/details/digital-chart-of-the-world",
-        "checked": "2026-11-25",
-        "method": "archive.org metadata API: 16 files, 3.3 GB item, CC public-domain-mark"
+        "checked": "2026-12-09",
+        "method": "local ISO9660 images verified at /Volumes/mediaz/Data/GIS/manual/dcw-archive-org/1992/ (eurnasia, noamer, sasaus, soamafr ISOs, volume DCW)"
       },
       "licence": "public domain mark (as set on the archive.org item)",
       "evidence": [
@@ -959,7 +964,7 @@
         "kind": "agent",
         "region": "africa-wc"
       },
-      "note": "listed as version 1.0; roadl.shp HEAD-checked"
+      "note": "listed as version 1.0; roadl.shp HEAD-checked (www.iscgm.org permanently defunct: HTTP 404 / TLS mismatch; ISCGM archived to github.com/globalmaps)"
     },
     {
       "id": "wc2-4",
@@ -1114,6 +1119,20 @@
         "region": "africa-wc"
       },
       "note": "no captures 1996-2008 (domain name is a guess; no capture means it was never archived under that name)"
+    },
+    {
+      "id": "gh-wayback-stats",
+      "date": "2026-12-09",
+      "where": "web.archive.org CDX + Wayback snapshots of www.statsghana.gov.gh",
+      "query": "statsghana.gov.gh/* 1996-2008 status 200",
+      "language": "en",
+      "category": "statistics",
+      "result": "none",
+      "origin": {
+        "kind": "agent",
+        "region": "africa-wc"
+      },
+      "note": "Retried 2026-12-09: CDX returned status 200 captures beginning 2007-12-08 (none earlier). Snapshots 20071208171313 (/), 20080518154738 (/), 20080525074822 (/population.aspx) and 20080601093444 (/DataRequest.aspx) publish 2000 census demographic tables and an email/fax data request form; no downloadable EA/GIS map files."
     }
   ],
   "manual": [
@@ -1139,19 +1158,6 @@
   "notes": "africa-wc, 2026-11-24. Sources recorded: continental Michelin-derived road layers (Princeton), USGS DS-62B, OCHA/HDX country road layers where the dataset date or lineage is pre-2008 or DCW-class. Searches were run through APIs (archive.org advancedsearch full text, Harvard Dataverse, HDX, Wikipedia full-text search in each language) and a handful of web searches; a national-library catalogue (KVK/WorldCat/BnF/Biblioteca Nacional), the agencies' own sites and a Wayback sweep were NOT reached, so the negatives for nma, statistics and commercial are real but shallow. archive.org found only noise (no map CD or atlas). | Retry pass 2026-11-25 (africa-wc): BnF SRU, ISCGM entries.json + gm repos, IPUMS-International boundary zips, archive.org advancedsearch, Wayback CDX, ~30 web searches. Princeton figgy is robots-disallowed (manual). KVK is behind a bot challenge, WorldCat /search is robots-disallowed, Gallica is Cloudflare-challenged: all in problems. Agency sites for most entities had no archived product pages; negatives remain shallow for statistics.",
   "problems": [
     {
-      "category": "statistics",
-      "host": "web.archive.org",
-      "query": "CDX statsghana.gov.gh/* 1996-2008 status 200",
-      "error": "CDX request failed after 4 attempts with 30/60/120 s back-off",
-      "attempts": [
-        "2026-11-25T03:17Z HTTP Error 503: Service Unavailable",
-        "2026-11-25T03:18Z HTTP Error 503: Service Unavailable",
-        "2026-11-25T03:20Z timed out",
-        "2026-11-25T03:23Z timed out"
-      ],
-      "language": "en"
-    },
-    {
       "category": "commercial",
       "host": "kvk.bibliothek.kit.edu",
       "query": "Karlsruhe Virtual Catalog metasearch (carte/CD-ROM + country)",
@@ -1176,15 +1182,6 @@
       "error": "Cloudflare 'Attention Required' challenge HTTP 403; not evaded",
       "attempts": [
         "2026-11-25T03:05Z GET /robots.txt HTTP 403"
-      ]
-    },
-    {
-      "category": "global",
-      "host": "www.iscgm.org",
-      "query": "ISCGM metadata.csv / site",
-      "error": "TLS certificate does not match host name (curl 60); metadata.csv not served. Used github.com/globalmaps/entries instead",
-      "attempts": [
-        "2026-11-25T03:00Z GET /robots.txt TLS error"
       ]
     },
     {

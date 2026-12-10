@@ -15,6 +15,8 @@ import { randomSecret, roomIdForSecret, buildJoinUrl } from "../../sdk/net/yorel
 import { currentIdentity, publicIdentity as loadIdentity } from "../../sdk/system/identity.ts";
 import { networkState } from "../../sdk/system/yorenet.ts";
 import { cursorColorForPubkey } from "../../sdk/system/appearance.ts";
+import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
+import { YoreError } from "../../sdk/std/errors.ts";
 
 const APP_ID = "yore-text";
 const starts = new ShareStarts<ShareEntry>();
@@ -27,6 +29,7 @@ interface ShareEntry {
     collaboration(id: CodeEditorCollaborationId | null): void;
   };
   win?: Window;
+  path?: string | null;
 }
 
 interface ShareHooks {
@@ -72,6 +75,11 @@ export function currentText(entry: ShareEntry) {
 // room id, seeds the Y.Doc from the current editor content, and joins
 // as host. Returns the invite link.
 export function startSharing(entry: ShareEntry, hooks: ShareHooks = {}) {
+  if (typeof entry.path === "string" && !folderPolicyForPath(entry.path).sharing) {
+    return Promise.reject(
+      new YoreError(`Folder policy disables YoreLink sharing for ${entry.path}`, "EACCES"),
+    );
+  }
   return starts.run(entry, async (signal) => {
     await leaveSession();
     signal.throwIfAborted();

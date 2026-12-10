@@ -16,6 +16,7 @@ import {
   stat,
   folder,
 } from "../../files.ts";
+import { folderPolicyForPath } from "../../files/policy.ts";
 import { loadOrCreate, current } from "../../identity/internal/keys.ts";
 import {
   PROTOCOL_VERSION,
@@ -1456,8 +1457,10 @@ async function startSessionImpl(share: ShareRecord): Promise<void> {
       const s = sessionRef.s;
       if (!s || s.share.paused) return;
       const p = evt.path || evt.to;
-      if (p && isUnderRoot(share.localRoot, p)) pending.add(p);
-      if (evt.from && isUnderRoot(share.localRoot, evt.from)) pending.add(evt.from);
+      if (p && isUnderRoot(share.localRoot, p) && folderPolicyForPath(p).sync) pending.add(p);
+      if (evt.from && isUnderRoot(share.localRoot, evt.from) && folderPolicyForPath(evt.from).sync)
+        pending.add(evt.from);
+      if (!pending.size) return;
       if (s.debounce) clearTimeout(s.debounce);
       s.debounce = setTimeout(() => {
         const paths = [...pending];

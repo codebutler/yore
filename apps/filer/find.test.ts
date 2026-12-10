@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { findRows, findStatus } from "./store.ts";
+import { findRows, findStatus, walkFind, type FindEntry } from "./store.ts";
+import { bindFileSystem } from "../../sdk/system/files/internal/files-binding.ts";
+import {
+  createMemoryByteTree,
+  createMemoryMetaStore,
+} from "../../sdk/system/files/internal/backends/memory-tree-store.ts";
+import {
+  createTreeUserFs,
+  createTreeUserFsStorage,
+} from "../../sdk/system/files/internal/backends/tree-user-fs.ts";
+import { applicationVfs, createVfsInstance } from "../../sdk/system/files/internal/vfs-instance.ts";
 
 test("a match's row marks the query in its name and says which folder it is in", () => {
   const rows = findRows(
@@ -41,4 +51,43 @@ test("the status line counts the matches and names the searched folder", () => {
   expect(findStatus("/Home", 1, idle)).toBe("1 match in Home");
   expect(findStatus("/Home", 3, { searching: true, capped: false })).toBe("3 matches in Home");
   expect(findStatus("/Home", 500, { searching: false, capped: true })).toBe("500+ matches in Home");
+});
+
+test("walkFind skips /Home/Library/linux when searching /Home, but searches inside when started there", async () => {
+  const tree = createMemoryByteTree();
+  const meta = createMemoryMetaStore();
+  const storage = createTreeUserFsStorage({ tree, meta, name: "tree:find" });
+  const vfs = createVfsInstance({ userFs: createTreeUserFs(storage) });
+  await vfs.init();
+  await vfs.mkdir("/Home/Library/linux/etc");
+  await vfs.writeText("/Home/Library/linux/etc/hosts", "127.0.0.1 localhost");
+  await vfs.writeText("/Home/Documents/hosts.txt", "my hosts");
+
+  const release = bindFileSystem({ ...applicationVfs(vfs), invalidate: vfs.invalidate });
+  try {
+    let fromHome: FindEntry[] = [];
+    await walkFind(
+      "/Home",
+      "hosts",
+      (hits) => {
+        fromHome = hits;
+      },
+      () => true,
+    );
+    expect(fromHome.map((h) => h.path)).toEqual(["/Home/Documents/hosts.txt"]);
+
+    let fromLinux: FindEntry[] = [];
+    await walkFind(
+      "/Home/Library/linux",
+      "hosts",
+      (hits) => {
+        fromLinux = hits;
+      },
+      () => true,
+    );
+    expect(fromLinux.map((h) => h.path)).toEqual(["/Home/Library/linux/etc/hosts"]);
+  } finally {
+    release();
+    await vfs.dispose();
+  }
 });

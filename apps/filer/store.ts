@@ -12,6 +12,7 @@ import {
   folder,
 } from "../../sdk/system/files.ts";
 import { storage } from "../../sdk/system/prefs/app-state.ts";
+import { folderPolicyForPath } from "../../sdk/system/files/policy.ts";
 
 export function normalizePath(p: string | null | undefined): string {
   if (!p) return "/";
@@ -212,6 +213,9 @@ function shouldSkipChild(path: string, rootPath: string): boolean {
   for (const p of skipPrefixes()) {
     if (rootPath === p || rootPath.startsWith(p + "/")) continue;
     if (path === p || path.startsWith(p + "/")) return true;
+  }
+  if (!folderPolicyForPath(path).searchIndex && folderPolicyForPath(rootPath).searchIndex) {
+    return true;
   }
   return false;
 }

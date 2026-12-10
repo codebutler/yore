@@ -2,6 +2,8 @@
 // public face, without secrets, is ../../sync.ts.
 
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
+import { YoreError } from "../../../std/errors.ts";
+import { folderPolicyForPath } from "../../files/policy.ts";
 import {
   generateKeypair,
   loadOrCreate,
@@ -52,6 +54,9 @@ export async function createShare(opts: {
   const id = await loadOrCreate();
   const name = (opts.name || "Sync").trim() || "Sync";
   const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
+  if (!folderPolicyForPath(localRoot).sync) {
+    throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
+  }
   await ensureLocalRoot(localRoot, name);
   const writePair = generateKeypair();
   const writeKey = bytesToHex(writePair.nostrPrivKey);
@@ -113,6 +118,9 @@ export async function joinShare(opts: {
   }
   const name = (opts.name || "Shared Sync").trim() || "Shared Sync";
   const localRoot = opts.localRoot || `${defaultSyncRoot()}/${name}`;
+  if (!folderPolicyForPath(localRoot).sync) {
+    throw new YoreError(`Folder policy disables sync for ${localRoot}`, "EACCES");
+  }
   await ensureLocalRoot(localRoot, name);
   const rec: ShareRecord = {
     id: newShareId(),

@@ -1,18 +1,20 @@
 # Sync
 
-Keep a folder identical across peers on **YoreNet** — Dropbox-style, no server.
+Keep a folder identical across peers on **YoreNet** — Dropbox-style, no central server required.
 
 ## How it works
 
 1. Create a synced folder (or pick an existing one under `/Home`).
-2. Copy the invite link and send it to a friend — or open it on your other device.
-3. While both sides are online, changes copy both ways automatically.
+2. Copy the invite link (read-write or read-only) and send it to a friend — or click **Sync here** under **Your other devices** when signed into the same Yore/Nostr account on another desktop.
+3. While peers overlap online, changes copy automatically. Conflicted edits become `name (conflicted copy from …)` files so nothing is silently lost.
 
-Sync only runs when peers overlap online (no cloud relay). Conflicted edits become
-`name (conflicted copy from …)` files so nothing is silently lost.
+## Features
 
-A tray icon appears whenever you have at least one synced folder. Click it for
-live transfers and peer status.
+- **Read-only invites:** Click **Copy read-only** to share a folder that recipients can mirror without pushing edits back.
+- **`.syncignore`:** Place a `.syncignore` file in any synced folder root using `.gitignore`-style patterns (`*.tmp`, `build/`, `!important.tmp`) to exclude paths from syncing.
+- **Your other devices:** Desktops signed into the same Yore/Nostr account discover each other automatically over a private key-derived room and can join each other's synced folders in one click.
+- **Synced badges & tray:** Idle synced files wear a quiet checkmark corner overlay in Filer; the Sync tray icon reports up-to-date status, live transfers, and conflicts.
+- **Blossom offline relay (opt-in):** Toggle **Relay: On** on a share to encrypt file blobs and manifests with the share secret and relay them through configured Blossom / Nostr servers when peers do not overlap online.
 
 ## Sharing vs Sync
 

@@ -1,4 +1,5 @@
-// Sync settings — create/join/leave synced folders; copy invite links.
+// Sync settings — create/join/leave synced folders; read-only invites;
+// same-account device roster; opt-in Blossom offline blob relay.
 
 import { signal, computed } from "../../sdk/std/signal.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
@@ -18,14 +19,18 @@ import { mountView, type ViewCx } from "../../sdk/gui/view.ts";
 import { promptDialog, openFolderDialog } from "../../sdk/system/dialog.ts";
 import {
   loadShares,
+  loadDevices,
   addShare,
   joinWithLink,
+  syncDeviceFolder,
   removeShare,
   pauseShare,
+  toggleOfflineRelay,
   linkFor,
+  type SyncDevice,
   type SyncShare,
 } from "./store.ts";
-import { parseJoinParams } from "../../sdk/system/sync/invite.ts";
+import { parseSyncJoinParams } from "../../sdk/system/sync/invite.ts";
 import { folder } from "../../sdk/system/files.ts";
 import { copyText as copySystemClipboardText } from "../../sdk/system/clipboard.ts";
 
@@ -48,9 +53,18 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function shareTitle(s: SyncShare): string {
+  const tags: string[] = [];
+  if (s.role === "read-only") tags.push("read-only");
+  if (s.paused) tags.push("paused");
+  if (s.offlineRelay) tags.push("relay");
+  return tags.length ? `${s.name} (${tags.join(", ")})` : s.name;
+}
+
 function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "dispose"> {
   // The new-folder prompt belongs to this control panel's window.
   const shares = signal<SyncShare[]>([]);
+  const deviceList = signal<SyncDevice[]>([]);
   const status = signal("");
   const joinDraft = signal("");
 
@@ -77,7 +91,9 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     });
 
   async function refresh(): Promise<void> {
-    shares.set(await loadShares());
+    const [nextShares, nextDevices] = await Promise.all([loadShares(), loadDevices()]);
+    shares.set(nextShares);
+    deviceList.set(nextDevices);
   }
 
   async function onCreate(): Promise<void> {
@@ -95,7 +111,7 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     });
     try {
       const rec = await addShare(name.trim(), picked || undefined);
-      shares.set(await loadShares());
+      await refresh();
       status.set(`Created “${rec.name}”. Copy the invite link to share it.`);
     } catch (e) {
       console.warn("[settings-sync] create failed", e);
@@ -116,17 +132,18 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
       status.set("That doesn’t look like a sync:join link.");
       return;
     }
-    const params = parseJoinParams(url);
+    const params = parseSyncJoinParams(url);
     if (!params) {
-      status.set("Missing s= or k= in the invite link.");
+      status.set("Missing or invalid parameters in the invite link.");
       return;
     }
     try {
       const rec = await joinWithLink(url.href);
       joinInput.value("");
       joinDraft.set("");
-      shares.set(await loadShares());
-      status.set(`Joined “${rec.name}”.`);
+      await refresh();
+      const roleNote = params.role === "read-only" ? " (read-only)" : "";
+      status.set(`Joined “${rec.name}”${roleNote}.`);
     } catch (e) {
       console.warn("[settings-sync] join failed", e);
       status.set("Could not join share.");
@@ -138,50 +155,139 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
     (item) => {
       if (!item) return new EmptyState("No synced folders yet.");
       const s = item;
+      const isReadOnly = s.role === "read-only";
+      const inviteRow = new Box().flexRow().gap(6);
+      if (!isReadOnly) {
+        inviteRow.child(
+          tintBtn("Copy invite").onClick(async () => {
+            const ok = await copyText(await linkFor(s));
+            status.set(ok ? "Invite link copied." : "Clipboard unavailable.");
+          }),
+        );
+      }
+      inviteRow.child(
+        tintBtn("Copy read-only").onClick(async () => {
+          const ok = await copyText(await linkFor(s, { readOnly: true }));
+          status.set(ok ? "Read-only invite link copied." : "Clipboard unavailable.");
+        }),
+      );
+
+      const controlRow = new Box().flexRow().gap(6);
+      if (!isReadOnly) {
+        controlRow.child(
+          tintBtn(s.offlineRelay ? "Relay: On" : "Relay: Off")
+            .tooltip("Encrypted Blossom offline blob relay")
+            .onClick(async () => {
+              const next = !s.offlineRelay;
+              await toggleOfflineRelay(s.id, next);
+              await refresh();
+              status.set(
+                next
+                  ? `Blossom offline relay enabled for “${s.name}”.`
+                  : `Blossom offline relay disabled for “${s.name}”.`,
+              );
+            }),
+        );
+      }
+      controlRow
+        .child(
+          tintBtn(s.paused ? "Resume" : "Pause").onClick(async () => {
+            await pauseShare(s.id, !s.paused);
+            await refresh();
+          }),
+        )
+        .child(
+          tintBtn("Leave").onClick(async () => {
+            await removeShare(s.id);
+            await refresh();
+            status.set("Left share.");
+          }),
+        );
+
       return new Box()
         .flexCol()
         .gap(4)
         .padY(6)
         .padX(4)
         .hover(new Style().background(accent(0.08)))
+        .child(new Text().style("inline").foreground(fg(0.95)).text(shareTitle(s)))
+        .child(new Text().style("inline").opacity(0.7).size(13).ellipsis().text(s.localRoot))
+        .child(inviteRow)
+        .child(controlRow);
+    },
+  );
+
+  const devicesView = each(
+    computed(() => (deviceList.get().length ? deviceList.get() : [null])),
+    (item) => {
+      if (!item) {
+        return new Text()
+          .style("inline")
+          .opacity(0.65)
+          .size(13)
+          .text("No other devices on your account are online right now.");
+      }
+      const dev = item;
+      const block = new Box()
+        .flexCol()
+        .gap(4)
+        .padY(4)
+        .padX(4)
         .child(
           new Text()
             .style("inline")
             .foreground(fg(0.95))
-            .text(s.paused ? `${s.name} (paused)` : s.name),
-        )
-        .child(new Text().style("inline").opacity(0.7).size(13).ellipsis().text(s.localRoot))
-        .child(
-          new Box()
+            .text(`${dev.hostname}${dev.online ? " (online)" : ""}`),
+        );
+      if (!dev.shares.length) {
+        block.child(
+          new Text()
+            .style("inline")
+            .opacity(0.65)
+            .size(13)
+            .text("No folders shared on this device."),
+        );
+      } else {
+        for (const ds of dev.shares) {
+          const row = new Box()
             .flexRow()
+            .justify("between")
             .gap(6)
             .child(
-              tintBtn("Copy invite").onClick(async () => {
-                const ok = await copyText(await linkFor(s));
-                status.set(ok ? "Invite link copied." : "Clipboard unavailable.");
+              new Text()
+                .style("inline")
+                .opacity(0.85)
+                .size(13)
+                .text(ds.role === "read-only" ? `${ds.name} (read-only)` : ds.name),
+            );
+          if (ds.joined) {
+            row.child(new Text().style("inline").opacity(0.65).size(13).text("Synced here"));
+          } else {
+            row.child(
+              tintBtn("Sync here").onClick(async () => {
+                try {
+                  const rec = await syncDeviceFolder(dev.deviceId, ds.roomId);
+                  await refresh();
+                  status.set(`Started syncing “${rec.name}” from ${dev.hostname}.`);
+                } catch (e) {
+                  console.warn("[settings-sync] device sync failed", e);
+                  status.set(`Could not sync “${ds.name}” from ${dev.hostname}.`);
+                }
               }),
-            )
-            .child(
-              tintBtn(s.paused ? "Resume" : "Pause").onClick(async () => {
-                await pauseShare(s.id, !s.paused);
-                shares.set(await loadShares());
-              }),
-            )
-            .child(
-              tintBtn("Leave").onClick(async () => {
-                await removeShare(s.id);
-                shares.set(await loadShares());
-                status.set("Left share.");
-              }),
-            ),
-        );
+            );
+          }
+          block.child(row);
+        }
+      }
+      return block;
     },
   );
 
   const body = new Box()
     .flexCol()
     .gap(10)
-    .w(320)
+    .minW(340)
+    .overflowY("auto")
     .padX(12)
     .padY(12)
     .child(sectionLabel("Synced folders"))
@@ -193,12 +299,20 @@ function syncView(cx: ViewCx, hooks: Hooks): { root: Window } & Omit<SyncView, "
           new Text()
             .style("inline")
             .text(
-              "Folders stay in sync with anyone who has the invite link — while you’re both online.",
+              "Folders stay in sync over YoreNet. Add a .syncignore file inside any folder to skip paths, or enable Blossom relay for offline delivery.",
             ),
         ),
     )
     .child(tintBtn("New synced folder…").onClick(() => void onCreate()))
     .child(new Box().flexCol().gap(4).child(shareList))
+    .child(
+      new Box()
+        .flexRow()
+        .justify("between")
+        .child(sectionLabel("Your other devices"))
+        .child(tintBtn("Refresh").onClick(() => void refresh())),
+    )
+    .child(new Box().flexCol().gap(4).child(devicesView))
     .child(sectionLabel("Join with link"))
     .child(
       new Box()

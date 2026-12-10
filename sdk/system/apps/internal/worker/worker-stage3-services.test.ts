@@ -722,11 +722,15 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     name: string;
     localRoot: string;
     paused: boolean;
-    peers: number;
-    status: string;
+    lastSyncAt: number | null;
+    isOwner: boolean;
+    role: string;
+    offlineRelay: boolean;
   }> = [];
   const created: unknown[] = [];
   const joinedLinks: string[] = [];
+  const relayToggles: Array<{ id: string; enabled: boolean }> = [];
+  const deviceJoins: Array<{ deviceId: string; roomId: string }> = [];
   const releaseDesktopServices = registerDesktopWorkerServiceHandlers({
     "sync.shares": () => fixturePromise(() => [...sharesList]),
     "sync.createShare": (name, opts) =>
@@ -741,13 +745,20 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           name: input.name,
           localRoot: input.localRoot,
           paused: false,
-          peers: 0,
-          status: "idle",
+          lastSyncAt: null,
+          isOwner: true,
+          role: "read-write",
+          offlineRelay: false,
         };
         sharesList.push(entry);
         return entry;
       }),
-    "sync.invite": (id) => fixturePromise(() => `sync:join?s=${String(id)}&k=secret`),
+    "sync.invite": (id, opts) =>
+      fixturePromise(() =>
+        (opts as { readOnly?: boolean } | undefined)?.readOnly
+          ? `sync:join?s=${String(id)}&k=secret&r=ro`
+          : `sync:join?s=${String(id)}&k=secret`,
+      ),
     "sync.joinShare": (link) =>
       fixturePromise(() => {
         joinedLinks.push(link as string);
@@ -756,14 +767,54 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
           name: "Joined Share",
           localRoot: "/Home/Joined",
           paused: false,
-          peers: 1,
-          status: "idle",
+          lastSyncAt: null,
+          isOwner: false,
+          role: "read-write",
+          offlineRelay: false,
         };
         sharesList.push(entry);
         return entry;
       }),
     "sync.leaveShare": () => fixturePromise(() => undefined),
     "sync.setSharePaused": () => fixturePromise(() => undefined),
+    "sync.setShareOfflineRelay": (id, enabled) =>
+      fixturePromise(() => {
+        relayToggles.push({ id: id as string, enabled: enabled as boolean });
+        const found = sharesList.find((s) => s.id === id);
+        if (found) found.offlineRelay = enabled as boolean;
+      }),
+    "sync.devices": () =>
+      fixturePromise(() => [
+        {
+          deviceId: "dev-studio",
+          hostname: "Studio Mac",
+          online: true,
+          shares: [
+            {
+              roomId: "room-studio-notes",
+              name: "Studio Notes",
+              role: "read-write",
+              joined: deviceJoins.some((j) => j.roomId === "room-studio-notes"),
+            },
+          ],
+        },
+      ]),
+    "sync.joinFromDevice": (deviceId, roomId) =>
+      fixturePromise(() => {
+        deviceJoins.push({ deviceId: deviceId as string, roomId: roomId as string });
+        const entry = {
+          id: "share-3",
+          name: "Studio Notes",
+          localRoot: "/Home/Sync/Studio Notes",
+          paused: false,
+          lastSyncAt: null,
+          isOwner: true,
+          role: "read-write",
+          offlineRelay: false,
+        };
+        sharesList.push(entry);
+        return entry;
+      }),
   });
 
   const handle = spawnAppWorker({
@@ -815,6 +866,46 @@ test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, a
     desktop.pressWidget(copyBtn);
     await until(() => copied.length === 1);
     expect(copied[0]).toBe("sync:join?s=share-1&k=secret");
+
+    // Click "Copy read-only" -> sync.invite(id, { readOnly: true }) -> clipboard.writeText.
+    const copyRoBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).trim() === "Copy read-only",
+      ),
+      "Copy read-only button",
+    );
+    desktop.pressWidget(copyRoBtn);
+    await until(() => copied.length === 2);
+    expect(copied[1]).toBe("sync:join?s=share-1&k=secret&r=ro");
+
+    // Click "Relay: Off" -> sync.setShareOfflineRelay -> updates to "Relay: On".
+    const relayBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Relay: Off",
+      ),
+      "Relay: Off button",
+    );
+    desktop.pressWidget(relayBtn);
+    await until(() => relayToggles.length === 1 && textOf(win).includes("Relay: On"));
+    expect(relayToggles[0]).toEqual({ id: "share-1", enabled: true });
+
+    // Click "Sync here" under "Your other devices" -> sync.joinFromDevice.
+    const syncHereBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Sync here",
+      ),
+      "Sync here button",
+    );
+    desktop.pressWidget(syncHereBtn);
+    await until(() => deviceJoins.length === 1 && textOf(win).includes("Studio Notes"));
+    expect(deviceJoins[0]).toEqual({ deviceId: "dev-studio", roomId: "room-studio-notes" });
 
     // openUrl accepts a plain string across the worker RPC boundary and joins via sync.joinShare.
     await app.openUrl?.("sync:join?s=abc&k=xyz");

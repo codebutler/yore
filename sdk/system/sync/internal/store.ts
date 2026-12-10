@@ -10,7 +10,7 @@ import {
   appFolderIcon,
   folder,
 } from "../../files.ts";
-import { type SyncEntry, type VectorClock } from "./protocol.ts";
+import { type ShareRole, type SyncEntry, type VectorClock } from "./protocol.ts";
 import { defaultSyncRoot, libraryRoot } from "./folders.ts";
 import { buildSyncJoinUrl, roomIdForSecret } from "../invite.ts";
 
@@ -23,6 +23,14 @@ export interface ShareRecord {
   localRoot: string;
   createdAt: number;
   paused?: boolean;
+  /** Share access role on this desktop (`"read-write"` by default). */
+  role?: ShareRole;
+  /** Optional hex Schnorr private key authorizing writes in this share (omitted on read-only peers). */
+  writeKey?: string;
+  /** Optional hex Schnorr public key corresponding to `writeKey` (used to verify remote writers). */
+  writePubkey?: string;
+  /** Opt-in Blossom offline blob & manifest relay for peers that do not overlap online. */
+  offlineRelay?: boolean;
   /** Our last-applied vector clock. */
   vectorClock: VectorClock;
   /** Our monotonic seq for this share. */
@@ -42,7 +50,9 @@ type BackfilledShareFields =
   | "synced"
   | "peerClocks"
   | "lastSyncAt"
-  | "roomId";
+  | "roomId"
+  | "role"
+  | "offlineRelay";
 type StoredShareRecord = Omit<ShareRecord, BackfilledShareFields> &
   Partial<Pick<ShareRecord, BackfilledShareFields>>;
 
@@ -57,6 +67,65 @@ function shareDir(id: string): string {
 
 function shareJsonPath(id: string): string {
   return `${shareDir(id)}/share.json`;
+}
+
+function deviceJsonPath(): string {
+  return `${libraryRoot()}/device.json`;
+}
+
+let cachedDeviceId: string | null = null;
+let deviceIdPromise: Promise<string> | null = null;
+
+function randomDeviceId(): string {
+  const buf = new Uint8Array(8);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Stable per-device identifier stored in sync's data folder (`device.json`),
+ * distinguishing multiple desktops signed into the same Yore/Nostr account.
+ */
+export async function getOrCreateDeviceId(): Promise<string> {
+  if (cachedDeviceId) return cachedDeviceId;
+  if (deviceIdPromise) return deviceIdPromise;
+  deviceIdPromise = (async () => {
+    try {
+      const blob = await readBlob(deviceJsonPath());
+      const parsed = JSON.parse(await blob.text()) as { deviceId?: unknown } | null;
+      if (parsed && typeof parsed.deviceId === "string" && parsed.deviceId.length >= 8) {
+        cachedDeviceId = parsed.deviceId;
+        return cachedDeviceId;
+      }
+    } catch {
+      /* generate a fresh id */
+    }
+    const next = randomDeviceId();
+    cachedDeviceId = next;
+    try {
+      await ensureLibrary();
+      await write(deviceJsonPath(), {
+        type: "file",
+        mime: "application/json",
+        body: JSON.stringify({ deviceId: next, createdAt: Date.now() }, null, 2),
+        versioning: false,
+      });
+    } catch {
+      /* in-memory fallback when VFS is mocked or read-only */
+    }
+    return next;
+  })();
+  try {
+    return await deviceIdPromise;
+  } finally {
+    deviceIdPromise = null;
+  }
+}
+
+/** Test helper: override or reset cached device id. */
+export function setCachedDeviceIdForTest(id: string | null): void {
+  cachedDeviceId = id;
+  deviceIdPromise = null;
 }
 
 export async function listShares(): Promise<ShareRecord[]> {
@@ -83,8 +152,13 @@ export async function loadShare(id: string): Promise<ShareRecord | null> {
     const text = await blob.text();
     const stored = JSON.parse(text) as StoredShareRecord | null;
     if (!stored?.id || !stored.secret || !stored.localRoot) return null;
+    const role: ShareRole = stored.role === "read-only" ? "read-only" : "read-write";
     const rec: ShareRecord = {
       ...stored,
+      role,
+      // Read-only records must never hold a write private key.
+      ...(role === "read-only" ? { writeKey: undefined } : {}),
+      offlineRelay: stored.offlineRelay === true,
       vectorClock: stored.vectorClock || {},
       localSeq: stored.localSeq || 0,
       synced: stored.synced || {},
@@ -130,8 +204,30 @@ export async function deleteShare(id: string): Promise<void> {
   }
 }
 
-export function inviteUrlFor(rec: ShareRecord): string {
-  return buildSyncJoinUrl(rec.secret, rec.creatorPubkey);
+export function shareRoleOf(rec: Pick<ShareRecord, "role">): ShareRole {
+  return rec.role === "read-only" ? "read-only" : "read-write";
+}
+
+export function inviteUrlFor(rec: ShareRecord, opts: { role?: ShareRole } = {}): string {
+  const localRole = shareRoleOf(rec);
+  const requestedRole = opts.role ?? localRole;
+  if (localRole === "read-only" && requestedRole === "read-write") {
+    throw new Error("A read-only share cannot mint a read-write invite.");
+  }
+  if (requestedRole === "read-only") {
+    return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
+      role: "read-only",
+      ...(rec.writePubkey ? { writePubkey: rec.writePubkey } : {}),
+    });
+  }
+  return buildSyncJoinUrl(rec.secret, rec.creatorPubkey, {
+    role: "read-write",
+    ...(rec.writeKey ? { writeKey: rec.writeKey } : {}),
+  });
+}
+
+export function readOnlyInviteUrlFor(rec: ShareRecord): string {
+  return inviteUrlFor(rec, { role: "read-only" });
 }
 
 export async function ensureLocalRoot(localRoot: string, name: string): Promise<void> {

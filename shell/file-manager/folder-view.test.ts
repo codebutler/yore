@@ -6,8 +6,14 @@ import { expect, spyOn, test } from "bun:test";
 import { Box, ColumnBrowser, DataTable, IconGrid, Window } from "../../sdk/gui/toolkit.ts";
 import { RecordingRenderer, type WidgetNode } from "../../sdk/gui/widget-kernel.ts";
 import { bindAppRuntime } from "../../sdk/system/apps.ts";
-import { setTransfers, syncStatusSubscriberCount } from "../../sdk/system/sync/internal/status.ts";
 import {
+  clearSyncedPaths,
+  setSyncedPaths,
+  setTransfers,
+  syncStatusSubscriberCount,
+} from "../../sdk/system/sync/internal/status.ts";
+import {
+  applySyncGlyph,
   createFolderView,
   columnPlainClick,
   columnSaveFolder,
@@ -97,10 +103,94 @@ test("Filer sync listeners follow the visible icon window and clean up", async (
     expect(syncStatusSubscriberCount() - baseline).toBe(grid.childNodes[0].childNodes.length);
   } finally {
     setTransfers([]);
+    clearSyncedPaths();
     mounted.dispose();
     view.destroy();
     unbindRuntime();
     expect(syncStatusSubscriberCount()).toBe(baseline);
+  }
+});
+
+test("idle synced badge renders px-check overlay on tiles and transitions cleanly with transfers", async () => {
+  expect(applySyncGlyph("px-file", "synced")).toEqual({ base: "px-file", overlay: "px-check" });
+  expect(applySyncGlyph("px-file", "idle")).toBe("px-file");
+  expect(applySyncGlyph({ base: "px-folder", inside: "px-sync" }, "synced")).toEqual({
+    base: "px-folder",
+    inside: "px-sync",
+    overlay: "px-check",
+  });
+  expect(applySyncGlyph({ base: "px-folder", overlay: "px-lock" }, "synced")).toEqual({
+    base: "px-folder",
+    overlay: "px-lock",
+  });
+  expect(applySyncGlyph({ fileImg: "data:image/png;base64,AA==" }, "synced")).toEqual({
+    fileImg: "data:image/png;base64,AA==",
+    overlay: "px-check",
+  });
+
+  const entries = [
+    { path: "/Home/Sync/Docs/notes.txt", name: "notes.txt", type: "file", size: 10 },
+    { path: "/Home/Sync/Docs/ignored.tmp", name: "ignored.tmp", type: "file", size: 10 },
+  ];
+  const unbindRuntime = bindAppRuntime({
+    APPS: {},
+    iconForType: () => "px-file",
+  } as unknown as Parameters<typeof bindAppRuntime>[0]);
+  const root = new Box().w(320).h(200);
+  const view = createFolderView({ path: "/Home/Sync/Docs", entries, readOnly: true });
+  view.mountInto(root);
+  const renderer = new RecordingRenderer();
+  const mounted = root.mount(renderer, "filer-synced-badge");
+  try {
+    await Promise.resolve();
+    const grid = requiredFixtureValue(findGrid(root), "grid");
+    renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+    const tile = requiredFixtureValue(grid.visibleTileWidget(entries[0].path), "notes tile")
+      .childNodes[0];
+
+    // Transition: idle -> synced -> syncing-up -> synced -> idle.
+    setSyncedPaths("share-1", [entries[0].path]);
+    expect(tile.childNodes[0].state.content.glyph).toMatchObject({
+      spec: { base: "px-file", overlay: "px-check" },
+      isSyncing: false,
+    });
+
+    setTransfers([
+      {
+        id: "t1",
+        shareId: "share-1",
+        path: "notes.txt",
+        absPath: entries[0].path,
+        direction: "upload",
+        peerId: "p1",
+        peerName: "Peer",
+        bytesDone: 5,
+        bytesTotal: 10,
+        status: "active",
+      },
+    ]);
+    expect(tile.childNodes[0].state.content.glyph).toMatchObject({
+      spec: "px-file",
+      isSyncing: true,
+    });
+
+    setTransfers([]);
+    expect(tile.childNodes[0].state.content.glyph).toMatchObject({
+      spec: { base: "px-file", overlay: "px-check" },
+      isSyncing: false,
+    });
+
+    clearSyncedPaths("share-1");
+    expect(tile.childNodes[0].state.content.glyph).toMatchObject({
+      spec: "px-file",
+      isSyncing: false,
+    });
+  } finally {
+    setTransfers([]);
+    clearSyncedPaths();
+    mounted.dispose();
+    view.destroy();
+    unbindRuntime();
   }
 });
 

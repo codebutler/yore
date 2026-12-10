@@ -112,4 +112,17 @@ describe("Filer Folder Sync context-menu items", () => {
       kind: "none",
     });
   });
+
+  test("labels read-only synced folders as 'Sync status (read-only)'", () => {
+    const shares = [{ id: "share-ro", localRoot: "/Home/Sync/Mirror", role: "read-only" as const }];
+    const items = buildSyncMenuItems(
+      ctx({ path: "/Home/Sync/Mirror/doc.txt", isFolder: false, shares }),
+      {
+        onShareFolder: () => {},
+        onSyncStatus: () => {},
+      },
+    );
+    const [row] = menuRows(new Menu().replaceItems(items));
+    expect(row?.label).toBe("Sync status (read-only)");
+  });
 });

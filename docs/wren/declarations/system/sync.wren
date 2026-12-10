@@ -3,6 +3,10 @@
 // Generated from the TypeScript source by bun run build:wren-bindings:
 // body-less annotated Wren, for reading. The VM never compiles it.
 
+record SyncInviteOptions {
+  readOnly as Bool or Null
+}
+
 record SyncOptions {
   localRoot as String or Null
 }
@@ -30,8 +34,12 @@ class Sync {
   static joinShare(invite as String, options as SyncOptions) as SyncShare
 
   // The invite that joins the share `id`: whoever holds it can join and read
-  // the folder.
+  // the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
   static invite(id as String) as String
+
+  // The invite that joins the share `id`: whoever holds it can join and read
+  // the folder. Pass `{ readOnly: true }` to mint a read-only invite link.
+  static invite(id as String, options as SyncInviteOptions) as String
 
   // Stops syncing the share `id` here (the folder's files stay).
   static leaveShare(id as String)
@@ -39,7 +47,23 @@ class Sync {
   // Pauses or resumes syncing the share `id` on this desktop.
   static setSharePaused(id as String, paused as Bool)
 
-  // Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down".
+  // Enables or disables encrypted Blossom offline blob relay for the share
+  // `id`.
+  static setShareOfflineRelay(id as String, enabled as Bool)
+
+  // Other online desktops discovered under the same Yore/Nostr account.
+  static devices() as List(of SyncDevice)
+
+  // Joins a folder offered by another desktop under the same Yore/Nostr
+  // account without pasting an invite link.
+  static joinFromDevice(deviceId as String, roomId as String) as SyncShare
+
+  // Joins a folder offered by another desktop under the same Yore/Nostr
+  // account without pasting an invite link.
+  static joinFromDevice(deviceId as String, roomId as String, options as SyncOptions) as SyncShare
+
+  // Whether `path` is syncing or synced: "idle", "synced", "syncing-up" or
+  // "syncing-down".
   static pathState(path as String) as String
 }
 
@@ -62,4 +86,41 @@ class SyncShare {
 
   // Whether this desktop started it.
   isOwner as Bool
+
+  // Access role on this desktop: `"read-write"` or `"read-only"`.
+  role as String
+
+  // Whether encrypted Blossom offline blob relay is enabled for this share.
+  offlineRelay as Bool
+}
+
+// Another desktop discovered under the same Yore/Nostr account.
+class SyncDevice {
+  // The remote device's stable identifier.
+  deviceId as String
+
+  // The remote device's computer name.
+  hostname as String
+
+  // Whether the device is currently online.
+  online as Bool
+
+  // Folders synced on that device.
+  shares as List(of SyncDeviceShare)
+}
+
+// A folder offered by another desktop signed into the same Yore/Nostr
+// account.
+class SyncDeviceShare {
+  // The share's room id (what `joinFromDevice` takes).
+  roomId as String
+
+  // The folder's name on that device.
+  name as String
+
+  // Role offered by that device (`"read-write"` or `"read-only"`).
+  role as String
+
+  // Whether this desktop is already syncing that folder.
+  joined as Bool
 }

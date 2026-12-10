@@ -2,7 +2,7 @@
 
 **Issue:** #2696
 **Date:** 2026-07-25  
-**Status:** IMPLEMENTED (v1) — see `js/folder-sync/` + Settings → Sync  
+**Status:** IMPLEMENTED (v1 + Phase 3 + Phase 4 / v2) — see `sdk/system/sync/`, `apps/settings-sync/`, `shell/tray/sync*.ts`, `shell/file-manager/`  
 **Not this:** `docs/vfs-sync-api-plan.md` (guest↔host *synchronous* VFS bridge in `js/sync-fs/`). Different problem; do not reuse that name.
 
 ---
@@ -284,22 +284,25 @@ Optional: extract Wire chunk framing into a shared module with a bun test (no sy
 - Status window lists live transfers; tray label/attention updates while busy
 - Bun tests for merge cases (table in §6) over a fake transport
 
-### Phase 3 — UX polish
+### Phase 3 — UX polish (shipped in PR #2758)
 
-- Sync-root context menus / settings polish
-- Conflict list polish in status window
-- Delete/rename/tombstone GC
-- Raise size limits; `openWrite` resume across reloads
+- Sync-root context menus (`shell/file-manager/sync-menu.ts`) / settings polish
+- Conflict list polish + share actions in status window (`shell/tray/sync-status.ts`)
+- Delete/rename/tombstone GC (`sdk/system/sync/internal/merge.ts`, `engine.ts`)
+- Resumable streaming transfers via `vfs.openWrite` (`sdk/system/sync/internal/transfer.ts`)
 
-### Phase 4 — Later (explicitly out of v1)
+### Phase 4 — v2 (shipped)
 
-- Blossom-backed offline relay for blobs when peers never overlap
-- Read-only invite links
-- Selective sync / ignore rules
-- Same-account device roster without pasteable links
-- Unifying net-fs identity with Nostr (already tracked elsewhere; sync should not wait on it)
+- **Read-only invites:** `sync:join?…&r=ro&wp=<writePubkey>` with cryptographic Schnorr write-capability enforcement (`writeKey`/`writePubkey` + `writeSig` on `hello`/`chg`), local & remote role enforcement in `lobby.ts`, `merge.ts`, `engine.ts`, and Settings / Sync Status / Filer context-menu UI.
+- **`.syncignore` support:** Pure `.gitignore`-style matcher (`sdk/system/sync/internal/ignore.ts`) with comments, wildcards (`*`, `?`, `**`, `[abc]`), directory-only `/`, root-anchoring, and negation `!`; skips ignored paths during scan/sync/uploads/downloads, avoids false tombstones when rules are added, and dynamically reloads & re-scans when `.syncignore` changes locally or arrives from a peer.
+- **Same-account device roster:** Per-device `deviceId` (`store.ts`), private Trystero account room derived from the account's Nostr private key (`sdk/system/sync/internal/device-roster.ts`), same-account peer acceptance in `lobby.ts`/`engine.ts`, and 1-click **"Sync here"** pairing (`pairReq`/`pairPut`) in Settings → Sync and Sync Status without pasteable links.
+- **Idle synced badge:** `PathSyncState` adds `"synced"` (`status.ts`, `engine.ts`); Filer icon tiles and list/column rows render a quiet `px-check` corner overlay (`applySyncGlyph` in `shell/file-manager/folder-view.ts`) with `"Synced"` tooltip; tray (`shell/tray/sync.ts`) and Sync Status (`shell/tray/sync-status.ts`) report `"Up to date"` idle synced state.
+- **Blossom offline blob relay (opt-in):** Client-side AES-GCM-256 encryption derived from the share secret (`sdk/system/sync/internal/blossom-relay.ts`) for both file blobs and signed NIP-78 (`kind: 30078`) manifest snapshots, pluggable `BlobRelayAdapter` wired to existing BUD-02 Blossom (`sdk/system/nostr/internal/blossom.ts`) and Nostr relays (`sdk/system/nostr.ts`), opt-in per-share `Relay: On/Off` toggle, P2P disconnect fallback, and full mock-relay offline delivery tests. *(Note: durability of live public Blossom delivery depends on the user's configured Blossom servers' retention/size/CORS policies; pure P2P remains the default.)*
+
+Out of scope / tracked separately:
+
+- Unifying net-fs identity with Nostr (already shipped separately)
 - Syncing into `/Network` or replacing net-fs
-- Idle “synced” checkmark overlay
 
 ---
 

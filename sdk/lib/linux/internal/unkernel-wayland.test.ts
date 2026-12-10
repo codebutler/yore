@@ -699,3 +699,69 @@ test("fractional geometry settled rounds to integer pixels to prevent 1px resize
   t.settle();
   expect(t.posted).toEqual([{ w: "position", id, x: 50, y: 61 }]);
 });
+
+const TEST_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+const TEST_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+test("multi-MIME guest selections (PNG/JPEG/HTML) require focus and reject invalid payloads", async () => {
+  const t = setup();
+  const writeClipboardData = mock(() => Promise.resolve());
+  const readClipboardData = mock(() =>
+    Promise.resolve({
+      text: "host text",
+      html: "<b>host</b>",
+      mimes: { "image/png": TEST_PNG },
+    }),
+  );
+  Object.assign(t.host, { writeClipboardData, readClipboardData });
+  await t.open();
+
+  // Unfocused guest cannot write image or HTML to the host clipboard.
+  await t.send({ w: "selection", html: "<b>bg</b>", mimes: { "image/png": TEST_PNG } });
+  expect(writeClipboardData).not.toHaveBeenCalled();
+
+  // Activating the window syncs host multi-MIME clipboard to the guest.
+  t.active(true);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(t.posted).toContainEqual({
+    w: "selection",
+    text: "host text",
+    html: "<b>host</b>",
+    mimes: { "image/png": TEST_PNG },
+  });
+
+  // Focused guest PNG + HTML + text reaches writeClipboardData.
+  await t.send({
+    w: "selection",
+    text: "guest",
+    html: "<i>guest</i>",
+    mimes: { "image/jpeg": TEST_JPEG },
+  });
+  expect(writeClipboardData).toHaveBeenCalledWith({
+    text: "guest",
+    html: "<i>guest</i>",
+    mimes: { "image/jpeg": TEST_JPEG },
+  });
+
+  // Invalid PNG payload without valid fallback is dropped cleanly.
+  writeClipboardData.mockClear();
+  await t.send({ w: "selection", mimes: { "image/png": new Uint8Array([1, 2, 3]) } });
+  expect(writeClipboardData).not.toHaveBeenCalled();
+});
+
+test("host clipboard read that resolves after window blur is not delivered to guest", async () => {
+  const t = setup();
+  let resolveClipboard!: (value: { mimes: Record<string, Uint8Array> } | null) => void;
+  Object.assign(t.host, {
+    readClipboardData: () =>
+      new Promise((resolve) => {
+        resolveClipboard = resolve;
+      }),
+  });
+  await t.open();
+  t.active(true);
+  t.active(false);
+  resolveClipboard({ mimes: { "image/png": TEST_PNG } });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(t.posted.filter((m) => m.w === "selection")).toEqual([]);
+});

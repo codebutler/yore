@@ -40,7 +40,12 @@ export type WlToPage =
   | ({ w: "cursor" } & WaylandCursor)
   | { w: "configure"; id: string; width: number; height: number }
   | { w: "destroy"; id: string }
-  | { w: "selection"; text: string };
+  | {
+      w: "selection";
+      text?: string;
+      html?: string;
+      mimes?: Readonly<Record<string, Uint8Array>>;
+    };
 export type PageToWl =
   /** The bound surfaces somebody can see; sent when it changes. */
   | { w: "visible"; ids: string[] }
@@ -63,7 +68,12 @@ export type PageToWl =
     }
   | { w: "resize"; id: string; width: number; height: number }
   | { w: "close" | "focus" | "popup-dismiss"; id: string }
-  | { w: "selection"; text: string };
+  | {
+      w: "selection";
+      text?: string;
+      html?: string;
+      mimes?: Readonly<Record<string, Uint8Array>>;
+    };
 
 export function damageRects(
   width: number,

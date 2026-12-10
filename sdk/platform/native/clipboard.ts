@@ -3,7 +3,7 @@
 // window open there is nothing to read through, and the clipboard answers as
 // one that gives nothing up (null) and takes nothing (false).
 
-import type { ClipboardHost } from "../clipboard.ts";
+import type { ClipboardData, ClipboardHost } from "../clipboard.ts";
 import type { NativeSkiaWindow } from "./skia/objects.ts";
 
 /** The clipboard calls of a native window. */
@@ -14,7 +14,8 @@ export type NativeClipboardWindow = Pick<
   | "readClipboardHtml"
   | "readClipboardImage"
   | "writeClipboardImage"
->;
+> &
+  Partial<Pick<NativeSkiaWindow, "writeClipboardRich">>;
 
 /** `read()`'s answer as a promise; a throw rejects it. */
 function answer<T>(read: () => T): Promise<T> {
@@ -34,7 +35,41 @@ export function nativeClipboardHost(window: () => NativeClipboardWindow | null):
         return os && text !== null ? { text, html: os.readClipboardHtml() ?? "" } : null;
       }),
     writeText: (text) => answer(() => window()?.writeClipboardText(text) ?? false),
+    writeRich: (text, html) =>
+      answer(() => {
+        const os = window();
+        if (!os) return false;
+        if (os.writeClipboardRich) return os.writeClipboardRich(text, html);
+        return os.writeClipboardText(text);
+      }),
     readImage: () => answer(() => window()?.readClipboardImage() ?? null),
     writeImage: (png) => answer(() => window()?.writeClipboardImage(png) ?? false),
+    readData: () =>
+      answer((): ClipboardData | null => {
+        const os = window();
+        if (!os) return null;
+        const text = os.readClipboardText();
+        const html = os.readClipboardHtml();
+        const png = os.readClipboardImage();
+        const mimes = png && png.byteLength > 0 ? { "image/png": png } : undefined;
+        if (!text && !html && !mimes) return null;
+        return {
+          ...(text ? { text } : {}),
+          ...(html ? { html } : {}),
+          ...(mimes ? { mimes } : {}),
+        };
+      }),
+    writeData: (data) =>
+      answer(() => {
+        const os = window();
+        if (!os) return false;
+        const png = data.mimes?.["image/png"];
+        if (png && png.byteLength > 0) return os.writeClipboardImage(png);
+        if (data.html && os.writeClipboardRich) {
+          return os.writeClipboardRich(data.text ?? "", data.html);
+        }
+        if (data.text !== undefined) return os.writeClipboardText(data.text);
+        return false;
+      }),
   };
 }

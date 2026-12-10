@@ -6,7 +6,7 @@
 // WebStorage / WebRequestLog worker transports over the worker's RPC channel.
 
 import { promiseFrom } from "../../../../std/promise.ts";
-import { bindClipboardHost } from "../../../../platform/clipboard.ts";
+import { bindClipboardHost, type ClipboardData } from "../../../../platform/clipboard.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import {
   bindSpeechAudio,
@@ -138,8 +138,11 @@ export function installWorkerServiceProxies(options: {
         call<{ readonly text: string; readonly html: string } | null>("clipboard", "readRich", []),
       writeText: (text) => call<boolean>("clipboard", "writeText", [text]),
       writeTextOrThrow: (text) => callVoid("clipboard", "writeTextOrThrow", [text]),
+      writeRich: (text, html) => call<boolean>("clipboard", "writeRich", [text, html]),
       readImage: () => call<Uint8Array | null>("clipboard", "readImage", []),
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
+      readData: () => call<ClipboardData | null>("clipboard", "readData", []),
+      writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
     }),
   );
 

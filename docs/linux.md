@@ -8,7 +8,17 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-09 (**Debian host-side review follow-ups, #2619**).
+> **Last updated:** 2026-12-10 (**Wayland non-text clipboard MIME types, #2715 item 4**).
+> Both Wayland bridges (Greenfield/`nix-wasm` and `wland`/`unkernel`) now carry
+> non-text and rich clipboard MIME types (`image/png`, `image/jpeg`, `image/webp`,
+> `image/gif`, `image/bmp`, `image/svg+xml`, `text/html`, `text/uri-list`)
+> alongside `text/plain` in both directions via `sdk/platform/vendors/wayland/clipboard.ts`,
+> `HostSelectionDataSource` / `createGreenfieldSelectionBridge` (replacing Greenfield's
+> text-only `navigator.clipboard` shim), `wland-host.ts`, `unkernel-wayland.ts`,
+> `wayland-window-host.ts`, and `ClipboardHost`'s `readData`/`writeData`/`writeRich`
+> seams, preserving focus gating, magic-byte/encoding validation, and byte/timeout caps.
+>
+> **Previously** (2026-12-09, **Debian host-side review follow-ups, #2619**).
 > Addressed all in-repo host-side follow-ups from #2619: per-engine service
 > instance caching and live mid-switch state; package-scoped `usesPackage` so
 > removing "Linux (Debian)" does not quit Linux while `nix-wasm` runs; offline

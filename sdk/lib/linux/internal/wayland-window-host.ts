@@ -16,6 +16,20 @@ import { setWaylandWindowBodySize } from "./wayland-window-body-size.ts";
 import { displayPixelRatio, waylandSurfaceBacking } from "./wayland-surface-backing.ts";
 import { dataUrlFromPixels } from "../../../platform/canvas.ts";
 import { copyText, getClipboardText, readSystemClipboard } from "../../../system/clipboard.ts";
+import {
+  lastCopiedData,
+  rememberCopiedData,
+} from "../../../system/clipboard/internal/clipboard.ts";
+import {
+  prepareCopiedRichText,
+  prepareCopiedText,
+  readClipboardData,
+  writeClipboardData,
+} from "../../../platform/clipboard.ts";
+import {
+  sanitizeClipboardData,
+  type WaylandClipboardData,
+} from "../../../platform/vendors/wayland/clipboard.ts";
 import type {
   WaylandCursor,
   WaylandKeySample,
@@ -372,4 +386,42 @@ export const waylandWindowHost: WaylandWindowHost = {
   readClipboard: async () =>
     (await readSystemClipboard().catch(() => null)) ?? (getClipboardText() || null),
   writeClipboard: (text) => copyText(text),
+  readClipboardData: readHostWaylandClipboard,
+  writeClipboardData: writeHostWaylandClipboard,
 };
+
+/** Reads the desktop's multi-MIME clipboard snapshot for a focused Linux guest,
+ *  falling back to the desktop's last copied snapshot when system read fails. */
+export async function readHostWaylandClipboard(): Promise<WaylandClipboardData | null> {
+  const fromSystem = sanitizeClipboardData(await readClipboardData().catch(() => null));
+  if (fromSystem) return fromSystem;
+  return sanitizeClipboardData(lastCopiedData());
+}
+
+/** Writes a focused Linux guest's multi-MIME clipboard snapshot to the desktop
+ *  clipboard, preserving portable-link rewrites and updating the desktop mirror. */
+export async function writeHostWaylandClipboard(data: WaylandClipboardData): Promise<void> {
+  const clean = sanitizeClipboardData(data);
+  if (!clean) return;
+  let text = clean.text;
+  let html = clean.html;
+  let textNotified = false;
+  if (text !== undefined && html !== undefined) {
+    const prepared = prepareCopiedRichText(text, html);
+    text = prepared.text;
+    html = prepared.html;
+    textNotified = true;
+  } else if (text !== undefined) {
+    text = prepareCopiedText(text);
+    textNotified = true;
+  }
+  const outgoing: WaylandClipboardData = {
+    ...(text !== undefined ? { text } : {}),
+    ...(html !== undefined ? { html } : {}),
+    ...(clean.mimes ? { mimes: clean.mimes } : {}),
+  };
+  rememberCopiedData(clean, { notifyText: !textNotified });
+  if (!(await writeClipboardData(outgoing))) {
+    console.warn("[wayland] clipboard writeData failed");
+  }
+}

@@ -478,14 +478,45 @@ Follow-up closure slice (2026-12-09, Refs #2715):
   scheduled `AudioContext` PCM clocks, Gecko `tcpTransport`, concurrent worker
   WebSockets, bounded 1-in-flight frame mailboxes, and shared held-input
   release on blur/teardown.
+- **Linux Wayland non-text clipboard MIME types (2026-12-10, Refs #2715 item 4):**
+  implemented bidirectional multi-MIME clipboard bridging across both Wayland
+  paths (Greenfield/`nix-wasm` and `wland`/`unkernel`) and Yore's `ClipboardHost`:
+  - Added shared MIME normalization, preference-ordered negotiation/fallback,
+    magic-header/UTF-8/UTF-16 validation, byte/item/total size caps, pipe
+    timeouts, exact content equality, and transferable slicing in
+    `sdk/platform/vendors/wayland/clipboard.ts` (`image/png`, `image/jpeg`,
+    `image/webp`, `image/gif`, `image/bmp`, `image/svg+xml`, `text/html`,
+    `text/uri-list`, and `text/plain` with X11/Wayland aliases).
+  - Extended `ClipboardHost` (`sdk/platform/clipboard.ts`,
+    `sdk/platform/browser-clipboard.ts`, `sdk/platform/native/clipboard.ts`,
+    worker service proxies/handlers) with optional `readData`/`writeData`/`writeRich`
+    (single `navigator.clipboard.read()` in browsers, raster-to-PNG transcoding
+    fallback for non-PNG image copies, and `sdk/system/clipboard/internal/clipboard.ts`
+    multi-MIME copy mirroring for permission-refusal fallback).
+  - Replaced Greenfield's text-only/size-deduping `navigator.clipboard` shim
+    with a direct `wl_seat` selection bridge (`HostSelectionDataSource` +
+    `createGreenfieldSelectionBridge` + bounded/timed `createPipes` in
+    `sdk/platform/vendors/wayland/greenfield-session.ts`, `greenfield-page.ts`,
+    `greenfield-protocol.ts`, and `compositor.ts`), and upgraded `wland-host.ts`,
+    `wayland-protocol.ts`, `unkernel-wayland.ts`, and `wayland-window-host.ts`
+    to carry multi-MIME selections with focus gating (re-checked after async
+    host reads) and text-only fallback compatibility.
+  - Added unit and protocol/bridge tests in
+    `sdk/platform/vendors/wayland/clipboard.test.ts`,
+    `sdk/platform/vendors/wayland/greenfield-session.test.ts`,
+    `sdk/platform/vendors/wayland/greenfield-page.test.ts`,
+    `sdk/platform/vendors/unkernel/wland-host.test.ts`,
+    `sdk/lib/linux/internal/unkernel-wayland.test.ts`,
+    `sdk/lib/linux/internal/wayland-window-host.test.ts`,
+    `sdk/platform/clipboard.test.ts`,
+    `sdk/platform/browser-clipboard.test.ts`, and
+    `sdk/platform/native/clipboard.test.ts`.
 - **Remaining gaps:**
   - External `codebutler/firefox-wasm` fork work: HiDPI (`>1×`) DPR rendering
     (the vendored `gecko.mjs` command struct carries only a single pixel/layout
     `W`/`H` pair with no backing-scale field) and live inline IME preedit
     underlines / candidate-window caret placement (requires an `OP_IME` entry
     point in `firefox-wasm`).
-  - Linux Wayland non-text clipboard MIME types (images/rich) in `sdk/lib/linux/`
-    (deferred to avoid conflicting with open PR #2766).
   - Live multi-host P2P DOOM/WASM-4 relay runs, full 143-cart interactive
     desktop visual/audio review, and live per-profile desktop journeys across
     Machines, Wine, Executor, DOSBox, ScummVM, and TIC-80 beyond the automated

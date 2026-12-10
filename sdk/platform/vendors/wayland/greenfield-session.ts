@@ -5,8 +5,26 @@
 // becomes a userShell action. The shell (compositor.ts) owns the windows.
 import { surfaceFrames } from "./frames.ts";
 import { promiseFrom } from "../../../std/promise.ts";
-import type { CompositorSurface } from "../../../../vendor/greenfield/greenfield.d.mts";
+import type {
+  CompositorSeat,
+  CompositorSurface,
+  GreenfieldDataSource,
+  GreenfieldPipeReader,
+  GreenfieldPipeWriter,
+} from "../../../../vendor/greenfield/greenfield.d.mts";
 import { installGreenfieldPage } from "./greenfield-page.ts";
+import {
+  buildWaylandSelectionMap,
+  CLIPBOARD_PIPE_TIMEOUT_MS,
+  clipboardDataEquals,
+  clipboardDataTransferables,
+  MAX_CLIPBOARD_ITEM_BYTES,
+  normalizeClipboardMime,
+  readNegotiatedSelection,
+  sanitizeClipboardData,
+  type WaylandClipboardData,
+  type WaylandClipboardLimits,
+} from "./clipboard.ts";
 import type {
   GreenfieldCommand,
   GreenfieldEvent,
@@ -44,19 +62,6 @@ export async function startGreenfieldSession(
 ): Promise<(command: GreenfieldCommand) => void> {
   const page = await installGreenfieldPage(boot.root);
   page.setOutputSize(boot.outputWidth, boot.outputHeight);
-  // The desktop's clipboard, as the page's: Greenfield reads it when a window
-  // gains focus and writes it when a guest client sets a selection.
-  const clipboardReads = new Map<number, (text: string | null) => void>();
-  let nextClipboardRead = 1;
-  page.setClipboard({
-    readText: () =>
-      new Promise((resolve) => {
-        const id = nextClipboardRead++;
-        clipboardReads.set(id, resolve);
-        post({ type: "clipboard-read", id });
-      }),
-    writeText: (text) => post({ type: "clipboard-write", text }),
-  });
   const pipes = createPipes(post);
   const { initWasm, createCompositorSession } =
     await import("../../../../vendor/greenfield/greenfield.mjs");
@@ -89,6 +94,12 @@ export async function startGreenfieldSession(
   // The Wayland globals (wl_compositor, wl_shm, wl_seat, xdg_wm_base) before
   // any client connects.
   session.globals.register();
+
+  const selectionBridge = createGreenfieldSelectionBridge(
+    session.globals.seat,
+    () => session.display.nextEventSerial(),
+    post,
+  );
 
   const ref = (cs: CompositorSurface): WaylandSurfaceRef => ({ id: cs.id, client: cs.client.id });
   const surfaceOf = (surface: WaylandSurfaceRef): CompositorSurface => ({
@@ -269,8 +280,9 @@ export async function startGreenfieldSession(
         return;
       }
       case "activate":
-        // A Linux window in front: Greenfield looks at the clipboard on focus.
+        // A Linux window in front: sync the desktop clipboard into the seat.
         page.focus();
+        selectionBridge.requestHostClipboard();
         {
           attempt("activateSurface", () => {
             actions.activateSurface(surfaceOf(command.surface));
@@ -285,10 +297,8 @@ export async function startGreenfieldSession(
         pipes.hostClose(command.pipe);
         return;
       }
-      case "clipboard-text": {
-        const resolve = clipboardReads.get(command.id);
-        clipboardReads.delete(command.id);
-        resolve?.(command.text);
+      case "clipboard-data": {
+        selectionBridge.applyHostClipboard(command.id, command.data);
         return;
       }
       case "deactivate-all": {
@@ -417,23 +427,290 @@ const GUEST_PIPE_TAG = Symbol("yore-guest-pipe");
 type Post = (event: GreenfieldEvent, transfer?: Transferable[]) => unknown;
 type Pipes = ReturnType<typeof createPipes>;
 
-function createPipes(post: Post) {
-  const reading = new Map<number, { chunks: Uint8Array[]; end: () => void }>();
+export interface GreenfieldPipeOptions {
+  readonly maxBytes?: number;
+  readonly timeoutMs?: number;
+}
+
+/** In-memory pipe pair for `HostSelectionDataSource.inputOutput.mkfifo()` (used
+ *  when Xwayland requests the host selection through Greenfield's seat). */
+function createMemoryPipeInputOutput(): {
+  mkfifo(): Promise<[GreenfieldPipeReader, GreenfieldPipeWriter]>;
+} {
+  return {
+    mkfifo() {
+      return promiseFrom((): [GreenfieldPipeReader, GreenfieldPipeWriter] => {
+        const chunks: Blob[] = [];
+        let done = false;
+        let finish!: () => void;
+        const closed = new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+        const end = () => {
+          if (done) return;
+          done = true;
+          finish();
+        };
+        const read = async () => {
+          await closed;
+          return new Blob(chunks);
+        };
+        const reader: GreenfieldPipeReader = {
+          read,
+          readBlob: read,
+          async readStream() {
+            return (await read()).stream();
+          },
+          close() {
+            return promiseFrom(end);
+          },
+        };
+        const writer: GreenfieldPipeWriter = {
+          write(data: Blob) {
+            return promiseFrom(() => {
+              if (!done) chunks.push(data);
+            });
+          },
+          close() {
+            return promiseFrom(end);
+          },
+        };
+        writer.fd = writer;
+        return [reader, writer];
+      });
+    },
+  };
+}
+
+/**
+ * A Wayland `wl_data_source` backed by the host desktop's multi-MIME clipboard.
+ * Advertises text, HTML, images, and extra supported MIME types, and always
+ * closes the guest pipe even if a client asks for an unoffered MIME type.
+ */
+export class HostSelectionDataSource implements GreenfieldDataSource {
+  readonly inputOutput = createMemoryPipeInputOutput();
+  readonly mimeTypes: string[];
+  accepted = false;
+  compositorAction = 0;
+  currentDndAction = 0;
+  dndActions = 0;
+  setSelection = false;
+  version = 3;
+  dataOffer?: unknown;
+  readonly #entries: Map<string, Uint8Array>;
+  readonly #canonicalEntries: Map<string, Uint8Array>;
+  #destroyListeners: Array<() => void> = [];
+  #destroyResolve!: () => void;
+  readonly #destroyPromise: Promise<void>;
+
+  constructor(readonly data: WaylandClipboardData) {
+    const map = buildWaylandSelectionMap(data);
+    this.#entries = new Map(Object.entries(map));
+    this.#canonicalEntries = new Map();
+    for (const [mime, bytes] of this.#entries) {
+      const norm = normalizeClipboardMime(mime);
+      if (norm && !this.#canonicalEntries.has(norm.canonical)) {
+        this.#canonicalEntries.set(norm.canonical, bytes);
+      }
+    }
+    this.mimeTypes = Array.from(this.#entries.keys());
+    this.#destroyPromise = new Promise<void>((resolve) => {
+      this.#destroyResolve = resolve;
+    });
+    void this.#destroyPromise.then(() => {
+      for (const listener of Array.from(this.#destroyListeners)) listener();
+    });
+  }
+
+  send(mimeType: string, ioFD: GreenfieldPipeWriter): void {
+    let bytes = this.#entries.get(mimeType);
+    if (!bytes) {
+      const norm = normalizeClipboardMime(mimeType);
+      if (norm) bytes = this.#canonicalEntries.get(norm.canonical);
+    }
+    const write = bytes
+      ? ioFD.write(new Blob([new Uint8Array(bytes)], { type: mimeType }))
+      : Promise.resolve();
+    void write
+      .catch(() => {})
+      .finally(() => {
+        void ioFD.close().catch(() => {});
+      });
+  }
+
+  accept(): void {}
+  action(): void {}
+  cancel(): void {}
+  dndDropPerformed(): void {}
+  notifyFinish(): void {
+    this.dataOffer = undefined;
+  }
+  addDestroyListener(destroyListener: () => void): void {
+    this.#destroyListeners.push(destroyListener);
+  }
+  removeDestroyListener(destroyListener: () => void): void {
+    this.#destroyListeners = this.#destroyListeners.filter((l) => l !== destroyListener);
+  }
+  destroyDataSource(): void {
+    this.#destroyResolve();
+  }
+  onDestroy(): Promise<void> {
+    return this.#destroyPromise;
+  }
+}
+
+async function readDataSourceMime(
+  dataSource: GreenfieldDataSource,
+  mimeType: string,
+  maxBytes: number,
+  timeoutMs: number,
+): Promise<Uint8Array | null> {
+  const [readFD, writeFD] = await dataSource.inputOutput.mkfifo();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    dataSource.send(mimeType, writeFD);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`Timed out reading Wayland clipboard MIME ${mimeType}`));
+      }, timeoutMs);
+      void readFD.readBlob().then(resolve, reject);
+    });
+    if (blob.size <= 0 || blob.size > maxBytes) return null;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    return bytes.byteLength <= maxBytes ? bytes : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    void readFD.close().catch(() => {});
+  }
+}
+
+export interface GreenfieldSelectionBridgeOptions {
+  readonly limits?: WaylandClipboardLimits;
+  readonly timeoutMs?: number;
+}
+
+/**
+ * Bidirectional multi-MIME clipboard bridge directly over Greenfield's `wl_seat`.
+ * Replaces Greenfield's built-in `navigator.clipboard` shim (which was text-only
+ * or limited to 3 MIMEs with size-only deduplication and clipboard wipes).
+ */
+export function createGreenfieldSelectionBridge(
+  seat: CompositorSeat,
+  nextSerial: () => number,
+  post: Post,
+  options: GreenfieldSelectionBridgeOptions = {},
+) {
+  const timeoutMs = options.timeoutMs ?? CLIPBOARD_PIPE_TIMEOUT_MS;
+  const limits = options.limits ?? {};
+  let nextReadId = 1;
+  let latestReadId = 0;
+  let guestSelectionGen = 0;
+  let lastHostSelection: WaylandClipboardData | null = null;
+
+  const onSeatSelection = () => {
+    const source = seat.selectionDataSource;
+    if (!source || source instanceof HostSelectionDataSource) return;
+    const current = ++guestSelectionGen;
+    void readNegotiatedSelection(
+      source.mimeTypes,
+      (mime, maxBytes) => readDataSourceMime(source, mime, maxBytes, timeoutMs),
+      limits,
+    )
+      .then((data) => {
+        if (current !== guestSelectionGen || !data) return;
+        // A guest now owns the selection; next host focus should re-assert host clipboard if needed.
+        lastHostSelection = null;
+        const { payload, transfer } = clipboardDataTransferables(data);
+        post({ type: "clipboard-write", data: payload }, transfer);
+      })
+      .catch((err: unknown) => {
+        console.debug("[wayland] guest selection read failed", err);
+      });
+  };
+  seat.selectionListeners.push(onSeatSelection);
+
+  return {
+    requestHostClipboard(): number {
+      const id = nextReadId++;
+      latestReadId = id;
+      post({ type: "clipboard-read", id });
+      return id;
+    },
+    applyHostClipboard(id: number, raw: WaylandClipboardData | null): void {
+      if (id !== latestReadId) return;
+      const data = sanitizeClipboardData(raw, limits);
+      if (!data) return;
+      if (
+        seat.selectionDataSource instanceof HostSelectionDataSource &&
+        clipboardDataEquals(data, lastHostSelection)
+      ) {
+        return;
+      }
+      lastHostSelection = data;
+      // Bump guestSelectionGen so any in-flight read from an older guest selection is ignored.
+      guestSelectionGen++;
+      seat.setSelectionInternal(new HostSelectionDataSource(data), nextSerial());
+    },
+    dispose(): void {
+      guestSelectionGen++;
+      latestReadId = -1;
+      const idx = seat.selectionListeners.indexOf(onSeatSelection);
+      if (idx >= 0) seat.selectionListeners.splice(idx, 1);
+    },
+  };
+}
+
+export function createPipes(post: Post, options: GreenfieldPipeOptions = {}) {
+  const maxBytes = options.maxBytes ?? MAX_CLIPBOARD_ITEM_BYTES;
+  const timeoutMs = options.timeoutMs ?? CLIPBOARD_PIPE_TIMEOUT_MS;
+  const reading = new Map<
+    number,
+    {
+      chunks: Uint8Array[];
+      totalBytes: number;
+      resolve: () => void;
+      reject: (reason: Error) => void;
+      done: boolean;
+    }
+  >();
   let next = 1;
   const blobOf = (chunks: Uint8Array[]) => new Blob(chunks as BlobPart[]);
   return {
     /** A host pipe: [what Greenfield reads, the end the guest is given]. */
-    create(): [object, object] {
+    create(): [GreenfieldPipeReader, GreenfieldPipeWriter] {
       const pipe = next++;
-      const chunks: Uint8Array[] = [];
-      let end!: () => void;
-      const ended = new Promise<void>((resolve) => (end = resolve));
-      reading.set(pipe, { chunks, end });
+      let resolve!: () => void;
+      let reject!: (reason: Error) => void;
+      const ended = new Promise<void>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      // Prevent unhandled rejections if a pipe overflows before `read()` is awaited.
+      void ended.catch(() => {});
+      const entry = { chunks: [] as Uint8Array[], totalBytes: 0, resolve, reject, done: false };
+      reading.set(pipe, entry);
       const read = async () => {
-        await ended;
-        return blobOf(chunks);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await new Promise<void>((res, rej) => {
+            timer = setTimeout(() => {
+              if (!entry.done) {
+                entry.done = true;
+                entry.chunks.length = 0;
+                reading.delete(pipe);
+                rej(new Error("Host clipboard pipe timed out"));
+              }
+            }, timeoutMs);
+            void ended.then(res, rej);
+          });
+          return blobOf(entry.chunks);
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
       };
-      const reader = {
+      const reader: GreenfieldPipeReader & { write(): Promise<void> } = {
         read,
         readBlob: read,
         async readStream() {
@@ -446,8 +723,10 @@ function createPipes(post: Post) {
         },
         close() {
           return promiseFrom(() => {
+            if (entry.done) return;
+            entry.done = true;
             reading.delete(pipe);
-            end();
+            entry.resolve();
           });
         },
       };
@@ -456,15 +735,27 @@ function createPipes(post: Post) {
         unknown
       >;
       writer.fd = writer;
-      return [reader, writer];
+      return [reader, writer as unknown as GreenfieldPipeWriter];
     },
     hostData(pipe: number, bytes: Uint8Array) {
-      reading.get(pipe)?.chunks.push(bytes);
+      const entry = reading.get(pipe);
+      if (!entry || entry.done) return;
+      entry.totalBytes += bytes.byteLength;
+      if (entry.totalBytes > maxBytes) {
+        entry.done = true;
+        entry.chunks.length = 0;
+        reading.delete(pipe);
+        entry.reject(new Error(`Clipboard pipe exceeded ${String(maxBytes)} byte cap`));
+        return;
+      }
+      entry.chunks.push(bytes);
     },
     hostClose(pipe: number) {
       const entry = reading.get(pipe);
+      if (!entry || entry.done) return;
+      entry.done = true;
       reading.delete(pipe);
-      entry?.end();
+      entry.resolve();
     },
     /** Greenfield's handle on a guest pipe it writes the selection into. */
     guest(pipe: number) {

@@ -38,7 +38,7 @@ import {
   writeClipboardImage,
   writeClipboardText,
 } from "../platform/clipboard.ts";
-import { lastCopiedText } from "./clipboard/internal/clipboard.ts";
+import { lastCopiedText, rememberCopiedImage } from "./clipboard/internal/clipboard.ts";
 
 /**
  * The text this desktop last copied, whether or not the system clipboard still holds it.
@@ -162,6 +162,7 @@ export async function copyText(text: string): Promise<void> {
  * @wren-name writeImage
  */
 export async function copyImage(png: Uint8Array): Promise<void> {
+  rememberCopiedImage(png);
   if (!(await writeClipboardImage(png))) console.warn("[clipboard] writeImage failed");
 }
 

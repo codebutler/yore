@@ -1,5 +1,8 @@
 import type { CanvasWorkerTransfer, CanvasPixels } from "../../renderer/canvas-values-contract.ts";
 import type { WindowContentSizeLimits } from "../../renderer/window-frame-contract.ts";
+import type { WaylandClipboardData } from "./clipboard.ts";
+
+export type { WaylandClipboardData } from "./clipboard.ts";
 
 /** A rectangle in desktop pixels. */
 export interface WaylandRect {
@@ -153,4 +156,9 @@ export interface WaylandWindowHost {
   readonly readClipboard: () => Promise<string | null>;
   /** Replaces the desktop's clipboard text (a guest copied it). */
   readonly writeClipboard: (text: string) => Promise<void>;
+  /** The desktop's multi-MIME clipboard snapshot (text, HTML, images, extra
+   *  MIMEs), or null when there is none it may give (a guest pastes it). */
+  readonly readClipboardData?: () => Promise<WaylandClipboardData | null>;
+  /** Replaces the desktop's clipboard with a multi-MIME selection copied in a guest. */
+  readonly writeClipboardData?: (data: WaylandClipboardData) => Promise<void>;
 }

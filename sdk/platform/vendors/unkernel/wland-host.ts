@@ -6,14 +6,19 @@ import {
 import {
   createEngine,
   createStreamLink,
-  readSelectionText,
-  setSelectionText,
   ROLE_TOPLEVEL,
   ROLE_POPUP,
   ROLE_CURSOR,
   ROLE_SUBSURFACE,
   ROLE_NONE,
 } from "../../../../vendor/unkernel/wland/engine.mjs";
+import {
+  buildWaylandSelectionMap,
+  CLIPBOARD_PIPE_TIMEOUT_MS,
+  clipboardDataTransferables,
+  readNegotiatedSelection,
+  sanitizeClipboardData,
+} from "../wayland/clipboard.ts";
 import { gpuDamageRects, toStraightAlpha, type GpuImageRead } from "./wland-scene.ts";
 import { WlandDisplay } from "./wland-display.ts";
 import { unkernelLog } from "./debug.ts";
@@ -57,7 +62,8 @@ type Event =
     }
   | { type: "destroy"; conn: number; surface: number }
   | { type: "surface"; conn: number; surface: number; role: number; root: number }
-  | { type: "selection" | "disconnect"; conn: number }
+  | { type: "selection"; conn: number; mimes?: readonly string[] }
+  | { type: "disconnect"; conn: number }
   | { type: "configure"; conn: number; surface: number; width: number; height: number }
   | { type: "acked"; conn: number; surface: number; serial: number; width: number; height: number }
   | { type: "position"; conn: number; surface: number; x: number; y: number; z: number }
@@ -303,14 +309,21 @@ export async function attachWland(
 
       case "selection": {
         const current = ++selection;
-        if (e.conn)
-          void readSelectionText(engine)
-            .then((text: string | null) => {
-              if (current === selection && text !== null) send({ w: "selection", text });
-            })
-            .catch((err: unknown) => {
-              console.debug("[linux] Wayland selection", err);
-            });
+        if (!e.conn) break;
+        if (engine.selectionBridged() === false) break;
+        const offered = e.mimes?.length ? e.mimes : engine.selection().mimes;
+        if (!offered.length) break;
+        void readNegotiatedSelection(offered, (mime, maxBytes) =>
+          engine.readSelection(mime, { maxBytes, timeout: CLIPBOARD_PIPE_TIMEOUT_MS }),
+        )
+          .then((data) => {
+            if (current !== selection || !data) return;
+            const { payload, transfer } = clipboardDataTransferables(data);
+            send({ w: "selection", ...payload }, transfer);
+          })
+          .catch((err: unknown) => {
+            console.debug("[linux] Wayland selection", err);
+          });
         break;
       }
       case "cursor":
@@ -591,7 +604,12 @@ export async function attachWland(
   }
   port.onmessage = ({ data: m }: MessageEvent<PageToWl>) => {
     if (m.w === "selection") {
-      setSelectionText(engine, m.text);
+      const data = sanitizeClipboardData({ text: m.text, html: m.html, mimes: m.mimes });
+      if (!data) {
+        engine.setSelection(null);
+        return;
+      }
+      engine.setSelection(buildWaylandSelectionMap(data));
       return;
     }
     if (m.w === "output") {

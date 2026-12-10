@@ -857,6 +857,17 @@ export class EngineLayoutBox {
     return this.#node.isDirty();
   }
 
+  /** Whether Yoga laid this box out since this was last asked. Yoga flags
+   *  a node it lays out, and lays one out only from its parent's layout, so
+   *  the flagged boxes are one tree from the root: below a box that is not
+   *  flagged, nothing was written. */
+  takeNewLayout(): boolean {
+    this.#assertLive();
+    if (!this.#node.hasNewLayout()) return false;
+    this.#node.markLayoutSeen();
+    return true;
+  }
+
   bounds(): Rect {
     this.#assertLive();
     const computed = this.#node.getComputedLayout();

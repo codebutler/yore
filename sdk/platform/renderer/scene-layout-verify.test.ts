@@ -187,3 +187,33 @@ test("a box with text of its own that gains and loses children keeps the right t
   ];
   expect(checked(scene, state, steps)).toBe(3);
 });
+
+test("a turnover lays out the boxes Yoga laid out anew, not the tree", () => {
+  const { scene, cells, scroller } = window(400);
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  // The last twenty tiles are replaced: the tiles before them stay put.
+  const shown = (last: number) =>
+    [...cells.slice(0, 180), ...cells.slice(last, last + 20)].map((c) => c.snapshot());
+  scene.apply([{ type: "children", id: scroller.id, children: shown(180) }]);
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    let nodes = 0;
+    scene.walk(() => nodes++);
+    scene.apply([
+      { type: "children", id: scroller.id, children: shown(200) },
+      ...cells.slice(180, 200).map((c) => ({ type: "dispose" as const, id: c.id })),
+    ]);
+    layout.flush(scene, environment(state));
+    const { laid, reason } = layout.lastFlushLay;
+    console.log(
+      `[scene-layout-verify] turnover of 20 in 200 tiles: ${String(laid)} of ${String(nodes)} nodes laid out (${reason})`,
+    );
+    expect(reason).toBe("changed");
+    // The scroller's tiles (Yoga lays each out again with its parent) and
+    // the new tiles' labels; not the kept tiles' labels, nor the sidebar.
+    expect(laid).toBeLessThan(nodes * 0.7 * layout.lastFlushPasses);
+  } finally {
+    layout.dispose();
+  }
+});

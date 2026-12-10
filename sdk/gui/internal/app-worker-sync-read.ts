@@ -4,9 +4,12 @@ import type { RenderResult } from "../../platform/renderer/types.ts";
 // renderer tree. The status word wakes it; six doubles carry a complete rect.
 // Main never waits on this buffer. A missing or retired node answers `none`.
 const RECT_BYTES = 8 + 6 * Float64Array.BYTES_PER_ELEMENT;
+const BOOL_BYTES = 8;
 const PENDING = 0;
 const RECT = 1;
 const NONE = 2;
+const BOOL_FALSE = 1;
+const BOOL_TRUE = 2;
 
 function rectValue(values: Float64Array, index: number): number {
   const value = values[index];
@@ -50,4 +53,25 @@ export function waitForSyncRectRead(buffer: SharedArrayBuffer): RenderResult {
       height: rectValue(values, 5),
     },
   };
+}
+
+export function createSyncBoolRead(): SharedArrayBuffer {
+  return new SharedArrayBuffer(BOOL_BYTES);
+}
+
+export function answerSyncBoolRead(buffer: SharedArrayBuffer, value: boolean): void {
+  const status = new Int32Array(buffer, 0, 1);
+  if (Atomics.load(status, 0) !== PENDING) return;
+  Atomics.store(status, 0, value ? BOOL_TRUE : BOOL_FALSE);
+  Atomics.notify(status, 0);
+}
+
+export function waitForSyncBoolRead(buffer: SharedArrayBuffer): boolean {
+  if (buffer.byteLength < BOOL_BYTES) throw new Error("app worker bool buffer is too short");
+  const status = new Int32Array(buffer, 0, 1);
+  if (Atomics.load(status, 0) === PENDING) Atomics.wait(status, 0, PENDING, 5000);
+  const answer = Atomics.load(status, 0);
+  if (answer === BOOL_TRUE) return true;
+  if (answer === BOOL_FALSE) return false;
+  throw new Error("app worker sync bool read timed out waiting for main");
 }

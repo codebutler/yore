@@ -6,6 +6,7 @@ import type { Dispose } from "../../gui/widget-kernel.ts";
 import type { Window } from "../../gui/toolkit.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import { authorizeDocumentClose } from "./internal/document-close-lifecycle.ts";
+import { documentsWorkerTransport } from "./internal/transport.ts";
 import { followById } from "../files/follow.ts";
 import type { AppVfs } from "../files/internal/vfs-instance.ts";
 import { appFolderIcon } from "../files/internal/vfs-instance.ts";
@@ -156,6 +157,16 @@ export function consumeRestoredDocumentEdited(documentCfg: DocumentCfg, id: stri
   return true;
 }
 
+export function markRestoredDocumentEdited(documentCfg: DocumentCfg, id: string): void {
+  restoredEditedIds(documentCfg, true).add(id);
+}
+
+export function unmarkRestoredDocumentEdited(documentCfg: DocumentCfg, id: string): void {
+  const ids = restoredEditedIds(documentCfg, false);
+  if (!ids?.delete(id)) return;
+  discardEmptyRestoredEditedScope(documentCfg, ids);
+}
+
 function discardEmptyRestoredEditedScope(documentCfg: DocumentCfg, ids: Set<string>): void {
   if (ids.size !== 0) return;
   const vfs = requiredVfs(documentCfg);
@@ -296,11 +307,22 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
     if (entry.type === "folder") continue;
     const path = `${directory}/${entry.name}`;
     let restoredId: string | null = null;
+    const remote = documentsWorkerTransport();
     try {
       const record = (await vfs.read(path)) as { id?: string; body?: unknown };
       if (record.id && record.body !== initialBody) {
         restoredId = record.id;
         restoredEditedIds(documentCfg, true).add(record.id);
+        if (remote) {
+          await remote.markRestoredEdited(
+            {
+              app: documentCfg.app,
+              ...(documentCfg.draftsFolder ? { draftsFolder: documentCfg.draftsFolder } : {}),
+            },
+            record.id,
+            true,
+          );
+        }
       }
     } catch (error) {
       // Preserve the browser policy: an unreadable row remains present and is
@@ -313,6 +335,18 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
       const ids = restoredEditedIds(documentCfg, false);
       ids?.delete(restoredId);
       if (ids) discardEmptyRestoredEditedScope(documentCfg, ids);
+      if (remote) {
+        void remote
+          .markRestoredEdited(
+            {
+              app: documentCfg.app,
+              ...(documentCfg.draftsFolder ? { draftsFolder: documentCfg.draftsFolder } : {}),
+            },
+            restoredId,
+            false,
+          )
+          .catch(() => undefined);
+      }
     };
     let result: unknown;
     try {
@@ -333,6 +367,7 @@ export async function restoreDrafts(documentCfg: DocumentCfg): Promise<number> {
 export function markDocumentEdited(win: DocWin): void {
   if (isWindowDocumentEdited(win)) return;
   setWindowDocumentEdited(win, true);
+  documentsWorkerTransport()?.markDocumentEdited(win);
   void applyWindowDocumentDirty(win);
 }
 

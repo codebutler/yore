@@ -9,6 +9,7 @@ import { promiseFrom } from "../../../../std/promise.ts";
 import { Color } from "../../../../std/color.ts";
 import { bindClipboardHost, type ClipboardData } from "../../../../platform/clipboard.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
+import { bindPdfExportHost } from "../../../../platform/pdf-export.ts";
 import {
   bindServiceStorageHost,
   type ServiceStorageTransaction,
@@ -39,6 +40,7 @@ import {
 import type {
   InitEnvironment,
   WindowRef,
+  WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
   WorkerPublicIdentity,
@@ -47,7 +49,10 @@ import type {
   WorkerVnetState,
   WorkerWebRequestLogEntry,
   WorkerWebRequestLogSnapshot,
+  WorkerWindowHistoryState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
+import { setCodeEditorCollaborationWorkerTransport } from "../../../../gui/internal/code-editor-collaboration-transport.ts";
+import type { CodeEditorCollaborationId } from "../../../../platform/renderer/code-editor-contract.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
 import { Box } from "../../../../gui/internal/widgets/box.ts";
 import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
@@ -82,6 +87,8 @@ import type { AddressBookCard } from "../../../contacts/internal/model.ts";
 import { setPresenceWorkerTransport } from "../../../presence/internal/transport.ts";
 import type { RosterEntry } from "../../../presence/internal/roster.ts";
 import { setWindowsWorkerTransport } from "../../../windows/internal/transport.ts";
+import type { WindowHistory, WindowRevert } from "../../../windows/internal/window-policy-state.ts";
+import { setClipboardWorkerTransport } from "../../../clipboard/internal/transport.ts";
 import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
@@ -176,6 +183,9 @@ export interface WorkerServiceProxyController {
   handleMeshEvent(meshId: number, event: "failed", message: string): void;
   handlePdfPassword(requestId: number, retry: boolean): void;
   handleDocumentOpen(openId: number, path: string): void;
+  handleDocumentCallback(callback: WorkerDocumentCallback): Promise<unknown>;
+  handleCodeEditorCollabUpdate(id: string, update: Uint8Array): void;
+  handleCodeEditorCollabAwareness(id: string, cursor: unknown, yoreSelections: unknown): void;
   updateScreensaverState(state: WorkerScreensaverState): void;
   updateVnetState(state: WorkerVnetState): void;
   updateVnetStatus(status: unknown): void;
@@ -194,12 +204,22 @@ export function installWorkerServiceProxies(options: {
   readonly environment: InitEnvironment;
   readonly call: WorkerRpcCall;
   readonly windowRefOf: (win: Window | null | undefined) => WindowRef | null;
+  readonly windowByRef: (ref: WindowRef) => Window | null;
+  readonly frontmostWindow: () => Window | null;
   readonly windowRefForNode: (node: WidgetNode) => { ref: WindowRef; flush: () => void } | null;
   readonly mountEmbeddedRoot: (rootNode: WidgetNode) => EmbeddedRootHandle;
   readonly unavailable: (what: string) => Error;
 }): WorkerServiceProxyController {
-  const { environment, call, windowRefOf, windowRefForNode, mountEmbeddedRoot, unavailable } =
-    options;
+  const {
+    environment,
+    call,
+    windowRefOf,
+    windowByRef,
+    frontmostWindow,
+    windowRefForNode,
+    mountEmbeddedRoot,
+    unavailable,
+  } = options;
   const callVoid = async (service: string, method: string, args: unknown[]): Promise<void> => {
     await call(service, method, args);
   };
@@ -235,6 +255,19 @@ export function installWorkerServiceProxies(options: {
       writeImage: (png) => call<boolean>("clipboard", "writeImage", [png]),
       readData: () => call<ClipboardData | null>("clipboard", "readData", []),
       writeData: (data) => call<boolean>("clipboard", "writeData", [data]),
+    }),
+  );
+  cleanups.push(
+    setClipboardWorkerTransport({
+      copyText: (text) => callVoid("clipboard", "copyText", [text]),
+    }),
+  );
+
+  // ── PdfExportHost (routes PDF generation to main) ─────────────────────
+  cleanups.push(
+    bindPdfExportHost({
+      text: (text) => call<Blob>("pdfExport", "text", [text]),
+      sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
     }),
   );
 
@@ -1053,7 +1086,20 @@ export function installWorkerServiceProxies(options: {
     }),
   );
 
-  // ── Window actions transport ──────────────────────────────────────────
+  // ── Window actions & policy transport ─────────────────────────────────
+  const windowHistories = new Map<
+    WindowRef,
+    { readonly history: WindowHistory; readonly unsub: () => void }
+  >();
+  const windowReverts = new Map<WindowRef, WindowRevert>();
+  const snapshotHistory = (history: WindowHistory): WorkerWindowHistoryState => ({
+    canUndo: history.canUndo(),
+    canRedo: history.canRedo(),
+    hasTimeline: typeof history.timeline === "function",
+    ...(typeof history.timeline === "function" ? { timeline: history.timeline() } : {}),
+    hasJumpTo: typeof history.jumpTo === "function",
+    hasRecord: typeof history.record === "function",
+  });
   cleanups.push(
     setWindowsWorkerTransport({
       showWindowGroup: (win, opts) => {
@@ -1092,41 +1138,117 @@ export function installWorkerServiceProxies(options: {
         const ref = windowRefOf(win);
         if (ref !== null) void call("windows", "setDirty", [ref, dirty]).catch(() => undefined);
       },
+      frontmostAppWindow: (_app) => frontmostWindow(),
+      setWindowHistory: (win, history) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return;
+        const prev = windowHistories.get(ref);
+        if (prev) {
+          prev.unsub();
+          windowHistories.delete(ref);
+        }
+        if (!history) {
+          void call("windows", "setHistory", [ref, null]).catch(() => undefined);
+          return;
+        }
+        const push = () => {
+          if (windowHistories.get(ref)?.history !== history) return;
+          void call("windows", "setHistory", [ref, snapshotHistory(history)]).catch(
+            () => undefined,
+          );
+        };
+        const unsub = history.subscribe ? history.subscribe(push) : () => {};
+        windowHistories.set(ref, { history, unsub });
+        push();
+      },
+      setWindowRevert: (win, revert) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return;
+        if (!revert) {
+          windowReverts.delete(ref);
+          void call("windows", "setRevert", [ref, false, false]).catch(() => undefined);
+          return;
+        }
+        windowReverts.set(ref, revert);
+        const enabled = revert.enabled ? revert.enabled() : true;
+        void call("windows", "setRevert", [ref, true, enabled]).catch(() => undefined);
+      },
     }),
   );
 
-  // ── Read-only document config & dialog transport ──────────────────────
-  let nextDocOpenId = 0;
+  // ── Document config, chrome state & dialog transport ──────────────────
+  let nextDocCallbackId = 0;
   const docOpenHandlers = new Map<number, (path: string) => unknown>();
   const docOpenByFn = new WeakMap<(path: string) => unknown, number>();
+  const docBeforeCloseHandlers = new Map<number, (win: Window) => void | Promise<void>>();
+  const docBeforeCloseByFn = new WeakMap<(win: Window) => void | Promise<void>, number>();
+  const docExportBuildHandlers = new Map<
+    number,
+    (win: Window, format: string) => Promise<unknown>
+  >();
+  const docExportBuildByFn = new WeakMap<
+    (win: Window, format: string) => Promise<unknown>,
+    number
+  >();
   const serializeDocumentCfg = (cfg: DocumentCfg): WorkerDocumentCfg => {
-    if (
-      cfg.canCreate !== false ||
-      cfg.draftBody !== undefined ||
-      cfg.exporter !== undefined ||
-      cfg.beforeClose !== undefined ||
-      cfg.sources !== undefined ||
-      cfg.templates !== undefined ||
-      cfg.help !== undefined
-    ) {
+    if (cfg.sources !== undefined || cfg.templates !== undefined || cfg.help !== undefined) {
       throw new Error(
-        `Writable/custom document windows are not supported in an app worker yet (${cfg.app})`,
+        `Custom document sources/templates/help are not supported in an app worker yet (${cfg.app})`,
       );
     }
     let openId = docOpenByFn.get(cfg.open);
     if (openId === undefined) {
-      openId = ++nextDocOpenId;
+      openId = ++nextDocCallbackId;
       docOpenByFn.set(cfg.open, openId);
       docOpenHandlers.set(openId, (path) => cfg.open(path));
     }
+    let beforeCloseId: number | undefined;
+    if (cfg.beforeClose) {
+      beforeCloseId = docBeforeCloseByFn.get(cfg.beforeClose);
+      if (beforeCloseId === undefined) {
+        beforeCloseId = ++nextDocCallbackId;
+        docBeforeCloseByFn.set(cfg.beforeClose, beforeCloseId);
+        docBeforeCloseHandlers.set(beforeCloseId, cfg.beforeClose);
+      }
+    }
+    let exporter: WorkerDocumentCfg["exporter"];
+    if (cfg.exporter) {
+      if (typeof cfg.exporter.formats === "function") {
+        throw new Error(
+          `Dynamic document exporter format lists are not supported in an app worker yet (${cfg.app})`,
+        );
+      }
+      let buildId = docExportBuildByFn.get(cfg.exporter.build);
+      if (buildId === undefined) {
+        buildId = ++nextDocCallbackId;
+        docExportBuildByFn.set(cfg.exporter.build, buildId);
+        docExportBuildHandlers.set(buildId, cfg.exporter.build);
+      }
+      exporter = {
+        formats: [...cfg.exporter.formats],
+        buildId,
+        ...(cfg.exporter.recovery ? { recovery: cfg.exporter.recovery } : {}),
+      };
+    }
+    const draftBody =
+      cfg.draftBody === undefined
+        ? undefined
+        : typeof cfg.draftBody === "function"
+          ? (cfg.draftBody as () => unknown)()
+          : cfg.draftBody;
     return {
       app: cfg.app,
       appLabel: cfg.appLabel,
+      ...(cfg.draftsFolder !== undefined ? { draftsFolder: cfg.draftsFolder } : {}),
       ...(cfg.type !== undefined ? { type: cfg.type } : {}),
       ...(cfg.fileIcon !== undefined ? { fileIcon: cfg.fileIcon } : {}),
       ...(cfg.folderIcon !== undefined ? { folderIcon: cfg.folderIcon } : {}),
-      canCreate: false,
+      ...(cfg.canCreate !== undefined ? { canCreate: cfg.canCreate } : {}),
       ...(cfg.fileAccept !== undefined ? { fileAccept: cfg.fileAccept } : {}),
+      ...(cfg.startFolder !== undefined ? { startFolder: cfg.startFolder } : {}),
+      ...(draftBody !== undefined ? { draftBody } : {}),
+      ...(beforeCloseId !== undefined ? { beforeCloseId } : {}),
+      ...(exporter !== undefined ? { exporter } : {}),
       openId,
     };
   };
@@ -1147,6 +1269,33 @@ export function installWorkerServiceProxies(options: {
       },
       launchDocumentDialog: (app, cfg, opts) =>
         call<boolean>("documents", "launch", [app, serializeDocumentCfg(cfg), opts ?? {}]),
+      markDocumentEdited: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("documents", "markEdited", [ref]).catch(() => undefined);
+      },
+      documentSaved: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("documents", "saved", [ref]).catch(() => undefined);
+      },
+      documentSaveFailed: (win, error) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return;
+        const payload =
+          error instanceof Error
+            ? {
+                message: error.message,
+                ...("code" in error && typeof error.code === "string" ? { code: error.code } : {}),
+              }
+            : { message: String(error) };
+        void call("documents", "saveFailed", [ref, payload]).catch(() => undefined);
+      },
+      noteDocumentParticipants: (win, people) => {
+        const ref = windowRefOf(win);
+        if (ref !== null)
+          void call("documents", "noteParticipants", [ref, [...people]]).catch(() => undefined);
+      },
+      markRestoredEdited: (cfg, id, add) =>
+        callVoid("documents", "markRestoredEdited", [cfg, id, add]),
     }),
   );
 
@@ -1438,6 +1587,96 @@ export function installWorkerServiceProxies(options: {
         if (cachedIdentity) cachedIdentity = { ...cachedIdentity, profile: text };
       },
       sign: (message) => call<string>("identity", "sign", [message]),
+      signSystem: (signer, tag, fields) =>
+        call<string>("identity", "signSystem", [signer, tag, fields]),
+    }),
+  );
+
+  // ── CodeEditor collaboration mirror (Yjs worker ↔ main sync) ──────────
+  const COLLAB_MIRROR_ORIGIN = Symbol("code-editor-collab-mirror");
+  interface WorkerCollabMirror {
+    readonly applyRemoteUpdate: (update: Uint8Array) => void;
+    readonly applyMainAwareness: (cursor: unknown, yoreSelections: unknown) => void;
+    readonly dispose: () => void;
+  }
+  const activeCodeCollabs = new Map<string, WorkerCollabMirror>();
+  cleanups.push(
+    setCodeEditorCollaborationWorkerTransport({
+      async create(opts) {
+        const { text, awareness } = opts;
+        const ydoc = text.doc;
+        if (!ydoc) throw new Error("Collaborative text has no document");
+        const { Y, awarenessProtocol } = await import("../../../../../vendor/yjs/yjs.mjs");
+        let textName = "content";
+        for (const [key, shared] of ydoc.share.entries()) {
+          if ((shared as unknown) === text) {
+            textName = key;
+            break;
+          }
+        }
+        const initialUpdate = Y.encodeStateAsUpdate(ydoc);
+        const remoteClientIds = [...awareness.getStates().keys()].filter(
+          (clientId) => clientId !== awareness.clientID,
+        );
+        const initialRemoteAwareness =
+          remoteClientIds.length > 0
+            ? awarenessProtocol.encodeAwarenessUpdate(awareness, remoteClientIds)
+            : null;
+        const id = await call<CodeEditorCollaborationId>("codeEditorCollab", "create", [
+          textName,
+          initialUpdate,
+          initialRemoteAwareness,
+        ]);
+        let disposed = false;
+        const onDocUpdate = (update: Uint8Array, origin: unknown) => {
+          if (disposed || origin === COLLAB_MIRROR_ORIGIN) return;
+          void call("codeEditorCollab", "update", [id, update]).catch(() => undefined);
+        };
+        const onAwarenessUpdate = (
+          changes: { added: number[]; updated: number[]; removed: number[] },
+          origin: unknown,
+        ) => {
+          if (disposed || origin === COLLAB_MIRROR_ORIGIN) return;
+          const remoteChanged = changes.added
+            .concat(changes.updated, changes.removed)
+            .filter((clientId) => clientId !== awareness.clientID);
+          if (remoteChanged.length === 0) return;
+          const encoded = awarenessProtocol.encodeAwarenessUpdate(awareness, remoteChanged);
+          void call("codeEditorCollab", "awareness", [id, encoded]).catch(() => undefined);
+        };
+        ydoc.on("update", onDocUpdate);
+        awareness.on("update", onAwarenessUpdate);
+        const mirror: WorkerCollabMirror = {
+          applyRemoteUpdate(update) {
+            if (disposed) return;
+            Y.applyUpdate(ydoc, update, COLLAB_MIRROR_ORIGIN);
+          },
+          applyMainAwareness(cursor, yoreSelections) {
+            if (disposed) return;
+            const current: unknown = awareness.getLocalState();
+            const base =
+              current && typeof current === "object" && !Array.isArray(current)
+                ? (current as Record<string, unknown>)
+                : {};
+            awareness.setLocalState({ ...base, cursor, yoreSelections });
+          },
+          dispose() {
+            if (disposed) return;
+            disposed = true;
+            activeCodeCollabs.delete(id);
+            ydoc.off("update", onDocUpdate);
+            awareness.off("update", onAwarenessUpdate);
+            void call("codeEditorCollab", "dispose", [id]).catch(() => undefined);
+          },
+        };
+        activeCodeCollabs.set(id, mirror);
+        return {
+          id,
+          dispose() {
+            mirror.dispose();
+          },
+        };
+      },
     }),
   );
 
@@ -1682,6 +1921,53 @@ export function installWorkerServiceProxies(options: {
         console.error("[app-worker] document open failed:", error);
       });
     },
+    async handleDocumentCallback(callback) {
+      switch (callback.type) {
+        case "before-close": {
+          const handler = docBeforeCloseHandlers.get(callback.callbackId);
+          const win = windowByRef(callback.window);
+          if (handler && win) await handler(win);
+          return undefined;
+        }
+        case "export-build": {
+          const handler = docExportBuildHandlers.get(callback.callbackId);
+          const win = windowByRef(callback.window);
+          if (!handler || !win) return null;
+          return handler(win, callback.format);
+        }
+        case "history-action": {
+          const entry = windowHistories.get(callback.window);
+          if (!entry) return undefined;
+          const { history } = entry;
+          if (callback.action === "undo") history.undo();
+          else if (callback.action === "redo") history.redo();
+          else if (callback.action === "jumpTo" && callback.position !== undefined)
+            history.jumpTo?.(callback.position);
+          else if (callback.action === "record") history.record?.(callback.label);
+          void call("windows", "setHistory", [callback.window, snapshotHistory(history)]).catch(
+            () => undefined,
+          );
+          return undefined;
+        }
+        case "revert-action": {
+          const revert = windowReverts.get(callback.window);
+          if (!revert) return callback.action === "enabled" ? false : undefined;
+          if (callback.action === "enabled") return revert.enabled ? revert.enabled() : true;
+          if (callback.action === "flush") {
+            await revert.flush?.();
+            return undefined;
+          }
+          await revert.apply?.();
+          return undefined;
+        }
+      }
+    },
+    handleCodeEditorCollabUpdate(id, update) {
+      activeCodeCollabs.get(id)?.applyRemoteUpdate(update);
+    },
+    handleCodeEditorCollabAwareness(id, cursor, yoreSelections) {
+      activeCodeCollabs.get(id)?.applyMainAwareness(cursor, yoreSelections);
+    },
     updateScreensaverState(next) {
       screensaverState = {
         timeoutSec: next.config.timeoutSec,
@@ -1740,6 +2026,13 @@ export function installWorkerServiceProxies(options: {
       meshFailHandlers.clear();
       pdfPasswordHandlers.clear();
       docOpenHandlers.clear();
+      docBeforeCloseHandlers.clear();
+      docExportBuildHandlers.clear();
+      for (const entry of windowHistories.values()) entry.unsub();
+      windowHistories.clear();
+      windowReverts.clear();
+      for (const collab of Array.from(activeCodeCollabs.values())) collab.dispose();
+      activeCodeCollabs.clear();
       remoteAvailabilityListeners.clear();
       webLogListeners.clear();
       for (const cleanup of cleanups.splice(0).reverse()) cleanup();

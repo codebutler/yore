@@ -1764,3 +1764,49 @@ test("ShadowTree forwards capture-pointer, release-pointer, and RemoteRoot answe
   expect(codeDoc).toEqual({ type: "code-editor", result: { type: "string", value: "" } });
   h.dispose();
 });
+
+test("MirroredMenu preserves trailingIcon and RemoteRoot mirrors CodeEditor history", async () => {
+  const h = harness({ name: "menu-trailing-and-history" });
+  const submenu = new Menu().replaceItems([
+    new Menu("Default Voice").indicator("radio").trailingIcon("star-solid").checked(true),
+    new Menu("Other Voice").indicator("radio").trailingIcon(null).checked(false),
+  ]);
+  h.remote.addCommand(new Command("app.voice", "Voice").submenu(submenu));
+  const editor = new Box();
+  h.remote.child(editor);
+  await h.settle();
+
+  const mirroredCmd = h.real.command("app.voice");
+  const items = mirroredCmd?.getSubmenu()?.items() ?? [];
+  expect(items).toHaveLength(2);
+  expect(items[0]?.getTrailingIcon()).toBe("star-solid");
+  expect(items[1]?.getTrailingIcon()).toBeNull();
+
+  h.root.applyCodeEditorHistory(editor.id, {
+    canUndo: true,
+    canRedo: true,
+    history: {
+      undo: [{ id: 1, label: "Typing" }],
+      redo: [{ id: 2, label: "Paste" }],
+    },
+  });
+  expect(
+    h.root.command({ type: "code-editor", id: editor.id, action: { type: "can-undo" } }),
+  ).toEqual({ type: "code-editor", result: { type: "boolean", value: true } });
+  expect(
+    h.root.command({ type: "code-editor", id: editor.id, action: { type: "can-redo" } }),
+  ).toEqual({ type: "code-editor", result: { type: "boolean", value: true } });
+  expect(
+    h.root.command({ type: "code-editor", id: editor.id, action: { type: "read-history" } }),
+  ).toEqual({
+    type: "code-editor",
+    result: {
+      type: "history",
+      value: {
+        undo: [{ id: 1, label: "Typing" }],
+        redo: [{ id: 2, label: "Paste" }],
+      },
+    },
+  });
+  h.dispose();
+});

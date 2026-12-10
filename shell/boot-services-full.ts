@@ -436,6 +436,15 @@ function createWorkerDesktopServices(): DesktopBootService {
               message instanceof Uint8Array ? message : new Uint8Array(message as ArrayBufferLike);
             return identity.sign(bytes);
           },
+          "identity.signSystem": async (signer, tag, fields) => {
+            const { signSystem } =
+              await import("../sdk/system/identity/internal/system-signature.ts");
+            return signSystem(
+              signer as string,
+              tag as Parameters<typeof signSystem>[1],
+              fields as Parameters<typeof signSystem>[2],
+            );
+          },
           "mail.list": async (folder) => {
             const mail = await ensureMail();
             return mail.list(folder as Mail.MailFolder);

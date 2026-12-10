@@ -3,6 +3,7 @@
 
 import type { Window } from "../../../gui/toolkit.ts";
 import type { HistoryLabel, HistoryTimeline } from "../../../gui/internal/history-timeline.ts";
+import { windowsWorkerTransport } from "./transport.ts";
 
 export interface WindowHistory {
   canUndo: () => boolean;
@@ -70,6 +71,7 @@ export function setWindowHistory(handle: Window, history: WindowHistory | null):
   const state = stateFor(native);
   if (state.history === history) return;
   state.history = history;
+  windowsWorkerTransport()?.setWindowHistory(native, history);
   for (const listener of Array.from(historyListeners.get(native) ?? [])) listener();
 }
 
@@ -92,6 +94,7 @@ export function setWindowRevert(appWindow: Window, revert: WindowRevert | null):
   const state = stateFor(appWindow);
   if (state.revert === revert) return;
   state.revert = revert;
+  windowsWorkerTransport()?.setWindowRevert(appWindow, revert);
   for (const listener of Array.from(revertListeners.get(appWindow) ?? [])) listener();
 }
 

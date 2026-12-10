@@ -37,12 +37,15 @@ import type { CommandIndicator } from "../commands.ts";
 import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
 import type { DrawingFrameTiming } from "../../platform/drawing/thread.ts";
+import type { CodeEditorHistory } from "../../platform/renderer/code-editor-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
+import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
 
 export interface MirroredMenu {
   readonly token: number;
   readonly text: string;
   readonly icon: string | null;
+  readonly trailingIcon: string | null;
   readonly enabled: boolean;
   readonly checked: boolean;
   readonly indicator: "check" | "radio" | null;
@@ -297,6 +300,22 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
+  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath`) answered via SAB. */
+  | {
+      readonly seq: number;
+      readonly kind: "sync-vfs-bool";
+      readonly method: "isWritablePath" | "isSharedPath";
+      readonly path: string;
+      readonly sync: SharedArrayBuffer;
+    }
+  /** Reply to a main → worker `document-callback` request. */
+  | {
+      readonly seq: number;
+      readonly kind: "document-callback-reply";
+      readonly requestId: number;
+      readonly result?: unknown;
+      readonly error?: string;
+    }
   /** The worker failed outside any request (an import error, an unhandled
    *  rejection in a handler). */
   | { readonly seq: number; readonly kind: "fault"; readonly message: string };
@@ -320,6 +339,8 @@ export interface WorkerAppMeta {
   readonly icon?: string;
   readonly description?: string;
   readonly help?: string;
+  readonly scheme?: string;
+  readonly schemes?: readonly string[];
   readonly installedPath?: string;
   readonly scriptClass?: string;
   readonly mailKinds?: readonly string[];
@@ -328,16 +349,72 @@ export interface WorkerAppMeta {
   readonly dynamic: boolean;
 }
 
-/** Serializable subset of a read-only `DocumentCfg` that can cross to main. */
+/** Serializable recovery hint on a document exporter. */
+export type WorkerDocumentRecovery =
+  | { readonly format: string; readonly full: true }
+  | { readonly format: string; readonly full: false; readonly loses: string };
+
+/** Serializable exporter metadata on a `DocumentCfg` crossing to main. */
+export interface WorkerDocumentExporterCfg {
+  readonly formats: readonly string[];
+  readonly buildId: number;
+  readonly recovery?: WorkerDocumentRecovery;
+}
+
+/** Serializable `DocumentCfg` subset that can cross to main. */
 export interface WorkerDocumentCfg {
   readonly app: string;
   readonly appLabel: string;
+  readonly draftsFolder?: string;
   readonly type?: string;
   readonly fileIcon?: string;
   readonly folderIcon?: string;
-  readonly canCreate: false;
+  readonly canCreate?: boolean;
   readonly fileAccept?: string;
+  readonly startFolder?: string;
+  readonly draftBody?: unknown;
+  readonly beforeCloseId?: number;
+  readonly exporter?: WorkerDocumentExporterCfg;
   readonly openId: number;
+}
+
+/** Serializable snapshot of a worker window's `WindowHistory` state. */
+export interface WorkerWindowHistoryState {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly hasTimeline: boolean;
+  readonly timeline?: HistoryTimeline;
+  readonly hasJumpTo: boolean;
+  readonly hasRecord: boolean;
+}
+
+/** Main → worker document/window-policy callback payload. */
+export type WorkerDocumentCallback =
+  | { readonly type: "before-close"; readonly callbackId: number; readonly window: WindowRef }
+  | {
+      readonly type: "export-build";
+      readonly callbackId: number;
+      readonly window: WindowRef;
+      readonly format: string;
+    }
+  | {
+      readonly type: "history-action";
+      readonly window: WindowRef;
+      readonly action: "undo" | "redo" | "jumpTo" | "record";
+      readonly position?: number;
+      readonly label?: HistoryLabel;
+    }
+  | {
+      readonly type: "revert-action";
+      readonly window: WindowRef;
+      readonly action: "enabled" | "flush" | "apply";
+    };
+
+/** Mirrored CodeEditor undo/redo history snapshot pushed from main. */
+export interface WorkerCodeEditorHistoryState {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly history: CodeEditorHistory;
 }
 
 /** Mirrored desktop viewport dimensions for floating overlay placement. */
@@ -761,6 +838,36 @@ export type MainMessage =
       readonly seq: number;
       readonly kind: "mail-preview-unmount";
       readonly ref: WindowRef;
+    }
+  /** Mirrored CodeEditor undo/redo history updated on main. */
+  | {
+      readonly seq: number;
+      readonly kind: "code-editor-history";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+      readonly state: WorkerCodeEditorHistoryState;
+    }
+  /** Main-thread document chrome invoked a worker callback and awaits a reply. */
+  | {
+      readonly seq: number;
+      readonly kind: "document-callback";
+      readonly requestId: number;
+      readonly callback: WorkerDocumentCallback;
+    }
+  /** Local edit update from a main-side mirrored CodeEditor collaboration Y.Doc. */
+  | {
+      readonly seq: number;
+      readonly kind: "code-editor-collab-update";
+      readonly id: string;
+      readonly update: Uint8Array;
+    }
+  /** Local cursor/selection update published by main's CodeEditor collaboration. */
+  | {
+      readonly seq: number;
+      readonly kind: "code-editor-collab-awareness";
+      readonly id: string;
+      readonly cursor: unknown;
+      readonly yoreSelections: unknown;
     }
   /** The answer to a service call. */
   | {

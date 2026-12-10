@@ -2,6 +2,7 @@
  * a browser DOM rasterizer merely to export plain text. */
 export interface PdfExportHost {
   text(text: string): Promise<Blob>;
+  sheet?(sheet: unknown, opts?: unknown): Promise<Blob>;
 }
 
 let current: PdfExportHost | null = null;
@@ -24,4 +25,9 @@ export function bindPdfExportHost(host: PdfExportHost): () => void {
 export async function pdfFromText(text: string): Promise<Blob> {
   if (!current) throw new Error("unavailable: PDF export host in this realm");
   return current.text(text);
+}
+
+export async function pdfFromSheet(sheet: unknown, opts?: unknown): Promise<Blob> {
+  if (!current?.sheet) throw new Error("unavailable: PDF sheet export host in this realm");
+  return current.sheet(sheet, opts);
 }

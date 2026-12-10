@@ -56,13 +56,17 @@ import {
   type Unsequenced,
   type WindowRef,
   type WorkerAppMeta,
+  type WorkerDocumentCallback,
   type WorkerDocumentCfg,
   type WorkerMessage,
   type WorkerScreensaverState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { createShadowNode, ShadowTree } from "../../../../gui/internal/shadow-tree.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
-import { answerSyncRectRead } from "../../../../gui/internal/app-worker-sync-read.ts";
+import {
+  answerSyncBoolRead,
+  answerSyncRectRead,
+} from "../../../../gui/internal/app-worker-sync-read.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
 import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
@@ -95,6 +99,7 @@ import {
   createWorkerServiceHandlers,
   desktopWorkerServiceHandler,
   desktopWorkerStateBridge,
+  rehydrateWorkerDocumentCfg,
   type DesktopWorkerStateSubscription,
 } from "./worker-service-handlers.ts";
 
@@ -394,9 +399,17 @@ export function spawnAppWorker(
     }
     return undefined;
   };
+  const resolvedWorkArea = () => {
+    const area = desktopWorkArea();
+    return area && area.width > 0 && area.height > 0 ? area : null;
+  };
   const syncViewportFrom = (env: UiEnvironment | null): void => {
     if (!env) return;
-    post({ kind: "viewport", viewport: env.services.geometry.read(), workArea: desktopWorkArea() });
+    post({
+      kind: "viewport",
+      viewport: env.services.geometry.read(),
+      workArea: resolvedWorkArea(),
+    });
     const currentPrefs = env.services.preferences.read();
     post({
       kind: "preferences",
@@ -411,7 +424,7 @@ export function spawnAppWorker(
       post({
         kind: "viewport",
         viewport: env.services.geometry.read(),
-        workArea: desktopWorkArea(),
+        workArea: resolvedWorkArea(),
       });
     });
     preferencesUnsub = env.services.preferences.subscribe(() => {
@@ -692,8 +705,36 @@ export function spawnAppWorker(
     return Promise.resolve();
   };
 
+  let nextDocCallbackRequestId = 0;
+  const pendingDocCallbacks = new Map<
+    number,
+    { resolve: (value: unknown) => void; reject: (error: unknown) => void }
+  >();
+  const invokeDocumentCallback = <T = unknown>(callback: WorkerDocumentCallback): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      if (!worker) {
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve exact host death reason.
+        reject(death ?? new Error(`${app}'s worker is not running`));
+        return;
+      }
+      const requestId = ++nextDocCallbackRequestId;
+      pendingDocCallbacks.set(requestId, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+      });
+      post({ kind: "document-callback", requestId, callback });
+    });
+
+  const resolveWindowRef = (win: Window): WindowRef | null => {
+    const direct = shadowsByWindow.get(win);
+    if (direct) return direct.ref;
+    const stagedRef = stagedByWindow.get(win);
+    return stagedRef ?? null;
+  };
+
   const serviceHandlers = createWorkerServiceHandlers({
     resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
+    resolveWindowRef,
     resolveWidget: (windowRef, widgetId) => shadows.get(windowRef)?.nodeForWorker(widgetId) ?? null,
     mountEmbeddedShadow: (ref, contentId) => {
       const root = createShadowNode("box");
@@ -762,6 +803,7 @@ export function spawnAppWorker(
     closeWindow: (ref) =>
       staged.has(ref) ? Promise.resolve(false) : context.windows.close(windowOf(ref)),
     openDocument,
+    invokeDocumentCallback,
     post: (message) => post(message),
   });
 
@@ -901,25 +943,11 @@ export function spawnAppWorker(
         hasDocument && rawPlain.document
           ? {
               ...rawPlain,
-              document: {
-                app: rawPlain.document.app,
-                appLabel: rawPlain.document.appLabel,
-                ...(rawPlain.document.type !== undefined ? { type: rawPlain.document.type } : {}),
-                ...(rawPlain.document.fileIcon !== undefined
-                  ? { fileIcon: rawPlain.document.fileIcon }
-                  : {}),
-                ...(rawPlain.document.folderIcon !== undefined
-                  ? { folderIcon: rawPlain.document.folderIcon }
-                  : {}),
-                canCreate: false,
-                ...(rawPlain.document.fileAccept !== undefined
-                  ? { fileAccept: rawPlain.document.fileAccept }
-                  : {}),
-                open: (path?: string) =>
-                  path && rawPlain.document
-                    ? openDocument(rawPlain.document.openId, path)
-                    : Promise.resolve(),
-              },
+              document: rehydrateWorkerDocumentCfg(rawPlain.document, {
+                openDocument,
+                resolveWindowRef,
+                invokeDocumentCallback,
+              }),
             }
           : rawPlain;
       if (handoffWindow) {
@@ -1143,7 +1171,23 @@ export function spawnAppWorker(
         // Fenced by the process context itself (createProcessVfs).
         const operation = (context.vfs as unknown as Record<string, unknown>)[method];
         if (typeof operation !== "function") throw new Error(`vfs has no ${method}`);
-        return (operation as (...a: unknown[]) => unknown)(...args);
+        const resolvedArgs = args.map((arg) => {
+          if (
+            !arg ||
+            typeof arg !== "object" ||
+            Array.isArray(arg) ||
+            !("__yoreWindowRef" in arg)
+          ) {
+            return arg;
+          }
+          const ref = (arg as { __yoreWindowRef?: unknown }).__yoreWindowRef;
+          const copy: Record<string, unknown> = { ...(arg as Record<string, unknown>) };
+          Reflect.deleteProperty(copy, "__yoreWindowRef");
+          const win = typeof ref === "number" ? shadows.get(ref)?.window : undefined;
+          if (win) copy.window = win;
+          return copy;
+        });
+        return (operation as (...a: unknown[]) => unknown)(...resolvedArgs);
       }
       // `windows.*` is fenced by the context too (ownsWindow); everything that
       // acts by app id or on the desktop is refused once the generation is gone.
@@ -1411,6 +1455,26 @@ export function spawnAppWorker(
           }
         }
         return;
+      case "sync-vfs-bool": {
+        let value = false;
+        try {
+          const fn = (context.vfs as unknown as Record<string, unknown>)[message.method];
+          if (typeof fn === "function")
+            value = Boolean((fn as (p: string) => unknown)(message.path));
+        } catch {
+          value = false;
+        }
+        answerSyncBoolRead(message.sync, value);
+        return;
+      }
+      case "document-callback-reply": {
+        const entry = pendingDocCallbacks.get(message.requestId);
+        if (!entry) return;
+        pendingDocCallbacks.delete(message.requestId);
+        if (message.error !== undefined) entry.reject(new Error(message.error));
+        else entry.resolve(message.result);
+        return;
+      }
       case "created":
         created?.(message.methods);
         return;
@@ -1477,6 +1541,8 @@ export function spawnAppWorker(
     stopProbe();
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
+    for (const waiting of pendingDocCallbacks.values()) waiting.reject(error);
+    pendingDocCallbacks.clear();
     sentEvents.clear();
     failed?.(error);
     void retire({ error });
@@ -1505,7 +1571,12 @@ export function spawnAppWorker(
     isVisible: () => options.apps.isAppWindowVisible(app),
     openFile: (entry) => createdPromise.then(() => rpc("openFile", [entry])),
     openUrl: (url, params) =>
-      createdPromise.then(() => rpc("openUrl", [String(url), cloneableUrlParams(params)])),
+      createdPromise.then(() =>
+        rpc("openUrl", [
+          url instanceof URL ? { __yoreUrl: url.href } : url,
+          cloneableUrlParams(params),
+        ]),
+      ),
     onQuit: () => {
       if (death || !worker) return Promise.resolve();
       // Bounded: a hung worker never answers, and the sweep then terminates it.
@@ -1604,6 +1675,8 @@ export function spawnAppWorker(
       death = new Error(`${app}'s worker was terminated`);
       for (const waiting of pending.values()) waiting.reject(death);
       pending.clear();
+      for (const waiting of pendingDocCallbacks.values()) waiting.reject(death);
+      pendingDocCallbacks.clear();
       failed?.(death);
       sentEvents.clear();
       if (registry.handles.get(app) === handleObject) registry.handles.delete(app);
@@ -1709,7 +1782,7 @@ export function spawnAppWorker(
           reducedMotion: prefs?.reducedMotion ?? false,
           effectsAvailable: windowEffects().hostsEnabled(),
           viewport,
-          workArea: desktopWorkArea(),
+          workArea: resolvedWorkArea(),
           appsCatalog,
           eligibleSavers: options.eligibleSavers ?? [],
           screensaver: readScreensaverState(),

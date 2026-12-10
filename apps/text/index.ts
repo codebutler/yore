@@ -897,7 +897,14 @@ export function create() {
   }
 
   async function openUrl(url: unknown): Promise<void> {
-    const u = url instanceof URL ? url : null;
+    let u: URL | null = url instanceof URL ? url : null;
+    if (!u && typeof url === "string") {
+      try {
+        u = new URL(url);
+      } catch {
+        u = null;
+      }
+    }
     if (!u) return;
     const { parseJoinParams, roomIdForSecret } = await import("../../sdk/net/yorelink/invite.ts");
     const params = parseJoinParams(u);

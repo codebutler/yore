@@ -24,4 +24,5 @@ export const manifest = {
     },
   ],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

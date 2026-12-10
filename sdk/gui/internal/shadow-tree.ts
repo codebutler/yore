@@ -559,6 +559,7 @@ export class ShadowTree {
     menu
       .text(state.text)
       .icon(state.icon)
+      .trailingIcon(state.trailingIcon)
       .enabled(state.enabled)
       .checked(state.checked)
       .indicator(state.indicator)
@@ -894,6 +895,8 @@ export class ShadowTree {
     }
     this.#beforeRelay?.(this);
     if (event.type === "change" || event.type === "input") this.#observeControls(false);
+    if (event.type === "code-editor-change" && node?.kind === "code-editor")
+      this.#pushCodeEditorHistory(node, workerId);
     this.stats.events++;
     let relayed = { ...event, id: workerId } as WidgetEvent;
     if (relayed.type === "outside-press")
@@ -946,6 +949,48 @@ export class ShadowTree {
     this.#pendingRelayAt = null;
     const seq = this.#post({ kind: "events", window: this.ref, events, trace });
     if (input) this.#latestInputRound = seq;
+  }
+
+  #pushCodeEditorHistory(node: WidgetNode, workerId: WidgetId): void {
+    const root = node._root;
+    if (!root) return;
+    const undoRes = root.command({
+      type: "code-editor",
+      id: node.id,
+      action: { type: "can-undo" },
+    });
+    const redoRes = root.command({
+      type: "code-editor",
+      id: node.id,
+      action: { type: "can-redo" },
+    });
+    const histRes = root.command({
+      type: "code-editor",
+      id: node.id,
+      action: { type: "read-history" },
+    });
+    if (
+      undoRes.type !== "code-editor" ||
+      undoRes.result.type !== "boolean" ||
+      redoRes.type !== "code-editor" ||
+      redoRes.result.type !== "boolean" ||
+      histRes.type !== "code-editor" ||
+      histRes.result.type !== "history"
+    )
+      return;
+    this.#post({
+      kind: "code-editor-history",
+      window: this.ref,
+      id: workerId,
+      state: {
+        canUndo: undoRes.result.value,
+        canRedo: redoRes.result.value,
+        history: {
+          undo: [...histRes.result.value.undo],
+          redo: [...histRes.result.value.redo],
+        },
+      },
+    });
   }
 
   #beginPresentationHold(): void {
@@ -1207,6 +1252,8 @@ export class ShadowTree {
         break;
       case "code-editor":
         node._root?.command({ ...command, id: node.id });
+        if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
+        if (this.#pendingEvents.length > 0) this.#postEvents();
         break;
       case "web-view-post-message":
         if (node instanceof WebView) {

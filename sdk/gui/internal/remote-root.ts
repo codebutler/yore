@@ -69,6 +69,7 @@ import {
   type MirroredCommand,
   type MirroredMenu,
   type WindowChromeMirror,
+  type WorkerCodeEditorHistoryState,
 } from "./app-worker-protocol.ts";
 
 function menuMirror(menu: Menu, tokenFor: (menu: Menu) => number): MirroredMenu {
@@ -76,6 +77,7 @@ function menuMirror(menu: Menu, tokenFor: (menu: Menu) => number): MirroredMenu 
     token: tokenFor(menu),
     text: menu.getText(),
     icon: menu.getIcon(),
+    trailingIcon: menu.getTrailingIcon(),
     enabled: menu.isEnabled(),
     checked: menu.isChecked(),
     indicator: menu.getIndicator(),
@@ -206,6 +208,7 @@ export class RemoteRoot implements WidgetRoot {
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
   #codeSelections = new Map<WidgetId, CodeEditorSelection>();
+  #codeHistory = new Map<WidgetId, WorkerCodeEditorHistoryState>();
   #lastSeq = 0;
   /** The highest patches `seq` main has applied: readiness asked after it
    *  settles at once instead of waiting for an ack that never comes. */
@@ -471,6 +474,12 @@ export class RemoteRoot implements WidgetRoot {
     }
   }
 
+  /** Main's CodeEditor undo/redo state updated (pushed before code-editor-change). */
+  applyCodeEditorHistory(id: WidgetId, state: WorkerCodeEditorHistoryState): void {
+    if (this.#stopped) return;
+    this.#codeHistory.set(id, state);
+  }
+
   /** A key the window led, as main's Window heard it. */
   deliverWindowKey(sample: WindowKeyInfo): WidgetEventResponse {
     const handler = this.#frame._windowKeyHandler();
@@ -594,6 +603,8 @@ export class RemoteRoot implements WidgetRoot {
       this.#knownGenerations.delete(patch.id);
       this.#snapshotStates.delete(patch.id);
       this.#childrenSources.delete(patch.id);
+      this.#codeSelections.delete(patch.id);
+      this.#codeHistory.delete(patch.id);
       // The patch vocabulary is fixed: remove this node's coalesced entries
       // directly instead of scanning the entire map for every disposed tile.
       for (const area of PATCH_AREAS) this.#coalesced.delete(`${String(patch.id)}:${area}`);
@@ -828,6 +839,7 @@ export class RemoteRoot implements WidgetRoot {
     if (command.type === "code-editor") {
       const read = this.#readCodeEditor(command.id, command.action.type);
       if (read) return { type: "code-editor", result: read };
+      if (command.action.type === "set-document") this.#codeHistory.delete(command.id);
     }
     const transfer =
       command.type === "web-view-post-message" && command.transfer.length
@@ -840,6 +852,7 @@ export class RemoteRoot implements WidgetRoot {
   #readCodeEditor(id: WidgetId, actionType: string): CodeEditorResult | null {
     const node = this.#find(id);
     const sel = this.#codeSelections.get(id) ?? { line: 1, col: 1 };
+    const historyState = this.#codeHistory.get(id);
     switch (actionType) {
       case "read-document":
         return {
@@ -855,11 +868,18 @@ export class RemoteRoot implements WidgetRoot {
       case "read-caret-bounds":
         return { type: "bounds", value: null };
       case "can-undo":
+        return { type: "boolean", value: historyState?.canUndo ?? false };
       case "can-redo":
+        return { type: "boolean", value: historyState?.canRedo ?? false };
       case "close-completion":
         return { type: "boolean", value: false };
       case "read-history":
-        return { type: "history", value: { undo: [], redo: [] } };
+        return {
+          type: "history",
+          value: historyState
+            ? { undo: [...historyState.history.undo], redo: [...historyState.history.redo] }
+            : { undo: [], redo: [] },
+        };
       case "count-bookmarks":
         return { type: "number", value: 0 };
       default:

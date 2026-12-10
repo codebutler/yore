@@ -46,10 +46,12 @@ import {
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
 import { attachHostServices, type UiHostServices } from "../../../../gui/internal/host-services.ts";
-import { Window } from "../../../../gui/internal/widgets/window.ts";
+import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
 import {
+  createSyncBoolRead,
   createSyncRectRead,
+  waitForSyncBoolRead,
   waitForSyncRectRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
@@ -521,6 +523,10 @@ function remoteWindowContext(appId: string): AppWindowContext {
       };
       windows.set(reply.ref, remote);
       root.attach();
+      windowSystem(win).configure({
+        app: appId,
+        ...(manifest.instanceKey !== undefined ? { instanceKey: manifest.instanceKey } : {}),
+      });
       const declare = (chords: readonly string[]) =>
         post({ kind: "keymap", window: reply.ref, chords });
       onWindowKeymap(win, declare);
@@ -563,6 +569,25 @@ function unavailable(what: string): Error {
   return new Error(`${what} is not available in an app worker yet (#1973)`);
 }
 
+function serializeVfsArgs(args: readonly unknown[]): unknown[] {
+  return args.map((arg) => {
+    if (!arg || typeof arg !== "object" || Array.isArray(arg) || !("window" in arg)) return arg;
+    const candidate = (arg as { window?: unknown }).window;
+    if (!(candidate instanceof Window)) return arg;
+    let ref: WindowRef | null = null;
+    for (const remote of windows.values()) {
+      if (remote.window === candidate) {
+        ref = remote.ref;
+        break;
+      }
+    }
+    const copy: Record<string, unknown> = { ...(arg as Record<string, unknown>) };
+    Reflect.deleteProperty(copy, "window");
+    if (ref !== null) copy.__yoreWindowRef = ref;
+    return copy;
+  });
+}
+
 function remoteContext(appId: string, environment: InitEnvironment): AppFactoryContext {
   const vfs = Object.create(null) as Record<string, (...args: unknown[]) => unknown>;
   for (const method of environment.vfsMethods) {
@@ -581,14 +606,42 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
               },
             };
           }
-        : (...args: unknown[]) => call("vfs", method, args);
+        : (...args: unknown[]) => call("vfs", method, serializeVfsArgs(args));
   }
-  // The named folders are synchronous: answered here from the page's table,
-  // never as a call (which would hand the app a Promise for a path).
+  // The named folders and mount-writability predicates are synchronous:
+  // answered here without returning a truthy Promise for a boolean/path.
   const folders = workerFolders(environment);
   vfs.folder = (name) => folders.folder(name as FolderName);
   vfs.appDataFolder = (id) => folders.appDataFolder(id as string);
   vfs.appDataRoot = () => folders.appDataRoot();
+  const syncVfsBool = (method: "isWritablePath" | "isSharedPath", rawPath: unknown): boolean => {
+    const path = typeof rawPath === "string" ? rawPath : "";
+    if (!path) return false;
+    if (typeof SharedArrayBuffer === "function") {
+      try {
+        const sync = createSyncBoolRead();
+        post({ kind: "sync-vfs-bool", method, path, sync });
+        return waitForSyncBoolRead(sync);
+      } catch {
+        /* Fall back to local prefix policy if SAB wait is unavailable. */
+      }
+    }
+    if (method === "isSharedPath") return false;
+    try {
+      const homeDir = folders.folder("home");
+      const trashDir = folders.folder("trash");
+      return (
+        path === homeDir ||
+        path.startsWith(`${homeDir}/`) ||
+        path === trashDir ||
+        path.startsWith(`${trashDir}/`)
+      );
+    } catch {
+      return false;
+    }
+  };
+  vfs.isWritablePath = (path) => syncVfsBool("isWritablePath", path);
+  vfs.isSharedPath = (path) => syncVfsBool("isSharedPath", path);
   return Object.freeze({
     appId,
     // The app as a program; its end is the page's quit of this app. The
@@ -739,6 +792,8 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     environment,
     call,
     windowRefOf,
+    windowByRef: (ref) => windows.get(ref)?.window ?? null,
+    frontmostWindow: () => context.windows.frontmost(),
     windowRefForNode,
     mountEmbeddedRoot: (rootNode) => mountEmbeddedRoot(rootNode),
     unavailable,
@@ -861,6 +916,8 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
       ...(meta.icon !== undefined ? { icon: meta.icon } : {}),
       ...(meta.description !== undefined ? { description: meta.description } : {}),
       ...(meta.help !== undefined ? { help: meta.help } : {}),
+      ...(meta.scheme !== undefined ? { scheme: meta.scheme } : {}),
+      ...(meta.schemes !== undefined ? { schemes: meta.schemes } : {}),
       ...(meta.installedPath !== undefined ? { installedPath: meta.installedPath } : {}),
       ...(meta.scriptClass !== undefined ? { scriptClass: meta.scriptClass } : {}),
       ...(meta.mailKinds !== undefined ? { mailKinds: meta.mailKinds } : {}),
@@ -960,7 +1017,17 @@ async function handleRpc(method: string, args: readonly unknown[]): Promise<unkn
   try {
     const target = (instance as unknown as Record<string, unknown>)[method];
     if (typeof target !== "function") throw new Error(`app instance has no ${method}`);
-    result = await (target as (...a: unknown[]) => unknown).apply(instance, [...args]);
+    const resolvedArgs = [...args];
+    if (
+      method === "openUrl" &&
+      resolvedArgs[0] &&
+      typeof resolvedArgs[0] === "object" &&
+      "__yoreUrl" in resolvedArgs[0] &&
+      typeof (resolvedArgs[0] as { __yoreUrl?: unknown }).__yoreUrl === "string"
+    ) {
+      resolvedArgs[0] = new URL((resolvedArgs[0] as { __yoreUrl: string }).__yoreUrl);
+    }
+    result = await (target as (...a: unknown[]) => unknown).apply(instance, resolvedArgs);
   } catch (error) {
     if (method === "onQuit") return releaseServicesAfterFailure(error);
     throw error;
@@ -1375,6 +1442,49 @@ function handleMessage(message: MainMessage): void {
     case "mail-preview-unmount":
       overlays.get(message.ref)?.dispose();
       overlays.delete(message.ref);
+      return;
+    case "code-editor-history": {
+      const target = windows.get(message.window)?.root ?? overlays.get(message.window);
+      target?.applyCodeEditorHistory(message.id, message.state);
+      return;
+    }
+    case "document-callback": {
+      const proxies = serviceProxies;
+      if (!proxies) {
+        post({
+          kind: "document-callback-reply",
+          requestId: message.requestId,
+          error: "app worker service proxies are not active",
+        });
+        return;
+      }
+      void proxies.handleDocumentCallback(message.callback).then(
+        (result) => {
+          for (const remote of windows.values()) remote.root.flush();
+          for (const overlay of overlays.values()) overlay.flush();
+          post({ kind: "document-callback-reply", requestId: message.requestId, result });
+        },
+        (error: unknown) => {
+          post({
+            kind: "document-callback-reply",
+            requestId: message.requestId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        },
+      );
+      return;
+    }
+    case "code-editor-collab-update":
+      serviceProxies?.handleCodeEditorCollabUpdate(message.id, message.update);
+      for (const remote of windows.values()) remote.root.flush();
+      for (const overlay of overlays.values()) overlay.flush();
+      return;
+    case "code-editor-collab-awareness":
+      serviceProxies?.handleCodeEditorCollabAwareness(
+        message.id,
+        message.cursor,
+        message.yoreSelections,
+      );
       return;
     case "ack":
       for (const remote of windows.values()) remote.root.acked(message.handled);

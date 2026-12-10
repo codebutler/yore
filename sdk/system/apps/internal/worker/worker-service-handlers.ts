@@ -25,6 +25,7 @@ import type {
   MainMessage,
   Unsequenced,
   WindowRef,
+  WorkerDocumentCallback,
   WorkerDocumentCfg,
   WorkerMailPeer,
   WorkerPublicIdentity,
@@ -32,7 +33,22 @@ import type {
   WorkerVnetState,
   WorkerWebRequestLogEntry,
   WorkerWebRequestLogSnapshot,
+  WorkerWindowHistoryState,
 } from "../../../../gui/internal/app-worker-protocol.ts";
+import type { DocumentCfg } from "../../../documents/model.ts";
+import type { SessionParticipant } from "../../../files.ts";
+import { EMPTY_HISTORY_TIMELINE } from "../../../../gui/internal/history-timeline.ts";
+import { windowSystem } from "../../../../gui/internal/widgets/window.ts";
+import {
+  setWindowHistory,
+  setWindowRevert,
+  type WindowHistory,
+  type WindowRevert,
+} from "../../../windows/internal/window-policy-state.ts";
+import {
+  pdfFromSheet as hostPdfFromSheet,
+  pdfFromText as hostPdfFromText,
+} from "../../../../platform/pdf-export.ts";
 import { Color } from "../../../../std/color.ts";
 import {
   serviceStorageHost,
@@ -77,6 +93,7 @@ export interface EmbeddedShadowHandle {
 
 export interface WorkerServiceHandlerContext {
   readonly resolveWindow: (ref: WindowRef) => Window | null;
+  readonly resolveWindowRef: (win: Window) => WindowRef | null;
   readonly resolveWidget: (windowRef: WindowRef, widgetId: WidgetId) => WidgetNode | null;
   readonly mountEmbeddedShadow: (ref: WindowRef, contentId: WidgetId) => EmbeddedShadowHandle;
   readonly mountWorkerPreview: (slot: WidgetNode, kind: string, envelope: unknown) => () => void;
@@ -84,7 +101,61 @@ export interface WorkerServiceHandlerContext {
   readonly hideWindow: (ref: WindowRef) => void;
   readonly closeWindow: (ref: WindowRef) => Promise<boolean>;
   readonly openDocument: (openId: number, path: string) => Promise<void>;
+  readonly invokeDocumentCallback: <T = unknown>(callback: WorkerDocumentCallback) => Promise<T>;
   readonly post: (message: Unsequenced<MainMessage>) => number;
+}
+
+export function rehydrateWorkerDocumentCfg(
+  raw: WorkerDocumentCfg,
+  ctx: Pick<
+    WorkerServiceHandlerContext,
+    "openDocument" | "resolveWindowRef" | "invokeDocumentCallback"
+  >,
+): DocumentCfg {
+  return {
+    app: raw.app,
+    appLabel: raw.appLabel,
+    ...(raw.draftsFolder !== undefined ? { draftsFolder: raw.draftsFolder } : {}),
+    ...(raw.type !== undefined ? { type: raw.type } : {}),
+    ...(raw.fileIcon !== undefined ? { fileIcon: raw.fileIcon } : {}),
+    ...(raw.folderIcon !== undefined ? { folderIcon: raw.folderIcon } : {}),
+    ...(raw.canCreate !== undefined ? { canCreate: raw.canCreate } : {}),
+    ...(raw.fileAccept !== undefined ? { fileAccept: raw.fileAccept } : {}),
+    ...(raw.startFolder !== undefined ? { startFolder: raw.startFolder } : {}),
+    ...(raw.draftBody !== undefined ? { draftBody: raw.draftBody } : {}),
+    ...(raw.beforeCloseId !== undefined
+      ? {
+          beforeClose: async (win: Window) => {
+            const ref = ctx.resolveWindowRef(win);
+            if (ref === null || raw.beforeCloseId === undefined) return;
+            await ctx.invokeDocumentCallback({
+              type: "before-close",
+              callbackId: raw.beforeCloseId,
+              window: ref,
+            });
+          },
+        }
+      : {}),
+    ...(raw.exporter !== undefined
+      ? {
+          exporter: {
+            formats: [...raw.exporter.formats],
+            ...(raw.exporter.recovery ? { recovery: raw.exporter.recovery } : {}),
+            build: async (win: Window, formatId: string) => {
+              const ref = ctx.resolveWindowRef(win);
+              if (ref === null || !raw.exporter) return null;
+              return ctx.invokeDocumentCallback({
+                type: "export-build",
+                callbackId: raw.exporter.buildId,
+                window: ref,
+                format: formatId,
+              });
+            },
+          },
+        }
+      : {}),
+    open: (path?: string) => (path ? ctx.openDocument(raw.openId, path) : Promise.resolve()),
+  };
 }
 
 export type WorkerServiceHandler = (...args: unknown[]) => unknown;
@@ -246,16 +317,30 @@ export function createWorkerServiceHandlers(
   const pdfDocs = new Map<PdfDocumentId, PdfDocument>();
   const pdfPasswordWaiters = new Map<number, (password: string | null) => void>();
 
-  const toDocumentCfg = (raw: WorkerDocumentCfg) => ({
-    app: raw.app,
-    appLabel: raw.appLabel,
-    ...(raw.type !== undefined ? { type: raw.type } : {}),
-    ...(raw.fileIcon !== undefined ? { fileIcon: raw.fileIcon } : {}),
-    ...(raw.folderIcon !== undefined ? { folderIcon: raw.folderIcon } : {}),
-    canCreate: false as const,
-    ...(raw.fileAccept !== undefined ? { fileAccept: raw.fileAccept } : {}),
-    open: (path?: string) => (path ? ctx.openDocument(raw.openId, path) : Promise.resolve()),
-  });
+  // Mirrored window history & revert proxies (cleaned up when window or worker ends).
+  interface MainHistoryMirror {
+    state: WorkerWindowHistoryState;
+    readonly listeners: Set<() => void>;
+    readonly proxy: WindowHistory;
+  }
+  const historyMirrors = new Map<WindowRef, MainHistoryMirror>();
+  interface MainRevertMirror {
+    enabled: boolean;
+    readonly stopPalette: () => void;
+    readonly proxy: WindowRevert;
+  }
+  const revertMirrors = new Map<WindowRef, MainRevertMirror>();
+
+  // Mirrored CodeEditor collaboration sessions on main (disposed on worker exit).
+  interface MainCollabMirror {
+    readonly applyWorkerUpdate: (update: Uint8Array) => void;
+    readonly applyWorkerAwareness: (bytes: Uint8Array) => void;
+    readonly dispose: () => void;
+  }
+  const collabMirrors = new Map<string, MainCollabMirror>();
+  const COLLAB_MIRROR_ORIGIN = Symbol("code-editor-collab-main-mirror");
+
+  const toDocumentCfg = (raw: WorkerDocumentCfg) => rehydrateWorkerDocumentCfg(raw, ctx);
 
   const handlers: Record<string, (...args: unknown[]) => unknown> = {
     // ── Clipboard ───────────────────────────────────────────────────────
@@ -272,6 +357,15 @@ export function createWorkerServiceHandlers(
     "clipboard.readData": () => (clipboardHostBound() ? readClipboardData() : null),
     "clipboard.writeData": (data) =>
       clipboardHostBound() ? writeClipboardData(data as ClipboardData) : false,
+    "clipboard.copyText": async (text) => {
+      const { copyText } = await import("../../../clipboard.ts");
+      await copyText(text as string);
+    },
+
+    // ── PDF export ──────────────────────────────────────────────────────
+    "pdfExport.text": (text) => hostPdfFromText(typeof text === "string" ? text : ""),
+    "pdfExport.sheet": (sheet, opts) =>
+      hostPdfFromSheet(sheet, opts as { readonly background?: string } | undefined),
 
     // ── Storage persistence ─────────────────────────────────────────────
     "storage.persisted": () => persisted(),
@@ -836,8 +930,137 @@ export function createWorkerServiceHandlers(
       const { setWindowDirty } = await import("../../../windows.ts");
       setWindowDirty(win, Boolean(dirty));
     },
+    "windows.setHistory": (refArg, rawState) => {
+      const ref = refArg as WindowRef;
+      const win = ctx.resolveWindow(ref);
+      if (!win) return;
+      if (rawState === null) {
+        historyMirrors.delete(ref);
+        setWindowHistory(win, null);
+        return;
+      }
+      const next = rawState as WorkerWindowHistoryState;
+      const existing = historyMirrors.get(ref);
+      if (existing) {
+        existing.state = next;
+        for (const listener of Array.from(existing.listeners)) listener();
+        return;
+      }
+      const listeners = new Set<() => void>();
+      const mirror: MainHistoryMirror = {
+        state: next,
+        listeners,
+        proxy: {
+          canUndo: () => mirror.state.canUndo,
+          canRedo: () => mirror.state.canRedo,
+          undo: () => {
+            void ctx
+              .invokeDocumentCallback({ type: "history-action", window: ref, action: "undo" })
+              .catch(() => undefined);
+          },
+          redo: () => {
+            void ctx
+              .invokeDocumentCallback({ type: "history-action", window: ref, action: "redo" })
+              .catch(() => undefined);
+          },
+          ...(next.hasTimeline
+            ? {
+                timeline: () => mirror.state.timeline ?? EMPTY_HISTORY_TIMELINE,
+              }
+            : {}),
+          ...(next.hasJumpTo
+            ? {
+                jumpTo: (position: number) => {
+                  void ctx
+                    .invokeDocumentCallback({
+                      type: "history-action",
+                      window: ref,
+                      action: "jumpTo",
+                      position,
+                    })
+                    .catch(() => undefined);
+                },
+              }
+            : {}),
+          ...(next.hasRecord
+            ? {
+                record: (label) => {
+                  void ctx
+                    .invokeDocumentCallback({
+                      type: "history-action",
+                      window: ref,
+                      action: "record",
+                      label,
+                    })
+                    .catch(() => undefined);
+                },
+              }
+            : {}),
+          subscribe: (listener) => {
+            listeners.add(listener);
+            return () => {
+              listeners.delete(listener);
+            };
+          },
+        },
+      };
+      historyMirrors.set(ref, mirror);
+      setWindowHistory(win, mirror.proxy);
+    },
+    "windows.setRevert": (refArg, presentArg, enabledArg) => {
+      const ref = refArg as WindowRef;
+      const win = ctx.resolveWindow(ref);
+      if (!win) return;
+      const prev = revertMirrors.get(ref);
+      if (!presentArg) {
+        if (prev) {
+          prev.stopPalette();
+          revertMirrors.delete(ref);
+        }
+        setWindowRevert(win, null);
+        return;
+      }
+      if (prev) {
+        prev.enabled = Boolean(enabledArg);
+        return;
+      }
+      const mirror: MainRevertMirror = {
+        enabled: Boolean(enabledArg),
+        stopPalette: windowSystem(win).onPaletteOpening(async () => {
+          try {
+            const live = await ctx.invokeDocumentCallback<boolean>({
+              type: "revert-action",
+              window: ref,
+              action: "enabled",
+            });
+            mirror.enabled = live;
+          } catch {
+            /* Keep cached value if worker is tearing down. */
+          }
+        }),
+        proxy: {
+          enabled: () => mirror.enabled,
+          flush: async () => {
+            await ctx.invokeDocumentCallback({
+              type: "revert-action",
+              window: ref,
+              action: "flush",
+            });
+          },
+          apply: async () => {
+            await ctx.invokeDocumentCallback({
+              type: "revert-action",
+              window: ref,
+              action: "apply",
+            });
+          },
+        },
+      };
+      revertMirrors.set(ref, mirror);
+      setWindowRevert(win, mirror.proxy);
+    },
 
-    // ── Document dialogs (read-only document apps like Viewer) ──────────
+    // ── Document dialogs & chrome state ─────────────────────────────────
     "documents.choose": async (rawCfg, rawOpts) => {
       const { chooseDocument } = await import("../../../documents.ts");
       const opts = (rawOpts as { parentRef?: WindowRef; tab?: "new" | "open" } | undefined) ?? {};
@@ -851,6 +1074,149 @@ export function createWorkerServiceHandlers(
       const { launchDocumentDialog } = await import("../../../documents.ts");
       const opts = (rawOpts as { tab?: "new" | "open" } | undefined) ?? {};
       return launchDocumentDialog(app as string, toDocumentCfg(rawCfg as WorkerDocumentCfg), opts);
+    },
+    "documents.markEdited": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const { markDocumentEdited } = await import("../../../documents.ts");
+      markDocumentEdited(win);
+    },
+    "documents.saved": async (ref) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const { documentSaved } = await import("../../../documents.ts");
+      documentSaved(win);
+    },
+    "documents.saveFailed": async (ref, rawErr) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const info = (rawErr as { message?: string; code?: string } | undefined) ?? {};
+      const error = Object.assign(
+        new Error(info.message ?? "Save failed"),
+        info.code ? { code: info.code } : {},
+      );
+      const { documentSaveFailed } = await import("../../../documents.ts");
+      documentSaveFailed(win, error);
+    },
+    "documents.noteParticipants": async (ref, people) => {
+      const win = ctx.resolveWindow(ref as WindowRef);
+      if (!win) return;
+      const { noteDocumentParticipants } = await import("../../../documents.ts");
+      noteDocumentParticipants(win, Array.isArray(people) ? (people as SessionParticipant[]) : []);
+    },
+    "documents.markRestoredEdited": async (rawCfg, id, add) => {
+      const cfg = rawCfg as { app: string; draftsFolder?: string };
+      const { markRestoredDocumentEdited, unmarkRestoredDocumentEdited } =
+        await import("../../../documents/model.ts");
+      const { boundFileSystem } = await import("../../../files/internal/files-binding.ts");
+      const docCfg: DocumentCfg = {
+        app: cfg.app,
+        appLabel: cfg.app,
+        ...(cfg.draftsFolder ? { draftsFolder: cfg.draftsFolder } : {}),
+        vfs: boundFileSystem(),
+        open: () => undefined,
+      };
+      if (add) markRestoredDocumentEdited(docCfg, String(id));
+      else unmarkRestoredDocumentEdited(docCfg, String(id));
+    },
+
+    // ── CodeEditor collaboration mirror ─────────────────────────────────
+    "codeEditorCollab.create": async (textNameArg, initialUpdateArg, initialAwarenessArg) => {
+      const [{ Y, awarenessProtocol }, { createCodeEditorCollaboration }] = await Promise.all([
+        import("../../../../../vendor/yjs/yjs.mjs"),
+        import("../../../../gui/code-editor-collaboration.ts"),
+      ]);
+      const textName = typeof textNameArg === "string" && textNameArg ? textNameArg : "content";
+      const ydoc = new Y.Doc();
+      const yText = ydoc.getText(textName);
+      if (initialUpdateArg instanceof Uint8Array && initialUpdateArg.byteLength > 0) {
+        Y.applyUpdate(ydoc, initialUpdateArg, COLLAB_MIRROR_ORIGIN);
+      }
+      const awareness = new awarenessProtocol.Awareness(ydoc);
+      // Seed a plain object local state so TextCollaboration.publish() populates cursor/yoreSelections.
+      awareness.setLocalState({});
+      if (initialAwarenessArg instanceof Uint8Array && initialAwarenessArg.byteLength > 0) {
+        awarenessProtocol.applyAwarenessUpdate(
+          awareness,
+          initialAwarenessArg,
+          COLLAB_MIRROR_ORIGIN,
+        );
+      }
+      const undoManager = new Y.UndoManager(yText);
+      const collab = await createCodeEditorCollaboration({ text: yText, awareness, undoManager });
+      const id = collab.id;
+      let disposed = false;
+      let lastCursorKey = "";
+      const onDocUpdate = (update: Uint8Array, origin: unknown) => {
+        if (disposed || origin === COLLAB_MIRROR_ORIGIN) return;
+        ctx.post({ kind: "code-editor-collab-update", id, update });
+      };
+      const onAwarenessChange = () => {
+        if (disposed) return;
+        const local: unknown = awareness.getLocalState();
+        if (!local || typeof local !== "object" || Array.isArray(local)) return;
+        const record = local as Record<string, unknown>;
+        const cursor = record.cursor ?? null;
+        const yoreSelections = record.yoreSelections ?? null;
+        const key = JSON.stringify({ cursor, yoreSelections });
+        if (key === lastCursorKey) return;
+        lastCursorKey = key;
+        ctx.post({ kind: "code-editor-collab-awareness", id, cursor, yoreSelections });
+      };
+      ydoc.on("update", onDocUpdate);
+      awareness.on("change", onAwarenessChange);
+      const mirror: MainCollabMirror = {
+        applyWorkerUpdate(update) {
+          if (disposed) return;
+          Y.applyUpdate(ydoc, update, COLLAB_MIRROR_ORIGIN);
+        },
+        applyWorkerAwareness(bytes) {
+          if (disposed) return;
+          awarenessProtocol.applyAwarenessUpdate(awareness, bytes, COLLAB_MIRROR_ORIGIN);
+        },
+        dispose() {
+          if (disposed) return;
+          disposed = true;
+          collabMirrors.delete(id);
+          ydoc.off("update", onDocUpdate);
+          awareness.off("change", onAwarenessChange);
+          try {
+            collab.dispose();
+          } catch {
+            /* Best-effort teardown. */
+          }
+          try {
+            undoManager.destroy();
+          } catch {
+            /* Best-effort teardown. */
+          }
+          try {
+            awareness.destroy();
+          } catch {
+            /* Best-effort teardown. */
+          }
+          try {
+            ydoc.destroy();
+          } catch {
+            /* Best-effort teardown. */
+          }
+        },
+      };
+      collabMirrors.set(id, mirror);
+      return id;
+    },
+    "codeEditorCollab.update": (id, update) => {
+      if (typeof id === "string" && update instanceof Uint8Array) {
+        collabMirrors.get(id)?.applyWorkerUpdate(update);
+      }
+    },
+    "codeEditorCollab.awareness": (id, bytes) => {
+      if (typeof id === "string" && bytes instanceof Uint8Array) {
+        collabMirrors.get(id)?.applyWorkerAwareness(bytes);
+      }
+    },
+    "codeEditorCollab.dispose": (id) => {
+      if (typeof id === "string") collabMirrors.get(id)?.dispose();
     },
 
     // ── Service storage (programDatabase: beacon, chat, …) ───────────────
@@ -1032,6 +1398,17 @@ export function createWorkerServiceHandlers(
         }
       }
       pdfPasswordWaiters.clear();
+      for (const mirror of Array.from(collabMirrors.values())) mirror.dispose();
+      collabMirrors.clear();
+      for (const mirror of revertMirrors.values()) {
+        try {
+          mirror.stopPalette();
+        } catch {
+          /* Best-effort teardown on worker exit. */
+        }
+      }
+      revertMirrors.clear();
+      historyMirrors.clear();
       for (const doc of pdfDocs.values()) {
         try {
           doc.close();

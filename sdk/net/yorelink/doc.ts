@@ -30,13 +30,33 @@ import {
 } from "../../../vendor/yjs/yjs.mjs";
 import { ensureOnline, networkState } from "../../system/yorenet.ts";
 import { getTrystero } from "../../system/yorenet/internal/fabric.ts";
+import { roomsWorkerTransport } from "../../system/yorenet/internal/rooms-transport.ts";
 import { installPresenceProtocol } from "../../system/presence/internal/protocol.ts";
 import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
+  current as currentLocalIdentity,
+  loadOrCreate as loadLocalIdentity,
 } from "../../system/identity/internal/keys.ts";
+import { identityWorkerTransport } from "../../system/identity/internal/transport.ts";
 import { signRoomNonce, verifyRoomNonce, randomNonce, validChallengeNonce } from "./invite.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
+
+function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
+  const remote = identityWorkerTransport();
+  if (remote) {
+    const pub = remote.currentIdentity();
+    return pub ? { signingPubkey: pub.pubkey, screenName: pub.screenName } : null;
+  }
+  return currentLocalIdentity();
+}
+
+async function loadIdentity(): Promise<void> {
+  const remote = identityWorkerTransport();
+  if (remote) {
+    await remote.publicIdentity();
+    return;
+  }
+  await loadLocalIdentity();
+}
 
 // Connection state surfaced to the app via onStatusChange:
 //   'connecting'   — peer joined, no host seen yet (read-only)
@@ -97,8 +117,6 @@ export async function joinSession(opts: {
   const password = opts.password || undefined;
 
   await loadIdentity();
-  await ensureOnline();
-  const trystero = getTrystero();
   const joinedAt = performance.now();
   const trace = (event: string, detail: Record<string, unknown> = {}) => {
     flagLog("yore.yorelink.debug", "yorelink", event, {
@@ -108,7 +126,64 @@ export async function joinSession(opts: {
     });
   };
   trace("join", { role, appId });
-  const room = trystero.joinRoom({ appId, password }, roomId);
+  type SessionActionSend = (payload: unknown, target?: string) => Promise<void>;
+  type SessionActionRecv = (handler: (data: unknown, peerId: string) => unknown) => void;
+  interface SessionRoom {
+    makeAction(name: string, binary?: boolean): [SessionActionSend, SessionActionRecv];
+    onPeerJoin(fn: (peerId: string) => void): void;
+    onPeerLeave(fn: (peerId: string) => void): void;
+    getPeers(): Record<string, unknown> | null | undefined;
+    leave(): void | Promise<void>;
+  }
+  const remoteRooms = roomsWorkerTransport();
+  let room: SessionRoom;
+  if (remoteRooms) {
+    const joined = await remoteRooms.join(roomId, {
+      app: appId,
+      ...(password ? { password } : {}),
+    });
+    const native = joined.native;
+    room = {
+      makeAction(name, binary) {
+        const [send, recv] = native.makeAction(name, binary);
+        return [
+          (payload, target) => Promise.resolve(send(payload, target)).then(() => undefined),
+          (handler) => {
+            recv((data, peerId) => {
+              void handler(data, String(peerId));
+            });
+          },
+        ];
+      },
+      onPeerJoin: (fn) => {
+        native.onPeerJoin(fn);
+      },
+      onPeerLeave: (fn) => {
+        native.onPeerLeave(fn);
+      },
+      getPeers: () => native.getPeers(),
+      leave: () => {
+        native.leave();
+      },
+    };
+  } else {
+    await ensureOnline();
+    const trystero = getTrystero();
+    const native = trystero.joinRoom({ appId, password }, roomId);
+    room = {
+      makeAction(name) {
+        return native.makeAction(name) as [SessionActionSend, SessionActionRecv];
+      },
+      onPeerJoin: (fn) => {
+        native.onPeerJoin(fn);
+      },
+      onPeerLeave: (fn) => {
+        native.onPeerLeave(fn);
+      },
+      getPeers: () => native.getPeers(),
+      leave: () => native.leave(),
+    };
+  }
 
   type Member = { pubkey: string; screenName: string; role: string; docName: string; ts: number };
 
@@ -274,7 +349,7 @@ export async function joinSession(opts: {
   // handshake update). syncProtocol.writeSyncStep1/2/Update + lib0/
   // encoding produce the bytes; syncProtocol.readSyncMessage consumes
   // them. Same envelope every y-websocket / y-webrtc connector uses.
-  const [sendSync, recvSync] = room.makeAction("y-sync");
+  const [sendSync, recvSync] = room.makeAction("y-sync", true);
   let firstSync = true;
 
   /** @type {Set<string>} */
@@ -352,7 +427,7 @@ export async function joinSession(opts: {
   // Pass it as the TOP-LEVEL payload to sendAware (NOT wrapped in an
   // object) — same Trystero binary-only-at-top-level rule as the sync
   // channel above.
-  const [sendAware, recvAware] = room.makeAction("y-aware");
+  const [sendAware, recvAware] = room.makeAction("y-aware", true);
 
   onAwarenessChange = (
     changes: { added: number[]; updated: number[]; removed: number[] },
@@ -440,7 +515,7 @@ export async function joinSession(opts: {
   // invite link. Defeats a fellow secret-holder spoofing the host: the
   // signature is over a fresh nonce, so it can't be replayed.
   const [sendChal, recvChal] = room.makeAction("hv-chal"); // peer → host: { nonce }
-  const [sendResp, recvResp] = room.makeAction("hv-resp"); // host → peer: sig bytes (top-level)
+  const [sendResp, recvResp] = room.makeAction("hv-resp", true); // host → peer: sig bytes (top-level)
   const challenges: Map<string, string> = new Map(); // peerId → nonce we sent them
 
   if (role === "host") {

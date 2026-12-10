@@ -31,15 +31,34 @@ import { Y, awarenessProtocol } from "../../../../vendor/yjs/yjs.mjs";
 import { joinSession } from "../doc.ts";
 import { randomSecret, roomIdForSecret, buildJoinUrl } from "../invite.ts";
 import {
-  current as currentIdentity,
-  loadOrCreate as loadIdentity,
+  current as currentLocalIdentity,
+  loadOrCreate as loadLocalIdentity,
 } from "../../../system/identity/internal/keys.ts";
+import { identityWorkerTransport } from "../../../system/identity/internal/transport.ts";
 import { networkState } from "../../../system/yorenet.ts";
 import { cursorColorForPubkey } from "../../../system/appearance/internal/cursor-colors.ts";
 import { flagLog } from "../../../platform/perf-debug.ts";
 import { readPersistentValue } from "../../../platform/renderer/persistent-storage.ts";
 import { YoreError } from "../../../std/errors.ts";
 import { folderPolicyForPath } from "../../../system/files/policy.ts";
+
+function currentIdentity(): { signingPubkey: string; screenName: string | null } | null {
+  const remote = identityWorkerTransport();
+  if (remote) {
+    const pub = remote.currentIdentity();
+    return pub ? { signingPubkey: pub.pubkey, screenName: pub.screenName } : null;
+  }
+  return currentLocalIdentity();
+}
+
+async function loadIdentity(): Promise<void> {
+  const remote = identityWorkerTransport();
+  if (remote) {
+    await remote.publicIdentity();
+    return;
+  }
+  await loadLocalIdentity();
+}
 
 interface DocBinding {
   seed?: () => void | Promise<void>;

@@ -726,6 +726,11 @@ function installDocumentSession(win: DocWin) {
 /** Record people taking part in a document window's session — a YoreLink
  *  collaborator joining. Nothing happens for a window with no session. */
 export function noteDocumentParticipants(win: DocWin, people: SessionParticipant[]): void {
+  const remote = documentsWorkerTransport();
+  if (remote) {
+    remote.noteDocumentParticipants(win, people);
+    return;
+  }
   void documentSessions.get(win)?.then((session) => session?.addParticipants(people));
 }
 
@@ -1209,6 +1214,11 @@ const saveFailures = new WeakMap<DocWin, Notification | null>();
 export function documentSaveFailed(win: DocWin, error: unknown): void {
   if (saveFailures.has(win) || win.isClosed()) return;
   saveFailures.set(win, null);
+  const remote = documentsWorkerTransport();
+  if (remote) {
+    remote.documentSaveFailed(win, error);
+    return;
+  }
   setWindowDirty(win, true);
   const cfg = windowCfgs.get(win);
   const recovery = cfg?.exporter?.recovery;
@@ -1234,6 +1244,11 @@ export function documentSaved(win: DocWin): void {
   if (!saveFailures.has(win)) return;
   saveFailures.get(win)?.dismiss();
   saveFailures.delete(win);
+  const remote = documentsWorkerTransport();
+  if (remote) {
+    remote.documentSaved(win);
+    return;
+  }
   void applyWindowDocumentDirty(win)?.catch((error: unknown) => {
     console.warn("[document] dirty state failed:", error);
   });

@@ -68,6 +68,7 @@ export const manifest = {
     },
   ],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 
   // Scriptable surface — see docs/app-isolation.md §4. Editing verbs
   // (insertText / content / save) act on the frontmost open text window.

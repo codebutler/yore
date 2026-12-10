@@ -816,6 +816,8 @@ export function createAppRuntime({
         ...(typeof manifest.icon === "string" ? { icon: manifest.icon } : {}),
         ...(typeof manifest.description === "string" ? { description: manifest.description } : {}),
         ...(typeof manifest.help === "string" ? { help: manifest.help } : {}),
+        ...(typeof manifest.scheme === "string" ? { scheme: manifest.scheme } : {}),
+        ...(manifest.schemes?.length ? { schemes: [...manifest.schemes] } : {}),
         ...(typeof manifest.installedPath === "string"
           ? { installedPath: manifest.installedPath }
           : {}),

@@ -3,6 +3,7 @@
 // `documentCfg.open(path)` invoked back in the app worker.
 
 import type { Window } from "../../../gui/toolkit.ts";
+import type { SessionParticipant } from "../../files.ts";
 import type { DocumentCfg } from "../model.ts";
 
 export interface DocumentDialogTransportOptions {
@@ -21,6 +22,15 @@ export interface DocumentsWorkerTransport {
     documentCfg: DocumentCfg,
     options?: Pick<DocumentDialogTransportOptions, "tab">,
   ): Promise<boolean>;
+  markDocumentEdited(win: Window): void;
+  documentSaved(win: Window): void;
+  documentSaveFailed(win: Window, error: unknown): void;
+  noteDocumentParticipants(win: Window, people: readonly SessionParticipant[]): void;
+  markRestoredEdited(
+    documentCfg: Pick<DocumentCfg, "app" | "draftsFolder">,
+    id: string,
+    add: boolean,
+  ): Promise<void>;
 }
 
 let transport: DocumentsWorkerTransport | null = null;

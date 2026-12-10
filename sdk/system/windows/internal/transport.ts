@@ -3,6 +3,7 @@
 
 import type { Window } from "../../../gui/toolkit.ts";
 import type { WindowEffectRect } from "../../../platform/renderer/window-effects.ts";
+import type { WindowHistory, WindowRevert } from "./window-policy-state.ts";
 
 export interface WindowsWorkerTransport {
   showWindowGroup(value: Window, opts?: { bringToFront?: boolean }): void;
@@ -13,6 +14,9 @@ export interface WindowsWorkerTransport {
   hideSingleWindow(value: Window): void;
   requestAttention(value: Window): void;
   setWindowDirty(value: Window, dirty: boolean): void;
+  frontmostAppWindow(app: string): Window | null;
+  setWindowHistory(value: Window, history: WindowHistory | null): void;
+  setWindowRevert(value: Window, revert: WindowRevert | null): void;
 }
 
 let transport: WindowsWorkerTransport | null = null;

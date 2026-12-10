@@ -1,5 +1,6 @@
 import { SYSTEM_SIGNING_PREFIX } from "./signing-domain.ts";
 import { loadOrCreate, signBytes, verifyBytes } from "./keys.ts";
+import { identityWorkerTransport } from "./transport.ts";
 import { bytesToHex, hexToBytes } from "../../../std/hex.ts";
 import { canonicalJson } from "./canonical.ts";
 
@@ -33,6 +34,12 @@ export async function signSystem(
   tag: SystemSignatureTag,
   fields: readonly SystemSignatureField[],
 ): Promise<string> {
+  const remote = identityWorkerTransport();
+  if (remote) {
+    // Validate inputs locally before crossing the boundary.
+    systemTranscript(tag, fields);
+    return remote.signSystem(signer, tag, fields);
+  }
   const transcript = systemTranscript(tag, fields);
   const identity = await loadOrCreate();
   if (identity.nostrPubkey !== signer) throw new Error("System signature identity changed");

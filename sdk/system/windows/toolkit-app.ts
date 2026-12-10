@@ -5,6 +5,7 @@
 // these remaining helpers still adapt browser-only window mechanics.
 
 import { desktopWindowSystem } from "./internal/desktop-window-binding.ts";
+import { windowsWorkerTransport } from "./internal/transport.ts";
 import type { WindowManifest } from "./internal/browser-window-mounts.ts";
 import type { DocumentCfg } from "../documents.ts";
 import {
@@ -232,6 +233,8 @@ export function onAppWindowClose(app: string, fn: (win: Window) => void): () => 
 
 /** The most recently focused semantic window for an app, including minimized windows. */
 export function frontmostAppWindow(app: string): Window | null {
+  const remote = windowsWorkerTransport();
+  if (remote) return remote.frontmostAppWindow(app);
   return desktopWindowSystem().frontmost(app);
 }
 

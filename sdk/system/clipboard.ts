@@ -39,6 +39,7 @@ import {
   writeClipboardText,
 } from "../platform/clipboard.ts";
 import { lastCopiedText, rememberCopiedImage } from "./clipboard/internal/clipboard.ts";
+import { clipboardWorkerTransport } from "./clipboard/internal/transport.ts";
 
 /**
  * The text this desktop last copied, whether or not the system clipboard still holds it.
@@ -138,6 +139,11 @@ export async function writeSystemClipboardRaw(text: string): Promise<void> {
  * @wren-name write
  */
 export async function copyText(text: string): Promise<void> {
+  const remote = clipboardWorkerTransport();
+  if (remote) {
+    await remote.copyText(text);
+    return;
+  }
   const out = prepareCopiedText(text);
   if (!(await writeClipboardText(out))) console.warn("[clipboard] writeText failed");
 }

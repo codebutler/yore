@@ -4,6 +4,7 @@
 // to main (private keys never enter a worker).
 
 import type { PublicIdentity } from "../../identity.ts";
+import type { SystemSignatureField, SystemSignatureTag } from "./system-signature.ts";
 
 export interface IdentityWorkerTransport {
   publicIdentity(): Promise<PublicIdentity>;
@@ -11,6 +12,11 @@ export interface IdentityWorkerTransport {
   setScreenName(name: string): Promise<void>;
   setProfile(text: string): Promise<void>;
   sign(message: Uint8Array): Promise<string>;
+  signSystem(
+    signer: string,
+    tag: SystemSignatureTag,
+    fields: readonly SystemSignatureField[],
+  ): Promise<string>;
 }
 
 let transport: IdentityWorkerTransport | null = null;

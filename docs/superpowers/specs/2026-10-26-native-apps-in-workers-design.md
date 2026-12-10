@@ -829,9 +829,10 @@ Tips, Glyphs (promoted off `workerOptIn` after `TileGrid` virtualization in
 all eight Stage 3 Settings panels (`settings-security`,
 `settings-screensaver`, `settings-packages`, `settings-sync`, `settings-speech`,
 `settings-display`, `settings-network`, `settings-yorenet`), the four
-Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`), and the four
+Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`), the four
 Stage 4b desktop apps (`omnia`, `beacon`, `mail`, `calendar`, plus
-`settings-sync` Folder Sync v2 worker verification)
+`settings-sync` Folder Sync v2 worker verification), and the two Stage 6a
+document editors (`text`, `sheet`)
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -855,10 +856,10 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Omnia | **Worker by default** (#2703, Stage 4b) — uses `packages.ensureDisc` with `CancelError` preservation across the worker RPC boundary (`__yorePackageCancel`) and the worker process VFS for corpus disc reads and `omnia:` URL routing. |
 | Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
 | Viewer | **Worker by default** (#2703, Stage 4a) — uses proxied `PdfEngine` (`pdf.*` + `pdf-password` prompt), proxied `MeshHost` (`mesh.*` + `mesh-event` for 3D `.obj` `MeshView`), `vfs.watch`/`unwatch` (`vfs-watch-event` for `followById`), read-only `DocumentCfg` + `documents.*` (`choose`/`launch`/`document-open`), `bindWindowMounts`, and `windows.*` single/group lifecycle RPCs. |
-| Text | Main for now — document windows and the live Y.Doc collaboration/editor session need instance-window and editing RPCs. |
-| Page | Main for now — document windows and rich-text paste/link policy need the instance-window RPCs and the § 5.1 editing route. |
-| Sheet | Main for now — document windows and the live Y.Doc model binding need instance-window and collaboration RPCs. |
-| Slide | Main for now — document windows, collaboration and audio playback need window, Y.Doc and audio proxies. |
+| Text | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` + bidirectional `document-callback` (`beforeClose`, `exporter`, `draftBody`), mirrored `WindowHistory` / `WindowRevert` and document dirty/save-failure/participant state, `CodeEditor` history mirroring (`code-editor-history`), `CodeEditor.collaboration` Yjs CRDT + awareness worker↔main mirror, YoreLink over `rooms.*` + `identity.signSystem`, `clipboard.copyText` portable-link wrapping, main-thread `pdfExport.text`, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, `MirroredMenu.trailingIcon`, and awaited `scripting.ts` verbs. |
+| Page | Main for now (deferred from Stage 6a) — requires a full `RichTextEditor` worker protocol (42 command actions across async tasks, synchronous reads, and writes currently unbridged in `RemoteRoot`/`ShadowTree`) plus redesigning its five synchronous browser-event verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`, `onContextMenu`, § 5.1/§ 5.3) into declared policies, `PrintHost` (`print` command), and `urls.dispatchUrl`. |
+| Sheet | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` (`draftBody`, CSV/PDF `exporter`), main-thread `pdfExport.sheet` (`PdfExportHost.sheet`), mirrored `WindowHistory` (with timeline/undo/redo) / `WindowRevert`, document dirty/save-failure state, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, YoreLink over `rooms.*` + `identity.signSystem`, and `openUrl` `URL` rehydration. |
+| Slide | Main for now (deferred from Stage 6a) — depends on `RichTextEditor` (`SlideObjectView` in-place text editing, shared with Page), `CanvasDrawing` synchronous pixel commands (`SlidePaintLayer` `decodeImage`/`readPixels`/`writePixels`/`encodePng`, shared with Brush), `CodeEditor` language-service / `EditorChromeWidgets` / conditional `keyboard-grab` fixes (button script editor, shared with Burst/Scribe/Wrench), `PrintHost` (`print` command), plus `bindWasmHost`, `audio.beep`, `canvas.measureImage`, `urls.dispatchUrl`, `files.openEntry`, `Window.sizeToContent()`, and caching `Artboard` per-mousemove `rect()` reads. |
 | Brush | Main for now — document windows, DesignSurface and live Y.Doc binding need window, design and collaboration bridges. |
 | Burst | Main for now — document windows, CodeEditor and live Y.Doc binding need instance-window and editing/collaboration bridges. |
 | Scribe | Main for now — its document/instance windows and scripting runtime have no worker bridge. |
@@ -2182,8 +2183,78 @@ To support Glyphs and the Stage 3a Settings panels without touching core
     `apps/beacon/view.ts` and `apps/mail/index.ts` with `copyText` from
     `sdk/system/clipboard.ts`.
 
+### Migrated in Stage 6a (`text`, `sheet`)
+
+- **Stage 6a (shipped, worker by default):** `text`, `sheet`. Verified
+  end-to-end in real Bun `Worker` tests
+  (`sdk/system/apps/internal/worker/worker-stage6a-apps.test.ts`), unit tests
+  (`sdk/gui/internal/remote-root.test.ts`), and interactively in `agent-browser`
+  on both Skia (default) and DOM (`?renderer=dom`) renderers with zero page
+  errors and zero worker stalls.
+- **New worker bridges and host-service proxies:**
+  - **Writable `DocumentCfg` & document chrome bridge (`rehydrateWorkerDocumentCfg`,
+    `document-callback` / `document-callback-reply`, `documents.*`,
+    `windows.{setHistory,setRevert}`):** Lifts the read-only `DocumentCfg`
+    restriction for writable editors (`canCreate`, `draftsFolder`, `startFolder`,
+    `draftBody`, `beforeClose`, and `exporter` with `recovery`). Mirrors
+    `WindowHistory` (including live `timeline`, `canUndo`/`canRedo`, `undo`,
+    `redo`, `jumpTo`, `record`) and `WindowRevert` (`enabled` refreshed via
+    `onPaletteOpening`, `flush`, `apply`) onto main's real `Window`, and bridges
+    `markDocumentEdited`, `documentSaved`, `documentSaveFailed`,
+    `noteDocumentParticipants`, and `restoreDrafts` restored-edited inode IDs
+    across the worker boundary.
+  - **Worker `Window` identity, `frontmostAppWindow`, VFS sync predicates &
+    `{ window }` session attribution:** Configures `windowSystem(win).configure`
+    (`app` + `instanceKey`) in `app-worker.ts` so `win.app()`,
+    `onAppWindowClose`, and saved toolbar state work; bridges
+    `frontmostAppWindow` via `windowsWorkerTransport`; adds synchronous SAB
+    `sync-vfs-bool` reads for `vfs.isWritablePath` / `vfs.isSharedPath` (with
+    prefix fallback when SAB is unavailable); and translates `{ window }` in
+    VFS `WriteOptions` across `WindowRef` so file-session tracking stays intact
+    without `DataCloneError`.
+  - **`CodeEditor` history mirror & Yjs collaboration bridge
+    (`code-editor-history`, `code-editor-collaboration-transport.ts`,
+    `codeEditorCollab.*`):** `ShadowTree` pushes live `canUndo`/`canRedo`/
+    `read-history` snapshots before `code-editor-change` and flushes events
+    immediately after imperative `code-editor` commands (preserving causal FIFO
+    order for `apps/text/scripting.ts` verbs, whose mutating RPCs are now
+    awaited). `createCodeEditorCollaboration` mirrors worker `Y.Text` and
+    `Awareness` onto a main-side `Y.Doc` + `TextCollaboration` binding via Yjs
+    updates so `TextEditingSession` stays synchronous on main while remote edits,
+    remote cursors, and per-user undo work across the worker boundary.
+  - **YoreLink over `rooms.*` + `identity.signSystem`, portable-link
+    `clipboard.copyText`, `PdfExportHost.sheet`, `openUrl` `URL` rehydration,
+    and `MirroredMenu.trailingIcon`:** Routes `sdk/net/yorelink/doc.ts` and
+    `internal/yorelink-doc.ts` through `roomsWorkerTransport` (binary + JSON
+    channels) and `identityWorkerTransport` (adding `identity.signSystem` on
+    main so private keys never leave main); routes `copyText` through
+    `clipboard.copyText` on main; extends `PdfExportHost` with `sheet()` and
+    routes `sdk/lib/pdf.ts` through it so workers never load the DOM/html2canvas
+    vendor bundle; preserves `URL` arguments across `openUrl` (`__yoreUrl`) and
+    mirrors `scheme`/`schemes` on `WorkerAppMeta`; and mirrors
+    `MirroredMenu.trailingIcon` for Text's Voice submenu.
+- **Deferred from Stage 6a (`apps/page`, `apps/slide`):**
+  1. **`apps/page` — `RichTextEditor` worker protocol & declared verdict policies:**
+     `RichTextEditor` has 42 unbridged `rich-text` command actions (16 async
+     task actions, 16 synchronous reads used inside input/selection/float/find
+     handlers, and 10 writes) plus 5 synchronous browser-event verdict hooks
+     (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`, `onContextMenu`)
+     explicitly flagged in § 5.1/§ 5.3 as requiring a declared-policy redesign
+     before moving off main, plus `PrintHost` (`print` command) and
+     `urls.dispatchUrl`.
+  2. **`apps/slide` — shared multi-app widget & runtime bridges:** Shares the
+     `RichTextEditor` blocker (`SlideObjectView` in-place text editing), plus
+     `CanvasDrawing` synchronous pixel commands (`SlidePaintLayer`
+     `decodeImage`/`readPixels`/`writePixels`/`encodePng`, shared with `brush`),
+     the `CodeEditor` language-service / `EditorChromeWidgets` (`RemoteRoot.editing()`)
+     / conditional `keyboard-grab` stack (button script editor, shared with
+     `burst`/`scribe`/`wrench`), `PrintHost` (`print` command), `bindWasmHost`
+     (in-thread Wren VM), `audio.beep`, `canvas.measureImage`, `urls.dispatchUrl`,
+     `files.openEntry`, `Window.sizeToContent()`, and caching `Artboard`
+     per-mousemove `rect()` reads.
+
 ### Remaining on #2703
 
 - **Stage 5 (Catalog & package apps):** `atlas`.
-- **Stage 6 (Documents & collaborative editors):** `text`, `page`, `sheet`,
+- **Stage 6b (Rich-text, canvas-drawing, and IDE/scripting editors):** `page`,
   `slide`, `brush`, `burst`, `scribe`, `wrench`.

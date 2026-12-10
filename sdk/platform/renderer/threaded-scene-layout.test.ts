@@ -293,6 +293,59 @@ test("a scroll while a layout is in flight is placed on read and needs no reques
   }
 }, 60_000);
 
+test("escalating a scrolled synchronous layout shows it where it was, then agrees", async () => {
+  const { scene, list, rows } = sampleScene();
+  const offsets = new Map<WidgetId, { left: number; top: number }>([
+    [list.id, { left: 0, top: 60 }],
+  ]);
+  const env = () => environment(320, (id) => offsets.get(id));
+  const sync = new SceneLayout();
+  let landed: (() => void) | null = null;
+  let layout: ThreadedSceneLayout | null = null;
+  try {
+    sync.flush(scene, env());
+    const before = new Map<WidgetId, unknown>();
+    scene.walk((node) => {
+      before.set(node.id, sync.get(node.id));
+    });
+    // The seed is read at its own offsets: a scrolled row shows where the
+    // synchronous layout placed it, before any delta lands.
+    layout = new ThreadedSceneLayout(
+      wasmYogaEngine,
+      scene,
+      text,
+      { laidOut: () => landed?.(), relayout: () => {} },
+      sync,
+    );
+    const row = rows[3];
+    if (!row) throw new Error("no row");
+    expect(layout.get(row.id)).toEqual(sync.get(row.id));
+    expect(layout.get(row.id).rect.top).toBe(sync.scrollFree(row.id).rect.top - 60);
+    let mismatches = 0;
+    scene.walk((node) => {
+      if (!plainEqual(layout?.get(node.id), before.get(node.id))) mismatches++;
+    });
+    expect(mismatches).toBe(0);
+    // The first delta lays the scene out again at the same offsets.
+    const first = new Promise<void>((resolve) => {
+      landed = resolve;
+    });
+    layout.flush(scene, env());
+    await first;
+    expect(same(scene, layout, sync)).toBe(0);
+    // A scroll after escalation moves the rows and needs no request.
+    const requests = layout.stats.requests;
+    offsets.set(list.id, { left: 0, top: 20 });
+    layout.flush(scene, env());
+    sync.flush(scene, env());
+    expect(layout.stats.requests).toBe(requests);
+    expect(same(scene, layout, sync)).toBe(0);
+  } finally {
+    layout?.dispose();
+    sync.dispose();
+  }
+}, 60_000);
+
 test("a fallback, a dropped answer and a coalesced reversion end in agreement", async () => {
   // The review's sequence: X red (shown), X blue answered in-flight while
   // main lays out blue itself (the answer is dropped), then X red again.

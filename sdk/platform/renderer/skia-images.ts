@@ -230,6 +230,32 @@ export class SkiaImages<TKey = WidgetId> {
     return this.#entries.get(id)?.image ?? null;
   }
 
+  /** While collecting (`collectBlankDraws`), the images drawn blank: their
+   *  widget was in view while its image was still on its way. */
+  #blank: Set<TKey> | null = null;
+  /** Starts collecting the images painted blank, until `takeBlankDraws`. */
+  collectBlankDraws(): void {
+    this.#blank = new Set();
+  }
+  get collectingBlankDraws(): boolean {
+    return this.#blank !== null;
+  }
+  /** A widget showing `id` was painted in view with no image (the painter
+   *  says so while collecting): kept when that image is still loading (one
+   *  that failed is not coming). */
+  noteBlankDraw(id: TKey): void {
+    if (this.loading(id)) this.#blank?.add(id);
+  }
+  takeBlankDraws(): ReadonlySet<TKey> {
+    const blank = this.#blank ?? new Set<TKey>();
+    this.#blank = null;
+    return blank;
+  }
+  /** Whether `id`'s image is still on its way. */
+  loading(id: TKey): boolean {
+    return this.#entries.get(id)?.pending === true;
+  }
+
   set(id: TKey, source: SkiaImageSource): Promise<SkiaImageResult> {
     if (this.#disposed) throw new Error("Skia images are disposed");
     const current = this.#entries.get(id);

@@ -38,14 +38,28 @@ describe("run loop pacing", () => {
     expect(due).toBeCloseTo(120 * period);
   });
 
-  test("a wait shorter than a timer can give starts the turn at the end of the event loop pass", () => {
+  test("a busy turn's wait shorter than a timer can give starts the next at the end of the event loop pass", () => {
     // A presenting turn ends just before its next is due: no 1.3 ms timer.
-    expect(turnWait(0)).toBe("immediate");
-    expect(turnWait(0.2)).toBe("immediate");
-    expect(turnWait(TIMER_FLOOR_MS - 0.01)).toBe("immediate");
-    // A turn that ended early (it did not present) still sleeps: no spin.
-    expect(turnWait(TIMER_FLOOR_MS)).toBe("timer");
-    expect(turnWait(1000 / 120 - 1)).toBe("timer");
+    expect(turnWait(0, true)).toBe("immediate");
+    expect(turnWait(0.2, true)).toBe("immediate");
+    expect(turnWait(TIMER_FLOOR_MS - 0.01, true)).toBe("immediate");
+    // A turn that ended early still sleeps.
+    expect(turnWait(TIMER_FLOOR_MS, true)).toBe("timer");
+    expect(turnWait(1000 / 120 - 1, true)).toBe("timer");
+  });
+
+  test("an idle turn waits on the timer however short its wait: a sliding timer cannot spin it", () => {
+    // The scheduler's next timer keeps falling due a millisecond ahead: an
+    // immediate after each idle turn would run them back to back.
+    let now = 0;
+    let immediates = 0;
+    for (let turn = 0; turn < 100; turn++) {
+      const due = nextTurnDue({ busy: false, due: now, now, periodMs: 1000 / 120, nextDueMs: 1 });
+      if (turnWait(due - now, false) === "immediate") immediates++;
+      now = due;
+    }
+    expect(immediates).toBe(0);
+    expect(turnWait(0, false)).toBe("timer");
   });
 
   test("the timer floor is real: a timer asked for less still waits about a millisecond", async () => {

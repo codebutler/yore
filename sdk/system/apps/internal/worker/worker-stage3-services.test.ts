@@ -1,0 +1,917 @@
+// End-to-end worker tests for Glyphs (promoted off workerOptIn) and the
+// Stage 3 Settings panels + host-service proxies (#2703). Every test spawns a
+// real Bun Worker against a RecordingRenderer + fake desktop environment so
+// protocol messages, overlay mounts, keyboard grabs, and RPC proxies all run
+// across a real worker boundary.
+
+import { expect, test } from "bun:test";
+import { RecordingRenderer, type WidgetNode } from "../../../../gui/widget-kernel.ts";
+import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
+import { UiEnvironment } from "../../../../platform/ui-environment.ts";
+import { UiKeyboard } from "../../../../platform/ui-keyboard.ts";
+import type { KeyboardRegistrationPort } from "../../../../platform/keyboard.ts";
+import { themePalette } from "../../../../platform/theme-palette.ts";
+import { widgetKernel } from "../../../../gui/internal/widget-kernel-access.ts";
+import { memoryWidgetState } from "../../../../gui/internal/host-services.ts";
+import { bindTestStorage } from "../../../../platform/storage-test-fixture.ts";
+import { bindPageHost } from "../../../../platform/lifecycle.ts";
+import { bindClipboardHost } from "../../../../platform/clipboard.ts";
+import { bindStoragePersistence } from "../../../storage.ts";
+import {
+  bindSpeechAudio,
+  type SpeechAudio,
+  type SpeechPlayback,
+} from "../../../../platform/speech.ts";
+import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
+import { setPermissionsWorkerTransport } from "../../../scripting/internal/permissions.ts";
+import { setScreensaverWorkerTransport } from "../../../screensaver/internal/policy.ts";
+import type { AppFactoryContext, AppWindowContext } from "../app-registry-types.ts";
+import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
+import { spawnAppWorker, type AppWorkerOptions } from "./app-worker-client.ts";
+import { registerDesktopWorkerServiceHandlers } from "./worker-service-handlers.ts";
+import { fixturePromise } from "../../../../std/testing/promise.ts";
+import { required, requiredProperty } from "../../../../std/testing/required.ts";
+import {
+  vfsAppDataFolder,
+  vfsAppDataRoot,
+  vfsFolder,
+} from "../../../files/internal/vfs-folders.ts";
+
+const GLYPHS_ENTRY = new URL("../../../../../apps/glyphs/index.ts", import.meta.url).href;
+const SECURITY_ENTRY = new URL("../../../../../apps/settings-security/index.ts", import.meta.url)
+  .href;
+const SCREENSAVER_ENTRY = new URL(
+  "../../../../../apps/settings-screensaver/index.ts",
+  import.meta.url,
+).href;
+const PACKAGES_ENTRY = new URL("../../../../../apps/settings-packages/index.ts", import.meta.url)
+  .href;
+const SYNC_ENTRY = new URL("../../../../../apps/settings-sync/index.ts", import.meta.url).href;
+const SPEECH_ENTRY = new URL("../../../../../apps/settings-speech/index.ts", import.meta.url).href;
+
+async function until(condition: () => boolean, ms = 15_000): Promise<void> {
+  const started = Date.now();
+  while (!condition()) {
+    if (Date.now() - started > ms) throw new Error("condition not met in time");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+function find(node: WidgetNode, pred: (node: WidgetNode) => boolean): WidgetNode | null {
+  if (pred(node)) return node;
+  for (const child of node.childNodes) {
+    const found = find(child, pred);
+    if (found) return found;
+  }
+  return null;
+}
+
+function textOf(node: WidgetNode): string {
+  const parts: string[] = [];
+  const walk = (n: WidgetNode): void => {
+    const t = widgetKernel(n).state.content.text;
+    if (typeof t === "string" && t) parts.push(t);
+    for (const child of n.childNodes) walk(child);
+  };
+  walk(node);
+  return parts.join(" ").replace(/\s+/g, " ");
+}
+
+interface TestDesktop {
+  readonly renderer: RecordingRenderer;
+  readonly windows: Window[];
+  readonly overlays: WidgetNode[];
+  readonly openedLinks: string[];
+  readonly context: AppFactoryContext;
+  hasKeyboardGrab(): boolean;
+  pressKey(key: string, code?: string): boolean;
+  pressWidget(node: WidgetNode): void;
+  dispose(): void;
+}
+
+function createTestDesktop(app: string): TestDesktop {
+  const renderer = new RecordingRenderer();
+  const windows: Window[] = [];
+  const overlays: WidgetNode[] = [];
+  const openedLinks: string[] = [];
+  const keyboard = new UiKeyboard();
+  let activeRegistrations = 0;
+
+  // Delegate KeyboardRegistrationPort so tests can wait deterministically for
+  // the worker's transient keyboard grab (`keyboard.push`) to arrive on main.
+  const wrappedKeyboard: KeyboardRegistrationPort = {
+    push(name, handler, options) {
+      activeRegistrations++;
+      const release = keyboard.push(name, handler, options);
+      return () => {
+        activeRegistrations--;
+        release();
+      };
+    },
+    pushRoute(name, factory, options) {
+      activeRegistrations++;
+      const release = keyboard.pushRoute(name, factory, options);
+      return () => {
+        activeRegistrations--;
+        release();
+      };
+    },
+  };
+
+  const env = new UiEnvironment(
+    {
+      geometry: {
+        read: () => ({ width: 1024, height: 768, scale: 1 }),
+        subscribe: () => () => {},
+      },
+      preferences: {
+        read: () => ({
+          palette: themePalette("dark"),
+          colorScheme: "dark",
+          reducedMotion: false,
+        }),
+        subscribe: () => () => {},
+      },
+      scheduler: {
+        now: () => performance.now(),
+        microtask: (cb) => {
+          let active = true;
+          queueMicrotask(() => {
+            if (active) cb();
+          });
+          return () => {
+            active = false;
+          };
+        },
+        frame: (cb) => {
+          const id = setTimeout(() => {
+            cb(performance.now());
+          }, 0);
+          return () => {
+            clearTimeout(id);
+          };
+        },
+        delay: (ms, cb) => {
+          const id = setTimeout(() => {
+            cb();
+          }, ms);
+          return () => {
+            clearTimeout(id);
+          };
+        },
+      },
+      assets: {
+        read: () => fixturePromise(() => new Uint8Array()),
+      },
+      fonts: {
+        ready: () => fixturePromise(() => undefined),
+      },
+      keyboard: wrappedKeyboard,
+      links: {
+        open: (href) => {
+          openedLinks.push(href);
+        },
+      },
+    },
+    (root, environment, options) => {
+      const mount = widgetKernel(root).mount(renderer, "desktop", environment, options);
+      const isOverlay = !(root instanceof Window);
+      if (isOverlay) overlays.push(root);
+      const removeOverlay = (): void => {
+        if (!isOverlay) return;
+        const idx = overlays.indexOf(root);
+        if (idx >= 0) overlays.splice(idx, 1);
+      };
+      return {
+        flush: () => {
+          mount.flush();
+        },
+        unmount: () => {
+          removeOverlay();
+          mount.unmount();
+        },
+        dispose: () => {
+          removeOverlay();
+          mount.dispose();
+        },
+      };
+    },
+  );
+  env.attachHostServices({ widgetState: memoryWidgetState() });
+
+  const windowContext: AppWindowContext = {
+    async mount(manifest: WindowManifest) {
+      const existing = windows.find((w) => w.getTitle() === manifest.title);
+      if (existing && manifest.singleton) return existing;
+      const win = new Window({
+        frame: { name: manifest.title, noResize: manifest.noResize, utility: manifest.utility },
+      });
+      const mount = env.mount(win, { surface: "desktop" });
+      windowSystem(win).reveal(false);
+      windows.push(win);
+      await manifest.setup?.(win);
+      win.own(() => {
+        const idx = windows.indexOf(win);
+        if (idx >= 0) windows.splice(idx, 1);
+        mount.dispose();
+      });
+      return win;
+    },
+    windows: () => windows.slice(),
+    frontmost: () => windows[0] ?? null,
+    show(win) {
+      windowSystem(win).applyFrameState({ visible: true, minimized: false });
+    },
+    hide(win) {
+      windowSystem(win).applyFrameState({ minimized: true });
+    },
+    close(win) {
+      const idx = windows.indexOf(win);
+      if (idx >= 0) windows.splice(idx, 1);
+      win.dispose();
+      return fixturePromise(() => true);
+    },
+    onBeforeClose: () => () => {},
+  };
+
+  const context: AppFactoryContext = {
+    appId: app,
+    windows: windowContext,
+    vfs: {
+      folder: vfsFolder,
+      appDataFolder: vfsAppDataFolder,
+      appDataRoot: vfsAppDataRoot,
+      list: () => fixturePromise(() => []),
+      write: () => fixturePromise(() => ({})),
+      remove: () => fixturePromise(() => undefined),
+      readText: () => fixturePromise(() => ""),
+      readBytes: () => fixturePromise(() => new Uint8Array()),
+      stat: () => fixturePromise(() => null),
+      exists: () => fixturePromise(() => false),
+      mkdir: () => fixturePromise(() => undefined),
+    } as unknown as AppFactoryContext["vfs"],
+    catalog: { list: () => [] },
+    content: {
+      readText: () => fixturePromise(() => ""),
+    },
+    urls: {
+      openHttp: () =>
+        fixturePromise(() => ({ disposition: "delegated", target: "external-os" }) as const),
+    },
+    lifecycle: { onSuspend: () => () => {} },
+  };
+
+  return {
+    renderer,
+    windows,
+    overlays,
+    openedLinks,
+    context,
+    hasKeyboardGrab: () => activeRegistrations > 0,
+    pressKey(key: string, code = key): boolean {
+      const result = keyboard.dispatch({
+        kind: "down",
+        key,
+        code,
+        keyCode: 0,
+        location: 0,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        shift: false,
+        repeat: false,
+        composing: false,
+        inText: false,
+        inLocalControl: false,
+        inMultilineText: false,
+        consume() {},
+        preventDefault() {},
+      });
+      return result.propagation === "stop";
+    },
+    pressWidget(node: WidgetNode) {
+      renderer.emit({
+        type: "press",
+        id: node.id,
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+        clickCount: 1,
+        bounds: { left: 0, top: 0, right: 80, bottom: 24, width: 80, height: 24 },
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      });
+    },
+    dispose() {
+      env.dispose();
+      keyboard.dispose();
+    },
+  };
+}
+
+function defaultApps(): AppWorkerOptions["apps"] {
+  return {
+    quitApp: () => fixturePromise(() => {}),
+    killApp: () => {},
+    openApp: () => fixturePromise(() => {}),
+    isAppWindowVisible: () => false,
+  };
+}
+
+test("Glyphs runs in a real worker, loads icon corpus via assets.read, filters, and parks/unparks", async () => {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("glyphs");
+  const readPaths: string[] = [];
+  const encoder = new TextEncoder();
+  const manifest = {
+    yore: ["alpha.svg", "arrow-left.svg"],
+    dotto: ["smile.svg"],
+  };
+  const dottoMap = { "😀": "smile.svg" };
+
+  const handle = spawnAppWorker({
+    app: "glyphs",
+    entry: GLYPHS_ENTRY,
+    frameMailbox: true,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+    readAsset: (path) =>
+      fixturePromise(() => {
+        readPaths.push(path);
+        if (path.endsWith("manifest.json")) return encoder.encode(JSON.stringify(manifest));
+        if (path.endsWith("emoji-map.json")) return encoder.encode(JSON.stringify(dottoMap));
+        if (path.endsWith("attribution.json")) return encoder.encode("{}");
+        return encoder.encode("<svg/>");
+      }),
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "glyphs create").create(desktop.context);
+    await requiredProperty(app, "show", "glyphs show").show();
+
+    // Wait for the corpus to load via assets.read RPC and populate the sidebar counts.
+    await until(
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("3 icons"),
+    );
+    expect(readPaths).toContain("img/icons/manifest.json");
+    expect(readPaths).toContain("img/icons/dotto/emoji-map.json");
+    expect(readPaths).toContain("img/icons/noun-project/attribution.json");
+
+    // Verify statusbar and sidebar counts reflect all 3 icons.
+    const win = desktop.windows[0];
+    expect(textOf(win)).toContain("all sets · 3 icons");
+
+    // Filter via the search input in the window toolbar.
+    const findSearchInput = (): WidgetNode | null => {
+      const content = win.toolbarItems()[0]?.getContent();
+      return content ? find(content, (n) => n.kind === "text-field") : null;
+    };
+    await until(() => findSearchInput() !== null);
+    const inputNode = required(findSearchInput(), "search input");
+    desktop.renderer.emit({
+      type: "input",
+      id: inputNode.id,
+      value: "arrow",
+    });
+    await until(() => textOf(win).includes("1 of 3 icons"));
+    expect(textOf(win)).toContain("1 of 3 icons");
+
+    // Park and unpark (simulating window hide/show).
+    app.hide?.();
+    await new Promise((r) => setTimeout(r, 30));
+    await requiredProperty(app, "show", "glyphs reshow").show();
+    await until(() => textOf(win).includes("1 of 3 icons"));
+  } finally {
+    await handle.terminate();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);
+
+test("settings-security mirrors APPS metadata, loads permissions, and edits via Select overlay", async () => {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("settings-security");
+  const saved = new Map<string, "always" | "never">([["glyphs", "always"]]);
+  const releasePerms = setPermissionsWorkerTransport({
+    loadPermissions: () =>
+      fixturePromise(() => Array.from(saved.entries()).map(([appId, value]) => ({ appId, value }))),
+    setPermission: (key, value) =>
+      fixturePromise(() => {
+        if (value === "ask") saved.delete(key);
+        else saved.set(key, value);
+      }),
+  });
+
+  const handle = spawnAppWorker({
+    app: "settings-security",
+    entry: SECURITY_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    appsCatalog: [
+      { id: "glyphs", label: "Glyphs", icon: "grid", kind: "app", category: "utilities" },
+    ],
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "security create").create(
+      desktop.context,
+    );
+    await requiredProperty(app, "show", "security show").show();
+
+    await until(
+      () =>
+        desktop.windows.length === 1 &&
+        textOf(desktop.windows[0]).includes("1 saved script decision") &&
+        textOf(desktop.windows[0]).includes("Glyphs"),
+    );
+
+    // Click the "Always" Select trigger to open the floating menu overlay.
+    const win = desktop.windows[0];
+    const selectTrigger = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Always",
+      ),
+      "Always select trigger",
+    );
+    desktop.pressWidget(selectTrigger);
+
+    // Overlay mounts and grabs keyboard focus.
+    await until(() => desktop.overlays.length === 1 && desktop.hasKeyboardGrab());
+    expect(textOf(desktop.overlays[0])).toContain("Ask");
+
+    // Navigate twice (Always -> Never -> Ask) and press Enter via keyboard-grab.
+    expect(desktop.pressKey("ArrowDown")).toBe(true);
+    expect(desktop.pressKey("ArrowDown")).toBe(true);
+    expect(desktop.pressKey("Enter")).toBe(true);
+
+    // Overlay disposes and permission is forgotten through permissions.set RPC.
+    await until(
+      () =>
+        desktop.overlays.length === 0 &&
+        !saved.has("glyphs") &&
+        textOf(win).includes("No saved script decisions"),
+    );
+    expect(saved.size).toBe(0);
+  } finally {
+    await handle.terminate();
+    releasePerms();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);
+
+test("settings-screensaver mirrors eligibleSavers, PageHost saver=0, and persists config via RPC", async () => {
+  const storage = bindTestStorage();
+  const releasePage = bindPageHost({
+    search: () => "?saver=0",
+    origin: () => "http://localhost:8703",
+    href: () => "http://localhost:8703/?saver=0",
+    isAutomated: () => false,
+    reload: () => {},
+    replaceUrl: () => {},
+    onFault: () => () => {},
+  });
+  const desktop = createTestDesktop("settings-screensaver");
+  const configCalls: unknown[] = [];
+  const previewCalls: unknown[] = [];
+  const releaseSaver = setScreensaverWorkerTransport({
+    getConfig: () => ({ timeoutSec: 120, enabled: { "bouncing-logo": true, pipes: true } }),
+    setConfig: (patch) => {
+      configCalls.push(patch);
+    },
+    previewSaver: (id) => {
+      previewCalls.push(id);
+      return false;
+    },
+    activateSaver: () => {},
+    lockScreen: () => {},
+  });
+
+  const handle = spawnAppWorker({
+    app: "settings-screensaver",
+    entry: SCREENSAVER_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    appsCatalog: [
+      { id: "bouncing-logo", label: "Bouncing Logo", icon: "bolt", kind: "screensaver" },
+      { id: "pipes", label: "Pipes", icon: "pipe", kind: "screensaver" },
+    ],
+    eligibleSavers: ["bouncing-logo", "pipes"],
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "screensaver create").create(
+      desktop.context,
+    );
+    await requiredProperty(app, "show", "screensaver show").show();
+
+    await until(
+      () =>
+        desktop.windows.length === 1 &&
+        textOf(desktop.windows[0]).includes("Bouncing Logo") &&
+        textOf(desktop.windows[0]).includes("Pipes"),
+    );
+    const win = desktop.windows[0];
+
+    // Preview button is disabled because PageHost reports ?saver=0.
+    const previewBtn = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Preview",
+      ),
+      "Preview button",
+    );
+    expect(widgetKernel(previewBtn).state.control.enabled).toBe(false);
+
+    // Open the timeout Select ("2 minutes") and pick "5 minutes" via keyboard grab.
+    const timeoutSelect = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "2 minutes",
+      ),
+      "2 minutes select",
+    );
+    desktop.pressWidget(timeoutSelect);
+    await until(() => desktop.overlays.length === 1 && desktop.hasKeyboardGrab());
+    desktop.pressKey("ArrowDown");
+    desktop.pressKey("Enter");
+    await until(() => configCalls.length > 0 && desktop.overlays.length === 0);
+    expect(configCalls[0]).toEqual({ timeoutSec: 300 });
+    expect(previewCalls).toHaveLength(0);
+  } finally {
+    await handle.terminate();
+    releaseSaver();
+    releasePage();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);
+
+test("settings-packages proxies packages.list/install/remove, storage persistence, and parented confirmDialog", async () => {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("settings-packages");
+  let isPersisted = false;
+  let persistRequested = 0;
+  const releasePersist = bindStoragePersistence({
+    persisted: () => fixturePromise(() => isPersisted),
+    persist: () =>
+      fixturePromise(() => {
+        persistRequested++;
+        isPersisted = true;
+        return true;
+      }),
+  });
+
+  let installed = true;
+  const removedIds: string[] = [];
+  const confirmParents: Array<Window | undefined> = [];
+  const releaseDialogs = setDialogWorkerTransport({
+    alert: () => fixturePromise(() => undefined),
+    confirm: (_msg, opts) =>
+      fixturePromise(() => {
+        confirmParents.push(opts.parent);
+        return true;
+      }),
+    message: () => fixturePromise(() => null),
+    prompt: () => fixturePromise(() => null),
+    openFile: () => fixturePromise(() => null),
+    openFiles: () => fixturePromise(() => null),
+    openFolder: () => fixturePromise(() => null),
+    saveFile: () => fixturePromise(() => null),
+  });
+
+  const releaseDesktopServices = registerDesktopWorkerServiceHandlers({
+    "packages.list": () =>
+      fixturePromise(() => [
+        {
+          id: "sample-disc",
+          title: "Sample Disc",
+          icon: "disc",
+          sizeBytes: 60_000,
+          status: installed ? "installed" : "not-installed",
+          available: true,
+          cachedBytes: installed ? 60_000 : 0,
+        },
+      ]),
+    "packages.install": () =>
+      fixturePromise(() => {
+        installed = true;
+        return true;
+      }),
+    "packages.remove": (id) =>
+      fixturePromise(() => {
+        removedIds.push(id as string);
+        installed = false;
+        return true;
+      }),
+  });
+
+  const handle = spawnAppWorker({
+    app: "settings-packages",
+    entry: PACKAGES_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "packages create").create(
+      desktop.context,
+    );
+    await requiredProperty(app, "show", "packages show").show();
+
+    await until(
+      () =>
+        desktop.windows.length === 1 &&
+        textOf(desktop.windows[0]).includes("Sample Disc") &&
+        textOf(desktop.windows[0]).includes("Remove"),
+    );
+    const win = desktop.windows[0];
+
+    // Click "Keep my files when storage is low" to invoke storage.persist RPC.
+    const keepBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" && textOf(n).includes("Keep my files"),
+      ),
+      "storage protection button",
+    );
+    desktop.pressWidget(keepBtn);
+    await until(() => persistRequested === 1);
+
+    // Click "Remove" to trigger parented confirmDialog + packages.remove RPC.
+    const removeBtn = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Remove",
+      ),
+      "Remove button",
+    );
+    desktop.pressWidget(removeBtn);
+    await until(() => removedIds.includes("sample-disc") && textOf(win).includes("Install"));
+    expect(confirmParents).toEqual([win]);
+  } finally {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releasePersist();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);
+
+test("settings-sync proxies sync.*, promptDialog, openFolderDialog, clipboard, and string openUrl", async () => {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("settings-sync");
+  const copied: string[] = [];
+  const releaseClipboard = bindClipboardHost({
+    readText: () => fixturePromise(() => null),
+    writeText: (text) =>
+      fixturePromise(() => {
+        copied.push(text);
+        return true;
+      }),
+    writeTextOrThrow: (text) =>
+      fixturePromise(() => {
+        copied.push(text);
+      }),
+    readRich: () => fixturePromise(() => null),
+    readImage: () => fixturePromise(() => null),
+    writeImage: () => fixturePromise(() => false),
+  });
+
+  const promptParents: Array<Window | undefined> = [];
+  const releaseDialogs = setDialogWorkerTransport({
+    alert: () => fixturePromise(() => undefined),
+    confirm: () => fixturePromise(() => true),
+    message: () => fixturePromise(() => null),
+    prompt: (_msg, opts) =>
+      fixturePromise(() => {
+        promptParents.push(opts.parent);
+        return "Project Sync";
+      }),
+    openFile: () => fixturePromise(() => null),
+    openFiles: () => fixturePromise(() => null),
+    openFolder: () => fixturePromise(() => "/Home/Documents/Project"),
+    saveFile: () => fixturePromise(() => null),
+  });
+
+  const sharesList: Array<{
+    id: string;
+    name: string;
+    localRoot: string;
+    paused: boolean;
+    peers: number;
+    status: string;
+  }> = [];
+  const created: unknown[] = [];
+  const joinedLinks: string[] = [];
+  const releaseDesktopServices = registerDesktopWorkerServiceHandlers({
+    "sync.shares": () => fixturePromise(() => [...sharesList]),
+    "sync.createShare": (name, opts) =>
+      fixturePromise(() => {
+        const input = {
+          name: name as string,
+          localRoot: (opts as { localRoot?: string } | undefined)?.localRoot ?? "/Home/Sync",
+        };
+        created.push(input);
+        const entry = {
+          id: "share-1",
+          name: input.name,
+          localRoot: input.localRoot,
+          paused: false,
+          peers: 0,
+          status: "idle",
+        };
+        sharesList.push(entry);
+        return entry;
+      }),
+    "sync.invite": (id) => fixturePromise(() => `sync:join?s=${String(id)}&k=secret`),
+    "sync.joinShare": (link) =>
+      fixturePromise(() => {
+        joinedLinks.push(link as string);
+        const entry = {
+          id: "share-2",
+          name: "Joined Share",
+          localRoot: "/Home/Joined",
+          paused: false,
+          peers: 1,
+          status: "idle",
+        };
+        sharesList.push(entry);
+        return entry;
+      }),
+    "sync.leaveShare": () => fixturePromise(() => undefined),
+    "sync.setSharePaused": () => fixturePromise(() => undefined),
+  });
+
+  const handle = spawnAppWorker({
+    app: "settings-sync",
+    entry: SYNC_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "sync create").create(desktop.context);
+    await requiredProperty(app, "show", "sync show").show();
+
+    await until(
+      () =>
+        desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("New synced folder"),
+    );
+    const win = desktop.windows[0];
+
+    // Click "New synced folder…" -> promptDialog (parented) -> openFolderDialog -> sync.createShare.
+    const newBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" &&
+          textOf(n).includes("New synced folder"),
+      ),
+      "New synced folder button",
+    );
+    desktop.pressWidget(newBtn);
+    await until(() => created.length === 1 && textOf(win).includes("Project Sync"));
+    expect(promptParents).toEqual([win]);
+    expect(created[0]).toEqual({ name: "Project Sync", localRoot: "/Home/Documents/Project" });
+
+    // Click "Copy invite" -> sync.invite -> clipboard.writeText.
+    const copyBtn = required(
+      find(
+        win,
+        (n) =>
+          widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Copy invite",
+      ),
+      "Copy invite button",
+    );
+    desktop.pressWidget(copyBtn);
+    await until(() => copied.length === 1);
+    expect(copied[0]).toBe("sync:join?s=share-1&k=secret");
+
+    // openUrl accepts a plain string across the worker RPC boundary and joins via sync.joinShare.
+    await app.openUrl?.("sync:join?s=abc&k=xyz");
+    await until(
+      () => joinedLinks.includes("sync:join?s=abc&k=xyz") && textOf(win).includes("Joined Share"),
+    );
+    expect(joinedLinks).toEqual(["sync:join?s=abc&k=xyz"]);
+  } finally {
+    await handle.terminate();
+    releaseDesktopServices();
+    releaseDialogs();
+    releaseClipboard();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);
+
+test("settings-speech proxies SpeechAudio resume/play/events and switches pages via Select overlay", async () => {
+  const storage = bindTestStorage();
+  const desktop = createTestDesktop("settings-speech");
+  const played: Array<{ samples: number; sampleRate: number; rate: number }> = [];
+  let resumed = 0;
+  const releaseSpeech = bindSpeechAudio(() => {
+    const audio: SpeechAudio = {
+      state: () => "running",
+      currentTime: () => 0,
+      waveform: () => null,
+      resume: () =>
+        fixturePromise(() => {
+          resumed++;
+        }),
+      play(pcm, sampleRate, rate, _lowpass, onStart, onEnded): SpeechPlayback {
+        played.push({ samples: pcm.length, sampleRate, rate });
+        onStart(0.1);
+        setTimeout(() => {
+          onEnded();
+        }, 10);
+        return {
+          duration: 0.1,
+          startedAt: 0,
+          stop() {},
+          disconnect() {},
+        };
+      },
+      unlock() {},
+      dispose() {},
+    };
+    return audio;
+  });
+
+  const handle = spawnAppWorker({
+    app: "settings-speech",
+    entry: SPEECH_ENTRY,
+    context: desktop.context,
+    current: () => true,
+    apps: defaultApps(),
+    onDeath: (err) => {
+      console.error("worker died:", err);
+    },
+  });
+
+  try {
+    await handle.ready;
+    const app = requiredProperty(handle.module, "create", "speech create").create(desktop.context);
+    await requiredProperty(app, "show", "speech show").show();
+
+    await until(
+      () => desktop.windows.length === 1 && textOf(desktop.windows[0]).includes("classic synth"),
+    );
+    const win = desktop.windows[0];
+
+    // Click the test-speech button to trigger SpeechAudio.resume + play RPC.
+    const speakBtn = required(
+      find(win, (n) => widgetKernel(n).state.semantics.label === "Test speech"),
+      "Test speech button",
+    );
+    desktop.pressWidget(speakBtn);
+    await until(() => resumed > 0);
+    expect(resumed).toBeGreaterThan(0);
+
+    // Switch Options Select from "Voice" to "Talking Alerts" via overlay + keyboard grab.
+    const pageSelect = required(
+      find(
+        win,
+        (n) => widgetKernel(n).state.semantics.role === "button" && textOf(n).trim() === "Voice",
+      ),
+      "Options Select",
+    );
+    desktop.pressWidget(pageSelect);
+    await until(() => desktop.overlays.length === 1 && desktop.hasKeyboardGrab());
+    desktop.pressKey("ArrowDown");
+    desktop.pressKey("Enter");
+    await until(() => desktop.overlays.length === 0 && textOf(win).includes("Speak the phrase:"));
+  } finally {
+    await handle.terminate();
+    releaseSpeech();
+    desktop.dispose();
+    storage();
+  }
+}, 60_000);

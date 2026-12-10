@@ -16,6 +16,7 @@
 import { requiredValue } from "./invariant.ts";
 import { isWidgetEventResponse } from "./widget-event-response.ts";
 import type { UiHostServices } from "./host-services.ts";
+import type { UiEnvironment } from "../../platform/ui-environment.ts";
 import type {
   RenderCommand,
   RenderPatch,
@@ -134,9 +135,14 @@ export interface RemoteRootOptions {
     command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
   ) => RenderResult;
   /** What the worker's host supplies its widgets (widget state over the
-   *  worker's mirrored storage); a remote root has no UI environment to
-   *  carry them. Absent: none. */
+   *  worker's mirrored storage). Absent: none. */
   readonly hostServices?: UiHostServices;
+  /** The worker-side UI environment (assets, scheduler, overlay mounting,
+   *  retirement) so `environmentOf(widget)` resolves inside a worker app. */
+  readonly environment?: UiEnvironment;
+  /** True for a floating overlay root (menu, popover, listbox, tooltip)
+   *  mounted via `environment.mount()` rather than a window frame. */
+  readonly overlay?: boolean;
 }
 
 const stopsPropagation = (response: WidgetEventResponse): boolean =>
@@ -155,13 +161,15 @@ function stronger(current: WidgetEventResponse, next: unknown): WidgetEventRespo
 }
 
 export class RemoteRoot implements WidgetRoot {
-  readonly environment = undefined;
+  readonly environment: UiEnvironment | undefined;
   readonly hostServices: UiHostServices | undefined;
   readonly renderer = Object.freeze({});
   readonly window: WindowRef;
+  readonly #overlay: boolean;
   readonly #post: RemotePost;
   readonly #measure: RemoteRootOptions["measure"];
-  #content: Window;
+  #content: WidgetNode;
+  #window: Window | null;
   #frame: WidgetNode;
   #frameOnly = new Set<WidgetId>();
   #toolbarRoots = new Set<WidgetId>();
@@ -191,20 +199,28 @@ export class RemoteRoot implements WidgetRoot {
    *  settles at once instead of waiting for an ack that never comes. */
   #lastAcked = 0;
 
-  constructor(content: Window, options: RemoteRootOptions) {
+  constructor(content: WidgetNode, options: RemoteRootOptions) {
     this.window = options.window;
+    this.#overlay = options.overlay === true;
     this.#post = options.post;
     this.#measure = options.measure;
     this.#mirror = options.mirror;
     this.hostServices = options.hostServices;
+    this.environment = options.environment;
     this.#content = content;
-    this.#frame = windowFrameNode(content);
-    const markFrameOnly = (node: WidgetNode): void => {
-      if (node === (content as unknown as WidgetNode)) return;
-      this.#frameOnly.add(node.id);
-      for (const child of node.childNodes) markFrameOnly(child);
-    };
-    markFrameOnly(this.#frame);
+    if (this.#overlay) {
+      this.#window = null;
+      this.#frame = content;
+    } else {
+      this.#window = content as Window;
+      this.#frame = windowFrameNode(this.#window);
+      const markFrameOnly = (node: WidgetNode): void => {
+        if (node === content) return;
+        this.#frameOnly.add(node.id);
+        for (const child of node.childNodes) markFrameOnly(child);
+      };
+      markFrameOnly(this.#frame);
+    }
   }
 
   /** The worker's id for the content root, which main maps to its real Window. */
@@ -220,12 +236,12 @@ export class RemoteRoot implements WidgetRoot {
   /** Attach the frame tree; the first flush carries the content snapshot. */
   attach(): void {
     if (this.#detach) throw new Error("remote root is already attached");
-    windowSystem(this.#content).enableWorkerToolbar();
-    // The mount: main holds the real Window already, so its content is what
-    // crosses, as a children patch of the content root. Queued before the
-    // attach, whose host-service hooks may queue patches for those nodes:
-    // the patch that introduces them must cross first.
-    this.queueChildren(this.#content as unknown as WidgetNode);
+    if (this.#window) windowSystem(this.#window).enableWorkerToolbar();
+    // The mount: main holds the real Window (or overlay Surface) already, so
+    // its content is what crosses, as a children patch of the content root.
+    // Queued before the attach, whose host-service hooks may queue patches for
+    // those nodes: the patch that introduces them must cross first.
+    this.queueChildren(this.#content);
     this.queue({
       type: "layout",
       id: this.#content.id,
@@ -252,32 +268,34 @@ export class RemoteRoot implements WidgetRoot {
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
     this.#detach = attachRemoteRoot(this.#frame, this);
+    const win = this.#window;
+    if (!win) return;
     this.#chromeStop = root((dispose) => {
       effect(() => {
-        this.#content
+        win
           .commands()
           .forEach((command) => commandMirror(command, (menu) => this.#tokenForMenu(menu)));
-        this.#content.getTitleCommands();
-        windowSystem(this.#content).toolbarDeclaration();
-        windowSystem(this.#content).toolbarVisible();
-        for (const item of this.#content.toolbarItems()) {
+        win.getTitleCommands();
+        windowSystem(win).toolbarDeclaration();
+        windowSystem(win).toolbarVisible();
+        for (const item of win.toolbarItems()) {
           item.getLabel();
           item.getIcon();
           item.getContent();
         }
-        windowSystem(this.#content).syncWorkerToolbarContent();
+        windowSystem(win).syncWorkerToolbarContent();
         this.#scheduleChrome();
       });
       return dispose;
     });
-    this.#chromeIntentStop = windowSystem(this.#content).bindWorkerChromeIntent((intent) => {
+    this.#chromeIntentStop = windowSystem(win).bindWorkerChromeIntent((intent) => {
       this.#sendChrome();
       this.#post({ kind: "window-intent", window: this.window, intent });
     });
   }
 
   applyToolbarState(state: WorkerToolbarState): void {
-    windowSystem(this.#content).applyWorkerToolbarState(state);
+    if (this.#window) windowSystem(this.#window).applyWorkerToolbarState(state);
   }
 
   #scheduleChrome(): void {
@@ -297,7 +315,8 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   #sendChrome(): void {
-    if (this.#stopped) return;
+    const win = this.#window;
+    if (this.#stopped || !win) return;
     this.#menusByToken.clear();
     for (const stop of this.#menuStops.splice(0)) stop();
     const menus = new Set<Menu>();
@@ -311,7 +330,7 @@ export class RemoteRoot implements WidgetRoot {
       if (menu) visitMenu(menu);
       for (const child of command.getChildren()) visitCommand(child);
     };
-    const commands = this.#content.commands();
+    const commands = win.commands();
     for (const command of commands) visitCommand(command);
     for (const menu of menus)
       this.#menuStops.push(
@@ -319,9 +338,9 @@ export class RemoteRoot implements WidgetRoot {
           this.#scheduleChrome();
         }),
       );
-    const toolbar = windowSystem(this.#content).toolbarDeclaration();
+    const toolbar = windowSystem(win).toolbarDeclaration();
     this.#toolbarRoots.clear();
-    const items = this.#content.toolbarItems().map((item) => {
+    const items = win.toolbarItems().map((item) => {
       const content = item.getContent();
       if (content) this.#toolbarRoots.add(content.id);
       const generations: Array<readonly [WidgetId, number]> = [];
@@ -342,9 +361,9 @@ export class RemoteRoot implements WidgetRoot {
       commands: commands.map((command) =>
         commandMirror(command, (menu) => this.#tokenForMenu(menu)),
       ),
-      titleCommands: this.#content.getTitleCommands(),
+      titleCommands: win.getTitleCommands(),
       toolbar,
-      toolbarVisible: windowSystem(this.#content).toolbarVisible(),
+      toolbarVisible: windowSystem(win).toolbarVisible(),
       items,
     };
     this.#post({
@@ -356,7 +375,8 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   runCommand(path: readonly string[]): boolean {
-    let command = this.#content.command(path[0] ?? "");
+    if (!this.#window) return false;
+    let command = this.#window.command(path[0] ?? "");
     for (const id of path.slice(1))
       command = command?.getChildren().find((child) => child.id === id) ?? null;
     if (!command) {

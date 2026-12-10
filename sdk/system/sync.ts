@@ -27,20 +27,11 @@
  */
 
 import type { Program } from "./program/internal/program.ts";
+import { syncWorkerTransport } from "./sync/internal/transport.ts";
 import { checkProgramMay } from "./scripting/internal/permissions.ts";
-import { current as currentKeys } from "./identity/internal/keys.ts";
 import { parseJoinParams } from "./sync/invite.ts";
 import { getSyncStatus } from "./sync/internal/status.ts";
-import {
-  createShare as createRecord,
-  joinShare as joinRecord,
-  leaveShare as leaveRecord,
-  listShares,
-  loadShare,
-  inviteUrlFor,
-  setSharePaused as pauseRecord,
-  type ShareRecord,
-} from "./sync/internal/shares.ts";
+import type { ShareRecord } from "./sync/internal/shares.ts";
 
 /** A folder this desktop syncs. */
 export interface SyncShare {
@@ -72,8 +63,15 @@ export interface SyncCaller {
   readonly program?: Program;
 }
 
-function share(rec: ShareRecord): SyncShare {
-  const me = currentKeys()?.signingPubkey;
+async function loadSyncInternals() {
+  const [sharesMod, keysMod] = await Promise.all([
+    import("./sync/internal/shares.ts"),
+    import("./identity/internal/keys.ts"),
+  ]);
+  return { sharesMod, keysMod };
+}
+
+function share(rec: ShareRecord, me: string | undefined): SyncShare {
   return {
     id: rec.id,
     name: rec.name,
@@ -86,7 +84,11 @@ function share(rec: ShareRecord): SyncShare {
 
 /** The folders this desktop syncs. */
 export async function shares(): Promise<SyncShare[]> {
-  return (await listShares()).map(share);
+  const remote = syncWorkerTransport();
+  if (remote) return remote.shares();
+  const { sharesMod, keysMod } = await loadSyncInternals();
+  const me = keysMod.current()?.signingPubkey;
+  return (await sharesMod.listShares()).map((rec) => share(rec, me));
 }
 
 /**
@@ -95,9 +97,16 @@ export async function shares(): Promise<SyncShare[]> {
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function createShare(name: string, options: SyncOptions = {}): Promise<SyncShare> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.createShare(name, options);
   await checkProgramMay(options.program, "sync");
+  const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
-    await createRecord({ name, ...(options.localRoot ? { localRoot: options.localRoot } : {}) }),
+    await sharesMod.createShare({
+      name,
+      ...(options.localRoot ? { localRoot: options.localRoot } : {}),
+    }),
+    keysMod.current()?.signingPubkey,
   );
 }
 
@@ -107,6 +116,8 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function joinShare(invite: string, options: SyncOptions = {}): Promise<SyncShare> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.joinShare(invite, options);
   let params: { secret: string; hostPubkey: string } | null = null;
   try {
     params = parseJoinParams(new URL(invite.trim()));
@@ -115,12 +126,14 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
   }
   if (!params) throw new Error("Sync.joinShare: that is not a sync invite.");
   await checkProgramMay(options.program, "sync");
+  const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
-    await joinRecord({
+    await sharesMod.joinShare({
       secret: params.secret,
       hostPubkey: params.hostPubkey,
       ...(options.localRoot ? { localRoot: options.localRoot } : {}),
     }),
+    keysMod.current()?.signingPubkey,
   );
 }
 
@@ -130,10 +143,13 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function invite(id: string, options: SyncCaller = {}): Promise<string> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.invite(id, options);
   await checkProgramMay(options.program, "sync");
-  const rec = await loadShare(id);
+  const { sharesMod } = await loadSyncInternals();
+  const rec = await sharesMod.loadShare(id);
   if (!rec) throw new Error(`Sync.invite: no share "${id}".`);
-  return inviteUrlFor(rec);
+  return sharesMod.inviteUrlFor(rec);
 }
 
 /**
@@ -142,16 +158,24 @@ export async function invite(id: string, options: SyncCaller = {}): Promise<stri
  * A program is asked once whether it may pair this desktop's folders with others.
  */
 export async function leaveShare(id: string, options: SyncCaller = {}): Promise<void> {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.leaveShare(id, options);
   await checkProgramMay(options.program, "sync");
-  await leaveRecord(id);
+  const { sharesMod } = await loadSyncInternals();
+  await sharesMod.leaveShare(id);
 }
 
 /** Pauses or resumes syncing the share `id` on this desktop. */
 export async function setSharePaused(id: string, paused: boolean): Promise<void> {
-  await pauseRecord(id, paused);
+  const remote = syncWorkerTransport();
+  if (remote) return remote.setSharePaused(id, paused);
+  const { sharesMod } = await loadSyncInternals();
+  await sharesMod.setSharePaused(id, paused);
 }
 
 /** Whether `path` is syncing now: "idle", "syncing-up" or "syncing-down". */
 export function pathState(path: string): string {
+  const remote = syncWorkerTransport();
+  if (remote) return remote.pathState(path);
   return getSyncStatus(path);
 }

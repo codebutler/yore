@@ -304,8 +304,24 @@ export function decisionSubject(key: string): SavedDecisionSubject {
 /** A saved permission choice ("ask" is the absence of one). */
 export type SavedPermission = "always" | "never";
 
+export interface PermissionsWorkerTransport {
+  loadPermissions(): Promise<Array<{ appId: string; value: SavedPermission }>>;
+  setPermission(appId: string, value: SavedPermission | "ask"): Promise<void>;
+}
+
+let permissionsTransport: PermissionsWorkerTransport | null = null;
+
+/** Install the remote permissions transport for an isolated app worker realm. */
+export function setPermissionsWorkerTransport(next: PermissionsWorkerTransport): () => void {
+  permissionsTransport = next;
+  return () => {
+    if (permissionsTransport === next) permissionsTransport = null;
+  };
+}
+
 /** The saved choices, sorted by app id: the Security panel's rows. */
 export async function loadPermissions(): Promise<Array<{ appId: string; value: SavedPermission }>> {
+  if (permissionsTransport) return permissionsTransport.loadPermissions();
   const { loadOrCreate } = await import("../../identity/internal/keys.ts");
   const map = ((await loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] || {}) as Record<
     string,
@@ -321,6 +337,7 @@ export async function loadPermissions(): Promise<Array<{ appId: string; value: S
 
 /** Saves one app's choice; "ask" forgets the saved one. */
 export async function setPermission(appId: string, value: SavedPermission | "ask"): Promise<void> {
+  if (permissionsTransport) return permissionsTransport.setPermission(appId, value);
   const { loadOrCreate, setPref } = await import("../../identity/internal/keys.ts");
   const cur = {
     ...((await loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as

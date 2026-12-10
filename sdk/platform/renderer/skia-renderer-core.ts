@@ -2028,6 +2028,19 @@ export class SkiaTree {
     return extents.extents;
   }
 
+  /** A rect holding `id`'s border box and every hit box under it that its
+   *  clips let through, at the current offsets: a point hit skips a subtree
+   *  whose bound misses its point. It is the painted extent (a superset of
+   *  the boxes), and only when the extents are current for this scene and
+   *  layout: a hit never pays for an extent walk. Null when not known or
+   *  unbounded (a transform or an animation on the path), and for a node
+   *  that paints nothing, which the hit rejects itself (hidden, not
+   *  visible, not laid out). */
+  hitBound(id: WidgetId): Rect | null {
+    if (!this.#extentsCurrent()) return null;
+    return this.#paintExtent(id) ?? null;
+  }
+
   /** Where `id` paints, with everything under it, at the current offsets. */
   #paintExtent(id: WidgetId): PaintExtent | undefined {
     const extent = this.#extentMap().map.get(id);
@@ -8811,6 +8824,19 @@ export class SkiaWidgetRenderer
       if (timed) visited++;
       // Not laid out yet (a threaded window): not drawn, so not hit.
       if (!tree.layout.has(id) || !this.#admits(tree, id, true)) return;
+      // Nothing under a node whose bound misses the point can be hit: a
+      // windowed grid's walk visits the tiles, not everything inside them.
+      // A bound exists only outside any transform, so the point here is in
+      // the same coordinates as the bound.
+      const bound = tree.hitBound(id);
+      if (
+        bound &&
+        (point.x < bound.left ||
+          point.x >= bound.right ||
+          point.y < bound.top ||
+          point.y >= bound.bottom)
+      )
+        return;
       const node = tree.scene.get(id);
       const item = tree.layout.get(id);
       const cannotInput = inputBlocked || node.state.control.enabled === false;

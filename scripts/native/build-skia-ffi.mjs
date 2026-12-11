@@ -46,16 +46,9 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
       throw new Error(`Changed native archive: ${entry.path}`);
   const native = join(repository, "sdk/platform/native/skia");
   const rustCrate = join(repository, "sdk/platform/native/yore-native");
-  const inputs = [
-    "abi.h",
-    "macos-peers.h",
-    "bindings.cc",
-    "paragraph-jobs.cc",
-    "svg.cc",
-    "fonts.mm",
-    "metal.mm",
-    "camera.mm",
-  ].map((name) => join(native, name));
+  const inputs = ["abi.h", "macos-peers.h", "bindings.cc", "svg.cc"].map((name) =>
+    join(native, name),
+  );
   const rustInputs = [
     "Cargo.toml",
     "Cargo.lock",
@@ -70,11 +63,16 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "src/macos/file_receive.rs",
     "src/macos/text_accessibility.rs",
     "src/macos/accessibility_tree.rs",
+    "src/skia/mod.rs",
+    "src/skia/sdl.rs",
+    "src/skia/gpu_time.rs",
+    "src/skia/camera.rs",
+    "src/skia/paragraph_jobs.rs",
+    "src/skia/metal.rs",
   ];
-  const rustFeatures = ["input", "pdfkit", "macos"];
+  const rustFeatures = ["input", "pdfkit", "macos", "skia"];
   if (angleSource) {
-    inputs.push(join(native, "../webgl/frames.h"), join(native, "../webgl/skia-image.mm"));
-    rustInputs.push("src/webgl.rs");
+    rustInputs.push("src/webgl.rs", "src/skia/webgl_image.rs");
     rustFeatures.push("webgl");
   }
   for (const name of rustInputs) inputs.push(join(rustCrate, name));
@@ -136,27 +134,20 @@ export function buildSkiaFfi({ cache, sdl, output = join(cache, "ffi"), angleCac
     "-DNDEBUG",
     "-fPIC",
     "-dynamiclib",
-    "-fobjc-arc",
     "-fvisibility=hidden",
     "-DSK_GANESH",
     "-DSK_METAL",
     "-DSK_UNICODE_ICU_IMPLEMENTATION",
     "-mmacosx-version-min=14.0",
     "-I" + source,
-    "-I" + join(sdl, "include"),
     join(native, "bindings.cc"),
-    join(native, "paragraph-jobs.cc"),
     join(native, "svg.cc"),
-    join(native, "fonts.mm"),
-    join(native, "metal.mm"),
-    join(native, "camera.mm"),
     `-Wl,-force_load,${rustArchive}`,
     ...archives.map((entry) => join(cache, entry.path)),
     "-L" + join(sdl, "lib"),
     "-lSDL3",
     "-Wl,-rpath," + join(sdl, "lib"),
   ];
-  if (angleSource) args.push(join(native, "../webgl/skia-image.mm"));
   for (const framework of [
     "Metal",
     "MetalKit",

@@ -19,6 +19,16 @@ rtc = []
 pdfkit = ["dep:objc2", "dep:block2", "dep:serde", "dep:serde_json"]
 webgl = ["dep:objc2", "dep:libc"]
 macos = ["dep:objc2", "objc2/exception", "dep:block2", "dep:libc", "dep:serde", "dep:serde_json"]
+skia = [
+  "input",
+  "macos",
+  "dep:objc2",
+  "objc2/exception",
+  "dep:block2",
+  "dep:libc",
+  "dep:serde",
+  "dep:serde_json",
+]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }

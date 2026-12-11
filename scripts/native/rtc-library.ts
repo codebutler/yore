@@ -10,6 +10,14 @@ import { dirname, join } from "node:path";
 
 const sha = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
+const shimSha = (repository: string) => {
+  const hash = createHash("sha256");
+  const crate = join(repository, "sdk/platform/native/yore-native");
+  for (const name of ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/rtc.rs"])
+    hash.update(readFileSync(join(crate, name)));
+  return hash.digest("hex");
+};
+
 /** The default place build-rtc.mjs writes the library. */
 export const DEFAULT_RTC_LIBRARY = join(
   homedir(),
@@ -35,8 +43,8 @@ export function nativeRtcLibrary(
       ? "the library changed after it was built"
       : provenance.manifestSha256 !== sha(join(repository, "vendor/libdatachannel/manifest.json"))
         ? "vendor/libdatachannel/manifest.json changed"
-        : provenance.shimSha256 !== sha(join(repository, "sdk/platform/native/rtc/yore-rtc.c"))
-          ? "sdk/platform/native/rtc/yore-rtc.c changed"
+        : provenance.shimSha256 !== shimSha(repository)
+          ? "sdk/platform/native/yore-native/src/rtc.rs changed"
           : null;
   return stale ? { unavailable: `${path} is stale: ${stale}; rebuild it` } : { path };
 }

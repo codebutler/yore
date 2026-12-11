@@ -436,7 +436,7 @@ YORE_EXPORT uint32_t ys_surface_snapshot_rect(uint32_t h, const int32_t *bounds,
 // Metal initialization; 4 fails the first poll; 5 creates the host with its
 // test hooks (ys_host_test) on.
 YORE_EXPORT uint32_t ys_host_create(int w, int h, int failStage, int flags) YORE_NOEXCEPT;
-/* An app with many windows (metal.mm MetalApp): SDL, the Metal device and the
+/* An app with many windows (yore-native/src/skia/metal.rs MetalApp): SDL, the Metal device and the
    Skia context they share, and one event queue. failStage as ys_host_create's,
    applied to each window. flags: 1, the GPU-time instrument for every window
    (YORE_SKIA_GPU_TIME=1), as in ys_host_create's flags; each window chooses
@@ -448,12 +448,12 @@ YORE_EXPORT int ys_app_close(uint32_t app) YORE_NOEXCEPT;
    now: allow != 0 lets the quit go on, 0 cancels it (a logout stops).
    Returns how many were waiting. */
 YORE_EXPORT int ys_app_reply_terminate(uint32_t app, int allow) YORE_NOEXCEPT;
-/* The app's menu bar (../macos/menu-bar.mm) from a JSON description
+/* The app's menu bar (yore-native/src/macos/menu_bar.rs) from a JSON description
    (sdk/platform/native/macos/menu-bar.ts). Choosing an item queues app event
    38 with its command id as the text; a key-down the menu bar takes is not
    also queued as a window's key. A many-window app's only. */
 YORE_EXPORT int ys_app_set_menu(uint32_t app, const uint8_t *json, size_t bytes) YORE_NOEXCEPT;
-/* Test-only, stage-5 apps (metal.mm): op 1 writes the main menu as JSON to
+/* Test-only, stage-5 apps (yore-native/src/skia/metal.rs): op 1 writes the main menu as JSON to
    out, 2 chooses the item at the JSON index path in `in`, 3 delivers the JSON
    key press in `in` as the system would. */
 YORE_EXPORT int ys_app_menu_test(uint32_t app, int op, const uint8_t *in, size_t inBytes,
@@ -485,7 +485,7 @@ YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uin
 YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
 /* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
-   the RGBA of (x, y) in the last presented drawable into out (metal.mm). */
+   the RGBA of (x, y) in the last presented drawable into out (yore-native/src/skia/metal.rs). */
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,
@@ -496,7 +496,7 @@ YORE_EXPORT int ys_host_resize(uint32_t h, int w, int height) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_capture(uint32_t h, int capture) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_relative_mouse(uint32_t h, int enabled) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_close(uint32_t h) YORE_NOEXCEPT;
-/* info: [buffer age 0|1, output surface handle or 0] (metal.mm). */
+/* info: [buffer age 0|1, output surface handle or 0] (yore-native/src/skia/metal.rs). */
 YORE_EXPORT uint32_t ys_frame_acquire(uint32_t h, uint32_t revision,
                                       int32_t *info, size_t bytes) YORE_NOEXCEPT;
 /* rects: count x [left, top, right, bottom] device px; count -1 = full,

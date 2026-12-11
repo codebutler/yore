@@ -1186,6 +1186,22 @@ headed install → cold boot → switch generation → Shut Down → rollback �
 chain in both memory modes, verifies that both installed disks survive repeated
 mode switches, and finishes with Reset → reseed while shared home data remains.
 
+### Debian acceptance CI & production channel verification (#2617)
+
+The production-backed `.github/workflows/linux-debian-e2e.yml` release lane runs
+`scripts/e2e/linux-debian.mjs` on `[self-hosted, linux, ARM64, lima]` with
+`bunx agent-browser` + SwiftShader against `python3 dev-server.py` and the live
+published Debian channel (`https://yore.computer`, with an optional
+`LINUX_DEBIAN_LOCAL_MIRROR=1` / `mirror_local` loopback HTTP range mirror via
+`scripts/e2e/lib/debian-image-mirror.mjs`). It covers cold boot, guest
+identity, `apt-get install -y cowsay` over the uplink, reload persistence, both
+Reset modes (keep/delete home), and engine-switching isolation with nix-wasm
+NOMMU, uploading screenshots, `report.json`, and `run.log`. Post-publish
+production checks against `https://yore.computer/packages/linux-debian/latest.json`
+confirmed the Worker `PACKAGES` R2 binding, `206 Partial Content` Range reads,
+CORS/preflight headers from preview origins, rclone `Content-Type` metadata, and
+a cold Debian boot through `sw.js`.
+
 ### `ninepd` — the guest's read-only 9P file server (nix-wasm; lights up /Linux)
 The pc half of issue #472 is fully landed and headless-verified (guest-9p
 client backend, /Linux mount lifecycle on vsock 1025, the live tray-menu

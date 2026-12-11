@@ -1,6 +1,6 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 // The native desktop's camera host (sdk/platform/camera.ts) over the native
-// library's camera (skia/camera.mm): SDL3 frames as RGBA copies, Apple
+// library's camera (yore-native/src/skia/camera.rs): SDL3 frames as RGBA copies, Apple
 // Vision's person mask computed off this thread. Every call is a short copy
 // on the OS main thread (the library's boundary requires it).
 //

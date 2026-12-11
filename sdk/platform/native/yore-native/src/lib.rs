@@ -17,5 +17,7 @@ pub mod pdfkit;
 #[cfg(feature = "rtc")]
 pub mod rtc;
 
+pub mod skia;
+
 #[cfg(all(feature = "webgl", target_os = "macos"))]
 pub mod webgl;

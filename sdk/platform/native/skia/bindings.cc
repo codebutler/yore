@@ -3,11 +3,21 @@
 #include "abi.h"
 #include "include/utils/SkParse.h"
 #include <cstring>
+#include "include/core/SkFontMgr.h"
 #include "include/core/SkMesh.h"
 #include "include/core/SkBlender.h"
+#include "include/gpu/GpuTypes.h"
+#include "include/gpu/ganesh/GrBackendSemaphore.h"
+#include "include/gpu/ganesh/GrBackendSurface.h"
+#include "include/gpu/ganesh/SkImageGanesh.h"
 #include "include/gpu/ganesh/SkMeshGanesh.h"
 #include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendContext.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendSemaphore.h"
+#include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
+#include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/ports/SkFontMgr_empty.h"
+#include "include/ports/SkFontMgr_mac_ct.h"
 #include "modules/skunicode/include/SkUnicode_icu.h"
 using namespace yore::skia;
 namespace yore::skia {
@@ -791,7 +801,7 @@ YORE_EXPORT uint32_t ys_text_style(const double *v, size_t vn,
               "invalid text-style record");
     }
     require(an % (2 * sizeof(double)) == 0, "invalid variation span");
-    auto p = std::make_shared<Style>();
+    auto p = std::make_shared<yore::skia::Style>();
     auto &t = p->style;
     t.setFontSize(v[0]);
     t.setFontStyle(
@@ -870,7 +880,7 @@ YORE_EXPORT uint32_t ys_builder_create(uint32_t fonts, uint32_t text,
                   n == 14 * sizeof(double) || n == 15 * sizeof(double)),
             "invalid paragraph-style record");
     ParagraphStyle style;
-    style.setTextStyle(get<Style>(text)->style);
+    style.setTextStyle(get<yore::skia::Style>(text)->style);
     if (v[0])
       style.turnHintingOff();
     style.setApplyRoundingHack(v[1]);
@@ -914,7 +924,7 @@ YORE_EXPORT int ys_builder_push(uint32_t h, uint32_t style) noexcept {
   return boundary<int>(-1, [&] {
     auto b = get<Builder>(h);
     b->pristine = false;
-    b->active().pushStyle(get<Style>(style)->style);
+    b->active().pushStyle(get<yore::skia::Style>(style)->style);
     return 1;
   });
 }
@@ -924,7 +934,7 @@ YORE_EXPORT int ys_builder_push_paint(uint32_t h, uint32_t style,
   return boundary<int>(-1, [&] {
     auto b = get<Builder>(h);
     b->pristine = false;
-    TextStyle text = get<Style>(style)->style;
+    TextStyle text = get<yore::skia::Style>(style)->style;
     text.setForegroundPaint(get<Paint>(foreground)->paint);
     text.setBackgroundPaint(get<Paint>(background)->paint);
     b->active().pushStyle(text);
@@ -1428,7 +1438,7 @@ YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) noexcept {
   return boundary<uint32_t>(0, [&] {
     auto r = get<Recorder>(h);
     require(r->active, "recording not begun");
-    auto p = std::make_shared<Picture>();
+    auto p = std::make_shared<yore::skia::Picture>();
     // The recording canvas is invalid from here, whatever happens next.
     r->active = nullptr;
     p->picture = r->recorder.finishRecordingAsPicture();
@@ -1438,12 +1448,12 @@ YORE_EXPORT uint32_t ys_recorder_finish(uint32_t h) noexcept {
 }
 YORE_EXPORT double ys_picture_bytes(uint32_t h) noexcept {
   return boundary<double>(NAN, [&] {
-    return double(get<Picture>(h)->picture->approximateBytesUsed());
+    return double(get<yore::skia::Picture>(h)->picture->approximateBytesUsed());
   });
 }
 YORE_EXPORT int ys_canvas_picture(uint32_t h, uint32_t picture) noexcept {
   return boundary<int>(-1, [&] {
-    auto p = get<Picture>(picture);
+    auto p = get<yore::skia::Picture>(picture);
     canvas(h)->drawPicture(p->picture);
     return 1;
   });
@@ -1457,3 +1467,442 @@ YORE_EXPORT int ys_canvas_matrix(uint32_t h, float *values, size_t n) noexcept {
     return 1;
   });
 }
+
+// ---------------------------------------------------------------------------
+// CoreText Skia font manager (migrated from fonts.mm as pure C++20)
+// ---------------------------------------------------------------------------
+namespace yore::skia {
+sk_sp<FontCollection> isolatedFonts(const Fonts &fonts) {
+  // Typeface is immutable/shareable; provider registries and paragraph caches
+  // are not. Each job gets its own registry, collection and fallback manager.
+  auto provider = sk_make_sp<TypefaceFontProvider>();
+  for (int i = 0; i < fonts.provider->countFamilies(); ++i) {
+    SkString family;
+    fonts.provider->getFamilyName(i, &family);
+    auto styles = fonts.provider->createStyleSet(i);
+    for (int j = 0; j < styles->count(); ++j)
+      provider->registerTypeface(styles->createTypeface(j), family);
+  }
+  auto collection = sk_make_sp<FontCollection>();
+  collection->setAssetFontManager(provider);
+  if (fonts.systemFallback) {
+    auto system = SkFontMgr_New_CoreText(nullptr);
+    require(bool(system), "CoreText font manager unavailable");
+    collection->setDefaultFontManager(std::move(system));
+    collection->enableFontFallback();
+  } else collection->disableFontFallback();
+  return collection;
+}
+} // namespace yore::skia
+
+// Private host font service. Registered asset families retain precedence;
+// CoreText supplies only characters absent from those authored stacks.
+YORE_EXPORT uint32_t ys_fonts_create_system() noexcept {
+  return boundary<uint32_t>(0, [] {
+    auto fonts = std::make_shared<Fonts>();
+    auto system = SkFontMgr_New_CoreText(nullptr);
+    require(bool(system), "CoreText font manager unavailable");
+    fonts->collection->setDefaultFontManager(std::move(system));
+    fonts->collection->enableFontFallback();
+    fonts->systemFallback = true;
+    return put(fonts);
+  });
+}
+
+// Named document fonts are explicitly admitted under a private alias. Never let
+// CoreText's missing-name fallback masquerade as a successfully resolved family.
+YORE_EXPORT int ys_fonts_register_system(uint32_t h, const char *family,
+                                         const char *alias) noexcept {
+  return boundary<int>(-1, [&] {
+    require(family && *family && alias && *alias, "invalid system font family or alias");
+    auto fonts = get<Fonts>(h);
+    require(fonts->systemFallback, "system font registration requires opt-in");
+    require(fonts->provider->matchFamily(alias)->count() == 0,
+            "font alias already registered");
+    auto system = SkFontMgr_New_CoreText(nullptr);
+    require(bool(system), "CoreText font manager unavailable");
+    auto styles = system->matchFamily(family);
+    if (styles->count() == 0) return 0;
+    // Prepare a replacement registry before publishing any newly admitted face.
+    auto provider = sk_make_sp<TypefaceFontProvider>();
+    for (int i = 0; i < fonts->provider->countFamilies(); ++i) {
+      SkString name;
+      fonts->provider->getFamilyName(i, &name);
+      auto existing = fonts->provider->createStyleSet(i);
+      for (int j = 0; j < existing->count(); ++j)
+        provider->registerTypeface(existing->createTypeface(j), name);
+    }
+    for (int i = 0; i < styles->count(); ++i) {
+      auto face = styles->createTypeface(i);
+      require(bool(face), "CoreText family face unavailable");
+      provider->registerTypeface(std::move(face), SkString(alias));
+    }
+    fonts->collection->clearCaches();
+    fonts->collection->setAssetFontManager(provider);
+    fonts->provider = std::move(provider);
+    return 1;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Internal C ABI bridge for yore-native Rust modules (hidden visibility)
+// ---------------------------------------------------------------------------
+namespace {
+struct ForeignObject : Object {
+  uint32_t tag = 0;
+  void *ptr = nullptr;
+  void (*dropFn)(void *) = nullptr;
+  const char *(*validateReleaseFn)(void *) = nullptr;
+
+  void validateRelease() override {
+    if (validateReleaseFn) {
+      if (const char *msg = validateReleaseFn(ptr)) require(false, msg);
+    }
+  }
+  ~ForeignObject() override {
+    if (dropFn && ptr) dropFn(ptr);
+  }
+};
+
+struct RustHost : Host {
+  void *rustHost = nullptr;
+  void (*dropFn)(void *) = nullptr;
+  GrDirectContext *grCtx = nullptr;
+  uint64_t deviceId = 0;
+  void (*flushFn)(void *rustHost, void *skSurface) = nullptr;
+
+  GrDirectContext *gpu() override { return grCtx; }
+  uint64_t gpuDeviceId() override { return deviceId; }
+  void flush(SkSurface *surface) override {
+    if (flushFn) flushFn(rustHost, surface);
+  }
+  ~RustHost() override {
+    if (dropFn && rustHost) dropFn(rustHost);
+  }
+};
+
+struct RustSurface : Surface {
+  void *frameCtx = nullptr;
+  void (*onEnd)(void *) = nullptr;
+  void (*onDrop)(void *) = nullptr;
+
+  void end() override {
+    if (ended) return;
+    Surface::end();
+    if (onEnd && frameCtx) onEnd(frameCtx);
+  }
+  ~RustSurface() override {
+    end();
+    if (onDrop && frameCtx) onDrop(frameCtx);
+  }
+};
+} // namespace
+
+extern "C" {
+
+void yore_skia_clear_error(void) noexcept { error[0] = 0; }
+
+void yore_skia_set_error(const char *msg) noexcept {
+  snprintf(error.data(), error.size(), "%s", msg ? msg : "native error");
+}
+
+uint32_t yore_skia_bytes_put(const uint8_t *data, size_t len, const char *failMsg) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto result = std::make_shared<Bytes>();
+    result->data = SkData::MakeWithCopy(data, len);
+    require(bool(result->data), failMsg ? failMsg : "bytes copy failed");
+    return put(result);
+  });
+}
+
+uint32_t yore_skia_foreign_put(uint32_t tag, void *ptr, void (*dropFn)(void *),
+                               const char *(*validateReleaseFn)(void *)) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto obj = std::make_shared<ForeignObject>();
+    obj->tag = tag;
+    obj->ptr = ptr;
+    obj->dropFn = dropFn;
+    obj->validateReleaseFn = validateReleaseFn;
+    return put(obj);
+  });
+}
+
+void *yore_skia_foreign_get(uint32_t h, uint32_t expectedTag) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto obj = get<ForeignObject>(h);
+    require(obj->tag == expectedTag, "wrong handle type");
+    return obj->ptr;
+  });
+}
+
+int yore_skia_handle_erase(uint32_t h) noexcept {
+  return static_cast<int>(handles.erase(h));
+}
+
+uint32_t yore_skia_host_put(void *rustHost, void (*dropFn)(void *), void *grCtx,
+                            uint64_t gpuDeviceId,
+                            void (*flushFn)(void *, void *)) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto obj = std::make_shared<RustHost>();
+    obj->rustHost = rustHost;
+    obj->dropFn = dropFn;
+    obj->grCtx = static_cast<GrDirectContext *>(grCtx);
+    obj->deviceId = gpuDeviceId;
+    obj->flushFn = flushFn;
+    return put(obj);
+  });
+}
+
+void *yore_skia_host_get(uint32_t h) noexcept {
+  return boundary<void *>(nullptr, [&] { return get<RustHost>(h)->rustHost; });
+}
+
+size_t yore_skia_host_use_count(uint32_t h) noexcept {
+  auto it = handles.find(h);
+  if (it == handles.end()) return 0;
+  return static_cast<size_t>(it->second.use_count());
+}
+
+void yore_skia_host_detach_ctx(uint32_t h) noexcept {
+  auto it = handles.find(h);
+  if (it == handles.end()) return;
+  if (auto host = std::dynamic_pointer_cast<RustHost>(it->second)) {
+    host->grCtx = nullptr;
+  }
+}
+
+void *yore_skia_mtl_context_create(const void *mtlDevice, const void *mtlQueue) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    GrMtlBackendContext backend;
+    backend.fDevice.reset(SkCFSafeRetain(mtlDevice));
+    backend.fQueue.reset(SkCFSafeRetain(mtlQueue));
+    auto ctx = GrDirectContexts::MakeMetal(backend);
+    require(bool(ctx), "Skia Metal unavailable");
+    ctx->setResourceCacheLimit(256 * 1024 * 1024);
+    return static_cast<void *>(ctx.release());
+  });
+}
+
+void yore_skia_mtl_context_destroy(void *rawCtx) noexcept {
+  if (!rawCtx) return;
+  sk_sp<GrDirectContext> ctx(static_cast<GrDirectContext *>(rawCtx));
+  ctx->flushAndSubmit(GrSyncCpu::kYes);
+  ctx->releaseResourcesAndAbandonContext();
+}
+
+void yore_skia_mtl_context_flush_sync(void *rawCtx) noexcept {
+  if (!rawCtx) return;
+  auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+  if (!ctx->abandoned()) ctx->flushAndSubmit(GrSyncCpu::kYes);
+}
+
+void yore_skia_mtl_context_flush_surface(void *rawCtx, void *rawSurface) noexcept {
+  if (!rawCtx) return;
+  static_cast<GrDirectContext *>(rawCtx)->flushAndSubmit(static_cast<SkSurface *>(rawSurface));
+}
+
+int yore_skia_mtl_context_abandoned(void *rawCtx) noexcept {
+  if (!rawCtx) return 1;
+  return static_cast<GrDirectContext *>(rawCtx)->abandoned() ? 1 : 0;
+}
+
+void yore_skia_mtl_context_abandon(void *rawCtx) noexcept {
+  if (!rawCtx) return;
+  static_cast<GrDirectContext *>(rawCtx)->abandonContext();
+}
+
+void *yore_skia_mtl_wrap_texture(void *rawCtx, const void *mtlTexture, int width,
+                                 int height) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+    GrMtlTextureInfo texture;
+    texture.fTexture.reset(SkCFSafeRetain(mtlTexture));
+    auto backend = GrBackendTextures::MakeMtl(width, height, skgpu::Mipmapped::kNo, texture);
+    auto surface = SkSurfaces::WrapBackendTexture(
+        ctx, backend, kTopLeft_GrSurfaceOrigin, 1, kBGRA_8888_SkColorType,
+        SkColorSpace::MakeSRGB(), nullptr);
+    require(bool(surface), "output texture wrapping failed");
+    return static_cast<void *>(surface.release());
+  });
+}
+
+void *yore_skia_mtl_wrap_drawable(void *rawCtx, const void *mtlTexture, int width,
+                                  int height) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto *ctx = static_cast<GrDirectContext *>(rawCtx);
+    GrMtlTextureInfo texture;
+    texture.fTexture.reset(SkCFSafeRetain(mtlTexture));
+    auto target = GrBackendRenderTargets::MakeMtl(width, height, texture);
+    auto surface = SkSurfaces::WrapBackendRenderTarget(
+        ctx, target, kTopLeft_GrSurfaceOrigin, kBGRA_8888_SkColorType,
+        SkColorSpace::MakeSRGB(), nullptr);
+    require(bool(surface), "drawable wrapping failed");
+    return static_cast<void *>(surface.release());
+  });
+}
+
+void yore_skia_surface_unref(void *rawSurface) noexcept {
+  SkSafeUnref(static_cast<SkSurface *>(rawSurface));
+}
+
+uint32_t yore_skia_surface_put(uint32_t hostH, void *rawSurface, int isFrame, void *frameCtx,
+                               void (*onEnd)(void *), void (*onDrop)(void *)) noexcept {
+  return boundary<uint32_t>(0, [&] {
+    auto s = std::make_shared<RustSurface>();
+    s->frameCtx = frameCtx;
+    s->onEnd = onEnd;
+    s->onDrop = onDrop;
+    s->host = get<Host>(hostH);
+    s->surface = sk_ref_sp(static_cast<SkSurface *>(rawSurface));
+    s->frame = isFrame != 0;
+    return put(s);
+  });
+}
+
+int yore_skia_surface_is_live(uint32_t surfaceH, const void *expectedRawSurface) noexcept {
+  auto it = handles.find(surfaceH);
+  if (it == handles.end()) return 0;
+  auto current = std::dynamic_pointer_cast<Surface>(it->second);
+  if (!current || current->ended || !expectedRawSurface) return 0;
+  return current->surface.get() == expectedRawSurface ? 1 : 0;
+}
+
+void yore_skia_surface_end_if_present(uint32_t surfaceH) noexcept {
+  auto it = handles.find(surfaceH);
+  if (it == handles.end()) return;
+  if (auto current = std::dynamic_pointer_cast<Surface>(it->second)) current->end();
+}
+
+int yore_skia_frame_inspect(uint32_t frameH, void **outFrameCtx, void **outSkSurface,
+                            int *outEnded, int *outPresented) noexcept {
+  return boundary<int>(0, [&] {
+    auto s = get<RustSurface>(frameH);
+    require(s->frame, "wrong handle type");
+    if (outFrameCtx) *outFrameCtx = s->frameCtx;
+    if (outSkSurface) *outSkSurface = s->surface.get();
+    if (outEnded) *outEnded = s->ended ? 1 : 0;
+    if (outPresented) *outPresented = s->presented ? 1 : 0;
+    return 1;
+  });
+}
+
+void yore_skia_frame_set_presented(uint32_t frameH) noexcept {
+  auto it = handles.find(frameH);
+  if (it == handles.end()) return;
+  if (auto s = std::dynamic_pointer_cast<RustSurface>(it->second)) s->presented = true;
+}
+
+int yore_skia_canvas_read_raw(uint32_t h, int x, int y, int w, int ht, uint8_t *pixels,
+                              size_t length, int alpha) noexcept {
+  return boundary<int>(-1, [&] {
+    const auto target = get<Canvas>(h);
+    if (target->owner && target->owner->host) mainThread();
+    require(alpha == 2 || alpha == 3, "invalid alpha type");
+    span(pixels, length, w, ht, size_t(w) * 4);
+    return target->target()->readPixels(rgba(w, ht).makeAlphaType(SkAlphaType(alpha)), pixels,
+                                        size_t(w) * 4, x, y)
+               ? 1
+               : 0;
+  });
+}
+
+int yore_skia_builder_isolate(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto b = get<Builder>(h);
+    require(b->pristine, "async isolation must precede builder commands");
+    const auto style = b->active().getParagraphStyle();
+    auto next = ParagraphBuilder::make(style, isolatedFonts(*b->fonts), SkUnicodes::ICU::Make());
+    require(bool(next), "isolated paragraph builder failed");
+    b->builder = std::move(next);
+    b->isolated = true;
+    return 1;
+  });
+}
+
+void *yore_skia_builder_take_raw(uint32_t h) noexcept {
+  return boundary<void *>(nullptr, [&] {
+    auto b = get<Builder>(h);
+    require(b->isolated, "paragraph job requires isolated font state");
+    b->active();
+    return static_cast<void *>(b->builder.release());
+  });
+}
+
+void yore_skia_builder_destroy_raw(void *rawBuilder) noexcept {
+  delete static_cast<ParagraphBuilder *>(rawBuilder);
+}
+
+void *yore_skia_paragraph_run_job(void *rawBuilder, float width, int mode, char *errBuf,
+                                  size_t errCap) noexcept {
+  std::unique_ptr<ParagraphBuilder> builder(static_cast<ParagraphBuilder *>(rawBuilder));
+  try {
+    auto paragraph = builder->Build();
+    require(bool(paragraph), "paragraph build failed");
+    paragraph->layout(1e6);
+    const float intrinsic = paragraph->getMaxIntrinsicWidth();
+    paragraph->layout(mode == 1 ? intrinsic : mode == 2 ? std::max(width, intrinsic) : width);
+    // Force UTF-16 discovery in the job, not on the first main-thread query.
+    std::vector<LineMetrics> lines;
+    paragraph->getLineMetrics(lines);
+    return static_cast<void *>(paragraph.release());
+  } catch (const std::exception &e) {
+    if (errBuf && errCap > 0) snprintf(errBuf, errCap, "%s", e.what());
+  } catch (...) {
+    if (errBuf && errCap > 0) snprintf(errBuf, errCap, "native exception");
+  }
+  return nullptr;
+}
+
+uint32_t yore_skia_paragraph_put_raw(void *rawParagraph) noexcept {
+  std::unique_ptr<Paragraph> paragraph(static_cast<Paragraph *>(rawParagraph));
+  return boundary<uint32_t>(0, [&] {
+    auto text = std::make_shared<Text>();
+    const auto handle = put(text);
+    text->paragraph = std::move(paragraph);
+    return handle;
+  });
+}
+
+void yore_skia_paragraph_destroy_raw(void *rawParagraph) noexcept {
+  delete static_cast<Paragraph *>(rawParagraph);
+}
+
+uint32_t yore_skia_borrow_metal_texture(uint32_t hostH, const void *mtlTexture, int width,
+                                        int height, const void *retainedMtlEvent,
+                                        uint64_t eventValue, int opaque,
+                                        void (*releaseFn)(void *), void *releaseCtx,
+                                        int *ownershipTransferred) noexcept {
+  if (ownershipTransferred) *ownershipTransferred = 0;
+  struct EventGuard {
+    const void *event;
+    ~EventGuard() {
+      if (event) CFRelease(event);
+    }
+  } eventGuard{retainedMtlEvent};
+  return boundary<uint32_t>(0, [&]() -> uint32_t {
+    auto host = get<Host>(hostH);
+    auto semaphore = GrBackendSemaphores::MakeMtl(eventGuard.event, eventValue);
+    if (!host->gpu()->wait(1, &semaphore, /*deleteSemaphoresAfterWait=*/false)) {
+      // Not waited: Skia did not take the reference; EventGuard releases it.
+      throw std::runtime_error("Skia cannot wait on the worker frame");
+    }
+    // Skia took the retained reference on successful wait.
+    eventGuard.event = nullptr;
+    GrMtlTextureInfo info;
+    info.fTexture.retain(mtlTexture);
+    auto backend = GrBackendTextures::MakeMtl(width, height, skgpu::Mipmapped::kNo, info);
+    if (ownershipTransferred) *ownershipTransferred = 1;
+    auto image = SkImages::BorrowTextureFrom(
+        host->gpu(), backend, kBottomLeft_GrSurfaceOrigin, kRGBA_8888_SkColorType,
+        opaque ? kOpaque_SkAlphaType : kPremul_SkAlphaType, SkColorSpace::MakeSRGB(),
+        releaseFn, releaseCtx);
+    // Skia invokes the release callback even when the import fails.
+    require(bool(image), "Skia cannot borrow the worker texture");
+    auto result = std::make_shared<Image>();
+    result->host = std::move(host);
+    result->image = std::move(image);
+    return put(result);
+  });
+}
+
+} // extern "C"

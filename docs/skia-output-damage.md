@@ -63,7 +63,7 @@ nothing about what a reused drawable holds, and guessing breaks the rule above.
 | --- | --- | --- | --- |
 | Browser, GPU | the WebGL backing canvas (never in the document, never cleared by compositing); `createCanvasPresentation` | a frame was presented on this presentation | first frame, resize, DPR change, WebGL context restore, 2D context loss/restore of the visible canvas |
 | Browser, software | the CPU surface behind the same presentation | same | same |
-| Native Metal | one persistent BGRA8 output texture per geometry revision (`metal.mm`, `outputMode`) that present copies into the drawable | the texture holds a complete presented frame | new texture (first frame, resize, new revision), a present under way |
+| Native Metal | one persistent BGRA8 output texture per geometry revision (`yore-native/src/skia/metal.rs`, `output_mode`) that present copies into the drawable | the texture holds a complete presented frame | new texture (first frame, resize, new revision), a present under way |
 | Native Metal, direct (`YORE_METAL_OUTPUT_TEXTURE=0`) | the drawable | never | always |
 | Headless / recording (`headless-window.ts`) | the retained raster | after the first frame on the same raster | raster reallocated, a host overlay installed (the recording cursor paints outside the damage, like wlroots' software cursor), the first frame after it is removed |
 | Static `frame:` targets | the target's surface | the target has completed a frame | `replaceFrameTarget`, an incomplete frame |

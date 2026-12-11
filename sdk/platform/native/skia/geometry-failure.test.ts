@@ -7,19 +7,21 @@ import {
   isPresentGeometryFailure,
 } from "./geometry-failure.ts";
 
-const metal = readFileSync(new URL("./metal.mm", import.meta.url), "utf8");
+const metal = readFileSync(new URL("../yore-native/src/skia/metal.rs", import.meta.url), "utf8");
 
-// The body of one exported C function, up to the next top-level export.
+// The body of one exported C function, up to the next `#[unsafe(no_mangle)]` export.
 function body(name: string): string {
-  const start = metal.indexOf(`YORE_EXPORT`, metal.indexOf(` ${name}(`) - 80);
+  const fnIndex = metal.indexOf(`fn ${name}(`);
+  expect(fnIndex).toBeGreaterThanOrEqual(0);
+  const start = metal.lastIndexOf("#[unsafe(no_mangle)]", fnIndex);
   expect(start).toBeGreaterThanOrEqual(0);
-  const end = metal.indexOf("\nYORE_EXPORT", start + 1);
+  const end = metal.indexOf("\n#[unsafe(no_mangle)]", fnIndex + 1);
   return metal.slice(start, end < 0 ? undefined : end);
 }
 
 // Messages may wrap onto the line after `require(`'s condition.
 const failures = (source: string) =>
-  [...source.matchAll(/require\([^;]*?"([^"]+)"\s*\)/gs)].map((match) => match[1]);
+  [...source.matchAll(/require\([^;]*?"([^"]+)"\s*,?\s*\)/gs)].map((match) => match[1]);
 
 test("acquire geometry failures are messages ys_frame_acquire raises", () => {
   const raised = failures(body("ys_frame_acquire"));

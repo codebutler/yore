@@ -3,7 +3,7 @@
 //! Replaces `sdk/platform/native/webgl/angle.mm` with the exact same `yw_*`
 //! C ABI (`sdk/platform/native/webgl/drawing-buffer.ts` and
 //! `worker-surfaces.ts`) plus `yw_surface_take_frame` / `yw_frame_release` for
-//! `sdk/platform/native/webgl/skia-image.mm`.
+//! `skia::webgl_image` (`ys_worker_surface_import`).
 //!
 //! A *surface* is opened by the desktop thread for one worker-owned Canvas; a
 //! worker binds one *context* to it and draws into a private drawing buffer
@@ -1700,7 +1700,7 @@ pub extern "C" fn yw_live() -> u32 {
     .unwrap_or(0)
 }
 
-/// Take a surface's newest published frame for `skia-image.mm`.
+/// Take a surface's newest published frame for `skia::webgl_image`.
 /// Returns 1 when a frame is written into `out`, 0 when nothing new arrived,
 /// or -1 on error (see `yw_error()`). Caller must release `out->handle` via
 /// `yw_frame_release` whenever this returns 1.

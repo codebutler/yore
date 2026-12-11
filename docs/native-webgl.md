@@ -45,7 +45,7 @@ cannot give a worker a canvas surface"), it is never silently faked.
 2. **Context.** The worker's `openWorkerWebGL(surface)` sees the descriptor,
    dynamically imports the native implementation, and binds one ANGLE context
    to the surface ([`drawing-buffer.ts`](../sdk/platform/native/webgl/drawing-buffer.ts),
-   [`angle.mm`](../sdk/platform/native/webgl/angle.mm)). WebGL's default
+   [`webgl.rs`](../sdk/platform/native/yore-native/src/webgl.rs)). WebGL's default
    framebuffer is a private drawing buffer (4× multisample when antialiased,
    depth/stencil per the context attributes).
 3. **Commit.** After drawing, the worker calls `view.commit()` *before* posting
@@ -56,7 +56,7 @@ cannot give a worker a canvas surface"), it is never silently faked.
    `commit()` does nothing; the browser presents at the end of the task.
 4. **Present.** The page's `commitCanvasWorkerFrame` reaches the renderer's
    `worker-frame-committed`, which takes the latest frame
-   ([`skia-image.mm`](../sdk/platform/native/webgl/skia-image.mm)): Skia's
+   ([`webgl_image.rs`](../sdk/platform/native/yore-native/src/skia/webgl_image.rs)): Skia's
    context *waits on the shared event on the GPU* (`GrDirectContext::wait`),
    then borrows the texture. Neither thread waits for the GPU, and nothing is
    read back to the CPU.

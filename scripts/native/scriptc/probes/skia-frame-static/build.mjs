@@ -133,14 +133,7 @@ log("sdl", sdlArchive, statSync(sdlArchive).size);
 //    ANGLE is left out.
 const native = join(repository, "sdk/platform/native/skia");
 const rustCrate = join(repository, "sdk/platform/native/yore-native");
-const sources = [
-  "bindings.cc",
-  "paragraph-jobs.cc",
-  "svg.cc",
-  "fonts.mm",
-  "metal.mm",
-  "camera.mm",
-].map((name) => join(native, name));
+const sources = ["bindings.cc", "svg.cc"].map((name) => join(native, name));
 const headers = ["abi.h", "macos-peers.h"].map((name) => join(native, name));
 const rustInputs = [
   "Cargo.toml",
@@ -156,6 +149,12 @@ const rustInputs = [
   "src/macos/file_receive.rs",
   "src/macos/text_accessibility.rs",
   "src/macos/accessibility_tree.rs",
+  "src/skia/mod.rs",
+  "src/skia/sdl.rs",
+  "src/skia/gpu_time.rs",
+  "src/skia/camera.rs",
+  "src/skia/paragraph_jobs.rs",
+  "src/skia/metal.rs",
 ].map((name) => join(rustCrate, name));
 const rustTarget = join(cache, "yore-native-target");
 const rustArchive = join(rustTarget, "release/libyore_native.a");
@@ -179,7 +178,7 @@ if (
       join(rustCrate, "Cargo.toml"),
       "--no-default-features",
       "--features",
-      "input,pdfkit,macos",
+      "input,pdfkit,macos,skia",
     ],
     {
       env: {
@@ -197,14 +196,12 @@ const flags = [
   "-O2",
   "-DNDEBUG",
   "-fPIC",
-  "-fobjc-arc",
   "-fvisibility=hidden",
   "-DSK_GANESH",
   "-DSK_METAL",
   "-DSK_UNICODE_ICU_IMPLEMENTATION",
   "-mmacosx-version-min=14.0",
   "-I" + join(skiaCache, "skia"),
-  "-I" + join(sdlStatic, "install/include"),
 ];
 const objects = join(cache, "objects");
 mkdirSync(objects, { recursive: true });

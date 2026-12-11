@@ -25,6 +25,7 @@
 // Lifetime: map-canvas.ts disposes the source when it stops showing its
 // dataset; nothing else does. DOM-free.
 
+import { createModuleWorker } from "../../sdk/lib/workers.ts";
 import { US_LONGITUDE_SCALE } from "./projection.ts";
 import type { LineBatch } from "./tiger/lines.ts";
 import { zoomFor } from "./street-draw.ts";
@@ -86,13 +87,13 @@ function contains(box: Box, inner: Box): boolean {
 }
 
 function spawnStreetWorker(): StreetWorkerLike {
-  const w = new Worker(new URL("./street-worker.ts", import.meta.url), { type: "module" });
+  const w = createModuleWorker(new URL("./street-worker.ts", import.meta.url));
   return {
     postMessage: (m) => {
       w.postMessage(m);
     },
     terminate: () => {
-      w.terminate();
+      void w.terminate();
     },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
       w.onmessage =

@@ -832,8 +832,9 @@ all eight Stage 3 Settings panels (`settings-security`,
 Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`), the four
 Stage 4b desktop apps (`omnia`, `beacon`, `mail`, `calendar`, plus
 `settings-sync` Folder Sync v2 worker verification), the two Stage 6a
-document editors (`text`, `sheet`), and the four Stage 6b-1 graphics &
-scripting editors (`brush`, `burst`, `scribe`, `wrench`)
+document editors (`text`, `sheet`), the four Stage 6b-1 graphics &
+scripting editors (`brush`, `burst`, `scribe`, `wrench`), the two Stage 6b-2
+rich-text editors (`page`, `slide`), and Stage 5 (`atlas`) all
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -855,12 +856,12 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Usage | **Worker by default** (#2703, Stage 4a) — scans through `sdk/system/files.ts` backed by the worker process VFS, paints its sunburst chart through the proxied `painterWorker.*` bridge (`remote-canvas-targets.ts` + `painter-event`), and forwards `capture-pointer` / `release-pointer`. |
 | Help | **Worker by default** (#2703, Stage 4a) — uses mirrored `APPS` `verbs`/`events`/`installedPath`/`scriptClass`, live `preferences` (`colorScheme`/`reducedMotion`) sync, `hostServices.files`, and worker-side `CodeEditor` read/write command handling in `RemoteRoot`/`ShadowTree`. |
 | Omnia | **Worker by default** (#2703, Stage 4b) — uses `packages.ensureDisc` with `CancelError` preservation across the worker RPC boundary (`__yorePackageCancel`) and the worker process VFS for corpus disc reads and `omnia:` URL routing. |
-| Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
+| Atlas | **Worker by default** (#2703, Stage 5) — uses `createModuleWorker` for its 6 nested dedicated workers (`route-worker`, `street-worker`, `places-worker`, `businesses-worker`, `history-worker`, `topo-worker`) under `sw.js`, `painterWorker.*` for `map-worker` & `ribbon-worker`, `WindowDocument`/`DocumentKind` support in `mountWorkerWindow` (`WindowHistory`, `WindowRevert`, `document.share`, `window-disposed`), bridged `wrenService` RPC with `AbortSignal` & `YoreError.code`, `vfs.isEjectable` sync bool, cross-process `atlas-directions` Mail preview (`mailPreviews.*`), `packages.ensureDisc`, `PrintHost`, `SpeechAudio`, `YoreLink` worker identity pubkey, `Escape`-only active keyboard grabs, cached `MapCanvas` origin reads, and `ShadowTree` move-before-retire ordering for `DockLayout` canvas preservation. |
 | Viewer | **Worker by default** (#2703, Stage 4a) — uses proxied `PdfEngine` (`pdf.*` + `pdf-password` prompt), proxied `MeshHost` (`mesh.*` + `mesh-event` for 3D `.obj` `MeshView`), `vfs.watch`/`unwatch` (`vfs-watch-event` for `followById`), read-only `DocumentCfg` + `documents.*` (`choose`/`launch`/`document-open`), `bindWindowMounts`, and `windows.*` single/group lifecycle RPCs. |
 | Text | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` + bidirectional `document-callback` (`beforeClose`, `exporter`, `draftBody`), mirrored `WindowHistory` / `WindowRevert` and document dirty/save-failure/participant state, `CodeEditor` history mirroring (`code-editor-history`), `CodeEditor.collaboration` Yjs CRDT + awareness worker↔main mirror, YoreLink over `rooms.*` + `identity.signSystem`, `clipboard.copyText` portable-link wrapping, main-thread `pdfExport.text`, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, `MirroredMenu.trailingIcon`, and awaited `scripting.ts` verbs. |
-| Page | Main for now (deferred to Stage 6b-2) — requires a full `RichTextEditor` worker protocol (42 command actions across async tasks, synchronous reads, and writes currently unbridged in `RemoteRoot`/`ShadowTree`) plus redesigning its five synchronous browser-event verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`, `onContextMenu`, § 5.1/§ 5.3) into declared policies (`PrintHost` and `urls.dispatchUrl` are now bridged as of Stage 6b-1). |
+| Page | **Worker by default** (#2703, Stage 6b-2) — uses the full `RichTextEditor` worker command bridge (46 actions across async tasks, growable SAB sync reads, and writes), declared synchronous browser-event verdict policies (`sdk/gui/internal/rich-text-policy.ts`), worker `edit.*` / `focus-owner` mirroring, `PrintHost`, and `urls.dispatchUrl`. |
 | Sheet | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` (`draftBody`, CSV/PDF `exporter`), main-thread `pdfExport.sheet` (`PdfExportHost.sheet`), mirrored `WindowHistory` (with timeline/undo/redo) / `WindowRevert`, document dirty/save-failure state, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, YoreLink over `rooms.*` + `identity.signSystem`, and `openUrl` `URL` rehydration. |
-| Slide | Main for now (deferred to Stage 6b-2) — depends on `RichTextEditor` (`SlideObjectView` in-place text editing, shared with Page) and caching `Artboard` per-mousemove `rect()` reads (`CanvasDrawing` sync pixel bridge, `CodeEditor` / `EditorChromeWidgets` / conditional `keyboard-grab`, `PrintHost`, `bindWasmHost`, `audio.beep`, `canvas.measureImage`, `urls.dispatchUrl`, `files.openEntry`, and `Window.sizeToContent()` are now bridged as of Stage 6b-1). |
+| Slide | **Worker by default** (#2703, Stage 6b-2) — uses the `RichTextEditor` worker bridge & declared policies (`SlideObjectView`), `Artboard` `#stageOrigin` hover caching, `workerWren: true`, `CanvasDrawing` SAB pixel bridge (`SlidePaintLayer`), `PrintHost`, `audio.beep`, `canvas.measureImage`, `Window.sizeToContent()`, and `keyboard-grab` (`slide-present`). |
 | Brush | **Worker by default** (#2703, Stage 6b-1) — uses the `CanvasDrawing` SAB synchronous pixel command bridge (`decodeImage`/`readPixels`/`writePixels`/`encodePng` with growable SAB overflow retry and async `when-ready`), `PdfExportHost.imageSources`, `Window.sizeToContent()` live `read-frame`, `lifecycle.onSuspend`, writable `DocumentCfg`, and mirrored `WindowHistory`/`WindowRevert`. |
 | Burst | **Worker by default** (#2703, Stage 6b-1) — uses `VectorCanvas` sync `measure` + async `rasterize` (`vector-canvas-png`), `canvasImage.measureImage`, `PrintHost` (`print` command), `WindowHost` / `DockFloatHost` (`windows.{setOwner,bringToFront}`), `CodeEditor` + `EditorChromeWidgets` + conditional `keyboard-grab`, writable `DocumentCfg`, and mirrored `WindowHistory`/`WindowRevert`. |
 | Scribe | **Worker by default** (#2703, Stage 6b-1) — uses `workerWren: true` (`sdk/wren/bootstrap-worker-bindings.ts` binding `fullGeneratedBindings` and `wrenWorkers` with `useBlobModuleWorkerShim` for nested VM workers under the service worker), `bindWasmHost`, `CodeEditor` live sync reads + `RemoteRoot.editing()` session tokenization + conditional `keyboard-grab` + `EditorLanguageService` worker factory, `audio.{beep,tone}`, `droplets.saveAsDroplet`, `documentHistory` (`nameVersion`/`restoreVersion`/`setHistoryHost`), and `WindowHost` / `DockFloatHost`. |
@@ -2327,7 +2328,146 @@ To support Glyphs and the Stage 3a Settings panels without touching core
     cross-process client API; Form, Code, Document, Tests, Live Preview, Make
     App, and Print targets all run in Wrench's worker.
 
+### Migrated in Stage 6b-2 (`page`, `slide`)
+
+- **Stage 6b-2 (shipped, worker by default):** `page`, `slide` — completing all
+  Stage 6 editors. Verified end-to-end in real Bun `Worker` tests
+  (`sdk/system/apps/internal/worker/worker-stage6b2-apps.test.ts`), unit tests
+  (`sdk/gui/internal/remote-root.test.ts`,
+  `sdk/gui/internal/widgets/artboard.test.ts`, `sdk/gui/setter-readers.test.ts`,
+  `sdk/wren/gen/`), and interactively in `agent-browser` on both default Skia
+  and `?renderer=dom` renderers with zero page errors and zero worker stalls.
+- **New worker bridges and declared policies:**
+  - **`RichTextEditor` worker command bridge (`RemoteRoot`, `ShadowTree`,
+    `app-worker-sync-read.ts`, `app-worker-protocol.ts`):** Exhaustively bridges
+    all 46 `RichTextAction`s across the worker boundary:
+    - **16 async task actions** (`load-html`, `receive-html`, `load-tree`,
+      `receive-tree`, `checkpoint-html`, `checkpoint-standalone-html`,
+      `checkpoint-tree`, `checkpoint-document`, `history-action`, `insert-html`,
+      `insert-embed`, `replace-embed`, `remove-embed`, `set-embed-layout`,
+      `replace-ranges`, `export-pdf`) settled via `rich-text-task-result`
+      messages.
+    - **18 synchronous reads** (`read-html`, `read-standalone-html`,
+      `read-plain-text`, `read-offset-text`, `read-length`, `read-selection`,
+      `read-selected-text`, `read-format-state`, `read-font-family`,
+      `read-font-size`, `read-block-tag`, `read-link`, `read-selected-embed`,
+      `read-embed-rect`, `read-history`, `is-empty`, `is-focused`, `tab`) via
+      the growable SharedArrayBuffer `sync-read-retry` channel
+      (`encodeSyncRenderResult` `case "rich-text"`).
+    - **12 fire-and-forget writes** (`set-html`, `format`, `format-block`,
+      `font-name`, `font-size`, `fore-color`, `insert-link`, `remove-link`,
+      `select-range`, `highlight-ranges`, `focus`, `clear-history`), with
+      built-in `Tab` evaluated once synchronously on main and suppressed on the
+      echoed worker `key` event (`#deliveringRichTextTab`).
+  - **Declared synchronous browser-event verdict policies
+    (`sdk/gui/internal/rich-text-policy.ts`, `RichTextEditor`, `ShadowTree`,
+    `RemoteRoot`, `apps/page/driver.ts`):** Moves the 5 synchronous browser
+    verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`,
+    `onContextMenu`) plus built-in `Tab` onto serializable declared policies
+    pushed via `rich-text-policy` before mounting patches and on runtime
+    mutation:
+    - `allowedLinkSchemes(...)`: synchronous `rich-text-url-policy` admission on
+      main.
+    - `handledLinkSchemes(...)`: synchronous `rich-text-link` consumption on
+      main while forwarding the click event to the worker (`urls.dispatchUrl`).
+    - `pastePolicy(...)`: synchronous `rich-text-paste` verdict on main (HTML vs
+      plain text, Shift plain-text override, portable `#link=` unwrapping for
+      declared schemes, editability gating).
+    - `keyPolicy(...)`: synchronous `key` verdicts on main (e.g., `Backspace` /
+      `Delete` returning `prevent-default` when `when: "embed-selected"`),
+      forwarding the key to the worker for embed removal.
+    - `rich-text-context-menu`: consumes synchronously on main whenever the
+      worker registered a context-menu listener, forwarding the event to open
+      the worker-built menu.
+  - **Worker `edit.*` command & focus-owner bridge (`RemoteRoot`, `ShadowTree`,
+    `Window`, `worker-service-proxies.ts`):** Mirrors main's focus owner
+    (`focus-owner`) into worker `RemoteRoot`s, installs non-key-listening
+    (`{ listenKeys: false }`) worker-side `edit.*` commands (`edit.undo`,
+    `edit.redo`, `edit.cut`, `edit.copy`, `edit.paste`, `edit.select-all`)
+    backed by focused widget `editOperations` and document history, and pushes
+    focused child `edit-takers` back to main shadow nodes so both worker
+    right-click menus (`apps/page/context-menu.ts`, `apps/slide/context-menu.ts`)
+    and main-thread Edit shortcuts/Command Palette stay in sync.
+  - **`apps/slide` seams & `Artboard` hover rect caching:**
+    - Caches `Artboard`'s `#stageOrigin` across pointer `move` events (single
+      `#stage.rect()` read instead of 3 per-handle `rect()` reads per
+      mousemove), invalidating on `enter`/`leave`/scroll/resize/layout/drag
+      transitions (`sdk/gui/internal/widgets/artboard.ts`).
+    - Enables `workerWren: true` in `apps/slide/manifest.ts` for Wren button
+      scripts and button script `CodeEditor` language services, and awaits
+      worker RPCs in `apps/slide/scripting.ts`.
+    - Reuses the Stage 6b-1 `CanvasDrawing` SAB bridge (`SlidePaintLayer`),
+      `PrintHost` (`slide.print`), `audio.beep`, `canvas.measureImage`,
+      `Window.sizeToContent()`, and `keyboard-grab` (`slide-present`).
+
+### Migrated in Stage 5 (`atlas`)
+
+- **Stage 5 (shipped, worker by default):** `atlas` — completing the final
+  remaining app on #2703. Verified end-to-end in a real Bun `Worker` test
+  (`sdk/system/apps/internal/worker/worker-stage5-atlas.test.ts`), unit tests
+  (`sdk/gui/internal/remote-root.test.ts`, `sdk/wren/gen/gen.test.ts`,
+  `apps/atlas/*.test.ts`), and interactively in `agent-browser` against the
+  production service-worker transpilation path (`python3 dev-server.py`) on both
+  default Skia and `?renderer=dom` renderers with zero worker stalls and zero
+  page errors (including multi-window drafts, pan/zoom, Find, Directions/route +
+  Fit Route, Overview + Layers + Itinerary + Strip Ribbon dock toggles, and
+  cross-process Mail `atlas-directions` preview with both Mail and Atlas running
+  in separate app workers).
+- **New worker bridges and runtime fixes:**
+  - **Nested module workers under `sw.js` (`apps/atlas/`):** Migrates all six
+    Atlas dedicated sub-workers (`route-worker.ts`, `street-worker.ts`,
+    `places-worker.ts`, `businesses-worker.ts`, `history-worker.ts`,
+    `topo-worker.ts`) from direct `new Worker(..., { type: "module" })` to
+    `createModuleWorker` (`sdk/lib/workers.ts`), so nested workers spawned from
+    inside the app worker use the Blob module-worker shim under `sw.js` while
+    remaining direct module workers under Vite dev and Bun. `map-worker.ts` and
+    `ribbon-worker.ts` run through the existing `painterWorker.*` bridge.
+    `manifest.ts`'s `onRemove: removeStreetIndexes` stays on main when
+    Add/Remove Programs uninstalls a disc and accesses the same origin OPFS.
+  - **`WindowDocument` / `DocumentKind` support & multi-window disposal
+    (`sdk/system/apps/internal/worker/app-worker.ts`, `app-worker-client.ts`,
+    `app-worker-protocol.ts`):** `mountWorkerWindow` now detects
+    `WindowDocument` instances (`sdk/lib/documents.ts`), constructs the worker
+    `Window` with `{ frame, document: windowDoc }` before the `windows.mount`
+    RPC so `DocumentKind.#attach` installs `documentWindowConfig`,
+    `WindowHistory`, `WindowRevert`, and `document.share`, forwards the
+    serialized `DocumentCfg` + `instanceKey` + `label`, configures
+    `windowSystem(win).configure({ app, instanceKey })`, and re-syncs pre-mount
+    history/revert state once `reply.ref` is assigned. Main also posts
+    `window-disposed` when a mounted shadow window is disposed so multi-window
+    document apps tear down their per-window worker resources (`DocumentKind`
+    and `win.own` cleanups) on individual window close.
+  - **Worker `wrenService` RPC bridge (`app-worker.ts`, `app-worker-client.ts`,
+    `app-worker-protocol.ts`, `sdk/wren/gen/program.ts`):** Publishes worker
+    `wrenService` method names in the `created` handshake and exposes a main
+    proxy that forwards calls via `wren-service`, forwards `AbortSignal`
+    cancellation via `__yoreAbortId` + `rpc-abort`, and preserves
+    `YoreError.code` across the worker boundary (`reply.errorCode`). Removes the
+    obsolete `sdk/wren/gen/program.ts` guard that rejected `worker:` manifests
+    with a `wrenService`.
+  - **Sync VFS `isEjectable` & worker `YoreLink` identity pubkey
+    (`app-worker.ts`, `app-worker-protocol.ts`, `sdk/net/yorelink.ts`):** Adds
+    `"isEjectable"` to `sync-vfs-bool` so `isEjectable` works synchronously in
+    worker VFS callers (Atlas disc-status/eject), and updates `sdk/net/yorelink.ts`
+    `connect()` to fall back to `identityWorkerTransport()?.currentIdentity()?.pubkey`
+    so `.trip` YoreLink sharing inside a worker mints invites with the real
+    signing pubkey.
+  - **`ShadowTree` move-before-retire ordering (`sdk/gui/internal/shadow-tree.ts`):**
+    Skips early `detachForDisposal` for any retired ancestor that still holds a
+    surviving descendant moved by a `children` patch in the same batch (e.g.,
+    `DockLayout` rebuilding split shells around a live `Canvas`). Preserves
+    O(N) bulk disposal for unrescued subtrees (Glyphs) while ensuring renderers
+    attach the moving subtree to its new parent before forgetting the retiring
+    ancestor, preventing worker canvas surfaces from being torn down on dock
+    panel toggles.
+  - **Explicit `keys` allowlist on `pushHandler` & `MapCanvas` origin caching
+    (`sdk/platform/keyboard.ts`, `app-worker.ts`, `apps/atlas/map-canvas.ts`):**
+    Adds optional `keys?: readonly string[]` to `KeyboardRegistrationOptions` so
+    `atlas-measure` and `atlas-callout` only claim `Escape` while their Atlas
+    window is active, and caches `canvasEl.measure()` / overview drag origins
+    across `pointermove` and wheel bursts to avoid per-event synchronous SAB
+    round-trips.
+
 ### Remaining on #2703
 
-- **Stage 5 (Catalog & package apps):** `atlas`.
-- **Stage 6b-2 (Rich-text editors):** `page`, `slide`.
+None — all Stages 3–6 apps in #2703 now run in app workers by default.

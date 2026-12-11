@@ -13,6 +13,7 @@
 // A worker that dies or reports an error is terminated and respawned; after
 // MAX_RESPAWNS failures with no answer between, the source stops. DOM-free.
 
+import { createModuleWorker } from "../../sdk/lib/workers.ts";
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
 import type { BizMark, BusinessAnswer, BusinessCard, BusinessSearch } from "./businesses/model.ts";
 import type { BusinessesMeta } from "./businesses/format.ts";
@@ -42,13 +43,13 @@ export interface BusinessesClient {
 type Unproject = (sx: number, sy: number) => [number, number];
 
 function spawnBusinessesWorker(): StreetWorkerLike {
-  const w = new Worker(new URL("./businesses-worker.ts", import.meta.url), { type: "module" });
+  const w = createModuleWorker(new URL("./businesses-worker.ts", import.meta.url));
   return {
     postMessage: (m) => {
       w.postMessage(m);
     },
     terminate: () => {
-      w.terminate();
+      void w.terminate();
     },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
       w.onmessage =

@@ -867,6 +867,44 @@ class RichTextEditor is Widget {
   // one there is, when none is given: a Wrench form's editor).
   construct new(profile as "word-processor" or "text-box")
 
+  // Allow links whose URL scheme is in `schemes` (lowercase scheme names).
+  // Evaluated synchronously by the host without blocking on the program's
+  // thread.
+  allowedLinkSchemes as List(of String)
+
+  // Allow links whose URL scheme is in `schemes` (lowercase scheme names).
+  // Evaluated synchronously by the host without blocking on the program's
+  // thread.
+  allowedLinkSchemes=(value as List(of String))
+
+  // Schemes whose link clicks the program intercepts synchronously
+  // (preventing the editor's default navigation) and handles asynchronously
+  // in `onLinkClick`.
+  handledLinkSchemes as List(of String)
+
+  // Schemes whose link clicks the program intercepts synchronously
+  // (preventing the editor's default navigation) and handles asynchronously
+  // in `onLinkClick`.
+  handledLinkSchemes=(value as List(of String))
+
+  // Declared synchronous paste policy evaluated during keyboard paste so the
+  // host can answer without blocking on the program's thread. Pass `null` to
+  // clear it.
+  pastePolicy as RichTextPastePolicy or Null
+
+  // Declared synchronous paste policy evaluated during keyboard paste so the
+  // host can answer without blocking on the program's thread. Pass `null` to
+  // clear it.
+  pastePolicy=(value as RichTextPastePolicy)
+
+  // Declared synchronous keydown verdict rules evaluated on the host before
+  // relaying the key to `onKeys`.
+  keyPolicy as List(of RichTextKeyPolicyRule)
+
+  // Declared synchronous keydown verdict rules evaluated on the host before
+  // relaying the key to `onKeys`.
+  keyPolicy=(value as List(of RichTextKeyPolicyRule))
+
   // Capture accepted editing work for persistence. Later input belongs to a
   // later checkpoint; callers must retain request order when writing
   // snapshots.
@@ -1023,6 +1061,37 @@ class RichTextEditor is Widget {
 
   // Float an embed left or right, or put it inline, then await presentation.
   setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String
+
+  // Allow links whose URL scheme is in `schemes` (lowercase scheme names).
+  // Evaluated synchronously by the host without blocking on the program's
+  // thread.
+  allowedLinkSchemes(schemes as List(of String)) as RichTextEditor
+
+  // The custom link schemes allowed by `allowedLinkSchemes`.
+  getAllowedLinkSchemes() as List(of String)
+
+  // Schemes whose link clicks the program intercepts synchronously
+  // (preventing the editor's default navigation) and handles asynchronously
+  // in `onLinkClick`.
+  handledLinkSchemes(schemes as List(of String)) as RichTextEditor
+
+  // The link schemes intercepted by `handledLinkSchemes`.
+  getHandledLinkSchemes() as List(of String)
+
+  // Declared synchronous paste policy evaluated during keyboard paste so the
+  // host can answer without blocking on the program's thread. Pass `null` to
+  // clear it.
+  pastePolicy(policy as RichTextPastePolicy) as RichTextEditor
+
+  // The declared paste policy (`pastePolicy`), or null when none is set.
+  getPastePolicy() as RichTextPastePolicy or Null
+
+  // Declared synchronous keydown verdict rules evaluated on the host before
+  // relaying the key to `onKeys`.
+  keyPolicy(rules as List(of RichTextKeyPolicyRule)) as RichTextEditor
+
+  // The declared keydown verdict rules (`keyPolicy`).
+  getKeyPolicy() as List(of RichTextKeyPolicyRule)
 
   // Whether the text can be edited.
   setEditable(editable as Bool) as RichTextEditor
@@ -1878,6 +1947,37 @@ class RichTextEmbedInfo {
 
   // Where it is on screen.
   rect as Rect
+}
+
+// Declared paste policy evaluated synchronously during keyboard paste.
+class RichTextPastePolicy {
+  // How non-Shift paste handles clipboard content: - `"default"`: let the
+  // editor apply its built-in default - `"html"`: insert `sample.html` when
+  // present - `"plain"`: always insert `sample.text` as plain text
+  mode as "default" or "html" or "plain"
+
+  // When Shift is held, insert `sample.text` as plain text.
+  plainTextOnShift as Bool or Null
+
+  // When plain text (without HTML or Shift) is a portable link wrapper
+  // (`…#link=<encoded>`), unwrap it to the inner URL if its scheme is in this
+  // lowercase list.
+  unwrapLinkSchemes as List(of String) or Null
+
+  // When true, return `"default"` while the editor is read-only.
+  requireEditable as Bool or Null
+}
+
+// One declared synchronous key verdict rule for a RichTextEditor.
+class RichTextKeyPolicyRule {
+  // Key name (`KeyboardEvent.key`, e.g. `"Backspace"`, `"Delete"`).
+  key as String
+
+  // Condition evaluated synchronously against the editor's live state.
+  when as "always" or "embed-selected" or Null
+
+  // Synchronous verdict returned before the key event is relayed.
+  response as "consume" or "prevent-default"
 }
 
 // An edit the user made: its kind (`insertText`, `deleteContentBackward`…),

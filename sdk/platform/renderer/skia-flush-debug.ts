@@ -39,9 +39,18 @@ interface FlushStats {
 }
 
 let stats: FlushStats | null | undefined;
-/** The sample a host's switch was collecting when it was unbound: a dump at
- *  exit, after the host's seams are released, still reports it. */
-let retired: FlushStats | null = null;
+
+// The sample of a watch whose switch was unbound since. A host's seam
+// releases can run before its exit handler dumps the watch (a standalone
+// app's frame profile), so the dump still reports what was collected.
+let ended: FlushStats | null = null;
+
+/** Stop counting: the answer is decided again on the next flush, and the
+ *  sample so far stays for `dump()`. */
+function decideAgain(): void {
+  if (stats) ended = stats;
+  stats = undefined;
+}
 
 // A host's own switch (native: `YORE_SKIA_FLUSH_DEBUG=1`), bound by its root
 // like the output-damage kill switch: this module never reads a host's
@@ -54,12 +63,11 @@ let boundSwitch: (() => boolean) | null = null;
  *  the unbind. */
 export function bindFlushDebugSwitch(on: () => boolean): () => void {
   boundSwitch = on;
-  stats = undefined;
+  decideAgain();
   return () => {
     if (boundSwitch !== on) return;
     boundSwitch = null;
-    retired = stats ?? null;
-    stats = undefined;
+    decideAgain();
   };
 }
 
@@ -75,7 +83,10 @@ function enabled(): FlushStats | null {
     // browser boot does).
   }
   stats = on ? fresh() : null;
-  if (stats) install();
+  if (stats) {
+    ended = null;
+    install();
+  }
   return stats;
 }
 
@@ -102,10 +113,11 @@ function install(): void {
   };
   (globalThis as { yoreSkiaFlush?: unknown }).yoreSkiaFlush = {
     reset() {
+      ended = null;
       stats = fresh();
     },
     dump() {
-      const s = stats ?? retired;
+      const s = stats ?? ended;
       if (!s) throw new Error("Skia flush diagnostics are not initialized");
       const callers = [...s.callers].sort((a, b) => b[1] - a[1]).slice(0, 20);
       const summary = {

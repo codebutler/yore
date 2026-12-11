@@ -539,16 +539,19 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
 }
 
 /** Native Yoga from `library` when it loads, else `fallback` (the wasm
- *  engine): no library is not an error (a bundle built without `--yoga`),
- *  and one that does not load (another bridge ABI, a broken file) is said
- *  once on stderr rather than taking the app down. `load` is the loader
- *  (a test passes its own). */
+ *  engine). A Bun bundle always carries the library (build-app.ts builds
+ *  it), so a missing one, or one that does not load (another bridge ABI, a
+ *  broken file), is said once on stderr rather than taking the app down.
+ *  `load` is the loader (a test passes its own). */
 export function nativeYogaOr(
   library: string,
   fallback: LayoutYogaEngine,
   load: (path: string) => LayoutYogaEngine = bunYogaEngine,
 ): LayoutYogaEngine {
-  if (!existsSync(library)) return fallback;
+  if (!existsSync(library)) {
+    console.warn(`[yoga] no native Yoga library at ${library}: laying out with wasm Yoga`);
+    return fallback;
+  }
   try {
     return load(library);
   } catch (error) {

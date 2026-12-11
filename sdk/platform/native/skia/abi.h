@@ -278,6 +278,7 @@ YORE_EXPORT int ys_paragraph_paint(uint32_t h, uint32_t c, float x,
                                    float y) YORE_NOEXCEPT;
 YORE_EXPORT double ys_surface_width(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT double ys_surface_height(uint32_t h) YORE_NOEXCEPT;
+YORE_EXPORT int ys_surface_gpu_backed(uint32_t h) YORE_NOEXCEPT;
 YORE_EXPORT int ys_surface_flush(uint32_t h) YORE_NOEXCEPT;
 /* alpha: 3 Unpremul (documents), 2 Premul (yore.skia.damageVerify's scratch
    comparisons). */

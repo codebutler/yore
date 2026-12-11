@@ -572,6 +572,34 @@ export const membersRichTextEditor = (o: M.RichTextEditor): ClassImpl<typeof D.R
         o.setEmbedSelected(nul(a.embedId));
       },
       setEmbedLayout: async (a, _c) => await o.setEmbedLayout(a.embedId, a.layout),
+      allowedLinkSchemes: (a, _c) => {
+        o.allowedLinkSchemes([...a.schemes]);
+      },
+      getAllowedLinkSchemes: (_a, _c) => {
+        const r = o.getAllowedLinkSchemes();
+        return [...r];
+      },
+      handledLinkSchemes: (a, _c) => {
+        o.handledLinkSchemes([...a.schemes]);
+      },
+      getHandledLinkSchemes: (_a, _c) => {
+        const r = o.getHandledLinkSchemes();
+        return [...r];
+      },
+      pastePolicy: (a, _c) => {
+        o.pastePolicy(((r) => ({ ...compact(r) }))(a.policy));
+      },
+      getPastePolicy: (_a, _c) => {
+        const r = o.getPastePolicy();
+        return nul(r);
+      },
+      keyPolicy: (a, _c) => {
+        o.keyPolicy(a.rules.map((x) => ((r) => ({ ...compact(r) }))(x)));
+      },
+      getKeyPolicy: (_a, _c) => {
+        const r = o.getKeyPolicy();
+        return r.map((x) => x);
+      },
       setEditable: (a, _c) => {
         o.setEditable(a.editable);
       },

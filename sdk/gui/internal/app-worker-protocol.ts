@@ -42,6 +42,8 @@ import type { CodeEditorHistory } from "../../platform/renderer/code-editor-cont
 import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
+import type { RichTextDeclaredPolicy } from "./rich-text-policy.ts";
+import type { EditOperation } from "./widgets/widget.ts";
 
 export interface MirroredMenu {
   readonly token: number;
@@ -246,13 +248,32 @@ export type WorkerMessage =
       readonly window: WindowRef;
       readonly intent: WorkerChromeIntent;
     }
-  /** An answer to a main → worker `rpc`. */
+  /** Declared synchronous verdict policies for a RichTextEditor (§ 5.1 / § 5.3). */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-policy";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+      readonly policy: RichTextDeclaredPolicy;
+    }
+  /** Standard Edit operations offered by the focused worker widget subtree. */
+  | {
+      readonly seq: number;
+      readonly kind: "edit-takers";
+      readonly window: WindowRef;
+      readonly focusedId: WidgetId | null;
+      readonly operations: readonly EditOperation[];
+      readonly claimsEditingKeys: boolean;
+    }
+  /** An answer to a main → worker `rpc` or `wren-service`. */
   | {
       readonly seq: number;
       readonly kind: "reply";
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** Optional `YoreError.code` preserved across worker RPCs. */
+      readonly errorCode?: string;
     }
   /** A service call that runs on main (vfs, apps, dialog…). */
   | {
@@ -281,6 +302,8 @@ export type WorkerMessage =
       readonly kind: "created";
       readonly to: number;
       readonly methods: readonly string[];
+      /** Methods published on `instance.wrenService`, if any. */
+      readonly wrenServiceMethods?: readonly string[];
     }
   /** Mount a floating overlay root (menu, popover, listbox, tooltip) on main. */
   | {
@@ -329,11 +352,11 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
-  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath`) answered via SAB. */
+  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath` / `isEjectable`) answered via SAB. */
   | {
       readonly seq: number;
       readonly kind: "sync-vfs-bool";
-      readonly method: "isWritablePath" | "isSharedPath";
+      readonly method: "isWritablePath" | "isSharedPath" | "isEjectable";
       readonly path: string;
       readonly sync: SharedArrayBuffer;
     }
@@ -738,6 +761,28 @@ export type MainMessage =
       readonly to: number;
       readonly result: RenderResult;
     }
+  /** Settled outcome of an async RichTextEditor task command. */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: true;
+      readonly value: unknown;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: false;
+      readonly error: string;
+    }
+  /** Focused widget inside a window, mirrored from main's focus scope. */
+  | {
+      readonly seq: number;
+      readonly kind: "focus-owner";
+      readonly window: WindowRef;
+      readonly id: WidgetId | null;
+    }
   /** Main applied the worker's `patches` message `handled`. */
   | {
       readonly seq: number;
@@ -958,6 +1003,25 @@ export type MainMessage =
       readonly id: string;
       readonly cursor: unknown;
       readonly yoreSelections: unknown;
+    }
+  /** A main-side window was disposed; the worker disposes its mirror window. */
+  | {
+      readonly seq: number;
+      readonly kind: "window-disposed";
+      readonly window: WindowRef;
+    }
+  /** Invoke a method published on the app instance's `wrenService`. */
+  | {
+      readonly seq: number;
+      readonly kind: "wren-service";
+      readonly method: string;
+      readonly args: readonly unknown[];
+    }
+  /** Abort a previously forwarded `AbortSignal` on an in-flight RPC. */
+  | {
+      readonly seq: number;
+      readonly kind: "rpc-abort";
+      readonly abortId: number;
     }
   /** The answer to a service call. */
   | {

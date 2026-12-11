@@ -60,7 +60,14 @@ import {
   type WindowHost,
 } from "../../../../gui/internal/host-services.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
+import { WindowDocument } from "../../../../gui/internal/document.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import { YoreError } from "../../../../std/errors.ts";
+import {
+  getWindowHistory,
+  getWindowRevert,
+} from "../../../windows/internal/window-policy-state.ts";
+import { windowsWorkerTransport } from "../../../windows/internal/transport.ts";
 import {
   createSyncBoolRead,
   createSyncRectRead,
@@ -458,7 +465,11 @@ function createWorkerEnvironment(
   const kb = new UiKeyboard();
   workerKeyboard = kb;
   let nextGrabId = 0;
-  const activeGrabs: Array<{ readonly id: number; readonly name: string }> = [];
+  const activeGrabs: Array<{
+    readonly id: number;
+    readonly name: string;
+    readonly keys?: readonly string[];
+  }> = [];
   let lastGrabSignature = "";
   const syncGrab = (): void => {
     if (activeGrabs.length === 0) {
@@ -470,7 +481,7 @@ function createWorkerEnvironment(
     }
     const keys = new Set<string>();
     for (const grab of activeGrabs) {
-      for (const key of keysForGrab(grab.name)) keys.add(key);
+      for (const key of grab.keys ?? keysForGrab(grab.name)) keys.add(key);
     }
     const sorted = [...keys].sort();
     const signature = sorted.join("\0");
@@ -478,9 +489,9 @@ function createWorkerEnvironment(
     lastGrabSignature = signature;
     post({ kind: "keyboard-grab", active: true, keys: sorted });
   };
-  const trackGrab = (name: string, dispose: () => void): (() => void) => {
+  const trackGrab = (name: string, dispose: () => void, keys?: readonly string[]): (() => void) => {
     const id = ++nextGrabId;
-    activeGrabs.push({ id, name });
+    activeGrabs.push({ id, name, ...(keys ? { keys } : {}) });
     syncGrab();
     let active = true;
     return () => {
@@ -497,12 +508,12 @@ function createWorkerEnvironment(
       name: string,
       handler: Parameters<UiKeyboard["push"]>[1],
       opts?: Parameters<UiKeyboard["push"]>[2],
-    ) => trackGrab(name, kb.push(name, handler, opts)),
+    ) => trackGrab(name, kb.push(name, handler, opts), opts?.keys),
     pushRoute: (
       name: string,
       factory: Parameters<UiKeyboard["pushRoute"]>[1],
       opts?: Parameters<UiKeyboard["pushRoute"]>[2],
-    ) => trackGrab(name, kb.pushRoute(name, factory, opts)),
+    ) => trackGrab(name, kb.pushRoute(name, factory, opts), opts?.keys),
   });
   const env = new UiEnvironment(
     {
@@ -605,29 +616,58 @@ async function mountWorkerWindow(
   if (!existingWin && manifest.app !== appId)
     throw new Error(`Window app ${manifest.app} does not match ${appId}`);
   // Only values cross: the callables and the toolkit objects stay here.
+  const windowDoc = manifest.document instanceof WindowDocument ? manifest.document : null;
+  const docCfgInput: DocumentCfg | null =
+    manifest.document && !(manifest.document instanceof WindowDocument) ? manifest.document : null;
+  const prebuiltWin =
+    existingWin ??
+    (windowDoc
+      ? new Window({
+          frame: {
+            name: manifest.title,
+            label: manifest.label,
+            noResize: manifest.noResize,
+            noMaximize: manifest.noMaximize,
+            noMinimize: manifest.noMinimize,
+            noClose: manifest.noClose,
+            utility: manifest.utility,
+            compact: manifest.compact,
+            minimized: manifest.minimized,
+          },
+          document: windowDoc,
+        })
+      : null);
+  const shownDoc = windowDoc && prebuiltWin ? documentWindowConfig(prebuiltWin) : {};
+  const chromeCfg: DocumentCfg | null = docCfgInput ?? shownDoc.document ?? null;
+  const effectiveInstanceKey = manifest.instanceKey ?? shownDoc.instanceKey;
   const plain: Record<string, unknown> = { ...manifest };
   if (existingWin) plain.app = appId;
   for (const key of ["setup", "onClose", "body", "sheet", "document"])
     Reflect.deleteProperty(plain, key);
+  if (effectiveInstanceKey !== undefined) plain.instanceKey = effectiveInstanceKey;
+  if (windowDoc && prebuiltWin && manifest.label === undefined) plain.label = prebuiltWin.label();
   if (manifest.sheet instanceof Window) {
     const sheetRef = windowRefOf(manifest.sheet);
     if (sheetRef !== null) plain.sheetRef = sheetRef;
   }
-  if (manifest.document != null) {
+  if (chromeCfg != null) {
     if (!serviceProxies)
       throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
-    plain.document = serviceProxies.serializeDocumentCfg(manifest.document as DocumentCfg);
+    plain.document = serviceProxies.serializeDocumentCfg(chromeCfg);
   }
   const { setup, onClose } = manifest;
   const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
     "windows",
     "mount",
-    [plain, { hadOnClose: typeof onClose === "function", hasDocument: manifest.document != null }],
+    [plain, { hadOnClose: typeof onClose === "function", hasDocument: chromeCfg != null }],
   );
   const existing = windows.get(reply.ref);
-  if (existing && !reply.fresh && !existingWin) return existing.window;
+  if (existing && !reply.fresh && !existingWin) {
+    if (prebuiltWin && prebuiltWin !== existing.window) prebuiltWin.dispose();
+    return existing.window;
+  }
   const win =
-    existingWin ??
+    prebuiltWin ??
     new Window({
       frame: {
         name: manifest.title,
@@ -661,7 +701,7 @@ async function mountWorkerWindow(
     root,
     beforeClose: new Set(),
     singleton: manifest.singleton === true,
-    instanceKey: manifest.instanceKey ?? null,
+    instanceKey: effectiveInstanceKey ?? null,
     onClose: onClose ?? null,
     mounted: true,
   };
@@ -669,8 +709,13 @@ async function mountWorkerWindow(
   root.attach();
   windowSystem(win).configure({
     app: appId,
-    ...(manifest.instanceKey !== undefined ? { instanceKey: manifest.instanceKey } : {}),
+    ...(effectiveInstanceKey !== undefined ? { instanceKey: effectiveInstanceKey } : {}),
   });
+  // Sync history/revert installed on a WindowDocument window before its ref existed.
+  const preHistory = getWindowHistory(win);
+  if (preHistory) windowsWorkerTransport()?.setWindowHistory(win, preHistory);
+  const preRevert = getWindowRevert(win);
+  if (preRevert) windowsWorkerTransport()?.setWindowRevert(win, preRevert);
   const declare = (chords: readonly string[]) =>
     post({ kind: "keymap", window: reply.ref, chords });
   onWindowKeymap(win, declare);
@@ -766,7 +811,10 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
   vfs.folder = (name) => folders.folder(name as FolderName);
   vfs.appDataFolder = (id) => folders.appDataFolder(id as string);
   vfs.appDataRoot = () => folders.appDataRoot();
-  const syncVfsBool = (method: "isWritablePath" | "isSharedPath", rawPath: unknown): boolean => {
+  const syncVfsBool = (
+    method: "isWritablePath" | "isSharedPath" | "isEjectable",
+    rawPath: unknown,
+  ): boolean => {
     const path = typeof rawPath === "string" ? rawPath : "";
     if (!path) return false;
     if (typeof SharedArrayBuffer === "function") {
@@ -778,7 +826,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
         /* Fall back to local prefix policy if SAB wait is unavailable. */
       }
     }
-    if (method === "isSharedPath") return false;
+    if (method === "isSharedPath" || method === "isEjectable") return false;
     try {
       const homeDir = folders.folder("home");
       const trashDir = folders.folder("trash");
@@ -794,6 +842,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
   };
   vfs.isWritablePath = (path) => syncVfsBool("isWritablePath", path);
   vfs.isSharedPath = (path) => syncVfsBool("isSharedPath", path);
+  vfs.isEjectable = (path) => syncVfsBool("isEjectable", path);
   return Object.freeze({
     appId,
     // The app as a program; its end is the page's quit of this app. The
@@ -1284,6 +1333,7 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
 // ── Messages ──────────────────────────────────────────────────────────
 
 let instance: AppInstance | null = null;
+const activeRpcAborts = new Map<number, AbortController>();
 let releaseAppWorkers: (() => Promise<void>) | null = null;
 let releaseAppAudioAssets: (() => void) | null = null;
 let releaseAppCompression: (() => void) | null = null;
@@ -1291,6 +1341,8 @@ let releaseAppCompression: (() => void) | null = null;
 async function releaseAppServices(): Promise<void> {
   try {
     procAbort.abort();
+    for (const controller of activeRpcAborts.values()) controller.abort();
+    activeRpcAborts.clear();
     for (const tid of procIntervals) clearInterval(tid);
     procIntervals.clear();
     for (const tid of procTimeouts) clearTimeout(tid);
@@ -1342,6 +1394,65 @@ async function releaseServicesAfterFailure(error: unknown): Promise<never> {
     throw new AggregateError([error, retirement], "App and nested worker teardown failed");
   }
   throw error;
+}
+
+function resolveAbortArgs(args: readonly unknown[]): {
+  readonly resolved: unknown[];
+  readonly cleanup: () => void;
+} {
+  const ownedIds: number[] = [];
+  const resolved = args.map((arg) => {
+    if (
+      arg &&
+      typeof arg === "object" &&
+      !Array.isArray(arg) &&
+      "__yoreAbortId" in arg &&
+      typeof (arg as { __yoreAbortId?: unknown }).__yoreAbortId === "number"
+    ) {
+      const abortId = (arg as { __yoreAbortId: number }).__yoreAbortId;
+      const controller = new AbortController();
+      activeRpcAborts.set(abortId, controller);
+      ownedIds.push(abortId);
+      return controller.signal;
+    }
+    return arg;
+  });
+  return {
+    resolved,
+    cleanup: () => {
+      for (const id of ownedIds) activeRpcAborts.delete(id);
+    },
+  };
+}
+
+function postRpcError(to: number, error: unknown): void {
+  const message = String((error as { message?: unknown } | null | undefined)?.message ?? error);
+  const errorCode: string | undefined =
+    error instanceof YoreError && typeof error.code === "string" ? error.code : undefined;
+  post({
+    kind: "reply",
+    to,
+    error: message,
+    ...(errorCode !== undefined ? { errorCode } : {}),
+  });
+}
+
+async function handleWrenService(method: string, args: readonly unknown[]): Promise<unknown> {
+  if (!instance) throw new Error("app worker has no instance yet");
+  const service = (instance as { wrenService?: unknown }).wrenService;
+  if (!service || typeof service !== "object")
+    throw new YoreError("app instance publishes no wrenService", "UNKNOWN_APP");
+  const target = (service as Record<string, unknown>)[method];
+  if (typeof target !== "function")
+    throw new YoreError(`app wrenService has no ${method}`, "UNKNOWN_APP");
+  const { resolved, cleanup } = resolveAbortArgs(args);
+  try {
+    return await (target as (...a: unknown[]) => unknown).apply(service, resolved);
+  } finally {
+    cleanup();
+    for (const remote of windows.values()) remote.root.flush();
+    for (const overlay of overlays.values()) overlay.flush();
+  }
 }
 
 async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
@@ -1424,7 +1535,19 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   const methods = Object.keys(instance).filter(
     (name) => typeof (instance as Record<string, unknown>)[name] === "function",
   );
-  post({ kind: "created", to: message.seq, methods });
+  const rawWrenService = (instance as { wrenService?: unknown }).wrenService;
+  const wrenServiceMethods =
+    rawWrenService && typeof rawWrenService === "object"
+      ? Object.keys(rawWrenService).filter(
+          (name) => typeof (rawWrenService as Record<string, unknown>)[name] === "function",
+        )
+      : [];
+  post({
+    kind: "created",
+    to: message.seq,
+    methods,
+    ...(wrenServiceMethods.length ? { wrenServiceMethods } : {}),
+  });
 }
 
 function handleMessage(message: MainMessage): void {
@@ -1461,13 +1584,42 @@ function handleMessage(message: MainMessage): void {
             }
             post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
           },
-          (error: unknown) =>
-            post({
-              kind: "reply",
-              to: message.seq,
-              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
-            }),
+          (error: unknown) => {
+            postRpcError(message.seq, error);
+          },
         );
+      return;
+    }
+    case "wren-service": {
+      const started = wallMs();
+      void Promise.resolve()
+        .then(() => handleWrenService(message.method, message.args))
+        .then(
+          (result) => {
+            post({ kind: "reply", to: message.seq, result });
+            post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
+          },
+          (error: unknown) => {
+            postRpcError(message.seq, error);
+          },
+        );
+      return;
+    }
+    case "rpc-abort": {
+      const controller = activeRpcAborts.get(message.abortId);
+      activeRpcAborts.delete(message.abortId);
+      controller?.abort();
+      return;
+    }
+    case "window-disposed": {
+      const remote = windows.get(message.window);
+      if (!remote) return;
+      remote.mounted = false;
+      if (remote.window.lifecycle !== "disposed") remote.window.dispose();
+      else {
+        windows.delete(message.window);
+        remote.root.dispose();
+      }
       return;
     }
     case "reply": {
@@ -1870,6 +2022,19 @@ function handleMessage(message: MainMessage): void {
     case "result":
       for (const remote of windows.values()) remote.root.deliverResult(message.to, message.result);
       for (const overlay of overlays.values()) overlay.deliverResult(message.to, message.result);
+      return;
+    case "rich-text-task-result": {
+      const outcome = message.ok
+        ? ({ ok: true, value: message.value } as const)
+        : ({ ok: false, error: message.error } as const);
+      for (const remote of windows.values())
+        remote.root.deliverRichTextTaskResult(message.to, outcome);
+      for (const overlay of overlays.values())
+        overlay.deliverRichTextTaskResult(message.to, outcome);
+      return;
+    }
+    case "focus-owner":
+      windows.get(message.window)?.root.applyFocusOwner(message.id);
       return;
   }
 }

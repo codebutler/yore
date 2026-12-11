@@ -263,6 +263,24 @@ export function encodeSyncRenderResult(result: RenderResult): {
         meta0: 0,
         meta1: 0,
       };
+    case "rich-text": {
+      const inner = result.result.type;
+      if (
+        inner === "string-task" ||
+        inner === "nullable-string-task" ||
+        inner === "tree-task" ||
+        inner === "document-snapshot-task" ||
+        inner === "bytes-task"
+      ) {
+        return null;
+      }
+      return {
+        kind: SYNC_RESULT_JSON,
+        bytes: encodeSyncJson(result),
+        meta0: 0,
+        meta1: 0,
+      };
+    }
     default:
       return null;
   }

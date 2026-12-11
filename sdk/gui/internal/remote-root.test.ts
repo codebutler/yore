@@ -37,6 +37,9 @@ import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
+import { RichTextEditor } from "./widgets/rich-text-editor.ts";
+import { claimsEditingKeys } from "./edit-operations.ts";
+import { bindClipboardHost } from "../../platform/clipboard.ts";
 import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
@@ -199,6 +202,12 @@ function harness(
         intents.push(data.intent);
         if (data.intent.type !== "open-palette") shadow.applyWindowIntent(data.intent);
         break;
+      case "rich-text-policy":
+        shadow.applyRichTextPolicy(data.id, data.policy);
+        break;
+      case "edit-takers":
+        shadow.applyEditTakers(data.focusedId, data.operations, data.claimsEditingKeys);
+        break;
     }
   };
   // The worker's end.
@@ -271,6 +280,15 @@ function harness(
         break;
       case "result":
         root.deliverResult(data.to, data.result);
+        break;
+      case "rich-text-task-result":
+        root.deliverRichTextTaskResult(
+          data.to,
+          data.ok ? { ok: true, value: data.value } : { ok: false, error: data.error },
+        );
+        break;
+      case "focus-owner":
+        root.applyFocusOwner(data.id);
         break;
     }
   };
@@ -397,6 +415,58 @@ test("a moved child survives disposal of its former parent in the same batch", a
     expect(h.shadowOf(newRow.id).childNodes).toEqual([shadowChild]);
     expect(shadowChild.lifecycle).toBe("mounted");
     expect(widgetKernel(shadowChild).state.content.text).toBe("moved");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("moving a nested descendant out of a retiring ancestor updates the destination before detaching the ancestor", async () => {
+  const h = harness();
+  try {
+    const shellHost = new TestWidgetNode("box");
+    const oldRoot = new TestWidgetNode("box");
+    const oldInner = new TestWidgetNode("box");
+    const pane = new TestWidgetNode("box");
+    const content = new Text("canvas-host");
+    pane.append(content);
+    oldInner.append(pane);
+    oldRoot.append(oldInner);
+    shellHost.append(oldRoot);
+    h.remote.append(shellHost);
+    await h.settle();
+
+    // Phase 1 (DockLayout pattern): attach new empty shell alongside oldRoot.
+    const newRoot = new TestWidgetNode("box");
+    const newInner = new TestWidgetNode("box");
+    newRoot.append(newInner);
+    shellHost.append(newRoot);
+    await h.settle();
+
+    const shadowShellHost = h.shadowOf(shellHost.id);
+    const shadowNewInner = h.shadowOf(newInner.id);
+    const shadowPane = h.shadowOf(pane.id);
+    const shadowContent = h.shadowOf(content.id);
+
+    // Phase 2: move surviving pane into newInner, then dispose oldRoot in one batch.
+    newInner.append(pane);
+    oldRoot.dispose();
+    await h.settle();
+
+    expect(shadowNewInner.childNodes).toEqual([shadowPane]);
+    expect(shadowPane.childNodes).toEqual([shadowContent]);
+    expect(shadowContent.lifecycle).toBe("mounted");
+
+    const applied = h.renderer.batches.at(-1);
+    if (!applied)
+      throw new Error("expected final renderer batch for dock-layout move-then-dispose");
+    const destIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowNewInner.id,
+    );
+    const hostIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowShellHost.id,
+    );
+    expect(destIdx).toBeGreaterThanOrEqual(0);
+    expect(hostIdx).toBeGreaterThan(destIdx);
   } finally {
     h.dispose();
   }
@@ -2185,4 +2255,370 @@ test("Stage 6b-1: RemoteRoot.whenReady awaits main renderer readiness, not only 
   await waiting;
   expect(settled).toBe(true);
   h.dispose();
+});
+
+test("Stage 6b-2: RichTextEditor async tasks, growable SAB sync reads, and writes bridge across RemoteRoot/ShadowTree", async () => {
+  const h = harness({ name: "rich-text-commands" });
+  try {
+    const editor = new RichTextEditor("word-processor");
+    h.remote.child(editor);
+    await h.settle();
+
+    // 1. Fire-and-forget writes forward to main's renderer with translated shadow ID.
+    const shadowEditor = h.shadowOf(editor.id);
+    editor.format("bold");
+    editor.setHighlights([{ from: 0, to: 5 }], 0);
+    editor.setEditable(false);
+    editor.setEditable(true);
+    await h.settle();
+    const richCommands = h.renderer.commands.filter((c) => c.type === "rich-text");
+    expect(richCommands.some((c) => c.id === shadowEditor.id && c.action.type === "format")).toBe(
+      true,
+    );
+    expect(
+      richCommands.some((c) => c.id === shadowEditor.id && c.action.type === "set-highlights"),
+    ).toBe(true);
+
+    // 2. Sync reads via growable SAB (including overflow retry on >64KB HTML payload!).
+    const hugeHtml = `<p>${"A".repeat(80_000)}</p>`;
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string", value: hugeHtml },
+    });
+    expect(editor.getHtml()).toBe(hugeHtml);
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 7, direction: "forward" } },
+    });
+    expect(editor.selection()).toEqual({ from: 2, to: 7, direction: "forward" });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "format-state", value: { active: ["bold", "italic"], block: "H1" } },
+    });
+    expect(editor.formatState(["bold", "italic"])).toEqual({
+      active: ["bold", "italic"],
+      block: "H1",
+    });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "embed",
+        value: {
+          id: "emb-1",
+          kind: "clipart",
+          from: 3,
+          rect: { left: 10, top: 20, right: 50, bottom: 60, width: 40, height: 40 },
+        },
+      },
+    });
+    expect(editor.selectedEmbed()?.id).toBe("emb-1");
+
+    // 3. Async task actions resolve across MessageChannel (string, nullable-string, tree, document, bytes) and propagate rejections.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("<p>Admitted</p>") },
+    });
+    expect(await editor.loadHtml("<p>Admitted</p>")).toBe("<p>Admitted</p>");
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "nullable-string-task", value: Promise.resolve("emb-2") },
+    });
+    expect(await editor.replaceEmbed("emb-1", "<svg></svg>")).toBe("emb-2");
+
+    const sampleTree = {
+      type: "document" as const,
+      namespace: null,
+      attributes: {},
+      childNodes: [],
+    };
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "tree-task", value: Promise.resolve(sampleTree) },
+    });
+    expect(await editor.checkpointTree()).toEqual(sampleTree);
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "document-snapshot-task",
+        value: Promise.resolve({ html: "<p>Snap</p>", tree: sampleTree }),
+      },
+    });
+    expect(await editor.checkpointDocument()).toEqual({ html: "<p>Snap</p>", tree: sampleTree });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "bytes-task", value: Promise.resolve(new Uint8Array([37, 80, 68, 70])) },
+    });
+    expect(Array.from(await editor.exportPdf())).toEqual([37, 80, 68, 70]);
+
+    let rejectTask!: (error: Error) => void;
+    const failingTask = new Promise<string>((_resolve, reject) => {
+      rejectTask = reject;
+    });
+    void failingTask.catch(() => {});
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: failingTask },
+    });
+    const pendingCheckpoint = editor.checkpointHtml();
+    rejectTask(new Error("admission refused"));
+    let rejectedMessage = "";
+    try {
+      await pendingCheckpoint;
+    } catch (error) {
+      rejectedMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(rejectedMessage).toBe("admission refused");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("Stage 6b-2: RichTextEditor declared policies answer synchronously on main without blocking on worker IPC", async () => {
+  const h = harness({ name: "rich-text-policies" });
+  try {
+    const editor = new RichTextEditor("word-processor")
+      .allowedLinkSchemes(["page", "mail"])
+      .handledLinkSchemes(["page", "mail"])
+      .pastePolicy({
+        mode: "html",
+        plainTextOnShift: true,
+        unwrapLinkSchemes: ["page", "mail"],
+        requireEditable: true,
+      })
+      .keyPolicy([
+        { key: "Backspace", when: "embed-selected", response: "prevent-default" },
+        { key: "Delete", when: "embed-selected", response: "prevent-default" },
+      ]);
+
+    const pastedInWorker: string[] = [];
+    const clickedLinks: string[] = [];
+    const contextMenus: Array<{ x: number; y: number; selectedText: string }> = [];
+    const workerKeys: string[] = [];
+    editor.onPaste((sample) => {
+      pastedInWorker.push(sample.html || sample.text);
+      return "default";
+    });
+    editor.onLinkClick((href) => {
+      clickedLinks.push(href);
+      return true;
+    });
+    editor.onContextMenu((req) => {
+      contextMenus.push({ x: req.x, y: req.y, selectedText: req.selectedText });
+    });
+    editor.onKeys((k) => {
+      workerKeys.push(k.key);
+    });
+
+    h.remote.child(editor);
+    await h.settle();
+    const shadowEditor = h.shadowOf(editor.id);
+
+    // 1. Custom link URL policy answered synchronously on main.
+    expect(
+      h.renderer.emit({ type: "rich-text-url-policy", id: shadowEditor.id, href: "page:doc-1" }),
+    ).toEqual({ type: "rich-text-url-policy", allowed: true });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-url-policy",
+        id: shadowEditor.id,
+        href: "javascript:alert(1)",
+      }),
+    ).toEqual({ type: "rich-text-url-policy", allowed: false });
+
+    // 2. Paste policy answered synchronously on main (HTML, Shift plain, portable #link= unwrap, read-only) AND relayed.
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: { text: "hi", html: "<b>hi</b>", shift: false },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertHtml: "<b>hi</b>" } });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: { text: "hi", html: "<b>hi</b>", shift: true },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertText: "hi" } });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: {
+          text: "https://example.test/yore/#link=mail%3Aalice%40example",
+          html: "",
+          shift: false,
+        },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertText: "mail:alice@example" } });
+    await h.settle();
+    expect(pastedInWorker).toEqual([
+      "<b>hi</b>",
+      "<b>hi</b>",
+      "https://example.test/yore/#link=mail%3Aalice%40example",
+    ]);
+
+    // 3. Link click: internal scheme consumed synchronously & relayed; external scheme ignored.
+    expect(
+      h.renderer.emit({ type: "rich-text-link", id: shadowEditor.id, href: "page:123" }),
+    ).toEqual({
+      type: "consume",
+    });
+    expect(
+      h.renderer.emit({ type: "rich-text-link", id: shadowEditor.id, href: "https://example.com" }),
+    ).toEqual({
+      type: "ignored",
+    });
+    await h.settle();
+    expect(clickedLinks).toEqual(["page:123"]);
+
+    // 4. Context menu: consumed synchronously on main & relayed to worker.
+    h.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 500, bottom: 400, width: 500, height: 400 },
+    });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-context-menu",
+        id: shadowEditor.id,
+        sample: {
+          clientX: 120,
+          clientY: 80,
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+          selection: { from: 0, to: 5, direction: "forward" },
+          selectedText: "Hello",
+          link: null,
+          embed: null,
+          editable: true,
+        },
+      }),
+    ).toEqual({ type: "consume" });
+    await h.settle();
+    expect(contextMenus).toEqual([{ x: 120, y: 80, selectedText: "Hello" }]);
+
+    // 5. Key policy: Backspace with selected embed returns prevent-default synchronously; without embed returns ignored.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "embed",
+        value: {
+          id: "emb-1",
+          kind: "clipart",
+          from: 0,
+          rect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+        },
+      },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Backspace",
+        code: "Backspace",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "prevent-default" });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "embed", value: null },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Backspace",
+        code: "Backspace",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "ignored" });
+
+    // 6. Built-in Tab runs synchronously once on main (not duplicated in worker).
+    const tabCommandsBefore = h.renderer.commands.filter(
+      (c) => c.type === "rich-text" && c.action.type === "tab",
+    ).length;
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "boolean", value: true },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "consume" });
+    await h.settle();
+    const tabCommandsAfter = h.renderer.commands.filter(
+      (c) => c.type === "rich-text" && c.action.type === "tab",
+    ).length;
+    expect(tabCommandsAfter - tabCommandsBefore).toBe(1);
+    expect(workerKeys).toEqual(["Backspace", "Backspace", "Tab"]);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("Stage 6b-2: worker edit.* commands track focused RichTextEditor and mirror onto main ShadowNode", async () => {
+  const unbindClip = bindClipboardHost({
+    readText: () => Promise.resolve(null),
+    readRich: () => Promise.resolve(null),
+    writeText: () => Promise.resolve(true),
+    writeImage: () => Promise.resolve(true),
+    readImage: () => Promise.resolve(null),
+  });
+  const h = harness({ name: "rich-text-edit-cmds" });
+  try {
+    const editor = new RichTextEditor("word-processor");
+    h.remote.child(editor);
+    await h.settle();
+    const shadowEditor = h.shadowOf(editor.id);
+
+    // ShadowNode for RichTextEditor claims editing keys on main.
+    expect(claimsEditingKeys(shadowEditor)).toBe(true);
+
+    // Worker window exposes edit.* commands without colliding on window-chrome.
+    expect(h.remote.command("edit.copy")).not.toBeNull();
+    expect(h.remote.command("edit.select-all")).not.toBeNull();
+    expect(h.chrome.every((m) => m.commands.every((c) => !c.id.startsWith("edit.")))).toBe(true);
+
+    // Focus editor + report non-empty selection -> edit.copy becomes enabled in worker and mirrored to main shadow node.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "history", value: { undo: [{ id: 1, label: "Typing" }], redo: [] } },
+    });
+    editor.focus();
+    h.emit({
+      type: "rich-text-selection",
+      id: shadowEditor.id,
+      selection: { from: 0, to: 4, direction: "forward" },
+    });
+    await h.settle();
+
+    expect(h.remote.command("edit.copy")?.isEnabled()).toBe(true);
+    expect(h.remote.command("edit.select-all")?.isEnabled()).toBe(true);
+    expect(
+      (shadowEditor as unknown as { getEditOperations(): readonly string[] }).getEditOperations(),
+    ).toContain("copy");
+  } finally {
+    h.dispose();
+    unbindClip();
+  }
 });

@@ -1,4 +1,5 @@
 import { requiredValue as checkedInvariant } from "../../../../platform/required-value.ts";
+import { YoreError } from "../../../../std/errors.ts";
 import { promiseFrom } from "../../../../std/promise.ts";
 import { propertyAt } from "../../../../std/record.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
@@ -522,7 +523,9 @@ export function spawnAppWorker(
         | "frame-state"
         | "keymap"
         | "window-chrome"
-        | "window-intent";
+        | "window-intent"
+        | "rich-text-policy"
+        | "edit-takers";
     }
   >;
   const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
@@ -595,6 +598,61 @@ export function spawnAppWorker(
         } else pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       });
     });
+
+  let nextRpcAbortId = 0;
+  const wrenServiceRpc = <T>(method: string, args: readonly unknown[] = []): Promise<T> => {
+    const cleanups: Array<() => void> = [];
+    const finish = () => {
+      for (const cleanup of cleanups.splice(0)) cleanup();
+    };
+    const wireArgs: unknown[] = [];
+    for (const arg of args) {
+      if (typeof AbortSignal !== "undefined" && arg instanceof AbortSignal) {
+        if (arg.aborted) {
+          finish();
+          return Promise.reject(new YoreError("the program ended", "CANCELLED"));
+        }
+        const abortId = ++nextRpcAbortId;
+        const onAbort = () => {
+          if (worker) post({ kind: "rpc-abort", abortId });
+        };
+        arg.addEventListener("abort", onAbort, { once: true });
+        cleanups.push(() => {
+          arg.removeEventListener("abort", onAbort);
+        });
+        wireArgs.push({ __yoreAbortId: abortId });
+      } else {
+        wireArgs.push(arg);
+      }
+    }
+    return new Promise<T>((resolve, reject) => {
+      if (!worker) {
+        finish();
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve exact host death reason.
+        reject(death);
+        return;
+      }
+      post({ kind: "wren-service", method, args: wireArgs }, (id) => {
+        if (!worker) {
+          finish();
+          // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve exact host death reason.
+          reject(death);
+        } else {
+          pending.set(id, {
+            resolve: (value) => {
+              finish();
+              resolve(value as T);
+            },
+            reject: (error) => {
+              finish();
+              // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve exact host death/error reason.
+              reject(error);
+            },
+          });
+        }
+      });
+    });
+  };
 
   // ── Liveness ──────────────────────────────────────────────────────
 
@@ -1075,6 +1133,7 @@ export function spawnAppWorker(
             shadowsByWindow.delete(win);
             beforeClose.get(ref)?.();
             beforeClose.delete(ref);
+            if (worker) post({ kind: "window-disposed", window: ref });
             postRoster();
           });
         },
@@ -1274,9 +1333,17 @@ export function spawnAppWorker(
 
   // ── Messages from the worker ──────────────────────────────────────
 
-  let created: ((methods: readonly string[]) => void) | null = null;
+  let created:
+    | ((info: {
+        readonly methods: readonly string[];
+        readonly wrenServiceMethods?: readonly string[];
+      }) => void)
+    | null = null;
   let failed: ((error: unknown) => void) | null = null;
-  const createdPromise = new Promise<readonly string[]>((resolve, reject) => {
+  const createdPromise = new Promise<{
+    readonly methods: readonly string[];
+    readonly wrenServiceMethods?: readonly string[];
+  }>((resolve, reject) => {
     created = resolve;
     failed = reject;
   });
@@ -1340,6 +1407,14 @@ export function spawnAppWorker(
       case "window-intent":
         shadows.get(message.window)?.applyWindowIntent(message.intent);
         return;
+      case "rich-text-policy":
+        shadows.get(message.window)?.applyRichTextPolicy(message.id, message.policy);
+        return;
+      case "edit-takers":
+        shadows
+          .get(message.window)
+          ?.applyEditTakers(message.focusedId, message.operations, message.claimsEditingKeys);
+        return;
     }
   };
 
@@ -1358,6 +1433,8 @@ export function spawnAppWorker(
       case "keymap":
       case "window-chrome":
       case "window-intent":
+      case "rich-text-policy":
+      case "edit-takers":
         if (
           staged.has(message.window) &&
           message.kind === "command" &&
@@ -1383,12 +1460,18 @@ export function spawnAppWorker(
         return;
       case "reply": {
         const waiting = pending.get(message.to);
+        const replyErr =
+          message.error !== undefined
+            ? message.errorCode
+              ? new YoreError(message.error, message.errorCode)
+              : new Error(message.error)
+            : null;
         if (!waiting) {
-          if (message.error !== undefined && failed) failed(new Error(message.error));
+          if (replyErr && failed) failed(replyErr);
           return;
         }
         pending.delete(message.to);
-        if (message.error !== undefined) waiting.reject(new Error(message.error));
+        if (replyErr) waiting.reject(replyErr);
         else waiting.resolve(message.result);
         return;
       }
@@ -1563,7 +1646,10 @@ export function spawnAppWorker(
         return;
       }
       case "created":
-        created?.(message.methods);
+        created?.({
+          methods: message.methods,
+          ...(message.wrenServiceMethods ? { wrenServiceMethods: message.wrenServiceMethods } : {}),
+        });
         return;
       case "fault":
         die(new Error(`${app}'s worker faulted: ${message.message}`));
@@ -1675,13 +1761,20 @@ export function spawnAppWorker(
     },
   };
   // Published intent methods (`openCompose`, `openIm`, a verb's `active`)
-  // become RPCs once the worker reports them; `ready` settles after that, so
-  // a load that awaits it finds them.
-  const ready = createdPromise.then((methods) => {
+  // and `wrenService` methods become RPCs once the worker reports them;
+  // `ready` settles after that, so a load that awaits it finds them.
+  const ready = createdPromise.then(({ methods, wrenServiceMethods }) => {
     for (const method of methods) {
       if (method in instance) continue;
       (instance as unknown as Record<string, unknown>)[method] = (...args: unknown[]) =>
         rpc(method, args);
+    }
+    if (wrenServiceMethods?.length) {
+      const proxyService: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
+      for (const method of wrenServiceMethods) {
+        proxyService[method] = (...args: unknown[]) => wrenServiceRpc(method, args);
+      }
+      instance.wrenService = Object.freeze(proxyService);
     }
   });
   void ready.catch(() => undefined);
@@ -1739,6 +1832,7 @@ export function spawnAppWorker(
         shadowsByWindow.delete(win);
         beforeClose.get(ref)?.();
         beforeClose.delete(ref);
+        if (worker) post({ kind: "window-disposed", window: ref });
         postRoster();
       });
       staged.delete(ref);

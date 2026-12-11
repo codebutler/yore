@@ -30,7 +30,7 @@ import {
 } from "../../sdk/system/documents.ts";
 import { DOC_TEXT_CAP, setDocumentContext } from "../../sdk/system/awareness.ts";
 import { readById, writeById, isWritablePath, readBlob } from "../../sdk/system/files.ts";
-import { parseSchemeUrl, hasScheme, dispatchUrl } from "../../sdk/system/urls.ts";
+import { parseSchemeUrl, hasScheme, listSchemes, dispatchUrl } from "../../sdk/system/urls.ts";
 import { customDialog } from "../../sdk/system/dialog.ts";
 import { notify } from "../../sdk/system/notify.ts";
 import { openContextMenu } from "../../sdk/gui/menu.ts";
@@ -205,7 +205,20 @@ export function createPageDriver(entry: PageEntry, initial?: string): PageDriver
   };
   const sanitizeLinkUrl = (raw: string): string | null =>
     modelSanitizeLinkUrl(raw, customLinkAllowed);
-  const surface = view.editor.onCustomLinkPolicy(customLinkAllowed);
+  const internalSchemes = listSchemes();
+  const surface = view.editor
+    .allowedLinkSchemes(internalSchemes)
+    .handledLinkSchemes(internalSchemes)
+    .pastePolicy({
+      mode: "html",
+      plainTextOnShift: true,
+      unwrapLinkSchemes: internalSchemes,
+      requireEditable: true,
+    })
+    .keyPolicy([
+      { key: "Backspace", when: "embed-selected", response: "prevent-default" },
+      { key: "Delete", when: "embed-selected", response: "prevent-default" },
+    ]);
   const documentPolicy = richTextDocumentPolicy(customLinkAllowed);
   entry.surface = surface;
   let retired = false;

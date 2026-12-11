@@ -2,6 +2,7 @@
 // satisfying map-canvas.ts's overlay-source contract so raster topo quads
 // load off the main thread for the active viewport and year. DOM-free.
 
+import { createModuleWorker } from "../../sdk/lib/workers.ts";
 import { MAX_RESPAWNS, type StreetWorkerLike } from "./street-source.ts";
 import type { TopoRequest, TopoTileFrame } from "./topo-worker.ts";
 
@@ -17,13 +18,13 @@ export interface TopoFiles {
 }
 
 function spawnTopoWorker(): StreetWorkerLike {
-  const w = new Worker(new URL("./topo-worker.ts", import.meta.url), { type: "module" });
+  const w = createModuleWorker(new URL("./topo-worker.ts", import.meta.url));
   return {
     postMessage: (m) => {
       w.postMessage(m);
     },
     terminate: () => {
-      w.terminate();
+      void w.terminate();
     },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
       w.onmessage =

@@ -24,6 +24,7 @@
 //
 // Lifetime: map-canvas.ts disposes the source when no map shows it. DOM-free.
 
+import { createModuleWorker } from "../../sdk/lib/workers.ts";
 import { US_LONGITUDE_SCALE } from "./projection.ts";
 import { MAX_RESPAWNS, type StreetSourceOptions, type StreetWorkerLike } from "./street-source.ts";
 import { zoomFor } from "./street-draw.ts";
@@ -73,13 +74,13 @@ function contains(box: Box, inner: Box): boolean {
 }
 
 function spawnHistoryWorker(): StreetWorkerLike {
-  const w = new Worker(new URL("./history-worker.ts", import.meta.url), { type: "module" });
+  const w = createModuleWorker(new URL("./history-worker.ts", import.meta.url));
   return {
     postMessage: (m) => {
       w.postMessage(m);
     },
     terminate: () => {
-      w.terminate();
+      void w.terminate();
     },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
       w.onmessage =

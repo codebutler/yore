@@ -173,6 +173,11 @@ export class InputRoutingScope {
     } else if (this.#lead === root) this.#setLead(null);
   }
 
+  /** Whether `root` is the one keys go to with nothing focused. */
+  leads(root: RootKeyRoute): boolean {
+    return this.#lead === root;
+  }
+
   selectLeadIfNone(root: RootKeyRoute): void {
     if (!this.#lead && root.alive()) this.#setLead(root);
   }

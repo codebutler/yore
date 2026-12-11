@@ -428,6 +428,7 @@ forms:
             dateButton.text = _due == null ? "Due…" : TaskDates.label(_due)
             confirmButton.text = "Save"
           }
+          titleInput.focus()
         }
         titleKey(e as KeySample) {
           if (e.key == "Enter") confirm_()

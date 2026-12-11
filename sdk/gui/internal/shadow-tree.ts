@@ -457,9 +457,48 @@ export class ShadowTree {
       });
     };
     // Detach the old roots before a large sibling list is reconciled, but do
-    // not dispose them yet: a later children patch may move one of their
-    // descendants to a surviving parent in this same batch.
-    detachForDisposal(outermost(retired));
+    // not dispose them yet — and skip any retired root that still holds a
+    // surviving descendant moved by a children patch in this same batch.
+    // Detaching such a root first would queue its parent's children patch ahead
+    // of the destination's, causing a renderer (like DOM/Skia canvas hosts) to
+    // tear down the moving subtree before the destination adopts it.
+    const earlyDetach = outermost(retired);
+    if (earlyDetach.length) {
+      const retiredSet = new Set(retired);
+      const holdsRescued = new Set<WidgetNode>();
+      const noRetiredAncestor = new Set<WidgetNode>();
+      const checkRescued = (node: WidgetNode | undefined): void => {
+        if (!node || !node.parent || retiredSet.has(node)) return;
+        const start = node.parent;
+        if (noRetiredAncestor.has(start)) return;
+        let hit = false;
+        for (let anc: WidgetNode | null = start; anc; anc = anc.parent) {
+          if (holdsRescued.has(anc)) {
+            hit = true;
+            break;
+          }
+          if (retiredSet.has(anc)) {
+            holdsRescued.add(anc);
+            hit = true;
+          }
+        }
+        if (!hit) noRetiredAncestor.add(start);
+      };
+      const scanSnapshot = (snapshot: RenderSnapshot): void => {
+        checkRescued(this.#byWorker.get(snapshot.id));
+        for (const child of snapshot.children) scanSnapshot(child);
+      };
+      for (const patch of batch) {
+        if (patch.type !== "children") continue;
+        for (const entry of patch.children) {
+          if ("kind" in entry) scanSnapshot(entry);
+          else checkRescued(this.#byWorker.get(entry.id));
+        }
+      }
+      detachForDisposal(
+        holdsRescued.size ? earlyDetach.filter((node) => !holdsRescued.has(node)) : earlyDetach,
+      );
+    }
     const detachedAt = performance.now();
     for (const patch of batch)
       if (patch.type !== "dispose" && patch.type !== "dispose-many")

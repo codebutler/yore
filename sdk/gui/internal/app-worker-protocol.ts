@@ -265,13 +265,15 @@ export type WorkerMessage =
       readonly operations: readonly EditOperation[];
       readonly claimsEditingKeys: boolean;
     }
-  /** An answer to a main → worker `rpc`. */
+  /** An answer to a main → worker `rpc` or `wren-service`. */
   | {
       readonly seq: number;
       readonly kind: "reply";
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** Optional `YoreError.code` preserved across worker RPCs. */
+      readonly errorCode?: string;
     }
   /** A service call that runs on main (vfs, apps, dialog…). */
   | {
@@ -300,6 +302,8 @@ export type WorkerMessage =
       readonly kind: "created";
       readonly to: number;
       readonly methods: readonly string[];
+      /** Methods published on `instance.wrenService`, if any. */
+      readonly wrenServiceMethods?: readonly string[];
     }
   /** Mount a floating overlay root (menu, popover, listbox, tooltip) on main. */
   | {
@@ -348,11 +352,11 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
-  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath`) answered via SAB. */
+  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath` / `isEjectable`) answered via SAB. */
   | {
       readonly seq: number;
       readonly kind: "sync-vfs-bool";
-      readonly method: "isWritablePath" | "isSharedPath";
+      readonly method: "isWritablePath" | "isSharedPath" | "isEjectable";
       readonly path: string;
       readonly sync: SharedArrayBuffer;
     }
@@ -999,6 +1003,25 @@ export type MainMessage =
       readonly id: string;
       readonly cursor: unknown;
       readonly yoreSelections: unknown;
+    }
+  /** A main-side window was disposed; the worker disposes its mirror window. */
+  | {
+      readonly seq: number;
+      readonly kind: "window-disposed";
+      readonly window: WindowRef;
+    }
+  /** Invoke a method published on the app instance's `wrenService`. */
+  | {
+      readonly seq: number;
+      readonly kind: "wren-service";
+      readonly method: string;
+      readonly args: readonly unknown[];
+    }
+  /** Abort a previously forwarded `AbortSignal` on an in-flight RPC. */
+  | {
+      readonly seq: number;
+      readonly kind: "rpc-abort";
+      readonly abortId: number;
     }
   /** The answer to a service call. */
   | {

@@ -101,4 +101,5 @@ export const manifest = {
     ...EXTRAS.map((x) => ({ ...x, optional: true as const, group: "Extras" })),
   ],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
 };

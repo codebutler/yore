@@ -36,6 +36,7 @@ import { propertyAt } from "../std/record.ts";
 import { portableLinkBase } from "../platform/portable-link-base.ts";
 import { APPS, loadAppModule, startApp } from "./apps.ts";
 import { alertDialog } from "./dialog.ts";
+import { urlsWorkerTransport } from "./urls/internal/transport.ts";
 
 const VISUAL_KINDS = new Set(["wallpaper", "saver"]);
 
@@ -112,6 +113,8 @@ export function listSchemes() {
 // Surfaces a user-visible alert when the input parsed as a scheme URL
 // but no app claims it.
 export async function dispatchUrl(raw: string) {
+  const remote = urlsWorkerTransport();
+  if (remote) return remote.dispatchUrl(raw);
   const unwrapped = fromExternalLink(raw);
   if (unwrapped) raw = unwrapped; // accept the web-link form too
   const parsed = parseSchemeUrl(raw);

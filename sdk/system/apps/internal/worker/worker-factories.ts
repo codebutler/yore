@@ -7,16 +7,14 @@ import { webWorker } from "../../../../platform/web-worker.ts";
 
 /** Real nested workers for services reached by an app's imports. Keep the
  * sniffer's drain ahead of host release so accepted file reads can finish. */
-export function bindAppWorkers(): () => Promise<void> {
-  const releaseEditors = bindAppEditorWorkers();
+export function bindAppWorkers(
+  createWorker: (url: URL) => Worker = (url) => new Worker(url, { type: "module" }),
+): () => Promise<void> {
+  const releaseEditors = bindAppEditorWorkers(createWorker);
   let releaseMagic: () => Promise<void>;
   try {
     releaseMagic = magicWorkers.bind(() =>
-      webWorker(
-        new Worker(new URL("../../../files/internal/magic-worker.ts", import.meta.url), {
-          type: "module",
-        }),
-      ),
+      webWorker(createWorker(new URL("../../../files/internal/magic-worker.ts", import.meta.url))),
     );
   } catch (error) {
     void releaseEditors();
@@ -26,9 +24,7 @@ export function bindAppWorkers(): () => Promise<void> {
   try {
     releaseSynthesis = synthesisWorkers.bind(() =>
       webWorker(
-        new Worker(new URL("../../../speech/internal/synthesis-worker.ts", import.meta.url), {
-          type: "module",
-        }),
+        createWorker(new URL("../../../speech/internal/synthesis-worker.ts", import.meta.url)),
       ),
     );
   } catch (error) {
@@ -39,9 +35,7 @@ export function bindAppWorkers(): () => Promise<void> {
   try {
     releaseTransferZip = transferZipWorkers.bind(() =>
       webWorker(
-        new Worker(new URL("../../../files/internal/transfer-zip-worker.ts", import.meta.url), {
-          type: "module",
-        }),
+        createWorker(new URL("../../../files/internal/transfer-zip-worker.ts", import.meta.url)),
       ),
     );
   } catch (error) {

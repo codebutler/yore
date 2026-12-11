@@ -505,7 +505,8 @@ test("the instance is ready with its published methods; its reads keep their typ
       "apps.listRunningProcesses is not available in an app worker",
     );
     expect(await instance.catalog()).toEqual([]);
-    expect(await refusal(instance.suspend())).toContain("lifecycle.onSuspend is not available");
+    // lifecycle.onSuspend is now bridged across main ↔ worker (#2703 Stage 6b-1).
+    expect(await refusal(instance.suspend())).toBe("resolved");
     // The system bus is now bridged across main ↔ worker (#2703 Stage 3b).
     expect(await refusal(instance.bus())).toBe("resolved");
   } finally {

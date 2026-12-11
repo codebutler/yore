@@ -66,7 +66,10 @@ import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-nod
 import {
   answerSyncBoolRead,
   answerSyncRectRead,
+  answerSyncValueNone,
+  answerSyncValueRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
+import { shouldUseBlobModuleWorkerShim } from "../../../../platform/browser-module-worker.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
 import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
@@ -169,6 +172,10 @@ export interface AppWorkerOptions {
   readonly appsCatalog?: readonly WorkerAppMeta[];
   /** Eligible screensaver app ids mirrored into the worker. */
   readonly eligibleSavers?: readonly string[];
+  /** Bootstrap full Wren host bindings inside the worker (opt-in via manifest.workerWren). */
+  readonly wren?: boolean;
+  /** Explicit URL for the worker Wren bootstrap module (overrides desktop init bridge). */
+  readonly wrenBootstrapUrl?: string;
 }
 
 export interface AppWorkerStats {
@@ -380,7 +387,39 @@ export function spawnAppWorker(
   const shadows = new Map<WindowRef, ShadowTree>();
   const shadowsByWindow = new Map<Window, ShadowTree>();
   const overlayMounts = new Map<WindowRef, UiMount>();
+  const DEFAULT_GRAB_KEYS: readonly string[] = [
+    "Escape",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Enter",
+    " ",
+    "Home",
+    "End",
+  ];
   let keyboardGrabDispose: (() => void) | null = null;
+  let keyboardGrabKeys = new Set<string>(DEFAULT_GRAB_KEYS);
+  let nextSyncRetryId = 0;
+  const syncRetries = new Map<
+    number,
+    {
+      readonly kind: number;
+      readonly bytes: Uint8Array;
+      readonly meta0: number;
+      readonly meta1: number;
+    }
+  >();
+  const storeSyncRetry = (payload: {
+    readonly kind: number;
+    readonly bytes: Uint8Array;
+    readonly meta0: number;
+    readonly meta1: number;
+  }): number => {
+    const id = ++nextSyncRetryId;
+    syncRetries.set(id, payload);
+    return id;
+  };
   let viewportUnsub: (() => void) | null = null;
   let preferencesUnsub: (() => void) | null = null;
   let trackedViewportEnv: UiEnvironment | null = null;
@@ -700,11 +739,6 @@ export function spawnAppWorker(
     return shadow.window;
   };
 
-  const openDocument = (openId: number, path: string): Promise<void> => {
-    post({ kind: "document-open", openId, path });
-    return Promise.resolve();
-  };
-
   let nextDocCallbackRequestId = 0;
   const pendingDocCallbacks = new Map<
     number,
@@ -724,6 +758,10 @@ export function spawnAppWorker(
       });
       post({ kind: "document-callback", requestId, callback });
     });
+
+  const openDocument = async (openId: number, path: string): Promise<void> => {
+    await invokeDocumentCallback({ type: "document-open", openId, path });
+  };
 
   const resolveWindowRef = (win: Window): WindowRef | null => {
     const direct = shadowsByWindow.get(win);
@@ -745,6 +783,7 @@ export function spawnAppWorker(
         ref,
         post: postWithRoster,
         resolveMainId,
+        storeSyncRetry,
         trace: traceEnabled,
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -770,6 +809,7 @@ export function spawnAppWorker(
         ref,
         post: postWithRoster,
         resolveMainId,
+        storeSyncRetry,
         trace: traceEnabled,
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -817,17 +857,38 @@ export function spawnAppWorker(
   const sanitizeCloneable = (value: unknown, seen = new WeakSet()): unknown => {
     if (value === null || typeof value !== "object")
       return typeof value === "function" ? undefined : value;
-    if (value instanceof Uint8Array || value instanceof ArrayBuffer || value instanceof Date)
+    if (
+      ArrayBuffer.isView(value) ||
+      value instanceof ArrayBuffer ||
+      value instanceof Date ||
+      value instanceof RegExp ||
+      (typeof Blob !== "undefined" && value instanceof Blob)
+    )
       return value;
     if (seen.has(value)) return undefined;
     seen.add(value);
-    if (Array.isArray(value)) return value.map((item) => sanitizeCloneable(item, seen));
+    if (Array.isArray(value)) {
+      let changed = false;
+      const out: unknown[] = [];
+      for (const item of value) {
+        const next = sanitizeCloneable(item, seen);
+        if (next !== item) changed = true;
+        out.push(next);
+      }
+      return changed ? out : value;
+    }
+    let changed = false;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      if (typeof v === "function") continue;
-      out[k] = sanitizeCloneable(v, seen);
+      if (typeof v === "function") {
+        changed = true;
+        continue;
+      }
+      const next = sanitizeCloneable(v, seen);
+      if (next !== v) changed = true;
+      out[k] = next;
     }
-    return out;
+    return changed ? out : value;
   };
   const cloneSafe = (value: unknown): { ok: true; value: unknown } | { ok: false } => {
     try {
@@ -934,22 +995,30 @@ export function spawnAppWorker(
 
   const services: Record<string, (...args: unknown[]) => unknown> = {
     "windows.mount": async (manifest, flags) => {
-      const rawPlain = manifest as WindowManifest & { document?: WorkerDocumentCfg };
+      const rawPlain = manifest as WindowManifest & {
+        document?: WorkerDocumentCfg;
+        sheetRef?: WindowRef;
+      };
       const { hadOnClose, hasDocument } = flags as {
         hadOnClose: boolean;
         hasDocument?: boolean;
       };
+      const sheetWindow =
+        typeof rawPlain.sheetRef === "number" ? shadows.get(rawPlain.sheetRef)?.window : undefined;
+      const basePlain: Record<string, unknown> = { ...rawPlain };
+      Reflect.deleteProperty(basePlain, "sheetRef");
+      if (sheetWindow) basePlain.sheet = sheetWindow;
       const plain: WindowManifest =
         hasDocument && rawPlain.document
           ? {
-              ...rawPlain,
+              ...(basePlain as unknown as WindowManifest),
               document: rehydrateWorkerDocumentCfg(rawPlain.document, {
                 openDocument,
                 resolveWindowRef,
                 invokeDocumentCallback,
               }),
             }
-          : rawPlain;
+          : (basePlain as unknown as WindowManifest);
       if (handoffWindow) {
         const mounted = handoffWindow;
         if (
@@ -990,6 +1059,7 @@ export function spawnAppWorker(
             ref,
             post: postWithRoster,
             resolveMainId,
+            storeSyncRetry,
             trace: traceEnabled,
             beforeRelay: (tree) => {
               if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -1244,12 +1314,17 @@ export function spawnAppWorker(
         else if (message.command.type === "measure" || message.command.type === "measure-layout") {
           if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
           else post({ kind: "result", to: message.seq, result: { type: "none" } });
+        } else if (message.sync) {
+          answerSyncValueNone(message.sync);
         }
         return;
       }
-      case "frame":
-        shadows.get(message.window)?.applyFrameCommand(message.command);
+      case "frame": {
+        const shadow = shadows.get(message.window);
+        if (shadow) shadow.applyFrameCommand(message.command, message.sync);
+        else if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
         return;
+      }
       case "frame-state": {
         const shadow = shadows.get(message.window);
         if (shadow?.window && shadow.window.lifecycle === "mounted")
@@ -1286,12 +1361,20 @@ export function spawnAppWorker(
         if (
           staged.has(message.window) &&
           message.kind === "command" &&
-          (message.command.type === "measure" || message.command.type === "measure-layout")
+          (message.command.type === "measure" ||
+            message.command.type === "measure-layout" ||
+            message.sync !== undefined)
         ) {
-          // The staged shadow has no mounted nodes to measure yet. Answer
+          // The staged shadow has no mounted nodes to read yet. Answer
           // immediately so a synchronous worker read cannot stall the handoff.
-          if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
-          else post({ kind: "result", to: message.seq, result: { type: "none" } });
+          if (message.command.type === "measure" || message.command.type === "measure-layout") {
+            if (message.sync) answerSyncRectRead(message.sync, { type: "none" });
+            else post({ kind: "result", to: message.seq, result: { type: "none" } });
+          } else if (message.sync) {
+            answerSyncValueNone(message.sync);
+          }
+        } else if (staged.has(message.window) && message.kind === "frame" && message.sync) {
+          answerSyncRectRead(message.sync, { type: "none" });
         } else {
           const pendingStage = staged.get(message.window);
           if (pendingStage) pendingStage.updates.push(message);
@@ -1311,7 +1394,7 @@ export function spawnAppWorker(
       }
       case "call":
         void callService(message.service, message.method, message.args).then(
-          (result) => post({ kind: "reply", to: message.seq, result }),
+          (result) => post({ kind: "reply", to: message.seq, result: sanitizeCloneable(result) }),
           (error: unknown) =>
             post({
               kind: "reply",
@@ -1352,6 +1435,7 @@ export function spawnAppWorker(
           ref: message.overlay,
           post: postWithRoster,
           resolveMainId,
+          storeSyncRetry,
           trace: traceEnabled,
           beforeRelay: (tree) => {
             if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -1378,10 +1462,12 @@ export function spawnAppWorker(
       }
       case "keyboard-grab": {
         if (message.active) {
+          keyboardGrabKeys = new Set(message.keys ?? DEFAULT_GRAB_KEYS);
           if (keyboardGrabDispose) return;
           const env = resolveDesktopEnv();
           if (!env || env.disposed) return;
           keyboardGrabDispose = env.services.keyboard.push("worker-overlay", (sample) => {
+            if (!keyboardGrabKeys.has(sample.key)) return false;
             post({
               kind: "keyboard-event",
               sample: {
@@ -1401,21 +1487,12 @@ export function spawnAppWorker(
                 inMultilineText: sample.inMultilineText,
               },
             });
-            return (
-              sample.key === "Escape" ||
-              sample.key === "ArrowUp" ||
-              sample.key === "ArrowDown" ||
-              sample.key === "ArrowLeft" ||
-              sample.key === "ArrowRight" ||
-              sample.key === "Enter" ||
-              sample.key === " " ||
-              sample.key === "Home" ||
-              sample.key === "End"
-            );
+            return true;
           });
         } else {
           keyboardGrabDispose?.();
           keyboardGrabDispose = null;
+          keyboardGrabKeys = new Set(DEFAULT_GRAB_KEYS);
         }
         return;
       }
@@ -1465,6 +1542,16 @@ export function spawnAppWorker(
           value = false;
         }
         answerSyncBoolRead(message.sync, value);
+        return;
+      }
+      case "sync-read-retry": {
+        const cached = syncRetries.get(message.retryId);
+        syncRetries.delete(message.retryId);
+        if (cached) {
+          answerSyncValueRead(message.sync, cached.kind, cached.bytes, cached.meta0, cached.meta1);
+        } else {
+          answerSyncValueNone(message.sync);
+        }
         return;
       }
       case "document-callback-reply": {
@@ -1550,6 +1637,7 @@ export function spawnAppWorker(
     staged.clear();
     stagedByWindow.clear();
     stagedBeforeClose.clear();
+    syncRetries.clear();
     const reported = error instanceof Error ? error : new Error(String(error), { cause: error });
     // The registry's callback closes over the handle returned by this function.
     // Setup-time host failure must not call it before that handle is assigned.
@@ -1634,6 +1722,7 @@ export function spawnAppWorker(
         ref,
         post: postWithRoster,
         resolveMainId,
+        storeSyncRetry,
         trace: traceEnabled,
         beforeRelay: (tree) => {
           if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
@@ -1684,6 +1773,7 @@ export function spawnAppWorker(
       staged.clear();
       stagedByWindow.clear();
       stagedBeforeClose.clear();
+      syncRetries.clear();
       return retire();
     },
   };
@@ -1801,6 +1891,13 @@ export function spawnAppWorker(
           hasPdfEngine: pdfEngineBound(),
           hasPainterWorkers: canSpawnPainterWorkers(),
           hasMeshHost: hasMeshHost(),
+          hasAudio: true,
+          hasCanvasImageHost: true,
+          useBlobModuleWorkerShim:
+            typeof navigator !== "undefined" ? shouldUseBlobModuleWorkerShim(navigator) : false,
+          ...(options.wren && (options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl)
+            ? { wrenBootstrapUrl: options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl }
+            : {}),
           storage: (() => {
             try {
               return storageHost().local.entries();

@@ -236,6 +236,8 @@ async function readyNeighborTarget(path: string, parent: DialogParent): Promise<
   return false;
 }
 
+import { fileOpenerWorkerTransport } from "./opener-transport.ts";
+
 /** `parent` is the window the open was requested from (a Filer folder), so any
  *  chooser or failure it raises is a sheet on that window. Desktop icons, URL
  *  dispatch and droplets pass nothing and keep centered screen modals. */
@@ -243,6 +245,8 @@ export async function openEntry(
   entry: OpenableEntry | null | undefined,
   parent: DialogParent = null,
 ): Promise<unknown> {
+  const remote = fileOpenerWorkerTransport();
+  if (remote) return remote.openEntry(entry, parent);
   if (!entry) return;
 
   // 1. Aliases: resolve once and re-dispatch.
@@ -355,6 +359,8 @@ export async function openEntryWith(
   entry: OpenableEntry | null | undefined,
   parent: DialogParent = null,
 ) {
+  const remote = fileOpenerWorkerTransport();
+  if (remote) return remote.openEntryWith(appId, entry, parent);
   if (!entry) return;
   if (appId === MOUNT_ISO_ID) return mountAndOpenIso(entry, parent);
   if (entry.launchable && appId === entry.appId) return openEntry(entry, parent);

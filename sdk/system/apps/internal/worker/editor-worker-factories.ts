@@ -4,40 +4,35 @@ import {
 } from "../../../../gui/internal/editor-worker-factories.ts";
 import { webWorker } from "../../../../platform/web-worker.ts";
 
-const factories: EditorWorkerFactories = {
-  editorBidi: () =>
-    webWorker(
-      new Worker(new URL("../../../../gui/internal/editor-bidi-worker.ts", import.meta.url), {
-        type: "module",
-      }),
-    ),
-  editorIndentation: () =>
-    webWorker(
-      new Worker(
-        new URL("../../../../gui/internal/editor-indentation-worker.ts", import.meta.url),
-        { type: "module" },
+function createEditorFactories(createWorker: (url: URL) => Worker): EditorWorkerFactories {
+  return {
+    editorBidi: () =>
+      webWorker(
+        createWorker(new URL("../../../../gui/internal/editor-bidi-worker.ts", import.meta.url)),
       ),
-    ),
-  editorSyntax: () =>
-    webWorker(
-      new Worker(new URL("../../../../gui/internal/editor-syntax-worker.ts", import.meta.url), {
-        type: "module",
-      }),
-    ),
-  editorSearch: () =>
-    webWorker(
-      new Worker(new URL("../../../../gui/internal/editor-search-worker.ts", import.meta.url), {
-        type: "module",
-      }),
-    ),
-  richEditing: () =>
-    webWorker(
-      new Worker(new URL("../../../../gui/internal/rich-text/worker.ts", import.meta.url), {
-        type: "module",
-      }),
-    ),
-};
+    editorIndentation: () =>
+      webWorker(
+        createWorker(
+          new URL("../../../../gui/internal/editor-indentation-worker.ts", import.meta.url),
+        ),
+      ),
+    editorSyntax: () =>
+      webWorker(
+        createWorker(new URL("../../../../gui/internal/editor-syntax-worker.ts", import.meta.url)),
+      ),
+    editorSearch: () =>
+      webWorker(
+        createWorker(new URL("../../../../gui/internal/editor-search-worker.ts", import.meta.url)),
+      ),
+    richEditing: () =>
+      webWorker(
+        createWorker(new URL("../../../../gui/internal/rich-text/worker.ts", import.meta.url)),
+      ),
+  };
+}
 
-export function bindAppEditorWorkers(): () => Promise<void> {
-  return bindEditorWorkerFactories(factories);
+export function bindAppEditorWorkers(
+  createWorker: (url: URL) => Worker = (url) => new Worker(url, { type: "module" }),
+): () => Promise<void> {
+  return bindEditorWorkerFactories(createEditorFactories(createWorker));
 }

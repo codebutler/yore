@@ -65,6 +65,8 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     setTitleIconProxy: overrides.setTitleIconProxy ?? missing("setTitleIconProxy"),
     refreshTitleIconExport: overrides.refreshTitleIconExport ?? missing("refreshTitleIconExport"),
     paletteList: overrides.paletteList ?? missing("paletteList"),
+    paletteSearches: overrides.paletteSearches ?? missing("paletteSearches"),
+    setPaletteSearches: overrides.setPaletteSearches ?? missing("setPaletteSearches"),
     watchFrameState: overrides.watchFrameState ?? missing("watchFrameState"),
     configure: overrides.configure ?? missing("configure"),
     prepareSheet: overrides.prepareSheet ?? missing("prepareSheet"),

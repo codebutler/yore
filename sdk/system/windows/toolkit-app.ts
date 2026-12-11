@@ -381,7 +381,9 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
       },
       (tool) => tool,
     );
-    desktopWindowSystem().setOwner(win, owner, { tool: true });
+    const remoteWindows = windowsWorkerTransport();
+    if (remoteWindows?.setOwner) remoteWindows.setOwner(win, owner, { tool: true });
+    else desktopWindowSystem().setOwner(win, owner, { tool: true });
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
 
     const focus = request.focus !== false;
@@ -397,7 +399,11 @@ export const floatDockPanel: Pick<DockFloatHost, "open" | "close"> = {
           // Restoring a saved float, and coming back with the owner, must not
           // leave the tool window active. Raising the owner keeps the window
           // it owns above it.
-          if (action === "show-and-restore-owner") desktopWindowSystem().bringToFront(owner);
+          if (action === "show-and-restore-owner") {
+            const remote = windowsWorkerTransport();
+            if (remote?.bringToFront) remote.bringToFront(owner);
+            else desktopWindowSystem().bringToFront(owner);
+          }
         }
         first = false;
       });
@@ -464,9 +470,11 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
     // A tab moved on out of an editor window goes with the window that owns
     // that one: the editor window it leaves closes once it is empty, and
     // would take a window it owned with it (and the tab inside).
+    const remoteWindows = windowsWorkerTransport();
+    const readOwner = (w: Window): Window | null =>
+      remoteWindows?.ownerOf ? remoteWindows.ownerOf(w) : desktopWindowSystem().ownerOf(w);
     let owner = request.owner;
-    for (let up = desktopWindowSystem().ownerOf(owner); up; up = desktopWindowSystem().ownerOf(up))
-      owner = up;
+    for (let up = readOwner(owner); up; up = readOwner(up)) owner = up;
     const label = spec.label;
     let layout: DocumentLayout<T> | null = null;
     const { win } = await mountToolkitWindow(
@@ -493,7 +501,8 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
       if (win.lifecycle === "mounted") destroyWindowGroup(win);
       return;
     }
-    desktopWindowSystem().setOwner(win, owner);
+    if (remoteWindows?.setOwner) remoteWindows.setOwner(win, owner);
+    else desktopWindowSystem().setOwner(win, owner);
     win.setGeometry({ left: rect.x, top: rect.y, width: rect.width, height: rect.height });
     if (label && typeof label !== "string") {
       const stopRetitle = effect(() => {
@@ -519,7 +528,10 @@ export function editorWindowTearOff<T extends DocumentLayoutTab>(
           // Only a reopened window's first show gives the owner back its
           // place; coming back from minimize or another desktop raises
           // nothing (and so steals no focus from what is in front).
-          if (request.restore && !shown) desktopWindowSystem().bringToFront(owner);
+          if (request.restore && !shown) {
+            if (remoteWindows?.bringToFront) remoteWindows.bringToFront(owner);
+            else desktopWindowSystem().bringToFront(owner);
+          }
           shown = true;
         }
         first = false;

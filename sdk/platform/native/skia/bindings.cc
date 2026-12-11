@@ -266,6 +266,14 @@ YORE_EXPORT double ys_surface_height(uint32_t h) noexcept {
     return double(s->surface->height());
   });
 }
+// 1 when a GPU draws into the surface, 0 for a software raster.
+YORE_EXPORT int ys_surface_gpu_backed(uint32_t h) noexcept {
+  return boundary<int>(-1, [&] {
+    auto s = get<Surface>(h);
+    s->canvas();
+    return s->surface->recordingContext() ? 1 : 0;
+  });
+}
 YORE_EXPORT int ys_surface_flush(uint32_t h) noexcept {
   return boundary<int>(-1, [&] {
     auto s = get<Surface>(h);

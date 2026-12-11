@@ -12,4 +12,8 @@ export const jsPdfExportHost: PdfExportHost = {
       opts as Parameters<typeof mod.pdfFromSheet>[1],
     );
   },
+  async imageSources(sources) {
+    const mod = await import("./pdf-export.ts");
+    return mod.pdfFromImageSources(sources.map((s) => ({ ...s })));
+  },
 };

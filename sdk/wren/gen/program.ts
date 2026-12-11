@@ -2826,10 +2826,6 @@ export function readProgram(root: string, files: readonly string[]): ProgramIR {
         problems.push(
           `${file}: apps/${app}/manifest.ts already has a hand-written wrenModule named "${app}"; an app has one or the other.`,
         );
-      if (/\bworker\s*:/.test(manifest))
-        problems.push(
-          `${file}: apps/${app}/manifest.ts runs the app in a worker, whose instance (and wrenService) the page cannot reach; a worker app cannot publish a Wren service yet.`,
-        );
       if (service && moduleSym) checkAppService(app, file, sf, moduleSym, service);
     }
     modules.set(file, {

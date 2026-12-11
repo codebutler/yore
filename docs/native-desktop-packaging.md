@@ -43,6 +43,14 @@ an earlier revision is refused, naming the native source that changed, instead
 of failing at launch on a symbol it lacks (`ys_app_pending`, for one). Build a
 current one with `build-skia-ffi.mjs` as above.
 
+A `--bun` bundle also carries native Yoga (`libyore-yoga.dylib`), which
+`build-app.ts` builds from the checkout by itself and caches under
+`~/Library/Caches/Yore Native/yoga`: an executable compiled with `--aot`
+interprets WebAssembly, so the wasm Yoga would cost it ~15 ms a relayout. The
+first build on a machine needs Yoga's pinned source archive once
+(`--yoga-source <archive>`; the error names where to get it). See
+`scripts/native/scriptc/yoga/README.md`.
+
 Resources come from an explicit set of tracked directories; local profiles,
 credentials, node_modules, build caches and verification screenshots are not
 included. Changes to tracked files are included, so commit the intended release

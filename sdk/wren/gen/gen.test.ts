@@ -2866,12 +2866,12 @@ export function create() { return { wrenService: { room } }; }
     expect(found.join("\n")).toContain("room passes Room; an app's service crosses data only");
   });
 
-  test("a worker app cannot publish a Wren service", () => {
+  test("a worker app can publish a Wren service", () => {
     const found = problems({
       ...demoApp(),
       "apps/demo/manifest.ts": 'export default { worker: "./worker.ts" };\n',
     });
-    expect(found.join("\n")).toContain("runs the app in a worker");
+    expect(found).toEqual([]);
   });
 
   test("an app service whose adapter would import the app fails", () => {

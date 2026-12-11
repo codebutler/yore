@@ -44,6 +44,7 @@ import { documentVersions } from "./version-availability.ts";
 import { workingArea } from "../../windows/internal/index.ts";
 import { historyFloatRect } from "./history-float-placement.ts";
 import { desktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
+import { windowsWorkerTransport } from "../../windows/internal/transport.ts";
 import {
   getWindowHistory,
   getWindowRevert,
@@ -51,6 +52,7 @@ import {
   type WindowHistory,
 } from "../../windows/internal/window-policy-state.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
+import { documentsWorkerTransport } from "./transport.ts";
 
 // `localStorage["yore.history.panelDebug"]="1"` traces the panel's wiring:
 // which history it follows, every timeline it reads, jumps, restores, and
@@ -289,6 +291,7 @@ const floats = new WeakMap<Window, Promise<Window | null>>();
 export function setDocumentHistoryHost(win: Window, show: (() => void) | null): void {
   if (show) hosts.set(win, show);
   else hosts.delete(win);
+  documentsWorkerTransport()?.setDocumentHistoryHost(win, show);
 }
 
 /** True when the window's history names its steps — the panel has content. */
@@ -309,7 +312,9 @@ export async function openDocumentHistory(win: Window): Promise<void> {
   if (existing) {
     const tool = await existing;
     if (tool && tool.lifecycle === "mounted") {
-      desktopWindowSystem().bringToFront(tool);
+      const remoteWindows = windowsWorkerTransport();
+      if (remoteWindows?.bringToFront) remoteWindows.bringToFront(tool);
+      else desktopWindowSystem().bringToFront(tool);
       return;
     }
   }

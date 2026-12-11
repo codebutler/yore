@@ -561,6 +561,9 @@ struct MetalHost : Host {
   // Presents that found no drawable (or a stale one): the texture is right,
   // the screen is not, until the next present copies it.
   uint32_t skippedPresents = 0;
+  // Presents Metal reported with presentedTime 0: the drawable never reached
+  // the screen (a locked session, a sleeping display, an occluded window).
+  uint32_t droppedPresents = 0;
   // Test hooks (ys_host_create failure stage 5, `ys_host_test`); off on every
   // other host, so none of these is ever set in production.
   bool testHooks = false, testFailAcquire = false;
@@ -669,7 +672,9 @@ struct MetalHost : Host {
       // https://developer.apple.com/documentation/metal/mtldrawable/presentedtime
       if ((*it)->reported.load()) {
         const double when = (*it)->presented.load();
-        if (when > 0 && when >= lastPresented) {
+        if (when == 0)
+          ++droppedPresents;
+        else if (when >= lastPresented) {
           lastPresented = when;
           lastPresentedFrame = (*it)->frame;
         }
@@ -1602,7 +1607,8 @@ YORE_EXPORT int ys_app_cursor(uint32_t app, int system, const uint8_t *rgba, siz
 // dark,reducedMotion,hidden,focused,gpuLatencyMs, then the last measured
 // frame's gpuFrameMs,gpuBusyMs,gpuIdleGapMs,gpuTailMs,gpuBuffers,gpuFrame and
 // the count of frames measured (see MetalApp::measureGpu), then whether the
-// output texture is on and the presents it skipped (no drawable).
+// output texture is on and the presents it skipped (no drawable), the layer's
+// display sync, and the presents Metal reported dropped (presentedTime 0).
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
   return mainBoundary<int>(-1, [&] {
     @autoreleasepool {
@@ -1640,6 +1646,8 @@ YORE_EXPORT int ys_host_poll(uint32_t h, double *out, size_t bytes) noexcept {
       out[24] = host->skippedPresents;
       // A caller that asks for 26 values also gets the layer's display sync.
       if (bytes >= 26 * sizeof(double)) out[25] = host->layer.displaySyncEnabled ? 1 : 0;
+      // And one that asks for 27 the presents that never reached the screen.
+      if (bytes >= 27 * sizeof(double)) out[26] = host->droppedPresents;
       return 1;
     }
   });

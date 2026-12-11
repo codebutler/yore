@@ -342,6 +342,12 @@
       "returns": "f64"
     },
     {
+      "name": "sc_ys_surface_gpu_backed",
+      "symbol": "ys_surface_gpu_backed",
+      "params": ["u32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_surface_flush",
       "symbol": "ys_surface_flush",
       "params": ["u32"],

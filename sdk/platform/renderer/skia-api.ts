@@ -336,6 +336,8 @@ export interface SkiaSurface {
   height(): number;
   width(): number;
   makeImageSnapshot(bounds?: InputIRect): SkiaImage;
+  /** Whether a GPU draws into the surface; false for a software raster. */
+  reportBackendTypeIsGPU(): boolean;
   /** The surface's pixel format (CanvasKit; a host without it is asked for
    *  premultiplied sRGB RGBA). */
   imageInfo?(): SkiaImageInfo;

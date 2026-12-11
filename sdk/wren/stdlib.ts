@@ -55,11 +55,22 @@ export const SIGNAL_MODULE = "std/signal";
 
 /** The site root: stdlib-files.ts names repo-relative paths. */
 const SITE = new URL("../../", import.meta.url);
-const fetchText = (path: string) =>
-  fetch(new URL(path, SITE)).then((r) => {
-    if (!r.ok) throw new Error(`wren stdlib: ${path} ${String(r.status)}`);
-    return r.text();
-  });
+async function fetchText(path: string): Promise<string> {
+  const url = new URL(path, SITE);
+  if (url.protocol === "file:") {
+    try {
+      const { desktopEnvironment } =
+        await import("../system/environment/internal/ui-environment.ts");
+      const bytes = await desktopEnvironment().services.assets.read(path);
+      return new TextDecoder().decode(bytes);
+    } catch {
+      /* Fall through to fetch when assets are not bound (e.g. headless Bun tests). */
+    }
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`wren stdlib: ${path} ${String(r.status)}`);
+  return r.text();
+}
 
 /** Each bootstrap and module table made so far, by carried set (`cacheKey`):
  *  a realm makes VMs from one source, but a test realm may make both kinds. */

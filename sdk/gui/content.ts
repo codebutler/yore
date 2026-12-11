@@ -41,6 +41,8 @@ export {
   RichTextEditor,
   type RichTextContextMenuRequest,
   type RichTextEmbedGeometry,
+  type RichTextKeyPolicyRule,
+  type RichTextPastePolicy,
 } from "./internal/widgets/rich-text-editor.ts";
 export { WebView, type WebViewMessage, type WebViewSandbox } from "./internal/widgets/web-view.ts";
 export { MediaControls } from "./internal/widgets/media-controls.ts";

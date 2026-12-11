@@ -18,10 +18,18 @@ import type {
   WorkerPatch,
   WindowChromeMirror,
 } from "./app-worker-protocol.ts";
+import type { EditingSessionId } from "./editing-session-contract.ts";
 import { RemoteRoot } from "./remote-root.ts";
 import { memoryWidgetState, type UiHostServices } from "./host-services.ts";
 import { createShadowNode, ShadowTree } from "./shadow-tree.ts";
-import { createSyncRectRead, waitForSyncRectRead } from "./app-worker-sync-read.ts";
+import {
+  answerSyncValueRead,
+  createSyncRectRead,
+  createSyncValueRead,
+  decodeSyncRenderResult,
+  waitForSyncRectRead,
+  waitForSyncValueRead,
+} from "./app-worker-sync-read.ts";
 import { onWindowPresentationResumed, windowPresentationHeld } from "../../platform/window-work.ts";
 import { APP_WORKER_PRESENTATION_HOLD_MS } from "./shadow-tree.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
@@ -29,6 +37,9 @@ import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
+import { RichTextEditor } from "./widgets/rich-text-editor.ts";
+import { claimsEditingKeys } from "./edit-operations.ts";
+import { bindClipboardHost } from "../../platform/clipboard.ts";
 import { Box } from "./widgets/box.ts";
 import { SearchField } from "./widgets/search-field.ts";
 import { SplitView } from "./widgets/split-view.ts";
@@ -97,9 +108,24 @@ function harness(
   let mainSeq = 0;
   let workerSeq = 0;
   let inFlight = 0;
+  let nextRetryId = 0;
+  const retries = new Map<
+    number,
+    {
+      readonly kind: number;
+      readonly bytes: Uint8Array;
+      readonly meta0: number;
+      readonly meta1: number;
+    }
+  >();
   const shadow = new ShadowTree({
     window: real,
     ref: 1,
+    storeSyncRetry: (payload) => {
+      const id = ++nextRetryId;
+      retries.set(id, payload);
+      return id;
+    },
     post: (message) => {
       const seq = ++mainSeq;
       inFlight++;
@@ -115,6 +141,26 @@ function harness(
       const sync = createSyncRectRead();
       shadow.applyCommand(command, ++workerSeq, sync);
       return waitForSyncRectRead(sync);
+    },
+    syncCommand: (command, initialBytes = 64 * 1024) => {
+      let sync = createSyncValueRead(initialBytes);
+      shadow.applyCommand(command, ++workerSeq, sync);
+      let outcome = waitForSyncValueRead(sync);
+      if (outcome.status === "retry") {
+        const cached = retries.get(outcome.retryId);
+        retries.delete(outcome.retryId);
+        sync = createSyncValueRead(outcome.requiredBytes);
+        if (cached)
+          answerSyncValueRead(sync, cached.kind, cached.bytes, cached.meta0, cached.meta1);
+        outcome = waitForSyncValueRead(sync);
+      }
+      return decodeSyncRenderResult(outcome);
+    },
+    syncFrameRead: () => {
+      const sync = createSyncRectRead();
+      shadow.applyFrameCommand({ type: "read-frame" }, sync);
+      const res = waitForSyncRectRead(sync);
+      return res.type === "rect" ? res.rect : null;
     },
     post: (message) => {
       const seq = ++workerSeq;
@@ -155,6 +201,12 @@ function harness(
       case "window-intent":
         intents.push(data.intent);
         if (data.intent.type !== "open-palette") shadow.applyWindowIntent(data.intent);
+        break;
+      case "rich-text-policy":
+        shadow.applyRichTextPolicy(data.id, data.policy);
+        break;
+      case "edit-takers":
+        shadow.applyEditTakers(data.focusedId, data.operations, data.claimsEditingKeys);
         break;
     }
   };
@@ -206,6 +258,14 @@ function harness(
         }
         root.flush();
         break;
+      case "palette-search-needed":
+        root.paletteSearchNeeded(data.searchId);
+        root.flush();
+        break;
+      case "palette-search-pick":
+        root.paletteSearchPick(data.searchId, data.itemId);
+        root.flush();
+        break;
       case "control":
         root.applyControl(data.changes, data.revision);
         break;
@@ -217,6 +277,18 @@ function harness(
         break;
       case "ack":
         root.acked(data.handled);
+        break;
+      case "result":
+        root.deliverResult(data.to, data.result);
+        break;
+      case "rich-text-task-result":
+        root.deliverRichTextTaskResult(
+          data.to,
+          data.ok ? { ok: true, value: data.value } : { ok: false, error: data.error },
+        );
+        break;
+      case "focus-owner":
+        root.applyFocusOwner(data.id);
         break;
     }
   };
@@ -343,6 +415,58 @@ test("a moved child survives disposal of its former parent in the same batch", a
     expect(h.shadowOf(newRow.id).childNodes).toEqual([shadowChild]);
     expect(shadowChild.lifecycle).toBe("mounted");
     expect(widgetKernel(shadowChild).state.content.text).toBe("moved");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("moving a nested descendant out of a retiring ancestor updates the destination before detaching the ancestor", async () => {
+  const h = harness();
+  try {
+    const shellHost = new TestWidgetNode("box");
+    const oldRoot = new TestWidgetNode("box");
+    const oldInner = new TestWidgetNode("box");
+    const pane = new TestWidgetNode("box");
+    const content = new Text("canvas-host");
+    pane.append(content);
+    oldInner.append(pane);
+    oldRoot.append(oldInner);
+    shellHost.append(oldRoot);
+    h.remote.append(shellHost);
+    await h.settle();
+
+    // Phase 1 (DockLayout pattern): attach new empty shell alongside oldRoot.
+    const newRoot = new TestWidgetNode("box");
+    const newInner = new TestWidgetNode("box");
+    newRoot.append(newInner);
+    shellHost.append(newRoot);
+    await h.settle();
+
+    const shadowShellHost = h.shadowOf(shellHost.id);
+    const shadowNewInner = h.shadowOf(newInner.id);
+    const shadowPane = h.shadowOf(pane.id);
+    const shadowContent = h.shadowOf(content.id);
+
+    // Phase 2: move surviving pane into newInner, then dispose oldRoot in one batch.
+    newInner.append(pane);
+    oldRoot.dispose();
+    await h.settle();
+
+    expect(shadowNewInner.childNodes).toEqual([shadowPane]);
+    expect(shadowPane.childNodes).toEqual([shadowContent]);
+    expect(shadowContent.lifecycle).toBe("mounted");
+
+    const applied = h.renderer.batches.at(-1);
+    if (!applied)
+      throw new Error("expected final renderer batch for dock-layout move-then-dispose");
+    const destIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowNewInner.id,
+    );
+    const hostIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowShellHost.id,
+    );
+    expect(destIdx).toBeGreaterThanOrEqual(0);
+    expect(hostIdx).toBeGreaterThan(destIdx);
   } finally {
     h.dispose();
   }
@@ -980,13 +1104,34 @@ test("worker toolbar setters and reads follow the main window", async () => {
   h.dispose();
 });
 
-test("worker palette opening reaches main and unsupported searches fail by name", async () => {
+test("worker palette opening and PaletteSearch bridge reach main cleanly", async () => {
   const h = harness({ name: "palette intent" });
   h.remote.addCommand(new Command("app.find", "Find").onRun(() => {}));
+  const picked: string[] = [];
+  const search = new PaletteSearch("@", "Find a note")
+    .onItemsNeeded(() => {
+      search.items([{ id: "n1", label: "First Note" }]);
+    })
+    .onPick(({ id }) => {
+      picked.push(id);
+    });
+  h.remote.addPaletteSearch(search);
   await h.settle();
-  expect(() => h.remote.addPaletteSearch(new PaletteSearch("@", "Find a note"))).toThrow(
-    "app worker addPaletteSearch bridge is unavailable",
-  );
+
+  const mirrored = windowSystem(h.real).paletteSearches();
+  expect(mirrored).toHaveLength(1);
+  const firstSearch = mirrored[0];
+  if (!firstSearch) throw new Error("expected mirrored PaletteSearch");
+  expect(firstSearch.getPrefix()).toBe("@");
+  expect(firstSearch.getPlaceholder()).toBe("Find a note");
+  const { paletteSearchNeeded, paletteSearchPicked } = await import("./palette-search.ts");
+  paletteSearchNeeded(firstSearch);
+  await h.settle();
+  expect(firstSearch.getItems()).toEqual([{ id: "n1", label: "First Note" }]);
+  paletteSearchPicked(firstSearch, "n1");
+  await h.settle();
+  expect(picked).toEqual(["n1"]);
+
   h.remote.openCommandPalette({ query: "Find" });
   await h.settle();
   expect(h.intents).toContainEqual({ type: "open-palette", options: { query: "Find" } });
@@ -1809,4 +1954,671 @@ test("MirroredMenu preserves trailingIcon and RemoteRoot mirrors CodeEditor hist
     },
   });
   h.dispose();
+});
+
+test("Stage 6b-1: CanvasDrawing sync pixel bridge supports readPixels/decodeImage/encodePng + overflow retry", async () => {
+  const h = harness({ name: "canvas-drawing-sync" });
+  const surface = new Box();
+  h.remote.child(surface);
+  await h.settle();
+
+  // Large pixel payload (> 64KB default initial SAB) forces retry-on-overflow path.
+  const largeRgba = new Uint8ClampedArray(200 * 200 * 4);
+  largeRgba[0] = 0xde;
+  largeRgba[1] = 0xad;
+  largeRgba[2] = 0xbe;
+  largeRgba[3] = 0xef;
+  largeRgba[largeRgba.length - 4] = 0x12;
+  largeRgba[largeRgba.length - 1] = 0xff;
+  h.renderer.commandResults.push({
+    type: "canvas-pixels",
+    pixels: { width: 200, height: 200, data: largeRgba },
+  });
+  const readRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "read-pixels", x: 0, y: 0, width: 200, height: 200 },
+  });
+  expect(readRes.type).toBe("canvas-pixels");
+  if (readRes.type === "canvas-pixels") {
+    expect(readRes.pixels.width).toBe(200);
+    expect(readRes.pixels.height).toBe(200);
+    expect(readRes.pixels.data.byteLength).toBe(200 * 200 * 4);
+    expect(readRes.pixels.data[0]).toBe(0xde);
+    expect(readRes.pixels.data[3]).toBe(0xef);
+    expect(readRes.pixels.data[readRes.pixels.data.length - 4]).toBe(0x12);
+  }
+
+  // decode-image returns canvas-size
+  h.renderer.commandResults.push({ type: "canvas-size", width: 64, height: 48 });
+  const decRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "decode-image", src: "data:image/png;base64,AA==" },
+  });
+  expect(decRes).toEqual({ type: "canvas-size", width: 64, height: 48 });
+
+  // encode-png returns canvas-bytes
+  const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  h.renderer.commandResults.push({ type: "canvas-bytes", bytes: pngBytes });
+  const encRes = h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "encode-png" },
+  });
+  expect(encRes.type).toBe("canvas-bytes");
+  if (encRes.type === "canvas-bytes") {
+    expect(Array.from(encRes.bytes)).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  }
+
+  // Fire-and-forget write commands forward cleanly to main's shadow widget.
+  h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "set-backing", width: 64, height: 48 },
+  });
+  h.root.command({
+    type: "canvas-surface",
+    id: surface.id,
+    action: { type: "draw", operations: [] },
+  });
+  await h.settle();
+  expect(
+    h.renderer.commands.some(
+      (cmd) =>
+        cmd.type === "canvas-surface" &&
+        cmd.id === h.shadowOf(surface.id).id &&
+        cmd.action.type === "set-backing",
+    ),
+  ).toBe(true);
+  h.dispose();
+});
+
+test("Stage 6b-1: VectorCanvas measure + async rasterize and PrintHost print-task settle across threads", async () => {
+  const h = harness({ name: "vector-and-print" });
+  const vec = new Box();
+  h.remote.child(vec);
+  await h.settle();
+
+  h.renderer.commandResults.push({
+    type: "vector-canvas-measure",
+    bounds: { x: 4, y: 8, width: 120, height: 60 },
+  });
+  const measured = h.root.command({
+    type: "vector-canvas",
+    id: vec.id,
+    action: { type: "measure", nodeId: "shape-1" },
+  });
+  expect(measured).toEqual({
+    type: "vector-canvas-measure",
+    bounds: { x: 4, y: 8, width: 120, height: 60 },
+  });
+
+  // Async rasterize settles via MainMessage `result`.
+  const pngOut = new Uint8Array([1, 2, 3, 4]);
+  h.renderer.commandResults.push({
+    type: "vector-canvas-png",
+    bytes: Promise.resolve(pngOut),
+  });
+  const raster = h.root.command({
+    type: "vector-canvas",
+    id: vec.id,
+    action: { type: "rasterize", width: 100, height: 80, scale: 2 },
+  });
+  expect(raster.type).toBe("vector-canvas-png");
+  await h.settle();
+  if (raster.type === "vector-canvas-png") {
+    expect(Array.from(await raster.bytes)).toEqual([1, 2, 3, 4]);
+  }
+
+  // PrintHost async print-task settles via MainMessage `result`.
+  let printResolved = false;
+  h.renderer.commandResults.push({
+    type: "print-task",
+    value: Promise.resolve().then(() => {
+      printResolved = true;
+    }),
+  });
+  const printRes = h.root.command({
+    type: "print",
+    id: vec.id,
+    job: { title: "Test", pages: [] } as never,
+  });
+  expect(printRes.type).toBe("print-task");
+  await h.settle();
+  if (printRes.type === "print-task") {
+    await printRes.value;
+    expect(printResolved).toBe(true);
+  }
+  h.dispose();
+});
+
+test("Stage 6b-1: CodeEditor live sync reads & RemoteRoot.editing preserve EditingSessionId identity", async () => {
+  const h = harness({ name: "code-editor-editing" });
+  const editor = new Box();
+  const receivedChrome: unknown[] = [];
+  widgetKernel(editor).onEvent("code-editor-chrome", (event) => {
+    receivedChrome.push(event);
+  });
+  h.remote.child(editor);
+  await h.settle();
+
+  // Live sync reads: read-selection-range, read-expression, read-caret-bounds, count-bookmarks.
+  h.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "selection-range", value: { from: 2, to: 9, line: 1, column: 3 } },
+  });
+  expect(
+    h.root.command({
+      type: "code-editor",
+      id: editor.id,
+      action: { type: "read-selection-range" },
+    }),
+  ).toEqual({
+    type: "code-editor",
+    result: { type: "selection-range", value: { from: 2, to: 9, line: 1, column: 3 } },
+  });
+
+  h.renderer.commandResults.push({
+    type: "code-editor",
+    result: { type: "number", value: 3 },
+  });
+  expect(
+    h.root.command({ type: "code-editor", id: editor.id, action: { type: "count-bookmarks" } }),
+  ).toEqual({
+    type: "code-editor",
+    result: { type: "number", value: 3 },
+  });
+
+  // Main relays a code-editor-chrome event with an opaque EditingSessionId object.
+  const mainSession = {
+    id: "main-session-1",
+  } as unknown as EditingSessionId;
+  const shadowEditor = h.shadowOf(editor.id);
+  h.emit({
+    type: "code-editor-chrome",
+    id: shadowEditor.id,
+    chrome: {
+      session: mainSession,
+      search: {
+        open: true,
+        query: {
+          text: "foo",
+          replacement: "",
+          caseSensitive: false,
+          wholeWord: false,
+          regexp: false,
+        },
+        matches: [],
+        pending: false,
+        error: null,
+        focusRevision: 1,
+      },
+      goToLine: null,
+      completion: null,
+      signatureHelp: null,
+    },
+  });
+  await h.settle();
+  expect(receivedChrome).toHaveLength(1);
+  const workerSession = (receivedChrome[0] as { chrome: { session: unknown } }).chrome.session;
+  expect(workerSession).toBeTruthy();
+
+  // RemoteRoot.editing("read") returns the cached session object with identical reference.
+  const readPres = h.root.editing(editor.id, {
+    session: workerSession as never,
+    input: { type: "read" },
+  });
+  expect(readPres.session).toBe(workerSession);
+
+  // RemoteRoot.editing mutation forwards through ShadowTree and restores main's exact session object.
+  const seenEditing: Array<{ id: WidgetId; session: unknown; inputType: string }> = [];
+  const mainRoot = shadowEditor._root;
+  if (!mainRoot) throw new Error("expected shadowEditor root");
+  const origEditing = mainRoot.editing.bind(mainRoot);
+  mainRoot.editing = (id, req) => {
+    seenEditing.push({ id, session: req.session, inputType: req.input.type });
+    return readPres;
+  };
+  try {
+    h.root.editing(editor.id, {
+      session: workerSession as never,
+      input: { type: "search", input: { action: "next" } },
+    });
+    await h.settle();
+    expect(seenEditing).toHaveLength(1);
+    expect(seenEditing[0]?.id).toBe(shadowEditor.id);
+    expect(seenEditing[0]?.session).toBe(mainSession);
+    expect(seenEditing[0]?.inputType).toBe("search");
+  } finally {
+    mainRoot.editing = origEditing;
+  }
+  h.dispose();
+});
+
+test("Stage 6b-1: Window.sizeToContent reads live frame geometry after setGeometry", async () => {
+  const h = harness({ name: "size-to-content" });
+  const content = new Box();
+  h.remote.child(content);
+  await h.settle();
+
+  // Pass 0: measureLayout=280x160, frame=300x200 -> setGeometry(420, 320), settled frame=420x320
+  // Pass 1: measureLayout=390x270, frame=420x320 -> setGeometry(430, 330), settled frame=430x330
+  // Pass 2: measureLayout=400x280 -> converged!
+  const initialFrame = { left: 10, top: 20, width: 300, height: 200 };
+  const secondFrame = { left: 10, top: 20, width: 420, height: 320 };
+  const finalFrame = { left: 10, top: 20, width: 430, height: 330 };
+  // Mark dirty via setGeometry, flush to main without popping commandResults yet.
+  h.remote.setGeometry(initialFrame);
+  await h.settle();
+  h.renderer.commandResults.push(
+    { type: "rect", rect: { left: 0, top: 0, width: 280, height: 160, right: 280, bottom: 160 } },
+    { type: "window-frame", result: { type: "frame", frame: initialFrame } },
+    { type: "window-frame", result: { type: "frame", frame: secondFrame } },
+    { type: "rect", rect: { left: 0, top: 0, width: 390, height: 270, right: 390, bottom: 270 } },
+    { type: "window-frame", result: { type: "frame", frame: finalFrame } },
+    { type: "rect", rect: { left: 0, top: 0, width: 400, height: 280, right: 400, bottom: 280 } },
+  );
+  h.remote.sizeToContent(content, 400, 280);
+  // Cached mirror was updated by Pass 1's settled read-frame to finalFrame!
+  expect(h.remote.frame()).toEqual({
+    ...finalFrame,
+    right: finalFrame.left + finalFrame.width,
+    bottom: finalFrame.top + finalFrame.height,
+  });
+  await h.settle();
+  h.dispose();
+});
+
+test("Stage 6b-1: RemoteRoot.whenReady awaits main renderer readiness, not only patch ack", async () => {
+  const h = harness({ name: "when-ready-async" });
+  const box = new Box();
+  h.remote.child(box);
+  await h.settle();
+
+  let resolveMainReady!: () => void;
+  const mainReady = new Promise<void>((resolve) => {
+    resolveMainReady = resolve;
+  });
+  h.renderer.whenReady = () => mainReady;
+
+  let settled = false;
+  const waiting = widgetKernel(box)
+    .whenReady()
+    .then(() => {
+      settled = true;
+    });
+  await h.settle();
+  expect(settled).toBe(false);
+
+  resolveMainReady();
+  await waiting;
+  expect(settled).toBe(true);
+  h.dispose();
+});
+
+test("Stage 6b-2: RichTextEditor async tasks, growable SAB sync reads, and writes bridge across RemoteRoot/ShadowTree", async () => {
+  const h = harness({ name: "rich-text-commands" });
+  try {
+    const editor = new RichTextEditor("word-processor");
+    h.remote.child(editor);
+    await h.settle();
+
+    // 1. Fire-and-forget writes forward to main's renderer with translated shadow ID.
+    const shadowEditor = h.shadowOf(editor.id);
+    editor.format("bold");
+    editor.setHighlights([{ from: 0, to: 5 }], 0);
+    editor.setEditable(false);
+    editor.setEditable(true);
+    await h.settle();
+    const richCommands = h.renderer.commands.filter((c) => c.type === "rich-text");
+    expect(richCommands.some((c) => c.id === shadowEditor.id && c.action.type === "format")).toBe(
+      true,
+    );
+    expect(
+      richCommands.some((c) => c.id === shadowEditor.id && c.action.type === "set-highlights"),
+    ).toBe(true);
+
+    // 2. Sync reads via growable SAB (including overflow retry on >64KB HTML payload!).
+    const hugeHtml = `<p>${"A".repeat(80_000)}</p>`;
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string", value: hugeHtml },
+    });
+    expect(editor.getHtml()).toBe(hugeHtml);
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "selection", value: { from: 2, to: 7, direction: "forward" } },
+    });
+    expect(editor.selection()).toEqual({ from: 2, to: 7, direction: "forward" });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "format-state", value: { active: ["bold", "italic"], block: "H1" } },
+    });
+    expect(editor.formatState(["bold", "italic"])).toEqual({
+      active: ["bold", "italic"],
+      block: "H1",
+    });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "embed",
+        value: {
+          id: "emb-1",
+          kind: "clipart",
+          from: 3,
+          rect: { left: 10, top: 20, right: 50, bottom: 60, width: 40, height: 40 },
+        },
+      },
+    });
+    expect(editor.selectedEmbed()?.id).toBe("emb-1");
+
+    // 3. Async task actions resolve across MessageChannel (string, nullable-string, tree, document, bytes) and propagate rejections.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: Promise.resolve("<p>Admitted</p>") },
+    });
+    expect(await editor.loadHtml("<p>Admitted</p>")).toBe("<p>Admitted</p>");
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "nullable-string-task", value: Promise.resolve("emb-2") },
+    });
+    expect(await editor.replaceEmbed("emb-1", "<svg></svg>")).toBe("emb-2");
+
+    const sampleTree = {
+      type: "document" as const,
+      namespace: null,
+      attributes: {},
+      childNodes: [],
+    };
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "tree-task", value: Promise.resolve(sampleTree) },
+    });
+    expect(await editor.checkpointTree()).toEqual(sampleTree);
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "document-snapshot-task",
+        value: Promise.resolve({ html: "<p>Snap</p>", tree: sampleTree }),
+      },
+    });
+    expect(await editor.checkpointDocument()).toEqual({ html: "<p>Snap</p>", tree: sampleTree });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "bytes-task", value: Promise.resolve(new Uint8Array([37, 80, 68, 70])) },
+    });
+    expect(Array.from(await editor.exportPdf())).toEqual([37, 80, 68, 70]);
+
+    let rejectTask!: (error: Error) => void;
+    const failingTask = new Promise<string>((_resolve, reject) => {
+      rejectTask = reject;
+    });
+    void failingTask.catch(() => {});
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "string-task", value: failingTask },
+    });
+    const pendingCheckpoint = editor.checkpointHtml();
+    rejectTask(new Error("admission refused"));
+    let rejectedMessage = "";
+    try {
+      await pendingCheckpoint;
+    } catch (error) {
+      rejectedMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(rejectedMessage).toBe("admission refused");
+  } finally {
+    h.dispose();
+  }
+});
+
+test("Stage 6b-2: RichTextEditor declared policies answer synchronously on main without blocking on worker IPC", async () => {
+  const h = harness({ name: "rich-text-policies" });
+  try {
+    const editor = new RichTextEditor("word-processor")
+      .allowedLinkSchemes(["page", "mail"])
+      .handledLinkSchemes(["page", "mail"])
+      .pastePolicy({
+        mode: "html",
+        plainTextOnShift: true,
+        unwrapLinkSchemes: ["page", "mail"],
+        requireEditable: true,
+      })
+      .keyPolicy([
+        { key: "Backspace", when: "embed-selected", response: "prevent-default" },
+        { key: "Delete", when: "embed-selected", response: "prevent-default" },
+      ]);
+
+    const pastedInWorker: string[] = [];
+    const clickedLinks: string[] = [];
+    const contextMenus: Array<{ x: number; y: number; selectedText: string }> = [];
+    const workerKeys: string[] = [];
+    editor.onPaste((sample) => {
+      pastedInWorker.push(sample.html || sample.text);
+      return "default";
+    });
+    editor.onLinkClick((href) => {
+      clickedLinks.push(href);
+      return true;
+    });
+    editor.onContextMenu((req) => {
+      contextMenus.push({ x: req.x, y: req.y, selectedText: req.selectedText });
+    });
+    editor.onKeys((k) => {
+      workerKeys.push(k.key);
+    });
+
+    h.remote.child(editor);
+    await h.settle();
+    const shadowEditor = h.shadowOf(editor.id);
+
+    // 1. Custom link URL policy answered synchronously on main.
+    expect(
+      h.renderer.emit({ type: "rich-text-url-policy", id: shadowEditor.id, href: "page:doc-1" }),
+    ).toEqual({ type: "rich-text-url-policy", allowed: true });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-url-policy",
+        id: shadowEditor.id,
+        href: "javascript:alert(1)",
+      }),
+    ).toEqual({ type: "rich-text-url-policy", allowed: false });
+
+    // 2. Paste policy answered synchronously on main (HTML, Shift plain, portable #link= unwrap, read-only) AND relayed.
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: { text: "hi", html: "<b>hi</b>", shift: false },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertHtml: "<b>hi</b>" } });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: { text: "hi", html: "<b>hi</b>", shift: true },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertText: "hi" } });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-paste",
+        id: shadowEditor.id,
+        sample: {
+          text: "https://example.test/yore/#link=mail%3Aalice%40example",
+          html: "",
+          shift: false,
+        },
+      }),
+    ).toEqual({ type: "rich-text-paste", verdict: { insertText: "mail:alice@example" } });
+    await h.settle();
+    expect(pastedInWorker).toEqual([
+      "<b>hi</b>",
+      "<b>hi</b>",
+      "https://example.test/yore/#link=mail%3Aalice%40example",
+    ]);
+
+    // 3. Link click: internal scheme consumed synchronously & relayed; external scheme ignored.
+    expect(
+      h.renderer.emit({ type: "rich-text-link", id: shadowEditor.id, href: "page:123" }),
+    ).toEqual({
+      type: "consume",
+    });
+    expect(
+      h.renderer.emit({ type: "rich-text-link", id: shadowEditor.id, href: "https://example.com" }),
+    ).toEqual({
+      type: "ignored",
+    });
+    await h.settle();
+    expect(clickedLinks).toEqual(["page:123"]);
+
+    // 4. Context menu: consumed synchronously on main & relayed to worker.
+    h.renderer.commandResults.push({
+      type: "rect",
+      rect: { left: 0, top: 0, right: 500, bottom: 400, width: 500, height: 400 },
+    });
+    expect(
+      h.renderer.emit({
+        type: "rich-text-context-menu",
+        id: shadowEditor.id,
+        sample: {
+          clientX: 120,
+          clientY: 80,
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+          selection: { from: 0, to: 5, direction: "forward" },
+          selectedText: "Hello",
+          link: null,
+          embed: null,
+          editable: true,
+        },
+      }),
+    ).toEqual({ type: "consume" });
+    await h.settle();
+    expect(contextMenus).toEqual([{ x: 120, y: 80, selectedText: "Hello" }]);
+
+    // 5. Key policy: Backspace with selected embed returns prevent-default synchronously; without embed returns ignored.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: {
+        type: "embed",
+        value: {
+          id: "emb-1",
+          kind: "clipart",
+          from: 0,
+          rect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+        },
+      },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Backspace",
+        code: "Backspace",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "prevent-default" });
+
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "embed", value: null },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Backspace",
+        code: "Backspace",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "ignored" });
+
+    // 6. Built-in Tab runs synchronously once on main (not duplicated in worker).
+    const tabCommandsBefore = h.renderer.commands.filter(
+      (c) => c.type === "rich-text" && c.action.type === "tab",
+    ).length;
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "boolean", value: true },
+    });
+    expect(
+      h.renderer.emit({
+        type: "key",
+        id: shadowEditor.id,
+        kind: "down",
+        key: "Tab",
+        code: "Tab",
+        repeat: false,
+        composing: false,
+        modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+      }),
+    ).toEqual({ type: "consume" });
+    await h.settle();
+    const tabCommandsAfter = h.renderer.commands.filter(
+      (c) => c.type === "rich-text" && c.action.type === "tab",
+    ).length;
+    expect(tabCommandsAfter - tabCommandsBefore).toBe(1);
+    expect(workerKeys).toEqual(["Backspace", "Backspace", "Tab"]);
+  } finally {
+    h.dispose();
+  }
+});
+
+test("Stage 6b-2: worker edit.* commands track focused RichTextEditor and mirror onto main ShadowNode", async () => {
+  const unbindClip = bindClipboardHost({
+    readText: () => Promise.resolve(null),
+    readRich: () => Promise.resolve(null),
+    writeText: () => Promise.resolve(true),
+    writeImage: () => Promise.resolve(true),
+    readImage: () => Promise.resolve(null),
+  });
+  const h = harness({ name: "rich-text-edit-cmds" });
+  try {
+    const editor = new RichTextEditor("word-processor");
+    h.remote.child(editor);
+    await h.settle();
+    const shadowEditor = h.shadowOf(editor.id);
+
+    // ShadowNode for RichTextEditor claims editing keys on main.
+    expect(claimsEditingKeys(shadowEditor)).toBe(true);
+
+    // Worker window exposes edit.* commands without colliding on window-chrome.
+    expect(h.remote.command("edit.copy")).not.toBeNull();
+    expect(h.remote.command("edit.select-all")).not.toBeNull();
+    expect(h.chrome.every((m) => m.commands.every((c) => !c.id.startsWith("edit.")))).toBe(true);
+
+    // Focus editor + report non-empty selection -> edit.copy becomes enabled in worker and mirrored to main shadow node.
+    h.renderer.commandResults.push({
+      type: "rich-text",
+      result: { type: "history", value: { undo: [{ id: 1, label: "Typing" }], redo: [] } },
+    });
+    editor.focus();
+    h.emit({
+      type: "rich-text-selection",
+      id: shadowEditor.id,
+      selection: { from: 0, to: 4, direction: "forward" },
+    });
+    await h.settle();
+
+    expect(h.remote.command("edit.copy")?.isEnabled()).toBe(true);
+    expect(h.remote.command("edit.select-all")?.isEnabled()).toBe(true);
+    expect(
+      (shadowEditor as unknown as { getEditOperations(): readonly string[] }).getEditOperations(),
+    ).toContain("copy");
+  } finally {
+    h.dispose();
+    unbindClip();
+  }
 });

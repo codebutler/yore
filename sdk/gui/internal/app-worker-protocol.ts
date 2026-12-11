@@ -33,13 +33,17 @@ import type {
   WindowFrameRect,
 } from "../../platform/renderer/window-frame-contract.ts";
 import type { WindowKeyInfo } from "../widget-kernel.ts";
+import type { QuickOpenItem } from "./widgets/quick-open.ts";
 import type { CommandIndicator } from "../commands.ts";
 import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
 import type { DrawingFrameTiming } from "../../platform/drawing/thread.ts";
 import type { CodeEditorHistory } from "../../platform/renderer/code-editor-contract.ts";
+import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
+import type { RichTextDeclaredPolicy } from "./rich-text-policy.ts";
+import type { EditOperation } from "./widgets/widget.ts";
 
 export interface MirroredMenu {
   readonly token: number;
@@ -80,6 +84,14 @@ export interface MirroredToolbarItem {
   readonly generations: readonly (readonly [WidgetId, number])[];
 }
 
+export interface MirroredPaletteSearch {
+  readonly id: number;
+  readonly prefix: string;
+  readonly placeholder: string;
+  readonly items: readonly QuickOpenItem[];
+  readonly empty: string | null;
+}
+
 export interface WindowChromeMirror {
   readonly commands: readonly MirroredCommand[];
   readonly titleCommands: readonly string[];
@@ -90,6 +102,7 @@ export interface WindowChromeMirror {
   } | null;
   readonly toolbarVisible: boolean;
   readonly items: readonly MirroredToolbarItem[];
+  readonly paletteSearches?: readonly MirroredPaletteSearch[];
 }
 
 /** Main's handle for one of the app's windows; the worker never holds the Window. */
@@ -151,6 +164,7 @@ export type RemoteFrameCommand = Extract<
       | "set-title"
       | "set-geometry"
       | "set-body-size"
+      | "read-frame"
       | "activate"
       | "move-to"
       | "detach"
@@ -169,7 +183,9 @@ export interface FrameMirror {
 export type RemoteWidgetCommand =
   | RenderCommand
   | { readonly type: "text-user-edit"; readonly id: WidgetId }
-  | { readonly type: "text-program-value"; readonly id: WidgetId; readonly value: string };
+  | { readonly type: "text-program-value"; readonly id: WidgetId; readonly value: string }
+  | { readonly type: "editing"; readonly id: WidgetId; readonly request: EditingRequest }
+  | { readonly type: "when-ready"; readonly id: WidgetId };
 
 export type WorkerMessage =
   /** One `flush()` batch for one window's tree, in flush order. */
@@ -201,6 +217,8 @@ export type WorkerMessage =
       readonly kind: "frame";
       readonly window: WindowRef;
       readonly command: RemoteFrameCommand;
+      /** Only for a synchronous worker `read-frame` read (Window.sizeToContent). */
+      readonly sync?: SharedArrayBuffer;
     }
   /** The program revised its window's accepted state (`setVisibility`…). */
   | {
@@ -230,13 +248,32 @@ export type WorkerMessage =
       readonly window: WindowRef;
       readonly intent: WorkerChromeIntent;
     }
-  /** An answer to a main → worker `rpc`. */
+  /** Declared synchronous verdict policies for a RichTextEditor (§ 5.1 / § 5.3). */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-policy";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+      readonly policy: RichTextDeclaredPolicy;
+    }
+  /** Standard Edit operations offered by the focused worker widget subtree. */
+  | {
+      readonly seq: number;
+      readonly kind: "edit-takers";
+      readonly window: WindowRef;
+      readonly focusedId: WidgetId | null;
+      readonly operations: readonly EditOperation[];
+      readonly claimsEditingKeys: boolean;
+    }
+  /** An answer to a main → worker `rpc` or `wren-service`. */
   | {
       readonly seq: number;
       readonly kind: "reply";
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+      /** Optional `YoreError.code` preserved across worker RPCs. */
+      readonly errorCode?: string;
     }
   /** A service call that runs on main (vfs, apps, dialog…). */
   | {
@@ -265,6 +302,8 @@ export type WorkerMessage =
       readonly kind: "created";
       readonly to: number;
       readonly methods: readonly string[];
+      /** Methods published on `instance.wrenService`, if any. */
+      readonly wrenServiceMethods?: readonly string[];
     }
   /** Mount a floating overlay root (menu, popover, listbox, tooltip) on main. */
   | {
@@ -277,7 +316,20 @@ export type WorkerMessage =
   /** Dispose a mounted floating overlay root on main. */
   | { readonly seq: number; readonly kind: "overlay-dispose"; readonly overlay: WindowRef }
   /** Grab or release main's transient keyboard lane while a worker overlay is open. */
-  | { readonly seq: number; readonly kind: "keyboard-grab"; readonly active: boolean }
+  | {
+      readonly seq: number;
+      readonly kind: "keyboard-grab";
+      readonly active: boolean;
+      /** Keys main should consume and forward; omitted means the legacy nav set. */
+      readonly keys?: readonly string[];
+    }
+  /** Retry a growable synchronous read with a larger SharedArrayBuffer. */
+  | {
+      readonly seq: number;
+      readonly kind: "sync-read-retry";
+      readonly retryId: number;
+      readonly sync: SharedArrayBuffer;
+    }
   /** Forward a worker bus signal emit to main's bus. */
   | {
       readonly seq: number;
@@ -300,11 +352,11 @@ export type WorkerMessage =
       readonly topic: string;
       readonly active: boolean;
     }
-  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath`) answered via SAB. */
+  /** Synchronous VFS boolean query (`isWritablePath` / `isSharedPath` / `isEjectable`) answered via SAB. */
   | {
       readonly seq: number;
       readonly kind: "sync-vfs-bool";
-      readonly method: "isWritablePath" | "isSharedPath";
+      readonly method: "isWritablePath" | "isSharedPath" | "isEjectable";
       readonly path: string;
       readonly sync: SharedArrayBuffer;
     }
@@ -361,6 +413,22 @@ export interface WorkerDocumentExporterCfg {
   readonly recovery?: WorkerDocumentRecovery;
 }
 
+/** Serializable template metadata on a `DocumentCfg` crossing to main. */
+export interface WorkerDocumentTemplateCfg {
+  readonly id: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly icon: string;
+  readonly draftBodyId?: number;
+}
+
+/** Serializable source metadata on a `DocumentCfg` crossing to main. */
+export interface WorkerDocumentSourceCfg {
+  readonly id: string;
+  readonly label: string;
+  readonly listId: number;
+}
+
 /** Serializable `DocumentCfg` subset that can cross to main. */
 export interface WorkerDocumentCfg {
   readonly app: string;
@@ -373,6 +441,9 @@ export interface WorkerDocumentCfg {
   readonly fileAccept?: string;
   readonly startFolder?: string;
   readonly draftBody?: unknown;
+  readonly templates?: readonly WorkerDocumentTemplateCfg[];
+  readonly sources?: readonly WorkerDocumentSourceCfg[];
+  readonly helpId?: number;
   readonly beforeCloseId?: number;
   readonly exporter?: WorkerDocumentExporterCfg;
   readonly openId: number;
@@ -408,6 +479,27 @@ export type WorkerDocumentCallback =
       readonly type: "revert-action";
       readonly window: WindowRef;
       readonly action: "enabled" | "flush" | "apply";
+    }
+  | {
+      readonly type: "history-host-show";
+      readonly window: WindowRef;
+    }
+  | {
+      readonly type: "template-draft-body";
+      readonly callbackId: number;
+    }
+  | {
+      readonly type: "source-list";
+      readonly callbackId: number;
+    }
+  | {
+      readonly type: "document-help";
+      readonly callbackId: number;
+    }
+  | {
+      readonly type: "document-open";
+      readonly openId: number;
+      readonly path: string;
     };
 
 /** Mirrored CodeEditor undo/redo history snapshot pushed from main. */
@@ -543,6 +635,14 @@ export interface InitEnvironment {
   readonly hasPainterWorkers: boolean;
   /** Whether the main host has bound a 3D mesh worker host. */
   readonly hasMeshHost: boolean;
+  /** Whether main's page uses the Blob module-worker shim (SW-controlled Chromium). */
+  readonly useBlobModuleWorkerShim?: boolean;
+  /** Whether the main host has audio playback available for `audio.beep` / `audio.tone`. */
+  readonly hasAudio?: boolean;
+  /** Whether the main host has bound a CanvasImageHost (`measureImage`). */
+  readonly hasCanvasImageHost?: boolean;
+  /** Optional bootstrap module URL that binds the full Wren generated bindings in workers. */
+  readonly wrenBootstrapUrl?: string;
   /** A snapshot of the desktop's local storage, for synchronous reads. */
   readonly storage: readonly (readonly [string, string])[];
   /** The method names of the process VFS, for the files proxy. */
@@ -601,6 +701,19 @@ export type MainMessage =
       readonly window: WindowRef;
       readonly token: number;
     }
+  | {
+      readonly seq: number;
+      readonly kind: "palette-search-needed";
+      readonly window: WindowRef;
+      readonly searchId: number;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "palette-search-pick";
+      readonly window: WindowRef;
+      readonly searchId: number;
+      readonly itemId: string;
+    }
   /** Accepted control state, from main's controllers, before any event it
    *  caused (§ 4.5). */
   | {
@@ -647,6 +760,28 @@ export type MainMessage =
       readonly kind: "result";
       readonly to: number;
       readonly result: RenderResult;
+    }
+  /** Settled outcome of an async RichTextEditor task command. */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: true;
+      readonly value: unknown;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: false;
+      readonly error: string;
+    }
+  /** Focused widget inside a window, mirrored from main's focus scope. */
+  | {
+      readonly seq: number;
+      readonly kind: "focus-owner";
+      readonly window: WindowRef;
+      readonly id: WidgetId | null;
     }
   /** Main applied the worker's `patches` message `handled`. */
   | {
@@ -868,6 +1003,25 @@ export type MainMessage =
       readonly id: string;
       readonly cursor: unknown;
       readonly yoreSelections: unknown;
+    }
+  /** A main-side window was disposed; the worker disposes its mirror window. */
+  | {
+      readonly seq: number;
+      readonly kind: "window-disposed";
+      readonly window: WindowRef;
+    }
+  /** Invoke a method published on the app instance's `wrenService`. */
+  | {
+      readonly seq: number;
+      readonly kind: "wren-service";
+      readonly method: string;
+      readonly args: readonly unknown[];
+    }
+  /** Abort a previously forwarded `AbortSignal` on an in-flight RPC. */
+  | {
+      readonly seq: number;
+      readonly kind: "rpc-abort";
+      readonly abortId: number;
     }
   /** The answer to a service call. */
   | {

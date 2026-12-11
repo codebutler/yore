@@ -18,6 +18,7 @@ import { SkiaCanvasSurface } from "./skia-canvas-surface.ts";
 import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { ThreadedSceneLayout } from "./threaded-scene-layout.ts";
 import { endLayoutThreads } from "./skia-layout-thread.ts";
+import { scrollCopiedFrames } from "./skia-picture-debug.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -678,4 +679,97 @@ test("viewport culling follows threaded scroll projection and a later worker del
       f.surface.dispose();
     }
   }
+}, 60_000);
+
+test("a threaded window repaints a scroll in full, exactly as a full paint, never copying it", async () => {
+  // A threaded layout bumps its full-damage revision on every scroll, so
+  // the renderer never shift-copies one (the synchronous layout does, in
+  // skia-scroll-shift.test.ts). An overlay over the list leaves in the
+  // scrolled frame, the case a copy would carry along.
+  const leaves: Array<[string, (overlay: Box, stage: Box, kept: Box[]) => void]> = [
+    ["none", () => {}],
+    ["hidden", (overlay) => overlay.hidden(true)],
+    ["moved", (overlay) => overlay.left(20).top(210)],
+    ["removed", (_overlay, stage, kept) => stage.replaceChildren(kept)],
+  ];
+  for (const [how, leave] of leaves)
+    for (const top of [22, 7.5]) {
+      const scroller = new Box()
+        .w(260)
+        .h(180)
+        .scrollY()
+        .flexCol()
+        .children(
+          Array.from({ length: 60 }, (_, i) =>
+            new Box()
+              .h(22)
+              .flexNone()
+              .background(i % 2 ? Color.rgb(240, 240, 250) : Color.rgb(250, 245, 235)),
+          ),
+        );
+      const overlay = new Box()
+        .absolute()
+        .left(60)
+        .top(70)
+        .w(60)
+        .h(30)
+        .background(Color.rgb(200, 30, 30));
+      const stage = new Box()
+        .relative()
+        .flexCol()
+        .p(8)
+        .background(Color.rgb(255, 255, 255))
+        .children([scroller, overlay]);
+      const { root, renderer, tree, mounted, text, surface } = mountWindow(stage);
+      const settled = async () => {
+        mounted.flush();
+        tree.flush();
+        for (let i = 0; i < 400 && !(tree.layout as ThreadedSceneLayout).current; i++)
+          await Bun.sleep(25);
+        expect((tree.layout as ThreadedSceneLayout).current).toBe(true);
+      };
+      const pixels = () => {
+        surface.getCanvas().clear(kit.TRANSPARENT);
+        renderer.draw(tree);
+        return requireFixture(
+          surface.getCanvas().readPixels(0, 0, {
+            width: 640,
+            height: 480,
+            colorType: kit.ColorType.RGBA_8888,
+            alphaType: kit.AlphaType.Premul,
+            colorSpace: kit.ColorSpace.SRGB,
+          }),
+          "expected pixels",
+        );
+      };
+      try {
+        root.reveal(false);
+        await firstLayout(tree);
+        await settled();
+        // The raster, then its extent snapshot.
+        for (let i = 0; i < 3; i++) {
+          pixels();
+          await Bun.sleep(0);
+        }
+        const unscrolled = pixels();
+        const copied = scrollCopiedFrames();
+        leave(overlay, stage, [scroller]);
+        scroller.scrollTo(0, top);
+        await settled();
+        const shifted = pixels();
+        const copy = scrollCopiedFrames() > copied;
+        tree.invalidate();
+        const full = pixels();
+        let maximum = 0;
+        for (let i = 0; i < full.length; i++)
+          maximum = Math.max(maximum, Math.abs((shifted[i] ?? 0) - (full[i] ?? 0)));
+        expect({ how, top, copy, maximum }).toEqual({ how, top, copy: false, maximum: 0 });
+        // The list did scroll.
+        expect(shifted).not.toEqual(unscrolled);
+      } finally {
+        mounted.dispose();
+        text.dispose();
+        surface.dispose();
+      }
+    }
 }, 60_000);

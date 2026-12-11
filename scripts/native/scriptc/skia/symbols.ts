@@ -163,6 +163,7 @@ declare function sc_ys_paragraph_layout(a0: number, a1: number, a2: Uint8Array):
 declare function sc_ys_paragraph_paint(a0: number, a1: number, a2: number, a3: number): number;
 declare function sc_ys_surface_width(a0: number): number;
 declare function sc_ys_surface_height(a0: number): number;
+declare function sc_ys_surface_gpu_backed(a0: number): number;
 declare function sc_ys_surface_flush(a0: number): number;
 declare function sc_ys_canvas_read(
   a0: number,
@@ -648,6 +649,7 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
     sc_ys_paragraph_paint(a0, a1, a2, a3),
   ys_surface_width: (a0: number) => sc_ys_surface_width(a0),
   ys_surface_height: (a0: number) => sc_ys_surface_height(a0),
+  ys_surface_gpu_backed: (a0: number) => sc_ys_surface_gpu_backed(a0),
   ys_surface_flush: (a0: number) => sc_ys_surface_flush(a0),
   ys_canvas_read: (
     a0: number,

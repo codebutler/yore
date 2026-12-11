@@ -480,6 +480,33 @@ function createWorkerDesktopServices(): DesktopBootService {
             const mail = await ensureMail();
             return mail.addPeer(pubkey as string, typeof screenName === "string" ? screenName : "");
           },
+          "droplets.saveAsDroplet": async (inode) => {
+            const { saveAsDroplet } = await import("../sdk/wren/droplets.ts");
+            return saveAsDroplet(inode as string);
+          },
+          "audio.beep": async (opts) => {
+            const { beep } = await import("../sdk/system/audio.ts");
+            beep((opts as Parameters<typeof beep>[0] | undefined) ?? {});
+          },
+          "audio.tone": async (opts) => {
+            const { tone } = await import("../sdk/system/audio.ts");
+            tone((opts as Parameters<typeof tone>[0] | undefined) ?? {});
+          },
+          "files.openEntry": async (entry, parent) => {
+            const { openEntry } = await import("../sdk/system/files/internal/file-opener.ts");
+            return openEntry(
+              entry as Parameters<typeof openEntry>[0],
+              (parent as Parameters<typeof openEntry>[1]) ?? null,
+            );
+          },
+          "files.openEntryWith": async (appId, entry, parent) => {
+            const { openEntryWith } = await import("../sdk/system/files/internal/file-opener.ts");
+            return openEntryWith(
+              typeof appId === "string" ? appId : "",
+              entry as Parameters<typeof openEntryWith>[1],
+              (parent as Parameters<typeof openEntryWith>[2]) ?? null,
+            );
+          },
         }),
       );
       own(
@@ -491,6 +518,8 @@ function createWorkerDesktopServices(): DesktopBootService {
             webRequestLog: readWebLogSnapshot(),
             identity: loadedIdentity ? loadedIdentity.currentIdentity() : null,
             mailPeers: loadedMail ? loadedMail.peers() : [],
+            wrenBootstrapUrl: new URL("../sdk/wren/bootstrap-worker-bindings.ts", import.meta.url)
+              .href,
           }),
           attachWorker(emitter) {
             let disposed = false;

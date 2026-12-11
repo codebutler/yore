@@ -55,6 +55,7 @@ import type { ShareInfo } from "./yorelink/share.ts";
 import type { Program } from "../system/program/internal/program.ts";
 import { checkProgramMay } from "../system/scripting/internal/permissions.ts";
 import { current as currentKeys } from "../system/identity/internal/keys.ts";
+import { identityWorkerTransport } from "../system/identity/internal/transport.ts";
 import { joinSession } from "./yorelink/doc.ts";
 import { buildJoinUrl, parseJoinParams, randomSecret, roomIdForSecret } from "./yorelink/invite.ts";
 import { applyTextDiff } from "./yorelink/internal/text-diff.ts";
@@ -688,7 +689,11 @@ async function connect(
       },
     },
   });
-  const pubkey = hostPubkey ?? currentKeys()?.signingPubkey ?? "";
+  const pubkey =
+    hostPubkey ??
+    identityWorkerTransport()?.currentIdentity()?.pubkey ??
+    currentKeys()?.signingPubkey ??
+    "";
   const link: SessionLink = {
     role,
     invite: buildJoinUrl({ scheme, secret, hostPubkey: pubkey }),

@@ -2129,16 +2129,21 @@ export function mountAtlasEngine(
   // never cleared by it, so otherwise the key is left to whatever else
   // hears it.
   function syncMeasureKeys(): void {
-    if (measuring || tool || (editable && measureAny())) {
-      measureKeys ??= pushHandler("atlas-measure", (e) => {
-        if (e.key !== "Escape" || (window && !window.isActive())) return false;
-        if (closeCallout()) return true;
-        if (tool) return annotateFinish();
-        if (measuring) return measureFinish();
-        if (!editable) return false;
-        measureClear();
-        return true;
-      });
+    const windowActive = !window || window.isActive();
+    if (windowActive && (measuring || tool || (editable && measureAny()))) {
+      measureKeys ??= pushHandler(
+        "atlas-measure",
+        (e) => {
+          if (e.key !== "Escape" || (window && !window.isActive())) return false;
+          if (closeCallout()) return true;
+          if (tool) return annotateFinish();
+          if (measuring) return measureFinish();
+          if (!editable) return false;
+          measureClear();
+          return true;
+        },
+        { keys: ["Escape"] },
+      );
     } else {
       measureKeys?.();
       measureKeys = null;
@@ -2340,15 +2345,28 @@ export function mountAtlasEngine(
       detail: [target.detail, coords].filter(Boolean).join(" · "),
     };
   }
+  function syncCalloutKeys(): void {
+    const windowActive = !window || window.isActive();
+    if (callout && windowActive) {
+      calloutKeys ??= pushHandler(
+        "atlas-callout",
+        (e) => {
+          if (e.key !== "Escape" || (window && !window.isActive())) return false;
+          return closeCallout();
+        },
+        { keys: ["Escape"] },
+      );
+    } else {
+      calloutKeys?.();
+      calloutKeys = null;
+    }
+  }
   function showCallout(target: Hit | { lon: number; lat: number }): void {
     callout = { lon: target.lon, lat: target.lat, ...calloutFor(target), target };
     calloutAt = project(target.lon, target.lat);
     // Escape closes it first, before anything else in the window hears the
     // key, while this window is in front.
-    calloutKeys ??= pushHandler("atlas-callout", (e) => {
-      if (e.key !== "Escape" || (window && !window.isActive())) return false;
-      return closeCallout();
-    });
+    syncCalloutKeys();
     draw("other");
   }
   function closeCallout(): boolean {
@@ -2448,10 +2466,32 @@ export function mountAtlasEngine(
       const hit = hitStep(planBoxes, project, at[0], at[1], 6);
       if (hit !== null && hit !== selectedStep) hoverStep?.(hit);
     };
-    const local = (clientX: number, clientY: number): [number, number] => {
-      const r = canvasEl.measure();
-      return [clientX - r.left, clientY - r.top];
+    let canvasOrigin: { readonly left: number; readonly top: number } | null = null;
+    let lastWheelMeasureAt = 0;
+    const clearCanvasOrigin = (): void => {
+      canvasOrigin = null;
     };
+    const readCanvasOrigin = (): { readonly left: number; readonly top: number } => {
+      if (!canvasOrigin) {
+        const r = canvasEl.measure();
+        canvasOrigin = { left: r.left, top: r.top };
+      }
+      return canvasOrigin;
+    };
+    const local = (clientX: number, clientY: number): [number, number] => {
+      const origin = readCanvasOrigin();
+      return [clientX - origin.left, clientY - origin.top];
+    };
+    canvasEl.onResize(({ id }) => {
+      if (id === canvasEl.id) clearCanvasOrigin();
+    });
+    if (window) {
+      window.onActiveChange(() => {
+        clearCanvasOrigin();
+        syncMeasureKeys();
+        syncCalloutKeys();
+      });
+    }
     const preview = (overlay: MapStep[]): void => {
       painter.post({ overlay } satisfies MapOverlay);
       canvasEl.refresh();
@@ -2537,6 +2577,7 @@ export function mountAtlasEngine(
     };
 
     canvasEl.onPointer((p) => {
+      if (p.phase === "down" || p.phase === "enter" || p.phase === "leave") clearCanvasOrigin();
       if (p.pointerType === "touch" && touchPointer(p)) return;
       if (p.phase === "down") {
         // Only the primary button presses the map; a right-click is the menu.
@@ -2725,7 +2766,10 @@ export function mountAtlasEngine(
     // the browser from zooming the page on a pinch over the map.
     const wheel = new WheelClassifier();
     canvasEl.onWheel((s) => {
-      const r = canvasEl.measure();
+      const stamp = now();
+      if (stamp - lastWheelMeasureAt > 250) clearCanvasOrigin();
+      lastWheelMeasureAt = stamp;
+      const origin = readCanvasOrigin();
       const action = wheel.classify(
         {
           deltaX: s.deltaX,
@@ -2735,9 +2779,9 @@ export function mountAtlasEngine(
           shift: s.modifiers.shift,
           pinch: s.pinch === true,
         },
-        now(),
+        stamp,
       );
-      const [x, y] = [s.clientX - r.left, s.clientY - r.top];
+      const [x, y] = [s.clientX - origin.left, s.clientY - origin.top];
       const before = gestureDebug ? unproject(x, y) : null;
       if (action.kind === "pan") panBy(action.dx, action.dy);
       else if (action.factor !== 1) zoomAt(x, y, action.factor);
@@ -3152,11 +3196,15 @@ export function mountAtlasEngine(
     };
     overviews.add(o);
     canvas.cursor("crosshair");
+    let overviewOrigin: { readonly left: number; readonly top: number } | null = null;
     const centreAt = (clientX: number, clientY: number): void => {
       if (!o.framed) return;
-      const r = canvas.measure();
-      const x = clientX - r.left;
-      const y = clientY - r.top;
+      if (!overviewOrigin) {
+        const r = canvas.measure();
+        overviewOrigin = { left: r.left, top: r.top };
+      }
+      const x = clientX - overviewOrigin.left;
+      const y = clientY - overviewOrigin.top;
       view.cx = worldX(((x - o.width / 2) / o.scale + o.cx) / US_LONGITUDE_SCALE);
       view.cy = (y - o.height / 2) / o.scale + o.cy;
       draw("pan");
@@ -3165,6 +3213,7 @@ export function mountAtlasEngine(
     canvas.onPointer((p) => {
       if (p.phase === "down") {
         if (p.button !== 0) return;
+        overviewOrigin = null;
         pressed = true;
         canvas.capturePointer(p.pointerId);
         centreAt(p.clientX, p.clientY);
@@ -3172,10 +3221,12 @@ export function mountAtlasEngine(
         if (pressed) centreAt(p.clientX, p.clientY);
       } else if (p.phase === "up" || p.phase === "cancel") {
         pressed = false;
+        overviewOrigin = null;
       }
     });
     canvas.onResize(({ id, width, height }) => {
       if (id !== canvas.id) return;
+      overviewOrigin = null;
       o.width = width;
       o.height = height;
       overviewFrame(o);

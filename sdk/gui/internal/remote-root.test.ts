@@ -420,6 +420,58 @@ test("a moved child survives disposal of its former parent in the same batch", a
   }
 });
 
+test("moving a nested descendant out of a retiring ancestor updates the destination before detaching the ancestor", async () => {
+  const h = harness();
+  try {
+    const shellHost = new TestWidgetNode("box");
+    const oldRoot = new TestWidgetNode("box");
+    const oldInner = new TestWidgetNode("box");
+    const pane = new TestWidgetNode("box");
+    const content = new Text("canvas-host");
+    pane.append(content);
+    oldInner.append(pane);
+    oldRoot.append(oldInner);
+    shellHost.append(oldRoot);
+    h.remote.append(shellHost);
+    await h.settle();
+
+    // Phase 1 (DockLayout pattern): attach new empty shell alongside oldRoot.
+    const newRoot = new TestWidgetNode("box");
+    const newInner = new TestWidgetNode("box");
+    newRoot.append(newInner);
+    shellHost.append(newRoot);
+    await h.settle();
+
+    const shadowShellHost = h.shadowOf(shellHost.id);
+    const shadowNewInner = h.shadowOf(newInner.id);
+    const shadowPane = h.shadowOf(pane.id);
+    const shadowContent = h.shadowOf(content.id);
+
+    // Phase 2: move surviving pane into newInner, then dispose oldRoot in one batch.
+    newInner.append(pane);
+    oldRoot.dispose();
+    await h.settle();
+
+    expect(shadowNewInner.childNodes).toEqual([shadowPane]);
+    expect(shadowPane.childNodes).toEqual([shadowContent]);
+    expect(shadowContent.lifecycle).toBe("mounted");
+
+    const applied = h.renderer.batches.at(-1);
+    if (!applied)
+      throw new Error("expected final renderer batch for dock-layout move-then-dispose");
+    const destIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowNewInner.id,
+    );
+    const hostIdx = applied.findIndex(
+      (patch) => patch.type === "children" && patch.id === shadowShellHost.id,
+    );
+    expect(destIdx).toBeGreaterThanOrEqual(0);
+    expect(hostIdx).toBeGreaterThan(destIdx);
+  } finally {
+    h.dispose();
+  }
+});
+
 test("remove and reattach in one batch keeps identity and detached edits", async () => {
   const h = harness();
   try {

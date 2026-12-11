@@ -445,15 +445,9 @@ gpuTest(
       expect(() => resized.present()).toThrow("stale");
       resized.release();
       const deadline = performance.now() + 2000;
-      while (
-        (window.poll().completed < 4 || window.poll().presentedAt === 0) &&
-        performance.now() < deadline
-      )
-        await Bun.sleep(5);
+      while (window.poll().completed < 4 && performance.now() < deadline) await Bun.sleep(5);
       expect(window.poll().completed).toBe(4);
       expect(window.poll().submitted).toBe(4);
-      expect(window.poll().presentedAt).toBeGreaterThan(0);
-      expect(window.poll().presentedAt).toBeLessThanOrEqual(window.poll().nativeNow);
       await Bun.sleep(40);
       expect(window.poll().submitted).toBe(4);
       window.dispose();
@@ -465,6 +459,60 @@ gpuTest(
     }
   },
 );
+
+gpuTest("native Metal reports when a presented frame reached the screen", async () => {
+  const owner = createNativeSkia(requireFixture(library, "ffi.test.ts: expected library"));
+  try {
+    // The direct path: each frame draws straight into its drawable.
+    const previous = process.env.YORE_METAL_OUTPUT_TEXTURE;
+    process.env.YORE_METAL_OUTPUT_TEXTURE = "0";
+    let window: ReturnType<typeof owner.createWindow>;
+    try {
+      window = owner.createWindow(320, 240);
+    } finally {
+      if (previous === undefined) delete process.env.YORE_METAL_OUTPUT_TEXTURE;
+      else process.env.YORE_METAL_OUTPUT_TEXTURE = previous;
+    }
+    for (let i = 0; i < 4; i++) {
+      const frame = window.acquireFrame(window.poll().geometry);
+      try {
+        frame.surface.getCanvas().clear(owner.kit.Color(20, 40, 60 + i));
+        frame.present();
+      } finally {
+        frame.release();
+      }
+      await Bun.sleep(20);
+    }
+    // Metal answers every drawable: presented, with its time, or dropped,
+    // with presentedTime 0.
+    const deadline = performance.now() + 2000;
+    let status = window.poll();
+    while (
+      status.presentedAt === 0 &&
+      (status.droppedPresents ?? 0) < 4 &&
+      performance.now() < deadline
+    ) {
+      await Bun.sleep(5);
+      status = window.poll();
+    }
+    if (status.presentedAt === 0 && status.droppedPresents === 4)
+      throw new Error(
+        "Metal dropped all 4 drawables (presentedTime 0), so no frame reached a screen: " +
+          "the session is locked, the display asleep or the window occluded. " +
+          "This test needs an unlocked, awake display.",
+      );
+    if (status.presentedAt === 0)
+      throw new Error(
+        `no frame reported presented after 2 s: submitted ${String(status.submitted)}, ` +
+          `completed ${String(status.completed)}, dropped ${String(status.droppedPresents)}`,
+      );
+    expect(status.presentedAt).toBeLessThanOrEqual(status.nativeNow);
+    window.dispose();
+    expect(owner.resources).toBe(0);
+  } finally {
+    owner.dispose();
+  }
+});
 
 nativeTest("CoreText fallback is opt-in and preserves supplied-font glyphs and ownership", () => {
   const strict = createNativeSkia(requireFixture(library, "ffi.test.ts:343: expected library"));

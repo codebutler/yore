@@ -413,7 +413,7 @@ export interface WindowSystem {
    * rebuild) keeps it even when it was added while that view was live.
    * Throws on a duplicate id, as `addCommand` does.
    */
-  addCommand(command: Command): Window;
+  addCommand(command: Command, options?: { readonly listenKeys?: boolean }): Window;
   /**
    * Runs the command a key press names, as the window's own keys would, for
    * a host that held the press back and lets it go later (a program's key
@@ -695,8 +695,8 @@ export class Window extends WindowBody {
         openCommandPalette: (request = {}) => w.#openPalette(request),
         closeCommandPalette: () => w.#closePalette(),
         commandPalette: () => w.#palette,
-        addCommand: (command) => {
-          w.addCommand(command);
+        addCommand: (command, options) => {
+          w.#addCommandInternal(command, options?.listenKeys !== false);
           w.#systemCommands.add(command);
           return w;
         },
@@ -1171,11 +1171,15 @@ export class Window extends WindowBody {
    * ```
    */
   addCommand(command: Command): this {
+    return this.#addCommandInternal(command, true);
+  }
+
+  #addCommandInternal(command: Command, listenKeys: boolean): this {
     if (untrack(() => this.#commands.get()).some((c) => c.id === command.id)) {
       throw new Error(`duplicate command id: ${command.id}`);
     }
     this.#commands.set([...untrack(() => this.#commands.get()), command]);
-    this.#listenForCommandKeys();
+    if (listenKeys) this.#listenForCommandKeys();
     return this;
   }
 

@@ -5,48 +5,48 @@ import { loadAppModule } from "../../sdk/system/apps.ts";
 import { verb } from "../../sdk/system/scripting/verb.ts";
 
 interface SlideApp {
-  next(): void;
-  previous(): void;
-  first(): void;
-  last(): void;
-  goTo(args: { card: number }): void;
-  count(): number;
-  current(): number;
+  next(): void | Promise<void>;
+  previous(): void | Promise<void>;
+  first(): void | Promise<void>;
+  last(): void | Promise<void>;
+  goTo(args: { card: number }): void | Promise<void>;
+  count(): number | Promise<number>;
+  current(): number | Promise<number>;
 }
 
 export const verbs = {
   next: verb(z.object({}), z.void(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    slide.next();
+    await slide.next();
   }),
 
   previous: verb(z.object({}), z.void(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    slide.previous();
+    await slide.previous();
   }),
 
   first: verb(z.object({}), z.void(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    slide.first();
+    await slide.first();
   }),
 
   last: verb(z.object({}), z.void(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    slide.last();
+    await slide.last();
   }),
 
   goTo: verb(z.object({ card: z.number().int() }), z.void(), async ({ card }) => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    slide.goTo({ card });
+    await slide.goTo({ card });
   }),
 
   count: verb(z.object({}), z.number().int(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    return slide.count();
+    return await slide.count();
   }),
 
   current: verb(z.object({}), z.number().int(), async () => {
     const slide = (await loadAppModule("slide")) as SlideApp;
-    return slide.current();
+    return await slide.current();
   }),
 };

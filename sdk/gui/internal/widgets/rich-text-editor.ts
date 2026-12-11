@@ -38,6 +38,17 @@ import {
   watchTextEdits,
 } from "../edit-operations.ts";
 import { HandlerSlot } from "../listeners.ts";
+import {
+  evaluateRichTextPastePolicy,
+  evaluateRichTextSchemes,
+  normalizeSchemes,
+  setRichTextDeclaredPolicy,
+  type RichTextDeclaredPolicy,
+  type RichTextKeyPolicyRule,
+  type RichTextPastePolicy,
+} from "../rich-text-policy.ts";
+
+export type { RichTextKeyPolicyRule, RichTextPastePolicy };
 
 /** A key the rich-text editor reports to its `onKeys` handler (a key-down,
  *  with the widget's value-event fields). */
@@ -195,12 +206,18 @@ export class RichTextEditor extends Widget {
           if (!selectionStillCurrent()) break;
           // The same verdict the paste key gets (an empty clipboard still
           // asks, so the program can explain itself).
-          const verdict = this.#pasteHandler.get()?.({
+          const sample: RichTextPasteSample = {
             text: clipboard?.text ?? "",
             html: clipboard?.html ?? "",
             shift: false,
             command: true,
-          });
+          };
+          const handler = this.#pasteHandler.get();
+          const verdict = handler
+            ? handler(sample)
+            : this.#policy.paste
+              ? evaluateRichTextPastePolicy(this.#policy.paste, sample, this.#editable)
+              : undefined;
           if (verdict === "cancel") break;
           let text = clipboard?.text ?? "";
           let html = clipboard?.html ?? "";
@@ -587,6 +604,10 @@ export class RichTextEditor extends Widget {
   }
 
   #editable = true;
+  #policy: RichTextDeclaredPolicy = {};
+  #urlPolicyWired = false;
+  #customUrlPolicySet = false;
+  #pastePolicyWired = false;
 
   /** The program's paste policy (`onPaste`): the Paste command asks it too, so
    *  a menu row, the palette and the paste key share one rule. */
@@ -594,6 +615,111 @@ export class RichTextEditor extends Widget {
     | ((sample: RichTextPasteSample) => RichTextPasteVerdict)
     | ((sample: RichTextPasteSample) => void)
   >();
+
+  #updatePolicy(patch: Partial<RichTextDeclaredPolicy>): void {
+    this.#policy = { ...this.#policy, ...patch };
+    setRichTextDeclaredPolicy(this, this.#policy);
+  }
+
+  /** Allow links whose URL scheme is in `schemes` (lowercase scheme names).
+   *  Evaluated synchronously by the host without blocking on the program's
+   *  thread. */
+  allowedLinkSchemes(schemes: readonly string[]): this {
+    const normalized = normalizeSchemes(schemes);
+    this.#updatePolicy({ allowedLinkSchemes: normalized });
+    if (normalized.length > 0 && !this.#urlPolicyWired) {
+      this.#urlPolicyWired = true;
+      this.onRichTextUrlPolicyEvent((event) => {
+        if (this.#customUrlPolicySet) return;
+        const allowed = this.#policy.allowedLinkSchemes ?? [];
+        return {
+          type: "rich-text-url-policy",
+          allowed: evaluateRichTextSchemes(allowed, event.href),
+        };
+      });
+    }
+    return this;
+  }
+
+  /** The custom link schemes allowed by `allowedLinkSchemes`. */
+  getAllowedLinkSchemes(): readonly string[] {
+    return [...(this.#policy.allowedLinkSchemes ?? [])];
+  }
+
+  /** Schemes whose link clicks the program intercepts synchronously (preventing
+   *  the editor's default navigation) and handles asynchronously in
+   *  `onLinkClick`. */
+  handledLinkSchemes(schemes: readonly string[]): this {
+    this.#updatePolicy({ handledLinkSchemes: normalizeSchemes(schemes) });
+    return this;
+  }
+
+  /** The link schemes intercepted by `handledLinkSchemes`. */
+  getHandledLinkSchemes(): readonly string[] {
+    return [...(this.#policy.handledLinkSchemes ?? [])];
+  }
+
+  /** Declared synchronous paste policy evaluated during keyboard paste so the
+   *  host can answer without blocking on the program's thread. Pass `null` to
+   *  clear it. */
+  pastePolicy(policy: RichTextPastePolicy | null): this {
+    const normalized: RichTextPastePolicy | undefined = policy
+      ? {
+          mode: policy.mode,
+          ...(policy.plainTextOnShift !== undefined
+            ? { plainTextOnShift: policy.plainTextOnShift }
+            : {}),
+          ...(policy.unwrapLinkSchemes !== undefined
+            ? { unwrapLinkSchemes: normalizeSchemes(policy.unwrapLinkSchemes) }
+            : {}),
+          ...(policy.requireEditable !== undefined
+            ? { requireEditable: policy.requireEditable }
+            : {}),
+        }
+      : undefined;
+    this.#updatePolicy({ paste: normalized });
+    if (normalized && !this.#pastePolicyWired) {
+      this.#pastePolicyWired = true;
+      this.onRichTextPasteEvent((event) => {
+        if (this.#pasteHandler.get()) return;
+        const current = this.#policy.paste;
+        if (!current) return;
+        return {
+          type: "rich-text-paste",
+          verdict: evaluateRichTextPastePolicy(current, event.sample, this.#editable),
+        };
+      });
+    }
+    return this;
+  }
+
+  /** The declared paste policy (`pastePolicy`), or null when none is set. */
+  getPastePolicy(): RichTextPastePolicy | null {
+    const policy = this.#policy.paste;
+    if (!policy) return null;
+    return {
+      ...policy,
+      ...(policy.unwrapLinkSchemes ? { unwrapLinkSchemes: [...policy.unwrapLinkSchemes] } : {}),
+    };
+  }
+
+  /** Declared synchronous keydown verdict rules evaluated on the host before
+   *  relaying the key to `onKeys`. */
+  keyPolicy(rules: readonly RichTextKeyPolicyRule[]): this {
+    this.#updatePolicy({
+      keys: rules.map((rule) => ({
+        key: rule.key,
+        ...(rule.when !== undefined ? { when: rule.when } : {}),
+        response: rule.response,
+      })),
+    });
+    return this;
+  }
+
+  /** The declared keydown verdict rules (`keyPolicy`). */
+  getKeyPolicy(): readonly RichTextKeyPolicyRule[] {
+    return (this.#policy.keys ?? []).map((rule) => ({ ...rule }));
+  }
 
   /** Whether the text can be edited. */
   setEditable(editable: boolean): this {
@@ -685,6 +811,7 @@ export class RichTextEditor extends Widget {
    *  Open it with `openContextMenu(request.x, request.y, …)`. */
   onContextMenu(handler: (request: RichTextContextMenuRequest) => void): this {
     return this.onRichTextContextMenuEvent((event) => {
+      this.#editSelection.set(event.sample.selection);
       handler(contextMenuRequest(event.sample, this.measure()));
       return { type: "consume" };
     });
@@ -727,6 +854,7 @@ export class RichTextEditor extends Widget {
    * script's block answers too late.
    */
   onCustomLinkPolicy(handler: (href: string) => boolean): this {
+    this.#customUrlPolicySet = true;
     return this.onRichTextUrlPolicyEvent((event) => ({
       type: "rich-text-url-policy",
       allowed: handler(event.href),

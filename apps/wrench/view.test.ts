@@ -184,10 +184,11 @@ function setup(
   });
   // The DesignSurface's capture layer is its fourth child (grid, items,
   // chrome, capture) — the same seam design-surface.test.ts drives.
-  const capture = requiredFixtureValue(
+  const surface = requiredFixtureValue(
     view.surface(),
     "apps/wrench/view.test.ts requires view.surface()",
-  ).childNodes[3];
+  );
+  const capture = surface.childNodes[3];
   const size = () => store.formSize.get();
   const bounds = () => ({
     left: 0,
@@ -197,31 +198,47 @@ function setup(
     right: size().width,
     bottom: size().height,
   });
-  function pointer(phase: "down" | "move" | "up", x: number, y: number, shift = false) {
-    if (phase === "down") renderer.commandResults.push({ type: "rect", rect: bounds() });
-    // The Artboard measures its three resize handles on every hover move to
-    // decide whether to reveal them; answer "far away".
-    if (phase === "move")
-      for (let i = 0; i < 3; i++)
-        renderer.commandResults.push({
+  const baseCommand = renderer.command.bind(renderer);
+  let pointerPhase: "down" | "move" | "up" | null = null;
+  renderer.command = (tree, command) => {
+    if (
+      pointerPhase !== null &&
+      command.type === "measure" &&
+      renderer.commandResults.length === 0
+    ) {
+      if (command.id === surface.id) return { type: "rect", rect: bounds() };
+      if (pointerPhase === "move") {
+        // Artboard measures its stage origin on hover moves to decide whether
+        // to reveal its resize handles; answer "far away".
+        return {
           type: "rect",
           rect: { left: 5000, top: 5000, width: 7, height: 7, right: 5007, bottom: 5007 },
-        });
-    renderer.emit({
-      type: "pointer",
-      id: capture.id,
-      phase,
-      pointerId: 1,
-      pointerType: "mouse",
-      primary: true,
-      button: 0,
-      buttons: phase === "up" ? 0 : 1,
-      clientX: x,
-      clientY: y,
-      pressure: 0.5,
-      bounds: bounds(),
-      modifiers: { ctrl: false, meta: false, shift, alt: false },
-    });
+        };
+      }
+    }
+    return baseCommand(tree, command);
+  };
+  function pointer(phase: "down" | "move" | "up", x: number, y: number, shift = false) {
+    pointerPhase = phase;
+    try {
+      renderer.emit({
+        type: "pointer",
+        id: capture.id,
+        phase,
+        pointerId: 1,
+        pointerType: "mouse",
+        primary: true,
+        button: 0,
+        buttons: phase === "up" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bounds: bounds(),
+        modifiers: { ctrl: false, meta: false, shift, alt: false },
+      });
+    } finally {
+      pointerPhase = null;
+    }
   }
   function key(
     key: string,

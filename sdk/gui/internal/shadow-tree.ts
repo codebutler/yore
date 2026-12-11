@@ -16,13 +16,14 @@
 // worker-sent control area older than what main accepted is refused.
 
 import { requiredValue } from "./invariant.ts";
-import { effect, type Dispose as SignalDispose } from "../../std/signal.ts";
+import { effect, untrack, type Dispose as SignalDispose } from "../../std/signal.ts";
 import type {
   ControlState,
   InteractionState,
   PaintState,
   RenderResult,
   RenderSnapshot,
+  RichTextAction,
   SemanticsState,
   WidgetEvent,
   WidgetEventResponse,
@@ -38,7 +39,13 @@ import {
   type WindowKeyInfo,
 } from "../widget-kernel.ts";
 import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
-import { isEditingChord } from "./edit-operations.ts";
+import { claimEditingKeys, isEditingChord } from "./edit-operations.ts";
+import { inputRoutingScopeFor } from "./input-routing-scope.ts";
+import {
+  evaluateRichTextPastePolicy,
+  evaluateRichTextSchemes,
+  type RichTextDeclaredPolicy,
+} from "./rich-text-policy.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { holdWindowPresentation, windowPresentationHeld } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
@@ -56,7 +63,7 @@ import { Command } from "../commands.ts";
 import { ToolbarItem } from "../toolbar-item.ts";
 import { Menu } from "./menu-tree.ts";
 import { PaletteSearch } from "./palette-search.ts";
-import { Widget } from "./widgets/widget.ts";
+import { Widget, type EditOperation } from "./widgets/widget.ts";
 import { WebView } from "./widgets/web-view.ts";
 import type { ContentState } from "../../platform/renderer/types.ts";
 import {
@@ -140,7 +147,56 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   webViewMessage: ["web-view-message"],
   fileDropTarget: ["file-drop", "file-drop-over", "file-drop-leave", "file-drop-error"],
   fileDragSource: ["file-drag-prepare", "file-drag-start", "file-drag-end", "file-drag-refused"],
+  richTextInput: ["rich-text-input"],
+  richTextError: ["rich-text-error"],
+  richTextPaste: ["rich-text-paste"],
+  richTextSelection: ["rich-text-selection"],
+  richTextLink: ["rich-text-link"],
+  richTextContextMenu: ["rich-text-context-menu"],
+  richTextEmbed: ["rich-text-embed"],
+  richTextEmbedGeometry: ["rich-text-embed-geometry"],
+  richTextUrlPolicy: ["rich-text-url-policy"],
 };
+
+const ASYNC_RICH_TEXT_ACTIONS: ReadonlySet<RichTextAction["type"]> = new Set([
+  "checkpoint-document",
+  "checkpoint-html",
+  "checkpoint-tree",
+  "load-html",
+  "load-tree",
+  "receive-html",
+  "receive-tree",
+  "history-action",
+  "insert-inline",
+  "set-link",
+  "replace-ranges",
+  "paste-text",
+  "replace-embed",
+  "remove-embed",
+  "set-embed-layout",
+  "export-pdf",
+]);
+
+function cloneSafeError(error: unknown): unknown {
+  if (
+    error instanceof Error ||
+    typeof error === "string" ||
+    typeof error === "number" ||
+    typeof error === "boolean" ||
+    error === null ||
+    error === undefined
+  ) {
+    return error;
+  }
+  if (typeof error === "object" && "message" in error && typeof error.message === "string") {
+    return new Error(error.message);
+  }
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return new Error("RichTextEditor error");
+  }
+}
 
 /** Equal as values: the state areas hold plain data (strings, numbers,
  *  small objects such as a length or a colour), compared structurally. */
@@ -226,6 +282,10 @@ export class ShadowTree {
   readonly #editingSessionTokens = new WeakMap<EditingSessionId, number>();
   readonly #editingSessionsByToken = new Map<number, EditingSessionId>();
   #nextEditingSessionToken = 0;
+  readonly #richTextPolicies = new Map<WidgetId, RichTextDeclaredPolicy>();
+  readonly #editCommandWired = new WeakSet<Widget>();
+  #editTarget: Widget | null = null;
+  #lastFocusedWorkerId: WidgetId | null = null;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
@@ -297,6 +357,7 @@ export class ShadowTree {
       this.#installWindowKey();
       this.#mirrorFrame();
       this.#mirrorToolbarState();
+      this.#mirrorFocus();
     }
     this.rootNode.own(() => {
       this.dispose();
@@ -345,6 +406,8 @@ export class ShadowTree {
     this.#generations.clear();
     this.#controls.clear();
     this.#editingSessionsByToken.clear();
+    this.#richTextPolicies.clear();
+    this.#editTarget = null;
   }
 
   /** The current frame mirror, for the mount reply. */
@@ -671,6 +734,14 @@ export class ShadowTree {
             value: snapshot.state.control.value,
           });
         }
+        if (node.kind === "rich-text-editor") {
+          claimEditingKeys(node);
+          this.#relay("rich-text-url-policy");
+          this.#relay("rich-text-paste");
+          this.#relay("rich-text-link");
+          this.#relay("rich-text-context-menu");
+          this.#relay("key");
+        }
       }
       for (const child of snapshot.children) visit(child);
     };
@@ -895,10 +966,92 @@ export class ShadowTree {
       this.#generations.delete(workerId);
       this.#sentControl.delete(workerId);
       this.#accepted.delete(workerId);
+      this.#richTextPolicies.delete(workerId);
     }
+    if (this.#editTarget === node) this.#editTarget = null;
     this.#byMain.delete(node.id);
     this.#controls.delete(node);
     for (const child of node.childNodes) this.#forget(child);
+  }
+
+  /** Store a worker RichTextEditor's declared synchronous verdict policies. */
+  applyRichTextPolicy(workerId: WidgetId, policy: RichTextDeclaredPolicy): void {
+    if (this.#disposed) return;
+    this.#richTextPolicies.set(workerId, policy);
+    this.#relay("rich-text-url-policy");
+    this.#relay("rich-text-paste");
+    this.#relay("rich-text-link");
+    this.#relay("rich-text-context-menu");
+    this.#relay("key");
+  }
+
+  /** Mirror the focused worker widget's declared Edit operations onto main's
+   *  shadow node so the Command Palette and Edit shortcuts stay live. */
+  applyEditTakers(
+    focusedId: WidgetId | null,
+    operations: readonly EditOperation[],
+    claims: boolean,
+  ): void {
+    if (this.#disposed || !this.window) return;
+    const targetNode =
+      focusedId !== null && focusedId !== this.#contentId ? this.#byWorker.get(focusedId) : null;
+    const target = targetNode instanceof Widget ? targetNode : null;
+    if (this.#editTarget && this.#editTarget !== target) {
+      if (this.#editTarget.lifecycle !== "disposed") this.#editTarget.editOperations([]);
+      this.#editTarget = null;
+    }
+    if (!target || target.lifecycle === "disposed") return;
+    if (!this.#editCommandWired.has(target)) {
+      this.#editCommandWired.add(target);
+      target.onEditCommand((operation) => {
+        if (!this.#disposed) {
+          this.#postAfterEvents({
+            kind: "run-command",
+            window: this.ref,
+            path: [`edit.${operation}`],
+          });
+        }
+      });
+    }
+    if (claims) claimEditingKeys(target);
+    target.editOperations(operations);
+    this.#editTarget = target;
+  }
+
+  #mirrorFocus(): void {
+    const win = this.window;
+    if (!win) return;
+    let installed = false;
+    const install = (): void => {
+      if (installed || this.#disposed) return;
+      const env = widgetKernel(win).environment;
+      if (!env) return;
+      installed = true;
+      const scope = inputRoutingScopeFor(env);
+      const stop = effect(() => {
+        const owner = scope.focus.watchCurrent();
+        untrack(() => {
+          if (this.#disposed) return;
+          const root = win._root;
+          let next = this.#lastFocusedWorkerId;
+          if (owner && root && Object.is(owner.root, root)) {
+            const mapped = this.#byMain.get(owner.id);
+            next = mapped ?? null;
+          } else if (next !== null) {
+            const existing = this.#byWorker.get(next);
+            if (!existing || existing.lifecycle !== "mounted" || existing._root !== root) {
+              next = null;
+            }
+          }
+          if (next === this.#lastFocusedWorkerId) return;
+          this.#lastFocusedWorkerId = next;
+          this.#postAfterEvents({ kind: "focus-owner", window: this.ref, id: next });
+        });
+      });
+      this.#cleanups.push(stop);
+    };
+    if (widgetKernel(win).environment) install();
+    else widgetKernel(win).whenHostServices(install, install);
   }
 
   // ── Events to the worker ────────────────────────────────────────────
@@ -940,13 +1093,98 @@ export class ShadowTree {
     const route = this.#routeFor(event.id);
     if (!route) return;
     const node = this.#byWorker.get(workerId);
+    // Synchronous URL-admission policy for RichTextEditor: answer directly on
+    // main without relaying every candidate URL across the worker boundary.
+    if (event.type === "rich-text-url-policy") {
+      const policy = this.#richTextPolicies.get(workerId);
+      const allowed = policy?.allowedLinkSchemes
+        ? evaluateRichTextSchemes(policy.allowedLinkSchemes, event.href)
+        : false;
+      return { type: "rich-text-url-policy", allowed };
+    }
+    let verdict: WidgetEventResponse | undefined;
+    if (event.type === "rich-text-paste") {
+      const policy = this.#richTextPolicies.get(workerId);
+      if (policy?.paste) {
+        const editable = node ? widgetKernel(node).state.control.readOnly !== true : true;
+        verdict = {
+          type: "rich-text-paste",
+          verdict: evaluateRichTextPastePolicy(policy.paste, event.sample, editable),
+        };
+      }
+    } else if (event.type === "rich-text-link") {
+      const policy = this.#richTextPolicies.get(workerId);
+      if (
+        policy?.handledLinkSchemes &&
+        evaluateRichTextSchemes(policy.handledLinkSchemes, event.href)
+      ) {
+        verdict = { type: "consume" };
+      } else {
+        // Unhandled scheme (e.g. external http/https): let the editor follow it.
+        return { type: "ignored" };
+      }
+    } else if (event.type === "rich-text-context-menu") {
+      if (node && widgetKernel(node).state.interactions.richTextContextMenu) {
+        verdict = { type: "consume" };
+      }
+    } else if (
+      event.type === "key" &&
+      event.kind === "down" &&
+      !event.composing &&
+      node?.kind === "rich-text-editor"
+    ) {
+      const { ctrl, meta, alt, shift } = event.modifiers;
+      if (event.key === "Tab" && !ctrl && !meta && !alt) {
+        const result = node._root?.command({
+          type: "rich-text",
+          id: node.id,
+          action: { type: "tab", backward: shift },
+        });
+        if (result?.type === "rich-text" && result.result.type === "boolean" && result.result.value)
+          verdict = { type: "consume" };
+      } else {
+        const rules = this.#richTextPolicies.get(workerId)?.keys;
+        if (rules?.length) {
+          for (const rule of rules) {
+            if (rule.key !== event.key) continue;
+            if (!rule.when || rule.when === "always") {
+              verdict = { type: rule.response };
+              break;
+            }
+            const result = node._root?.command({
+              type: "rich-text",
+              id: node.id,
+              action: { type: "read-selected-embed" },
+            });
+            if (
+              result?.type === "rich-text" &&
+              result.result.type === "embed" &&
+              result.result.value !== null
+            ) {
+              verdict = { type: rule.response };
+              break;
+            }
+          }
+        }
+      }
+    } else if (
+      event.type === "file-drop-over" &&
+      node &&
+      widgetKernel(node).state.interactions.fileDropTarget &&
+      !event.external &&
+      event.paths.length > 0
+    ) {
+      verdict = { type: "file-drop-over", accepted: true, effect: "copy" };
+    }
     // Main owns text entry, controls, buttons, hover, wheel and scroll paint.
     // Only a worker-owned press/key response can safely reuse the old picture.
     const interactive =
       PRESENTATION_INPUT_EVENTS.has(event.type) &&
       node !== undefined &&
       !CONTROL_KINDS.has(node.kind) &&
-      node.kind !== "button";
+      node.kind !== "button" &&
+      node.kind !== "rich-text-editor" &&
+      node.kind !== "code-editor";
     if (interactive) {
       if (this.#trace && this.#pendingRelayAt === null) this.#pendingRelayAt = wallMs();
       this.#unpostedInput = true;
@@ -967,7 +1205,9 @@ export class ShadowTree {
           return mapped === undefined ? [] : [mapped];
         }),
       };
-    else if (relayed.type === "code-editor-chrome") {
+    else if (relayed.type === "rich-text-error") {
+      relayed = { ...relayed, error: cloneSafeError(relayed.error) };
+    } else if (relayed.type === "code-editor-chrome") {
       const session = relayed.chrome.session;
       let token = this.#editingSessionTokens.get(session);
       if (token === undefined) {
@@ -1003,8 +1243,8 @@ export class ShadowTree {
       });
     }
     flagLog(APP_WORKER_DEBUG, "apps-worker", "main relay", event.type, workerId);
-    // Async with default (§ 5.1): main's own policy decides the default.
-    return undefined;
+    // Declared verdict when present (§ 5.1); otherwise async with default.
+    return verdict;
   }
 
   /** The task's relayed events, as one message: the worker delivers them in
@@ -1313,6 +1553,13 @@ export class ShadowTree {
         else this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
       } else if (sync) {
         answerSyncValueNone(sync);
+      } else if (command.type === "rich-text" && ASYNC_RICH_TEXT_ACTIONS.has(command.action.type)) {
+        this.#postAfterEvents({
+          kind: "rich-text-task-result",
+          to: seq,
+          ok: false,
+          error: "RichTextEditor is unavailable",
+        });
       } else if (
         command.type === "print" ||
         command.type === "when-ready" ||
@@ -1484,6 +1731,58 @@ export class ShadowTree {
         if (this.#pendingEvents.length > 0) this.#postEvents();
         break;
       }
+      case "rich-text":
+        if (sync) {
+          this.#answerSyncValue(
+            sync,
+            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
+          );
+          if (this.#pendingEvents.length > 0) this.#postEvents();
+        } else if (ASYNC_RICH_TEXT_ACTIONS.has(command.action.type)) {
+          const result = node._root?.command({ ...command, id: node.id });
+          if (
+            result?.type === "rich-text" &&
+            (result.result.type === "string-task" ||
+              result.result.type === "nullable-string-task" ||
+              result.result.type === "tree-task" ||
+              result.result.type === "document-snapshot-task" ||
+              result.result.type === "bytes-task")
+          ) {
+            void (result.result.value as Promise<unknown>).then(
+              (value) => {
+                if (!this.#disposed) {
+                  this.#postAfterEvents({
+                    kind: "rich-text-task-result",
+                    to: seq,
+                    ok: true,
+                    value,
+                  });
+                }
+              },
+              (error: unknown) => {
+                if (!this.#disposed) {
+                  this.#postAfterEvents({
+                    kind: "rich-text-task-result",
+                    to: seq,
+                    ok: false,
+                    error: error instanceof Error ? error.message : String(error),
+                  });
+                }
+              },
+            );
+          } else {
+            this.#postAfterEvents({
+              kind: "rich-text-task-result",
+              to: seq,
+              ok: false,
+              error: "Renderer returned no rich-text task",
+            });
+          }
+        } else {
+          node._root?.command({ ...command, id: node.id });
+          if (this.#pendingEvents.length > 0) this.#postEvents();
+        }
+        break;
       case "web-view-post-message":
         if (node instanceof WebView) {
           node.postMessageWithTransfer(command.message, command.transfer);

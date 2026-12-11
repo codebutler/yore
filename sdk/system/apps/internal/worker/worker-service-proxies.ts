@@ -1143,6 +1143,7 @@ export function installWorkerServiceProxies(options: {
     WindowRef,
     { readonly history: WindowHistory; readonly unsub: () => void }
   >();
+  const windowHistoryEditWired = new WeakSet<Window>();
   const windowReverts = new Map<WindowRef, WindowRevert>();
   const windowOwners = new WeakMap<Window, Window>();
   const snapshotHistory = (history: WindowHistory): WorkerWindowHistoryState => ({
@@ -1214,11 +1215,25 @@ export function installWorkerServiceProxies(options: {
           windowHistories.delete(ref);
         }
         if (!history) {
+          win.editOperations([]);
           void call("windows", "setHistory", [ref, null]).catch(() => undefined);
           return;
         }
+        if (!windowHistoryEditWired.has(win)) {
+          windowHistoryEditWired.add(win);
+          win.onEditCommand((operation) => {
+            const active = windowHistories.get(ref)?.history;
+            if (!active) return;
+            if (operation === "undo" && active.canUndo()) active.undo();
+            else if (operation === "redo" && active.canRedo()) active.redo();
+          });
+        }
         const push = () => {
           if (windowHistories.get(ref)?.history !== history) return;
+          const ops: Array<"undo" | "redo"> = [];
+          if (history.canUndo()) ops.push("undo");
+          if (history.canRedo()) ops.push("redo");
+          win.editOperations(ops);
           void call("windows", "setHistory", [ref, snapshotHistory(history)]).catch(
             () => undefined,
           );

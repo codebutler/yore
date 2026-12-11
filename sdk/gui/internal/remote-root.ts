@@ -39,21 +39,39 @@ import type {
   WindowFrameRect,
 } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
-import { effect, root, type Dispose as SignalDispose } from "../../std/signal.ts";
+import {
+  computed,
+  effect,
+  root,
+  signal,
+  untrack,
+  type Dispose as SignalDispose,
+} from "../../std/signal.ts";
 import type { Dispose, StatePatch, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
 import type { TextEditState } from "./text-editing.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { windowSystem, type Window, type WorkerToolbarState } from "./widgets/window.ts";
+import { Widget, runEditOperation, type EditOperation } from "./widgets/widget.ts";
 import { menuHasOpenHandler, menuOpening, watchMenu, type Menu } from "./menu-tree.ts";
 import { paletteSearchNeeded, paletteSearchPicked, type PaletteSearch } from "./palette-search.ts";
-import type { Command } from "../commands.ts";
+import { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
+import { EDIT_OPERATIONS, claimsEditingKeys, editChords } from "./edit-operations.ts";
+import {
+  getRichTextDeclaredPolicy,
+  registerRichTextPolicyObserver,
+  type RichTextDeclaredPolicy,
+} from "./rich-text-policy.ts";
 import type {
   CodeEditorSelection,
   CodeEditorResult,
 } from "../../platform/renderer/code-editor-contract.ts";
+import type {
+  RichTextDocumentSnapshot,
+  RichTextTreeNode,
+} from "../../platform/renderer/rich-text-contract.ts";
 import {
   registerRemoteCanvasTransfer,
   registerRemoteDrawingTarget,
@@ -136,6 +154,21 @@ const PATCH_AREAS = [
   "semantics",
   "interactions",
 ] as const;
+
+const WORKER_EDIT_COMMANDS: Readonly<Record<EditOperation, { label: string; icon: string }>> = {
+  undo: { label: "Undo", icon: "undo" },
+  redo: { label: "Redo", icon: "redo" },
+  cut: { label: "Cut", icon: "cut" },
+  copy: { label: "Copy", icon: "copy" },
+  paste: { label: "Paste", icon: "clipboard" },
+  "select-all": { label: "Select All", icon: "square-dashed-cursor" },
+};
+
+const WORKER_EDIT_COMMAND_IDS: ReadonlySet<string> = new Set(
+  EDIT_OPERATIONS.map((operation) => `edit.${operation}`),
+);
+
+const HISTORY_OPERATIONS: readonly EditOperation[] = ["undo", "redo"];
 
 /** What the root posts with; the runtime stamps `seq` and sends. */
 export type RemotePost = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]) => number;
@@ -221,6 +254,15 @@ export class RemoteRoot implements WidgetRoot {
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
   #pendingCommandResults = new Map<number, (result: RenderResult) => void>();
+  #pendingRichTextTasks = new Map<
+    number,
+    { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void }
+  >();
+  #policyObserverStop: Dispose | null = null;
+  #editCommandsStop: Dispose | null = null;
+  readonly #focusedId = signal<WidgetId | null>(null);
+  #lastEditTakersKey = "";
+  #deliveringRichTextTab = false;
   #codeSelections = new Map<WidgetId, CodeEditorSelection>();
   #codeHistory = new Map<WidgetId, WorkerCodeEditorHistoryState>();
   #editingSessions = new Map<WidgetId, EditingSessionId>();
@@ -307,12 +349,19 @@ export class RemoteRoot implements WidgetRoot {
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
     this.#detach = attachRemoteRoot(this.#frame, this);
+    this.#policyObserverStop = registerRichTextPolicyObserver(this, (node, policy) => {
+      if (this.#stopped || this.#isFrameOnly(node.id)) return;
+      this.flush();
+      this.#post({ kind: "rich-text-policy", window: this.window, id: node.id, policy });
+    });
     const win = this.#window;
     if (!win) return;
+    this.#editCommandsStop = this.#installWorkerEditCommands(win);
     this.#chromeStop = root((dispose) => {
       effect(() => {
         win
           .commands()
+          .filter((command) => !WORKER_EDIT_COMMAND_IDS.has(command.id))
           .forEach((command) => commandMirror(command, (menu) => this.#tokenForMenu(menu)));
         win.getTitleCommands();
         windowSystem(win).toolbarDeclaration();
@@ -369,7 +418,7 @@ export class RemoteRoot implements WidgetRoot {
       if (menu) visitMenu(menu);
       for (const child of command.getChildren()) visitCommand(child);
     };
-    const commands = win.commands();
+    const commands = win.commands().filter((command) => !WORKER_EDIT_COMMAND_IDS.has(command.id));
     for (const command of commands) visitCommand(command);
     for (const menu of menus)
       this.#menuStops.push(
@@ -470,9 +519,107 @@ export class RemoteRoot implements WidgetRoot {
     return true;
   }
 
+  #installWorkerEditCommands(win: Window): Dispose {
+    const stops: Dispose[] = [];
+    const added: Command[] = [];
+    const computeTakers = () => {
+      const takers = new Map<EditOperation, Widget | "history">();
+      const childOps: EditOperation[] = [];
+      const closed = new Set<EditOperation>();
+      let childClaimsEditingKeys = false;
+      const visit = (widget: Widget, isChild: boolean): void => {
+        const declared = widget.getEditOperations();
+        for (const operation of EDIT_OPERATIONS) {
+          if (!takers.has(operation) && !closed.has(operation) && declared.includes(operation)) {
+            takers.set(operation, widget);
+            if (isChild) childOps.push(operation);
+          }
+        }
+        if (claimsEditingKeys(widget)) {
+          if (isChild) childClaimsEditingKeys = true;
+          for (const operation of HISTORY_OPERATIONS) closed.add(operation);
+        }
+      };
+      const focusedId = this.#focusedId.get();
+      let node = focusedId === null ? null : this.#find(focusedId);
+      if (node && node.lifecycle !== "mounted") node = null;
+      for (let at = node; at && at !== win; at = at.parent) {
+        if (at instanceof Widget) visit(at, true);
+      }
+      visit(win, false);
+      const history = win.getUndoHistory();
+      if (history) {
+        if (!takers.has("undo") && !closed.has("undo") && history.canUndo())
+          takers.set("undo", "history");
+        if (!takers.has("redo") && !closed.has("redo") && history.canRedo())
+          takers.set("redo", "history");
+      }
+      return {
+        takers,
+        focusedId: node ? node.id : null,
+        childOps,
+        childClaimsEditingKeys,
+      };
+    };
+    root((dispose) => {
+      stops.push(dispose);
+      const state = computed(computeTakers);
+      for (const operation of EDIT_OPERATIONS) {
+        const id = `edit.${operation}`;
+        if (win.command(id)) continue;
+        const { label, icon } = WORKER_EDIT_COMMANDS[operation];
+        const chords = editChords(operation);
+        const command = new Command(id, label)
+          .icon(icon)
+          .group("Edit")
+          .shortcut(chords[0] ?? null, ...chords.slice(1))
+          .onRun(() => {
+            const taker = untrack(() => state.get().takers.get(operation));
+            if (taker === "history") {
+              const history = untrack(() => win.getUndoHistory());
+              if (operation === "undo") history?.undo();
+              else if (operation === "redo") history?.redo();
+            } else if (taker) {
+              runEditOperation(taker, operation);
+            }
+          });
+        effect(() => {
+          command.enabled(state.get().takers.has(operation));
+        });
+        windowSystem(win).addCommand(command, { listenKeys: false });
+        added.push(command);
+      }
+      effect(() => {
+        const { focusedId, childOps, childClaimsEditingKeys } = state.get();
+        const key = `${String(focusedId)}:${childClaimsEditingKeys ? "1" : "0"}:${childOps.join(",")}`;
+        if (key === this.#lastEditTakersKey) return;
+        this.#lastEditTakersKey = key;
+        if (!this.#stopped) {
+          this.#post({
+            kind: "edit-takers",
+            window: this.window,
+            focusedId,
+            operations: childOps,
+            claimsEditingKeys: childClaimsEditingKeys,
+          });
+        }
+      });
+    });
+    return () => {
+      for (const stop of stops.splice(0)) stop();
+      for (const command of added) {
+        if (win.command(command.id) === command) win.removeCommand(command.id);
+      }
+    };
+  }
+
   dispose(): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#policyObserverStop?.();
+    this.#policyObserverStop = null;
+    this.#editCommandsStop?.();
+    this.#editCommandsStop = null;
     this.#chromeStop?.();
     this.#chromeIntentStop?.();
     for (const stop of this.#menuStops.splice(0)) stop();
@@ -485,6 +632,9 @@ export class RemoteRoot implements WidgetRoot {
     this.#readyWaiters.clear();
     for (const resolve of this.#pendingCommandResults.values()) resolve({ type: "none" });
     this.#pendingCommandResults.clear();
+    for (const pending of this.#pendingRichTextTasks.values())
+      pending.reject(new Error("RichTextEditor retired"));
+    this.#pendingRichTextTasks.clear();
     this.#codeSelections.clear();
     this.#codeHistory.clear();
     this.#editingSessions.clear();
@@ -543,6 +693,27 @@ export class RemoteRoot implements WidgetRoot {
     return true;
   }
 
+  /** Main settled an async RichTextEditor task command. */
+  deliverRichTextTaskResult(
+    to: number,
+    outcome:
+      | { readonly ok: true; readonly value: unknown }
+      | { readonly ok: false; readonly error: string },
+  ): boolean {
+    const pending = this.#pendingRichTextTasks.get(to);
+    if (!pending) return false;
+    this.#pendingRichTextTasks.delete(to);
+    if (outcome.ok) pending.resolve(outcome.value);
+    else pending.reject(new Error(outcome.error));
+    return true;
+  }
+
+  /** Main's focus scope moved focus inside this window. */
+  applyFocusOwner(id: WidgetId | null): void {
+    if (this.#stopped) return;
+    this.#focusedId.set(id);
+  }
+
   /** Main's CodeEditor undo/redo state updated (pushed before code-editor-change). */
   applyCodeEditorHistory(id: WidgetId, state: WorkerCodeEditorHistoryState): void {
     if (this.#stopped) return;
@@ -599,24 +770,39 @@ export class RemoteRoot implements WidgetRoot {
       }
       return true;
     };
-    let response: WidgetEventResponse = { type: "ignored" };
-    for (let index = path.length - 1; index >= 0; index--) {
-      if (!isCurrent()) return response;
-      const node = path[index];
-      if (!node) return response;
-      response = stronger(response, node._dispatch(event, "capture", isCurrent));
-      if (stopsPropagation(response)) return response;
+    const richTextTab =
+      event.type === "key" &&
+      target.kind === "rich-text-editor" &&
+      event.kind === "down" &&
+      event.key === "Tab" &&
+      !event.composing &&
+      !event.modifiers.ctrl &&
+      !event.modifiers.meta &&
+      !event.modifiers.alt;
+    const previousRichTextTab = this.#deliveringRichTextTab;
+    if (richTextTab) this.#deliveringRichTextTab = true;
+    try {
+      let response: WidgetEventResponse = { type: "ignored" };
+      for (let index = path.length - 1; index >= 0; index--) {
+        if (!isCurrent()) return response;
+        const node = path[index];
+        if (!node) return response;
+        response = stronger(response, node._dispatch(event, "capture", isCurrent));
+        if (stopsPropagation(response)) return response;
+      }
+      const bubblePath =
+        event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
+          ? path.slice(0, 1)
+          : path;
+      for (const node of bubblePath) {
+        if (!isCurrent()) return response;
+        response = stronger(response, node._dispatch(event, "bubble", isCurrent));
+        if (stopsPropagation(response)) return response;
+      }
+      return response;
+    } finally {
+      this.#deliveringRichTextTab = previousRichTextTab;
     }
-    const bubblePath =
-      event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
-        ? path.slice(0, 1)
-        : path;
-    for (const node of bubblePath) {
-      if (!isCurrent()) return response;
-      response = stronger(response, node._dispatch(event, "bubble", isCurrent));
-      if (stopsPropagation(response)) return response;
-    }
-    return response;
   }
 
   #find(id: WidgetId): WidgetNode | null {
@@ -739,6 +925,7 @@ export class RemoteRoot implements WidgetRoot {
       this.#ordered = [];
       this.#snapshotStates = new Map();
       const batch: WorkerPatch[] = [];
+      const pendingPolicies: Array<readonly [WidgetId, RichTextDeclaredPolicy]> = [];
       for (const patch of coalesced.values()) {
         if (patch.type !== "children") {
           batch.push(patch);
@@ -755,6 +942,10 @@ export class RemoteRoot implements WidgetRoot {
         const collect = (node: WidgetNode): void => {
           generations.push([node.id, node._attachmentGeneration]);
           this.#knownGenerations.set(node.id, node._attachmentGeneration);
+          if (node.kind === "rich-text-editor") {
+            const policy = getRichTextDeclaredPolicy(node);
+            if (policy) pendingPolicies.push([node.id, policy]);
+          }
           for (const child of node.childNodes) collect(child);
         };
         const childEntries = parent.childNodes.map((child) => {
@@ -827,6 +1018,11 @@ export class RemoteRoot implements WidgetRoot {
               }, {}),
             }
           : null;
+      // Deliver declared RichTextEditor policies BEFORE the patches that
+      // realize those nodes so initial HTML admission sees them synchronously.
+      for (const [id, policy] of pendingPolicies) {
+        this.#post({ kind: "rich-text-policy", window: this.window, id, policy });
+      }
       const seq = this.#post(
         {
           kind: "patches",
@@ -982,12 +1178,132 @@ export class RemoteRoot implements WidgetRoot {
       if (read) return { type: "code-editor", result: read };
       if (command.action.type === "set-document") this.#codeHistory.delete(command.id);
     }
+    if (command.type === "rich-text") {
+      return this.#richTextCommand(command);
+    }
+    if (command.type === "focus" && this.#window) {
+      this.#focusedId.set(command.id);
+    }
     const transfer =
       command.type === "web-view-post-message" && command.transfer.length
         ? [...command.transfer]
         : undefined;
     this.#post({ kind: "command", window: this.window, command }, transfer);
     return { type: "none" };
+  }
+
+  #richTextTask<T>(command: Extract<RenderCommand, { type: "rich-text" }>): Promise<T> {
+    const seq = this.#post({ kind: "command", window: this.window, command });
+    return new Promise<T>((resolve, reject) => {
+      this.#pendingRichTextTasks.set(seq, {
+        resolve: (value) => {
+          resolve(value as T);
+        },
+        reject,
+      });
+    });
+  }
+
+  #richTextCommand(command: Extract<RenderCommand, { type: "rich-text" }>): RenderResult {
+    switch (command.action.type) {
+      // Async task actions (16):
+      case "checkpoint-document":
+        return {
+          type: "rich-text",
+          result: {
+            type: "document-snapshot-task",
+            value: this.#richTextTask<RichTextDocumentSnapshot>(command),
+          },
+        };
+      case "checkpoint-tree":
+        return {
+          type: "rich-text",
+          result: {
+            type: "tree-task",
+            value: this.#richTextTask<RichTextTreeNode>(command),
+          },
+        };
+      case "replace-embed":
+        return {
+          type: "rich-text",
+          result: {
+            type: "nullable-string-task",
+            value: this.#richTextTask<string | null>(command),
+          },
+        };
+      case "export-pdf":
+        return {
+          type: "rich-text",
+          result: {
+            type: "bytes-task",
+            value: this.#richTextTask<Uint8Array | ArrayBufferLike>(command).then((value) =>
+              value instanceof Uint8Array ? value : new Uint8Array(value),
+            ),
+          },
+        };
+      case "checkpoint-html":
+      case "load-html":
+      case "load-tree":
+      case "receive-html":
+      case "receive-tree":
+      case "history-action":
+      case "insert-inline":
+      case "set-link":
+      case "replace-ranges":
+      case "paste-text":
+      case "remove-embed":
+      case "set-embed-layout":
+        return {
+          type: "rich-text",
+          result: {
+            type: "string-task",
+            value: this.#richTextTask<string>(command),
+          },
+        };
+      // Synchronous reads (18) via growable SAB:
+      case "tab":
+        if (this.#deliveringRichTextTab) {
+          return { type: "rich-text", result: { type: "boolean", value: false } };
+        }
+        return this.#syncCommand ? this.#syncCommand(command, 4096) : { type: "none" };
+      case "read-html":
+      case "read-standalone-html":
+      case "read-document":
+      case "read-offset-text":
+      case "read-plain-text":
+      case "read-selected-text":
+        return this.#syncCommand ? this.#syncCommand(command, 65536) : { type: "none" };
+      case "read-history":
+      case "read-length":
+      case "read-selection":
+      case "read-format-state":
+      case "read-link":
+      case "read-offset-at":
+      case "read-selected-embed":
+      case "read-embed-rect":
+      case "read-embed-layout":
+      case "read-embed-attribute":
+      case "read-host-rect":
+        return this.#syncCommand ? this.#syncCommand(command, 4096) : { type: "none" };
+      // Fire-and-forget writes (12):
+      case "focus":
+        if (this.#window) this.#focusedId.set(command.id);
+        this.#post({ kind: "command", window: this.window, command });
+        return { type: "none" };
+      case "set-document":
+      case "set-html":
+      case "set-selection":
+      case "format":
+      case "text-color":
+      case "set-highlights":
+      case "clear-highlights":
+      case "reveal-highlight":
+      case "replace-range":
+      case "select-embed":
+      case "set-editable":
+        this.#post({ kind: "command", window: this.window, command });
+        return { type: "none" };
+    }
   }
 
   #readCodeEditor(id: WidgetId, actionType: string): CodeEditorResult | null {

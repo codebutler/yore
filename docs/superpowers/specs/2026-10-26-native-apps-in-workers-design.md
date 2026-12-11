@@ -2327,7 +2327,78 @@ To support Glyphs and the Stage 3a Settings panels without touching core
     cross-process client API; Form, Code, Document, Tests, Live Preview, Make
     App, and Print targets all run in Wrench's worker.
 
+### Migrated in Stage 6b-2 (`page`, `slide`)
+
+- **Stage 6b-2 (shipped, worker by default):** `page`, `slide` — completing all
+  Stage 6 editors. Verified end-to-end in real Bun `Worker` tests
+  (`sdk/system/apps/internal/worker/worker-stage6b2-apps.test.ts`), unit tests
+  (`sdk/gui/internal/remote-root.test.ts`,
+  `sdk/gui/internal/widgets/artboard.test.ts`, `sdk/gui/setter-readers.test.ts`,
+  `sdk/wren/gen/`), and interactively in `agent-browser` on both default Skia
+  and `?renderer=dom` renderers with zero page errors and zero worker stalls.
+- **New worker bridges and declared policies:**
+  - **`RichTextEditor` worker command bridge (`RemoteRoot`, `ShadowTree`,
+    `app-worker-sync-read.ts`, `app-worker-protocol.ts`):** Exhaustively bridges
+    all 46 `RichTextAction`s across the worker boundary:
+    - **16 async task actions** (`load-html`, `receive-html`, `load-tree`,
+      `receive-tree`, `checkpoint-html`, `checkpoint-standalone-html`,
+      `checkpoint-tree`, `checkpoint-document`, `history-action`, `insert-html`,
+      `insert-embed`, `replace-embed`, `remove-embed`, `set-embed-layout`,
+      `replace-ranges`, `export-pdf`) settled via `rich-text-task-result`
+      messages.
+    - **18 synchronous reads** (`read-html`, `read-standalone-html`,
+      `read-plain-text`, `read-offset-text`, `read-length`, `read-selection`,
+      `read-selected-text`, `read-format-state`, `read-font-family`,
+      `read-font-size`, `read-block-tag`, `read-link`, `read-selected-embed`,
+      `read-embed-rect`, `read-history`, `is-empty`, `is-focused`, `tab`) via
+      the growable SharedArrayBuffer `sync-read-retry` channel
+      (`encodeSyncRenderResult` `case "rich-text"`).
+    - **12 fire-and-forget writes** (`set-html`, `format`, `format-block`,
+      `font-name`, `font-size`, `fore-color`, `insert-link`, `remove-link`,
+      `select-range`, `highlight-ranges`, `focus`, `clear-history`), with
+      built-in `Tab` evaluated once synchronously on main and suppressed on the
+      echoed worker `key` event (`#deliveringRichTextTab`).
+  - **Declared synchronous browser-event verdict policies
+    (`sdk/gui/internal/rich-text-policy.ts`, `RichTextEditor`, `ShadowTree`,
+    `RemoteRoot`, `apps/page/driver.ts`):** Moves the 5 synchronous browser
+    verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`,
+    `onContextMenu`) plus built-in `Tab` onto serializable declared policies
+    pushed via `rich-text-policy` before mounting patches and on runtime
+    mutation:
+    - `allowedLinkSchemes(...)`: synchronous `rich-text-url-policy` admission on
+      main.
+    - `handledLinkSchemes(...)`: synchronous `rich-text-link` consumption on
+      main while forwarding the click event to the worker (`urls.dispatchUrl`).
+    - `pastePolicy(...)`: synchronous `rich-text-paste` verdict on main (HTML vs
+      plain text, Shift plain-text override, portable `#link=` unwrapping for
+      declared schemes, editability gating).
+    - `keyPolicy(...)`: synchronous `key` verdicts on main (e.g., `Backspace` /
+      `Delete` returning `prevent-default` when `when: "embed-selected"`),
+      forwarding the key to the worker for embed removal.
+    - `rich-text-context-menu`: consumes synchronously on main whenever the
+      worker registered a context-menu listener, forwarding the event to open
+      the worker-built menu.
+  - **Worker `edit.*` command & focus-owner bridge (`RemoteRoot`, `ShadowTree`,
+    `Window`, `worker-service-proxies.ts`):** Mirrors main's focus owner
+    (`focus-owner`) into worker `RemoteRoot`s, installs non-key-listening
+    (`{ listenKeys: false }`) worker-side `edit.*` commands (`edit.undo`,
+    `edit.redo`, `edit.cut`, `edit.copy`, `edit.paste`, `edit.select-all`)
+    backed by focused widget `editOperations` and document history, and pushes
+    focused child `edit-takers` back to main shadow nodes so both worker
+    right-click menus (`apps/page/context-menu.ts`, `apps/slide/context-menu.ts`)
+    and main-thread Edit shortcuts/Command Palette stay in sync.
+  - **`apps/slide` seams & `Artboard` hover rect caching:**
+    - Caches `Artboard`'s `#stageOrigin` across pointer `move` events (single
+      `#stage.rect()` read instead of 3 per-handle `rect()` reads per
+      mousemove), invalidating on `enter`/`leave`/scroll/resize/layout/drag
+      transitions (`sdk/gui/internal/widgets/artboard.ts`).
+    - Enables `workerWren: true` in `apps/slide/manifest.ts` for Wren button
+      scripts and button script `CodeEditor` language services, and awaits
+      worker RPCs in `apps/slide/scripting.ts`.
+    - Reuses the Stage 6b-1 `CanvasDrawing` SAB bridge (`SlidePaintLayer`),
+      `PrintHost` (`slide.print`), `audio.beep`, `canvas.measureImage`,
+      `Window.sizeToContent()`, and `keyboard-grab` (`slide-present`).
+
 ### Remaining on #2703
 
 - **Stage 5 (Catalog & package apps):** `atlas`.
-- **Stage 6b-2 (Rich-text editors):** `page`, `slide`.

@@ -1871,6 +1871,19 @@ function handleMessage(message: MainMessage): void {
       for (const remote of windows.values()) remote.root.deliverResult(message.to, message.result);
       for (const overlay of overlays.values()) overlay.deliverResult(message.to, message.result);
       return;
+    case "rich-text-task-result": {
+      const outcome = message.ok
+        ? ({ ok: true, value: message.value } as const)
+        : ({ ok: false, error: message.error } as const);
+      for (const remote of windows.values())
+        remote.root.deliverRichTextTaskResult(message.to, outcome);
+      for (const overlay of overlays.values())
+        overlay.deliverRichTextTaskResult(message.to, outcome);
+      return;
+    }
+    case "focus-owner":
+      windows.get(message.window)?.root.applyFocusOwner(message.id);
+      return;
   }
 }
 

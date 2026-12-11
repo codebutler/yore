@@ -153,6 +153,17 @@ export class SkiaMaskJobs {
     });
   }
   #drain(): void {
+    this.#run(this.budgetMs);
+    this.#scheduled = false;
+    this.#request();
+  }
+  /** Runs waiting jobs at once, front first, for up to `ms`: work lent a
+   *  budget outside any frame (a window held back from its first frame
+   *  starts the loads it is waiting for) need not wait for the next slice. */
+  runNow(ms: number): void {
+    if (ms > 0 && this.#jobs.length) this.#run(ms);
+  }
+  #run(budgetMs: number): void {
     const start = this.now();
     this.#inlineMs = 0;
     // The front promoted since the last slice waits like any job again.
@@ -163,7 +174,7 @@ export class SkiaMaskJobs {
     while (
       this.#jobs.length &&
       built < this.maxJobs &&
-      (built === 0 || this.now() - start < this.budgetMs)
+      (built === 0 || this.now() - start < budgetMs)
     ) {
       const job = this.#jobs.shift();
       if (!job) throw new Error("Mask job queue lost its waiting operation");
@@ -219,8 +230,6 @@ export class SkiaMaskJobs {
         stoppedBy: !this.#jobs.length ? "empty" : built === this.maxJobs ? "count" : "time",
       });
     }
-    this.#scheduled = false;
-    this.#request();
   }
   /** Slices, jobs and slice milliseconds since the last call, reset. */
   takeWork(): { slices: number; jobs: number; ms: number } {

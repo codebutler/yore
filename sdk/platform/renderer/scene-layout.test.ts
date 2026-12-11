@@ -19,6 +19,7 @@ import { CodeEditor } from "../../gui/internal/widgets/code-editor.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { EngineLayoutBox } from "./yoga-layout-core.ts";
+import { layoutVerifyShadowing } from "./skia-layout-verify.ts";
 import { FRAME_INACTIVE_OPACITY } from "./frame-defaults.ts";
 import { SLIDER_DEFAULTS } from "./slider-defaults.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
@@ -793,6 +794,11 @@ test("standalone and nested WindowBody wrappers preserve neutral host sizing", (
 
 test("flushes touch Yoga only where its input changed", () => {
   const calls = { children: 0, invalidate: 0, measure: 0 };
+  // The layout under test's calls: with the layout oracle on
+  // (skia-layout-verify.ts), its shadow lays everything out again.
+  const count = (key: keyof typeof calls) => {
+    if (!layoutVerifyShadowing()) calls[key]++;
+  };
   // Both engine compositions use this shared box implementation.
   const proto = EngineLayoutBox.prototype;
   const original = {
@@ -807,15 +813,15 @@ test("flushes touch Yoga only where its input changed", () => {
     measure: proto.measure,
   };
   proto.children = function (...args) {
-    calls.children++;
+    count("children");
     original.children.apply(this, args);
   };
   proto.invalidateMeasurement = function () {
-    calls.invalidate++;
+    count("invalidate");
     original.invalidate.apply(this);
   };
   proto.measure = function (...args) {
-    calls.measure++;
+    count("measure");
     original.measure.apply(this, args);
   };
   const reset = () => Object.assign(calls, { children: 0, invalidate: 0, measure: 0 });
@@ -1075,7 +1081,8 @@ test("text intrinsic minima reuse leaf identity and update for text, typography 
   const shapedEnvironment: SceneLayoutEnvironment = {
     ...environment,
     intrinsicText: (value, style, styled) => {
-      calls++;
+      // Not the layout oracle's shadow (skia-layout-verify.ts), which measures again.
+      if (!layoutVerifyShadowing()) calls++;
       const minWidth = value.length * Number(style.size) * (styled?.ranges[0]?.format.scale ?? 1);
       return { minWidth, maxWidth: minWidth };
     },

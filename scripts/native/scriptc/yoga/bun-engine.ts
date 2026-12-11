@@ -33,6 +33,8 @@ interface YogaSymbols {
   YGNodeRemoveChild(a0: NativePointer, a1: NativePointer): void;
   YGNodeIsDirty(a0: NativePointer): boolean;
   YGNodeMarkDirty(a0: NativePointer): void;
+  YGNodeGetHasNewLayout(a0: NativePointer): boolean;
+  YGNodeSetHasNewLayout(a0: NativePointer, a1: boolean): void;
   YGNodeStyleSetDisplay(a0: NativePointer, a1: number): void;
   YGNodeStyleSetFlexDirection(a0: NativePointer, a1: number): void;
   YGNodeStyleSetBoxSizing(a0: NativePointer, a1: number): void;
@@ -306,6 +308,12 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
     }
     markDirty(): void {
       y.YGNodeMarkDirty(this.#mutable());
+    }
+    hasNewLayout(): boolean {
+      return y.YGNodeGetHasNewLayout(this.#live());
+    }
+    markLayoutSeen(): void {
+      y.YGNodeSetHasNewLayout(this.#live(), false);
     }
     setMeasureFunc(callback: Parameters<LayoutYogaNode["setMeasureFunc"]>[0]): void {
       y.yore_yoga_set_measure(this.#mutable(), callback !== null);

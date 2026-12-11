@@ -16,6 +16,8 @@ declare function sc_YGNodeInsertChild(a0: bigint, a1: bigint, a2: bigint): void;
 declare function sc_YGNodeRemoveChild(a0: bigint, a1: bigint): void;
 declare function sc_YGNodeIsDirty(a0: bigint): boolean;
 declare function sc_YGNodeMarkDirty(a0: bigint): void;
+declare function sc_YGNodeGetHasNewLayout(a0: bigint): boolean;
+declare function sc_YGNodeSetHasNewLayout(a0: bigint, a1: boolean): void;
 declare function sc_YGNodeStyleSetDisplay(a0: bigint, a1: number): void;
 declare function sc_YGNodeStyleSetFlexDirection(a0: bigint, a1: number): void;
 declare function sc_YGNodeStyleSetBoxSizing(a0: bigint, a1: number): void;
@@ -208,6 +210,12 @@ class NativeNode implements LayoutYogaNode {
   }
   markDirty(): void {
     sc_YGNodeMarkDirty(this.#mutable());
+  }
+  hasNewLayout(): boolean {
+    return sc_YGNodeGetHasNewLayout(this.#live());
+  }
+  markLayoutSeen(): void {
+    sc_YGNodeSetHasNewLayout(this.#live(), false);
   }
   setMeasureFunc(callback: Parameters<LayoutYogaNode["setMeasureFunc"]>[0]): void {
     sc_yore_yoga_set_measure(this.#mutable(), callback !== null);

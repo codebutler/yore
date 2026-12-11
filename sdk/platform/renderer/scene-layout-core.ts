@@ -12,6 +12,7 @@ import { nonZeroScrollOffsets, ScrollPlacement } from "./layout-delta.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { debugFlag } from "../perf-debug.ts";
+import { layoutVerifyMode, noteLayoutVerify, shadowLayoutFlush } from "./skia-layout-verify.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -202,52 +203,36 @@ function subtreeFlags(pass: PassResults, id: WidgetId): number {
   );
 }
 
-/** A binary min-heap of preorder indices: a sparse pass visits nodes in the
- *  order a full pass would, parents before children. */
-class IndexHeap {
-  readonly #items: number[] = [];
-  readonly #queued = new Set<number>();
+/** Nodes waiting for a sparse pass, shallowest first: a node is visited
+ *  after every ancestor that may change what it reads. */
+class DepthQueue {
+  readonly #levels: WidgetId[][] = [];
+  /** How far each level has been read. */
+  readonly #read: number[] = [];
+  readonly #queued = new Set<WidgetId>();
+  #depth = 0;
   get size(): number {
-    return this.#items.length;
+    return this.#queued.size;
   }
-  push(index: number): void {
-    if (this.#queued.has(index)) return;
-    this.#queued.add(index);
-    const items = this.#items;
-    let at = items.push(index) - 1;
-    while (at > 0) {
-      const parent = (at - 1) >> 1;
-      if (checkedInvariant(items[parent], "required items[parent]") <= index) break;
-      items[at] = checkedInvariant(items[parent], "required items[parent]");
-      at = parent;
-    }
-    items[at] = index;
+  push(id: WidgetId, depth: number): void {
+    if (this.#queued.has(id)) return;
+    this.#queued.add(id);
+    (this.#levels[depth] ??= []).push(id);
+    if (depth < this.#depth) this.#depth = depth;
   }
-  pop(): number {
-    const items = this.#items;
-    const top = checkedInvariant(items[0], "required items[0]");
-    const last = items.pop();
-    if (last === undefined) throw new Error("Cannot pop an empty layout index heap");
-    if (items.length) {
-      let at = 0;
-      for (;;) {
-        const left = 2 * at + 1;
-        if (left >= items.length) break;
-        const right = left + 1;
-        const child =
-          right < items.length &&
-          checkedInvariant(items[right], "required items[right]") <
-            checkedInvariant(items[left], "required items[left]")
-            ? right
-            : left;
-        if (checkedInvariant(items[child], "required items[child]") >= last) break;
-        items[at] = checkedInvariant(items[child], "required items[child]");
-        at = child;
+  pop(): WidgetId {
+    for (;;) {
+      const level = this.#levels[this.#depth];
+      const at = this.#read[this.#depth] ?? 0;
+      if (level && at < level.length) {
+        this.#read[this.#depth] = at + 1;
+        const id = checkedInvariant(level[at], "required level[at]");
+        this.#queued.delete(id);
+        return id;
       }
-      items[at] = last;
+      if (this.#depth >= this.#levels.length) throw new Error("Cannot pop an empty layout queue");
+      this.#depth++;
     }
-    this.#queued.delete(top);
-    return top;
   }
 }
 
@@ -362,6 +347,24 @@ function placedMissReason(before: PlacedStyleDeps, now: PlacedStyleDeps): string
   return "none";
 }
 
+const NO_BOXES: ReadonlySet<EngineLayoutBox> = new Set();
+
+/** What a structural change did to the tree a layout keeps: the nodes that
+ *  joined it or moved to another holder or depth (each with the subtree
+ *  under it), and the nodes that left it. */
+interface StructureDelta {
+  readonly joined: ReadonlySet<WidgetId>;
+  readonly left: ReadonlySet<WidgetId>;
+}
+const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set() };
+
+function sameBoxes(
+  a: readonly EngineLayoutBox[] | undefined,
+  b: readonly EngineLayoutBox[],
+): boolean {
+  return (a ?? []).length === b.length && b.every((box, index) => a?.[index] === box);
+}
+
 /** Two containing blocks of one size, as the stability check reads them. */
 function sameSize(a: Rect | undefined, b: Rect | undefined): boolean {
   if (!a || !b) return a === b;
@@ -441,12 +444,30 @@ export class EngineSceneLayout implements LaidOutScene {
   readonly #inlineHugDependents = new Map<WidgetId, Set<WidgetId>>();
   #inlineDependencyVisits = 0;
   #environmentKey: unknown = null;
-  /** The scene structure the box tree was last checked against. */
-  #structure: { readonly scene: RetainedScene; readonly revision: number } | null = null;
-  /** The attached nodes in preorder as of that check, each one's place in
-   *  it, and the bodies of application windows. */
-  #order: readonly WidgetId[] = [];
-  readonly #orderIndex = new Map<WidgetId, number>();
+  /** The scene structure the box tree was last brought up to date with:
+   *  its structure revision, and the scene revision its change log is read
+   *  from next time. */
+  /** The nodes the layout kept last had no box (a hidden subtree). */
+  readonly #laidHidden = new Set<WidgetId>();
+  #structure: {
+    readonly scene: RetainedScene;
+    readonly revision: number;
+    readonly logged: number;
+  } | null = null;
+  /** The attached nodes, each with its depth (the root's is 0): a sparse
+   *  pass visits by depth, since a node's style reads its ancestors' and
+   *  the scene, never a sibling's. */
+  readonly #depths = new Map<WidgetId, number>();
+  /** The scene child list each attached node's boxes were attached from (an
+   *  identity: the scene replaces a list it changes). */
+  readonly #childLists = new Map<WidgetId, readonly WidgetId[]>();
+  /** The node that holds each attached node. */
+  readonly #holders = new Map<WidgetId, WidgetId>();
+  /** The attached application windows, whose bodies `#frameBodies` are. */
+  readonly #frameWindows = new Set<WidgetId>();
+  /** The attached nodes in preorder, once a full pass has asked for them
+   *  since the structure last changed. */
+  #order: readonly WidgetId[] | null = null;
   #frameBodies = new Set<WidgetId>();
   /** The last settled pass's results: a sparse pass starts from them. */
   #settled: PassResults | null = null;
@@ -461,10 +482,42 @@ export class EngineSceneLayout implements LaidOutScene {
   #visited = 0;
   #laid = 0;
   #layReason = "";
+  #layReasons: string[] = [];
+  /** Whether flushes time their phases (the flush watch asks,
+   *  skia-flush-debug.ts): a clock read a phase otherwise. */
+  phaseTiming = false;
+  #phases: Map<string, number> | null = null;
+  #phaseAt = 0;
 
-  constructor(engine: LayoutYogaEngine) {
+  /** Charges the time since the last mark to `phase` (a timed flush only). */
+  #mark(phase: string): void {
+    const phases = this.#phases;
+    if (!phases) return;
+    const now = performance.now();
+    phases.set(phase, (phases.get(phase) ?? 0) + now - this.#phaseAt);
+    this.#phaseAt = now;
+  }
+  /** Adds `count` to a timed flush's `tally`. */
+  #tally(tally: string, count: number): void {
+    const phases = this.#phases;
+    if (phases) phases.set(tally, (phases.get(tally) ?? 0) + count);
+  }
+  /** What the last flush spent where, in ms by phase, with its tallies
+   *  (`n:` keys: nodes visited, laid out, Yoga boxes read); null unless
+   *  `phaseTiming` was on. */
+  get lastFlushPhases(): ReadonlyMap<string, number> | null {
+    return this.#phases;
+  }
+
+  /** Every flush lays the whole scene out with no shortcut: the oracle's
+   *  shadow (skia-layout-verify.ts). */
+  readonly #exhaustive: boolean;
+  #shadow: EngineSceneLayout | null = null;
+
+  constructor(engine: LayoutYogaEngine, options?: { readonly exhaustive?: boolean }) {
     this.#engine = engine;
     this.#rootContainingBox = new EngineLayoutBox(engine);
+    this.#exhaustive = options?.exhaustive === true;
   }
 
   get size(): number {
@@ -478,6 +531,7 @@ export class EngineSceneLayout implements LaidOutScene {
     for (const entry of this.#measures.values()) entry.inputs = { stale: true };
     this.#inlineCache.clear();
     this.#forgetStyles();
+    this.#shadow?.invalidateTextMeasurements();
   }
 
   #forgetStyles(): void {
@@ -507,8 +561,13 @@ export class EngineSceneLayout implements LaidOutScene {
    *  Yoga or kept), and why its last pass laid out every box rather than
    *  only the restyled ones in place ("in place" when it did not): what a
    *  scroll step costs past the restyle. */
-  get lastFlushLay(): { readonly laid: number; readonly reason: string } {
-    return { laid: this.#laid, reason: this.#layReason };
+  get lastFlushLay(): {
+    readonly laid: number;
+    readonly reason: string;
+    /** Each pass's reason, in order (`reason` is the last one's). */
+    readonly passes: readonly string[];
+  } {
+    return { laid: this.#laid, reason: this.#layReason, passes: [...this.#layReasons] };
   }
   /** Advances when a flush moves, resizes, transforms, adds or removes a
    *  laid-out box: what resize and visibility observers read. A restyle that
@@ -565,53 +624,153 @@ export class EngineSceneLayout implements LaidOutScene {
   }
 
   flush(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
+    const mode = this.#exhaustive ? "off" : layoutVerifyMode();
+    if (mode === "off") {
+      this.#shadow?.dispose();
+      this.#shadow = null;
+      this.#flushCore(scene, environment);
+      return;
+    }
+    // The oracle: the same flush through a shadow with every shortcut off,
+    // then the two compared whole (skia-layout-verify.ts).
+    const revisions = [this.#geometryRevision, this.#boxRevision, this.#nodeRevision] as const;
+    let failure: { readonly error: unknown } | null = null;
+    try {
+      this.#flushCore(scene, environment);
+    } catch (error) {
+      failure = { error };
+    }
+    const fresh = this.#shadow === null;
+    const shadow = (this.#shadow ??= new EngineSceneLayout(this.#engine, { exhaustive: true }));
+    const shadowOutput = shadow.#output;
+    const shadowViewports = shadow.#windowBodyViewportRects;
+    const differences: string[] = [];
+    try {
+      shadowLayoutFlush(() => {
+        shadow.#flushCore(scene, environment);
+      });
+    } catch (error) {
+      if (!failure) differences.push(`the full layout threw: ${String(error)}`);
+    }
+    if (failure) {
+      // Neither has a layout to compare; the next flush starts both over.
+      throw failure.error;
+    }
+    const note = (line: string) => {
+      if (differences.length < 32) differences.push(line);
+    };
+    const describe = (id: WidgetId) =>
+      `#${String(id)} ${scene.has(id) ? scene.get(id).kind : "(gone)"}`;
+    for (const [id, theirs] of shadow.#output) {
+      const ours = this.#output.get(id);
+      if (!ours) note(`${describe(id)} is not laid out`);
+      else if (!plainEqual(ours, theirs)) {
+        const key = (Object.keys(theirs) as (keyof LaidOutNode)[]).find(
+          (name) => !plainEqual(ours[name], theirs[name]),
+        );
+        note(
+          `${describe(id)} ${String(key)}: ${JSON.stringify(key ? ours[key] : null)} for ${JSON.stringify(key ? theirs[key] : null)}`,
+        );
+      }
+    }
+    for (const id of this.#output.keys())
+      if (!shadow.#output.has(id)) note(`${describe(id)} is laid out and should not be`);
+    if (!plainEqual([...this.#windowBodyViewportRects], [...shadow.#windowBodyViewportRects])) {
+      const ours = new Map(this.#windowBodyViewportRects);
+      for (const [id, rect] of shadow.#windowBodyViewportRects)
+        if (!plainEqual(ours.get(id), rect))
+          note(
+            `${describe(id)} viewport: ${JSON.stringify(ours.get(id))} for ${JSON.stringify(rect)}`,
+          );
+      if (ours.size !== shadow.#windowBodyViewportRects.size) note("viewports differ in number");
+    }
+    if (!plainEqual([...this.scrollOffsets], [...shadow.scrollOffsets]))
+      note("scroll offsets differ");
+    // A revision is a cache key: it must have advanced wherever a full
+    // layout's answer changed (it may advance more often).
+    if (!fresh) {
+      let moved =
+        shadowOutput.size !== shadow.#output.size ||
+        !plainEqual([...shadowViewports], [...shadow.#windowBodyViewportRects]);
+      let metrics = moved;
+      let changed = moved;
+      for (const [id, node] of shadow.#output) {
+        const old = shadowOutput.get(id);
+        if (!old) moved = metrics = changed = true;
+        else if (!plainEqual(old, node)) {
+          changed = true;
+          if (movedBox(old, node)) moved = true;
+          if (scrollMetricsDiffer(old, node)) metrics = true;
+        }
+        if (moved && metrics) break;
+      }
+      if (moved && this.#geometryRevision === revisions[0])
+        note("boxes moved and the geometry revision did not advance");
+      if (metrics && this.#boxRevision === revisions[1])
+        note("scroll-free boxes changed and the box revision did not advance");
+      if (changed && this.#nodeRevision === revisions[2])
+        note("laid-out nodes changed and the node revision did not advance");
+    }
+    noteLayoutVerify(mode, differences);
+  }
+
+  #flushCore(scene: RetainedScene, environment: SceneLayoutEnvironment): void {
     if (this.#disposed) throw new Error("Scene layout is disposed");
+    if (this.#exhaustive) this.#forgetStyles();
+    this.#phases = this.phaseTiming ? new Map() : null;
+    if (this.#phases) this.#phaseAt = performance.now();
     // The box tree mirrors the scene's structure; with no structural patch
     // since the last check there is nothing to compare, nor any node to
     // find (#1991, #2014).
     const structureKnown =
-      this.#structure?.scene === scene && this.#structure.revision === scene.structureRevision;
+      !this.#exhaustive &&
+      this.#structure?.scene === scene &&
+      this.#structure.revision === scene.structureRevision;
+    // The nodes that joined the tree (or moved in it) and the ones that left
+    // since the last layout, for a layout that reads only what changed; null
+    // when the whole scene was examined.
+    let delta: StructureDelta | null = NO_DELTA;
     if (!structureKnown) {
-      const walked: WidgetId[] = [];
-      scene.walk((node) => {
-        walked.push(node.id);
-        if (!this.#boxes.has(node.id)) this.#boxes.set(node.id, new EngineLayoutBox(this.#engine));
-        if (node.kind === "window-body" && !this.#windowBodyViewports.has(node.id))
-          this.#windowBodyViewports.set(node.id, new EngineLayoutBox(this.#engine));
-      });
-      this.#restructure(scene, walked);
-      this.#order = walked;
-      this.#orderIndex.clear();
-      walked.forEach((id, index) => this.#orderIndex.set(id, index));
+      // What the scene logged since the structure was last brought up to
+      // date names every parent whose child list changed and every node
+      // that came or went: only those are examined. Without the log (a
+      // first flush, another scene, a log that no longer reaches back), the
+      // whole scene is.
+      const structure = this.#structure;
+      const touched =
+        !this.#exhaustive && structure?.scene === scene
+          ? scene.changesSince(structure.logged)
+          : null;
+      this.#structure = null;
+      if (touched) delta = this.#restructureTouched(scene, touched);
+      else {
+        this.#restructureAll(scene);
+        delta = null;
+      }
       this.#frameBodies = new Set();
-      for (const id of walked) {
-        const node = scene.get(id);
-        if (node.kind !== "application-window") continue;
-        const bodies = node.children.filter(
-          (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
-        );
+      for (const id of this.#frameWindows) {
+        const bodies = scene
+          .get(id)
+          .children.filter(
+            (child) => scene.get(child).kind === "window-body" && scene.get(child).parent === id,
+          );
         const body = bodies.length === 1 ? bodies[0] : undefined;
         if (body !== undefined) this.#frameBodies.add(body);
       }
-      // A settled pass keeps only what is still laid out.
-      const settled = this.#settled;
-      if (settled) {
-        const gone = (id: WidgetId) => !this.#orderIndex.has(id);
-        for (const map of [settled.styles, settled.flows, settled.scrollbarSizes])
-          for (const id of map.keys()) if (gone(id)) map.delete(id);
-        for (const set of [
-          settled.inlineContexts,
-          settled.inlineDescendants,
-          settled.hiddenSubtree,
-          settled.thinScrollbars,
-        ])
-          for (const id of set) if (gone(id)) set.delete(id);
-      }
-      for (const id of this.#readsContaining.keys())
-        if (!this.#orderIndex.has(id)) this.#readsContaining.delete(id);
     }
-    this.#structure = { scene, revision: scene.structureRevision };
-    const order = this.#order;
+    this.#structure = { scene, revision: scene.structureRevision, logged: scene.revision };
+    this.#mark("structure order");
+    this.#tally(structureKnown ? "n:flushes same structure" : "n:flushes restructured", 1);
+    const count = this.#depths.size;
+    /** The attached nodes in preorder: what a full pass visits. */
+    const order = (): readonly WidgetId[] => {
+      if (this.#order) return this.#order;
+      const walked: WidgetId[] = [];
+      scene.walk((node) => walked.push(node.id));
+      if (walked.length !== count) throw new Error("Scene layout lost track of attached nodes");
+      this.#mark("structure walk");
+      return (this.#order = walked);
+    };
     const frameBodies = this.#frameBodies;
     // A scroll lays nothing out: reads shift by the offsets (a resize or
     // visibility observer still hears that boxes moved).
@@ -619,12 +778,12 @@ export class EngineSceneLayout implements LaidOutScene {
       this.#placement.scrollTo(
         nonZeroScrollOffsets(
           environment.scrollOffset,
-          environment.changes?.measuredOutside ?? order,
+          environment.changes?.measuredOutside ?? order(),
         ),
       )
     )
       this.#geometryRevision++;
-    if (!order.length) {
+    if (!count) {
       if (this.#output.size) this.#nodeRevision++;
       this.#rawOutput.clear();
       this.#rawStyles.clear();
@@ -706,6 +865,7 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#styled = 0;
     this.#visited = 0;
     this.#laid = 0;
+    this.#layReasons = [];
     this.#inlineDependencyVisits = 0;
     const misses = layoutMemoDebug() ? new Map<string, number>() : null;
     const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
@@ -735,7 +895,7 @@ export class EngineSceneLayout implements LaidOutScene {
       if (touched) {
         const found = new Set<WidgetId>();
         const parents = new Set<WidgetId>();
-        const attached = (id: WidgetId) => this.#orderIndex.has(id);
+        const attached = (id: WidgetId) => this.#depths.has(id);
         for (const id of touched) {
           if (!attached(id)) continue;
           found.add(id);
@@ -790,6 +950,8 @@ export class EngineSceneLayout implements LaidOutScene {
         seeds = found;
       }
     }
+    this.#mark("seeds");
+    this.#tally("n:nodes", count);
     let previousProjected = this.#output;
     let movedInPlace = false;
     let metricsInPlace = false;
@@ -797,7 +959,7 @@ export class EngineSceneLayout implements LaidOutScene {
     try {
       for (let pass = 0; pass < 8; pass++) {
         this.#passes = pass + 1;
-        const sparse = seeds !== null && sparseAllowed();
+        const sparse = !this.#exhaustive && seeds !== null && sparseAllowed();
         const settled = this.#settled;
         if (sparse && settled === null) throw new Error("Sparse layout requires a settled pass");
         const results: PassResults =
@@ -1637,12 +1799,17 @@ export class EngineSceneLayout implements LaidOutScene {
               measureSpec.intrinsicWidth,
             );
           if (placedDeps) {
-            const before = this.#placedStyles.get(id)?.item;
+            const last = this.#placedStyles.get(id);
+            const before = last?.item;
             // An equal style keeps its object, and so do an equal layout and
             // paint in a style that changed otherwise (a container the hover
-            // entered): its children compare them by identity.
+            // entered): its children compare them by identity. Not when it
+            // gained its first child or lost its last: `lay` places a box's
+            // own text only while it has none, and keeps the node of a kept
+            // style.
             let kept = layoutEntry(styles, id);
-            if (before && plainEqual(before, kept)) kept = before;
+            const sameLeaf = (last?.deps.children.length === 0) === (node.children.length === 0);
+            if (before && sameLeaf && plainEqual(before, kept)) kept = before;
             else if (before) {
               const layout = plainEqual(before.layout, kept.layout) ? before.layout : kept.layout;
               const paint = plainEqual(before.paint, kept.paint) ? before.paint : kept.paint;
@@ -1680,14 +1847,14 @@ export class EngineSceneLayout implements LaidOutScene {
           // Visit what changed, in the order a full pass would, and what reads
           // it: a node's children read its style and flags, its grandchildren
           // its style, and a flow places every child against its cursor.
-          const heap = new IndexHeap();
+          const queued = new DepthQueue();
           const queue = (id: WidgetId) => {
-            heap.push(layoutEntry(this.#orderIndex, id));
+            queued.push(id, layoutEntry(this.#depths, id));
           };
           if (seeds === null) throw new Error("Sparse layout requires dirty seeds");
           for (const id of seeds) queue(id);
-          while (heap.size) {
-            const id = checkedInvariant(order[heap.pop()], "required order[heap.pop()]");
+          while (queued.size) {
+            const id = queued.pop();
             const before = styles.get(id);
             const flagsBefore = subtreeFlags(results, id);
             const barBefore = scrollbarSizes.get(id);
@@ -1727,8 +1894,17 @@ export class EngineSceneLayout implements LaidOutScene {
             )
               for (const child of children) queue(child);
           }
-          if (flows.size) readsFlow = true;
-        } else for (const id of order) place(id);
+          // A flow places its children one by one against its cursor, in
+          // their order: one that appeared is laid out by a full pass (this
+          // one, begun again; the settled results it wrote are replaced).
+          if (flows.size) {
+            seeds = null;
+            pass--;
+            continue;
+          }
+        } else for (const id of order()) place(id);
+        this.#mark("style");
+        this.#tally("n:passes", 1);
         this.#settled = results;
         const floatBottoms = new Map<WidgetId, number>();
         for (const [id, flow] of flows)
@@ -1774,8 +1950,16 @@ export class EngineSceneLayout implements LaidOutScene {
         // nodes lay out anew, in the maps of the pass before (#2014).
         // Not after a structural change: a box moved into a hidden subtree
         // leaves Yoga's root clean (see `lay`), and has to be laid out anew.
-        const inPlace =
-          sparse && structureKnown && yogaClean && !inlineTouched && !readsFlow && !moved;
+        this.#mark("yoga");
+        // Otherwise the pass lays out, in the maps of the pass before, what
+        // changed: the restyled nodes, the nodes that joined, the boxes Yoga
+        // flagged as laid out anew, and what sits under a box that moved.
+        const inPlace = sparse && delta !== null && !inlineTouched && !readsFlow && !moved;
+        const quiet = inPlace && structureKnown && yogaClean;
+        const whole = delta === null;
+        const structure: StructureDelta = delta ?? NO_DELTA;
+        // Later passes of this flush lay out the tree as it now is.
+        delta = NO_DELTA;
         const next = inPlace ? previous : new Map<WidgetId, LaidOutNode>();
         const nextStyles = inPlace ? previousStyles : new Map<WidgetId, unknown>();
         const nextOrigins = inPlace
@@ -1784,26 +1968,29 @@ export class EngineSceneLayout implements LaidOutScene {
         const inlineHeights = inPlace ? previousInlineHeights : new Map<WidgetId, number>();
         const viewportRects = inPlace ? previousViewports : new Map<WidgetId, Rect>();
         if (inPlace) wroteInPlace = true;
-        this.#layReason = inPlace
+        this.#layReason = quiet
           ? "in place"
-          : !sparse
-            ? "full pass"
-            : !structureKnown
-              ? "structure"
-              : !yogaClean
-                ? "yoga"
+          : inPlace
+            ? "changed"
+            : !sparse
+              ? "full pass"
+              : whole
+                ? "structure"
                 : inlineTouched
                   ? "inline"
                   : readsFlow
                     ? "flow"
                     : "inputs";
+        this.#layReasons.push(this.#layReason);
         let stable =
-          inPlace ||
-          (previous.size === order.length &&
+          (inPlace && structure.left.size === 0) ||
+          (previous.size === count &&
             previousViewports.size === this.#windowBodyViewports.size &&
             // A float that moved or grew changes its container's floor next pass.
             plainEqual([...floatBottoms], [...previousFloatBottoms]));
-        const lay = (id: WidgetId): void => {
+        const hiddenBefore = this.#laidHidden;
+        if (!inPlace) hiddenBefore.clear();
+        const lay = (id: WidgetId, clean: boolean): void => {
           this.#laid++;
           const node = scene.get(id);
           // A node in a hidden subtree has no box (CSS display: none), and is
@@ -1812,6 +1999,8 @@ export class EngineSceneLayout implements LaidOutScene {
           // their dirty flags, so a box moved in after that stays as its
           // removal left it (NaN) while the root reports clean (#2014).
           const noBox = hiddenSubtree.has(id);
+          if (noBox) hiddenBefore.add(id);
+          else if (hiddenBefore.size) hiddenBefore.delete(id);
           const boundsOf = (box: EngineLayoutBox) => (noBox ? NO_BOX : box.bounds());
           // What the pass before left, read before this one writes (they are
           // the same maps when it lays out in place).
@@ -1824,10 +2013,12 @@ export class EngineSceneLayout implements LaidOutScene {
           let parentTop = parent?.top ?? 0;
           const viewport = this.#windowBodyViewports.get(id);
           const style = layoutEntry(styles, id);
-          nextStyles.set(id, style);
-          nextOrigins.set(id, { left: parentLeft, top: parentTop });
+          if (priorStyle !== style || !inPlace) nextStyles.set(id, style);
+          if (!origin || origin.left !== parentLeft || origin.top !== parentTop)
+            nextOrigins.set(id, { left: parentLeft, top: parentTop });
+          else if (!inPlace) nextOrigins.set(id, origin);
           const sameStyle = prior !== undefined && !viewport && priorStyle === style;
-          if (sameStyle && yogaClean && !noBox) {
+          if (sameStyle && clean && !noBox) {
             if (origin && origin.left === parentLeft && origin.top === parentTop) {
               next.set(id, prior);
               return;
@@ -2066,19 +2257,122 @@ export class EngineSceneLayout implements LaidOutScene {
             textClipRect,
           });
         };
-        if (inPlace) for (const id of restyled) lay(id);
-        else for (const id of order) lay(id);
+        // What a pass in place laid out, with what each node (and each
+        // Window body's viewport) was before.
+        const journal = new Map<WidgetId, LaidOutNode | undefined>();
+        const viewportsBefore = new Map<WidgetId, Rect | undefined>();
+        if (inPlace) {
+          for (const id of structure.left) {
+            next.delete(id);
+            nextStyles.delete(id);
+            nextOrigins.delete(id);
+            inlineHeights.delete(id);
+            hiddenBefore.delete(id);
+            if (viewportRects.delete(id)) movedInPlace = metricsInPlace = true;
+            if (previousProjected.delete(id)) movedInPlace = metricsInPlace = true;
+          }
+          /** Lay `id` out if anything says its box may differ: it is
+           *  `forced` (restyled, new here, under a box that moved or a
+           *  subtree that was or is now hidden) or Yoga laid it out anew.
+           *  Its children follow by the same rule. */
+          const visit = (id: WidgetId, forced: boolean): void => {
+            if (journal.has(id)) return;
+            const hidden = hiddenSubtree.has(id);
+            const viewport = this.#windowBodyViewports.get(id);
+            // Both flags are taken: neither `||` nor `&&` may skip one.
+            const freshBox = !hidden && layoutEntry(this.#boxes, id).takeNewLayout();
+            const freshViewport = viewport !== undefined && viewport.takeNewLayout();
+            const fresh = freshBox || freshViewport;
+            const prior = previous.get(id);
+            if (!forced && !fresh && prior !== undefined) return;
+            const wasHidden = hiddenBefore.has(id);
+            journal.set(id, prior);
+            if (viewport) viewportsBefore.set(id, previousViewports.get(id));
+            lay(id, !fresh);
+            const after = layoutEntry(next, id);
+            const carry =
+              prior === undefined ||
+              hidden !== wasHidden ||
+              after.rect.left !== prior.rect.left ||
+              after.rect.top !== prior.rect.top;
+            for (const child of scene.get(id).children) visit(child, carry);
+          };
+          const seeds = [...restyled, ...structure.joined];
+          let ordered = true;
+          let deepest = 0;
+          for (const id of seeds) {
+            const depth = layoutEntry(this.#depths, id);
+            if (depth < deepest) {
+              ordered = false;
+              break;
+            }
+            deepest = depth;
+          }
+          // A parent is laid out before its children read where it is.
+          if (!ordered)
+            seeds.sort((a, b) => layoutEntry(this.#depths, a) - layoutEntry(this.#depths, b));
+          if (!quiet) visit(scene.rootId, false);
+          for (const id of seeds) visit(id, true);
+        } else
+          for (const id of order()) {
+            // Every box is read, so every flag is taken: the next pass in
+            // place then follows only what Yoga lays out after this.
+            if (!hiddenSubtree.has(id)) layoutEntry(this.#boxes, id).takeNewLayout();
+            this.#windowBodyViewports.get(id)?.takeNewLayout();
+            lay(id, yogaClean);
+          }
+        this.#mark("lay");
         let projected: Map<WidgetId, LaidOutNode>;
+        // Inline paragraph heights before a pass in place shaped them again.
+        let heightsBefore: Map<WidgetId, number> | null = null;
         if (inPlace) {
           projected = previousProjected;
-          for (const id of restyled) {
-            const before = projected.get(id);
+          const inline = (id: WidgetId) => inlineContexts.has(id) || inlineDescendants.has(id);
+          const compare = (before: LaidOutNode | undefined, after: LaidOutNode) => {
+            if (before === after) return;
+            if (!before || movedBox(before, after)) movedInPlace = metricsInPlace = true;
+            else if (scrollMetricsDiffer(before, after)) metricsInPlace = true;
+          };
+          let reshape = false;
+          for (const [id, prior] of journal) {
             const after = layoutEntry(next, id);
-            if (before && movedBox(before, after)) movedInPlace = true;
-            if (before && scrollMetricsDiffer(before, after)) metricsInPlace = true;
+            if (after === prior) continue;
+            if (inline(id)) {
+              reshape = true;
+              continue;
+            }
+            compare(projected.get(id), after);
             projected.set(id, after);
           }
-          if (restyled.size) this.#nodeRevision++;
+          // A box in an inline paragraph changed: every paragraph is shaped
+          // again from the boxes Yoga gave its runs, as a full pass shapes
+          // them.
+          if (reshape && environment.inlineParagraph) {
+            heightsBefore = new Map(inlineHeights);
+            const shaped = new Map<WidgetId, LaidOutNode | undefined>();
+            const unshape = (id: WidgetId): void => {
+              if (shaped.has(id)) return;
+              shaped.set(id, projected.get(id));
+              projected.set(id, layoutEntry(next, id));
+              for (const child of scene.get(id).children) unshape(child);
+            };
+            for (const id of inlineContexts) unshape(id);
+            for (const id of inlineContexts) {
+              const height = this.#layoutInlineParagraph(scene, id, projected, environment);
+              if (height !== null) inlineHeights.set(id, height);
+              else inlineHeights.delete(id);
+            }
+            for (const [id, before] of shaped) compare(before, layoutEntry(projected, id));
+          } else if (reshape)
+            for (const [id] of journal)
+              if (inline(id)) {
+                const after = layoutEntry(next, id);
+                compare(projected.get(id), after);
+                projected.set(id, after);
+              }
+          for (const [id, before] of viewportsBefore)
+            if (!plainEqual(before, viewportRects.get(id))) movedInPlace = metricsInPlace = true;
+          if (journal.size || structure.left.size) this.#nodeRevision++;
         } else {
           this.#nodeRevision++;
           projected = new Map(next);
@@ -2088,6 +2382,25 @@ export class EngineSceneLayout implements LaidOutScene {
               if (height !== null) inlineHeights.set(id, height);
             }
         }
+        this.#mark("project");
+        // The scroll containers whose bars a pass in place decides: the ones
+        // it restyled, and the ones around a node it laid out (a container
+        // reads its descendants' boxes). Every one, once a paragraph was
+        // shaped again.
+        let decided: Set<WidgetId> | undefined;
+        if (inPlace && heightsBefore === null) {
+          decided = rescrolled;
+          const above = new Set<WidgetId>();
+          for (const id of journal.keys())
+            for (
+              let current: WidgetId | null = id;
+              current !== null && !above.has(current);
+              current = scene.get(current).parent
+            ) {
+              above.add(current);
+              if (scrollbarSizes.has(current)) decided.add(current);
+            }
+        }
         // On the boxes paint shows: an inline run's raw Yoga box is unwrapped.
         const barsChanged = this.#decideScrollbars(
           scene,
@@ -2095,9 +2408,16 @@ export class EngineSceneLayout implements LaidOutScene {
           scrollbarSizes,
           barsShownThisFlush,
           environment,
-          inPlace ? rescrolled : undefined,
+          decided,
         );
-        if (!plainEqual([...inlineHeights], [...previousInlineHeights])) stable = false;
+        this.#mark("bars");
+        const heightsWere = heightsBefore ?? previousInlineHeights;
+        if (
+          heightsWere !== inlineHeights &&
+          (heightsWere.size !== inlineHeights.size ||
+            [...inlineHeights].some(([id, height]) => heightsWere.get(id) !== height))
+        )
+          stable = false;
         // What the next pass would read differently from this one: a child its
         // parent's content box, a Window body its viewport, an inline paragraph
         // its height, a scroll container its bars. When every read equals what
@@ -2108,13 +2428,36 @@ export class EngineSceneLayout implements LaidOutScene {
         // seeds when it may visit only them (#2014).
         const unsettled = new Set<WidgetId>(barsChanged);
         let readsSettled = !readsFlow;
-        if (!inPlace && (!stable || barsChanged.size)) {
-          const sizeChanged = (a: Rect | undefined, b: Rect | undefined, seed: WidgetId) => {
-            if (a?.width === b?.width && a?.height === b?.height) return;
-            unsettled.add(seed);
-            if (!sameSize(a, b)) readsSettled = false;
-          };
-          for (const id of order) {
+        const sizeChanged = (a: Rect | undefined, b: Rect | undefined, seed: WidgetId) => {
+          if (a?.width === b?.width && a?.height === b?.height) return;
+          unsettled.add(seed);
+          if (!sameSize(a, b)) readsSettled = false;
+        };
+        if (inPlace && (!stable || barsChanged.size)) {
+          // The same reads, of the nodes this pass laid out: the others are
+          // as the pass before left them.
+          for (const [id, prior] of journal) {
+            const node = scene.get(id);
+            if (node.kind === "window-body")
+              sizeChanged(viewportsBefore.get(id), viewportRects.get(id), id);
+            const before = prior?.contentRect;
+            const after = layoutEntry(next, id).contentRect;
+            if (before?.width === after.width && before.height === after.height) continue;
+            for (const child of node.children)
+              if (
+                scene.get(child).kind !== "window-body" &&
+                this.#readsContaining.get(child) !== false
+              )
+                sizeChanged(before, after, child);
+          }
+          for (const id of inlineContexts)
+            if (heightsWere.get(id) !== inlineHeights.get(id)) {
+              unsettled.add(id);
+              readsSettled = false;
+            }
+          if (!stable && readsSettled) stable = true;
+        } else if (!inPlace && (!stable || barsChanged.size)) {
+          for (const id of order()) {
             const node = scene.get(id);
             if (node.kind === "window-body")
               sizeChanged(previousViewports.get(id), viewportRects.get(id), id);
@@ -2138,6 +2481,7 @@ export class EngineSceneLayout implements LaidOutScene {
         // A bar that came or went changes its container's content box next
         // pass, though nothing read this pass differs yet.
         if (barsChanged.size) stable = false;
+        this.#mark("settle");
         previousProjected = projected;
         previous = next;
         previousStyles = nextStyles;
@@ -2148,7 +2492,7 @@ export class EngineSceneLayout implements LaidOutScene {
         if (stable) {
           if (misses?.size)
             console.info(
-              `[skia-layoutMemo] root ${String(scene.rootId)}: ${String(order.length)} nodes, ${String(this.#passes)} passes, ${String(this.#styled)} styled`,
+              `[skia-layoutMemo] root ${String(scene.rootId)}: ${String(count)} nodes, ${String(this.#passes)} passes, ${String(this.#styled)} styled`,
               Object.fromEntries([...misses].sort((a, b) => b[1] - a[1])),
             );
           for (const id of this.#inlineCache.keys())
@@ -2162,6 +2506,10 @@ export class EngineSceneLayout implements LaidOutScene {
               : changedAny(this.#output, projected, this.#windowBodyViewportRects, viewportRects);
           if (movedInPlace || changed.moved) this.#geometryRevision++;
           if (metricsInPlace || changed.metrics) this.#boxRevision++;
+          this.#mark("changed");
+          this.#tally("n:visited", this.#visited);
+          this.#tally("n:laid", this.#laid);
+          this.#tally("n:styled", this.#styled);
           this.#rawOutput = next;
           this.#rawStyles = nextStyles;
           this.#rawOrigins = nextOrigins;
@@ -2183,7 +2531,7 @@ export class EngineSceneLayout implements LaidOutScene {
         // The next pass visits only what reads a change, unless that is most
         // of the tree (a cold layout's first pass): then a full pass is
         // cheaper than ordering the visit.
-        seeds = readsFlow || unsettled.size * 2 > order.length ? null : unsettled;
+        seeds = readsFlow || unsettled.size * 2 > count ? null : unsettled;
       }
       throw new Error("Scene layout did not converge after eight passes");
     } catch (error) {
@@ -2728,8 +3076,30 @@ export class EngineSceneLayout implements LaidOutScene {
 
   /** Bring the box tree in line with the scene's structure: boxes for gone
    *  nodes disposed, children reattached where they changed. */
-  #restructure(scene: RetainedScene, order: readonly WidgetId[]): void {
-    const attachedIds = new Set(order);
+  /** Bring the box tree up to date with the whole scene: every attached
+   *  node is found again and every box list compared. */
+  #restructureAll(scene: RetainedScene): void {
+    const walked: WidgetId[] = [];
+    this.#depths.clear();
+    this.#childLists.clear();
+    this.#holders.clear();
+    this.#frameWindows.clear();
+    const visit = (id: WidgetId, depth: number, holder: WidgetId | null): void => {
+      if (!scene.has(id)) return;
+      const node = scene.get(id);
+      walked.push(id);
+      this.#depths.set(id, depth);
+      this.#childLists.set(id, node.children);
+      if (holder !== null) this.#holders.set(id, holder);
+      if (!this.#boxes.has(id)) this.#boxes.set(id, new EngineLayoutBox(this.#engine));
+      if (node.kind === "window-body" && !this.#windowBodyViewports.has(id))
+        this.#windowBodyViewports.set(id, new EngineLayoutBox(this.#engine));
+      if (node.kind === "application-window") this.#frameWindows.add(id);
+      for (const child of node.children) visit(child, depth + 1, id);
+    };
+    visit(scene.rootId, 0, null);
+    this.#mark("structure walk");
+    const attachedIds = this.#depths;
     for (const id of this.#inlineCache.keys())
       if (!attachedIds.has(id)) this.#inlineCache.delete(id);
     const staleBoxes = [...this.#boxes].filter(([id]) => !scene.has(id));
@@ -2742,19 +3112,18 @@ export class EngineSceneLayout implements LaidOutScene {
       return viewport && !stale.has(viewport) ? viewport : undefined;
     };
     const wanted = new Map<EngineLayoutBox, readonly EngineLayoutBox[]>();
-    for (const id of order) {
+    const idOf = new Map<EngineLayoutBox, WidgetId>();
+    for (const id of walked) {
       const node = scene.get(id);
+      const box = layoutEntry(this.#boxes, id);
+      idOf.set(box, id);
       wanted.set(
-        layoutEntry(this.#boxes, id),
+        box,
         node.children.map((child) => viewportOf(child) ?? layoutEntry(this.#boxes, child)),
       );
       const viewport = viewportOf(id);
-      if (viewport) wanted.set(viewport, [layoutEntry(this.#boxes, id)]);
+      if (viewport) wanted.set(viewport, [box]);
     }
-    const sameChildren = (
-      a: readonly EngineLayoutBox[] | undefined,
-      b: readonly EngineLayoutBox[],
-    ) => (a ?? []).length === b.length && b.every((box, index) => a?.[index] === box);
     // A box no longer in the tree (its node released, or held by a released
     // owner) still holds its Yoga children: a child moving on from it would
     // have two owners, and Yoga then lays it out as NaN. Such a box gives
@@ -2762,84 +3131,215 @@ export class EngineSceneLayout implements LaidOutScene {
     const orphans = [...this.#attached.keys()].filter(
       (box) => box !== this.#rootContainingBox && !wanted.has(box),
     );
-    const restructured =
-      staleBoxes.length > 0 ||
-      staleViewports.length > 0 ||
-      orphans.length > 0 ||
-      [...wanted].some(([box, children]) => !sameChildren(this.#attached.get(box), children));
-    if (restructured) {
-      // Only the boxes whose children changed are touched (#2014): the rest
-      // keep their Yoga cache, their leaf measures and their remembered
-      // styles (which check children, parents and containing blocks for
-      // themselves). Detach every changed box first, so a box moving
-      // elsewhere in the same batch — even to a former descendant — is free
-      // before it is attached (and a leaf that gains children sheds its
-      // measure function first).
-      const changed = [...wanted].filter(
-        ([box, children]) => !sameChildren(this.#attached.get(box), children),
-      );
-      // A node moved to another parent may have other scrolled ancestors:
-      // its placement (and its subtree's) is no longer known. A new node or
-      // one that left needs nothing (a placement remembers its node).
-      const formerParent = new Map<EngineLayoutBox, EngineLayoutBox>();
-      for (const [box] of changed)
-        for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
-      for (const box of orphans)
-        for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
-      if (
-        changed.some(([box, children]) =>
-          children.some((child) => {
-            const former = formerParent.get(child);
-            return former !== undefined && former !== box;
-          }),
-        )
-      )
-        this.#placement.forgetAll();
-      const idOf = new Map<EngineLayoutBox, WidgetId>();
-      for (const [id, box] of this.#boxes) idOf.set(box, id);
-      for (const [box, children] of changed) {
-        if (children.length) {
-          const id = idOf.get(box);
-          if (id !== undefined && this.#measures.delete(id)) box.measure(null);
+    // Only the boxes whose children changed are touched (#2014): the rest
+    // keep their Yoga cache, their leaf measures and their remembered
+    // styles (which check children, parents and containing blocks for
+    // themselves).
+    const changed = [...wanted]
+      .filter(([box, children]) => !sameBoxes(this.#attached.get(box), children))
+      .map(([box, children]) => ({ box, id: idOf.get(box), children }));
+    // A node moved to another parent may have other scrolled ancestors:
+    // its placement (and its subtree's) is no longer known. A new node or
+    // one that left needs nothing (a placement remembers its node).
+    const formerParent = new Map<EngineLayoutBox, EngineLayoutBox>();
+    for (const { box } of changed)
+      for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
+    for (const box of orphans)
+      for (const child of this.#attached.get(box) ?? []) formerParent.set(child, box);
+    const moved = changed.some(({ box, children }) =>
+      children.some((child) => {
+        const former = formerParent.get(child);
+        return former !== undefined && former !== box;
+      }),
+    );
+    this.#applyStructure(changed, staleBoxes, staleViewports, orphans, moved);
+    this.#mark("structure boxes");
+    this.#order = walked;
+    // A settled pass keeps only what is still laid out.
+    const settled = this.#settled;
+    if (settled) {
+      const gone = (id: WidgetId) => !attachedIds.has(id);
+      for (const map of [settled.styles, settled.flows, settled.scrollbarSizes])
+        for (const id of map.keys()) if (gone(id)) map.delete(id);
+      for (const set of [
+        settled.inlineContexts,
+        settled.inlineDescendants,
+        settled.hiddenSubtree,
+        settled.thinScrollbars,
+      ])
+        for (const id of set) if (gone(id)) set.delete(id);
+    }
+    for (const id of this.#readsContaining.keys())
+      if (!attachedIds.has(id)) this.#readsContaining.delete(id);
+  }
+
+  /** Bring the box tree up to date with what the scene logged: `touched`
+   *  holds every parent whose child list changed and every node that was
+   *  added, moved, released or disposed. A subtree that joins is walked, and
+   *  one that leaves; nothing else is. */
+  #restructureTouched(scene: RetainedScene, touched: ReadonlySet<WidgetId>): StructureDelta {
+    const joined = new Set<WidgetId>();
+    const changed = new Map<
+      EngineLayoutBox,
+      { box: EngineLayoutBox; id: WidgetId | undefined; children: readonly EngineLayoutBox[] }
+    >();
+    /** Children a parent dropped that nothing holds yet. */
+    const dropped = new Set<WidgetId>();
+    let moved = false;
+    const boxOf = (id: WidgetId) =>
+      this.#windowBodyViewports.get(id) ?? layoutEntry(this.#boxes, id);
+    /** `id` is attached at `depth`: its own boxes exist and its list is
+     *  compared; a child that is new here (or deeper or shallower than it
+     *  was) is examined in turn. */
+    const examine = (id: WidgetId, depth: number): void => {
+      const node = scene.get(id);
+      if (!this.#depths.has(id)) {
+        if (!this.#boxes.has(id)) this.#boxes.set(id, new EngineLayoutBox(this.#engine));
+        if (node.kind === "window-body" && !this.#windowBodyViewports.has(id))
+          this.#windowBodyViewports.set(id, new EngineLayoutBox(this.#engine));
+        if (node.kind === "application-window") this.#frameWindows.add(id);
+      }
+      this.#depths.set(id, depth);
+      const before = this.#childLists.get(id);
+      const after = node.children;
+      if (before !== after) {
+        this.#childLists.set(id, after);
+        if (before) {
+          const kept = new Set(after);
+          for (const child of before)
+            if (!kept.has(child) && this.#holders.get(child) === id) dropped.add(child);
         }
-        box.children([]);
-        this.#attached.set(box, []);
       }
-      for (const [id, box] of staleBoxes) {
-        box.measure(null);
-        box.children([]);
-        this.#attached.delete(box);
-        this.#measures.delete(id);
-        this.#resolvedStyles.delete(id);
-        this.#forgetPlacedStyle(id);
-        this.#placement.forget(id);
+      for (const child of after) {
+        const holder = this.#holders.get(child);
+        if (holder === id && this.#depths.get(child) === depth + 1) continue;
+        if (holder !== undefined && holder !== id) moved = true;
+        this.#holders.set(child, id);
+        dropped.delete(child);
+        joined.add(child);
+        examine(child, depth + 1);
       }
-      for (const [, box] of staleViewports) {
-        box.children([]);
-        this.#attached.delete(box);
+      const box = layoutEntry(this.#boxes, id);
+      const children = after.map(boxOf);
+      if (!sameBoxes(this.#attached.get(box), children)) changed.set(box, { box, id, children });
+      const viewport = this.#windowBodyViewports.get(id);
+      if (viewport && !sameBoxes(this.#attached.get(viewport), [box]))
+        changed.set(viewport, { box: viewport, id: undefined, children: [box] });
+    };
+    const staleBoxes = new Map<WidgetId, EngineLayoutBox>();
+    for (const id of touched) {
+      if (!scene.has(id)) {
+        // Disposed. One that was attached leaves with its subtree, below.
+        const box = this.#boxes.get(id);
+        if (box && !this.#depths.has(id)) staleBoxes.set(id, box);
+        continue;
       }
-      for (const box of orphans) {
-        if (!this.#attached.has(box)) continue;
-        box.children([]);
-        this.#attached.delete(box);
+      const depth = this.#depths.get(id);
+      if (depth !== undefined) examine(id, depth);
+    }
+    // What was dropped and not taken up again leaves, with all it holds.
+    const staleViewports: [WidgetId, EngineLayoutBox][] = [];
+    const orphans: EngineLayoutBox[] = [];
+    const settled = this.#settled;
+    const left = new Set<WidgetId>();
+    const leaving = [...dropped];
+    for (let id = leaving.pop(); id !== undefined; id = leaving.pop()) {
+      left.add(id);
+      joined.delete(id);
+      for (const child of this.#childLists.get(id) ?? [])
+        if (this.#holders.get(child) === id) leaving.push(child);
+      this.#depths.delete(id);
+      this.#childLists.delete(id);
+      this.#holders.delete(id);
+      this.#frameWindows.delete(id);
+      this.#inlineCache.delete(id);
+      this.#readsContaining.delete(id);
+      if (settled) {
+        settled.styles.delete(id);
+        settled.flows.delete(id);
+        settled.scrollbarSizes.delete(id);
+        settled.inlineContexts.delete(id);
+        settled.inlineDescendants.delete(id);
+        settled.hiddenSubtree.delete(id);
+        settled.thinScrollbars.delete(id);
       }
-      for (const [box, children] of changed) {
-        box.children(children);
-        this.#attached.set(box, children);
+      const box = this.#boxes.get(id);
+      if (box) changed.delete(box);
+      const viewport = this.#windowBodyViewports.get(id);
+      if (viewport) {
+        changed.delete(viewport);
+        staleViewports.push([id, viewport]);
       }
-      for (const [id, box] of staleBoxes) {
-        box.dispose();
-        this.#boxes.delete(id);
-      }
-      for (const [id, box] of staleViewports) {
-        box.dispose();
-        this.#windowBodyViewports.delete(id);
-      }
+      if (!box) continue;
+      if (!scene.has(id)) staleBoxes.set(id, box);
+      else if (this.#attached.has(box)) orphans.push(box);
+    }
+    this.#mark("structure walk");
+    this.#applyStructure([...changed.values()], [...staleBoxes], staleViewports, orphans, moved);
+    this.#mark("structure boxes");
+    this.#order = null;
+    return { joined, left };
+  }
+
+  /** Re-attach the boxes whose children changed and let go of the ones that
+   *  left. Every changed box first gives up the children it no longer
+   *  holds, so a box moving elsewhere in the same batch (even to a former
+   *  descendant) is free before it is attached, and a leaf that gains
+   *  children sheds its measure function first. */
+  #applyStructure(
+    changed: readonly {
+      readonly box: EngineLayoutBox;
+      readonly id: WidgetId | undefined;
+      readonly children: readonly EngineLayoutBox[];
+    }[],
+    staleBoxes: readonly (readonly [WidgetId, EngineLayoutBox])[],
+    staleViewports: readonly (readonly [WidgetId, EngineLayoutBox])[],
+    orphans: readonly EngineLayoutBox[],
+    moved: boolean,
+  ): void {
+    if (moved) this.#placement.forgetAll();
+    for (const { box, id, children } of changed) {
+      if (children.length && id !== undefined && this.#measures.delete(id)) box.measure(null);
+      // The oracle's shadow re-attaches every child, as a first layout does.
+      box.release(this.#exhaustive ? NO_BOXES : new Set(children));
+      this.#attached.set(box, []);
+    }
+    for (const [id, box] of staleBoxes) {
+      box.measure(null);
+      box.children([]);
+      this.#attached.delete(box);
+      this.#measures.delete(id);
+      this.#resolvedStyles.delete(id);
+      this.#forgetPlacedStyle(id);
+      this.#placement.forget(id);
+    }
+    for (const [, box] of staleViewports) {
+      box.children([]);
+      this.#attached.delete(box);
+    }
+    for (const box of orphans) {
+      if (!this.#attached.has(box)) continue;
+      box.children([]);
+      this.#attached.delete(box);
+    }
+    for (const { box, children } of changed) {
+      box.children(children);
+      this.#attached.set(box, children);
+    }
+    for (const [id, box] of staleBoxes) {
+      box.dispose();
+      this.#boxes.delete(id);
+    }
+    for (const [id, box] of staleViewports) {
+      box.dispose();
+      this.#windowBodyViewports.delete(id);
     }
   }
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#shadow?.dispose();
+    this.#shadow = null;
     this.#rootContainingBox.children([]);
     this.#rootContainingBox.dispose();
     for (const box of this.#boxes.values()) box.children([]);

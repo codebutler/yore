@@ -74,6 +74,18 @@
       "returns": "void"
     },
     {
+      "name": "sc_YGNodeGetHasNewLayout",
+      "symbol": "YGNodeGetHasNewLayout",
+      "params": ["pointer"],
+      "returns": "bool"
+    },
+    {
+      "name": "sc_YGNodeSetHasNewLayout",
+      "symbol": "YGNodeSetHasNewLayout",
+      "params": ["pointer", "bool"],
+      "returns": "void"
+    },
+    {
       "name": "sc_YGNodeStyleSetDisplay",
       "symbol": "YGNodeStyleSetDisplay",
       "params": ["pointer", "i32"],

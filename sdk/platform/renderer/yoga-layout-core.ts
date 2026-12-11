@@ -488,17 +488,32 @@ export class EngineLayoutBox {
         if (parent === child) throw new Error("Cyclic layout tree");
       }
     }
-    while (this.#children.length) {
-      const child = this.#children[0];
+    // The children it keeps stay where they are when they are still in
+    // order (a list that turned rows over): only the new ones are inserted,
+    // and a kept child keeps Yoga's cached layout. Any other change
+    // re-attaches them all.
+    let kept = 0;
+    for (const child of children) if (this.#children[kept] === child) kept++;
+    if (kept !== this.#children.length) this.release(new Set());
+    for (let index = 0; index < children.length; index++) {
+      const child = children[index];
       if (!child) throw new Error("Yoga child list is inconsistent");
-      this.#remove(child);
-    }
-    for (const child of children) {
+      if (this.#children[index] === child) continue;
       if (child.#parent) child.#parent.#remove(child);
-      this.#node.insertChild(child.#node, this.#children.length);
-      this.#children.push(child);
+      this.#node.insertChild(child.#node, index);
+      this.#children.splice(index, 0, child);
       child.#parent = this;
       this.#adjustMinimumCount(child.#contentMinimumCount);
+    }
+  }
+
+  /** Give up every child not in `kept`. */
+  release(kept: ReadonlySet<EngineLayoutBox>): void {
+    this.#assertLive();
+    for (let index = this.#children.length - 1; index >= 0; index--) {
+      const child = this.#children[index];
+      if (!child) throw new Error("Yoga child list is inconsistent");
+      if (!kept.has(child)) this.#remove(child);
     }
   }
 
@@ -840,6 +855,17 @@ export class EngineLayoutBox {
   get dirty(): boolean {
     this.#assertLive();
     return this.#node.isDirty();
+  }
+
+  /** Whether Yoga laid this box out since this was last asked. Yoga flags
+   *  a node it lays out, and lays one out only from its parent's layout, so
+   *  the flagged boxes are one tree from the root: below a box that is not
+   *  flagged, nothing was written. */
+  takeNewLayout(): boolean {
+    this.#assertLive();
+    if (!this.#node.hasNewLayout()) return false;
+    this.#node.markLayoutSeen();
+    return true;
   }
 
   bounds(): Rect {

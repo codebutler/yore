@@ -16,6 +16,7 @@ import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
 import { bindPixelEncodingHost } from "../../../sdk/platform/pixel-encoding.ts";
 import { bindFlushDebugSwitch } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
+import { bindLayoutVerifySwitch } from "../../../sdk/platform/renderer/skia-layout-verify.ts";
 import {
   bindOpaqueRegionsSwitch,
   bindOutputDamageSwitch,
@@ -75,6 +76,12 @@ export function bindMacosAppPlatform(
     releases.push(
       bindSeam("bindFlushDebugSwitch", () =>
         bindFlushDebugSwitch(() => process.env["YORE_SKIA_FLUSH_DEBUG"] === "1"),
+      ),
+    );
+    // The layout oracle (skia-layout-verify.ts): YORE_SKIA_LAYOUT_VERIFY=1.
+    releases.push(
+      bindSeam("bindLayoutVerifySwitch", () =>
+        bindLayoutVerifySwitch(() => process.env["YORE_SKIA_LAYOUT_VERIFY"] === "1"),
       ),
     );
     // The native frame profile (frame-profile.ts): YORE_NATIVE_FRAME_PROFILE=1.

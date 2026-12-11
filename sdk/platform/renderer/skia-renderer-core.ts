@@ -185,7 +185,12 @@ import {
   noteLayoutPhase,
 } from "./skia-layout-phase-debug.ts";
 import { plainClone, plainEqual } from "./plain-equal.ts";
-import { flushDebugEnabled, noteFlush, noteSkippedFlush } from "./skia-flush-debug.ts";
+import {
+  flushDebugEnabled,
+  noteFlush,
+  noteFlushPhase,
+  noteSkippedFlush,
+} from "./skia-flush-debug.ts";
 import { hitDebugEnabled, noteHitReuse, noteHitWalk } from "./skia-hit-debug.ts";
 import {
   legacyScrollMetricsKey,
@@ -6427,6 +6432,7 @@ export class SkiaTree {
     )
       this.#escalate(`${String(this.scene.size)} nodes (mode ${mode})`);
     const started = flushDebugEnabled() ? performance.now() : 0;
+    if (this.layout instanceof EngineSceneLayout) this.layout.phaseTiming = started !== 0;
     const timed =
       mode !== "off" && this.layout instanceof EngineSceneLayout ? performance.now() : 0;
     const budget = windowBudget();
@@ -6448,6 +6454,7 @@ export class SkiaTree {
         performance.now() - started,
         this.layout.size,
         this.layout instanceof EngineSceneLayout ? this.layout.lastFlushLay : undefined,
+        this.layout instanceof EngineSceneLayout ? this.layout.lastFlushPhases : null,
       );
     // Shows this layout until the worker's first one lands; the next flush
     // (forced: `#escalate` forgets the inputs) sends the worker its request.
@@ -6719,12 +6726,17 @@ export class SkiaTree {
       scene: this.scene.revision,
     };
     const timed = layoutPhaseDebugEnabled();
-    const sizesAt = timed ? performance.now() : 0;
+    const watched = flushDebugEnabled();
+    const sizesAt = timed || watched ? performance.now() : 0;
     if (sizes) this.#observeSizes();
     if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
-    const visibilityAt = timed ? performance.now() : 0;
+    const visibilityAt = timed || watched ? performance.now() : 0;
     this.#observeVisibility();
     if (timed) noteLayoutPhase(this.scene.rootId, "visibility", performance.now() - visibilityAt);
+    if (watched) {
+      noteFlushPhase("tree: observe sizes", visibilityAt - sizesAt);
+      noteFlushPhase("tree: observe visibility", performance.now() - visibilityAt);
+    }
   }
 
   /** Last padding-box size reported to each widget watching its size. */
@@ -6926,9 +6938,14 @@ export class SkiaTree {
       if (debug) noteScrollMetrics(true);
       return cached.metrics;
     }
-    const started = debug ? performance.now() : 0;
+    const timed = flushDebugEnabled();
+    const started = debug || timed ? performance.now() : 0;
     const metrics = Object.freeze(this.#measureScroll(id));
     if (debug) noteScrollMetrics(false, performance.now() - started, cached?.key, key);
+    if (timed) {
+      noteFlushPhase("tree: scroll metrics", performance.now() - started);
+      noteFlushPhase("n:scroll metrics", 1);
+    }
     if (this.#scrollMetrics.size > 256) this.#scrollMetrics.clear();
     this.#scrollMetrics.set(id, { key, metrics });
     return metrics;
@@ -6961,7 +6978,9 @@ export class SkiaTree {
     let bottom = client.bottom;
     // Project each descendant once. An axis stops at its own nested scroll
     // container, but the other axis may still need to visit its children.
-    const visit = (childId: WidgetId, x: boolean, y: boolean) => {
+    // `plain`: no box from the container down to this one's parent has a
+    // transform.
+    const visit = (childId: WidgetId, x: boolean, y: boolean, plain: boolean) => {
       // Paint may use the prior shown layout while the worker places newly
       // attached children; command reads instead demand their current boxes.
       if (skipPending && !this.layout.has(childId)) return;
@@ -6970,16 +6989,21 @@ export class SkiaTree {
       // Transforms can extend scrollable overflow but cannot shrink its
       // original layout extent. Project through descendants only: this
       // scroll container's own transform does not change its local units.
-      const bounds = this.#projectRect(child.rect, childId, id, true, true);
+      // Nearly every box has no transform above it: its rect is its
+      // projection, and nothing is allocated to find that out.
+      const untransformed = plain && isIdentityTransform(child.transform);
+      const bounds = untransformed
+        ? child.rect
+        : this.#projectRect(child.rect, childId, id, true, true);
       if (x) right = Math.max(right, bounds.right + paddingRight);
       if (y) bottom = Math.max(bottom, bounds.bottom + paddingBottom);
       const childX = x && (!child.layout.overflowX || child.layout.overflowX === "visible");
       const childY = y && (!child.layout.overflowY || child.layout.overflowY === "visible");
       if (childX || childY)
         for (const descendant of this.scene.get(childId).children)
-          visit(descendant, childX, childY);
+          visit(descendant, childX, childY, untransformed);
     };
-    for (const child of this.scene.get(id).children) visit(child, true, true);
+    for (const child of this.scene.get(id).children) visit(child, true, true, true);
     return {
       left,
       top,

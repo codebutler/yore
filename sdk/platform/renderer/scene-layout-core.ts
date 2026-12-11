@@ -482,6 +482,7 @@ export class EngineSceneLayout implements LaidOutScene {
   #visited = 0;
   #laid = 0;
   #layReason = "";
+  #layReasons: string[] = [];
   /** Whether flushes time their phases (the flush watch asks,
    *  skia-flush-debug.ts): a clock read a phase otherwise. */
   phaseTiming = false;
@@ -560,8 +561,13 @@ export class EngineSceneLayout implements LaidOutScene {
    *  Yoga or kept), and why its last pass laid out every box rather than
    *  only the restyled ones in place ("in place" when it did not): what a
    *  scroll step costs past the restyle. */
-  get lastFlushLay(): { readonly laid: number; readonly reason: string } {
-    return { laid: this.#laid, reason: this.#layReason };
+  get lastFlushLay(): {
+    readonly laid: number;
+    readonly reason: string;
+    /** Each pass's reason, in order (`reason` is the last one's). */
+    readonly passes: readonly string[];
+  } {
+    return { laid: this.#laid, reason: this.#layReason, passes: [...this.#layReasons] };
   }
   /** Advances when a flush moves, resizes, transforms, adds or removes a
    *  laid-out box: what resize and visibility observers read. A restyle that
@@ -857,6 +863,7 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#styled = 0;
     this.#visited = 0;
     this.#laid = 0;
+    this.#layReasons = [];
     this.#inlineDependencyVisits = 0;
     const misses = layoutMemoDebug() ? new Map<string, number>() : null;
     const miss = (reason: string) => misses?.set(reason, (misses.get(reason) ?? 0) + 1);
@@ -1972,6 +1979,7 @@ export class EngineSceneLayout implements LaidOutScene {
                   : readsFlow
                     ? "flow"
                     : "inputs";
+        this.#layReasons.push(this.#layReason);
         let stable =
           (inPlace && structure.left.size === 0) ||
           (previous.size === count &&

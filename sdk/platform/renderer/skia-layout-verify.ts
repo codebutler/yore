@@ -25,12 +25,20 @@ export type LayoutVerifyMode = "off" | "count" | "throw";
 
 interface VerifyStats {
   flushes: number;
+  /** Of those, the flushes a layout worker checked. */
+  workerFlushes: number;
   mismatched: number;
   mismatches: number;
   first: string[];
 }
 
-const stats: VerifyStats = { flushes: 0, mismatched: 0, mismatches: 0, first: [] };
+const stats: VerifyStats = {
+  flushes: 0,
+  workerFlushes: 0,
+  mismatched: 0,
+  mismatches: 0,
+  first: [],
+};
 let forced: LayoutVerifyMode | null = null;
 let boundSwitch: (() => boolean) | null = null;
 let installed = false;
@@ -57,7 +65,7 @@ export function layoutVerifyMode(): LayoutVerifyMode {
     installed = true;
     (globalThis as { yoreSkiaLayoutVerify?: unknown }).yoreSkiaLayoutVerify = {
       reset() {
-        stats.flushes = stats.mismatched = stats.mismatches = 0;
+        stats.flushes = stats.workerFlushes = stats.mismatched = stats.mismatches = 0;
         stats.first = [];
       },
       dump() {
@@ -74,6 +82,7 @@ export function layoutVerifyMode(): LayoutVerifyMode {
  *  zero flushes checked). */
 export function layoutVerifyCounts(): {
   readonly flushes: number;
+  readonly workerFlushes: number;
   readonly mismatched: number;
   readonly mismatches: number;
   readonly first: readonly string[];
@@ -85,8 +94,10 @@ export function layoutVerifyCounts(): {
 export function addLayoutVerifyCounts(counts: {
   readonly flushes: number;
   readonly mismatches: readonly string[];
+  readonly worker?: boolean;
 }): void {
   stats.flushes += counts.flushes;
+  if (counts.worker) stats.workerFlushes += counts.flushes;
   if (!counts.mismatches.length) return;
   stats.mismatched++;
   stats.mismatches += counts.mismatches.length;

@@ -220,7 +220,8 @@ class LayoutWorker {
         );
         return;
       case "laid-out":
-        if (data.verified) addLayoutVerifyCounts({ flushes: 1, mismatches: data.verified });
+        if (data.verified)
+          addLayoutVerifyCounts({ flushes: 1, mismatches: data.verified, worker: true });
         this.inFlight = Math.max(0, this.inFlight - 1);
         this.windows.get(data.window)?.delta(data);
         return;

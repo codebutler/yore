@@ -4,6 +4,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
+import { Window } from "../../gui/internal/widgets/window.ts";
+import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout, type SceneLayoutEnvironment } from "./scene-layout.ts";
 import { layoutVerifyCounts, setLayoutVerify } from "./skia-layout-verify.ts";
@@ -217,3 +219,132 @@ test("a turnover lays out the boxes Yoga laid out anew, not the tree", () => {
     layout.dispose();
   }
 });
+
+/** A window whose parts each take one of the routes a pass in place has:
+ *  an inline paragraph Yoga moves, a subtree that hides, an absolute box
+ *  under a static one, a scroller whose content grows, all inside a Window
+ *  body (which has a viewport box of its own). */
+function routes(shaped: boolean) {
+  // First in the body: hidden, its box has no size at the same origin, so
+  // only its hidden state says what it holds changed.
+  const first = new Box().flexRow().children([new Box().w(40).h(20).child(new Box().w(10).h(10))]);
+  const spacer = new Box().h(20);
+  const paragraph = new Box().children([
+    new Text("one ").style("inline"),
+    new Text("two three").style("inline"),
+  ]);
+  const hiddenLeaf = new Box().w(20).h(10).child(new Text("x"));
+  const mover = new Box().w(40).h(20).child(hiddenLeaf);
+  const hides = new Box().flexRow().children([mover]);
+  const shelter = new Box().hidden(true);
+  const pinned = new Box().absolute().right(4).bottom(4).w(10).h(10);
+  const anchor = new Box().h(30).child(new Box().child(pinned));
+  const row = new Box().h(40);
+  const scroller = new Box()
+    .h(60)
+    .scrollY()
+    .children([row, new Text("tail")]);
+  const body = new Box()
+    .flexCol()
+    .children([first, spacer, paragraph, hides, shelter, anchor, scroller]);
+  const window = new Window({ frame: { name: "Routes", width: 320, height: 300 } }).child(body);
+  const scene = new RetainedScene(frameOf(window).snapshot());
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    ...(shaped
+      ? {
+          inlineParagraph: (_value, style, width, _styled, ranges) => ({
+            height: Number(style.size),
+            ranges: ranges.map(({ start, end }) => [
+              {
+                left: Math.min(width, start * 7),
+                top: 0,
+                width: (end - start) * 7,
+                height: Number(style.size),
+              },
+            ]),
+            placeholders: [],
+          }),
+        }
+      : {}),
+  });
+  const px = (value: number) => ({ unit: "px" as const, value });
+  const patches = (list: Parameters<RetainedScene["apply"]>[0]) => () => {
+    scene.apply(list);
+  };
+  const steps: [string, () => void][] = [
+    // Yoga moves the paragraph (and all below it); nothing in it is restyled.
+    [
+      "a box above an inline paragraph grows",
+      patches([{ type: "layout", id: spacer.id, changes: { height: px(36) } }]),
+    ],
+    ["a subtree hides", patches([{ type: "layout", id: hides.id, changes: { hidden: true } }])],
+    ["and shows", patches([{ type: "layout", id: hides.id, changes: { hidden: undefined } }])],
+    [
+      "the body's first box hides where it stands",
+      patches([{ type: "layout", id: first.id, changes: { hidden: true } }]),
+    ],
+    ["and shows", patches([{ type: "layout", id: first.id, changes: { hidden: undefined } }])],
+    // A box moves, with what it holds, into a hidden subtree and back: its
+    // descendants are neither restyled nor laid out by Yoga.
+    [
+      "a subtree moves into a hidden one",
+      patches([
+        { type: "children", id: hides.id, children: [] },
+        { type: "children", id: shelter.id, children: [mover.snapshot()] },
+      ]),
+    ],
+    [
+      "and back out",
+      patches([
+        { type: "children", id: shelter.id, children: [] },
+        { type: "children", id: hides.id, children: [mover.snapshot()] },
+      ]),
+    ],
+    // The absolute box is placed against a containing block two boxes up.
+    [
+      "an absolute box's containing block grows",
+      patches([{ type: "layout", id: anchor.id, changes: { height: px(50) } }]),
+    ],
+    // The scroller is not restyled: its content now overflows it.
+    [
+      "a scroller's content grows past it",
+      patches([{ type: "layout", id: row.id, changes: { height: px(90) } }]),
+    ],
+    ["and shrinks back", patches([{ type: "layout", id: row.id, changes: { height: px(20) } }])],
+    // The Window body's viewport box is laid out again.
+    [
+      "the window grows",
+      patches([{ type: "layout", id: frameOf(window).id, changes: { height: px(340) } }]),
+    ],
+  ];
+  return { scene, env, steps };
+}
+
+for (const shaped of [true, false])
+  test(`every route of a pass in place agrees with a full layout (${shaped ? "paragraphs shaped" : "no paragraph shaping"})`, () => {
+    const { scene, env, steps } = routes(shaped);
+    const before = layoutVerifyCounts();
+    const layout = new SceneLayout();
+    try {
+      layout.flush(scene, env());
+      for (const [name, step] of steps) {
+        step();
+        layout.flush(scene, env());
+        // Not a full pass that agrees with itself: every pass wrote in
+        // place, and the first laid out what changed.
+        const { passes } = layout.lastFlushLay;
+        expect({ name, first: passes[0] }).toEqual({ name, first: "changed" });
+        expect({ name, full: passes.filter((r) => r !== "changed" && r !== "in place") }).toEqual({
+          name,
+          full: [],
+        });
+      }
+    } finally {
+      layout.dispose();
+    }
+    const after = layoutVerifyCounts();
+    expect(after.mismatches).toBe(before.mismatches);
+    expect(after.flushes - before.flushes).toBe(steps.length + 1);
+  });

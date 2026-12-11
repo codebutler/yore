@@ -17,6 +17,18 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { patchSetSha256, skiaPinSchema } from "./build-skia-dependencies.mjs";
 import { compiledResourcePaths } from "./compiled-resource-paths.mjs";
+import {
+  createNativeDesktopPackageRecord,
+  serializeNativeDesktopPackageRecord,
+  withReleaseVerification,
+} from "./native-desktop-package-record.mjs";
+import {
+  buildReleaseSigningPlan,
+  executeReleasePipeline,
+  lintEntitlementsPlist,
+  loadEntitlementsMetadata,
+  resolveReleaseSigningConfig,
+} from "./release-signing.mjs";
 import { nativeRtcLibrary, DEFAULT_RTC_LIBRARY } from "./rtc-library.ts";
 import { verifyAngleArtifacts } from "../../sdk/platform/native/webgl/artifacts.ts";
 
@@ -34,9 +46,15 @@ function run(command, cwd = repository) {
 }
 
 // Copy the entire non-system dependency closure; rewrite every edge to the
-// copied sibling and remove developer-machine rpaths before ad-hoc signing.
-/** @param {string} source @param {string} directory @param {Map<string,string>} [copied] @returns {Promise<string>} */
-export async function copyNativeLibrary(source, directory, copied = new Map()) {
+// copied sibling and remove developer-machine rpaths before signing.
+/**
+ * @param {string} source
+ * @param {string} directory
+ * @param {Map<string,string>} [copied]
+ * @param {{ sign?: boolean }} [options]
+ * @returns {Promise<string>}
+ */
+export async function copyNativeLibrary(source, directory, copied = new Map(), options = {}) {
   source = await realpath(source);
   const name = basename(source);
   if (copied.has(name)) {
@@ -74,7 +92,7 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
       }
     }
     assert.ok(selected, `Cannot resolve ${String(dependency)} from ${source}`);
-    const child = await copyNativeLibrary(selected, directory, copied);
+    const child = await copyNativeLibrary(selected, directory, copied, options);
     run([
       "/usr/bin/install_name_tool",
       "-change",
@@ -85,12 +103,15 @@ export async function copyNativeLibrary(source, directory, copied = new Map()) {
   }
   run(["/usr/bin/install_name_tool", "-id", `@rpath/${name}`, target]);
   for (const path of rpaths) run(["/usr/bin/install_name_tool", "-delete_rpath", path, target]);
-  run(["/usr/bin/codesign", "--force", "--sign", "-", target]);
+  if (options.sign !== false) {
+    run(["/usr/bin/codesign", "--force", "--sign", "-", target]);
+  }
   return target;
 }
 
 /** Ad-hoc signs a whole `.app` bundle (its libraries already are), then
- * verifies it strictly. @param {string} bundle */
+ * verifies it strictly. Kept synchronous for standalone app bundle callers.
+ * @param {string} bundle */
 export function signBundle(bundle) {
   run(["/usr/bin/codesign", "--force", "--sign", "-", bundle]);
   run(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle]);
@@ -138,18 +159,78 @@ export async function verifiedNativeBuild(library) {
   return manifest;
 }
 
-/** @param {{library:string,output:string,rtc?:string}} options */
-export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RTC_LIBRARY }) {
-  assert.ok(process.platform === "darwin" && process.arch === "arm64", "Requires macOS arm64");
-  output = resolve(output);
+/**
+ * @typedef {{
+ *   library?: string,
+ *   output: string,
+ *   rtc?: string,
+ *   sign?: string,
+ *   entitlements?: string,
+ *   notarize?: boolean,
+ *   staple?: boolean,
+ *   archive?: "zip" | "dmg",
+ *   archiveOutput?: string,
+ *   notarizeDmg?: boolean,
+ *   verifyGatekeeper?: boolean,
+ *   skipGatekeeper?: boolean,
+ *   dryRun?: boolean,
+ *   record?: string,
+ *   keychainProfile?: string,
+ *   keychain?: string,
+ *   key?: string,
+ *   keyId?: string,
+ *   issuer?: string,
+ *   appleId?: string,
+ *   teamId?: string,
+ *   password?: string,
+ *   env?: Record<string, string | undefined>,
+ *   runner?: (command: string[], options?: { cwd?: string }) =>
+ *     | { exitCode: number, stdout: string, stderr: string }
+ *     | Promise<{ exitCode: number, stdout: string, stderr: string }>,
+ * }} PackageCompiledDesktopOptions
+ */
+
+/** @param {PackageCompiledDesktopOptions} options */
+export async function packageCompiledDesktop(options) {
+  const output = resolve(options.output);
   assert.ok(output.endsWith(".app"), "Output must end in .app");
+
+  const signingConfig = resolveReleaseSigningConfig(options, {
+    bundlePath: output,
+    env: options.env,
+  });
+
+  const entitlementsMeta = signingConfig.entitlementsPath
+    ? await loadEntitlementsMetadata(signingConfig.entitlementsPath)
+    : undefined;
+
+  if (signingConfig.dryRun) {
+    if (entitlementsMeta && process.platform === "darwin") {
+      await lintEntitlementsPlist(entitlementsMeta.path, { runner: options.runner });
+    }
+    const plan = buildReleaseSigningPlan({
+      bundlePath: output,
+      config: signingConfig,
+      entitlementsSha256: entitlementsMeta?.sha256,
+    });
+    return { dryRun: true, output, plan };
+  }
+
+  assert.ok(process.platform === "darwin" && process.arch === "arm64", "Requires macOS arm64");
+  assert.ok(options.library, "Packaging requires --library <built-libyore-skia.dylib>");
+  if (entitlementsMeta) {
+    await lintEntitlementsPlist(entitlementsMeta.path, { runner: options.runner });
+  }
+
   try {
     await lstat(output);
     throw new Error(`Output already exists: ${output}`);
   } catch (error) {
     if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   }
-  library = resolve(library);
+
+  const library = resolve(options.library);
+  const rtc = options.rtc ?? DEFAULT_RTC_LIBRARY;
   const manifest = await verifiedNativeBuild(library);
   const sdl = resolve(dirname(library), manifest.sdl.path);
   const rtcSelection = nativeRtcLibrary(repository, rtc);
@@ -157,11 +238,14 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
     "path" in rtcSelection,
     `WebRTC is required for packaging: ${"unavailable" in rtcSelection ? rtcSelection.unavailable : ""}`,
   );
+
   await mkdir(dirname(output), { recursive: true });
-  const staging = await mkdtemp(join(dirname(output), ".yore-package-"));
-  const contents = join(staging, "Contents");
+  const stagingRoot = await mkdtemp(join(dirname(output), ".yore-package-"));
+  const stagedBundle = join(stagingRoot, basename(output));
+  const contents = join(stagedBundle, "Contents");
   const frameworks = join(contents, "Resources/native");
   const runtime = join(contents, "Resources/runtime");
+  let createdArchivePath;
   try {
     await mkdir(join(contents, "MacOS"), { recursive: true });
     await mkdir(runtime, { recursive: true });
@@ -203,10 +287,11 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
     }
     /** @type {Map<string,string>} */
     const copied = new Map();
-    const packagedLibrary = await copyNativeLibrary(library, frameworks, copied);
+    const copyOptions = { sign: false };
+    const packagedLibrary = await copyNativeLibrary(library, frameworks, copied, copyOptions);
     assert.equal(basename(packagedLibrary), "libyore-skia.dylib");
-    const packagedSdl = await copyNativeLibrary(sdl, frameworks, copied);
-    const packagedRtc = await copyNativeLibrary(rtc, frameworks, copied);
+    const packagedSdl = await copyNativeLibrary(sdl, frameworks, copied, copyOptions);
+    const packagedRtc = await copyNativeLibrary(rtc, frameworks, copied, copyOptions);
     const provenance = z
       .record(z.string(), z.unknown())
       .parse(JSON.parse(await readFile(join(dirname(rtc), "provenance.json"), "utf8")));
@@ -227,7 +312,12 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
       /** @type {Record<string,string>} */
       const libraries = {};
       for (const name of ["libEGL.dylib", "libGLESv2.dylib"]) {
-        const file = await copyNativeLibrary(join(source, name), destination, angleLibraries);
+        const file = await copyNativeLibrary(
+          join(source, name),
+          destination,
+          angleLibraries,
+          copyOptions,
+        );
         libraries[name] = await hash(file);
       }
       await writeFile(
@@ -280,58 +370,248 @@ export async function packageCompiledDesktop({ library, output, rtc = DEFAULT_RT
 <key>NSMicrophoneUsageDescription</key><string>Yore uses your microphone when you record audio.</string>
 </dict></plist>\n`,
     );
+
+    // Contents/Resources/package.json is sealed by codesign, so it captures
+    // pre-signing metadata before inside-out signing runs. Post-notarization
+    // fields (submissionId, stapled, gatekeeperAssessed, archive) are emitted
+    // in the finalized provenance record outside the sealed bundle.
+    const preSealRecord = createNativeDesktopPackageRecord({
+      bun: Bun.version,
+      revision: run(["git", "rev-parse", "HEAD"]).trim(),
+      // The working tree is packaged, so HEAD alone does not name it.
+      dirty: run(["git", "status", "--porcelain"]).trim() !== "",
+      resources: files.length,
+      angle: Boolean(angle),
+      signing: {
+        mode: signingConfig.mode,
+        ...(signingConfig.identitySummary !== undefined
+          ? { identitySummary: signingConfig.identitySummary }
+          : {}),
+        hardenedRuntime: signingConfig.hardenedRuntime,
+        timestamped: signingConfig.timestamped,
+        ...(entitlementsMeta ? { entitlementsSha256: entitlementsMeta.sha256 } : {}),
+        notarized: false,
+        stapled: false,
+        gatekeeperAssessed: false,
+      },
+    });
     await writeFile(
       join(contents, "Resources/package.json"),
-      JSON.stringify(
-        {
-          schema: 1,
-          classification: "adhoc-local-compiled-desktop",
-          bun: Bun.version,
-          revision: run(["git", "rev-parse", "HEAD"]).trim(),
-          // The working tree is packaged, so HEAD alone does not name it.
-          dirty: run(["git", "status", "--porcelain"]).trim() !== "",
-          resources: files.length,
-          angle: Boolean(angle),
-        },
-        null,
-        2,
-      ) + "\n",
+      serializeNativeDesktopPackageRecord(preSealRecord),
     );
-    signBundle(staging);
-    await rename(staging, output);
+
+    const releaseResult = await executeReleasePipeline({
+      bundlePath: stagedBundle,
+      config: signingConfig,
+      entitlementsSha256: entitlementsMeta?.sha256,
+      runner: options.runner,
+      cwd: repository,
+    });
+    createdArchivePath = releaseResult.archiveOutput;
+
+    const finalRecord = withReleaseVerification(preSealRecord, {
+      notarized: releaseResult.signing.notarized,
+      ...(releaseResult.signing.submissionId !== undefined
+        ? { submissionId: releaseResult.signing.submissionId }
+        : {}),
+      stapled: releaseResult.signing.stapled,
+      gatekeeperAssessed: releaseResult.signing.gatekeeperAssessed,
+      ...(releaseResult.signing.archive !== undefined
+        ? { archive: releaseResult.signing.archive }
+        : {}),
+    });
+
+    await rename(stagedBundle, output);
+    await rm(stagingRoot, { recursive: true, force: true });
+
+    const externalRecordPath =
+      signingConfig.recordPath ??
+      (signingConfig.notarize || signingConfig.archive
+        ? `${output.slice(0, -4)}.package-record.json`
+        : undefined);
+    if (externalRecordPath) {
+      await mkdir(dirname(externalRecordPath), { recursive: true });
+      await writeFile(externalRecordPath, serializeNativeDesktopPackageRecord(finalRecord));
+    }
+
     console.log(output);
+    return {
+      dryRun: false,
+      output,
+      archiveOutput: releaseResult.archiveOutput,
+      recordPath: externalRecordPath,
+      record: finalRecord,
+    };
   } catch (error) {
-    await rm(staging, { recursive: true, force: true });
+    await rm(stagingRoot, { recursive: true, force: true });
+    if (createdArchivePath) {
+      await rm(createdArchivePath, { force: true });
+    }
     throw error;
   }
 }
 
-if (import.meta.main) {
-  /** @type {{library?:string,output?:string,rtc:string}} */
-  const options = { rtc: DEFAULT_RTC_LIBRARY };
-  for (let i = 2; i < process.argv.length; i += 2) {
-    const flag = process.argv[i];
-    const key =
-      flag === "--library"
-        ? "library"
-        : flag === "--output"
-          ? "output"
-          : flag === "--rtc"
-            ? "rtc"
-            : undefined;
-    assert.ok(
-      key && process.argv[i + 1],
-      `Unknown or incomplete option: ${String(process.argv[i])}`,
-    );
-    options[key] = resolve(process.argv[i + 1]);
+export const PACKAGE_CLI_USAGE =
+  "Usage: bun run native:package --library <built-libyore-skia.dylib> --output <Yore.app> [options]\n" +
+  "Options:\n" +
+  "  --rtc <path>                 Path to libyore-rtc.dylib (default: cached build)\n" +
+  "  --sign <identity>            Codesign identity or '-' for ad-hoc (env: YORE_CODESIGN_IDENTITY)\n" +
+  "  --entitlements <path>        Entitlements plist (default: scripts/native/entitlements/yore-desktop.plist for Developer ID)\n" +
+  "  --archive <zip|dmg>          Create distributable .zip or .dmg archive (env: YORE_RELEASE_ARCHIVE)\n" +
+  "  --archive-output <path>      Override archive output path\n" +
+  "  --notarize                   Submit signed archive to Apple notarytool (requires Developer ID + credentials)\n" +
+  "  --notarize-dmg               Shorthand for --notarize --archive dmg (staples both .app and .dmg)\n" +
+  "  --staple / --no-staple       Staple & validate notarization ticket (default: true with --notarize)\n" +
+  "  --verify-gatekeeper          Run spctl --assess (default: true with --notarize; rejected for ad-hoc)\n" +
+  "  --skip-gatekeeper            Skip spctl --assess (only permitted for ad-hoc / non-notarized builds)\n" +
+  "  --keychain-profile <name>    notarytool keychain profile (env: YORE_NOTARY_KEYCHAIN_PROFILE)\n" +
+  "  --keychain <path>            Optional keychain path for --keychain-profile (env: YORE_NOTARY_KEYCHAIN)\n" +
+  "  --key <path>                 ASC API key .p8 path (env: YORE_NOTARY_KEY_PATH)\n" +
+  "  --key-id <id>                ASC API key ID (env: YORE_NOTARY_KEY_ID)\n" +
+  "  --issuer <uuid>              ASC API issuer UUID (env: YORE_NOTARY_ISSUER)\n" +
+  "  --apple-id <email>           Apple ID for notarytool (env: YORE_NOTARY_APPLE_ID)\n" +
+  "  --team-id <id>               Apple Developer Team ID (env: YORE_NOTARY_TEAM_ID)\n" +
+  "  --password <secret>          App-specific password (env: YORE_NOTARY_PASSWORD)\n" +
+  "  --record <path>              Write finalized release package record JSON to <path>\n" +
+  "  --dry-run                    Print redacted signing/notarization plan JSON without building or calling Apple tools\n" +
+  "  --help                       Show this help text";
+
+/**
+ * Parse CLI arguments for `package-compiled-desktop.mjs`.
+ * @param {readonly string[]} argv
+ */
+export function parsePackageCliArgs(argv) {
+  /** @type {PackageCompiledDesktopOptions & { help?: boolean }} */
+  const options = { output: "", rtc: DEFAULT_RTC_LIBRARY };
+
+  /** @param {number} index @param {string} flag */
+  function requireValue(index, flag) {
+    const value = argv[index + 1];
+    assert.ok(value !== undefined && !value.startsWith("--"), `Missing value for option: ${flag}`);
+    return value;
   }
-  assert.ok(
-    options.library && options.output,
-    "Usage: bun run native:package --library <built-libyore-skia.dylib> --output <Yore.app> [--rtc <libyore-rtc.dylib>]",
-  );
-  await packageCompiledDesktop({
-    library: options.library,
-    output: options.output,
-    rtc: options.rtc,
-  });
+
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i];
+    switch (flag) {
+      case "--help":
+      case "-h":
+        options.help = true;
+        break;
+      case "--library":
+        options.library = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--output":
+        options.output = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--rtc":
+        options.rtc = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--sign": {
+        const value = argv[i + 1];
+        assert.ok(
+          value !== undefined && !value.startsWith("--"),
+          "Missing value for option: --sign",
+        );
+        options.sign = value;
+        i++;
+        break;
+      }
+      case "--entitlements":
+        options.entitlements = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--archive": {
+        const value = requireValue(i, flag);
+        assert.ok(
+          value === "zip" || value === "dmg",
+          `Invalid --archive format: ${value} (expected "zip" or "dmg")`,
+        );
+        options.archive = value;
+        i++;
+        break;
+      }
+      case "--archive-output":
+        options.archiveOutput = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--notarize":
+        options.notarize = true;
+        break;
+      case "--notarize-dmg":
+        options.notarizeDmg = true;
+        break;
+      case "--staple":
+        options.staple = true;
+        break;
+      case "--no-staple":
+        options.staple = false;
+        break;
+      case "--verify-gatekeeper":
+        options.verifyGatekeeper = true;
+        break;
+      case "--skip-gatekeeper":
+        options.skipGatekeeper = true;
+        break;
+      case "--keychain-profile":
+        options.keychainProfile = requireValue(i, flag);
+        i++;
+        break;
+      case "--keychain":
+        options.keychain = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--key":
+        options.key = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--key-id":
+        options.keyId = requireValue(i, flag);
+        i++;
+        break;
+      case "--issuer":
+        options.issuer = requireValue(i, flag);
+        i++;
+        break;
+      case "--apple-id":
+        options.appleId = requireValue(i, flag);
+        i++;
+        break;
+      case "--team-id":
+        options.teamId = requireValue(i, flag);
+        i++;
+        break;
+      case "--password":
+        options.password = requireValue(i, flag);
+        i++;
+        break;
+      case "--record":
+        options.record = resolve(requireValue(i, flag));
+        i++;
+        break;
+      case "--dry-run":
+        options.dryRun = true;
+        break;
+      default:
+        throw new Error(`Unknown or incomplete option: ${String(flag)}`);
+    }
+  }
+
+  return options;
+}
+
+if (import.meta.main) {
+  const options = parsePackageCliArgs(process.argv.slice(2));
+  if (options.help) {
+    console.log(PACKAGE_CLI_USAGE);
+    process.exit(0);
+  }
+  assert.ok(options.output && (options.library || options.dryRun), PACKAGE_CLI_USAGE);
+  const result = await packageCompiledDesktop(options);
+  if (result.dryRun) {
+    console.log(JSON.stringify(result.plan, null, 2));
+  }
 }

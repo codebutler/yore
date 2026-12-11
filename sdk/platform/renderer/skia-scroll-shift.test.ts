@@ -105,9 +105,9 @@ function harness(scale: number, overlay: boolean) {
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -271,9 +271,9 @@ test("a windowed list's turnover in the scrolled frame repaints only the rows th
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -393,9 +393,9 @@ async function imageRows(
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -511,6 +511,13 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }, scal
     },
   });
   const tree = renderer.tree(root.frameId());
+  const culls: Array<PaintCull | undefined> = [];
+  const paint = tree.painter.paint.bind(tree.painter);
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
+    culls.push(cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
+  };
+  let repainted: Array<PaintCull | undefined> = [];
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
     renderer.draw(tree);
@@ -539,7 +546,9 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }, scal
     change?.();
     scroller.scrollTo(0, top);
     mounted.flush();
+    culls.length = 0;
     const shifted = pixels();
+    repainted = [...culls];
     const copy = scrollCopiedFrames() > copied;
     tree.invalidate();
     return { copy, maximum: maximumPixelDelta(shifted, pixels()) };
@@ -549,6 +558,17 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }, scal
     tree,
     settle,
     step,
+    /** Whether the last scrolled frame painted (window) point `x`, `y`:
+     *  inside one of its repaint rects, or the frame painted whole. */
+    repaintedAt: (x: number, y: number) =>
+      repainted.some(
+        (cull) =>
+          cull === undefined ||
+          (x >= cull.rect.left &&
+            x < cull.rect.right &&
+            y >= cull.rect.top &&
+            y < cull.rect.bottom),
+      ),
     dispose: () => {
       mounted.dispose();
       text.dispose();
@@ -792,4 +812,98 @@ test("an outer outline of an ancestor that does not clip is repainted over the v
       h.dispose();
     }
   }
+});
+
+test("a neighbour that only abuts the scrolled view is not repainted with each scroll", async () => {
+  // An earlier sibling under the list, beside its view. Its own paint
+  // stops at its box, so its extent is the box: no band of it is repainted
+  // beside the copy. What the painter may draw past its edge (a rounded
+  // corner's antialiasing, text, a box off whole units) keeps the edge pad,
+  // and that band is repainted every frame. Each copied frame must equal a
+  // full paint; a half-pixel step (7.5, off whole device pixels below
+  // scale 2) does not copy, the control. Scale
+  // 1.5 puts the box's edge inside a device pixel (the window sits at an
+  // odd offset): that pixel is the copy's, which repaints it whole.
+  const rails: Array<[string, () => Box | Text, boolean]> = [
+    [
+      "square",
+      () =>
+        new Box()
+          .w(40)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      true,
+    ],
+    [
+      "rounded",
+      () =>
+        new Box()
+          .w(40)
+          .h(180)
+          .flexNone()
+          .rounded(4)
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+    [
+      "fractional",
+      () =>
+        new Box()
+          .w(40.5)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+    [
+      "text",
+      () =>
+        new Text("Rail")
+          .w(40)
+          .h(180)
+          .flexNone()
+          .background(Color.rgb(90, 90, 90)),
+      false,
+    ],
+  ];
+  for (const [rail, make, exact] of rails)
+    for (const scale of rail === "square" ? [1, 1.5, 2] : [1])
+      for (const top of [22, 7.5]) {
+        let scroller = new Box();
+        const h = shiftWindow((rows) => {
+          scroller = new Box().w(260).h(180).flexNone().scrollY().flexCol().children(rows);
+          const stage = new Box()
+            .flexRow()
+            .p(8)
+            .background(Color.rgb(255, 255, 255))
+            .children([make(), scroller]);
+          return { stage, scroller };
+        }, scale);
+        try {
+          h.root.reveal(false);
+          await h.settle();
+          const view = h.tree.layout.get(scroller.id).rect;
+          const result = h.step(top);
+          // A step of whole device pixels copies; any other never does.
+          const copy = Number.isInteger(top * scale);
+          expect({ rail, scale, top, ...result }).toEqual({
+            rail,
+            scale,
+            top,
+            copy,
+            maximum: 0,
+          });
+          // The view's edge beside the rail, well above the strip the scroll
+          // exposes at its bottom.
+          if (copy)
+            expect({
+              rail,
+              scale,
+              band: h.repaintedAt(view.left + 1, view.top + view.height / 2),
+            }).toEqual({ rail, scale, band: !exact });
+        } finally {
+          h.dispose();
+        }
+      }
 });

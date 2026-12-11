@@ -259,6 +259,7 @@ import {
   type ScrollFreeExtents,
 } from "./paint-extent.ts";
 import { PaintExtentIndex } from "./paint-extent-index.ts";
+import { BOX_PAINT_KINDS } from "./own-paint.ts";
 import { scrollShift, shiftLaidOut } from "./layout-delta.ts";
 import {
   carriedDamage,
@@ -698,23 +699,6 @@ const PRINT_PALETTE = printPalette();
 
 type ScrollOffset = { readonly left: number; readonly top: number };
 
-/** What may lie between a scrolled viewport and the window's root when its
- *  pixels are moved instead of repainted: nodes that paint only box
- *  decorations, which `#scrollShiftPlan` checks one by one. */
-const SCROLL_SHIFT_CONTAINERS: ReadonlySet<string> = new Set([
-  "application-window",
-  "window-body",
-  "surface",
-  "box",
-  "row",
-  "column",
-  "grid",
-  "stack",
-  "scroll-view",
-  "list",
-  "tree",
-  "popover",
-]);
 const NO_SCROLL: ReadonlyMap<WidgetId, ScrollOffset> = new Map();
 
 /** A presented image's laid-out nodes as if nothing were scrolled, with each
@@ -2757,7 +2741,8 @@ export class SkiaTree {
         const laid = at === id ? item : this.layout.get(at);
         const paint = laid.paint;
         const root = at === this.scene.rootId;
-        if (!SCROLL_SHIFT_CONTAINERS.has(node.kind)) return `a ${node.kind} on the way`;
+        // Only nodes that paint box decorations alone, checked one by one.
+        if (!BOX_PAINT_KINDS.has(node.kind)) return `a ${node.kind} on the way`;
         if (!identity(laid.transform) || paint.animation !== undefined)
           return `#${String(at)} transforms or animates`;
         if (
@@ -2860,6 +2845,15 @@ export class SkiaTree {
             const band = extent === null ? null : edgeOverlap(view, extent);
             if (!band)
               return `#${String(sibling)} (a ${this.scene.get(sibling).kind}) paints ${after ? "over" : "under"} the viewport`;
+            if (damageDebugEnabled())
+              noteDamageDebug(this.scene.rootId, "scroll band", {
+                sibling,
+                kind: this.scene.get(sibling).kind,
+                over: after,
+                extent,
+                view,
+                overlap: band.overlap,
+              });
             overlaps.push(band.overlap);
             view = band.rest;
           }

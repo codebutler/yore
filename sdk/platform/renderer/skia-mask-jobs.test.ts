@@ -428,3 +428,31 @@ test("a key promoted again, or never queued, moves nothing; one promoted after a
   await Promise.all(jobs);
   expect(ran).toEqual(["b", "d", "a", "c"]);
 });
+
+test("runNow starts waiting jobs at once, promoted first, within its own budget", async () => {
+  const f = fixture();
+  const ran: string[] = [];
+  const job = (key: string) =>
+    f.queue.enqueue(
+      () => {
+        ran.push(key);
+        f.cost(1);
+        return Promise.resolve(key);
+      },
+      "read",
+      false,
+      key,
+    );
+  const jobs = ["a", "b", "c", "d"].map(job);
+  f.queue.promote("c");
+  f.queue.runNow(2);
+  // Two jobs fit 2 ms; the promoted one went first, and no frame was needed.
+  expect(ran).toEqual(["c", "a"]);
+  expect(f.queue.queued).toBe(2);
+  f.queue.runNow(0);
+  expect(ran).toEqual(["c", "a"]);
+  // The slice already scheduled still runs what is left.
+  f.frame();
+  expect(ran).toEqual(["c", "a", "b", "d"]);
+  expect(await Promise.all(jobs)).toEqual(["a", "b", "c", "d"]);
+});

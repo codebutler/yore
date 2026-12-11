@@ -323,6 +323,8 @@ class SharedMasks {
   readonly frameMisses = { drawn: 0, unset: 0, loading: 0, evicted: 0, now: 0 };
   /** Milliseconds `loadNow` has spent this frame. */
   syncSpentMs = 0;
+  /** What `loadNow` may spend per frame, ms (`withLoadBudget` lends more). */
+  syncBudgetMs = SYNC_MASK_BUDGET_MS;
   /** Sources `loadNow` declined (not parsed paths) or could not read: they
    *  load only asynchronously, so a frame never spends its budget on them. */
   readonly notNow = new Set<string>();
@@ -734,6 +736,26 @@ class SharedMasks {
    *  qualifies (cheap and synchronous); anything else, and an asset the host
    *  cannot read, keeps loading as usual and is not tried again. A load
    *  already under way is superseded and its result dropped. */
+  /** Runs `fn` with `ms` of synchronous loading of its own, outside any
+   *  frame's budget: what it spends is not charged to the frame it runs
+   *  between (a window held back from its first frame loads its icons so).
+   *  What `fn` leaves of it starts queued loads at once, the ones its draws
+   *  promoted first: a host with no synchronous read (the browser) would
+   *  otherwise start them a frame-paced slice at a time. */
+  withLoadBudget<T>(ms: number, fn: () => T): T {
+    const spent = this.syncSpentMs;
+    const budget = this.syncBudgetMs;
+    this.syncSpentMs = 0;
+    this.syncBudgetMs = ms;
+    try {
+      const result = fn();
+      vectorJobs.runNow(ms - this.syncSpentMs);
+      return result;
+    } finally {
+      this.syncSpentMs = spent;
+      this.syncBudgetMs = budget;
+    }
+  }
   loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
     // A verify oracle's scratch paint (`withoutAtlasChanges`) draws what the
     // frame could draw: loading here would show it icons the frame it checks
@@ -741,7 +763,7 @@ class SharedMasks {
     if (
       this.disposed ||
       this.#atlasSnapshotFreeze > 0 ||
-      this.syncSpentMs >= SYNC_MASK_BUDGET_MS ||
+      this.syncSpentMs >= this.syncBudgetMs ||
       this.notNow.has(source) ||
       this.missedNow.has(source)
     )
@@ -1071,6 +1093,43 @@ export class SkiaMasks<TKey = WidgetId> {
   has(id: TKey): boolean {
     return this.#sources.has(id);
   }
+  /** While collecting (`collectBlankDraws`), the sources of this owner's
+   *  masks drawn blank: still loading, or evicted. */
+  #blank: Set<string> | null = null;
+  /** Starts collecting the masks this owner draws blank, until
+   *  `takeBlankDraws` (a paint that checks whether a window is complete). */
+  collectBlankDraws(): void {
+    this.#blank = new Set();
+  }
+  takeBlankDraws(): ReadonlySet<string> {
+    const blank = this.#blank ?? new Set<string>();
+    this.#blank = null;
+    return blank;
+  }
+  /** Removes from `sources` those that draw now, loading them synchronously
+   *  within the cache's budget (`loadNow`) when they do not, and those that
+   *  never will: no mask of this owner shows them any more (a failed load
+   *  lets go of its source). */
+  settle(sources: Set<string>): void {
+    if (!sources.size) return;
+    const cache = this.cache;
+    const live = new Set(this.#sources.values());
+    for (const source of sources)
+      if (
+        !live.has(source) ||
+        cache.ready.has(source) ||
+        (this.readNow !== undefined && cache.loadNow(source, this.readNow) !== null)
+      )
+        sources.delete(source);
+  }
+  /** How many of this owner's masks are still loading: their source is set
+   *  and its load has not finished. */
+  pendingSources(): number {
+    const ready = this.cache.ready;
+    let pending = 0;
+    for (const source of this.#sources.values()) if (!ready.has(source)) pending++;
+    return pending;
+  }
   get cache(): SharedMasks {
     let cache = caches.get(this.kit);
     if (!cache) {
@@ -1213,6 +1272,7 @@ export class SkiaMasks<TKey = WidgetId> {
     }
     const dimensions = mask ?? entry?.parsed;
     if (!entry || !dimensions) {
+      this.#blank?.add(source);
       if (!entry) {
         cache.frameMisses.loading++;
         // Drawn before it loaded: its tile is on screen, so its jobs go
@@ -1314,8 +1374,10 @@ export class SkiaMasks<TKey = WidgetId> {
     } finally {
       // After the draw: a sprite it snapshotted is what it sampled.
       if (atlasVariant) cache.noteAtlasVariant(atlasVariant);
-      if (!painted) cache.frameMisses.evicted++;
-      else cache.frameMisses.drawn++;
+      if (!painted) {
+        cache.frameMisses.evicted++;
+        this.#blank?.add(source);
+      } else cache.frameMisses.drawn++;
       if (painted) {
         cache.stats.drawHits++;
         cache.stats.drawCalls++;

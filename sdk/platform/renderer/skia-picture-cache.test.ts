@@ -444,6 +444,11 @@ test("unchanged window pixels are reused and invalidation replaces the owned ras
   };
   try {
     const first = draw();
+    // The first draw walks the window twice: the first-paint hold's probe
+    // (skia-first-paint.test.ts), which finds nothing loading and releases
+    // the window at once, then its raster. Count from the raster on.
+    expect(walks).toBe(2);
+    walks = 1;
     expect(tree.cachedPicture).not.toBeNull();
     expect(draw()).toEqual(first);
     expect(walks).toBe(1);

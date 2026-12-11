@@ -939,6 +939,13 @@ export class SkiaWindowEffects implements WindowEffectsHost {
     for (const run of Array.from(this.#runs)) {
       if (!this.#runs.has(run) || run.start !== null) continue;
       overflow();
+      // A new window the renderer holds back from its first presentation
+      // (left out of `trees` meanwhile) starts its effect once it is shown;
+      // the hold is far shorter than the wait for a first layout.
+      if (run.trees.some((tree) => !tree.stopped && tree.firstPaintHeld)) {
+        if (now - run.queuedAt >= LAYOUT_WAIT_MS) this.#land(run);
+        continue;
+      }
       if (run.trees.some((tree) => tree.stopped || !trees.includes(tree))) {
         this.#finish(run, false);
         continue;

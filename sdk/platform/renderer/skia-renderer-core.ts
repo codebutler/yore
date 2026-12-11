@@ -236,7 +236,13 @@ import {
   type SkiaScrollbarAxis,
   type SkiaScrollbarHover,
 } from "./skia-scrollbar.ts";
-import { SkiaImages, type SkiaImageResult, type SkiaImageSource } from "./skia-images.ts";
+import {
+  countImageDraws,
+  imageDrawsCounted,
+  SkiaImages,
+  type SkiaImageResult,
+  type SkiaImageSource,
+} from "./skia-images.ts";
 import { beginMaskFrame, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
@@ -1155,6 +1161,28 @@ export interface SkiaLayoutProvider {
   readonly threaded: boolean;
 }
 
+/** How many of a root's first frames `yore.skia.firstPaintDebug` logs. */
+const FIRST_FRAMES_LOGGED = 8;
+
+/** The longest a new window waits for its first frame to be complete
+ *  (`SkiaTree.updateFirstPaintHold`). */
+export const FIRST_PAINT_HOLD_MS = 150;
+/** What a held window may spend loading its icons synchronously per check,
+ *  ms, outside any frame's budget. */
+const FIRST_PAINT_LOAD_MS = 8;
+
+/** What a window held back from its first frame still waits for: the
+ *  sources of its masks, its images and its named icons' artwork. */
+interface FirstPaintMissing {
+  readonly masks: Set<string>;
+  readonly images: Set<WidgetId>;
+  readonly icons: Set<string>;
+}
+
+function missingCount(missing: FirstPaintMissing): number {
+  return missing.masks.size + missing.images.size + missing.icons.size;
+}
+
 export class SkiaTree {
   readonly scene: RetainedScene;
   /** Laid out here, or — for an expensive window — by a layout worker whose
@@ -1818,6 +1846,194 @@ export class SkiaTree {
 
   readonly editingHost: SkiaTarget["editingHost"];
   readonly target: SkiaTarget;
+  /** When this root was mounted (`performance.now()`), and how many of its
+   *  first frames `yore.skia.firstPaintDebug` has logged. */
+  readonly mountedAt = performance.now();
+  #firstFramesLogged = 0;
+  /** `yore.skia.firstPaintDebug`: one `[first-paint]` line for each of a
+   *  root's first frames (and when it is first shown), with its masks and
+   *  images still loading and those the frame drew blank. */
+  noteFirstFrame(event: string): void {
+    if (this.#firstFramesLogged >= FIRST_FRAMES_LOGGED || !debugFlag("yore.skia.firstPaintDebug"))
+      return;
+    if (event === "frame") this.#firstFramesLogged++;
+    const which = event === "frame" ? `frame=${String(this.#firstFramesLogged)}` : event;
+    const t = (performance.now() - this.mountedAt).toFixed(1);
+    console.log(
+      `[first-paint] root=${String(this.scene.rootId)} ${which} t=${t} nodes=${String(this.scene.size)} masks=${String(this.masks.size)} maskPending=${String(this.masks.pendingSources())} imagePending=${String(this.images.pending)}`,
+    );
+  }
+
+  /** The first-paint hold: a window that has never been presented waits,
+   *  for at most `FIRST_PAINT_HOLD_MS`, until a paint of it would draw every
+   *  mask, image and icon it shows (the window-system rule of not mapping a
+   *  window before its first frame is complete). `unshown` until it is first
+   *  shown, `armed` from then until a host first wants to present it,
+   *  `holding` from then until the paint is complete or the deadline, then
+   *  `released` for the rest of its life. */
+  #firstPaint:
+    | { readonly state: "unshown" | "armed" | "released" }
+    | {
+        readonly state: "holding";
+        readonly since: number;
+        readonly timer: ReturnType<typeof setTimeout>;
+        /** What the last probe painted: the scene, layout, scroll and fonts
+         *  (`#firstPaintShape`); empty before the first. */
+        probed: string;
+        /** What the last probe drew blank and has not arrived since. */
+        readonly missing: FirstPaintMissing;
+        probes: number;
+        /** How many times a host asked (`updateFirstPaintHold`), and the
+         *  time spent answering, ms. */
+        checks: number;
+        spentMs: number;
+      } = { state: "unshown" };
+
+  /** Whether this root is held back from its first presentation (see
+   *  `updateFirstPaintHold`): a host neither composes nor shows it yet. */
+  get firstPaintHeld(): boolean {
+    const state = this.#firstPaint.state;
+    return state === "armed" || state === "holding";
+  }
+
+  /** The root was shown (`shown`) or hidden: a window shown for the first
+   *  time arms its hold; one hidden before it was ever presented disarms
+   *  it, to arm again when it is shown. */
+  noteShown(shown: boolean): void {
+    const hold = this.#firstPaint;
+    if (shown) {
+      if (hold.state === "unshown") this.#firstPaint = { state: "armed" };
+    } else if (hold.state === "armed" || hold.state === "holding") {
+      if (hold.state === "holding") clearTimeout(hold.timer);
+      this.#firstPaint = { state: "unshown" };
+    }
+  }
+
+  /** A host is about to present this root (a composition, or a native host
+   *  about to show its OS window). The first time, the hold starts its clock:
+   *  the deadline counts from when the window could first be presented, not
+   *  from when it was shown, since a program may still be building it then.
+   *
+   *  While it holds, the root is laid out and painted into a picture that is
+   *  thrown away (a probe), which names the masks, images and icons it would
+   *  draw blank. Those loads go ahead of anything only prefetched, and each
+   *  later check loads masks synchronously for up to `FIRST_PAINT_LOAD_MS`,
+   *  outside any frame's budget. Once nothing is missing, the hold ends,
+   *  unless the scene, its layout or scroll changed since the probe: then
+   *  another probe looks again. It never outlives `FIRST_PAINT_HOLD_MS`: a
+   *  timer ends it and asks for a frame. */
+  updateFirstPaintHold(): void {
+    if (this.stopped) return;
+    let hold = this.#firstPaint;
+    if (hold.state === "armed") {
+      const timer = setTimeout(() => {
+        if (this.#firstPaint === hold && !this.stopped) this.#releaseFirstPaint("deadline");
+      }, FIRST_PAINT_HOLD_MS);
+      hold = this.#firstPaint = {
+        state: "holding",
+        since: performance.now(),
+        timer,
+        probed: "",
+        missing: { masks: new Set(), images: new Set(), icons: new Set() },
+        probes: 0,
+        checks: 0,
+        spentMs: 0,
+      };
+    }
+    if (hold.state !== "holding") return;
+    const started = performance.now();
+    hold.checks++;
+    if (started - hold.since >= FIRST_PAINT_HOLD_MS) {
+      this.#releaseFirstPaint("deadline");
+      return;
+    }
+    this.flush();
+    if (this.#firstPaint !== hold) return;
+    if (!this.layout.has(this.scene.rootId)) return;
+    const { missing } = hold;
+    try {
+      if (missingCount(missing)) {
+        this.masks.cache.withLoadBudget(FIRST_PAINT_LOAD_MS, () => {
+          this.masks.settle(missing.masks);
+        });
+        for (const id of missing.images) if (!this.images.loading(id)) missing.images.delete(id);
+        this.painter.settleIcons(missing.icons);
+      }
+      const shape = this.#firstPaintShape();
+      if (!missingCount(missing) && shape !== hold.probed) {
+        hold.probed = shape;
+        hold.probes++;
+        this.#probeFirstPaint(missing);
+      }
+    } catch (error) {
+      console.error("[first-paint] Unable to probe a window's first paint", error);
+      missing.masks.clear();
+      missing.images.clear();
+      missing.icons.clear();
+    } finally {
+      hold.spentMs += performance.now() - started;
+    }
+    if (!missingCount(missing) && this.#firstPaint === hold) this.#releaseFirstPaint("ready");
+  }
+
+  /** What a probe's answer depends on besides the loads it names. */
+  #firstPaintShape(): string {
+    return `${String(this.scene.revision)}|${String(this.#layoutRevision)}|${String(this.#scrollRevision)}|${String(this.target.text.fontRevision)}`;
+  }
+
+  /** Paints the root into a picture that is thrown away and adds what it
+   *  drew blank to `missing`. Its mask draws load what they can within
+   *  `FIRST_PAINT_LOAD_MS` and put the rest ahead of icons only prefetched.
+   *  Nothing it does reaches a frame: the per-frame miss counts, image-draw
+   *  counting and the canvases a frame presented are put back. */
+  #probeFirstPaint(missing: FirstPaintMissing): void {
+    const kit = this.target.kit;
+    if (!kit.PictureRecorder) return;
+    // The root paints in its layout's coordinates.
+    const box = this.layout.get(this.scene.rootId).rect;
+    const cache = this.masks.cache;
+    const misses = { ...cache.frameMisses };
+    const countingImages = imageDrawsCounted();
+    const canvases = [...this.presentedCanvases];
+    countImageDraws(false);
+    this.masks.collectBlankDraws();
+    this.images.collectBlankDraws();
+    this.painter.collectBlankIcons();
+    const recorder = new kit.PictureRecorder();
+    try {
+      const canvas = recorder.beginRecording(
+        kit.LTRBRect(box.left, box.top, box.right, box.bottom),
+      );
+      cache.withLoadBudget(FIRST_PAINT_LOAD_MS, () => {
+        this.#paintRoot(canvas, true);
+      });
+      recorder.finishRecordingAsPicture().delete();
+    } finally {
+      for (const source of this.masks.takeBlankDraws()) missing.masks.add(source);
+      for (const id of this.images.takeBlankDraws()) missing.images.add(id);
+      for (const asset of this.painter.takeBlankIcons()) missing.icons.add(asset);
+      recorder.delete();
+      countImageDraws(countingImages);
+      Object.assign(cache.frameMisses, misses);
+      this.presentedCanvases.clear();
+      for (const id of canvases) this.presentedCanvases.add(id);
+    }
+  }
+
+  #releaseFirstPaint(reason: "ready" | "deadline"): void {
+    const hold = this.#firstPaint;
+    if (hold.state !== "holding") return;
+    clearTimeout(hold.timer);
+    this.#firstPaint = { state: "released" };
+    if (debugFlag("yore.skia.firstPaintDebug")) {
+      const now = performance.now();
+      console.log(
+        `[first-paint] root=${String(this.scene.rootId)} released=${reason} held=${(now - hold.since).toFixed(1)} t=${(now - this.mountedAt).toFixed(1)} missing=${String(missingCount(hold.missing))} probes=${String(hold.probes)} checks=${String(hold.checks)} spentMs=${hold.spentMs.toFixed(1)}`,
+      );
+    }
+    this.invalidate();
+  }
+
   /** A completed window raster, owned by this mounted lifetime. */
   cachedPicture: Image | null = null;
   #pictureInputs: unknown = null;
@@ -8147,7 +8363,7 @@ export class SkiaWidgetRenderer
   #composeSurface(
     frameStarted: number,
     target: Pick<SkiaTarget, "kit" | "surface" | "scale" | "palette">,
-    trees: readonly SkiaTree[],
+    members: readonly SkiaTree[],
     effects: SkiaWindowEffects | undefined,
     frame: SurfaceFrame | undefined,
     state: { readonly nested: boolean },
@@ -8155,6 +8371,9 @@ export class SkiaWidgetRenderer
     // Reject the complete composition before any tree observation or native
     // surface access. A stopped member must not permit a partial frame.
     installPictureDebug();
+    // What is composed: `members`, less any window still held back from its
+    // first presentation (decided while observing, below).
+    let trees = members;
     // A new generation: pictures this frame uses must not be evicted to
     // make room for another window's.
     windowPictures.beginFrame();
@@ -8212,6 +8431,11 @@ export class SkiaWidgetRenderer
           this.#observing = "pointer presentation";
           this.#preparePointerPresentation(tree);
           if (!current(tree)) return changed(tree, "pointer presentation");
+          if (tree.visible && tree.firstPaintHeld) {
+            this.#observing = "first paint";
+            tree.updateFirstPaintHold();
+            if (!current(tree)) return changed(tree, "first paint");
+          }
         } finally {
           budget.end(charge);
         }
@@ -8220,6 +8444,11 @@ export class SkiaWidgetRenderer
       this.#observing = null;
     }
     for (const tree of trees) if (!current(tree)) return changed(tree, "after observation");
+    // A new window whose first frame is not complete yet stays off screen
+    // (and out of window effects, whose reveal of it waits) until it is or
+    // its hold's deadline passes.
+    if (trees.some((tree) => tree.firstPaintHeld))
+      trees = trees.filter((tree) => !tree.firstPaintHeld);
     const { kit, surface, scale, palette } = target;
     const size = { width: surface.width(), height: surface.height() };
     const debug = outputDamageDebug();
@@ -8856,8 +9085,10 @@ export class SkiaWidgetRenderer
         }
       }
       this.#deliverWorkerFrames(presented, trees, occluded);
-      for (const tree of presented)
+      for (const tree of presented) {
         for (const id of tree.presentedCanvases) tree.videos.get(tree, id)?.presented();
+        tree.noteFirstFrame("frame");
+      }
       return { drawn: true, damage };
     } finally {
       if (pins) for (const [tree, previous] of pins) tree.pinClock(previous);
@@ -14066,7 +14297,9 @@ export class SkiaWidgetRenderer
         tree.frameProjectionAcceptedRevision = input.revision;
         if (tree.visible && !projectedVisible) tree.progressStarts.clear();
         tree.visible = projectedVisible;
+        if (projectedVisible !== prior.visible) tree.noteShown(projectedVisible);
         if (!projectedVisible) tree.releasePicture();
+        else if (!prior.visible) tree.noteFirstFrame("shown");
         if (visibilityStart !== undefined) {
           const restoreProgress = (id: WidgetId, ancestorHidden: boolean): void => {
             const candidate = tree.scene.get(id);
@@ -14097,6 +14330,7 @@ export class SkiaWidgetRenderer
         tree.frameProjectionAcceptedRevision = prior.accepted;
         tree.frameProjectionState = prior.state;
         tree.frameProjectionToken = null;
+        if (tree.visible !== prior.visible) tree.noteShown(prior.visible);
         tree.visible = prior.visible;
         tree.active = prior.active;
         this.#cancelShade(tree);
@@ -14217,6 +14451,7 @@ export class SkiaWidgetRenderer
     // Drag leave callbacks can retire this root again or mount a replacement.
     // Publish retirement before invoking them, then clean up this exact tree.
     tree.stopped = true;
+    tree.noteShown(false);
     setFramePatchDrainCapable(tree.scene.rootId, false);
     this.#framePatchCosts.delete(tree.scene.rootId);
     this.#presentationResumes.get(tree)?.();

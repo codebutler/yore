@@ -15,7 +15,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { Image as ImageWidget } from "../../gui/internal/widgets/image.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { FIRST_PAINT_HOLD_MS, SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { PaintCull } from "./paint-extent.ts";
 import { scrollCopiedFrames } from "./skia-picture-debug.ts";
@@ -413,10 +413,15 @@ async function imageRows(
   };
   try {
     root.reveal(false);
+    // A new window's first frame waits for its images (the first-paint
+    // hold); this one is shown without them, once the hold runs out.
+    pixels();
+    await Bun.sleep(FIRST_PAINT_HOLD_MS);
     for (let i = 0; i < 4; i++) {
       pixels();
       await Bun.sleep(0);
     }
+    expect(tree.firstPaintHeld).toBe(false);
     expect(pending.size).toBe(12);
     const results: { painted: number; partial: boolean; exact: boolean }[] = [];
     for (const [path, resolve] of pending) {

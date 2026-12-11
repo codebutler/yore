@@ -76,6 +76,8 @@ function standalone(
     readonly osFrameGestures?: boolean;
     /** Hears the menu bar items chosen (app event 38). */
     readonly menuCommand?: (id: string) => void;
+    /** Reads the windows' assets (their masks and images). */
+    readonly read?: (path: string) => Promise<Uint8Array>;
   } = {},
 ) {
   const native = recordingNativeApp(kit);
@@ -97,7 +99,7 @@ function standalone(
     layout: { engine: wasmYogaEngine, threaded: false },
     keyboard,
     clock: scheduler,
-    assets: { read: () => fixturePromise(() => new Uint8Array()) },
+    assets: { read: options.read ?? (() => fixturePromise(() => new Uint8Array())) },
     palette: () => appearance.palette,
     colorScheme: () => appearance.scheme,
     reducedMotion: () => true,
@@ -684,6 +686,69 @@ test("a pump says whether it had something to do, so the run loop knows when to 
     a.setGeometry({ width: 440 });
     expect(s.host.pump()).toBe(false);
     expect(osA.presents).toBe(presents + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+/** A 4×4 opaque PNG: a mask that draws. */
+function maskPng(): Uint8Array {
+  const surface = kit.MakeSurface(4, 4);
+  if (!surface) throw new Error("no surface");
+  surface.getCanvas().clear(kit.BLACK);
+  const image = surface.makeImageSnapshot();
+  const bytes = image.encodeToBytes();
+  image.delete();
+  surface.dispose();
+  if (!bytes) throw new Error("no PNG");
+  return bytes;
+}
+
+test("a window shows once its first frame is complete: hidden while its masks load", async () => {
+  const reads = new Map<string, (bytes: Uint8Array) => void>();
+  const s = standalone({
+    read: (path) =>
+      new Promise((resolve) => {
+        reads.set(path, resolve);
+      }),
+  });
+  try {
+    await s.mount("Masks", { body: new Box().w(24).h(24).flexNone().mask("probe.png") });
+    await s.settle();
+    const os = s.native.windows.find((each) => each.title === "Masks");
+    if (!os) throw new Error("no OS window");
+    // Shown by Yore, held back by the renderer: the OS window waits, and
+    // the run loop keeps taking turns for it.
+    expect(os.onScreen).toBe(false);
+    expect(os.presents).toBe(0);
+    expect(s.host.pending()).toBe(true);
+    // The read starts from the mask jobs' queue.
+    for (let i = 0; i < 10 && !reads.size; i++) await Bun.sleep(0);
+    expect(reads.size).toBe(1);
+    for (const resolve of reads.values()) resolve(maskPng());
+    reads.clear();
+    await s.settle();
+    expect(os.onScreen).toBe(true);
+    expect(os.presents).toBeGreaterThan(0);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window hidden while its first frame is held leaves the run loop idle", async () => {
+  const s = standalone({ read: () => new Promise(() => {}) });
+  try {
+    const win = await s.mount("Masks", {
+      body: new Box().w(24).h(24).flexNone().mask("probe.png"),
+    });
+    await s.settle();
+    expect(s.host.pending()).toBe(true);
+    win.setVisibility(false);
+    await s.settle();
+    s.host.pump();
+    expect(s.host.pending()).toBe(false);
+    const os = s.native.windows.find((each) => each.title === "Masks");
+    expect(os?.onScreen).toBe(false);
   } finally {
     s.dispose();
   }

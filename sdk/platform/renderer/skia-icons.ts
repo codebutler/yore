@@ -62,6 +62,40 @@ export class SkiaIcons {
       },
     );
   }
+  /** While collecting (`collectBlankDraws`), the icons drawn in view
+   *  before their artwork loaded (with those its masks drew blank). */
+  #blank: Set<string> | null = null;
+  /** Starts collecting the icons drawn blank, until `takeBlankDraws`. */
+  collectBlankDraws(): void {
+    this.#blank = new Set();
+    this.#masks.collectBlankDraws();
+  }
+  takeBlankDraws(): ReadonlySet<string> {
+    const blank = this.#blank ?? new Set<string>();
+    this.#blank = null;
+    for (const asset of this.#masks.takeBlankDraws()) blank.add(asset);
+    return blank;
+  }
+  /** Removes from `assets` the icons that draw now, or never will (their
+   *  load failed). */
+  settle(assets: Set<string>): void {
+    const masks = new Set<string>();
+    for (const asset of assets)
+      if (this.#failed.has(asset) || this.#artwork.has(asset)) assets.delete(asset);
+      else if (this.#masks.has(asset)) masks.add(asset);
+    this.#masks.settle(masks);
+    for (const asset of assets)
+      if (this.#masks.has(asset) && !masks.has(asset)) assets.delete(asset);
+  }
+  #noteBlank(canvas: Canvas, asset: string, rect: Rect): void {
+    if (
+      this.#blank &&
+      rect.width > 0 &&
+      rect.height > 0 &&
+      !canvas.quickReject(this.kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom))
+    )
+      this.#blank.add(asset);
+  }
   get resourceCount(): number {
     return this.#paths.size + this.#artwork.size + this.#masks.size;
   }
@@ -178,14 +212,18 @@ export class SkiaIcons {
   drawAsset(canvas: Canvas, asset: string, rect: Rect, color: RgbColor, luminance = false): void {
     if (this.#disposed) throw new Error("Icon painter is disposed");
     if (!luminance && asset.startsWith("img/icons/pixelarticons/") && asset.endsWith(".svg")) {
-      if (!this.#masks.has(asset) && !this.#failed.has(asset))
+      if (!this.#masks.has(asset) && !this.#failed.has(asset)) {
+        this.#noteBlank(canvas, asset, rect);
         void this.load(asset).catch(() => {});
-      else this.#masks.draw(asset, canvas, rect, color);
+      } else this.#masks.draw(asset, canvas, rect, color);
       return;
     }
     const artwork = this.#artwork.get(asset);
     if (!artwork) {
-      if (!this.#failed.has(asset)) void this.load(asset).catch(() => {});
+      if (!this.#failed.has(asset)) {
+        this.#noteBlank(canvas, asset, rect);
+        void this.load(asset).catch(() => {});
+      }
       return;
     }
     if (rect.width <= 0 || rect.height <= 0) return;

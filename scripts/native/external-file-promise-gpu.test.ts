@@ -1,15 +1,16 @@
 import { required } from "../../sdk/std/testing/required.ts";
 // Inbound file promises through the real drag server (#1394): an independent
-// AppKit source app (file-promise-source.test.mm) offers files that do not
+// AppKit source app (`yore-file-promise-source`) offers files that do not
 // exist yet, OS-queued pointer events drag them onto Yore's Desktop, and the
 // imported records are checked byte for byte. Needs an unlocked console and
 // accessibility permission for the test driver. NOT physical HID evidence.
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { dlopen, FFIType } from "bun:ffi";
-import { mkdtemp, mkdir, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, readdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { ensureNativeProbeBin, ensureNativeProbesDylib } from "./rust-probes.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const enabled =
@@ -186,32 +187,8 @@ if (import.meta.main && process.argv[2] === "target") {
       async () => {
         const root = await mkdtemp(join(tmpdir(), "yore-file-promise-in-"));
         try {
-          for (const [source, output, flags] of [
-            ["file-promise-source.test.mm", "source", []],
-            ["file-drag-input.test.mm", "input.dylib", ["-dynamiclib"]],
-          ] as const) {
-            const build = Bun.spawn(
-              [
-                "xcrun",
-                "clang++",
-                "-fobjc-arc",
-                ...flags,
-                join(import.meta.dir, source),
-                "-framework",
-                "AppKit",
-                "-framework",
-                "ApplicationServices",
-                "-o",
-                join(root, output),
-              ],
-              { stdout: "pipe", stderr: "pipe" },
-            );
-            const [code, error] = await Promise.all([
-              build.exited,
-              new Response(build.stderr).text(),
-            ]);
-            expect({ code, error: code ? error : "" }).toEqual({ code: 0, error: "" });
-          }
+          await symlink(ensureNativeProbeBin("yore-file-promise-source"), join(root, "source"));
+          await symlink(ensureNativeProbesDylib(), join(root, "input.dylib"));
           const preflight = input(join(root, "input.dylib"));
           try {
             expect(

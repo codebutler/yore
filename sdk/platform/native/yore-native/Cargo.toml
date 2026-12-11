@@ -7,10 +7,30 @@ publish = false
 [lib]
 crate-type = ["staticlib", "rlib"]
 
+[[bin]]
+name = "yore-file-drag-receiver"
+path = "src/bin/file_drag_receiver.rs"
+required-features = ["probes"]
+
+[[bin]]
+name = "yore-file-promise-source"
+path = "src/bin/file_promise_source.rs"
+required-features = ["probes"]
+
+[[bin]]
+name = "yore-file-grant-sandbox"
+path = "src/bin/file_grant_sandbox.rs"
+required-features = ["macos", "probes"]
+
 [[test]]
 name = "macos_appkit"
 harness = false
 required-features = ["macos"]
+
+[[test]]
+name = "macos_probes"
+harness = false
+required-features = ["macos", "probes"]
 
 [features]
 default = ["input", "rtc", "pdfkit", "webgl", "macos"]
@@ -27,6 +47,15 @@ skia = [
   "dep:block2",
   "dep:libc",
   "dep:serde",
+  "dep:serde_json",
+]
+probe-text-ax = ["dep:objc2"]
+probes = [
+  "probe-text-ax",
+  "dep:objc2",
+  "objc2/exception",
+  "dep:block2",
+  "dep:libc",
   "dep:serde_json",
 ]
 

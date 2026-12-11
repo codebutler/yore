@@ -104,7 +104,12 @@ if (process.argv[3] === "edit" || process.argv[3] === "reopen") {
         // These events cross SDL and the desktop input router. They are not
         // evidence of physical keyboard input or a macOS IME candidate session.
         const { dlopen, FFIType, ptr } = await import("bun:ffi");
-        const probe = dlopen(process.env.YORE_TEXT_EVENT_PROBE, {
+        const { ensureNativeProbesDylib } = await import("./rust-probes.ts");
+        const probePath =
+          process.env.YORE_TEXT_EVENT_PROBE === "1"
+            ? ensureNativeProbesDylib()
+            : process.env.YORE_TEXT_EVENT_PROBE;
+        const probe = dlopen(probePath, {
           yore_test_text: {
             args: [FFIType.bool, FFIType.ptr, FFIType.i32, FFIType.i32],
             returns: FFIType.bool,

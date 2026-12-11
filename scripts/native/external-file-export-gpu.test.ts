@@ -2,9 +2,10 @@ import { required } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { dlopen, FFIType } from "bun:ffi";
-import { mkdtemp, mkdir, rm, chmod, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, chmod, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { ensureNativeProbeBin, ensureNativeProbesDylib } from "./rust-probes.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const enabled =
@@ -202,33 +203,8 @@ if (import.meta.main && process.argv[2] === "driver") {
       async () => {
         const root = await mkdtemp(join(tmpdir(), "yore-file-export-"));
         try {
-          for (const [source, output, flags] of [
-            ["file-drag-receiver.test.mm", "receiver", []],
-            ["file-drag-input.test.mm", "input.dylib", ["-dynamiclib"]],
-          ] as const) {
-            const build = Bun.spawn(
-              [
-                "xcrun",
-                "clang++",
-                "-fobjc-arc",
-                ...flags,
-                join(import.meta.dir, source),
-                "-framework",
-                "AppKit",
-                "-framework",
-                "ApplicationServices",
-                "-o",
-                join(root, output),
-              ],
-              { stdout: "pipe", stderr: "pipe" },
-            );
-            const [code, error] = await Promise.all([
-              build.exited,
-              new Response(build.stderr).text(),
-              new Response(build.stdout).text(),
-            ]);
-            expect({ code, error: code ? error : "" }).toEqual({ code: 0, error: "" });
-          }
+          await symlink(ensureNativeProbeBin("yore-file-drag-receiver"), join(root, "receiver"));
+          await symlink(ensureNativeProbesDylib(), join(root, "input.dylib"));
           const preflight = input(join(root, "input.dylib"));
           try {
             expect(

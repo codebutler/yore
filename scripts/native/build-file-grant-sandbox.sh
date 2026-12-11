@@ -32,14 +32,11 @@ rust_target="$output_root/yore-native-target"
 CARGO_TARGET_DIR="$rust_target" MACOSX_DEPLOYMENT_TARGET=14.0 \
   cargo build --release --locked \
   --manifest-path "$repo_root/sdk/platform/native/yore-native/Cargo.toml" \
-  --no-default-features --features macos
+  --no-default-features --features macos,probes \
+  --bin yore-file-grant-sandbox
 
-clang++ -std=c++17 -fobjc-arc -fblocks \
-  -framework AppKit -framework PDFKit -framework UniformTypeIdentifiers \
-  -I "$repo_root/sdk/platform/native/skia" \
-  "$repo_root/scripts/native/file-grant-sandbox.mm" \
-  "$rust_target/release/libyore_native.a" \
-  -o "$bundle/Contents/MacOS/YoreSandboxGrantProbe"
+cp "$rust_target/release/yore-file-grant-sandbox" \
+  "$bundle/Contents/MacOS/YoreSandboxGrantProbe"
 
 codesign --force --options runtime \
   --entitlements "$repo_root/scripts/native/file-grant-sandbox.entitlements.plist" \

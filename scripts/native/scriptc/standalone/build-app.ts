@@ -22,6 +22,7 @@ import { bundleApp, bundleVersion } from "./bundle.ts";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
+import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 
@@ -249,12 +250,15 @@ export function packagedResourceRootLines(): string[] {
 }
 
 /** The bundling flags of a build: `--bundle <out>.app` with the
- *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>` and
- *  `--yoga <libyore-yoga.dylib>`, native layout for a `--bun` build) it
+ *  `--library <libyore-skia.dylib>` (and optional `--rtc <dylib>`) it
  *  carries, `--version <version>` (package.json's when absent; one is
  *  required), `--bun` for a Bun-compiled executable instead of ScriptC's, and
  *  `--aot` (with `--bun`) to have Bun compile it to machine code ahead of time.
- *  What remains are the positional arguments. */
+ *  A `--bun` bundle always carries native Yoga (libyore-yoga.dylib): built
+ *  from the checkout by the repository's route (yoga/library.ts) unless
+ *  `--yoga <libyore-yoga.dylib>` names a build, which must match the
+ *  checkout. `--yoga-source <archive>` gives the route Yoga's pinned source
+ *  archive the first time. What remains are the positional arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
   const flags: {
@@ -262,6 +266,7 @@ function bundleFlags(args: readonly string[]) {
     library?: string;
     rtc?: string;
     yoga?: string;
+    yogaSource?: string;
     version?: string;
     bun: boolean;
     aot: boolean;
@@ -274,6 +279,10 @@ function bundleFlags(args: readonly string[]) {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
       flags.version = value;
+    } else if (arg === "--yoga-source") {
+      const value = args[++i];
+      if (!value) throw new Error("--yoga-source needs a path");
+      flags.yogaSource = resolve(value);
     } else if (arg === "--bundle" || arg === "--library" || arg === "--rtc" || arg === "--yoga") {
       const value = args[++i];
       if (!value) throw new Error(`${arg} needs a path`);
@@ -284,6 +293,8 @@ function bundleFlags(args: readonly string[]) {
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
   if (flags.yoga && !flags.bun) throw new Error("--yoga is for a Bun build: give --bun");
+  if (flags.yogaSource && (!flags.bun || flags.yoga))
+    throw new Error("--yoga-source is for a Bun build's own native Yoga: give --bun, not --yoga");
   return { flags, rest };
 }
 
@@ -503,7 +514,16 @@ export async function buildApp(id: string, args: string[]) {
     : undefined;
   // So is a library built from another revision, before the long compile.
   if (flags.bundle && flags.library) await verifiedNativeBuild(resolve(flags.library));
-  if (flags.bundle && flags.yoga) await verifiedYogaBuild(flags.yoga);
+  // A Bun bundle lays out with native Yoga: an executable compiled ahead of
+  // time interprets wasm, ~50x slower a relayout. Ready (and verified)
+  // before the long compile.
+  let yoga: string | undefined;
+  if (flags.bun && flags.bundle) {
+    if (flags.yoga) await verifiedYogaBuild(flags.yoga);
+    yoga =
+      flags.yoga ??
+      (await preparedYogaLibrary(flags.yogaSource ? { source: flags.yogaSource } : {}));
+  }
   const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
@@ -523,7 +543,7 @@ export async function buildApp(id: string, args: string[]) {
       resources,
       library: flags.library,
       ...(flags.rtc ? { rtc: flags.rtc } : {}),
-      ...(flags.yoga ? { yoga: flags.yoga } : {}),
+      ...(yoga ? { yoga } : {}),
       out: flags.bundle,
       ...(version ? { version } : {}),
     });

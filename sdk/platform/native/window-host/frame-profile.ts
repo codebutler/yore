@@ -1,7 +1,9 @@
 // Native window-host frame profile — where a standalone app's pump spends
 // its time, per pump, phase by phase.
 //
-//   YORE_NATIVE_FRAME_PROFILE=1                 (or localStorage
+//   YORE_NATIVE_FRAME_PROFILE=1                 (the macOS app root binds it:
+//                                                bindFrameProfileSwitch; or
+//                                                localStorage
 //                                                "yore.native.frameProfile"="1")
 //   YORE_NATIVE_FRAME_PROFILE_OUT=/path.json    written when the app ends
 //                                                (by the macOS app shell)
@@ -127,19 +129,37 @@ interface Collector {
 
 let collector: Collector | null | undefined;
 
-/** The parts of a native host's `process` this profile reads. The sdk tree
- *  has no Node types; a browser host has no `process` and no profile. */
+/** The part of a native host's `process` this profile reads: its CPU clock.
+ *  The sdk tree has no Node types; a browser host has no `process`, and its
+ *  samples carry no CPU time. */
 interface HostProcess {
-  readonly env?: Record<string, string | undefined>;
   cpuUsage?(): { user: number; system: number };
 }
 function hostProcess(): HostProcess | undefined {
   return (globalThis as { process?: HostProcess }).process;
 }
 
+// A host's own switch (the macOS app: `YORE_NATIVE_FRAME_PROFILE=1`), bound by
+// its root like the flush watch's (skia-flush-debug.ts): this module never
+// reads a host's environment itself.
+let boundSwitch: (() => boolean) | null = null;
+
+/** Bind a host's own switch for the profile (`on()` true turns it on), beside
+ *  the storage key. The answer is decided at the first pump and kept; binding
+ *  or unbinding before a profile is collecting decides it again. Returns the
+ *  unbind. */
+export function bindFrameProfileSwitch(on: () => boolean): () => void {
+  boundSwitch = on;
+  if (!collector) collector = undefined;
+  return () => {
+    if (boundSwitch !== on) return;
+    boundSwitch = null;
+    if (!collector) collector = undefined;
+  };
+}
+
 function flagged(): boolean {
-  const env = hostProcess()?.env;
-  if (env?.["YORE_NATIVE_FRAME_PROFILE"] === "1") return true;
+  if (boundSwitch?.() === true) return true;
   try {
     return readLocalStorage("yore.native.frameProfile") === "1";
   } catch {

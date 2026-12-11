@@ -123,10 +123,10 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
   const tree: SkiaTree = renderer.tree(windowSystem(root).frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
     {
-      paint(canvas, scene, layout, sliders, progress, cull);
+      paint(canvas, scene, layout, sliders, progress, cull, ...rest);
       return;
     }
   };
@@ -506,10 +506,10 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
     const tree = renderer.tree(root.frameId());
     const culls: Array<PaintCull | undefined> = [];
     const paint = tree.painter.paint.bind(tree.painter);
-    tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+    tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
       culls.push(cull);
       {
-        paint(canvas, scene, layout, sliders, progress, cull);
+        paint(canvas, scene, layout, sliders, progress, cull, ...rest);
         return;
       }
     };
@@ -594,10 +594,10 @@ test("editor paint invalidations survive recording and repainting", async () => 
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
     {
-      paint(canvas, scene, layout, sliders, progress, cull);
+      paint(canvas, scene, layout, sliders, progress, cull, ...rest);
       return;
     }
   };
@@ -699,14 +699,14 @@ test("damage raised during a full or partial paint reaches the next frame", asyn
   const culls: Array<PaintCull | undefined> = [];
   let invalidateInsidePaint = false;
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
     if (invalidateInsidePaint) {
       invalidateInsidePaint = false;
       tree.invalidateNode(tile.id);
     }
     {
-      paint(canvas, scene, layout, sliders, progress, cull);
+      paint(canvas, scene, layout, sliders, progress, cull, ...rest);
       return;
     }
   };
@@ -1043,9 +1043,9 @@ test("a bounded repaint clips on whole raster pixels at a fractional scale", asy
   };
   const culls: Array<PaintCull | undefined> = [];
   const paintTree = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paintTree(canvas, scene, layout, sliders, progress, cull);
+    paintTree(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   try {
     root.reveal(false);

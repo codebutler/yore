@@ -105,9 +105,9 @@ function harness(scale: number, overlay: boolean) {
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -271,9 +271,9 @@ test("a windowed list's turnover in the scrolled frame repaints only the rows th
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -393,9 +393,9 @@ async function imageRows(
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   const pixels = () => {
     surface.getCanvas().clear(kit.TRANSPARENT);
@@ -508,9 +508,9 @@ function shiftWindow(build: (rows: Box[]) => { stage: Box; scroller: Box }, scal
   const tree = renderer.tree(root.frameId());
   const culls: Array<PaintCull | undefined> = [];
   const paint = tree.painter.paint.bind(tree.painter);
-  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull) => {
+  tree.painter.paint = (canvas, scene, layout, sliders, progress, cull, ...rest) => {
     culls.push(cull);
-    paint(canvas, scene, layout, sliders, progress, cull);
+    paint(canvas, scene, layout, sliders, progress, cull, ...rest);
   };
   let repainted: Array<PaintCull | undefined> = [];
   const pixels = () => {

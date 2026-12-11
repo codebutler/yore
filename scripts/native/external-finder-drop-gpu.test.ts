@@ -6,8 +6,9 @@ import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { dlopen, FFIType } from "bun:ffi";
 import { basename, join } from "node:path";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { ensureNativeProbesDylib } from "./rust-probes.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const enabled =
@@ -159,27 +160,7 @@ if (import.meta.main && process.argv[2] === "target") {
       try {
         await writeFile(join(root, "finder-é.bin"), new Uint8Array([0, 255, 17, 128, 0]));
         await writeFile(join(root, "empty.txt"), new Uint8Array());
-        const build = Bun.spawn(
-          [
-            "xcrun",
-            "clang++",
-            "-fobjc-arc",
-            "-dynamiclib",
-            join(import.meta.dir, "file-drag-input.test.mm"),
-            "-framework",
-            "AppKit",
-            "-framework",
-            "ApplicationServices",
-            "-o",
-            join(root, "input.dylib"),
-          ],
-          { stderr: "pipe" },
-        );
-        const [buildExit, buildError] = await Promise.all([
-          build.exited,
-          new Response(build.stderr).text(),
-        ]);
-        expect(buildExit, buildError).toBe(0);
+        await symlink(ensureNativeProbesDylib(), join(root, "input.dylib"));
         const target = Bun.spawn([process.execPath, import.meta.path, "target", root], {
           stdout: "pipe",
           stderr: "pipe",

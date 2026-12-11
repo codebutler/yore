@@ -2,10 +2,10 @@ import { z } from "zod";
 import { required } from "../../sdk/std/testing/required.ts";
 // The native desktop's accessibility tree, as VoiceOver hears it: a running
 // native desktop with Page open is read through the NSAccessibility protocol
-// AppKit's AX server answers clients with (ax-inprocess.test.mm, loaded into
-// this process), from the window down. Proves the bridge exposes the retained
-// tree's semantics — windows, roles, names, values, focus — and that AXPress
-// and AXFocused reach the shared renderer.
+// AppKit's AX server answers clients with (`yore-native`'s `ax_inprocess` probe,
+// loaded into this process), from the window down. Proves the bridge exposes the
+// retained tree's semantics — windows, roles, names, values, focus — and that
+// AXPress and AXFocused reach the shared renderer.
 //
 // An out-of-process AX client is what VoiceOver is; in the environment this
 // was written in, every system-wide AX call failed (kAXErrorCannotComplete,
@@ -13,10 +13,8 @@ import { required } from "../../sdk/std/testing/required.ts";
 // Needs the GPU journey's variables (page-journey.ts).
 import { expect, test } from "bun:test";
 import { dlopen, ptr } from "bun:ffi";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { startPageJourney } from "./page-journey.ts";
+import { ensureNativeProbesDylib } from "./rust-probes.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpu = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
@@ -53,20 +51,7 @@ const flatten = (node: AxNode): AxNode[] => [node, ...(node.children ?? []).flat
 gpu(
   "VoiceOver reads the native desktop's windows and controls, and presses and focuses them",
   async () => {
-    const tools = await mkdtemp(join(tmpdir(), "yore-ax-"));
-    const probe = join(tools, "ax-inprocess.dylib");
-    const build = Bun.spawnSync([
-      "xcrun",
-      "clang++",
-      "-fobjc-arc",
-      "-dynamiclib",
-      join(import.meta.dir, "ax-inprocess.test.mm"),
-      "-framework",
-      "AppKit",
-      "-o",
-      probe,
-    ]);
-    expect(build.exitCode).toBe(0);
+    const probe = ensureNativeProbesDylib();
     const lib = dlopen(probe, {
       ax_dump: { args: ["buffer", "i32"], returns: "i32" },
       ax_focused: { args: ["buffer", "i32"], returns: "i32" },
@@ -163,7 +148,6 @@ gpu(
       expect(all().find((node) => node.name === "Italic")?.focused).toBe(true);
     } finally {
       await j.dispose();
-      await rm(tools, { recursive: true });
     }
   },
   120_000,

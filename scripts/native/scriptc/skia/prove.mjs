@@ -60,14 +60,32 @@ const flags = [
   "-I" + join(frameCache, "sdl3-static/install/include"),
 ];
 const rendererSources = [join(here, "strings.cc"), join(here, "callbacks.cc")];
-const sources = [
-  ...rendererSources,
-  join(here, "probe.mm"),
-  join(repository, "scripts/native/text-accessibility-probe.mm"),
-];
+const sources = [...rendererSources, join(here, "probe.mm")];
 const objects = sources.map((_, index) => join(scratch, `shim-${String(index)}.o`));
 for (let index = 0; index < sources.length; index++)
   run("xcrun", ["clang++", ...flags, "-c", sources[index], "-o", objects[index]]);
+const probeRustTarget = join(scratch, "yore-native-probe-target");
+run(
+  "cargo",
+  [
+    "build",
+    "--release",
+    "--locked",
+    "--manifest-path",
+    join(repository, "sdk/platform/native/yore-native/Cargo.toml"),
+    "--no-default-features",
+    "--features",
+    "input,pdfkit,macos,skia,probe-text-ax",
+  ],
+  {
+    env: {
+      ...process.env,
+      CARGO_TARGET_DIR: probeRustTarget,
+      MACOSX_DEPLOYMENT_TARGET: "14.0",
+    },
+  },
+);
+const probeRustArchive = join(probeRustTarget, "release/libyore_native.a");
 const manifest = jsonRecord(
   JSON.parse(readFileSync(join(base, "link/ffi.json"), "utf8")),
   "Frame FFI manifest",
@@ -112,7 +130,10 @@ manifest.functions = [
     returns: "i32",
   },
 ];
-manifest.libraries = [...objects, ...frameLibraries];
+const probeFrameLibraries = frameLibraries.map((path) =>
+  path.endsWith("/libyore_native.a") ? probeRustArchive : path,
+);
+manifest.libraries = [...objects, ...probeFrameLibraries];
 const ffi = join(scratch, "ffi.json");
 writeFileSync(ffi, JSON.stringify(manifest, null, 2) + "\n");
 const executable = join(scratch, "skia-static-api");

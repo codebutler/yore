@@ -112,8 +112,11 @@ receives the new geometry; unrelated rendering errors still terminate the sessio
 To exercise the compiled app with real AppKit animations and maximize/restore:
 
 ```sh
-clang++ -dynamiclib -fobjc-arc -framework Cocoa scripts/native/resize-smoke.mm -o /tmp/yore-resize-smoke.dylib
-YORE_NATIVE_RESIZE_DEBUG=1 /tmp/yore-release/Yore.app/Contents/MacOS/Yore --resize-smoke-test /tmp/yore-resize-smoke.dylib /tmp/yore-resize-smoke
+CARGO_TARGET_DIR=/tmp/yore-resize-smoke-target MACOSX_DEPLOYMENT_TARGET=14.0 \
+  cargo rustc --release --locked \
+  --manifest-path sdk/platform/native/yore-native/Cargo.toml \
+  --no-default-features --features probes --lib --crate-type cdylib
+YORE_NATIVE_RESIZE_DEBUG=1 /tmp/yore-release/Yore.app/Contents/MacOS/Yore --resize-smoke-test /tmp/yore-resize-smoke-target/release/libyore_native.dylib /tmp/yore-resize-smoke
 ```
 
 This uses a temporary profile, verifies fresh frames after 20 animated resizes

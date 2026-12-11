@@ -915,6 +915,79 @@ existing install/provision workflow and still allow the app shell to launch.
    deterministic portions byte-for-byte; document unavoidable signing/timestamp
    variance separately.
 
+##### Implemented M12 release signing, notarization, and provenance tooling
+
+`bun run native:package` (`scripts/native/package-compiled-desktop.mjs`, backed by
+`scripts/native/release-signing.mjs` and
+`scripts/native/native-desktop-package-record.mjs`) keeps local ad-hoc signing
+(`--sign -`) as the default with zero breaking changes, and adds full Developer ID
+Hardened Runtime release signing, Apple notarization, stapling, distributable
+archiving, and Gatekeeper verification:
+
+- **Inside-out signing order:** `release-signing.mjs` discovers every nested
+  Mach-O binary under `Contents/` deepest-first (excluding the primary
+  `CFBundleExecutable` binary and ignoring non-Mach-O files and Java `.class`
+  headers), signs nested libraries (`MH_DYLIB`/`MH_BUNDLE`) with
+  `--force --timestamp --options runtime` (no entitlements), signs nested helper
+  executables (`MH_EXECUTE`) with `--force --timestamp --options runtime --entitlements`,
+  signs the outer `.app` bundle last with entitlements, and verifies with
+  `codesign --verify --deep --strict --verbose=2`.
+- **Hardened Runtime entitlements (`scripts/native/entitlements/yore-desktop.plist`):**
+  applied by default for Developer ID builds (override via `--entitlements`):
+  - `com.apple.security.cs.allow-jit`: required for Bun JavaScriptCore JIT and
+    Wasmtime/WebAssembly JIT pages under Hardened Runtime.
+  - `com.apple.security.cs.allow-unsigned-executable-memory`: required for Bun
+    compiled runtime and embedded JIT/WASM executable memory mappings.
+  - `com.apple.security.cs.disable-library-validation`: required for `bun:ffi`
+    `dlopen` of bundled native dylibs (`libyore-skia.dylib`, `libSDL3.dylib`,
+    `libyore-rtc.dylib`, ANGLE) and system/third-party media plugins; teams with
+    strictly team-signed-only dylib graphs may supply a tighter plist via
+    `--entitlements`.
+  - `com.apple.security.device.camera` and `com.apple.security.device.audio-input`:
+    required under Hardened Runtime alongside `Info.plist`
+    `NSCameraUsageDescription` and `NSMicrophoneUsageDescription`.
+  - Non-sandboxed Developer ID apps permit outbound/inbound networking under
+    Hardened Runtime without App Sandbox `com.apple.security.network.*` keys.
+- **CLI flags and environment variables:**
+  - Signing: `--sign <identity>` (`YORE_CODESIGN_IDENTITY`, default `"-"`),
+    `--entitlements <path>` (`YORE_CODESIGN_ENTITLEMENTS`). Ad-hoc signing rejects
+    `--notarize`, `--staple`, and `--verify-gatekeeper`.
+  - Archiving: `--archive <zip|dmg>` (`YORE_RELEASE_ARCHIVE`; defaults to `zip`
+    with `--notarize`), `--archive-output <path>`, `--notarize-dmg` (shorthand
+    for `--notarize --archive dmg`, signs and staples both `.app` and `.dmg`).
+    For `.zip` notarization with stapling, the `.app` is stapled and validated and
+    the distributable `.zip` is then rebuilt via `ditto -c -k --keepParent` so the
+    archive contains the stapled bundle.
+  - Notarization auth (configure exactly one; secrets are never logged or written
+    to manifests):
+    - Keychain profile: `--keychain-profile <name>` (`YORE_NOTARY_KEYCHAIN_PROFILE`),
+      optional `--keychain <path>` (`YORE_NOTARY_KEYCHAIN`).
+    - App Store Connect API key: `--key <path>` (`YORE_NOTARY_KEY_PATH`),
+      `--key-id <id>` (`YORE_NOTARY_KEY_ID`), `--issuer <uuid>`
+      (`YORE_NOTARY_ISSUER`).
+    - Apple ID: `--apple-id <email>` (`YORE_NOTARY_APPLE_ID`),
+      `--team-id <id>` (`YORE_NOTARY_TEAM_ID`), `--password <app-specific>`
+      (`YORE_NOTARY_PASSWORD`).
+  - Verification & inspection: `--staple` / `--no-staple` (default `true` with
+    `--notarize`), `--verify-gatekeeper` / `--skip-gatekeeper` (`spctl --assess --type execute --verbose=4`,
+    mandatory with `--notarize`), `--record <path>`, and `--dry-run` (prints the
+    redacted execution plan JSON without requiring Apple credentials or a built
+    FFI library). Non-Accepted `notarytool` submissions automatically fetch
+    `xcrun notarytool log <id>` with secrets redacted.
+- **Provenance record (`native-desktop-package-record.mjs`):**
+  `Contents/Resources/package.json` is written prior to signing (so the bundle
+  seal is never invalidated) with schema-validated, deterministically serialized
+  metadata including `signing`. Post-notarization facts (`submissionId`, `stapled`,
+  `gatekeeperAssessed`, `archive: { format, path, sha256 }`) are emitted to the
+  external provenance record (`--record <path>` or `<output-stem>.package-record.json`
+  when notarizing/archiving) without storing credentials.
+- **Remaining live release sign-off (tracked on #2706):**
+  - Execute a live Developer ID signed + notarized + stapled build with Apple
+    credentials and archive the resulting `*.package-record.json`.
+  - Verify Finder launch of the quarantined `.dmg`/`.zip` release on a clean
+    supported macOS machine without Homebrew, Xcode, or repository checkout.
+  - Complete physical-hardware HID, IME, and VoiceOver release acceptance.
+
 #### Diagnostics and recovery
 
 1. Emit structured, bounded, redacted logs for bootstrap/session state, renderer

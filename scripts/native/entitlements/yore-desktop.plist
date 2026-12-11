@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Hardened Runtime entitlements for Developer ID signed Yore.app releases.
+  Note: Non-sandboxed Developer ID apps have outbound/inbound network access
+  under Hardened Runtime without App Sandbox com.apple.security.network.* keys.
+-->
+<dict>
+  <!-- Required for Bun (JavaScriptCore) JIT and Wasmtime/WebAssembly JIT under Hardened Runtime. -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+
+  <!-- Required for Bun compiled runtime and embedded JIT/WASM executable memory mappings. -->
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+
+  <!-- Required for bun:ffi dlopen of bundled native libraries and system/third-party media plugins. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+
+  <!-- Required under Hardened Runtime for camera access (paired with Info.plist NSCameraUsageDescription). -->
+  <key>com.apple.security.device.camera</key>
+  <true/>
+
+  <!-- Required under Hardened Runtime for microphone access (paired with Info.plist NSMicrophoneUsageDescription). -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+</dict>
+</plist>

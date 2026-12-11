@@ -1,0 +1,83 @@
+name: Linux (Debian) E2E
+
+# Release acceptance lane for Debian on unkernel (#2617). It boots the live
+# published Debian image (https://yore.computer/packages/linux-debian/latest.json),
+# installs a package over the guest uplink, verifies reload persistence and both
+# Reset options, and round-trips through nix-wasm NOMMU, so it runs on pushes
+# to main and manual dispatches rather than the fast PR suite.
+on:
+  workflow_dispatch:
+    inputs:
+      image_origin:
+        description: "Origin serving /packages/linux-debian/latest.json"
+        type: string
+        default: "https://yore.computer"
+      mirror_local:
+        description: "Pre-fetch latest.json and debian.erofs to a local HTTP range mirror"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/linux-debian-e2e.yml"
+      - "scripts/e2e/linux-debian.mjs"
+      - "scripts/e2e/lib/debian-image-mirror.mjs"
+      - "scripts/e2e/lib/linux-app.ts"
+      - "apps/linux/**"
+      - "sdk/lib/linux.ts"
+      - "sdk/lib/linux/internal/**"
+      - "sdk/platform/vendors/unkernel/**"
+      - "sdk/system/packages/internal/linux-debian-channel.ts"
+      - "vendor/unkernel/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-debian-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debian-acceptance:
+    runs-on: [self-hosted, linux, ARM64, lima]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Install agent-browser Chromium
+        run: bunx agent-browser install --with-deps
+      - name: Start YoreOS
+        run: |
+          python3 dev-server.py 8978 &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://127.0.0.1:8978/ && break
+            sleep 1
+          done
+      - name: Debian boot, apt, persistence, reset, and engine-switch acceptance
+        env:
+          IMAGE_ORIGIN: ${{ inputs.image_origin || 'https://yore.computer' }}
+          LINUX_DEBIAN_LOCAL_MIRROR: ${{ inputs.mirror_local && '1' || '0' }}
+          LINUX_DEBIAN_BROWSER_ARGS: "--no-sandbox,--use-angle=swiftshader,--enable-unsafe-swiftshader"
+          LINUX_BOOT_TIMEOUT_MS: "3600000"
+          LINUX_COMMAND_TIMEOUT_MS: "3600000"
+        run: |
+          set -o pipefail
+          mkdir -p linux-debian-artifacts
+          node scripts/e2e/linux-debian.mjs \
+            http://127.0.0.1:8978 "$IMAGE_ORIGIN" linux-debian-artifacts \
+            2>&1 | tee linux-debian-artifacts/run.log
+      - name: Upload screenshots, report, and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-debian-e2e-${{ github.run_id }}
+          path: linux-debian-artifacts/
+          if-no-files-found: error
+          retention-days: 14

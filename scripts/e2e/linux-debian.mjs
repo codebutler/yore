@@ -22,14 +22,17 @@
 // to slow the guest's uplink to a few KB/s.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { startDebianImageMirror } from "./lib/debian-image-mirror.mjs";
 
 const base = new URL(process.argv[2] || "http://127.0.0.1:8977");
-const origin = new URL(process.argv[3] || process.env.DEBIAN_IMAGE_ORIGIN || base.origin).origin;
+const upstreamOrigin = new URL(process.argv[3] || process.env.DEBIAN_IMAGE_ORIGIN || base.origin)
+  .origin;
+const useLocalMirror = process.env.LINUX_DEBIAN_LOCAL_MIRROR === "1";
 const artifacts = resolve(
   process.argv[4] || process.env.LINUX_DEBIAN_ARTIFACTS || join(tmpdir(), "linux-debian-artifacts"),
 );
@@ -229,7 +232,38 @@ async function switchEngine(label, mode) {
 }
 
 let passed = false;
+let failureMessage = "";
+/** @type {Awaited<ReturnType<typeof startDebianImageMirror>> | null} */
+let mirror = null;
+let browserClosed = false;
+
+function closeBrowser() {
+  if (browserClosed) return;
+  browserClosed = true;
+  try {
+    browser("close");
+  } catch {
+    // Already gone.
+  }
+}
+
+for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
+  process.on(signal, () => {
+    closeBrowser();
+    process.exit(128 + (signal === "SIGINT" ? 2 : 15));
+  });
+}
+
 try {
+  let origin = upstreamOrigin;
+  if (useLocalMirror) {
+    console.log(`[linux-debian] prefetching Debian image from ${upstreamOrigin} to local mirror`);
+    mirror = await startDebianImageMirror(upstreamOrigin);
+    origin = mirror.origin;
+    console.log(
+      `[linux-debian] local mirror ready at ${origin} (version ${mirror.version}, ${String(mirror.bytes)} bytes)`,
+    );
+  }
   browser(
     "--args",
     browserArgs,
@@ -299,6 +333,7 @@ try {
   shot("debian-after-switch-back");
   passed = checks.every((c) => c.ok);
 } catch (error) {
+  failureMessage = error instanceof Error ? error.stack || error.message : String(error);
   shot("failure");
   throw error;
 } finally {
@@ -310,11 +345,33 @@ try {
     console.log(
       `  ${t.label}: console ${t.console.toFixed(1)}s, first output ${t.output.toFixed(1)}s, shell answered ${t.seconds.toFixed(1)}s`,
     );
+  try {
+    writeFileSync(
+      join(artifacts, "report.json"),
+      JSON.stringify(
+        {
+          passed,
+          origin: upstreamOrigin,
+          mirrored: useLocalMirror,
+          checks,
+          timings,
+          ...(failureMessage ? { error: failureMessage } : {}),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+  } catch (error) {
+    console.log(`  (writing report.json failed: ${String(error)})`);
+  }
   console.log(`[linux-debian] ${passed ? "PASS" : "FAIL"} (screenshots in ${artifacts})`);
   if (!passed) process.exitCode = 1;
-  try {
-    browser("close");
-  } catch {
-    // Already gone.
+  closeBrowser();
+  if (mirror) {
+    try {
+      await mirror.close();
+    } catch {
+      // Already closed.
+    }
   }
 }

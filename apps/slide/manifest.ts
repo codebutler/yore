@@ -34,6 +34,8 @@ export const manifest = {
     },
   ],
   module: () => import("./index.ts"),
+  worker: new URL("./index.ts", import.meta.url).href,
+  workerWren: true,
 
   // Scriptable surface — see docs/app-isolation.md §4. Verbs act on
   // the frontmost open stack window. Names mirror the in-stack button-script

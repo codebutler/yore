@@ -485,6 +485,14 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 
 - `static new()` (Wren) — `new()`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
 - `static new(_)` (Wren) — `new(profile as "word-processor" or "text-box")`. An empty editor with a profile's look and commands (`word-processor`, the one there is, when none is given: a Wrench form's editor).
+- `allowedLinkSchemes` (Wren) — `allowedLinkSchemes as List(of String)`. Allow links whose URL scheme is in `schemes` (lowercase scheme names). Evaluated synchronously by the host without blocking on the program's thread.
+- `allowedLinkSchemes=(_)` (Wren) — `allowedLinkSchemes=(value as List(of String))`. Allow links whose URL scheme is in `schemes` (lowercase scheme names). Evaluated synchronously by the host without blocking on the program's thread.
+- `handledLinkSchemes` (Wren) — `handledLinkSchemes as List(of String)`. Schemes whose link clicks the program intercepts synchronously (preventing the editor's default navigation) and handles asynchronously in `onLinkClick`.
+- `handledLinkSchemes=(_)` (Wren) — `handledLinkSchemes=(value as List(of String))`. Schemes whose link clicks the program intercepts synchronously (preventing the editor's default navigation) and handles asynchronously in `onLinkClick`.
+- `pastePolicy` (Wren) — `pastePolicy as RichTextPastePolicy or Null`. Declared synchronous paste policy evaluated during keyboard paste so the host can answer without blocking on the program's thread. Pass `null` to clear it.
+- `pastePolicy=(_)` (Wren) — `pastePolicy=(value as RichTextPastePolicy)`. Declared synchronous paste policy evaluated during keyboard paste so the host can answer without blocking on the program's thread. Pass `null` to clear it.
+- `keyPolicy` (Wren) — `keyPolicy as List(of RichTextKeyPolicyRule)`. Declared synchronous keydown verdict rules evaluated on the host before relaying the key to `onKeys`.
+- `keyPolicy=(_)` (Wren) — `keyPolicy=(value as List(of RichTextKeyPolicyRule))`. Declared synchronous keydown verdict rules evaluated on the host before relaying the key to `onKeys`.
 - `checkpointHtml()` → `gui/content.RichTextEditor.checkpointHtml` — `checkpointHtml() as String`. Capture accepted editing work for persistence. Later input belongs to a later checkpoint; callers must retain request order when writing snapshots.
 - `whenPresented()` → `gui/content.RichTextEditor.whenPresented` — `whenPresented()`. Resolve after the editor's initial document has been admitted and presented.
 - `checkpointStandaloneHtml()` → `gui/content.RichTextEditor.checkpointStandaloneHtml` — `checkpointStandaloneHtml() as String`. Await the accepted export snapshot, resolving live theme colors in the host.
@@ -530,6 +538,14 @@ A word processor's page: styled text with headings, lists, links, colours and fl
 - `setEmbedSelected()` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected()`. Selects an embed (null: none).
 - `setEmbedSelected(_)` → `gui/content.RichTextEditor.setEmbedSelected` — `setEmbedSelected(embedId as String)`. Selects an embed (null: none).
 - `setEmbedLayout(_,_)` → `gui/content.RichTextEditor.setEmbedLayout` — `setEmbedLayout(embedId as String, layout as "left" or "right" or "inline") as String`. Float an embed left or right, or put it inline, then await presentation.
+- `allowedLinkSchemes(_)` → `gui/content.RichTextEditor.allowedLinkSchemes` — `allowedLinkSchemes(schemes as List(of String))`. Allow links whose URL scheme is in `schemes` (lowercase scheme names). Evaluated synchronously by the host without blocking on the program's thread.
+- `getAllowedLinkSchemes()` → `gui/content.RichTextEditor.getAllowedLinkSchemes` — `getAllowedLinkSchemes() as List(of String)`. The custom link schemes allowed by `allowedLinkSchemes`.
+- `handledLinkSchemes(_)` → `gui/content.RichTextEditor.handledLinkSchemes` — `handledLinkSchemes(schemes as List(of String))`. Schemes whose link clicks the program intercepts synchronously (preventing the editor's default navigation) and handles asynchronously in `onLinkClick`.
+- `getHandledLinkSchemes()` → `gui/content.RichTextEditor.getHandledLinkSchemes` — `getHandledLinkSchemes() as List(of String)`. The link schemes intercepted by `handledLinkSchemes`.
+- `pastePolicy(_)` → `gui/content.RichTextEditor.pastePolicy` — `pastePolicy(policy as RichTextPastePolicy)`. Declared synchronous paste policy evaluated during keyboard paste so the host can answer without blocking on the program's thread. Pass `null` to clear it.
+- `getPastePolicy()` → `gui/content.RichTextEditor.getPastePolicy` — `getPastePolicy() as RichTextPastePolicy or Null`. The declared paste policy (`pastePolicy`), or null when none is set.
+- `keyPolicy(_)` → `gui/content.RichTextEditor.keyPolicy` — `keyPolicy(rules as List(of RichTextKeyPolicyRule))`. Declared synchronous keydown verdict rules evaluated on the host before relaying the key to `onKeys`.
+- `getKeyPolicy()` → `gui/content.RichTextEditor.getKeyPolicy` — `getKeyPolicy() as List(of RichTextKeyPolicyRule)`. The declared keydown verdict rules (`keyPolicy`).
 - `setEditable(_)` → `gui/content.RichTextEditor.setEditable` — `setEditable(editable as Bool)`. Whether the text can be edited.
 - `isEditable()` → `gui/content.RichTextEditor.isEditable` — `isEditable() as Bool`. Whether the text can be edited (setEditable's value).
 - `hostRect()` → `gui/content.RichTextEditor.hostRect` — `hostRect() as Rect`. Where the editor's page is on screen.
@@ -909,6 +925,23 @@ An embed in the text: its id, what it is, its position and where it is on screen
 - `kind` — `kind as "fancytext" or "clipart" or "picture"`. What it is: a `fancytext` or `clipart`.
 - `from` — `from as Num`. Its position in the text.
 - `rect` — `rect as Rect`. Where it is on screen.
+
+## RichTextPastePolicy (value, import "gui/content")
+
+Declared paste policy evaluated synchronously during keyboard paste.
+
+- `mode` — `mode as "default" or "html" or "plain"`. How non-Shift paste handles clipboard content: - `"default"`: let the editor apply its built-in default - `"html"`: insert `sample.html` when present - `"plain"`: always insert `sample.text` as plain text
+- `plainTextOnShift` — `plainTextOnShift as Bool or Null`. When Shift is held, insert `sample.text` as plain text.
+- `unwrapLinkSchemes` — `unwrapLinkSchemes as List(of String) or Null`. When plain text (without HTML or Shift) is a portable link wrapper (`…#link=<encoded>`), unwrap it to the inner URL if its scheme is in this lowercase list.
+- `requireEditable` — `requireEditable as Bool or Null`. When true, return `"default"` while the editor is read-only.
+
+## RichTextKeyPolicyRule (value, import "gui/content")
+
+One declared synchronous key verdict rule for a RichTextEditor.
+
+- `key` — `key as String`. Key name (`KeyboardEvent.key`, e.g. `"Backspace"`, `"Delete"`).
+- `when` — `when as "always" or "embed-selected" or Null`. Condition evaluated synchronously against the editor's live state.
+- `response` — `response as "consume" or "prevent-default"`. Synchronous verdict returned before the key event is relayed.
 
 ## RichTextInputSample (value, import "gui/content")
 

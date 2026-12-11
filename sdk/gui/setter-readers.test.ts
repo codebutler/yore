@@ -595,6 +595,10 @@ const NO_ROUND_TRIP: Record<
   },
   "RichTextEditor.setEditable":
     "isEditable reads true where none was set; setEditable(true) stores readOnly false, which edits the same",
+  "RichTextEditor.allowedLinkSchemes":
+    "the first non-empty allowedLinkSchemes() wires the url-policy listener; restoring [] keeps the listener and allows no custom schemes",
+  "RichTextEditor.pastePolicy":
+    "the first non-null pastePolicy() wires the paste listener; restoring null keeps the listener and defers to the editor default",
   // --- NO_ROUND_TRIP: Layouts, designers and file views ---
   "Segmented.empty":
     'the first note set gives the control the positioned box its note overlays; putting back "" hides the note and leaves the box, which lays out the same',
@@ -868,6 +872,19 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   "Sidebar.itemLabels": { value: ["one", "two"] },
   "TabbedPane.tabLabels": { value: ["one", "two"] },
   "TabbedPane.value": { value: "sample" },
+  "RichTextEditor.allowedLinkSchemes": { value: ["page", "mail"] },
+  "RichTextEditor.handledLinkSchemes": { value: ["page", "mail"] },
+  "RichTextEditor.pastePolicy": {
+    value: {
+      mode: "html",
+      plainTextOnShift: true,
+      unwrapLinkSchemes: ["page"],
+      requireEditable: true,
+    },
+  },
+  "RichTextEditor.keyPolicy": {
+    value: [{ key: "Backspace", when: "embed-selected", response: "prevent-default" }],
+  },
   "Window.pageSetup": { value: { orientation: "landscape" } },
   "Window.undoHistory": { value: new (await import("./undo-history.ts")).UndoHistory() },
   "Window.titleCommands": { value: ["save", "separator"] },

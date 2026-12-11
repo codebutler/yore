@@ -522,7 +522,9 @@ export function spawnAppWorker(
         | "frame-state"
         | "keymap"
         | "window-chrome"
-        | "window-intent";
+        | "window-intent"
+        | "rich-text-policy"
+        | "edit-takers";
     }
   >;
   const staged = new Map<WindowRef, { updates: WindowUpdate[] }>();
@@ -1340,6 +1342,14 @@ export function spawnAppWorker(
       case "window-intent":
         shadows.get(message.window)?.applyWindowIntent(message.intent);
         return;
+      case "rich-text-policy":
+        shadows.get(message.window)?.applyRichTextPolicy(message.id, message.policy);
+        return;
+      case "edit-takers":
+        shadows
+          .get(message.window)
+          ?.applyEditTakers(message.focusedId, message.operations, message.claimsEditingKeys);
+        return;
     }
   };
 
@@ -1358,6 +1368,8 @@ export function spawnAppWorker(
       case "keymap":
       case "window-chrome":
       case "window-intent":
+      case "rich-text-policy":
+      case "edit-takers":
         if (
           staged.has(message.window) &&
           message.kind === "command" &&

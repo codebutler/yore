@@ -42,6 +42,8 @@ import type { CodeEditorHistory } from "../../platform/renderer/code-editor-cont
 import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
 import type { HistoryLabel, HistoryTimeline } from "./history-timeline.ts";
+import type { RichTextDeclaredPolicy } from "./rich-text-policy.ts";
+import type { EditOperation } from "./widgets/widget.ts";
 
 export interface MirroredMenu {
   readonly token: number;
@@ -245,6 +247,23 @@ export type WorkerMessage =
       readonly kind: "window-intent";
       readonly window: WindowRef;
       readonly intent: WorkerChromeIntent;
+    }
+  /** Declared synchronous verdict policies for a RichTextEditor (§ 5.1 / § 5.3). */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-policy";
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+      readonly policy: RichTextDeclaredPolicy;
+    }
+  /** Standard Edit operations offered by the focused worker widget subtree. */
+  | {
+      readonly seq: number;
+      readonly kind: "edit-takers";
+      readonly window: WindowRef;
+      readonly focusedId: WidgetId | null;
+      readonly operations: readonly EditOperation[];
+      readonly claimsEditingKeys: boolean;
     }
   /** An answer to a main → worker `rpc`. */
   | {
@@ -737,6 +756,28 @@ export type MainMessage =
       readonly kind: "result";
       readonly to: number;
       readonly result: RenderResult;
+    }
+  /** Settled outcome of an async RichTextEditor task command. */
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: true;
+      readonly value: unknown;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "rich-text-task-result";
+      readonly to: number;
+      readonly ok: false;
+      readonly error: string;
+    }
+  /** Focused widget inside a window, mirrored from main's focus scope. */
+  | {
+      readonly seq: number;
+      readonly kind: "focus-owner";
+      readonly window: WindowRef;
+      readonly id: WidgetId | null;
     }
   /** Main applied the worker's `patches` message `handled`. */
   | {

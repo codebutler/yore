@@ -776,6 +776,8 @@ export async function nameDocumentVersion(
   vid?: number,
   current?: string | null,
 ): Promise<void> {
+  const remote = documentsWorkerTransport();
+  if (remote) return remote.nameDocumentVersion(win, vid, current);
   const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   const name = await promptDialog(
@@ -814,6 +816,8 @@ export async function restoreDocumentVersion(
   ts: number,
   name?: string | null,
 ) {
+  const remote = documentsWorkerTransport();
+  if (remote) return remote.restoreDocumentVersion(win, vid, ts, name);
   const inode = windowSystem(win).instanceKey();
   if (!inode) return;
   const cfg = documentCfgs.get(win);

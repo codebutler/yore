@@ -8,6 +8,7 @@
 
 import {
   hasPdfExportHost,
+  pdfFromImageSources as hostPdfFromImageSources,
   pdfFromSheet as hostPdfFromSheet,
   pdfFromText as hostPdfFromText,
 } from "../platform/pdf-export.ts";
@@ -36,6 +37,7 @@ export async function pdfFromSheet(
 export async function pdfFromImageSources(
   sources: Array<{ img: string; width: number; height: number }>,
 ): Promise<Blob> {
+  if (hasPdfExportHost()) return hostPdfFromImageSources(sources);
   const mod = await import("../platform/vendors/pdf-export.ts");
   return mod.pdfFromImageSources(sources);
 }

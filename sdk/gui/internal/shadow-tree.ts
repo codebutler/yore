@@ -42,11 +42,20 @@ import { isEditingChord } from "./edit-operations.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { holdWindowPresentation, windowPresentationHeld } from "../../platform/window-work.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
-import { answerSyncRectRead } from "./app-worker-sync-read.ts";
+import {
+  answerSyncRectRead,
+  answerSyncValueError,
+  answerSyncValueNone,
+  answerSyncValueRead,
+  answerSyncValueRetry,
+  encodeSyncRenderResult,
+} from "./app-worker-sync-read.ts";
+import type { EditingSessionId } from "./editing-session-contract.ts";
 import { windowSystem, type Window, type WorkerChromeIntent } from "./widgets/window.ts";
 import { Command } from "../commands.ts";
 import { ToolbarItem } from "../toolbar-item.ts";
 import { Menu } from "./menu-tree.ts";
+import { PaletteSearch } from "./palette-search.ts";
 import { Widget } from "./widgets/widget.ts";
 import { WebView } from "./widgets/web-view.ts";
 import type { ContentState } from "../../platform/renderer/types.ts";
@@ -86,6 +95,13 @@ export interface ShadowTreeOptions {
   /** Cross-tree lookup for `outside-press` target widget ids (e.g. a trigger
    *  button in a parent window when an overlay is open). */
   readonly resolveMainId?: (mainId: WidgetId) => WidgetId | undefined;
+  /** Optional retry cache for variable-length synchronous binary/JSON reads. */
+  readonly storeSyncRetry?: (payload: {
+    readonly kind: number;
+    readonly bytes: Uint8Array;
+    readonly meta0: number;
+    readonly meta1: number;
+  }) => number;
   readonly trace?: boolean;
 }
 
@@ -205,13 +221,18 @@ export class ShadowTree {
   readonly #post: ShadowPost;
   readonly #beforeRelay?: (tree: ShadowTree) => void;
   readonly #resolveMainId?: (mainId: WidgetId) => WidgetId | undefined;
+  readonly #storeSyncRetry?: ShadowTreeOptions["storeSyncRetry"];
   readonly #trace: boolean;
+  readonly #editingSessionTokens = new WeakMap<EditingSessionId, number>();
+  readonly #editingSessionsByToken = new Map<number, EditingSessionId>();
+  #nextEditingSessionToken = 0;
   /** The worker's id → main's node (the content root maps to the real Window). */
   readonly #byWorker = new Map<WidgetId, WidgetNode>();
   /** Main's id → the worker's. */
   readonly #byMain = new Map<WidgetId, WidgetId>();
   readonly #mirroredCommands = new Map<string, Command>();
   readonly #mirroredItems = new Map<string, ToolbarItem>();
+  readonly #mirroredPaletteSearches = new Map<number, PaletteSearch>();
   readonly #mirroredMenus = new Map<string, Menu>();
   readonly #menuTokens = new Map<string, number>();
   readonly #menuOpenWired = new Set<string>();
@@ -268,6 +289,7 @@ export class ShadowTree {
     this.#post = options.post;
     this.#beforeRelay = options.beforeRelay;
     this.#resolveMainId = options.resolveMainId;
+    this.#storeSyncRetry = options.storeSyncRetry;
     this.#trace = options.trace === true;
     this.#relay("change");
     this.#relay("input");
@@ -308,18 +330,21 @@ export class ShadowTree {
       const system = windowSystem(this.window);
       for (const id of this.#mirroredItems.keys()) system.removeWorkerToolbarItem(id);
       system.applyWorkerToolbar(null, true);
+      system.setPaletteSearches([]);
       this.window.titleCommands([]);
     }
     this.#byWorker.clear();
     this.#byMain.clear();
     this.#mirroredCommands.clear();
     this.#mirroredItems.clear();
+    this.#mirroredPaletteSearches.clear();
     this.#mirroredMenus.clear();
     this.#menuTokens.clear();
     this.#menuOpenWired.clear();
     this.#toolbarRoots.clear();
     this.#generations.clear();
     this.#controls.clear();
+    this.#editingSessionsByToken.clear();
   }
 
   /** The current frame mirror, for the mount reply. */
@@ -477,6 +502,40 @@ export class ShadowTree {
       } else item.content(null);
     }
     system.syncMirroredToolbarContent();
+    const rawSearches = mirror.paletteSearches ?? [];
+    const seenSearchIds = new Set<number>();
+    const mirroredSearches: PaletteSearch[] = [];
+    for (const spec of rawSearches) {
+      seenSearchIds.add(spec.id);
+      let search = this.#mirroredPaletteSearches.get(spec.id);
+      if (!search) {
+        const searchId = spec.id;
+        search = new PaletteSearch(spec.prefix, spec.placeholder)
+          .onItemsNeeded(() => {
+            this.#postAfterEvents({
+              kind: "palette-search-needed",
+              window: this.ref,
+              searchId,
+            });
+          })
+          .onPick(({ id }) => {
+            this.#postAfterEvents({
+              kind: "palette-search-pick",
+              window: this.ref,
+              searchId,
+              itemId: id,
+            });
+          });
+        this.#mirroredPaletteSearches.set(spec.id, search);
+      }
+      search.items(spec.items);
+      search.empty(spec.empty);
+      mirroredSearches.push(search);
+    }
+    for (const id of Array.from(this.#mirroredPaletteSearches.keys())) {
+      if (!seenSearchIds.has(id)) this.#mirroredPaletteSearches.delete(id);
+    }
+    system.setPaletteSearches(mirroredSearches);
   }
 
   applyWindowIntent(intent: WorkerChromeIntent): void {
@@ -908,6 +967,22 @@ export class ShadowTree {
           return mapped === undefined ? [] : [mapped];
         }),
       };
+    else if (relayed.type === "code-editor-chrome") {
+      const session = relayed.chrome.session;
+      let token = this.#editingSessionTokens.get(session);
+      if (token === undefined) {
+        token = ++this.#nextEditingSessionToken;
+        this.#editingSessionTokens.set(session, token);
+        this.#editingSessionsByToken.set(token, session);
+      }
+      relayed = {
+        ...relayed,
+        chrome: {
+          ...relayed.chrome,
+          session: token as unknown as EditingSessionId,
+        },
+      };
+    }
     this.#pendingEvents.push({ event: relayed, route });
     if (interactive && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
@@ -1122,11 +1197,9 @@ export class ShadowTree {
     if (!win) return;
     let first = true;
     const stop: SignalDispose = effect(() => {
-      // Each is reactive on the frame state tick; the mirror itself is the
-      // window system's accepted state.
-      win.isShowing();
-      win.isSuspended();
-      win.isActive();
+      // Subscribe to every frame-state publication (active, minimized, visible,
+      // maximized, collapsed, closed, pinned, unsaved, attention).
+      windowSystem(win).watchFrameState();
       if (first) {
         first = false;
         return;
@@ -1148,11 +1221,36 @@ export class ShadowTree {
   }
 
   /** A frame command the worker's Window sent. */
-  applyFrameCommand(command: RemoteFrameCommand): void {
+  applyFrameCommand(command: RemoteFrameCommand, sync?: SharedArrayBuffer): void {
     const win = this.window;
-    if (this.#disposed || !win || win.lifecycle !== "mounted") return;
+    if (this.#disposed || !win || win.lifecycle !== "mounted") {
+      if (sync) answerSyncRectRead(sync, { type: "none" });
+      return;
+    }
     const system = windowSystem(win);
     switch (command.type) {
+      case "read-frame": {
+        if (!sync) break;
+        let result: RenderResult = { type: "none" };
+        try {
+          const frame = win.frame();
+          result = {
+            type: "rect",
+            rect: {
+              left: frame.left,
+              top: frame.top,
+              right: frame.left + frame.width,
+              bottom: frame.top + frame.height,
+              width: frame.width,
+              height: frame.height,
+            },
+          };
+        } catch {
+          result = { type: "none" };
+        }
+        answerSyncRectRead(sync, result);
+        break;
+      }
       case "set-title":
         win.title(command.title);
         break;
@@ -1180,15 +1278,48 @@ export class ShadowTree {
     }
   }
 
+  #answerSyncValue(sync: SharedArrayBuffer, run: () => RenderResult): void {
+    try {
+      const result = run();
+      const encoded = encodeSyncRenderResult(result);
+      if (!encoded) {
+        answerSyncValueNone(sync);
+        return;
+      }
+      if (answerSyncValueRead(sync, encoded.kind, encoded.bytes, encoded.meta0, encoded.meta1))
+        return;
+      if (this.#storeSyncRetry) {
+        const retryId = this.#storeSyncRetry(encoded);
+        answerSyncValueRetry(sync, retryId, encoded.bytes.byteLength);
+        return;
+      }
+      answerSyncValueError(
+        sync,
+        `app worker sync read exceeded buffer (${String(encoded.bytes.byteLength)} bytes)`,
+      );
+    } catch (error) {
+      answerSyncValueError(sync, error instanceof Error ? error.message : String(error));
+    }
+  }
+
   /** Renderer commands from the worker. A synchronous geometry read always
    * measures the live shadow, including its current position after moves and
    * scrolls; it never changes the widget's resize subscription. */
   applyCommand(command: RemoteWidgetCommand, seq: number, sync?: SharedArrayBuffer): void {
-    const read = command.type === "measure" || command.type === "measure-layout";
+    const rectRead = command.type === "measure" || command.type === "measure-layout";
     const unavailable = () => {
-      if (!read) return;
-      if (sync) answerSyncRectRead(sync, { type: "none" });
-      else this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+      if (rectRead) {
+        if (sync) answerSyncRectRead(sync, { type: "none" });
+        else this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+      } else if (sync) {
+        answerSyncValueNone(sync);
+      } else if (
+        command.type === "print" ||
+        command.type === "when-ready" ||
+        (command.type === "vector-canvas" && command.action.type === "rasterize")
+      ) {
+        this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+      }
     };
     if (this.#disposed) {
       unavailable();
@@ -1250,11 +1381,109 @@ export class ShadowTree {
       case "release-pointer":
         node.releasePointer(command.pointerId);
         break;
+      case "canvas-surface":
+        if (sync) {
+          this.#answerSyncValue(
+            sync,
+            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
+          );
+        } else {
+          node._root?.command({ ...command, id: node.id });
+        }
+        break;
+      case "vector-canvas":
+        if (command.action.type === "measure" && sync) {
+          this.#answerSyncValue(
+            sync,
+            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
+          );
+        } else if (command.action.type === "rasterize") {
+          const result = node._root?.command({ ...command, id: node.id });
+          if (result?.type === "vector-canvas-png") {
+            void result.bytes.then(
+              (bytes) => {
+                if (!this.#disposed) {
+                  this.#postAfterEvents({
+                    kind: "result",
+                    to: seq,
+                    result: { type: "canvas-bytes", bytes },
+                  });
+                }
+              },
+              () => {
+                if (!this.#disposed) {
+                  this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+                }
+              },
+            );
+          } else {
+            this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+          }
+        } else {
+          node._root?.command({ ...command, id: node.id });
+        }
+        break;
+      case "when-ready": {
+        const ready = node._root?.whenReady(node.id) ?? Promise.resolve();
+        void ready.then(
+          () => {
+            if (!this.#disposed) {
+              this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+            }
+          },
+          () => {
+            if (!this.#disposed) {
+              this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+            }
+          },
+        );
+        break;
+      }
+      case "print": {
+        const result = node._root?.command({ ...command, id: node.id });
+        if (result?.type === "print-task") {
+          void result.value.finally(() => {
+            if (!this.#disposed) {
+              this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+            }
+          });
+        } else {
+          this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
+        }
+        break;
+      }
       case "code-editor":
-        node._root?.command({ ...command, id: node.id });
+        if (sync) {
+          this.#answerSyncValue(
+            sync,
+            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
+          );
+          if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
+          if (this.#pendingEvents.length > 0) this.#postEvents();
+        } else {
+          node._root?.command({ ...command, id: node.id });
+          if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
+          if (this.#pendingEvents.length > 0) this.#postEvents();
+        }
+        break;
+      case "editing": {
+        const rawSession = command.request.session as unknown;
+        let resolvedRequest = command.request;
+        if (typeof rawSession === "number") {
+          const session = this.#editingSessionsByToken.get(rawSession);
+          if (!session) break;
+          resolvedRequest = { ...command.request, session };
+        }
+        try {
+          node._root?.editing(node.id, resolvedRequest);
+          node._root?.queue({ type: "content", id: node.id, changes: {} });
+        } catch (error) {
+          flagLog(APP_WORKER_DEBUG, "apps-worker", "editing failed", String(error));
+        }
         if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
         if (this.#pendingEvents.length > 0) this.#postEvents();
         break;
+      }
       case "web-view-post-message":
         if (node instanceof WebView) {
           node.postMessageWithTransfer(command.message, command.transfer);

@@ -8,6 +8,8 @@
 import { promiseFrom } from "../../../../std/promise.ts";
 import { Color } from "../../../../std/color.ts";
 import { bindClipboardHost, type ClipboardData } from "../../../../platform/clipboard.ts";
+import { bindCanvasImageHost } from "../../../../platform/canvas.ts";
+import { pngDataUrlFromRgba } from "../../../../platform/pixels-png.ts";
 import { bindPageHost } from "../../../../platform/lifecycle.ts";
 import { bindPdfExportHost } from "../../../../platform/pdf-export.ts";
 import {
@@ -89,6 +91,10 @@ import type { RosterEntry } from "../../../presence/internal/roster.ts";
 import { setWindowsWorkerTransport } from "../../../windows/internal/transport.ts";
 import type { WindowHistory, WindowRevert } from "../../../windows/internal/window-policy-state.ts";
 import { setClipboardWorkerTransport } from "../../../clipboard/internal/transport.ts";
+import { setAudioWorkerTransport } from "../../../audio/internal/transport.ts";
+import { setUrlsWorkerTransport } from "../../../urls/internal/transport.ts";
+import { setFileOpenerWorkerTransport } from "../../../files/internal/opener-transport.ts";
+import { setDropletWorkerTransport } from "../../../scripting/internal/droplet-transport.ts";
 import { setDocumentsWorkerTransport } from "../../../documents/internal/transport.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import { setDialogWorkerTransport } from "../../../dialog/internal/transport.ts";
@@ -268,6 +274,52 @@ export function installWorkerServiceProxies(options: {
     bindPdfExportHost({
       text: (text) => call<Blob>("pdfExport", "text", [text]),
       sheet: (sheet, opts) => call<Blob>("pdfExport", "sheet", [sheet, opts ?? {}]),
+      imageSources: (sources) => call<Blob>("pdfExport", "imageSources", [[...sources]]),
+    }),
+  );
+
+  // ── CanvasImageHost (`measureImage` via main; `dataUrlFromPixels` pure) ─
+  cleanups.push(
+    bindCanvasImageHost({
+      dataUrlFromPixels: (data) => pngDataUrlFromRgba(data.width, data.height, data.data),
+      measureImage: (src) =>
+        call<{ width: number; height: number }>("canvasImage", "measureImage", [src]),
+    }),
+  );
+
+  // ── Audio beep/tone, URL dispatch, file opener & droplet transports ───
+  if (environment.hasAudio !== false) {
+    cleanups.push(
+      setAudioWorkerTransport({
+        beep: (opts) => {
+          void call("audio", "beep", [opts ?? {}]).catch(() => undefined);
+        },
+        tone: (opts) => {
+          void call("audio", "tone", [opts ?? {}]).catch(() => undefined);
+        },
+      }),
+    );
+  }
+  cleanups.push(
+    setUrlsWorkerTransport({
+      dispatchUrl: (raw) => call<boolean>("urls", "dispatchUrl", [raw]),
+    }),
+  );
+  cleanups.push(
+    setFileOpenerWorkerTransport({
+      openEntry: (entry, parent) => {
+        const parentRef = parent && typeof parent === "object" ? windowRefOf(parent) : null;
+        return call("files", "openEntry", [entry ?? null, parentRef]);
+      },
+      openEntryWith: (appId, entry, parent) => {
+        const parentRef = parent && typeof parent === "object" ? windowRefOf(parent) : null;
+        return call("files", "openEntryWith", [appId, entry ?? null, parentRef]);
+      },
+    }),
+  );
+  cleanups.push(
+    setDropletWorkerTransport({
+      saveAsDroplet: (inode) => call<string>("droplets", "saveAsDroplet", [inode]),
     }),
   );
 
@@ -1092,6 +1144,7 @@ export function installWorkerServiceProxies(options: {
     { readonly history: WindowHistory; readonly unsub: () => void }
   >();
   const windowReverts = new Map<WindowRef, WindowRevert>();
+  const windowOwners = new WeakMap<Window, Window>();
   const snapshotHistory = (history: WindowHistory): WorkerWindowHistoryState => ({
     canUndo: history.canUndo(),
     canRedo: history.canRedo(),
@@ -1139,6 +1192,19 @@ export function installWorkerServiceProxies(options: {
         if (ref !== null) void call("windows", "setDirty", [ref, dirty]).catch(() => undefined);
       },
       frontmostAppWindow: (_app) => frontmostWindow(),
+      setOwner: (owned, owner, opts) => {
+        windowOwners.set(owned, owner);
+        const ownedRef = windowRefOf(owned);
+        const ownerRef = windowRefOf(owner);
+        if (ownedRef !== null && ownerRef !== null) {
+          void call("windows", "setOwner", [ownedRef, ownerRef, opts ?? {}]).catch(() => undefined);
+        }
+      },
+      ownerOf: (win) => windowOwners.get(win) ?? null,
+      bringToFront: (win) => {
+        const ref = windowRefOf(win);
+        if (ref !== null) void call("windows", "bringToFront", [ref]).catch(() => undefined);
+      },
       setWindowHistory: (win, history) => {
         const ref = windowRefOf(win);
         if (ref === null) return;
@@ -1190,12 +1256,14 @@ export function installWorkerServiceProxies(options: {
     (win: Window, format: string) => Promise<unknown>,
     number
   >();
+  const docTemplateBodyHandlers = new Map<number, () => unknown>();
+  const docTemplateBodyByFn = new WeakMap<() => unknown, number>();
+  const docSourceListHandlers = new Map<number, () => Promise<readonly unknown[]>>();
+  const docSourceListBySource = new WeakMap<object, number>();
+  const docHelpHandlers = new Map<number, () => void>();
+  const docHelpByFn = new WeakMap<() => void, number>();
+  const docHistoryHosts = new Map<WindowRef, () => void>();
   const serializeDocumentCfg = (cfg: DocumentCfg): WorkerDocumentCfg => {
-    if (cfg.sources !== undefined || cfg.templates !== undefined || cfg.help !== undefined) {
-      throw new Error(
-        `Custom document sources/templates/help are not supported in an app worker yet (${cfg.app})`,
-      );
-    }
     let openId = docOpenByFn.get(cfg.open);
     if (openId === undefined) {
       openId = ++nextDocCallbackId;
@@ -1230,6 +1298,46 @@ export function installWorkerServiceProxies(options: {
         ...(cfg.exporter.recovery ? { recovery: cfg.exporter.recovery } : {}),
       };
     }
+    const templates = cfg.templates?.map((template) => {
+      let draftBodyId: number | undefined;
+      if (template.draftBody) {
+        draftBodyId = docTemplateBodyByFn.get(template.draftBody);
+        if (draftBodyId === undefined) {
+          draftBodyId = ++nextDocCallbackId;
+          docTemplateBodyByFn.set(template.draftBody, draftBodyId);
+          docTemplateBodyHandlers.set(draftBodyId, template.draftBody);
+        }
+      }
+      return {
+        id: template.id,
+        title: template.title,
+        ...(template.description !== undefined ? { description: template.description } : {}),
+        icon: template.icon,
+        ...(draftBodyId !== undefined ? { draftBodyId } : {}),
+      };
+    });
+    const sources = cfg.sources?.map((source) => {
+      let listId = docSourceListBySource.get(source);
+      if (listId === undefined) {
+        listId = ++nextDocCallbackId;
+        docSourceListBySource.set(source, listId);
+        docSourceListHandlers.set(listId, () => source.list());
+      }
+      return {
+        id: source.id,
+        label: source.label,
+        listId,
+      };
+    });
+    let helpId: number | undefined;
+    if (cfg.help) {
+      helpId = docHelpByFn.get(cfg.help);
+      if (helpId === undefined) {
+        helpId = ++nextDocCallbackId;
+        docHelpByFn.set(cfg.help, helpId);
+        docHelpHandlers.set(helpId, cfg.help);
+      }
+    }
     const draftBody =
       cfg.draftBody === undefined
         ? undefined
@@ -1247,6 +1355,9 @@ export function installWorkerServiceProxies(options: {
       ...(cfg.fileAccept !== undefined ? { fileAccept: cfg.fileAccept } : {}),
       ...(cfg.startFolder !== undefined ? { startFolder: cfg.startFolder } : {}),
       ...(draftBody !== undefined ? { draftBody } : {}),
+      ...(templates !== undefined ? { templates } : {}),
+      ...(sources !== undefined ? { sources } : {}),
+      ...(helpId !== undefined ? { helpId } : {}),
       ...(beforeCloseId !== undefined ? { beforeCloseId } : {}),
       ...(exporter !== undefined ? { exporter } : {}),
       openId,
@@ -1296,6 +1407,23 @@ export function installWorkerServiceProxies(options: {
       },
       markRestoredEdited: (cfg, id, add) =>
         callVoid("documents", "markRestoredEdited", [cfg, id, add]),
+      nameDocumentVersion: (win, vid, current) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return Promise.resolve();
+        return callVoid("documents", "nameVersion", [ref, vid ?? null, current ?? null]);
+      },
+      restoreDocumentVersion: (win, vid, ts, name) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return Promise.resolve();
+        return callVoid("documents", "restoreVersion", [ref, vid, ts, name ?? null]);
+      },
+      setDocumentHistoryHost: (win, show) => {
+        const ref = windowRefOf(win);
+        if (ref === null) return;
+        if (show) docHistoryHosts.set(ref, show);
+        else docHistoryHosts.delete(ref);
+        void call("documents", "setHistoryHost", [ref, Boolean(show)]).catch(() => undefined);
+      },
     }),
   );
 
@@ -1960,6 +2088,27 @@ export function installWorkerServiceProxies(options: {
           await revert.apply?.();
           return undefined;
         }
+        case "history-host-show": {
+          docHistoryHosts.get(callback.window)?.();
+          return undefined;
+        }
+        case "template-draft-body": {
+          const handler = docTemplateBodyHandlers.get(callback.callbackId);
+          return handler ? await handler() : undefined;
+        }
+        case "source-list": {
+          const handler = docSourceListHandlers.get(callback.callbackId);
+          return handler ? [...(await handler())] : [];
+        }
+        case "document-help": {
+          docHelpHandlers.get(callback.callbackId)?.();
+          return undefined;
+        }
+        case "document-open": {
+          const handler = docOpenHandlers.get(callback.openId);
+          if (handler) await handler(callback.path);
+          return undefined;
+        }
       }
     },
     handleCodeEditorCollabUpdate(id, update) {
@@ -2028,6 +2177,10 @@ export function installWorkerServiceProxies(options: {
       docOpenHandlers.clear();
       docBeforeCloseHandlers.clear();
       docExportBuildHandlers.clear();
+      docTemplateBodyHandlers.clear();
+      docSourceListHandlers.clear();
+      docHelpHandlers.clear();
+      docHistoryHosts.clear();
       for (const entry of windowHistories.values()) entry.unsub();
       windowHistories.clear();
       windowReverts.clear();

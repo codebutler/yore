@@ -831,8 +831,9 @@ all eight Stage 3 Settings panels (`settings-security`,
 `settings-display`, `settings-network`, `settings-yorenet`), the four
 Stage 4a desktop apps (`usage`, `cards`, `help`, `viewer`), the four
 Stage 4b desktop apps (`omnia`, `beacon`, `mail`, `calendar`, plus
-`settings-sync` Folder Sync v2 worker verification), and the two Stage 6a
-document editors (`text`, `sheet`)
+`settings-sync` Folder Sync v2 worker verification), the two Stage 6a
+document editors (`text`, `sheet`), and the four Stage 6b-1 graphics &
+scripting editors (`brush`, `burst`, `scribe`, `wrench`)
 run in their workers by default. Native Calc is only the protocol test harness:
 the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 
@@ -857,13 +858,13 @@ the registered Calc is a `.wap` and runs in Wrench's VM worker (§ 11).
 | Atlas | Main for now — package installation and dialogs are main services without worker proxies. |
 | Viewer | **Worker by default** (#2703, Stage 4a) — uses proxied `PdfEngine` (`pdf.*` + `pdf-password` prompt), proxied `MeshHost` (`mesh.*` + `mesh-event` for 3D `.obj` `MeshView`), `vfs.watch`/`unwatch` (`vfs-watch-event` for `followById`), read-only `DocumentCfg` + `documents.*` (`choose`/`launch`/`document-open`), `bindWindowMounts`, and `windows.*` single/group lifecycle RPCs. |
 | Text | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` + bidirectional `document-callback` (`beforeClose`, `exporter`, `draftBody`), mirrored `WindowHistory` / `WindowRevert` and document dirty/save-failure/participant state, `CodeEditor` history mirroring (`code-editor-history`), `CodeEditor.collaboration` Yjs CRDT + awareness worker↔main mirror, YoreLink over `rooms.*` + `identity.signSystem`, `clipboard.copyText` portable-link wrapping, main-thread `pdfExport.text`, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, `MirroredMenu.trailingIcon`, and awaited `scripting.ts` verbs. |
-| Page | Main for now (deferred from Stage 6a) — requires a full `RichTextEditor` worker protocol (42 command actions across async tasks, synchronous reads, and writes currently unbridged in `RemoteRoot`/`ShadowTree`) plus redesigning its five synchronous browser-event verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`, `onContextMenu`, § 5.1/§ 5.3) into declared policies, `PrintHost` (`print` command), and `urls.dispatchUrl`. |
+| Page | Main for now (deferred to Stage 6b-2) — requires a full `RichTextEditor` worker protocol (42 command actions across async tasks, synchronous reads, and writes currently unbridged in `RemoteRoot`/`ShadowTree`) plus redesigning its five synchronous browser-event verdict hooks (`onCustomLinkPolicy`, `onPaste`, `onLinkClick`, `onKeys`, `onContextMenu`, § 5.1/§ 5.3) into declared policies (`PrintHost` and `urls.dispatchUrl` are now bridged as of Stage 6b-1). |
 | Sheet | **Worker by default** (#2703, Stage 6a) — uses writable `DocumentCfg` (`draftBody`, CSV/PDF `exporter`), main-thread `pdfExport.sheet` (`PdfExportHost.sheet`), mirrored `WindowHistory` (with timeline/undo/redo) / `WindowRevert`, document dirty/save-failure state, synchronous SAB `isWritablePath` + `{ window }` VFS ref rehydration, YoreLink over `rooms.*` + `identity.signSystem`, and `openUrl` `URL` rehydration. |
-| Slide | Main for now (deferred from Stage 6a) — depends on `RichTextEditor` (`SlideObjectView` in-place text editing, shared with Page), `CanvasDrawing` synchronous pixel commands (`SlidePaintLayer` `decodeImage`/`readPixels`/`writePixels`/`encodePng`, shared with Brush), `CodeEditor` language-service / `EditorChromeWidgets` / conditional `keyboard-grab` fixes (button script editor, shared with Burst/Scribe/Wrench), `PrintHost` (`print` command), plus `bindWasmHost`, `audio.beep`, `canvas.measureImage`, `urls.dispatchUrl`, `files.openEntry`, `Window.sizeToContent()`, and caching `Artboard` per-mousemove `rect()` reads. |
-| Brush | Main for now — document windows, DesignSurface and live Y.Doc binding need window, design and collaboration bridges. |
-| Burst | Main for now — document windows, CodeEditor and live Y.Doc binding need instance-window and editing/collaboration bridges. |
-| Scribe | Main for now — its document/instance windows and scripting runtime have no worker bridge. |
-| Wrench | Main for now — document/editor windows, CodeEditor, collaboration and scripting/compile services need multiple unimplemented worker bridges. Its hosted `.wap` apps already run in their own VM worker. |
+| Slide | Main for now (deferred to Stage 6b-2) — depends on `RichTextEditor` (`SlideObjectView` in-place text editing, shared with Page) and caching `Artboard` per-mousemove `rect()` reads (`CanvasDrawing` sync pixel bridge, `CodeEditor` / `EditorChromeWidgets` / conditional `keyboard-grab`, `PrintHost`, `bindWasmHost`, `audio.beep`, `canvas.measureImage`, `urls.dispatchUrl`, `files.openEntry`, and `Window.sizeToContent()` are now bridged as of Stage 6b-1). |
+| Brush | **Worker by default** (#2703, Stage 6b-1) — uses the `CanvasDrawing` SAB synchronous pixel command bridge (`decodeImage`/`readPixels`/`writePixels`/`encodePng` with growable SAB overflow retry and async `when-ready`), `PdfExportHost.imageSources`, `Window.sizeToContent()` live `read-frame`, `lifecycle.onSuspend`, writable `DocumentCfg`, and mirrored `WindowHistory`/`WindowRevert`. |
+| Burst | **Worker by default** (#2703, Stage 6b-1) — uses `VectorCanvas` sync `measure` + async `rasterize` (`vector-canvas-png`), `canvasImage.measureImage`, `PrintHost` (`print` command), `WindowHost` / `DockFloatHost` (`windows.{setOwner,bringToFront}`), `CodeEditor` + `EditorChromeWidgets` + conditional `keyboard-grab`, writable `DocumentCfg`, and mirrored `WindowHistory`/`WindowRevert`. |
+| Scribe | **Worker by default** (#2703, Stage 6b-1) — uses `workerWren: true` (`sdk/wren/bootstrap-worker-bindings.ts` binding `fullGeneratedBindings` and `wrenWorkers` with `useBlobModuleWorkerShim` for nested VM workers under the service worker), `bindWasmHost`, `CodeEditor` live sync reads + `RemoteRoot.editing()` session tokenization + conditional `keyboard-grab` + `EditorLanguageService` worker factory, `audio.{beep,tone}`, `droplets.saveAsDroplet`, `documentHistory` (`nameVersion`/`restoreVersion`/`setHistoryHost`), and `WindowHost` / `DockFloatHost`. |
+| Wrench | **Worker by default** (#2703, Stage 6b-1) — uses `workerWren: true`, `DocumentCfg` `templates`/`sources`/`help` + awaited `document-open`, `PaletteSearch` chrome mirroring (`palette-search-needed`/`pick`), `WindowHost` (`mountExistingWindow`, `sheetRef`, live `Form` windows, `ShadowTree.#mirrorFrame` `watchFrameState` fix), `DockFloatHost`, `urls.dispatchUrl`, `files.{openEntry,openEntryWith}`, `PrintHost`, `CodeEditor` + `EditorChromeWidgets` + conditional `keyboard-grab`, and awaited `apps/wrench/scripting.ts` verbs. Its hosted `.wap` apps run in their own VM worker. (Note: running a `target.kind === "terminal"` project inside Wrench still reaches `loadAppModule("terminal")` until Terminal exposes a cross-process client API.) |
 
 The apps explicitly excluded above also have individual reasons:
 
@@ -2253,8 +2254,80 @@ To support Glyphs and the Stage 3a Settings panels without touching core
      `files.openEntry`, `Window.sizeToContent()`, and caching `Artboard`
      per-mousemove `rect()` reads.
 
+### Migrated in Stage 6b-1 (`brush`, `burst`, `scribe`, `wrench`)
+
+- **Stage 6b-1 (shipped, worker by default):** `brush`, `burst`, `scribe`,
+  `wrench`. Verified end-to-end in real Bun `Worker` tests
+  (`sdk/system/apps/internal/worker/worker-stage6b1-apps.test.ts`), unit tests
+  (`sdk/gui/internal/remote-root.test.ts`), and interactively in `agent-browser`
+  on both default DOM and `?renderer=skia` renderers with all four workers
+  running simultaneously, zero page errors, and zero worker stalls.
+- **New worker bridges and shared infrastructure (also unblocking Stage 6b-2):**
+  - **`CanvasDrawing` SAB synchronous pixel command bridge & async `when-ready`
+    (`sdk/gui/internal/app-worker-sync-read.ts`, `RemoteRoot`, `ShadowTree`):**
+    Adds a growable SharedArrayBuffer sync-value read protocol (`sync-read-retry`
+    when pixel/PNG payloads exceed the initial SAB capacity) for `CanvasDrawing`
+    `decode-image`, `read-pixels`, `write-pixels`, and `encode-png`, plus
+    `RemoteWidgetCommand` `when-ready` so `canvasWhenReady(canvas)` genuinely
+    awaits main's renderer surface initialization (e.g., `DomCanvasSurface`
+    CanvasKit startup) rather than only patch acknowledgment. Also adds
+    `PdfExportHost.imageSources` (`pdfExport.imageSources`) for Brush PDF export
+    and `canvasImage.measureImage` for `canvas.measureImage`.
+  - **`VectorCanvas` & `PrintHost` bridges:** Adds sync `measure` and async
+    `rasterize` (`vector-canvas-png` → `canvas-bytes`) for `VectorCanvas`, and
+    async `print` (`print-task`) forwarding in `RemoteRoot` / `ShadowTree`.
+  - **`CodeEditor` sync reads, `RemoteRoot.editing()` session tokenization,
+    conditional `keyboard-grab`, and `PaletteSearch` chrome mirroring:**
+    - Bridges `CodeEditor` live sync reads (`read-selection-range`,
+      `read-expression`, `read-caret-bounds`, `close-completion`,
+      `count-bookmarks`) over the sync-value SAB channel.
+    - Tokenizes `EditingSessionId` on `code-editor-chrome` events in `ShadowTree`
+      and restores main's exact session object on `RemoteRoot.editing()` calls
+      (queuing a repaint after mutations), keeping `EditorChromeWidgets` (Find &
+      Replace, Jump to Line, Completion) functional inside workers.
+    - Extends `keyboard-grab` with an optional `keys` list so overlays such as
+      `EditorChromeWidgets` only claim specific chords (e.g., `Escape`) without
+      stealing typing from inputs.
+    - Mirrors `Window.addPaletteSearch()` (`WindowChromeMirror.paletteSearches`,
+      `palette-search-needed`, `palette-search-pick`) for Wrench's project
+      symbol/file palette search.
+  - **Wren worker runtime & nested module-worker shim
+    (`AppManifest.workerWren`, `sdk/wren/bootstrap-worker-bindings.ts`):**
+    Opt-in `workerWren: true` loads `sdk/wren/bootstrap-worker-bindings.ts`
+    inside the app worker, binding both `fullGeneratedBindings`
+    (`bindGeneratedBindingsSource`) and `wrenWorkers` (`wrenDrawingWorker` using
+    the Blob-shim-aware module worker factory when running under the browser
+    service worker, `useBlobModuleWorkerShim`), alongside `bindWasmHost`
+    (`engineWasmHost`) and `sdk/wren/stdlib.ts` asset-read fallback for headless
+    Bun worker tests.
+  - **Window & Document bridges (`Window.sizeToContent`, `WindowHost`,
+    `DockFloatHost`, `DocumentCfg` `templates`/`sources`/`help`, awaited
+    `document-open`, `ShadowTree.#mirrorFrame`):**
+    - Bridges live `Window.sizeToContent()` via synchronous `read-frame` when
+      `#frameGeometryDirty` is set after `setGeometry`.
+    - Wires `hostServices.windows` (`WindowHost`, including `mountExistingWindow`
+      and `sheetRef` resolution for Wrench's live running `Form` windows and
+      Scribe's `Window.new().show()`) and `hostServices.dockFloat`
+      (`DockFloatHost` + `windows.{setOwner,bringToFront}`) in `app-worker.ts`.
+    - Fixes `ShadowTree.#mirrorFrame()` to observe
+      `windowSystem(win).watchFrameState()` so `active` window transitions
+      reliably mirror to workers.
+    - Extends `WorkerDocumentCfg` with `templates`, `sources`, and `helpId`,
+      awaits `document-open` via `WorkerDocumentCallback` so
+      `launchDocumentDialog`'s `maybeQuit` waits until the worker opens its
+      window, and sanitizes non-cloneable function fields (such as
+      `appManifest.load` on `/Apps` virtual VFS entries) in `app-worker-client.ts`
+      service replies.
+  - **Shared system transports:** Adds worker transports for `audio`
+    (`beep`/`tone`), `urls` (`dispatchUrl`), `files` (`openEntry`/`openEntryWith`),
+    `documents` (`nameDocumentVersion`/`restoreDocumentVersion`/`setDocumentHistoryHost`),
+    `droplets` (`saveAsDroplet`), and `lifecycle.onSuspend`.
+  - **Known note:** Launching a `target.kind === "terminal"` project inside
+    Wrench still invokes `loadAppModule("terminal")` until Terminal exposes a
+    cross-process client API; Form, Code, Document, Tests, Live Preview, Make
+    App, and Print targets all run in Wrench's worker.
+
 ### Remaining on #2703
 
 - **Stage 5 (Catalog & package apps):** `atlas`.
-- **Stage 6b (Rich-text, canvas-drawing, and IDE/scripting editors):** `page`,
-  `slide`, `brush`, `burst`, `scribe`, `wrench`.
+- **Stage 6b-2 (Rich-text editors):** `page`, `slide`.

@@ -31,6 +31,9 @@ export interface DocumentsWorkerTransport {
     id: string,
     add: boolean,
   ): Promise<void>;
+  nameDocumentVersion(win: Window, vid?: number, current?: string | null): Promise<void>;
+  restoreDocumentVersion(win: Window, vid: number, ts: number, name?: string | null): Promise<void>;
+  setDocumentHistoryHost(win: Window, show: (() => void) | null): void;
 }
 
 let transport: DocumentsWorkerTransport | null = null;

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { Color } from "../../std/color.ts";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Icon } from "../../gui/internal/widgets/icon.ts";
+import { Text } from "../../gui/internal/widgets/text.ts";
 import { RetainedScene } from "./retained-scene.ts";
 import { SceneLayout } from "./scene-layout.ts";
 import { animatedPaintExtent, ownPaintExtent, paintExtents } from "./paint-extent.ts";
@@ -140,6 +141,66 @@ test("an extent holds a node's box, what it paints outside it, and what under it
     expect(extents.get(root.id)).toBeNull();
     // A hidden node paints nothing.
     expect(extents.has(hidden.id)).toBe(false);
+  } finally {
+    layout.dispose();
+  }
+});
+
+// A node whose own paint cannot pass its box (a square fill and solid
+// border on whole units, no text) is bounded by the box itself, with no
+// edge pad: a neighbour that only abuts it does not meet it. Anything the
+// painter may draw past the edge keeps the pad.
+test("an extent is exactly the box when nothing the node draws can pass its edge", () => {
+  const fill = Color.rgb(200, 60, 40);
+  const square = new Box()
+    .w(40)
+    .h(20)
+    .background(fill)
+    .border(Color.rgb(0, 0, 0));
+  const bare = new Box().w(40).h(20);
+  const rounded = new Box().w(40).h(20).background(fill).rounded(4);
+  const fractional = new Box().w(40.5).h(20).background(fill);
+  const dashed = new Box()
+    .w(40)
+    .h(20)
+    .border(Color.rgb(0, 0, 0), 1, "dashed");
+  const outlined = new Box()
+    .w(40)
+    .h(20)
+    .background(fill)
+    .outline(Color.rgb(0, 0, 0), 1, -2);
+  const shadowed = new Box()
+    .w(40)
+    .h(20)
+    .background(fill)
+    .shadow(Color.rgb(0, 0, 0), 0, 0, 0, 0);
+  const text = new Text("Edge");
+  const root = new Box()
+    .w(400)
+    .h(300)
+    .flexCol()
+    .children([square, bare, rounded, fractional, dashed, outlined, shadowed, text]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment);
+    const extents = paintExtents(scene, layout);
+    for (const exact of [square, bare])
+      expect({ id: exact.id, extent: extents.get(exact.id) }).toEqual({
+        id: exact.id,
+        extent: layout.get(exact.id).rect,
+      });
+    for (const padded of [rounded, fractional, dashed, outlined, shadowed, text]) {
+      const box = layout.get(padded.id).rect;
+      const extent = requireFixture(extents.get(padded.id), "expected a bounded extent");
+      expect({
+        id: padded.id,
+        padded: extent.left <= box.left - 2 && extent.right >= box.right + 2,
+      }).toEqual({
+        id: padded.id,
+        padded: true,
+      });
+    }
   } finally {
     layout.dispose();
   }

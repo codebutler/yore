@@ -91,6 +91,7 @@ import {
 } from "./skia-scrollbar.ts";
 import { SCROLLBAR_CHEVRONS, SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { rectsMeet, type PaintCull, type PaintExtent } from "./paint-extent.ts";
+import { fillAntiAliased, solidBorderSides } from "./own-paint.ts";
 
 import { resolveThemeColor, type ThemePalette } from "../theme-palette.ts";
 export type { ThemePalette } from "../theme-palette.ts";
@@ -517,7 +518,7 @@ export class SkiaPainter {
         this.#color({ token: "accent", opacity: 1 }, foreground),
         this.kit.BlendMode.SrcIn,
       );
-      paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+      paint.setAntiAlias(fillAntiAliased(style));
       paint.setColor(this.kit.WHITE);
       paint.setAlphaf(CHECKERBOARD_SURFACE.opacity);
       paint.setColorFilter(tint);
@@ -961,15 +962,9 @@ export class SkiaPainter {
       return;
     }
     const borders = overrides.map((border) => border ?? style.border);
-    const patterned = borders.some(
-      (border) => border && border.width > 0 && border.pattern !== "solid",
-    );
     const outer = roundedBox(rect, style, "border");
     const inner = roundedBox(rect, style, "padding");
-    const suppressesBaseSide =
-      style.border !== undefined &&
-      overrides.some((border) => border !== undefined && border.width <= 0);
-    if (!patterned && !outer.radii.some((radius) => radius > 0) && !suppressesBaseSide) {
+    if (solidBorderSides(style) && !outer.radii.some((radius) => radius > 0)) {
       if (style.border) this.#border(canvas, rect, style.border, inherited, style.radius);
       const paint = new this.kit.Paint();
       try {
@@ -1398,7 +1393,7 @@ export class SkiaPainter {
               }
             : rect;
           if (style.background) {
-            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setAntiAlias(fillAntiAliased(style));
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
           }
@@ -1481,7 +1476,7 @@ export class SkiaPainter {
             // Not over a ruled-lines fill: the DOM's `background` shorthand for
             // ruled paper has no layer for it (style-declarations.ts), so both
             // renderers leave the overlay off there.
-            paint.setAntiAlias(style.radius !== undefined && style.radius !== 0);
+            paint.setAntiAlias(fillAntiAliased(style));
             paint.setColor(this.#color(style.overlay, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
           }

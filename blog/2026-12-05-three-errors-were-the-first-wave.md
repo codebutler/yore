@@ -410,6 +410,56 @@ What is left is the layout pass itself, which visits every box in the window
 when any row changes. Making it follow only what changed is a redesign of the
 layout shared by the browser and native renderers.
 
+### Six agents and a layout oracle
+
+The rest went out in parallel. A Fable agent took the layout redesign and five
+Opus agents took the follow-ups, each in its own worktree and each with the
+same rule: measure against a control build of `main` run interleaved with
+the change, because the machine was carrying a load average of 10 to 40 the
+whole time.
+
+The layout agent built its checker before its optimization. A flag-gated
+oracle (`yore.skia.layoutVerify`) lays out a shadow copy of the scene from
+scratch on every flush and compares every node. Its first run found a real
+bug before any incremental code existed: a box that gained its first child
+kept placing its own text. With the oracle in place, structure follows the
+scene's change log instead of re-walking the window, and a pass reads back
+only the boxes Yoga marked with new layout. A flick's layout flush fell from
+3.6 to 2.3 ms, and the boxes read per turn from 1,700 to 931. The oracle
+found 0 differences across Glyphs, Wrench, Text, Filer and Help, in the
+browser, in the layout worker and natively. It also runs over the whole
+renderer test suite as a preload.
+
+The other agents' results:
+
+- **Exact paint extents.** A box that cannot paint past its edge drops its
+  2 px antialiasing pad. That took back the cost of the scroll-copy
+  correctness fix, about 0.5 ms a frame of repaint.
+- **First paint.** A new window's first frame is held, for up to 150 ms,
+  until its icons are ready. A cold Glyphs launch went from 120–155 blank
+  tiles in its first frame to none.
+- **Native Yoga in every bundle**, built and verified by the repository's
+  route, the same way the Skia library is.
+- **A focus request is no longer dropped.** A field focused in a dialog's
+  Load, before the dialog's window is on screen, used to be refused
+  silently. It now lands when the window shows. Tasks and Porthole asked for
+  their first field once that worked.
+- **Software raster repaints.** On a CPU raster, Skia shades a whole shape
+  differently when a clip cuts it. A partial repaint is now drawn unclipped
+  into scratch space and only its rectangle is copied back.
+
+Four of the six PRs then had to land one after another on the same renderer
+files. Two broke when combined, and neither failure was in renderer code.
+One was a test helper that forwarded six of a paint call's eight arguments,
+which mattered only once the other PR's repaint path relied on the seventh.
+The other was a test counting repaints that met the first-paint hold's
+probe. Re-merging `main` and running the whole renderer suite before each
+merge is what caught them, not CI on each branch alone.
+
+A fast flick is now about 14 ms of work a turn under JIT and less under
+AOT. Layout is 2.3 ms of that. The rest is the wheel handler, drawing, and
+the app's own turnover of its rows.
+
 ### Lessons
 
 - **Make the symptom a number first.** Each of these began as "feels slow"
@@ -418,6 +468,11 @@ layout shared by the browser and native renderers.
 - **Test an optimization that reuses pixels against the frame it replaces.**
   A half-pixel step that cannot take the shortcut is a free control, and the
   scenes that break the shortcut are the ones its own tests never built.
+- **Build the oracle before the optimization.** A shadow full computation,
+  compared on every frame and left in-tree behind a flag, found a bug before
+  the incremental code existed and proved the redesign across five apps.
+- **Parallel branches are only verified together.** Each PR was green on its
+  own. Two broke when combined.
 - **An interpreted tier hides inside "the same code".** AOT ran our
   JavaScript within a millisecond of the JIT. One wasm module made it look
   five times slower, and nothing in the profile was named after it until

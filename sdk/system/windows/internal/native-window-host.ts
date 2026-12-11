@@ -133,6 +133,10 @@ interface WindowRecord {
   /** Its display's scale, as its OS window last reported it. */
   scale: number;
   shown: boolean;
+  /** Shown, but its OS window still hidden while the renderer holds its
+   *  first frame back (`holdsFirstFrame`): the run loop takes turns until
+   *  it shows. */
+  awaitingShow: boolean;
   minimized: boolean;
   maximized: boolean;
   /** Whether this host believes the window holds the OS keyboard focus. */
@@ -687,6 +691,7 @@ export function createNativeWindowHost(
         revision: status.revision,
         scale: status.geometry.geometry.scale,
         shown: false,
+        awaitingShow: false,
         minimized: false,
         maximized: false,
         key: false,
@@ -948,7 +953,12 @@ export function createNativeWindowHost(
       record.edgeResize = resizes;
       render.edgeResize(win, resizes);
     }
-    const shown = state.visible && !state.closed;
+    // A window shown for the first time stays hidden while the renderer
+    // holds its first frame back (its icons still loading), at most a few
+    // frames: the OS window then appears with that frame complete.
+    let shown = state.visible && !state.closed;
+    record.awaitingShow = shown && !record.shown && render.holdsFirstFrame(win);
+    if (record.awaitingShow) shown = false;
     if (shown !== record.shown) {
       record.shown = shown;
       if (shown) os.show();
@@ -1095,7 +1105,11 @@ export function createNativeWindowHost(
     attachWindow() {},
     revealReady: options.revealReady ?? (() => Promise.resolve()),
     pump,
-    pending: () => !disposed && (app.pending() > 0 || render.wantsDraw()),
+    pending: () =>
+      !disposed &&
+      (app.pending() > 0 ||
+        render.wantsDraw() ||
+        [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,

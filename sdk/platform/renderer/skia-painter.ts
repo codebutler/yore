@@ -448,6 +448,19 @@ export class SkiaPainter {
     }
   }
 
+  /** Starts collecting the named icons this painter draws in view before
+   *  they load, until `takeBlankIcons` (`SkiaIcons.collectBlankDraws`). */
+  collectBlankIcons(): void {
+    this.#icons.collectBlankDraws();
+  }
+  takeBlankIcons(): ReadonlySet<string> {
+    return this.#icons.takeBlankDraws();
+  }
+  /** Removes from `assets` the named icons that draw now (or never will). */
+  settleIcons(assets: Set<string>): void {
+    this.#icons.settle(assets);
+  }
+
   dispose(): void {
     this.#vectorPainter?.dispose();
     this.#vectorPainter = null;
@@ -1594,12 +1607,14 @@ export class SkiaPainter {
                 : null;
           if (
             node.kind === "image" &&
-            imageDrawsCounted() &&
+            ((!raster && this.images?.collectingBlankDraws) || imageDrawsCounted()) &&
             content.width > 0 &&
             content.height > 0 &&
             !canvas.quickReject(this.#rect(content))
-          )
-            countImageDraw(raster !== null && raster !== undefined);
+          ) {
+            if (!raster) this.images?.noteBlankDraw(id);
+            if (imageDrawsCounted()) countImageDraw(raster !== null && raster !== undefined);
+          }
           if (raster && content.width > 0 && content.height > 0) {
             const width = raster.width(),
               height = raster.height();

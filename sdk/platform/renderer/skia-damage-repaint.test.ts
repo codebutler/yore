@@ -17,7 +17,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window, windowSystem } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaMasks } from "./skia-masks.ts";
-import { SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
+import { FIRST_PAINT_HOLD_MS, SkiaWidgetRenderer, type SkiaTree } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { PaintCull } from "./paint-extent.ts";
 import { skiaScrollbarGeometry } from "./skia-scrollbar.ts";
@@ -161,6 +161,11 @@ test("a mask that arrives repaints its own extent, exactly as a full paint would
   try {
     root.reveal(false);
     pixels();
+    // A new window's first frame waits for its masks (the first-paint hold);
+    // this one is shown without them, once the hold runs out.
+    await Bun.sleep(FIRST_PAINT_HOLD_MS);
+    pixels();
+    expect(tree.firstPaintHeld).toBe(false);
     // Whatever settles asynchronously after mounting, then a settled
     // picture to repaint into.
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -529,6 +534,9 @@ test("fractional DPR and scrolled damage agree with a full paint", async () => {
     };
     try {
       root.reveal(false);
+      // Shown without its mask, once the first-paint hold runs out.
+      pixels();
+      await Bun.sleep(FIRST_PAINT_HOLD_MS);
       for (const offset of [27, 0]) {
         scroller.scrollTo(0, offset);
         pixels();

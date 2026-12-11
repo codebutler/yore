@@ -12,7 +12,7 @@ import { nonZeroScrollOffsets, ScrollPlacement } from "./layout-delta.ts";
 import { SCROLLBAR_DEFAULTS } from "./scrollbar-defaults.ts";
 import { textMeasureTrace } from "./skia-text-measure-debug.ts";
 import { debugFlag } from "../perf-debug.ts";
-import { layoutVerifyMode, noteLayoutVerify } from "./skia-layout-verify.ts";
+import { layoutVerifyMode, noteLayoutVerify, shadowLayoutFlush } from "./skia-layout-verify.ts";
 import {
   NO_SCROLLBAR_GUTTER,
   clientBoxRect,
@@ -646,7 +646,9 @@ export class EngineSceneLayout implements LaidOutScene {
     const shadowViewports = shadow.#windowBodyViewportRects;
     const differences: string[] = [];
     try {
-      shadow.#flushCore(scene, environment);
+      shadowLayoutFlush(() => {
+        shadow.#flushCore(scene, environment);
+      });
     } catch (error) {
       if (!failure) differences.push(`the full layout threw: ${String(error)}`);
     }

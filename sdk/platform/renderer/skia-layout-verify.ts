@@ -3,6 +3,8 @@
 //   localStorage["yore.skia.layoutVerify"] = "1"   // then reload
 //   yoreSkiaLayoutVerify.dump()                     // flushes checked, mismatches
 //   YORE_SKIA_LAYOUT_VERIFY=1                       // the same, in a native host
+//   bun test --preload ./sdk/platform/renderer/skia-layout-verify.preload.ts …
+//                                                   // every test's flushes; a difference throws
 //
 // Why it exists: a flush visits only what changed (the scene's log, the boxes
 // Yoga flagged, the scrollers above them). Every one of those shortcuts is a
@@ -102,6 +104,25 @@ export function addLayoutVerifyCounts(counts: {
   stats.mismatched++;
   stats.mismatches += counts.mismatches.length;
   for (const line of counts.mismatches) if (stats.first.length < 20) stats.first.push(line);
+}
+
+let shadowing = 0;
+
+/** Run the shadow's flush. A test that counts what a layout calls (Yoga, a
+ *  host's text measurement) asks `layoutVerifyShadowing()` and leaves the
+ *  shadow's calls out, so it holds with the oracle on. */
+export function shadowLayoutFlush(run: () => void): void {
+  shadowing++;
+  try {
+    run();
+  } finally {
+    shadowing--;
+  }
+}
+
+/** Whether the oracle's shadow layout is the one flushing now. */
+export function layoutVerifyShadowing(): boolean {
+  return shadowing > 0;
 }
 
 /** One checked flush: what differed from the shadow, one line each. */

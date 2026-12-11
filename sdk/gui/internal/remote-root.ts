@@ -32,25 +32,46 @@ import type {
   EditingPresentation,
   EditingRequest,
 } from "../../platform/renderer/editing-contract.ts";
+import type { EditingSessionId } from "./editing-session-contract.ts";
 import type {
   WindowFrameCommand,
   WindowFrameProjectionState,
+  WindowFrameRect,
 } from "../../platform/renderer/window-frame-contract.ts";
 import { flagLog } from "../../platform/perf-debug.ts";
-import { effect, root, type Dispose as SignalDispose } from "../../std/signal.ts";
+import {
+  computed,
+  effect,
+  root,
+  signal,
+  untrack,
+  type Dispose as SignalDispose,
+} from "../../std/signal.ts";
 import type { Dispose, StatePatch, WidgetRoot, WindowKeyInfo } from "../widget-kernel.ts";
 import { attachRemoteRoot, WidgetNode } from "../widget-kernel.ts";
 import type { MountedWindowStateTransition } from "./mounted-window-state.ts";
 import type { TextEditState } from "./text-editing.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { windowSystem, type Window, type WorkerToolbarState } from "./widgets/window.ts";
+import { Widget, runEditOperation, type EditOperation } from "./widgets/widget.ts";
 import { menuHasOpenHandler, menuOpening, watchMenu, type Menu } from "./menu-tree.ts";
-import type { Command } from "../commands.ts";
+import { paletteSearchNeeded, paletteSearchPicked, type PaletteSearch } from "./palette-search.ts";
+import { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
+import { EDIT_OPERATIONS, claimsEditingKeys, editChords } from "./edit-operations.ts";
+import {
+  getRichTextDeclaredPolicy,
+  registerRichTextPolicyObserver,
+  type RichTextDeclaredPolicy,
+} from "./rich-text-policy.ts";
 import type {
   CodeEditorSelection,
   CodeEditorResult,
 } from "../../platform/renderer/code-editor-contract.ts";
+import type {
+  RichTextDocumentSnapshot,
+  RichTextTreeNode,
+} from "../../platform/renderer/rich-text-contract.ts";
 import {
   registerRemoteCanvasTransfer,
   registerRemoteDrawingTarget,
@@ -61,6 +82,7 @@ import {
   type ChildrenPatch,
   type FrameMirror,
   type RemoteFrameCommand,
+  type RemoteWidgetCommand,
   type RouteEntry,
   type Unsequenced,
   type WindowRef,
@@ -133,6 +155,21 @@ const PATCH_AREAS = [
   "interactions",
 ] as const;
 
+const WORKER_EDIT_COMMANDS: Readonly<Record<EditOperation, { label: string; icon: string }>> = {
+  undo: { label: "Undo", icon: "undo" },
+  redo: { label: "Redo", icon: "redo" },
+  cut: { label: "Cut", icon: "cut" },
+  copy: { label: "Copy", icon: "copy" },
+  paste: { label: "Paste", icon: "clipboard" },
+  "select-all": { label: "Select All", icon: "square-dashed-cursor" },
+};
+
+const WORKER_EDIT_COMMAND_IDS: ReadonlySet<string> = new Set(
+  EDIT_OPERATIONS.map((operation) => `edit.${operation}`),
+);
+
+const HISTORY_OPERATIONS: readonly EditOperation[] = ["undo", "redo"];
+
 /** What the root posts with; the runtime stamps `seq` and sends. */
 export type RemotePost = (message: Unsequenced<WorkerMessage>, transfer?: ArrayBuffer[]) => number;
 
@@ -144,6 +181,13 @@ export interface RemoteRootOptions {
   readonly measure: (
     command: Extract<RenderCommand, { type: "measure" | "measure-layout" }>,
   ) => RenderResult;
+  /** Optional synchronous round trip to main for binary/JSON renderer reads
+   *  (`CanvasDrawing` readPixels/decodeImage/encodePng, `VectorCanvas.measureNode`,
+   *  and `CodeEditor` live queries). */
+  readonly syncCommand?: (command: RemoteWidgetCommand, initialBytes?: number) => RenderResult;
+  /** Optional synchronous live frame read for `Window.sizeToContent()` after
+   *  `set-geometry` / `set-body-size`. */
+  readonly syncFrameRead?: () => WindowFrameRect | null;
   /** What the worker's host supplies its widgets (widget state over the
    *  worker's mirrored storage). Absent: none. */
   readonly hostServices?: UiHostServices;
@@ -181,6 +225,8 @@ export class RemoteRoot implements WidgetRoot {
   readonly #overlay: boolean;
   readonly #post: RemotePost;
   readonly #measure: RemoteRootOptions["measure"];
+  readonly #syncCommand: RemoteRootOptions["syncCommand"];
+  readonly #syncFrameRead: RemoteRootOptions["syncFrameRead"];
   #content: WidgetNode;
   #window: Window | null;
   #frame: WidgetNode;
@@ -207,8 +253,23 @@ export class RemoteRoot implements WidgetRoot {
   #stopped = false;
   #detach: Dispose | null = null;
   #readyWaiters = new Map<number, Array<() => void>>();
+  #pendingCommandResults = new Map<number, (result: RenderResult) => void>();
+  #pendingRichTextTasks = new Map<
+    number,
+    { readonly resolve: (value: unknown) => void; readonly reject: (error: Error) => void }
+  >();
+  #policyObserverStop: Dispose | null = null;
+  #editCommandsStop: Dispose | null = null;
+  readonly #focusedId = signal<WidgetId | null>(null);
+  #lastEditTakersKey = "";
+  #deliveringRichTextTab = false;
   #codeSelections = new Map<WidgetId, CodeEditorSelection>();
   #codeHistory = new Map<WidgetId, WorkerCodeEditorHistoryState>();
+  #editingSessions = new Map<WidgetId, EditingSessionId>();
+  #paletteSearchIds = new WeakMap<PaletteSearch, number>();
+  #paletteSearchesById = new Map<number, PaletteSearch>();
+  #nextPaletteSearchId = 0;
+  #frameGeometryDirty = false;
   #lastSeq = 0;
   /** The highest patches `seq` main has applied: readiness asked after it
    *  settles at once instead of waiting for an ack that never comes. */
@@ -219,6 +280,8 @@ export class RemoteRoot implements WidgetRoot {
     this.#overlay = options.overlay === true;
     this.#post = options.post;
     this.#measure = options.measure;
+    this.#syncCommand = options.syncCommand;
+    this.#syncFrameRead = options.syncFrameRead;
     this.#mirror = options.mirror;
     this.hostServices = options.hostServices;
     this.environment = options.environment;
@@ -286,12 +349,19 @@ export class RemoteRoot implements WidgetRoot {
       changes: { ...widgetKernel(this.#content).state.interactions },
     });
     this.#detach = attachRemoteRoot(this.#frame, this);
+    this.#policyObserverStop = registerRichTextPolicyObserver(this, (node, policy) => {
+      if (this.#stopped || this.#isFrameOnly(node.id)) return;
+      this.flush();
+      this.#post({ kind: "rich-text-policy", window: this.window, id: node.id, policy });
+    });
     const win = this.#window;
     if (!win) return;
+    this.#editCommandsStop = this.#installWorkerEditCommands(win);
     this.#chromeStop = root((dispose) => {
       effect(() => {
         win
           .commands()
+          .filter((command) => !WORKER_EDIT_COMMAND_IDS.has(command.id))
           .forEach((command) => commandMirror(command, (menu) => this.#tokenForMenu(menu)));
         win.getTitleCommands();
         windowSystem(win).toolbarDeclaration();
@@ -348,7 +418,7 @@ export class RemoteRoot implements WidgetRoot {
       if (menu) visitMenu(menu);
       for (const child of command.getChildren()) visitCommand(child);
     };
-    const commands = win.commands();
+    const commands = win.commands().filter((command) => !WORKER_EDIT_COMMAND_IDS.has(command.id));
     for (const command of commands) visitCommand(command);
     for (const menu of menus)
       this.#menuStops.push(
@@ -375,6 +445,23 @@ export class RemoteRoot implements WidgetRoot {
         generations,
       };
     });
+    const paletteSearches = windowSystem(win)
+      .paletteSearches()
+      .map((search) => {
+        let id = this.#paletteSearchIds.get(search);
+        if (id === undefined) {
+          id = ++this.#nextPaletteSearchId;
+          this.#paletteSearchIds.set(search, id);
+          this.#paletteSearchesById.set(id, search);
+        }
+        return {
+          id,
+          prefix: search.getPrefix(),
+          placeholder: search.getPlaceholder(),
+          items: search.getItems(),
+          empty: search.getEmpty(),
+        };
+      });
     const mirror: WindowChromeMirror = {
       commands: commands.map((command) =>
         commandMirror(command, (menu) => this.#tokenForMenu(menu)),
@@ -383,6 +470,7 @@ export class RemoteRoot implements WidgetRoot {
       toolbar,
       toolbarVisible: windowSystem(win).toolbarVisible(),
       items,
+      ...(paletteSearches.length > 0 ? { paletteSearches } : {}),
     };
     this.#post({
       kind: "window-chrome",
@@ -416,9 +504,122 @@ export class RemoteRoot implements WidgetRoot {
     return true;
   }
 
+  paletteSearchNeeded(searchId: number): boolean {
+    const search = this.#paletteSearchesById.get(searchId);
+    if (!search) return false;
+    paletteSearchNeeded(search);
+    this.#scheduleChrome();
+    return true;
+  }
+
+  paletteSearchPick(searchId: number, itemId: string): boolean {
+    const search = this.#paletteSearchesById.get(searchId);
+    if (!search) return false;
+    paletteSearchPicked(search, itemId);
+    return true;
+  }
+
+  #installWorkerEditCommands(win: Window): Dispose {
+    const stops: Dispose[] = [];
+    const added: Command[] = [];
+    const computeTakers = () => {
+      const takers = new Map<EditOperation, Widget | "history">();
+      const childOps: EditOperation[] = [];
+      const closed = new Set<EditOperation>();
+      let childClaimsEditingKeys = false;
+      const visit = (widget: Widget, isChild: boolean): void => {
+        const declared = widget.getEditOperations();
+        for (const operation of EDIT_OPERATIONS) {
+          if (!takers.has(operation) && !closed.has(operation) && declared.includes(operation)) {
+            takers.set(operation, widget);
+            if (isChild) childOps.push(operation);
+          }
+        }
+        if (claimsEditingKeys(widget)) {
+          if (isChild) childClaimsEditingKeys = true;
+          for (const operation of HISTORY_OPERATIONS) closed.add(operation);
+        }
+      };
+      const focusedId = this.#focusedId.get();
+      let node = focusedId === null ? null : this.#find(focusedId);
+      if (node && node.lifecycle !== "mounted") node = null;
+      for (let at = node; at && at !== win; at = at.parent) {
+        if (at instanceof Widget) visit(at, true);
+      }
+      visit(win, false);
+      const history = win.getUndoHistory();
+      if (history) {
+        if (!takers.has("undo") && !closed.has("undo") && history.canUndo())
+          takers.set("undo", "history");
+        if (!takers.has("redo") && !closed.has("redo") && history.canRedo())
+          takers.set("redo", "history");
+      }
+      return {
+        takers,
+        focusedId: node ? node.id : null,
+        childOps,
+        childClaimsEditingKeys,
+      };
+    };
+    root((dispose) => {
+      stops.push(dispose);
+      const state = computed(computeTakers);
+      for (const operation of EDIT_OPERATIONS) {
+        const id = `edit.${operation}`;
+        if (win.command(id)) continue;
+        const { label, icon } = WORKER_EDIT_COMMANDS[operation];
+        const chords = editChords(operation);
+        const command = new Command(id, label)
+          .icon(icon)
+          .group("Edit")
+          .shortcut(chords[0] ?? null, ...chords.slice(1))
+          .onRun(() => {
+            const taker = untrack(() => state.get().takers.get(operation));
+            if (taker === "history") {
+              const history = untrack(() => win.getUndoHistory());
+              if (operation === "undo") history?.undo();
+              else if (operation === "redo") history?.redo();
+            } else if (taker) {
+              runEditOperation(taker, operation);
+            }
+          });
+        effect(() => {
+          command.enabled(state.get().takers.has(operation));
+        });
+        windowSystem(win).addCommand(command, { listenKeys: false });
+        added.push(command);
+      }
+      effect(() => {
+        const { focusedId, childOps, childClaimsEditingKeys } = state.get();
+        const key = `${String(focusedId)}:${childClaimsEditingKeys ? "1" : "0"}:${childOps.join(",")}`;
+        if (key === this.#lastEditTakersKey) return;
+        this.#lastEditTakersKey = key;
+        if (!this.#stopped) {
+          this.#post({
+            kind: "edit-takers",
+            window: this.window,
+            focusedId,
+            operations: childOps,
+            claimsEditingKeys: childClaimsEditingKeys,
+          });
+        }
+      });
+    });
+    return () => {
+      for (const stop of stops.splice(0)) stop();
+      for (const command of added) {
+        if (win.command(command.id) === command) win.removeCommand(command.id);
+      }
+    };
+  }
+
   dispose(): void {
     if (this.#stopped) return;
     this.#stopped = true;
+    this.#policyObserverStop?.();
+    this.#policyObserverStop = null;
+    this.#editCommandsStop?.();
+    this.#editCommandsStop = null;
     this.#chromeStop?.();
     this.#chromeIntentStop?.();
     for (const stop of this.#menuStops.splice(0)) stop();
@@ -429,7 +630,15 @@ export class RemoteRoot implements WidgetRoot {
     this.#snapshotStates.clear();
     for (const waiters of this.#readyWaiters.values()) for (const resolve of waiters) resolve();
     this.#readyWaiters.clear();
+    for (const resolve of this.#pendingCommandResults.values()) resolve({ type: "none" });
+    this.#pendingCommandResults.clear();
+    for (const pending of this.#pendingRichTextTasks.values())
+      pending.reject(new Error("RichTextEditor retired"));
+    this.#pendingRichTextTasks.clear();
     this.#codeSelections.clear();
+    this.#codeHistory.clear();
+    this.#editingSessions.clear();
+    this.#paletteSearchesById.clear();
     this.#detach?.();
     this.#detach = null;
   }
@@ -443,6 +652,7 @@ export class RemoteRoot implements WidgetRoot {
   applyFrameMirror(mirror: FrameMirror): void {
     const previous = this.#mirror;
     this.#mirror = mirror;
+    this.#frameGeometryDirty = false;
     if (previous.revision !== mirror.revision || previous.state !== mirror.state)
       this.#frame._publishWindowFrameState(mirror.revision);
   }
@@ -474,6 +684,36 @@ export class RemoteRoot implements WidgetRoot {
     }
   }
 
+  /** Main answered an asynchronous widget command (e.g. VectorCanvas rasterize or print). */
+  deliverResult(to: number, result: RenderResult): boolean {
+    const resolve = this.#pendingCommandResults.get(to);
+    if (!resolve) return false;
+    this.#pendingCommandResults.delete(to);
+    resolve(result);
+    return true;
+  }
+
+  /** Main settled an async RichTextEditor task command. */
+  deliverRichTextTaskResult(
+    to: number,
+    outcome:
+      | { readonly ok: true; readonly value: unknown }
+      | { readonly ok: false; readonly error: string },
+  ): boolean {
+    const pending = this.#pendingRichTextTasks.get(to);
+    if (!pending) return false;
+    this.#pendingRichTextTasks.delete(to);
+    if (outcome.ok) pending.resolve(outcome.value);
+    else pending.reject(new Error(outcome.error));
+    return true;
+  }
+
+  /** Main's focus scope moved focus inside this window. */
+  applyFocusOwner(id: WidgetId | null): void {
+    if (this.#stopped) return;
+    this.#focusedId.set(id);
+  }
+
   /** Main's CodeEditor undo/redo state updated (pushed before code-editor-change). */
   applyCodeEditorHistory(id: WidgetId, state: WorkerCodeEditorHistoryState): void {
     if (this.#stopped) return;
@@ -497,6 +737,8 @@ export class RemoteRoot implements WidgetRoot {
     if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
     if (event.type === "code-editor-selection") {
       this.#codeSelections.set(event.id, event.selection);
+    } else if (event.type === "code-editor-chrome") {
+      this.#editingSessions.set(event.id, event.chrome.session);
     }
     for (let current: WidgetNode | null = target; current; current = current.parent) {
       path.push(current);
@@ -528,24 +770,39 @@ export class RemoteRoot implements WidgetRoot {
       }
       return true;
     };
-    let response: WidgetEventResponse = { type: "ignored" };
-    for (let index = path.length - 1; index >= 0; index--) {
-      if (!isCurrent()) return response;
-      const node = path[index];
-      if (!node) return response;
-      response = stronger(response, node._dispatch(event, "capture", isCurrent));
-      if (stopsPropagation(response)) return response;
+    const richTextTab =
+      event.type === "key" &&
+      target.kind === "rich-text-editor" &&
+      event.kind === "down" &&
+      event.key === "Tab" &&
+      !event.composing &&
+      !event.modifiers.ctrl &&
+      !event.modifiers.meta &&
+      !event.modifiers.alt;
+    const previousRichTextTab = this.#deliveringRichTextTab;
+    if (richTextTab) this.#deliveringRichTextTab = true;
+    try {
+      let response: WidgetEventResponse = { type: "ignored" };
+      for (let index = path.length - 1; index >= 0; index--) {
+        if (!isCurrent()) return response;
+        const node = path[index];
+        if (!node) return response;
+        response = stronger(response, node._dispatch(event, "capture", isCurrent));
+        if (stopsPropagation(response)) return response;
+      }
+      const bubblePath =
+        event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
+          ? path.slice(0, 1)
+          : path;
+      for (const node of bubblePath) {
+        if (!isCurrent()) return response;
+        response = stronger(response, node._dispatch(event, "bubble", isCurrent));
+        if (stopsPropagation(response)) return response;
+      }
+      return response;
+    } finally {
+      this.#deliveringRichTextTab = previousRichTextTab;
     }
-    const bubblePath =
-      event.type === "pointer" && (event.phase === "enter" || event.phase === "leave")
-        ? path.slice(0, 1)
-        : path;
-    for (const node of bubblePath) {
-      if (!isCurrent()) return response;
-      response = stronger(response, node._dispatch(event, "bubble", isCurrent));
-      if (stopsPropagation(response)) return response;
-    }
-    return response;
   }
 
   #find(id: WidgetId): WidgetNode | null {
@@ -605,6 +862,7 @@ export class RemoteRoot implements WidgetRoot {
       this.#childrenSources.delete(patch.id);
       this.#codeSelections.delete(patch.id);
       this.#codeHistory.delete(patch.id);
+      this.#editingSessions.delete(patch.id);
       // The patch vocabulary is fixed: remove this node's coalesced entries
       // directly instead of scanning the entire map for every disposed tile.
       for (const area of PATCH_AREAS) this.#coalesced.delete(`${String(patch.id)}:${area}`);
@@ -667,6 +925,7 @@ export class RemoteRoot implements WidgetRoot {
       this.#ordered = [];
       this.#snapshotStates = new Map();
       const batch: WorkerPatch[] = [];
+      const pendingPolicies: Array<readonly [WidgetId, RichTextDeclaredPolicy]> = [];
       for (const patch of coalesced.values()) {
         if (patch.type !== "children") {
           batch.push(patch);
@@ -683,6 +942,10 @@ export class RemoteRoot implements WidgetRoot {
         const collect = (node: WidgetNode): void => {
           generations.push([node.id, node._attachmentGeneration]);
           this.#knownGenerations.set(node.id, node._attachmentGeneration);
+          if (node.kind === "rich-text-editor") {
+            const policy = getRichTextDeclaredPolicy(node);
+            if (policy) pendingPolicies.push([node.id, policy]);
+          }
           for (const child of node.childNodes) collect(child);
         };
         const childEntries = parent.childNodes.map((child) => {
@@ -755,6 +1018,11 @@ export class RemoteRoot implements WidgetRoot {
               }, {}),
             }
           : null;
+      // Deliver declared RichTextEditor policies BEFORE the patches that
+      // realize those nodes so initial HTML admission sees them synchronously.
+      for (const [id, policy] of pendingPolicies) {
+        this.#post({ kind: "rich-text-policy", window: this.window, id, policy });
+      }
       const seq = this.#post(
         {
           kind: "patches",
@@ -781,14 +1049,26 @@ export class RemoteRoot implements WidgetRoot {
     if (this.#stopped) return { type: "none" };
     if (command.type === "window-frame") {
       const frame = command.command;
-      if (frame.type === "read-frame")
+      if (frame.type === "read-frame") {
+        if (this.#frameGeometryDirty && this.#syncFrameRead) {
+          const live = this.#syncFrameRead();
+          this.#frameGeometryDirty = false;
+          if (live) {
+            this.#mirror = { ...this.#mirror, frame: live };
+            return { type: "window-frame", result: { type: "frame", frame: live } };
+          }
+        }
         return this.#mirror.frame
           ? { type: "window-frame", result: { type: "frame", frame: this.#mirror.frame } }
           : { type: "none" };
+      }
       if (frame.type === "read-authored-geometry") return { type: "none" };
       if (!REMOTE_FRAME_COMMANDS.has(frame.type)) {
         flagLog(APP_WORKER_DEBUG, "apps-worker", "dropped frame command", frame.type);
         return { type: "none" };
+      }
+      if (frame.type === "set-geometry" || frame.type === "set-body-size") {
+        this.#frameGeometryDirty = true;
       }
       this.#post({ kind: "frame", window: this.window, command: frame as RemoteFrameCommand });
       return { type: "none" };
@@ -797,9 +1077,11 @@ export class RemoteRoot implements WidgetRoot {
     if (command.type === "measure" || command.type === "measure-layout") {
       // A synchronous renderer read cannot answer from an unknown or stale
       // mirror: a first drag, window move, or scroll needs the live rect.
+      // Return `{ type: "none" }` when unavailable — matching MountedRoot, so
+      // `measure()`/`measureLayout()` still throw while soft callers like
+      // `Tree.#layoutRect` degrade to `null`.
       const result = this.#measure(command);
-      if (result.type === "rect") return result;
-      throw new Error(`app worker ${command.type} could not measure widget ${String(command.id)}`);
+      return result.type === "rect" ? result : { type: "none" };
     }
     if (command.type === "scroll-metrics" || command.type === "read-text-selection") {
       flagLog(APP_WORKER_DEBUG, "apps-worker", "unanswered read", command.type, command.id);
@@ -835,11 +1117,72 @@ export class RemoteRoot implements WidgetRoot {
       ) {
         return { type: "none" };
       }
+      if (
+        this.#syncCommand &&
+        (command.action.type === "read-pixels" ||
+          command.action.type === "decode-image" ||
+          command.action.type === "encode-png")
+      ) {
+        const expected =
+          command.action.type === "read-pixels"
+            ? Math.max(
+                65536,
+                Math.max(0, Math.ceil(command.action.width)) *
+                  Math.max(0, Math.ceil(command.action.height)) *
+                  4,
+              )
+            : command.action.type === "encode-png"
+              ? 262144
+              : 256;
+        return this.#syncCommand(command, expected);
+      }
+    }
+    if (command.type === "vector-canvas") {
+      if (command.action.type === "measure") {
+        if (this.#syncCommand) return this.#syncCommand(command, 512);
+        return { type: "vector-canvas-measure", bounds: null };
+      }
+      if (command.action.type === "rasterize") {
+        const seq = this.#post({ kind: "command", window: this.window, command });
+        const bytes = new Promise<Uint8Array>((resolve, reject) => {
+          this.#pendingCommandResults.set(seq, (result) => {
+            if (result.type === "canvas-bytes") resolve(result.bytes);
+            else reject(new Error("VectorCanvas could not rasterize in app worker"));
+          });
+        });
+        return { type: "vector-canvas-png", bytes };
+      }
+    }
+    if (command.type === "print") {
+      const seq = this.#post({ kind: "command", window: this.window, command });
+      const value = new Promise<void>((resolve) => {
+        this.#pendingCommandResults.set(seq, () => {
+          resolve();
+        });
+      });
+      return { type: "print-task", value };
     }
     if (command.type === "code-editor") {
+      if (
+        this.#syncCommand &&
+        (command.action.type === "read-selection-range" ||
+          command.action.type === "read-expression" ||
+          command.action.type === "read-caret-bounds" ||
+          command.action.type === "close-completion" ||
+          command.action.type === "count-bookmarks")
+      ) {
+        const synced = this.#syncCommand(command, 4096);
+        if (synced.type === "code-editor") return synced;
+      }
       const read = this.#readCodeEditor(command.id, command.action.type);
       if (read) return { type: "code-editor", result: read };
       if (command.action.type === "set-document") this.#codeHistory.delete(command.id);
+    }
+    if (command.type === "rich-text") {
+      return this.#richTextCommand(command);
+    }
+    if (command.type === "focus" && this.#window) {
+      this.#focusedId.set(command.id);
     }
     const transfer =
       command.type === "web-view-post-message" && command.transfer.length
@@ -847,6 +1190,120 @@ export class RemoteRoot implements WidgetRoot {
         : undefined;
     this.#post({ kind: "command", window: this.window, command }, transfer);
     return { type: "none" };
+  }
+
+  #richTextTask<T>(command: Extract<RenderCommand, { type: "rich-text" }>): Promise<T> {
+    const seq = this.#post({ kind: "command", window: this.window, command });
+    return new Promise<T>((resolve, reject) => {
+      this.#pendingRichTextTasks.set(seq, {
+        resolve: (value) => {
+          resolve(value as T);
+        },
+        reject,
+      });
+    });
+  }
+
+  #richTextCommand(command: Extract<RenderCommand, { type: "rich-text" }>): RenderResult {
+    switch (command.action.type) {
+      // Async task actions (16):
+      case "checkpoint-document":
+        return {
+          type: "rich-text",
+          result: {
+            type: "document-snapshot-task",
+            value: this.#richTextTask<RichTextDocumentSnapshot>(command),
+          },
+        };
+      case "checkpoint-tree":
+        return {
+          type: "rich-text",
+          result: {
+            type: "tree-task",
+            value: this.#richTextTask<RichTextTreeNode>(command),
+          },
+        };
+      case "replace-embed":
+        return {
+          type: "rich-text",
+          result: {
+            type: "nullable-string-task",
+            value: this.#richTextTask<string | null>(command),
+          },
+        };
+      case "export-pdf":
+        return {
+          type: "rich-text",
+          result: {
+            type: "bytes-task",
+            value: this.#richTextTask<Uint8Array | ArrayBufferLike>(command).then((value) =>
+              value instanceof Uint8Array ? value : new Uint8Array(value),
+            ),
+          },
+        };
+      case "checkpoint-html":
+      case "load-html":
+      case "load-tree":
+      case "receive-html":
+      case "receive-tree":
+      case "history-action":
+      case "insert-inline":
+      case "set-link":
+      case "replace-ranges":
+      case "paste-text":
+      case "remove-embed":
+      case "set-embed-layout":
+        return {
+          type: "rich-text",
+          result: {
+            type: "string-task",
+            value: this.#richTextTask<string>(command),
+          },
+        };
+      // Synchronous reads (18) via growable SAB:
+      case "tab":
+        if (this.#deliveringRichTextTab) {
+          return { type: "rich-text", result: { type: "boolean", value: false } };
+        }
+        return this.#syncCommand ? this.#syncCommand(command, 4096) : { type: "none" };
+      case "read-html":
+      case "read-standalone-html":
+      case "read-document":
+      case "read-offset-text":
+      case "read-plain-text":
+      case "read-selected-text":
+        return this.#syncCommand ? this.#syncCommand(command, 65536) : { type: "none" };
+      case "read-history":
+      case "read-length":
+      case "read-selection":
+      case "read-format-state":
+      case "read-link":
+      case "read-offset-at":
+      case "read-selected-embed":
+      case "read-embed-rect":
+      case "read-embed-layout":
+      case "read-embed-attribute":
+      case "read-host-rect":
+        return this.#syncCommand ? this.#syncCommand(command, 4096) : { type: "none" };
+      // Fire-and-forget writes (12):
+      case "focus":
+        if (this.#window) this.#focusedId.set(command.id);
+        this.#post({ kind: "command", window: this.window, command });
+        return { type: "none" };
+      case "set-document":
+      case "set-html":
+      case "set-selection":
+      case "format":
+      case "text-color":
+      case "set-highlights":
+      case "clear-highlights":
+      case "reveal-highlight":
+      case "replace-range":
+      case "select-embed":
+      case "set-editable":
+        this.#post({ kind: "command", window: this.window, command });
+        return { type: "none" };
+    }
   }
 
   #readCodeEditor(id: WidgetId, actionType: string): CodeEditorResult | null {
@@ -903,20 +1360,95 @@ export class RemoteRoot implements WidgetRoot {
       });
   }
 
-  whenReady(_id: WidgetId): Promise<void> {
+  whenReady(id: WidgetId): Promise<void> {
     this.flush();
     if (this.#stopped) return Promise.resolve();
-    const seq = this.#lastSeq;
-    if (seq === 0 || seq <= this.#lastAcked) return Promise.resolve();
+    if (this.#isFrameOnly(id)) {
+      const seq = this.#lastSeq;
+      if (seq === 0 || seq <= this.#lastAcked) return Promise.resolve();
+      return new Promise((resolve) => {
+        const waiters = this.#readyWaiters.get(seq) ?? [];
+        waiters.push(resolve);
+        this.#readyWaiters.set(seq, waiters);
+      });
+    }
     return new Promise((resolve) => {
-      const waiters = this.#readyWaiters.get(seq) ?? [];
-      waiters.push(resolve);
-      this.#readyWaiters.set(seq, waiters);
+      const seq = this.#post({
+        kind: "command",
+        window: this.window,
+        command: { type: "when-ready", id },
+      });
+      this.#pendingCommandResults.set(seq, () => {
+        resolve();
+      });
     });
   }
 
-  editing(_id: WidgetId, _request: EditingRequest): EditingPresentation {
-    throw new Error("a text editing session is not available in an app worker yet");
+  editing(id: WidgetId, request: EditingRequest): EditingPresentation {
+    this.flush();
+    const session =
+      request.session ?? this.#editingSessions.get(id) ?? (0 as unknown as EditingSessionId);
+    if (request.input.type !== "read" && !this.#stopped && !this.#isFrameOnly(id)) {
+      this.#post({
+        kind: "command",
+        window: this.window,
+        command: { type: "editing", id, request },
+      });
+    }
+    const node = this.#find(id);
+    const document =
+      (node ? widgetKernel(node).state.content.codeEditor?.document : undefined) ??
+      (node ? widgetKernel(node).state.control.value : undefined) ??
+      "";
+    const selection = { anchor: 0, focus: 0 };
+    return {
+      hover: null,
+      hoverChanged: false,
+      dataTip: null,
+      lineMarkers: [],
+      movedBreakpoints: null,
+      folds: [],
+      hiddenFolds: [],
+      completion: null,
+      completionChanged: false,
+      intent: null,
+      goToLine: null,
+      search: {
+        open: false,
+        query: {
+          text: "",
+          replacement: "",
+          caseSensitive: false,
+          wholeWord: false,
+          regexp: false,
+        },
+        matches: [],
+        pending: false,
+        error: null,
+        focusRevision: 0,
+      },
+      session,
+      state: { text: document, selection, composing: null, revision: 0 },
+      selections: [selection],
+      primarySelection: 0,
+      bookmarks: [],
+      signatureHelp: null,
+      syntax: [],
+      diagnostics: [],
+      activeLines: [],
+      brackets: [],
+      inlayHints: [],
+      preferredVisualX: null,
+      remoteSelections: [],
+      document,
+      handled: request.input.type !== "read",
+      changed: false,
+      selectionChanged: false,
+      userEdit: false,
+      result: null,
+      replacementIdentity: null,
+      replacementAcknowledgment: null,
+    };
   }
 
   selectInputLead(): void {}

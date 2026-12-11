@@ -55,7 +55,7 @@ native("the ownership and re-entry policy holds", () => {
   expect(run(policy)).toBe(readFileSync(probe("policy-expected.txt"), "utf8"));
 });
 
-test("no library lays out with the fallback, silently; one that does not load says so once", () => {
+test("no library, or one that does not load, lays out with the fallback and says so once", () => {
   const dir = mkdtempSync(join(tmpdir(), "yoga-choice-"));
   const warnings: unknown[] = [];
   const warn = console.warn;
@@ -69,10 +69,12 @@ test("no library lays out with the fallback, silently; one that does not load sa
       if (!ok) throw new Error(`${path} has no Yoga bridge ABI stamp`);
       return native;
     };
-    // Absent: the bundle was built without --yoga. Nothing is loaded.
+    // Absent: a bundle missing what build-app puts in. Nothing is loaded.
     expect(nativeYogaOr(join(dir, "absent.dylib"), fallback, loader(true))).toBe(fallback);
     expect(loads).toEqual([]);
-    expect(warnings).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(String((warnings[0] as unknown[])[0])).toContain("no native Yoga library");
+    warnings.length = 0;
     // Present and current: native.
     const library = join(dir, "libyore-yoga.dylib");
     writeFileSync(library, "");

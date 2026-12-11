@@ -42,3 +42,22 @@ test("the storage key still turns the watch on with no host switch", () => {
     unbindStorage();
   }
 });
+
+test("the watch's sample outlives its switch: a dump after the host unbinds reports it", () => {
+  // A standalone app's seam releases run at shutdown, before its exit
+  // handler dumps the watch (YORE_NATIVE_FRAME_PROFILE_OUT).
+  const unbindStorage = bindTestStorage(new Map());
+  try {
+    const unbind = bindFlushDebugSwitch(() => true);
+    noteFlush(3, 7);
+    noteSkippedFlush();
+    unbind();
+    expect(skiaFlushTotals()).toBeNull();
+    const watch = (
+      globalThis as { yoreSkiaFlush?: { dump(): { flushes: number; skipped: number } } }
+    ).yoreSkiaFlush;
+    expect(watch?.dump()).toMatchObject({ flushes: 1, skipped: 1 });
+  } finally {
+    unbindStorage();
+  }
+});

@@ -572,6 +572,115 @@ test("hiding cancels a pending same-owner focus request and ignores its late suc
   mounted.dispose();
 });
 
+const turn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("a focus asked for before the window shows lands when it shows", async () => {
+  // A dialog's Load focuses its field before the dialog is on screen
+  // (Tasks' Add Task, Telnet's Connect).
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const root = new Window({ frame: { name: "held-focus" } }).child(field);
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
+  field.focus();
+  await turn();
+  expect(renderer.focusRequests).toEqual([]);
+  windowSystem(root).reveal(false);
+  await turn();
+  expect(renderer.focusRequests.map(({ id, focusVisible }) => ({ id, focusVisible }))).toEqual([
+    { id: field.id, focusVisible: true },
+  ]);
+  mounted.dispose();
+});
+
+test("a focus asked for while the window is minimized lands when it is restored", async () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const root = new Window({ frame: { name: "held-minimized" } }).child(field);
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
+  windowSystem(root).reveal(false);
+  windowSystem(root).applyFrameState({ minimized: true });
+  field.focus();
+  await turn();
+  expect(renderer.focusRequests).toEqual([]);
+  windowSystem(root).applyFrameState({ minimized: false });
+  await turn();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([field.id]);
+  mounted.dispose();
+});
+
+test("a later focus or blur replaces a focus still waiting for the window", async () => {
+  const renderer = new RecordingRenderer();
+  const first = new Input();
+  const second = new Input();
+  const root = new Window({ frame: { name: "held-replaced" } }).child(first).child(second);
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
+  first.focus();
+  second.focus();
+  windowSystem(root).reveal(false);
+  await turn();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id]);
+
+  // A blur of the waiting widget drops it; a blur of another one does not.
+  const other = new Input();
+  const bystander = new Input();
+  const hidden = new Window({ frame: { name: "held-blurred" } }).child(other).child(bystander);
+  const hiddenMount = widgetKernel(hidden).mount(renderer, "desktop");
+  other.focus();
+  other.blur();
+  windowSystem(hidden).reveal(false);
+  await turn();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id]);
+  hiddenMount.dispose();
+
+  const kept = new Input();
+  const neighbour = new Input();
+  const later = new Window({ frame: { name: "held-kept" } }).child(kept).child(neighbour);
+  const laterMount = widgetKernel(later).mount(renderer, "desktop");
+  kept.focus();
+  neighbour.blur();
+  windowSystem(later).reveal(false);
+  await turn();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([second.id, kept.id]);
+  laterMount.dispose();
+  mounted.dispose();
+});
+
+test("a window shown behind another waits to lead before taking the focus", () => {
+  const { environment, renderer, scheduler } = recordingEnvironment();
+  renderer.focusOutcome = "confirmed";
+  const front = new Input();
+  const frontWindow = new Window({ frame: { name: "held-front" } }).child(front);
+  const behind = new Input();
+  const behindWindow = new Window({ frame: { name: "held-behind" } }).child(behind);
+  const frontMount = environment.mount(frontWindow);
+  const behindMount = environment.mount(behindWindow);
+  windowSystem(frontWindow).reveal(false);
+  windowSystem(frontWindow).selectInputLead(true);
+  front.focus();
+  scheduler.flush();
+  behind.focus();
+  windowSystem(behindWindow).reveal(false);
+  scheduler.flush();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([front.id]);
+  windowSystem(behindWindow).selectInputLead(true);
+  scheduler.flush();
+  expect(renderer.focusRequests.map(({ id }) => id)).toEqual([front.id, behind.id]);
+  behindMount.dispose();
+  frontMount.dispose();
+  environment.dispose();
+});
+
+test("a focus waiting for the window is dropped when the window goes", async () => {
+  const renderer = new RecordingRenderer();
+  const field = new Input();
+  const root = new Window({ frame: { name: "held-disposed" } }).child(field);
+  const mounted = widgetKernel(root).mount(renderer, "desktop");
+  field.focus();
+  mounted.dispose();
+  await turn();
+  expect(renderer.focusRequests).toEqual([]);
+});
+
 test("inactive paper hides title focus without treating a muted resize as hidden", () => {
   const renderer = new RecordingRenderer();
   renderer.focusOutcome = "pending";

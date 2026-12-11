@@ -220,3 +220,53 @@ test("the scroll extent leaves the margin after the surface too, handles or not"
   expect(board.childNodes).toContain(extent);
   expect(box()).toEqual([px(0), px(0), px(922), px(742)]);
 });
+
+test("hovering near handles caches stage geometry across pointer moves and refreshes after leave or scroll", () => {
+  const { board, handles, renderer } = setup();
+  const stageRect = { left: 100, top: 50, right: 300, bottom: 150, width: 200, height: 100 };
+  const origCommand = renderer.command.bind(renderer);
+  let measures = 0;
+  renderer.command = (tree, cmd) => {
+    if (cmd.type === "measure") {
+      measures++;
+      return { type: "rect", rect: stageRect };
+    }
+    return origCommand(tree, cmd);
+  };
+  const emitMove = (x: number, y: number, phase: "move" | "leave" = "move") => {
+    renderer.emit({
+      type: "pointer",
+      id: board.id,
+      phase,
+      pointerId: 1,
+      pointerType: "mouse",
+      primary: true,
+      button: 0,
+      buttons: 0,
+      clientX: x,
+      clientY: y,
+      pressure: 0,
+      bounds: stageRect,
+      modifiers: { ctrl: false, meta: false, shift: false, alt: false },
+    });
+  };
+
+  // Three consecutive moves should trigger only ONE measure of the stage.
+  emitMove(110, 60); // far from all handles
+  emitMove(300, 100); // near right handle (100+200, 50+50)
+  emitMove(300, 150); // near corner handle (100+200, 50+100)
+  expect(measures).toBe(1);
+  expect(widgetKernel(handles[2]).state.paint.opacity).toBe(1);
+
+  // Leave hides all handles and clears cache; next move refreshes once.
+  emitMove(0, 0, "leave");
+  expect(widgetKernel(handles[2]).state.paint.opacity).toBe(0);
+  emitMove(200, 150); // near bottom handle (100+100, 50+100)
+  expect(measures).toBe(2);
+  expect(widgetKernel(handles[1]).state.paint.opacity).toBe(1);
+
+  // Scroll clears cache; next move refreshes once.
+  renderer.emit({ type: "scroll", id: board.id, scrollLeft: 0, scrollTop: 10 });
+  emitMove(200, 150);
+  expect(measures).toBe(3);
+});

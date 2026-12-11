@@ -4,6 +4,13 @@ import { bindAudioAssets } from "../../../../platform/audio-assets.ts";
 import { fetchAudioAssets } from "../../../../platform/fetch-audio-assets.ts";
 import { bindCompressionHost, hasCompressionHost } from "../../../../platform/compression.ts";
 import { streamCompressionHost } from "../../../../platform/stream-compression.ts";
+import { bindWasmHost, hasWasmHost } from "../../../../platform/wasm.ts";
+import { engineWasmHost } from "../../../../platform/engine-wasm.ts";
+import {
+  bindModuleWorkerFactory,
+  hasModuleWorkerFactory,
+} from "../../../../platform/make-worker.ts";
+import { shellViewport } from "../../../../platform/viewport.ts";
 import { bindAppWorkers } from "./worker-factories.ts";
 // app-worker.ts — the module worker an app's program runs in (#1973 § 2.1).
 //
@@ -38,6 +45,7 @@ import {
   type InitEnvironment,
   type InputRoundTrace,
   type MainMessage,
+  type RemoteWidgetCommand,
   type Unsequenced,
   type WindowRef,
   type WorkerMessage,
@@ -45,17 +53,32 @@ import {
   type WorkerWorkArea,
 } from "../../../../gui/internal/app-worker-protocol.ts";
 import { RemoteRoot } from "../../../../gui/internal/remote-root.ts";
-import { attachHostServices, type UiHostServices } from "../../../../gui/internal/host-services.ts";
+import {
+  attachHostServices,
+  type DockFloatHost,
+  type UiHostServices,
+  type WindowHost,
+} from "../../../../gui/internal/host-services.ts";
 import { Window, windowSystem } from "../../../../gui/internal/widgets/window.ts";
+import { WindowDocument } from "../../../../gui/internal/document.ts";
 import { windowFrameNode } from "../../../../gui/internal/window-frame/frame-node.ts";
+import { YoreError } from "../../../../std/errors.ts";
+import {
+  getWindowHistory,
+  getWindowRevert,
+} from "../../../windows/internal/window-policy-state.ts";
+import { windowsWorkerTransport } from "../../../windows/internal/transport.ts";
 import {
   createSyncBoolRead,
   createSyncRectRead,
+  createSyncValueRead,
+  decodeSyncRenderResult,
   waitForSyncBoolRead,
   waitForSyncRectRead,
+  waitForSyncValueRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
 import { onWindowKeymap, windowKeymap } from "../../../../gui/internal/window-keymap.ts";
-import type { Dispose, WidgetNode } from "../../../../gui/widget-kernel.ts";
+import type { Dispose, Rect, RenderResult, WidgetNode } from "../../../../gui/widget-kernel.ts";
 import { bindFileSystem, type FileSystemHost } from "../../../files/internal/files-binding.ts";
 import type { JsonValue } from "../../../../std/json-value.ts";
 import { bindAppRuntime } from "../../../apps.ts";
@@ -72,7 +95,15 @@ import type {
   AppWindowContext,
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
-import { bindWindowMounts } from "../../../windows/mount.ts";
+import { bindWindowMounts, mountBuiltWindow } from "../../../windows/mount.ts";
+import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../../windows.ts";
+import {
+  closeWindowPresentation,
+  hasWindowPresentation,
+} from "../../../windows/internal/window-presentation-state.ts";
+import { windowDeparture } from "../../../windows/internal/window-departures.ts";
+import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
+import { appFolder } from "../app-categories.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
 import type { AppVfs } from "../../../files/internal/vfs-instance.ts";
 import { makeProgram } from "../../../program/internal/program.ts";
@@ -229,12 +260,107 @@ let serviceProxies: WorkerServiceProxyController | null = null;
 let mirroredStorage: Map<string, string> | null = null;
 let releaseDesktopEnv: (() => void) | null = null;
 let releaseDesktopArea: (() => void) | null = null;
+let releaseShellViewport: (() => void) | null = null;
 let releaseBusBridge: (() => void) | null = null;
 let releaseLifecycleHost: (() => void) | null = null;
 let pageHidden = false;
 const pageHideListeners = new Set<() => void>();
 const visibilityListeners = new Set<(hidden: boolean) => void>();
 let releaseWindowMounts: (() => void) | null = null;
+let releaseWasmHost: (() => void) | null = null;
+let releaseModuleWorkerFactory: (() => Promise<void>) | null = null;
+let releaseWrenBindings: (() => void | Promise<void>) | null = null;
+let procAbort = new AbortController();
+const procTeardowns = new Set<() => unknown>();
+const procIntervals = new Set<ReturnType<typeof setInterval>>();
+const procTimeouts = new Set<ReturnType<typeof setTimeout>>();
+
+function syncCommand(
+  windowRef: WindowRef,
+  command: RemoteWidgetCommand,
+  initialBytes = 64 * 1024,
+): RenderResult {
+  if (typeof SharedArrayBuffer !== "function") return { type: "none" };
+  let sync = createSyncValueRead(initialBytes);
+  post({ kind: "command", window: windowRef, command, sync });
+  let outcome = waitForSyncValueRead(sync);
+  if (outcome.status === "retry") {
+    sync = createSyncValueRead(outcome.requiredBytes);
+    post({ kind: "sync-read-retry", retryId: outcome.retryId, sync });
+    outcome = waitForSyncValueRead(sync);
+  }
+  return decodeSyncRenderResult(outcome);
+}
+
+function syncFrameRead(windowRef: WindowRef): Rect | null {
+  if (typeof SharedArrayBuffer !== "function") return null;
+  const sync = createSyncRectRead();
+  post({ kind: "frame", window: windowRef, command: { type: "read-frame" }, sync });
+  const result = waitForSyncRectRead(sync);
+  return result.type === "rect" ? result.rect : null;
+}
+
+const ESCAPE_ONLY_GRABS = new Set([
+  "popover",
+  "overlay",
+  "color-picker-panel",
+  "dock-layout",
+  "document-layout",
+]);
+const LIST_NAV_GRABS = new Set(["command-palette", "quick-open", "address-field"]);
+const MENU_GRABS = new Set(["select", "context-menu", "menu", "menubar"]);
+const LIST_NAV_KEYS: readonly string[] = ["Escape", "ArrowUp", "ArrowDown", "Enter"];
+const MENU_KEYS: readonly string[] = [
+  "Escape",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Enter",
+  " ",
+  "Home",
+  "End",
+  "Tab",
+];
+const SLIDE_PRESENT_KEYS: readonly string[] = [
+  "Escape",
+  "ArrowRight",
+  "ArrowLeft",
+  "ArrowDown",
+  "ArrowUp",
+  " ",
+  "Enter",
+  "PageDown",
+  "PageUp",
+  "Home",
+  "End",
+  "Backspace",
+  "b",
+  "B",
+  "w",
+  "W",
+];
+
+function keysForGrab(name: string): readonly string[] {
+  if (ESCAPE_ONLY_GRABS.has(name)) return ["Escape"];
+  if (LIST_NAV_GRABS.has(name)) return LIST_NAV_KEYS;
+  if (MENU_GRABS.has(name)) return MENU_KEYS;
+  if (name === "slide-present") return SLIDE_PRESENT_KEYS;
+  return MENU_KEYS;
+}
+
+function createNestedWorkerFactory(useBlobShim: boolean): (url: string | URL) => Worker {
+  return (url) => {
+    if (!useBlobShim) return new Worker(url, { type: "module" });
+    const boot = `import ${JSON.stringify(String(url))};`;
+    const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
+    const worker = new Worker(blobUrl, { type: "module" });
+    setTimeout(() => {
+      URL.revokeObjectURL(blobUrl);
+    }, 10000);
+    return worker;
+  };
+}
 
 const EMPTY_FRAME_MIRROR: FrameMirror = Object.freeze({
   state: Object.freeze({
@@ -338,16 +464,42 @@ function createWorkerEnvironment(
   workerReducedMotion = environment.reducedMotion;
   const kb = new UiKeyboard();
   workerKeyboard = kb;
-  let grabCount = 0;
-  const trackGrab = (dispose: () => void): (() => void) => {
-    grabCount++;
-    if (grabCount === 1) post({ kind: "keyboard-grab", active: true });
+  let nextGrabId = 0;
+  const activeGrabs: Array<{
+    readonly id: number;
+    readonly name: string;
+    readonly keys?: readonly string[];
+  }> = [];
+  let lastGrabSignature = "";
+  const syncGrab = (): void => {
+    if (activeGrabs.length === 0) {
+      if (lastGrabSignature !== "") {
+        lastGrabSignature = "";
+        post({ kind: "keyboard-grab", active: false });
+      }
+      return;
+    }
+    const keys = new Set<string>();
+    for (const grab of activeGrabs) {
+      for (const key of grab.keys ?? keysForGrab(grab.name)) keys.add(key);
+    }
+    const sorted = [...keys].sort();
+    const signature = sorted.join("\0");
+    if (signature === lastGrabSignature) return;
+    lastGrabSignature = signature;
+    post({ kind: "keyboard-grab", active: true, keys: sorted });
+  };
+  const trackGrab = (name: string, dispose: () => void, keys?: readonly string[]): (() => void) => {
+    const id = ++nextGrabId;
+    activeGrabs.push({ id, name, ...(keys ? { keys } : {}) });
+    syncGrab();
     let active = true;
     return () => {
       if (!active) return;
       active = false;
-      grabCount = Math.max(0, grabCount - 1);
-      if (grabCount === 0) post({ kind: "keyboard-grab", active: false });
+      const idx = activeGrabs.findIndex((entry) => entry.id === id);
+      if (idx >= 0) activeGrabs.splice(idx, 1);
+      syncGrab();
       dispose();
     };
   };
@@ -356,12 +508,12 @@ function createWorkerEnvironment(
       name: string,
       handler: Parameters<UiKeyboard["push"]>[1],
       opts?: Parameters<UiKeyboard["push"]>[2],
-    ) => trackGrab(kb.push(name, handler, opts)),
+    ) => trackGrab(name, kb.push(name, handler, opts), opts?.keys),
     pushRoute: (
       name: string,
       factory: Parameters<UiKeyboard["pushRoute"]>[1],
       opts?: Parameters<UiKeyboard["pushRoute"]>[2],
-    ) => trackGrab(kb.pushRoute(name, factory, opts)),
+    ) => trackGrab(name, kb.pushRoute(name, factory, opts), opts?.keys),
   });
   const env = new UiEnvironment(
     {
@@ -424,6 +576,7 @@ function createWorkerEnvironment(
           post({ kind: "command", window: ref, command, sync });
           return waitForSyncRectRead(sync);
         },
+        syncCommand: (command, initialBytes) => syncCommand(ref, command, initialBytes),
       });
       overlays.set(ref, root);
       root.attach();
@@ -455,90 +608,134 @@ function createWorkerEnvironment(
   return env;
 }
 
+async function mountWorkerWindow(
+  appId: string,
+  manifest: WindowManifest,
+  existingWin?: Window,
+): Promise<Window> {
+  if (!existingWin && manifest.app !== appId)
+    throw new Error(`Window app ${manifest.app} does not match ${appId}`);
+  // Only values cross: the callables and the toolkit objects stay here.
+  const windowDoc = manifest.document instanceof WindowDocument ? manifest.document : null;
+  const docCfgInput: DocumentCfg | null =
+    manifest.document && !(manifest.document instanceof WindowDocument) ? manifest.document : null;
+  const prebuiltWin =
+    existingWin ??
+    (windowDoc
+      ? new Window({
+          frame: {
+            name: manifest.title,
+            label: manifest.label,
+            noResize: manifest.noResize,
+            noMaximize: manifest.noMaximize,
+            noMinimize: manifest.noMinimize,
+            noClose: manifest.noClose,
+            utility: manifest.utility,
+            compact: manifest.compact,
+            minimized: manifest.minimized,
+          },
+          document: windowDoc,
+        })
+      : null);
+  const shownDoc = windowDoc && prebuiltWin ? documentWindowConfig(prebuiltWin) : {};
+  const chromeCfg: DocumentCfg | null = docCfgInput ?? shownDoc.document ?? null;
+  const effectiveInstanceKey = manifest.instanceKey ?? shownDoc.instanceKey;
+  const plain: Record<string, unknown> = { ...manifest };
+  if (existingWin) plain.app = appId;
+  for (const key of ["setup", "onClose", "body", "sheet", "document"])
+    Reflect.deleteProperty(plain, key);
+  if (effectiveInstanceKey !== undefined) plain.instanceKey = effectiveInstanceKey;
+  if (windowDoc && prebuiltWin && manifest.label === undefined) plain.label = prebuiltWin.label();
+  if (manifest.sheet instanceof Window) {
+    const sheetRef = windowRefOf(manifest.sheet);
+    if (sheetRef !== null) plain.sheetRef = sheetRef;
+  }
+  if (chromeCfg != null) {
+    if (!serviceProxies)
+      throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
+    plain.document = serviceProxies.serializeDocumentCfg(chromeCfg);
+  }
+  const { setup, onClose } = manifest;
+  const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
+    "windows",
+    "mount",
+    [plain, { hadOnClose: typeof onClose === "function", hasDocument: chromeCfg != null }],
+  );
+  const existing = windows.get(reply.ref);
+  if (existing && !reply.fresh && !existingWin) {
+    if (prebuiltWin && prebuiltWin !== existing.window) prebuiltWin.dispose();
+    return existing.window;
+  }
+  const win =
+    prebuiltWin ??
+    new Window({
+      frame: {
+        name: manifest.title,
+        label: manifest.label,
+        noResize: manifest.noResize,
+        noMaximize: manifest.noMaximize,
+        noMinimize: manifest.noMinimize,
+        noClose: manifest.noClose,
+        utility: manifest.utility,
+        compact: manifest.compact,
+        minimized: manifest.minimized,
+      },
+    });
+  const root = new RemoteRoot(win, {
+    window: reply.ref,
+    environment: workerEnvironment ?? undefined,
+    hostServices,
+    post,
+    mirror: reply.mirror,
+    measure: (command) => {
+      const sync = createSyncRectRead();
+      post({ kind: "command", window: reply.ref, command, sync });
+      return waitForSyncRectRead(sync);
+    },
+    syncCommand: (command, initialBytes) => syncCommand(reply.ref, command, initialBytes),
+    syncFrameRead: () => syncFrameRead(reply.ref),
+  });
+  const remote: RemoteWindow = {
+    ref: reply.ref,
+    window: win,
+    root,
+    beforeClose: new Set(),
+    singleton: manifest.singleton === true,
+    instanceKey: effectiveInstanceKey ?? null,
+    onClose: onClose ?? null,
+    mounted: true,
+  };
+  windows.set(reply.ref, remote);
+  root.attach();
+  windowSystem(win).configure({
+    app: appId,
+    ...(effectiveInstanceKey !== undefined ? { instanceKey: effectiveInstanceKey } : {}),
+  });
+  // Sync history/revert installed on a WindowDocument window before its ref existed.
+  const preHistory = getWindowHistory(win);
+  if (preHistory) windowsWorkerTransport()?.setWindowHistory(win, preHistory);
+  const preRevert = getWindowRevert(win);
+  if (preRevert) windowsWorkerTransport()?.setWindowRevert(win, preRevert);
+  const declare = (chords: readonly string[]) =>
+    post({ kind: "keymap", window: reply.ref, chords });
+  onWindowKeymap(win, declare);
+  if (windowKeymap(win).length) declare(windowKeymap(win));
+  win.own(() => {
+    windows.delete(reply.ref);
+    root.dispose();
+  });
+  await setup?.(win);
+  root.flush();
+  return win;
+}
+
 function remoteWindowContext(appId: string): AppWindowContext {
   const byWindow = (win: Window): RemoteWindow => {
     for (const remote of windows.values()) if (remote.window === win) return remote;
     throw new Error(`Window is not one of ${appId}'s`);
   };
   const context: AppWindowContext = {
-    async mount(manifest: WindowManifest) {
-      if (manifest.app !== appId)
-        throw new Error(`Window app ${manifest.app} does not match ${appId}`);
-      // Only values cross: the callables and the toolkit objects stay here.
-      // Read-only DocumentCfg (`canCreate: false`) crosses via its plain fields
-      // + an open callback id; writable/custom document configs are refused.
-      const plain: Record<string, unknown> = { ...manifest };
-      for (const key of ["setup", "onClose", "body", "sheet", "document"])
-        Reflect.deleteProperty(plain, key);
-      if (manifest.document != null) {
-        if (!serviceProxies)
-          throw new Error(`Document windows are not supported in an app worker yet (${appId})`);
-        plain.document = serviceProxies.serializeDocumentCfg(manifest.document as DocumentCfg);
-      }
-      const { setup, onClose } = manifest;
-      const reply = await call<{ ref: WindowRef; mirror: FrameMirror; fresh: boolean }>(
-        "windows",
-        "mount",
-        [
-          plain,
-          { hadOnClose: typeof onClose === "function", hasDocument: manifest.document != null },
-        ],
-      );
-      const existing = windows.get(reply.ref);
-      if (existing && !reply.fresh) return existing.window;
-      const win = new Window({
-        frame: {
-          name: manifest.title,
-          label: manifest.label,
-          noResize: manifest.noResize,
-          noMaximize: manifest.noMaximize,
-          noMinimize: manifest.noMinimize,
-          noClose: manifest.noClose,
-          utility: manifest.utility,
-          compact: manifest.compact,
-          minimized: manifest.minimized,
-        },
-      });
-      const root = new RemoteRoot(win, {
-        window: reply.ref,
-        environment: workerEnvironment ?? undefined,
-        hostServices,
-        post,
-        mirror: reply.mirror,
-        measure: (command) => {
-          const sync = createSyncRectRead();
-          post({ kind: "command", window: reply.ref, command, sync });
-          return waitForSyncRectRead(sync);
-        },
-      });
-      const remote: RemoteWindow = {
-        ref: reply.ref,
-        window: win,
-        root,
-        beforeClose: new Set(),
-        singleton: manifest.singleton === true,
-        instanceKey: manifest.instanceKey ?? null,
-        onClose: onClose ?? null,
-        mounted: true,
-      };
-      windows.set(reply.ref, remote);
-      root.attach();
-      windowSystem(win).configure({
-        app: appId,
-        ...(manifest.instanceKey !== undefined ? { instanceKey: manifest.instanceKey } : {}),
-      });
-      const declare = (chords: readonly string[]) =>
-        post({ kind: "keymap", window: reply.ref, chords });
-      onWindowKeymap(win, declare);
-      if (windowKeymap(win).length) declare(windowKeymap(win));
-      win.own(() => {
-        windows.delete(reply.ref);
-        root.dispose();
-      });
-      await setup?.(win);
-      root.flush();
-      return win;
-    },
+    mount: (manifest: WindowManifest) => mountWorkerWindow(appId, manifest),
     windows: () => [...windows.values()].filter((w) => w.mounted).map((w) => w.window),
     frontmost: () => (frontmost === null ? null : (windows.get(frontmost)?.window ?? null)),
     show: (win) => {
@@ -614,7 +811,10 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
   vfs.folder = (name) => folders.folder(name as FolderName);
   vfs.appDataFolder = (id) => folders.appDataFolder(id as string);
   vfs.appDataRoot = () => folders.appDataRoot();
-  const syncVfsBool = (method: "isWritablePath" | "isSharedPath", rawPath: unknown): boolean => {
+  const syncVfsBool = (
+    method: "isWritablePath" | "isSharedPath" | "isEjectable",
+    rawPath: unknown,
+  ): boolean => {
     const path = typeof rawPath === "string" ? rawPath : "";
     if (!path) return false;
     if (typeof SharedArrayBuffer === "function") {
@@ -626,7 +826,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
         /* Fall back to local prefix policy if SAB wait is unavailable. */
       }
     }
-    if (method === "isSharedPath") return false;
+    if (method === "isSharedPath" || method === "isEjectable") return false;
     try {
       const homeDir = folders.folder("home");
       const trashDir = folders.folder("trash");
@@ -642,6 +842,7 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
   };
   vfs.isWritablePath = (path) => syncVfsBool("isWritablePath", path);
   vfs.isSharedPath = (path) => syncVfsBool("isSharedPath", path);
+  vfs.isEjectable = (path) => syncVfsBool("isEjectable", path);
   return Object.freeze({
     appId,
     // The app as a program; its end is the page's quit of this app. The
@@ -669,8 +870,16 @@ function remoteContext(appId: string, environment: InitEnvironment): AppFactoryC
         call<Awaited<ReturnType<AppFactoryContext["urls"]["openHttp"]>>>("urls", "openHttp", [url]),
     }),
     lifecycle: Object.freeze({
-      onSuspend: (): never => {
-        throw unavailable("lifecycle.onSuspend");
+      onSuspend: (callback: () => void): (() => void) => {
+        const onVis = (hidden: boolean) => {
+          if (hidden) callback();
+        };
+        pageHideListeners.add(callback);
+        visibilityListeners.add(onVis);
+        return () => {
+          pageHideListeners.delete(callback);
+          visibilityListeners.delete(onVis);
+        };
       },
     }),
   });
@@ -763,6 +972,7 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
         post({ kind: "command", window: ref, command, sync });
         return waitForSyncRectRead(sync);
       },
+      syncCommand: (command, initialBytes) => syncCommand(ref, command, initialBytes),
     });
     overlays.set(ref, root);
     root.attach();
@@ -803,7 +1013,100 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   // (`Image.file`, `FileList`, `FolderList`) through the process VFS, and open
   // PDF sessions through main's PDF engine when bound.
   const pdf = serviceProxies.pdfEngine;
+  const workerWindowHost: WindowHost = {
+    present(
+      win,
+      { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
+    ) {
+      return mountBuiltWindow(
+        {
+          app: owner?.app() ?? program?.app ?? context.appId,
+          title: win.name(),
+          label: title,
+          ...(bodySize
+            ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
+            : { width: 600, height: 420 }),
+          ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
+            ? { sheet: owner }
+            : sheet || modal
+              ? { modal: true }
+              : {}),
+          ...(position ? { position } : center ? { center: true } : {}),
+          ...(closeRequest
+            ? {
+                onClose: () => {
+                  closeRequest();
+                },
+              }
+            : {}),
+          ...documentWindowConfig(win),
+        },
+        win,
+      ).then(
+        () => void win.title(win.getTitle()),
+        (error: unknown) => {
+          console.warn("[app-worker] Window.show() failed to mount:", error);
+        },
+      );
+    },
+    show(win) {
+      showWindowGroup(win);
+    },
+    hide(win) {
+      hideWindowGroup(win, { skipDirtyCheck: true });
+    },
+    close(win) {
+      if (hasWindowPresentation(win)) {
+        void closeWindowPresentation(win).catch(() => {
+          win.dispose();
+        });
+      } else {
+        destroyWindowGroup(win);
+        if (
+          win.lifecycle === "mounted" &&
+          !windowSystem(win).frameState().closed &&
+          !windowDeparture(win)
+        ) {
+          win.dispose();
+        }
+      }
+    },
+    async customizeToolbar(win) {
+      await (
+        await import("../../../windows/internal/toolbar-customize-sheet.ts")
+      ).customizeToolbar(win);
+    },
+    async showAbout(win) {
+      await (await import("../../../windows/internal/about-sheet.ts")).showAbout(win);
+    },
+    async prompt(win, request) {
+      return (await import("../../../dialog.ts")).promptDialog(request.message, {
+        title: request.title,
+        defaultValue: request.defaultValue,
+        okLabel: request.okLabel,
+        parent: win,
+      });
+    },
+  };
+  let floatHostPromise: Promise<Pick<DockFloatHost, "open" | "close">> | null = null;
+  const loadFloatHost = () =>
+    (floatHostPromise ??= import("../../../windows/toolkit-app.ts").then((m) => m.floatDockPanel));
+  const workerDockFloat: DockFloatHost = {
+    available: () => true,
+    async open(request) {
+      return (await loadFloatHost()).open(request);
+    },
+    close(win) {
+      void loadFloatHost()
+        .then((host) => {
+          host.close(win);
+        })
+        .catch(() => undefined);
+    },
+  };
   hostServices = Object.freeze({
+    windows: workerWindowHost,
+    dockFloat: workerDockFloat,
     widgetState: Object.freeze({
       read: (key: string) => mirrored.get(key),
       write: (key: string, value: string | null) => {
@@ -837,11 +1140,20 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   });
   workerEnvironment = createWorkerEnvironment(environment, context);
   releaseDesktopEnv = installDesktopEnvironment(workerEnvironment);
+  releaseShellViewport?.();
+  releaseShellViewport = shellViewport.install({
+    read: () => ({ width: workerViewport.width, height: workerViewport.height }),
+    scrollY: () => 0,
+    subscribe: (listener) => {
+      viewportListeners.add(listener);
+      return () => {
+        viewportListeners.delete(listener);
+      };
+    },
+  });
   releaseWindowMounts = bindWindowMounts({
     mountWindow: (manifest) => context.windows.mount(manifest),
-    mountExistingWindow: () => {
-      throw unavailable("windows.mountExistingWindow");
-    },
+    mountExistingWindow: (built, manifest) => mountWorkerWindow(context.appId, manifest, built),
     getInstanceWindow: (id, key) => {
       if (id !== context.appId) return null;
       for (const remote of windows.values()) {
@@ -930,6 +1242,59 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
   const apps = Object.freeze(appsRecord);
   const mirrored: Record<string, (...args: unknown[]) => unknown> = {
     captureProcessScope: () => null,
+    appFolder: (category) => appFolder(typeof category === "string" ? category : ""),
+    getProc: (id) => {
+      const procId = typeof id === "string" && id ? id : context.appId;
+      return {
+        id: procId,
+        get signal() {
+          return procAbort.signal;
+        },
+        setInterval(fn: () => void, ms: number) {
+          const tid = setInterval(() => {
+            if (!procAbort.signal.aborted) fn();
+          }, ms);
+          procIntervals.add(tid);
+          return tid;
+        },
+        clearInterval(tid: ReturnType<typeof setInterval>) {
+          clearInterval(tid);
+          procIntervals.delete(tid);
+        },
+        setTimeout(fn: () => void, ms: number) {
+          const tid = setTimeout(() => {
+            procTimeouts.delete(tid);
+            if (!procAbort.signal.aborted) fn();
+          }, ms);
+          procTimeouts.add(tid);
+          return tid;
+        },
+        clearTimeout(tid: ReturnType<typeof setTimeout>) {
+          clearTimeout(tid);
+          procTimeouts.delete(tid);
+        },
+        scheduleFrame(fn: (now: number) => void) {
+          const sched = workerEnvironment?.services.scheduler;
+          if (sched) return sched.frame(fn);
+          const tid = setTimeout(() => {
+            procTimeouts.delete(tid);
+            if (!procAbort.signal.aborted) fn(performance.now());
+          }, 16);
+          procTimeouts.add(tid);
+          return () => {
+            clearTimeout(tid);
+            procTimeouts.delete(tid);
+          };
+        },
+        registerTeardown(fn: () => unknown) {
+          procTeardowns.add(fn);
+          return () => procTeardowns.delete(fn);
+        },
+        keepAlive() {
+          return () => {};
+        },
+      };
+    },
     appWindows: (id) => {
       own(id, "appWindows");
       return context.windows.windows();
@@ -968,17 +1333,37 @@ function remoteAppRuntime(context: AppFactoryContext, environment: InitEnvironme
 // ── Messages ──────────────────────────────────────────────────────────
 
 let instance: AppInstance | null = null;
+const activeRpcAborts = new Map<number, AbortController>();
 let releaseAppWorkers: (() => Promise<void>) | null = null;
 let releaseAppAudioAssets: (() => void) | null = null;
 let releaseAppCompression: (() => void) | null = null;
 
 async function releaseAppServices(): Promise<void> {
   try {
+    procAbort.abort();
+    for (const controller of activeRpcAborts.values()) controller.abort();
+    activeRpcAborts.clear();
+    for (const tid of procIntervals) clearInterval(tid);
+    procIntervals.clear();
+    for (const tid of procTimeouts) clearTimeout(tid);
+    procTimeouts.clear();
+    const teardowns = [...procTeardowns];
+    procTeardowns.clear();
+    await Promise.allSettled(teardowns.map((fn) => Promise.resolve().then(() => fn())));
     if (workerEnvironment) await workerEnvironment.retirement.settled().catch(() => undefined);
+    await releaseWrenBindings?.();
+    releaseWrenBindings = null;
     await releaseAppWorkers?.();
+    await releaseModuleWorkerFactory?.();
+    releaseModuleWorkerFactory = null;
   } finally {
+    procAbort = new AbortController();
     for (const overlay of overlays.values()) overlay.dispose();
     overlays.clear();
+    releaseWasmHost?.();
+    releaseWasmHost = null;
+    releaseShellViewport?.();
+    releaseShellViewport = null;
     releaseDesktopEnv?.();
     releaseDesktopEnv = null;
     releaseWindowMounts?.();
@@ -1009,6 +1394,65 @@ async function releaseServicesAfterFailure(error: unknown): Promise<never> {
     throw new AggregateError([error, retirement], "App and nested worker teardown failed");
   }
   throw error;
+}
+
+function resolveAbortArgs(args: readonly unknown[]): {
+  readonly resolved: unknown[];
+  readonly cleanup: () => void;
+} {
+  const ownedIds: number[] = [];
+  const resolved = args.map((arg) => {
+    if (
+      arg &&
+      typeof arg === "object" &&
+      !Array.isArray(arg) &&
+      "__yoreAbortId" in arg &&
+      typeof (arg as { __yoreAbortId?: unknown }).__yoreAbortId === "number"
+    ) {
+      const abortId = (arg as { __yoreAbortId: number }).__yoreAbortId;
+      const controller = new AbortController();
+      activeRpcAborts.set(abortId, controller);
+      ownedIds.push(abortId);
+      return controller.signal;
+    }
+    return arg;
+  });
+  return {
+    resolved,
+    cleanup: () => {
+      for (const id of ownedIds) activeRpcAborts.delete(id);
+    },
+  };
+}
+
+function postRpcError(to: number, error: unknown): void {
+  const message = String((error as { message?: unknown } | null | undefined)?.message ?? error);
+  const errorCode: string | undefined =
+    error instanceof YoreError && typeof error.code === "string" ? error.code : undefined;
+  post({
+    kind: "reply",
+    to,
+    error: message,
+    ...(errorCode !== undefined ? { errorCode } : {}),
+  });
+}
+
+async function handleWrenService(method: string, args: readonly unknown[]): Promise<unknown> {
+  if (!instance) throw new Error("app worker has no instance yet");
+  const service = (instance as { wrenService?: unknown }).wrenService;
+  if (!service || typeof service !== "object")
+    throw new YoreError("app instance publishes no wrenService", "UNKNOWN_APP");
+  const target = (service as Record<string, unknown>)[method];
+  if (typeof target !== "function")
+    throw new YoreError(`app wrenService has no ${method}`, "UNKNOWN_APP");
+  const { resolved, cleanup } = resolveAbortArgs(args);
+  try {
+    return await (target as (...a: unknown[]) => unknown).apply(service, resolved);
+  } finally {
+    cleanup();
+    for (const remote of windows.values()) remote.root.flush();
+    for (const overlay of overlays.values()) overlay.flush();
+  }
 }
 
 async function handleRpc(method: string, args: readonly unknown[]): Promise<unknown> {
@@ -1051,8 +1495,23 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   const context = remoteContext(message.app, message.environment);
   bindSeams(message.environment, context);
   if (!hasCompressionHost()) releaseAppCompression = bindCompressionHost(streamCompressionHost);
+  if (!hasWasmHost()) releaseWasmHost = bindWasmHost(engineWasmHost);
   releaseAppAudioAssets = bindAudioAssets(fetchAudioAssets);
-  releaseAppWorkers = bindAppWorkers();
+  const createWorker = createNestedWorkerFactory(
+    message.environment.useBlobModuleWorkerShim === true,
+  );
+  if (!hasModuleWorkerFactory()) {
+    releaseModuleWorkerFactory = bindModuleWorkerFactory(createWorker);
+  }
+  releaseAppWorkers = bindAppWorkers(createWorker);
+  if (message.environment.wrenBootstrapUrl) {
+    const wrenBoot = (await import(/* @vite-ignore */ message.environment.wrenBootstrapUrl)) as {
+      bootstrap?: (createWorker: (url: string | URL) => Worker) => () => void | Promise<void>;
+    };
+    if (typeof wrenBoot.bootstrap === "function") {
+      releaseWrenBindings = wrenBoot.bootstrap(createWorker);
+    }
+  }
   const started = performance.now();
   const module = (await import(/* @vite-ignore */ message.entry)) as AppModule;
   // Install the mirrored DesktopArea AFTER importing the app module so it
@@ -1076,7 +1535,19 @@ async function handleInit(message: Extract<MainMessage, { kind: "init" }>): Prom
   const methods = Object.keys(instance).filter(
     (name) => typeof (instance as Record<string, unknown>)[name] === "function",
   );
-  post({ kind: "created", to: message.seq, methods });
+  const rawWrenService = (instance as { wrenService?: unknown }).wrenService;
+  const wrenServiceMethods =
+    rawWrenService && typeof rawWrenService === "object"
+      ? Object.keys(rawWrenService).filter(
+          (name) => typeof (rawWrenService as Record<string, unknown>)[name] === "function",
+        )
+      : [];
+  post({
+    kind: "created",
+    to: message.seq,
+    methods,
+    ...(wrenServiceMethods.length ? { wrenServiceMethods } : {}),
+  });
 }
 
 function handleMessage(message: MainMessage): void {
@@ -1113,13 +1584,42 @@ function handleMessage(message: MainMessage): void {
             }
             post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
           },
-          (error: unknown) =>
-            post({
-              kind: "reply",
-              to: message.seq,
-              error: String((error as { message?: unknown } | null | undefined)?.message ?? error),
-            }),
+          (error: unknown) => {
+            postRpcError(message.seq, error);
+          },
         );
+      return;
+    }
+    case "wren-service": {
+      const started = wallMs();
+      void Promise.resolve()
+        .then(() => handleWrenService(message.method, message.args))
+        .then(
+          (result) => {
+            post({ kind: "reply", to: message.seq, result });
+            post({ kind: "ack", handled: message.seq, ran: [started, wallMs()] });
+          },
+          (error: unknown) => {
+            postRpcError(message.seq, error);
+          },
+        );
+      return;
+    }
+    case "rpc-abort": {
+      const controller = activeRpcAborts.get(message.abortId);
+      activeRpcAborts.delete(message.abortId);
+      controller?.abort();
+      return;
+    }
+    case "window-disposed": {
+      const remote = windows.get(message.window);
+      if (!remote) return;
+      remote.mounted = false;
+      if (remote.window.lifecycle !== "disposed") remote.window.dispose();
+      else {
+        windows.delete(message.window);
+        remote.root.dispose();
+      }
       return;
     }
     case "reply": {
@@ -1228,6 +1728,34 @@ function handleMessage(message: MainMessage): void {
       );
       remote?.root.flush();
       post({ kind: "ack", handled: message.seq, ran: [started, wallMs()], response });
+      return;
+    }
+    case "palette-search-needed": {
+      const remote = windows.get(message.window);
+      deliverWorkerInput(
+        () =>
+          remote?.root.paletteSearchNeeded(message.searchId)
+            ? { type: "consume" }
+            : { type: "ignored" },
+        (error) => {
+          console.warn("[apps-worker] palette search needed handler aborted", error);
+        },
+      );
+      remote?.root.flush();
+      return;
+    }
+    case "palette-search-pick": {
+      const remote = windows.get(message.window);
+      deliverWorkerInput(
+        () =>
+          remote?.root.paletteSearchPick(message.searchId, message.itemId)
+            ? { type: "consume" }
+            : { type: "ignored" },
+        (error) => {
+          console.warn("[apps-worker] palette search pick handler aborted", error);
+        },
+      );
+      remote?.root.flush();
       return;
     }
     case "control":
@@ -1430,6 +1958,7 @@ function handleMessage(message: MainMessage): void {
             post({ kind: "command", window: message.ref, command, sync });
             return waitForSyncRectRead(sync);
           },
+          syncCommand: (command, initialBytes) => syncCommand(message.ref, command, initialBytes),
         });
         overlays.set(message.ref, root);
         root.attach();
@@ -1491,6 +2020,21 @@ function handleMessage(message: MainMessage): void {
       for (const overlay of overlays.values()) overlay.acked(message.handled);
       return;
     case "result":
+      for (const remote of windows.values()) remote.root.deliverResult(message.to, message.result);
+      for (const overlay of overlays.values()) overlay.deliverResult(message.to, message.result);
+      return;
+    case "rich-text-task-result": {
+      const outcome = message.ok
+        ? ({ ok: true, value: message.value } as const)
+        : ({ ok: false, error: message.error } as const);
+      for (const remote of windows.values())
+        remote.root.deliverRichTextTaskResult(message.to, outcome);
+      for (const overlay of overlays.values())
+        overlay.deliverRichTextTaskResult(message.to, outcome);
+      return;
+    }
+    case "focus-owner":
+      windows.get(message.window)?.root.applyFocusOwner(message.id);
       return;
   }
 }

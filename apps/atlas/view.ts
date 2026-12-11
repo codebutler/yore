@@ -88,6 +88,7 @@ import type { PlacesClient } from "./places-source.ts";
 import type { BusinessesClient } from "./businesses-source.ts";
 import { routeLine } from "./route-hit.ts";
 import { createVoice } from "../../sdk/system/speech.ts";
+import { createModuleWorker } from "../../sdk/lib/workers.ts";
 import { createReader } from "./speak.ts";
 import { itineraryRows } from "./instructions.ts";
 import { buildDirectionsPanel, directionsMenu } from "./panels/directions.ts";
@@ -198,13 +199,13 @@ function memoryTrip(): TripDoc {
 }
 
 function spawnRouteWorker(): WorkerLike {
-  const w = new Worker(new URL("./route-worker.ts", import.meta.url), { type: "module" });
+  const w = createModuleWorker(new URL("./route-worker.ts", import.meta.url));
   return {
     postMessage: (m) => {
       w.postMessage(m);
     },
     terminate: () => {
-      w.terminate();
+      void w.terminate();
     },
     set onmessage(fn: ((e: { data: unknown }) => void) | null) {
       w.onmessage =

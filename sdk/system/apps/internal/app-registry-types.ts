@@ -210,6 +210,9 @@ export interface AppManifest {
   /** Opt into same-frame Skia patch publication for a worker app whose
    *  presented update benefits enough to pay the extra worker encoding. */
   workerFrameMailbox?: boolean;
+  /** Bind the desktop's generated Wren bindings source inside this app's worker
+   *  before importing its entry module (Wren IDEs and script editors). */
+  workerWren?: boolean;
   opens?: string[];
   openMimes?: string[];
   openExts?: string[];

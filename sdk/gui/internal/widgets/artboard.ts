@@ -77,6 +77,10 @@ const HANDLE_TIP = { right: "Resize width", bottom: "Resize height", corner: "Re
 interface Handle {
   readonly edge: ArtboardEdge;
   readonly widget: Box;
+  /** Handle center offset relative to the stage's top-left corner, px. */
+  x: number;
+  y: number;
+  shown: boolean;
 }
 
 interface Drag {
@@ -124,6 +128,9 @@ export class Artboard extends Widget {
   #resize: Required<Pick<ArtboardResizeOptions, "snap">> & ArtboardResizeOptions = { snap: 1 };
   #drag: Drag | null = null;
   readonly #onResize = new HandlerSlot<(change: ArtboardResize) => void>();
+  /** Cached screen origin of `#stage` across pointer moves; cleared on leave,
+   *  scroll, resize, and layout placement so hover avoids per-move `rect()` IPC. */
+  #stageOrigin: { readonly left: number; readonly top: number } | null = null;
   /** The surface last given (`surface`, `designSurface`, `windowFrame`). */
   #surface: Widget | null = null;
 
@@ -161,16 +168,31 @@ export class Artboard extends Widget {
     this.#extent = new Box().absolute().top(0).left(0).pointerEvents("none").ariaHidden();
     this.children([this.#stage, this.#outline, this.#extent]);
 
+    this.onScroll(() => {
+      this.#stageOrigin = null;
+    });
+    this.onResize(() => {
+      this.#stageOrigin = null;
+    });
     this.onPointer((p) => {
       if (this.#drag) return;
       if (p.phase === "leave") {
-        for (const { widget } of this.#handles) this.#reveal(widget, false);
+        this.#stageOrigin = null;
+        for (const handle of this.#handles) this.#reveal(handle, false);
+      } else if (p.phase === "enter") {
+        this.#stageOrigin = null;
       } else if (p.phase === "move") {
-        for (const { widget } of this.#handles) {
-          const r = widget.rect();
-          const dx = p.clientX - (r.left + r.width / 2);
-          const dy = p.clientY - (r.top + r.height / 2);
-          this.#reveal(widget, dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
+        if (!this.#handles.length) return;
+        let origin = this.#stageOrigin;
+        if (!origin) {
+          const r = this.#stage.rect();
+          origin = { left: r.left, top: r.top };
+          this.#stageOrigin = origin;
+        }
+        for (const handle of this.#handles) {
+          const dx = p.clientX - (origin.left + handle.x);
+          const dy = p.clientY - (origin.top + handle.y);
+          this.#reveal(handle, dx * dx + dy * dy < HANDLE_NEAR_PX * HANDLE_NEAR_PX);
         }
       }
     });
@@ -317,7 +339,7 @@ export class Artboard extends Widget {
         .cursor(HANDLE_CURSOR[edge])
         .tooltip(HANDLE_TIP[edge]);
       this.#wire(edge, widget);
-      this.#handles.push({ edge, widget });
+      this.#handles.push({ edge, widget, x: 0, y: 0, shown: false });
       this.child(widget);
     }
     this.#place();
@@ -335,6 +357,7 @@ export class Artboard extends Widget {
    *  afterwards would ignore pointer-down. */
   #removeHandles(): void {
     this.#cancelDrag();
+    this.#stageOrigin = null;
     for (const { widget } of this.#handles.splice(0)) widget.dispose();
   }
 
@@ -348,18 +371,23 @@ export class Artboard extends Widget {
     return this;
   }
 
-  #reveal(widget: Box, shown: boolean): void {
-    widget.opacity(shown ? 1 : 0).pointerEvents(shown ? "auto" : "none");
+  #reveal(handle: Handle, shown: boolean): void {
+    if (handle.shown === shown) return;
+    handle.shown = shown;
+    handle.widget.opacity(shown ? 1 : 0).pointerEvents(shown ? "auto" : "none");
   }
 
   #place(): void {
+    this.#stageOrigin = null;
     const { width: w, height: h } = this.#outer(this.#size);
     this.#stage.w(w).h(h);
     this.#extent.w(this.#margin * 2 + w).h(this.#margin * 2 + h);
-    for (const { edge, widget } of this.#handles) {
-      const x = edge === "bottom" ? Math.round(w / 2) : w;
-      const y = edge === "right" ? Math.round(h / 2) : h;
-      widget.left(this.#margin + x - HANDLE_HALF).top(this.#margin + y - HANDLE_HALF);
+    for (const handle of this.#handles) {
+      const x = handle.edge === "bottom" ? Math.round(w / 2) : w;
+      const y = handle.edge === "right" ? Math.round(h / 2) : h;
+      handle.x = x + 0.5;
+      handle.y = y + 0.5;
+      handle.widget.left(this.#margin + x - HANDLE_HALF).top(this.#margin + y - HANDLE_HALF);
     }
   }
 
@@ -375,8 +403,12 @@ export class Artboard extends Widget {
     const drag = this.#drag;
     if (!drag) return;
     this.#drag = null;
+    this.#stageOrigin = null;
     this.#outline.setHidden(true);
-    for (const handle of this.#handles) handle.widget.opacity(0);
+    for (const handle of this.#handles) {
+      handle.shown = false;
+      handle.widget.opacity(0).pointerEvents("none");
+    }
     this.#onResize.get()?.({ width: drag.start.width, height: drag.start.height, phase: "cancel" });
   }
 
@@ -385,8 +417,12 @@ export class Artboard extends Widget {
       const drag = this.#drag;
       if (!drag || drag.edge !== edge || p.pointerId !== drag.pointerId) return;
       this.#drag = null;
+      this.#stageOrigin = null;
       this.#outline.setHidden(true);
-      for (const handle of this.#handles) handle.widget.opacity(0);
+      for (const handle of this.#handles) {
+        handle.shown = false;
+        handle.widget.opacity(0).pointerEvents("none");
+      }
       const size = phase === "commit" ? drag : drag.start;
       this.#onResize.get()?.({ width: size.width, height: size.height, phase });
     };
@@ -404,7 +440,10 @@ export class Artboard extends Widget {
           width,
           height,
         };
-        for (const handle of this.#handles) handle.widget.opacity(1);
+        for (const handle of this.#handles) {
+          handle.shown = true;
+          handle.widget.opacity(1);
+        }
         const outer = this.#outer({ width, height });
         this.#outline.setHidden(false).w(outer.width).h(outer.height);
         return { type: "prevent-default" };

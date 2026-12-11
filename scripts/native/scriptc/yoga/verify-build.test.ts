@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { YOGA_COMPILE_FLAGS, YOGA_SOURCE_SHA256 } from "./build-dylib.mjs";
 import { verifiedYogaBuild } from "./verify-build.ts";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -26,8 +27,11 @@ function fixture() {
   writeFileSync(library, "library bytes");
   const record = {
     revision: "rev",
+    archiveSha256: YOGA_SOURCE_SHA256,
     patchSha256: "patch",
     bridgeSha256: sha("bridge v1"),
+    compiler: "Apple clang",
+    flags: [...YOGA_COMPILE_FLAGS],
     library: { path: "libyore-yoga.dylib", sha256: sha("library bytes") },
   };
   const writeRecord = (changes: object = {}) => {
@@ -59,6 +63,10 @@ test("a Yoga library built from the checkout's sources is accepted, a stale one 
     expect(await failure(f)).toContain("Yoga revision differs");
     f.writeRecord({ patchSha256: "other" });
     expect(await failure(f)).toContain("grid patch differs");
+    f.writeRecord({ archiveSha256: "other" });
+    expect(await failure(f)).toContain("source archive differs");
+    f.writeRecord({ flags: ["-O0"] });
+    expect(await failure(f)).toContain("other compile flags");
     f.writeRecord();
     writeFileSync(f.library, "replaced");
     expect(await failure(f)).toContain("changed since its build");

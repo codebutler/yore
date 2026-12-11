@@ -609,11 +609,8 @@ test("an overlay that leaves the view in the scrolled frame leaves no copy of it
   // pixels were in the raster the copy moves.
   const leaves: Array<[string, (overlay: Box, stage: Box, kept: Array<Box | Text>) => void]> = [
     ["hidden", (overlay) => overlay.hidden(true)],
-    // Below the list, clear of its bar. A damage rect whose edge crosses
-    // the bar's down arrow repaints the arrow's anti-aliased stroke up to 9
-    // levels from a whole paint, with or without a scroll (measured: a
-    // hidden box's rect ending inside the arrow, 9; past it, 0). That is a
-    // partial repaint's, not the copy's, and not what this checks.
+    // Below the list: moved onto it, it would be a later sibling over the
+    // view, which refuses the copy.
     ["moved", (overlay) => overlay.left(20).top(210)],
     ["removed", (_overlay, stage, kept) => stage.replaceChildren(kept)],
   ];
@@ -665,6 +662,86 @@ test("an overlay that leaves the view in the scrolled frame leaves no copy of it
         h.dispose();
       }
     }
+});
+
+test("a repaint whose rect cuts a scroll bar's arrow or a rounded box draws them as a full paint does", async () => {
+  // A software raster clips a path's edges to the clip whenever the path is
+  // not inside it, so a stroke or a rounded corner that a damage rect cuts
+  // used to rasterize differently from a full paint, inside the rect too
+  // (measured: up to 8 levels at the down arrow, 45 at the corner). A GPU
+  // raster does not (Metal and WebGL: 0). The hidden box's rect ends at
+  // each row across the arrow; the rounded box's neighbour touches it.
+  const cuts: Array<[string, (stage: Box) => Box]> = [
+    ...[191, 192, 193, 194].map((bottom): [string, (stage: Box) => Box] => [
+      `arrow ${String(bottom)}`,
+      () =>
+        new Box()
+          .absolute()
+          .left(200)
+          .top(150)
+          .w(100)
+          .h(bottom - 150)
+          .background(Color.rgb(200, 30, 30)),
+    ]),
+    ...[-1, 1].map((gap): [string, (stage: Box) => Box] => [
+      `rounded ${String(gap)}`,
+      (stage) => {
+        stage.child(
+          new Box()
+            .absolute()
+            .left(40)
+            .top(205)
+            .w(80)
+            .h(40)
+            .rounded(12)
+            .background(Color.rgb(30, 90, 200)),
+        );
+        return new Box()
+          .absolute()
+          .left(120 + gap)
+          .top(190)
+          .w(60)
+          .h(60)
+          .background(Color.rgb(200, 30, 30));
+      },
+    ]),
+  ];
+  const results: unknown[] = [];
+  const expected: unknown[] = [];
+  for (const scale of [1, 1.5, 2])
+    for (const [cut, place] of cuts)
+      for (const top of [0, 22]) {
+        let hidden = new Box();
+        const h = shiftWindow((rows) => {
+          const scroller = new Box().w(260).h(180).scrollY().flexCol().children(rows);
+          const stage = new Box()
+            .relative()
+            .flexCol()
+            .p(8)
+            .background(Color.rgb(255, 255, 255))
+            .children([new Text("Cut"), scroller]);
+          hidden = place(stage);
+          stage.child(hidden);
+          return { stage, scroller };
+        }, scale);
+        try {
+          h.root.reveal(false);
+          await h.settle();
+          results.push({
+            scale,
+            cut,
+            top,
+            ...h.step(top, () => {
+              hidden.hidden(true);
+            }),
+          });
+          // 22 px is whole device pixels at every scale here: it copies.
+          expected.push({ scale, cut, top, copy: top === 22, maximum: 0 });
+        } finally {
+          h.dispose();
+        }
+      }
+  expect(results).toEqual(expected);
 });
 
 test("an inset outline beside a scroll bar is repainted where it is drawn", async () => {

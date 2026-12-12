@@ -137,11 +137,14 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `scripts/linux-demo/` (`close-crash.mjs`, `survives-close.mjs`,
 `shoot-newtab-menu.mjs`).
 
-<!-- runtime-sync --> Engine synced from nix-wasm@be97825 on 2026-11-04: the runtime is
-strict TypeScript now (codebutler/nix-wasm#255–#257), served through the same `.ts`
-path as the rest of the tree. The two fixes that had lived only in this copy (one
-deferred 9P writer per path; no `base.squashfs` fetch without a `baseUrl`) went
-upstream in codebutler/nix-wasm#258, so `sync-to-pc.sh` reproduces this tree.
+<!-- runtime-sync --> Engine synced from nix-wasm@15cdc8b4bd on 2026-12-11
+(`ENGINE_ABI 15`, codebutler/nix-wasm#266, Refs codebutler/pc#2562): adds
+`linuxroot` (dev 16, IRQ 32) and `nixstore` (dev 17, IRQ 33) 9P2000.L guest
+root runtime support, `runtime/ninep/port-server.ts` MessagePort adapter,
+`ninepRoot` options + `buildNinePRootCmdline()` in `boot.ts` /
+`boot-nix-system.ts`, POSIX 9P2000.L `Tlink`/`Txattrcreate`/`Tsetattr`, and
+`createLazyNixStore()`. Preserves pc's `noUncheckedIndexedAccess` guards
+across the synced runtime files.
 
 <!-- initramfs-sync --> `initramfs.cpio.gz` re-vendored from nix-wasm@67d0713 on 2026-06-21 — **full reproducible `.#wasm-initramfs` from the committed flake** (networking: udhcpc auto-config). The baked `/init` configures `eth0` via busybox `udhcpc` at boot (before the init handoff; both nix-system and busybox-only boots come up networked), and the initramfs ships the udhcpc lease script at `/usr/share/udhcpc/default.script` plus the NAK-case handler. This is the unmodified `nix build .#wasm-initramfs` output at that commit (~23 MB gzipped) — it includes all `extraBins` from the flake (Wayland dev binaries: wl-eyes, weston-flowers, wltest, waylandproxyd, wlclient, wlhandshake, wl-anim, plus GTK/pango/glib/galculator test bins). Reproducible from the committed nix-wasm flake with no hand-trimming. Verified: `net-spike.mjs` PASS (host→guest ping OK, guest→host ping OK, guest→host TCP OK) against vmlinux.wasm from net-spike-artifacts. Kernel unchanged.
 

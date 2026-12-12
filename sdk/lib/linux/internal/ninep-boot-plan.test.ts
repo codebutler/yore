@@ -132,6 +132,7 @@ describe("9P root boot plan, per-arch layout, cmdline, and reset", () => {
       user: "eric",
       host: "yore",
       reset: "system",
+      system: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-wasm-system",
     });
     const parsedDeb = parseNinePRootCmdline(debianCmdline);
     expect(parsedDeb).toMatchObject({
@@ -144,6 +145,7 @@ describe("9P root boot plan, per-arch layout, cmdline, and reset", () => {
       user: "eric",
       host: "yore",
       reset: "system",
+      system: "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-wasm-system",
     });
     expect(parsedDeb.rootflags).toContain("trans=vsock");
   });

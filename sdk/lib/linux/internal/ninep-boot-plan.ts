@@ -165,6 +165,7 @@ export interface BuildNinePRootCmdlineOptions {
   readonly user?: string;
   readonly host?: string;
   readonly reset?: "system";
+  readonly system?: string;
   readonly wayland?: boolean;
 }
 
@@ -206,6 +207,7 @@ export function buildNinePRootCmdline(options: BuildNinePRootCmdlineOptions = {}
   if (options.user) tokens.push(`yore.user=${options.user}`);
   if (options.host) tokens.push(`yore.host=${options.host}`);
   if (options.reset === "system") tokens.push("yore.reset=system");
+  if (options.system) tokens.push(`yore.system=${options.system}`);
 
   return tokens.join(" ");
 }
@@ -222,6 +224,7 @@ export interface ParsedNinePRootCmdline {
   readonly user?: string;
   readonly host?: string;
   readonly reset?: "system";
+  readonly system?: string;
 }
 
 export function parseNinePRootCmdline(cmdline: string): ParsedNinePRootCmdline {
@@ -236,6 +239,7 @@ export function parseNinePRootCmdline(cmdline: string): ParsedNinePRootCmdline {
   let user: string | undefined;
   let host: string | undefined;
   let reset: "system" | undefined;
+  let system: string | undefined;
 
   for (const token of cmdline.split(/\s+/)) {
     if (!token) continue;
@@ -278,6 +282,9 @@ export function parseNinePRootCmdline(cmdline: string): ParsedNinePRootCmdline {
       case "yore.reset":
         if (value === "system") reset = "system";
         break;
+      case "yore.system":
+        system = value;
+        break;
     }
   }
 
@@ -293,6 +300,7 @@ export function parseNinePRootCmdline(cmdline: string): ParsedNinePRootCmdline {
     user,
     host,
     reset,
+    system,
   };
 }
 

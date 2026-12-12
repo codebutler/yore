@@ -16,6 +16,7 @@ import {
   bootNixSystem,
   makeConsoleSession,
   ENGINE_ABI,
+  type NinePRootBootOptions,
 } from "../../vendor/linux-wasm/runtime/index.ts";
 import { serveCtlVsock } from "./emulator/internal/guest-ctl/vsock.ts";
 import type { CtlSeams } from "../system/vnet/internal/guest-ctl/protocol.ts";
@@ -173,6 +174,10 @@ export interface LinuxNinePRootOption {
   readonly perArchStore?: boolean;
   readonly nixCacheBaseUrl?: string;
   readonly trustedPublicKeys?: readonly string[];
+  readonly user?: string;
+  readonly host?: string;
+  readonly reset?: "system";
+  readonly system?: string;
   readonly startSession?: typeof startNinePRootSession;
   readonly resetVfs?: LinuxNinePResetVfs;
 }
@@ -182,9 +187,12 @@ export interface KernelServiceOptions {
   ctl?: CtlSeams;
   mode?: () => NixWasmMode;
   onBootProgress?: (progress: LinuxBootProgress) => void;
-  /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562 Phase 2).
-   *  Gated off by default until external initramfs images support `rootfstype=9p` + `switch_root`. */
+  /** Opt-in 9P2000.L root over `appDataFolder("linux")` (#2562).
+   *  Gated off by default until published channel images support `rootfstype=9p` + `switch_root`. */
   ninepRoot?: boolean | LinuxNinePRootOption;
+  /** Optional dependency injection seams for headless unit tests. */
+  _ensureLinuxImage?: typeof ensureLinuxImage;
+  _bootNixSystem?: (opts: Parameters<typeof bootNixSystem>[0]) => Promise<NixSystemHandle>;
 }
 export function createKernelService(opts: KernelServiceOptions = {}) {
   let handle: NixSystemHandle | null = null;
@@ -422,22 +430,48 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // A preseeded installation pins the immutable image beneath its journal.
       // Resolve metadata first so channel updates never silently apply an old
       // writable delta to a different ext2 baseline.
-      const img = await ensureLinuxImage({ mode, pinnedSource: state?.base });
+      const ensureImage = opts._ensureLinuxImage ?? ensureLinuxImage;
+      const img = await ensureImage({ mode, pinnedSource: state?.base });
 
       let vmlinux = img.vmlinux;
       let initramfs = img.initramfs;
       let stateImage: Uint8Array | undefined;
       let bootCmdline: string | undefined;
+      let ninepRootBoot: NinePRootBootOptions | undefined;
 
       if (ninepRootCfg.enabled) {
         const startSession = ninepRootCfg.startSession ?? startNinePRootSession;
+        const nixCacheUrl = ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined;
         ninepRootSession = await startSession({
           engine: mode,
           perArchStore: ninepRootCfg.perArchStore,
-          nixCacheBaseUrl: ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined,
+          nixCacheBaseUrl: nixCacheUrl,
           trustedPublicKeys: ninepRootCfg.trustedPublicKeys,
         });
-        bootCmdline = ninepRootSession.buildCmdline();
+        const systemPath = ninepRootCfg.system ?? img.stateBaseline?.systemPath;
+        bootCmdline = ninepRootSession.buildCmdline({
+          user: ninepRootCfg.user,
+          host: ninepRootCfg.host,
+          reset: ninepRootCfg.reset,
+          system: systemPath,
+        });
+        ninepRootBoot = {
+          root: ninepRootSession.rootChannel.port,
+          rootCid: ninepRootSession.rootChannel.cid,
+          nixStore: ninepRootSession.nixStoreChannel.port,
+          nixStoreCid: ninepRootSession.nixStoreChannel.cid,
+          rootTag: ninepRootSession.plan.root.tag,
+          nixStoreTag: ninepRootSession.plan.nixStore.tag,
+          nixStoreAname: ninepRootSession.plan.nixStore.aname,
+          arch: ninepRootSession.plan.arch,
+          msize: ninepRootSession.plan.root.msize,
+          rootCacheMode: ninepRootSession.plan.root.cacheMode,
+          nixStoreCacheMode: ninepRootSession.plan.nixStore.cacheMode,
+          user: ninepRootCfg.user,
+          host: ninepRootCfg.host,
+          reset: ninepRootCfg.reset,
+          system: systemPath,
+        };
         stateDiskBytes = 0;
         stateDiskInstalled = true;
         activeMode = mode;
@@ -596,6 +630,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // event through onLog as "[worker error] <detail>", so we watch that and
       // reject the boot, which surfaces in the Terminal tab that awaited it.
       let bootDone = false;
+      let bootAborted = false;
       guestConsoleTail = "";
       /** @type {(e: Error) => void} */
       let rejectBoot: (e: Error) => void = (): void => {};
@@ -603,7 +638,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         rejectBoot = reject;
       });
       const kernelDebug = readLocalStorage("yore.linux.kernelDebug") === "1";
-      const booted: Promise<NixSystemHandle> = bootNixSystem({
+      const boot = opts._bootNixSystem ?? bootNixSystem;
+      const booted: Promise<NixSystemHandle> = boot({
         vmlinux,
         initramfs,
         cmdline: bootCmdline,
@@ -616,7 +652,10 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
               },
             }
           : undefined,
-        nixCacheBaseUrl: img.nixCacheBaseUrl ?? undefined,
+        ninepRoot: ninepRootBoot,
+        nixCacheBaseUrl: ninepRootCfg.enabled
+          ? (ninepRootCfg.nixCacheBaseUrl ?? img.nixCacheBaseUrl ?? undefined)
+          : (img.nixCacheBaseUrl ?? undefined),
         vfs: ninePVfs(guestVfs),
         onLog: (t) => {
           if (kernelDebug || getDevHook("__linuxWlDebug")) {
@@ -702,9 +741,21 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         },
       });
       // If [worker error] fails the boot first, a later bootNixSystem rejection
-      // must not surface as an unhandled rejection (→ global error handler).
-      booted.catch(() => {});
-      const h = await Promise.race([booted, bootFailed]);
+      // must not surface as an unhandled rejection (→ global error handler),
+      // and a late resolution must tear down its port adapters cleanly.
+      booted.then(
+        (late) => {
+          if (bootAborted) late.kill();
+        },
+        () => {},
+      );
+      let h: NixSystemHandle;
+      try {
+        h = await Promise.race([booted, bootFailed]);
+      } catch (err) {
+        bootAborted = true;
+        throw err;
+      }
       bootDone = true; // boot settled — later per-task worker errors aren't boot failures
       handle = h;
       // Wayland Phase 4f: wire the SINGLE async server→guest IN sink. EVERY event
@@ -931,7 +982,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   async function persistStateDiskBody(): Promise<void> {
     const h = handle;
     const mode = activeMode;
-    if (!h?.saveDisk || !mode) return;
+    if (!h?.saveDisk || !mode || ninepRootSession) return;
     try {
       // Activation may have completed since the previous autosave. Prepare the
       // installed metadata, but commit it only after every matching disk frame
@@ -1007,6 +1058,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   /** pagehide cannot wait: snapshot synchronously before the first await, then
    * start the crash-safe IndexedDB commit while the unload turn is still live. */
   function flushCachedDiskOnPageHide() {
+    if (ninepRootSession) return;
     captureStateDiskDelta();
     void persistStateDisk();
   }
@@ -1116,7 +1168,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
   async function shutdown({ releaseLock = true }: { releaseLock?: boolean } = {}) {
     stopDiskAutosave();
     const h = handle;
-    if (h && stateDiskInstalled) {
+    const usingNinePRoot = ninepRootSession != null;
+    if (h && stateDiskInstalled && !usingNinePRoot) {
       try {
         // saveDisk() sees virtio sectors, not Linux's still-dirty page cache.
         // Flush the guest first so profile/package/home mutations become block
@@ -1131,7 +1184,9 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // scheduled and capture those sectors in the explicit shutdown flush.
       stopDiskAutosave();
     }
-    await persistStateDisk();
+    if (!usingNinePRoot) {
+      await persistStateDisk();
+    }
     // (hangup → kill → onKill deletes the entry; deleting the CURRENT entry
     // during Set iteration is safe per spec)
     for (const s of sessions) s.hangup();

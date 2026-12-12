@@ -1,4 +1,5 @@
 import { test, expect, mock } from "bun:test";
+import { createEngine } from "../../../../vendor/unkernel/wland/engine.mjs";
 import { WlandDisplay, type LayerCommit } from "./wland-display.ts";
 import { compose, gpuDamageRects, orderedLayers, type GpuImageRead } from "./wland-scene.ts";
 import { attachWland } from "./wland-host.ts";
@@ -837,5 +838,221 @@ test("wland selection drops superseded guest reads and expands host multi-MIME o
     expect(t.engine.setSelection.mock.calls.at(-1)?.[0]).toBeNull();
   } finally {
     t.stop();
+  }
+});
+
+test("wland selection propagates dataControl metadata for focusless text and image offers", async () => {
+  const t = await setup();
+  try {
+    t.engine.readSelection.mockImplementation((mime: string) => {
+      if (mime === "text/plain;charset=utf-8")
+        return Promise.resolve(new TextEncoder().encode("cli-copy"));
+      if (mime === "image/png") return Promise.resolve(WLAND_VALID_PNG);
+      return Promise.resolve(null);
+    });
+
+    // Data-control selection arrives with zero mapped surfaces and carries dataControl: true.
+    t.emit({
+      type: "selection",
+      conn: 4,
+      mimes: ["text/plain;charset=utf-8", "image/png"],
+      dataControl: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(t.messages).toEqual([
+      {
+        w: "selection",
+        text: "cli-copy",
+        mimes: { "image/png": WLAND_VALID_PNG },
+        dataControl: true,
+      },
+    ]);
+
+    // Regular seat selection omits dataControl.
+    t.messages.length = 0;
+    t.emit({ type: "selection", conn: 2, mimes: ["text/plain;charset=utf-8"] });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(t.messages).toEqual([{ w: "selection", text: "cli-copy" }]);
+    expect("dataControl" in (t.messages[0] ?? {})).toBe(false);
+  } finally {
+    t.stop();
+  }
+});
+
+function wlStringBytes(value: string): Uint8Array {
+  const raw = new TextEncoder().encode(value + "\0");
+  const padded = (raw.length + 3) & ~3;
+  const out = new Uint8Array(4 + padded);
+  new DataView(out.buffer).setUint32(0, raw.length, true);
+  out.set(raw, 4);
+  return out;
+}
+
+function wlMsg(objectId: number, opcode: number, ...parts: Uint8Array[]): Uint8Array {
+  let payloadLen = 0;
+  for (const p of parts) payloadLen += p.length;
+  const total = 8 + payloadLen;
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, objectId, true);
+  dv.setUint32(4, (total << 16) | opcode, true);
+  let off = 8;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return out;
+}
+
+function wlU32(value: number): Uint8Array {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, value, true);
+  return out;
+}
+
+function streamConnOpen(connId: number): Uint8Array {
+  const out = new Uint8Array(5);
+  out[0] = 0x03;
+  new DataView(out.buffer).setUint32(1, connId, true);
+  return out;
+}
+
+function streamWire(connId: number, ...msgs: Uint8Array[]): Uint8Array {
+  let len = 0;
+  for (const m of msgs) len += m.length;
+  const out = new Uint8Array(9 + len);
+  out[0] = 0x01;
+  const dv = new DataView(out.buffer);
+  dv.setUint32(1, connId, true);
+  dv.setUint32(5, len, true);
+  let off = 9;
+  for (const m of msgs) {
+    out.set(m, off);
+    off += m.length;
+  }
+  return out;
+}
+
+function parseRegistryGlobals(frames: readonly Uint8Array[], registryId: number) {
+  const globals = new Map<string, { name: number; version: number }>();
+  const dec = new TextDecoder();
+  for (const frame of frames) {
+    let off = 0;
+    while (off < frame.length) {
+      const type = frame[off++];
+      if (type !== 0x01) break;
+      const dv = new DataView(frame.buffer, frame.byteOffset + off);
+      off += 4; // conn_id
+      const wireLen = dv.getUint32(4, true);
+      off += 4;
+      const wireEnd = off + wireLen;
+      while (off + 8 <= wireEnd) {
+        const msgDv = new DataView(frame.buffer, frame.byteOffset + off);
+        const obj = msgDv.getUint32(0, true);
+        const word = msgDv.getUint32(4, true);
+        const size = word >>> 16;
+        const opcode = word & 0xffff;
+        if (obj === registryId && opcode === 0 && size >= 16) {
+          const name = msgDv.getUint32(8, true);
+          const strLen = msgDv.getUint32(12, true);
+          const iface = dec.decode(frame.subarray(off + 16, off + 16 + Math.max(0, strLen - 1)));
+          const versionOff = off + 16 + ((strLen + 3) & ~3);
+          const version = new DataView(frame.buffer, frame.byteOffset + versionOff).getUint32(
+            0,
+            true,
+          );
+          globals.set(iface, { name, version });
+        }
+        off += size;
+      }
+    }
+  }
+  return globals;
+}
+
+test("vendored wland.wasm advertises ext/zwlr data-control globals and emits dataControl selection without focus", async () => {
+  const wasmBytes = await Bun.file(
+    new URL("../../../../vendor/unkernel/wland/wland.wasm", import.meta.url),
+  ).arrayBuffer();
+  const outbound: Uint8Array[] = [];
+  let linkHandlers!: {
+    onOpen: () => void;
+    onMessage: (data: ArrayBuffer) => void;
+    onClose: () => void;
+    onError: (err: unknown) => void;
+  };
+  const link = {
+    start(h: typeof linkHandlers) {
+      linkHandlers = h;
+      h.onOpen();
+    },
+    send(data: Uint8Array) {
+      outbound.push(new Uint8Array(data));
+    },
+    close() {},
+  };
+  const selectionEvents: { conn: number; mimes: string[]; dataControl?: boolean }[] = [];
+  const engine = await createEngine({
+    wasm: wasmBytes,
+    link,
+    onEvent(ev: { type: string; conn?: number; mimes?: string[]; dataControl?: boolean }) {
+      if (ev.type === "selection") {
+        selectionEvents.push({
+          conn: ev.conn ?? 0,
+          mimes: [...(ev.mimes ?? [])],
+          ...(ev.dataControl ? { dataControl: true } : {}),
+        });
+      }
+    },
+  });
+  try {
+    engine.start();
+    // Connect client 1 and request wl_registry (object 2) with zero surfaces mapped.
+    linkHandlers.onMessage(streamConnOpen(1).buffer);
+    linkHandlers.onMessage(streamWire(1, wlMsg(1, 1, wlU32(2))).buffer);
+
+    const globals = parseRegistryGlobals(outbound, 2);
+    const ext = globals.get("ext_data_control_manager_v1");
+    const zwlr = globals.get("zwlr_data_control_manager_v1");
+    const seat = globals.get("wl_seat");
+    expect(ext).toBeDefined();
+    expect(ext?.version).toBeGreaterThanOrEqual(1);
+    expect(zwlr).toBeDefined();
+    expect(zwlr?.version).toBeGreaterThanOrEqual(2);
+    expect(seat).toBeDefined();
+    if (!ext || !seat) throw new Error("expected ext_data_control_manager_v1 and wl_seat globals");
+
+    // Bind wl_seat (id 3) and ext_data_control_manager_v1 (id 4), create data-control
+    // source (id 5) + device (id 6), offer text + image/png, and set_selection with no focus.
+    const bindGlobal = (name: number, iface: string, version: number, newId: number) =>
+      wlMsg(2, 0, wlU32(name), wlStringBytes(iface), wlU32(version), wlU32(newId));
+
+    linkHandlers.onMessage(
+      streamWire(
+        1,
+        bindGlobal(seat.name, "wl_seat", 1, 3),
+        bindGlobal(ext.name, "ext_data_control_manager_v1", 1, 4),
+        // ext_data_control_manager_v1.create_data_source(id=5) -> opcode 0
+        wlMsg(4, 0, wlU32(5)),
+        // ext_data_control_manager_v1.get_data_device(id=6, seat=3) -> opcode 1
+        wlMsg(4, 1, wlU32(6), wlU32(3)),
+        // ext_data_control_source_v1.offer(mime) -> opcode 0
+        wlMsg(5, 0, wlStringBytes("text/plain;charset=utf-8")),
+        wlMsg(5, 0, wlStringBytes("image/png")),
+        // ext_data_control_device_v1.set_selection(source=5) -> opcode 0
+        wlMsg(6, 0, wlU32(5)),
+      ).buffer,
+    );
+
+    expect(selectionEvents).toEqual([
+      { conn: 1, mimes: ["text/plain;charset=utf-8", "image/png"], dataControl: true },
+    ]);
+    expect(engine.selection()).toEqual({
+      conn: 1,
+      mimes: ["text/plain;charset=utf-8", "image/png"],
+      dataControl: true,
+    });
+  } finally {
+    engine.dispose();
   }
 });

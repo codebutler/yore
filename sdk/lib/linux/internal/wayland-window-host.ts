@@ -8,7 +8,12 @@ import {
   unmaximizeWindow,
   requestAttention,
 } from "../../../system/windows.ts";
-import { workingArea, TOPIC_WINDOWS_CHANGED } from "../../../system/windows/internal/index.ts";
+import { appWindows } from "../../../system/apps.ts";
+import {
+  activeSemanticWindow,
+  workingArea,
+  TOPIC_WINDOWS_CHANGED,
+} from "../../../system/windows/internal/index.ts";
 import { on as busOn } from "../../../system/bus.ts";
 import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { setWindowCloseAction } from "../../../system/windows/internal/window-policy-state.ts";
@@ -388,6 +393,11 @@ export const waylandWindowHost: WaylandWindowHost = {
   writeClipboard: (text) => copyText(text),
   readClipboardData: readHostWaylandClipboard,
   writeClipboardData: writeHostWaylandClipboard,
+  isLinuxSessionActive: () => {
+    const active = activeSemanticWindow();
+    if (!active) return false;
+    return appWindows("linux").includes(active) || appWindows("terminal").includes(active);
+  },
 };
 
 /** Reads the desktop's multi-MIME clipboard snapshot for a focused Linux guest,

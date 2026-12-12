@@ -361,7 +361,12 @@ export function attachUnkernelWayland(
   async function receive(m: WlToPage) {
     if (closed) return;
     if (m.w === "selection") {
-      if (Array.from(windows.values()).some((v) => host.frameState(v.window).active)) {
+      const activeWaylandWindow = Array.from(windows.values()).some(
+        (v) => host.frameState(v.window).active,
+      );
+      const allowDesktopWrite =
+        activeWaylandWindow || (Boolean(m.dataControl) && Boolean(host.isLinuxSessionActive?.()));
+      if (allowDesktopWrite) {
         const clean = sanitizeClipboardData({ text: m.text, html: m.html, mimes: m.mimes });
         if (!clean) return;
         if (host.writeClipboardData) await host.writeClipboardData(clean);

@@ -62,7 +62,7 @@ type Event =
     }
   | { type: "destroy"; conn: number; surface: number }
   | { type: "surface"; conn: number; surface: number; role: number; root: number }
-  | { type: "selection"; conn: number; mimes?: readonly string[] }
+  | { type: "selection"; conn: number; mimes?: readonly string[]; dataControl?: boolean }
   | { type: "disconnect"; conn: number }
   | { type: "configure"; conn: number; surface: number; width: number; height: number }
   | { type: "acked"; conn: number; surface: number; serial: number; width: number; height: number }
@@ -313,13 +313,17 @@ export async function attachWland(
         if (engine.selectionBridged() === false) break;
         const offered = e.mimes?.length ? e.mimes : engine.selection().mimes;
         if (!offered.length) break;
+        const dataControl = Boolean(e.dataControl ?? engine.selection().dataControl);
         void readNegotiatedSelection(offered, (mime, maxBytes) =>
           engine.readSelection(mime, { maxBytes, timeout: CLIPBOARD_PIPE_TIMEOUT_MS }),
         )
           .then((data) => {
             if (current !== selection || !data) return;
             const { payload, transfer } = clipboardDataTransferables(data);
-            send({ w: "selection", ...payload }, transfer);
+            send(
+              { w: "selection", ...payload, ...(dataControl ? { dataControl: true } : {}) },
+              transfer,
+            );
           })
           .catch((err: unknown) => {
             console.debug("[linux] Wayland selection", err);

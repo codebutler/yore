@@ -45,6 +45,10 @@ export type WlToPage =
       text?: string;
       html?: string;
       mimes?: Readonly<Record<string, Uint8Array>>;
+      /** True when the guest set the selection via Wayland data-control
+       *  (`ext-data-control-v1` / `wlr-data-control-unstable-v1`), which
+       *  requires no focused Wayland surface. */
+      dataControl?: true;
     };
 export type PageToWl =
   /** The bound surfaces somebody can see; sent when it changes. */

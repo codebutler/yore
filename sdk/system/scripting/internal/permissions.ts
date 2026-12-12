@@ -101,8 +101,15 @@ export function createPermissionGate({
   return { check, allowed };
 }
 
-/** The saved decisions, from identity prefs (one map for every kind). */
+/** The saved decisions, from identity prefs (one map for every kind). In an
+ *  app worker the main thread owns them: the worker realm has no identity
+ *  store, so they are read and written through the permissions transport. */
 async function loadSaved(): Promise<PermissionsMap | undefined> {
+  if (permissionsTransport) {
+    const map: PermissionsMap = {};
+    for (const { appId, value } of await permissionsTransport.loadPermissions()) map[appId] = value;
+    return map;
+  }
   const identity = await import("../../identity/internal/keys.ts");
   // The prefs store's declared value type predates object-valued prefs.
   return (await identity.loadOrCreate()).prefs[PERMISSIONS_PREF_KEY] as unknown as
@@ -111,6 +118,15 @@ async function loadSaved(): Promise<PermissionsMap | undefined> {
 }
 
 async function saveSaved(map: PermissionsMap): Promise<void> {
+  if (permissionsTransport) {
+    const transport = permissionsTransport;
+    const current = (await loadSaved()) ?? {};
+    for (const [key, value] of Object.entries(map)) {
+      if (current[key] === value || (value !== "always" && value !== "never")) continue;
+      await transport.setPermission(key, value);
+    }
+    return;
+  }
   const identity = await import("../../identity/internal/keys.ts");
   await identity.setPref(
     PERMISSIONS_PREF_KEY,

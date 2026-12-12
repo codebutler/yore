@@ -129,7 +129,11 @@ export async function packages(): Promise<PackageInfo[]> {
  */
 export async function install(id: string, options: PackageOptions = {}): Promise<boolean> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.install(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "packages");
+    return remote.install(id, options);
+  }
   await checkProgramMay(options.program, "packages");
   const rows = await loadPackageRows();
   const row = rows.find((r) => r.pkg.pkgId === id);
@@ -144,7 +148,11 @@ export async function install(id: string, options: PackageOptions = {}): Promise
  */
 export async function remove(id: string, options: PackageOptions = {}): Promise<boolean> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.remove(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "packages");
+    return remote.remove(id, options);
+  }
   await checkProgramMay(options.program, "packages");
   const rows = await loadPackageRows();
   const row = rows.find((r) => r.pkg.pkgId === id);
@@ -162,7 +170,11 @@ export async function remove(id: string, options: PackageOptions = {}): Promise<
  */
 export async function ensureDisc(id: string, options: PackageOptions = {}): Promise<string> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.ensureDisc(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "packages");
+    return remote.ensureDisc(id, options);
+  }
   await checkProgramMay(options.program, "packages");
   return ensureDiscCore(id);
 }
@@ -178,7 +190,11 @@ export async function ensurePackage(
   options: PackageOptions = {},
 ): Promise<string | null> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.ensurePackage(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "packages");
+    return remote.ensurePackage(id, options);
+  }
   await checkProgramMay(options.program, "packages");
   return (await ensurePackageCore(id)) ?? null;
 }
@@ -194,7 +210,11 @@ export async function ensureApp(
   options: PackageOptions = {},
 ): Promise<{ [id: string]: string }> {
   const remote = packagesWorkerTransport();
-  if (remote) return remote.ensureApp(appId, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "packages");
+    return remote.ensureApp(appId, options);
+  }
   await checkProgramMay(options.program, "packages");
   return ensureAppCore(appId);
 }

@@ -137,7 +137,11 @@ export async function shares(): Promise<SyncShare[]> {
  */
 export async function createShare(name: string, options: SyncOptions = {}): Promise<SyncShare> {
   const remote = syncWorkerTransport();
-  if (remote) return remote.createShare(name, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "sync");
+    return remote.createShare(name, options);
+  }
   await checkProgramMay(options.program, "sync");
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(
@@ -156,7 +160,11 @@ export async function createShare(name: string, options: SyncOptions = {}): Prom
  */
 export async function joinShare(invite: string, options: SyncOptions = {}): Promise<SyncShare> {
   const remote = syncWorkerTransport();
-  if (remote) return remote.joinShare(invite, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "sync");
+    return remote.joinShare(invite, options);
+  }
   let params: ReturnType<typeof parseSyncJoinParams> = null;
   try {
     params = parseSyncJoinParams(new URL(invite.trim()));
@@ -187,7 +195,11 @@ export async function joinShare(invite: string, options: SyncOptions = {}): Prom
  */
 export async function invite(id: string, options: SyncInviteOptions = {}): Promise<string> {
   const remote = syncWorkerTransport();
-  if (remote) return remote.invite(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "sync");
+    return remote.invite(id, options);
+  }
   await checkProgramMay(options.program, "sync");
   const { sharesMod } = await loadSyncInternals();
   const rec = await sharesMod.loadShare(id);
@@ -202,7 +214,11 @@ export async function invite(id: string, options: SyncInviteOptions = {}): Promi
  */
 export async function leaveShare(id: string, options: SyncCaller = {}): Promise<void> {
   const remote = syncWorkerTransport();
-  if (remote) return remote.leaveShare(id, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "sync");
+    return remote.leaveShare(id, options);
+  }
   await checkProgramMay(options.program, "sync");
   const { sharesMod } = await loadSyncInternals();
   await sharesMod.leaveShare(id);
@@ -253,7 +269,11 @@ export async function joinFromDevice(
   options: SyncOptions = {},
 ): Promise<SyncShare> {
   const remote = syncWorkerTransport();
-  if (remote) return remote.joinFromDevice(deviceId, roomId, options);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "sync");
+    return remote.joinFromDevice(deviceId, roomId, options);
+  }
   await checkProgramMay(options.program, "sync");
   const { sharesMod, keysMod } = await loadSyncInternals();
   return share(

@@ -3720,6 +3720,70 @@ export interface Fs {
   /** Called once the last mount of this file system is gone (unmounted, or the VM exited). */
   close?(): MaybePromise<void>;
 }
+/** The 9p server's vsock port (the 9P well-known port; kw9p's). */
+export declare const P9_PORT = 564;
+/**
+ * A raw 9P2000.L frame handler bridged directly over vsock without
+ * double-serialization through `Fs` (e.g. a dedicated worker hosting a full
+ * POSIX 9P2000.L root server).
+ */
+export interface P9RawHandler {
+  /** Handle one complete 9P2000.L request frame and return the reply frame. */
+  handle(frame: Uint8Array): MaybePromise<Uint8Array>;
+  /**
+   * Optional aname to substitute in forwarded `Tattach` frames (e.g. `""` or
+   * `"/"` when the guest attaches by export tag such as `"linuxroot"` and the
+   * backend already anchors the connection to its root prefix).
+   */
+  attachAname?: string;
+  /** Maximum 9P msize this handler accepts (default 512 KiB, capped at 4 MiB). */
+  maxMsize?: number;
+  /** Called when the last export using this handler is removed or the server closes. */
+  close?(): MaybePromise<void>;
+}
+/** Minimal `MessagePort` surface (browser MessagePort, Node worker_threads MessagePort, or compatible stand-in). */
+export type P9MessagePortLike = MessagePort | {
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+  addEventListener?(type: "message", listener: (ev: {
+    data: unknown;
+  }) => void): void;
+  removeEventListener?(type: "message", listener: (ev: {
+    data: unknown;
+  }) => void): void;
+  onmessage?: ((ev: {
+    data: unknown;
+  }) => void) | null;
+  start?(): void;
+  close?(): void;
+};
+export interface P9MessagePortOptions {
+  /** Aname written into forwarded `Tattach` frames (default `""`). */
+  attachAname?: string;
+  /** Maximum 9P msize advertised to the guest (default 512 KiB). */
+  maxMsize?: number;
+  /** Timeout per frame RPC in ms (0 = none; default 30000). */
+  requestTimeout?: number;
+  /** Close the underlying `MessagePort` on handler close (default false). */
+  closePort?: boolean;
+}
+/**
+ * Wrap a `MessagePort` speaking the transferable raw-frame RPC protocol
+ * (`{ id, op: "frame", data: ArrayBuffer }` -> `{ id, op: "frame", ok: true, data: ArrayBuffer }`
+ * or `{ id, ok: false, error }`) as a `P9RawHandler`.
+ */
+export declare function p9PortHandler(port: P9MessagePortLike, opts?: P9MessagePortOptions): P9RawHandler;
+/** A file system or raw 9P export the server offers under an attach name. */
+export interface P9Export {
+  readonly name: string;
+  readonly removed: boolean;
+  readonly stats: MountStats;
+  /** Its guest connection is open. */
+  readonly connected: boolean;
+  /** Called when its guest connection opens (true) or ends (false). */
+  onConnection: ((connected: boolean) => void) | undefined;
+  /** Drop it: its connection is reset, and the backend's close() runs if no other export uses it. */
+  remove(): void;
+}
 /** @internal A fid as a snapshot keeps it (JSON: inode numbers are decimal strings). */
 interface P9FidSnapshot {
   fid: number;
@@ -3751,6 +3815,50 @@ interface P9ExportSnapshot {
   conn: VsockConnSnapshot;
   msize: number;
   fids: P9FidSnapshot[];
+}
+export interface P9Server {
+  /** Serve `fs` (optional explicit attach `name`; EROFS for every change with readOnly; handlers time out after `timeout` ms, 0 for never). */
+  add(fs: Fs, opts?: {
+    name?: string;
+    readOnly?: boolean;
+    timeout?: number;
+  }): P9Export;
+  /** Serve a raw 9P2000.L frame handler under `name` without double-serialization through `Fs`. */
+  addRaw(name: string, handler: P9RawHandler, opts?: {
+    readOnly?: boolean;
+    timeout?: number;
+  }): P9Export;
+  /** Stop listening, reset every connection and drop every export. */
+  close(): void;
+  /** The number the next export's name gets (fs1, fs2, ...); a restore continues it. */
+  next: number;
+  /** At the snapshot point: why `e` cannot be saved now (not attached, a request in flight), or undefined. */
+  exportBusy(e: P9Export): string | undefined;
+  /** At the snapshot point (exportBusy() was undefined): its session and connection. */
+  saveExport(e: P9Export): P9ExportSnapshot;
+  /**
+   * A restore, before the kernel runs: serve `fs` under the saved name on
+   * `conn` (the connection VsockHost.adopt() took over), with the saved
+   * fids; open files are opened again by path (ESTALE for those that
+   * cannot be).
+   */
+  restoreExport(fs: Fs, opts: {
+    readOnly?: boolean;
+    timeout?: number;
+  }, saved: P9ExportSnapshot, conn: VsockConnection): Promise<P9Export>;
+}
+/** Listen on vsock port 564. Throws a VsockError EADDRINUSE if the port is taken. */
+export declare function serve9p(vsock: Vsock, log?: (msg: string) => void): P9Server;
+/** @internal Splits a byte stream into 9p messages however it is chunked. A message within one chunk is a view of it, else one copy. */
+export declare class P9FrameAssembler {
+  #private;
+  readonly maxSize: number;
+  constructor(maxSize: number);
+  /** Bytes received and not yet taken as messages. */
+  get buffered(): number;
+  push(chunk: Uint8Array): void;
+  /** The next whole message, or undefined. Throws on a size outside 7..maxSize. */
+  next(): Uint8Array | undefined;
 }
 /** A file's content in a tree: text (UTF-8), bytes, or a function evaluated once per open. */
 export type FsTreeFile = string | Uint8Array | (() => string | Uint8Array);
@@ -3812,6 +3920,34 @@ export declare class MemoryFs implements Fs {
 }
 /** A file system to mount: an Fs (MemoryFs, nodeFs(), your own) or a plain object tree (made a MemoryFs). */
 export type FsSource = Fs | FsTree;
+/** A backend for a pre-boot 9P2000.L export: a raw frame handler, a MessagePort, an Fs, or an FsTree. */
+export type P9ExportSource = P9RawHandler | P9MessagePortLike | FsSource;
+export interface P9ExportSpec {
+  /** Raw 9P2000.L frame handler, MessagePort speaking the frame RPC protocol, Fs, or FsTree. */
+  source: P9ExportSource;
+  /** Refuse mutating 9P requests with EROFS. Default false. */
+  readOnly?: boolean;
+  /** How long a handler may take before the guest gets ETIMEDOUT, in ms; 0 for never. Default 30000. */
+  requestTimeout?: number;
+  /** Rewrite `Tattach`'s aname before forwarding to a raw handler or MessagePort (default `""` for MessagePort). */
+  attachAname?: string;
+  /** Maximum 9P msize advertised for a raw handler or MessagePort (default 512 KiB). */
+  maxMsize?: number;
+}
+/** Named pre-boot 9P2000.L exports served on vsock port 564 before the kernel runs `/init`. */
+export type P9ExportsOption = Record<string, P9ExportSource | P9ExportSpec>;
+export interface P9RootOption extends P9ExportSpec {
+  /** Export / attach name the guest mounts as its root (default `"linuxroot"`). */
+  aname?: string;
+  /** Guest v9fs cache mode for the 9P root (`"none"` default for host coherence, `"loose"`, or `"readahead"`). */
+  cache?: "none" | "loose" | "readahead";
+  /** First-boot seeding policy when a read-only `distro` image is also attached: `"auto"` (default), `"never"`, or `"always"`. */
+  seed?: "auto" | "never" | "always";
+  /** Additional pre-boot 9P exports served alongside the root (e.g. `{ nixstore: { source: port, readOnly: true } }`). */
+  exports?: P9ExportsOption;
+  /** Append `kw.root9p=...` to the default cmdline when `cmdline` does not already configure a 9P root. Default true. */
+  appendCmdline?: boolean;
+}
 export interface MountOptions {
   /** The host answers every change with EROFS, and the guest mounts it read-only. Default false. */
   readOnly?: boolean;
@@ -3878,6 +4014,20 @@ interface MountsSnapshot {
     export: P9ExportSnapshot;
   }>;
 }
+/** @internal */
+type ParsedP9Export = {
+  name: string;
+  kind: "raw";
+  handler: P9RawHandler;
+  readOnly: boolean;
+  timeout?: number;
+} | {
+  name: string;
+  kind: "fs";
+  fs: Fs;
+  readOnly: boolean;
+  timeout?: number;
+};
 /** @internal */
 type Parsed = {
   path: string;
@@ -7903,6 +8053,8 @@ interface WorkerBootSpec {
   /** undefined = the module's bundled initramfs (if any), null = none. */
   initrd: WorkerSource | null | undefined;
   cmdline?: string;
+  /** Extra cmdline tokens appended to the default cmdline when no 9P root flag is already set (`root9p`). */
+  cmdlineAppend?: string;
   memoryMiB: number;
   memoryFallbackMiB?: number[];
   memory64?: boolean;
@@ -8656,6 +8808,8 @@ export declare class WorkerKernel implements KernelHandle {
   /** Host file systems in the guest, as inline (mounts.ts): the 9p server and the handlers run on this thread. */
   mount(path: string, fs: FsSource, opts?: MountOptions): Promise<Mount>;
   get mounts(): ReadonlyMap<string, Mount>;
+  /** @internal Pre-boot 9P exports (`root9p` / `p9Exports`), registered on vsock port 564 before the worker boots the kernel. */
+  attachExports(list: readonly ParsedP9Export[]): void;
   /** @internal createKernel's `mounts`, once the kernel runs. */
   startMounts(list: ReturnType<typeof parseMounts>): void;
   /**
@@ -9046,6 +9200,25 @@ export interface CreateKernelOptions {
    * reject with its MountError (it is logged too). Needs vsock (the default).
    */
   mounts?: MountsOption;
+  /**
+   * Opt-in 9P2000.L-over-vsock guest root (mounts.ts): serves `source` (a raw
+   * 9P2000.L frame handler, a `MessagePort` speaking the frame RPC protocol,
+   * or an `Fs` / object tree) on vsock port 564 **before** the kernel starts
+   * executing `/init`, and appends `kw.root9p=<aname>` (plus cache/msize/seed
+   * options) to the cmdline unless `cmdline` already configures a 9P root or
+   * `appendCmdline: false` is set. Needs vsock (the default).
+   */
+  root9p?: P9RootOption;
+  /**
+   * Named pre-boot 9P2000.L exports served on vsock port 564 **before** the
+   * kernel starts executing `/init` (e.g. `{ linuxroot: rootPort, nixstore:
+   * { source: nixStorePort, readOnly: true } }` when supplying a custom
+   * `cmdline`). Shares the same 9P vsock listener as `mounts` and `vm.mount()`.
+   * Needs vsock (the default).
+   */
+  p9Exports?: P9ExportsOption;
+  /** @internal Extra cmdline suffix appended to the default cmdline (worker mode's `root9p`). */
+  cmdlineAppend?: string;
   /**
    * Host commands (commands.ts): names to functions of the host that the
    * guest runs as programs. Each gets a link /run/kw/bin/NAME to the
@@ -9446,6 +9619,8 @@ export declare class KernelInstance implements KernelHandle {
    * connections. Returns the mounts to mount once it runs.
    */
   restoreMounts(snap: KernelSnapshot, list: ReturnType<typeof parseMounts>): Promise<ReturnType<typeof parseMounts>>;
+  /** @internal Pre-boot 9P exports (`root9p` / `p9Exports`), registered on vsock port 564 before the kernel runs `/init`. */
+  attachExports(list: readonly ParsedP9Export[]): void;
   /** @internal createKernel's `mounts`, once the kernel runs. */
   startMounts(list: ReturnType<typeof parseMounts>): void;
   /** @internal createKernel's `commands`, once the kernel runs. */

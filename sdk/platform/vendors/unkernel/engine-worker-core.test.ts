@@ -1,7 +1,29 @@
 import { expect, mock, test } from "bun:test";
 import { createEngineWorker } from "./engine-worker-core.ts";
 import { buildCmdline, type FromWorker, type WorkerRequest } from "./protocol.ts";
-import type { KernelInstance, Pty, PtyEnd } from "../../../../vendor/unkernel/dist/web.mjs";
+import {
+  P9,
+  P9_DOTL_VERSION,
+  P9_ERRNO,
+  P9_NOFID,
+  decodeP9,
+  encodeP9,
+} from "../../ninep-protocol.ts";
+import type { NinePRootPortReply, NinePRootPortRequest } from "../../ninep-port-protocol.ts";
+import {
+  P9_PORT,
+  p9PortHandler,
+  serve9p,
+  type CreateKernelOptions,
+  type KernelInstance,
+  type P9MessagePortLike,
+  type P9MessagePortOptions,
+  type P9RawHandler,
+  type Pty,
+  type PtyEnd,
+  type Vsock,
+  type VsockConnection,
+} from "../../../../vendor/unkernel/dist/web.mjs";
 
 function makeBootRequest(overrides: Partial<Extract<WorkerRequest, { t: "boot" }>> = {}) {
   return {
@@ -59,7 +81,9 @@ function makeFakePty() {
   };
 }
 
-function makeFakeVm(opts: { spawn?: KernelInstance["spawn"] } = {}) {
+function makeFakeVm(
+  opts: { spawn?: KernelInstance["spawn"]; disks?: Array<{ persistent: boolean }> } = {},
+) {
   const stop = mock(() => Promise.resolve());
   const sync = mock(() => Promise.resolve(true));
   const exec = mock(() => Promise.resolve({ exitCode: 0, stdout: "", stderr: "" }));
@@ -73,7 +97,7 @@ function makeFakeVm(opts: { spawn?: KernelInstance["spawn"] } = {}) {
   );
   const vm = {
     vsock: {},
-    kernel: { block: { disks: [{ persistent: false }, { persistent: true }] } },
+    kernel: { block: { disks: opts.disks ?? [{ persistent: false }, { persistent: true }] } },
     exec,
     mount,
     stop,
@@ -214,12 +238,161 @@ test("pty-exit deletes bookkeeping before notifying, pty-kill closes immediately
   expect(sent.length).toBe(before);
 });
 
-test("opt-in ninepRoot mounts dual worker-to-worker MessagePort 9P filesystems and closes them on shutdown", async () => {
+test("legacy boot (ninepRoot omitted) attaches dataDisk without root9p or p9Exports", async () => {
   const sent: FromWorker[] = [];
   const { vm, mount } = makeFakeVm();
-  const rootClose = mock(() => Promise.resolve());
-  const nixClose = mock(() => Promise.resolve());
-  const createdPorts: Array<{ cacheMode?: string; readOnly?: boolean }> = [];
+  let kernelOpts: CreateKernelOptions | undefined;
+  const p9HandlerMock = mock(() => ({ handle: () => new Uint8Array() }) as P9RawHandler);
+
+  const dispatch = createEngineWorker({
+    send(m) {
+      sent.push(m);
+    },
+    checkSupport: () => Promise.resolve({ jspi: true } as never),
+    openImageCache: () =>
+      Promise.resolve({
+        prefetch: () => Promise.resolve(),
+        fetch: () => Promise.resolve(new Response()),
+      }),
+    setGlobalFetch: () => {},
+    p9PortHandler: p9HandlerMock,
+    createKernel: (opts) => {
+      kernelOpts = opts;
+      return Promise.resolve(vm);
+    },
+    attachWland: () => Promise.resolve(() => {}),
+    bridgeVsock: () => () => {},
+    portFs: () => ({}) as never,
+    soundSinkOverPort: () => ({}) as never,
+  });
+
+  await dispatch(makeBootRequest());
+  expect(sent.some((m) => m.t === "booted")).toBe(true);
+  expect(p9HandlerMock).not.toHaveBeenCalled();
+  expect(kernelOpts?.root9p).toBeUndefined();
+  expect(kernelOpts?.p9Exports).toBeUndefined();
+  expect(kernelOpts?.disks).toEqual([
+    { kind: "data", backend: "idb", name: "linux-debian", template: "bundled" },
+  ]);
+  expect(mount).toHaveBeenCalledTimes(1);
+  expect(mount.mock.calls[0]?.[0]).toBe("/mnt/yore");
+
+  await dispatch({ t: "shutdown" });
+});
+
+test("opt-in ninepRoot wires raw p9PortHandler root9p + p9Exports before createKernel and closes on shutdown", async () => {
+  const sent: FromWorker[] = [];
+  // No persistent changes disk in 9P-root mode: only the read-only seeding distro disk.
+  const { vm, mount } = makeFakeVm({ disks: [{ persistent: false }] });
+  const rootClose = mock(() => {});
+  const nixClose = mock(() => {});
+  const order: string[] = [];
+  const handlerCalls: Array<{ port: P9MessagePortLike; opts?: P9MessagePortOptions }> = [];
+  let kernelOpts: CreateKernelOptions | undefined;
+  const rootChannel = new MessageChannel();
+  const nixChannel = new MessageChannel();
+
+  const rootHandler: P9RawHandler = {
+    attachAname: "",
+    maxMsize: 512 * 1024,
+    handle: () => new Uint8Array(),
+    close: rootClose,
+  };
+  const nixHandler: P9RawHandler = {
+    attachAname: "",
+    maxMsize: 512 * 1024,
+    handle: () => new Uint8Array(),
+    close: nixClose,
+  };
+
+  const dispatch = createEngineWorker({
+    send(m) {
+      sent.push(m);
+    },
+    checkSupport: () => Promise.resolve({ jspi: true } as never),
+    openImageCache: () =>
+      Promise.resolve({
+        prefetch: () => Promise.resolve(),
+        fetch: () => Promise.resolve(new Response()),
+      }),
+    setGlobalFetch: () => {},
+    p9PortHandler(port, opts) {
+      handlerCalls.push({ port, opts });
+      if (port === rootChannel.port1) {
+        order.push("p9PortHandler:root");
+        return rootHandler;
+      }
+      order.push("p9PortHandler:nixstore");
+      return nixHandler;
+    },
+    createKernel(opts) {
+      order.push("createKernel");
+      kernelOpts = opts;
+      return Promise.resolve(vm);
+    },
+    attachWland: () => Promise.resolve(() => {}),
+    bridgeVsock: () => () => {},
+    portFs: () => ({}) as never,
+    soundSinkOverPort: () => ({}) as never,
+  });
+
+  await dispatch(
+    makeBootRequest({
+      ninepRoot: {
+        enabled: true,
+        arch: "aarch64-linux",
+        rootTag: "linuxroot",
+        nixStoreTag: "nixstore",
+        nixStoreAname: "/nix/store/aarch64-linux",
+        rootPort: rootChannel.port1,
+        nixStorePort: nixChannel.port1,
+      },
+    }),
+  );
+
+  expect(sent.some((m) => m.t === "booted")).toBe(true);
+  // Both raw handlers must be created BEFORE createKernel so vsock port 564 registers before kernel.boot()
+  expect(order).toEqual(["p9PortHandler:root", "p9PortHandler:nixstore", "createKernel"]);
+  expect(handlerCalls).toEqual([
+    {
+      port: rootChannel.port1,
+      opts: { attachAname: "", maxMsize: 512 * 1024, closePort: true },
+    },
+    {
+      port: nixChannel.port1,
+      opts: { attachAname: "", maxMsize: 512 * 1024, closePort: true },
+    },
+  ]);
+  expect(kernelOpts?.disks).toBeUndefined();
+  expect(kernelOpts?.distro).toMatchObject({ kind: "http", readOnly: true });
+  expect(kernelOpts?.root9p).toEqual({
+    source: rootHandler,
+    aname: "linuxroot",
+    cache: "none",
+    readOnly: false,
+    appendCmdline: false,
+  });
+  expect(kernelOpts?.p9Exports).toEqual({
+    nixstore: {
+      source: nixHandler,
+      readOnly: true,
+    },
+  });
+  // Only /mnt/yore is mounted post-boot; root + nixstore ride raw 9P over vsock port 564
+  expect(mount).toHaveBeenCalledTimes(1);
+  expect(mount.mock.calls[0]?.[0]).toBe("/mnt/yore");
+
+  await dispatch({ t: "shutdown" });
+  expect(rootClose).toHaveBeenCalledTimes(1);
+  expect(nixClose).toHaveBeenCalledTimes(1);
+  rootChannel.port2.close();
+  nixChannel.port2.close();
+});
+
+test("early createKernel failure in ninepRoot mode still closes both raw p9PortHandlers cleanly", async () => {
+  const sent: FromWorker[] = [];
+  const rootClose = mock(() => {});
+  const nixClose = mock(() => {});
   const rootChannel = new MessageChannel();
   const nixChannel = new MessageChannel();
 
@@ -234,15 +407,13 @@ test("opt-in ninepRoot mounts dual worker-to-worker MessagePort 9P filesystems a
         fetch: () => Promise.resolve(new Response()),
       }),
     setGlobalFetch: () => {},
-    createKernel: () => Promise.resolve(vm),
-    attachWland: () => Promise.resolve(() => {}),
-    bridgeVsock: () => () => {},
-    portFs: () => ({}) as never,
-    createNinePPortFs: ((_port: MessagePort, opts?: { cacheMode?: string; readOnly?: boolean }) => {
-      createdPorts.push({ cacheMode: opts?.cacheMode, readOnly: opts?.readOnly });
-      const close = opts?.cacheMode === "loose" ? nixClose : rootClose;
-      return { close } as never;
-    }) as never,
+    p9PortHandler(port) {
+      return {
+        handle: () => new Uint8Array(),
+        close: port === rootChannel.port1 ? rootClose : nixClose,
+      };
+    },
+    createKernel: () => Promise.reject(new Error("kernel boot aborted")),
     soundSinkOverPort: () => ({}) as never,
   });
 
@@ -250,28 +421,217 @@ test("opt-in ninepRoot mounts dual worker-to-worker MessagePort 9P filesystems a
     makeBootRequest({
       ninepRoot: {
         enabled: true,
-        arch: "aarch64-linux",
-        nixStoreAname: "/nix/store/aarch64-linux",
         rootPort: rootChannel.port1,
         nixStorePort: nixChannel.port1,
       },
     }),
   );
 
-  expect(sent.some((m) => m.t === "booted")).toBe(true);
-  expect(createdPorts).toEqual([
-    { cacheMode: "none", readOnly: false },
-    { cacheMode: "loose", readOnly: true },
-  ]);
-  // /mnt/yore + /mnt/linux-root + /nix/store (ro)
-  expect(mount).toHaveBeenCalledTimes(3);
-  expect(mount.mock.calls[1]?.[0]).toBe("/mnt/linux-root");
-  expect(mount.mock.calls[2]?.[0]).toBe("/nix/store");
-  expect(mount.mock.calls[2]?.[2]).toEqual({ readOnly: true });
-
-  await dispatch({ t: "shutdown" });
+  expect(sent.find((m) => m.t === "error")).toMatchObject({
+    t: "error",
+    op: "boot",
+    message: "kernel boot aborted",
+  });
   expect(rootClose).toHaveBeenCalledTimes(1);
   expect(nixClose).toHaveBeenCalledTimes(1);
+  rootChannel.port2.close();
+  nixChannel.port2.close();
+});
+
+test("vendored p9PortHandler + serve9p pass raw 9P2000.L frames over MessagePort, enforce ro nixstore, and close cleanly", async () => {
+  const rootChannel = new MessageChannel();
+  const nixChannel = new MessageChannel();
+  const rootOps: Array<{ op: string; type?: number; aname?: string }> = [];
+  const nixOps: Array<{ op: string; type?: number; aname?: string }> = [];
+
+  function attachMockWorkerPort(
+    port: MessagePort,
+    log: Array<{ op: string; type?: number; aname?: string }>,
+  ) {
+    port.onmessage = (ev: MessageEvent<NinePRootPortRequest>) => {
+      const req = ev.data;
+      if (req.op === "close") {
+        log.push({ op: "close" });
+        const reply: NinePRootPortReply = { id: req.id, op: "close", ok: true };
+        port.postMessage(reply);
+        return;
+      }
+      if (req.op !== "frame") return;
+      const decoded = decodeP9(new Uint8Array(req.data));
+      log.push({
+        op: "frame",
+        type: decoded.type,
+        aname: decoded.type === P9.Tattach ? decoded.aname : undefined,
+      });
+      let replyBytes: Uint8Array<ArrayBuffer>;
+      if (decoded.type === P9.Tversion) {
+        replyBytes = encodeP9({
+          type: P9.Rversion,
+          tag: decoded.tag,
+          msize: Math.min(decoded.msize, 512 * 1024),
+          version: P9_DOTL_VERSION,
+        });
+      } else if (decoded.type === P9.Tattach) {
+        replyBytes = encodeP9({
+          type: P9.Rattach,
+          tag: decoded.tag,
+          qid: { type: 0x80, version: 0, path: 1n },
+        });
+      } else {
+        replyBytes = encodeP9({
+          type: P9.Rlerror,
+          tag: decoded.tag,
+          ecode: P9_ERRNO.ENOSYS,
+        });
+      }
+      const reply: NinePRootPortReply = {
+        id: req.id,
+        op: "frame",
+        ok: true,
+        data: replyBytes.buffer,
+      };
+      port.postMessage(reply, [replyBytes.buffer]);
+    };
+    port.start();
+  }
+
+  attachMockWorkerPort(rootChannel.port2, rootOps);
+  attachMockWorkerPort(nixChannel.port2, nixOps);
+
+  // Minimal fake Vsock to exercise the real vendored serve9p listener on port 564
+  let listenedPort: number | undefined;
+  let onAccept: ((conn: VsockConnection) => void) | undefined;
+  const fakeVsock = {
+    listen(port: number, cb: (conn: VsockConnection) => void) {
+      listenedPort = port;
+      onAccept = cb;
+      return { close() {} };
+    },
+  } as unknown as Vsock;
+
+  function openGuestStream() {
+    let guestPush!: ReadableStreamDefaultController<Uint8Array>;
+    const replies: Uint8Array[] = [];
+    let wakeReply: (() => void) | undefined;
+    let resolveClosed!: () => void;
+    const closedPromise = new Promise<void>((resolve) => {
+      resolveClosed = resolve;
+    });
+    const conn = {
+      readable: new ReadableStream<Uint8Array>({
+        start(c) {
+          guestPush = c;
+        },
+      }),
+      writable: new WritableStream<Uint8Array>({
+        write(chunk) {
+          replies.push(chunk.slice());
+          wakeReply?.();
+          wakeReply = undefined;
+        },
+      }),
+      closed: closedPromise,
+      close() {
+        resolveClosed();
+      },
+      reset() {
+        resolveClosed();
+      },
+    } as unknown as VsockConnection;
+    onAccept?.(conn);
+    return {
+      async rpc(frame: Uint8Array) {
+        guestPush.enqueue(frame);
+        while (replies.length === 0) {
+          await new Promise<void>((r) => {
+            wakeReply = r;
+          });
+        }
+        const next = replies.shift();
+        if (!next) throw new Error("expected 9P reply");
+        return decodeP9(next);
+      },
+      close() {
+        guestPush.close();
+        resolveClosed();
+      },
+    };
+  }
+
+  const server = serve9p(fakeVsock);
+  expect(listenedPort).toBe(P9_PORT);
+
+  const rootHandler = p9PortHandler(rootChannel.port1, {
+    attachAname: "",
+    maxMsize: 512 * 1024,
+    closePort: true,
+  });
+  const nixHandler = p9PortHandler(nixChannel.port1, {
+    attachAname: "",
+    maxMsize: 512 * 1024,
+    closePort: true,
+  });
+  server.addRaw("linuxroot", rootHandler, { readOnly: false });
+  server.addRaw("nixstore", nixHandler, { readOnly: true });
+
+  // 1. Guest mounts "linuxroot": Tversion + Tattach("linuxroot") -> forwarded with aname rewritten to ""
+  const rootGuest = openGuestStream();
+  const rver = await rootGuest.rpc(
+    encodeP9({ type: P9.Tversion, tag: 0xffff, msize: 512 * 1024, version: P9_DOTL_VERSION }),
+  );
+  expect(rver).toMatchObject({ type: P9.Rversion, msize: 512 * 1024, version: P9_DOTL_VERSION });
+  const ratt = await rootGuest.rpc(
+    encodeP9({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: P9_NOFID,
+      uname: "root",
+      aname: "linuxroot",
+      n_uname: 0,
+    }),
+  );
+  expect(ratt.type).toBe(P9.Rattach);
+  expect(rootOps).toEqual([
+    { op: "frame", type: P9.Tversion, aname: undefined },
+    { op: "frame", type: P9.Tattach, aname: "" },
+  ]);
+
+  // 2. Guest mounts "nixstore" (readOnly: true): Tattach succeeds, mutating Tmkdir rejected with EROFS locally
+  const nixGuest = openGuestStream();
+  await nixGuest.rpc(
+    encodeP9({ type: P9.Tversion, tag: 0xffff, msize: 512 * 1024, version: P9_DOTL_VERSION }),
+  );
+  const nixAtt = await nixGuest.rpc(
+    encodeP9({
+      type: P9.Tattach,
+      tag: 1,
+      fid: 1,
+      afid: P9_NOFID,
+      uname: "root",
+      aname: "nixstore",
+      n_uname: 0,
+    }),
+  );
+  expect(nixAtt.type).toBe(P9.Rattach);
+  const mkdirReply = await nixGuest.rpc(
+    encodeP9({ type: P9.Tmkdir, tag: 2, dfid: 1, name: "forbidden", mode: 0o755, gid: 0 }),
+  );
+  expect(mkdirReply).toMatchObject({ type: P9.Rlerror, ecode: P9_ERRNO.EROFS });
+  // Tmkdir never crossed the MessagePort because RawExport enforced readOnly
+  expect(nixOps).toEqual([
+    { op: "frame", type: P9.Tversion, aname: undefined },
+    { op: "frame", type: P9.Tattach, aname: "" },
+  ]);
+
+  // 3. Closing the server triggers handler.close() and notifies both MessagePort servers
+  server.close();
+  await Bun.sleep(20);
+  expect(rootOps.at(-1)).toEqual({ op: "close" });
+  expect(nixOps.at(-1)).toEqual({ op: "close" });
+
+  rootGuest.close();
+  nixGuest.close();
   rootChannel.port2.close();
   nixChannel.port2.close();
 });

@@ -5,10 +5,13 @@ export interface NinePRootBootConfig {
   readonly enabled: boolean;
   readonly arch?: string;
   readonly nixStoreAname?: string;
-  /** Mount point inside the guest for the coherent `/` 9P root export
-   *  (defaults to `"/mnt/linux-root"` until initramfs `switch_root` ships). */
+  /** Export / attach name for the coherent `/` 9P root served over vsock port 564 (default `"linuxroot"`). */
+  readonly rootTag?: string;
+  /** Export / attach name for the loose `/nix/store` 9P export served over vsock port 564 (default `"nixstore"`). */
+  readonly nixStoreTag?: string;
+  /** Legacy post-boot mount point override (unused when initramfs mounts `rootTag` at `/`). */
   readonly rootMountPoint?: string;
-  /** Mount point inside the guest for the loose `/nix/store` 9P export (default `"/nix/store"`). */
+  /** Legacy post-boot mount point override (unused when initramfs mounts `nixStoreTag` at `/nix/store`). */
   readonly nixStoreMountPoint?: string;
   /** Dedicated worker-to-worker MessagePort to `ninep-root-worker.ts` for `/` & `/home` (`cache=none`). */
   readonly rootPort?: MessagePort;

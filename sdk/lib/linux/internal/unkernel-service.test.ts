@@ -852,6 +852,8 @@ test("opt-in ninepRoot boots with rootfstype=9p + dual MessageChannel ports, dis
     expect(bootMsg.ninepRoot).toMatchObject({
       enabled: true,
       arch: "aarch64-linux",
+      rootTag: "linuxroot",
+      nixStoreTag: "nixstore",
       nixStoreAname: "/nix/store/aarch64-linux",
       rootPort: rootCh.port1,
       nixStorePort: nixCh.port1,

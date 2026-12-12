@@ -94,7 +94,11 @@ export async function setComputerName(
   options: SharingOptions = {},
 ): Promise<"saved" | "empty"> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.setComputerName(name);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.setComputerName(name);
+  }
   const trimmed = name.trim();
   if (!trimmed) return "empty";
   await checkProgramMay(options.program, "network");
@@ -113,7 +117,11 @@ export async function setComputerName(
  */
 export async function setFileSharing(on: boolean, options: SharingOptions = {}): Promise<void> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.setFileSharing(on);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.setFileSharing(on);
+  }
   await checkProgramMay(options.program, "network");
   await setSharingEnabled(on);
 }
@@ -128,7 +136,11 @@ export async function shareFolder(
   options: SharingOptions = {},
 ): Promise<"added" | "reserved" | "duplicate"> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.shareFolder(path);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.shareFolder(path);
+  }
   if (isReserved(path)) return "reserved";
   const current = await getSharedPaths();
   if (current.includes(path)) return "duplicate";
@@ -145,7 +157,11 @@ export async function shareFolder(
  */
 export async function unshareFolder(path: string, options: SharingOptions = {}): Promise<void> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.unshareFolder(path);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.unshareFolder(path);
+  }
   await checkProgramMay(options.program, "network");
   const current = await getSharedPaths();
   await setSharedPaths(current.filter((p: string) => p !== path));
@@ -159,7 +175,11 @@ export async function unshareFolder(path: string, options: SharingOptions = {}):
  */
 export async function setWebServing(on: boolean, options: SharingOptions = {}): Promise<void> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.setWebServing(on);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.setWebServing(on);
+  }
   await checkProgramMay(options.program, "network");
   setWebServingNow(on);
 }
@@ -171,7 +191,11 @@ export async function setWebServing(on: boolean, options: SharingOptions = {}): 
  */
 export async function setShellServing(on: boolean, options: SharingOptions = {}): Promise<void> {
   const remote = sharingWorkerTransport();
-  if (remote) return remote.setShellServing(on);
+  if (remote) {
+    // The program is checked here: it does not cross to the main thread.
+    await checkProgramMay(options.program, "network");
+    return remote.setShellServing(on);
+  }
   await checkProgramMay(options.program, "network");
   setShellServingNow(on);
 }

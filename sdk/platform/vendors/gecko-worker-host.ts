@@ -67,6 +67,9 @@ export interface GeckoWorkerHost {
   presented(): void;
   /** One DOM-shaped input event from the session. */
   dispatchInput(data: Record<string, unknown>): void;
+  /** Update the CSS logical viewport size used for `getBoundingClientRect()`
+   *  and pointer coordinates while keeping the backing buffer in physical px. */
+  setLogicalSize(width: number, height: number): void;
   /** The display is ready for the next frame. */
   frameDue(): void;
   /** Stop or resume painting (a hidden surface). */
@@ -186,8 +189,21 @@ export function prepareGeckoWorkerScope(engineUrl: string): void {
     installGeckoGlobal("OffscreenCanvas", GeckoDecoyCanvas);
 }
 
-function styleStub(onCursor: (cursor: string) => void) {
+function parseCssPx(value: string): number | null {
+  const match = /^(\d+(?:\.\d+)?)px$/i.exec(value.trim());
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.round(parsed)) : null;
+}
+
+function styleStub(
+  onCursor: (cursor: string) => void,
+  onLogicalAxis?: (axis: "width" | "height", px: number) => void,
+) {
   let cursor = "auto";
+  let width = "";
+  let height = "";
+  let display = "";
   return {
     get cursor() {
       return cursor;
@@ -196,6 +212,28 @@ function styleStub(onCursor: (cursor: string) => void) {
       if (value === cursor) return;
       cursor = value;
       onCursor(value);
+    },
+    get width() {
+      return width;
+    },
+    set width(value: string) {
+      width = text(value);
+      const px = parseCssPx(width);
+      if (px !== null) onLogicalAxis?.("width", px);
+    },
+    get height() {
+      return height;
+    },
+    set height(value: string) {
+      height = text(value);
+      const px = parseCssPx(height);
+      if (px !== null) onLogicalAxis?.("height", px);
+    },
+    get display() {
+      return display;
+    },
+    set display(value: string) {
+      display = text(value);
     },
     setProperty: noop,
     removeProperty: noop,
@@ -396,9 +434,24 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     if (!surface) throw new Error("Gecko has no canvas");
     return surface;
   };
-  // The size input is placed against: the surface's, or in GPU mode the
-  // canvas's own (its surface has moved to the render thread).
-  let size = () => ({ width: activeSurface().width, height: activeSurface().height });
+  // The size input is placed against: the CSS logical viewport size when known
+  // (HiDPI / >1x DPR keeps the backing buffer in physical pixels while pointer
+  // coordinates and getBoundingClientRect() remain in CSS logical pixels), else
+  // the backing surface's own dimensions for 1x / legacy callers.
+  let logicalWidth: number | null = null;
+  let logicalHeight: number | null = null;
+  let physicalSize = () => ({ width: activeSurface().width, height: activeSurface().height });
+  const logicalSize = () => {
+    const phys = physicalSize();
+    return {
+      width: logicalWidth ?? phys.width,
+      height: logicalHeight ?? phys.height,
+    };
+  };
+  const noteLogicalAxis = (axis: "width" | "height", px: number) => {
+    if (axis === "width") logicalWidth = px;
+    else logicalHeight = px;
+  };
   let lastPrint = 0;
 
   const listen = {
@@ -422,13 +475,13 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     let width = value.width;
     let height = value.height;
     let transferred = false;
-    size = () => ({ width, height });
+    physicalSize = () => ({ width, height });
     const parent = element("div");
     const canvas = {
       ...element("canvas"),
       ...listen,
       id: "",
-      style: styleStub(options.onCursor),
+      style: styleStub(options.onCursor, noteLogicalAxis),
       get width() {
         return width;
       },
@@ -449,16 +502,19 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         transferred = true;
         return surface;
       },
-      getBoundingClientRect: () => ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: width,
-        bottom: height,
-        width,
-        height,
-      }),
+      getBoundingClientRect: () => {
+        const rect = logicalSize();
+        return {
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: rect.width,
+          bottom: rect.height,
+          width: rect.width,
+          height: rect.height,
+        };
+      },
       focus: noop,
       hasAttribute: () => true,
       setAttribute: noop,
@@ -526,7 +582,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
       const canvas = {
         id: "",
         tagName: "CANVAS",
-        style: styleStub(options.onCursor),
+        style: styleStub(options.onCursor, noteLogicalAxis),
         parentElement: null as GuestNode | null,
         parentNode: null as GuestNode | null,
         get width() {
@@ -548,16 +604,19 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
           }
         },
         getContext: (kind: string) => (kind === "2d" ? context : null),
-        getBoundingClientRect: () => ({
-          x: 0,
-          y: 0,
-          left: 0,
-          top: 0,
-          right: activeSurface().width,
-          bottom: activeSurface().height,
-          width: activeSurface().width,
-          height: activeSurface().height,
-        }),
+        getBoundingClientRect: () => {
+          const rect = logicalSize();
+          return {
+            x: 0,
+            y: 0,
+            left: 0,
+            top: 0,
+            right: rect.width,
+            bottom: rect.height,
+            width: rect.width,
+            height: rect.height,
+          };
+        },
         addEventListener(type: string, listener: (event: object) => void) {
           let set = listeners.get(type);
           if (!set) listeners.set(type, (set = new Set()));
@@ -576,6 +635,12 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
     presented() {
       committed = true;
       options.onCommit();
+    },
+    setLogicalSize(nextWidth, nextHeight) {
+      if (Number.isFinite(nextWidth) && nextWidth > 0)
+        logicalWidth = Math.max(1, Math.round(nextWidth));
+      if (Number.isFinite(nextHeight) && nextHeight > 0)
+        logicalHeight = Math.max(1, Math.round(nextHeight));
     },
     dispatchInput(data) {
       if (!surface) return;
@@ -600,9 +665,9 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         }
       };
       if (data.ev === "text") {
-        // Committed IME text (CJK, dead-key accents): deliver each Unicode code
-        // point through the wrapper's key listeners so OP_KEY receives its UTF-8
-        // key value and charCode without requiring a fork-side OP_IME entry.
+        // Legacy fallback for vendored gecko.mjs builds without OP_IME:
+        // deliver each Unicode code point through the wrapper's key listeners
+        // so OP_KEY receives its UTF-8 key value and charCode.
         const committed = text(data.text ?? "");
         for (const ch of Array.from(committed)) {
           const keyEvent = {
@@ -617,12 +682,25 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
         }
         return;
       }
+      if (
+        data.ev === "compositionstart" ||
+        data.ev === "compositionupdate" ||
+        data.ev === "compositionend"
+      ) {
+        deliver(data.ev, {
+          type: data.ev,
+          data: text(data.data ?? data.text ?? ""),
+          preventDefault: prevent,
+          stopPropagation: noop,
+        });
+        return;
+      }
       const type = text(data.kind);
       let event: Record<string, unknown> & { type: string; button?: number };
       if (data.ev === "key") {
         const keyValue = text(data.key ?? "");
         const keyCode = Number(data.keyCode) || 0;
-        if (keyValue === "Process" || keyCode === 229) return;
+        if (keyValue === "Process" || keyCode === 229 || data.composing === true) return;
         event = {
           ...mods,
           type,
@@ -632,7 +710,7 @@ export function installGeckoWorkerHost(options: GeckoHostOptions): GeckoWorkerHo
           repeat: !!data.repeat,
         };
       } else {
-        const { width, height } = size();
+        const { width, height } = logicalSize();
         const clientX = Math.round(Number(data.fx ?? 0) * width);
         const clientY = Math.round(Number(data.fy ?? 0) * height);
         if (type === "wheel") {

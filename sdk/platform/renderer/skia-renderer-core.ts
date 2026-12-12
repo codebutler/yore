@@ -81,6 +81,7 @@ import type {
   ClipOp,
 } from "./skia-api.ts";
 import type {
+  CanvasTextInputArea,
   EventModifiers,
   HostFocusRequest,
   HostFocusRequestResult,
@@ -1204,6 +1205,8 @@ export class SkiaTree {
    *  whether a frame callback is owed (delivered after the next frame that
    *  presents this tree, so a window nobody shows parks its worker). */
   readonly workerCanvases = new Map<WidgetId, SkiaWorkerCanvas>();
+  /** Latest IME editable/composing state and caret rect reported by text-input Canvases. */
+  readonly canvasTextInputAreas = new Map<WidgetId, CanvasTextInputArea>();
   readonly contextMenuListeners = new Set<{
     readonly handler: WindowFrameContextHandler;
   }>();
@@ -6009,6 +6012,9 @@ export class SkiaTree {
       canvas.dispose();
       this.canvasSurfaces.delete(id);
     }
+    for (const id of this.canvasTextInputAreas.keys()) {
+      if (attached(id)?.kind !== "canvas") this.canvasTextInputAreas.delete(id);
+    }
   }
 
   /** Replay only inside a display paint: a native host lends its GPU canvas
@@ -6289,8 +6295,14 @@ export class SkiaTree {
                 ? this.richCaret(pending.id)
                 : this.isTerminal(pending.id)
                   ? this.editorFrame(pending.id, this.terminal(pending.id).caret)
-                  : null,
-          !hidden,
+                  : this.isTextCanvas(pending.id)
+                    ? this.canvasCaret(pending.id)
+                    : null,
+          !hidden &&
+            (this.isEditor(pending.id) ||
+              this.isRichText(pending.id) ||
+              this.isTerminal(pending.id) ||
+              this.canvasTextInputActive(pending.id)),
         );
       }
     }
@@ -7242,6 +7254,38 @@ export class SkiaTree {
     this.flush();
     const caret = this.richText(id).caret();
     return caret ? this.editorFrame(id, caret) : null;
+  }
+
+  isTextCanvas(id: WidgetId): boolean {
+    if (!this.scene.has(id)) return false;
+    const node = this.scene.get(id);
+    return node.kind === "canvas" && node.state.interactions.textInput === true;
+  }
+
+  canvasTextInputActive(id: WidgetId): boolean {
+    if (!this.isTextCanvas(id)) return false;
+    const area = this.canvasTextInputAreas.get(id);
+    return area ? area.editable || area.composing : true;
+  }
+
+  canvasCaret(id: WidgetId): Rect | null {
+    const caret = this.canvasTextInputAreas.get(id)?.caret;
+    if (!caret) return null;
+    this.flush();
+    if (!this.layout.has(id)) return null;
+    const box = this.layout.get(id).rect;
+    const left = box.left + caret.left;
+    const top = box.top + caret.top;
+    const width = Math.max(1, caret.width);
+    const height = Math.max(1, caret.height);
+    return this.editorFrame(id, {
+      left,
+      top,
+      right: left + width,
+      bottom: top + height,
+      width,
+      height,
+    });
   }
 
   editorFrame(id: WidgetId, frame: Rect): Rect {
@@ -9755,8 +9799,14 @@ export class SkiaWidgetRenderer
               ? tree.richCaret(id)
               : id !== null && tree.isTerminal(id)
                 ? tree.editorFrame(id, tree.terminal(id).caret)
-                : null,
-        id !== null && (tree.isEditor(id) || tree.isRichText(id) || tree.isTerminal(id)),
+                : id !== null && tree.isTextCanvas(id)
+                  ? tree.canvasCaret(id)
+                  : null,
+        id !== null &&
+          (tree.isEditor(id) ||
+            tree.isRichText(id) ||
+            tree.isTerminal(id) ||
+            tree.canvasTextInputActive(id)),
       );
       if (id !== null && tree.scene.get(id).kind === "code-editor")
         tree.events({ type: "code-editor-focus", id });
@@ -9782,8 +9832,13 @@ export class SkiaWidgetRenderer
               ? tree.richCaret(id)
               : tree.isTerminal(id)
                 ? tree.editorFrame(id, tree.terminal(id).caret)
-                : null,
-        tree.isEditor(id) || tree.isRichText(id) || tree.isTerminal(id),
+                : tree.isTextCanvas(id)
+                  ? tree.canvasCaret(id)
+                  : null,
+        tree.isEditor(id) ||
+          tree.isRichText(id) ||
+          tree.isTerminal(id) ||
+          tree.canvasTextInputActive(id),
       );
       tree.inputs.observeFocus({ id, focused: true });
       if (!this.#current(tree) || tree.focus !== id || tree.focusRevision !== revision)
@@ -10133,6 +10188,17 @@ export class SkiaWidgetRenderer
         if (command.action.type === "exit-pointer-lock") {
           tree.target.pointerLockHost?.exit(command.id);
           if (tree.pointerLockCanvas === command.id) tree.pointerLockCanvas = null;
+          return { type: "none" };
+        }
+        if (command.action.type === "set-text-input-area") {
+          if (command.action.area) tree.canvasTextInputAreas.set(command.id, command.action.area);
+          else tree.canvasTextInputAreas.delete(command.id);
+          if (tree.focus === command.id && tree.isTextCanvas(command.id)) {
+            tree.editingHost?.textInput(
+              tree.layout.has(command.id) ? tree.canvasCaret(command.id) : null,
+              tree.canvasTextInputActive(command.id),
+            );
+          }
           return { type: "none" };
         }
         switch (command.action.type) {
@@ -13565,7 +13631,16 @@ export class SkiaWidgetRenderer
         caret: rich.tree.richCaret(rich.id),
         multiline: true,
       };
-    return this.#focusedTextCanvas() ? { composing: false, caret: null, multiline: false } : null;
+    const canvas = this.#focusedTextCanvas();
+    if (canvas) {
+      const area = canvas.tree.canvasTextInputAreas.get(canvas.id);
+      return {
+        composing: area?.composing ?? false,
+        caret: canvas.tree.canvasCaret(canvas.id),
+        multiline: false,
+      };
+    }
+    return null;
   }
 
   /** Focused text service only; this does not claim a complete accessibility tree. */

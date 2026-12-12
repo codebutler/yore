@@ -12,6 +12,7 @@ import type {
   CanvasSurfaceProfile,
   CanvasSurfaceState,
   CanvasTextInput,
+  CanvasTextInputArea,
   RenderResult,
 } from "../../../platform/renderer/types.ts";
 import {
@@ -102,6 +103,8 @@ export interface CanvasModes {
   drawInSoftware(): void;
   /** Whether `drawInSoftware` was asked for. */
   drawsInSoftware(): boolean;
+  /** Updates the OS/host IME anchor rect and editable/composing state for this canvas. */
+  setTextInputArea(area: CanvasTextInputArea | null): void;
 }
 
 let modesOf: (canvas: Canvas) => CanvasModes;
@@ -215,6 +218,9 @@ export class Canvas extends Widget {
         canvas.#mirrorWindow(frameId, maxWidth, maxHeight),
       stopMirror: () => {
         canvas.#stopMirror();
+      },
+      setTextInputArea: (area) => {
+        canvas.#setTextInputArea(area);
       },
     });
   }
@@ -581,6 +587,11 @@ export class Canvas extends Widget {
   #stopMirror(): void {
     if (this.#mode !== "mirror" || this.lifecycle !== "mounted") return;
     this.#expectNone(this.#write({ type: "stop-mirror" }));
+  }
+
+  #setTextInputArea(area: CanvasTextInputArea | null): void {
+    if (this.lifecycle !== "mounted") return;
+    this.#expectNone(this.#write({ type: "set-text-input-area", area }));
   }
 
   /** The frame callback for a worker surface: fires once, at the start of

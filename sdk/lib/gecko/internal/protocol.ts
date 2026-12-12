@@ -1,12 +1,66 @@
 // The Gecko session's worker protocol: plain values between the page side
 // (sdk/lib/gecko/session.ts) and the engine worker (gecko-worker.ts).
 
+export type GeckoImeClauseType =
+  | "caret"
+  | "raw"
+  | "selected-raw"
+  | "converted"
+  | "selected-converted";
+
+export interface GeckoImeClause {
+  /** UTF-16 code unit start offset within the composition string. */
+  readonly start: number;
+  /** UTF-16 code unit end offset within the composition string. */
+  readonly end: number;
+  readonly type: GeckoImeClauseType;
+}
+
+export interface GeckoImeUpdateOptions {
+  /** Underline/selection clause ranges in UTF-16 code unit offsets. */
+  readonly clauses?: readonly GeckoImeClause[];
+  /** Optional caret position in UTF-16 code units within the preedit string. */
+  readonly caret?: number;
+}
+
+/** Bounding rect of the active caret or composition text in CSS logical px. */
+export interface GeckoImeCaretRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type GeckoImeEditable = "none" | "text" | "password";
+
+/** IME editable/composition state and candidate-window anchor rect (CSS px). */
+export interface GeckoImeState {
+  readonly editable: boolean;
+  readonly editableKind: GeckoImeEditable;
+  readonly composing: boolean;
+  readonly rect: GeckoImeCaretRect | null;
+  /** Set when Gecko requests the host IME to commit or cancel an active composition. */
+  readonly request?: "commit" | "cancel";
+}
+
+/** Engine capabilities feature-detected from the loaded vendored Gecko module. */
+export interface GeckoCapabilities {
+  /** Engine supports HiDPI DPR (`setDevicePixelRatio` / 3-arg `resize(w, h, dpr)`). */
+  readonly dpr: boolean;
+  /** Engine supports inline `OP_IME` composition (`imeStart` / `imeUpdate` / `imeCommit`). */
+  readonly ime: boolean;
+}
+
 /** Starts the engine. Frame ports ride along under WORKER_FRAME_PORTS. */
 export interface GeckoBoot {
   readonly type: "boot";
   readonly canvas: unknown;
+  /** CSS logical viewport width. */
   readonly width: number;
+  /** CSS logical viewport height. */
   readonly height: number;
+  /** Clamped host device pixel ratio ([0.5, 4.0]; defaults to 1 on legacy engines). */
+  readonly dpr?: number;
   readonly displayPaced: boolean;
   /** Matching vendored engine wasm; the glue is statically imported. */
   readonly wasm: Blob;
@@ -57,7 +111,28 @@ export interface GeckoCommand {
   readonly args: readonly unknown[];
 }
 
-export type GeckoCommandOp = "load" | "eval" | "save" | "theme" | "resize" | "first-paint";
+export type GeckoCommandOp =
+  | "load"
+  | "eval"
+  | "save"
+  | "theme"
+  | "resize"
+  | "dpr"
+  | "ime-query"
+  | "first-paint";
+
+/** An inline IME composition message from the host Canvas to the Gecko worker. */
+export type GeckoImeMessage =
+  | { readonly type: "ime"; readonly action: "start" }
+  | {
+      readonly type: "ime";
+      readonly action: "update";
+      readonly text: string;
+      readonly options?: GeckoImeUpdateOptions;
+    }
+  | { readonly type: "ime"; readonly action: "commit"; readonly text?: string }
+  | { readonly type: "ime"; readonly action: "commit-as-is" }
+  | { readonly type: "ime"; readonly action: "cancel" };
 
 /** Something the engine reported. */
 export type GeckoEvent =
@@ -65,7 +140,8 @@ export type GeckoEvent =
   | { readonly name: "console"; readonly level: "log" | "error"; readonly text: string }
   | { readonly name: "context-menu"; readonly info: unknown }
   | { readonly name: "new-window"; readonly url: string }
-  | { readonly name: "cursor"; readonly cursor: string };
+  | { readonly name: "cursor"; readonly cursor: string }
+  | { readonly name: "ime-state"; readonly state: GeckoImeState };
 
 /** The live L3 scope catalogue (interface name to index), pushed by the page
  *  as it changes: the engine looks indexes up synchronously. */
@@ -85,6 +161,7 @@ export type GeckoWorkerMessage =
   | GeckoBoot
   | GeckoCommand
   | GeckoScopes
+  | GeckoImeMessage
   | {
       readonly type: "reply";
       readonly id: number;
@@ -102,7 +179,11 @@ export type GeckoWorkerMessage =
 export type GeckoSessionMessage =
   | GeckoCall
   | { readonly type: "quit-done" | "frame" | "overlay-frame" }
-  | { readonly type: "ready"; readonly themeAssetBase: string | null }
+  | {
+      readonly type: "ready";
+      readonly themeAssetBase: string | null;
+      readonly capabilities?: GeckoCapabilities;
+    }
   | { readonly type: "fatal" | "log" | "thread-log"; readonly text: string }
   | { readonly type: "event"; readonly event: GeckoEvent }
   | {

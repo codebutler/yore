@@ -12,6 +12,7 @@ import {
   commitCanvasWorkerFrame,
   mirrorWindowOnCanvas,
   onCanvasWorkerFrameDue,
+  setCanvasTextInputArea,
   stopCanvasMirror,
   transferCanvasToWorker,
 } from "../../canvas-surface.ts";
@@ -58,7 +59,37 @@ test("Canvas exposes committed text and composition as one semantic input stream
     { type: "text", text: "日" },
   ]);
   expect(widgetKernel(canvas).state.interactions.textInput).toBe(true);
+  renderer.commandResults.push({ type: "none" }, { type: "none" });
+  setCanvasTextInputArea(canvas, {
+    editable: true,
+    composing: true,
+    caret: { left: 48, top: 96, width: 12, height: 20 },
+  });
+  setCanvasTextInputArea(canvas, null);
+  expect(renderer.commands).toEqual([
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: {
+        type: "set-text-input-area",
+        area: {
+          editable: true,
+          composing: true,
+          caret: { left: 48, top: 96, width: 12, height: 20 },
+        },
+      },
+    },
+    {
+      type: "canvas-surface",
+      id: canvas.id,
+      action: { type: "set-text-input-area", area: null },
+    },
+  ]);
   canvas.dispose();
+  // Updates after disposal are dropped safely.
+  expect(() => {
+    setCanvasTextInputArea(canvas, null);
+  }).not.toThrow();
 });
 
 test("Canvas claims narrow pixel blitting through renderer commands", () => {

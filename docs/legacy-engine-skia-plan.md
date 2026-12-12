@@ -511,16 +511,51 @@ Follow-up closure slice (2026-12-09, Refs #2715):
     `sdk/platform/clipboard.test.ts`,
     `sdk/platform/browser-clipboard.test.ts`, and
     `sdk/platform/native/clipboard.test.ts`.
+- **Gecko `>1×` HiDPI/DPR rendering & inline `OP_IME` + caret-rect host wiring (2026-12-11, Refs #2715):**
+  - Landed the upstream embedder API in `codebutler/firefox-wasm#33` (`8f8fab34`):
+    DPR clamping `[0.5, 4.0]`, `OP_RESIZE` + `setDevicePixelRatio(dpr)`,
+    physical backing sizing (`round(w * dpr) × round(h * dpr)`), full `OP_IME`
+    (`imeStart`, `imeUpdate` with UTF-16 clauses/caret, `imeCommit`,
+    `imeCommitAsIs`, `imeCancel`, `queryImeState`), and `onImeState` caret-rect
+    notifications in CSS logical coordinates.
+  - Wired `pc`'s host side across `sdk/lib/gecko/session.ts`,
+    `sdk/lib/gecko/internal/{dpr,protocol,ime-input,engine-adapter,gecko-worker}.ts`,
+    `sdk/platform/vendors/gecko-worker-host.ts`, `sdk/lib/legacy-worker-input.ts`,
+    and renderer-neutral Canvas IME caret anchoring (`CanvasTextInputArea` /
+    `setCanvasTextInputArea` across `sdk/gui/canvas-surface.ts`,
+    `sdk/platform/renderer/dom/dom-renderer.ts`, and
+    `sdk/platform/renderer/skia-renderer-core.ts`):
+    - Propagates live display `devicePixelRatio` (`displayScale(canvas)`,
+      clamped to `[0.5, 4.0]`) at launch, resize (`resize(w, h, dpr)`), and
+      display-scale transitions (`setDevicePixelRatio(dpr)`), sizing transferred
+      canvas and popup overlay buffers to physical pixels while keeping CSS
+      layout, `getBoundingClientRect()`, and pointer coordinates in logical
+      pixels.
+    - Feature-detects DPR and `OP_IME` capabilities on the loaded vendored
+      engine (`detectGeckoCapabilities`) so older 1× / `OP_KEY`-only
+      `vendor/gecko/gecko.mjs` builds remain 100% backward-compatible.
+    - Routes full inline preedit/clause composition (`start` → `update` →
+      `commit` / `commit-as-is` / `cancel`) across the worker boundary with
+      physical-key deduplication and `composing`/`Process` key suppression, and
+      forwards `onImeState` caret rects to the host Canvas so DOM, browser Skia,
+      and native macOS (`SDL_SetTextInputArea`) IME candidate windows track
+      Gecko's live caret rect.
+    - Covered by unit tests in `sdk/lib/gecko/internal/dpr.test.ts`,
+      `sdk/lib/gecko/internal/ime-input.test.ts`,
+      `sdk/lib/gecko/internal/engine-adapter.test.ts`,
+      `sdk/platform/vendors/gecko-worker-host.test.ts`,
+      `sdk/gui/internal/widgets/canvas.test.ts`,
+      `sdk/platform/renderer/canvas-surface-contract.test.ts`, and
+      `sdk/platform/renderer/skia-canvas.test.ts`.
 - **Remaining gaps:**
-  - External `codebutler/firefox-wasm` fork work: HiDPI (`>1×`) DPR rendering
-    (the vendored `gecko.mjs` command struct carries only a single pixel/layout
-    `W`/`H` pair with no backing-scale field) and live inline IME preedit
-    underlines / candidate-window caret placement (requires an `OP_IME` entry
-    point in `firefox-wasm`).
+  - Rebuild and vendor the next Gecko WASM release artifact from
+    `codebutler/firefox-wasm` `master` (carrying PR #33) and publish its
+    updated `gecko-runtime` disc package so live Surf tabs exercise the new
+    HiDPI DPR and `OP_IME` engine binaries end-to-end.
   - Live multi-host P2P DOOM/WASM-4 relay runs, full 143-cart interactive
-    desktop visual/audio review, and live per-profile desktop journeys across
-    Machines, Wine, Executor, DOSBox, ScummVM, and TIC-80 beyond the automated
-    headless M8 matrix.
+    desktop visual/audio review, and manual hardware matrix / per-profile
+    desktop journeys across Machines, Wine, Executor, DOSBox, ScummVM, and
+    TIC-80 beyond the automated headless M8 matrix.
 
 This checkpoint is still short of the completion criteria below. WASM-4
 has a real cross-host cartridge slice but not its full acceptance matrix. The

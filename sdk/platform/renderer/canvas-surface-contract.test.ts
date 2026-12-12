@@ -38,6 +38,19 @@ test("Canvas surface actions are admitted only by their declared family", () => 
     validateCanvasSurfaceAction("unclaimed", { type: "request-pointer-lock" });
   }).not.toThrow();
   expect(() => {
+    validateCanvasSurfaceAction("unclaimed", {
+      type: "set-text-input-area",
+      area: {
+        editable: true,
+        composing: true,
+        caret: { left: 10, top: 20, width: 2, height: 18 },
+      },
+    });
+  }).not.toThrow();
+  expect(() => {
+    validateCanvasSurfaceAction("worker", { type: "set-text-input-area", area: null });
+  }).not.toThrow();
+  expect(() => {
     validateCanvasSurfaceAction("mirror", {
       type: "blit-pixels",
       data: { width: 1, height: 1, data: new Uint8ClampedArray(4) },

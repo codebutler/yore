@@ -22,6 +22,7 @@ export class CanvasBackingCommittedError extends Error {
 const COMMON_ACTIONS = new Set<CanvasSurfaceAction["type"]>([
   "request-pointer-lock",
   "exit-pointer-lock",
+  "set-text-input-area",
 ]);
 
 const PROFILE_ACTIONS = {

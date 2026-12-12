@@ -7441,7 +7441,11 @@ var FsError = class extends Error {
 	}
 };
 const FS_DEFAULT_OWNER = 1e3;
+const P9_PORT = 564;
 const MSIZE = 131072;
+const RAW_DEFAULT_MSIZE = 524288;
+const RAW_MAX_MSIZE = 4194304;
+const MAX_EXPORT_NAME = 128;
 const DEFAULT_TIMEOUT = 3e4;
 const P9_VERSION = "9P2000.L";
 const HDR$2 = 7;
@@ -7496,6 +7500,79 @@ function knownErrno(e) {
 	if (e instanceof FsError) return e.errno;
 	const code = e?.code;
 	return typeof code === "string" && ERRNO$1[code] || 0;
+}
+function p9PortHandler(port, opts = {}) {
+	const timeout = opts.requestTimeout ?? DEFAULT_TIMEOUT;
+	const pending = /* @__PURE__ */ new Map();
+	let nextId = 1;
+	let closed = false;
+	const onMessage = (ev) => {
+		const msg = ev?.data;
+		if (!msg || typeof msg !== "object" || typeof msg.id !== "number") return;
+		const req = pending.get(msg.id);
+		if (!req) return;
+		pending.delete(msg.id);
+		clearTimeout(req.timer);
+		if (msg.ok && msg.data) req.resolve(msg.data instanceof Uint8Array ? msg.data : new Uint8Array(msg.data));
+		else req.reject(new Error(msg.error || "9p port server error"));
+	};
+	const useEvents = typeof port.addEventListener === "function";
+	if (useEvents) {
+		port.addEventListener("message", onMessage);
+		port.start?.();
+	} else port.onmessage = onMessage;
+	return {
+		attachAname: opts.attachAname ?? "",
+		maxMsize: opts.maxMsize ?? RAW_DEFAULT_MSIZE,
+		handle(frame) {
+			if (closed) return Promise.reject(new FsError("ECONNABORTED", "9p message port is closed"));
+			const id = nextId++;
+			const ab = frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.byteLength);
+			return new Promise((resolve, reject) => {
+				const entry = {
+					resolve,
+					reject
+				};
+				if (timeout > 0) entry.timer = setTimeout(() => {
+					if (!pending.delete(id)) return;
+					reject(new FsError("ETIMEDOUT", `9p message port did not reply within ${timeout} ms`));
+				}, timeout);
+				pending.set(id, entry);
+				try {
+					port.postMessage({
+						id,
+						op: "frame",
+						data: ab
+					}, [ab]);
+				} catch (e) {
+					pending.delete(id);
+					clearTimeout(entry.timer);
+					reject(e instanceof Error ? e : new Error(String(e)));
+				}
+			});
+		},
+		close() {
+			if (closed) return;
+			closed = true;
+			const err = new FsError("ECONNABORTED", "9p message port closed");
+			for (const p of pending.values()) {
+				clearTimeout(p.timer);
+				p.reject(err);
+			}
+			pending.clear();
+			if (useEvents) port.removeEventListener?.("message", onMessage);
+			else if (port.onmessage === onMessage) port.onmessage = null;
+			try {
+				port.postMessage({
+					id: nextId++,
+					op: "close"
+				}, []);
+			} catch {}
+			if (opts.closePort) try {
+				port.close?.();
+			} catch {}
+		}
+	};
 }
 function serve9p(vsock, log = () => {}) {
 	return new Server(vsock, log);
@@ -7741,11 +7818,31 @@ const MUTATING = /* @__PURE__ */ new Set([
 	Tunlinkat,
 	Twrite
 ]);
+function checkExportName$1(name) {
+	if (!name || name.includes(",") || name.includes("\0") || enc$4.encode(name).length > MAX_EXPORT_NAME) throw new FsError("EINVAL", `bad 9p export name ${JSON.stringify(name)}`);
+}
+function parseAttachFrame(frame) {
+	const r = new Reader$1(frame);
+	return {
+		fid: r.u32(),
+		afid: r.u32(),
+		uname: r.bytes(r.u16()),
+		aname: r.str(),
+		tail: frame.subarray(r.at)
+	};
+}
+function rewriteAttachFrame(frame, parsed, newAname) {
+	const anameBytes = enc$4.encode(newAname);
+	const w = new Writer(17 + parsed.uname.length + 2 + anameBytes.length + parsed.tail.length);
+	w.u32(parsed.fid).u32(parsed.afid).u16(parsed.uname.length).bytes(parsed.uname).u16(anameBytes.length).bytes(anameBytes).bytes(parsed.tail);
+	return w.finish(Tattach, tagOf(frame));
+}
 var Export = class {
 	name;
 	fs;
 	readOnly;
 	timeout;
+	reusable;
 	stats = {
 		requests: 0,
 		errors: 0,
@@ -7757,12 +7854,59 @@ var Export = class {
 	onConnection;
 	server;
 	removed = false;
-	constructor(server, name, fs, readOnly, timeout) {
+	constructor(server, name, fs, readOnly, timeout, reusable = false) {
 		this.server = server;
 		this.name = name;
 		this.fs = fs;
 		this.readOnly = readOnly;
 		this.timeout = timeout;
+		this.reusable = reusable;
+	}
+	opened(c, open) {
+		if (open) this.conn = c;
+		else if (this.conn !== c || !this.connected) return;
+		this.connected = open;
+		try {
+			this.onConnection?.(open);
+		} catch (e) {
+			this.server.log(`[9p] ${this.name}: onConnection threw: ${errorText(e)}`);
+		}
+	}
+	remove() {
+		if (this.removed) return;
+		this.removed = true;
+		this.onConnection = void 0;
+		this.server.forget(this);
+		if (this.connected) this.conn.reset();
+	}
+};
+var RawExport = class {
+	name;
+	handler;
+	readOnly;
+	timeout;
+	attachAname;
+	maxMsize;
+	reusable = true;
+	stats = {
+		requests: 0,
+		errors: 0,
+		bytesRead: 0,
+		bytesWritten: 0
+	};
+	conn;
+	connected = false;
+	onConnection;
+	server;
+	removed = false;
+	constructor(server, name, handler, readOnly, timeout) {
+		this.server = server;
+		this.name = name;
+		this.handler = handler;
+		this.readOnly = readOnly;
+		this.timeout = timeout;
+		this.attachAname = handler.attachAname;
+		this.maxMsize = Math.max(4096, Math.min(handler.maxMsize ?? RAW_DEFAULT_MSIZE, RAW_MAX_MSIZE));
 	}
 	opened(c, open) {
 		if (open) this.conn = c;
@@ -7787,6 +7931,7 @@ var Server = class {
 	#listener;
 	#exports = /* @__PURE__ */ new Map();
 	#users = /* @__PURE__ */ new Map();
+	#rawUsers = /* @__PURE__ */ new Map();
 	#conns = /* @__PURE__ */ new Set();
 	next = 1;
 	#closed = false;
@@ -7798,19 +7943,44 @@ var Server = class {
 			c.run().finally(() => this.#conns.delete(c));
 		});
 	}
+	maxMsize() {
+		let max = MSIZE;
+		for (const e of this.#exports.values()) if (e instanceof RawExport && e.maxMsize > max) max = e.maxMsize;
+		return max;
+	}
 	add(fs, opts = {}) {
 		if (this.#closed) throw new FsError("ECONNABORTED", "the 9p server is closed");
-		const e = new Export(this, `fs${this.next++}`, fs, !!opts.readOnly, opts.timeout ?? DEFAULT_TIMEOUT);
+		let name;
+		const explicit = opts.name !== void 0;
+		if (explicit) {
+			checkExportName$1(opts.name);
+			if (this.#exports.has(opts.name)) throw new FsError("EEXIST", `export ${opts.name} exists`);
+			name = opts.name;
+		} else do
+			name = `fs${this.next++}`;
+		while (this.#exports.has(name));
+		const e = new Export(this, name, fs, !!opts.readOnly, opts.timeout ?? DEFAULT_TIMEOUT, explicit);
 		this.#exports.set(e.name, e);
 		this.#users.set(fs, (this.#users.get(fs) ?? 0) + 1);
 		return e;
 	}
+	addRaw(name, handler, opts = {}) {
+		if (this.#closed) throw new FsError("ECONNABORTED", "the 9p server is closed");
+		checkExportName$1(name);
+		if (this.#exports.has(name)) throw new FsError("EEXIST", `export ${name} exists`);
+		const e = new RawExport(this, name, handler, !!opts.readOnly, opts.timeout ?? DEFAULT_TIMEOUT);
+		this.#exports.set(e.name, e);
+		this.#rawUsers.set(handler, (this.#rawUsers.get(handler) ?? 0) + 1);
+		return e;
+	}
 	exportBusy(p) {
+		if (p instanceof RawExport) return "a raw 9p export cannot be snapshotted";
 		const e = p;
 		if (e.removed || !e.connected || !e.conn) return "not attached";
 		return e.conn.busy();
 	}
 	saveExport(p) {
+		if (p instanceof RawExport) throw new Error(`9p: raw export ${p.name} cannot be snapshotted`);
 		const e = p;
 		return {
 			name: e.name,
@@ -7839,6 +8009,16 @@ var Server = class {
 	forget(e) {
 		if (this.#exports.get(e.name) !== e) return;
 		this.#exports.delete(e.name);
+		if (e instanceof RawExport) {
+			const n = (this.#rawUsers.get(e.handler) ?? 1) - 1;
+			if (n > 0) {
+				this.#rawUsers.set(e.handler, n);
+				return;
+			}
+			this.#rawUsers.delete(e.handler);
+			Promise.resolve().then(() => e.handler.close?.()).catch((err) => this.log(`[9p] close: ${err?.message ?? err}`));
+			return;
+		}
 		const n = (this.#users.get(e.fs) ?? 1) - 1;
 		if (n > 0) {
 			this.#users.set(e.fs, n);
@@ -7871,8 +8051,9 @@ var Connection = class {
 		this.#server = server;
 		this.#conn = conn;
 		this.#writer = conn.writable.getWriter();
-		this.#msize = session?.msize ?? MSIZE;
-		this.#asm = new P9FrameAssembler(MSIZE);
+		const maxMsize = server.maxMsize();
+		this.#msize = session?.msize ?? maxMsize;
+		this.#asm = new P9FrameAssembler(maxMsize);
 		this.#session = session;
 		conn.closed.then(() => {
 			this.#gone = true;
@@ -7881,12 +8062,13 @@ var Connection = class {
 	busy() {
 		if (this.#done || this.#gone) return "its connection ended";
 		if (this.#inFlight || this.#queue.length || this.#asm.buffered || this.#session?.busy) return "a request in flight";
+		if (!(this.#session instanceof Session)) return "a raw 9p session cannot be snapshotted";
 		const v = saveVsockConnection(this.#conn);
 		return typeof v === "string" ? `its connection: ${v}` : void 0;
 	}
 	save() {
 		const conn = saveVsockConnection(this.#conn);
-		if (typeof conn === "string" || !this.#session) throw new Error(`9p: cannot save the connection (${conn})`);
+		if (typeof conn === "string" || !(this.#session instanceof Session)) throw new Error(`9p: cannot save the connection (${conn})`);
 		return {
 			conn,
 			msize: this.#session.msize,
@@ -7932,7 +8114,7 @@ var Connection = class {
 		if (s) {
 			const t = typeOf(frame);
 			if (t === Rlerror) s.errors++;
-			else if (t === 117) s.bytesRead += frame.length - HDR$2 - 4;
+			else if (t === 117 && frame.length >= 11) s.bytesRead += frame.length - HDR$2 - 4;
 		}
 		this.#writer.write(frame).catch(() => {});
 	}
@@ -7952,7 +8134,7 @@ var Connection = class {
 		if (!session && type === Tversion) {
 			try {
 				const r = new Reader$1(frame);
-				this.#msize = Math.max(4096, Math.min(r.u32(), MSIZE));
+				this.#msize = Math.max(4096, Math.min(r.u32(), this.#server.maxMsize()));
 				const version = r.str();
 				this.#send(new Writer(32).u32(this.#msize).str(version.startsWith(P9_VERSION) ? P9_VERSION : "unknown").finish(101, tag));
 			} catch {
@@ -7963,21 +8145,19 @@ var Connection = class {
 		if (!session && type === Tattach) {
 			let exp;
 			try {
-				const r = new Reader$1(frame);
-				r.u32(), r.u32(), r.str();
-				exp = this.#server.get(r.str());
+				exp = this.#server.get(parseAttachFrame(frame).aname);
 			} catch {}
 			if (!exp || exp.removed) {
 				this.#server.log("[9p] attach to a file system that is not served");
 				this.#send(errorReply(tag, ERRNO$1.ENOENT));
 				return;
 			}
-			if (exp.conn) {
+			if (exp.reusable ? exp.connected : !!exp.conn) {
 				this.#server.log(`[9p] ${exp.name}: attach from a second connection refused`);
 				this.#send(errorReply(tag, ERRNO$1.EBUSY));
 				return;
 			}
-			this.#session = new Session(exp, this.#msize);
+			this.#session = exp instanceof RawExport ? new RawSession(exp, this.#msize) : new Session(exp, this.#msize);
 			exp.opened(this, true);
 			exp.stats.requests++;
 		} else if (!session) {
@@ -8006,6 +8186,99 @@ var Connection = class {
 			this.#wake = void 0;
 			w?.();
 		}
+	}
+};
+var RawSession = class {
+	exp;
+	#msize;
+	#pending = /* @__PURE__ */ new Map();
+	#versioned;
+	#destroyed = false;
+	constructor(exp, msize) {
+		this.exp = exp;
+		this.#msize = Math.max(4096, Math.min(msize, exp.maxMsize));
+	}
+	get msize() {
+		return this.#msize;
+	}
+	get busy() {
+		return this.#pending.size > 0;
+	}
+	#ensureVersion() {
+		if (!this.#versioned) {
+			const tver = new Writer(32).u32(this.#msize).str(P9_VERSION).finish(Tversion, 65535);
+			this.#versioned = Promise.resolve(this.exp.handler.handle(tver)).then((reply) => {
+				if (reply instanceof Uint8Array && reply.length >= 11 && typeOf(reply) === 101) {
+					const serverMsize = new DataView(reply.buffer, reply.byteOffset, reply.byteLength).getUint32(HDR$2, true);
+					if (serverMsize >= 4096 && serverMsize < this.#msize) {
+						this.exp.server.log(`[9p] ${this.exp.name}: raw backend negotiated msize ${serverMsize} (< ${this.#msize})`);
+						this.#msize = serverMsize;
+					}
+				}
+			});
+		}
+		return this.#versioned;
+	}
+	destroy() {
+		if (this.#destroyed) return;
+		this.#destroyed = true;
+		for (const p of this.#pending.values()) {
+			p.dead = true;
+			clearTimeout(p.timer);
+			p.resolve(null);
+		}
+		this.#pending.clear();
+	}
+	flush(tag) {
+		const p = this.#pending.get(tag);
+		if (!p) return;
+		p.dead = true;
+		clearTimeout(p.timer);
+		this.#pending.delete(tag);
+		p.resolve(null);
+	}
+	call(frame) {
+		const type = typeOf(frame), tag = tagOf(frame);
+		if (this.#destroyed) return Promise.resolve(null);
+		return new Promise((resolve) => {
+			const state = {
+				dead: false,
+				resolve
+			};
+			this.#pending.set(tag, state);
+			const timeout = this.exp.timeout;
+			if (timeout > 0) state.timer = setTimeout(() => {
+				if (state.dead) return;
+				state.dead = true;
+				this.#pending.delete(tag);
+				this.exp.server.log(`[9p] ${this.exp.name}: ${MSG_NAMES[type] ?? type}: raw handler did not answer within ${timeout} ms; the guest gets ETIMEDOUT`);
+				resolve(errorReply(tag, ERRNO$1.ETIMEDOUT));
+			}, timeout);
+			(async () => {
+				if (this.exp.readOnly) {
+					const flags = type === Tlopen && frame.length >= 15 ? new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(11, true) : 0;
+					if (MUTATING.has(type) || type === Tremove || type === Tlopen && (flags & O_ACCMODE || flags & O_TRUNC)) return errorReply(tag, ERRNO$1.EROFS);
+				}
+				let out = frame;
+				if (type === Tattach) {
+					const parsed = parseAttachFrame(frame);
+					if (parsed.aname !== this.exp.name) return errorReply(tag, ERRNO$1.ENOENT);
+					if (this.exp.attachAname !== void 0) out = rewriteAttachFrame(frame, parsed, this.exp.attachAname);
+				} else if (type === Twrite && frame.length >= 23) this.exp.stats.bytesWritten += new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(19, true);
+				if (type !== Tversion) await this.#ensureVersion();
+				const reply = await this.exp.handler.handle(out);
+				if (!(reply instanceof Uint8Array) || reply.length < HDR$2) throw new FsError("EIO", "raw 9p handler returned a malformed frame");
+				return reply;
+			})().then((reply) => reply, (e) => {
+				const n = knownErrno(e);
+				if (!n) this.exp.server.log(`[9p] ${this.exp.name}: ${MSG_NAMES[type] ?? type}: ${errorText(e)}`);
+				return errorReply(tag, n || ERRNO$1.EIO);
+			}).then((reply) => {
+				clearTimeout(state.timer);
+				if (this.#pending.get(tag) === state) this.#pending.delete(tag);
+				if (!state.dead) resolve(reply);
+			});
+		});
 	}
 };
 function dirId(a) {
@@ -9123,11 +9396,125 @@ const SPEC_KEYS = /* @__PURE__ */ new Set([
 	"timeout",
 	"requestTimeout"
 ]);
+const EXPORT_SPEC_KEYS = /* @__PURE__ */ new Set([
+	"source",
+	"readOnly",
+	"requestTimeout",
+	"attachAname",
+	"maxMsize"
+]);
+const RAW_HANDLER_KEYS = /* @__PURE__ */ new Set([
+	"handle",
+	"attachAname",
+	"maxMsize",
+	"close"
+]);
+const ROOT9P_CACHE_MODES = /* @__PURE__ */ new Set([
+	"none",
+	"loose",
+	"readahead"
+]);
+const ROOT9P_SEED_MODES = /* @__PURE__ */ new Set([
+	"auto",
+	"never",
+	"always"
+]);
+const HAS_ROOT9P_CMDLINE = /(?:^|\s)(?:kw\.root9p=|kw\.root=9p(?:\s|$)|rootfstype=9p(?:\s|$)|yore\.root=9p(?:\s|$))/;
 const isFs = (v) => !!v && typeof v === "object" && typeof v.getattr === "function";
+const isMessagePort = (v) => !!v && typeof v === "object" && typeof v.postMessage === "function";
+const isRawHandler = (v) => {
+	if (!v || typeof v !== "object" || isFs(v) || isMessagePort(v)) return false;
+	if (typeof v.handle !== "function") return false;
+	return Object.getPrototypeOf(v) !== Object.prototype || Object.keys(v).every((k) => RAW_HANDLER_KEYS.has(k));
+};
 function isSpec(v) {
 	if (!v || typeof v !== "object" || isFs(v) || !("fs" in v)) return false;
 	const fs = v.fs;
 	return !!fs && typeof fs === "object" && Object.keys(v).every((k) => SPEC_KEYS.has(k));
+}
+function isExportSpec(v) {
+	if (!v || typeof v !== "object" || isFs(v) || isMessagePort(v) || isRawHandler(v) || !("source" in v)) return false;
+	const src = v.source;
+	return !!src && typeof src === "object" && Object.keys(v).every((k) => EXPORT_SPEC_KEYS.has(k));
+}
+function checkExportName(name) {
+	if (typeof name !== "string" || !name || /[\0,\s]/.test(name) || new TextEncoder().encode(name).length > 128) throw new MountError("EINVAL", `9p export name ${JSON.stringify(name)}: non-empty, no commas or whitespace, at most 128 bytes`);
+	return name;
+}
+function normalizeExportEntry(name, entry) {
+	const clean = checkExportName(name);
+	const spec = isExportSpec(entry) ? entry : { source: entry };
+	const src = spec.source;
+	if (isMessagePort(src)) return {
+		name: clean,
+		kind: "raw",
+		handler: p9PortHandler(src, {
+			attachAname: spec.attachAname ?? "",
+			maxMsize: spec.maxMsize,
+			requestTimeout: spec.requestTimeout
+		}),
+		readOnly: !!spec.readOnly,
+		timeout: spec.requestTimeout
+	};
+	if (isRawHandler(src)) return {
+		name: clean,
+		kind: "raw",
+		handler: spec.attachAname !== void 0 || spec.maxMsize !== void 0 ? {
+			handle: (frame) => src.handle(frame),
+			attachAname: spec.attachAname ?? src.attachAname,
+			maxMsize: spec.maxMsize ?? src.maxMsize,
+			close: src.close ? () => src.close() : void 0
+		} : src,
+		readOnly: !!spec.readOnly,
+		timeout: spec.requestTimeout
+	};
+	return {
+		name: clean,
+		kind: "fs",
+		fs: toFs(src),
+		readOnly: !!spec.readOnly,
+		timeout: spec.requestTimeout
+	};
+}
+function parseP9Exports(root9p, p9Exports, vsock) {
+	const out = [];
+	const seen = /* @__PURE__ */ new Set();
+	const add = (name, entry) => {
+		const item = normalizeExportEntry(name, entry);
+		if (seen.has(item.name)) throw new MountError("EINVAL", `duplicate 9p export name ${JSON.stringify(item.name)}`);
+		seen.add(item.name);
+		out.push(item);
+	};
+	if (root9p) {
+		const aname = checkExportName(root9p.aname ?? "linuxroot");
+		if (root9p.cache !== void 0 && !ROOT9P_CACHE_MODES.has(root9p.cache)) throw new MountError("EINVAL", `root9p.cache ${JSON.stringify(root9p.cache)}: expected "none", "loose", or "readahead"`);
+		if (root9p.seed !== void 0 && !ROOT9P_SEED_MODES.has(root9p.seed)) throw new MountError("EINVAL", `root9p.seed ${JSON.stringify(root9p.seed)}: expected "auto", "never", or "always"`);
+		if (root9p.maxMsize !== void 0 && (!Number.isInteger(root9p.maxMsize) || root9p.maxMsize < 4096 || root9p.maxMsize > 4194304)) throw new MountError("EINVAL", `root9p.maxMsize ${root9p.maxMsize}: expected an integer in 4096..4194304`);
+		add(aname, {
+			source: root9p.source,
+			readOnly: root9p.readOnly,
+			requestTimeout: root9p.requestTimeout,
+			attachAname: root9p.attachAname,
+			maxMsize: root9p.maxMsize
+		});
+		if (root9p.exports) for (const [name, entry] of Object.entries(root9p.exports)) add(name, entry);
+	}
+	if (p9Exports) for (const [name, entry] of Object.entries(p9Exports)) add(name, entry);
+	if (out.length && !vsock) throw new MountError("ENODEV", "createKernel({ root9p / p9Exports }) needs the vsock device (the 9p server runs over it); it was turned off (vsock: false)");
+	return out;
+}
+function root9pCmdlineSuffix(root9p) {
+	if (!root9p || root9p.appendCmdline === false) return "";
+	const parts = [`kw.root9p=${checkExportName(root9p.aname ?? "linuxroot")}`];
+	if (root9p.cache) parts.push(`kw.root9p.cache=${root9p.cache}`);
+	if (root9p.maxMsize !== void 0) parts.push(`kw.root9p.msize=${root9p.maxMsize}`);
+	if (root9p.seed) parts.push(`kw.root9p.seed=${root9p.seed}`);
+	if (root9p.readOnly) parts.push("ro");
+	return parts.join(" ");
+}
+function applyRoot9pCmdline(cmdline, suffix) {
+	if (!suffix || HAS_ROOT9P_CMDLINE.test(cmdline)) return cmdline;
+	return cmdline ? `${cmdline} ${suffix}` : suffix;
 }
 function toFs(src) {
 	if (isFs(src)) return src;
@@ -9205,6 +9592,7 @@ var MountTable = class {
 	#log;
 	#server;
 	#mounts = /* @__PURE__ */ new Map();
+	#preboot = [];
 	#boot;
 	#down = false;
 	constructor(vsock, log) {
@@ -9214,7 +9602,33 @@ var MountTable = class {
 	get mounts() {
 		return this.#mounts;
 	}
+	get prebootExports() {
+		return this.#preboot;
+	}
+	serveExports(list) {
+		if (!list.length) return;
+		const vsock = this.#vsock;
+		if (!vsock) throw new MountError("ENODEV", "pre-boot 9p exports need the vsock device, which this instance has not: it was created with vsock: false");
+		if (this.#down) throw new MountError("ECONNABORTED", "the kernel exited");
+		if (!this.#server) try {
+			this.#server = serve9p(vsock, this.#log);
+		} catch (e) {
+			throw new MountError("EBUSY", `cannot serve 9p on vsock port 564: ${e?.message ?? e}`, e);
+		}
+		for (const item of list) {
+			const exp = item.kind === "raw" ? this.#server.addRaw(item.name, item.handler, {
+				readOnly: item.readOnly,
+				timeout: item.timeout
+			}) : this.#server.add(item.fs, {
+				name: item.name,
+				readOnly: item.readOnly,
+				timeout: item.timeout
+			});
+			this.#preboot.push(exp);
+		}
+	}
 	snapshotBlocker(keep = false) {
+		if (this.#preboot.length) return `a 9p root or pre-boot 9p export is active (${this.#preboot.map((e) => e.name).join(", ")})`;
 		if (this.#boot) return "createKernel's mounts are still being mounted";
 		if (!keep && this.#mounts.size) return `host file systems are mounted (${[...this.#mounts.keys()].join(", ")}); unmount them first, or take it with commit (a worker's snapshot keeps them only then)`;
 		for (const h of this.#mounts.values()) if (h.state !== "mounted") return `${h.path} is being ${h.state === "mounting" ? "mounted" : "unmounted"}`;
@@ -9375,6 +9789,7 @@ var MountTable = class {
 		this.#down = true;
 		for (const h of [...this.#mounts.values()]) h.state = "gone";
 		this.#mounts.clear();
+		this.#preboot = [];
 		this.#server?.close();
 	}
 };
@@ -28149,6 +28564,9 @@ var WorkerKernel = class {
 	get mounts() {
 		return this.#mounts.mounts;
 	}
+	attachExports(list) {
+		this.#mounts.serveExports(list);
+	}
 	startMounts(list) {
 		this.#mounts.mountAll(this.#mountsLeft ?? list);
 	}
@@ -28382,7 +28800,7 @@ var WorkerKernel = class {
 		};
 	}
 };
-async function createKernelInWorker(platform, opts, progress, gpu, mounts = [], cameraStore) {
+async function createKernelInWorker(platform, opts, progress, gpu, mounts = [], cameraStore, p9Exports = [], cmdlineAppend = "") {
 	const { signal } = opts;
 	const src = opts.kernel ?? platform.defaultKernel();
 	const compileHere = !opts.compileInWorker && !(src instanceof WebAssembly.Module);
@@ -28433,6 +28851,12 @@ async function createKernelInWorker(platform, opts, progress, gpu, mounts = [], 
 		vm.abandon(e?.message ?? String(e));
 		throw new BootError("boot", `snapshot: host file systems: ${e?.message ?? e}`, { cause: e });
 	}
+	if (p9Exports.length) try {
+		vm.attachExports(p9Exports);
+	} catch (e) {
+		vm.abandon(e?.message ?? String(e));
+		throw new BootError("boot", `9p root/exports: ${e?.message ?? e}`, { cause: e });
+	}
 	let spec, transfer;
 	let tailscale;
 	try {
@@ -28474,6 +28898,7 @@ async function createKernelInWorker(platform, opts, progress, gpu, mounts = [], 
 			net,
 			netTunnel: tailscale?.tunnelConfig(),
 			cmdline: opts.cmdline,
+			cmdlineAppend: cmdlineAppend || void 0,
 			memoryMiB: opts.memoryMiB ?? platform.defaultMemoryMiB?.() ?? 2048,
 			memoryFallbackMiB: opts.memoryFallbackMiB ?? platform.defaultMemoryFallbackMiB,
 			memory64: opts.memory64,
@@ -28636,6 +29061,9 @@ var KernelInstance = class {
 		const { keep, rest } = await this.#mounts.restore(snap.devices?.vsock?.mounts, list);
 		this.kernel.vsock.keep = keep;
 		return rest;
+	}
+	attachExports(list) {
+		this.#mounts.serveExports(list);
 	}
 	startMounts(list) {
 		this.#mounts.mountAll(list);
@@ -28884,6 +29312,8 @@ async function createKernelOn(platform, opts = {}) {
 	const vopt = opts.vsock ?? true;
 	const raw = typeof vopt === "object" ? vopt.raw : void 0;
 	const mounts = parseMounts(opts.mounts, !!vopt && !raw);
+	const p9Exports = parseP9Exports(opts.root9p, opts.p9Exports, !!vopt && !raw);
+	const root9pSuffix = root9pCmdlineSuffix(opts.root9p) || opts.cmdlineAppend || "";
 	const commands = parseCommands(opts.commands, !!vopt && !raw);
 	const savedMounts = opts.restore?.devices?.vsock?.mounts;
 	if (savedMounts?.mounts.length && raw && !raw.keep) throw new BootError("boot", `snapshot: it has host file systems (${savedMounts.mounts.map((m) => m.path).join(", ")}), which do not resume with vsock.raw`);
@@ -28896,7 +29326,7 @@ async function createKernelOn(platform, opts = {}) {
 	const cameraStore = vaPrep && vaPrep.opts.camera !== false && typeof opts.camera === "object" && opts.camera.read ? new CameraFrameStore() : void 0;
 	if (opts.worker) {
 		checkWorkerOptions(platform, opts);
-		const vm = await createKernelInWorker(platform, opts, progress, glPrep?.gpu, mounts, cameraStore);
+		const vm = await createKernelInWorker(platform, opts, progress, glPrep?.gpu, mounts, cameraStore, p9Exports, root9pSuffix);
 		if (vm.serial) attachSerialBackends(vm.serial, typeof opts.serial === "object" ? opts.serial.attach : void 0, opts.log ?? ((m) => console.error(m)));
 		if (vm.bluetooth && typeof opts.bluetooth === "object" && opts.bluetooth.attach) attachBluetoothController(vm.bluetooth, opts.bluetooth.attach, opts.log ?? ((m) => console.error(m)));
 		if (vm.usb) attachUsbBackends(vm.usb, typeof opts.usb === "object" ? opts.usb.attach : void 0, opts.log ?? ((m) => console.error(m)));
@@ -28956,7 +29386,7 @@ async function createKernelOn(platform, opts = {}) {
 	const owned = built.disks.filter((d) => !items.includes(d));
 	if (distro?.owned) owned.push(distro.disk);
 	const disks = distro ? [distro.disk, ...built.disks] : built.disks;
-	const cmdline = opts.cmdline ?? (initrdBytes === void 0 && bundled.initrd && bundled.cmdline ? bundled.cmdline : disks.length && !initrd ? "console=hvc0 root=/dev/wda rw" : "console=hvc0 rdinit=/init");
+	const cmdline = applyRoot9pCmdline(opts.cmdline ?? (initrdBytes === void 0 && bundled.initrd && bundled.cmdline ? bundled.cmdline : disks.length && !initrd ? "console=hvc0 root=/dev/wda rw" : "console=hvc0 rdinit=/init"), root9pSuffix);
 	let tailscale;
 	let net;
 	try {
@@ -29091,6 +29521,15 @@ async function createKernelOn(platform, opts = {}) {
 			reason: e.message
 		});
 		throw new BootError("boot", `snapshot: host file systems: ${e.message}`, { cause: e });
+	}
+	if (p9Exports.length) try {
+		instance.attachExports(p9Exports);
+	} catch (e) {
+		instance.stop({
+			code: 1,
+			reason: e.message
+		});
+		throw new BootError("boot", `9p root/exports: ${e.message}`, { cause: e });
 	}
 	const booting = kernel.boot();
 	try {
@@ -37278,4 +37717,4 @@ async function loadVkShader(wasm) {
 		return r;
 	} };
 }
-export { ABS_MAX, ABS_X, ABS_Y, ANSI, ATT_MTU, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BT_RX_WINDOW, BT_TX_WINDOW, BU, BaseDisk, BluetoothDevice, BluetoothHost, BootError, CAMERA_CODECS, CAMERA_FOURCC_H264, CAMERA_FOURCC_I420, CAMERA_FOURCC_NV12, CAMERA_FOURCC_YUYV, CAMERA_MAX_FRAME_BYTES, CAPTURE_MAX_S, CAPTURE_TARGET_S, CHUNK_CLOCK, CHUNK_QUEUE_BYTES, CHUNK_QUEUE_MAX, CMD_PORT, CameraChunkQueue, CameraFrameStore, CameraFramesReader, CameraFramesWriter, CameraHost, ChunkGate, ChunkRingReader, ChunkRingWriter, CommandError, Conn, ConsoleRouter, CowDisk, DEFAULT_DISPLAY_SIZE, DEVICE_SPEC_VERSION, DOM_CODE_TO_LINUX, DRM_FORMATS, DT, Deframer, DiskInUseError, DisplayHost, DistroDisk, EV_ABS, EV_KEY, EV_REL, EV_SYN, FAKE_LOOPBACK_CHAR, FAKE_LOOPBACK_SERVICE, FOURCC_XRGB8888, FS_DEFAULT_OWNER, F_DISCARD, F_FLUSH, F_RO, F_WRITE_ZEROES, FakeGattCentral, FakeSerialBackend, FakeUsbBackend, FlushTracker, FsError, GATT_PROP_BROADCAST, GATT_PROP_EXTENDED, GATT_PROP_INDICATE, GATT_PROP_NOTIFY, GATT_PROP_READ, GATT_PROP_SIGNED_WRITE, GATT_PROP_WRITE, GATT_PROP_WRITE_NO_RESPONSE, GL_FORWARDER, GL_PORT, GattError, GlHost, H264Pattern, H264_PROFILES, H4Framer, H4StreamController, HOLD_CLOCK_LAG_MS, HTTP_MAX_HEADER_BYTES, HttpBase, IMPORTANT, INPUT_KEYBOARD, INPUT_MOUSE, INPUT_TABLET, IRQ_BT, IRQ_SERIAL, IRQ_SYNC, IRQ_USB, InputHost, JitHost, KSTAMP, KWSPARSE_MAGIC, Kernel, KernelInstance, MUX, MemoryFs, MountError, NetStack, OPFS_EXTENT, OpfsDisk, PROFILE_ANON, PROFILE_UNKNOWN, PtyError, REL_WHEEL, REL_X, REL_Y, RemoteTunnel, SCAN_REPEAT_MS, SERIAL_MAX_PORTS, SHM_PAGE_SIZE, SNAPSHOT_COMMIT_TIMEOUT_MS, SOUND_FORMAT_S16_LE, SOUND_FORMAT_U8, SS, SerialDevice, SerialHost, ShmClient, ShmDevice, ShmError, ShmInPlace, ShmShareServer, SnapshotCommitError, SoundHost, SoundInQueue, SoundInRingReader, SoundInRingWriter, SoundRingReader, SoundRingWriter, SparseBase, StreamHost, TTY_DETACH_TIMEOUT, TTY_FEATURE_CONNECT, TTY_FEATURE_DETACH, TTY_FEATURE_PIPES, TTY_FEATURE_USER, TTY_PORT, TTY_SIGNALS, TTY_VERSION, TU, TUNNEL_MTU, TtyFrameParser, UNUSED, USB_DEFAULT_PORTS, USB_MAX_PORTS, USB_PROTECTED_CLASSES, UsbDevice, UsbHost, VA_PORT, VK_ERROR_FEATURE_NOT_PRESENT, VK_FEATURES, VK_MAX_FRAME, VK_MAX_OBJECTS, VK_PORT, VK_SUBGROUP_SIZE, VSOCK_GUEST_CID, VSOCK_HEADER_SIZE, VSOCK_HOST_CID, VaHost, VirtualLeController, VkDeviceLost, VkHost, VkRenderer, VkResultError, VsockDevice, VsockError, VsockHost, WASI_EXEC_PORT, WorkerKernel, ZERO_BLOCK, ZeroBase, advertisingData, alignDown, alignUp, attachPty, avccToAnnexB, blackFrame, bundledBoot, camera420, camera420Layout, cameraCompressed, cameraFourcc, cameraFrameBytes, cameraInitBits, cameraPixelFormat, canonicalUuid, checkJspi, checkSupport, computeVariant, connectGuest, constrainBaseline, convertPcm, coreDevices, createCameraFrames, createChunkRing, createKernelOn, createSoundInRing, createSoundRing, createTailscaleClient, decodeHeader, decodeKwsparse, decodeSerialConfig, decodeSnapshot, decodeVsockHeader, deriveSpeed, deviceAddress, dkey, domButtonToLinux, domCodeToLinux, download, effectiveExt, encodeKwsparse, encodeSerialConfig, encodeSnapshot, encodeTtyAttach, encodeTtyFrame, encodeTtyOpen, encodeTtyResize, encodeVsockPacket, execSubprocess, extendDevices, fakeDemoPeripheral, fetchOver, fetchRoutes, filterConfig, firstLine, floatToPcm, formatAddress, formatProfile, fragmentInputs, frame, frame$1, frameToPpm, gunzipIfNeeded, gzipBlob, h264Codec, h264Level, h4Length, inlineShm, ip4$1 as ip4, ip4str, isDiskSpec, isNetSpec, isWhole, isZeroBlock, jitSimd, kwsparseHeader, loadBytes, loadKernelModule, loadTailscale, loadVkShader, moduleIsMemory64, nalTypes, nalUnits, newStats, noGpu, parameterSets, parseAddress, parseConfig, patternSource, pcmToFloat32, pipelineVariant, probeDistro, pruneDeadBindings, randomControllerAddress, readDistroHeader, readKwsparse, readTexture, relinkVertexOutputs, resolveTunnelName, rgbaTo, rgbaToI420, rgbaToNv12, rgbaToYuyv, serveWasiProgramsWith, sharedMemoryAvailable, shortUuid, smpKernelFromBundle, snapshotCpuMismatch, snapshotDeviceMismatch, snapshotDiskMismatch, spawnPty, spawnSubprocess, symbolizeProfile, testPattern, vkDeviceDescriptor, wavHeader, wispBackend, withParameterSets, xrgbToRgba, yuv420To };
+export { ABS_MAX, ABS_X, ABS_Y, ANSI, ATT_MTU, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BT_RX_WINDOW, BT_TX_WINDOW, BU, BaseDisk, BluetoothDevice, BluetoothHost, BootError, CAMERA_CODECS, CAMERA_FOURCC_H264, CAMERA_FOURCC_I420, CAMERA_FOURCC_NV12, CAMERA_FOURCC_YUYV, CAMERA_MAX_FRAME_BYTES, CAPTURE_MAX_S, CAPTURE_TARGET_S, CHUNK_CLOCK, CHUNK_QUEUE_BYTES, CHUNK_QUEUE_MAX, CMD_PORT, CameraChunkQueue, CameraFrameStore, CameraFramesReader, CameraFramesWriter, CameraHost, ChunkGate, ChunkRingReader, ChunkRingWriter, CommandError, Conn, ConsoleRouter, CowDisk, DEFAULT_DISPLAY_SIZE, DEVICE_SPEC_VERSION, DOM_CODE_TO_LINUX, DRM_FORMATS, DT, Deframer, DiskInUseError, DisplayHost, DistroDisk, EV_ABS, EV_KEY, EV_REL, EV_SYN, FAKE_LOOPBACK_CHAR, FAKE_LOOPBACK_SERVICE, FOURCC_XRGB8888, FS_DEFAULT_OWNER, F_DISCARD, F_FLUSH, F_RO, F_WRITE_ZEROES, FakeGattCentral, FakeSerialBackend, FakeUsbBackend, FlushTracker, FsError, GATT_PROP_BROADCAST, GATT_PROP_EXTENDED, GATT_PROP_INDICATE, GATT_PROP_NOTIFY, GATT_PROP_READ, GATT_PROP_SIGNED_WRITE, GATT_PROP_WRITE, GATT_PROP_WRITE_NO_RESPONSE, GL_FORWARDER, GL_PORT, GattError, GlHost, H264Pattern, H264_PROFILES, H4Framer, H4StreamController, HOLD_CLOCK_LAG_MS, HTTP_MAX_HEADER_BYTES, HttpBase, IMPORTANT, INPUT_KEYBOARD, INPUT_MOUSE, INPUT_TABLET, IRQ_BT, IRQ_SERIAL, IRQ_SYNC, IRQ_USB, InputHost, JitHost, KSTAMP, KWSPARSE_MAGIC, Kernel, KernelInstance, MUX, MemoryFs, MountError, NetStack, OPFS_EXTENT, OpfsDisk, P9FrameAssembler, P9_PORT, PROFILE_ANON, PROFILE_UNKNOWN, PtyError, REL_WHEEL, REL_X, REL_Y, RemoteTunnel, SCAN_REPEAT_MS, SERIAL_MAX_PORTS, SHM_PAGE_SIZE, SNAPSHOT_COMMIT_TIMEOUT_MS, SOUND_FORMAT_S16_LE, SOUND_FORMAT_U8, SS, SerialDevice, SerialHost, ShmClient, ShmDevice, ShmError, ShmInPlace, ShmShareServer, SnapshotCommitError, SoundHost, SoundInQueue, SoundInRingReader, SoundInRingWriter, SoundRingReader, SoundRingWriter, SparseBase, StreamHost, TTY_DETACH_TIMEOUT, TTY_FEATURE_CONNECT, TTY_FEATURE_DETACH, TTY_FEATURE_PIPES, TTY_FEATURE_USER, TTY_PORT, TTY_SIGNALS, TTY_VERSION, TU, TUNNEL_MTU, TtyFrameParser, UNUSED, USB_DEFAULT_PORTS, USB_MAX_PORTS, USB_PROTECTED_CLASSES, UsbDevice, UsbHost, VA_PORT, VK_ERROR_FEATURE_NOT_PRESENT, VK_FEATURES, VK_MAX_FRAME, VK_MAX_OBJECTS, VK_PORT, VK_SUBGROUP_SIZE, VSOCK_GUEST_CID, VSOCK_HEADER_SIZE, VSOCK_HOST_CID, VaHost, VirtualLeController, VkDeviceLost, VkHost, VkRenderer, VkResultError, VsockDevice, VsockError, VsockHost, WASI_EXEC_PORT, WorkerKernel, ZERO_BLOCK, ZeroBase, advertisingData, alignDown, alignUp, attachPty, avccToAnnexB, blackFrame, bundledBoot, camera420, camera420Layout, cameraCompressed, cameraFourcc, cameraFrameBytes, cameraInitBits, cameraPixelFormat, canonicalUuid, checkJspi, checkSupport, computeVariant, connectGuest, constrainBaseline, convertPcm, coreDevices, createCameraFrames, createChunkRing, createKernelOn, createSoundInRing, createSoundRing, createTailscaleClient, decodeHeader, decodeKwsparse, decodeSerialConfig, decodeSnapshot, decodeVsockHeader, deriveSpeed, deviceAddress, dkey, domButtonToLinux, domCodeToLinux, download, effectiveExt, encodeKwsparse, encodeSerialConfig, encodeSnapshot, encodeTtyAttach, encodeTtyFrame, encodeTtyOpen, encodeTtyResize, encodeVsockPacket, execSubprocess, extendDevices, fakeDemoPeripheral, fetchOver, fetchRoutes, filterConfig, firstLine, floatToPcm, formatAddress, formatProfile, fragmentInputs, frame, frame$1, frameToPpm, gunzipIfNeeded, gzipBlob, h264Codec, h264Level, h4Length, inlineShm, ip4$1 as ip4, ip4str, isDiskSpec, isNetSpec, isWhole, isZeroBlock, jitSimd, kwsparseHeader, loadBytes, loadKernelModule, loadTailscale, loadVkShader, moduleIsMemory64, nalTypes, nalUnits, newStats, noGpu, p9PortHandler, parameterSets, parseAddress, parseConfig, patternSource, pcmToFloat32, pipelineVariant, probeDistro, pruneDeadBindings, randomControllerAddress, readDistroHeader, readKwsparse, readTexture, relinkVertexOutputs, resolveTunnelName, rgbaTo, rgbaToI420, rgbaToNv12, rgbaToYuyv, serve9p, serveWasiProgramsWith, sharedMemoryAvailable, shortUuid, smpKernelFromBundle, snapshotCpuMismatch, snapshotDeviceMismatch, snapshotDiskMismatch, spawnPty, spawnSubprocess, symbolizeProfile, testPattern, vkDeviceDescriptor, wavHeader, wispBackend, withParameterSets, xrgbToRgba, yuv420To };

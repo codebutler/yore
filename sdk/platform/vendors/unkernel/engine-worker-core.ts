@@ -1,7 +1,6 @@
 import { attachGpu } from "./gpu-bridge.ts";
 import { soundSinkOverPort } from "./sound-bridge.ts";
 import { portFs } from "./yore-fs.ts";
-import { createNinePPortFs } from "./ninep-port-fs.ts";
 import { bridgeVsock } from "./vsock-bridge.ts";
 import { workerNetDevice, guestMac } from "./net-bridge.ts";
 import { openImageCache } from "./image-cache.ts";
@@ -9,9 +8,12 @@ import { createDispatcher, failureMessage } from "./dispatch.ts";
 import { spawnDetachedApp, watchDetachedApp } from "./detached-app.ts";
 import type {
   KernelInstance,
+  P9ExportsOption,
+  P9RootOption,
   Pty,
   checkSupport as CheckSupportFn,
   createKernel as CreateKernelFn,
+  p9PortHandler as P9PortHandlerFn,
 } from "../../../../vendor/unkernel/dist/web.mjs";
 import {
   ImageUnavailableError,
@@ -23,11 +25,13 @@ import {
 import { unkernelLog, type UnkernelLog } from "./debug.ts";
 
 const IMAGE_ERROR_THROTTLE_MS = 15_000;
+const NINEP_ROOT_MAX_MSIZE = 512 * 1024;
 
 export interface EngineWorkerDeps {
   send(message: FromWorker, transfer?: Transferable[]): void;
   createKernel?: typeof CreateKernelFn;
   checkSupport?: typeof CheckSupportFn;
+  p9PortHandler?: typeof P9PortHandlerFn;
   openImageCache?: typeof openImageCache;
   attachWland?: (
     vm: KernelInstance,
@@ -38,7 +42,6 @@ export interface EngineWorkerDeps {
   attachGpu?: typeof attachGpu;
   bridgeVsock?: typeof bridgeVsock;
   portFs?: typeof portFs;
-  createNinePPortFs?: typeof createNinePPortFs;
   workerNetDevice?: typeof workerNetDevice;
   soundSinkOverPort?: typeof soundSinkOverPort;
   hasSyncAccessHandle?: () => boolean;
@@ -109,9 +112,10 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
       deps.createKernel ?? (await import("../../../../vendor/unkernel/dist/web.mjs")).createKernel;
     await requireJspi();
     guestUser = parseCmdline(request.cmdline).user;
+    const ninepRootEnabled = !!request.ninepRoot?.enabled;
     const hasSync = deps.hasSyncAccessHandle ?? (() => "FileSystemSyncAccessHandle" in globalThis);
     const backend = hasSync() ? request.dataDisk.backend : "idb";
-    progress("data-disk", backend);
+    progress(ninepRootEnabled ? "9p-root" : "data-disk", ninepRootEnabled ? "vsock" : backend);
     // The named ports on request are the attachment points for device options
     // here and for services that need the running VM below.
     const openCacheFn = deps.openImageCache ?? openImageCache;
@@ -142,6 +146,48 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
     }
     const netFn = deps.workerNetDevice ?? workerNetDevice;
     const soundFn = deps.soundSinkOverPort ?? soundSinkOverPort;
+    let root9p: P9RootOption | undefined;
+    let p9Exports: P9ExportsOption | undefined;
+    if (ninepRootEnabled && (request.ninepRoot?.rootPort || request.ninepRoot?.nixStorePort)) {
+      const p9PortHandlerFn =
+        deps.p9PortHandler ??
+        (await import("../../../../vendor/unkernel/dist/web.mjs")).p9PortHandler;
+      const rootTag = request.ninepRoot.rootTag ?? "linuxroot";
+      const nixStoreTag = request.ninepRoot.nixStoreTag ?? "nixstore";
+      if (request.ninepRoot.rootPort) {
+        const rootHandler = p9PortHandlerFn(request.ninepRoot.rootPort, {
+          attachAname: "",
+          maxMsize: NINEP_ROOT_MAX_MSIZE,
+          closePort: true,
+        });
+        stopNinePRootMounts.push(async () => {
+          await rootHandler.close?.();
+        });
+        root9p = {
+          source: rootHandler,
+          aname: rootTag,
+          cache: "none",
+          readOnly: false,
+          appendCmdline: false,
+        };
+      }
+      if (request.ninepRoot.nixStorePort) {
+        const nixStoreHandler = p9PortHandlerFn(request.ninepRoot.nixStorePort, {
+          attachAname: "",
+          maxMsize: NINEP_ROOT_MAX_MSIZE,
+          closePort: true,
+        });
+        stopNinePRootMounts.push(async () => {
+          await nixStoreHandler.close?.();
+        });
+        p9Exports = {
+          [nixStoreTag]: {
+            source: nixStoreHandler,
+            readOnly: true,
+          },
+        };
+      }
+    }
     try {
       vm = await createKernelFn({
         worker: false,
@@ -155,7 +201,14 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
           readOnly: true,
           persist: request.imageCache,
         },
-        disks: [{ kind: "data", backend, name: request.dataDisk.name, template: "bundled" }],
+        ...(ninepRootEnabled
+          ? {
+              ...(root9p ? { root9p } : {}),
+              ...(p9Exports ? { p9Exports } : {}),
+            }
+          : {
+              disks: [{ kind: "data", backend, name: request.dataDisk.name, template: "bundled" }],
+            }),
         net: request.networkEnabled
           ? netFn(
               request.net,
@@ -173,6 +226,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         },
       });
     } catch (err) {
+      await Promise.allSettled(stopNinePRootMounts.splice(0).map((stop) => stop()));
       if (bootFetchError !== undefined) {
         throw new ImageUnavailableError(
           "Couldn't download Debian image pieces — " + bootFetchError,
@@ -203,41 +257,16 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         }
       }
       stopVsock = (deps.bridgeVsock ?? bridgeVsock)(vm.vsock, request.vsock, [1024, 1025, 1026]);
-      // The SDK prepends the read-only distro at wda. The changes disk is wdb.
-      const disk = vm.kernel.block.disks[1];
-      if (!disk?.persistent) throw new Error("Changes disk is not persistent");
-      traceDiskFlushes(disk, unkernelLog("disk", debug));
+      if (!ninepRootEnabled) {
+        // The SDK prepends the read-only distro at wda. The changes disk is wdb.
+        const disk = vm.kernel.block.disks[1];
+        if (!disk?.persistent) throw new Error("Changes disk is not persistent");
+        traceDiskFlushes(disk, unkernelLog("disk", debug));
+      }
       progress("guest-ready-check");
       const result = await vm.exec("sh", ["-c", "exit 0"]);
       if (result.exitCode !== 0) throw new Error("Guest readiness check failed");
       await vm.mount("/mnt/yore", (deps.portFs ?? portFs)(request.files));
-      if (request.ninepRoot?.enabled) {
-        const makePortFs = deps.createNinePPortFs ?? createNinePPortFs;
-        if (request.ninepRoot.rootPort) {
-          const rootFs = makePortFs(request.ninepRoot.rootPort, {
-            aname: "/",
-            cacheMode: "none",
-            readOnly: false,
-          });
-          stopNinePRootMounts.push(async () => {
-            await rootFs.close();
-          });
-          await vm.mount(request.ninepRoot.rootMountPoint ?? "/mnt/linux-root", rootFs);
-        }
-        if (request.ninepRoot.nixStorePort) {
-          const nixStoreFs = makePortFs(request.ninepRoot.nixStorePort, {
-            aname: "/",
-            cacheMode: "loose",
-            readOnly: true,
-          });
-          stopNinePRootMounts.push(async () => {
-            await nixStoreFs.close();
-          });
-          await vm.mount(request.ninepRoot.nixStoreMountPoint ?? "/nix/store", nixStoreFs, {
-            readOnly: true,
-          });
-        }
-      }
       booted = true;
       progress("ready");
       send({ t: "booted", ms: now() - start });

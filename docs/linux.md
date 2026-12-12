@@ -8,7 +8,25 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-11 (**Debian Wayland data-control for focusless `wl-copy`/`wl-paste`, #2616**).
+> **Last updated:** 2026-12-11 (**Linux 9P root Phase 3b — vendored `codebutler/unkernel#3` raw 9P `MessagePort` bridge, #2562**).
+> Synced `codebutler/unkernel#3` (`1111f7b27285cd063a9d8911ef4d01a690f2e975`,
+> `KERNEL_ABI=4`) into `vendor/unkernel/dist/` and wired
+> `sdk/platform/vendors/unkernel/engine-worker-core.ts` to use zero-copy raw
+> 9P2000.L frame pass-through (`p9PortHandler(rootPort)` / `root9p` and
+> `p9Exports: { nixstore: { source: p9PortHandler(nixStorePort), readOnly: true } }`)
+> directly in `createKernel(...)` instead of double-serializing through `Fs`.
+> The 9P vsock port 564 listener now registers **before** `kernel.boot()` runs
+> `/init`, omits the ext4 data disk when `ninepRoot` is enabled, preserves the
+> read-only `distro` image for first-boot seeding, and closes both raw port
+> handlers cleanly on early boot error or shutdown while leaving the default
+> EROFS + data-disk path 100% untouched. Both upstream 9P-root implementations
+> (`codebutler/nix-wasm#266` and `codebutler/unkernel#3`) and their `pc`
+> runtime integrations have now landed; **only publishing the rebuilt Linux and
+> Debian channel images** (carrying the `rootfstype=9p` / `yore.root=9p`
+> initramfs) **and flipping `yore.linux.ninepRoot` on by default** (after
+> end-to-end browser verification) remains on `#2562`.
+>
+> **Previously** (2026-12-11, **Debian Wayland data-control for focusless `wl-copy`/`wl-paste`, #2616**).
 > Vendored `codebutler/wland#1` (`5c41d44c5a57235659bc678e18296ccf07d6d331`) into
 > `vendor/unkernel/wland/`: `wland.wasm` now advertises
 > `ext_data_control_manager_v1` (v1) and `zwlr_data_control_manager_v1` (v2)
@@ -913,7 +931,7 @@ instead of checking which engine runs.
 | `sdk/lib/linux/internal/unkernel-wayland.ts` | The page side of the guest's Wayland windows: mounts toplevels and popups, forwards input (including `KeyboardEvent.key` for empty-`code` fallback), binds each surface's canvas to the worker, and reconciles shell resizes (`setGeometry`, maximize, snap, tile) via `onContentResize` + `shellResizedBody` / `applyWaylandBodySize`. Nothing runs per display frame: visibility is recomputed on window events (minimize, desktop, roll-up, show) and sent when it changes, and a display-paced surface's frame dues go to the worker, coalesced per frame. |
 | `sdk/lib/linux/internal/unkernel-gpu.ts` | The GPU scanout window, behind `yore.linux.glScanout` (off by default). |
 | `sdk/system/packages/internal/linux-debian-channel.ts` | Resolves `packages/linux-debian/latest.json`. A 404 is `DebianImageUnavailableError("unpublished")`, an ABI other than the kernel's is `"abi"`, and any other failure falls back to the last good pointer, else `"unreachable"`. The Linux app offers nix-wasm for the session on any of these, as it does (saved) for a browser without JSPI. `yore.linux.debianImageOrigin` reads the image from another origin, on localhost and PR previews only. |
-| `sdk/platform/vendors/unkernel/engine-worker.ts` | The engine worker: boot (with SMP `cpus` and RAM), ptys, detached launches, sync and shutdown. |
+| `sdk/platform/vendors/unkernel/engine-worker.ts`, `engine-worker-core.ts` | The engine worker: boot (with SMP `cpus`, RAM, and opt-in pre-boot `root9p` + `p9Exports` raw 9P2000.L `p9PortHandler` pass-through over vsock port 564), ptys, detached launches, sync and shutdown. |
 | `sdk/platform/vendors/unkernel/wland-host.ts`, `wland-display.ts` | Decodes the guest's Wayland stream and composites each surface into its canvas. Virgl GPU surfaces (`format: "gpu"`) composite GPU-to-GPU via `drawImage` on per-layer `OffscreenCanvas` backings without `getImageData` readbacks; in-place `wl_shm` buffers use zero-copy `buffers.view`. Tracks `acked` configures so fixed-size clients reframe cleanly, and maps empty-`code` keyboard events via `domKeyToCode`. A display-paced surface paints and ticks the guest's frame callbacks when its due arrives; a commit that drew nothing still gets one page commit, so frame callbacks never starve. A surface the browser presents itself is ticked by the worker's own clock while visible. |
 | `sdk/platform/vendors/unkernel/yore-fs.ts` | `/mnt/yore`: the guest's 9P view of the desktop filesystem, served on the page. |
 | `sdk/platform/vendors/unkernel/vsock-bridge.ts`, `net-bridge.ts`, `sound-bridge.ts` | The vsock, network and sound ports between the worker and the page. |

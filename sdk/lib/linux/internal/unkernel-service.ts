@@ -442,6 +442,8 @@ export function createUnkernelService(
                     enabled: true,
                     arch: ninepRootSession.plan.arch,
                     nixStoreAname: ninepRootSession.plan.nixStore.aname,
+                    rootTag: ninepRootSession.plan.root.tag,
+                    nixStoreTag: ninepRootSession.plan.nixStore.tag,
                     rootMountPoint: ninepRootCfg.rootMountPoint,
                     nixStoreMountPoint: ninepRootCfg.nixStoreMountPoint,
                     rootPort: ninepRootSession.rootChannel.port,

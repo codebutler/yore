@@ -20,8 +20,14 @@
 // a JSON object of engine env overrides; GECKO_NOWASMJIT is ignored there
 // because yore.gecko.wasmJit alone controls the JIT.
 import type { Canvas } from "../../gui/toolkit.ts";
-import { transferCanvasToWorker, commitCanvasWorkerFrame } from "../../gui/canvas-surface.ts";
-import { onCanvasWorkerFrameDue } from "../../gui/canvas-surface.ts";
+import {
+  transferCanvasToWorker,
+  commitCanvasWorkerFrame,
+  onCanvasWorkerFrameDue,
+  setCanvasTextInputArea,
+} from "../../gui/canvas-surface.ts";
+import { mountedEnvironmentOf } from "../../gui/environment.ts";
+import { displayScale } from "../../gui/internal/display-scale.ts";
 import { postCanvasToWorker } from "../engine-worker.ts";
 import { bindLegacyWorkerInput } from "../legacy-worker-input.ts";
 import { readLocalStorage } from "../../platform/storage.ts";
@@ -56,11 +62,14 @@ import {
 import type {
   GeckoBoot,
   GeckoCall,
+  GeckoCapabilities,
   GeckoEvent,
+  GeckoImeState,
   GeckoSessionMessage,
   GeckoWorkerMessage,
   GeckoCommandOp,
 } from "./internal/protocol.ts";
+import { clampGeckoDpr, computeGeckoBackingSize } from "./internal/dpr.ts";
 import { applyGeckoEngineEnvOverrides } from "./internal/engine-env.ts";
 import { createGeckoImeBridge } from "./internal/ime-input.ts";
 import { rejectPendingCommands } from "./internal/pending-commands.ts";
@@ -87,6 +96,9 @@ export interface GeckoSession {
   /** Runs `js` in the page and resolves with its result as text ("" when it
    *  failed or the page had none). */
   evaluate(js: string): Promise<string>;
+  /** Queries Gecko's current editable state and caret rect (CSS logical px),
+   *  or null on older engines without `OP_IME`. */
+  queryImeState(): Promise<GeckoImeState | null>;
   dispose(): Promise<void>;
   readonly ownsStatus: true;
 }
@@ -104,8 +116,17 @@ export interface GeckoLaunch {
   console?(level: "log" | "error", text: string): void;
   /** A load finished (not an error page). */
   loaded?(): void;
+  /** Optional observer for Gecko's live IME editable/composing/caret-rect state. */
+  onImeState?(state: GeckoImeState): void;
   /** A transparent canvas over the page, for popups when the GPU draws it. */
   readonly popupLayer?: Canvas;
+}
+
+function readHostDpr(canvas: Canvas): number {
+  const env = mountedEnvironmentOf(canvas);
+  if (env) return clampGeckoDpr(displayScale(canvas));
+  const hostDpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+  return clampGeckoDpr(hostDpr);
 }
 
 /** Engine environment: the software renderer, plus the opt-in traces. */
@@ -245,16 +266,20 @@ export async function startGecko(
   const box = canvas.measureLayout();
   let width = Math.max(1, Math.round(box.width));
   let height = Math.max(1, Math.round(box.height));
+  let dpr = readHostDpr(canvas);
+  const backing = computeGeckoBackingSize(width, height, dpr);
   // GPU WebRender asks for a WebGL 2 surface: a browser gives an
   // OffscreenCanvas either way; the native desktop opens an ANGLE surface the
   // render thread draws into. Software rendering needs a pixel surface.
+  // Size transferred backing buffers in physical device pixels while keeping
+  // CSS/widget layout and pointer coordinates in logical pixels.
   const software = readLocalStorage("yore.gecko.software") === "1";
-  const transfer = transferCanvasToWorker(canvas, width, height, {
+  const transfer = transferCanvasToWorker(canvas, backing.physicalWidth, backing.physicalHeight, {
     context: software ? "offscreen" : "webgl2",
   });
   // Popups (menus, <select> lists) when the GPU path draws the page.
   const popups = launch.popupLayer
-    ? transferCanvasToWorker(launch.popupLayer, width, height)
+    ? transferCanvasToWorker(launch.popupLayer, backing.physicalWidth, backing.physicalHeight)
     : null;
   const worker = new Worker(new URL("./internal/gecko-worker.ts", import.meta.url), {
     type: "module",
@@ -272,6 +297,7 @@ export async function startGecko(
   const isEvalStalled = (): boolean => evalStalled;
   // The engine's theme asset URL base (`themeAssetBase`), once it is up.
   let themeAssetBase: string | null = null;
+  let capabilities: GeckoCapabilities = { dpr: false, ime: false };
   let ready!: () => void;
   let failed!: (error: Error) => void;
   const started = new Promise<void>((resolve, reject) => {
@@ -469,6 +495,7 @@ export async function startGecko(
     if (isDisposed() || stoppedError()) return;
     engineStopped = new Error(`Gecko engine stopped (${detail})`);
     dbg("engine stopped", detail, { pending: commands.size });
+    setCanvasTextInputArea(canvas, null);
     failed(engineStopped);
     stopPoll();
     clearInterval(scopeTimer);
@@ -521,6 +548,22 @@ export async function startGecko(
         break;
       case "cursor":
         canvas.cursor(CURSORS[event.cursor] ?? "default");
+        break;
+      case "ime-state":
+        if (event.state.request) ime.handleEngineRequest(event.state.request);
+        setCanvasTextInputArea(canvas, {
+          editable: event.state.editable,
+          composing: event.state.composing,
+          caret: event.state.rect
+            ? {
+                left: event.state.rect.x,
+                top: event.state.rect.y,
+                width: event.state.rect.width,
+                height: event.state.rect.height,
+              }
+            : null,
+        });
+        launch.onImeState?.(event.state);
         break;
       case "context-menu": {
         const info = reverseContextMenuInfo(event.info as GeckoContextMenuInfo, zones());
@@ -594,6 +637,8 @@ export async function startGecko(
       case "ready":
         engineUp = true;
         themeAssetBase = typeof data.themeAssetBase === "string" ? data.themeAssetBase : null;
+        capabilities = data.capabilities ?? { dpr: false, ime: false };
+        if (capabilities.dpr) syncDpr();
         ready();
         break;
       case "fatal":
@@ -707,6 +752,7 @@ export async function startGecko(
   const dispose = (): Promise<void> =>
     (disposal ??= (async () => {
       disposed = true;
+      setCanvasTextInputArea(canvas, null);
       signal.removeEventListener("abort", abortListener);
       stopPoll();
       clearInterval(scopeTimer);
@@ -751,6 +797,10 @@ export async function startGecko(
       if (lastEngineUrl) void navigate(lastEngineUrl, "Reloading…");
     },
     evaluate: (js) => evalChrome(js),
+    queryImeState: () =>
+      command("ime-query")
+        .then((value) => (value && typeof value === "object" ? (value as GeckoImeState) : null))
+        .catch(() => null),
     back() {
       if (stoppedError()) return;
       void evalChrome('history.back(); ""')
@@ -777,12 +827,35 @@ export async function startGecko(
     dispose,
   };
 
-  // Input: the canvas's pointer, wheel, keys and IME text commits reach the
-  // engine as DOM events; a right press also places the context menu Gecko
-  // then asks for. A paste chord on the canvas arms one clipboard read.
-  const ime = createGeckoImeBridge((text) => {
-    if (!isDisposed()) post({ type: "input", ev: "text", text });
+  // Input: the canvas's pointer, wheel, keys and inline IME composition reach
+  // the engine across the worker boundary; a right press also places the
+  // context menu Gecko then asks for. A paste chord arms one clipboard read.
+  const ime = createGeckoImeBridge({
+    start: () => {
+      if (!isDisposed()) post({ type: "ime", action: "start" });
+    },
+    update: (text, options) => {
+      if (!isDisposed()) post({ type: "ime", action: "update", text, options });
+    },
+    commit: (text) => {
+      if (!isDisposed()) post({ type: "ime", action: "commit", text });
+    },
+    commitAsIs: () => {
+      if (!isDisposed()) post({ type: "ime", action: "commit-as-is" });
+    },
+    cancel: () => {
+      if (!isDisposed()) post({ type: "ime", action: "cancel" });
+    },
   });
+  const syncDpr = () => {
+    if (isDisposed() || stoppedError() || !engineUp || !capabilities.dpr) return;
+    const nextDpr = readHostDpr(canvas);
+    if (nextDpr === dpr) return;
+    dpr = nextDpr;
+    void command("dpr", nextDpr).catch(() => {});
+  };
+  const mountedEnv = mountedEnvironmentOf(canvas);
+  if (mountedEnv) owned.push(mountedEnv.services.geometry.subscribe(syncDpr));
   canvas.onKeyStroke((key) => {
     ime.noteKey(key);
     if (key.kind === "down") audio.resume();
@@ -813,10 +886,16 @@ export async function startGecko(
     if (isDisposed() || sample.id !== canvas.id || !engineUp) return;
     const w = Math.max(1, Math.round(sample.width));
     const h = Math.max(1, Math.round(sample.height));
-    if (w === width && h === height) return;
+    const nextDpr = readHostDpr(canvas);
+    if (w === width && h === height && (!capabilities.dpr || nextDpr === dpr)) return;
     width = w;
     height = h;
-    void command("resize", w, h).catch(() => {});
+    if (capabilities.dpr) {
+      dpr = nextDpr;
+      void command("resize", w, h, nextDpr).catch(() => {});
+    } else {
+      void command("resize", w, h).catch(() => {});
+    }
   });
   if (transfer.displayPaced)
     onCanvasWorkerFrameDue(canvas, () => {
@@ -829,6 +908,7 @@ export async function startGecko(
       type: "boot",
       width,
       height,
+      dpr: backing.dpr,
       displayPaced: transfer.displayPaced,
       wasm: disc.wasm,
       data: disc.data,

@@ -359,6 +359,19 @@ export interface CanvasSurfaceState {
  *  `webgl2` is the same for a WebGL2 context. */
 export type CanvasWorkerContext = "offscreen" | "webgl" | "webgl2";
 
+/** Active text-input state and IME candidate-window anchor rect reported by a
+ *  text-accepting Canvas in its own CSS logical coordinates. */
+export interface CanvasTextInputArea {
+  readonly editable: boolean;
+  readonly composing: boolean;
+  readonly caret: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+}
+
 export type CanvasSurfaceAction =
   | { readonly type: "begin-drawing"; readonly width: number; readonly height: number }
   | { readonly type: "drawing-picture"; readonly value: DrawingPicture }
@@ -406,7 +419,8 @@ export type CanvasSurfaceAction =
   | { readonly type: "encode-png" }
   | { readonly type: "decode-image"; readonly bytes: Uint8Array }
   | { readonly type: "request-pointer-lock" }
-  | { readonly type: "exit-pointer-lock" };
+  | { readonly type: "exit-pointer-lock" }
+  | { readonly type: "set-text-input-area"; readonly area: CanvasTextInputArea | null };
 
 /** How one range of a widget's styled text differs from the widget's own
  *  typography. Every field is optional: an absent field inherits the

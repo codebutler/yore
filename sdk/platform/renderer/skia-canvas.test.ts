@@ -6,7 +6,11 @@ import { fileURLToPath } from "node:url";
 import init from "../../../vendor/canvaskit/canvaskit.cjs";
 import { Box } from "../../gui/internal/widgets/box.ts";
 import { Canvas } from "../../gui/internal/widgets/canvas.ts";
-import { canvasDrawing, claimCanvasDrawing } from "../../gui/canvas-surface.ts";
+import {
+  canvasDrawing,
+  claimCanvasDrawing,
+  setCanvasTextInputArea,
+} from "../../gui/canvas-surface.ts";
 import { themePalette } from "../theme-palette.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { SkiaText } from "./skia-text.ts";
@@ -232,5 +236,93 @@ test("persistent Painter resolves theme colors and rejects unavailable drawing b
     }).toThrow("dimensions");
   } finally {
     current.dispose();
+  }
+});
+
+test("text-input Canvas forwards IME caret rect and composing state to Skia editingTarget and editingHost", () => {
+  const canvas = new Canvas().w(200).h(120).tabIndex(0);
+  canvas.onTextInput(() => {});
+  const root = new Box().flow("column").p(10).w(240).h(160).child(canvas);
+  const surface = requireFixture(
+    kit.MakeSurface(240, 160),
+    "skia-canvas.test.ts: expected kit.MakeSurface(240, 160)",
+  );
+  const text = new SkiaText(kit, {
+    ui: new Uint8Array(readFileSync(new URL("../../../fonts/gf-22.woff2", import.meta.url))).buffer,
+  });
+  const textInputCalls: Array<{
+    rect: { left: number; top: number; width: number; height: number } | null;
+    active?: boolean;
+  }> = [];
+  const renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    left: 30,
+    top: 40,
+    editingHost: {
+      keyboardPlatform: "mac",
+      readClipboard: () => null,
+      writeClipboard: () => true,
+      textInput(rect, active) {
+        textInputCalls.push({
+          rect: rect
+            ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+            : null,
+          active,
+        });
+      },
+    },
+    environment: {
+      metrics: {
+        viewportWidth: 240,
+        viewportHeight: 160,
+        containingWidth: 240,
+        containingHeight: 160,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  try {
+    root.flush();
+    canvas.focus();
+    expect(renderer.editingTarget()).toEqual({ composing: false, caret: null, multiline: false });
+    expect(textInputCalls.at(-1)).toEqual({ rect: null, active: true });
+
+    // Forward Gecko's CSS-logical caret rect (offset by root (30, 40) + padding (10, 10)).
+    setCanvasTextInputArea(canvas, {
+      editable: true,
+      composing: true,
+      caret: { left: 25, top: 35, width: 14, height: 20 },
+    });
+    expect(renderer.editingTarget()).toEqual({
+      composing: true,
+      caret: { left: 65, top: 85, right: 79, bottom: 105, width: 14, height: 20 },
+      multiline: false,
+    });
+    expect(textInputCalls.at(-1)).toEqual({
+      rect: { left: 65, top: 85, width: 14, height: 20 },
+      active: true,
+    });
+
+    // Non-editable state clears caret and marks OS text input inactive.
+    setCanvasTextInputArea(canvas, {
+      editable: false,
+      composing: false,
+      caret: null,
+    });
+    expect(textInputCalls.at(-1)).toEqual({ rect: null, active: false });
+    expect(renderer.editingTarget()).toEqual({ composing: false, caret: null, multiline: false });
+  } finally {
+    mounted.unmount();
+    root.dispose();
+    text.dispose();
+    surface.dispose();
   }
 });

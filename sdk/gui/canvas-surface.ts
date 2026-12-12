@@ -14,6 +14,7 @@ import type {
   CanvasPixels,
   CanvasWorkerTransfer,
 } from "../platform/renderer/canvas-values-contract.ts";
+import type { CanvasTextInputArea } from "../platform/renderer/types.ts";
 import type { PictureCommand } from "../platform/drawing/surfaces.ts";
 import type { Painter, Pixels } from "./drawing.ts";
 import { makePainter } from "./internal/painters.ts";
@@ -34,7 +35,7 @@ import {
 } from "./internal/widgets/canvas.ts";
 import type { PainterWorker } from "./internal/widgets/painter-worker.ts";
 
-export type { CanvasBlitTarget, PainterWorker, PictureCommand };
+export type { CanvasBlitTarget, CanvasTextInputArea, PainterWorker, PictureCommand };
 
 /**
  * The paint for a `Color` where a renderer value takes a `ThemeColor` (a
@@ -214,4 +215,11 @@ export function mirrorWindowOnCanvas(
 /** Releases the mirrored window. */
 export function stopCanvasMirror(canvas: Canvas): void {
   canvasModes(canvas).stopMirror();
+}
+
+/** Updates a text-accepting canvas's active IME editable/composing state and
+ *  caret rect (in the canvas's CSS logical coordinates) so the host positions
+ *  the OS IME candidate window over the guest's caret. */
+export function setCanvasTextInputArea(canvas: Canvas, area: CanvasTextInputArea | null): void {
+  canvasModes(canvas).setTextInputArea(area);
 }

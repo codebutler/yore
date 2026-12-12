@@ -433,6 +433,8 @@ export class DomCanvasSurface {
         }
         if (this.#isPointerLocked()) this.#exitPointerLock();
         return { type: "none" };
+      case "set-text-input-area":
+        return { type: "none" };
     }
   }
 

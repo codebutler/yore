@@ -36,6 +36,7 @@ interface KeyInput extends Modifiers {
   readonly keyCode: number;
   readonly location: number;
   readonly repeat: boolean;
+  readonly composing?: boolean;
 }
 
 interface DesktopPointer extends Modifiers {
@@ -143,6 +144,7 @@ export function bindLegacyWorkerInput(
       charCode: 0,
       location: key.location,
       repeat: key.repeat,
+      ...(key.composing ? { composing: true } : {}),
       ctrl: key.ctrl,
       shift: key.shift,
       alt: key.alt,

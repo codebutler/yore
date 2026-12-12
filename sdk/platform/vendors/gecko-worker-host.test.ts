@@ -71,3 +71,66 @@ test("Gecko worker host forwards committed IME text as keydown/keyup pairs and s
     ["up", "本", 0],
   ]);
 });
+
+const hidpiProof = String.raw`
+const {strict:assert}=await import('node:assert');
+let serial=1;
+Object.assign(globalThis,{self:globalThis,Worker:class{},setTimeout(){return serial++;},clearTimeout(){},setInterval(){return serial++;},clearInterval(){}});
+Object.defineProperty(globalThis,'performance',{configurable:true,value:{now:()=>100}});
+const {installGeckoWorkerHost}=await import(MODULE);
+const host=installGeckoWorkerHost({engineUrl:'https://fixture.invalid/engine.js',displayPaced:false,onCursor(){},onCommit(){},clipboard:{readText:async()=>'',writeText:async()=>{}}});
+const {element:canvas,surface}=host.canvas({type:'native-pixel-surface',width:1600,height:1200});
+host.setLogicalSize(800,600);
+assert.equal(canvas.width,1600);
+assert.equal(canvas.height,1200);
+assert.equal(surface.width,1600);
+assert.equal(surface.height,1200);
+const rect1=canvas.getBoundingClientRect();
+const events=[];
+canvas.addEventListener('mousedown',e=>events.push(['down',e.clientX,e.clientY]));
+canvas.addEventListener('keydown',e=>events.push(['key',e.key,e.keyCode]));
+canvas.addEventListener('compositionstart',e=>events.push(['comp-start',e.data]));
+canvas.addEventListener('compositionupdate',e=>events.push(['comp-update',e.data]));
+canvas.addEventListener('compositionend',e=>events.push(['comp-end',e.data]));
+host.dispatchInput({ev:'mouse',kind:'mousedown',fx:0.5,fy:0.25,button:0,buttons:1});
+// Keys with composing=true must be suppressed like Process/229.
+host.dispatchInput({ev:'key',kind:'keydown',key:'a',code:'KeyA',keyCode:65,composing:true});
+host.dispatchInput({ev:'key',kind:'keydown',key:'b',code:'KeyB',keyCode:66,composing:false});
+host.dispatchInput({ev:'compositionstart',data:''});
+host.dispatchInput({ev:'compositionupdate',data:'にほ'});
+host.dispatchInput({ev:'compositionend',data:'日本'});
+// Style width/height updates from gecko.js also keep logical rect synced.
+canvas.style.width='1000px';
+canvas.style.height='500px';
+const rect2=canvas.getBoundingClientRect();
+host.dispatchInput({ev:'mouse',kind:'mousedown',fx:0.5,fy:0.5,button:0,buttons:1});
+host.stop();
+console.log(JSON.stringify({rect1:{w:rect1.width,h:rect1.height},rect2:{w:rect2.width,h:rect2.height},events}));
+`;
+
+test("Gecko worker host keeps backing in physical pixels while reporting CSS logical coordinates and suppressing composing keys", async () => {
+  const moduleUrl = new URL("./gecko-worker-host.ts", import.meta.url).href;
+  const child = Bun.spawn(
+    [process.execPath, "--eval", hidpiProof.replace("MODULE", JSON.stringify(moduleUrl))],
+    { stdout: "pipe", stderr: "pipe" },
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  expect(stderr).toBe("");
+  expect(code).toBe(0);
+  expect(JSON.parse(stdout)).toEqual({
+    rect1: { w: 800, h: 600 },
+    rect2: { w: 1000, h: 500 },
+    events: [
+      ["down", 400, 150],
+      ["key", "b", 66],
+      ["comp-start", ""],
+      ["comp-update", "にほ"],
+      ["comp-end", "日本"],
+      ["down", 500, 250],
+    ],
+  });
+});

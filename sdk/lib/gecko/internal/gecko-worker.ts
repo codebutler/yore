@@ -20,6 +20,13 @@ import {
   exposeGeckoAudioWindow,
 } from "../../../platform/vendors/gecko-audio-worker.ts";
 import { createScopeIndexLookup } from "../scope-catalogue.ts";
+import { clampGeckoDpr } from "./dpr.ts";
+import {
+  createGeckoEngineAdapter,
+  type GeckoEngineAdapter,
+  type GeckoEngineInstance,
+} from "./engine-adapter.ts";
+import { normalizeGeckoImeState } from "./ime-input.ts";
 import { installGeckoThreadDebug } from "./thread-debug.ts";
 import type {
   GeckoWorkerMessage,
@@ -31,25 +38,11 @@ import type {
   GeckoRemoteSource,
 } from "./protocol.ts";
 
-/** The gecko.js surface this worker drives (a plain JS bundle). */
-interface GeckoInstance {
-  init(): Promise<void>;
-  load(url: string): Promise<void>;
-  resize(width: number, height: number): Promise<void>;
-  destroy(): void;
-  evalChrome(js: string): Promise<string>;
-  save(url: string, options?: { document?: boolean }): Promise<void>;
-  setTheme?(theme: unknown): Promise<void>;
-  /** Optional embedder diagnostics; reads shared state without an engine command. */
-  diagnostics?(): Record<string, number | null> | null;
-  /** Where `setTheme`'s assets are served; absent on older engines. */
-  readonly themeAssetBase?: unknown;
-  readonly firstPaint?: Promise<void>;
-}
-type GeckoConstructor = new (options: Record<string, unknown>) => GeckoInstance;
+type GeckoConstructor = new (options: Record<string, unknown>) => GeckoEngineInstance;
 
 let host: GeckoWorkerHost | undefined;
-let engine: GeckoInstance | undefined;
+let engine: GeckoEngineInstance | undefined;
+let adapter: GeckoEngineAdapter | undefined;
 let stopped = false;
 const isStopped = (): boolean => stopped;
 let debug = false;
@@ -291,6 +284,10 @@ async function boot(message: GeckoBoot): Promise<void> {
     log: message.debug ? log : undefined,
   });
   const { element: canvas, surface, overlay } = host.canvas(message.canvas, message.overlay);
+  const logicalWidth = Math.max(1, Math.round(message.width));
+  const logicalHeight = Math.max(1, Math.round(message.height));
+  const bootDpr = clampGeckoDpr(message.dpr);
+  host.setLogicalSize(logicalWidth, logicalHeight);
   // Software frames are published from the 2D canvas; GPU frames come from
   // the render thread (or need nothing where the renderer shows the canvas).
   const publish = gpu ? null : workerFramePublisher(message, "canvas", surface);
@@ -302,8 +299,9 @@ async function boot(message: GeckoBoot): Promise<void> {
   const dataUrl = URL.createObjectURL(message.data);
   engine = new Gecko({
     canvas,
-    width: message.width,
-    height: message.height,
+    width: logicalWidth,
+    height: logicalHeight,
+    dpr: bootDpr,
     wasm: { url: wasmUrl, compressed: true },
     dataUrl,
     env: gpu ? { ...message.env, ...GPU_ENV } : message.env,
@@ -320,6 +318,10 @@ async function boot(message: GeckoBoot): Promise<void> {
     },
     onNewWindow: (info: { url: string }) => {
       emit({ name: "new-window", url: info.url });
+    },
+    onImeState: (raw: unknown) => {
+      const state = normalizeGeckoImeState(raw);
+      if (state) emit({ name: "ime-state", state });
     },
     onPrompt: (request: unknown) => call("prompt", [request]),
     onPicker: async (request: unknown, { signal }: { signal: AbortSignal }) =>
@@ -344,6 +346,11 @@ async function boot(message: GeckoBoot): Promise<void> {
       if (level) emit({ name: "console", level, text });
     },
   });
+  adapter = createGeckoEngineAdapter(engine, host, {
+    width: logicalWidth,
+    height: logicalHeight,
+    dpr: bootDpr,
+  });
   try {
     await engine.init();
   } finally {
@@ -353,13 +360,14 @@ async function boot(message: GeckoBoot): Promise<void> {
   if (isStopped()) return;
   exposeGeckoAudioWindow();
   const themeAssetBase = typeof engine.themeAssetBase === "string" ? engine.themeAssetBase : null;
-  post({ type: "ready", themeAssetBase });
+  post({ type: "ready", themeAssetBase, capabilities: adapter.capabilities });
 }
 
 async function command(message: GeckoCommand): Promise<unknown> {
   const g = engine;
-  if (!g) throw new Error("Gecko has not started");
-  const [a, b] = message.args;
+  const a0 = adapter;
+  if (!g || !a0) throw new Error("Gecko has not started");
+  const [a, b, c] = message.args;
   switch (message.op) {
     case "load":
       return g.load(String(a));
@@ -370,7 +378,11 @@ async function command(message: GeckoCommand): Promise<unknown> {
     case "theme":
       return g.setTheme?.(a);
     case "resize":
-      return g.resize(Number(a), Number(b));
+      return a0.resize(Number(a), Number(b), c === undefined ? undefined : Number(c));
+    case "dpr":
+      return a0.setDevicePixelRatio(Number(a));
+    case "ime-query":
+      return a0.queryImeState();
     case "first-paint":
       return g.firstPaint;
   }
@@ -433,6 +445,11 @@ self.onmessage = ({ data }: MessageEvent<GeckoWorkerMessage | null | undefined>)
     case "input":
       host?.dispatchInput(data);
       break;
+    case "ime":
+      void adapter?.dispatchIme(data).catch((error: unknown) => {
+        log(`ime ${data.action} failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      break;
     case "frame-due":
       host?.frameDue();
       break;
@@ -441,6 +458,7 @@ self.onmessage = ({ data }: MessageEvent<GeckoWorkerMessage | null | undefined>)
       break;
     case "quit":
       stopped = true;
+      adapter = undefined;
       clearInterval(commandWatch);
       host?.stop();
       try {

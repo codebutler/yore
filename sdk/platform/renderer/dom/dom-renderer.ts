@@ -61,6 +61,7 @@ import { focusDebug, type InteractionEvents, trackInteractions } from "./interac
 import type {
   CodeEditorAction,
   CanvasTextInput,
+  CanvasTextInputArea,
   ContentState,
   ControlState,
   InteractionState,
@@ -213,6 +214,7 @@ interface Attachment {
   vectorCanvasSurface: VectorCanvasSurface | null;
   canvasSurface: DomCanvasSurface | null;
   textInputPeer: HTMLTextAreaElement | null;
+  textInputArea: CanvasTextInputArea | null;
   pdfPage: PdfPageSurface | null;
   /** Forwards a focus request to a capability's private native peer (an
    *  editor's content element, a terminal's input). Null for widgets whose
@@ -2441,6 +2443,117 @@ function complete(tree: DomTree, attachment: Attachment, snapshot: RenderSnapsho
   } else applyControl(attachment, snapshot.state.control);
 }
 
+function positionCanvasTextInputPeer(attachment: Attachment): void {
+  const field = attachment.textInputPeer;
+  if (!field) return;
+  const caret = attachment.textInputArea?.caret;
+  const baseLeft = attachment.element.offsetLeft;
+  const baseTop = attachment.element.offsetTop;
+  const left = caret ? Math.max(0, Math.round(baseLeft + caret.left)) : baseLeft;
+  const top = caret ? Math.max(0, Math.round(baseTop + caret.top)) : baseTop;
+  const width = caret ? Math.max(1, Math.round(caret.width)) : 1;
+  const height = caret ? Math.max(1, Math.round(caret.height)) : 1;
+  field.style.left = `${String(left)}px`;
+  field.style.top = `${String(top)}px`;
+  field.style.width = `${String(width)}px`;
+  field.style.height = `${String(height)}px`;
+}
+
+function attachCanvasTextInputPeer(tree: DomTree, attachment: Attachment): void {
+  if (attachment.textInputPeer) return;
+  const field = document.createElement("textarea");
+  field.tabIndex = -1;
+  field.setAttribute("aria-hidden", "true");
+  field.setAttribute("autocomplete", "off");
+  field.setAttribute("autocapitalize", "off");
+  field.spellcheck = false;
+  field.style.cssText =
+    "position:absolute;left:0;top:0;width:1px;height:1px;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none";
+  let retired = false;
+  let pendingFrame = 0;
+  const attachField = () => {
+    if (retired || field.isConnected) return;
+    if (attachment.element.parentNode) {
+      attachment.element.after(field);
+      positionCanvasTextInputPeer(attachment);
+    } else pendingFrame = requestAnimationFrame(attachField);
+  };
+  attachment.textInputPeer = field;
+  positionCanvasTextInputPeer(attachment);
+  attachField();
+  attachment.capabilityFocus = () => {
+    field.focus({ preventScroll: true });
+  };
+  tree.elements.set(field, attachment.id);
+  realizedWidgetIds.set(field, attachment.id);
+  attachmentOfElement.set(field, attachment);
+  let composing = false;
+  let pendingCompositionInput: string | null = null;
+  let compositionTimer: ReturnType<typeof setTimeout> | null = null;
+  const emit = (input: CanvasTextInput) =>
+    tree.events({ type: "text-input", id: attachment.id, input });
+  const onStart = () => {
+    composing = true;
+  };
+  const onUpdate = (event: CompositionEvent) =>
+    emit({ type: "preedit", text: event.data, start: event.data.length, length: 0 });
+  const onEnd = (event: CompositionEvent) => {
+    composing = false;
+    pendingCompositionInput = event.data || null;
+    if (compositionTimer !== null) clearTimeout(compositionTimer);
+    compositionTimer = setTimeout(() => {
+      pendingCompositionInput = null;
+      compositionTimer = null;
+    }, 0);
+    field.value = "";
+    if (event.data) emit({ type: "text", text: event.data });
+    else emit({ type: "cancel-composition" });
+  };
+  const onInput = (event: InputEvent) => {
+    if (composing || event.isComposing) return;
+    const value = field.value;
+    field.value = "";
+    if (pendingCompositionInput === value) {
+      pendingCompositionInput = null;
+      return;
+    }
+    pendingCompositionInput = null;
+    if (value) emit({ type: "text", text: value });
+  };
+  const onKeyDown = () => {
+    pendingCompositionInput = null;
+  };
+  const onBlur = () => {
+    if (!composing) return;
+    composing = false;
+    field.value = "";
+    emit({ type: "cancel-composition" });
+  };
+  field.addEventListener("compositionstart", onStart);
+  field.addEventListener("compositionupdate", onUpdate);
+  field.addEventListener("compositionend", onEnd);
+  field.addEventListener("input", onInput);
+  field.addEventListener("keydown", onKeyDown);
+  field.addEventListener("blur", onBlur);
+  attachment.capabilityDisposers.push(() => {
+    retired = true;
+    if (pendingFrame) cancelAnimationFrame(pendingFrame);
+    if (compositionTimer !== null) clearTimeout(compositionTimer);
+    field.removeEventListener("compositionstart", onStart);
+    field.removeEventListener("compositionupdate", onUpdate);
+    field.removeEventListener("compositionend", onEnd);
+    field.removeEventListener("input", onInput);
+    field.removeEventListener("keydown", onKeyDown);
+    field.removeEventListener("blur", onBlur);
+    tree.elements.delete(field);
+    realizedWidgetIds.delete(field);
+    attachmentOfElement.delete(field);
+    field.remove();
+    attachment.textInputPeer = null;
+    attachment.textInputArea = null;
+  });
+}
+
 function bindWindowFrameChildren(
   tree: DomTree,
   attachment: Attachment,
@@ -2538,6 +2651,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
     vectorCanvasSurface: null,
     canvasSurface: null,
     textInputPeer: null,
+    textInputArea: null,
     pdfPage: null,
     capabilityFocus: null,
     autoGrowRows: null,
@@ -2815,91 +2929,7 @@ function realize(tree: DomTree, snapshot: RenderSnapshot): Attachment {
       surface.dispose();
     });
     if (snapshot.state.interactions.textInput) {
-      const field = document.createElement("textarea");
-      field.tabIndex = -1;
-      field.setAttribute("aria-hidden", "true");
-      field.setAttribute("autocomplete", "off");
-      field.setAttribute("autocapitalize", "off");
-      field.spellcheck = false;
-      field.style.cssText =
-        "position:absolute;left:0;top:0;width:1px;height:1px;padding:0;border:0;margin:0;opacity:0;resize:none;overflow:hidden;pointer-events:none";
-      let retired = false;
-      let pendingFrame = 0;
-      const attachField = () => {
-        if (retired || field.isConnected) return;
-        if (attachment.element.parentNode) attachment.element.after(field);
-        else pendingFrame = requestAnimationFrame(attachField);
-      };
-      attachField();
-      attachment.textInputPeer = field;
-      attachment.capabilityFocus = () => {
-        field.focus({ preventScroll: true });
-      };
-      tree.elements.set(field, attachment.id);
-      realizedWidgetIds.set(field, attachment.id);
-      attachmentOfElement.set(field, attachment);
-      let composing = false;
-      let pendingCompositionInput: string | null = null;
-      let compositionTimer: ReturnType<typeof setTimeout> | null = null;
-      const emit = (input: CanvasTextInput) =>
-        tree.events({ type: "text-input", id: attachment.id, input });
-      const onUpdate = (event: CompositionEvent) =>
-        emit({ type: "preedit", text: event.data, start: event.data.length, length: 0 });
-      const onEnd = (event: CompositionEvent) => {
-        composing = false;
-        pendingCompositionInput = event.data || null;
-        if (compositionTimer !== null) clearTimeout(compositionTimer);
-        compositionTimer = setTimeout(() => {
-          pendingCompositionInput = null;
-          compositionTimer = null;
-        }, 0);
-        field.value = "";
-        if (event.data) emit({ type: "text", text: event.data });
-        else emit({ type: "cancel-composition" });
-      };
-      const onInput = (event: InputEvent) => {
-        if (composing || event.isComposing) return;
-        const value = field.value;
-        field.value = "";
-        if (pendingCompositionInput === value) {
-          pendingCompositionInput = null;
-          return;
-        }
-        pendingCompositionInput = null;
-        if (value) emit({ type: "text", text: value });
-      };
-      const onKeyDown = () => {
-        pendingCompositionInput = null;
-      };
-      const onBlur = () => {
-        if (!composing) return;
-        composing = false;
-        field.value = "";
-        emit({ type: "cancel-composition" });
-      };
-      field.addEventListener("compositionstart", () => {
-        composing = true;
-      });
-      field.addEventListener("compositionupdate", onUpdate);
-      field.addEventListener("compositionend", onEnd);
-      field.addEventListener("input", onInput);
-      field.addEventListener("keydown", onKeyDown);
-      field.addEventListener("blur", onBlur);
-      attachment.capabilityDisposers.push(() => {
-        retired = true;
-        if (pendingFrame) cancelAnimationFrame(pendingFrame);
-        if (compositionTimer !== null) clearTimeout(compositionTimer);
-        field.removeEventListener("compositionupdate", onUpdate);
-        field.removeEventListener("compositionend", onEnd);
-        field.removeEventListener("input", onInput);
-        field.removeEventListener("keydown", onKeyDown);
-        field.removeEventListener("blur", onBlur);
-        tree.elements.delete(field);
-        realizedWidgetIds.delete(field);
-        attachmentOfElement.delete(field);
-        field.remove();
-        attachment.textInputPeer = null;
-      });
+      attachCanvasTextInputPeer(tree, attachment);
     }
   }
   if (snapshot.kind === "media-player" && attachment.element instanceof HTMLMediaElement) {
@@ -5430,6 +5460,9 @@ export class DomWidgetRenderer
           break;
         case "interactions":
           applyInteractions(tree, current, patch.changes);
+          if (current.kind === "canvas" && patch.changes.textInput && !current.textInputPeer) {
+            attachCanvasTextInputPeer(tree, current);
+          }
           if ("fileDropActive" in patch.changes || "press" in patch.changes) restyle(current);
           break;
         case "children":
@@ -5632,6 +5665,11 @@ export class DomWidgetRenderer
         }
         if (!current.canvasSurface)
           throw new Error("canvas-surface command requires an initial Canvas profile");
+        if (command.action.type === "set-text-input-area") {
+          current.textInputArea = command.action.area;
+          positionCanvasTextInputPeer(current);
+          return { type: "none" };
+        }
         return current.canvasSurface.command(command.action);
       }
       case "media-player": {

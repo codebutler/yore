@@ -15,9 +15,12 @@ returns a result, and a mouse-event filter for its background. None of these
 is specific to Wrench. The first two are what every dialog on the desktop
 needs. The system dialogs have their own implementation of them, and it has
 drifted away from Form's. Initial focus is the visible case: a system dialog
-focuses its first field when it opens, but a Form does not. Tasks' Add form
-and Porthole's Connect dialog both shipped with no focus because of this
-(PR #2788).
+focuses its first field when it opens, but a Form does not. PR #2788 fixed
+two of the results. Tasks' Add form and Porthole's Connect dialog never asked
+for focus, so each now calls `focus()` by hand in its Load. Telnet's Connect
+dialog did ask, but the toolkit dropped the request because the window was
+not shown yet. The second problem is now handled generically by holding the
+request. The first still has to be remembered in every dialog.
 
 So the design moves the lifecycle and dialog behaviour onto `Window`,
 rebuilds the system dialogs on that one implementation, and makes the unit
@@ -158,7 +161,7 @@ today. This asymmetry is deliberate: a program builds its content before the
 first present, and a system-mounted window has already done that.
 
 **One-shot (F8).** A closed window cannot be shown again, as today: present
-throws "the window was closed" (window.ts:1971). Form's message becomes the
+throws "the window was closed" (window.ts:1976). Form's message becomes the
 Window's.
 
 ### 2.2 The dialog presentation is a Window fact
@@ -188,11 +191,15 @@ focuses nothing by default. Any window may name its own initial focus with
 Reasons for not doing this on every window:
 
 - **It would steal Enter.** The kernel gives Enter to a focused button
-  (widget-kernel.ts:5296, 5400-5405). Calc's first tab stop is a key button,
-  so Enter would press that key instead of reaching Calc's `=` binding.
+  (widget-kernel.ts:5294-5296, 5401-5403). Calc's window maps Enter to `=`
+  in its KeyDown handler (calc.wap:53, 580, 658), and its tab order starts
+  with a display `Text` and a `Box` before the key `Button`s
+  (calc.wap:78-127). **(guess)** The first focusable stop is therefore a
+  key button, so Enter would press that key instead of reaching `=`.
 - **It would steal plain keys.** gui-apps.md: "a widget with a key handler
   claims every plain key, so a plain-key command steps aside while it is
-  focused." Tasks' first stop is the filter `Segmented` (tasks.wap:66-82), so
+  focused." Tasks' first stop after its body `Box` is the filter `Segmented`
+  (`tabIndex: 1`, tasks.wap:79-86), so
   the arrows would switch filters.
 - **Document windows already focus their editor** through their own
   capability widgets.
@@ -235,7 +242,7 @@ right order: the focused control first, then the window.
 
 - **Enter** stays the kernel's default-button action. It also gains
   **Ctrl/Cmd+Enter presses the default button even in a multi-line field**
-  (today widget-kernel.ts:5400 rejects every modifier). This is generic, and
+  (today widget-kernel.ts:5397 rejects every modifier). This is generic, and
   it is the convention on both platforms.
 - **Escape** stays the kernel's cancel-button action. It also gains a
   fallback: **for a window in a dialog presentation with no eligible cancel
@@ -337,8 +344,11 @@ and the `settled`/`withdraw` bookkeeping, since `Window` owns answers and
 lifetimes. These stay system-side: the body framing (padding, `growBody`,
 `edgeToEdge`, mobile padding), the button row, the default title (D8),
 Talking Alerts (D14), and the `CustomDialog` handle. `setPrimaryEnabled`
-becomes `okButton.enabled(v)`, `accept()` becomes `okButton.activate()` (which
-is gated by enablement), `dismiss()` becomes `win.close(cancelValue)`, and
+becomes `okButton.enabled(v)`, `accept()` stays a `CustomDialog` method that
+closes with the OK value only while OK is enabled (today's
+`primary.accept()`, open-dialog.ts:655-660). It is not `Widget.activate()`,
+which only brings a window forward (widget-kernel.ts:2318-2324).
+`dismiss()` becomes `win.close(cancelValue)`, and
 `dialogWindow()` becomes the `Window` itself.
 
 **The public Dialog API does not change.** `Dialog.alert/confirm/show/prompt/
@@ -384,7 +394,7 @@ Star case for the name: a visitor from our timeline expects an IDE to design
 with dialogs being windows asked to answer. That is surprising, and also
 obviously right.
 
-**Properties** (today `apps/wrench/props.ts:151-306`, from `FormSpec`):
+**Properties** (today `apps/wrench/props.ts:151-301`, from `FormSpec`):
 (Name), Text, Width, Height, Resizable, Titlebar, Closable, Minimizable,
 Maximizable, Utility, BackColor, Start Position, Allow Drop. This design adds
 one row:
@@ -506,7 +516,9 @@ screenshots, per CLAUDE.md. The agent-browser URLs carry
 - **Change:** move `sheetIsReachableOn` (open-dialog.ts:122-132) into
   `sdk/system/windows/internal/`, and add the mobile rule. Make
   `desktopWindowHost` (`shell/core-host-services.ts:50-55`) and
-  `workerWindowHost` (`app-worker.ts:1029-1032`) call it.
+  `workerWindowHost` (`app-worker.ts:1029-1032`) call it. The native macOS
+  host also uses `desktopWindowHost` (`shell/platforms/macos-app/runtime.ts:249`),
+  so it picks up the change too. Check it with one native run.
 - **Files:** `shell/core-host-services.ts`, `sdk/system/apps/internal/worker/app-worker.ts`,
   `sdk/system/dialog/internal/open-dialog.ts`, plus a new helper and its test.
 - **Tests:** a unit test of the decision (minimized, hidden, other workspace,
@@ -541,10 +553,13 @@ screenshots, per CLAUDE.md. The agent-browser URLs carry
   hide/isDialog/startPosition`, with Unload as the leave funnel and the §2.5
   lifetime rule. `Form` shrinks to a subclass that keeps `formSurface`, the
   mouse overrides and, so the Wren names do not move yet, its own
-  `onLoad`/`onUnload` overrides. **(guess)** An override declared on `Form`
-  keeps the generated name `FormLoadEvent`; check with
-  `build-wren-bindings --explain Form` first. If it does not, fold the event
-  rename into slice 4.
+  `onLoad`/`onUnload` overrides. The generator names an event's sample after
+  the class whose declaration it is reading (`${ir.name}${name}Event`,
+  `sdk/wren/gen/program.ts:2375, 2402`). So an override declared on `Form`
+  keeps `FormLoadEvent`, and `Window`'s own declaration makes
+  `WindowLoadEvent`. This is from reading the generator; I did not run it.
+  Confirm with `bun scripts/build-wren-bindings.mjs --explain Form` when the
+  slice lands.
 - **Files:** `sdk/gui/internal/widgets/window.ts`, `sdk/gui/form.ts`,
   `sdk/gui/internal/load-context.ts` (comments: "a window's Load"),
   `sdk/wren/bindings/dispatch.ts` (comments), the generated `gui/toolkit` and

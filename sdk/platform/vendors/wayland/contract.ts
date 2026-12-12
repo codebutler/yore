@@ -161,4 +161,9 @@ export interface WaylandWindowHost {
   readonly readClipboardData?: () => Promise<WaylandClipboardData | null>;
   /** Replaces the desktop's clipboard with a multi-MIME selection copied in a guest. */
   readonly writeClipboardData?: (data: WaylandClipboardData) => Promise<void>;
+  /** Whether a desktop window belonging to a Linux session (such as Terminal
+   *  running a Linux shell, in addition to mounted Wayland toplevels) is
+   *  currently active, permitting focusless Wayland data-control writes
+   *  (`wl-copy`) to mirror to the desktop clipboard. */
+  readonly isLinuxSessionActive?: () => boolean;
 }

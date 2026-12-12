@@ -227,8 +227,9 @@ function createRemoteCore(options) {
       }
       case 10: {
         const conn = a.u32(), mimes = a.data();
+        const source = a.at < a.end ? a.u32() : 0;
         selection = { conn, mimes: mimes.length ? dec.decode(mimes).split("\x00") : [] };
-        return inWasm(mimes, (p, n) => env.js_selection(conn, p, n));
+        return inWasm(mimes, (p, n) => env.js_selection(conn, p, n, source));
       }
       case 11: {
         const id = a.u32(), status = a.u32();
@@ -1043,13 +1044,14 @@ async function createEngine(options) {
             break;
         }
       },
-      js_selection: (conn, ptr, len) => {
+      js_selection: (conn, ptr, len, source = 0) => {
         conn >>>= 0;
+        const dataControl = source >>> 0 === 1;
         const mimes = len ? str(ptr, len).split("\x00") : [];
         if (conn !== 0 || !mimes.length)
           ownSelection = null;
-        selection = { conn, mimes };
-        emit({ type: "selection", conn, mimes: [...mimes] });
+        selection = dataControl ? { conn, mimes, dataControl: true } : { conn, mimes };
+        emit(dataControl ? { type: "selection", conn, mimes: [...mimes], dataControl: true } : { type: "selection", conn, mimes: [...mimes] });
       },
       js_selection_data: (id, status, ptr, len) => {
         const rd = selectionReads.get(id >>> 0);
@@ -1920,7 +1922,7 @@ async function createEngine(options) {
     dragMotion: call((conn, surface, time, x, y) => ex.wland_drag_motion(conn, surface, time >>> 0, fixed(x), fixed(y)), true),
     dragDrop: call((later) => ex.wland_drag_drop(later ? 1 : 0), true),
     dragCancel: call(() => ex.wland_drag_cancel(), true),
-    selection: () => ({ conn: selection.conn, mimes: [...selection.mimes] }),
+    selection: () => selection.dataControl ? { conn: selection.conn, mimes: [...selection.mimes], dataControl: true } : { conn: selection.conn, mimes: [...selection.mimes] },
     selectionBridged: () => bridged(),
     externalBuffers: () => live ? extBuffers : null,
     session: () => live && session ? { id: session.id } : null,

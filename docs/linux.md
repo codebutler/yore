@@ -8,7 +8,20 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-10 (**Linux 9P root Phase 2 worker-to-worker wiring + lazy `/nix/store` NAR materialization, #2562**).
+> **Last updated:** 2026-12-11 (**Debian Wayland data-control for focusless `wl-copy`/`wl-paste`, #2616**).
+> Vendored `codebutler/wland#1` (`5c41d44c5a57235659bc678e18296ccf07d6d331`) into
+> `vendor/unkernel/wland/`: `wland.wasm` now advertises
+> `ext_data_control_manager_v1` (v1) and `zwlr_data_control_manager_v1` (v2)
+> wire-compatibly with the published Debian `wlandr` relay, so `wl-copy` and
+> `wl-paste` work inside the guest for both text and non-text MIME types without
+> mapping a helper window or requiring a focused surface. `wland-host.ts`
+> propagates `SelectionEvent.dataControl` to `unkernel-wayland.ts`, which keeps
+> the Yore desktop clipboard write policy intact: data-control selections mirror
+> to the Yore desktop clipboard only while a Linux window or Terminal session is
+> active (`WaylandWindowHost.isLinuxSessionActive`), blocking background guest
+> writes while non-Linux apps are active.
+>
+> **Previously** (2026-12-10, **Linux 9P root Phase 2 worker-to-worker wiring + lazy `/nix/store` NAR materialization, #2562**).
 > Wired the Linux kernel services and worker directly to the Phase 1 worker-side
 > 9P2000.L root server (`ninep-root-worker.ts`) and added lazy `/nix/store` NAR
 > materialization into `appDataFolder("linux")/nix/store` (`/Home/Library/linux/nix/store`):

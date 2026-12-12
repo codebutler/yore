@@ -765,3 +765,66 @@ test("host clipboard read that resolves after window blur is not delivered to gu
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(t.posted.filter((m) => m.w === "selection")).toEqual([]);
 });
+
+test("data-control selections mirror to desktop clipboard only when a Linux window or Linux session is active", async () => {
+  const t = setup();
+  let linuxSessionActive = false;
+  const writeClipboardData = mock(() => Promise.resolve());
+  Object.assign(t.host, {
+    writeClipboardData,
+    isLinuxSessionActive: () => linuxSessionActive,
+  });
+
+  // 1. No Wayland window mapped and no Linux/Terminal session active:
+  //    background guest wl-copy (text or image) must NOT overwrite desktop clipboard.
+  await t.send({
+    w: "selection",
+    text: "background-secret",
+    mimes: { "image/png": TEST_PNG },
+    dataControl: true,
+  });
+  expect(writeClipboardData).not.toHaveBeenCalled();
+
+  // 2. No Wayland window mapped, but Terminal Linux session IS active:
+  //    wl-copy over data-control (both text and non-text) mirrors to desktop clipboard.
+  linuxSessionActive = true;
+  await t.send({
+    w: "selection",
+    text: "from-terminal",
+    mimes: { "image/png": TEST_PNG },
+    dataControl: true,
+  });
+  expect(writeClipboardData).toHaveBeenCalledTimes(1);
+  expect(writeClipboardData).toHaveBeenLastCalledWith({
+    text: "from-terminal",
+    mimes: { "image/png": TEST_PNG },
+  });
+
+  // 3. Regular (non-data-control) selection with no active Wayland window is still
+  //    blocked even when isLinuxSessionActive is true.
+  writeClipboardData.mockClear();
+  await t.send({ w: "selection", text: "seat-without-window" });
+  expect(writeClipboardData).not.toHaveBeenCalled();
+
+  // 4. Active Wayland GUI window allows data-control writes even if isLinuxSessionActive is false.
+  linuxSessionActive = false;
+  await t.open();
+  t.active(true);
+  await t.send({
+    w: "selection",
+    text: "from-gui-wl-copy",
+    mimes: { "image/jpeg": TEST_JPEG },
+    dataControl: true,
+  });
+  expect(writeClipboardData).toHaveBeenCalledTimes(1);
+  expect(writeClipboardData).toHaveBeenLastCalledWith({
+    text: "from-gui-wl-copy",
+    mimes: { "image/jpeg": TEST_JPEG },
+  });
+
+  // 5. Once the Wayland window blurs (and no Terminal session is active), data-control writes stop mirroring.
+  writeClipboardData.mockClear();
+  t.active(false);
+  await t.send({ w: "selection", text: "after-blur", dataControl: true });
+  expect(writeClipboardData).not.toHaveBeenCalled();
+});

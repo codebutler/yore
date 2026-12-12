@@ -3,7 +3,7 @@
 set -euo pipefail
 dest=$(cd "$(dirname "$0")" && pwd -P)
 UNKERNEL_REF=f16000f0e259ff31a7f08c4126c7c2b042dbfbbb
-WLAND_REF=002383796c74597894915157484431dd4afdf1f0
+WLAND_REF=5c41d44c5a57235659bc678e18296ccf07d6d331
 work=${BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/unkernel.XXXXXX")}
 mkdir -p "$work"
 cd -P "$work"

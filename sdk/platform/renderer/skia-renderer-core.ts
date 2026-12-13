@@ -702,6 +702,12 @@ const PRINT_PALETTE = printPalette();
 type ScrollOffset = { readonly left: number; readonly top: number };
 
 const NO_SCROLL: ReadonlyMap<WidgetId, ScrollOffset> = new Map();
+/** How many changed nodes a repaint's damage is still worked out from, node
+ *  by node, against the picture's snapshot. Past it the window is recorded
+ *  again in full. A windowed grid's turnover of a row or two (each tile a few
+ *  nodes, as many leaving as arriving) must fit, or every row a scroll
+ *  crosses costs a full record; the damage's area is bounded separately. */
+const SNAPSHOT_DAMAGE_CHANGES = 1024;
 
 /** A presented image's laid-out nodes as if nothing were scrolled, with each
  *  node's parent then: where a node that has since left was drawn. */
@@ -3209,7 +3215,8 @@ export class SkiaTree {
   /** What changed since `previousScene` against a snapshot of the laid-out
    *  nodes and painted extents a presented image was drawn from: every node
    *  the scene log names or whose laid-out node differs, at its old and new
-   *  extent. `null` without a log or a snapshot, or past 128 changes; a
+   *  extent. `null` without a log or a snapshot, or past
+   *  `SNAPSHOT_DAMAGE_CHANGES`; a
    *  `null` damage when an extent is unbounded or the union passes
    *  `maxArea`. The window's synchronous layout and display lists share it. */
   #snapshotDamage(
@@ -3226,7 +3233,7 @@ export class SkiaTree {
   } | null {
     const changed = this.scene.changesSince(previousScene);
     const before = snapshot?.nodes;
-    if (!changed || !snapshot || !before || !oldExtents || changed.size > 128) {
+    if (!changed || !snapshot || !before || !oldExtents || changed.size > SNAPSHOT_DAMAGE_CHANGES) {
       noteDamageDebug(
         this.scene.rootId,
         "full repaint",

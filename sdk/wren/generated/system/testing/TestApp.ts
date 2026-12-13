@@ -12,7 +12,7 @@ export const TestApp = defineClass("TestApp", {
   docs: '```wren\nimport "system/testing" for TestRun\nif (false) System.print(TestRun.start().app.open("About").name)\n```',
   methods: {
     open: method(
-      { window: t.string },
+      { name: t.string },
       t.handle(TestWindow),
       "Shows the window named `window` in the running program and answers it.",
       {

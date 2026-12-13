@@ -69,7 +69,7 @@ export interface DriverModifiers {
 let makeTestWindow: (driver: FormDriver) => TestWindow;
 let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
-let makeTestDialog: (driver: FormDriver, window: string) => TestDialog;
+let makeTestDialog: (driver: FormDriver, windowName: string) => TestDialog;
 let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
 
 /** Each TestWindow's driver and each TestFrame's frame, for `Snapshot.of`. */
@@ -108,7 +108,7 @@ export class TestRun {
   }
 
   /**
-   * Starts the project with the window named `window` as its startup window and answers it.
+   * Starts the project with the window named `name` as its startup window and answers it.
    *
    * @example
    * ```wren
@@ -119,8 +119,8 @@ export class TestRun {
    * }
    * ```
    */
-  static async open(window: string): Promise<TestWindow> {
-    return makeTestWindow(await currentTest().open(window));
+  static async open(name: string): Promise<TestWindow> {
+    return makeTestWindow(await currentTest().open(name));
   }
 
   /**
@@ -895,8 +895,8 @@ export class TestApp {
    * }
    * ```
    */
-  async open(window: string): Promise<TestWindow> {
-    return makeTestWindow(await this.driver.open(window));
+  async open(name: string): Promise<TestWindow> {
+    return makeTestWindow(await this.driver.open(name));
   }
 }
 

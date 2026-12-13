@@ -9149,7 +9149,7 @@ The terminal a command-line program runs in: the arguments it was opened with, a
 Starts the project under test and opens its windows.
 
 - `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
-- `static open(_)` → `system/testing.TestRun.open` — `open(window as String) as TestWindow`. Starts the project with the window named `window` as its startup window and answers it.
+- `static open(_)` → `system/testing.TestRun.open` — `open(name as String) as TestWindow`. Starts the project with the window named `name` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
 
 ## TestWindow (class, import "system/testing")
@@ -9209,7 +9209,7 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 
 The running program a form belongs to.
 
-- `open(_)` → `system/testing.TestApp.open` — `open(window as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
+- `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
 
 ## TestDialog (class, import "system/testing")
 

@@ -24,9 +24,9 @@ class TestRun {
   // test, the same window again.
   static start() as TestWindow
 
-  // Starts the project with the window named `window` as its startup window
-  // and answers it.
-  static open(window as String) as TestWindow
+  // Starts the project with the window named `name` as its startup window and
+  // answers it.
+  static open(name as String) as TestWindow
 
   // Starts a terminal project's Main.run(), waits until it asks for input or
   // ends, and answers its terminal; in one test, the same running program
@@ -164,7 +164,7 @@ class SnapshotMatch {
 // The running program a form belongs to.
 class TestApp {
   // Shows the window named `window` in the running program and answers it.
-  open(window as String) as TestWindow
+  open(name as String) as TestWindow
 }
 
 // The steps a test gives for a dialog window the program will show

@@ -23,9 +23,9 @@ export const TestRun = defineValue("TestRun", {
       },
     ),
     open: method(
-      { window: t.string },
+      { name: t.string },
       t.handle(TestWindow),
-      "Starts the project with the window named `window` as its startup window and answers it.",
+      "Starts the project with the window named `name` as its startup window and answers it.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var settings = TestRun.open("Settings")\n  System.print(settings.name)\n}\n```',
       },

@@ -24,7 +24,7 @@ import { confirmDialog } from "../sdk/system/dialog.ts";
 import { lockScreen } from "../sdk/system/screensaver.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import type { JsonValue } from "../sdk/std/json.ts";
+import type { JsonValue } from "../sdk/std/json-value.ts";
 import {
   dismissBootCurtain,
   setBootCurtainReadout,

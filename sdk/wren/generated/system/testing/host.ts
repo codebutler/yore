@@ -123,7 +123,7 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
     props: {},
     methods: {
       open: async (a, _c) => {
-        const r = await o.open(a.window);
+        const r = await o.open(a.name);
         return wrapTestWindow.wrap(r);
       },
     },
@@ -355,7 +355,7 @@ export const bindings: readonly ServiceBinding[] = [
         return wrapTestWindow.wrap(r);
       },
       open: async (a, _c) => {
-        const r = await M.TestRun.open(a.window);
+        const r = await M.TestRun.open(a.name);
         return wrapTestWindow.wrap(r);
       },
       terminal: async (_a, _c) => {

@@ -1071,14 +1071,18 @@
       "format": "ZIP (341 KB)",
       "availability": {
         "state": "manual",
-        "url": "https://data.gov.au/data/api/3/action/package_show?id=f55ec9b3-ab74-4056-93a2-b4b8aa65ead1",
-        "checked": "2026-11-25",
-        "method": "CKAN API record read: ZIP resource of 341,294 B at an S3 URL (datagovau.s3.amazonaws.com), whose robots rules were not read; not fetched"
+        "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip",
+        "checked": "2026-12-13",
+        "method": "Bioregional Assessment S3 URL (datagovau.s3.amazonaws.com/.../f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip) returned HTTP 403 AccessDenied on 2026-12-13; official Geoscience Australia CKAN record 39d5b27d-8bad-4691-80a4-82f1f655304b links https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip whose CloudFront robots.txt is Disallow: /"
       },
       "evidence": [
         {
           "url": "https://data.gov.au/data/api/3/action/package_show?id=f55ec9b3-ab74-4056-93a2-b4b8aa65ead1",
           "note": "abstract: derived primarily from GEODATA TOPO 250K Series 1; state borders, roads, railways, populated places, rivers, coastline"
+        },
+        {
+          "url": "https://data.gov.au/data/api/3/action/package_show?id=39d5b27d-8bad-4691-80a4-82f1f655304b",
+          "note": "Official Geoscience Australia GEODATA TOPO 10M 2002 CKAN record linking 60803_shp.zip, 60803_mif.zip, 60803_e00.zip, and 60803_user_guide.pdf on d28rz98at9flks.cloudfront.net"
         }
       ],
       "caveats": "1:10,000,000 generalisation, so only the national road skeleton. Evidence that Series 1 was still in use in 2002."
@@ -2399,9 +2403,9 @@
     },
     {
       "source": "topo-10m-2002",
-      "url": "https://datagovau.s3.amazonaws.com/bioregionalassessments/BA_ALL/ALL/DATA/Geography/Topography/CartographyGA_10MillionData/f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip",
-      "reason": "other",
-      "note": "S3 host robots.txt not read; 341 KB; fetch by hand if wanted."
+      "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip",
+      "reason": "robots",
+      "note": "Bioregional Assessment S3 URL returned HTTP 403 AccessDenied (2026-12-13); official GA shapefile zip 60803_shp.zip is on d28rz98at9flks.cloudfront.net whose robots.txt is Disallow: /."
     },
     {
       "source": "vic-lga-1991-historic",

@@ -9,7 +9,7 @@ Generated from `docs/superpowers/specs/atlas-manual-downloads.json` by `bun scri
 - Keep the original file names. Do not unzip anything.
 - Login-gated downloads go in the same structure.
 - Done check: dropping a file in place is all there is to do. The script reports present, missing and wrong-size files; it compares sizes only where the size is exact, allows ±15% where it is approximate, and only looks for the file where it is unknown. `--mkdirs` creates every folder.
-- 33 single files, 3.06 GB where the size is known (3 unknown), plus 172 folders of many files (12,794 tiles counted).
+- 41 single files, 3.28 GB where the size is known (4 unknown), plus 170 folders of many files (12,794 tiles counted).
 - URLs, sizes and robots rules checked 2026-11-25. Atlas code never fetches any of these URLs.
 
 ## Robots-forbidden or challenged, no account needed
@@ -207,12 +207,15 @@ Highest value first.
 
 - What it adds: Roman and medieval roads and settlements; overlaps Itiner-e.
 - Page: https://darmc.harvard.edu/
-- Steps: From the site's data page, download whatever road and settlement layers it offers.
-- Gotchas: The host answered scripted requests with 403 (world survey). File names and sizes not known.
+- Steps: From the site's data page (or Harvard CGA ArcGIS Online public items), download the Roman and medieval road and settlement layers.
+- Gotchas: darmc.harvard.edu returned Akamai 403; official Harvard CGA (sap514_Harvard_CGA) public ArcGIS Online items downloaded via www.arcgis.com (robots.txt allows all): Roads.zip (6,890 Roman road segments in Web Mercator), DARMC_Roman_World.sd (7z FGDB with 27 layers incl. Cities and Settlements, Provinces AD117/303-324/500, Route and Station, Bridges, Forts), and DARMC_Medieval_World.sd (7z FGDB with 62 layers incl. Major Towns/Kingdoms AD814-1450, Bishoprics, Islamic/Crusader cities and routes).
 - Licence: per the site
 - Destination: `/Volumes/mediaz/Data/GIS/manual/darmc/web/`
+- Obtained: 2026-12-13
 
-- [ ] the whole folder: files matching `*` (file count unknown)
+- [x] `Roads.zip` (1.1 MB, 1,128,941 B) — https://www.arcgis.com/sharing/rest/content/items/b517933a359c4fca95e11e28892bc702/data
+- [x] `DARMC_Roman_World.sd` (2.7 MB, 2,798,814 B) — https://www.arcgis.com/sharing/rest/content/items/b5ca4f9f028e426884a9f6730e7a6371/data
+- [x] `DARMC_Medieval_World.sd` (16.1 MB, 16,929,370 B) — https://www.arcgis.com/sharing/rest/content/items/114dfe34c3a74acd910c72863f5af545/data
 
 ### Africa road network, 1980s (Michelin 1:4,000,000 maps, digitised) (Benin, Burkina Faso, Cameroon, Cape Verde, Central African Republic, Chad, Côte d'Ivoire, Democratic Republic of the Congo and 17 more)
 
@@ -334,6 +337,34 @@ Highest value first.
 
 - [x] the whole folder: files matching `*` (file count unknown)
 
+### Historical road network of Kenya (1950s-1980s) from topographic maps (Kenya)
+
+- What it adds: World census: roads data, 1950-1989, for Kenya. Retrospective extraction, labelled by the dates of the source sheets (MapYear 1947–1988; 16,648 polylines across 3 road classes; Arc 1960 / UTM Zone 37N).
+- Page: https://www.trr228db.uni-koeln.de/search/view.php?doiID=37
+- Steps: Open https://www.trr228db.uni-koeln.de/search/view.php?doiID=37 and download the dataset ZIP (dataID=850).
+- Gotchas: www.trr228db.uni-koeln.de/robots.txt is 404 (allowed); DOI 10.5880/TRR228DB.37, Download Permission: Free, CC BY 4.0. Verified 17 files inside Kenya_HistRoads_1950_1980_V1_2.zip (Kenya_HistRoads_1950_1980_V1_2 shapefile with 16,648 records, NoMapsAvailable shapefile, and Documentation_Kenya_HistRoads.pdf).
+- Licence: CC BY 4.0
+- Destination: `/Volumes/mediaz/Data/GIS/manual/kenya-hist-roads/1950-1989/`
+- Obtained: 2026-12-13
+
+- [x] `Kenya_HistRoads_1950_1980_V1_2.zip` (23.7 MB, 24,884,385 B)
+
+### DITTT Nouvelle-Calédonie geographic databases (BDTOPO-NC, BDCARTO50-NC, BDCARTO500-NC, BDROUTE-NC, RASTER 10/50/100/500/650) (New Caledonia)
+
+- What it adds: World census: street data, 2019, for New Caledonia. Current databases (document dated 2019); release dates of earlier editions are not given. The PDF notes the last 1:500,000 paper map of 1993 and IGN aerial missions of 1982 and 1985, and a photo library from 1935. No product dated 1980–2007 was found online.
+- Page: https://georep-dtsi-sgt.opendata.arcgis.com
+- Steps: Download the official File Geodatabase ZIPs from sig-public.gouv.nc/plateforme_telechargement/ (linked from Géorep Plateforme_Telechargement).
+- Gotchas: Directory listing on sig-public.gouv.nc/plateforme_telechargement/ returned 403, but robots.txt is 404 (allowed) and Géorep Plateforme_Telechargement on ArcGIS Online publishes the direct ZIP links. Verified 4 FGDB ZIPs (all RGNC_1991_93_Lambert_New_Caledonia: BD_ROUTENC.gdb Noeud/Segment, BDCARTO500NC.gdb 55 feature classes, BDADMIN-NC.gdb 41 commune/province feature classes, BDCHANTIERNC.gdb META_ORTHO_NC/META_BDTOPO_NC + CGU/readme PDFs) alongside Legende_BDCARTO500-NC.pdf.
+- Licence: CC BY-NC-SA (BDAGGLO-NC; free distribution by arrêté 2017-1505/GNC of 4 July 2017)
+- Destination: `/Volumes/mediaz/Data/GIS/manual/dittt-nc-bd/2019/`
+- Obtained: 2026-12-13
+
+- [x] `BDROUTENC.zip` (126.6 MB, 132,763,211 B) — https://sig-public.gouv.nc/plateforme_telechargement/BDROUTENC.zip
+- [x] `DITTT_BDCARTO500-NC.zip` (17.1 MB, 17,880,537 B) — https://sig-public.gouv.nc/plateforme_telechargement/DITTT_BDCARTO500-NC.zip
+- [x] `BDADMINNC.zip` (24.1 MB, 25,287,153 B) — https://sig-public.gouv.nc/plateforme_telechargement/BDADMINNC.zip
+- [x] `BDCHANTIERNC.zip` (10.4 MB, 10,883,864 B) — https://sig-public.gouv.nc/plateforme_telechargement/BDCHANTIERNC.zip
+- [x] `Legende_BDCARTO500-NC.pdf` (284 kB, 290,962 B)
+
 ### Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)
 
 - What it adds: World census: boundaries data, 1980-2001, for United Kingdom. Known to hold historical boundaries and census statistics for Great Britain; the 1980-2001 coverage and download terms were not confirmed because the site could not be reached. NAS folder /Volumes/mediaz/Data/GIS/manual/gbhgis-vision-of-britain/1980-2001/ holds GB1900 gazetteer dumps (1888-1914 place names) rather than 1980-2001 census boundaries.
@@ -360,12 +391,12 @@ Highest value first.
 
 - What it adds: World census: roads data, 2002, for Australia. 1:10,000,000 generalisation, so only the national road skeleton. Evidence that Series 1 was still in use in 2002.
 - Page: https://data.gov.au/data/api/3/action/package_show?id=f55ec9b3-ab74-4056-93a2-b4b8aa65ead1
-- Steps: Open https://datagovau.s3.amazonaws.com/bioregionalassessments/BA_ALL/ALL/DATA/Geography/Topography/CartographyGA_10MillionData/f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip in a browser, then save the file here.
-- Gotchas: Why manual: other. CKAN API record read: ZIP resource of 341,294 B at an S3 URL (datagovau.s3.amazonaws.com), whose robots rules were not read; not fetched S3 host robots.txt not read; 341 KB; fetch by hand if wanted.
+- Steps: Open https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip in a browser, then save the file here.
+- Gotchas: Why manual: robots. Bioregional Assessment S3 URL (datagovau.s3.amazonaws.com/.../f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip) returned HTTP 403 AccessDenied on 2026-12-13; official Geoscience Australia CKAN record 39d5b27d-8bad-4691-80a4-82f1f655304b links https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip whose CloudFront robots.txt is Disallow: / Bioregional Assessment S3 URL returned HTTP 403 AccessDenied (2026-12-13); official GA shapefile zip 60803_shp.zip is on d28rz98at9flks.cloudfront.net whose robots.txt is Disallow: /.
 - Licence: CC BY 3.0 AU
 - Destination: `/Volumes/mediaz/Data/GIS/manual/topo-10m-2002/2002/`
 
-- [ ] `f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip` (333 kB, 341,294 B) — https://datagovau.s3.amazonaws.com/bioregionalassessments/BA_ALL/ALL/DATA/Geography/Topography/CartographyGA_10MillionData/f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip
+- [ ] `60803_shp.zip` (size unknown) — https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip
 
 ### LGA boundaries Victoria 1991 Historic (local government areas before the 1992 amalgamations) (Australia)
 
@@ -419,17 +450,6 @@ Highest value first.
 - Gotchas: Why manual: other. not reachable from the sandbox (HTTP 502) HTTP 502 from the sandbox; retry elsewhere. Portal returned HTTP 502 from the sandbox on 2026-11-24 and failed to connect on ports 80/443 on 2026-12-09 (ngi.dalrrd.gov.za also timed out); retry from another network.
 - Licence: unknown
 - Destination: `/Volumes/mediaz/Data/GIS/manual/cdngi-geoportal/1980-1994/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
-### Historical road network of Kenya (1950s-1980s) from topographic maps (Kenya)
-
-- What it adds: World census: roads data, 1950-1989, for Kenya. Retrospective extraction, labelled by the dates of the source sheets.
-- Page: https://www.trr228db.uni-koeln.de/search/view.php?doiID=37
-- Steps: Open https://www.trr228db.uni-koeln.de/search/view.php?doiID=37 in a browser, then save the downloads here.
-- Gotchas: Why manual: other. landing page 200; file download not attempted Landing page only; licence and file size not checked.
-- Licence: see landing page
-- Destination: `/Volumes/mediaz/Data/GIS/manual/kenya-hist-roads/1950-1989/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -1161,18 +1181,6 @@ Highest value first.
 
 - [x] `ENUTS3.zip` (14.8 MB, 15,552,627 B)
 
-### Latin American Census Data: Dominican Republic 2010 (six geospatial datasets from ONE, restructured by East View with IPUMS International) (Dominican Republic)
-
-- What it adds: World census: boundaries data, 2010, for Dominican Republic. 2010 census, after the 1980–2007 range; shows the ONE barrio-level geography exists only from the 2010 census.
-- Page: https://doi.org/10.58153/wa22z-10e23
-- Steps: Sign in at https://doi.org, then download from https://doi.org/10.58153/wa22z-10e23.
-- Sign up: Free account at https://doi.org (self sign-up; the census did not register).
-- Gotchas: Why manual: account. DataCite record listed (2020); access not checked
-- Licence: not recorded
-- Destination: `/Volumes/mediaz/Data/GIS/manual/dom-census-2010-ev/2010/`
-
-- [ ] the whole folder: files matching `*` (file count unknown)
-
 ### Lantmäteriet historical geodata and historical maps (no 1990s GSD product page found) (Sweden)
 
 - What it adds: World census: unknown data, 1980-2007, for Sweden. No archived GSD-Vägkartan, GSD-Terrängkartan or GSD-Fastighetskartan release (1990s) was located. The NGP historical-data specification covers the new base map only.
@@ -1476,6 +1484,18 @@ Highest value first.
 - Gotchas: Why manual: other. MATRADE Business Information Centre catalogue (VuFind): AV Collection CD-ROM, status AVAILABLE library copy, on-site (MATRADE Business Information Centre, Kuala Lumpur; AV Collection CD-ROM)
 - Licence: commercial
 - Destination: `/Volumes/mediaz/Data/GIS/manual/th-dnb-top-5000-1999/1999/`
+
+- [ ] the whole folder: files matching `*` (file count unknown)
+
+### Latin American Census Data: Dominican Republic 2010 (six geospatial datasets from ONE, restructured by East View with IPUMS International) (Dominican Republic)
+
+- What it adds: World census: boundaries data, 2010, for Dominican Republic. 2010 census, after the 1980–2007 range; shows the ONE barrio-level geography exists only from the 2010 census.
+- Page: https://doi.org/10.58153/wa22z-10e23
+- Steps: Sign in at https://ultraviolet.library.nyu.edu, then download from https://ultraviolet.library.nyu.edu/records/yqzg9-hxp90.
+- Sign up: Only members of a subscribing institution (ultraviolet.library.nyu.edu); no self sign-up.
+- Gotchas: Why manual: account. DOI 10.58153/wa22z-10e23 resolves to NYU UltraViolet record yqzg9-hxp90 (robots.txt allows /records/); files are restricted to members of the NYU community (institution-only, East View Cartographic license)
+- Licence: License Held by Publisher (East View Cartographic, Inc.; NYU community only)
+- Destination: `/Volumes/mediaz/Data/GIS/manual/dom-census-2010-ev/2010/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
 
@@ -2228,18 +2248,6 @@ Highest value first.
 - Destination: `/Volumes/mediaz/Data/GIS/manual/tracks4africa/2005-2007/`
 
 - [ ] the whole folder: files matching `*` (file count unknown)
-
-### DITTT Nouvelle-Calédonie geographic databases (BDTOPO-NC, BDCARTO50-NC, BDCARTO500-NC, BDROUTE-NC, RASTER 10/50/100/500/650) (New Caledonia)
-
-- What it adds: World census: street data, 2019, for New Caledonia. Current databases (document dated 2019); release dates of earlier editions are not given. The PDF notes the last 1:500,000 paper map of 1993 and IGN aerial missions of 1982 and 1985, and a photo library from 1935. No product dated 1980–2007 was found online.
-- Page: https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf
-- Steps: Order or request it from DITTT Service Topographique, Gouvernement de la Nouvelle-Calédonie (https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf).
-- Sign up: Purchase or written request to DITTT Service Topographique, Gouvernement de la Nouvelle-Calédonie.
-- Gotchas: Why manual: other. synthesis PDF (v1.1, Sept 2019) read in full; legend PDF fetched (290,962 B); the download platform listing returned 403 so no data file was checked Download platform directory returned HTTP 403 to an unauthenticated listing; its robots.txt is absent (404). Nothing was downloaded: ask DITTT for dated editions.
-- Licence: CC BY-NC-SA (BDAGGLO-NC; free distribution by arrêté 2017-1505/GNC of 4 July 2017)
-- Destination: `/Volumes/mediaz/Data/GIS/manual/dittt-nc-bd/2019/`
-
-- [ ] `Legende_BDCARTO500-NC.pdf` (284 kB, 290,962 B) — https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf
 
 ### BDTOPO-NC: 1:10,000 reference topographic database of New Caledonia (constituted since 1992) (New Caledonia)
 

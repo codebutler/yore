@@ -407,8 +407,9 @@ const NO_BOXES: ReadonlySet<EngineLayoutBox> = new Set();
 interface StructureDelta {
   readonly joined: ReadonlySet<WidgetId>;
   readonly left: ReadonlySet<WidgetId>;
+  readonly parents: ReadonlySet<WidgetId>;
 }
-const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set() };
+const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set(), parents: new Set() };
 const EMPTY_NODE_IDS: ReadonlySet<WidgetId> = new Set();
 const NODE_CHANGE_LOG_LIMIT = 64;
 
@@ -900,7 +901,7 @@ export class EngineSceneLayout implements LaidOutScene {
         intrinsicWidth,
         intrinsicMinimum: intrinsicMinimum ?? (changed ? undefined : current.intrinsicMinimum),
       });
-      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth)
+      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth) {
         box.measure(
           (...args) => layoutEntry(this.#measures, id).callback(...args),
           intrinsicWidth
@@ -911,7 +912,25 @@ export class EngineSceneLayout implements LaidOutScene {
               }
             : undefined,
         );
-      if (changed) box.invalidateMeasurement();
+        markYoga(id);
+      }
+      if (changed) {
+        box.invalidateMeasurement();
+        markYoga(id);
+      }
+    };
+    // Tracks nodes whose Yoga box inputs, measure callbacks, or descendant
+    // structure changed this pass (propagated up to root): an unchanged
+    // anchored absolute child under an unchanged positioned parent cannot
+    // move in Yoga even when Yoga re-flags all absolute children on turnover.
+    let yogaTouched = new Set<WidgetId>();
+    const markYoga = (id: WidgetId): void => {
+      for (
+        let at: WidgetId | null = id;
+        at !== null && !yogaTouched.has(at) && scene.has(at);
+        at = scene.get(at).parent
+      )
+        yogaTouched.add(at);
     };
     let previous = this.#rawOutput;
     let previousStyles = this.#rawStyles;
@@ -1046,6 +1065,11 @@ export class EngineSceneLayout implements LaidOutScene {
     try {
       for (let pass = 0; pass < 8; pass++) {
         this.#passes = pass + 1;
+        yogaTouched = new Set<WidgetId>();
+        if (pass === 0 && delta) {
+          for (const id of delta.joined) markYoga(id);
+          for (const id of delta.parents) markYoga(id);
+        }
         const sparse = !this.#exhaustive && seeds !== null && sparseAllowed();
         const settled = this.#settled;
         if (sparse && settled === null) throw new Error("Sparse layout requires a settled pass");
@@ -1288,15 +1312,17 @@ export class EngineSceneLayout implements LaidOutScene {
             if (placed.scrollbarSize !== undefined) scrollbarSizes.set(id, placed.scrollbarSize);
             styles.set(id, placed.item);
             const viewport = this.#windowBodyViewports.get(id);
-            if (viewport)
-              viewport.update(
+            if (
+              viewport?.update(
                 {
                   ...(frameBodies.has(id) ? WINDOW_BODY_VIEWPORT_LAYOUT : {}),
                   ...(environment.windowPresentation?.bodyId === id ? { hidden: true } : {}),
                 },
                 {},
                 { ...environment.metrics, containingWidth, containingHeight },
-              );
+              )
+            )
+              markYoga(id);
             // Its leaf measure stands: the inputs are the same, and a measurer
             // answers the same for the same inputs (SceneLayoutEnvironment), so
             // the callback of the flush that measured it is still right. A
@@ -1810,17 +1836,19 @@ export class EngineSceneLayout implements LaidOutScene {
               : canvasBacking?.width && canvasBacking.height
                 ? { width: canvasBacking.width, height: canvasBacking.height }
                 : undefined;
-          box.update(resolved.layout, paint, metricsWithFont, gutter);
+          if (box.update(resolved.layout, paint, metricsWithFont, gutter)) markYoga(id);
           const viewport = this.#windowBodyViewports.get(id);
-          if (viewport) {
-            viewport.update(
+          if (
+            viewport?.update(
               {
                 ...(frameBodies.has(id) ? WINDOW_BODY_VIEWPORT_LAYOUT : {}),
                 ...(environment.windowPresentation?.bodyId === id ? { hidden: true } : {}),
               },
               {},
               metrics,
-            );
+            )
+          ) {
+            markYoga(id);
           }
           // Text wins over an image measure (as it always has), so a leaf with
           // both never flips between two fingerprints within one flush.
@@ -1931,6 +1959,7 @@ export class EngineSceneLayout implements LaidOutScene {
             // keeps its last measured size.
             box.invalidateMeasurement();
             box.measure(null);
+            markYoga(id);
           }
           if (measureSpec)
             measureLeaf(
@@ -2436,7 +2465,47 @@ export class EngineSceneLayout implements LaidOutScene {
               hidden !== wasHidden ||
               after.rect.left !== prior.rect.left ||
               after.rect.top !== prior.rect.top;
-            for (const child of scene.get(id).children) visit(child, carry);
+            const parentLayout = after.layout;
+            const skipCleanAbsolute =
+              !carry &&
+              !hidden &&
+              after.rect.width === prior.rect.width &&
+              after.rect.height === prior.rect.height &&
+              after.contentRect.left === prior.contentRect.left &&
+              after.contentRect.top === prior.contentRect.top &&
+              after.contentRect.width === prior.contentRect.width &&
+              after.contentRect.height === prior.contentRect.height &&
+              styles.get(id) === previousStyles.get(id) &&
+              (parentLayout.position === "relative" ||
+                parentLayout.position === "absolute" ||
+                parentLayout.position === "fixed" ||
+                parentLayout.stickyTop !== undefined ||
+                parentLayout.mode === "stack");
+            for (const child of scene.get(id).children) {
+              if (
+                skipCleanAbsolute &&
+                !yogaTouched.has(child) &&
+                previous.has(child) &&
+                !this.#windowBodyViewports.has(child) &&
+                hiddenSubtree.has(child) === hiddenBefore.has(child)
+              ) {
+                const childStyle = styles.get(child);
+                if (
+                  childStyle !== undefined &&
+                  childStyle === previousStyles.get(child) &&
+                  childStyle.layout.position === "absolute" &&
+                  (childStyle.layout.inset !== undefined ||
+                    ((childStyle.layout.left !== undefined ||
+                      childStyle.layout.right !== undefined ||
+                      childStyle.layout.centerLeft !== undefined) &&
+                      (childStyle.layout.top !== undefined ||
+                        childStyle.layout.bottom !== undefined ||
+                        childStyle.layout.centerTop !== undefined)))
+                )
+                  continue;
+              }
+              visit(child, carry);
+            }
           };
           const seeds = [...restyled, ...structure.joined];
           let ordered = true;
@@ -3449,10 +3518,12 @@ export class EngineSceneLayout implements LaidOutScene {
       else if (this.#attached.has(box)) orphans.push(box);
     }
     this.#mark("structure walk");
+    const parents = new Set<WidgetId>();
+    for (const entry of changed.values()) if (entry.id !== undefined) parents.add(entry.id);
     this.#applyStructure([...changed.values()], [...staleBoxes], staleViewports, orphans, moved);
     this.#mark("structure boxes");
     this.#order = null;
-    return { joined, left };
+    return { joined, left, parents };
   }
 
   /** Re-attach the boxes whose children changed and let go of the ones that

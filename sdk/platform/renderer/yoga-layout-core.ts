@@ -133,6 +133,33 @@ function positiveEdge(value: number): number {
 }
 
 /** One retained layout node; native handles never leave this module. */
+function sameMetrics(a: LayoutMetrics, b: LayoutMetrics): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.containingWidth === b.containingWidth &&
+    a.containingHeight === b.containingHeight &&
+    a.fontSize === b.fontSize &&
+    a.characterWidth === b.characterWidth &&
+    a.safeArea.top === b.safeArea.top &&
+    a.safeArea.right === b.safeArea.right &&
+    a.safeArea.bottom === b.safeArea.bottom &&
+    a.safeArea.left === b.safeArea.left
+  );
+}
+
+function sameLayoutExceptLeftTop(a: LayoutState, b: LayoutState): boolean {
+  for (const key in a) {
+    if (key === "left" || key === "top" || !Object.prototype.hasOwnProperty.call(a, key)) continue;
+    if (!plainEqual(a[key as keyof LayoutState], b[key as keyof LayoutState])) return false;
+  }
+  for (const key in b) {
+    if (key === "left" || key === "top" || !Object.prototype.hasOwnProperty.call(b, key)) continue;
+    if (!(key in a) && b[key as keyof LayoutState] !== undefined) return false;
+  }
+  return true;
+}
+
 export class EngineLayoutBox {
   readonly #engine: LayoutYogaEngine;
   readonly #config: { dispose(): void };
@@ -182,13 +209,14 @@ export class EngineLayoutBox {
 
   /** `gutter` is the room a scroll container's scroll bars take: between
    *  its border and its padding, as the DOM's classic scroll bars sit, so
-   *  its children are laid out beside the bars rather than under them. */
+   *  its children are laid out beside the bars rather than under them.
+   *  Returns whether any Yoga input on this box changed. */
   update(
     layout: LayoutState,
     paint: PaintState,
     metrics: LayoutMetrics,
     gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
-  ): void {
+  ): boolean {
     this.#assertLive();
     // Paint contributes only its border widths to layout; colours and the
     // rest may change (a hover) without touching Yoga.
@@ -202,13 +230,49 @@ export class EngineLayoutBox {
     const last = this.#applied;
     if (
       last &&
-      plainEqual(last.borders, borders) &&
+      last.borders[0] === borders[0] &&
+      last.borders[1] === borders[1] &&
+      last.borders[2] === borders[2] &&
+      last.borders[3] === borders[3] &&
+      last.borders[4] === borders[4] &&
       last.gutter.right === gutter.right &&
       last.gutter.bottom === gutter.bottom &&
-      plainEqual(last.layout, layout) &&
-      plainEqual(last.metrics, metrics)
-    )
-      return;
+      sameMetrics(last.metrics, metrics)
+    ) {
+      if (plainEqual(last.layout, layout)) return false;
+      // Fast path for repositioning an existing box by px `left`/`top` alone
+      // (recycled virtualized tiles): update only the 1–2 Yoga position edges
+      // instead of re-writing all ~35 Yoga setters and cloning the full style.
+      if (
+        layout.centerLeft === undefined &&
+        layout.centerTop === undefined &&
+        layout.left?.unit === "px" &&
+        layout.top?.unit === "px" &&
+        last.layout.left?.unit === "px" &&
+        last.layout.top?.unit === "px" &&
+        sameLayoutExceptLeftTop(last.layout, layout)
+      ) {
+        const { Edge } = this.#engine.values;
+        let moved = false;
+        if (layout.left.value !== last.layout.left.value) {
+          this.#node.setPosition(Edge.Left, layout.left.value);
+          moved = true;
+        }
+        if (layout.top.value !== last.layout.top.value) {
+          this.#node.setPosition(Edge.Top, layout.top.value);
+          moved = true;
+        }
+        this.#applied = {
+          ...last,
+          layout: {
+            ...last.layout,
+            left: { unit: "px", value: layout.left.value },
+            top: { unit: "px", value: layout.top.value },
+          },
+        };
+        return moved;
+      }
+    }
     // Cleared first so an input that throws part-way is never mistaken for
     // an applied one.
     this.#applied = null;
@@ -242,6 +306,7 @@ export class EngineLayoutBox {
         },
       },
     };
+    return true;
   }
 
   #applyStyle(

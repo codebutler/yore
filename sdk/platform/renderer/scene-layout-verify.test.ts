@@ -387,3 +387,72 @@ test("inserting fixed-size tiles with fill() image children settles in one pass 
     layout.dispose();
   }
 });
+
+test("anchored absolute tile turnover and px-only moves skip unchanged siblings", () => {
+  const makeTile = (i: number) =>
+    new Box()
+      .absolute()
+      .left((i % 10) * 36)
+      .top(Math.floor(i / 10) * 36)
+      .w(32)
+      .h(32)
+      .child(new Box().w(24).h(24));
+  const initial = Array.from({ length: 200 }, (_, i) => makeTile(i));
+  const pct = new Box().absolute().right(8).bottom(8).w(12).h(12);
+  const spacer = new Box()
+    .relative()
+    .flexCol()
+    .w(400)
+    .h(2000)
+    .children([...initial, pct]);
+  const root = new Box().fill().flexCol().child(spacer);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    // 1. Structural turnover of 20 tiles: kept 180 anchored absolute frames are skipped.
+    const added = Array.from({ length: 20 }, (_, i) => makeTile(200 + i));
+    scene.apply([
+      {
+        type: "children",
+        id: spacer.id,
+        children: [...initial.slice(20), pct, ...added].map((b) => b.snapshot()),
+      },
+      ...initial.slice(0, 20).map((b) => ({ type: "dispose" as const, id: b.id })),
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.lastFlushLay.laid).toBeLessThan(60);
+
+    // 2. Recycled px-only left/top moves on 20 tiles: kept 180 tiles are skipped.
+    const recycled = initial.slice(20, 40);
+    scene.apply(
+      recycled.map((box, i) => ({
+        type: "layout" as const,
+        id: box.id,
+        changes: {
+          left: { unit: "px" as const, value: ((220 + i) % 10) * 36 },
+          top: { unit: "px" as const, value: Math.floor((220 + i) / 10) * 36 },
+        },
+      })),
+    );
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.lastFlushLay.laid).toBeLessThan(60);
+    const firstRecycled = recycled[0];
+    expect(firstRecycled).toBeDefined();
+    if (firstRecycled) {
+      expect(layout.get(firstRecycled.id).rect.top).toBe(22 * 36);
+    }
+
+    // 3. Resizing the relative spacer still updates right/bottom-anchored children.
+    scene.apply([
+      { type: "layout", id: spacer.id, changes: { width: { unit: "px", value: 500 } } },
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.get(pct.id).rect.right).toBe(492);
+  } finally {
+    layout.dispose();
+  }
+});

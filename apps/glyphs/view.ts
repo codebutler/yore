@@ -63,6 +63,10 @@ interface Selection {
 
 const TILE_SIZE = 32;
 const TILE_GAP = 4;
+const TILE_BACKGROUND = accent(0.03);
+const TILE_BORDER = transparent();
+const TILE_HOVER_STYLE = new Style().background(accent(0.14)).border(accent(0.5));
+const TILE_SELECTED_STYLE = new Style().background(accent(0.28)).border(accent());
 
 // Format every codepoint in an emoji grapheme as `U+xxxx` (ZWJ joiners and
 // variation selectors included, so the full sequence is visible).
@@ -178,30 +182,44 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   // also hosts the existing empty-state overlay.
   const scrollPane = new Box().grow().minH(0).flexCol().relative();
 
+  // Track realized tiles so selection changes update only the previous and
+  // current tile in O(1) instead of creating a computed + effect per tile.
+  const liveTiles = new Map<string, Widget>();
+  let selectedKey: string | null = null;
+  effect(() => {
+    const sel = activeSelection.get();
+    const nextKey = sel ? `${sel.setId}/${sel.file}` : null;
+    if (nextKey === selectedKey) return;
+    if (selectedKey !== null) liveTiles.get(selectedKey)?.selected(false);
+    selectedKey = nextKey;
+    if (nextKey !== null) liveTiles.get(nextKey)?.selected(true);
+  });
+
   function buildTile(p: Pair, tile: Widget): void {
     const d = data.get();
+    const key = `${p.set.id}/${p.file}`;
     const stem = p.file.replace(/\.svg$/, "");
     const url = `${p.set.root || ICONS_ROOT}${p.set.dir}/${p.file}`;
     const img = p.set.mono ? null : new Image().lazy().fill().pixelated();
     const glyph = new Box().w(24).h(24);
     if (img) glyph.child(img);
+    const sel = activeSelection.get();
+    liveTiles.set(key, tile);
     tile
+      .own(() => {
+        if (liveTiles.get(key) === tile) liveTiles.delete(key);
+      })
       .flexRow()
       .justify("center")
       .p(4)
-      .border(transparent())
+      .border(TILE_BORDER)
       .rounded(3)
       .cursor("pointer")
-      .background(accent(0.03))
+      .background(TILE_BACKGROUND)
       .aspectRatio(1)
-      .hover(new Style().background(accent(0.14)).border(accent(0.5)))
-      .bindSelected(
-        computed(() => {
-          const sel = activeSelection.get();
-          return !!sel && sel.setId === p.set.id && sel.file === p.file;
-        }),
-      )
-      .selectedStyle(new Style().background(accent(0.28)).border(accent()))
+      .hover(TILE_HOVER_STYLE)
+      .selected(!!sel && sel.setId === p.set.id && sel.file === p.file)
+      .selectedStyle(TILE_SELECTED_STYLE)
       .tooltip(p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem)
       .onClick(() => {
         toggleSelect(p);

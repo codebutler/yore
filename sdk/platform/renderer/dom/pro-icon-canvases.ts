@@ -1,4 +1,4 @@
-import { ICON_ASSETS } from "../icon-assets.ts";
+import { ICON_ASSETS, lagoonIconAsset } from "../icon-assets.ts";
 import { decodeIconCommands, paintIconCommands } from "../icon-commands.mjs";
 import { invalidateHostedDescendant } from "./compositor.ts";
 
@@ -140,6 +140,7 @@ export function observeProIconCanvases(root: Document | ShadowRoot): void {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     Object.assign(canvas.style, { display: "block", width: "100%", height: "100%" });
+    if (name && lagoonIconAsset(name)) canvas.style.opacity = "var(--lagoon-original, 1)";
     element.append(canvas);
     element.setAttribute("data-pro-icon", "");
     icons.set(element, { canvas, path, last: "" });

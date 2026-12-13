@@ -434,7 +434,7 @@ function accentPicker(current: Signal<AccentId>): Box {
       .rounded(999)
       .background(transparent())
       .cursor("pointer")
-      .tooltip(opt.label)
+      .tooltip(opt.id === "lagoon" ? "Lagoon — full-color pixel icons" : opt.label)
       .ariaLabel(opt.label)
       .radioControl()
       .bindCheckedState(on)
@@ -444,18 +444,27 @@ function accentPicker(current: Signal<AccentId>): Box {
       .onClick(() => {
         setAccent(opt.id);
         current.set(opt.id);
-      })
-      .child(
-        new Box()
-          .w(22)
-          .h(22)
-          .flexNone()
-          .rounded(999)
-          .background(swatchColor)
-          .border(transparent())
-          .bindSelected(on)
-          .selectedStyle(new Style().border(rgb(255, 255, 255))),
-      );
+      });
+    const sample = new Box()
+      .w(22)
+      .h(22)
+      .flexNone()
+      .rounded(999)
+      .background(swatchColor)
+      .border(transparent())
+      .bindSelected(on)
+      .selectedStyle(new Style().border(rgb(255, 255, 255)));
+    if (opt.id === "lagoon") {
+      const gold = rgb(255, 205, 105);
+      const coral = rgb(229, 76, 82);
+      sample.linearGradient(135, [
+        { color: swatchColor, position: 35 },
+        { color: gold, position: 35 },
+        { color: gold, position: 65 },
+        { color: coral, position: 65 },
+      ]);
+    }
+    swatch.child(sample);
 
     row.child(
       new Box()

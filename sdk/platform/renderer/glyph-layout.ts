@@ -29,6 +29,68 @@ export function glyphMetrics(glyph: GlyphState) {
   };
 }
 
+// These folder fronts have their own tiny emblems drawn into the sprite.
+// Preserve arbitrary custom inside icons on an unmarked folder.
+const folderEmblems = new Set([
+  "avatar-square",
+  "book-open",
+  "briefcase",
+  "bug",
+  "calendar-2",
+  "cloud",
+  "contact",
+  "cpu",
+  "easel",
+  "file-text",
+  "gamepad",
+  "globe",
+  "grid-2x2",
+  "home",
+  "image",
+  "library",
+  "mail",
+  "moon",
+  "music",
+  "power",
+  "save",
+  "settings-cog",
+  "sticker",
+  "sync",
+  "toolcase",
+  "users",
+  "video",
+  "zap",
+]);
+export function lagoonFolder(glyph: GlyphState) {
+  const spec = glyph.spec;
+  if (
+    !spec ||
+    typeof spec === "string" ||
+    spec.base !== "px-folder" ||
+    !spec.inside ||
+    glyphRaster(glyph)
+  )
+    return;
+  const key = spec.inside.slice(3);
+  const emblem = key === "library-2" ? "library" : key === "gallery-thumbnails" ? "image" : key;
+  const integrated = folderEmblems.has(emblem);
+  return {
+    asset: `img/icons/yore/lagoon-folder-${integrated ? emblem : "plain"}.svg`,
+    integrated: integrated || key === "folder",
+  };
+}
+
+/** Fit a custom symbol into the blank front panel on the 16px grid.
+ * List rows can request an inside icon as large as the entire folder. */
+export function lagoonFolderInset(iconSize: number, rect: Rect): Rect {
+  const size = Math.min(rect.width, (iconSize * 7) / 16);
+  const left = rect.left + (rect.width - size) / 2;
+  const top = rect.top + (rect.height - size) / 2 + iconSize / 16;
+  return { left, top, right: left + size, bottom: top + size, width: size, height: size };
+}
+
+export const LAGOON_SHARED_BADGE = "img/icons/yore/lagoon-shared-badge.svg";
+
 export function glyphIconLayers(glyph: GlyphState, bounds: Rect) {
   const metrics = glyphMetrics(glyph);
   const box = (left: number, top: number, size: number): Rect => ({

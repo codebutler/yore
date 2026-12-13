@@ -196,37 +196,47 @@ export class TileWindow<T> {
     }
     noteTurn("tiles.kept", retained.size);
     this.frames = [];
-    const indexes = Array.from({ length: end - start }, (_, i) => start + i);
-    // How far a tile's row is outside the viewport: 0 in view, positive
-    // below, negative above.
-    const outside = (index: number) => {
-      const top = this.inset + Math.floor(index / columns) * this.rowHeight;
-      const below = top - (this.scrollTop + this.viewportHeight);
-      if (below >= 0) return below + 1;
-      const above = this.scrollTop - (top + (this.height ?? this.rowHeight));
-      return above >= 0 ? -(above + 1) : 0;
-    };
-    let prefetch = Infinity;
-    if (this.overscan !== null) {
-      // Request visible resources before the prefetch rows, including when
-      // scrolling upward into a previously unrealized range; then the rows
-      // the scroll is heading for, nearest first.
-      const order = (index: number) => {
-        const distance = outside(index);
-        if (distance === 0) return 0;
-        const ahead = distance > 0 === this.#leadDown;
-        return Math.abs(distance) + (ahead ? 0 : 1e9);
-      };
-      const rank = new Map(indexes.map((index) => [index, order(index)]));
-      indexes.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0) || a - b);
-      prefetch = PREFETCH_ROWS * columns;
+    const missing: number[] = [];
+    for (let index = start; index < end; index++) {
+      const entry = retained.get(index);
+      if (entry) {
+        this.#place(entry, columns);
+        this.frames.push(entry);
+      } else {
+        missing.push(index);
+      }
     }
     let deferred = 0;
     const addedFrames: Box[] = [];
-    for (const index of indexes) {
-      const record = requiredItem(items, index);
-      let entry = retained.get(index);
-      if (!entry) {
+    let builtOrRecycled = false;
+    if (missing.length) {
+      // How far a tile's row is outside the viewport: 0 in view, positive
+      // below, negative above.
+      const outside = (index: number) => {
+        const top = this.inset + Math.floor(index / columns) * this.rowHeight;
+        const below = top - (this.scrollTop + this.viewportHeight);
+        if (below >= 0) return below + 1;
+        const above = this.scrollTop - (top + (this.height ?? this.rowHeight));
+        return above >= 0 ? -(above + 1) : 0;
+      };
+      let prefetch = Infinity;
+      if (this.overscan !== null) {
+        // Request visible resources before the prefetch rows, including when
+        // scrolling upward into a previously unrealized range; then the rows
+        // the scroll is heading for, nearest first.
+        if (missing.length > 1) {
+          const order = (index: number) => {
+            const distance = outside(index);
+            if (distance === 0) return 0;
+            const ahead = distance > 0 === this.#leadDown;
+            return Math.abs(distance) + (ahead ? 0 : 1e9);
+          };
+          const rank = new Map(missing.map((index) => [index, order(index)]));
+          missing.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0) || a - b);
+        }
+        prefetch = PREFETCH_ROWS * columns;
+      }
+      for (const index of missing) {
         if (prefetch !== Infinity && outside(index) !== 0) {
           if (prefetch <= 0) {
             deferred++;
@@ -234,6 +244,8 @@ export class TileWindow<T> {
           }
           prefetch--;
         }
+        const record = requiredItem(items, index);
+        let entry: TileFrame<T> | undefined;
         if (rebind && poolHead < recyclable.length) {
           // Reuse the farthest-away leaving tile so a brief reversal keeps
           // nearby rows intact; keep its frame attached to avoid child-list
@@ -277,10 +289,9 @@ export class TileWindow<T> {
           this.#place(entry, columns);
           addedFrames.push(frame);
         }
-      } else {
-        this.#place(entry, columns);
+        this.frames.push(entry);
+        builtOrRecycled = true;
       }
-      this.frames.push(entry);
     }
     if (rebind && poolHead < recyclable.length) {
       // Keep unused pool tiles parked while actively scrolling or while
@@ -309,7 +320,7 @@ export class TileWindow<T> {
         toRemove.push(entry);
       }
     }
-    this.frames.sort((a, b) => a.index - b.index);
+    if (builtOrRecycled && this.frames.length > 1) this.frames.sort((a, b) => a.index - b.index);
     for (const entry of held) {
       this.#place(entry, columns);
       this.frames.push(entry);

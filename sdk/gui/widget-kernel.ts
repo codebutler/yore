@@ -5035,6 +5035,34 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
+    const requested = this.#inputScope?.focus.requested();
+    const currentFocus = this.#inputScope?.focus.current();
+    const requestedId = requested?.root === this ? requested.id : null;
+    const currentFocusId = currentFocus?.root === this ? currentFocus.id : null;
+    const hasMaps =
+      this.#editors.size > 0 ||
+      this.#buttonStates.size > 0 ||
+      this.#buttonKeyOperations.size > 0 ||
+      this.#richEditors.size > 0;
+    const hasActive = (cur: WidgetNode): boolean => {
+      const id = cur.id;
+      if (
+        id === requestedId ||
+        id === currentFocusId ||
+        cur.kind === "checkbox" ||
+        cur.kind === "radio" ||
+        cur.kind === "slider" ||
+        (hasMaps &&
+          (this.#editors.has(id) ||
+            this.#buttonStates.has(id) ||
+            this.#buttonKeyOperations.has(id) ||
+            this.#richEditors.has(id)))
+      )
+        return true;
+      for (const child of cur.childNodes) if (hasActive(child)) return true;
+      return false;
+    };
+    if (!hasActive(node)) return false;
     const nodes: WidgetNode[] = [];
     const visit = (current: WidgetNode): void => {
       nodes.push(current);

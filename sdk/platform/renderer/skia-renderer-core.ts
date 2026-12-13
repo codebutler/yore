@@ -6103,6 +6103,18 @@ export class SkiaTree {
   }
 
   syncImages(changed: ReadonlySet<WidgetId> | null = null): void {
+    const attachedCache = new Map<WidgetId, boolean>();
+    const isAttached = (id: WidgetId): boolean => {
+      if (!this.scene.has(id)) return false;
+      const cached = attachedCache.get(id);
+      if (cached !== undefined) return cached;
+      const node = this.scene.get(id);
+      const result = id === this.scene.rootId || (node.parent !== null && isAttached(node.parent));
+      attachedCache.set(id, result);
+      return result;
+    };
+    const attachedNode = (id: WidgetId): SceneNode | undefined =>
+      isAttached(id) ? this.scene.get(id) : undefined;
     const visit = (node: SceneNode) => {
       if (node.kind === "media-player") {
         if (node.state.content.mediaType === "video") {
@@ -6176,35 +6188,51 @@ export class SkiaTree {
           console.error("Skia image notification failed", error);
         });
     };
+    let hasDetached = changed === null;
     if (changed === null) this.scene.walk(visit);
     else
       for (const id of changed) {
-        const node = attachedSceneNode(this, id);
-        if (node) visit(node);
+        if (!this.scene.has(id)) continue;
+        if (isAttached(id)) visit(this.scene.get(id));
+        else hasDetached = true;
       }
-    this.#syncMasks(changed);
+    this.#syncMasks(changed, isAttached, hasDetached);
     for (const id of this.pdfPages.ids())
-      if (attachedSceneNode(this, id)?.kind !== "pdf-page") this.pdfPages.forget(id);
+      if (attachedNode(id)?.kind !== "pdf-page") this.pdfPages.forget(id);
     this.textSelection.prune();
     for (const id of this.videoIds)
-      if (attachedSceneNode(this, id)?.state.content.mediaType !== "video")
-        this.videoIds.delete(id);
+      if (attachedNode(id)?.state.content.mediaType !== "video") this.videoIds.delete(id);
     this.videos.release(this, this.videoIds);
     for (const id of this.media.ids()) {
-      const node = attachedSceneNode(this, id);
+      const node = attachedNode(id);
       if (node?.kind !== "media-player" || node.state.content.mediaType === "video")
         this.media.forget(id);
     }
-    for (const id of this.imageSources.keys()) {
-      if (attachedSceneNode(this, id)) continue;
-      this.imageSources.delete(id);
-      this.imageJobs.delete(id);
-      this.images.delete(id);
+    if (this.imageSources.size) {
+      if (hasDetached || changed === null) {
+        for (const id of this.imageSources.keys()) {
+          if (isAttached(id)) continue;
+          this.imageSources.delete(id);
+          this.imageJobs.delete(id);
+          this.images.delete(id);
+        }
+      } else {
+        for (const id of changed) {
+          if (!this.imageSources.has(id) || isAttached(id)) continue;
+          this.imageSources.delete(id);
+          this.imageJobs.delete(id);
+          this.images.delete(id);
+        }
+      }
     }
   }
 
   /** Load each widget's `maskImage`; repaint when one arrives. */
-  #syncMasks(changed: ReadonlySet<WidgetId> | null): void {
+  #syncMasks(
+    changed: ReadonlySet<WidgetId> | null,
+    isAttached: (id: WidgetId) => boolean,
+    hasDetached: boolean,
+  ): void {
     const visit = (node: SceneNode) => {
       const source = node.state.paint.maskImage;
       if (!source) {
@@ -6230,13 +6258,22 @@ export class SkiaTree {
     if (changed === null) this.scene.walk(visit);
     else
       for (const id of changed) {
-        const node = attachedSceneNode(this, id);
-        if (node) visit(node);
+        if (isAttached(id)) visit(this.scene.get(id));
       }
-    for (const id of this.maskSources.keys()) {
-      if (attachedSceneNode(this, id)) continue;
-      this.maskSources.delete(id);
-      this.masks.delete(id);
+    if (this.maskSources.size) {
+      if (hasDetached || changed === null) {
+        for (const id of this.maskSources.keys()) {
+          if (isAttached(id)) continue;
+          this.maskSources.delete(id);
+          this.masks.delete(id);
+        }
+      } else {
+        for (const id of changed) {
+          if (!this.maskSources.has(id) || isAttached(id)) continue;
+          this.maskSources.delete(id);
+          this.masks.delete(id);
+        }
+      }
     }
   }
 
@@ -11828,7 +11865,7 @@ export class SkiaWidgetRenderer
       (unit === "pixel" || validLine) &&
       (sample.deltaX !== 0 || sample.deltaY !== 0)
     ) {
-      const factor = validLine ? (sample.lineStep as number) : 1;
+      const factor = validLine ? sample.lineStep : 1;
       const rawX = sample.deltaX * factor;
       const rawY = sample.deltaY * factor;
       let rem = this.#wheelResiduals.get(tree);

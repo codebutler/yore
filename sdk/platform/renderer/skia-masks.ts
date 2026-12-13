@@ -122,6 +122,10 @@ interface Entry extends PictureOwner {
 }
 
 const MAX_ATLAS_SIDE = 512;
+const MASK_READY_PROMISE: Promise<{ state: "ready" }> = Promise.resolve({ state: "ready" });
+const MASK_CANCELLED_PROMISE: Promise<{ state: "cancelled" }> = Promise.resolve({
+  state: "cancelled",
+});
 /** Atlas pages have their own small LRU so an unusual series of icon sizes
  * cannot evict retained window display lists from the shared picture budget. */
 export const iconAtlasPictures = new PictureBudget(8 * 1024 * 1024, 8 * 1024 * 1024);
@@ -1147,7 +1151,7 @@ export class SkiaMasks<TKey = WidgetId> {
     id: TKey,
     source: string,
   ): Promise<{ state: "ready" } | { state: "error"; error: unknown } | { state: "cancelled" }> {
-    if (this.#disposed) return Promise.resolve({ state: "cancelled" });
+    if (this.#disposed) return MASK_CANCELLED_PROMISE;
     const previous = this.#sources.get(id);
     if (previous !== source) {
       this.#pendingAtlas.delete(id);
@@ -1158,7 +1162,7 @@ export class SkiaMasks<TKey = WidgetId> {
     if (this.cache.ready.has(source)) {
       this.cache.stats.sourceHits++;
       this.#revision++;
-      return Promise.resolve({ state: "ready" });
+      return MASK_READY_PROMISE;
     }
     return this.#loadMask(id, source);
   }

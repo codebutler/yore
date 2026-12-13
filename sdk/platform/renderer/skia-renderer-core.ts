@@ -707,10 +707,7 @@ const NO_SCROLL: ReadonlyMap<WidgetId, ScrollOffset> = new Map();
  *  again in full. A windowed grid's turnover of a row or two (each tile a few
  *  nodes, as many leaving as arriving) must fit, or every row a scroll
  *  crosses costs a full record; the damage's area is bounded separately. */
-/** Maximum changed nodes the snapshot damage path compares before falling back
- *  to a full window re-record: covers ~10-row turnovers in a wide tile grid
- *  so fast scrolls under half a viewport still shift-copy instead of full paint. */
-const SNAPSHOT_DAMAGE_CHANGES = 2048;
+const SNAPSHOT_DAMAGE_CHANGES = 1024;
 
 /** A presented image's laid-out nodes as if nothing were scrolled, with each
  *  node's parent then: where a node that has since left was drawn. */
@@ -726,7 +723,11 @@ interface PictureNodes {
   >;
   /** Each scroller's content extent then, which its bars show: no node of
    *  its own says when that changes (a row added to the list it holds). */
-  readonly scrollSizes?: Map<WidgetId, ScrollSize>;
+  scrollSizes?: Map<WidgetId, ScrollSize>;
+  /** The layout instance and `nodeRevision` these maps describe, so an
+   *  `EngineSceneLayout` can diff and update them in place via `changesSince`. */
+  readonly layout?: object;
+  nodeRevision?: number;
 }
 type ScrollSize = { readonly width: number; readonly height: number };
 
@@ -1113,7 +1114,7 @@ interface ExtentRecord {
   /** The scroll-free node each extent was computed from: one that is not the
    *  layout's now has moved (`#updatedExtents` recomputes only those). The
    *  synchronous layout only. */
-  readonly laid?: ReadonlyMap<WidgetId, LaidOutNode>;
+  readonly laid?: Map<WidgetId, LaidOutNode>;
   /** The entries of the last whole walk: entries left by nodes that went
    *  away without their subtree in the log are bounded by a walk once the
    *  map holds twice as many. */
@@ -2355,12 +2356,25 @@ export class SkiaTree {
     if (!this.layout.has(root) || this.layout.scrollFree(root) !== prior.laid.get(root))
       return null;
     const dirty = new Set(changed);
-    const laid = new Map(prior.laid);
-    for (const [id, was] of prior.laid) {
-      const now = this.layout.has(id) ? this.layout.scrollFree(id) : undefined;
-      if (now === was) continue;
-      dirty.add(id);
-      if (dirty.size > EXTENT_UPDATE_LIMIT) return null;
+    const layoutChanged =
+      this.layout instanceof EngineSceneLayout ? this.layout.changesSince(prior.nodes) : null;
+    if (layoutChanged !== null) {
+      for (const id of layoutChanged) {
+        if (!prior.laid.has(id) && !this.layout.has(id)) continue;
+        const was = prior.laid.get(id);
+        const now = this.layout.has(id) ? this.layout.scrollFree(id) : undefined;
+        if (now === was && (!this.scene.has(id) || this.scene.get(id).kind !== "window-body"))
+          continue;
+        dirty.add(id);
+        if (dirty.size > EXTENT_UPDATE_LIMIT) return null;
+      }
+    } else {
+      for (const [id, was] of prior.laid) {
+        const now = this.layout.has(id) ? this.layout.scrollFree(id) : undefined;
+        if (now === was) continue;
+        dirty.add(id);
+        if (dirty.size > EXTENT_UPDATE_LIMIT) return null;
+      }
     }
     const { extents, touched } = updateScrollFreePaintExtents(
       this.scene,
@@ -2368,6 +2382,7 @@ export class SkiaTree {
       prior.extents,
       dirty,
     );
+    const laid = prior.laid;
     for (const id of touched)
       if (extents.map.has(id)) laid.set(id, this.layout.scrollFree(id));
       else laid.delete(id);
@@ -2485,7 +2500,14 @@ export class SkiaTree {
         if (size) scrollSizes.set(node.id, size);
       }
     });
-    return sizes === undefined ? { nodes, parents, scene } : { nodes, parents, scene, scrollSizes };
+    return {
+      nodes,
+      parents,
+      scene,
+      ...(sizes === undefined ? {} : { scrollSizes }),
+      layout: this.layout,
+      nodeRevision: this.layout.nodeRevision,
+    };
   }
 
   /** The content extent a scroller's bars show, when it has bars. */
@@ -2682,6 +2704,82 @@ export class SkiaTree {
       const was = beforeLayout.nodes.get(id);
       const now = this.layout.has(id) ? this.layout.scrollFree(id) : null;
       if ((!was || !now || hitDiffers(was, now)) && !outsideOldAndNew(id)) return false;
+    }
+    return true;
+  }
+
+  /** Fast check before `#sceneDamage` when a window scrolled: if `#scrollShiftPlan`
+   *  is guaranteed to fail (surface sampling, too many scrollers, non-pixel move,
+   *  or an exposed strip already larger than `maxArea`), skip diffing the scene
+   *  and go straight to the full record. */
+  #scrollExposedFits(
+    oldScroll: ReadonlyMap<WidgetId, ScrollOffset>,
+    scale: number,
+    maxArea: number,
+  ): boolean {
+    if (this.#samplesSurfaces) return false;
+    const newScroll = this.layout.scrollOffsets;
+    const moved: WidgetId[] = [];
+    for (const id of oldScroll.keys()) {
+      const was = oldScroll.get(id),
+        now = newScroll.get(id);
+      if ((was?.left ?? 0) !== (now?.left ?? 0) || (was?.top ?? 0) !== (now?.top ?? 0))
+        moved.push(id);
+    }
+    for (const id of newScroll.keys()) {
+      if (oldScroll.has(id)) continue;
+      const now = newScroll.get(id);
+      if ((now?.left ?? 0) !== 0 || (now?.top ?? 0) !== 0) moved.push(id);
+    }
+    if (moved.length > 4) return false;
+    const clips = (value: string | undefined) =>
+      value === "hidden" || value === "auto" || value === "scroll";
+    for (const id of moved) {
+      if (!this.scene.has(id) || !this.layout.has(id)) return false;
+      const item = this.layout.get(id);
+      const was = oldScroll.get(id),
+        now = newScroll.get(id);
+      const dx = (was?.left ?? 0) - (now?.left ?? 0);
+      const dy = (was?.top ?? 0) - (now?.top ?? 0);
+      let view = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+      let child: WidgetId = id;
+      for (let at = this.scene.get(id).parent; at !== null; at = this.scene.get(at).parent) {
+        if (moved.includes(at) || !this.layout.has(at)) return false;
+        const node = this.scene.get(at);
+        const laid = this.layout.get(at);
+        if (clips(laid.layout.overflowX) || clips(laid.layout.overflowY)) {
+          const box = clientBoxRect(laid.rect, laid.paint, laid.scrollbarGutter);
+          const left = Math.max(view.left, box.left),
+            top = Math.max(view.top, box.top),
+            right = Math.max(left, Math.min(view.right, box.right)),
+            bottom = Math.max(top, Math.min(view.bottom, box.bottom));
+          view = { left, top, right, bottom, width: right - left, height: bottom - top };
+        }
+        if (node.kind === "application-window") {
+          const body = this.scene.get(child);
+          if (body.kind === "window-body" && body.parent === at)
+            try {
+              const box = this.layout.windowBodyViewport(child);
+              const left = Math.max(view.left, box.left),
+                top = Math.max(view.top, box.top),
+                right = Math.max(left, Math.min(view.right, box.right)),
+                bottom = Math.max(top, Math.min(view.bottom, box.bottom));
+              view = { left, top, right, bottom, width: right - left, height: bottom - top };
+            } catch {
+              // Not the frame's one body: no viewport clip.
+            }
+        }
+        if (view.width <= 0 || view.height <= 0) break;
+        child = at;
+      }
+      if (view.width <= 0 || view.height <= 0) continue;
+      const mx = dx * scale,
+        my = dy * scale;
+      if (Math.abs(mx - Math.round(mx)) > 1e-3 || Math.abs(my - Math.round(my)) > 1e-3)
+        return false;
+      const ax = Math.min(view.width, Math.abs(dx));
+      const ay = Math.min(view.height, Math.abs(dy));
+      if (ax * view.height + ay * view.width - ax * ay > maxArea) return false;
     }
     return true;
   }
@@ -2968,6 +3066,7 @@ export class SkiaTree {
     before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
+    commit?: () => void;
   } | null {
     if (!(this.layout instanceof ThreadedSceneLayout))
       return this.#syncSceneDamage(previousScene, maxArea);
@@ -3171,6 +3270,7 @@ export class SkiaTree {
     before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
+    commit?: () => void;
   } | null {
     // Nothing but a scroll since the picture: no node changed as if nothing
     // were scrolled, so there is nothing to compare (a scroll step's usual
@@ -3256,6 +3356,7 @@ export class SkiaTree {
     before: Rect[] | null;
     nodes: PictureNodes;
     extents: ScrollFreeExtents;
+    commit?: () => void;
   } | null {
     const changed = this.scene.changesSince(previousScene);
     const before = snapshot?.nodes;
@@ -3272,56 +3373,111 @@ export class SkiaTree {
       return null;
     }
     const scrollSizes = new Map(snapshot.scrollSizes);
-    const current = this.#laidOutNodes(scrollSizes);
-    const nodes = current.nodes;
+    const thenScene = snapshot.scene;
+    const fastLayoutChanged =
+      this.layout instanceof EngineSceneLayout &&
+      snapshot.layout === this.layout &&
+      snapshot.nodeRevision !== undefined &&
+      thenScene !== undefined
+        ? this.layout.changesSince(snapshot.nodeRevision)
+        : null;
+    const current = fastLayoutChanged !== null ? snapshot : this.#laidOutNodes(scrollSizes);
     const extents = this.#extentMap();
     const affected = new Set(changed);
-    for (const [id, now] of nodes) {
-      const was = before.get(id);
-      if (was === now || plainEqual(was, now)) continue;
-      // A pointer moving between a tile and its glyph flips the hovered flag
-      // of nodes whose pixels never read it; like the layout delta's path,
-      // those are not damage (checked only when that flag moved, so a resize
-      // pays nothing). Root opacity is not excluded here (`false`):
-      // this snapshot also serves pictures that draw the root's opacity.
-      if (
-        was &&
-        was.hovered !== now.hovered &&
-        !changed.has(id) &&
-        this.scene.has(id) &&
-        unpaintedLayoutMetadataOnly(this.scene.get(id).kind, false, was, now)
-      )
-        continue;
-      affected.add(id);
+    const currentNode = (id: WidgetId): LaidOutNode | undefined =>
+      fastLayoutChanged !== null
+        ? this.scene.has(id) && this.layout.has(id)
+          ? this.layout.scrollFree(id)
+          : undefined
+        : current.nodes.get(id);
+    if (fastLayoutChanged !== null) {
+      for (const id of fastLayoutChanged) {
+        const now = currentNode(id);
+        const was = before.get(id);
+        if (!now) {
+          if (was !== undefined) affected.add(id);
+          continue;
+        }
+        if (was === now || plainEqual(was, now)) continue;
+        if (
+          was &&
+          was.hovered !== now.hovered &&
+          !changed.has(id) &&
+          this.scene.has(id) &&
+          unpaintedLayoutMetadataOnly(this.scene.get(id).kind, false, was, now)
+        )
+          continue;
+        affected.add(id);
+      }
+    } else {
+      const nodes = current.nodes;
+      for (const [id, now] of nodes) {
+        const was = before.get(id);
+        if (was === now || plainEqual(was, now)) continue;
+        // A pointer moving between a tile and its glyph flips the hovered flag
+        // of nodes whose pixels never read it; like the layout delta's path,
+        // those are not damage (checked only when that flag moved, so a resize
+        // pays nothing). Root opacity is not excluded here (`false`):
+        // this snapshot also serves pictures that draw the root's opacity.
+        if (
+          was &&
+          was.hovered !== now.hovered &&
+          !changed.has(id) &&
+          this.scene.has(id) &&
+          unpaintedLayoutMetadataOnly(this.scene.get(id).kind, false, was, now)
+        )
+          continue;
+        affected.add(id);
+      }
+      for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
     }
-    for (const id of before.keys()) if (!nodes.has(id)) affected.add(id);
     // A node the log names whose box and state are as they were changed only
     // which children it has (a windowed list's turnover): the children that
     // came and went are damage themselves, and it paints nothing new. A
     // reorder of the children it kept changes what paints over what; a
     // window frame (its one body) and a menu button (its caret beside an
     // icon child) read their children to paint themselves.
-    const thenScene = snapshot.scene,
-      nowScene = current.scene;
-    if (thenScene && nowScene)
+    if (thenScene && (fastLayoutChanged !== null || current.scene))
       for (const id of changed) {
         const then = thenScene.get(id),
-          now = nowScene.get(id),
           was = before.get(id);
+        if (!then || !was || !this.scene.has(id)) continue;
+        const live = this.scene.get(id);
+        const nowLaid = currentNode(id);
+        const nowEntry = fastLayoutChanged !== null ? live : current.scene?.get(id);
         if (
-          then &&
-          now &&
-          was &&
-          this.scene.has(id) &&
-          this.scene.get(id).kind !== "application-window" &&
-          !this.scene.get(id).state.semantics.hasPopup &&
-          then.state === now.state &&
-          then.children !== now.children &&
-          (was === nodes.get(id) || plainEqual(was, nodes.get(id))) &&
-          keptInOrder(then.children, now.children)
+          nowEntry &&
+          nowLaid &&
+          live.kind !== "application-window" &&
+          !live.state.semantics.hasPopup &&
+          then.state === nowEntry.state &&
+          then.children !== nowEntry.children &&
+          (was === nowLaid || plainEqual(was, nowLaid)) &&
+          keptInOrder(then.children, nowEntry.children)
         )
           affected.delete(id);
       }
+    const commit =
+      fastLayoutChanged !== null && thenScene !== undefined
+        ? () => {
+            const update = (id: WidgetId) => {
+              if (this.scene.has(id) && this.layout.has(id)) {
+                const node = this.scene.get(id);
+                snapshot.nodes.set(id, this.layout.scrollFree(id));
+                snapshot.parents.set(id, node.parent);
+                thenScene.set(id, { state: node.state, children: node.children });
+              } else {
+                snapshot.nodes.delete(id);
+                snapshot.parents.delete(id);
+                thenScene.delete(id);
+              }
+            };
+            for (const id of changed) update(id);
+            for (const id of fastLayoutChanged) if (!changed.has(id)) update(id);
+            snapshot.scrollSizes = scrollSizes;
+            snapshot.nodeRevision = this.layout.nodeRevision;
+          }
+        : undefined;
     const damage: Rect[] = [];
     const add = (extent: PaintExtent | undefined): boolean =>
       extent !== null && (extent === undefined || addBoundedDamage(damage, extent, maxArea));
@@ -3349,73 +3505,111 @@ export class SkiaTree {
     const newScroll = this.layout.scrollOffsets;
     const scrolled = !sameScroll(oldScroll, newScroll);
     const oldParent = (id: WidgetId) => snapshot.parents.get(id) ?? null;
-    const placedOld = (id: WidgetId, offsets: ReadonlyMap<WidgetId, ScrollOffset>) =>
-      placeExtent(
-        oldExtents.map.get(id),
-        scrollShift(id, oldParent, (at) => offsets.get(at)),
-      );
+    const zeroShift = { dx: 0, dy: 0 };
+    const oldShiftCacheOld = new Map<WidgetId, { dx: number; dy: number }>();
+    const oldShiftCacheNew = new Map<WidgetId, { dx: number; dy: number }>();
+    const cachedOldShift = (
+      id: WidgetId,
+      offsets: ReadonlyMap<WidgetId, ScrollOffset>,
+      cache: Map<WidgetId, { dx: number; dy: number }>,
+    ): { dx: number; dy: number } => {
+      if (!offsets.size) return zeroShift;
+      const parent = oldParent(id);
+      if (parent === null) return zeroShift;
+      let shift = cache.get(parent);
+      if (!shift) {
+        shift = scrollShift(id, oldParent, (at) => offsets.get(at));
+        cache.set(parent, shift);
+      }
+      return shift;
+    };
+    const placedOld = (
+      id: WidgetId,
+      offsets: ReadonlyMap<WidgetId, ScrollOffset>,
+      cache: Map<WidgetId, { dx: number; dy: number }>,
+    ) => placeExtent(oldExtents.map.get(id), cachedOldShift(id, offsets, cache));
     const placedNew = (id: WidgetId) =>
       this.layout.has(id)
         ? placeExtent(extents.map.get(id), this.layout.scrollShift(id))
         : undefined;
     // Each within its clipping ancestors then and now: rows a windowed list
-    // keeps beyond its viewport change without showing.
-    const oldClip = (id: WidgetId, offsets: ReadonlyMap<WidgetId, ScrollOffset>) =>
-      clipChain(
+    // keeps beyond its viewport change without showing. Both `clipChain` and
+    // `scrollShift` walk strict ancestors, so siblings share one cached entry.
+    const oldClipCacheOld = new Map<WidgetId, Rect | null>();
+    const oldClipCacheNew = new Map<WidgetId, Rect | null>();
+    const oldClip = (
+      id: WidgetId,
+      offsets: ReadonlyMap<WidgetId, ScrollOffset>,
+      shiftCache: Map<WidgetId, { dx: number; dy: number }>,
+      clipCache: Map<WidgetId, Rect | null>,
+    ): Rect | null => {
+      const parent = oldParent(id);
+      if (parent === null) return null;
+      if (clipCache.has(parent)) return clipCache.get(parent) ?? null;
+      const clip = clipChain(
         id,
         oldParent,
         (at) => before.get(at),
-        (at) => scrollShift(at, oldParent, (owner) => offsets.get(owner)),
+        (at) => cachedOldShift(at, offsets, shiftCache),
       );
+      clipCache.set(parent, clip);
+      return clip;
+    };
     const newParent = (at: WidgetId) => (this.scene.has(at) ? this.scene.get(at).parent : null);
-    const newClip = (id: WidgetId) =>
-      this.scene.has(id)
-        ? clipChain(
-            id,
-            newParent,
-            (at) => nodes.get(at),
-            (at) => this.layout.scrollShift(at),
-          )
-        : null;
+    const newClipCache = new Map<WidgetId, Rect | null>();
+    const newClip = (id: WidgetId): Rect | null => {
+      if (!this.scene.has(id)) return null;
+      const parent = this.scene.get(id).parent;
+      if (parent === null) return null;
+      if (newClipCache.has(parent)) return newClipCache.get(parent) ?? null;
+      const clip = clipChain(id, newParent, currentNode, (at) => this.layout.scrollShift(at));
+      newClipCache.set(parent, clip);
+      return clip;
+    };
     const barsFit = this.#scrollBarDamage(
       [...changed, ...affected],
       scrollSizes,
       affected,
-      (id, bar) =>
-        add(
-          addStale(
-            clipExtent(
-              placeExtent(bar, this.#shiftIn(id, snapshot, oldScroll)),
-              oldClip(id, oldScroll),
-            ),
-            clipExtent(
-              placeExtent(bar, this.#shiftIn(id, snapshot, newScroll)),
-              oldClip(id, newScroll),
-            ),
-          ),
-        ) &&
-        (!scrolled ||
+      (id, bar) => {
+        const atNew = scrolled
+          ? clipExtent(
+              placeExtent(bar, cachedOldShift(id, newScroll, oldShiftCacheNew)),
+              oldClip(id, newScroll, oldShiftCacheNew, oldClipCacheNew),
+            )
+          : undefined;
+        return (
           add(
-            clipExtent(
-              placeExtent(bar, this.#shiftIn(id, snapshot, newScroll)),
-              oldClip(id, newScroll),
+            addStale(
+              clipExtent(
+                placeExtent(bar, cachedOldShift(id, oldScroll, oldShiftCacheOld)),
+                oldClip(id, oldScroll, oldShiftCacheOld, oldClipCacheOld),
+              ),
+              atNew,
             ),
-          )) &&
-        add(clipExtent(placeExtent(bar, this.layout.scrollShift(id)), newClip(id))),
+          ) &&
+          (!scrolled || add(atNew)) &&
+          add(clipExtent(placeExtent(bar, this.layout.scrollShift(id)), newClip(id)))
+        );
+      },
     );
     if (!barsFit) {
       noteDamageDebug(this.scene.rootId, "full repaint", "scroll bars");
-      return { damage: null, before: null, nodes: current, extents };
+      return { damage: null, before: null, nodes: current, extents, commit };
     }
-    for (const id of affected)
+    for (const id of affected) {
+      const oldAtOld = clipExtent(
+        placedOld(id, oldScroll, oldShiftCacheOld),
+        oldClip(id, oldScroll, oldShiftCacheOld, oldClipCacheOld),
+      );
+      const oldAtNew = scrolled
+        ? clipExtent(
+            placedOld(id, newScroll, oldShiftCacheNew),
+            oldClip(id, newScroll, oldShiftCacheNew, oldClipCacheNew),
+          )
+        : undefined;
       if (
-        !add(
-          addStale(
-            clipExtent(placedOld(id, oldScroll), oldClip(id, oldScroll)),
-            clipExtent(placedOld(id, newScroll), oldClip(id, newScroll)),
-          ),
-        ) ||
-        (scrolled && !add(clipExtent(placedOld(id, newScroll), oldClip(id, newScroll)))) ||
+        !add(addStale(oldAtOld, oldAtNew)) ||
+        (scrolled && !add(oldAtNew)) ||
         !add(clipExtent(placedNew(id), newClip(id)))
       ) {
         if (damageDebugEnabled())
@@ -3424,12 +3618,19 @@ export class SkiaTree {
             kind: this.scene.has(id) ? this.scene.get(id).kind : "removed",
             affected: affected.size,
             maxArea,
-            before: placedOld(id, oldScroll),
+            before: placedOld(id, oldScroll, oldShiftCacheOld),
             after: placedNew(id),
           });
-        return { damage: null, before: null, nodes: current, extents };
+        return { damage: null, before: null, nodes: current, extents, commit };
       }
-    return { damage, before: stale.bounded ? stale.rects : null, nodes: current, extents };
+    }
+    return {
+      damage,
+      before: stale.bounded ? stale.rects : null,
+      nodes: current,
+      extents,
+      commit,
+    };
   }
 
   /** Where node-local invalidations paint, preserving distant regions, each
@@ -4315,6 +4516,7 @@ export class SkiaTree {
       before: Rect[] | null;
       nodes: PictureNodes;
       extents: ScrollFreeExtents;
+      commit?: () => void;
     } | null = null;
     // Pixels a scroll since the raster moves rather than repaints.
     let shift: { copies: ScrollCopy[]; views: Rect[] } | null = null;
@@ -4387,7 +4589,11 @@ export class SkiaTree {
           );
         }
       const maxArea = (width * height) / (scale * scale * 2);
-      sceneChange = this.#sceneDamage(previous.scene, maxArea);
+      if (scrolled && !this.#scrollExposedFits(oldScroll, scale, maxArea)) {
+        noteDamageDebug(this.scene.rootId, "full repaint", "scroll: damage area");
+      } else {
+        sceneChange = this.#sceneDamage(previous.scene, maxArea);
+      }
       if (sceneChange && sceneChange.damage !== null && scrolled) {
         const plan = this.#scrollShiftPlan(oldScroll, origin, scale);
         if (typeof plan === "string") {
@@ -4569,6 +4775,7 @@ export class SkiaTree {
             this.#pictureAtlasVersions.set(variant, version);
           this.#pictureAtlasCheckedRevision = this.#atlasCheckedAfter(drawnVariants);
           if (sceneChange) {
+            sceneChange.commit?.();
             this.#pictureInputs = plainClone(inputs);
             this.#pictureScroll = this.layout.scrollOffsets;
             this.#pictureHitRevision = this.hitRevision;
@@ -4595,6 +4802,7 @@ export class SkiaTree {
       }
     }
     if (reuse && sceneChange) {
+      sceneChange.commit?.();
       this.#pictureInputs = plainClone(inputs);
       this.#pictureScroll = this.layout.scrollOffsets;
       this.#pictureHitRevision = this.hitRevision;
@@ -5284,6 +5492,7 @@ export class SkiaTree {
     this.#displayListMasks = masks;
     this.#displayListAtlasVersions = atlasVersions;
     this.#displayListInputs = plainClone(inputs);
+    change.commit?.();
     this.#listSnapshot = { ...change.snapshot, left: this.left, top: this.top };
     // The record was a full paint: the painter's animating set is now this
     // instant's.
@@ -5327,6 +5536,7 @@ export class SkiaTree {
       extents: ScrollFreeExtents;
       scroll: ReadonlyMap<WidgetId, ScrollOffset>;
     };
+    commit?: () => void;
   } {
     const scroll = this.layout.scrollOffsets;
     const unbounded = (reason: string) => {
@@ -5374,7 +5584,7 @@ export class SkiaTree {
     if (!change) return unbounded("scene log or snapshot");
     const fresh = { nodes: change.nodes, extents: change.extents, scroll };
     const damage = change.damage;
-    if (damage === null) return { damage: null, snapshot: fresh };
+    if (damage === null) return { damage: null, snapshot: fresh, commit: change.commit };
     // The painter reads these directly (a link's hover, a scrollbar's hover,
     // an editor's focus): their nodes repaint whether or not they relaid.
     let bounded = addInteractionDamage(
@@ -5398,9 +5608,9 @@ export class SkiaTree {
         }
     if (!bounded) {
       noteDamageDebug(root, "display list bounds", "interaction or animating extent");
-      return { damage: null, snapshot: fresh };
+      return { damage: null, snapshot: fresh, commit: change.commit };
     }
-    return { damage, snapshot: fresh };
+    return { damage, snapshot: fresh, commit: change.commit };
   }
   /** Where the animating nodes paint, as at most a few disjoint rects in the
    *  tree's coordinates (merged as window damage is: `addBoundedDamage`), or
@@ -9729,10 +9939,7 @@ export class SkiaWidgetRenderer
       const uy = point.y - shiftY;
       if (!transformed && hitExtents !== null) {
         const bound = hitExtents.get(id);
-        if (
-          bound &&
-          (ux < bound.left || ux >= bound.right || uy < bound.top || uy >= bound.bottom)
-        )
+        if (bound && (ux < bound.left || ux >= bound.right || uy < bound.top || uy >= bound.bottom))
           return;
       }
       const cannotInput = inputBlocked || node.state.control.enabled === false;
@@ -9829,23 +10036,11 @@ export class SkiaWidgetRenderer
       const childShiftY = ownScroll ? shiftY - ownScroll.top : shiftY;
       const children =
         !nextTransformed && hitIndex !== null && node.children.length > 8
-          ? (hitIndex.childrenAt(
-              tree.scene,
-              id,
-              local.x - childShiftX,
-              local.y - childShiftY,
-            ) ?? tree.scene.paintChildren(id))
+          ? (hitIndex.childrenAt(tree.scene, id, local.x - childShiftX, local.y - childShiftY) ??
+            tree.scene.paintChildren(id))
           : tree.scene.paintChildren(id);
       for (const child of children)
-        visit(
-          child,
-          local,
-          pointerBlocked,
-          cannotInput,
-          childShiftX,
-          childShiftY,
-          nextTransformed,
-        );
+        visit(child, local, pointerBlocked, cannotInput, childShiftX, childShiftY, nextTransformed);
     };
     visit(tree.scene.rootId, { x, y }, false, false, 0, 0, false);
     noteHitWalk(visited, timed ? performance.now() - started : 0);

@@ -409,6 +409,8 @@ interface StructureDelta {
   readonly left: ReadonlySet<WidgetId>;
 }
 const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set() };
+const EMPTY_NODE_IDS: ReadonlySet<WidgetId> = new Set();
+const NODE_CHANGE_LOG_LIMIT = 64;
 
 function sameBoxes(
   a: readonly EngineLayoutBox[] | undefined,
@@ -478,6 +480,10 @@ export class EngineSceneLayout implements LaidOutScene {
   #geometryRevision = 0;
   #boxRevision = 0;
   #nodeRevision = 0;
+  readonly #nodeChanges: Array<{
+    readonly revision: number;
+    readonly ids: ReadonlySet<WidgetId> | null;
+  }> = [];
   /**
    * The style pass, remembered per node (#1991). A node's resolved style is
    * reused while everything it was resolved from is the same: its own state
@@ -644,6 +650,31 @@ export class EngineSceneLayout implements LaidOutScene {
   scrollShift(id: WidgetId): { dx: number; dy: number } {
     return this.#placement.shift(id);
   }
+  /** The nodes whose scroll-free `LaidOutNode` changed since `nodeRevision`,
+   *  or null when a full pass ran or the revision fell off the ring buffer. */
+  changesSince(revision: number): ReadonlySet<WidgetId> | null {
+    if (revision === this.#nodeRevision) return EMPTY_NODE_IDS;
+    if (revision > this.#nodeRevision) return null;
+    const log = this.#nodeChanges;
+    const first = log[0];
+    if (!first || first.revision > revision + 1) return null;
+    const merged = new Set<WidgetId>();
+    let expected = revision + 1;
+    for (const entry of log) {
+      if (entry.revision < expected) continue;
+      if (entry.revision !== expected || entry.ids === null) return null;
+      for (const id of entry.ids) merged.add(id);
+      expected++;
+    }
+    return expected === this.#nodeRevision + 1 ? merged : null;
+  }
+
+  #recordNodeChanges(ids: ReadonlySet<WidgetId> | null): void {
+    this.#nodeRevision++;
+    this.#nodeChanges.push({ revision: this.#nodeRevision, ids });
+    if (this.#nodeChanges.length > NODE_CHANGE_LOG_LIMIT) this.#nodeChanges.shift();
+  }
+
   /** Whether `id` was laid out by the last flush. */
   has(id: WidgetId): boolean {
     return !this.#disposed && this.#output.has(id);
@@ -837,7 +868,7 @@ export class EngineSceneLayout implements LaidOutScene {
     )
       this.#geometryRevision++;
     if (!count) {
-      if (this.#output.size) this.#nodeRevision++;
+      if (this.#output.size) this.#recordNodeChanges(null);
       this.#rawOutput.clear();
       this.#rawStyles.clear();
       this.#rawOrigins.clear();
@@ -2388,6 +2419,7 @@ export class EngineSceneLayout implements LaidOutScene {
         let heightsBefore: Map<WidgetId, number> | null = null;
         if (inPlace) {
           projected = previousProjected;
+          const passChanged = new Set<WidgetId>(structure.left);
           const inline = (id: WidgetId) => inlineContexts.has(id) || inlineDescendants.has(id);
           const compare = (before: LaidOutNode | undefined, after: LaidOutNode) => {
             if (before === after) return;
@@ -2402,6 +2434,7 @@ export class EngineSceneLayout implements LaidOutScene {
               reshape = true;
               continue;
             }
+            passChanged.add(id);
             compare(projected.get(id), after);
             projected.set(id, after);
           }
@@ -2423,19 +2456,27 @@ export class EngineSceneLayout implements LaidOutScene {
               if (height !== null) inlineHeights.set(id, height);
               else inlineHeights.delete(id);
             }
-            for (const [id, before] of shaped) compare(before, layoutEntry(projected, id));
+            for (const [id, before] of shaped) {
+              const after = layoutEntry(projected, id);
+              if (after !== before) passChanged.add(id);
+              compare(before, after);
+            }
           } else if (reshape)
             for (const [id] of journal)
               if (inline(id)) {
                 const after = layoutEntry(next, id);
+                passChanged.add(id);
                 compare(projected.get(id), after);
                 projected.set(id, after);
               }
           for (const [id, before] of viewportsBefore)
-            if (!plainEqual(before, viewportRects.get(id))) movedInPlace = metricsInPlace = true;
-          if (journal.size || structure.left.size) this.#nodeRevision++;
+            if (!plainEqual(before, viewportRects.get(id))) {
+              passChanged.add(id);
+              movedInPlace = metricsInPlace = true;
+            }
+          if (journal.size || structure.left.size) this.#recordNodeChanges(passChanged);
         } else {
-          this.#nodeRevision++;
+          this.#recordNodeChanges(null);
           projected = new Map(next);
           if (environment.inlineParagraph)
             for (const id of inlineContexts) {
@@ -2601,6 +2642,7 @@ export class EngineSceneLayout implements LaidOutScene {
       // layout made in place has already written over the last one.
       this.#settled = null;
       this.#since = null;
+      this.#nodeChanges.length = 0;
       if (wroteInPlace) {
         this.#rawOutput = new Map();
         this.#rawStyles = new Map();
@@ -3441,6 +3483,7 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#rawStyles.clear();
     this.#rawOrigins.clear();
     this.#output.clear();
+    this.#nodeChanges.length = 0;
     this.#placement.forgetAll();
     this.#forgetStyles();
     this.#disposed = true;

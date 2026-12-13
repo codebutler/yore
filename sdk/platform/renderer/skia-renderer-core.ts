@@ -7595,6 +7595,13 @@ export class SkiaWidgetRenderer
       presentation: WidgetId | null;
     }
   >();
+  /** Fractional backing-pixel remainder of wheel scrolling per tree: wheel
+   *  steps snap to whole backing pixels so the cached raster can shift-copy,
+   *  and the carried remainder preserves total travel without drift. */
+  readonly #wheelResiduals = new WeakMap<
+    SkiaTree,
+    { scale: number; x: number; y: number; dirX: number; dirY: number }
+  >();
   readonly #preparedPath = new WeakMap<
     SkiaTree,
     {
@@ -11442,6 +11449,73 @@ export class SkiaWidgetRenderer
     }
     // Which scroller takes the rest, and how far, is the shared scroll
     // policy's (#1505); this tree only reports and realizes offsets.
+    // Snap pixel/line wheel travel to whole backing pixels (carrying the
+    // fractional remainder) so trackpad flings copy the cached raster instead
+    // of falling back to full repaints on sub-pixel deltas.
+    const scale = tree.target.scale;
+    const validLine =
+      unit === "line" &&
+      sample.lineStep !== undefined &&
+      Number.isFinite(sample.lineStep) &&
+      sample.lineStep > 0;
+    if (
+      !keys.ctrl &&
+      scale > 0 &&
+      Number.isFinite(scale) &&
+      (unit === "pixel" || validLine) &&
+      (sample.deltaX !== 0 || sample.deltaY !== 0)
+    ) {
+      const factor = validLine ? (sample.lineStep as number) : 1;
+      const rawX = sample.deltaX * factor;
+      const rawY = sample.deltaY * factor;
+      let rem = this.#wheelResiduals.get(tree);
+      if (!rem || rem.scale !== scale) {
+        rem = { scale, x: 0, y: 0, dirX: 0, dirY: 0 };
+        this.#wheelResiduals.set(tree, rem);
+      }
+      const dirX = Math.sign(rawX);
+      const dirY = Math.sign(rawY);
+      const carryX = dirX !== 0 && dirX !== rem.dirX ? 0 : rem.x;
+      const carryY = dirY !== 0 && dirY !== rem.dirY ? 0 : rem.y;
+      const totalX = rawX === 0 ? 0 : rawX + carryX;
+      const totalY = rawY === 0 ? 0 : rawY + carryY;
+      const snappedX = rawX === 0 ? 0 : Math.round(totalX * scale) / scale;
+      const snappedY = rawY === 0 ? 0 : Math.round(totalY * scale) / scale;
+      if (snappedX === 0 && snappedY === 0) {
+        if (dirX !== 0) {
+          rem.x = totalX;
+          rem.dirX = dirX;
+        }
+        if (dirY !== 0) {
+          rem.y = totalY;
+          rem.dirY = dirY;
+        }
+        return false;
+      }
+      const moved = tree.inputs.wheel({
+        id: hit,
+        deltaX: snappedX,
+        deltaY: snappedY,
+        unit: "pixel",
+        modifiers: keys,
+      });
+      if (moved) {
+        if (dirX !== 0) {
+          rem.x = totalX - snappedX;
+          rem.dirX = dirX;
+        }
+        if (dirY !== 0) {
+          rem.y = totalY - snappedY;
+          rem.dirY = dirY;
+        }
+      } else {
+        rem.x = 0;
+        rem.y = 0;
+        rem.dirX = 0;
+        rem.dirY = 0;
+      }
+      return moved;
+    }
     return tree.inputs.wheel({
       id: hit,
       deltaX: sample.deltaX,

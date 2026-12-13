@@ -16,8 +16,8 @@ export const TileGridTileNeededEvent = defineValue("TileGridTileNeededEvent", {
     source: t.typeParam("T", t.optional(t.handle(classRef("TileGrid")))),
   },
   fieldDocs: {
-    id: "Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.",
-    tile: "Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.",
+    id: "Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.",
+    tile: "Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.",
     source: "The object the event happened to: the one whose handler or block it is.",
   },
 });

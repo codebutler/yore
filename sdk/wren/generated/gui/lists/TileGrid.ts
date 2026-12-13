@@ -4,6 +4,7 @@
 import { ctor, defineClass, event, method, prop } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { TileGridTileNeededEvent } from "./TileGridTileNeededEvent.ts";
+import { TileGridTileRecycleEvent } from "./TileGridTileRecycleEvent.ts";
 import { Widget } from "../toolkit/Widget.ts";
 
 export const TileGrid = defineClass("TileGrid", {
@@ -83,7 +84,11 @@ export const TileGrid = defineClass("TileGrid", {
   events: {
     TileNeeded: event(
       { e: t.value(TileGridTileNeededEvent) },
-      "Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.",
+      "Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.",
+    ),
+    TileRecycle: event(
+      { e: t.value(TileGridTileRecycleEvent) },
+      "Rebinds a tile that left the window to a new id instead of disposing and rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is available to reuse; `onTileRecycle` updates the existing tile widget in place. Set this alongside `onTileNeeded` before `keys`.",
     ),
   },
 });

@@ -69,6 +69,7 @@ export class TileWindow<T> {
     readonly items: () => readonly T[],
     readonly make: (record: T) => Widget,
     readonly drop: (record: T) => void,
+    readonly recycle?: () => ((content: Widget, next: T, previous: T) => void) | undefined,
   ) {}
 
   columns(): number {
@@ -135,7 +136,8 @@ export class TileWindow<T> {
     this.sizeSpacer();
     const items = this.items();
     const columns = this.columns();
-    this.#followScroll();
+    const step = this.#followScroll();
+    const rebind = this.recycle?.();
     const overscan =
       this.overscan === null
         ? { before: 1, after: 2 }
@@ -165,6 +167,7 @@ export class TileWindow<T> {
     // Tiles that left the window and wait for a later render to dispose
     // them. One whose record is no longer the model's goes at once.
     const leaving: TileFrame<T>[] = [];
+    const recyclable: TileFrame<T>[] = [];
     const toRemove: TileFrame<T>[] = [];
     // A window with no overscan keeps exactly what it shows.
     let retire = this.overscan ? RETIRE_ROWS * columns : Infinity;
@@ -173,6 +176,7 @@ export class TileWindow<T> {
       const current = items[entry.index] === entry.record;
       if (current && entry.index >= start && entry.index < end) retained.set(entry.index, entry);
       else if (current && this.#held.has(entry.record)) held.push(entry);
+      else if (rebind && current && entry.content.lifecycle !== "disposed") recyclable.push(entry);
       else if (current && retire <= 0) leaving.push(entry);
       else {
         retire--;
@@ -180,6 +184,8 @@ export class TileWindow<T> {
         toRemove.push(entry);
       }
     }
+    if (recyclable.length > 1) recyclable.sort((a, b) => a.index - b.index);
+    let poolHead = 0;
     // Never more waiting than the window itself holds: a long fling leaves
     // a viewport behind on every step.
     while (leaving.length > end - start) {
@@ -228,29 +234,80 @@ export class TileWindow<T> {
           }
           prefetch--;
         }
-        const content = timeTurn("tiles.make", () => this.make(record));
-        const frame = new Box().absolute().w(this.width).child(content);
-        if (this.height === null) {
-          frame.onResize((event) => {
-            if (
-              this.height !== null ||
-              event.id !== frame.id ||
-              event.height + this.gap <= this.rowHeight
-            )
-              return;
-            this.rowHeight = event.height + this.gap;
-            this.render();
-          });
+        if (rebind && poolHead < recyclable.length) {
+          // Reuse the farthest-away leaving tile so a brief reversal keeps
+          // nearby rows intact; keep its frame attached to avoid child-list
+          // mutations, Yoga restructuring, and widget disposal churn.
+          const recycled = this.#leadDown ? requiredItem(recyclable, poolHead++) : recyclable.pop();
+          if (!recycled) throw new Error("TileWindow recycle pool unexpectedly empty");
+          (recycled.frame._root ?? recycled.frame._detachedRoot)?.cancelInput(recycled.frame);
+          if (
+            recycled.frame.lifecycle !== "disposed" &&
+            recycled.content.lifecycle !== "disposed"
+          ) {
+            const previous = recycled.record;
+            recycled.record = record;
+            recycled.index = index;
+            timeTurn("tiles.recycle", () => {
+              rebind(recycled.content, record, previous);
+            });
+            noteTurn("tiles.recycled");
+            this.#place(recycled, columns);
+            entry = recycled;
+          }
         }
-        entry = { frame, content, record, index };
-        // Place before attaching to the spacer so admission sees final
-        // geometry without invalidating its snapshot or queuing layout patches.
-        this.#place(entry, columns);
-        addedFrames.push(frame);
+        if (!entry) {
+          const content = timeTurn("tiles.make", () => this.make(record));
+          const frame = new Box().absolute().w(this.width).child(content);
+          if (this.height === null) {
+            frame.onResize((event) => {
+              if (
+                this.height !== null ||
+                event.id !== frame.id ||
+                event.height + this.gap <= this.rowHeight
+              )
+                return;
+              this.rowHeight = event.height + this.gap;
+              this.render();
+            });
+          }
+          entry = { frame, content, record, index };
+          // Place before attaching to the spacer so admission sees final
+          // geometry without invalidating its snapshot or queuing layout patches.
+          this.#place(entry, columns);
+          addedFrames.push(frame);
+        }
       } else {
         this.#place(entry, columns);
       }
       this.frames.push(entry);
+    }
+    if (rebind && poolHead < recyclable.length) {
+      // Keep unused pool tiles parked while actively scrolling or while
+      // deferred prefetch rows remain so subsequent steps recycle them
+      // without dispose/create churn; retire excess on quiet renders.
+      let poolRetire = !this.overscan
+        ? Infinity
+        : step !== 0 || deferred > 0
+          ? 0
+          : RETIRE_ROWS * columns;
+      const startIndex = this.#leadDown ? poolHead : recyclable.length - 1;
+      const delta = this.#leadDown ? 1 : -1;
+      for (let i = startIndex; this.#leadDown ? i < recyclable.length : i >= poolHead; i += delta) {
+        const entry = requiredItem(recyclable, i);
+        if (poolRetire <= 0) leaving.push(entry);
+        else {
+          poolRetire--;
+          noteTurn("tiles.disposed");
+          toRemove.push(entry);
+        }
+      }
+      while (leaving.length > end - start) {
+        const entry = leaving.shift();
+        if (!entry) break;
+        noteTurn("tiles.disposed");
+        toRemove.push(entry);
+      }
     }
     this.frames.sort((a, b) => a.index - b.index);
     for (const entry of held) {
@@ -289,18 +346,19 @@ export class TileWindow<T> {
     }
   }
 
-  #followScroll(): void {
+  #followScroll(): number {
     const step = this.#lastTop === null ? 0 : this.scrollTop - this.#lastTop;
     this.#lastTop = this.scrollTop;
     // A window without overscan prefetches nothing, a lead included.
     if (!this.overscan) this.#lead = 0;
-    if (!step || !this.overscan) return;
+    if (!step || !this.overscan) return step;
     const down = step > 0;
     // The fixed overscan already covers a slow scroll; lead only past it.
     const reach = Math.abs(step) * LEAD_STEPS - this.overscan;
     const lead = Math.min(this.viewportHeight, Math.max(0, reach));
     this.#lead = down === this.#leadDown ? Math.max(lead, this.#lead * 0.75) : lead;
     this.#leadDown = down;
+    return step;
   }
 
   #place(entry: TileFrame<T>, columns: number): void {

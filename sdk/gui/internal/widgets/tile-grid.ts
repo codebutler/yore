@@ -36,6 +36,7 @@ function pixels(value: number, positive = false): number {
 export class TileGrid extends Widget {
   #items: TileRecord[] = [];
   readonly #needed = new HandlerSlot<(id: string, tile: Widget) => void>();
+  readonly #recycle = new HandlerSlot<(id: string, tile: Widget) => void>();
   readonly #window: TileWindow<TileRecord> = new TileWindow<TileRecord>(
     this,
     () => this.#items,
@@ -58,6 +59,15 @@ export class TileGrid extends Widget {
     (record) => {
       record.content?.dispose();
       record.content = null;
+    },
+    () => {
+      const handler = this.#recycle.get();
+      if (!handler) return undefined;
+      return (content, next, previous) => {
+        if (previous.content === content) previous.content = null;
+        next.content = content;
+        handler(next.id, content);
+      };
     },
   );
 
@@ -137,11 +147,21 @@ export class TileGrid extends Widget {
     return this.#window.columns();
   }
 
-  /** Fills each realized tile. Content is disposed when it leaves the window;
-   * keep selection and other item state in the model. Set this before `keys`. */
+  /** Fills each realized tile. Content is disposed when it leaves the window
+   * unless `onTileRecycle` rebinds it; keep selection and other item state in
+   * the model. Set this before `keys`. */
   onTileNeeded(handler: (id: string, tile: Widget) => void): this {
     this.#needed.set(handler);
     return this.keys(this.#items.map((record) => record.id));
+  }
+
+  /** Rebinds a tile that left the window to a new id instead of disposing and
+   * rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is
+   * available to reuse; `onTileRecycle` updates the existing tile widget in
+   * place. Set this alongside `onTileNeeded` before `keys`. */
+  onTileRecycle(handler: (id: string, tile: Widget) => void): this {
+    this.#recycle.set(handler);
+    return this;
   }
 
   /** Replaces the model with unique keys. Only nearby tiles ask for content. */

@@ -891,6 +891,11 @@ export const membersTileGrid = (o: M.TileGrid): ClassImpl<typeof D.TileGrid> => 
           fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
         });
       },
+      TileRecycle: (fire) => {
+        o.onTileRecycle((p0, p1) => {
+          fire({ e: { id: p0, tile: wrapWidget.wrap(p1) } });
+        });
+      },
     },
   };
 };

@@ -336,3 +336,30 @@ test("TileGrid retires the tiles a jump left behind a few rows at a time", async
     mounted.dispose();
   }
 });
+
+test("fixed-height TileGrid frames register no resize observers and place tiles before attach", () => {
+  const grid = new TileGrid().tileSize(32, 32).tileGap(4).tileInset(8).overscan(36).keys(keys(500));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-batch");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+    mounted.flush();
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes.length).toBeGreaterThan(0);
+    for (const frame of spacer.childNodes)
+      expect(widgetKernel(frame).state.interactions.resize).toBeUndefined();
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: grid.id, top: 72, left: 0, width: 320, height: 4500 });
+    mounted.flush();
+    const patches = renderer.batches.flat();
+    // Newly created tile frames are positioned before attachment, so the batch
+    // carries a single children update on the spacer and no post-attach layout
+    // patches for those frames.
+    const childrenPatches = patches.filter((p) => p.type === "children" && p.id === spacer.id);
+    expect(childrenPatches).toHaveLength(1);
+    const frameIds = new Set(spacer.childNodes.map((child) => child.id));
+    expect(patches.filter((p) => p.type === "layout" && frameIds.has(p.id))).toHaveLength(0);
+  } finally {
+    mounted.dispose();
+  }
+});

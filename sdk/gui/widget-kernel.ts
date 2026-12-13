@@ -2042,7 +2042,36 @@ export class WidgetNode {
     for (const child of incoming) batch.admitted.add(child);
     this.#childBatch = batch;
     try {
-      for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
+      const removing = this.childNodes.filter((child) => !keep.has(child));
+      if (removing.length === 1) {
+        const only = removing[0];
+        if (only) this.remove(only);
+      } else if (removing.length > 1) {
+        const removingSet = new Set(removing);
+        for (const child of removing) {
+          if (child.parent !== this) continue;
+          if ((this._root ?? this._detachedRoot)?.cancelInput(child))
+            this.#childBatch?.admitted.clear();
+        }
+        const detached: WidgetNode[] = [];
+        let kept = 0;
+        for (const child of this.childNodes) {
+          if (removingSet.has(child)) detached.push(child);
+          else this.childNodes[kept++] = child;
+        }
+        if (detached.length) {
+          this.#staleSnapshot();
+          this.childNodes.length = kept;
+          const detachedRoot = this._root ?? this._detachedRoot;
+          for (const child of detached) {
+            bumpAttachmentGeneration(child);
+            child.parent = null;
+            setDetachedRoot(child, detachedRoot);
+            setLifecycle(child, "detached");
+          }
+          this.#queueChildren();
+        }
+      }
       // A bulk replacement commonly keeps most old siblings and appends new
       // ones. Attach the newcomers, then order the list once; repeatedly
       // inserting the kept siblings searches and splices the same large list.
@@ -4433,8 +4462,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
       this.#buttonKeyOperations.delete(patch.id);
-      for (const key of this.#coalesced.keys()) {
-        if (key.startsWith(`${String(patch.id)}:`)) this.#coalesced.delete(key);
+      if (this.#coalesced.size) {
+        const prefix = `${String(patch.id)}:`;
+        this.#coalesced.delete(`${prefix}layout`);
+        this.#coalesced.delete(`${prefix}paint`);
+        this.#coalesced.delete(`${prefix}content`);
+        this.#coalesced.delete(`${prefix}control`);
+        this.#coalesced.delete(`${prefix}semantics`);
+        this.#coalesced.delete(`${prefix}interactions`);
+        this.#coalesced.delete(`${prefix}children`);
       }
       for (const release of this.#orderedReleases.get(patch.id) ?? [])
         this.#cancelledReleases.add(release);

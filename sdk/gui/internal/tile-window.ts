@@ -165,6 +165,7 @@ export class TileWindow<T> {
     // Tiles that left the window and wait for a later render to dispose
     // them. One whose record is no longer the model's goes at once.
     const leaving: TileFrame<T>[] = [];
+    const toRemove: TileFrame<T>[] = [];
     // A window with no overscan keeps exactly what it shows.
     let retire = this.overscan ? RETIRE_ROWS * columns : Infinity;
     for (const entry of this.frames) {
@@ -176,7 +177,7 @@ export class TileWindow<T> {
       else {
         retire--;
         noteTurn("tiles.disposed");
-        this.#remove(entry);
+        toRemove.push(entry);
       }
     }
     // Never more waiting than the window itself holds: a long fling leaves
@@ -185,7 +186,7 @@ export class TileWindow<T> {
       const entry = leaving.shift();
       if (!entry) break;
       noteTurn("tiles.disposed");
-      this.#remove(entry);
+      toRemove.push(entry);
     }
     noteTurn("tiles.kept", retained.size);
     this.frames = [];
@@ -215,6 +216,7 @@ export class TileWindow<T> {
       prefetch = PREFETCH_ROWS * columns;
     }
     let deferred = 0;
+    const addedFrames: Box[] = [];
     for (const index of indexes) {
       const record = requiredItem(items, index);
       let entry = retained.get(index);
@@ -228,20 +230,26 @@ export class TileWindow<T> {
         }
         const content = timeTurn("tiles.make", () => this.make(record));
         const frame = new Box().absolute().w(this.width).child(content);
-        frame.onResize((event) => {
-          if (
-            this.height !== null ||
-            event.id !== frame.id ||
-            event.height + this.gap <= this.rowHeight
-          )
-            return;
-          this.rowHeight = event.height + this.gap;
-          this.render();
-        });
+        if (this.height === null) {
+          frame.onResize((event) => {
+            if (
+              this.height !== null ||
+              event.id !== frame.id ||
+              event.height + this.gap <= this.rowHeight
+            )
+              return;
+            this.rowHeight = event.height + this.gap;
+            this.render();
+          });
+        }
         entry = { frame, content, record, index };
-        this.spacer.child(frame);
+        // Place before attaching to the spacer so admission sees final
+        // geometry without invalidating its snapshot or queuing layout patches.
+        this.#place(entry, columns);
+        addedFrames.push(frame);
+      } else {
+        this.#place(entry, columns);
       }
-      this.#place(entry, columns);
       this.frames.push(entry);
     }
     this.frames.sort((a, b) => a.index - b.index);
@@ -254,15 +262,30 @@ export class TileWindow<T> {
       this.#place(entry, columns);
       this.frames.push(entry);
     }
+    // Apply removals and additions in one child-list batch while keeping
+    // retained frames in their existing order (preserves `keptInOrder` for
+    // incremental damage and Yoga child reuse), then dispose detached frames.
+    if (toRemove.length || addedFrames.length) {
+      const removedFrames = new Set<unknown>(toRemove.map((entry) => entry.frame));
+      const nextChildren = this.spacer.childNodes.filter((child) => !removedFrames.has(child));
+      for (const frame of addedFrames) nextChildren.push(frame);
+      this.spacer.replaceChildren(nextChildren);
+      for (const entry of toRemove) this.#remove(entry);
+    }
     if (this.#more !== null) clearTimeout(this.#more);
     this.#more = null;
     if (deferred || leaving.length) {
       noteTurn("tiles.deferred", deferred);
       noteTurn("tiles.leaving", leaving.length);
+      // Measure FOLLOW_UP_MS after this turn finishes (not from inside the
+      // scroll handler) so a slow turn cannot expire the follow-up timer and
+      // flush stale prefetch/retire work before the next turn's wheel arrives.
       this.#more = setTimeout(() => {
-        this.#more = null;
-        this.render();
-      }, FOLLOW_UP_MS);
+        this.#more = setTimeout(() => {
+          this.#more = null;
+          this.render();
+        }, FOLLOW_UP_MS);
+      }, 0);
     }
   }
 

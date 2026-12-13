@@ -11452,12 +11452,14 @@ export class SkiaWidgetRenderer
     // again. What is left over is carried to the next wheel, so slow
     // scrolling still adds up; turning round drops it.
     const step = unit === "pixel" ? 1 : unit === "line" ? sample.lineStep : undefined;
-    if (step === undefined)
+    // A zoom wheel (Ctrl) is the host's, and scrolls nothing here.
+    if (step === undefined || keys.ctrl)
       return tree.inputs.wheel({
         id: hit,
         deltaX: sample.deltaX,
         deltaY: sample.deltaY,
         unit,
+        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
         modifiers: keys,
       });
     const scale = tree.target.scale,

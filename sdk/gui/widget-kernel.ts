@@ -1063,8 +1063,23 @@ export class WidgetNode {
     return this._lifecycle;
   }
 
+  /** This node's last snapshot, while nothing in its subtree has changed
+   *  since: no state, no child list. A children patch re-sends every child
+   *  its parent keeps; an unchanged one is sent as the same object, which a
+   *  renderer may recognize instead of comparing the subtree again (a
+   *  windowed grid keeps hundreds of tiles each time a row turns over).
+   *  Null here means null on every ancestor (`#staleSnapshot`). */
+  #snapshot: RenderSnapshot | null = null;
+
+  /** Something a snapshot of this node holds changed: its own state or its
+   *  child list. Every ancestor's snapshot holds it too. */
+  #staleSnapshot(): void {
+    for (let node: WidgetNode | null = this; node !== null && node.#snapshot; node = node.parent)
+      node.#snapshot = null;
+  }
+
   protected snapshot(): RenderSnapshot {
-    return {
+    return (this.#snapshot ??= {
       id: this.id,
       kind: this.kind,
       state: {
@@ -1076,7 +1091,7 @@ export class WidgetNode {
         interactions: { ...this.state.interactions },
       },
       children: this.childNodes.map((child) => child.snapshot()),
-    };
+    });
   }
 
   // Tooltip text remains accessible even before its floating surface opens.
@@ -1887,6 +1902,7 @@ export class WidgetNode {
       if (this._hosted) return;
       throw new Error(`widget ${String(this.id)} is disposed`);
     }
+    this.#staleSnapshot();
     merge(this.state.control, changes);
   }
 
@@ -1896,6 +1912,7 @@ export class WidgetNode {
       if (this._hosted) return;
       throw new Error(`widget ${String(this.id)} is disposed`);
     }
+    this.#staleSnapshot();
     merge(this.state.content, changes);
   }
 
@@ -1942,6 +1959,7 @@ export class WidgetNode {
     }
     if (oldParent) {
       const oldIndex = oldParent.childNodes.indexOf(child);
+      oldParent.#staleSnapshot();
       if (oldIndex >= 0) oldParent.childNodes.splice(oldIndex, 1);
       // The old parent's membership reconciliation runs before setRoot below.
       // Retire this subtree from its index now when it crosses roots.
@@ -1956,6 +1974,7 @@ export class WidgetNode {
     // Avoid scanning a growing sibling list for every new child in a bulk
     // replacement (a restored Glyphs grid has thousands of them).
     const existing = oldParent === this ? this.childNodes.indexOf(child) : -1;
+    this.#staleSnapshot();
     if (existing >= 0) this.childNodes.splice(existing, 1);
     const at = Math.max(0, Math.min(index, this.childNodes.length));
     this.childNodes.splice(at, 0, child);
@@ -2038,6 +2057,7 @@ export class WidgetNode {
           children.every((child) => child.parent === this && present.has(child))
         ) {
           let index = 0;
+          this.#staleSnapshot();
           for (const child of children) this.childNodes[index++] = child;
           this._root?.noteChildOrder(this);
           this.#queueChildren();
@@ -2063,6 +2083,7 @@ export class WidgetNode {
     if (child.parent !== this) return true;
     const currentIndex = this.childNodes.indexOf(child);
     if (currentIndex < 0) return true;
+    this.#staleSnapshot();
     this.childNodes.splice(currentIndex, 1);
     bumpAttachmentGeneration(child);
     child.parent = null;
@@ -2088,6 +2109,7 @@ export class WidgetNode {
       if (removing.has(child)) detached.push(child);
       else children[retained++] = child;
     }
+    this.#staleSnapshot();
     if (!detached.length) return;
     children.length = retained;
     for (const child of detached) {
@@ -2634,6 +2656,7 @@ export class WidgetNode {
       const parent = this.parent;
       this.parent = null;
       const index = parent.childNodes.indexOf(this);
+      parent.#staleSnapshot();
       if (index >= 0) parent.childNodes.splice(index, 1);
       root?.unindexSubtree(this);
       parent.#queueChildren();
@@ -2663,6 +2686,7 @@ export class WidgetNode {
       const parent = reattachedParent;
       this.parent = null;
       const index = parent.childNodes.indexOf(this);
+      parent.#staleSnapshot();
       if (index >= 0) parent.childNodes.splice(index, 1);
       parent.#queueChildren();
     }
@@ -2691,6 +2715,7 @@ export class WidgetNode {
     if (this._root?.updateSliderState(this, patch)) return this;
     if (this._root?.updateCheckState(this, patch)) return this;
     invalidateTooltip(this);
+    this.#staleSnapshot();
     mergeStatePatch(this.state, patch);
     if (patch.type === "semantics" && "selected" in patch.changes)
       flagLog(
@@ -2967,6 +2992,7 @@ export class WidgetNode {
   }
 
   #queueChildren(reconcileChecks = true): void {
+    this.#staleSnapshot();
     const batch = this.#childBatch;
     if (batch) {
       batch.queued = true;

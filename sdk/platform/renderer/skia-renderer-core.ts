@@ -6528,6 +6528,11 @@ export class SkiaTree {
     // `layout` (a clock pair per measured paragraph otherwise).
     const budget = windowBudget();
     const rootId = this.scene.rootId;
+    // A document scroller's extent, which its bars are decided from.
+    const documentExtents = this.documentScrollerIds().map((id) => [
+      id,
+      this.documentScroller(id)?.scrollExtent ?? null,
+    ]);
     const environment: SceneLayoutEnvironment = {
       ...this.target.environment,
       presentationValues: () => ({
@@ -6651,13 +6656,8 @@ export class SkiaTree {
           ...this.documentScrollerIds(),
         ]),
         // What imageSize and scrollExtent answer from.
-        inputs: [
-          this.images.revision,
-          this.documentScrollerIds().map((id) => [
-            id,
-            this.documentScroller(id)?.scrollExtent ?? null,
-          ]),
-        ],
+        inputs: [this.images.revision, documentExtents],
+        extents: documentExtents,
       },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
@@ -7484,11 +7484,28 @@ function stageSliderSnapshot(
       state = { ...state, control, semantics };
     }
   }
-  return {
-    ...snapshot,
-    state,
-    children: snapshot.children.map((child) => stageSliderSnapshot(child, acceptedState, fresh)),
-  };
+  const children = sameOrMapped(snapshot.children, (child) =>
+    stageSliderSnapshot(child, acceptedState, fresh),
+  );
+  // An untouched subtree stays the object it was: the scene knows it by that.
+  return state === snapshot.state && children === snapshot.children
+    ? snapshot
+    : { ...snapshot, state, children };
+}
+
+/** `items` mapped, or `items` itself when the map changed none of them. */
+function sameOrMapped<T>(items: readonly T[], map: (item: T) => T): readonly T[] {
+  let mapped: T[] | null = null;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index] as T;
+    const next = map(item);
+    if (mapped) mapped.push(next);
+    else if (next !== item) {
+      mapped = items.slice(0, index);
+      mapped.push(next);
+    }
+  }
+  return mapped ?? items;
 }
 
 function stageCheckSnapshot(
@@ -7859,17 +7876,8 @@ export class SkiaWidgetRenderer
     // change log names its root, but descendants' image, mask and media
     // leases were released while it was away from this window.
     const reattached = new Set<WidgetId>();
-    const priorAttachment = new Map<WidgetId, boolean>();
-    const wasAttached = (id: WidgetId): boolean => {
-      const cached = priorAttachment.get(id);
-      if (cached !== undefined) return cached;
-      const parent = tree.scene.has(id) ? tree.scene.get(id).parent : null;
-      const attached = id === tree.scene.rootId || (parent !== null && wasAttached(parent));
-      priorAttachment.set(id, attached);
-      return attached;
-    };
     const findReattached = (snapshot: RenderSnapshot): void => {
-      if (!wasAttached(snapshot.id)) {
+      if (!attached(snapshot.id)) {
         reattached.add(snapshot.id);
         return;
       }
@@ -7878,7 +7886,12 @@ export class SkiaWidgetRenderer
     for (const snapshot of inserted) findReattached(snapshot);
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
-        return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
+        return {
+          ...patch,
+          children: patch.children.map((child) =>
+            kept.has(child) ? child : copyWindowFramePaperSnapshot(child),
+          ),
+        };
       if (patch.type === "content" && "windowPaper" in patch.changes) {
         const { windowPaper, ...changes } = patch.changes;
         return {
@@ -7903,7 +7916,7 @@ export class SkiaWidgetRenderer
       for (const child of snapshot.children) collectKinds(child);
     };
     for (const patch of patches)
-      if (patch.type === "children") for (const child of patch.children) collectKinds(child);
+      if (patch.type === "children") for (const child of arriving(patch)) collectKinds(child);
     for (const patch of patches) {
       if (
         patch.type === "content" &&
@@ -7928,7 +7941,7 @@ export class SkiaWidgetRenderer
       }
       if (patch.type === "layout") validateGridAutoFillLayoutInput(patch.changes);
       if (patch.type === "children")
-        for (const child of patch.children) {
+        for (const child of arriving(patch)) {
           validateGridAutoFillSnapshot(child);
           validateSkiaWindowPaperScope(child, tree.scene.rootId);
         }
@@ -7954,6 +7967,7 @@ export class SkiaWidgetRenderer
     for (const patch of patches) {
       if (patch.type === "children") {
         const children = patch.children.map((child) => {
+          if (kept.has(child)) return child;
           const collect = (snapshot: RenderSnapshot): void => {
             kinds.set(snapshot.id, snapshot.kind);
             for (const nested of snapshot.children) collect(nested);
@@ -8266,6 +8280,9 @@ export class SkiaWidgetRenderer
     for (const patch of patches) {
       if (patch.type === "children") {
         const children = patch.children.map((child) => {
+          // The scene's own subtree, object for object: no slider is in it
+          // (a staged slider is never the object the widget sent).
+          if (tree.scene.holds(child)) return child;
           const collect = (snapshot: RenderSnapshot): void => {
             kinds.set(snapshot.id, snapshot.kind);
             for (const nested of snapshot.children) collect(nested);

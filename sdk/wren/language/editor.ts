@@ -599,24 +599,6 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
       editor.highlights(shown.map(({ line, col, endCol, kind }) => ({ line, col, endCol, kind })));
     }, HIGHLIGHT_DELAY_MS);
   }
-  // ── The completion list's Escape: CodeMirror closes the list on Escape,
-  // but the keyboard broker runs first, so a dialog around the editor
-  // (Slide's button script) would close instead. While the list is open,
-  // Escape closes the list and nothing else.
-  let offCompletionEscape: (() => void) | null = null;
-  editor.onCompletionChange((open) => {
-    if (open && !offCompletionEscape)
-      offCompletionEscape = pushHandler("wren-completion", (e) => {
-        if (e.key !== "Escape") return false;
-        editor.closeCompletion();
-        return true;
-      });
-    else if (!open && offCompletionEscape) {
-      offCompletionEscape();
-      offCompletionEscape = null;
-    }
-  });
-
   // ── Diagnostics: the service's for this unit, asked once typing rests
   // (one unit's index — cheap), shown with the app's own marks.
   const own = signal<readonly LangDiagnostic[]>([]);
@@ -991,7 +973,6 @@ export function wireCodeLanguage(editor: CodeEditor, opts: CodeLanguageOpts): Co
     if (decorateTimer) clearTimeout(decorateTimer);
     if (completionTimer) clearTimeout(completionTimer);
     offEscape?.();
-    offCompletionEscape?.();
     note?.close();
   });
 

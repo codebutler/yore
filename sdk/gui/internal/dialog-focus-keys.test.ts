@@ -13,6 +13,7 @@ import { inputRoutingScopeFor } from "./input-routing-scope.ts";
 import { windowSystem, type WindowPresentationKind } from "./window-system.ts";
 import { Box } from "./widgets/box.ts";
 import { Button } from "./widgets/button.ts";
+import { CodeEditor } from "./widgets/code-editor.ts";
 import { Input } from "./widgets/input.ts";
 import { TextArea } from "./widgets/text-area.ts";
 import { Window } from "./widgets/window.ts";
@@ -298,5 +299,38 @@ describe("dialog initial focus and keys in the kernel", () => {
     inputs.observeFocus({ id: cancel.id, focused: true });
     inputs.key(key("Enter"));
     expect(clicks).toEqual(["cancel"]);
+  });
+
+  test("Escape inside a focused CodeEditor closes an open completion before closing the dialog", () => {
+    let closedDialog = 0;
+    const editor = new CodeEditor().doc("System.");
+    const win = new Window().child(editor).onCloseRequest(() => {
+      closedDialog++;
+    });
+    const { host, inputs } = mountPresentedWindow(win, "sheet");
+    inputs.observeFocus({ id: editor.id, focused: true });
+    host.renderer.emit({ type: "code-editor-completion", id: editor.id, open: true });
+    host.renderer.commandResults.push({
+      type: "code-editor",
+      result: { type: "boolean", value: true },
+    });
+
+    const first = inputs.key(key("Escape", { inText: true }));
+    expect(first.response.type).toBe("consume");
+    expect(closedDialog).toBe(0);
+    expect(
+      host.renderer.commands.some(
+        (c) => c.type === "code-editor" && c.action.type === "close-completion",
+      ),
+    ).toBe(true);
+
+    host.renderer.emit({ type: "code-editor-completion", id: editor.id, open: false });
+    // Escape on a tab-consuming CodeEditor arms Escape-then-Tab rather than
+    // closing the dialog; once focus leaves the editor, Escape closes it.
+    inputs.key(key("Escape", { inText: true }));
+    expect(closedDialog).toBe(0);
+    inputs.observeFocus({ id: editor.id, focused: false });
+    inputs.key(key("Escape"));
+    expect(closedDialog).toBe(1);
   });
 });

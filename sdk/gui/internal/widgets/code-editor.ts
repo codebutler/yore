@@ -31,6 +31,7 @@ import type {
 } from "../../../platform/renderer/types.ts";
 import { applyCodeEditorEdits } from "../../../platform/renderer/code-editor-contract.ts";
 import { Style } from "../style.ts";
+import { uncaptured } from "../listeners.ts";
 import { Widget, accentColor, type EditOperation } from "./widget.ts";
 import {
   claimEditingKeys,
@@ -76,6 +77,7 @@ export class CodeEditor extends Widget {
   readonly #chrome: EditorChromeWidgets;
   #fit = false;
   #commandLine = false;
+  #completionOpen = false;
   #state: CodeEditorState = {
     document: "",
     language: null,
@@ -149,6 +151,19 @@ export class CodeEditor extends Widget {
       );
       this.#observeState({ document: event.document });
       if (this.#commandLine) this.#commandHeight();
+    });
+    this.onCodeEditorCompletionEvent((event) => {
+      this.#completionOpen = event.open;
+    });
+    // Escape while a completion popup is open closes the popup and consumes
+    // the key before it can bubble to an enclosing dialog's Escape fallback.
+    uncaptured(() => {
+      this.onKeyDown((sample) => {
+        if (sample.key === "Escape" && this.#completionOpen) {
+          this.closeCompletion();
+          sample.consume();
+        }
+      });
     });
     // The renderer already moved its marks; keep the retained copy in step so
     // the next state push does not move them back.
@@ -713,9 +728,8 @@ export class CodeEditor extends Widget {
     return result.value;
   }
 
-  /** Close the completion list; true when one was open. Escape does this
-   *  inside the editor — but a dialog's Escape runs first, so an app whose
-   *  editor sits in one closes the list itself (`onCompletionChange`). */
+  /** Close the completion list; true when one was open. Escape closes an open
+   *  completion list inside the editor before bubbling to an enclosing dialog. */
   closeCompletion(): boolean {
     if (this.lifecycle !== "mounted") return false;
     const result = this.#result({ type: "close-completion" });

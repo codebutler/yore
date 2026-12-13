@@ -222,3 +222,41 @@ test("the change log names what each batch touched, and admits when it no longer
   expect(ids(scene.revision - 1)).toEqual([c.id]);
   scene.dispose();
 });
+
+test("a subtree sent again as the object it was realized from is left alone", () => {
+  const state = () => ({
+    layout: {},
+    paint: {},
+    content: {},
+    control: {},
+    semantics: {},
+    interactions: {},
+  });
+  const leaf = { id: 3 as WidgetId, kind: "box" as const, state: state(), children: [] };
+  const kept = { id: 2 as WidgetId, kind: "box" as const, state: state(), children: [leaf] };
+  const scene = new RetainedScene({
+    id: 1 as WidgetId,
+    kind: "box",
+    state: state(),
+    children: [kept],
+  });
+  expect(scene.holds(kept)).toBe(true);
+  // A structurally equal copy is not the object.
+  expect(scene.holds({ ...kept })).toBe(false);
+  const leafState = scene.get(3 as WidgetId).state;
+  const revision = scene.revision;
+  const added = { id: 4 as WidgetId, kind: "box" as const, state: state(), children: [] };
+  scene.apply([{ type: "children", id: 1 as WidgetId, children: [kept, added] }]);
+  expect([...(scene.changesSince(revision) ?? [])].sort()).toEqual([1, 4]);
+  expect(scene.get(2 as WidgetId).parent).toBe(1);
+  expect(scene.get(3 as WidgetId).state).toBe(leafState);
+  expect(scene.holds(kept)).toBe(true);
+  // A patch that reaches into the subtree: the object no longer describes it,
+  // and sending it again puts its state back.
+  scene.apply([{ type: "paint", id: 3 as WidgetId, changes: { opacity: 0.5 } }]);
+  expect(scene.holds(kept)).toBe(false);
+  expect(scene.holds(leaf)).toBe(false);
+  scene.apply([{ type: "children", id: 1 as WidgetId, children: [kept, added] }]);
+  expect(scene.get(3 as WidgetId).state.paint.opacity).toBeUndefined();
+  expect(scene.holds(kept)).toBe(true);
+});

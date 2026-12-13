@@ -95,6 +95,18 @@ for tiny colored buttons on a gray strip, like the actual taskbar. On
 the next full pass all three identified Show Desktop, even in isolation.
 That panel agreed on 87 of the 96 designs across both sizes.
 
+I changed seven more drawings and ran the whole test again. The score
+fell to 84. Help, Contacts and the system chip passed for the first
+time together, and six unchanged designs lost a vote somewhere. Across
+the seven revisions the number of correct answers rose from 58 to 67
+out of 84. A single missed vote was enough to move an icon off the
+unanimous list.
+
+One alternative put a floppy disk in front of a little computer. After
+I revealed that the folder contained legacy software, all three reviewers
+preferred the extra period detail. Before the reveal, all three had
+called the drawing a backup at 48 px. I left the disk off.
+
 The most consistent result was the little ⌘. Away from the taskbar it
 meant keyboard shortcuts. Back in its corner it opened the applications
 menu. You can spend a long time working on four loops before you start

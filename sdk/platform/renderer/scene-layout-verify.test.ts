@@ -3,6 +3,7 @@
 // layout a full one makes fails the test that made it.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Image } from "../../gui/internal/widgets/image.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
@@ -348,3 +349,35 @@ for (const shaped of [true, false])
     expect(after.mismatches).toBe(before.mismatches);
     expect(after.flushes - before.flushes).toBe(steps.length + 1);
   });
+
+test("inserting fixed-size tiles with fill() image children settles in one pass and matches a full layout", () => {
+  const spacer = new Box().relative().w(320).h(2000).flexNone();
+  const scroller = new Box().w(320).h(240).scrollY().child(spacer);
+  const root = new Box().w(320).h(240).flexCol().child(scroller);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    const added = Array.from({ length: 20 }, (_, i) => {
+      const img = new Image().fill();
+      const glyph = new Box().w(24).h(24).child(img);
+      return new Box()
+        .absolute()
+        .left((i % 8) * 36)
+        .top(Math.floor(i / 8) * 36)
+        .w(32)
+        .h(32)
+        .child(glyph);
+    });
+    scene.apply([
+      { type: "children", id: spacer.id, children: added.map((box) => box.snapshot()) },
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.get(added[0]!.childNodes[0]!.childNodes[0]!.id).rect.width).toBe(24);
+    expect(layout.get(added[0]!.childNodes[0]!.childNodes[0]!.id).rect.height).toBe(24);
+  } finally {
+    layout.dispose();
+  }
+});

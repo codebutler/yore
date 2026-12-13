@@ -323,17 +323,60 @@ function layoutMemoDebug(): boolean {
   return debugFlag("yore.skia.layoutMemoDebug");
 }
 
-/** Whether a style holds a length that resolves against its containing
- *  block: a percentage or `fill`, directly or inside a calculation. Only then
- *  does a node's placement read the containing block's size, so a grid that
- *  shrinks under a filter keeps its tiles' remembered styles (#2014). */
-function readsContainingBlock(value: unknown): boolean {
+/** Whether a style value contains a `percent` or `fill` length anywhere inside it. */
+function hasContainingUnit(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
-  if (Array.isArray(value)) return value.some(readsContainingBlock);
+  if (Array.isArray(value)) return value.some(hasContainingUnit);
   const unit = (value as { readonly unit?: unknown }).unit;
   if (unit === "percent" || unit === "fill") return true;
   for (const key in value)
-    if (readsContainingBlock((value as Record<string, unknown>)[key])) return true;
+    if (hasContainingUnit((value as Record<string, unknown>)[key])) return true;
+  return false;
+}
+
+const YOGA_DIMENSION_KEYS: ReadonlySet<string> = new Set([
+  "width",
+  "height",
+  "minWidth",
+  "maxWidth",
+  "minHeight",
+  "maxHeight",
+  "basis",
+]);
+const YOGA_INSET_KEYS: ReadonlySet<string> = new Set(["top", "right", "bottom", "left"]);
+const YOGA_TRACK_KEYS: ReadonlySet<string> = new Set(["columnTracks", "rowTracks", "autoRowTrack"]);
+
+/** Whether placing `node` resolves any length against its containing block in
+ *  JavaScript (`metrics.containingWidth`/`Height`) rather than letting Yoga
+ *  resolve percentages natively in one pass. Plain `fill`/`percent` dimensions,
+ *  percentage insets, and grid tracks go straight to Yoga; calculations, margins,
+ *  root percentages, typography percentages, and intrinsic-minimum probes read
+ *  the containing block in JS and still need a follow-up pass when it changes. */
+function styleReadsContainingBlock(
+  layout: LayoutState,
+  paint: PaintState,
+  node: SceneNode,
+  isRoot: boolean,
+): boolean {
+  if (hasContainingUnit(paint)) return true;
+  const hasText = (node.state.content.text ?? node.state.content.windowTitleLabel ?? null) !== null;
+  const leaf = node.children.length === 0;
+  for (const key in layout) {
+    const value = (layout as Record<string, unknown>)[key];
+    if (typeof value !== "object" || value === null) continue;
+    if (YOGA_TRACK_KEYS.has(key)) continue;
+    const unit = (value as { readonly unit?: unknown }).unit;
+    if (YOGA_DIMENSION_KEYS.has(key) && (unit === "fill" || unit === "percent")) {
+      if (isRoot && unit === "percent" && (key === "width" || key === "height")) return true;
+      if (hasText && leaf && (key === "width" || key === "maxWidth")) return true;
+      if (node.kind === "image" && leaf && !hasText && (key === "minWidth" || key === "minHeight"))
+        return true;
+      if (!leaf && key === "minHeight") return true;
+      continue;
+    }
+    if (YOGA_INSET_KEYS.has(key) && unit === "percent") continue;
+    if (hasContainingUnit(value)) return true;
+  }
   return false;
 }
 
@@ -1154,12 +1197,20 @@ export class EngineSceneLayout implements LaidOutScene {
           const remembers =
             resolved.layout.mode !== "flow" && (node.parent === null || !flows.has(node.parent));
           const placed = remembers ? this.#placedStyles.get(id) : undefined;
-          this.#readsContaining.set(
-            id,
-            placed && placed.deps.layout === resolved.layout && placed.deps.paint === resolved.paint
+          const readsContaining =
+            placed &&
+            placed.deps.layout === resolved.layout &&
+            placed.deps.paint === resolved.paint &&
+            placed.deps.state === node.state &&
+            (placed.deps.children.length === 0) === (node.children.length === 0)
               ? placed.deps.readsContaining
-              : readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
-          );
+              : styleReadsContainingBlock(
+                  resolved.layout,
+                  resolved.paint,
+                  node,
+                  id === scene.rootId,
+                );
+          this.#readsContaining.set(id, readsContaining);
           if (
             placed &&
             placed.deps.layout === resolved.layout &&
@@ -1242,8 +1293,7 @@ export class EngineSceneLayout implements LaidOutScene {
                 inlineHeight: previousInlineHeights.get(id),
                 barV: shown?.vertical,
                 barH: shown?.horizontal,
-                readsContaining:
-                  readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
+                readsContaining,
                 containingWidth,
                 containingHeight,
                 hovered: interaction?.hovered,

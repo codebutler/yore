@@ -909,10 +909,10 @@ test("a transition started earlier in a flush is presented, not skipped, in a la
     .w(120)
     .h(40)
     // The hover border narrows the tile's content box, which the child's
-    // percent width reads from the previous pass: a second pass.
+    // calculated percentage width reads from the previous pass: a second pass.
     .hover(new Style().background(Color.hex("#ff0000")).border(Color.hex("#000000"), 6))
     .motion(["background"], 200, "linear")
-    .child(new Box().w(percent(50)).h(10));
+    .child(new Box().w(calculatedLength(percent(50), "subtract", { unit: "px", value: 2 })).h(10));
   const root = new Box().w(320).h(200).flexCol().child(tile);
   const scene = new RetainedScene(root.snapshot());
   const state = { width: 320, hovered: new Set<WidgetId>(), scroll: new Map() };

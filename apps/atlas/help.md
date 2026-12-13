@@ -42,6 +42,30 @@ Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009
 
 Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
 
+## Australia 2001 & 2006
+
+Choose Australia in Layers for two national road editions from Geoscience Australia:
+
+- **Australia 2001** (Global Map Australia 1M 2001): 81,553 roads at 1:1 million and 10,128 named settlements from two point layers.
+- **Australia 2006** (GEODATA TOPO 250K Series 3): 459,525 roads at 1:250,000, including 80,975 named or route-numbered segments and 1,681 named populated places. Find searches road names, National/State Routes and towns.
+
+© Commonwealth of Australia (Geoscience Australia), CC BY 4.0.
+
+## Africa 1985 & 1994
+
+Choose Africa in Layers for continental road networks digitised from the 1:4,000,000 Michelin Africa sheets:
+
+- **Africa 1985**: 20,099 classified continental road segments digitised from three 1985–1986 Michelin 1:4M sheets (major rail excluded).
+- **Africa 1994**: 21,862 classified continental road segments digitised from 1993–1995 Michelin 1:4M sheets (major rail excluded).
+
+Jedwab & Storeygard / Princeton University Library, CC BY-NC-SA 4.0.
+
+## Kenya 1988
+
+Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, v1.2). Extracted from 520 Survey of Kenya / DOS topographic sheets dated 1947–1988. 16,648 classified road segments across 3 surface classes (Main Road, Secondary Road, Dry Weather Road/Track), reprojected from Arc 1960 UTM 37N to WGS84.
+
+University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
+
 ## Romania 2008
 
 Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.

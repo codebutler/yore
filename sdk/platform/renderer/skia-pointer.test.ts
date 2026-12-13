@@ -12,6 +12,9 @@ import { SkiaWidgetRenderer } from "./skia-renderer.ts";
 import { themePalette } from "../theme-palette.ts";
 import type { WidgetEvent } from "./types.ts";
 import { widgetKernel } from "../../gui/internal/widget-kernel-access.ts";
+import { RemoteRoot } from "../../gui/internal/remote-root.ts";
+import { createShadowNode, ShadowTree } from "../../gui/internal/shadow-tree.ts";
+import type { MainMessage, WorkerMessage } from "../../gui/internal/app-worker-protocol.ts";
 
 const kit = await init({
   locateFile: (name) =>
@@ -1532,5 +1535,170 @@ test("disabled button recipes retain hover geometry without activating", () => {
     expect(presses).toBe(0);
   } finally {
     app.dispose();
+  }
+});
+
+test("ShadowTree over SkiaWidgetRenderer ignores late capture-pointer after up and preserves active drag capture", async () => {
+  const surface = requireFixture(
+    kit.MakeSurface(100, 100),
+    "skia-pointer.test.ts: expected kit.MakeSurface(100, 100)",
+  );
+  const text = new SkiaText(kit, {});
+  const renderer = new SkiaWidgetRenderer();
+  const mainRoot = createShadowNode("box");
+  const mounted = mainRoot.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 1,
+    environment: {
+      metrics: {
+        viewportWidth: 100,
+        viewportHeight: 100,
+        containingWidth: 100,
+        containingHeight: 100,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { left: 0, top: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(mainRoot.id);
+  const channel = new MessageChannel();
+  let mainSeq = 0;
+  let workerSeq = 0;
+  let inFlight = 0;
+  const workerRootNode = new Box().flow("column").w(100).h(100);
+  const workerTarget = new Box().flow("column").w(20).h(20);
+  const workerPhases: string[] = [];
+  workerTarget.onPointer((sample) => {
+    if (sample.phase !== "enter" && sample.phase !== "leave") workerPhases.push(sample.phase);
+    if (sample.phase === "down") workerTarget.capturePointer(sample.pointerId);
+  });
+  workerRootNode.child(workerTarget);
+
+  const shadow = new ShadowTree({
+    root: mainRoot,
+    overlay: true,
+    contentId: workerRootNode.id,
+    ref: 1,
+    post: (message) => {
+      const seq = ++mainSeq;
+      inFlight++;
+      channel.port1.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  const remoteRoot = new RemoteRoot(workerRootNode, {
+    window: 1,
+    overlay: true,
+    mirror: {
+      state: {
+        visible: true,
+        minimized: false,
+        active: true,
+        closed: false,
+        collapsed: false,
+        maximized: false,
+        attention: false,
+        notResponding: false,
+        offDesktop: false,
+        taskButtonHidden: false,
+        pinned: false,
+        unsaved: false,
+      },
+      revision: 0,
+      frame: null,
+    },
+    measure: () => ({ type: "none" }),
+    post: (message) => {
+      const seq = ++workerSeq;
+      inFlight++;
+      channel.port2.postMessage({ ...message, seq });
+      return seq;
+    },
+  });
+  const mainErrors: unknown[] = [];
+  channel.port1.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+    inFlight--;
+    try {
+      switch (data.kind) {
+        case "ack":
+          shadow.workerAck(data.handled);
+          break;
+        case "patches":
+          shadow.apply(data.batch, data.controlRevision, data.seq);
+          break;
+        case "command":
+          shadow.applyCommand(data.command, data.seq, data.sync);
+          break;
+      }
+    } catch (error) {
+      mainErrors.push(error);
+    }
+  };
+  channel.port2.onmessage = ({ data }: MessageEvent<MainMessage>) => {
+    inFlight--;
+    if (data.kind === "events") {
+      for (const { event, route } of data.events) remoteRoot.deliverEvent(event, route);
+      remoteRoot.flush();
+      inFlight++;
+      channel.port2.postMessage({
+        kind: "ack",
+        seq: ++workerSeq,
+        handled: data.seq,
+        ran: [0, 0],
+      } satisfies WorkerMessage);
+    }
+  };
+  const settle = async () => {
+    for (let turn = 0; turn < 20; turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (inFlight === 0) break;
+    }
+    mounted.flush();
+  };
+
+  try {
+    remoteRoot.attach();
+    await settle();
+
+    // 1. Fast click: down + up complete on main before worker replies with
+    // capture-pointer(1). Must not throw "Pointer 1 is not active".
+    renderer.pointer(tree, { type: "down", x: 5, y: 5, pointerId: 1 });
+    renderer.pointer(tree, { type: "up", x: 5, y: 5, pointerId: 1 });
+    await settle();
+    expect(mainErrors).toEqual([]);
+    expect(tree.activePointers.size).toBe(0);
+    expect(tree.captures.size).toBe(0);
+
+    // 2. Direct late capture-pointer while pointer 1 is inactive on Skia.
+    expect(() => {
+      shadow.applyCommand({ type: "capture-pointer", id: workerTarget.id, pointerId: 1 }, 999);
+    }).not.toThrow();
+
+    // 3. Active drag: down stays active while worker replies with
+    // capture-pointer(1), so capture installs and routes outside-bounds moves.
+    workerPhases.length = 0;
+    renderer.pointer(tree, { type: "down", x: 5, y: 5, pointerId: 1 });
+    await settle();
+    expect(mainErrors).toEqual([]);
+    expect(tree.captures.get(1)?.id).toBe(shadow.nodeForWorker(workerTarget.id)?.id);
+
+    renderer.pointer(tree, { type: "move", x: 80, y: 80, pointerId: 1 });
+    renderer.pointer(tree, { type: "up", x: 80, y: 80, pointerId: 1 });
+    await settle();
+    expect(workerPhases).toEqual(["down", "move", "up"]);
+    expect(tree.captures.size).toBe(0);
+    expect(tree.activePointers.size).toBe(0);
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
+    remoteRoot.dispose();
+    shadow.dispose();
+    mounted.dispose();
+    surface.delete();
   }
 });

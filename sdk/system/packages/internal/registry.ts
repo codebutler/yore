@@ -523,6 +523,39 @@ const PACKAGES: Record<string, PackageEntry> = {
     version: 1,
     volumeName: "Atlas KE 1988",
   },
+  "atlas-norway-2006": {
+    pkgId: "atlas-norway-2006",
+    title: "Atlas Norway 2006",
+    isoName: "atlas-norway-2006.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-norway-2006/1.iso",
+    bytes: 11468800,
+    sha256: "36f50916b87d9e0959a191c97f2a2f0cffe20ce6f461d115372a8bf53aa54bc2",
+    version: 1,
+    volumeName: "Atlas NO 2006",
+  },
+  "atlas-svalbard-2009": {
+    pkgId: "atlas-svalbard-2009",
+    title: "Atlas Svalbard 2009",
+    isoName: "atlas-svalbard-2009.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-svalbard-2009/1.iso",
+    bytes: 524288,
+    sha256: "1c95155692fd6f6c4355154281e855918934ca312e68c863f0dfae46eaeb5265",
+    version: 1,
+    volumeName: "Atlas SJ 2009",
+  },
+  "atlas-new-caledonia-2019": {
+    pkgId: "atlas-new-caledonia-2019",
+    title: "Atlas New Caledonia 2019",
+    isoName: "atlas-new-caledonia-2019.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-new-caledonia-2019/1.iso",
+    bytes: 2949120,
+    sha256: "1c0619895a4865c0f3c4a1493574c1ead00d1afd3eb26f7d9af0b5fe2c8c0ae8",
+    version: 1,
+    volumeName: "Atlas NC 2019",
+  },
   "atlas-new-zealand-2007": {
     pkgId: "atlas-new-zealand-2007",
     title: "Atlas New Zealand 2007",
@@ -616,6 +649,17 @@ const PACKAGES: Record<string, PackageEntry> = {
       ];
     }),
   ),
+  "atlas-canada-2001": {
+    pkgId: "atlas-canada-2001",
+    title: "Atlas Canada 2001",
+    isoName: "atlas-canada-2001.iso",
+    channel: true,
+    url: "https://pc-previews.eric-c6b.workers.dev/packages/atlas-canada-2001/2.iso",
+    bytes: 12582912,
+    sha256: "c08b3789025260c569660d5534ddea8163e060520eada71b607a0a665df4646b",
+    version: 2,
+    volumeName: "Atlas CA 2001",
+  },
   ...Object.fromEntries(
     [2005, 2006, 2007].map((year) => {
       const id = "atlas-canada-" + String(year);

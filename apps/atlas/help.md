@@ -66,6 +66,24 @@ Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, 
 
 University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
 
+## Norway 2006
+
+Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data 2006. 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+
+© Kartverket, CC BY 4.0.
+
+## Svalbard 2009
+
+Choose Svalbard in Layers for the Norwegian Polar Institute’s S100 Kartdata 2009. 447 roads and 341 vehicle tracks at 1:100,000 with 47 named settlements, stations and mines across Spitsbergen and the archipelago.
+
+© Norwegian Polar Institute, CC BY 4.0.
+
+## New Caledonia 2019
+
+Choose New Caledonia in Layers for DITTT / Géorep’s BDROUTE-NC road network. 274,570 road and track segments valid through 2019, including 44,518 named street and route segments across 5,194 street names and 779 named localities.
+
+DITTT Nouvelle-Calédonie (Géorep), Licence Ouverte / Etalab 2.0.
+
 ## Romania 2008
 
 Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.
@@ -122,9 +140,12 @@ Choose Europe in Layers to step through European map years. The Europe 2005 cata
 
 ## Canada street editions
 
-Choose Canada in Layers for the June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+Choose Canada in Layers for the 2001 NTDB 1:250,000 national road network or the June 2005, January 2006 and July 2007 street networks.
 
-Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
+- **Canada 2001** (NRCan NTDB 1:250,000): 553,675 road and limited-use segments at 1:250,000 across 981 NTS tiles, including 92,775 route-numbered highway segments and 20,814 named populated places.
+- **Canada 2005–2007** (Statistics Canada RNF): In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+
+Adapted from Natural Resources Canada’s National Topographic Data Base and Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 
 ## France road editions
 

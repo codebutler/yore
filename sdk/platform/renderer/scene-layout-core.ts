@@ -1140,7 +1140,7 @@ export class EngineSceneLayout implements LaidOutScene {
             relationsMatch &&
             node.kind === "box" &&
             id !== scene.rootId &&
-            node.state.semantics === remembered.state.semantics &&
+            sameLayoutSemantics(remembered.state.semantics, node.state.semantics) &&
             node.state.control === remembered.state.control &&
             node.state.interactions === remembered.state.interactions &&
             sameLayoutContent(remembered.state.content, node.state.content) &&
@@ -3970,12 +3970,25 @@ function sameLayoutContent(
   );
 }
 
+function sameLayoutSemantics(
+  a: SceneNode["state"]["semantics"],
+  b: SceneNode["state"]["semantics"],
+): boolean {
+  return (
+    a === b ||
+    (a.hasPopup === b.hasPopup &&
+      a.expanded === b.expanded &&
+      a.pressed === b.pressed &&
+      a.selected === b.selected)
+  );
+}
+
 function sameLayoutState(a: SceneNode["state"], b: SceneNode["state"]): boolean {
   return (
     a === b ||
     (a.layout === b.layout &&
       a.paint === b.paint &&
-      a.semantics === b.semantics &&
+      sameLayoutSemantics(a.semantics, b.semantics) &&
       a.control === b.control &&
       a.interactions === b.interactions &&
       sameLayoutContent(a.content, b.content))

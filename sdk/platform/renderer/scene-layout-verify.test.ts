@@ -503,6 +503,11 @@ test("recycled tile px-move, tooltip, and maskImage updates take style fast path
         },
         { type: "content" as const, id: tile.id, changes: { tooltip: `next-${String(i)}` } },
         {
+          type: "semantics" as const,
+          id: tile.id,
+          changes: { label: `next-${String(i)}`, description: `next-${String(i)}` },
+        },
+        {
           type: "paint" as const,
           id: glyph.id,
           changes: { maskImage: i % 2 === 0 ? `img/icons/b-${String(i)}.svg` : undefined },

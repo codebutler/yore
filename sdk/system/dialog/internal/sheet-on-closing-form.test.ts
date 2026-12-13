@@ -16,7 +16,7 @@ import { createDesktopWindowMounts } from "../../windows/internal/browser-window
 import { bindDesktopWindowSystem } from "../../windows/internal/desktop-window-binding.ts";
 import { DesktopWindowSystem } from "../../windows/internal/desktop-window-system.ts";
 import { environmentRootHost } from "../../windows/internal/semantic-window-mounts.ts";
-import { sheetIsReachableOn } from "./open-dialog.ts";
+import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import { createAppRuntime } from "../../apps/internal/app-runtime.ts";
 import type { AppFactoryContext } from "../../apps/internal/app-registry-types.ts";

@@ -15,6 +15,7 @@ import {
   closeWindowPresentation,
   hasWindowPresentation,
 } from "../sdk/system/windows/internal/window-presentation-state.ts";
+import { resolveDialogMountPresentation } from "../sdk/system/windows/internal/sheet-reachability.ts";
 import { windowSystem } from "../sdk/gui/internal/window-system.ts";
 import { windowDeparture } from "../sdk/system/windows/internal/window-departures.ts";
 import { documentWindowConfig } from "../sdk/system/documents/internal/document-window-config.ts";
@@ -47,13 +48,10 @@ export const desktopWindowHost: WindowHost = {
         ...(bodySize
           ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
           : { width: 600, height: 420 }),
-        // A dialog sheets onto its owner while the owner is on the desktop;
-        // otherwise (still opening, or gone) it is a modal on the desktop.
-        ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
-          ? { sheet: owner }
-          : sheet || modal
-            ? { modal: true }
-            : {}),
+        // A dialog sheets onto its owner while the owner is reachable on the
+        // desktop; otherwise (minimized, hidden, another workspace, mobile,
+        // still opening, or gone) it is a modal on the desktop.
+        ...resolveDialogMountPresentation({ sheet, modal, owner }),
         ...(position ? { position } : center ? { center: true } : {}),
         ...(closeRequest
           ? {

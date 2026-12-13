@@ -1,5 +1,4 @@
 import type * as Toolkit from "../../../gui/toolkit.ts";
-import { windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { SheetOwnerRetired } from "../../windows/internal/window-presentation-contract.ts";
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
@@ -20,6 +19,7 @@ import type { KeySample } from "../../../platform/input.ts";
 import type { Window } from "../../../gui/toolkit.ts";
 
 import { isMobile } from "../../environment/internal/mobile.ts";
+import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
 import type { WidgetNode } from "../../../gui/widget-kernel.ts";
 import type { JsonValue } from "../../../std/json-value.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
@@ -115,20 +115,6 @@ export interface DialogExtraButton {
   readonly value: JsonValue;
   /** Sit at the start of the button row (Help) rather than beside OK. */
   readonly leading?: boolean;
-}
-
-// An unreachable parent (unmounted, hidden, on another desktop) degrades to
-// a screen modal.
-export function sheetIsReachableOn(win: Window): boolean {
-  return (
-    win.lifecycle === "mounted" &&
-    win.isVisible() &&
-    !win.isMinimized() &&
-    // On its desktop, not merely not closed: a Form whose Unload is running
-    // is closed and still a parent ("Save changes?" in its Unload).
-    windowSystem(win).onDesktop() &&
-    windowSystem(win).isOnCurrentWorkspace()
-  );
 }
 
 // Concurrency: one full-screen modal at a time (this slot); one sheet per

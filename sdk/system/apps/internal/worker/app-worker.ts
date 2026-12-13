@@ -102,6 +102,7 @@ import {
   hasWindowPresentation,
 } from "../../../windows/internal/window-presentation-state.ts";
 import { windowDeparture } from "../../../windows/internal/window-departures.ts";
+import { resolveDialogMountPresentation } from "../../../windows/internal/sheet-reachability.ts";
 import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
 import { appFolder } from "../app-categories.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
@@ -1026,11 +1027,7 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
           ...(bodySize
             ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
             : { width: 600, height: 420 }),
-          ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
-            ? { sheet: owner }
-            : sheet || modal
-              ? { modal: true }
-              : {}),
+          ...resolveDialogMountPresentation({ sheet, modal, owner }),
           ...(position ? { position } : center ? { center: true } : {}),
           ...(closeRequest
             ? {

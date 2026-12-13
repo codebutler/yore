@@ -1854,6 +1854,21 @@ fn make_app(
         },
         sdl_error(),
     )?;
+    // A trackpad fling keeps scrolling after the fingers lift, as in every
+    // other Mac app: AppKit sends those momentum wheel events only when
+    // AppleMomentumScrollSupported is on, and SDL turns it off unless this
+    // hint says otherwise. It is read once, at SDL_Init. Default priority, so
+    // `SDL_MAC_SCROLL_MOMENTUM=0` in the environment still turns it off.
+    require(
+        unsafe {
+            SDL_SetHintWithPriority(
+                SDL_HINT_MAC_SCROLL_MOMENTUM.as_ptr(),
+                c"1".as_ptr(),
+                SDL_HINT_DEFAULT,
+            )
+        },
+        sdl_error(),
+    )?;
     require(
         unsafe { SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD) },
         sdl_error(),

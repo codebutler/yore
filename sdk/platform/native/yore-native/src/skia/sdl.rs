@@ -30,8 +30,10 @@ pub const SDL_INIT_VIDEO: u32 = 0x0000_0020;
 pub const SDL_INIT_GAMEPAD: u32 = 0x0000_2000;
 pub const SDL_INIT_CAMERA: u32 = 0x0001_0000;
 
+pub const SDL_HINT_DEFAULT: SDL_HintPriority = 0;
 pub const SDL_HINT_OVERRIDE: SDL_HintPriority = 2;
 pub const SDL_HINT_KEYCODE_OPTIONS: &CStr = c"SDL_KEYCODE_OPTIONS";
+pub const SDL_HINT_MAC_SCROLL_MOMENTUM: &CStr = c"SDL_MAC_SCROLL_MOMENTUM";
 pub const SDL_PROP_WINDOW_COCOA_WINDOW_POINTER: &CStr = c"SDL.window.cocoa.window";
 
 pub const SDL_WINDOW_HIDDEN: SDL_WindowFlags = 0x0000_0008;

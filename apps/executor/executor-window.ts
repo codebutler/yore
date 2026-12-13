@@ -758,7 +758,7 @@ export function createExecutorDriver(
     // the worker gets up to three seconds below to flush IDBFS and stop its
     // pthreads.  Stop the rootless compositor before that wait: otherwise its
     // next animation frame can observe the guest's still-live window table and
-    // call rect()/setVisibility() on host widgets the registry has already
+    // call rect()/visible() on host widgets the registry has already
     // disposed, escalating an ordinary mode switch or Kill into a desktop
     // BSOD.  The Mac volume/TCP servicers deliberately remain alive until the
     // worker has quit so an in-flight guest syscall can still finish.

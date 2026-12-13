@@ -404,7 +404,7 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `previousBookmark()` → `gui/content.CodeEditor.previousBookmark` — `previousBookmark()`. Moves the caret to the previous bookmarked line (wrapping round).
 - `clearBookmarks()` → `gui/content.CodeEditor.clearBookmarks` — `clearBookmarks()`. Removes every bookmark.
 - `bookmarkCount()` → `gui/content.CodeEditor.bookmarkCount` — `bookmarkCount() as Num`. How many lines are bookmarked.
-- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() as Bool`. Close the completion list; true when one was open. Escape does this inside the editor — but a dialog's Escape runs first, so an app whose editor sits in one closes the list itself (`onCompletionChange`).
+- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() as Bool`. Close the completion list; true when one was open. Escape closes an open completion list inside the editor before bubbling to an enclosing dialog.
 - `openSearch()` → `gui/content.CodeEditor.openSearch` — `openSearch()`. Open the in-editor find/replace panel (also bound to mod+f inside the editor). For an app's Edit ▸ Find menu item.
 - `findNext()` → `gui/content.CodeEditor.findNext` — `findNext()`. Selects the next match of the find panel's text.
 - `findPrevious()` → `gui/content.CodeEditor.findPrevious` — `findPrevious()`. Selects the previous match of the find panel's text.
@@ -4844,7 +4844,6 @@ The semantic application window: the program-facing content root, plus the typed
 - `paperColorId()` → `gui/toolkit.Window.paperColorId` — `paperColorId() as String or Null`. The id of the window's paper colour, or null when it has none.
 - `isPinned()` → `gui/toolkit.Window.isPinned` — `isPinned() as Bool`. Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar).
 - `setPinned(_)` → `gui/toolkit.Window.setPinned` — `setPinned(pinned as Bool)`. Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.
-- `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible as Bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setGeometry(_)` → `gui/toolkit.Window.setGeometry` — `setGeometry(geometry as WindowGeometry)`. Moves and sizes the window frame, in pixels; a field left out stays as it is.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width as Num, height as Num)`. Sizes the window so its content area is width × height pixels.
 - `sizeToContent(_,_,_)` → `gui/toolkit.Window.sizeToContent` — `sizeToContent(target as Widget, width as Num, height as Num)`. Size the frame so `target` — a descendant widget of this window — measures exactly width × height.

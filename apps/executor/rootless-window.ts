@@ -451,7 +451,7 @@ export function createRootlessCompositor(
   function disposeMirror(window: Window): void {
     // Publish the hide before releasing the retained tree, so shell
     // observers and renderers see the window go as on a normal Quit.
-    window.setVisibility(false);
+    window.visible(false);
     window.dispose();
   }
 
@@ -1158,7 +1158,7 @@ export function createRootlessCompositor(
       // visibility, not display: the window's flex layout (display:flex,
       // set by showWindowGroup) must survive the toggle or the window body
       // collapses to 0 height and the canvas becomes unhittable.
-      strip.window.setVisibility(chromeShown);
+      strip.window.visible(chromeShown);
       if (chromeShown) blitStrip();
     }
 
@@ -1208,7 +1208,7 @@ export function createRootlessCompositor(
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
       if (view.shell) {
-        view.window.setVisibility(chromeShown);
+        view.window.visible(chromeShown);
         if (!chromeShown) continue; // skip blits while hidden
       }
 

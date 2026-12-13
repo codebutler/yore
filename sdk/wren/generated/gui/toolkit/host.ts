@@ -2588,9 +2588,6 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       setPinned: (a, _c) => {
         o.setPinned(a.pinned);
       },
-      setVisibility: (a, _c) => {
-        o.setVisibility(a.visible);
-      },
       setGeometry: (a, _c) => {
         o.setGeometry(((r) => ({ ...compact(r) }))(a.geometry));
       },

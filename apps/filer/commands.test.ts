@@ -246,7 +246,7 @@ for (const route of ["back", "new-tab"] as const) {
     };
     buildFilerView(window, callbacks);
     windowSystem(window).reveal(false);
-    window.setVisibility(true).activate();
+    window.visible(true).activate();
     window.flush();
     const button = requiredFixtureValue(
       window.command(`filer.${route}`),

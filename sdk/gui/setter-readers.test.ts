@@ -533,11 +533,6 @@ const NO_ROUND_TRIP: Record<
     reason:
       "getOwner reads the owner window, a widget whose tree refers back to itself, which a snapshot cannot hold",
   },
-  "Window.setVisibility": {
-    unchecked: true,
-    reason:
-      "setVisibility shows or hides the frame (isVisible reads it); getVisibility is the content's CSS visibility, another setting",
-  },
   "TextControl.value":
     'getValue reads "" where none was set; value("") stores an empty text, which is the same empty field',
   "TextControl.setValue":

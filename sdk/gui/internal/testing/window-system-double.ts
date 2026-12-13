@@ -32,6 +32,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     initialFocusTarget: overrides.initialFocusTarget ?? (() => null),
     fireUnload: overrides.fireUnload ?? (() => {}),
     resetUnload: overrides.resetUnload ?? (() => {}),
+    setVisibility: overrides.setVisibility ?? (() => {}),
     instanceKey: overrides.instanceKey ?? missing("instanceKey"),
     selectInputLead: overrides.selectInputLead ?? missing("selectInputLead"),
     notePointerActivation: overrides.notePointerActivation ?? missing("notePointerActivation"),

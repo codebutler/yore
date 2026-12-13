@@ -115,7 +115,7 @@ export function showFilerFolder(count) {
   });
   view.mountInto(root);
   const mounted = desktopEnvironment().mount(root);
-  root.setVisibility(true);
+  root.visible(true);
   mounted.flush();
   const grid = findGrid(root);
   if (!grid) throw new Error("Filer icon grid was not built");
@@ -169,7 +169,7 @@ export async function probeFilerSustained(count, steps = 200) {
   });
   view.mountInto(root);
   const mounted = desktopEnvironment().mount(root);
-  root.setVisibility(true);
+  root.visible(true);
   await Promise.resolve();
   await new Promise((resolve) => {
     requestAnimationFrame(resolve);

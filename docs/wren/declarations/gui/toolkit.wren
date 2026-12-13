@@ -4592,9 +4592,6 @@ class Window is Widget {
   // returns to them.
   setPinned(pinned as Bool) as Window
 
-  // Shows (true) or hides (false) the window, keeping it.
-  setVisibility(visible as Bool) as Window
-
   // Moves and sizes the window frame, in pixels; a field left out stays as it
   // is.
   setGeometry(geometry as WindowGeometry) as Window

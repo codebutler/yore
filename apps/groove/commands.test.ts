@@ -266,7 +266,7 @@ test("with the piano roll focused, Copy and Paste run once and Undo uses the his
   const win = new Window({ frame: { name: "groove-edit" } });
   const { editor, view } = build(win);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     editor.add(0, 60);
@@ -325,7 +325,7 @@ test("after a track row is pressed, Copy, Paste and Select All still act on the 
   const win = new Window({ frame: { name: "groove-track-edit" } });
   const { editor, view } = build(win);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     editor.add(0, 60);

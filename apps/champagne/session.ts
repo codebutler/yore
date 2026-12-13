@@ -397,9 +397,9 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
         // The guest minimized it (its yellow button, Window ▸ Minimize): it
         // is a minimized Yore window, kept in the taskbar with its last frame.
         // Once restored in Yore it stays shown while the guest catches up.
-        if (!window.isVisible()) window.setVisibility(true);
+        if (!window.isVisible()) window.visible(true);
         if (!m.restoring && !window.isMinimized()) minimizeWindow(window);
-      } else if (window.isVisible() !== info.visible) window.setVisibility(info.visible);
+      } else if (window.isVisible() !== info.visible) window.visible(info.visible);
       if (info.visible && info.restack > 0) focusMirror(m);
     }
 
@@ -423,7 +423,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
         const bar = menuBar?.window;
         if (!bar || !menuBar) return;
         const want = menuBar.info.visible && programActive();
-        if (bar.isVisible() !== want) bar.setVisibility(want);
+        if (bar.isVisible() !== want) bar.visible(want);
       }, 120);
     }
 
@@ -519,7 +519,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
         if (m.canvas) m.unwire = wireInput(m, m.canvas);
         showWindowGroup(win, { bringToFront: m.info.visible });
         place(m);
-        if (!m.info.visible && !m.info.minimized) win.setVisibility(false);
+        if (!m.info.visible && !m.info.minimized) win.visible(false);
         else if (!lead) focusMirror(m);
       });
     }

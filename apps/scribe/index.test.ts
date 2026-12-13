@@ -72,7 +72,7 @@ function fixture(
   };
   const window = new Window({ frame: { name: "scribe-index" } });
   host.environment.mount(window);
-  window.setVisibility(true);
+  window.visible(true);
   let view: views.ScribeView | undefined;
   let callbacks: views.ScribeViewOpts | undefined;
   let beforeClose: ((win: Window) => void) | undefined;

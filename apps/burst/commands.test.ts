@@ -294,7 +294,7 @@ test("Select All works with the focus in a docked panel, once, and adds no Tab s
   const inPanel = new Button("Panel");
   view.layersHost.child(inPanel);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     const focus = (id: number) => {
@@ -372,7 +372,7 @@ test("with the canvas focused, Undo and Redo run the canvas operation once, not 
   // The document window's history answers the standard commands at window level.
   win.editOperations(["undo", "redo"]).onEditCommand((operation) => calls.push(`doc:${operation}`));
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     view.setHistoryState(true, true);
@@ -495,7 +495,7 @@ for (const route of ["command", "palette"] as const) {
     const callbacks = opts([], route === "command" ? { onGroup: action } : { onPlace: action });
     buildBurstView(window, callbacks);
     windowSystem(window).reveal(false);
-    window.setVisibility(true).activate();
+    window.visible(true).activate();
     window.flush();
     const button =
       route === "command"

@@ -181,7 +181,7 @@ test("right-clicking a page selects its row but leaves the open page alone", asy
   const win = new Window({ frame: { name: "spin-right-click" } });
   const view = buildSpinView(win);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   try {
     const tree = requiredFixtureValue(
       descendants(windowFrameNode(win)).find((node): node is Tree => node instanceof Tree),

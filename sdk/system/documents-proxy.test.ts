@@ -83,7 +83,7 @@ function fixture(start: string) {
     "documents-proxy.test.ts:74: expected find(windowFrameNode(win), (node) => node instanceof WindowTitleIcon)",
   );
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
   const tree = host.renderer.mounts[0];
   const cfg: DocumentCfg = {

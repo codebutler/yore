@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { Window } from "../toolkit.ts";
+import { windowSystem } from "./widgets/window.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { attachHostServices } from "./host-services.ts";
 import { establishWindowLifetime, windowLifetime } from "./window-lifetime.ts";
@@ -13,7 +14,7 @@ function desktop() {
       present(window, request) {
         requests.push({ window, owner: request.owner, sheet: request.sheet === true });
         host.environment.mount(window);
-        window.setVisibility(true);
+        windowSystem(window).setVisibility(true);
       },
     },
   });

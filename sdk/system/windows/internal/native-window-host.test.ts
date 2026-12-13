@@ -748,7 +748,7 @@ test("a window hidden while its first frame is held leaves the run loop idle", a
     });
     await s.settle();
     expect(s.host.pending()).toBe(true);
-    win.setVisibility(false);
+    win.visible(false);
     await s.settle();
     s.host.pump();
     expect(s.host.pending()).toBe(false);

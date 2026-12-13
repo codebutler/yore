@@ -45,14 +45,14 @@ function fixture(
       windows: () => [window],
       frontmost: () => window,
       show(value) {
-        value.setVisibility(true);
+        value.visible(true);
       },
       hide(value) {
-        value.setVisibility(false);
+        value.visible(false);
       },
       close(value) {
         calls.push("close");
-        value.setVisibility(false);
+        value.visible(false);
         return Promise.resolve(true);
       },
       onBeforeClose: () => () => {},

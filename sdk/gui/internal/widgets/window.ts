@@ -328,8 +328,10 @@ export interface WindowSystem {
   fireUnload(): void;
   /** Run registered `onUnload` handlers and clear them for an in-place HMR rebuild. */
   resetUnload(): void;
+  /** Shows (true) or hides (false) the window frame directly, bypassing any host hook. */
+  setVisibility(visible: boolean): void;
   /** Run `fn` as the window starts to leave its desktop — closed by its
-   *  program (a Form's close(), after its Unload), its lifetime ended, or
+   *  program (close(), after its Unload), its lifetime ended, or
    *  its close box — while it is still mounted, before its host takes it
    *  away. Once. Not run for a window disposed without leaving. */
   onLeave(fn: () => void): void;
@@ -338,7 +340,7 @@ export interface WindowSystem {
    *  for construction rollback; a successful presentation owns its disposal. */
   claimPresentation(): () => void;
   /** Whether the window is on its desktop: mounted and not left (closed by
-   *  its window system). A Form whose Unload is running is closed
+   *  its window system). A window whose Unload is running is closed
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
    *  "Save changes?" — until its window goes. */
   onDesktop(): boolean;
@@ -585,7 +587,7 @@ const DEFAULT_BODY_SIZE = { width: 320, height: 200 } as const;
  * That split is the one sharp edge worth knowing: inherited widget methods act
  * on CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
  * `measure()`), while the named frame methods act on the WINDOW
- * (`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
+ * (`visible()`, `hide()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).
  *
  * @example
  * ```ts
@@ -642,6 +644,9 @@ export class Window extends WindowBody {
         },
         resetUnload: () => {
           w.#resetUnload();
+        },
+        setVisibility: (visible) => {
+          w.#setFrameVisibility(visible);
         },
         onLeave: (fn) => {
           w.#leaveHooks.push(fn);
@@ -2395,7 +2400,7 @@ export class Window extends WindowBody {
     if (lifetime?.aborted) throw new Error("the program that showed the window has ended");
     if (this.#frame.lifecycle === "mounted") {
       if (this.#host?.show) this.#host.show(this);
-      else this.setVisibility(true).activate();
+      else this.#setFrameVisibility(true).activate();
       return this;
     }
     if (this.#frame.lifecycle === "disposed") throw new Error("the window was closed");
@@ -2491,7 +2496,7 @@ export class Window extends WindowBody {
     this.onKeyStroke((sample) => {
       if (this.#releasingKeys) held.note(sample, from);
     });
-    // Not only a shown window: a program's form may hear keys while it is
+    // Not only a shown window: a program's window may hear keys while it is
     // not on the desktop (a made wallpaper's, whose layer delivers them).
     const release = () => {
       if (!this.#releasingKeys || this.#frame.lifecycle === "disposed") return;
@@ -2532,7 +2537,7 @@ export class Window extends WindowBody {
   /** Puts the window away as its host hides one (kept, to show again). */
   protected conceal(): void {
     if (this.#frame.lifecycle === "mounted" && this.#host?.hide) this.#host.hide(this);
-    else this.setVisibility(false);
+    else this.#setFrameVisibility(false);
   }
 
   /** Takes the window off the desktop as its host closes one (a sheet or
@@ -2826,7 +2831,7 @@ export class Window extends WindowBody {
    * ```ts
    * window.onKey((key) => {
    *   if (key.key === "Escape" && !key.inText) {
-   *     window.setVisibility(false);
+   *     window.hide();
    *     key.consume();
    *   }
    * });
@@ -2992,7 +2997,7 @@ export class Window extends WindowBody {
     if (this.#frame.lifecycle === "disposed") return false;
     // Opening on its host's desktop (not mounted yet) counts as showing.
     if (this.#frame.lifecycle !== "mounted") return this.#host !== null;
-    // Its frame's own state: a Form whose Unload runs is closed and still
+    // Its frame's own state: a window whose Unload runs is closed and still
     // showing until its window goes.
     return this.#onDesktop() && this.frameState().visible;
   }
@@ -3004,7 +3009,7 @@ export class Window extends WindowBody {
       this.#host.show(this);
       return this;
     }
-    return this.setVisibility(true);
+    return this.#setFrameVisibility(true);
   }
 
   /** The user finished moving or resizing the window: its new place and size. */
@@ -3395,8 +3400,8 @@ export class Window extends WindowBody {
     return result.type === "dispose" ? result.dispose : () => {};
   }
 
-  /** Shows (true) or hides (false) the window, keeping it. */
-  setVisibility(visible: boolean): this {
+  /** Shows (true) or hides (false) the window frame directly (windowSystem's `setVisibility`). */
+  #setFrameVisibility(visible: boolean): this {
     this.applyFrameState({ visible });
     return this;
   }

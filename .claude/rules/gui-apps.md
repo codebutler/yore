@@ -665,7 +665,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   - **The one sharp edge:** inherited widget methods act on CONTENT
     (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
     `measure()`), while the NAMED frame methods act on the WINDOW
-    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`).
+    (`visible()`, `hide()`, `rect()`, `setGeometry()`, `title()`, `onKey()`).
     The window system's own half — frame state, reveal, identity in the
     desktop's policy, pointers on the whole frame (Show Desktop's restore
     guard) — is `windowSystem(win)` (`sdk/gui/internal/window-system.ts`),

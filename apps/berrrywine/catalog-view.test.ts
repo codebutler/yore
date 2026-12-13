@@ -14,7 +14,7 @@ function fixture(opts: Omit<DemosViewOpts, "groups">) {
   const host = recordingEnvironment(800);
   const window = new Window({ frame: { name: "wine-catalog-completion" } });
   host.environment.mount(window);
-  window.setVisibility(true);
+  window.visible(true);
   const options = { groups: ["Fixture"], ...opts };
   const view = buildDemosView(window, options);
   view.handle.setRows([{ demo, installed: true }]);

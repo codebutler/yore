@@ -355,7 +355,7 @@ test("Window exposes guest chrome and state through semantic commands", () => {
     pinned: false,
     unsaved: false,
   });
-  root.setVisibility(false);
+  root.visible(false);
   expect(
     renderer.commands.map((command) => {
       if (command.type !== "window-frame") throw new Error("Expected window frame command");
@@ -507,7 +507,7 @@ test("hosted leftover Window.frame throws is disposed while activate no-ops", ()
   expect(() => root.frame()).toThrow("is disposed");
   expect(() => root.rect()).toThrow("is disposed");
   expect(() => root.activate()).not.toThrow();
-  expect(() => root.setVisibility(false)).not.toThrow();
+  expect(() => root.visible(false)).not.toThrow();
   expect(() => root.setActive(false)).not.toThrow();
   expect(() => root.setPinned(true)).not.toThrow();
   expect(() => windowSystem(root).reveal(false)).not.toThrow();
@@ -541,8 +541,8 @@ test("reactive visibility observes Recording host state only after commit", () =
       hostVisible: renderer.windowFrameProjections.at(-1)?.state.visible,
     });
   });
-  root.setVisibility(true);
-  root.setVisibility(false);
+  root.visible(true);
+  root.visible(false);
   expect(observations).toEqual([
     { visible: false, hostVisible: false },
     { visible: true, hostVisible: true },
@@ -565,7 +565,7 @@ test("hiding cancels a pending same-owner focus request and ignores its late suc
     renderer.focusRequests.at(-1),
     "hiding cancels a pending same-owner focus request and ignores its late success requires renderer.focusRequests.at(-1)",
   ).token;
-  root.setVisibility(false);
+  root.visible(false);
   renderer.mounts[0].inputs.resolveFocus(token, true);
   expect(focusStates).toEqual([]);
   expect(windowSystem(root).frameState().visible).toBe(false);
@@ -748,7 +748,7 @@ test("a throwing focus-loss callback preserves its error while current cleanup p
   field.focus(true);
   let thrown: unknown;
   try {
-    root.setVisibility(false);
+    root.visible(false);
   } catch (error) {
     thrown = error;
   }
@@ -862,7 +862,7 @@ test("rolled-back availability projection preserves its deferred reveal", () => 
   const mounted = widgetKernel(root).mount(renderer, "desktop");
   const reveal = windowSystem(root).deferReveal();
   renderer.fail = true;
-  expect(() => root.setVisibility(false)).toThrow("availability projection failed");
+  expect(() => root.visible(false)).toThrow("availability projection failed");
   expect(reveal.current()).toBe(true);
   expect(reveal.reveal(false)).toBe(true);
   mounted.dispose();
@@ -878,7 +878,7 @@ test("accepted availability consumes deferred reveal before reentrant observers"
   const stopHide = effect(() => {
     if (!root.isShowing()) attempts.push(hidden.reveal(false));
   });
-  root.setVisibility(false);
+  root.visible(false);
   expect(attempts).toEqual([false]);
   stopHide();
 

@@ -2401,6 +2401,21 @@ export class SkiaTree {
     return this.#paintExtent(id) ?? null;
   }
 
+  /** Scroll-free paint extents when already current (never triggers a walk). */
+  hitExtents(): ReadonlyMap<WidgetId, PaintExtent> | null {
+    const record = this.#extents;
+    return record && this.#extentsCurrent() ? record.extents.map : null;
+  }
+
+  /** Child spatial index when already current with `hitExtents()`. */
+  hitIndex(): PaintExtentIndex | null {
+    const index = this.#pictureIndex;
+    const record = this.#extents;
+    return index && record && this.#extentsCurrent() && index.extents === record.extents.map
+      ? index
+      : null;
+  }
+
   /** Where `id` paints, with everything under it, at the current offsets. */
   #paintExtent(id: WidgetId): PaintExtent | undefined {
     const extent = this.#extentMap().map.get(id);
@@ -9624,8 +9639,9 @@ export class SkiaWidgetRenderer
     const node = tree.scene.get(id);
     // A threaded window's node with no layout yet is judged by its authored
     // state: resolution can add a `hidden` (frame chrome, a shaded body),
-    // never remove one (#1974).
-    const item = tree.layout.has(id) ? tree.layout.get(id) : node.state;
+    // never remove one (#1974). Hidden/visibility are scroll-invariant, so
+    // scrollFree avoids shifting and allocating a LaidOutNode per check.
+    const item = tree.layout.has(id) ? tree.layout.scrollFree(id) : node.state;
     return !(
       item.layout.hidden ||
       item.paint.visibility === "hidden" ||
@@ -9680,38 +9696,47 @@ export class SkiaWidgetRenderer
     let visited = 0;
     let inputHit: WidgetId | null = null;
     let presentationHit: WidgetId | null = null;
+    const hitExtents = tree.hitExtents();
+    const hitIndex = tree.hitIndex();
+    const scrollOffsets = tree.layout.scrollOffsets;
     const visit = (
       id: WidgetId,
       point: { x: number; y: number },
       blocked: boolean,
       inputBlocked: boolean,
+      shiftX: number,
+      shiftY: number,
+      transformed: boolean,
     ) => {
       if (timed) visited++;
       // Not laid out yet (a threaded window): not drawn, so not hit.
-      if (!tree.layout.has(id) || !this.#admits(tree, id, true)) return;
+      if (!tree.layout.has(id)) return;
+      const free = tree.layout.scrollFree(id);
+      if (free.layout.hidden || free.paint.visibility === "hidden") return;
+      const node = tree.scene.get(id);
+      if (node.state.semantics.inert === true) return;
       // Nothing under a node whose bound misses the point can be hit: a
       // windowed grid's walk visits the tiles, not everything inside them.
-      // A bound exists only outside any transform, so the point here is in
-      // the same coordinates as the bound.
-      const bound = tree.hitBound(id);
-      if (
-        bound &&
-        (point.x < bound.left ||
-          point.x >= bound.right ||
-          point.y < bound.top ||
-          point.y >= bound.bottom)
-      )
-        return;
-      const node = tree.scene.get(id);
-      const item = tree.layout.get(id);
+      // A bound exists only outside any transform, so the scroll-free point
+      // here is in the same coordinates as the scroll-free bound.
+      const ux = point.x - shiftX;
+      const uy = point.y - shiftY;
+      if (!transformed && hitExtents !== null) {
+        const bound = hitExtents.get(id);
+        if (
+          bound &&
+          (ux < bound.left || ux >= bound.right || uy < bound.top || uy >= bound.bottom)
+        )
+          return;
+      }
       const cannotInput = inputBlocked || node.state.control.enabled === false;
       // CSS pointer-events is inherited, but a descendant may opt back in.
       // A full-screen pass-through Surface with a small interactive Canvas
       // must not intercept input outside that Canvas.
       const pointerBlocked =
-        item.paint.pointerEvents === "none"
+        free.paint.pointerEvents === "none"
           ? true
-          : item.paint.pointerEvents === "auto"
+          : free.paint.pointerEvents === "auto"
             ? false
             : blocked;
       const parent = node.parent === null ? undefined : tree.scene.get(node.parent);
@@ -9730,33 +9755,93 @@ export class SkiaWidgetRenderer
         )
           return;
       }
+      const identity = !transformed && isIdentityTransform(free.transform);
       // As the hit itself: inside its own border box (a window body: its
       // viewport, untransformed).
-      if (!pointerBlocked && (frameBody || this.#containsSelf(tree, node, item, point))) {
-        presentationHit = id;
-        if (!cannotInput) inputHit = id;
+      if (!pointerBlocked) {
+        let hitSelf: boolean;
+        if (frameBody) hitSelf = true;
+        else if (identity && node.kind !== "window-body") {
+          const rect = free.rect;
+          hitSelf =
+            ux >= rect.left &&
+            ux < rect.right &&
+            uy >= rect.top &&
+            uy < rect.bottom &&
+            (!free.paint.radius ||
+              roundedBoxContains(roundedBox(rect, free.paint, "border"), { x: ux, y: uy }));
+        } else {
+          hitSelf = this.#containsSelf(tree, node, tree.layout.get(id), point);
+        }
+        if (hitSelf) {
+          presentationHit = id;
+          if (!cannotInput) inputHit = id;
+        }
       }
       // As an ancestor: its transform, then its padding box where it clips.
       if (!node.children.length) return;
-      const local = inverseTransformPoint(item.transform, point);
-      if (!local) return;
-      const { layout } = item;
-      const rect = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+      const { layout } = free;
       const clipX = layout.overflowX && layout.overflowX !== "visible";
       const clipY = layout.overflowY && layout.overflowY !== "visible";
-      if (clipX && (local.x < rect.left || local.x >= rect.right)) return;
-      if (clipY && (local.y < rect.top || local.y >= rect.bottom)) return;
-      if (
-        clipX &&
-        clipY &&
-        item.paint.radius &&
-        !roundedBoxContains(roundedBox(item.rect, item.paint, "padding"), local)
-      )
-        return;
-      for (const child of tree.scene.paintChildren(id))
-        visit(child, local, pointerBlocked, cannotInput);
+      let local: { x: number; y: number };
+      let nextTransformed = transformed;
+      if (identity) {
+        local = point;
+        if (clipX || clipY) {
+          const rect = clientBoxRect(free.rect, free.paint, free.scrollbarGutter);
+          if (clipX && (ux < rect.left || ux >= rect.right)) return;
+          if (clipY && (uy < rect.top || uy >= rect.bottom)) return;
+          if (
+            clipX &&
+            clipY &&
+            free.paint.radius &&
+            !roundedBoxContains(roundedBox(free.rect, free.paint, "padding"), { x: ux, y: uy })
+          )
+            return;
+        }
+      } else {
+        const item = tree.layout.get(id);
+        const inv = inverseTransformPoint(item.transform, point);
+        if (!inv) return;
+        local = inv;
+        nextTransformed = true;
+        if (clipX || clipY) {
+          const rect = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
+          if (clipX && (local.x < rect.left || local.x >= rect.right)) return;
+          if (clipY && (local.y < rect.top || local.y >= rect.bottom)) return;
+          if (
+            clipX &&
+            clipY &&
+            item.paint.radius &&
+            !roundedBoxContains(roundedBox(item.rect, item.paint, "padding"), local)
+          )
+            return;
+        }
+      }
+      const ownScroll = scrollOffsets.get(id);
+      const childShiftX = ownScroll ? shiftX - ownScroll.left : shiftX;
+      const childShiftY = ownScroll ? shiftY - ownScroll.top : shiftY;
+      const children =
+        !nextTransformed && hitIndex !== null && node.children.length > 8
+          ? (hitIndex.childrenAt(
+              tree.scene,
+              id,
+              local.x - childShiftX,
+              local.y - childShiftY,
+            ) ?? tree.scene.paintChildren(id))
+          : tree.scene.paintChildren(id);
+      for (const child of children)
+        visit(
+          child,
+          local,
+          pointerBlocked,
+          cannotInput,
+          childShiftX,
+          childShiftY,
+          nextTransformed,
+        );
     };
-    visit(tree.scene.rootId, { x, y }, false, false);
+    visit(tree.scene.rootId, { x, y }, false, false, 0, 0, false);
     noteHitWalk(visited, timed ? performance.now() - started : 0);
     if (
       tree.scene.revision === sceneRevision &&

@@ -21,10 +21,11 @@ interface ParentIndex {
 }
 
 function cells(rect: Rect): string[] | null {
+  if (rect.right <= rect.left || rect.bottom <= rect.top) return [];
   const left = Math.floor(rect.left / CELL),
-    right = Math.floor((rect.right - 1e-6) / CELL),
+    right = Math.max(left, Math.floor((rect.right - 1e-6) / CELL)),
     top = Math.floor(rect.top / CELL),
-    bottom = Math.floor((rect.bottom - 1e-6) / CELL);
+    bottom = Math.max(top, Math.floor((rect.bottom - 1e-6) / CELL));
   if ((right - left + 1) * (bottom - top + 1) > MAX_CELLS) return null;
   const result: string[] = [];
   for (let y = top; y <= bottom; y++)
@@ -134,6 +135,52 @@ export class PaintExtentIndex {
         throw new Error("Paint extent index lost its child order");
       return first - second;
     });
+    return ordered;
+  }
+
+  /** Sparse child candidates whose scroll-free extent contains `(x, y)`, in
+   *  paint order. Null falls back to the scene's full child list. */
+  childrenAt(
+    scene: RetainedScene,
+    parentId: WidgetId,
+    x: number,
+    y: number,
+  ): readonly WidgetId[] | null {
+    const parent = this.#parents.get(parentId);
+    if (!parent) return null;
+    const bucket = parent.cells.get(
+      `${String(Math.floor(x / CELL))},${String(Math.floor(y / CELL))}`,
+    );
+    if (!parent.wide.size && !bucket?.size) return [];
+    const ordered: WidgetId[] = [];
+    const collect = (ids: Iterable<WidgetId>) => {
+      for (const id of ids) {
+        if (!scene.has(id) || scene.get(id).parent !== parentId) continue;
+        const extent = this.#extents.get(id);
+        if (
+          extent === undefined ||
+          (extent !== null &&
+            (x < extent.left || x >= extent.right || y < extent.top || y >= extent.bottom))
+        )
+          continue;
+        if (!parent.order.has(id)) return false;
+        ordered.push(id);
+      }
+      return true;
+    };
+    if (parent.wide.size && !collect(parent.wide)) return null;
+    if (bucket?.size && !collect(bucket)) return null;
+    if (ordered.length > 1) {
+      ordered.sort((a, b) => {
+        const z = (scene.get(a).state.layout.zIndex ?? 0) - (scene.get(b).state.layout.zIndex ?? 0);
+        if (z) return z;
+        const first = parent.order.get(a),
+          second = parent.order.get(b);
+        if (first === undefined || second === undefined)
+          throw new Error("Paint extent index lost its child order");
+        return first - second;
+      });
+    }
     return ordered;
   }
 }

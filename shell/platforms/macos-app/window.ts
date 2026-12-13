@@ -1,3 +1,4 @@
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { promiseFrom } from "../../../sdk/std/promise.ts";
 import { Window } from "../../../sdk/gui/toolkit.ts";
 import { windowSystem } from "../../../sdk/gui/internal/window-system.ts";
@@ -151,10 +152,14 @@ export interface StandaloneApp {
 export interface AssetReader {
   (path: string): Promise<ArrayBuffer>;
   now?: (path: string) => ArrayBuffer;
+  /** Draws an SVG image to pixels off the drawing thread, for a toolchain
+   *  that has a worker for it (`UiEnvironmentServices.assets.rasterizeSvg`). */
+  rasterizeSvg?: (bytes: Uint8Array, signal?: AbortSignal) => Promise<CanvasPixels>;
 }
 
 function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
   const now = readAsset.now;
+  const rasterizeSvg = readAsset.rasterizeSvg;
   return {
     async read(path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
@@ -163,6 +168,9 @@ function assetService(readAsset: AssetReader): UiEnvironmentServices["assets"] {
       return new Uint8Array(bytes);
     },
     ...(now ? { readNow: (path: string) => new Uint8Array(now(path)) } : {}),
+    ...(rasterizeSvg
+      ? { rasterizeSvg: (bytes: Uint8Array, signal?: AbortSignal) => rasterizeSvg(bytes, signal) }
+      : {}),
   };
 }
 

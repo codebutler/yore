@@ -2,6 +2,7 @@
 // storage, the macOS root's bindings, the editor's bidi workers, and the
 // presentation. `launch.ts` runs it on ScriptC's static native bindings;
 // a Bun-compiled executable runs it on the FFI ones.
+import type { CanvasPixels } from "../../../sdk/platform/renderer/canvas-values-contract.ts";
 import { bindMacosAppPlatform } from "./bindings.ts";
 import { presentPackage } from "./presentation.ts";
 import type { AssetReader } from "./window.ts";
@@ -35,6 +36,10 @@ export interface PackagedAppPlatform {
   /** The same read done at once, where the assets are local: a mask drawn
    *  before its icon arrived then loads in that frame instead of blank. */
   readAssetNow?(path: string): ArrayBuffer;
+  /** Draws an SVG image to pixels off the drawing thread, where the
+   *  toolchain has a worker for it; without one the drawing thread draws
+   *  it as the file arrives. */
+  rasterizeSvg?(bytes: Uint8Array, signal?: AbortSignal): Promise<CanvasPixels>;
   /** The app's preferences store in its profile folder. */
   storage(profile: string): StorageHost & { dispose(): void };
   /** SQLite, for the settings and identity every app shares. */
@@ -159,5 +164,6 @@ function assetReader(platform: PackagedAppPlatform): AssetReader {
     const now = platform.readAssetNow.bind(platform);
     read.now = now;
   }
+  if (platform.rasterizeSvg) read.rasterizeSvg = platform.rasterizeSvg.bind(platform);
   return read;
 }

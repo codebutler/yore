@@ -860,7 +860,9 @@ class SharedMasks {
     }
     this.stats.rasterMisses++;
     let image = timeTurn("mask.decode", () => kit.MakeImageFromEncoded(entry.bytes));
-    if (!image && rasterizeSvg) {
+    // A mask keeps the size its own document gives it (`svgNaturalSize`): a
+    // host with one draws it itself, however it draws SVG images.
+    if (!image && rasterizeSvg && !svg) {
       const pixels = await rasterizeSvg(entry.bytes, new AbortController().signal, "intrinsic");
       image = kit.MakeImage(
         {
@@ -1054,7 +1056,7 @@ export function beginMaskFrame(kit: SkiaApi): void {
   const images = takeImageFrameMisses();
   if (images.drawn + images.pending)
     console.log(
-      `[skia-image-miss] drawn=${String(images.drawn)} pending=${String(images.pending)}`,
+      `[skia-image-miss] drawn=${String(images.drawn)} pending=${String(images.pending)} at=${performance.now().toFixed(0)}`,
     );
   if (!misses || misses.drawn + misses.unset + misses.loading + misses.evicted === 0) return;
   console.log(

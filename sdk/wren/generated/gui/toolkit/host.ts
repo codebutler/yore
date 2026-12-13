@@ -2339,8 +2339,31 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       openCommandPalette: (a, _c) => {
         o.openCommandPalette(((r) => (r == null ? undefined : { ...compact(r) }))(a.options));
       },
+      load: async (a, _c) => {
+        await o.load(opt(a.arg));
+      },
+      isLoaded: (_a, _c) => o.isLoaded(),
       show: async (_a, c) => {
         await o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
+      },
+      showDialog: async (a, c) =>
+        await o.showDialog(
+          opt(a.arg),
+          c.window,
+          c.environment,
+          c.drawing ?? undefined,
+          c.app,
+          c.signal,
+        ),
+      isDialog: (_a, _c) => o.isDialog(),
+      hide: (_a, _c) => {
+        o.hide();
+      },
+      close: async (a, _c) => {
+        await o.close(opt(a.result));
+      },
+      startPosition: (a, _c) => {
+        o.startPosition(a.position);
       },
       initialFocus: (a, _c) => {
         o.initialFocus(a.widget == null ? null : wrapWidget.unwrap(a.widget));
@@ -2468,6 +2491,12 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
     },
     events: {
       ...base.events,
+      Load: (fire) => {
+        o.onLoad((p0) => fire({ e: { arg: p0 } }));
+      },
+      Unload: (fire) => {
+        o.onUnload(() => fire({ e: {} }));
+      },
       CloseRequest: (fire) => {
         o.onCloseRequest(() => {
           fire({ e: {} });

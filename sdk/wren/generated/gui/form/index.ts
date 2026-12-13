@@ -3,13 +3,11 @@
 
 import type { AnyDesc } from "../../../bindings/define.ts";
 import { Form } from "./Form.ts";
-import { FormLoadEvent } from "./FormLoadEvent.ts";
-import { FormUnloadEvent } from "./FormUnloadEvent.ts";
-export { Form, FormLoadEvent, FormUnloadEvent };
+export { Form };
 
-/** `import "gui/form" for Form, FormLoadEvent, FormUnloadEvent` */
+/** `import "gui/form" for Form` */
 export const MODULE = {
   path: "gui/form",
   file: "sdk/gui/form.ts",
-  descriptors: [Form, FormLoadEvent, FormUnloadEvent] as readonly AnyDesc[],
+  descriptors: [Form] as readonly AnyDesc[],
 } as const;

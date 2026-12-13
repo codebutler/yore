@@ -2,7 +2,7 @@
 // change the TypeScript (types, JSDoc, @wren-* tags) and regenerate.
 
 import { constructorsOf, type ClassImpl, type ServiceBinding } from "../../../bindings/define.ts";
-import { compact, handleClass, literal, opt } from "../../../bindings/marshal.ts";
+import { compact, handleClass, literal } from "../../../bindings/marshal.ts";
 import * as M from "../../../../gui/form.ts";
 import * as D from "./index.ts";
 import { membersWindow } from "../toolkit/host.ts";
@@ -18,29 +18,8 @@ export const membersForm = (o: M.Form): ClassImpl<typeof D.Form> => {
       formSurface: (a, _c) => {
         o.formSurface(wrapWidget.unwrap(a.widget));
       },
-      load: async (a, _c) => {
-        await o.load(opt(a.arg));
-      },
-      isLoaded: (_a, _c) => o.isLoaded(),
-      showDialog: async (a, c) =>
-        await o.showDialog(opt(a.arg), c.window, c.environment, c.drawing ?? undefined, c.app),
-      isDialog: (_a, _c) => o.isDialog(),
-      hide: (_a, _c) => {
-        o.hide();
-      },
-      close: async (a, _c) => {
-        await o.close(opt(a.result));
-      },
     },
-    events: {
-      ...base.events,
-      Load: (fire) => {
-        o.onLoad((p0) => fire({ e: { arg: p0 } }));
-      },
-      Unload: (fire) => {
-        o.onUnload(() => fire({ e: {} }));
-      },
-    },
+    events: { ...base.events },
   };
 };
 export const wrapForm = handleClass(D.Form, M.Form, membersForm);

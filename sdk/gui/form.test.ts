@@ -155,8 +155,8 @@ test("a code-built form keeps its program alive and closes when that lifetime en
   expect(windowsKeptOpen(lifetime.signal)).toBe(1);
   lifetime.abort();
   expect(windowsKeptOpen(lifetime.signal)).toBe(0);
-  expect(next.show(null, undefined, undefined, undefined, env)).rejects.toThrow("closed");
-  expect(new Form().show(null, lifetime.signal, undefined, undefined, env)).rejects.toThrow(
+  expect(() => next.show(null, undefined, undefined, undefined, env)).toThrow("closed");
+  expect(() => new Form().show(null, lifetime.signal, undefined, undefined, env)).toThrow(
     "has ended",
   );
 
@@ -208,8 +208,8 @@ test("close() waits for an async Unload handler, and a failing one still closes 
   expect(seen).toEqual(["first begins"]);
   // Closed from close() on, while its Unload still runs: it shows no more.
   expect([form.isClosed(), form.isLoaded()]).toEqual([true, true]);
-  expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(
-    "the form was closed",
+  expect(() => form.show(null, undefined, undefined, undefined, env)).toThrow(
+    "the window was closed",
   );
   await Promise.resolve();
   // A second close waits for the one under way.
@@ -334,7 +334,7 @@ test("a dialog closed by its own Load never shows", async () => {
 });
 
 test("a form with no environment and no hosted owner has no window host", async () => {
-  expect(new Form().show()).rejects.toThrow("no window host");
+  expect(() => new Form().show()).toThrow("no window host");
   expect(new Form().showDialog()).rejects.toThrow("no window host");
   // Shown on its owner's host when it has no environment of its own.
   const owner = new Form();
@@ -379,7 +379,7 @@ test("close() takes a shown form off through its window host, and it is closed a
   expect(form.isClosed()).toBe(true);
   expect(form.isVisible()).toBe(false);
   // Closed is closed: it does not come back while it is still leaving.
-  expect(form.show(null, undefined, undefined, undefined, desk.environment)).rejects.toThrow(
+  expect(() => form.show(null, undefined, undefined, undefined, desk.environment)).toThrow(
     /was closed/,
   );
   expect(form.showDialog(null, null, desk.environment)).rejects.toThrow(/was closed/);
@@ -534,7 +534,7 @@ test("a Load that fails leaves the form closed: no Unload, nothing to show again
   expect([form.isLoaded(), form.isClosed(), form.isDialog()]).toEqual([false, true, false]);
   const formClose = form.close();
   expect(seen).toEqual([]);
-  expect(form.show(null, undefined, undefined, undefined, env)).rejects.toThrow(/was closed/);
+  expect(() => form.show(null, undefined, undefined, undefined, env)).toThrow(/was closed/);
   expect(form.showDialog(null, null, env)).rejects.toThrow(/was closed/);
   expect(shown).toHaveLength(0);
 

@@ -1994,30 +1994,6 @@ A window that loads once, shows (or shows as a dialog) and closes: build its con
 - `static new()` (Wren) — `new()`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
 - `static new(_)` (Wren) — `new(options as WindowOptions)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
 - `formSurface(_)` → `gui/form.Form.formSurface` — `formSurface(widget as Widget)`. The widget behind the form's own content. Once set, the form's Click, DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a press or pointer on a child belongs to the child, not the form.
-- `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
-- `load(_)` → `gui/form.Form.load` — `load(arg as Any)`. Loads the form: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
-- `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() as Bool`. Whether the form is loaded (its Load has run and it is not closed).
-- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
-- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
-- `isDialog()` → `gui/form.Form.isDialog` — `isDialog() as Bool`. Whether the form is shown as a dialog: from showDialog until it closes.
-- `hide()` → `gui/form.Form.hide` — `hide()`. Hides the form. It stays loaded: its controls keep their values.
-- `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given). It always closes: a failing handler does not stop the ones after it or the close, and the call then fails ("Unload failed"). Called from inside its own Unload, it answers at once. Handlers that finish at once close the form before the call returns.
-- `close(_)` → `gui/form.Form.close` — `close(result as Any)`. Closes the form: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given). It always closes: a failing handler does not stop the ones after it or the close, and the call then fails ("Unload failed"). Called from inside its own Unload, it answers at once. Handlers that finish at once close the form before the call returns.
-- `onLoad(_)` → `gui/form.Form.onLoad` — `onLoad(fn as Fn(FormLoadEvent))`. The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.
-- `onUnload(_)` → `gui/form.Form.onUnload` — `onUnload(fn as Fn(FormUnloadEvent))`. The form is closing (close(), or its close box). A handler may be async: the window goes once it has finished.
-
-## FormLoadEvent (value, import "gui/form")
-
-What a Form's Load event carries.
-
-- `arg` — `arg as Any`. The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FormUnloadEvent (value, import "gui/form")
-
-What a Form's Unload event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## Lists (service, import "gui/lists")
 
@@ -4812,7 +4788,17 @@ The semantic application window: the program-facing content root, plus the typed
 - `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws. It settles once the window is on the desktop (or its host gave up on it), so the code after it finds the window's content mounted.
+- `load()` → `gui/toolkit.Window.load` — `load()`. Loads the window: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
+- `load(_)` → `gui/toolkit.Window.load` — `load(arg as Any)`. Loads the window: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
+- `isLoaded()` → `gui/toolkit.Window.isLoaded` — `isLoaded() as Bool`. Whether the window is loaded (its Load has run and it is not closed).
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window, loading it first: it appears once its Load has finished, and the call settles once it is on the desktop, so the code after it finds the window's controls there. With no Load handlers it presents synchronously. A Load that fails leaves it unshown, and the call fails too; one that closes the window shows nothing. Called from inside its own Load, it shows the window at once.
+- `showDialog()` → `gui/toolkit.Window.showDialog` — `showDialog() as Any`. Loads the window with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the caller's window when reachable, else a screen modal; on mobile, a screen modal.
+- `showDialog(_)` → `gui/toolkit.Window.showDialog` — `showDialog(arg as Any) as Any`. Loads the window with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the caller's window when reachable, else a screen modal; on mobile, a screen modal.
+- `isDialog()` → `gui/toolkit.Window.isDialog` — `isDialog() as Bool`. Whether the window is shown as a dialog: from showDialog until it closes.
+- `hide()` → `gui/toolkit.Window.hide` — `hide()`. Hides the window. It stays loaded: its controls keep their values.
+- `close()` → `gui/toolkit.Window.close` — `close()`. Closes the window programmatically: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window leaves the desktop (a dialog's sheet slides away). A dialog's `showDialog` answers `result` (null when none is given). Never asks about unsaved changes. A failing handler does not stop later handlers or the close, and the call fails afterwards ("Unload failed"). Called from inside its own Unload, it answers at once.
+- `close(_)` → `gui/toolkit.Window.close` — `close(result as Any)`. Closes the window programmatically: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window leaves the desktop (a dialog's sheet slides away). A dialog's `showDialog` answers `result` (null when none is given). Never asks about unsaved changes. A failing handler does not stop later handlers or the close, and the call fails afterwards ("Unload failed"). Called from inside its own Unload, it answers at once.
+- `startPosition(_)` → `gui/toolkit.Window.startPosition` — `startPosition(position as "auto" or "center")`. Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).
 - `initialFocus()` → `gui/toolkit.Window.initialFocus` — `initialFocus()`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
 - `initialFocus(_)` → `gui/toolkit.Window.initialFocus` — `initialFocus(widget as Widget)`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
 - `releaseKeysWhenInactive()` → `gui/toolkit.Window.releaseKeysWhenInactive` — `releaseKeysWhenInactive()`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
@@ -4860,6 +4846,8 @@ The semantic application window: the program-facing content root, plus the typed
 - `sizeToContent(_,_,_)` → `gui/toolkit.Window.sizeToContent` — `sizeToContent(target as Widget, width as Num, height as Num)`. Size the frame so `target` — a descendant widget of this window — measures exactly width × height.
 - `setActive(_)` → `gui/toolkit.Window.setActive` — `setActive(active as Bool)`. Makes the window the active one (true), or not (false).
 - `paperSkin()` → `gui/toolkit.Window.paperSkin` — `paperSkin()`. Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s.
+- `onLoad(_)` → `gui/toolkit.Window.onLoad` — `onLoad(fn as Fn(WindowLoadEvent))`. The window is loading: set it up here. It gets `showDialog`'s argument. A handler may be async: the window shows once it has finished.
+- `onUnload(_)` → `gui/toolkit.Window.onUnload` — `onUnload(fn as Fn(WindowUnloadEvent))`. The window is closing (`close()`, its close box, or disposal). A handler may be async: the window goes once it has finished.
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn as Fn(WindowCloseRequestEvent))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
 - `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
 - `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
@@ -5650,6 +5638,19 @@ What a SearchField's Escape event carries.
 What a TabbedPane's Change event carries.
 
 - `value` — `value as String`. Runs when the user selects another tab, with its value.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowLoadEvent (value, import "gui/toolkit")
+
+What a Window's Load event carries.
+
+- `arg` — `arg as Any`. The window is loading: set it up here. It gets `showDialog`'s argument. A handler may be async: the window shows once it has finished.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowUnloadEvent (value, import "gui/toolkit")
+
+What a Window's Unload event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WindowCloseRequestEvent (value, import "gui/toolkit")

@@ -4268,17 +4268,68 @@ class Window is Widget {
   // with that text typed. The window must be showing.
   openCommandPalette(options as CommandPaletteOpenOptions) as Window
 
-  // Shows the window. The first time, it goes on the desktop as a window of
-  // the program `owner` belongs to (a script's own window, supplied for it);
-  // after that it comes back where it was. Given a lifetime (a script's,
-  // supplied for it), the window closes when the lifetime ends. Its canvases
-  // paint in that program's drawing thread (supplied for it). It is put up by
-  // the window host of `environment` (the program's, supplied for it), else
-  // of the environment `owner` is shown in; with neither there is no window
-  // host, and showing it throws. It settles once the window is on the desktop
-  // (or its host gave up on it), so the code after it finds the window's
-  // content mounted.
+  // Loads the window: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
+  load() as Window
+
+  // Loads the window: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
+  load(arg as Any) as Window
+
+  // Whether the window is loaded (its Load has run and it is not closed).
+  isLoaded() as Bool
+
+  // Shows the window, loading it first: it appears once its Load has
+  // finished, and the call settles once it is on the desktop, so the code
+  // after it finds the window's controls there. With no Load handlers it
+  // presents synchronously. A Load that fails leaves it unshown, and the call
+  // fails too; one that closes the window shows nothing. Called from inside
+  // its own Load, it shows the window at once.
   show() as Window
+
+  // Loads the window with `arg`, shows it as a dialog and waits: the answer
+  // is what `close(result)` passed — null when the user closed it. It is a
+  // sheet on the caller's window when reachable, else a screen modal; on
+  // mobile, a screen modal.
+  showDialog() as Any
+
+  // Loads the window with `arg`, shows it as a dialog and waits: the answer
+  // is what `close(result)` passed — null when the user closed it. It is a
+  // sheet on the caller's window when reachable, else a screen modal; on
+  // mobile, a screen modal.
+  showDialog(arg as Any) as Any
+
+  // Whether the window is shown as a dialog: from showDialog until it closes.
+  isDialog() as Bool
+
+  // Hides the window. It stays loaded: its controls keep their values.
+  hide() as Window
+
+  // Closes the window programmatically: its Unload handlers run, one after
+  // another, each finishing (an async one included) before the next, then its
+  // window leaves the desktop (a dialog's sheet slides away). A dialog's
+  // `showDialog` answers `result` (null when none is given). Never asks about
+  // unsaved changes. A failing handler does not stop later handlers or the
+  // close, and the call fails afterwards ("Unload failed"). Called from
+  // inside its own Unload, it answers at once.
+  close() as Window
+
+  // Closes the window programmatically: its Unload handlers run, one after
+  // another, each finishing (an async one included) before the next, then its
+  // window leaves the desktop (a dialog's sheet slides away). A dialog's
+  // `showDialog` answers `result` (null when none is given). Never asks about
+  // unsaved changes. A failing handler does not stop later handlers or the
+  // close, and the call fails afterwards ("Unload failed"). Called from
+  // inside its own Unload, it answers at once.
+  close(result as Any) as Window
+
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition(position as "auto" or "center") as Window
 
   // Names the widget that receives keyboard focus when this window opens
   // (`null` leaves the default rule in charge: for dialogs, the first text
@@ -4460,6 +4511,14 @@ class Window is Widget {
   // Draws the window as a sheet of paper (a sticky note's look); its colour
   // is `setPaperAppearance`'s.
   paperSkin() as Window
+
+  // The window is loading: set it up here. It gets `showDialog`'s argument. A
+  // handler may be async: the window shows once it has finished.
+  onLoad(fn as Fn(WindowLoadEvent))
+
+  // The window is closing (`close()`, its close box, or disposal). A handler
+  // may be async: the window goes once it has finished.
+  onUnload(fn as Fn(WindowUnloadEvent))
 
   // Takes over the close box: pressing it calls the handler instead of
   // closing the window, which stays until the handler closes it (a form runs
@@ -6279,6 +6338,22 @@ class TabbedPaneChangeEvent(of T as TabbedPane) {
   // Runs when the user selects another tab, with its value.
   value as String
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's Load event carries.
+class WindowLoadEvent(of T as Window) {
+  // The window is loading: set it up here. It gets `showDialog`'s argument. A
+  // handler may be async: the window shows once it has finished.
+  arg as Any
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's Unload event carries.
+class WindowUnloadEvent(of T as Window) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

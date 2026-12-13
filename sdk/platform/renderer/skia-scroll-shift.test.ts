@@ -980,3 +980,26 @@ test("fractional wheel scrolling snaps to backing pixels, copies the raster, and
     }
   }
 });
+
+test("a picture recorded on a busy turn is indexed before a setImmediate next turn", async () => {
+  const h = harness(2, false);
+  try {
+    h.root.reveal(false);
+    // Warm fonts/layout, then invalidate to trigger a fresh full record.
+    h.pixels();
+    await Bun.sleep(0);
+    h.tree.invalidate();
+    h.pixels();
+    // Simulate a busy native run loop starting its next turn via setImmediate
+    // (before any setTimeout timer floor elapses).
+    await new Promise<void>((done) => setImmediate(done));
+    const copiedBefore = scrollCopiedFrames();
+    h.scroller.scrollTo(0, 20);
+    const shifted = h.pixels();
+    expect(scrollCopiedFrames()).toBe(copiedBefore + 1);
+    h.tree.invalidate();
+    expect(maximumPixelDelta(shifted, h.pixels())).toBe(0);
+  } finally {
+    h.dispose();
+  }
+});

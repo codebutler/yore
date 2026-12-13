@@ -1127,8 +1127,9 @@ interface ExtentRecord {
 }
 
 /** The most changed nodes whose extents are brought up to date rather than
- *  walked again: a windowed list's turnover is a row or two of tiles. */
-const EXTENT_UPDATE_LIMIT = 512;
+ *  walked again: matches `SNAPSHOT_DAMAGE_CHANGES` so multi-row turnovers in a
+ *  wide grid update extents and patch the paint index instead of re-walking. */
+const EXTENT_UPDATE_LIMIT = SNAPSHOT_DAMAGE_CHANGES;
 
 /** Every appearance key a Skia frame realizes: typed against the contract,
  *  so a new key is a tsc error here until Skia handles it. */
@@ -2229,7 +2230,14 @@ export class SkiaTree {
       layout = this.#layoutRevision;
     if (hitDebugEnabled())
       console.info("[skia-hit] picture snapshot scheduled", { scene, layout, generation });
-    setTimeout(() => {
+    // Use `setImmediate` when available (native Bun) so the snapshot runs FIFO
+    // after `present()` and before a busy run loop's `setImmediate` next turn
+    // (Bun's `setTimeout(..., 0)` has a ~1.3 ms floor and would be starved by a
+    // back-to-back busy turn, forcing a second consecutive full repaint).
+    const schedule =
+      (globalThis as { setImmediate?: (fn: () => void) => unknown }).setImmediate ??
+      ((fn: () => void) => setTimeout(fn, 0));
+    schedule(() => {
       if (
         generation !== this.#pictureSnapshotGeneration ||
         !this.cachedPicture ||
@@ -2271,7 +2279,7 @@ export class SkiaTree {
       this.#pictureSceneNodes = sceneNodes;
       if (hitDebugEnabled())
         console.info("[skia-hit] picture snapshot ready", { scene, layout, generation });
-    }, 0);
+    });
   }
 
   /** Repaint one node's painted extent. A root that is not a window keeps

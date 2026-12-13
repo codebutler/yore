@@ -4280,6 +4280,16 @@ class Window is Widget {
   // content mounted.
   show() as Window
 
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus() as Window
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus(widget as Widget) as Window
+
   // Releases the keys still held down when the window stops being the active
   // one or the page loses focus: each gets its key-up, from the widget it
   // went down in. The real release goes to another window, or nowhere, so a

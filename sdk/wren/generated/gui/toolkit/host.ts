@@ -2342,6 +2342,9 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       show: async (_a, c) => {
         await o.show(c.window, c.signal, c.drawing ?? undefined, c.app, c.environment);
       },
+      initialFocus: (a, _c) => {
+        o.initialFocus(a.widget == null ? null : wrapWidget.unwrap(a.widget));
+      },
       releaseKeysWhenInactive: (a, _c) => {
         o.releaseKeysWhenInactive(opt(a.on));
       },

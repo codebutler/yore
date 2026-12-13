@@ -140,13 +140,25 @@ test("CodeEditor and RichTextEditor keep Enter and Shift+Enter", () => {
   }
 });
 
-test("a chord, a repeat, composition or a disabled default button presses nothing", () => {
+test("Ctrl/Cmd+Enter presses the default button even in a multi-line field", () => {
+  const { clicks, name, inputs, mounted } = form();
+  inputs.observeFocus({ id: name.id, focused: true });
+  inputs.key(key("Enter", { inText: true, inMultilineText: true, ctrl: true }));
+  inputs.key(key("Enter", { inText: true, inMultilineText: true, meta: true }));
+  expect(clicks).toEqual(["ok", "ok"]);
+  mounted.dispose();
+});
+
+test("other chords, a repeat, composition or a disabled default button presses nothing", () => {
   const { clicks, ok, inputs, mounted } = form();
-  inputs.key(key("Enter", { ctrl: true }));
+  inputs.key(key("Enter", { alt: true }));
+  inputs.key(key("Enter", { shift: true }));
+  inputs.key(key("Enter", { ctrl: true, shift: true }));
   inputs.key(key("Enter", { repeat: true }));
   inputs.key(key("Enter", { composing: true }));
   ok.enabled(false);
   inputs.key(key("Enter"));
+  inputs.key(key("Enter", { ctrl: true }));
   expect(clicks).toEqual([]);
   mounted.dispose();
 });

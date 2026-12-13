@@ -275,6 +275,10 @@ export interface WindowTitleIconProxy {
  * commands no program needs. sdk/system, shell and the toolkit reach it
  * with `windowSystem(window)`; programs never do, and Wren has none of it.
  */
+/** How a Window is presented on the desktop: an ordinary window, a sheet
+ *  attached to a parent window, or a screen modal. */
+export type WindowPresentationKind = "window" | "sheet" | "modal";
+
 export interface WindowSystem {
   /**
    * Renderer identity of the realized frame. `id` stays the content root's,
@@ -329,6 +333,11 @@ export interface WindowSystem {
    *  (`isClosed()`) and still here — a valid owner for the sheet that asks
    *  "Save changes?" — until its window goes. */
   onDesktop(): boolean;
+  /** How this window is presented: ordinary window, sheet, or screen modal. */
+  presentation(): WindowPresentationKind;
+  /** Records the window's presentation kind (set by Window.present and by
+   *  transient window presentations). */
+  setPresentation(kind: WindowPresentationKind): void;
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -610,6 +619,10 @@ export class Window extends WindowBody {
         iconPixels: () => w.iconPixels(),
         isOnCurrentWorkspace: () => w.isOnCurrentWorkspace(),
         onDesktop: () => w.#onDesktop(),
+        presentation: () => w.#presentationKind,
+        setPresentation: (kind) => {
+          w.#presentationKind = kind;
+        },
         onLeave: (fn) => {
           w.#leaveHooks.push(fn);
         },
@@ -778,6 +791,8 @@ export class Window extends WindowBody {
   #deferredReveal: { active: boolean } | null = null;
   #pageSetup: PageSetup = {};
   #printHost: PrintHost | null = null;
+  #presentationKind: WindowPresentationKind = "window";
+  #initialFocusWidget: Widget | null = null;
 
   /**
    * Makes a window. With no options it is a window built in code: give it a
@@ -804,6 +819,16 @@ export class Window extends WindowBody {
     this.#frame = buildApplicationWindow(this, frame, {
       publishState: () => {
         this.#frameStateTick.set(++this.#frameStatePublication);
+      },
+      dialogHooks: {
+        isDialogPresentation: () => this.#presentationKind !== "window",
+        initialFocusTarget: () => this.#initialFocusWidget,
+        hasCloseBox: () => !this.#frameOptions.noClose,
+        pressCloseBox: () => {
+          const request = this.#closeRequest.get();
+          if (request) request();
+          else this.leave();
+        },
       },
     });
     this.#frame._setDeferredKeyCommands(
@@ -1981,6 +2006,7 @@ export class Window extends WindowBody {
         this.leave();
       });
     this.#host = host;
+    this.#presentationKind = how.sheet ? "sheet" : how.modal ? "modal" : "window";
     const shown = host.present(this, {
       owner,
       ...(program ? { program } : {}),
@@ -2018,6 +2044,16 @@ export class Window extends WindowBody {
   readonly #closeRequest = new HandlerSlot<() => void>();
 
   #heldKeys: HeldKeys<WidgetId, KeyStrokeSample> | null = null;
+
+  /**
+   * Names the widget that receives keyboard focus when this window opens
+   * (`null` leaves the default rule in charge: for dialogs, the first text
+   * field or the default button; for ordinary windows, nothing).
+   */
+  initialFocus(widget: Widget | null): this {
+    this.#initialFocusWidget = widget;
+    return this;
+  }
 
   /**
    * Releases the keys still held down when the window stops being the

@@ -14,6 +14,7 @@ import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../sdk/sys
 import {
   closeWindowPresentation,
   hasWindowPresentation,
+  setDialogDismiss,
 } from "../sdk/system/windows/internal/window-presentation-state.ts";
 import { resolveDialogMountPresentation } from "../sdk/system/windows/internal/sheet-reachability.ts";
 import { windowSystem } from "../sdk/gui/internal/window-system.ts";
@@ -38,6 +39,11 @@ export function requireDesktop(): void {
 export const desktopWindowHost: WindowHost = {
   present(win, { owner, program, title, bodySize, position, sheet, modal, center, closeRequest }) {
     requireDesktop();
+    if (sheet || modal) {
+      setDialogDismiss(win, () => {
+        windowSystem(win).pressCloseBox();
+      });
+    }
     // Settles once it is mounted, or has failed to be: until then the window
     // is opening on the desktop (window-presenter.ts).
     return mountBuiltWindow(

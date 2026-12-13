@@ -409,6 +409,12 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window, Text\nWindow.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()\n```',
       },
     ),
+    initialFocus: method(
+      { widget: t.optional(t.handle(Widget)) },
+      t.void,
+      "Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).",
+      { fluent: true, nowait: true },
+    ),
     releaseKeysWhenInactive: method(
       { on: t.optional(t.bool) },
       t.void,

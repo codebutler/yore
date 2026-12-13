@@ -436,6 +436,7 @@ export async function presentTransientWindow(
   const { environment, windowSystem, root } = dependencies;
   if (parent && !windowSystem.registration(parent)?.current())
     throw new Error("Sheet parent is not mounted");
+  frameSystem(win).setPresentation(parent ? "sheet" : "modal");
   // Focus goes back where it was when the transient closes. Taken first:
   // admission moves the input lead, and a host's block may blur the owner.
   let focus = captureFocus(environment);

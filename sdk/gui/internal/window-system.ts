@@ -3,4 +3,4 @@
 // here, outside internal/widgets/, so the composition root reaches it
 // without importing a widget implementation module.
 
-export { windowSystem, type WindowSystem } from "./widgets/window.ts";
+export { windowSystem, type WindowPresentationKind, type WindowSystem } from "./widgets/window.ts";

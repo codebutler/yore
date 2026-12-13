@@ -100,6 +100,7 @@ import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../../w
 import {
   closeWindowPresentation,
   hasWindowPresentation,
+  setDialogDismiss,
 } from "../../../windows/internal/window-presentation-state.ts";
 import { windowDeparture } from "../../../windows/internal/window-departures.ts";
 import { resolveDialogMountPresentation } from "../../../windows/internal/sheet-reachability.ts";
@@ -1019,6 +1020,11 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       win,
       { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
     ) {
+      if (sheet || modal) {
+        setDialogDismiss(win, () => {
+          windowSystem(win).pressCloseBox();
+        });
+      }
       return mountBuiltWindow(
         {
           app: owner?.app() ?? program?.app ?? context.appId,

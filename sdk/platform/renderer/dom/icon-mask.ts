@@ -59,7 +59,7 @@ export function paintIconMask(
     style.setProperty("background-size", "contain");
     style.setProperty("background-position", "center");
     style.setProperty("background-repeat", "no-repeat");
-  } else if (style.backgroundImage.startsWith("var(--lagoon-image")) {
+  } else if (style.getPropertyValue("background-image").startsWith("var(--lagoon-image")) {
     for (const key of ["image", "size", "position", "repeat", "color"])
       style.removeProperty(`background-${key}`);
   }

@@ -68,5 +68,34 @@ called the Shared folder a shortcut to a shared folder. They'd read the
 little open hand in its lower left corner as an arrow, right where a
 shortcut arrow usually goes.
 
-That's a good place to start the next drawing. Before changing the
-fingers again, I'd move the hand.
+## A second job for the hand
+
+I kept the palm and put a branching share symbol above it. The folder
+front got two people. That gave the little hand a different job from the
+people behind it. The people identify the Shared folder, while the hand
+says sharing is active. On a fresh unlabeled crop of Filer all three
+reviewers recognized both, even with the hand in the same corner as
+before.
+
+Show Desktop took more tries. Adding a hillside and a sun got me
+“wallpaper.” A stand under the screen got me “display settings.” The
+stand did work on the Desktop folder, where the yellow tab behind it
+already tells you the thing you're about to open contains files.
+
+I went back to all 96 icons after eight rounds of changes. Three new
+reviewers recognized both the drawing and its meaning at both sizes on
+78 icons, up from 61. This time I asked them to mention any state the
+icon conveyed, which helped distinguish an empty trash can from a full
+one. Some drawings that passed in a small group stumbled in the full
+set. One reviewer still saw a disk drive in the corner of the taskbar.
+
+The green block along the bottom of that drawing was supposed to be
+the Start button. It also made a convincing drive light. I traded it
+for tiny colored buttons on a gray strip, like the actual taskbar. On
+the next full pass all three identified Show Desktop, even in isolation.
+That panel agreed on 87 of the 96 designs across both sizes.
+
+The most consistent result was the little ⌘. Away from the taskbar it
+meant keyboard shortcuts. Back in its corner it opened the applications
+menu. You can spend a long time working on four loops before you start
+to suspect that the corner is doing some of the drawing.

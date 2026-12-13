@@ -5712,6 +5712,7 @@ export class SkiaTree {
       stageSliderSnapshot(stageCheckSnapshot(root), () => undefined, pendingSliders),
     );
     for (const id of pendingSliders) this.pendingSliderProjections.add(id);
+    this.#syncWatchers();
     this.images = new SkiaImages(
       target.kit,
       (source, signal) => {
@@ -6779,6 +6780,46 @@ export class SkiaTree {
     }
   }
 
+  /** Nodes declaring `interactions.resize` or `interactions.visibility`, kept
+   *  up to date from `scene.changesSince` so layout/scroll observers visit
+   *  only subscribed nodes rather than walking the whole scene every turn. */
+  #watcherRevision = -1;
+  readonly #resizeWatchers = new Set<WidgetId>();
+  readonly #visibilityWatchers = new Set<WidgetId>();
+
+  #syncWatchers(): void {
+    const rev = this.scene.revision;
+    if (this.#watcherRevision === rev) return;
+    const changed =
+      this.#watcherRevision >= 0 ? this.scene.changesSince(this.#watcherRevision) : null;
+    if (changed) {
+      for (const id of changed) {
+        if (!this.scene.has(id)) {
+          this.#resizeWatchers.delete(id);
+          this.#visibilityWatchers.delete(id);
+          continue;
+        }
+        const interactions = this.scene.get(id).state.interactions;
+        if (interactions.resize) this.#resizeWatchers.add(id);
+        else this.#resizeWatchers.delete(id);
+        if (interactions.visibility) this.#visibilityWatchers.add(id);
+        else this.#visibilityWatchers.delete(id);
+      }
+    } else {
+      for (const id of this.#resizeWatchers)
+        if (!this.scene.has(id) || !this.scene.get(id).state.interactions.resize)
+          this.#resizeWatchers.delete(id);
+      for (const id of this.#visibilityWatchers)
+        if (!this.scene.has(id) || !this.scene.get(id).state.interactions.visibility)
+          this.#visibilityWatchers.delete(id);
+      this.scene.walk((node) => {
+        if (node.state.interactions.resize) this.#resizeWatchers.add(node.id);
+        if (node.state.interactions.visibility) this.#visibilityWatchers.add(node.id);
+      });
+    }
+    this.#watcherRevision = rev;
+  }
+
   /** Last padding-box size reported to each widget watching its size. */
   readonly #observedSizes = new Map<WidgetId, { width: number; height: number }>();
 
@@ -6788,23 +6829,27 @@ export class SkiaTree {
    *  backend does, so a handler that claims and commands a surface sees its
    *  own patch applied first. */
   #observeSizes(): void {
+    this.#syncWatchers();
+    if (!this.#resizeWatchers.size && !this.#observedSizes.size) return;
     const changed: Array<{ id: WidgetId; width: number; height: number }> = [];
     const seen = new Set<WidgetId>();
-    this.scene.walk((node) => {
-      if (!node.state.interactions.resize) return;
+    for (const id of this.#resizeWatchers) {
+      if (!this.scene.has(id) || !attachedSceneNode(this, id)) continue;
+      const node = this.scene.get(id);
+      if (!node.state.interactions.resize) continue;
       seen.add(node.id);
-      if (!this.layout.has(node.id)) return;
+      if (!this.layout.has(node.id)) continue;
       const item = this.layout.scrollFree(node.id);
-      if (item.layout.hidden) return;
+      if (item.layout.hidden) continue;
       const box = clientBoxRect(item.rect, item.paint, item.scrollbarGutter);
       const width = Math.round(box.width),
         height = Math.round(box.height);
-      if (!(width > 0 && height > 0)) return;
+      if (!(width > 0 && height > 0)) continue;
       const previous = this.#observedSizes.get(node.id);
-      if (previous && previous.width === width && previous.height === height) return;
+      if (previous && previous.width === width && previous.height === height) continue;
       this.#observedSizes.set(node.id, { width, height });
       changed.push({ id: node.id, width, height });
-    });
+    }
     for (const id of this.#observedSizes.keys()) if (!seen.has(id)) this.#observedSizes.delete(id);
     if (!changed.length) return;
     queueMicrotask(() => {
@@ -6831,6 +6876,12 @@ export class SkiaTree {
    *  before this Skia never reported one, so they never loaded. Delivered
    *  after the flush, like resizes. */
   #observeVisibility(): void {
+    this.#syncWatchers();
+    const legacy = legacyVisibilityWalk();
+    if (!legacy && !this.#visibilityWatchers.size && !this.#observedVisible.size) {
+      this.#visibilitySnapshot = null;
+      return;
+    }
     const layout = this.layout;
     const offsets = JSON.stringify([...this.scrollOffsets]);
     const previous = this.#visibilitySnapshot;
@@ -6841,7 +6892,7 @@ export class SkiaTree {
     let candidates: WidgetId[] | null = null;
     if (
       layout instanceof ThreadedSceneLayout &&
-      !legacyVisibilityWalk() &&
+      !legacy &&
       previous?.layout === layout &&
       previous.offsets === offsets &&
       sceneChanges !== null &&
@@ -6914,7 +6965,10 @@ export class SkiaTree {
       changed.push({ id: node.id, visible });
     };
     if (candidates) for (const id of candidates) observe(this.scene.get(id));
-    else this.scene.walk(observe);
+    else if (!legacy) {
+      for (const id of this.#visibilityWatchers)
+        if (this.scene.has(id) && attachedSceneNode(this, id)) observe(this.scene.get(id));
+    } else this.scene.walk(observe);
     if (!candidates) {
       for (const id of this.#observedVisible.keys())
         if (!seen.has(id)) this.#observedVisible.delete(id);

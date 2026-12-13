@@ -80,11 +80,15 @@ async function logStorage(label) {
 const shot = async (name) => {
   await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
 };
+async function waitForDesktop() {
+  await page.locator("#yore-taskbar").waitFor({ state: "visible", timeout: 30_000 });
+}
+
 async function loadDesktop() {
   await page.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
     waitUntil: "domcontentloaded",
   });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await waitForDesktop();
 }
 
 /** @param {NixWasmMode} mode */
@@ -93,7 +97,7 @@ async function setMode(mode) {
     localStorage.setItem("yore.linux.mode", value);
   }, mode);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await waitForDesktop();
 }
 
 async function beginConsole() {
@@ -122,14 +126,16 @@ async function beginConsole() {
 
 // A fresh image opens the real installer. An already-installed image skips it.
 async function finishInstallerIfPresent() {
-  const next = page.locator(".setup-next");
+  const next = page.getByRole("button", { name: "Installer next", exact: true });
   const appeared = await next
     .waitFor({ state: "visible", timeout: 20_000 })
     .then(() => true)
     .catch(() => false);
   if (!appeared) return false;
   await next.click();
-  await page.locator(".nsis-finish-title").waitFor({ state: "visible", timeout: BOOT_TIMEOUT });
+  await page
+    .locator('[aria-label="Installer finish"]')
+    .waitFor({ state: "visible", timeout: BOOT_TIMEOUT });
   await next.click();
   return true;
 }
@@ -140,9 +146,8 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
   step(`${label}: boot ${mode.toUpperCase()}`);
   await beginConsole();
   const progressToast = page
-    .locator(".yore-notify")
-    .filter({ hasText: mode.toUpperCase() })
-    .filter({ has: page.locator("progress") });
+    .locator("div:has(> progress)")
+    .filter({ hasText: `Linux — ${mode.toUpperCase()}` });
   const progressVisible = await progressToast
     .first()
     .waitFor({ state: "visible", timeout: 20_000 })
@@ -168,10 +173,10 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
       ? await page
           .waitForFunction(
             () =>
-              Array.from(document.querySelectorAll(".yore-notify")).some((toast) => {
-                const progress = toast.querySelector("progress[value]");
+              Array.from(document.querySelectorAll("progress[value]")).some((progress) => {
+                const toast = progress.parentElement;
                 return (
-                  toast.textContent.includes("Saving the Linux system") &&
+                  toast?.textContent.includes("Saving the Linux system") &&
                   progress instanceof HTMLProgressElement &&
                   progress.value > 0 &&
                   progress.max > progress.value
@@ -252,7 +257,7 @@ async function proveSecondTabLocked() {
       waitUntil: "domcontentloaded",
     });
     await contender.getByRole("button", { name: "Use this tab instead" }).waitFor();
-    check((await contender.locator("yore-taskbar").count()) === 0, "second tab stops before boot");
+    check((await contender.locator("#yore-taskbar").count()) === 0, "second tab stops before boot");
   } finally {
     await contender.close();
   }
@@ -336,7 +341,7 @@ async function proveMode(mode) {
   // pagehide is the only lifecycle hook available in the user sequence, and
   // the next page must never observe installed metadata without its disk.
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await waitForDesktop();
 
   let durable = await state(mode);
   check(durable.metadata?.installed, `${upper}: installed state is durable`);
@@ -382,7 +387,7 @@ async function proveMode(mode) {
   check(durable.manifest?.generation === 2, `${upper}: host archived generation 2`);
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await waitForDesktop();
   await boot(mode, `${mode}-generation-2`, { expectInstaller: false });
   check((await guestGeneration("2")) === "2", `${upper}: cold boot selected generation 2`);
 
@@ -390,7 +395,7 @@ async function proveMode(mode) {
   durable = await state(mode);
   check(durable.manifest?.generation === 1, `${upper}: host rollback selected generation 1`);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("yore-taskbar", { timeout: 30_000 });
+  await waitForDesktop();
   await boot(mode, `${mode}-rolled-back`, { expectInstaller: false });
   check((await guestGeneration("1")) === "1", `${upper}: guest profile followed host rollback`);
   await shutdown();

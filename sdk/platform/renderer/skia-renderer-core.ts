@@ -6453,7 +6453,9 @@ export class SkiaTree {
     const layoutMotion = () => this.widgetMotion.active && !this.widgetMotion.paintOnly();
     if (layoutMotion()) this.#listMotionDirect = true;
     try {
-      this.#flush(expandedOnly, motionWasActive);
+      timeTurn("layout", () => {
+        this.#flush(expandedOnly, motionWasActive);
+      });
     } finally {
       budget.end(charge);
     }
@@ -8000,7 +8002,9 @@ export class SkiaWidgetRenderer
       (progressBefore.size === 0 && insertedStart === undefined) ||
       !sliderStaging.patches.some(progressRelevant)
     ) {
-      tree.scene.apply(sliderStaging.patches);
+      timeTurn("apply.scene", () => {
+        tree.scene.apply(sliderStaging.patches);
+      });
     } else {
       const needsFreshStart =
         insertedStart !== undefined ||
@@ -8068,9 +8072,13 @@ export class SkiaWidgetRenderer
           `${String(changed?.size ?? "full")}/${String(tree.scene.size)} touched, ` +
           `${(performance.now() - started).toFixed(1)} ms through resource sync`,
       );
-    tree.reconcileScrollOffsets();
+    timeTurn("apply.scroll", () => {
+      tree.reconcileScrollOffsets();
+    });
     if (treeStopped(tree)) return true;
-    this.#reconcileInput(tree);
+    timeTurn("apply.input", () => {
+      this.#reconcileInput(tree);
+    });
     this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !treeStopped(tree)) tree.invalidate();
     return (

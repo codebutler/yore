@@ -172,6 +172,7 @@ import type {
   NativeSliderKeyCorrelation,
 } from "../platform/renderer/slider-control-contract.ts";
 import { widgetKernel } from "./internal/widget-kernel-access.ts";
+import { timeTurn } from "../platform/turn-watch.ts";
 import {
   fullyInView,
   keyScrollIntent,
@@ -4467,6 +4468,16 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
 
   flush(): void {
     if (this.#stopped || this.#flushing) return;
+    if (!this.#coalesced.size && !this.#ordered.length) {
+      this.#flushQueued();
+      return;
+    }
+    timeTurn("kernel.flush", () => {
+      this.#flushQueued();
+    });
+  }
+
+  #flushQueued(): void {
     this.#cancelFlushSchedule();
     this.#flushing = true;
     let generations = 0;

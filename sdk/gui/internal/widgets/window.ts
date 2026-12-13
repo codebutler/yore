@@ -323,6 +323,11 @@ export interface WindowSystem {
   iconPixels(): CanvasPixels | null;
   /** Whether the window is on the current virtual desktop. */
   isOnCurrentWorkspace(): boolean;
+  /** Run registered `onUnload` handlers once when the window starts closing
+   *  through the desktop window system (`TOPIC_BEFORE_CLOSE`). */
+  fireUnload(): void;
+  /** Run registered `onUnload` handlers and clear them for an in-place HMR rebuild. */
+  resetUnload(): void;
   /** Run `fn` as the window starts to leave its desktop — closed by its
    *  program (a Form's close(), after its Unload), its lifetime ended, or
    *  its close box — while it is still mounted, before its host takes it
@@ -632,6 +637,12 @@ export class Window extends WindowBody {
           w.#presentationKind = kind;
         },
         initialFocusTarget: () => w.#initialFocusWidget,
+        fireUnload: () => {
+          w.#fireUnloadSync();
+        },
+        resetUnload: () => {
+          w.#resetUnload();
+        },
         onLeave: (fn) => {
           w.#leaveHooks.push(fn);
         },
@@ -807,6 +818,7 @@ export class Window extends WindowBody {
   #loadFailed = false;
   #wasMounted = false;
   #closed = false;
+  #unloadFired = false;
   #lifetimeEnded = false;
   readonly #load = new Listeners<(arg: JsonValue) => void | Promise<void>>();
   /** The load under way (or done): every Load handler, one after another. */
@@ -827,6 +839,29 @@ export class Window extends WindowBody {
     const request = this.#closeRequest.get();
     if (request) request();
     else void this.close().catch(() => {});
+  }
+
+  #fireUnloadSync(): void {
+    if (this.#unloadFired || this.#lifetimeEnded || this.#loadFailed) return;
+    this.#unloadFired = true;
+    for (const handler of this.#unload.values()) {
+      try {
+        const result = handler();
+        if (result instanceof Promise) {
+          void result.catch((error: unknown) => {
+            console.error("[window] unload handler failed:", error);
+          });
+        }
+      } catch (error) {
+        console.error("[window] unload handler failed:", error);
+      }
+    }
+  }
+
+  #resetUnload(): void {
+    this.#fireUnloadSync();
+    this.#unload.clear();
+    this.#unloadFired = false;
   }
 
   #endLifetime(): void {
@@ -2249,7 +2284,11 @@ export class Window extends WindowBody {
     if (this.#closed) return Promise.resolve(this);
     if (this.#closing) return inLoad(this) ? Promise.resolve(this) : this.#closing;
     const shouldUnload =
-      !this.#lifetimeEnded && !this.#loadFailed && (this.#loaded || this.#wasMounted);
+      !this.#unloadFired &&
+      !this.#lifetimeEnded &&
+      !this.#loadFailed &&
+      (this.#loaded || this.#wasMounted);
+    if (shouldUnload) this.#unloadFired = true;
     const handlers = shouldUnload ? this.#unload.values() : [];
     let failure: { cause: unknown } | null = null;
     const finish = (): this | Promise<this> => {

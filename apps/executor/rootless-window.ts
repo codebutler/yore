@@ -24,7 +24,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // file never names a DOM type
 // or touches `.raw`.
 
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
 import { activeWindowGroup, workingArea } from "../../sdk/system/windows/state.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
@@ -527,7 +527,7 @@ export function createRootlessCompositor(
       // asynchronous engine teardown. Retire the mirror synchronously at
       // the window boundary so the next compositor tick cannot touch a
       // disposed retained widget (ordinary Quit/Kill must never BSOD Yore).
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         retireClosedView(view);
       });
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
@@ -797,7 +797,7 @@ export function createRootlessCompositor(
         disposeMirror(win);
         return;
       }
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         const internallyClosing = st.dead;
         st.dead = true;
         st.unwire?.();

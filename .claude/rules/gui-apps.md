@@ -1564,7 +1564,7 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   focusable peer should do the same, and wire its renderer realization's
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
-  the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
+  the `mountToolkitWindow` seam (sdk/system/windows/toolkit-app.ts), `win.onUnload(...)`, and
   `customDialog` (sdk/system/dialog/custom.ts) for a dialog with a toolkit body;
   every other dialog is the Dialog service in sdk/system/dialog.ts, the same API
   Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**

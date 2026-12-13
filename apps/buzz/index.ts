@@ -16,7 +16,6 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import {
   mountToolkitInstanceWindow,
   mountToolkitWindow,
-  onWindowClose,
 } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
@@ -624,7 +623,7 @@ export function create() {
     const winEl = win;
     imWins.set(pubkey, winEl);
     imViews.set(pubkey, value);
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       imWins.delete(pubkey);
       imViews.delete(pubkey);
       value.dispose();
@@ -777,7 +776,7 @@ export function create() {
     const roomRetirement = environmentOf(win).retirement;
     // Admit the exact conversation synchronously, before its join can yield.
     const conversation = store.roomConvo(slug);
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       if (roomWins.get(slug) === win) roomWins.delete(slug);
       if (roomViews.get(slug) === value) roomViews.delete(slug);
       value.dispose();
@@ -1075,7 +1074,7 @@ export function create() {
         }),
     );
     if (value)
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         value.dispose();
       });
     showWindowGroup(win);
@@ -1106,7 +1105,7 @@ export function create() {
         }),
     );
     if (value)
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         value.dispose();
       });
     showWindowGroup(win);

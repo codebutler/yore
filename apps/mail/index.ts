@@ -12,7 +12,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // too) and stay .js. openCompose is re-exported as the registry-level "compose
 // mail" intent (loadAppModule("mail").openCompose(...)).
 
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import type { AddressBookCard } from "../../sdk/system/contacts.ts";
@@ -456,7 +456,7 @@ export function create(context: AppFactoryContext) {
       cleanupCompose(entry);
       return;
     }
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       retirement.own(
         flushDraft(entry, true).catch((e: unknown) => console.error("[mail] flush on close:", e)),
       );

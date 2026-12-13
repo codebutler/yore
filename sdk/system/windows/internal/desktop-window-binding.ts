@@ -1,5 +1,5 @@
 import type { UiScheduler } from "../../../platform/ui-environment.ts";
-import { bindWindowOwnerPolicy } from "../../../gui/internal/widgets/window.ts";
+import { bindWindowOwnerPolicy, windowSystem } from "../../../gui/internal/widgets/window.ts";
 import { emit as busEmit } from "../../bus.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { TOPIC_WINDOW_CLOSED } from "./window-close-events.ts";
@@ -57,6 +57,7 @@ export function createDesktopWindowSystem(scheduler: UiScheduler): DesktopWindow
     },
     windowClosing: (win) => {
       busEmit(TOPIC_BEFORE_CLOSE, win);
+      windowSystem(win).fireUnload();
     },
     windowClosed: (settlement) => {
       busEmit(TOPIC_WINDOW_CLOSED, settlement);

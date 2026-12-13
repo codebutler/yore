@@ -1702,6 +1702,7 @@ function handleMessage(message: MainMessage): void {
       if (remote) {
         for (const callback of Array.from(remote.beforeClose)) callback();
         deliverBridgedSignal(TOPIC_BEFORE_CLOSE, remote.window);
+        windowSystem(remote.window).fireUnload();
       }
       return;
     }

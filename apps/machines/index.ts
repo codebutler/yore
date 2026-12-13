@@ -14,7 +14,7 @@
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
 import { desktopEnvironment } from "../../sdk/system/environment.ts";
@@ -1031,7 +1031,7 @@ export function createMachines(context: AppFactoryContext) {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       stopAutosave(id);
       const saving = persistVm(id, handle, {
         mode: "final",

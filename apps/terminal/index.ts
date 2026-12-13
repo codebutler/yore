@@ -13,7 +13,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // in the typed driver (terminal-window.ts) behind the view's tab well; the
 // reactive tab metadata is in store.ts; the window widgets are in view.ts.
 
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { appWindows } from "../../sdk/system/apps.ts";
 import { confirmDialog } from "../../sdk/system/dialog.ts";
@@ -30,7 +30,7 @@ import { setWindowClosePrompt } from "../../sdk/system/windows/state.ts";
 // reads its typed frame state and routes policy operations through gui-app.
 export function create() {
   // Live drivers, for the force-quit teardown path (normal closes tear down via
-  // onWindowClose below). Not keyed by DOM — this file can't hold DOM handles.
+  // win.onUnload below). Not keyed by DOM — this file can't hold DOM handles.
   const drivers = new Set<TerminalDriver>();
   // Per-window store id prefix (tab ids must be unique across ALL windows —
   // a dragged tab keeps its id when it lands in another window's store).
@@ -160,7 +160,7 @@ export function create() {
     });
     // TOPIC_BEFORE_CLOSE fires while the window is still in the DOM — SIGHUP
     // every shell + dispose its renderer there.
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       inst.driver.teardown();
       drivers.delete(inst.driver);
     });

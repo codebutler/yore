@@ -24,7 +24,7 @@
 // lifecycle as [champagne] lines.
 
 import { Canvas, Surface, type Window } from "../../sdk/gui/toolkit.ts";
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import {
   closeWindow,
   minimizeWindow,
@@ -476,7 +476,7 @@ export async function startSession(opts: SessionOptions): Promise<Session> {
             focusMirror(m);
           });
         }
-        onWindowClose(win, () => {
+        win.onUnload(() => {
           // Closed from Yore anyway (the taskbar's Close on the group): the
           // menu bar ends the program; another window stops being shown.
           retire(m);

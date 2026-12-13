@@ -21,7 +21,7 @@ import { isAppWindowVisible } from "../../sdk/system/apps.ts";
 import { DOSBox } from "../../sdk/system/scripting/clients.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, destroyWindowGroup } from "../../sdk/system/windows.ts";
-import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
 import {
   chooseDocument,
@@ -345,7 +345,7 @@ export function create() {
     );
     const inst = value;
     instRef = inst;
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       ownShutdown(inst.driver, () => {
         drivers.delete(inst.driver);
       });
@@ -510,7 +510,7 @@ export function create() {
       },
     );
     catalogViews.add(value);
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       catalogViews.delete(value);
       value.dispose();
     });

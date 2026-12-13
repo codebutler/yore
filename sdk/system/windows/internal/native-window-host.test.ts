@@ -36,6 +36,8 @@ import { windowTitlebarHeight } from "../../../gui/internal/window-frame/applica
 import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
 import { installDesktopEnvironment } from "../../environment/internal/ui-environment.ts";
+import { attachHostServices } from "../../../gui/internal/host-services.ts";
+import { createMountedWindowHost } from "./mounted-window-host.ts";
 import { bindAppRuntime } from "../../apps.ts";
 import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
@@ -179,6 +181,9 @@ function standalone(
     root: host,
   });
   const unbindMounts = bindWindowMounts(mounts);
+  attachHostServices(environment, {
+    windows: createMountedWindowHost({ defaultApp: "dialog", logPrefix: "[native-test]" }),
+  });
   const unbindApps = bindAppRuntime({ captureProcessScope: () => null } as unknown as AppRuntime);
   const settle = async (milliseconds = 0) => {
     for (let round = 0; round < 3; round++) {

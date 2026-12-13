@@ -95,8 +95,11 @@ function fixture(
     spyOn(files, "isWritablePath").mockReturnValue(true),
     spyOn(mounts, "getAllInstanceWindows").mockImplementation(() => (built ? [window] : [])),
     spyOn(toolkitWindows, "mountToolkitWindow").mockImplementation(mount),
-    spyOn(toolkitWindows, "onWindowClose").mockImplementation((_window, callback) => {
-      beforeClose = callback;
+    spyOn(window, "onUnload").mockImplementation((callback) => {
+      beforeClose = () => {
+        void callback();
+      };
+      return window;
     }),
     spyOn(windows, "showWindowGroup").mockImplementation(() => {
       events.push("show");

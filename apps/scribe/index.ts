@@ -13,7 +13,7 @@
 // app.ts) supports, so this app mounts its own windows via gui-app.ts's
 // `mountToolkitWindow` seam (the exact seam built for Scribe's per-window
 // editor+REPL panes). Per-window close cleanup goes through gui-app.ts's
-// `onWindowClose`. DOM-free (#627 Phase 3): the window object (`win`) this
+// `win.onUnload(...)`. DOM-free (#627 Phase 3): the window object (`win`) this
 // file holds per entry is the semantic Window returned by the toolkit API.
 // `isWinVisible`/close-cleanup use the semantic Window frame state instead
 // of reading native classes or attributes directly.
@@ -45,7 +45,7 @@ import {
 import { createWrenChecker } from "../../sdk/wren/compile-check.ts";
 import { loadStdlibSource } from "../../sdk/wren/stdlib.ts";
 import { notRespondingSheet } from "../../sdk/wren/not-responding.ts";
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { buildScribeView, type ScribeView } from "./view.ts";
 import {
   pathLabel,
@@ -163,9 +163,9 @@ export function create() {
   }
 
   // Per-window close cleanup, wired once per freshly-mounted window (see
-  // `show()`). `onWindowClose` is self-idempotent per `win` and fires at
-  // most once, right before that window's teardown — the replacement for
-  // the old shared TOPIC_BEFORE_CLOSE subscription filtered by app id.
+  // `show()`). `win.onUnload(...)` fires at most once, right before that
+  // window's teardown — replacing the old shared TOPIC_BEFORE_CLOSE
+  // subscription filtered by app id.
   function cleanupEntry(entry: ScribeEntry): void {
     if (entry.closed) return;
     entry.closed = true;
@@ -205,9 +205,12 @@ export function create() {
     }
     if (failures.length) throw new AggregateError(failures, "Scribe window cleanup failed");
   }
+  const closeWired = new WeakSet<ScribeWin>();
   function wireCloseCleanup(win: ScribeWin): void {
-    onWindowClose(win, (closingWin) => {
-      const entry = getWindowInstance(closingWin, scribeWindowInstanceKey);
+    if (closeWired.has(win)) return;
+    closeWired.add(win);
+    win.onUnload(() => {
+      const entry = getWindowInstance(win, scribeWindowInstanceKey);
       if (entry) cleanupEntry(entry);
     });
   }

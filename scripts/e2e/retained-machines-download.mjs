@@ -29,8 +29,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
-    const { mountToolkitWindow, onWindowClose } =
-      await import("/sdk/system/windows/toolkit-app.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { buildDownloadView } = await import("/apps/machines/download-view.ts");
     const { closeWindow } = await import("/sdk/system/windows.ts");
     /** @type {NonNullable<Window["__machinesDownloadProof"]>} */
@@ -64,7 +63,7 @@ try {
       proof.views.push(view);
       proof.current = view;
       proof.win = result.win;
-      onWindowClose(result.win, () => result.value?.dispose());
+      result.win.onUnload(() => result.value?.dispose());
     };
     await window.__openMachinesDownloadProof();
   });

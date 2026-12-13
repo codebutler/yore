@@ -1071,7 +1071,13 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
     );
     mailDesktop.pressWidget(fromLink);
     await until(
-      () => mailDesktop.windows.some((w) => !w.isClosed() && w.getTitle() === "New card"),
+      () =>
+        mailDesktop.windows.some(
+          (w) =>
+            !w.isClosed() &&
+            w.getTitle() === "New card" &&
+            textOf(w).includes("Save Alice to Address Book?"),
+        ),
       10_000,
       "mail opened customDialog window in worker",
     );
@@ -1114,7 +1120,7 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
       10_000,
       "pageHide flushed Mail draft across worker boundary",
     );
-    // Close compose window cleanly via onWindowClose bridge.
+    // Close compose window cleanly via Window.onUnload bridge.
     mailDesktop.closeWindow(composeWin);
 
     await mailApp.onQuit();

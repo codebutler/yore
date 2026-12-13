@@ -2117,26 +2117,24 @@ export class EngineSceneLayout implements LaidOutScene {
           }
           const left = local.left + parentLeft,
             top = local.top + parentTop;
-          // A scrolled node commonly keeps its style but moves its origin.
-          // Read its content box once for both comparison and projection, and
-          // reuse the border box already read from Yoga in this same pass.
-          const content = noBox ? NO_BOX : layoutEntry(this.#boxes, id).contentBounds(local);
           if (sameStyle) {
-            // Laid out from the same style into the same boxes: the same node.
+            // Laid out from the same style into the same border box: padding,
+            // border, and scrollbar gutter are fixed in `style`, so contentRect
+            // is unchanged too.
             if (
               prior.rect.left === left &&
               prior.rect.top === top &&
               prior.rect.width === local.width &&
-              prior.rect.height === local.height &&
-              prior.contentRect.left === content.left + parentLeft &&
-              prior.contentRect.top === content.top + parentTop &&
-              prior.contentRect.width === content.width &&
-              prior.contentRect.height === content.height
+              prior.rect.height === local.height
             ) {
               next.set(id, prior);
               return;
             }
           }
+          // A scrolled node commonly keeps its style but moves its origin.
+          // Read its content box once for both comparison and projection, and
+          // reuse the border box already read from Yoga in this same pass.
+          const content = noBox ? NO_BOX : layoutEntry(this.#boxes, id).contentBounds(local);
           const rect = {
             ...local,
             left,
@@ -2645,24 +2643,45 @@ export class EngineSceneLayout implements LaidOutScene {
       const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
       let right = client.right,
         bottom = client.bottom;
+      const limitRight = client.right + 0.5;
+      const limitBottom = client.bottom + 0.5;
+      const needX = autoX && fitsX;
+      const needY = autoY && fitsY;
       // The renderer's scrollMetrics, before transforms: an axis stops at
       // a nested scroll container, the other may go on into its children.
+      // Only a boolean overflow check is needed per axis, so stop walking as
+      // soon as every needed axis has already crossed its overflow threshold.
       const visit = (childId: WidgetId, x: boolean, y: boolean) => {
         const child = laidOut.get(childId);
         if (!child || child.layout.hidden) return;
         // Scroll-free: a child's box is where it would be unscrolled.
         if (x) right = Math.max(right, child.rect.right + paddingRight);
         if (y) bottom = Math.max(bottom, child.rect.bottom + paddingBottom);
-        const childX = x && (child.layout.overflowX ?? "visible") === "visible";
-        const childY = y && (child.layout.overflowY ?? "visible") === "visible";
-        if (childX || childY)
-          for (const descendant of scene.get(childId).children) visit(descendant, childX, childY);
+        const remX = x && right <= limitRight;
+        const remY = y && bottom <= limitBottom;
+        if (!remX && !remY) return;
+        const childX = remX && (child.layout.overflowX ?? "visible") === "visible";
+        const childY = remY && (child.layout.overflowY ?? "visible") === "visible";
+        if (childX || childY) {
+          for (const descendant of scene.get(childId).children) {
+            const nextX = childX && right <= limitRight;
+            const nextY = childY && bottom <= limitBottom;
+            if (!nextX && !nextY) return;
+            visit(descendant, nextX, nextY);
+          }
+        }
       };
       if (extent) {
         right = Math.max(right, client.left + extent.width);
         bottom = Math.max(bottom, client.top + extent.height);
-      } else if (autoX || autoY)
-        for (const child of scene.get(id).children) visit(child, autoX, autoY);
+      } else if (needX || needY) {
+        for (const child of scene.get(id).children) {
+          const remX = needX && right <= limitRight;
+          const remY = needY && bottom <= limitBottom;
+          if (!remX && !remY) break;
+          visit(child, remX, remY);
+        }
+      }
       const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
       const keep = (axis: "vertical" | "horizontal", overflows: boolean) => {
         const key = `${String(id)}:${axis}`;

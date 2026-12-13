@@ -960,7 +960,9 @@ export class EngineLayoutBox {
 
   bounds(): Rect {
     this.#assertLive();
-    const computed = this.#node.getComputedLayout();
+    const computed = this.#node.getComputedBox
+      ? this.#node.getComputedBox()
+      : this.#node.getComputedLayout();
     const { width, height } = computed;
     // A centred offset lands on a whole pixel, as the DOM's `round()` puts it.
     const placed = this.#applied?.layout;

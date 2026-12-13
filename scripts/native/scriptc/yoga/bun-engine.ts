@@ -403,6 +403,20 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
         hadOverflow: y.YGNodeLayoutGetHadOverflow(ptr),
       };
     }
+    getComputedBox(): {
+      readonly left: number;
+      readonly top: number;
+      readonly width: number;
+      readonly height: number;
+    } {
+      const ptr = this.#live();
+      return {
+        left: y.YGNodeLayoutGetLeft(ptr),
+        top: y.YGNodeLayoutGetTop(ptr),
+        width: y.YGNodeLayoutGetWidth(ptr),
+        height: y.YGNodeLayoutGetHeight(ptr),
+      };
+    }
     getComputedWidth(): number {
       return y.YGNodeLayoutGetWidth(this.#live());
     }

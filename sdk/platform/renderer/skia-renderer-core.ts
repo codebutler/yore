@@ -11368,12 +11368,12 @@ export class SkiaWidgetRenderer
     return result.response;
   }
 
-  /** Returns whether widget handling or default scrolling consumed the sample.
-   *  Rich-text and code-editor viewports scroll inside their capability;
-   *  every other scroller is the shared scroll policy's. */
   /** The part of a pixel each tree's pixel wheels have yet to scroll. */
   readonly #wheelCarry = new WeakMap<SkiaTree, { x: number; y: number }>();
 
+  /** Returns whether widget handling or default scrolling consumed the sample.
+   *  Rich-text and code-editor viewports scroll inside their capability;
+   *  every other scroller is the shared scroll policy's. */
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     noteTurn(
       "wheel.deltaY",

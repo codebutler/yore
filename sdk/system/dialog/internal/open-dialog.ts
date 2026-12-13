@@ -11,7 +11,6 @@ import type { JsonValue } from "../../../std/json-value.ts";
 import { desktopEnvironment } from "../../environment/internal/ui-environment.ts";
 import { isMobile } from "../../environment/internal/mobile.ts";
 import { sheetIsReachableOn } from "../../windows/internal/sheet-reachability.ts";
-import { dialogWorkerTransport, type RemoteCustomDialogHandle } from "./transport.ts";
 
 /**
  * A user-resizable dialog: the frame's resize grip, opening at `width` ×
@@ -324,8 +323,6 @@ export interface CustomDialogOptions {
   modal?: boolean;
 }
 
-let makeRemoteCustomDialog: (remote: RemoteCustomDialogHandle) => CustomDialog;
-
 /**
  * An open dialog around a widget tree: wait for its answer, gate or press
  * its OK button, or close it.
@@ -336,51 +333,32 @@ let makeRemoteCustomDialog: (remote: RemoteCustomDialogHandle) => CustomDialog;
 export class CustomDialog {
   static {
     makeCustomDialog = (opened) => new CustomDialog(opened);
-    makeRemoteCustomDialog = (remote) => new CustomDialog(null, remote);
-    windowOfDialog = (dialog) => dialog.#opened?.dialogWindow() ?? null;
+    windowOfDialog = (dialog) => dialog.#opened.dialogWindow();
   }
-  readonly #opened: ReturnType<typeof openDialog> | null;
-  readonly #remote: RemoteCustomDialogHandle | null;
+  readonly #opened: ReturnType<typeof openDialog>;
 
-  private constructor(
-    opened: ReturnType<typeof openDialog> | null,
-    remote: RemoteCustomDialogHandle | null = null,
-  ) {
+  private constructor(opened: ReturnType<typeof openDialog>) {
     this.#opened = opened;
-    this.#remote = remote;
   }
 
   /** Waits until the user answers: true for OK, false for Cancel (or Escape), or the value of the extra button pressed. */
   result(): Promise<JsonValue> {
-    if (this.#remote) return this.#remote.result();
     return this.#opened as Promise<JsonValue>;
   }
 
   /** Enables or disables the OK button (and Enter, which presses it). */
   setPrimaryEnabled(enabled: boolean): void {
-    if (this.#remote) {
-      this.#remote.setPrimaryEnabled(enabled);
-      return;
-    }
-    this.#opened?.primary.setEnabled(enabled);
+    this.#opened.primary.setEnabled(enabled);
   }
 
   /** Presses OK, as the user would; nothing while it is disabled. */
   accept(): void {
-    if (this.#remote) {
-      this.#remote.accept();
-      return;
-    }
-    this.#opened?.primary.accept();
+    this.#opened.primary.accept();
   }
 
   /** Closes the dialog as if cancelled (an answer that came some other way). */
   dismiss(): void {
-    if (this.#remote) {
-      this.#remote.dismiss();
-      return;
-    }
-    this.#opened?.dismiss();
+    this.#opened.dismiss();
   }
 }
 
@@ -429,28 +407,6 @@ export function customDialog({
   signal,
   modal,
 }: CustomDialogOptions = {}): CustomDialog {
-  const remote = dialogWorkerTransport();
-  if (remote?.custom) {
-    return makeRemoteCustomDialog(
-      remote.custom({
-        title,
-        body,
-        okLabel,
-        cancelLabel,
-        extraButtons,
-        parent,
-        owner,
-        cancel,
-        growBody,
-        edgeToEdge,
-        primaryEnabled,
-        resize,
-        initialFocus,
-        signal,
-        modal,
-      }),
-    );
-  }
   return makeCustomDialog(
     openDialog({
       title,

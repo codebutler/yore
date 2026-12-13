@@ -720,6 +720,8 @@ async function mountWorkerWindow(
     root.dispose();
   });
   await setup?.(win);
+  const explicitInitialFocus = existingWin ? windowSystem(existingWin).initialFocusTarget() : null;
+  if (explicitInitialFocus) explicitInitialFocus.focus();
   root.flush();
   return win;
 }
@@ -953,36 +955,6 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       };
     },
   });
-  const mountEmbeddedRoot = (rootNode: WidgetNode, fixedRef?: WindowRef) => {
-    const ref = fixedRef ?? -++nextOverlayRef;
-    const root = new RemoteRoot(rootNode, {
-      overlay: true,
-      window: ref,
-      environment: workerEnvironment ?? undefined,
-      hostServices,
-      post,
-      mirror: EMPTY_FRAME_MIRROR,
-      measure: (command) => {
-        const sync = createSyncRectRead();
-        post({ kind: "command", window: ref, command, sync });
-        return waitForSyncRectRead(sync);
-      },
-      syncCommand: (command, initialBytes) => syncCommand(ref, command, initialBytes),
-    });
-    overlays.set(ref, root);
-    root.attach();
-    return {
-      ref,
-      contentId: rootNode.id,
-      flush: () => {
-        root.flush();
-      },
-      dispose: () => {
-        overlays.delete(ref);
-        root.dispose();
-      },
-    };
-  };
   const windowRefForNode = (node: WidgetNode): { ref: WindowRef; flush: () => void } | null => {
     const root = node._root;
     if (!(root instanceof RemoteRoot)) return null;
@@ -1000,7 +972,6 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     windowByRef: (ref) => windows.get(ref)?.window ?? null,
     frontmostWindow: () => context.windows.frontmost(),
     windowRefForNode,
-    mountEmbeddedRoot: (rootNode) => mountEmbeddedRoot(rootNode),
     unavailable,
   });
   // Widgets keep their state (a split's width, a dock's arrangement) in the

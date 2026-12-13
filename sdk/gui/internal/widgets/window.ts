@@ -342,6 +342,8 @@ export interface WindowSystem {
   /** Records the window's presentation kind (set by Window.present and by
    *  transient window presentations). */
   setPresentation(kind: WindowPresentationKind): void;
+  /** The explicit initial-focus widget requested on this window, or null. */
+  initialFocusTarget(): Widget | null;
   /** The key the window is cached under in its app (a file's inode, a peer). */
   instanceKey(): string | number | null;
   /** Host window/group policy selects which semantic root receives shortcuts. */
@@ -629,6 +631,7 @@ export class Window extends WindowBody {
         setPresentation: (kind) => {
           w.#presentationKind = kind;
         },
+        initialFocusTarget: () => w.#initialFocusWidget,
         onLeave: (fn) => {
           w.#leaveHooks.push(fn);
         },

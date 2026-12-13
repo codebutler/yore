@@ -29,6 +29,7 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     onDesktop: overrides.onDesktop ?? missing("onDesktop"),
     presentation: overrides.presentation ?? (() => "window"),
     setPresentation: overrides.setPresentation ?? (() => {}),
+    initialFocusTarget: overrides.initialFocusTarget ?? (() => null),
     instanceKey: overrides.instanceKey ?? missing("instanceKey"),
     selectInputLead: overrides.selectInputLead ?? missing("selectInputLead"),
     notePointerActivation: overrides.notePointerActivation ?? missing("notePointerActivation"),

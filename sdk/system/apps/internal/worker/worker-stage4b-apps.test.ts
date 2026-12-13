@@ -758,9 +758,6 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
     readData: () => Promise.resolve(null),
     writeData: () => Promise.resolve(true),
   });
-  let customDialogSeen: { title?: string; bodyText: string; hasInitialFocus: boolean } | null =
-    null;
-  let resolveCustomDialog: ((ok: boolean) => void) | null = null;
   const unbindDialog = setDialogWorkerTransport({
     alert: () => Promise.resolve(),
     confirm: () => Promise.resolve(true),
@@ -770,22 +767,6 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
     openFiles: () => Promise.resolve(null),
     openFolder: () => Promise.resolve(null),
     saveFile: () => Promise.resolve(null),
-    custom: (opts) => {
-      customDialogSeen = {
-        title: opts.title,
-        bodyText: textOf(opts.body as WidgetNode),
-        hasInitialFocus: Boolean(opts.initialFocus),
-      };
-      const result = new Promise<boolean>((resolve) => {
-        resolveCustomDialog = resolve;
-      });
-      return {
-        result: () => result,
-        setPrimaryEnabled: () => {},
-        accept: () => resolveCustomDialog?.(true),
-        dismiss: () => resolveCustomDialog?.(false),
-      };
-    },
   });
   let pageHideCb: (() => void) | null = null;
   const unbindLifecycle = bindLifecycleHost({
@@ -1076,8 +1057,8 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
     mailDesktop.pressWidget(copyBtn);
     await until(() => copied.includes(mePubkey), 10_000, "mail copied pubkey via clipboard proxy");
 
-    // 4c. Click From address ("Alice …") -> exercises customDialog across worker
-    // boundary (dialog.custom + embedded ShadowTree body + initialFocus).
+    // 4c. Click From address ("Alice …") -> exercises customDialog built directly
+    // in the worker on Window.showDialog and mounted as a worker window.
     const fromLink = required(
       find(
         mailWin,
@@ -1089,18 +1070,35 @@ test("apps/mail and apps/calendar run in separate workers with cross-worker invi
       "From address link",
     );
     mailDesktop.pressWidget(fromLink);
-    await until(() => customDialogSeen !== null, 10_000, "mail opened customDialog across worker");
-    expect(customDialogSeen).toEqual({
-      title: "New card",
-      bodyText: "Save Alice to Address Book? Name:",
-      hasInitialFocus: true,
-    });
-    resolveCustomDialog?.(false);
+    await until(
+      () => mailDesktop.windows.some((w) => !w.isClosed() && w.getTitle() === "New card"),
+      10_000,
+      "mail opened customDialog window in worker",
+    );
+    const newCardWin = required(
+      mailDesktop.windows.find((w) => !w.isClosed() && w.getTitle() === "New card"),
+      "New card dialog window",
+    );
+    expect(textOf(newCardWin)).toContain("Save Alice to Address Book?");
+    expect(textOf(newCardWin)).toContain("Name:");
+    const cancelBtn = required(
+      find(newCardWin, (n) => n.kind === "button" && textOf(n) === "Cancel"),
+      "New card Cancel button",
+    );
+    mailDesktop.pressWidget(cancelBtn);
+    await until(() => newCardWin.isClosed(), 10_000, "New card dialog closed");
 
     // 5. Open a compose window in Mail worker and verify pageHide flushes drafts.
     await mailApp.openCompose({ subject: "Hello Worker", body: "Draft body" });
-    await until(() => mailDesktop.windows.length === 2, 10_000, "mail compose window mounted");
-    const composeWin = required(mailDesktop.windows[1], "compose window");
+    await until(
+      () => mailDesktop.windows.filter((w) => !w.isClosed()).length === 2,
+      10_000,
+      "mail compose window mounted",
+    );
+    const composeWin = required(
+      mailDesktop.windows.find((w) => !w.isClosed() && w !== mailWin),
+      "compose window",
+    );
     const subjectField = required(
       find(composeWin, (n) => n.kind === "text-field"),
       "compose subject field",

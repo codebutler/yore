@@ -707,7 +707,10 @@ const NO_SCROLL: ReadonlyMap<WidgetId, ScrollOffset> = new Map();
  *  again in full. A windowed grid's turnover of a row or two (each tile a few
  *  nodes, as many leaving as arriving) must fit, or every row a scroll
  *  crosses costs a full record; the damage's area is bounded separately. */
-const SNAPSHOT_DAMAGE_CHANGES = 1024;
+/** Maximum changed nodes the snapshot damage path compares before falling back
+ *  to a full window re-record: covers ~10-row turnovers in a wide tile grid
+ *  so fast scrolls under half a viewport still shift-copy instead of full paint. */
+const SNAPSHOT_DAMAGE_CHANGES = 2048;
 
 /** A presented image's laid-out nodes as if nothing were scrolled, with each
  *  node's parent then: where a node that has since left was drawn. */
@@ -3606,11 +3609,11 @@ export class SkiaTree {
   ): void {
     // Do not move the deferred O(n) extent index back into ordinary fresh
     // records. Scrolled trees are where rejecting hidden rows pays for it.
-    let viewportExtent: false | ((id: WidgetId) => PaintExtent | undefined) = false;
+    let viewportExtent: false | (() => ReadonlyMap<WidgetId, PaintExtent>) = false;
     if (fullVisibility)
       for (const offset of this.scrollOffsets.values())
         if (offset.left !== 0 || offset.top !== 0) {
-          viewportExtent = (id) => this.#paintExtent(id);
+          viewportExtent = () => this.#extentMap().map;
           break;
         }
     this.painter.paint(
@@ -4700,6 +4703,7 @@ export class SkiaTree {
                 height: height / scale,
               },
               extent: (id) => this.#paintExtent(id),
+              scrollFreeExtents: this.#extentMap().map,
             }
           : undefined;
         if (cull)
@@ -4860,9 +4864,11 @@ export class SkiaTree {
           width: (right - left) / scale,
           height: (bottom - top) / scale,
         };
+        const scrollFreeExtents = this.#extentMap().map;
         const cull: PaintCull = {
           rect,
           extent: (id) => this.#paintExtent(id),
+          scrollFreeExtents,
           children: (id) => this.#indexChildren(id, rect),
         };
         const bounds = kit.LTRBRect(left, top, right, bottom);

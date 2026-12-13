@@ -249,6 +249,7 @@ class DepthQueue {
 export interface LaidOutScene {
   readonly size: number;
   readonly lastFlushPasses: number;
+  readonly scrollOffsets?: ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }>;
   has(id: WidgetId): boolean;
   get(id: WidgetId): LaidOutNode;
   windowBodyViewport(id: WidgetId): Rect;

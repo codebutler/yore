@@ -24,6 +24,9 @@ export type PaintExtent = Rect | null;
 export interface PaintCull {
   readonly rect: Rect;
   extent(id: WidgetId): PaintExtent | undefined;
+  /** Scroll-free extents map matching `layout.scrollOffsets`, avoiding per-node
+   *  scroll-shift walks and rect allocations during culling. */
+  readonly scrollFreeExtents?: ReadonlyMap<WidgetId, PaintExtent>;
   /** Sparse child candidates, in paint order, when a cached index exists. */
   children?(id: WidgetId): readonly WidgetId[] | null;
   /** The rect holds every node the painter last reported animating (a

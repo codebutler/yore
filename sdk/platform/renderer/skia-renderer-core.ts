@@ -1,6 +1,7 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
+import { noteTurn, timeTurn } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -7113,18 +7114,24 @@ export class SkiaTree {
           : 0,
     };
     if (previous.left === next.left && previous.top === next.top) return;
+    noteTurn(
+      "scroll.distance",
+      Math.abs(next.top - previous.top) + Math.abs(next.left - previous.left),
+    );
     this.scrollOffsets.set(id, next);
     // Virtualized views replace their visible children in the scroll handler.
     // Let that mutation precede layout instead of placing the old children at
     // the new offset first. Geometry reads inside a handler still flush lazily.
     try {
-      this.events({
-        type: "scroll",
-        id,
-        ...next,
-        width: metrics.scrollWidth,
-        height: metrics.scrollHeight,
-      });
+      timeTurn("scroll", () =>
+        this.events({
+          type: "scroll",
+          id,
+          ...next,
+          width: metrics.scrollWidth,
+          height: metrics.scrollHeight,
+        }),
+      );
     } finally {
       if (!this.stopped) {
         this.flush();
@@ -7782,6 +7789,11 @@ export class SkiaWidgetRenderer
    * visual bug, an extra frame is only cost.
    */
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
+    noteTurn("apply.patches", patches.length);
+    return timeTurn("apply", () => this.#apply(tree, patches));
+  }
+
+  #apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const debug = applyDebugEnabled();
     const started = debug ? performance.now() : 0;
@@ -8047,7 +8059,9 @@ export class SkiaWidgetRenderer
       };
       for (const id of reattached) include(id);
     }
-    tree.syncImages(changed);
+    timeTurn("apply.images", () => {
+      tree.syncImages(changed);
+    });
     if (debug)
       console.info(
         `[skia-apply] window #${String(tree.scene.rootId)}: ${String(patches.length)} patches, ` +
@@ -10751,8 +10765,10 @@ export class SkiaWidgetRenderer
 
   #hit(tree: SkiaTree, x: number, y: number): WidgetId | null {
     if (!tree.visible) return null;
-    tree.flush();
-    return this.#pointHit(tree, x - tree.left, y - tree.top, false);
+    timeTurn("hit.flush", () => {
+      tree.flush();
+    });
+    return timeTurn("hit", () => this.#pointHit(tree, x - tree.left, y - tree.top, false));
   }
 
   #presentationHit(tree: SkiaTree, x: number, y: number): WidgetId | null {
@@ -11279,6 +11295,14 @@ export class SkiaWidgetRenderer
    *  Rich-text and code-editor viewports scroll inside their capability;
    *  every other scroller is the shared scroll policy's. */
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
+    noteTurn(
+      "wheel.deltaY",
+      Math.abs(sample.deltaY) * (sample.unit === "line" ? (sample.lineStep ?? 16) : 1),
+    );
+    return timeTurn("wheel", () => this.#wheel(tree, sample));
+  }
+
+  #wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
       throw new Error("Wheel values must be finite");

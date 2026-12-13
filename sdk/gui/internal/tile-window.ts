@@ -2,6 +2,7 @@
 // content and its lifetime policy; this controller owns only placement frames.
 import { uniformWindow } from "./row-window.ts";
 import { untrack } from "../../std/signal.ts";
+import { noteTurn, timeTurn } from "../../platform/turn-watch.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Box } from "./widgets/box.ts";
 import { requiredItem } from "../../std/array.ts";
@@ -103,7 +104,9 @@ export class TileWindow<T> {
   render(): void {
     // A caller's reactive effect must not subscribe to the content factory.
     untrack(() => {
-      this.#render();
+      timeTurn("tiles", () => {
+        this.#render();
+      });
     });
   }
 
@@ -144,8 +147,12 @@ export class TileWindow<T> {
       const current = items[entry.index] === entry.record;
       if (current && entry.index >= start && entry.index < end) retained.set(entry.index, entry);
       else if (current && this.#held.has(entry.record)) held.push(entry);
-      else this.#remove(entry);
+      else {
+        noteTurn("tiles.disposed");
+        this.#remove(entry);
+      }
     }
+    noteTurn("tiles.kept", retained.size);
     this.frames = [];
     const indexes = Array.from({ length: end - start }, (_, i) => start + i);
     if (this.overscan !== null) {
@@ -164,7 +171,7 @@ export class TileWindow<T> {
       const record = requiredItem(items, index);
       let entry = retained.get(index);
       if (!entry) {
-        const content = this.make(record);
+        const content = timeTurn("tiles.make", () => this.make(record));
         const frame = new Box().absolute().w(this.width).child(content);
         frame.onResize((event) => {
           if (

@@ -10,6 +10,7 @@ import {
   NativeSkiaGeometryChanged,
   type NativeSkiaApp,
   type createNativeSkiaFromBindings,
+  type NativeSkiaAppEvent,
 } from "../../../sdk/platform/native/skia/objects.ts";
 import type { MenuBar } from "./menu-bar-controller.ts";
 import { dispatchNativeInput } from "../../../sdk/platform/native/native-input-dispatch.ts";
@@ -27,7 +28,7 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
-import { nativePerfDrive, nativePerfDriveTypes } from "./perf-drive.ts";
+import { nativePerfDrive, nativePerfDriveTypes, nativeWheelRecorder } from "./perf-drive.ts";
 import {
   createDisplayPeriod,
   createLoopWake,
@@ -93,6 +94,22 @@ if (FRAME_PROFILE_OUT)
     if (json) writeFileSync(FRAME_PROFILE_OUT, json);
     const flush = (globalThis as { yoreSkiaFlush?: { dump(): unknown } }).yoreSkiaFlush;
     if (flush) flush.dump();
+    // With the paint trace or the damage view on (`yore.skia.paintTraceDebug`,
+    // `yore.skia.outputDamageDebug`), their recent frames, beside the profile.
+    const traces = globalThis as {
+      yoreSkiaPaint?: { frames(): unknown };
+      yoreOutputDamage?: { frames(): unknown };
+    };
+    if (traces.yoreSkiaPaint)
+      writeFileSync(
+        `${FRAME_PROFILE_OUT}.paint.json`,
+        JSON.stringify(traces.yoreSkiaPaint.frames()),
+      );
+    if (traces.yoreOutputDamage)
+      writeFileSync(
+        `${FRAME_PROFILE_OUT}.damage.json`,
+        JSON.stringify(traces.yoreOutputDamage.frames()),
+      );
   });
 
 function metrics(width: number, height: number) {
@@ -567,6 +584,26 @@ export async function runStandaloneApp(
       requireNativeFontRoles<string>(fonts, roles);
     });
   let menuBar: MenuBar | null = null;
+  // A measuring drive's queued events join the OS's (`post`), and a wheel
+  // recording taps them (perf-drive.ts). Neither exists outside a measuring
+  // run, which leaves the app's own `events` alone.
+  const posted: NativeSkiaAppEvent[] = [];
+  const wheelRecorder = nativeWheelRecorder();
+  if (wheelRecorder)
+    process.on("exit", () => {
+      wheelRecorder.write();
+    });
+  if (wheelRecorder || process.env["YORE_NATIVE_PERF_DRIVE"]) {
+    const read = app.events.bind(app);
+    app.events = () => {
+      const events: NativeSkiaAppEvent[] = read();
+      wheelRecorder?.note(events);
+      if (!posted.length) return events;
+      const all = [...events, ...posted];
+      posted.length = 0;
+      return all;
+    };
+  }
   const host = createNativeWindowHost(app, render, spec.policy, {
     revealReady: () => fontsReady(["ui", "mono", "display"]),
     menuCommand: (id) => {
@@ -634,6 +671,9 @@ export async function runStandaloneApp(
       host,
       input: (win, event) => {
         render.input(win, event);
+      },
+      post: (event) => {
+        posted.push(event);
       },
       press: (win, key) => {
         const os = host.nativeWindow(win);

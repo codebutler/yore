@@ -274,7 +274,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("runtime, desktop, core and app classes all have a definition and Help", () => {
     const pos = { line: 3, col: 5 };
     for (const [name, help] of [
-      ["Form", { wrenClass: "Form" }],
+      ["Window", { wrenClass: "Window" }],
       ["Button", { wrenClass: "Button" }],
       ["DropSample", { wrenClass: "DropSample" }],
       ["Files", { wrenClass: "Files" }],

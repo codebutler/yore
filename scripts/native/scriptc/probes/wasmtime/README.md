@@ -176,7 +176,7 @@ must go through Wasmtime's wait queue instead.
 
 ### The whole runtime as TypeScript
 
-nix-wasm's runtime is strict TypeScript now (codebutler/nix-wasm#255, then the
+nix-wasm's runtime is strict TypeScript now (codebutler/yorenix#255, then the
 stacked branches `runtime-env-neutral` and `runtime-strict-types`).
 `linux/typed/build.sh` exports a nix-wasm checkout, applies
 `linux/typed/apply-shims.py` and `apply-env.py`, and compiles it against

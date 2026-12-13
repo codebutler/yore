@@ -187,14 +187,15 @@
       "title": "NRCan National Topographic Data Base 1:250,000 (shapefile, English)",
       "adds": "Canada's 1:250k topographic vectors (roads by class, rail, built-up areas, names), each tile dated by its own edition, 1980s–2000s.",
       "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/250k_shp_en/",
-      "steps": "1,243 tile zips in <block>/<letter>/ folders (e.g. 031/g/). Keep that folder layout under the destination.",
-      "gotchas": "robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Clicking 1,243 links is impractical; whether to run a download manager yourself is your call. Tile count from the archived index KML (archive_BNDT_250k_index.kml); size not known. NAS snapshot (2026-11-25) has 970 of 1,243 tile zips across 90 NTS blocks (partial).",
+      "steps": "981 tile zips in <block>/<letter>/ folders across 92 NTS blocks (e.g. 031/g/). Keep that folder layout under the destination.",
+      "gotchas": "robots.txt disallows /pub on ftp.maps.canada.ca and ftp.geogratis.gc.ca. Completed with owner approval on 2026-12-13: all 981 live tile zips across all 92 NTS blocks on ftp.maps.canada.ca (the 1,243 count in archive_BNDT_250k_index.kml includes non-NTDB/ocean grid cells).",
       "licence": "Open Government Licence – Canada",
       "files": [],
       "tree": {
         "pattern": "*.zip",
-        "count": 1243
-      }
+        "count": 981
+      },
+      "obtained": "2026-12-13"
     },
     {
       "section": "blocked",
@@ -203,14 +204,15 @@
       "title": "NRCan National Topographic Data Base 1:50,000 (shapefile, English)",
       "adds": "Canada's 1:50k topographic vectors: roads with classes (some names), rail, buildings, per-tile editions. The nearest thing to a pre-2005 Canadian street layer outside cities.",
       "page": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/50k_shp_en/",
-      "steps": "11,525 tile zips in <block>/<letter>/ folders. Keep that layout.",
-      "gotchas": "Same robots rule as the 1:250k set. Tile count from archive_BNDT_index_50k.kml; size not known. NAS snapshot (2026-11-25) has 11,501 of 11,525 tile zips across 86 NTS blocks (partial).",
+      "steps": "11,525 tile zips in <block>/<letter>/ folders across 88 NTS blocks. Keep that layout.",
+      "gotchas": "Same robots rule as the 1:250k set. Completed with owner approval on 2026-12-13: all 11,525 live tile zips across all 88 NTS blocks on ftp.maps.canada.ca.",
       "licence": "Open Government Licence – Canada",
       "files": [],
       "tree": {
         "pattern": "*.zip",
         "count": 11525
-      }
+      },
+      "obtained": "2026-12-13"
     },
     {
       "section": "blocked",
@@ -617,6 +619,52 @@
     },
     {
       "section": "blocked",
+      "source": "globalmap",
+      "edition": "2000-2007",
+      "title": "Global Map Australia (1 Million 2001) (Australia)",
+      "adds": "World census: roads data, 2001, for Australia. 1:1M Global Map Australia 2001 release: 19 WGS84 shapefiles incl. roadl.shp (81,553 roads with classification/surface codes), railrdl.shp (1,613), polbnda.shp (4,729), builtupp.shp (3,234), mispopp.shp (6,894), aerofacp.shp (1,316).",
+      "page": "https://data.gov.au/data/api/3/action/package_show?id=f419a911-d852-4494-8d76-32a624a1cbe8",
+      "steps": "Download 79616_Global_Map_Shapefile.zip from Geoscience Australia CloudFront.",
+      "gotchas": "CloudFront host robots.txt is Disallow: /; downloaded 2026-12-13 with owner approval via official GA CKAN record f419a911-d852-4494-8d76-32a624a1cbe8 (catalogue 79616).",
+      "licence": "CC BY 4.0 (GA default, unconfirmed)",
+      "files": [
+        {
+          "name": "79616_Global_Map_Shapefile.zip",
+          "url": "https://d28rz98at9flks.cloudfront.net/79616/79616_Global_Map_Shapefile.zip",
+          "size": 63663651,
+          "sizeKind": "exact"
+        }
+      ],
+      "obtained": "2026-12-13"
+    },
+    {
+      "section": "blocked",
+      "source": "topo-10m-2002",
+      "edition": "2002",
+      "title": "GEODATA TOPO 10M 2002 (Geoscience Australia) (Australia)",
+      "adds": "World census: roads data, 2002, for Australia. 1:10,000,000 generalisation (21 GDA94 shapefiles incl. 1,690 named roads in road/aus10vgd_l.shp, 498 rail lines, 408 localities, 96 framework polygons). Evidence that Series 1 was still in use in 2002.",
+      "page": "https://data.gov.au/data/api/3/action/package_show?id=39d5b27d-8bad-4691-80a4-82f1f655304b",
+      "steps": "Download 60803_shp.zip and 60803_user_guide.pdf from Geoscience Australia CloudFront.",
+      "gotchas": "Bioregional Assessment S3 URL returned HTTP 403 AccessDenied; downloaded official GA CloudFront files (robots.txt Disallow: /) on 2026-12-13 with owner approval.",
+      "licence": "CC BY 3.0 AU",
+      "files": [
+        {
+          "name": "60803_shp.zip",
+          "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip",
+          "size": 2042490,
+          "sizeKind": "exact"
+        },
+        {
+          "name": "60803_user_guide.pdf",
+          "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_user_guide.pdf",
+          "size": 357003,
+          "sizeKind": "exact"
+        }
+      ],
+      "obtained": "2026-12-13"
+    },
+    {
+      "section": "blocked",
       "source": "gbhgis-vision-of-britain",
       "edition": "1980-2001",
       "title": "Great Britain Historical GIS (A Vision of Britain through Time) (United Kingdom)",
@@ -629,39 +677,6 @@
       "tree": {
         "pattern": "*"
       }
-    },
-    {
-      "section": "blocked",
-      "source": "globalmap",
-      "edition": "2000-2007",
-      "title": "Global Map Australia (Australia)",
-      "adds": "World census: roads data, 2000-2007, for Australia. README gives no content or production date; Global Map version 1.0 national releases date from the 2000s and 2.0 from the late 2000s–2010s, so the year range is a placeholder (basis unknown). 1 km-class 1:1M content: road lines, rail, boundaries, built-up areas, drainage; no road names assumed. The download host (d28rz98at9flks.cloudfront.net) disallows all crawlers, so the file was not fetched.",
-      "page": "https://raw.githubusercontent.com/globalmaps/projectmanagement/master/REPOS.md",
-      "steps": "Open https://www.ga.gov.au/products/servlet/controller?event=GEOCAT_DETAILS&catno=48006 in a browser, then save the downloads here.",
-      "gotchas": "Why manual: other. listed in the ISCGM REPOS.md as \"at the national site\"; the seeded search found the CloudFront zip 403 Legacy GA catalogue URL for Global Map Australia; the actual zip is on the CloudFront host whose robots.txt is \"Disallow: /\" (checked 2026-11-24), so it is a by-hand download.",
-      "licence": "CC BY 4.0 (GA default, unconfirmed)",
-      "files": [],
-      "tree": {
-        "pattern": "*"
-      }
-    },
-    {
-      "section": "blocked",
-      "source": "topo-10m-2002",
-      "edition": "2002",
-      "title": "GEODATA TOPO 10M 2002 (copy supplied to the Bioregional Assessment Programme) (Australia)",
-      "adds": "World census: roads data, 2002, for Australia. 1:10,000,000 generalisation, so only the national road skeleton. Evidence that Series 1 was still in use in 2002.",
-      "page": "https://data.gov.au/data/api/3/action/package_show?id=f55ec9b3-ab74-4056-93a2-b4b8aa65ead1",
-      "steps": "Open https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip in a browser, then save the file here.",
-      "gotchas": "Why manual: robots. Bioregional Assessment S3 URL (datagovau.s3.amazonaws.com/.../f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip) returned HTTP 403 AccessDenied on 2026-12-13; official Geoscience Australia CKAN record 39d5b27d-8bad-4691-80a4-82f1f655304b links https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip whose CloudFront robots.txt is Disallow: / Bioregional Assessment S3 URL returned HTTP 403 AccessDenied (2026-12-13); official GA shapefile zip 60803_shp.zip is on d28rz98at9flks.cloudfront.net whose robots.txt is Disallow: /.",
-      "licence": "CC BY 3.0 AU",
-      "files": [
-        {
-          "name": "60803_shp.zip",
-          "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip",
-          "sizeKind": "unknown"
-        }
-      ]
     },
     {
       "section": "blocked",

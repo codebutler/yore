@@ -346,46 +346,50 @@
     {
       "extent": "national",
       "routing": "yes",
-      "names": "unknown",
-      "addressRanges": "unknown",
+      "names": "no",
+      "addressRanges": "no",
       "languages": [
         "en"
       ],
       "id": "global-map-au",
-      "name": "Global Map Australia",
-      "publisher": "ISCGM / Geoscience Australia (catalogue 48006)",
+      "name": "Global Map Australia (1 Million 2001)",
+      "publisher": "ISCGM / Geoscience Australia (catalogue 48006 / 79616)",
       "type": "open",
       "category": "global",
       "years": [
         {
-          "from": 2000,
-          "to": 2007,
-          "basis": "unknown"
+          "from": 2001,
+          "to": 2001,
+          "basis": "release"
         }
       ],
       "detail": "roads",
       "format": "shapefile",
       "datum": "WGS84",
       "availability": {
-        "state": "manual",
-        "url": "https://www.ga.gov.au/products/servlet/controller?event=GEOCAT_DETAILS&catno=48006",
-        "checked": "2026-11-24",
-        "method": "listed in the ISCGM REPOS.md as \"at the national site\"; the seeded search found the CloudFront zip 403"
+        "state": "local",
+        "url": "https://d28rz98at9flks.cloudfront.net/79616/79616_Global_Map_Shapefile.zip",
+        "checked": "2026-12-13",
+        "method": "local NAS copy at /Volumes/mediaz/Data/GIS/manual/globalmap/2000-2007/79616_Global_Map_Shapefile.zip (63,663,651 B, downloaded 2026-12-13 from Geoscience Australia CKAN record f419a911-d852-4494-8d76-32a624a1cbe8 after owner approval); inspected 19 WGS84 shapefiles incl. roadl.shp (81,553 roads with classification/surface codes, no road names), railrdl.shp (1,613), polbnda.shp (4,729), builtupp.shp (3,234), mispopp.shp (6,894), aerofacp.shp (1,316)"
       },
       "licence": "CC BY 4.0 (GA default, unconfirmed)",
       "evidence": [
         {
           "url": "https://raw.githubusercontent.com/globalmaps/projectmanagement/master/REPOS.md",
           "note": "\"gmau is at the national site\" with this GA catalogue number"
+        },
+        {
+          "url": "https://data.gov.au/data/api/3/action/package_show?id=f419a911-d852-4494-8d76-32a624a1cbe8",
+          "note": "Geoscience Australia CKAN record 'Global Map, 1 Million 2001' linking 79616_Global_Map_Shapefile.zip (63,663,651 B)"
         }
       ],
-      "verified": false,
+      "verified": true,
       "origin": {
         "kind": "agent",
         "region": "oceania",
         "date": "2026-11-24"
       },
-      "caveats": "README gives no content or production date; Global Map version 1.0 national releases date from the 2000s and 2.0 from the late 2000s–2010s, so the year range is a placeholder (basis unknown). 1 km-class 1:1M content: road lines, rail, boundaries, built-up areas, drainage; no road names assumed. The download host (d28rz98at9flks.cloudfront.net) disallows all crawlers, so the file was not fetched.",
+      "caveats": "1:1M Global Map Australia 2001 release (shapefiles dated Feb 2010 in archive). 81,553 road lines in roadl.shp carry Global Map feature/surface/route-type codes (f_code, rst, med, rtt) with no road-name field; named localities appear in builtupp.shp (3,234) and mispopp.shp (6,894).",
       "globalId": "globalmap"
     },
     {
@@ -1042,13 +1046,13 @@
     {
       "extent": "national",
       "routing": "no",
-      "names": "unknown",
-      "addressRanges": "unknown",
+      "names": "yes",
+      "addressRanges": "no",
       "languages": [
         "en"
       ],
       "type": "open",
-      "datum": null,
+      "datum": "GDA94",
       "licence": "CC BY 3.0 AU",
       "verified": true,
       "origin": {
@@ -1068,12 +1072,12 @@
         }
       ],
       "detail": "roads",
-      "format": "ZIP (341 KB)",
+      "format": "shapefile (ZIP)",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip",
         "checked": "2026-12-13",
-        "method": "Bioregional Assessment S3 URL (datagovau.s3.amazonaws.com/.../f55ec9b3-ab74-4056-93a2-b4b8aa65ead1.zip) returned HTTP 403 AccessDenied on 2026-12-13; official Geoscience Australia CKAN record 39d5b27d-8bad-4691-80a4-82f1f655304b links https://d28rz98at9flks.cloudfront.net/60803/60803_shp.zip whose CloudFront robots.txt is Disallow: /"
+        "method": "local NAS copy at /Volumes/mediaz/Data/GIS/manual/topo-10m-2002/2002/60803_shp.zip (2,042,490 B, plus 60803_user_guide.pdf 357,003 B, downloaded 2026-12-13 after owner approval); inspected 21 GDA94 shapefiles incl. road/aus10vgd_l.shp (1,690 roads with NAME/CLASS/FORMATION/NRN), rail/aus10rgd_l.shp (498), localities/aus10lgd_p.shp (408), framework/aus10fgd_p.shp (96)"
       },
       "evidence": [
         {

@@ -51,6 +51,7 @@ import {
   nativePhase,
   noteNativePump,
 } from "../../../platform/native/window-host/frame-profile.ts";
+import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 
 /** The window system's answers to what the OS did to a window. */
@@ -990,7 +991,7 @@ export function createNativeWindowHost(
   }
 
   function pumpOnce(): boolean {
-    const events = nativePhase("events", () => app.events());
+    const events = nativePhase("events", () => coalesceNativeWheels(app.events()));
     if (events.length)
       noteNativePump((sample) => {
         // The OS's clock (`nativeNow`) is any window's.

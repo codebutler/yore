@@ -52,6 +52,10 @@ function browser(...args) {
   return execFileSync("bunx", ["agent-browser", "--session", session, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+    // Keep AGENT_BROWSER_ARGS identical on every command: when
+    // AGENT_BROWSER_EXECUTABLE_PATH is set, passing --args only on `open`
+    // changes the launch hash on subsequent commands and relaunches to about:blank.
+    env: { ...process.env, AGENT_BROWSER_ARGS: browserArgs },
   });
 }
 /** @param {string} source */
@@ -264,12 +268,7 @@ try {
       `[linux-debian] local mirror ready at ${origin} (version ${mirror.version}, ${String(mirror.bytes)} bytes)`,
     );
   }
-  browser(
-    "--args",
-    browserArgs,
-    "open",
-    new URL("/?user=E2E&saver=0&welcome=0&mocknet=1", base).href,
-  );
+  browser("open", new URL("/?user=E2E&saver=0&welcome=0&mocknet=1", base).href);
   browser("set", "viewport", "1280", "800");
   await until("!!document.getElementById('yore-taskbar')", 120_000);
   evaluate("localStorage.setItem('yore.linux.debianImageOrigin'," + JSON.stringify(origin) + ")");

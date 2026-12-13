@@ -1,7 +1,7 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
-import { noteTurn, timeTurn } from "../turn-watch.ts";
+import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -6452,7 +6452,9 @@ export class SkiaTree {
     )
       this.#escalate(`${String(this.scene.size)} nodes (mode ${mode})`);
     const started = flushDebugEnabled() ? performance.now() : 0;
-    if (this.layout instanceof EngineSceneLayout) this.layout.phaseTiming = started !== 0;
+    const watching = turnWatching();
+    if (this.layout instanceof EngineSceneLayout)
+      this.layout.phaseTiming = started !== 0 || watching;
     const timed =
       mode !== "off" && this.layout instanceof EngineSceneLayout ? performance.now() : 0;
     const budget = windowBudget();
@@ -6471,6 +6473,9 @@ export class SkiaTree {
     if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
       this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
+    if (watching && this.layout instanceof EngineSceneLayout)
+      for (const [phase, value] of this.layout.lastFlushPhases ?? [])
+        noteTurn(phase.startsWith("n:") ? `layout.${phase.slice(2)}` : `layout.${phase}.ms`, value);
     if (started)
       noteFlush(
         performance.now() - started,
@@ -6749,11 +6754,16 @@ export class SkiaTree {
     };
     const timed = layoutPhaseDebugEnabled();
     const watched = flushDebugEnabled();
-    const sizesAt = timed || watched ? performance.now() : 0;
+    const turn = turnWatching();
+    const sizesAt = timed || watched || turn ? performance.now() : 0;
     if (sizes) this.#observeSizes();
     if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
-    const visibilityAt = timed || watched ? performance.now() : 0;
+    const visibilityAt = timed || watched || turn ? performance.now() : 0;
     this.#observeVisibility();
+    if (turn) {
+      noteTurn("layout.observe sizes.ms", visibilityAt - sizesAt);
+      noteTurn("layout.observe visibility.ms", performance.now() - visibilityAt);
+    }
     if (timed) noteLayoutPhase(this.scene.rootId, "visibility", performance.now() - visibilityAt);
     if (watched) {
       noteFlushPhase("tree: observe sizes", visibilityAt - sizesAt);

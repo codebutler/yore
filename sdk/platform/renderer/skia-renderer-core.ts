@@ -11371,6 +11371,9 @@ export class SkiaWidgetRenderer
   /** Returns whether widget handling or default scrolling consumed the sample.
    *  Rich-text and code-editor viewports scroll inside their capability;
    *  every other scroller is the shared scroll policy's. */
+  /** The part of a pixel each tree's pixel wheels have yet to scroll. */
+  readonly #wheelCarry = new WeakMap<SkiaTree, { x: number; y: number }>();
+
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     noteTurn(
       "wheel.deltaY",
@@ -11442,14 +11445,36 @@ export class SkiaWidgetRenderer
     }
     // Which scroller takes the rest, and how far, is the shared scroll
     // policy's (#1505); this tree only reports and realizes offsets.
-    return tree.inputs.wheel({
-      id: hit,
-      deltaX: sample.deltaX,
-      deltaY: sample.deltaY,
-      unit,
-      ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
-      modifiers: keys,
-    });
+    // A wheel that reports pixels, or parts of a line (a trackpad), scrolls
+    // by whole backing pixels, as a browser's compositor does: a scroll by
+    // part of a pixel cannot move the pixels already drawn
+    // (`scroll-shift.ts`), so every frame of a fling drew the whole window
+    // again. What is left over is carried to the next wheel, so slow
+    // scrolling still adds up; turning round drops it.
+    const step = unit === "pixel" ? 1 : unit === "line" ? sample.lineStep : undefined;
+    if (step === undefined)
+      return tree.inputs.wheel({
+        id: hit,
+        deltaX: sample.deltaX,
+        deltaY: sample.deltaY,
+        unit,
+        modifiers: keys,
+      });
+    const scale = tree.target.scale,
+      carry = this.#wheelCarry.get(tree) ?? { x: 0, y: 0 };
+    const whole = (delta: number, axis: "x" | "y") => {
+      if (delta === 0) return 0;
+      const wanted = delta * step + (Math.sign(carry[axis]) === Math.sign(delta) ? carry[axis] : 0);
+      const moved = Math.trunc(wanted * scale + Math.sign(wanted) * 1e-6) / scale;
+      carry[axis] = wanted - moved;
+      return moved;
+    };
+    const deltaX = whole(sample.deltaX, "x"),
+      deltaY = whole(sample.deltaY, "y");
+    this.#wheelCarry.set(tree, carry);
+    // Still short of a pixel: taken, and owed.
+    if (deltaX === 0 && deltaY === 0) return true;
+    return tree.inputs.wheel({ id: hit, deltaX, deltaY, unit: "pixel", modifiers: keys });
   }
 
   #sliderPoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {

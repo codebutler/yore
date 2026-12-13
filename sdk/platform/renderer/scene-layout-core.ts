@@ -1126,15 +1126,71 @@ export class EngineSceneLayout implements LaidOutScene {
             });
           const remembered = this.#resolvedStyles.get(id);
           let resolved: { layout: LayoutState; paint: PaintState };
-          const resolvedHit =
+          const relationsMatch =
             remembered !== undefined &&
-            remembered.state === node.state &&
             remembered.firstSibling === firstSibling &&
             remembered.lastSibling === lastSibling &&
             remembered.iconChild === iconChild &&
             sameInteraction(remembered.interaction, interaction);
+          const resolvedHit = relationsMatch && sameLayoutState(remembered.state, node.state);
+          const plainRecipe = (recipe: PaintState["recipe"]) =>
+            recipe === undefined || recipe === "plain";
+          const plainBoxEligible =
+            !resolvedHit &&
+            relationsMatch &&
+            node.kind === "box" &&
+            id !== scene.rootId &&
+            node.state.semantics === remembered.state.semantics &&
+            node.state.control === remembered.state.control &&
+            node.state.interactions === remembered.state.interactions &&
+            sameLayoutContent(remembered.state.content, node.state.content) &&
+            node.state.content.text === undefined &&
+            node.state.content.windowTitleLabel === undefined &&
+            plainRecipe(node.state.paint.recipe) &&
+            node.state.paint.recipe === remembered.state.paint.recipe &&
+            node.state.paint.states === undefined &&
+            remembered.state.paint.states === undefined &&
+            (!environment.present || environment.motionActive?.() === false) &&
+            (!environment.windowPresentation ||
+              (environment.windowPresentation.rootId !== id &&
+                environment.windowPresentation.bodyId !== id)) &&
+            !this.#windowBodyViewports.has(id);
+          const fastPxMove =
+            plainBoxEligible &&
+            node.state.paint === remembered.state.paint &&
+            remembered.layout.left === remembered.state.layout.left &&
+            remembered.layout.top === remembered.state.layout.top &&
+            isPxPositionOnlyChange(remembered.state.layout, node.state.layout);
+          const fastMaskOnly =
+            plainBoxEligible &&
+            !fastPxMove &&
+            node.state.layout === remembered.state.layout &&
+            isMaskImageOnlyPaintChange(remembered.state.paint, node.state.paint);
           if (resolvedHit) resolved = { layout: remembered.layout, paint: remembered.paint };
-          else {
+          else if (fastPxMove) {
+            const nextLayout: LayoutState = {
+              ...remembered.layout,
+              ...(node.state.layout.left !== undefined ? { left: node.state.layout.left } : {}),
+              ...(node.state.layout.top !== undefined ? { top: node.state.layout.top } : {}),
+            };
+            resolved = { layout: nextLayout, paint: remembered.paint };
+            this.#resolvedStyles.set(id, {
+              ...remembered,
+              state: node.state,
+              layout: resolved.layout,
+            });
+          } else if (fastMaskOnly) {
+            const nextPaint: PaintState = {
+              ...remembered.paint,
+              maskImage: node.state.paint.maskImage,
+            };
+            resolved = { layout: remembered.layout, paint: nextPaint };
+            this.#resolvedStyles.set(id, {
+              ...remembered,
+              state: node.state,
+              paint: resolved.paint,
+            });
+          } else {
             if (misses)
               miss(
                 !remembered
@@ -1246,21 +1302,139 @@ export class EngineSceneLayout implements LaidOutScene {
             });
           }
           // An unchanged style with nothing animating presents as itself.
-          if (environment.present && !(resolvedHit && environment.motionActive?.() === false))
+          if (
+            environment.present &&
+            !((resolvedHit || fastPxMove || fastMaskOnly) && environment.motionActive?.() === false)
+          )
             resolved = environment.present(id, resolved.layout, resolved.paint);
           // Placement, remembered: a flow's children are placed one by one
           // against the flow's cursor, so a flow and its children never are.
           const grandparent = node.parent === null ? null : scene.get(node.parent).parent;
+          const grandparentLayout =
+            grandparent === null ? undefined : styles.get(grandparent)?.layout;
           const shown = this.#scrollbars.get(id);
           const imageSize = node.kind === "image" ? environment.imageSize?.(id) : undefined;
           const remembers =
             resolved.layout.mode !== "flow" && (node.parent === null || !flows.has(node.parent));
           const placed = remembers ? this.#placedStyles.get(id) : undefined;
+          const contextDepsMatch = (memo: PlacedStyleMemo): boolean =>
+            sameParentLayout(memo.deps.parentLayout, parentStyle?.layout) &&
+            sameInheritedPaint(memo.deps.parentPaint, parentStyle?.paint) &&
+            sameParentLayout(memo.deps.grandparentLayout, grandparentLayout) &&
+            memo.deps.withinInline === withinInline &&
+            memo.deps.parentInline === (node.parent !== null && inlineContexts.has(node.parent)) &&
+            memo.deps.parentHidden === (node.parent !== null && hiddenSubtree.has(node.parent)) &&
+            memo.deps.parentThin === (node.parent !== null && thinScrollbars.has(node.parent)) &&
+            Object.is(memo.deps.inlineHeight, previousInlineHeights.get(id)) &&
+            memo.deps.barV === shown?.vertical &&
+            memo.deps.barH === shown?.horizontal &&
+            (!memo.deps.readsContaining ||
+              (Object.is(memo.deps.containingWidth, containingWidth) &&
+                Object.is(memo.deps.containingHeight, containingHeight))) &&
+            memo.deps.hovered === interaction?.hovered &&
+            memo.deps.pressed === interaction?.pressed &&
+            memo.deps.focusVisible === interaction?.focusVisible &&
+            memo.deps.frameBody === frameBodies.has(id) &&
+            Object.is(memo.deps.imageWidth, imageSize?.width) &&
+            Object.is(memo.deps.imageHeight, imageSize?.height) &&
+            sameChildState(scene, node.children, memo.deps) &&
+            (memo.deps.inlineHug === undefined ||
+              plainEqual(
+                memo.deps.inlineHug,
+                this.#inlineHugDecision(scene, styles, id, resolved.layout),
+              )) &&
+            (memo.deps.hugsThrough === undefined ||
+              (node.parent !== null &&
+                memo.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)));
+          if (
+            fastPxMove &&
+            placed &&
+            placed.item.layout.left === placed.deps.layout.left &&
+            placed.item.layout.top === placed.deps.layout.top &&
+            !placed.hidden &&
+            !placed.inlineContext &&
+            placed.scrollbarSize === undefined &&
+            !withinInline &&
+            contextDepsMatch(placed)
+          ) {
+            if (placed.thin) thinScrollbars.add(id);
+            const nextItemLayout: LayoutState =
+              placed.item.layout === placed.deps.layout
+                ? resolved.layout
+                : {
+                    ...placed.item.layout,
+                    ...(resolved.layout.left !== undefined ? { left: resolved.layout.left } : {}),
+                    ...(resolved.layout.top !== undefined ? { top: resolved.layout.top } : {}),
+                  };
+            const nextItem = { ...placed.item, layout: nextItemLayout };
+            styles.set(id, nextItem);
+            this.#readsContaining.set(id, placed.deps.readsContaining);
+            const baseMetrics =
+              containingWidth === environment.metrics.containingWidth &&
+              containingHeight === environment.metrics.containingHeight
+                ? environment.metrics
+                : { ...environment.metrics, containingWidth, containingHeight };
+            const fontSize = placed.item.paint.typography.size;
+            const metricsWithFont =
+              typeof fontSize === "number" && fontSize !== baseMetrics.fontSize
+                ? { ...baseMetrics, fontSize }
+                : baseMetrics;
+            if (
+              layoutEntry(this.#boxes, id).update(
+                nextItemLayout,
+                placed.item.paint,
+                metricsWithFont,
+                NO_SCROLLBAR_GUTTER,
+              )
+            )
+              markYoga(id);
+            this.#placedStyles.set(id, {
+              ...placed,
+              deps: {
+                ...placed.deps,
+                layout: resolved.layout,
+                state: node.state,
+                parentLayout: parentStyle?.layout,
+                parentPaint: parentStyle?.paint,
+                grandparentLayout,
+              },
+              item: nextItem,
+            });
+            return;
+          }
+          if (
+            fastMaskOnly &&
+            placed &&
+            !placed.hidden &&
+            !placed.inlineContext &&
+            placed.scrollbarSize === undefined &&
+            !withinInline &&
+            contextDepsMatch(placed)
+          ) {
+            if (placed.thin) thinScrollbars.add(id);
+            const nextPaint = { ...placed.item.paint, maskImage: resolved.paint.maskImage };
+            const nextItem = { ...placed.item, paint: nextPaint };
+            styles.set(id, nextItem);
+            this.#readsContaining.set(id, placed.deps.readsContaining);
+            this.#placedStyles.set(id, {
+              ...placed,
+              deps: {
+                ...placed.deps,
+                paint: resolved.paint,
+                state: node.state,
+                parentLayout: parentStyle?.layout,
+                parentPaint: parentStyle?.paint,
+                grandparentLayout,
+              },
+              item: nextItem,
+            });
+            return;
+          }
           const readsContaining =
             placed &&
             placed.deps.layout === resolved.layout &&
             placed.deps.paint === resolved.paint &&
-            placed.deps.state === node.state &&
+            sameLayoutState(placed.deps.state, node.state) &&
             (placed.deps.children.length === 0) === (node.children.length === 0)
               ? placed.deps.readsContaining
               : styleReadsContainingBlock(
@@ -1274,37 +1448,8 @@ export class EngineSceneLayout implements LaidOutScene {
             placed &&
             placed.deps.layout === resolved.layout &&
             placed.deps.paint === resolved.paint &&
-            placed.deps.state === node.state &&
-            placed.deps.parentLayout === parentStyle?.layout &&
-            placed.deps.parentPaint === parentStyle?.paint &&
-            placed.deps.grandparentLayout ===
-              (grandparent === null ? undefined : styles.get(grandparent)?.layout) &&
-            placed.deps.withinInline === withinInline &&
-            placed.deps.parentInline ===
-              (node.parent !== null && inlineContexts.has(node.parent)) &&
-            placed.deps.parentHidden === (node.parent !== null && hiddenSubtree.has(node.parent)) &&
-            placed.deps.parentThin === (node.parent !== null && thinScrollbars.has(node.parent)) &&
-            Object.is(placed.deps.inlineHeight, previousInlineHeights.get(id)) &&
-            placed.deps.barV === shown?.vertical &&
-            placed.deps.barH === shown?.horizontal &&
-            (!placed.deps.readsContaining ||
-              (Object.is(placed.deps.containingWidth, containingWidth) &&
-                Object.is(placed.deps.containingHeight, containingHeight))) &&
-            placed.deps.hovered === interaction?.hovered &&
-            placed.deps.pressed === interaction?.pressed &&
-            placed.deps.focusVisible === interaction?.focusVisible &&
-            placed.deps.frameBody === frameBodies.has(id) &&
-            Object.is(placed.deps.imageWidth, imageSize?.width) &&
-            Object.is(placed.deps.imageHeight, imageSize?.height) &&
-            sameChildState(scene, node.children, placed.deps) &&
-            (placed.deps.inlineHug === undefined ||
-              plainEqual(
-                placed.deps.inlineHug,
-                this.#inlineHugDecision(scene, styles, id, resolved.layout),
-              )) &&
-            (placed.deps.hugsThrough === undefined ||
-              (node.parent !== null &&
-                placed.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)))
+            sameLayoutState(placed.deps.state, node.state) &&
+            contextDepsMatch(placed)
           ) {
             if (placed.inlineContext) inlineContexts.add(id);
             if (placed.hidden) hiddenSubtree.add(id);
@@ -2048,19 +2193,24 @@ export class EngineSceneLayout implements LaidOutScene {
             const children = scene.get(id).children;
             if (after !== before) restyled.add(id);
             // Children read its layout and paint, grandchildren its layout.
+            // A px-only left/top move changes only this node's own placement;
+            // non-inherited paint changes (such as maskImage or background)
+            // never affect descendants.
             if (after?.layout !== before?.layout) {
-              // Inline intrinsic sizing can read beyond the grandparent. Only
-              // its recorded dependents need revisiting for this ancestor.
-              for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
-                this.#inlineDependencyVisits++;
-                if (dependent !== id) queue(dependent);
-              }
-              for (const child of children) {
-                queue(child);
-                for (const grandchild of scene.get(child).children) queue(grandchild);
+              if (!before || !after || !isPxPositionOnlyChange(before.layout, after.layout)) {
+                // Inline intrinsic sizing can read beyond the grandparent. Only
+                // its recorded dependents need revisiting for this ancestor.
+                for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
+                  this.#inlineDependencyVisits++;
+                  if (dependent !== id) queue(dependent);
+                }
+                for (const child of children) {
+                  queue(child);
+                  for (const grandchild of scene.get(child).children) queue(grandchild);
+                }
               }
             } else if (
-              after?.paint !== before?.paint ||
+              !sameInheritedPaint(before?.paint, after?.paint) ||
               flagsAfter !== flagsBefore ||
               flows.has(id)
             )
@@ -3763,10 +3913,10 @@ interface PlacedStyleDeps {
   readonly childChildren: readonly (readonly WidgetId[])[] | null;
   /** What a node reads of its parent's style: its layout and paint (not
    *  whether it is hovered), compared by identity. */
-  readonly parentLayout: unknown;
-  readonly parentPaint: unknown;
+  readonly parentLayout: LayoutState | undefined;
+  readonly parentPaint: (PaintState & { typography: TypographyState }) | undefined;
   /** `#hugsWidth` reads the grandparent's layout. */
-  readonly grandparentLayout: unknown;
+  readonly grandparentLayout: LayoutState | undefined;
   /** What the content-basis rule found hugging through containers, which
    *  reads further ancestors and the row's other children; absent when it
    *  did not look that far. Checked again before the placement is reused. */
@@ -3801,6 +3951,90 @@ interface PlacedStyleMemo {
   readonly scrollbarSize: number | undefined;
 }
 
+/** Content fields that layout or style resolution actually inspect; non-layout
+ *  metadata such as `tooltip` does not affect placement. */
+function sameLayoutContent(
+  a: SceneNode["state"]["content"],
+  b: SceneNode["state"]["content"],
+): boolean {
+  return (
+    a === b ||
+    (a.text === b.text &&
+      a.windowTitleLabel === b.windowTitleLabel &&
+      a.styledText === b.styledText &&
+      a.glyph === b.glyph &&
+      a.canvasSurface === b.canvasSurface &&
+      a.icon === b.icon &&
+      a.textStyle === b.textStyle &&
+      a.windowPaper === b.windowPaper)
+  );
+}
+
+function sameLayoutState(a: SceneNode["state"], b: SceneNode["state"]): boolean {
+  return (
+    a === b ||
+    (a.layout === b.layout &&
+      a.paint === b.paint &&
+      a.semantics === b.semantics &&
+      a.control === b.control &&
+      a.interactions === b.interactions &&
+      sameLayoutContent(a.content, b.content))
+  );
+}
+
+/** True when two LayoutStates differ at most in existing px left/top offsets. */
+function isPxPositionOnlyChange(a: LayoutState, b: LayoutState): boolean {
+  if (a === b) return true;
+  if (a.left !== b.left && (a.left?.unit !== "px" || b.left?.unit !== "px")) return false;
+  if (a.top !== b.top && (a.top?.unit !== "px" || b.top?.unit !== "px")) return false;
+  for (const key of Object.keys(a) as (keyof LayoutState)[]) {
+    if (key === "left" || key === "top") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  for (const key of Object.keys(b) as (keyof LayoutState)[]) {
+    if (key === "left" || key === "top") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function sameParentLayout(a: LayoutState | undefined, b: LayoutState | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && isPxPositionOnlyChange(a, b));
+}
+
+function sameInheritedPaint(
+  a: (PaintState & { typography: TypographyState }) | undefined,
+  b: (PaintState & { typography: TypographyState }) | undefined,
+): boolean {
+  return (
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.typography === b.typography &&
+      a.foreground === b.foreground)
+  );
+}
+
+function isMaskImageOnlyPaintChange(a: PaintState, b: PaintState): boolean {
+  if (a === b) return true;
+  if (
+    a.recipe !== b.recipe ||
+    (a.recipe !== undefined && a.recipe !== "plain") ||
+    a.states !== undefined ||
+    b.states !== undefined
+  )
+    return false;
+  for (const key of Object.keys(a) as (keyof PaintState)[]) {
+    if (key === "maskImage") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  for (const key of Object.keys(b) as (keyof PaintState)[]) {
+    if (key === "maskImage") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /** The children a placement read are the ones it reads now, in the same
  *  states, without allocating a list for the comparison. */
 function sameChildState(
@@ -3816,7 +4050,8 @@ function sameChildState(
   }
   for (let i = 0; i < children.length; i++) {
     const child = scene.get(checkedInvariant(children[i], "required children[i]"));
-    if (deps.childStates[i] !== child.state || deps.childChildren[i] !== child.children)
+    const prev = checkedInvariant(deps.childStates[i], "required deps.childStates[i]");
+    if (!sameLayoutState(prev, child.state) || deps.childChildren[i] !== child.children)
       return false;
   }
   return true;

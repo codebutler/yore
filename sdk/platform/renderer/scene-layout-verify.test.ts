@@ -456,3 +456,73 @@ test("anchored absolute tile turnover and px-only moves skip unchanged siblings"
     layout.dispose();
   }
 });
+
+test("recycled tile px-move, tooltip, and maskImage updates take style fast paths and match full layout", () => {
+  const tiles = Array.from({ length: 40 }, (_, i) => {
+    const glyph = new Box()
+      .w(24)
+      .h(24)
+      .mask(`img/icons/a-${String(i)}.svg`);
+    const tile = new Box()
+      .flexRow()
+      .justify("center")
+      .p(4)
+      .w(32)
+      .h(32)
+      .tooltip(`icon-${String(i)}`)
+      .child(glyph);
+    const frame = new Box()
+      .absolute()
+      .left((i % 10) * 36)
+      .top(Math.floor(i / 10) * 36)
+      .w(32)
+      .h(32)
+      .child(tile);
+    return { frame, tile, glyph };
+  });
+  const spacer = new Box()
+    .relative()
+    .flexCol()
+    .w(400)
+    .h(2000)
+    .children(tiles.map((t) => t.frame));
+  const root = new Box().fill().flexCol().child(spacer);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    // Recycle 20 tiles: move frame top, change tile tooltip, swap glyph maskImage.
+    const moved = tiles.slice(0, 20);
+    scene.apply(
+      moved.flatMap(({ frame, tile, glyph }, i) => [
+        {
+          type: "layout" as const,
+          id: frame.id,
+          changes: { top: { unit: "px" as const, value: (10 + Math.floor(i / 10)) * 36 } },
+        },
+        { type: "content" as const, id: tile.id, changes: { tooltip: `next-${String(i)}` } },
+        {
+          type: "paint" as const,
+          id: glyph.id,
+          changes: { maskImage: i % 2 === 0 ? `img/icons/b-${String(i)}.svg` : undefined },
+        },
+      ]),
+    );
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    // All 20 frames/tiles/glyphs took the style fast paths; at most spacer was re-styled.
+    expect(layout.lastFlushStyled).toBeLessThanOrEqual(1);
+    const first = moved[0];
+    const second = moved[1];
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (first && second) {
+      expect(layout.get(first.frame.id).rect.top).toBe(360);
+      expect(layout.get(first.glyph.id).paint.maskImage).toBe("img/icons/b-0.svg");
+      expect(layout.get(second.glyph.id).paint.maskImage).toBeUndefined();
+    }
+  } finally {
+    layout.dispose();
+  }
+});

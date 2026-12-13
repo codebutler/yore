@@ -1090,13 +1090,16 @@ export class EngineSceneLayout implements LaidOutScene {
           const containingWidth = parentBounds?.width ?? environment.metrics.containingWidth;
           const containingHeight = parentBounds?.height ?? environment.metrics.containingHeight;
           const interaction = environment.interaction?.(id);
-          const siblings = node.parent === null ? [id] : scene.get(node.parent).children;
-          const firstSibling = siblings[0] === id;
-          const lastSibling = siblings[siblings.length - 1] === id;
-          const iconChild = node.children.some((child) => {
-            const candidate = scene.get(child);
-            return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
-          });
+          const parentChildren = node.parent === null ? null : scene.get(node.parent).children;
+          const firstSibling = parentChildren === null || parentChildren[0] === id;
+          const lastSibling =
+            parentChildren === null || parentChildren[parentChildren.length - 1] === id;
+          const iconChild =
+            node.state.paint.recipe === "tool-button" &&
+            node.children.some((child) => {
+              const candidate = scene.get(child);
+              return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
+            });
           const remembered = this.#resolvedStyles.get(id);
           let resolved: { layout: LayoutState; paint: PaintState };
           const resolvedHit =
@@ -1306,14 +1309,25 @@ export class EngineSceneLayout implements LaidOutScene {
           // Set when the content-basis rule below hugs through containers.
           let hugsThrough: boolean | undefined;
           let inlineHug: InlineHugDecision | undefined;
+          const readsChildStates =
+            node.children.length > 0 &&
+            (resolved.layout.mode === undefined ||
+              resolved.layout.mode === "block" ||
+              resolved.layout.mode === "stack") &&
+            !withinInline &&
+            !node.state.content.text;
           const placedDeps: PlacedStyleDeps | null = remembers
             ? {
                 layout: resolved.layout,
                 paint: resolved.paint,
                 state: node.state,
                 children: node.children,
-                childStates: node.children.map((child) => scene.get(child).state),
-                childChildren: node.children.map((child) => scene.get(child).children),
+                childStates: readsChildStates
+                  ? node.children.map((child) => scene.get(child).state)
+                  : null,
+                childChildren: readsChildStates
+                  ? node.children.map((child) => scene.get(child).children)
+                  : null,
                 parentLayout: parentStyle?.layout,
                 parentPaint: parentStyle?.paint,
                 grandparentLayout:
@@ -1344,7 +1358,11 @@ export class EngineSceneLayout implements LaidOutScene {
                   ? "place:new"
                   : `place:${placedMissReason(placed.deps, placedDeps)}`,
             );
-          const metrics = { ...environment.metrics, containingWidth, containingHeight };
+          const metrics =
+            containingWidth === environment.metrics.containingWidth &&
+            containingHeight === environment.metrics.containingHeight
+              ? environment.metrics
+              : { ...environment.metrics, containingWidth, containingHeight };
           let measureSpec: MeasureSpec | null = null;
           // DOM block boxes establish an inline formatting context when their
           // children are inline elements. Yoga defaults to a column and would
@@ -1554,32 +1572,55 @@ export class EngineSceneLayout implements LaidOutScene {
             };
           }
           const inherited = parentStyle?.paint.typography ?? environment.typography;
-          const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
-          const size = typography.size;
-          const fontSize =
-            size === "inherit" || size === undefined
-              ? inherited.size
-              : typeof size === "number"
-                ? size
-                : resolveLayoutLength(size, metrics, "x");
-          if (typeof fontSize !== "number")
-            throw new Error("Scene requires a resolved inherited font size");
-          const authoredSpacing = resolved.paint.typography?.letterSpacing;
-          const inheritedSpacing =
-            typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
-              ? (inherited.letterSpacing * inherited.size) / fontSize
-              : 0;
-          const paint: PaintState & { typography: TypographyState } = {
-            ...resolved.paint,
-            foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
-            typography: {
+          const authoredTypography = resolved.paint.typography;
+          let hasAuthoredTypography = false;
+          if (authoredTypography) {
+            for (const _ in authoredTypography) {
+              hasAuthoredTypography = true;
+              break;
+            }
+          }
+          let fontSize: number;
+          let resolvedTypography: TypographyState;
+          if (
+            !hasAuthoredTypography &&
+            typeof inherited.size === "number" &&
+            typeof inherited.letterSpacing === "number"
+          ) {
+            fontSize = inherited.size;
+            resolvedTypography = inherited;
+          } else {
+            const typography: TypographyState = hasAuthoredTypography
+              ? { ...inherited, ...authoredTypography }
+              : inherited;
+            const size = typography.size;
+            const resolvedSize =
+              size === "inherit" || size === undefined
+                ? inherited.size
+                : typeof size === "number"
+                  ? size
+                  : resolveLayoutLength(size, metrics, "x");
+            if (typeof resolvedSize !== "number")
+              throw new Error("Scene requires a resolved inherited font size");
+            fontSize = resolvedSize;
+            const authoredSpacing = authoredTypography?.letterSpacing;
+            const inheritedSpacing =
+              typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
+                ? (inherited.letterSpacing * inherited.size) / fontSize
+                : 0;
+            resolvedTypography = {
               ...typography,
               size: fontSize,
               letterSpacing:
                 authoredSpacing === undefined || authoredSpacing === "inherit"
                   ? inheritedSpacing
                   : authoredSpacing,
-            },
+            };
+          }
+          const paint: PaintState & { typography: TypographyState } = {
+            ...resolved.paint,
+            foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
+            typography: resolvedTypography,
           };
           const text = node.state.content.text ?? node.state.content.windowTitleLabel ?? null;
           if (node.kind === "icon" && !node.state.content.glyph)
@@ -1608,26 +1649,34 @@ export class EngineSceneLayout implements LaidOutScene {
               height: rootLength(resolved.layout.height, "y"),
             };
           }
-          if (resolved.layout.mode === "flow" || (node.parent !== null && flows.has(node.parent)))
-            readsFlow = true;
-          const textWrap = this.#placeInFlow(
-            id,
-            node,
-            resolved,
-            flows,
-            previous,
-            previousFloatBottoms,
-            environment,
-            { ...metrics, fontSize },
-            text,
-            paint,
-          );
+          const metricsWithFont =
+            fontSize === metrics.fontSize ? metrics : { ...metrics, fontSize };
+          const inFlow =
+            resolved.layout.mode === "flow" || (node.parent !== null && flows.has(node.parent));
+          if (inFlow) readsFlow = true;
+          const textWrap = inFlow
+            ? this.#placeInFlow(
+                id,
+                node,
+                resolved,
+                flows,
+                previous,
+                previousFloatBottoms,
+                environment,
+                metricsWithFont,
+                text,
+                paint,
+              )
+            : undefined;
           const lead =
             node.kind === "checkbox" || node.kind === "radio"
               ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
               : 0;
           const styled = node.state.content.styledText ?? null;
-          const textInputs = ["text", text, paint.typography, lead, styled, textWrap ?? null];
+          const textInputs =
+            text !== null && !node.children.length
+              ? ["text", text, paint.typography, lead, styled, textWrap ?? null]
+              : null;
           // A row that sizes to its content is as wide as its items' content
           // in CSS, whatever their flex basis: a `grow()` label (`flex: 1 1 0`)
           // in a hugging Select still widens it. Yoga sizes such a row from
@@ -1761,7 +1810,7 @@ export class EngineSceneLayout implements LaidOutScene {
               : canvasBacking?.width && canvasBacking.height
                 ? { width: canvasBacking.width, height: canvasBacking.height }
                 : undefined;
-          box.update(resolved.layout, paint, { ...metrics, fontSize }, gutter);
+          box.update(resolved.layout, paint, metricsWithFont, gutter);
           const viewport = this.#windowBodyViewports.get(id);
           if (viewport) {
             viewport.update(
@@ -1833,7 +1882,7 @@ export class EngineSceneLayout implements LaidOutScene {
           }
           if (text !== null && !node.children.length) {
             measureSpec = {
-              inputs: textInputs,
+              inputs: checkedInvariant(textInputs, "required textInputs"),
               callback: (width) => {
                 const measured = environment.measureText(
                   text,
@@ -3637,9 +3686,10 @@ interface PlacedStyleDeps {
   readonly paint: PaintState;
   readonly state: SceneNode["state"];
   readonly children: readonly WidgetId[];
-  /** Inline formatting and a sole text leaf read the children's state. */
-  readonly childStates: readonly SceneNode["state"][];
-  readonly childChildren: readonly (readonly WidgetId[])[];
+  /** Inline formatting and a sole text leaf read the children's state;
+   *  null when this placement did not inspect children beyond emptiness. */
+  readonly childStates: readonly SceneNode["state"][] | null;
+  readonly childChildren: readonly (readonly WidgetId[])[] | null;
   /** What a node reads of its parent's style: its layout and paint (not
    *  whether it is hovered), compared by identity. */
   readonly parentLayout: unknown;
@@ -3687,6 +3737,8 @@ function sameChildState(
   children: readonly WidgetId[],
   deps: PlacedStyleDeps,
 ): boolean {
+  if (deps.childStates === null || deps.childChildren === null)
+    return (deps.children.length === 0) === (children.length === 0);
   if (deps.children !== children) {
     if (deps.childStates.length !== children.length) return false;
     for (let i = 0; i < children.length; i++) if (deps.children[i] !== children[i]) return false;

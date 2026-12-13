@@ -1038,12 +1038,15 @@ const PREVIEW_CONTEXT: Record<PreviewState | "none", WidgetPaintContext> = {
 // removing an inline declaration does in the DOM renderer.
 function defined<T extends object>(value: T): T {
   const result = {} as T;
-  for (const key of Object.keys(value) as (keyof T)[]) {
+  for (const key in value) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
     const field = value[key];
     if (field !== undefined) result[key] = field;
   }
   return result;
 }
+
+const EMPTY_TYPOGRAPHY: NonNullable<PaintState["typography"]> = Object.freeze({});
 
 /** The focus ring a kind of control wears by default, before its recipe and
  *  its program choose. A link's text is inline, so its ring goes round it. */
@@ -1072,6 +1075,29 @@ export function resolveWidgetStyle(
     paint.recipe === "bare-input" && (context.kind === "text-field" || context.kind === "text-area")
       ? BARE_FIELD_DEFAULTS
       : recipeDefaults(paint.recipe, context.multiline);
+  if (
+    !base &&
+    !defaults &&
+    !context.fileDropActive &&
+    !context.focused &&
+    !context.focusWithin &&
+    !context.selected &&
+    !context.hovered &&
+    !context.pressed &&
+    !context.parentHovered &&
+    context.enabled !== false &&
+    paint.focusMark === undefined
+  ) {
+    const resolvedLayout = defined(layout);
+    const resolvedPaint = defined(paint);
+    const typography = paint.typography ? defined(paint.typography) : EMPTY_TYPOGRAPHY;
+    resolvedPaint.typography = typography;
+    if (typography.ellipsis) {
+      resolvedLayout.overflowX ??= "hidden";
+      resolvedLayout.overflowY ??= "hidden";
+    }
+    return { layout: resolvedLayout, paint: resolvedPaint };
+  }
   const resolvedLayout: LayoutState = {
     ...base?.layout,
     ...defaults?.layout,
@@ -1135,10 +1161,12 @@ export function resolveWidgetStyle(
   if (context.focusVisible) apply(defaults?.paint.states?.focus);
   if (context.focused) apply(defaults?.focused, context.focusVisible === true);
   if (context.focusWithin) apply(defaults?.focusWithin, context.focusWithinVisible === true);
-  if (context.firstSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.firstSibling };
-  if (context.lastSibling) resolvedPaint = { ...resolvedPaint, ...defaults?.lastSibling };
-  if (context.firstSibling === false)
-    resolvedPaint = { ...resolvedPaint, ...defaults?.nonFirstSibling };
+  if (context.firstSibling && defaults?.firstSibling)
+    resolvedPaint = { ...resolvedPaint, ...defaults.firstSibling };
+  if (context.lastSibling && defaults?.lastSibling)
+    resolvedPaint = { ...resolvedPaint, ...defaults.lastSibling };
+  if (context.firstSibling === false && defaults?.nonFirstSibling)
+    resolvedPaint = { ...resolvedPaint, ...defaults.nonFirstSibling };
   // A recipe that washes: its state backgrounds paint over an authored
   // background (as `overlay`) instead of being outranked by it.
   if (
@@ -1152,13 +1180,17 @@ export function resolveWidgetStyle(
   // an authored outline a recipe's focus ring included.
   if (paint.outline !== undefined) ring = null;
   else if (paint.focusMark && context.focusMarkVisible) ring = "inside";
+  const typography =
+    resolvedPaint.typography || paint.typography
+      ? {
+          ...resolvedPaint.typography,
+          ...(paint.typography ? defined(paint.typography) : undefined),
+        }
+      : EMPTY_TYPOGRAPHY;
   resolvedPaint = {
     ...resolvedPaint,
     ...defined(paint),
-    typography: {
-      ...resolvedPaint.typography,
-      ...defined(paint.typography ?? {}),
-    },
+    typography,
   };
   // An open menu holds its button over authored base values (the DOM's
   // important recipe rule), under authored refinements.

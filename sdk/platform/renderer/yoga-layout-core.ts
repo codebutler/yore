@@ -390,8 +390,7 @@ export class EngineLayoutBox {
     const rowGap = layout.rowGap ?? layout.gap ?? 0;
     if (!fresh || rowGap !== 0) node.setGap(Gutter.Row, rowGap === 0 ? undefined : rowGap);
     const isSubgrid = isGrid && layout.columnSubgrid === true;
-    const subgridColGap =
-      isSubgrid && layout.columnGap === undefined && layout.gap === undefined;
+    const subgridColGap = isSubgrid && layout.columnGap === undefined && layout.gap === undefined;
     const colGap = subgridColGap ? undefined : (layout.columnGap ?? layout.gap ?? 0);
     if (!fresh || isSubgrid || colGap !== 0)
       node.setGap(Gutter.Column, !isSubgrid && colGap === 0 ? undefined : colGap);
@@ -552,13 +551,19 @@ export class EngineLayoutBox {
     this.#assertLive();
     if (this.#hasMeasure && children.length)
       throw new Error("Measured layout leaves cannot have children");
-    if (new Set(children).size !== children.length) throw new Error("Duplicate layout child");
+    if (children.length > 1 && new Set(children).size !== children.length)
+      throw new Error("Duplicate layout child");
+    let ancestors: Set<EngineLayoutBox> | null = null;
     for (const child of children) {
       child.#assertLive();
       if (child.#engine !== this.#engine) throw new Error("Cannot mix layout engines in one tree");
       if (child === this) throw new Error("Cyclic layout tree");
-      for (let parent = this.#parent; parent; parent = parent.#parent) {
-        if (parent === child) throw new Error("Cyclic layout tree");
+      if (child.#parent !== this && child.#children.length > 0) {
+        if (ancestors === null) {
+          ancestors = new Set();
+          for (let parent = this.#parent; parent; parent = parent.#parent) ancestors.add(parent);
+        }
+        if (ancestors.has(child)) throw new Error("Cyclic layout tree");
       }
     }
     // The children it keeps stay where they are when they are still in
@@ -574,7 +579,8 @@ export class EngineLayoutBox {
       if (this.#children[index] === child) continue;
       if (child.#parent) child.#parent.#remove(child);
       this.#node.insertChild(child.#node, index);
-      this.#children.splice(index, 0, child);
+      if (index === this.#children.length) this.#children.push(child);
+      else this.#children.splice(index, 0, child);
       child.#parent = this;
       this.#adjustMinimumCount(child.#contentMinimumCount);
     }

@@ -509,20 +509,36 @@ async function check(name, run) {
   }
 }
 // The first browser navigation may still be waiting for service-worker control
-// and desktop composition. The smoke starts only when the public app runtime
-// answers; CI creates a fresh browser for every invocation.
+// and desktop composition. NEVER dynamically import a `.ts` module before
+// `navigator.serviceWorker.controller` and `#yore-taskbar` are live: an early
+// `.ts` import bypasses `sw.js`, hits raw TypeScript from `dev-server.py`, and
+// permanently poisons `/sdk/system/apps.ts` in the document's module map.
+const desktopTimeoutMs = Number(process.env.WRENCH_DESKTOP_TIMEOUT_MS || 120_000);
+const desktopDeadline = Date.now() + desktopTimeoutMs;
 let desktopReady = false;
-for (let attempt = 0; attempt < 120 && !desktopReady; attempt++) {
+let lastBootError = "";
+while (Date.now() < desktopDeadline && !desktopReady) {
   try {
-    desktopReady = evaluate(async () => {
-      (await import("/sdk/system/apps.ts")).appsByKind("app");
-      return true;
-    });
-  } catch {
-    await sleep(250);
+    const shellReady = evaluate(() =>
+      Boolean(navigator.serviceWorker.controller && document.getElementById("yore-taskbar")),
+    );
+    if (shellReady) {
+      desktopReady = Boolean(
+        evaluate(async () => {
+          (await import("/sdk/system/apps.ts")).appsByKind("app");
+          return true;
+        }),
+      );
+    }
+  } catch (error) {
+    lastBootError = error instanceof Error ? error.message : String(error);
   }
+  if (!desktopReady) await sleep(500);
 }
-assert.ok(desktopReady, "desktop did not finish booting");
+assert.ok(
+  desktopReady,
+  `desktop did not finish booting within ${String(desktopTimeoutMs)}ms${lastBootError ? ` (${lastBootError})` : ""}`,
+);
 // The designer's tray strip and cords need the room (the default viewport is
 // too short for the strip under the Artboard).
 ab("set", "viewport", "1440", "900");

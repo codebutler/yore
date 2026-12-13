@@ -8,6 +8,11 @@ import type { Widget } from "./widget.ts";
 
 const keys = (count: number) => Array.from({ length: count }, (_, i) => String(i));
 
+/** A render builds two rows of prefetch; the rest follow a task apart. */
+const prefetched = async () => {
+  for (let i = 0; i < 12; i++) await new Promise((resolve) => setTimeout(resolve, 45));
+};
+
 test("TileGrid realizes all visible subpixel rows and reveals the correct model index", () => {
   const made = new Map<string, Widget>();
   const grid = new TileGrid()
@@ -41,7 +46,7 @@ test("TileGrid realizes all visible subpixel rows and reveals the correct model 
   }
 });
 
-test("TileGrid scroll does not repatch retained geometry, but resize and size repair do", () => {
+test("TileGrid scroll does not repatch retained geometry, but resize and size repair do", async () => {
   const grid = new TileGrid().overscan(36).keys(keys(1000));
   const renderer = new RecordingRenderer();
   const mounted = widgetKernel(grid).mount(renderer, "tile-placement");
@@ -62,6 +67,8 @@ test("TileGrid scroll does not repatch retained geometry, but resize and size re
   ).toHaveLength(0);
 
   // Repeat the same viewport: no structural or placement work remains.
+  await prefetched();
+  mounted.flush();
   renderer.batches.length = 0;
   renderer.emit({ type: "scroll", id: grid.id, top: 80, left: 0, width: 320, height: 4500 });
   expect(renderer.batches.flat()).toHaveLength(0);
@@ -148,7 +155,7 @@ test("TileGrid fixed geometry uses client width and exact fit boundaries", () =>
   mounted.dispose();
 });
 
-test("TileGrid requests viewport resources before overscan after a distant scroll", () => {
+test("TileGrid requests viewport resources before overscan after a distant scroll", async () => {
   const made: string[] = [];
   const grid = new TileGrid().onTileNeeded((id) => made.push(id)).keys(keys(100_000));
   const renderer = new RecordingRenderer();
@@ -156,6 +163,10 @@ test("TileGrid requests viewport resources before overscan after a distant scrol
   made.length = 0;
   renderer.emit({ type: "scroll", id: grid.id, top: 3600, left: 0, width: 320, height: 450012 });
   expect(made[0]).toBe("792");
+  // The jump's own turn builds what it shows and two rows of prefetch.
+  expect(made).not.toContain("752");
+  expect(made.length).toBeLessThan(15 * 8);
+  await prefetched();
   const overscan = made.indexOf("752");
   expect(overscan).toBeGreaterThan(made.indexOf("840"));
   mounted.dispose();
@@ -218,7 +229,7 @@ test("TileGrid owns reactive tile scopes across model changes and disposes old b
   grid.dispose();
 });
 
-test("TileGrid prefetches further ahead of a fast scroll, in its direction, and eases off", () => {
+test("TileGrid prefetches further ahead of a fast scroll, in its direction, and eases off", async () => {
   // 32 px tiles with no gap: rows are 32 px apart; a 320 px viewport.
   const grid = new TileGrid().tileSize(32, 32).tileGap(0).tileInset(0).overscan(64);
   grid.keys(keys(4000));
@@ -238,18 +249,22 @@ test("TileGrid prefetches further ahead of a fast scroll, in its direction, and 
     // A step of 16 px reaches 64 px in four steps: inside the overscan.
     scroll(16);
     scroll(32);
+    await prefetched();
     // Rows 1-10 are visible (and room for 11, a partial row at any offset),
     // with the overscan's two rows each side.
     expect(rows()).toEqual({ first: 0, last: 13 });
     // A step of 128 px reaches 512 px: 448 px past the overscan, capped at
     // the viewport (320 px, 10 rows), after the visible rows only.
     scroll(160);
+    await prefetched();
     expect(rows()).toEqual({ first: 3, last: 27 });
     // A slower step eases the lead off by a quarter (240 px, 8 rows).
     scroll(176);
+    await prefetched();
     expect(rows()).toEqual({ first: 3, last: 25 });
     // Reversing puts the lead before the visible rows.
     scroll(48);
+    await prefetched();
     expect(rows()).toEqual({ first: 0, last: 13 });
     // No overscan, no lead.
     grid.overscan(0);
@@ -260,7 +275,7 @@ test("TileGrid prefetches further ahead of a fast scroll, in its direction, and 
   }
 });
 
-test("TileGrid turns rows over once a row as it scrolls, not twice", () => {
+test("TileGrid turns rows over once a row as it scrolls, not twice", async () => {
   // 32 px tiles 4 px apart: rows 36 px apart; steps of 12 px, a third of a
   // row, inside the overscan (no lead). A 310 px viewport shows 9 or 10 rows
   // by offset.
@@ -271,6 +286,7 @@ test("TileGrid turns rows over once a row as it scrolls, not twice", () => {
   try {
     renderer.emit({ type: "resize", id: grid.id, width: 32, height: 310 });
     const realized = () => grid.childNodes[0].childNodes.map((frame) => frame.id).join();
+    await prefetched();
     let before = realized();
     let turnovers = 0;
     for (let step = 1; step <= 90; step++) {
@@ -289,6 +305,33 @@ test("TileGrid turns rows over once a row as it scrolls, not twice", () => {
     // 90 steps cross 30 rows: one turnover each (the window's start and end
     // move in the same step), where they were two.
     expect(turnovers).toBe(30);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid retires the tiles a jump left behind a few rows at a time", async () => {
+  // One column of 32 px rows, a 320 px viewport, two rows of overscan.
+  const grid = new TileGrid().tileSize(32, 32).tileGap(0).tileInset(0).overscan(64);
+  grid.keys(keys(4000));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-retire");
+  const tops = () =>
+    grid.childNodes[0].childNodes.map(
+      (frame) => (widgetKernel(frame).state.layout.top as { value: number }).value / 32,
+    );
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 320 });
+    await prefetched();
+    const before = tops().length;
+    // A jump of ten viewports: every tile leaves. Four rows go at once, the
+    // rows now in view are built, and the rest wait out of view.
+    renderer.emit({ type: "scroll", id: grid.id, top: 3200, left: 0, width: 32, height: 128000 });
+    const after = tops();
+    expect(after.filter((row) => row < 90)).toHaveLength(before - 4);
+    for (let row = 100; row <= 109; row++) expect(after).toContain(row);
+    await prefetched();
+    expect(Math.min(...tops())).toBeGreaterThanOrEqual(98);
   } finally {
     mounted.dispose();
   }

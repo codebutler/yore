@@ -1259,7 +1259,8 @@ export class SkiaPainter {
     // offscreen controls begin in their settled state when first painted.
     // Extents under authored transforms/animations are unbounded and never
     // rejected. Existing sparse damage paints already have their own index.
-    const wantsVisibleCull = !cull && Boolean(viewportExtent) && scene.size > 128 && !this.animating;
+    const wantsVisibleCull =
+      !cull && Boolean(viewportExtent) && scene.size > 128 && !this.animating;
     const scrollOffsets = layout.scrollOffsets;
     let visibleExtentFn: ((id: WidgetId) => PaintExtent | undefined) | null = null;
     let visibleExtentMap: ReadonlyMap<WidgetId, PaintExtent> | null = null;
@@ -1272,10 +1273,12 @@ export class SkiaPainter {
     }
     const cullFreeExtents = cull?.scrollFreeExtents ?? null;
     const cullRect = cull?.rect ?? null;
-    let plainImagePaint: Paint | null = null;
-    const getPlainImagePaint = () => (plainImagePaint ??= new this.kit.Paint());
-    let fillPaint: Paint | null = null;
-    const getFillPaint = () => (fillPaint ??= new this.kit.Paint());
+    const framePaints: { plainImage: Paint | null; fill: Paint | null } = {
+      plainImage: null,
+      fill: null,
+    };
+    const getPlainImagePaint = () => (framePaints.plainImage ??= new this.kit.Paint());
+    const getFillPaint = () => (framePaints.fill ??= new this.kit.Paint());
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
     // animation state, and the flags only gain. One that holds every
@@ -1298,7 +1301,12 @@ export class SkiaPainter {
         if (scene.get(id).kind === "window-body" && scene.get(id).parent === parent) bodies++;
       return bodies === 1 && scene.get(child).parent === parent;
     };
-    const visit = (id: typeof scene.rootId, inherited: RgbColor, shiftX: number, shiftY: number) => {
+    const visit = (
+      id: typeof scene.rootId,
+      inherited: RgbColor,
+      shiftX: number,
+      shiftY: number,
+    ) => {
       // A threaded window's node with no layout yet is drawn when its
       // layout lands (#1974); a synchronous layout has every attached node.
       if (!layout.has(id)) return;
@@ -1453,8 +1461,8 @@ export class SkiaPainter {
           const shadow = skiaAt(shadows, i, "Box shadow");
           if (!shadow.inset) this.#shadow(canvas, rect, shadow, foreground, style.radius);
         }
-        let nodePaint: Paint | null = null;
-        const getPaint = () => (nodePaint ??= new this.kit.Paint());
+        const ownPaint: { current: Paint | null } = { current: null };
+        const getPaint = () => (ownPaint.current ??= new this.kit.Paint());
         try {
           const inset = style.backgroundInset;
           const fillRect = inset
@@ -1761,8 +1769,7 @@ export class SkiaPainter {
               destBottom > content.bottom;
             if (needsClip) canvas.save();
             try {
-              if (needsClip)
-                canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
+              if (needsClip) canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
               canvas.drawImageRectOptions(
                 raster,
                 this.kit.LTRBRect(bias, bias, width + bias, height + bias),
@@ -2510,7 +2517,7 @@ export class SkiaPainter {
             );
           }
         } finally {
-          nodePaint?.delete();
+          ownPaint.current?.delete();
         }
       } finally {
         if (ownOverflowClip) canvas.restore();
@@ -2532,8 +2539,8 @@ export class SkiaPainter {
         );
       }
     } finally {
-      plainImagePaint?.delete();
-      fillPaint?.delete();
+      framePaints.plainImage?.delete();
+      framePaints.fill?.delete();
     }
     if (cull) {
       this.#progressAnimating ||= progressAnimating;

@@ -437,9 +437,11 @@ test("cached images and masks paint immediately without queueing a post-paint in
   } finally {
     warmHost.dispose();
   }
-  const warmMask = new Box().w(8).h(8).mask("img/icons/pixelarticons/close.svg").foreground(
-    Color.rgb(0, 0, 255),
-  );
+  const warmMask = new Box()
+    .w(8)
+    .h(8)
+    .mask("img/icons/pixelarticons/close.svg")
+    .foreground(Color.rgb(0, 0, 255));
   const warmMaskHost = fixture(new Image("cached-sync-image").w(1).h(1));
   warmMaskHost.root.child(warmMask);
   warmMaskHost.mounted.flush();

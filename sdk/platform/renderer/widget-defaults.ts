@@ -1036,8 +1036,8 @@ const PREVIEW_CONTEXT: Record<PreviewState | "none", WidgetPaintContext> = {
 
 // An explicitly cleared authored field reveals the recipe beneath it, just as
 // removing an inline declaration does in the DOM renderer.
-function defined<T extends object>(value: T): T {
-  const result = {} as T;
+function defined<T extends object>(value: T): { -readonly [K in keyof T]: T[K] } {
+  const result = {} as { -readonly [K in keyof T]: T[K] };
   for (const key in value) {
     if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
     const field = value[key];

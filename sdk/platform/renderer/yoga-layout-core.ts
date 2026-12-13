@@ -397,7 +397,7 @@ export class EngineLayoutBox {
     const baseBorder = paint.border?.width ?? 0;
     const applySide = (
       side: "top" | "right" | "bottom" | "left",
-      edge: typeof Edge.Top,
+      edge: Parameters<LayoutYogaNode["setPadding"]>[0],
       padOverride: number | undefined,
       safeAreaBase: number | undefined,
       borderWidth: number | undefined,

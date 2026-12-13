@@ -359,8 +359,10 @@ test("inserting fixed-size tiles with fill() image children settles in one pass 
   const layout = new SceneLayout();
   try {
     layout.flush(scene, environment(state));
+    const imgIds: WidgetId[] = [];
     const added = Array.from({ length: 20 }, (_, i) => {
       const img = new Image().fill();
+      imgIds.push(img.id);
       const glyph = new Box().w(24).h(24).child(img);
       return new Box()
         .absolute()
@@ -375,8 +377,12 @@ test("inserting fixed-size tiles with fill() image children settles in one pass 
     ]);
     layout.flush(scene, environment(state));
     expect(layout.lastFlushPasses).toBe(1);
-    expect(layout.get(added[0]!.childNodes[0]!.childNodes[0]!.id).rect.width).toBe(24);
-    expect(layout.get(added[0]!.childNodes[0]!.childNodes[0]!.id).rect.height).toBe(24);
+    const firstImgId = imgIds[0];
+    expect(firstImgId).toBeDefined();
+    if (firstImgId !== undefined) {
+      expect(layout.get(firstImgId).rect.width).toBe(24);
+      expect(layout.get(firstImgId).rect.height).toBe(24);
+    }
   } finally {
     layout.dispose();
   }

@@ -707,3 +707,62 @@ test("transformed overflow extends scroll ranges and scroll-into-view uses proje
     }
   }
 });
+
+test("a pixel wheel scrolls by whole backing pixels and carries the rest", () => {
+  const { root, inner } = nestedScrollViewFixture();
+  const surface = requireFixture(
+      kit.MakeSurface(40, 40),
+      "skia-scroll.test.ts: expected kit.MakeSurface(40, 40)",
+    ),
+    text = new SkiaText(kit, {}),
+    renderer = new SkiaWidgetRenderer();
+  const mounted = root.mount(renderer, {
+    kit,
+    surface,
+    text,
+    palette: themePalette("light"),
+    scale: 2,
+    environment: {
+      metrics: {
+        viewportWidth: 20,
+        viewportHeight: 20,
+        containingWidth: 20,
+        containingHeight: 20,
+        fontSize: 14,
+        characterWidth: 7,
+        safeArea: { top: 0, left: 0, right: 0, bottom: 0 },
+      },
+      typography: { family: "ui", size: 14 },
+    },
+  });
+  const tree = renderer.tree(root.id);
+  const top = () => tree.scrollOffsets.get(inner.id)?.top ?? 0;
+  try {
+    tree.flush();
+    root.scrollTo(0, 20);
+    // 1.6 points is 3.2 backing pixels: three move, a fifth is owed.
+    expect(renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1.6 })).toBe(true);
+    expect(top()).toBe(1.5);
+    for (let i = 0; i < 4; i++) renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 1.6 });
+    // Five wheels of 3.2 are sixteen pixels: nothing is lost.
+    expect(top()).toBe(8);
+    // Less than a pixel is taken, and scrolls once enough has come.
+    expect(renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 0.2 })).toBe(true);
+    expect(top()).toBe(8);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 0.2 });
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 0.2 });
+    expect(top()).toBe(8.5);
+    // Turning round drops what was owed the other way.
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 0.3 });
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: -0.5 });
+    expect(top()).toBe(8);
+    // Parts of a line (a trackpad through SDL) land on whole pixels too.
+    inner.scrollTo(0, 0);
+    renderer.wheel(tree, { x: 5, y: 5, deltaX: 0, deltaY: 0.33, unit: "line", lineStep: 16 });
+    expect(top()).toBe(5);
+  } finally {
+    mounted.dispose();
+    text.dispose();
+    surface.dispose();
+  }
+});

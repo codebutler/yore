@@ -1138,11 +1138,16 @@ export class SkiaMasks<TKey = WidgetId> {
     }
     return cache;
   }
-  async set(
+  /** Whether `id`'s current mask source is already decoded in the shared cache. */
+  isReady(id: TKey): boolean {
+    const source = this.#sources.get(id);
+    return source !== undefined && this.cache.ready.has(source);
+  }
+  set(
     id: TKey,
     source: string,
   ): Promise<{ state: "ready" } | { state: "error"; error: unknown } | { state: "cancelled" }> {
-    if (this.#disposed) return { state: "cancelled" };
+    if (this.#disposed) return Promise.resolve({ state: "cancelled" });
     const previous = this.#sources.get(id);
     if (previous !== source) {
       this.#pendingAtlas.delete(id);
@@ -1150,6 +1155,17 @@ export class SkiaMasks<TKey = WidgetId> {
       this.cache.retain(source);
     }
     this.#sources.set(id, source);
+    if (this.cache.ready.has(source)) {
+      this.cache.stats.sourceHits++;
+      this.#revision++;
+      return Promise.resolve({ state: "ready" });
+    }
+    return this.#loadMask(id, source);
+  }
+  async #loadMask(
+    id: TKey,
+    source: string,
+  ): Promise<{ state: "ready" } | { state: "error"; error: unknown } | { state: "cancelled" }> {
     try {
       await this.cache.load(source, this.read, this.svg, this.rasterizeSvg);
       if (this.#isDisposed() || this.#sources.get(id) !== source) return { state: "cancelled" };

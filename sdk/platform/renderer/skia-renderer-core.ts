@@ -5904,6 +5904,15 @@ export class SkiaTree {
       this.imageSources.set(node.id, source);
       const job = this.images.set(node.id, source);
       this.imageJobs.set(node.id, job);
+      // Shared cache hits and raw pixel sources publish synchronously before
+      // this frame lays out and paints. Invalidating in a microtask after paint
+      // would damage already-drawn tiles on the following turn; only async
+      // arrivals (and pdf-page refreshes outside a scene change) invalidate.
+      const readyNow = !this.images.loading(node.id) && this.images.get(node.id) !== null;
+      if (readyNow) {
+        if (changed === null && node.kind === "pdf-page") this.invalidateNode(node.id);
+        if (!node.state.interactions.imageLoad) return;
+      }
       void job
         .then((result) => {
           if (this.stopped || this.imageJobs.get(node.id) !== job || result.state === "cancelled")
@@ -5911,6 +5920,7 @@ export class SkiaTree {
           // Only an image's natural size reaches layout (`imageSize`), and
           // only when its box does not fix both sides.
           if (
+            !readyNow &&
             node.kind === "image" &&
             !imageBoxFixed(node.state.layout) &&
             !this.#loadedImages.has(node.id)
@@ -5928,7 +5938,8 @@ export class SkiaTree {
           // Its own pixels changed; a natural size that moves boxes reaches
           // layout through the images' revision, and the layout's changes
           // are damage of their own.
-          if (!treeStopped(this) && this.scene.has(node.id)) this.invalidateNode(node.id);
+          if (!readyNow && !treeStopped(this) && this.scene.has(node.id))
+            this.invalidateNode(node.id);
         })
         .catch((error: unknown) => {
           console.error("Skia image notification failed", error);
@@ -5972,7 +5983,11 @@ export class SkiaTree {
       }
       if (this.maskSources.get(node.id) === source) return;
       this.maskSources.set(node.id, source);
-      void this.masks.set(node.id, source).then((result) => {
+      const job = this.masks.set(node.id, source);
+      // A mask already in the shared cache paints on this frame; invalidating
+      // on a microtask after paint would queue a redundant repaint next turn.
+      if (this.masks.isReady(node.id)) return;
+      void job.then((result) => {
         if (this.stopped || this.maskSources.get(node.id) !== source) return;
         if (result.state === "error" && !this.reportedImageErrors.has(source)) {
           this.reportedImageErrors.add(source);

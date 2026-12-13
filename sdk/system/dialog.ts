@@ -488,15 +488,11 @@ export function progressDialog(
   // Buffer a setProgress() call that lands before the async mount resolves,
   // so an early tick isn't lost (small archives finish fast).
   let pendingFrac: number | null | undefined;
-  // Captured from the dynamic window-actions import (static import would cycle:
-  // window-actions.js imports confirmDialog from here). destroyWindowGroup
-  // removes the floating window WITHOUT re-entering its close-action policy.
-  let destroyFn: ((w: AppWindow) => void) | null = null;
 
   function teardown() {
     if (settled) return;
     settled = true;
-    if (win && destroyFn) destroyFn(win);
+    if (win) void win.close();
   }
   function doCancel() {
     if (settled) return;
@@ -506,10 +502,10 @@ export function progressDialog(
   if (signal?.aborted) teardown();
   else signal?.addEventListener("abort", teardown, { once: true });
 
-  void Promise.all([import("./windows/mount.ts"), import("./windows.ts"), loadToolkit()]).then(
-    ([{ mountWindow }, { destroyWindowGroup }, tk]) => {
-      destroyFn = destroyWindowGroup;
-      const { Box, Text, Button, Progress } = tk;
+  void Promise.all([import("./environment/internal/ui-environment.ts"), loadToolkit()]).then(
+    ([{ desktopEnvironment }, tk]) => {
+      if (settled) return;
+      const { Box, Text, Button, Progress, Window: ToolkitWindow } = tk;
       const mobile = isMobile();
 
       const bodyBox = new Box()
@@ -524,9 +520,6 @@ export function progressDialog(
       if (mobile) bodyBox.padX(20).padY(20);
       const label = new Text().text(message);
       labelRef = label;
-      // A fresh <progress> carries no `value` → the base sheet's indeterminate
-      // marching hatch (js/base-sheet.js `progress:not([value])`). Callers that
-      // know a fraction switch it determinate via setProgress().
       const bar = new Progress().w("100%");
       barRef = bar;
       if (pendingFrac !== undefined) bar.value(pendingFrac == null ? null : pendingFrac * 100);
@@ -542,33 +535,27 @@ export function progressDialog(
       });
       btnsBox.child(cancelBtn);
 
-      return mountWindow({
-        app: "dialog",
-        title: title || "",
-        // .yore-dialog gives the dialog frame; `center` lands it centered
-        // (shrink-to-fit). NOT modal/sheet — an ordinary floating window, so
-        // nothing dims and the desktop stays interactive.
-        dialog: "alert",
-        center: true,
-        noMinimize: true,
-        noMaximize: true,
-        noResize: true,
-        noTaskButton: true,
-        body: [bodyBox, btnsBox],
-        // Titlebar-× → cancel (destroyWindowGroup in teardown avoids the
-        // closeWindow recursion). A mount option, so the action is on the
-        // window from the moment the desktop lists it: a × pressed while the
-        // mount is still finishing cancels too. No global Esc handler: this
-        // is a non-modal floating window, so it must not swallow Escape from
-        // the rest of the (still-usable) desktop — Cancel / × are the outs.
-        onClose: () => {
-          doCancel();
+      const w = new ToolkitWindow({
+        frame: {
+          name: title || "progress",
+          label: title || "",
+          dialog: "alert",
+          noMinimize: true,
+          noMaximize: true,
+          noCollapse: true,
+          noResize: true,
+          noTaskButton: true,
+          mobile,
         },
-      }).then((w) => {
-        win = w;
-        // Cancelled/closed before the mount resolved — tear the window down.
-        if (settled) destroyFn?.(win);
-      });
+      })
+        .startPosition("center")
+        .child(bodyBox)
+        .child(btnsBox)
+        .onCloseRequest(() => {
+          doCancel();
+        });
+      win = w;
+      return w.show(null, signal, undefined, undefined, desktopEnvironment());
     },
   );
 

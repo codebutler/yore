@@ -473,6 +473,9 @@ export interface WindowSystem {
   configure(identity: WindowFrameIdentity): Window;
   /** Apply parent-attached sheet chrome before mounting a prebuilt window. */
   prepareSheet(): Window;
+  /** Apply screen-modal chrome (no minimize, maximize, or task button) before
+   *  mounting a prebuilt window. */
+  prepareModal(): Window;
   /** Settles once the window host it was shown by has put it on the desktop,
    *  or has given up on it; at once when it was never handed to one. */
   opened(): Promise<void>;
@@ -600,6 +603,7 @@ export class Window extends WindowBody {
         frameId: () => w.frameId(),
         frameMounted: () => w.#frame.lifecycle === "mounted" && w.#frame._root !== null,
         prepareSheet: () => w.prepareSheet(),
+        prepareModal: () => w.prepareModal(),
         opened: () => w.#opened,
         presented: () => w.#whenPresented(),
         onFramePointerEvent: (handler, phase) => {
@@ -827,7 +831,7 @@ export class Window extends WindowBody {
     this.#loaded = false;
     this.#closed = true;
     this.#answer = null;
-    this.leave();
+    void this.leave();
   }
 
   /**
@@ -2244,13 +2248,20 @@ export class Window extends WindowBody {
       !this.#lifetimeEnded && !this.#loadFailed && (this.#loaded || this.#wasMounted);
     const handlers = shouldUnload ? this.#unload.values() : [];
     let failure: { cause: unknown } | null = null;
-    const finish = (): this => {
+    const finish = (): this | Promise<this> => {
       this.#loaded = false;
       this.#closed = true;
       this.#closing = null;
       const answer = this.#answer;
       this.#answer = null;
-      if (!fromDispose) this.leave();
+      const departed = fromDispose ? undefined : this.leave();
+      if (departed instanceof Promise) {
+        return departed.then(() => {
+          if (!this.#lifetimeEnded) answer?.(result);
+          if (failure) throw new Error("Unload failed", failure);
+          return this;
+        });
+      }
       if (!this.#lifetimeEnded) answer?.(result);
       if (failure) throw new Error("Unload failed", failure);
       return this;
@@ -2474,14 +2485,18 @@ export class Window extends WindowBody {
   /** Takes the window off the desktop as its host closes one (a sheet or
    *  modal leaving through its presentation), disposing it once it has
    *  gone; a window not on a desktop is disposed at once. */
-  protected leave(): void {
+  protected leave(): void | Promise<void> {
     // Told first, while the window is still on its desktop (windowSystem's
     // onLeave), once.
     const hooks = this.#leaveHooks.splice(0);
     for (const hook of hooks) hook();
     const host = this.#host;
-    if (this.#frame.lifecycle === "mounted" && host?.close) host.close(this);
-    else this.dispose();
+    if (
+      host?.close &&
+      (this.#frame.lifecycle === "mounted" || this.#frame.lifecycle === "detached")
+    )
+      return host.close(this);
+    this.dispose();
   }
 
   /** What runs as the window starts to leave its desktop (windowSystem's
@@ -2995,6 +3010,34 @@ export class Window extends WindowBody {
       this.#frame.childNodes.filter((node) => !(node instanceof WindowTitleBar)),
     );
     applySheetLayout(this.#frame);
+    return this;
+  }
+
+  private prepareModal(): this {
+    if (this.#frame.lifecycle !== "detached")
+      throw new Error("Modal presentation must be configured before mounting");
+    if (
+      this.#frameOptions.noMinimize &&
+      this.#frameOptions.noMaximize &&
+      this.#frameOptions.noTaskButton
+    )
+      return this;
+    // A screen modal cannot be minimized, maximized, or shown as a taskbar item.
+    this.#frameOptions = Object.freeze({
+      ...this.#frameOptions,
+      noMinimize: true,
+      noMaximize: true,
+      noTaskButton: true,
+    });
+    widgetKernel(this.#frame).content({ windowFrame: this.#frameOptions });
+    for (const bar of this.#frame.childNodes) {
+      if (!(bar instanceof WindowTitleBar)) continue;
+      bar.replaceChildren(
+        bar.childNodes.filter(
+          (node) => node.kind !== "window-minimize" && node.kind !== "window-maximize",
+        ),
+      );
+    }
     return this;
   }
 

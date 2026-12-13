@@ -95,15 +95,8 @@ import type {
   AppWindowContext,
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
-import { bindWindowMounts, mountBuiltWindow } from "../../../windows/mount.ts";
-import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../../windows.ts";
-import {
-  closeWindowPresentation,
-  hasWindowPresentation,
-  setDialogDismiss,
-} from "../../../windows/internal/window-presentation-state.ts";
-import { windowDeparture } from "../../../windows/internal/window-departures.ts";
-import { resolveDialogMountPresentation } from "../../../windows/internal/sheet-reachability.ts";
+import { bindWindowMounts } from "../../../windows/mount.ts";
+import { createMountedWindowHost } from "../../../windows/internal/mounted-window-host.ts";
 import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
 import { appFolder } from "../app-categories.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
@@ -1015,65 +1008,12 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   // (`Image.file`, `FileList`, `FolderList`) through the process VFS, and open
   // PDF sessions through main's PDF engine when bound.
   const pdf = serviceProxies.pdfEngine;
+  const workerBaseWindowHost = createMountedWindowHost({
+    defaultApp: context.appId,
+    logPrefix: "[app-worker]",
+  });
   const workerWindowHost: WindowHost = {
-    present(
-      win,
-      { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
-    ) {
-      if (sheet || modal) {
-        setDialogDismiss(win, () => {
-          windowSystem(win).pressCloseBox();
-        });
-      }
-      return mountBuiltWindow(
-        {
-          app: owner?.app() ?? program?.app ?? context.appId,
-          title: win.name(),
-          label: title,
-          ...(bodySize
-            ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-            : { width: 600, height: 420 }),
-          ...resolveDialogMountPresentation({ sheet, modal, owner }),
-          ...(position ? { position } : center ? { center: true } : {}),
-          ...(closeRequest
-            ? {
-                onClose: () => {
-                  closeRequest();
-                },
-              }
-            : {}),
-          ...documentWindowConfig(win),
-        },
-        win,
-      ).then(
-        () => void win.title(win.getTitle()),
-        (error: unknown) => {
-          console.warn("[app-worker] Window.show() failed to mount:", error);
-        },
-      );
-    },
-    show(win) {
-      showWindowGroup(win);
-    },
-    hide(win) {
-      hideWindowGroup(win, { skipDirtyCheck: true });
-    },
-    close(win) {
-      if (hasWindowPresentation(win)) {
-        void closeWindowPresentation(win).catch(() => {
-          win.dispose();
-        });
-      } else {
-        destroyWindowGroup(win);
-        if (
-          win.lifecycle === "mounted" &&
-          !windowSystem(win).frameState().closed &&
-          !windowDeparture(win)
-        ) {
-          win.dispose();
-        }
-      }
-    },
+    ...workerBaseWindowHost,
     async customizeToolbar(win) {
       await (
         await import("../../../windows/internal/toolbar-customize-sheet.ts")

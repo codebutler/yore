@@ -427,6 +427,11 @@ function retainedPresentation(
 }
 
 /** Shared lifetime, dismissal and ownership policy for both host realizations. */
+// Replacement slots (§2.6): one screen modal per window system and one sheet
+// per parent window. Opening a new one dismisses the existing occupant.
+const screenModalSlots = new WeakMap<object, Window>();
+const sheetSlots = new WeakMap<Window, Window>();
+
 export async function presentTransientWindow(
   win: Window,
   request: NormalWindowPresentationRequest,
@@ -436,6 +441,21 @@ export async function presentTransientWindow(
   const { environment, windowSystem, root } = dependencies;
   if (parent && !windowSystem.registration(parent)?.current())
     throw new Error("Sheet parent is not mounted");
+  // Evict any existing dialog in the same slot (one sheet per parent; one
+  // screen modal per desktop).
+  const existing = parent ? sheetSlots.get(parent) : screenModalSlots.get(windowSystem);
+  if (existing && existing !== win && existing.lifecycle === "mounted") {
+    dismissDialog(existing);
+  }
+  if (parent) sheetSlots.set(parent, win);
+  else screenModalSlots.set(windowSystem, win);
+  const releaseSlot = () => {
+    if (parent) {
+      if (sheetSlots.get(parent) === win) sheetSlots.delete(parent);
+    } else if (screenModalSlots.get(windowSystem) === win) {
+      screenModalSlots.delete(windowSystem);
+    }
+  };
   frameSystem(win).setPresentation(parent ? "sheet" : "modal");
   // Focus goes back where it was when the transient closes. Taken first:
   // admission moves the input lead, and a host's block may blur the owner.
@@ -457,6 +477,7 @@ export async function presentTransientWindow(
       root.presentWindow?.(win, presentation) ??
       retainedPresentation(win, presentation, environment);
   } catch (error) {
+    releaseSlot();
     restoreFocus(focus);
     throw error;
   }
@@ -468,15 +489,14 @@ export async function presentTransientWindow(
   let resumeInput = () => {};
   let stopParent = () => {};
   let stopVisibility = () => {};
-  let stopEscape = () => {};
   const dispose = () => {
     if (isDisposed()) return;
     disposed = true;
     const failures: unknown[] = [];
     for (const stop of [
+      releaseSlot,
       stopParent,
       stopVisibility,
-      stopEscape,
       () => geometry?.dispose(),
       peer.dispose.bind(peer),
       releaseInput,
@@ -575,15 +595,6 @@ export async function presentTransientWindow(
     return closing;
   };
   try {
-    // A screen modal answers Escape the way its backdrop answers a press.
-    // Pushed before the dialog's own Enter/Escape handler (which is pushed
-    // once the mount resolves), so that handler stays the first responder.
-    if (!parent)
-      stopEscape = environment.services.keyboard.push("modal-host", (event) => {
-        if (event.kind !== "down" || event.key !== "Escape") return false;
-        presentation.dismiss();
-        return true;
-      });
     releaseInput = windowSystem.presentTransient(win, parent);
     if (isDisposed()) {
       releaseInput();

@@ -72,6 +72,11 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     watchFrameState: overrides.watchFrameState ?? missing("watchFrameState"),
     configure: overrides.configure ?? missing("configure"),
     prepareSheet: overrides.prepareSheet ?? missing("prepareSheet"),
+    prepareModal:
+      overrides.prepareModal ??
+      (() => {
+        throw new TypeError("Window system fixture does not implement prepareModal");
+      }),
     opened: overrides.opened ?? missing("opened"),
     presented: overrides.presented ?? missing("presented"),
     setIconImage: overrides.setIconImage ?? missing("setIconImage"),

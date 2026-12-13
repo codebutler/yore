@@ -33,6 +33,8 @@ import type { DocumentCfg } from "../../documents/model.ts";
 import { WindowDocument } from "../../../gui/internal/document.ts";
 import { documentWindowConfig } from "../../documents/internal/document-window-config.ts";
 import { windowSystem as frameSystem } from "../../../gui/internal/widgets/window.ts";
+import { widgetKernel } from "../../../gui/internal/widget-kernel-access.ts";
+import { windowFrameNode } from "../../../gui/internal/window-frame/frame-node.ts";
 
 export interface DesktopRootHost {
   /** Realize one semantic root. Browser implementations may be async only
@@ -433,6 +435,7 @@ export function createSemanticWindowMounts(
       } else if (body) appWindow.child(body);
 
       if (manifest.sheet) frameSystem(appWindow).prepareSheet();
+      else if (manifest.modal) frameSystem(appWindow).prepareModal();
       uiMount = await composition.host.mountWindow(appWindow, manifest);
       if (isDisposed() || (processScope && !processScope.current()))
         throw new Error("Window mount ownership became stale");
@@ -460,12 +463,14 @@ export function createSemanticWindowMounts(
       // An app window carries the Window commands (owned tool windows
       // included); a dialog, sheet or alert is no app window and has none.
       // Added here, before `setup` builds the view, so a view rebuild keeps them.
-      if (!manifest.modal && !manifest.sheet && !manifest.dialog)
+      const frameDialog = widgetKernel(windowFrameNode(appWindow)).state.content.windowFrame
+        ?.dialog;
+      if (!manifest.modal && !manifest.sheet && !manifest.dialog && !frameDialog)
         appWindow.own(actions.bindWindowCommands(appWindow));
       // A sheet or modal a program shows is edited like any of its windows:
       // it has the Edit commands (not the Window ones). The Dialog service's
       // own dialogs keep their keys to themselves.
-      else if (!manifest.dialog) appWindow.own(actions.bindEditCommands(appWindow));
+      else if (!manifest.dialog && !frameDialog) appWindow.own(actions.bindEditCommands(appWindow));
       releaseOwnership = processScope?.ownWindow(appWindow) ?? null;
       let ownershipCurrent = releaseOwnership !== null;
       appWindow.own(() => {

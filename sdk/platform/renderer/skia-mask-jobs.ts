@@ -1,5 +1,7 @@
 /** Small main-thread slices for mask request starts, recording and atlas fills. Async completion
  * is separate from synchronous slice time; a single job cannot be preempted. */
+import { noteTurn } from "../turn-watch.ts";
+
 type Kind = "read" | "source" | "atlas" | "restore";
 type Job = {
   kind: Kind;
@@ -216,6 +218,9 @@ export class SkiaMaskJobs {
     this.#work.slices++;
     this.#work.jobs += built;
     this.#work.ms += this.now() - start;
+    noteTurn("mask.slice");
+    noteTurn("mask.slice.jobs", built);
+    noteTurn("mask.slice.ms", this.now() - start);
     if (this.profiling) {
       if (this.#slices.length === 256) {
         this.#slices.shift();

@@ -1,6 +1,7 @@
 import type { SkiaApi as CanvasKit, SkiaImage as Image, SkiaSvgDocument } from "./skia-api.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { WidgetId } from "./types.ts";
+import { noteTurn } from "../turn-watch.ts";
 
 /** A URL the host reads and decodes, or pixels (straight RGBA) used as they are. */
 export type SkiaImageSource = string | CanvasPixels | { readonly encoded: Uint8Array };
@@ -159,6 +160,16 @@ export class SkiaImages<TKey = WidgetId> {
   /** Decode an image, or draw an SVG document into one at its own size
    * (Chromium's 300×150 default object for one with no size). */
   async #decode(bytes: Uint8Array, signal: AbortSignal): Promise<Image | null> {
+    const started = performance.now();
+    try {
+      return await this.#decodeNow(bytes, signal);
+    } finally {
+      // Its synchronous part and anything awaited inside (a worker raster).
+      noteTurn("image.decode");
+      noteTurn("image.decode.ms", performance.now() - started);
+    }
+  }
+  async #decodeNow(bytes: Uint8Array, signal: AbortSignal): Promise<Image | null> {
     const image = this.kit.MakeImageFromEncoded(bytes);
     if (image || (!this.svg && !this.rasterizeSvg)) return image;
     const head = new TextDecoder().decode(bytes.subarray(0, 1024));

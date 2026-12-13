@@ -2,6 +2,7 @@ import { storageHost } from "../storage-host.ts";
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { SkiaMaskJobs } from "./skia-mask-jobs.ts";
+import { noteTurn, timeTurn } from "../turn-watch.ts";
 import { countImageDraws, takeImageFrameMisses } from "./skia-images.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type {
@@ -240,7 +241,7 @@ class MaskAtlas implements PictureOwner {
     if (!this.surface || !this.dirty) return [];
     const added = [...this.slots.keys()].slice(this.snapshotSlots);
     const snapshot: () => SkiaImage | null = this.surface.makeImageSnapshot.bind(this.surface);
-    const image = snapshot();
+    const image = timeTurn("mask.atlas.snapshot", snapshot);
     if (!image) return [];
     this.image?.delete();
     this.image = image;
@@ -582,7 +583,7 @@ class SharedMasks {
     const page = this.#page(width, height, dpr);
     if (!page) return false;
     this.stats.atlasMisses++;
-    const added = page.add(entry);
+    const added = timeTurn("mask.atlas.fill", () => page.add(entry));
     if (added) this.#scheduleAtlasSnapshot();
     if (!added && !page.slots.size) {
       iconAtlasPictures.forget(page);
@@ -709,7 +710,9 @@ class SharedMasks {
   #entry(source: string, bytes: Uint8Array): Entry {
     const isSvg = isSvgSource(bytes);
     const parsed =
-      isSvg && source.includes("img/icons/pixelarticons/") ? parsePlainSvg(bytes) : null;
+      isSvg && source.includes("img/icons/pixelarticons/")
+        ? timeTurn("mask.parse", () => parsePlainSvg(bytes))
+        : null;
     if (parsed) this.stats.parses++;
     const entry: Entry = {
       source,
@@ -757,6 +760,9 @@ class SharedMasks {
     }
   }
   loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
+    return timeTurn("mask.now", () => this.#loadNow(source, readNow));
+  }
+  #loadNow(source: string, readNow: (source: string) => Uint8Array): Entry | null {
     // A verify oracle's scratch paint (`withoutAtlasChanges`) draws what the
     // frame could draw: loading here would show it icons the frame it checks
     // still had pending, and report that as a missed repaint.
@@ -827,7 +833,7 @@ class SharedMasks {
       return;
     }
     const kit = this.kit;
-    if (this.#recordParsed(entry)) return;
+    if (timeTurn("mask.record.paths", () => this.#recordParsed(entry))) return;
     // Any other SVG the host can parse is recorded the same way, through its
     // own SVG renderer: a picture at the document's natural size that the
     // atlas redraws at each drawn pixel size. A raster at the 300x150 default
@@ -835,7 +841,9 @@ class SharedMasks {
     // a mask, overflowed the budget with one window of icons and drew a
     // square icon at half its box.
     if (!entry.parsed && svg && kit.PictureRecorder && isSvgSource(entry.bytes)) {
+      const recordStarted = performance.now();
       const document = svg(entry.bytes);
+      noteTurn("mask.svg.parse.ms", performance.now() - recordStarted);
       try {
         const { width, height } = svgNaturalSize(entry.bytes, document);
         if (
@@ -846,10 +854,12 @@ class SharedMasks {
           return;
       } finally {
         document.delete();
+        noteTurn("mask.record.svg");
+        noteTurn("mask.record.svg.ms", performance.now() - recordStarted);
       }
     }
     this.stats.rasterMisses++;
-    let image = kit.MakeImageFromEncoded(entry.bytes);
+    let image = timeTurn("mask.decode", () => kit.MakeImageFromEncoded(entry.bytes));
     if (!image && rasterizeSvg) {
       const pixels = await rasterizeSvg(entry.bytes, new AbortController().signal, "intrinsic");
       image = kit.MakeImage(

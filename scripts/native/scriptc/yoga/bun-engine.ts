@@ -194,6 +194,43 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
     if (!fn) throw new Error(`Yoga symbol ${name} is not declared`);
     fn(...args);
   };
+  type LengthSetters = {
+    readonly points: (ptr: NativePointer, v: number) => void;
+    readonly percent: (ptr: NativePointer, v: number) => void;
+    readonly keywords: Readonly<Record<string, ((ptr: NativePointer) => void) | undefined>>;
+  };
+  const bindLength = (family: LengthFamily): LengthSetters => {
+    const points = symbols[`YGNodeStyleSet${family}`] as
+      | ((ptr: NativePointer, v: number) => void)
+      | undefined;
+    const percent = symbols[`YGNodeStyleSet${family}Percent`] as
+      | ((ptr: NativePointer, v: number) => void)
+      | undefined;
+    if (!points || !percent) throw new Error(`Yoga length symbols for ${family} are not declared`);
+    const keywords: Record<string, ((ptr: NativePointer) => void) | undefined> = {};
+    for (const [key, suffix] of Object.entries(KEYWORDS)) {
+      if (suffix === "Auto" && family.startsWith("M")) continue;
+      keywords[key] = symbols[`YGNodeStyleSet${family}${suffix}`] as
+        | ((ptr: NativePointer) => void)
+        | undefined;
+    }
+    return { points, percent, keywords };
+  };
+  const lengthSetters: Record<LengthFamily, LengthSetters> = {
+    Width: bindLength("Width"),
+    Height: bindLength("Height"),
+    MinWidth: bindLength("MinWidth"),
+    MaxWidth: bindLength("MaxWidth"),
+    MinHeight: bindLength("MinHeight"),
+    MaxHeight: bindLength("MaxHeight"),
+    FlexBasis: bindLength("FlexBasis"),
+  };
+  // One shared immutable Yoga config for every node created by this engine
+  // (avoids 5 FFI calls and a C++ config allocation/free per layout box).
+  const sharedConfig = y.YGConfigNew();
+  if (!sharedConfig) throw new Error("Yoga config allocation failed");
+  y.YGConfigSetPointScaleFactor(sharedConfig, 0);
+  y.YGConfigSetErrata(sharedConfig, y.YGConfigGetErrata(sharedConfig) & ~16);
 
   // Yoga traverses a mutable tree synchronously. Measurement may read state
   // but must not mutate/dispose Yoga resources or recursively calculate.
@@ -251,12 +288,14 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
     }
     #length(family: LengthFamily, v: LengthValue): void {
       const ptr = this.#mutable();
-      const keyword = typeof v === "string" ? KEYWORDS[v] : undefined;
-      // Min/max lengths have no Auto setter; engine.ts reads "auto" there as a percentage.
-      if (keyword && !(keyword === "Auto" && family.startsWith("M")))
-        call(`YGNodeStyleSet${family}${keyword}`, ptr);
-      else if (typeof v === "string") call(`YGNodeStyleSet${family}Percent`, ptr, parseFloat(v));
-      else call(`YGNodeStyleSet${family}`, ptr, v ?? NaN);
+      const setters = lengthSetters[family];
+      if (typeof v === "string") {
+        const kw = setters.keywords[v];
+        if (kw) kw(ptr);
+        else setters.percent(ptr, parseFloat(v));
+      } else {
+        setters.points(ptr, v ?? NaN);
+      }
     }
     #tracks(list: TrackList, tracks: LayoutGridTrack[]): void {
       const ptr = this.#mutable();
@@ -509,15 +548,8 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
     values,
     create() {
       assertMutable();
-      const config = y.YGConfigNew();
-      if (!config) throw new Error("Yoga config allocation failed");
-      y.YGConfigSetPointScaleFactor(config, 0);
-      y.YGConfigSetErrata(config, y.YGConfigGetErrata(config) & ~16);
-      const ptr = y.YGNodeNewWithConfig(config);
-      if (!ptr) {
-        y.YGConfigFree(config);
-        throw new Error("Yoga node allocation failed");
-      }
+      const ptr = y.YGNodeNewWithConfig(sharedConfig);
+      if (!ptr) throw new Error("Yoga node allocation failed");
       const node = new NativeNode(ptr);
       let disposed = false;
       return {
@@ -528,7 +560,6 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
             assertMutable();
             if (!node.isDisposed()) throw new Error("Dispose the Yoga node before its config");
             disposed = true;
-            y.YGConfigFree(config);
           },
         },
       };

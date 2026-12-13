@@ -1074,7 +1074,9 @@ export class WidgetNode {
   /** Something a snapshot of this node holds changed: its own state or its
    *  child list. Every ancestor's snapshot holds it too. */
   #staleSnapshot(): void {
-    for (let node: WidgetNode | null = this; node !== null && node.#snapshot; node = node.parent)
+    if (!this.#snapshot) return;
+    this.#snapshot = null;
+    for (let node = this.parent; node !== null && node.#snapshot; node = node.parent)
       node.#snapshot = null;
   }
 

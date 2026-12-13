@@ -247,7 +247,7 @@ test("a subtree sent again as the object it was realized from is left alone", ()
   const revision = scene.revision;
   const added = { id: 4 as WidgetId, kind: "box" as const, state: state(), children: [] };
   scene.apply([{ type: "children", id: 1 as WidgetId, children: [kept, added] }]);
-  expect([...(scene.changesSince(revision) ?? [])].sort()).toEqual([1, 4]);
+  expect([...(scene.changesSince(revision) ?? [])].sort((a, b) => a - b)).toEqual([1, 4]);
   expect(scene.get(2 as WidgetId).parent).toBe(1);
   expect(scene.get(3 as WidgetId).state).toBe(leafState);
   expect(scene.holds(kept)).toBe(true);

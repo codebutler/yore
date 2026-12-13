@@ -1,9 +1,8 @@
 import { rejects } from "node:assert/strict";
 import { required as strictFixture } from "../../std/testing/required.ts";
 import { expect, spyOn, test } from "bun:test";
-import { Form } from "../../gui/form.ts";
+import { Window } from "../../gui/toolkit.ts";
 import { createSandboxEnvironment } from "../../gui/internal/sandbox-environment.ts";
-import type { Window } from "../../gui/internal/widgets/window.ts";
 import { blankProject } from "./project-model.ts";
 import { prepareProgram } from "./program-source.ts";
 import { ProgramSession } from "./program-session.ts";
@@ -199,7 +198,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
   const { owner, environment } = session();
   const entered = Promise.withResolvers<undefined>();
   const release = Promise.withResolvers<undefined>();
-  const form = new Form().onUnload(async () => {
+  const form = new Window().onUnload(async () => {
     entered.resolve(undefined);
     await release.promise;
   });
@@ -214,7 +213,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
     await closing;
     expect(adopted.signal.aborted).toBe(true);
     expect(owner.form("f_1")).toBeNull();
-    const next = owner.adopt("f_1", new Form());
+    const next = owner.adopt("f_1", new Window());
     expect(next.signal).not.toBe(adopted.signal);
     expect(next.signal.aborted).toBe(false);
   } finally {
@@ -226,7 +225,7 @@ test("a form keeps its lifetime through awaited Unload, then a fresh copy gets a
 
 test("End disposes an unshown loaded form and tolerates a reentrant End", async () => {
   const { owner, environment } = session();
-  const form = new Form();
+  const form = new Window();
   const adopted = owner.adopt("f_1", form);
   await form.load();
   let repeated: Promise<void> | undefined;
@@ -346,8 +345,8 @@ for (const phase of ["ending", "released", "cleanup", "form"] as const)
             },
           }),
     });
-    const first = owner.adopt("f_1", new Form());
-    const second = owner.adopt("f_2", new Form());
+    const first = owner.adopt("f_1", new Window());
+    const second = owner.adopt("f_2", new Window());
     if (phase === "form") {
       const dispose = first.host.dispose.bind(first.host);
       spyOn(first.host, "dispose").mockImplementation(() => {

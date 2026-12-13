@@ -2478,8 +2478,13 @@ export const membersWindow = (o: M.Window): ClassImpl<typeof D.Window> => {
       startPosition: (a, _c) => {
         o.startPosition(a.position);
       },
+      getStartPosition: (_a, _c) => o.getStartPosition(),
       initialFocus: (a, _c) => {
         o.initialFocus(a.widget == null ? null : wrapWidget.unwrap(a.widget));
+      },
+      getInitialFocus: (_a, _c) => {
+        const r = o.getInitialFocus();
+        return ((value) => (value == null ? null : wrapWidget.wrap(value)))(r);
       },
       releaseKeysWhenInactive: (a, _c) => {
         o.releaseKeysWhenInactive(opt(a.on));

@@ -11,7 +11,7 @@ import { itemAt } from "../../std/array.ts";
 //           compile error ends the run before any window exists, marked at
 //           its file's own line) → boot one instance per form → the startup
 //           object: show the startup form, or run `Main.run()`.
-//   forms   every form IS a toolkit Form (gui/form) its Wren makes on first
+//   forms   every designed window IS a toolkit Window (gui/toolkit) its Wren makes on first
 //           use (the prelude's WrenchForms_.boot_, the generated late
 //           constructor): its Load and Unload are Wren blocks the Form
 //           awaits (its controls are built in its Load, control-source.ts),

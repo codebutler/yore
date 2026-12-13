@@ -107,9 +107,9 @@ describe("prelude source", () => {
     expect(src).not.toMatch(/^var /m);
     // `this` is the form: there is no Me.
     expect(src).not.toMatch(/\bvar Me\b/);
-    // A form is gui/form's Form: the prelude declares no Form of its own,
-    // and a form's and a control's events are their widget's samples.
-    expect(src).not.toMatch(/^class Form /m);
+    // A designed window is gui/toolkit's Window: the prelude declares no Window of its own,
+    // and a window's and a control's events are their widget's samples.
+    expect(src).not.toMatch(/^class Window /m);
     expect(src).not.toMatch(/^class (KeyEvent|MouseEvent) /m);
     expect(src).not.toMatch(/^class (Event|DragEvent) /m);
     // Each form by name: `Windows.Window1`, a fresh copy once the last closed.

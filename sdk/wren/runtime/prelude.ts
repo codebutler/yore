@@ -32,7 +32,7 @@ export { wrenLiteral, wrenString };
 //   class <Form>__Build_       each form's and UserControl's controls class
 //   class Forms                one static getter per form: `Forms.Detail`
 //
-// Every form IS its toolkit Form (gui/form), made on its first use with the
+// Every designed window IS a toolkit Window (gui/toolkit), made on its first use with the
 // generated late constructor, and a control, command or popup is the
 // widget, Command or Menu its Wren made, so a ref the host sends back (an
 // event's source, a Menu's items) is the same object code holds. A closed

@@ -186,12 +186,62 @@ record WindowFrameAppearance {
   contentSizeLimits as WindowContentSizeLimits or Null
 }
 
+record WindowFrameOptions {
+  name as String
+  label as String or Null
+  labelSuffix as String or Null
+  group as String or Null
+  groupLead as Bool or Null
+  mobileGroupStack as Bool or Null
+  independentClose as Bool or Null
+  mobileClusterSeparator as "subtle" or "strong" or Null
+  minId as String or Null
+  dockTo as String or Null
+  dockSide as "left" or "right" or "top" or "bottom" or Null
+  dockAlign as "start" or "center" or "end" or Null
+  dockFitHeight as String or Bool or Null
+  dockFitWidth as Bool or Null
+  dialog as "alert" or "resizable" or "floating" or Null
+  sheet as Bool or Null
+  noResize as Bool or Null
+  resizeY as Bool or Null
+  noClose as Bool or Null
+  noMinimize as Bool or Null
+  noMaximize as Bool or Null
+  noCollapse as Bool or Null
+  noTitlebar as Bool or Null
+  dragAnywhere as Bool or Null
+  noActivate as Bool or Null
+  noTaskButton as Bool or Null
+  utility as Bool or Null
+  compact as Bool or Null
+  sticky as Bool or Null
+  alwaysOnTop as Bool or Null
+  minWidth as "content" or Num or Null
+  minHeight as "content" or Num or Null
+  aspectBody as String or Null
+  document as Bool or Null
+  documentIcon as String or Null
+  paper as Bool or Null
+  mobile as Bool or Null
+  minimized as Bool or Null
+  width as Num or Null
+  height as Num or Null
+  left as Num or Null
+  top as Num or Null
+}
+
 record WindowGeometry {
   left as Num or Null
   top as Num or Null
   width as Num or Null
   height as Num or Null
   zIndex as Num or Null
+}
+
+record WindowOptions {
+  frame as WindowFrameOptions
+  document as Document or Null
 }
 
 record WindowToolbarOptions {
@@ -4095,6 +4145,24 @@ class Window is Widget {
   // Toolbar choice. Its commands keep their keys while it is hidden.
   toolbarVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition as "auto" or "center"
+
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition=(value as "auto" or "center")
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus as Widget or Null
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus=(value as Widget or Null)
+
   // Releases the keys still held down when the window stops being the active
   // one or the page loses focus: each gets its key-up, from the widget it
   // went down in. The real release goes to another window, or nowhere, so a
@@ -4356,6 +4424,10 @@ class Window is Widget {
   // (cascade, the default) or `"center"` (centred on the desktop).
   startPosition(position as "auto" or "center") as Window
 
+  // Where the window opens when no explicit position is set (`"auto"` or
+  // `"center"`).
+  getStartPosition() as "auto" or "center"
+
   // Names the widget that receives keyboard focus when this window opens
   // (`null` leaves the default rule in charge: for dialogs, the first text
   // field or the default button; for ordinary windows, nothing).
@@ -4365,6 +4437,10 @@ class Window is Widget {
   // (`null` leaves the default rule in charge: for dialogs, the first text
   // field or the default button; for ordinary windows, nothing).
   initialFocus(widget as Widget) as Window
+
+  // The widget named to receive keyboard focus when this window opens, or
+  // null.
+  getInitialFocus() as Widget or Null
 
   // Releases the keys still held down when the window stops being the active
   // one or the page loses focus: each gets its key-up, from the widget it

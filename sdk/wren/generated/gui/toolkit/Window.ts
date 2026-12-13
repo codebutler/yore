@@ -140,6 +140,19 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
       },
     ),
+    startPosition: prop(
+      t.enum(["auto", "center"]),
+      'Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).',
+      {
+        wren: { get: "return this.getStartPosition()", set: "this.startPosition(value)" },
+        reads: t.enum(["auto", "center"]),
+      },
+    ),
+    initialFocus: prop(
+      t.optional(t.handle(Widget)),
+      "Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).",
+      { wren: { get: "return this.getInitialFocus()", set: "this.initialFocus(value)" } },
+    ),
     releaseKeysWhenInactive: prop(
       t.bool,
       "Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.",
@@ -157,7 +170,7 @@ export const Window = defineClass("Window", {
       "The document the window shows, or null when it shows none.",
       {
         readOnly: true,
-        docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and this is that file: its path, and its content\nas one value to read, replace and hear changes to.\n\n```wren\nimport "gui/form" for Form\nclass Jot is Form {\n  Form_Load() {\n    if (document != null) System.print(document.name)\n  }\n}\nSystem.print(Jot is Class) //> true\n```',
+        docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and this is that file: its path, and its content\nas one value to read, replace and hear changes to.\n\n```wren\nimport "gui/toolkit" for Window\nclass Jot is Window {\n  windowLoad() {\n    if (document != null) System.print(document.name)\n  }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
   },
@@ -451,11 +464,21 @@ export const Window = defineClass("Window", {
       'Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).',
       { fluent: true, nowait: true },
     ),
+    getStartPosition: method(
+      {},
+      t.enum(["auto", "center"]),
+      'Where the window opens when no explicit position is set (`"auto"` or `"center"`).',
+    ),
     initialFocus: method(
       { widget: t.optional(t.handle(Widget)) },
       t.void,
       "Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).",
       { fluent: true, nowait: true },
+    ),
+    getInitialFocus: method(
+      {},
+      t.optional(t.handle(Widget)),
+      "The widget named to receive keyboard focus when this window opens, or null.",
     ),
     releaseKeysWhenInactive: method(
       { on: t.optional(t.bool) },

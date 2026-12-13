@@ -2318,6 +2318,11 @@ export class Window extends WindowBody {
     return this;
   }
 
+  /** Where the window opens when no explicit position is set (`"auto"` or `"center"`). */
+  getStartPosition(): "auto" | "center" {
+    return this.#startPosition;
+  }
+
   /** The window is loading: set it up here. It gets `showDialog`'s argument. A
    *  handler may be async: the window shows once it has finished. */
   onLoad(handler: (arg: JsonValue) => void | Promise<void>): this {
@@ -2411,6 +2416,11 @@ export class Window extends WindowBody {
   initialFocus(widget: Widget | null): this {
     this.#initialFocusWidget = widget;
     return this;
+  }
+
+  /** The widget named to receive keyboard focus when this window opens, or null. */
+  getInitialFocus(): Widget | null {
+    return this.#initialFocusWidget;
   }
 
   /**
@@ -2699,9 +2709,9 @@ export class Window extends WindowBody {
    *
    * @example
    * ```wren
-   * import "gui/form" for Form
-   * class Jot is Form {
-   *   Form_Load() {
+   * import "gui/toolkit" for Window
+   * class Jot is Window {
+   *   windowLoad() {
    *     if (document != null) System.print(document.name)
    *   }
    * }

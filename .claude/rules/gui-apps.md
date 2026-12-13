@@ -2184,9 +2184,10 @@ from the Start menu: launch it with Run, F2 → "React Todo").
 
 ## Reference apps
 
-`Form.formSurface(widget)` identifies the form's background content. Form mouse
-events count only reports owned by that surface itself; reports on descendants
-belong to those descendants. Wrench uses this for designed form backgrounds.
+`Widget.onOwnClick` / `onOwnDoubleClick` / `onOwnMouseDown` / `onOwnMouseUp` /
+`onOwnMouseMove` / `onOwnResize` deliver events owned by that widget itself (not
+descendants); Wrench wires a designed window's background pointer and click
+events through its surface's `onOwn*` hooks.
 
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.

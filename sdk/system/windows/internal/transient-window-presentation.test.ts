@@ -2,7 +2,6 @@ import { required as requireFixture } from "../../../std/testing/required.ts";
 import { expect, test } from "bun:test";
 import { Box, Button, Input, Surface, Window } from "../../../gui/toolkit.ts";
 import { SHEET_DIM_FADE_MS, SHEET_DIM_OPACITY } from "../../../platform/renderer/dialog-layout.ts";
-import { Form } from "../../../gui/form.ts";
 import { attachHostServices } from "../../../gui/internal/host-services.ts";
 import type { KeyInput } from "../../../platform/keyboard.ts";
 import { shellViewport } from "../../../platform/viewport.ts";
@@ -999,7 +998,7 @@ test("a program's form leaving as a sheet still shows to its host until it has g
       },
     });
     const parent = await host.mount("Parent");
-    const form = new Form({ frame: { name: "Connect" } }).child(new Box());
+    const form = new Window({ frame: { name: "Connect" } }).child(new Box());
     const answer = form.showDialog(null, parent, host.environment);
     await frameSystem(form).presented();
     expect(form.isVisible()).toBe(true);

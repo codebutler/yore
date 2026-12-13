@@ -7508,11 +7508,12 @@ function stageCheckSnapshot(
         semantics: { ...snapshot.state.semantics, checked: accepted?.semantics.checked ?? checked },
       }
     : snapshot.state;
-  return {
-    ...snapshot,
-    state,
-    children: snapshot.children.map((child) => stageCheckSnapshot(child, acceptedState)),
-  };
+  const children = sameOrMapped(snapshot.children, (child) =>
+    stageCheckSnapshot(child, acceptedState),
+  );
+  return state === snapshot.state && children === snapshot.children
+    ? snapshot
+    : { ...snapshot, state, children };
 }
 
 function snapshotScrollOffsets(
@@ -7806,7 +7807,41 @@ export class SkiaWidgetRenderer
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const debug = applyDebugEnabled();
     const started = debug ? performance.now() : 0;
-    const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
+    // A children patch re-sends every child its parent keeps. One the scene
+    // was last realized from, object for object, and still shows is as this
+    // tree admitted it: nothing below is asked of it again (a windowed grid
+    // keeps hundreds of tiles each time a row turns over).
+    const attachedNow = new Map<WidgetId, boolean>();
+    const attached = (id: WidgetId): boolean => {
+      const cached = attachedNow.get(id);
+      if (cached !== undefined) return cached;
+      const parent = tree.scene.has(id) ? tree.scene.get(id).parent : null;
+      const answer = id === tree.scene.rootId || (parent !== null && attached(parent));
+      attachedNow.set(id, answer);
+      return answer;
+    };
+    // Kept means in place through the whole batch: under the same parent,
+    // which no other patch of the batch gives children, and not let go of.
+    const kept = new Set<RenderSnapshot>();
+    const childPatches = new Map<WidgetId, number>();
+    const letGo = new Set<WidgetId>();
+    for (const patch of patches)
+      if (patch.type === "children")
+        childPatches.set(patch.id, (childPatches.get(patch.id) ?? 0) + 1);
+      else if (patch.type === "release" || patch.type === "dispose") letGo.add(patch.id);
+    for (const patch of patches)
+      if (patch.type === "children" && childPatches.get(patch.id) === 1)
+        for (const child of patch.children)
+          if (
+            tree.scene.holds(child) &&
+            tree.scene.get(child.id).parent === patch.id &&
+            !letGo.has(child.id) &&
+            attached(child.id)
+          )
+            kept.add(child);
+    const arriving = (patch: Extract<RenderPatch, { type: "children" }>) =>
+      kept.size ? patch.children.filter((child) => !kept.has(child)) : patch.children;
+    const inserted = patches.flatMap((patch) => (patch.type === "children" ? arriving(patch) : []));
     requireSkiaSnapshots(
       inserted,
       "inserted-subtree",

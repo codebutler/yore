@@ -177,6 +177,14 @@ export interface SceneLayoutChanges {
    *  lays every box out. `scrollOffset` need not be in it: an offset moves
    *  no box (the layout is scroll-free, shifted when read). */
   readonly inputs: unknown;
+  /** The part of `inputs` that `scrollExtent` answers from, when the
+   *  environment can tell it from `imageSize`'s. Then only a change here lays
+   *  every box out (a scroller's bars are decided from its extent, which no
+   *  style holds). An image's size is one of its placement's inputs: when
+   *  only images changed, the ones whose size differs are placed anew and
+   *  the pass lays out what that moved, in place. A grid whose tiles hold
+   *  images has one arrive on most frames of a scroll. */
+  readonly extents?: unknown;
 }
 
 /** One settled pass's per-node results, which a sparse pass updates in place:
@@ -477,6 +485,7 @@ export class EngineSceneLayout implements LaidOutScene {
     readonly revision: number;
     readonly unrested: ReadonlySet<WidgetId>;
     readonly inputs: unknown;
+    readonly extents: unknown;
     readonly measuredOutside: ReadonlySet<WidgetId>;
   } | null = null;
   #visited = 0;
@@ -890,7 +899,10 @@ export class EngineSceneLayout implements LaidOutScene {
     let moved = true;
     if (since && changes && sparseAllowed()) {
       const sameInputs = plainEqual(since.inputs, changes.inputs);
-      moved = !sameInputs;
+      moved =
+        changes.extents === undefined || since.extents === undefined
+          ? !sameInputs
+          : !plainEqual(since.extents, changes.extents);
       const touched = scene.changesSince(since.revision);
       if (touched) {
         const found = new Set<WidgetId>();
@@ -2523,6 +2535,7 @@ export class EngineSceneLayout implements LaidOutScene {
                   revision: scene.revision,
                   unrested: new Set(changes.unrested),
                   inputs: plainClone(changes.inputs),
+                  extents: changes.extents === undefined ? undefined : plainClone(changes.extents),
                   measuredOutside: new Set(changes.measuredOutside),
                 }
               : null;

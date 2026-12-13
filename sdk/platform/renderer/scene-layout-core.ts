@@ -1374,7 +1374,7 @@ export class EngineSceneLayout implements LaidOutScene {
               containingHeight === environment.metrics.containingHeight
                 ? environment.metrics
                 : { ...environment.metrics, containingWidth, containingHeight };
-            const fontSize = placed.item.paint.typography.size;
+            const fontSize = placed.item.paint.typography?.size;
             const metricsWithFont =
               typeof fontSize === "number" && fontSize !== baseMetrics.fontSize
                 ? { ...baseMetrics, fontSize }
@@ -3914,7 +3914,7 @@ interface PlacedStyleDeps {
   /** What a node reads of its parent's style: its layout and paint (not
    *  whether it is hovered), compared by identity. */
   readonly parentLayout: LayoutState | undefined;
-  readonly parentPaint: (PaintState & { typography: TypographyState }) | undefined;
+  readonly parentPaint: PaintState | undefined;
   /** `#hugsWidth` reads the grandparent's layout. */
   readonly grandparentLayout: LayoutState | undefined;
   /** What the content-basis rule found hugging through containers, which
@@ -4015,10 +4015,7 @@ function sameParentLayout(a: LayoutState | undefined, b: LayoutState | undefined
   return a === b || (a !== undefined && b !== undefined && isPxPositionOnlyChange(a, b));
 }
 
-function sameInheritedPaint(
-  a: (PaintState & { typography: TypographyState }) | undefined,
-  b: (PaintState & { typography: TypographyState }) | undefined,
-): boolean {
+function sameInheritedPaint(a: PaintState | undefined, b: PaintState | undefined): boolean {
   return (
     a === b ||
     (a !== undefined &&

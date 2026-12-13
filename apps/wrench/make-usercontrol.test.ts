@@ -6,7 +6,7 @@ import {
   setCode,
   setFormHandler,
   setHandler,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
@@ -22,7 +22,7 @@ import { planMakeUserControl } from "./make-usercontrol.ts";
  *  them), a field the form keeps, and a Load that writes the Label. */
 function counterForm() {
   const p = blankProject();
-  let doc: FormDoc = p.forms[0].doc;
+  let doc: WindowDoc = p.forms[0].doc;
   const place = (type: string, id: string, x: number, y: number) =>
     (doc = addControl(doc, type, { rect: { x, y, width: 80, height: 24 }, id }).doc);
   place("Text", "c_count", 20, 20);
@@ -32,10 +32,9 @@ function counterForm() {
   doc = setFormHandler(doc, "Load", "onLoad");
   doc = setCode(
     doc,
-    `import "gui/form" for Form
-import "gui/toolkit" for PressSample, Button
+    `import "gui/toolkit" for PressSample, Button, Window
 
-class Form1 is Form {
+class Window1 is Window {
   onLoad(e) {
     text1.text = "5"
     text2.text = "kept"
@@ -124,7 +123,7 @@ describe("Make UserControl (F15.4)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok)
       expect(result.reasons).toEqual([
-        "plusClick uses text2, which stays on Form1: it cannot move with the controls.",
+        "plusClick uses text2, which stays on Window1: it cannot move with the controls.",
       ]);
   });
 
@@ -224,7 +223,7 @@ describe("Make UserControl (F15.4)", () => {
     expect(shared.ok).toBe(false);
     if (!shared.ok)
       expect(shared.reasons).toEqual([
-        "next_ uses step_, which stays on Form1: it cannot move with the controls.",
+        "next_ uses step_, which stays on Window1: it cannot move with the controls.",
       ]);
   });
 

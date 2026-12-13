@@ -25,7 +25,7 @@ import {
   parentMap,
   type ControlSpec,
   type ExposedProp,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   addUserControl,
@@ -291,7 +291,17 @@ export function planMakeUserControl(
   });
   const imports = code
     .split("\n")
-    .filter((l) => /^import\s/.test(l) && !l.startsWith('import "gui/form"'));
+    .filter((l) => /^import\s/.test(l))
+    .map((l) => {
+      const m = /^import\s+"gui\/toolkit"\s+for\s+(.+)$/.exec(l);
+      if (!m) return l;
+      const names = (m[1] ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((n) => n && n !== "Window" && n !== "WindowLoadEvent" && n !== "WindowUnloadEvent");
+      return names.length ? `import "gui/toolkit" for ${names.join(", ")}` : "";
+    })
+    .filter(Boolean);
   const lineStart = (at: number) => code.lastIndexOf("\n", at - 1) + 1;
   const lineEnd = (at: number) => {
     const n = code.indexOf("\n", at);
@@ -306,7 +316,7 @@ export function planMakeUserControl(
   if (!addedControl) throw new Error("Added UserControl is missing from its project");
   const base = addedControl.doc;
   const exposed = [...forwarded.values()].map((e) => e.exposed);
-  const ucDoc: FormDoc = {
+  const ucDoc: WindowDoc = {
     ...base,
     form: {
       ...base.form,

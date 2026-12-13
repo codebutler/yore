@@ -104,7 +104,7 @@ import {
   surfaceRecord,
   userControlIcon,
   validateClassName,
-  type FormDoc,
+  type WindowDoc,
   type ProjectNames,
 } from "./form-model.ts";
 import { type AppParam, type ParamType } from "./params.ts";
@@ -350,7 +350,7 @@ export function appSpecRecord(spec: AppSpec): YamlRecord | null {
 
 export interface ProjectForm {
   readonly id: string;
-  readonly doc: FormDoc;
+  readonly doc: WindowDoc;
 }
 
 export interface ModuleDoc {
@@ -403,9 +403,9 @@ export const newTestId = () => randomId("t_");
 
 /** A UserControl as the file writes it: its surface's own `control` spec
  *  (name, size, the surface's handlers), its controls, its tray and its code. It has
- *  no Text, menus or window switches. In memory it is a FormDoc, so the
+ *  no Text, menus or window switches. In memory it is a WindowDoc, so the
  *  designer edits it with a form's store; those fields keep their defaults. */
-export function userControlRecord(doc: FormDoc): YamlRecord {
+export function userControlRecord(doc: WindowDoc): YamlRecord {
   const { form } = doc;
   const handlers = form.handlers && Object.keys(form.handlers).length;
   const record = formRecord(doc);
@@ -441,13 +441,13 @@ export function formAppProject(): ProjectDoc {
     ...base,
     project: {
       ...base.project,
-      defaultTarget: "form-app",
+      defaultTarget: "window-app",
       app: {
         ...base.project.app,
         entries: [
           {
-            id: "form-app",
-            label: "Form App",
+            id: "window-app",
+            label: "Window App",
             kind: "app",
             category: "app",
             startup: base.project.startup,
@@ -616,11 +616,11 @@ export function documentProject(): ProjectDoc {
           ...form.doc,
           form: {
             ...form.doc.form,
-            name: "DocumentForm",
+            name: "DocumentWindow",
             text: "Document",
             width: 640,
             height: 480,
-            handlers: { Load: "formLoad" },
+            handlers: { Load: "windowLoad" },
           },
           controls: [
             {
@@ -638,12 +638,11 @@ export function documentProject(): ProjectDoc {
             },
           ],
           code: [
-            'import "gui/form" for Form, FormLoadEvent',
-            'import "gui/toolkit" for TextArea, TextControlInputEvent',
+            'import "gui/toolkit" for Window, WindowLoadEvent, TextArea, TextControlInputEvent',
             'import "gui/document" for DocumentChange',
             "",
-            "class DocumentForm is Form {",
-            "  formLoad(e as FormLoadEvent) {",
+            "class DocumentWindow is Window {",
+            "  windowLoad(e as WindowLoadEvent) {",
             "    editor.value = document.value",
             "    document.onChange {|change as DocumentChange| editor.value = document.value }",
             "  }",
@@ -713,7 +712,7 @@ export function validateModuleName(
 
 // ── Edits (each returns a new project; untouched entries keep identity) ────
 
-export function replaceForm(p: ProjectDoc, id: string, doc: FormDoc): ProjectDoc {
+export function replaceForm(p: ProjectDoc, id: string, doc: WindowDoc): ProjectDoc {
   const forms = p.forms.map((f) => {
     if (f.id !== id || f.doc === doc) return f;
     return { id, doc };
@@ -722,9 +721,9 @@ export function replaceForm(p: ProjectDoc, id: string, doc: FormDoc): ProjectDoc
 }
 
 export function addForm(p: ProjectDoc, id = newFormId()): { project: ProjectDoc; id: string } {
-  const name = freeName(p, "Form");
+  const name = freeName(p, "Window");
   const base = blankForm();
-  const doc: FormDoc = {
+  const doc: WindowDoc = {
     ...base,
     form: { ...base.form, name, text: name },
     code: defaultCode(name),
@@ -753,7 +752,7 @@ export function addUserControl(
   const icon =
     USER_CONTROL_ICONS.find((i) => !worn.has(i)) ??
     checkedInvariant(USER_CONTROL_ICONS[0], "required USER_CONTROL_ICONS[0]");
-  const doc: FormDoc = {
+  const doc: WindowDoc = {
     ...base,
     form: { ...base.form, name, text: name, ...USER_CONTROL_SIZE, userControl: true, icon },
     code: userControlCode(name),
@@ -1106,7 +1105,7 @@ export function serializeProject(p: ProjectDoc): string {
       ...(p.project.checkTypes ? { checkTypes: true } : {}),
       ...withApp(appSpecRecord({ ...p.project.app, kind: "app" })),
     },
-    forms: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
+    windows: p.forms.map((f) => ({ id: f.id, ...formRecord(f.doc) })),
     modules: p.modules.map((m) => ({ id: m.id, name: m.name, code: m.code })),
     ...(p.resources?.length
       ? {

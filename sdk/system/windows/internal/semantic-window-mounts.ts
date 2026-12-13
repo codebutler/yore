@@ -146,7 +146,7 @@ export function environmentDesktopWindowComposition(
           size: () => appWindow.frame(),
           observeSize: (listener) => {
             let active = true;
-            appWindow.onResize(() => {
+            appWindow.onOwnResize(() => {
               if (!active || appWindow.lifecycle !== "mounted") return;
               const size = appWindow.frame();
               listener(size.width, size.height);

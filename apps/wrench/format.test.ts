@@ -4,7 +4,7 @@ import {
   blankForm,
   setDesignFlag,
   setFormProp,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   FORMAT_COMMANDS,
@@ -15,7 +15,7 @@ import {
 } from "./format.ts";
 
 /** Three buttons: a (10,10 100×30), b (150,40 80×20), c (300,100 60×40). */
-function three(): FormDoc {
+function three(): WindowDoc {
   let doc = blankForm();
   for (const [id, x, y, width, height] of [
     ["a", 10, 10, 100, 30],
@@ -27,7 +27,7 @@ function three(): FormDoc {
   return doc;
 }
 
-const rects = (doc: FormDoc) => doc.controls.map((c) => [c.id, c.x, c.y, c.width, c.height]);
+const rects = (doc: WindowDoc) => doc.controls.map((c) => [c.id, c.x, c.y, c.width, c.height]);
 const run = (id: FormatCommandId, ids = ["a", "b", "c"], doc = three()) =>
   rects(applyFormat(doc, ids, id, 10));
 

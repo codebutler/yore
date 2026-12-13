@@ -1,10 +1,10 @@
-version: 13
+version: 14
 project:
   name: Rolodex
   description: Master/detail over a tray Store of Contact records, with validation and undo in the window's History.
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: RolodexForm
       text: Rolodex
       width: 520
@@ -176,7 +176,6 @@ forms:
           persist: /Home/Documents/Rolodex.json
     commands: []
     code: |
-      import "gui/form" for Form
 
       // Master/detail over a Store. rolodex is a tray Store of the project's Contact
       // records, kept in /Home/Documents/Rolodex.json: the Repeater list repeats a
@@ -185,9 +184,9 @@ forms:
       // while nothing is selected), problems shows the Record's rules that do not
       // hold, and the window's History menu undoes every change. Only Add and
       // Delete are code.
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, Window
 
-      class RolodexForm is Form {
+      class RolodexForm is Window {
         addClick(e as PressSample(of Button)) {
           var contact = rolodex.add(Contact.new(""))
           rolodex.selection.set(contact)

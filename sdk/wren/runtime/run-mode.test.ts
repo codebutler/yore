@@ -19,13 +19,13 @@ test("a malformed form event sample names the form in Output", () => {
     (entry) => output.push(entry),
     7,
     { object: "", event: "Click" },
-    "Form1",
+    "Window1",
     new Error('Form.Click: arg "e" expected value, got object'),
   );
   expect(output).toEqual([
     {
       kind: "error",
-      text: 'Event sample error in Form1.Click: Form.Click: arg "e" expected value, got object',
+      text: 'Event sample error in Window1.Click: Form.Click: arg "e" expected value, got object',
     },
   ]);
 });

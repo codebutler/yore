@@ -591,7 +591,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       .p(16)
       .grow()
       .child(new Text(text).italic().textAlign("center").foreground(fg(0.6)).size(13))
-      .child(new Button("Add Form").onClick(() => void cx.dispatch("add-form")));
+      .child(new Button("Add Window").onClick(() => void cx.dispatch("add-form")));
   const formPanel = (content: Widget, empty: Widget) =>
     new Box()
       .flexCol()
@@ -3802,7 +3802,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           new Menu().separator(),
           ...formatRows("vspace", true),
         ]),
-        formatButton("wrench-center-h", "Center in Form", () => formatRows("center", true)),
+        formatButton("wrench-center-h", "Center in Window", () => formatRows("center", true)),
         commandButton("lock", "Lock Controls", "format-lock")
           .bindPressed(computed(() => store.doc.get().form.locked))
           .bindEnabled(computed(() => !locked.get())),
@@ -5056,7 +5056,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         children: [
           {
             id: FORMS_FOLDER,
-            label: "Forms",
+            label: "Windows",
             icon: "folder",
             renamable: false,
             children: p.forms.map((f) => ({
@@ -5407,7 +5407,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
           .ariaLabel("Add")
           .menu(
             liveMenu("", () => [
-              new Menu("Form")
+              new Menu("Window")
                 .icon("window-frame")
                 .enabled(!locked.get())
                 .onClick(() => cx.dispatch("add-form")),
@@ -5495,7 +5495,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       // neighbour.
       content: formPanel(
         new Box().flexCol().grow().minH(0).scrollY().child(toolbox),
-        addFormNote("No forms to draw on."),
+        addFormNote("No windows to draw on."),
       ),
       menu: toolbox.viewMenu(),
     })
@@ -5504,7 +5504,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       title: "Outline",
       icon: "bulletlist",
       minWidth: 120,
-      content: formPanel(outline, new EmptyState("No forms.")),
+      content: formPanel(outline, new EmptyState("No windows.")),
     })
     .panel({
       id: "explorer",
@@ -5524,7 +5524,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
         .minH(0)
         .child(properties.bindVisible(propertiesActive))
         .child(
-          new EmptyState("Select a Form Designer tab to inspect its properties.").bindVisible(
+          new EmptyState("Select a Window Designer tab to inspect its properties.").bindVisible(
             computed(() => !propertiesActive.get()),
           ),
         ),
@@ -5819,7 +5819,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
 
   // Project (VB6's Project menu, and the File menu's Print rows).
   const designable = computed(() => !running.get());
-  declare("add-form", "Add Form", "Project", { icon: "window-frame", enabled: designable });
+  declare("add-form", "Add Window", "Project", { icon: "window-frame", enabled: designable });
   declare("add-module", "Add Module", "Project", { icon: "file-text", enabled: designable });
   declare("add-test", "Add Test", "Project", { icon: "check-double", enabled: designable });
   // The form's commands, title list, toolbar and popups (F6): the Commands panel.
@@ -5829,7 +5829,7 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
   });
   // The toolbar a form's window opens with, arranged in the same Customize
   // sheet a window opens for its own: also a press on the form's toolbar strip.
-  declare("form-toolbar", "Form Toolbar…", "Project", {
+  declare("form-toolbar", "Window Toolbar…", "Project", {
     icon: "tool-case",
     enabled: computed(
       () =>
@@ -6227,7 +6227,9 @@ function wrenchView(cx: ViewCx, project: ProjectStore, opts: WrenchViewOpts) {
       new Text()
         .bindText(
           computed(() =>
-            project.hasForms.get() ? store.status.get() : "No forms: windows built in code",
+            project.hasForms.get()
+              ? store.status.get()
+              : "No designed windows: windows built in code",
           ),
         )
         .tabularNums()

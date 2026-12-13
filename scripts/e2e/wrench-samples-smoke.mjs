@@ -352,11 +352,10 @@ async function writeKeysProject() {
   doc = fm.setProp(doc, "l2", "text", "");
   doc = fm.setCode(
     doc,
-    `import "gui/form" for Form, FormLoadEvent
-import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent
+    `import "gui/toolkit" for Button, Input, KeySample, PressSample, TextControlInputEvent, Window, WindowLoadEvent
 
-class Form1 is Form {
-  formLoad(e as FormLoadEvent) {
+class Window1 is Window {
+  formLoad(e as WindowLoadEvent) {
     _clicks = 0
     input1.value = "from code"
   }

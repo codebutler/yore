@@ -16,7 +16,7 @@ import {
   setBind,
   setSpec,
   setCode,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
   blankProject,
@@ -50,11 +50,11 @@ const left: TrayItemSpec = {
   props: {},
 };
 
-function project(mutate: (doc: FormDoc) => FormDoc): ProjectDoc {
+function project(mutate: (doc: WindowDoc) => WindowDoc): ProjectDoc {
   let doc = blankForm();
   doc = addControl(doc, "Text", { rect: { x: 10, y: 10 }, id: "c_status", name: "status" }).doc;
   doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 40 }, id: "c_box", name: "doneBox" }).doc;
-  doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+  doc = setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n');
   doc = { ...doc, tray: [count, left] };
   return replaceForm(blankProject(), "f_1", mutate(doc));
 }
@@ -130,7 +130,7 @@ describe("formula units", () => {
     expect(parseFormulaUnit(ids[0])).toEqual({ formId: "f_1", objectId: "c_status", key: "text" });
     expect(formulaUnitId({ formId: "f_1", objectId: "c_status", key: "text" })).toBe(ids[0]);
     expect(formulaUnits(p)[0]).toMatchObject({
-      label: "Form1 ▸ status.Text",
+      label: "Window1 ▸ status.Text",
       scratch: true,
       formula: true,
     });
@@ -155,7 +155,7 @@ describe("formula units", () => {
       key: "provider:control:f_1:t_left",
       name: "left",
       kind: "object",
-      owner: "Form1",
+      owner: "Window1",
       definition: { kind: "provider", ref: "control:f_1:t_left" },
       fixed: null,
     });

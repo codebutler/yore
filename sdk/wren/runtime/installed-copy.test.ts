@@ -28,7 +28,7 @@ test("Save a Copy restores nested libraries after the installed app's source is 
       ...source,
       forms: source.forms.map((form) => ({
         ...form,
-        doc: setCode(form.doc, 'import "First.wrench" for First\nclass Form1 is Form {}'),
+        doc: setCode(form.doc, 'import "First.wrench" for First\nclass Window1 is Window {}'),
       })),
     };
     const moduleProject = () => addModule({ ...blankProject(), forms: [] });

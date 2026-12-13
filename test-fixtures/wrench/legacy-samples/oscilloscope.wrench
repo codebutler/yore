@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Oscilloscope
   description: "Paths, a sweep gradient, a blur and dashes: a Canvas's Painter at work."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Oscilloscope
       width: 420
       height: 280
@@ -34,12 +34,12 @@ forms:
         props: {}
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "gui/drawing" for Paint, Path, Gradient, Blur, Bounds, Border, Dash
       import "std/color" for Color
       import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
 
-      class Oscilloscope is Form {
+      class Oscilloscope is Window {
         _t as Num
         _grid as Paint
         _axis as Paint
@@ -48,7 +48,7 @@ forms:
 
         // Update moves time on; Paint draws the trace for that time only, so
         // a theme change repaints the same moment in the new accent.
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _t = 0
           _grid = Paint.new().stroke(1).color(Color.accent).alpha(0.35)
           _axis = Paint.new().stroke(1).color(Color.accent).alpha(0.6).pathEffect(Dash.new([4, 4]))

@@ -116,13 +116,13 @@ export async function prepareProgram(
     const cls = findClass(outline(doc.code), name);
     if (!cls)
       return refuse(
-        `Compile error: ${name}'s code has no class ${name}. It must declare \`class ${name} is Form\`.`,
+        `Compile error: ${name}'s code has no class ${name}. It must declare \`class ${name} is Window\`.`,
         id,
       );
     const runnable = runnableFormCode(doc.code, name);
     if (runnable === null)
       return refuse(
-        `Compile error: ${name}'s class must be declared \`class ${name} is Form\`.`,
+        `Compile error: ${name}'s class must be declared \`class ${name} is Window\`.`,
         id,
         cls.startLine,
       );

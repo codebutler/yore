@@ -24,7 +24,7 @@ test("a Store's first save makes the folders its file needs", async () => {
       },
     ],
   };
-  doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
+  doc = setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n');
   const p: ProjectDoc = {
     ...replaceForm(blankProject(), "f_1", doc),
     records: [
@@ -34,7 +34,7 @@ test("a Store's first save makes the folders its file needs", async () => {
   const fakes = createFakes();
   const run = await startTestRun(p, { fakes });
   try {
-    await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+    await run.vm.interpret('Windows.Window1.notes.add(Note.new("milk"))', { library: true });
     await run.settled();
     const save = run.timers().find((t) => t.kind === "after");
     expect(save).toBeDefined();
@@ -62,7 +62,7 @@ test("a designed Store's relative Persist path is in the run's own data folder",
       },
     ],
   };
-  doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
+  doc = setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n');
   const base = replaceForm(blankProject(), "f_1", doc);
   const p: ProjectDoc = {
     ...base,
@@ -74,7 +74,7 @@ test("a designed Store's relative Persist path is in the run's own data folder",
   const fakes = createFakes();
   const run = await startTestRun(p, { fakes });
   try {
-    await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+    await run.vm.interpret('Windows.Window1.notes.add(Note.new("milk"))', { library: true });
     await run.settled();
     const save = run.timers().find((t) => t.kind === "after");
     await run.tick(strictFixture(save, "expected save").id);

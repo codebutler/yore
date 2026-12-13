@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Drag and Drop
   description: Drag fruit between lists, a note across the form, files in from Filer.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Form1
       text: Drag and Drop
       width: 540
@@ -147,7 +147,7 @@ forms:
         kind: Signal
         name: fruitItems
         type: List(of String)
-        value: '["Apple", "Banana", "Cherry", "Grape", "Mango", "Pear"]'
+        value: "[\"Apple\", \"Banana\", \"Cherry\", \"Grape\", \"Mango\", \"Pear\"]"
       - id: t_basketItems
         kind: Signal
         name: basketItems
@@ -160,12 +160,11 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form
       import "std/color" for Color
-      import "gui/toolkit" for DragStartSample, DragOverSample, DropSample, DragEndSample
+      import "gui/toolkit" for DragStartSample, DragOverSample, DropSample, DragEndSample, Window
       import "gui/lists" for ListView
 
-      class Form1 is Form {
+      class Form1 is Window {
         _moved as Bool
 
         // Fruit and Basket are Draggable, and AllowDrop with DropFilter

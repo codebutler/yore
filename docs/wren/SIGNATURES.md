@@ -4352,6 +4352,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onPointerPress(_)` → `gui/toolkit.Widget.onPointerPress` — `onPointerPress(fn as Fn(PointerPressSample))`. A pointer pressed the widget: which button, where, and the modifier keys.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn as Fn(WidgetWheelEvent))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
 - `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn as Fn(WidgetResizeEvent))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
+- `onOwnResize(_)` → `gui/toolkit.Widget.onOwnResize` — `onOwnResize(fn as Fn(WidgetOwnResizeEvent))`. This widget's own laid-out size changed (never a descendant's).
 - `onDrag(_)` → `gui/toolkit.Widget.onDrag` — `onDrag(fn as Fn(WidgetDragEvent))`. Something is being dragged over the widget, or was dropped on it.
 
 ## Frame (class is Widget, import "gui/toolkit")
@@ -5542,6 +5543,16 @@ What a Widget's Wheel event carries.
 ## WidgetResizeEvent (value, import "gui/toolkit")
 
 What a Widget's Resize event carries.
+
+- `type` — `type as String`. The kind of event.
+- `id` — `id as Num`. The widget's id.
+- `width` — `width as Num`. The width, in pixels.
+- `height` — `height as Num`. The height, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WidgetOwnResizeEvent (value, import "gui/toolkit")
+
+What a Widget's OwnResize event carries.
 
 - `type` — `type as String`. The kind of event.
 - `id` — `id as Num`. The widget's id.
@@ -9138,38 +9149,38 @@ The terminal a command-line program runs in: the arguments it was opened with, a
 
 ## TestRun (value, import "system/testing")
 
-Starts the project under test and opens its forms.
+Starts the project under test and opens its windows.
 
-- `static start()` → `system/testing.TestRun.start` — `start() as TestForm`. Starts the project at its startup form and answers that form; in one test, the same form again.
-- `static open(_)` → `system/testing.TestRun.open` — `open(form as String) as TestForm`. Starts the project with the form named `form` as its startup form and answers it.
+- `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
+- `static open(_)` → `system/testing.TestRun.open` — `open(window as String) as TestWindow`. Starts the project with the window named `window` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
 
-## TestForm (class, import "system/testing")
+## TestWindow (class, import "system/testing")
 
-One form of the running program, as a test reads and drives it.
+One window of the running program, as a test reads and drives it.
 
-- `name` → `system/testing.TestForm.name` — `name as String (read-only)`. The form's name.
-- `app` → `system/testing.TestForm.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
-- `shown` → `system/testing.TestForm.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
-- `documentValue` → `system/testing.TestForm.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
-- `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
-- `command(_)` → `system/testing.TestForm.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
-- `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
-- `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
-- `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
-- `press(_)` → `system/testing.TestForm.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
-- `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
-- `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.
-- `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
-- `nextDialog(_)` → `system/testing.TestForm.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
-- `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
-- `pointer(_,_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
-- `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
-- `exportAs(_)` → `system/testing.TestForm.exportAs` — `exportAs(format as String) as String`. Exports the current document with its `Exports` handler.
-- `cellCommit(_,_,_,_)` → `system/testing.TestForm.cellCommit` — `cellCommit(name as String, col as Num, row as Num, text as String)`. Commits one Sheet cell at its one-based column and row.
-- `frame(_,_)` → `system/testing.TestForm.frame` — `frame(name as String, elapsed as Num)`. Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
-- `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
-- `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
+- `name` → `system/testing.TestWindow.name` — `name as String (read-only)`. The form's name.
+- `app` → `system/testing.TestWindow.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
+- `shown` → `system/testing.TestWindow.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
+- `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
+- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+- `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+- `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
+- `doubleClick(_)` → `system/testing.TestWindow.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
+- `type(_,_)` → `system/testing.TestWindow.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
+- `press(_)` → `system/testing.TestWindow.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
+- `press(_,_)` → `system/testing.TestWindow.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
+- `select(_,_)` → `system/testing.TestWindow.select` — `select(name as String, value as String)`. Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.
+- `drag(_,_)` → `system/testing.TestWindow.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
+- `nextDialog(_)` → `system/testing.TestWindow.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
+- `pointer(_,_,_,_)` → `system/testing.TestWindow.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `pointer(_,_,_,_,_)` → `system/testing.TestWindow.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `paint(_)` → `system/testing.TestWindow.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
+- `exportAs(_)` → `system/testing.TestWindow.exportAs` — `exportAs(format as String) as String`. Exports the current document with its `Exports` handler.
+- `cellCommit(_,_,_,_)` → `system/testing.TestWindow.cellCommit` — `cellCommit(name as String, col as Num, row as Num, text as String)`. Commits one Sheet cell at its one-based column and row.
+- `frame(_,_)` → `system/testing.TestWindow.frame` — `frame(name as String, elapsed as Num)`. Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
+- `advance(_)` → `system/testing.TestWindow.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
+- `close()` → `system/testing.TestWindow.close` — `close()`. Closes the form, as its close button would.
 
 ## TestFrame (class, import "system/testing")
 
@@ -9189,7 +9200,7 @@ One frame of a Canvas: what its Paint handler drew in a test.
 
 Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
 
-- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestWindow or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's background, Canvases and Shapes, to compare with `matches`.
 
 ## SnapshotMatch (class, import "system/testing")
 
@@ -9201,11 +9212,11 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 
 The running program a form belongs to.
 
-- `open(_)` → `system/testing.TestApp.open` — `open(form as String) as TestForm`. Shows the form named `form` in the running program and answers it.
+- `open(_)` → `system/testing.TestApp.open` — `open(window as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
 
 ## TestDialog (class, import "system/testing")
 
-The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+The steps a test gives for a dialog window the program will show (`TestWindow.nextDialog`).
 
 - `type(_,_)` → `system/testing.TestDialog.type` — `type(name as String, text as String)`. Types text into the dialog's named control, replacing what it held, as pasting it would.
 - `click(_)` → `system/testing.TestDialog.click` — `click(name as String)`. Clicks the dialog's named control.

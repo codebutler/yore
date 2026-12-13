@@ -830,6 +830,7 @@ export class Window extends WindowBody {
   }
 
   #endLifetime(): void {
+    if (this.#closed) return;
     this.#lifetimeEnded = true;
     this.#loaded = false;
     this.#closed = true;
@@ -2205,7 +2206,7 @@ export class Window extends WindowBody {
     } finally {
       if (this.#pending === pending) this.#pending = null;
     }
-    if (lifetime?.aborted) {
+    if (this.#lifetimeEnded || (!this.#isLifecycleClosed() && lifetime?.aborted)) {
       this.#answer = null;
       return new Promise<JsonValue>(() => {});
     }

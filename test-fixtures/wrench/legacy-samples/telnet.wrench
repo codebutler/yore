@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Telnet
   description: A terminal, TCP sockets, and ten doors into the text internet.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_client
-forms:
+windows:
   - id: f_client
-    form:
+    window:
       name: Client
       text: Telnet
       width: 800
@@ -77,12 +77,11 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/engines" for TerminalSurfaceSize, TerminalSurfaceReady, TerminalSurfaceDataEvent, TerminalSurfaceErrorEvent
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent, WindowUnloadEvent
       import "net/socket" for Socket, Connection, SocketData, SocketClose
 
-      class Client is Form {
+      class Client is Window {
         _connection as Connection or Null
         _attempt as Num
         _protocol as Telnet
@@ -91,7 +90,7 @@ forms:
         _rows as Num
         _last as TelnetTarget or Null
 
-        formLoad(e as FormLoadEvent(of Client)) as Null {
+        formLoad(e as WindowLoadEvent(of Client)) as Null {
           _connection = null
           _attempt = 0
           _protocol = Telnet.new()
@@ -106,7 +105,7 @@ forms:
         }
 
         connectClick(e as PressSample(of Button)) as Null {
-          var target as TelnetTarget or Null = Forms.Connect.showDialog(_last)
+          var target as TelnetTarget or Null = Windows.Connect.showDialog(_last)
           if (target == null) return
           disconnectClick(null)
           _last = target
@@ -166,7 +165,7 @@ forms:
           status.text = "Disconnected"
         }
 
-        formUnload(e as FormUnloadEvent(of Client)) as Null { disconnectClick(null) }
+        formUnload(e as WindowUnloadEvent(of Client)) as Null { disconnectClick(null) }
 
         resized(e as TerminalSurfaceSize or TerminalSurfaceReady) as Null {
           _cols = e.cols
@@ -190,7 +189,7 @@ forms:
         }
       }
   - id: f_connect
-    form:
+    window:
       name: Connect
       text: Connect to Telnet
       width: 550
@@ -330,14 +329,13 @@ forms:
           initial: "[{\"name\":\"Telehack\",\"host\":\"telehack.com\",\"port\":23,\"description\":\"Explore a simulated early internet; try help, games, or starwars.\"},{\"name\":\"Star Wars\",\"host\":\"towel.blinkenlights.nl\",\"port\":23,\"description\":\"Sit back and watch Star Wars animated in ASCII.\"},{\"name\":\"NetHack\",\"host\":\"nethack.alt.org\",\"port\":23,\"description\":\"Explore a dungeon, or watch other adventurers play.\"},{\"name\":\"Aardwolf\",\"host\":\"aardwolf.org\",\"port\":4000,\"description\":\"A colorful fantasy MUD with quests and a large world.\"},{\"name\":\"Discworld\",\"host\":\"discworld.starturtle.net\",\"port\":4242,\"description\":\"Wander Ankh-Morpork and the Discworld.\"},{\"name\":\"FICS Chess\",\"host\":\"freechess.org\",\"port\":5000,\"description\":\"Play or observe chess; enter guest to look around.\"},{\"name\":\"BatMUD\",\"host\":\"bat.org\",\"port\":23,\"description\":\"A sprawling multiplayer fantasy world, online since 1990.\"},{\"name\":\"Alter Aeon\",\"host\":\"alteraeon.com\",\"port\":3000,\"description\":\"A text RPG with six classes and a guided introduction.\"},{\"name\":\"MTrek\",\"host\":\"mtrek.com\",\"port\":1701,\"description\":\"Command a starship in a real-time Star Trek battle game.\"},{\"name\":\"Dock Sud BBS\",\"host\":\"bbs.docksud.com.ar\",\"port\":23,\"description\":\"An Argentine bulletin board with messages and door games.\"}]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "gui/lists" for ListView, ListViewChangeEvent, ListViewItemDoubleClickEvent
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
 
-      class Connect is Form {
+      class Connect is Window {
         _favorites as List(of Favorite)
 
-        formLoad(e as FormLoadEvent(of Connect)) as Null {
+        formLoad(e as WindowLoadEvent(of Connect)) as Null {
           // Edit the Store component's Default Data to change these destinations.
           // The list shows each favorite's name (its Items formula over the Store).
           _favorites = favoriteStore.items.value

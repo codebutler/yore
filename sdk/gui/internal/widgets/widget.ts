@@ -66,7 +66,7 @@ import {
 } from "../drag-drop.ts";
 import type { DropFilter } from "../drag-rules.ts";
 import { widgetKernel } from "../widget-kernel-access.ts";
-import { Listeners } from "../listeners.ts";
+import { Listeners, uncaptured } from "../listeners.ts";
 
 type PressEvent = Extract<WidgetEvent, { type: "press" }>;
 function publicPressEvent(event: PressEvent): Omit<PressEvent, "pointerId"> {
@@ -3702,8 +3702,10 @@ export class Widget extends WidgetNode {
   #trackOwnPress(): void {
     if (this.#ownPressTracked) return;
     this.#ownPressTracked = true;
-    this.onPointer((event) => {
-      if (event.phase === "down") this.#ownPressArmed = event.id === this.id;
+    uncaptured(() => {
+      this.onPointer((event) => {
+        if (event.phase === "down") this.#ownPressArmed = event.id === this.id;
+      });
     });
   }
 
@@ -4034,6 +4036,19 @@ export class Widget extends WidgetNode {
     handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
   ): this {
     return this.onResizeEvent(handler);
+  }
+
+  /**
+   * This widget's own laid-out size changed (never a descendant's).
+   *
+   * A Wren block hears the newest size in a burst.
+   *
+   * @wren-coalesce per=id
+   */
+  onOwnResize(
+    handler: ((sample: ResizeSample) => WidgetEventResponse) | ((sample: ResizeSample) => void),
+  ): this {
+    return this.onResizeEvent((sample) => (sample.id === this.id ? handler(sample) : undefined));
   }
 
   /** Calls `onShow` when the widget scrolls into view within `root` (by `marginPx`) and `onHide` when it leaves. */

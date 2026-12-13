@@ -1,19 +1,19 @@
-// What a Wren test file uses to boot the project under test, drive its forms
+// What a Wren test file uses to boot the project under test, drive its windows
 // and arrange the fake desktop around it. The classes only forward to the
 // running test (`currentTest()`, sdk/system/testing/internal/host.ts), which
 // the test runner supplies to its own test VM only: sdk/system may not import
 // the runner, so the contract is all this module knows. Every member reads
-// `currentTest()` before its first `await` (see `runInTest`). Wren's TestRun, TestForm, TestApp, Fake
+// `currentTest()` before its first `await` (see `runInTest`). Wren's TestRun, TestWindow, TestApp, Fake
 // and the Fake* classes are generated from it (sdk/wren/generated/system/testing/).
 
 /**
- * Boots the project under test, drives its forms, and arranges the fake
+ * Boots the project under test, drives its windows, and arranges the fake
  * desktop around it — only inside a running test.
  *
- * `TestRun.start()` starts the project at its startup form and answers a
- * `TestForm`: read a control with `form["name"]` and drive it with `click`,
+ * `TestRun.start()` starts the project at its startup window and answers a
+ * `TestWindow`: read a control with `win["name"]` and drive it with `click`,
  * `type`, `press` and the rest; each driver waits until everything the
- * event started has finished. A terminal project shows no form:
+ * event started has finished. A terminal project shows no window:
  * `TestRun.terminal()` starts it and answers its `FakeTerminal`, which types
  * lines into it and reads what it wrote. `Fake` is the desktop the program
  * talks to in a test: its files, dialogs, web, clock, clipboard, speakers,
@@ -26,10 +26,10 @@
  * import "system/testing" for TestRun, Fake
  * if (false) {
  *   Fake.dialogs.answer("Save changes?", true)
- *   var form = TestRun.start()
- *   form.type("entry", "milk")
- *   form.click("add")
- *   System.print(form["list"].visible)
+ *   var win = TestRun.start()
+ *   win.type("entry", "milk")
+ *   win.click("add")
+ *   System.print(win["list"].visible)
  * }
  * ```
  *
@@ -54,7 +54,7 @@ import type { MailFolder, MailItem } from "./mail.ts";
 import type { PackageInfo } from "./packages.ts";
 import type { SyncShare } from "./sync.ts";
 
-/** The modifier keys held down for a key press `TestForm.press` sends. */
+/** The modifier keys held down for a key press `TestWindow.press` sends. */
 export interface DriverModifiers {
   /** Shift is held. */
   readonly shift?: boolean;
@@ -66,25 +66,25 @@ export interface DriverModifiers {
   readonly meta?: boolean;
 }
 
-let makeTestForm: (driver: FormDriver) => TestForm;
+let makeTestWindow: (driver: FormDriver) => TestWindow;
 let makeTestFrame: (frame: FrameData) => TestFrame;
 let makeTestApp: (driver: FormDriver) => TestApp;
-let makeTestDialog: (driver: FormDriver, form: string) => TestDialog;
+let makeTestDialog: (driver: FormDriver, window: string) => TestDialog;
 let makeSnapshotMatch: (cx: TestingContext, picture: () => Promise<FrameData>) => SnapshotMatch;
 
-/** Each TestForm's driver and each TestFrame's frame, for `Snapshot.of`. */
-const driverOfForm = new WeakMap<TestForm, FormDriver>();
+/** Each TestWindow's driver and each TestFrame's frame, for `Snapshot.of`. */
+const driverOfWindow = new WeakMap<TestWindow, FormDriver>();
 const frameOfTestFrame = new WeakMap<TestFrame, FrameData>();
 
 /**
- * Starts the project under test and opens its forms.
+ * Starts the project under test and opens its windows.
  *
  * @example
  * ```wren
  * import "system/testing" for TestRun
  * if (false) {
- *   var form = TestRun.start()
- *   System.print(form.name)
+ *   var win = TestRun.start()
+ *   System.print(win.name)
  * }
  * ```
  */
@@ -92,23 +92,23 @@ export class TestRun {
   private constructor() {}
 
   /**
-   * Starts the project at its startup form and answers that form; in one test, the same form again.
+   * Starts the project at its startup window and answers that window; in one test, the same window again.
    *
    * @example
    * ```wren
    * import "system/testing" for TestRun
    * if (false) {
-   *   var form = TestRun.start()
-   *   System.print(form.shown)
+   *   var win = TestRun.start()
+   *   System.print(win.shown)
    * }
    * ```
    */
-  static async start(): Promise<TestForm> {
-    return makeTestForm(await currentTest().start());
+  static async start(): Promise<TestWindow> {
+    return makeTestWindow(await currentTest().start());
   }
 
   /**
-   * Starts the project with the form named `form` as its startup form and answers it.
+   * Starts the project with the window named `window` as its startup window and answers it.
    *
    * @example
    * ```wren
@@ -119,8 +119,8 @@ export class TestRun {
    * }
    * ```
    */
-  static async open(form: string): Promise<TestForm> {
-    return makeTestForm(await currentTest().open(form));
+  static async open(window: string): Promise<TestWindow> {
+    return makeTestWindow(await currentTest().open(window));
   }
 
   /**
@@ -155,42 +155,42 @@ export class TestRun {
   }
 }
 
-/** Every driver's one TestForm, so one form is one Wren object. */
-const formOf = new WeakMap<FormDriver, TestForm>();
+/** Every driver's one TestWindow, so one window is one Wren object. */
+const windowOf = new WeakMap<FormDriver, TestWindow>();
 /** Every driver's one TestApp. */
 const appOf = new WeakMap<FormDriver, TestApp>();
 
 /**
- * One form of the running program, as a test reads and drives it.
+ * One window of the running program, as a test reads and drives it.
  *
- * `form["name"]` is the named control's live widget. The drivers act as a
+ * `win["name"]` is the named control's live widget. The drivers act as a
  * user would and wait until everything the event started has finished.
  * Clicking, typing into or otherwise driving a hidden or disabled control,
- * or a control or key of a form that is not shown or of a program that has
+ * or a control or key of a window that is not shown or of a program that has
  * ended, fails the test, naming it.
  *
  * @example
  * ```wren
  * import "system/testing" for TestRun
  * if (false) {
- *   var form = TestRun.start()
- *   form.type("entry", "milk")
- *   form.click("add")
- *   System.print(form["entry"].text)
+ *   var win = TestRun.start()
+ *   win.type("entry", "milk")
+ *   win.click("add")
+ *   System.print(win["entry"].text)
  * }
  * ```
  *
  * @wren-handle
  */
-export class TestForm {
+export class TestWindow {
   static {
-    makeTestForm = (driver) => {
-      let form = formOf.get(driver);
-      if (!form) {
-        formOf.set(driver, (form = new TestForm(driver)));
-        driverOfForm.set(form, driver);
+    makeTestWindow = (driver) => {
+      let win = windowOf.get(driver);
+      if (!win) {
+        windowOf.set(driver, (win = new TestWindow(driver)));
+        driverOfWindow.set(win, driver);
       }
-      return form;
+      return win;
     };
   }
 
@@ -778,9 +778,9 @@ export class Snapshot {
   private constructor() {}
 
   /**
-   * A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+   * A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's background, Canvases and Shapes, to compare with `matches`.
    *
-   * A form with no Canvas or Shape is refused when `matches` runs: its
+   * A window with no Canvas or Shape is refused when `matches` runs: its
    * other controls are not drawn (see the class's description).
    *
    * @example
@@ -789,7 +789,7 @@ export class Snapshot {
    * if (false) Snapshot.of(TestRun.start()).matches("start screen")
    * ```
    */
-  static of(target: TestFrame | TestForm): SnapshotMatch {
+  static of(target: TestFrame | TestWindow): SnapshotMatch {
     // Read now, while the call is the test's (`runInTest`): `matches` runs
     // later, outside it.
     const cx = currentTest();
@@ -798,8 +798,8 @@ export class Snapshot {
       if (!frame) throw new Error("TestFrame snapshot is not registered");
       return makeSnapshotMatch(cx, () => promiseFrom(() => frame));
     }
-    const driver = driverOfForm.get(target);
-    if (!driver) throw new Error("TestForm driver is not registered");
+    const driver = driverOfWindow.get(target);
+    if (!driver) throw new Error("TestWindow driver is not registered");
     return makeSnapshotMatch(cx, () => driver.snapshot());
   }
 }
@@ -884,7 +884,7 @@ export class TestApp {
   }
 
   /**
-   * Shows the form named `form` in the running program and answers it.
+   * Shows the window named `window` in the running program and answers it.
    *
    * @example
    * ```wren
@@ -895,13 +895,13 @@ export class TestApp {
    * }
    * ```
    */
-  async open(form: string): Promise<TestForm> {
-    return makeTestForm(await this.driver.open(form));
+  async open(window: string): Promise<TestWindow> {
+    return makeTestWindow(await this.driver.open(window));
   }
 }
 
 /**
- * The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+ * The steps a test gives for a dialog window the program will show (`TestWindow.nextDialog`).
  *
  * Each step is queued when it is given and runs while the dialog's
  * `showDialog()` waits, in the order given; a control is named as on the

@@ -60,7 +60,7 @@ export function optionsDialogBody(initial: WrenchSettings, onResetLayout: () => 
     .gap(8)
     .minW(280)
     .children([
-      head("Form grid"),
+      head("Window grid"),
       new FormRow("Grid size", [size, new Text("pixels").foreground(fg(0.7))], {
         labelWidth: 80,
         labelAlign: "left",

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Bill Splitter
   description: "Split a bill to the cent — shared items, tax and tip, saved to a file."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: BillSplitter
       text: Bill Splitter
       width: 780
@@ -216,7 +216,7 @@ forms:
         handlers:
           Change: splitModeChange
         binds:
-          items: '["One person", "Everyone evenly", "By shares", "Fixed amounts"]'
+          items: "[\"One person\", \"Everyone evenly\", \"By shares\", \"Fixed amounts\"]"
         props:
           tooltip: Who pays for it
       - id: c_splitparts
@@ -292,7 +292,7 @@ forms:
         handlers:
           Change: settingsChanged
         binds:
-          items: '["\%", "$"]'
+          items: "[\"\\%\", \"$\"]"
         props: {}
       - id: c_tiplabel
         type: Text
@@ -463,7 +463,6 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
 
       // Bill Splitter: who owes what for a shared meal. The Bill module does the
       // money; this form shows it and turns what the user does into Bill calls.
@@ -472,13 +471,13 @@ forms:
       import "system/files" for Files
       import "system/dialog" for Dialog
       import "system/clipboard" for Clipboard
-      import "gui/toolkit" for PressSample, Button, KeySample, Input, TextControlInputEvent, Radio, Checkbox
+      import "gui/toolkit" for PressSample, Button, KeySample, Input, TextControlInputEvent, Radio, Checkbox, Window, WindowLoadEvent
       import "gui/lists" for SelectChangeEvent, Select
 
-      class BillSplitter is Form {
+      class BillSplitter is Window {
         _bill as Bill
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           splitMode.selectedIndex = 1
           taxMode.selectedIndex = 0
           // Something to look at: three friends and a dinner.

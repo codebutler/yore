@@ -119,13 +119,13 @@ describe("project store", () => {
     const two = store.addForm();
     expect(store.activeTab.get()).toBe(designTabId(two));
     expect(store.activeForm.get()).toBe(two);
-    expect(store.follow.formName.get()).toBe("Form2");
+    expect(store.follow.formName.get()).toBe("Window2");
     // A module's code tab keeps the last form in the panels.
     const mod = store.addModule();
     expect(store.activeTab.get()).toBe(codeTabId(mod));
     expect(store.activeForm.get()).toBe(two);
     store.openDesign("f_1");
-    expect(store.follow.formName.get()).toBe("Form1");
+    expect(store.follow.formName.get()).toBe("Window1");
   });
 
   test("the follow store edits the active form, one undo history per form", () => {
@@ -170,9 +170,9 @@ describe("project store", () => {
   test("renames are checked across the project", () => {
     const store = createProjectStore(blankProject());
     const two = store.addForm();
-    expect(store.follow.renameObject("", "Form1")).toMatch(/already the form Form1/);
+    expect(store.follow.renameObject("", "Window1")).toMatch(/already the form Window1/);
     const mod = store.addModule();
-    expect(store.renameModule(mod, "Form2")).toMatch(/already the form Form2/);
+    expect(store.renameModule(mod, "Window2")).toMatch(/already the form Window2/);
     expect(store.renameModule(mod, "Store")).toBeNull();
     expect(store.modules.get()[0].code).toBe("class Store {\n}\n");
     store.openDesign(two);
@@ -183,7 +183,7 @@ describe("project store", () => {
         store.storeOf(two),
         "renames are checked across the project requires store.storeOf(two)",
       ).code.get(),
-    ).toBe(`import "gui/form" for Form\n\nclass Details is Form {\n}\n`);
+    ).toBe(`import "gui/toolkit" for Window\n\nclass Details is Window {\n}\n`);
   });
 
   test("remove: tabs close; the startup moves", () => {
@@ -524,7 +524,7 @@ describe("Controls packs (F15.5)", () => {
     store.follow.history.undo();
     expect(store.follow.doc.get().controls).toEqual([]);
     expect(store.follow.doc.get().code).toBe(
-      before.replace("for Form\n", `for Form\nimport "${STARS}" for Rating\n`),
+      before.replace("for Window\n", `for Window\nimport "${STARS}" for Rating\n`),
     );
   });
 });
@@ -534,7 +534,7 @@ describe("Records (F16 § 3)", () => {
     const store = createProjectStore(blankProject());
     const id = store.addRecord();
     expect(store.records.get().map((r) => r.name)).toEqual(["Record1"]);
-    expect(store.renameRecord(id, "Form1")).toMatch(/already the form Form1/);
+    expect(store.renameRecord(id, "Window1")).toMatch(/already the form Window1/);
     expect(store.renameRecord(id, "Todo")).toBeNull();
     store.openRecord(id);
     expect(store.activeTab.get()).toBe(`record:${id}`);
@@ -649,7 +649,7 @@ describe("test files", () => {
   test("renameTest renames the file; tests are locked while running", () => {
     const store = createProjectStore(blankProject());
     const id = store.addTest();
-    expect(store.renameTest(id, "Form1")).toMatch(/Form1/);
+    expect(store.renameTest(id, "Window1")).toMatch(/Window1/);
     expect(store.renameTest(id, "Checks")).toBeNull();
     expect(store.tests.get()[0].name).toBe("Checks");
     store.running.set(true);

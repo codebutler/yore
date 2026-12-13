@@ -6,7 +6,7 @@ import type { WrenDebugPause } from "../types.ts";
 // Base classes on lines 1–4, a module on 5–7, a form on 8–12.
 const units: SourceUnit[] = [
   { id: "m_1", kind: "module", name: "Score", startLine: 5, lineCount: 3 },
-  { id: "f_1", kind: "form", name: "Form1", startLine: 8, lineCount: 5 },
+  { id: "f_1", kind: "form", name: "Window1", startLine: 8, lineCount: 5 },
 ];
 
 describe("debug-lines", () => {

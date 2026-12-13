@@ -38,7 +38,7 @@ export interface DeclarationView {
   /** Find All References of the member (or class) on the caret's line. */
   findReferences(): boolean;
   /** Rename it — refused, with why, unless it stands for the program's own
-   *  declaration (Wrench's `Forms.Book`). */
+   *  declaration (Wrench's `Windows.Book`). */
   renameSymbol(): void;
 }
 

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Tasks (Code)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
@@ -11,7 +11,7 @@ project:
         kind: app
         category: app
         startup: Main.run()
-forms: []
+windows: []
 modules:
   - id: m_model
     name: TaskModel
@@ -160,8 +160,7 @@ modules:
   - id: m_main
     name: Main
     code: |
-      import "gui/toolkit" for Box, Input, Button, Checkbox, Text, TextControlEnterEvent, CheckControlChangeEvent, PressSample
-      import "gui/form" for Form, FormUnloadEvent
+      import "gui/toolkit" for Box, Input, Button, Checkbox, Text, TextControlEnterEvent, CheckControlChangeEvent, PressSample, Window, WindowUnloadEvent
       import "gui/lists" for Repeater
       import "std/signal" for Signal
       import "std/color" for Color
@@ -170,7 +169,7 @@ modules:
       class Main {
         static run() {
           var model = TaskModel.new()
-          var win = Form.new({"frame": {"name": "tasks", "noResize": true, "noMaximize": true}}).title("Tasks").setBodySize(560, 380)
+          var win = Window.new({"frame": {"name": "tasks", "noResize": true, "noMaximize": true}}).title("Tasks").setBodySize(560, 380)
           win.background = Color.window
           var body = Box.new().relative().w(560).h(380).foreground(Color.foreground)
           var entry = Input.new().absolute().move(16, 16, 388, 28)
@@ -203,7 +202,7 @@ modules:
           var hint = Text.new("Undo and Share are in the title palette.").absolute().move(16, 342, 402, 28).verticalAlignment("middle")
           for (command in model.commands) win.addCommand(command)
           win.titleCommands(["tasks.undo", "tasks.redo", "separator", "tasks.host", "tasks.leave", "tasks.join"])
-          win.onUnload {|e as FormUnloadEvent| model.dispose() }
+          win.onUnload {|e as WindowUnloadEvent| model.dispose() }
           body.children([entry, recurring, list, status, clear, hint])
           win.children([body]).show()
         }

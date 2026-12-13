@@ -22,7 +22,7 @@ test("an installed app runs its saved relative libraries after the Home library 
       ...source,
       forms: source.forms.map((form) => ({
         ...form,
-        doc: setCode(form.doc, 'import "Library.wrench" for Library\nclass Form1 is Form {}'),
+        doc: setCode(form.doc, 'import "Library.wrench" for Library\nclass Window1 is Window {}'),
       })),
     };
     const added = addModule({ ...blankProject(), forms: [] });

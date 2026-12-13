@@ -81,7 +81,7 @@ describe("a designed table", () => {
     expect(reopened.controls[0].specs).toEqual(doc.controls[0].specs);
     const run = await startTestRun(replaceForm(blankProject(), "f_1", reopened));
     try {
-      await run.vm.interpret("System.print(Forms.Form1.people.visibleRowIds())");
+      await run.vm.interpret("System.print(Windows.Window1.people.visibleRowIds())");
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("[ada, grace]");
       expect(run.vm.errors()).toEqual([]);
     } finally {
@@ -151,7 +151,7 @@ describe("a designed table", () => {
     try {
       expect(run.vm.errors()).toEqual([]);
       const ids = async () => {
-        await run.vm.interpret("System.print(Forms.Form1.people.visibleRowIds())");
+        await run.vm.interpret("System.print(Windows.Window1.people.visibleRowIds())");
         return run.vm.output().trim().split("\n").at(-1);
       };
       expect(await ids()).toBe("[1, 2]");
@@ -160,11 +160,11 @@ describe("a designed table", () => {
         ["Grace", "85"],
       ]);
       await run.vm.interpret(
-        'Forms.Form1.names.set([Forms.Form1.names.value[1], Forms.Form1.names.value[0], Person.new("Lin", 7)])',
+        'Windows.Window1.names.set([Windows.Window1.names.value[1], Windows.Window1.names.value[0], Person.new("Lin", 7)])',
       );
       expect(await ids()).toBe("[2, 1, 3]");
       // A field the formula reads: its cell follows, the row keeps its id.
-      await run.vm.interpret('Forms.Form1.names.value[1].name.set("Ada L.")');
+      await run.vm.interpret('Windows.Window1.names.value[1].name.set("Ada L.")');
       expect(await ids()).toBe("[2, 1, 3]");
       expect(cellTexts(run.widget("people"))).toEqual([
         ["Grace", "85"],
@@ -214,10 +214,10 @@ describe("a designed table", () => {
     try {
       expect(run.vm.errors()).toEqual([]);
       // Two equal strings are two rows.
-      expect(await last("Forms.Form1.people.visibleRowIds()")).toBe("[1, 2, 3]");
+      expect(await last("Windows.Window1.people.visibleRowIds()")).toBe("[1, 2, 3]");
       // The cell picks the row holding its item.
-      await run.vm.interpret('Forms.Form1.picked.set("Grace")');
-      expect(await last("Forms.Form1.people.getSelectedKey()")).toBe("2");
+      await run.vm.interpret('Windows.Window1.picked.set("Grace")');
+      expect(await last("Windows.Window1.people.getSelectedKey()")).toBe("2");
       // The user's click on a row reaches the cell.
       const table = run.widget("people") as DataTable;
       await run.click(
@@ -227,17 +227,17 @@ describe("a designed table", () => {
         ),
         true,
       );
-      expect(await last("Forms.Form1.picked.value")).toBe("Ada");
-      expect(await last("Forms.Form1.people.getSelectedKey()")).toBe("1");
+      expect(await last("Windows.Window1.picked.value")).toBe("Ada");
+      expect(await last("Windows.Window1.people.getSelectedKey()")).toBe("1");
       // A pick in code reaches the cell and selectedItem.
-      await run.vm.interpret('Forms.Form1.people.selectedKey = "3"');
-      expect(await last("Forms.Form1.picked.value")).toBe("Ada");
-      expect(await last("Forms.Form1.people.selectedItem")).toBe("Ada");
+      await run.vm.interpret('Windows.Window1.people.selectedKey = "3"');
+      expect(await last("Windows.Window1.picked.value")).toBe("Ada");
+      expect(await last("Windows.Window1.people.selectedItem")).toBe("Ada");
       // The picked item replaced by a changed copy: the pick drops, never
       // moving to the neighbour.
-      await run.vm.interpret('Forms.Form1.names.set(["Ada", "Grace", "Ada!"])');
-      expect(await last("Forms.Form1.picked.value")).toBe("null");
-      expect(await last("Forms.Form1.people.selectedItem")).toBe("null");
+      await run.vm.interpret('Windows.Window1.names.set(["Ada", "Grace", "Ada!"])');
+      expect(await last("Windows.Window1.picked.value")).toBe("null");
+      expect(await last("Windows.Window1.people.selectedItem")).toBe("null");
       expect(run.vm.errors()).toEqual([]);
     } finally {
       await run.vm.dispose();
@@ -273,17 +273,17 @@ describe("a designed table", () => {
     const run = await startTestRun(project);
     try {
       expect(run.vm.errors()).toEqual([]);
-      await run.vm.interpret("System.print(Forms.Form1.people.visibleRowIds())");
+      await run.vm.interpret("System.print(Windows.Window1.people.visibleRowIds())");
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("[1]");
       await run.vm.interpret(
-        "Forms.Form1.contacts.selection.set(Forms.Form1.contacts.items.value[0])",
+        "Windows.Window1.contacts.selection.set(Windows.Window1.contacts.items.value[0])",
       );
-      await run.vm.interpret("System.print(Forms.Form1.people.getSelectedKey())");
+      await run.vm.interpret("System.print(Windows.Window1.people.getSelectedKey())");
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("1");
       expect(run.vm.errors()).toEqual([]);
       // In code, the same table follows a Store's items with a block of its own.
       await run.vm.interpret(
-        'Forms.Form1.people.items(Forms.Form1.contacts.items) {|c| {"cells": [c.name.value + "!"]} }',
+        'Windows.Window1.people.items(Windows.Window1.contacts.items) {|c| {"cells": [c.name.value + "!"]} }',
       );
       expect(run.vm.errors()).toEqual([]);
       expect(cellTexts(run.widget("people"))).toEqual([["Ada!"]]);

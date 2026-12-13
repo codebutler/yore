@@ -134,7 +134,7 @@ test("placing a pack's UserControl needs its import once, on the form that place
   const pack = parseLibrary(STARS, await starsPack());
   if ("error" in pack) throw new Error(pack.error);
   const path = "/Home/Documents/Dinner.wrench";
-  const bare = program("class Form1 is Form {}");
+  const bare = program("class Form1 is Window {}");
   const form = bare.forms[0].id;
   expect(packImport(bare, path, form, "Rating", [pack])).toEqual({ path: STARS, name: "Rating" });
   // A Toolbox control, or one nothing provides: none.

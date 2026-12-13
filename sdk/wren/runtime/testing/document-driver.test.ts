@@ -48,15 +48,15 @@ for (const thread of ["main", "worker"] as const) {
       const p = documentAfterLauncher();
       const doc = setCode(
         strictFixture(p.forms[1], "expected p.forms[1]").doc,
-        `import "gui/form" for Form
-class DocumentForm is Form {
-  formLoad(e) { editor.value = document == null ? "plain" : "document" }
+        `import "gui/toolkit" for Window
+class DocumentWindow is Window {
+  windowLoad(e) { editor.value = document == null ? "plain" : "document" }
   editorInput(e) {}
 }`,
       );
       const host = await startProgramHost(replaceForm(p, "f_note", doc), {
         thread,
-        startup: { form: "DocumentForm" },
+        startup: { form: "DocumentWindow" },
         stopBeforeLoad: preview,
       });
       try {
@@ -141,7 +141,7 @@ class DocumentForm is Form {
       strictFixture(p.forms[1], "expected p.forms[1]").doc,
       strictFixture(p.forms[1], "expected p.forms[1]").doc.code.replace(
         "editor.value = document.value",
-        'if (document.value == "second") Forms.Form1.showDialog()\n    editor.value = document.value',
+        'if (document.value == "second") Windows.Window1.showDialog()\n    editor.value = document.value',
       ),
     );
     const firstPath = "/Home/Documents/one.wrench-doc";
@@ -155,7 +155,7 @@ class DocumentForm is Form {
       ]),
     });
     try {
-      host.modalClose("Form1");
+      host.modalClose("Window1");
       expect(await host.deliver({ kind: "open", paths: [secondPath] })).toBe(0);
       expect(host.copies().filter((form) => form.shown)).toHaveLength(2);
       expect(host.vm.errors()).toEqual([]);
@@ -250,7 +250,7 @@ class DocumentForm is Form {
     try {
       expect(host.copies().filter((form) => form.shown)).toHaveLength(1);
       const first = createFormDriver(host, host.startupForm(), raster);
-      expect(first.name).toBe("DocumentForm");
+      expect(first.name).toBe("DocumentWindow");
       expect(first.documentValue()).toBe("first");
       await host.deliver({ kind: "open", paths: [secondPath] });
       const copies = host.copies().filter((form) => form.shown);
@@ -261,7 +261,7 @@ class DocumentForm is Form {
         raster,
       );
       expect(second).not.toBe(first);
-      expect(second.name).toBe("DocumentForm");
+      expect(second.name).toBe("DocumentWindow");
       expect(second.documentValue()).toBe("second");
       await second.type("editor", "changed second");
       expect(second.documentValue()).toBe("changed second");
@@ -292,16 +292,16 @@ class DocumentForm is Form {
       ]),
     });
     try {
-      expect(host.shown()).toEqual(["DocumentForm"]);
-      expect(host.loaded()).toEqual(["DocumentForm"]);
-      await host.showForm("Form1");
+      expect(host.shown()).toEqual(["DocumentWindow"]);
+      expect(host.loaded()).toEqual(["DocumentWindow"]);
+      await host.showForm("Window1");
       await host.deliver({ kind: "open", paths: [second] });
       expect(host.shownForms()).toHaveLength(3);
-      expect(host.shown()).toEqual(["DocumentForm", "Form1"]);
-      expect(host.loaded()).toEqual(["DocumentForm", "Form1"]);
+      expect(host.shown()).toEqual(["DocumentWindow", "Window1"]);
+      expect(host.loaded()).toEqual(["DocumentWindow", "Window1"]);
       await host.close(host.startupTarget().id);
-      expect(host.shown()).toEqual(["Form1", "DocumentForm"]);
-      expect(host.loaded()).toEqual(["Form1", "DocumentForm"]);
+      expect(host.shown()).toEqual(["Window1", "DocumentWindow"]);
+      expect(host.loaded()).toEqual(["Window1", "DocumentWindow"]);
     } finally {
       await host.dispose();
     }
@@ -321,8 +321,8 @@ class DocumentForm is Form {
       setCode(
         strictFixture(p.forms[1], "expected p.forms[1]").doc,
         strictFixture(p.forms[1], "expected p.forms[1]").doc.code.replace(
-          "class DocumentForm is Form {",
-          "class DocumentForm is Form {\n  construct new() { Forms.Form1.show() }",
+          "class DocumentWindow is Window {",
+          "class DocumentWindow is Window {\n  construct new() { Windows.Window1.show() }",
         ),
       ),
     );
@@ -334,8 +334,8 @@ class DocumentForm is Form {
     });
     try {
       expect(host.get("editor", "value")).toBe("document");
-      expect(host.get("Form1.editor", "value")).toBe("");
-      expect(host.get("DocumentForm.editor", "value")).toBe("document");
+      expect(host.get("Window1.editor", "value")).toBe("");
+      expect(host.get("DocumentWindow.editor", "value")).toBe("document");
       await host.input("editor", "copy edit");
       expect(strictFixture(host.document(), "expected host.document()").value).toBe("copy edit");
       expect(host.get("c_launcher_editor", "value")).toBe("");
@@ -529,12 +529,12 @@ class DocumentForm is Form {
     }).doc;
     const host = await startProgramHost(replaceForm(p, "f_1", doc), { thread });
     try {
-      const old = createFormDriver(host, "Form1", raster);
-      const oldWindow = host.formWindow("Form1");
+      const old = createFormDriver(host, "Window1", raster);
+      const oldWindow = host.formWindow("Window1");
       await old.close();
-      expect(await host.showForm("Form1")).toBe(0);
-      const fresh = createFormDriver(host, "Form1", raster);
-      expect(host.formWindow("Form1")).not.toBe(oldWindow);
+      expect(await host.showForm("Window1")).toBe(0);
+      const fresh = createFormDriver(host, "Window1", raster);
+      expect(host.formWindow("Window1")).not.toBe(oldWindow);
       expect(fresh).not.toBe(old);
       expect(old.isShown()).toBe(false);
       expect(fresh.isShown()).toBe(true);
@@ -566,7 +566,7 @@ import "system/testing" for TestRun
 Testie.test("Document") {|it|
   it.should("drive the generated copy") {
     var form = TestRun.start()
-    Expect.value(form.name).toEqual("DocumentForm")
+    Expect.value(form.name).toEqual("DocumentWindow")
     Expect.value(form.shown).toBe(true)
     form.type("editor", "a real document")
     Expect.value(form.documentValue).toEqual("a real document")

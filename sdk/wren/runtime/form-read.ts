@@ -12,8 +12,8 @@ import type {
   CommandSpec,
   ControlSpec,
   ExposedProp,
-  FormDoc,
-  FormSpec,
+  WindowDoc,
+  WindowSpec,
   FormStartPosition,
   FormToolbarSpec,
   PopupSpec,
@@ -56,15 +56,15 @@ export const RESERVED_COMMAND_NAMES: ReadonlySet<string> = new Set(["separator",
 
 export const DEFAULT_FORM_TOOLBAR: FormToolbarSpec = { entries: [], labels: "icons" };
 
-export function defaultCode(formName: string): string {
-  return `import "gui/form" for Form\n\nclass ${formName} is Form {\n}\n`;
+export function defaultCode(windowName: string): string {
+  return `import "gui/toolkit" for Window\n\nclass ${windowName} is Window {\n}\n`;
 }
 
-export function blankForm(): FormDoc {
+export function blankForm(): WindowDoc {
   return {
     form: {
-      name: "Form1",
-      text: "Form1",
+      name: "Window1",
+      text: "Window1",
       width: DEFAULT_FORM_SIZE.width,
       height: DEFAULT_FORM_SIZE.height,
       resizable: true,
@@ -77,13 +77,14 @@ export function blankForm(): FormDoc {
       locked: false,
       startPosition: "center",
       allowDrop: false,
+      initialFocus: null,
     },
     controls: [],
     commands: [],
     titleCommands: [],
     toolbar: DEFAULT_FORM_TOOLBAR,
     popups: [],
-    code: defaultCode("Form1"),
+    code: defaultCode("Window1"),
   };
 }
 
@@ -278,7 +279,7 @@ export function parseMobile(
         throw new FormParseError(`${what}.${key} must be a number.`);
     }
     if (allowed && key !== "backColor") {
-      const original = blankForm().form[key as keyof FormSpec];
+      const original = blankForm().form[key as keyof WindowSpec];
       if (typeof mobile[key] !== typeof original)
         throw new FormParseError(`${what}.${key} has the wrong value type.`);
       if (key === "startPosition" && !isFormStartPosition(mobile[key]))
@@ -522,44 +523,58 @@ export function parsePopup(raw: unknown, at: string): PopupSpec {
   };
 }
 
-/** One form's fields (`form`, `controls`, `commands`, `code`, …) off one entry of
- *  a project's `forms`. `at` prefixes the error paths ("forms[1].") so a
- *  project error says which form. A missing optional field takes its
- *  blank-form default. `userControl`: it is a UserControl's surface (its
+/** One window's fields (`window`, `controls`, `commands`, `code`, …) off one
+ *  entry of a project's `windows`. `at` prefixes the error paths ("windows[1].")
+ *  so a project error says which window. A missing optional field takes its
+ *  blank-window default. `userControl`: it is a UserControl's surface (its
  *  size floor is USER_CONTROL_MIN, and its spec is marked). */
 export function parseFormRecord(
   raw: Record<string, unknown>,
   at = "",
   { userControl = false }: { readonly userControl?: boolean } = {},
-): FormDoc {
+): WindowDoc {
   const min = userControl ? USER_CONTROL_MIN : FORM_MIN;
-  if (!isRecord(raw.form)) throw new FormParseError(`${at}form must be an object.`);
+  if (!isRecord(raw.window)) throw new FormParseError(`${at}window must be an object.`);
   const blank = blankForm().form;
-  const name = str(raw.form.name ?? blank.name, "form.name");
-  const form: FormSpec = {
+  const name = str(raw.window.name ?? blank.name, "window.name");
+  const initialFocus =
+    raw.window.initialFocus === undefined ||
+    raw.window.initialFocus === null ||
+    raw.window.initialFocus === ""
+      ? null
+      : str(raw.window.initialFocus, "window.initialFocus");
+  const form: WindowSpec = {
     name,
-    // A form's Text starts as its name, so a file leaves it out while it is.
-    text: str(raw.form.text ?? name, "form.text"),
-    width: Math.max(min.width, num(raw.form.width ?? blank.width, "form.width")),
-    height: Math.max(min.height, num(raw.form.height ?? blank.height, "form.height")),
-    resizable: raw.form.resizable !== false,
-    titlebar: raw.form.titlebar !== false,
-    closable: raw.form.closable !== false,
-    minimizable: raw.form.minimizable !== false,
-    maximizable: raw.form.maximizable !== false,
-    utility: raw.form.utility === true,
-    backColor: formBackColor(raw.form.backColor),
-    locked: raw.form.locked === true,
-    startPosition: isFormStartPosition(raw.form.startPosition)
-      ? raw.form.startPosition
+    // A window's Text starts as its name, so a file leaves it out while it is.
+    text: str(raw.window.text ?? name, "window.text"),
+    width: Math.max(min.width, num(raw.window.width ?? blank.width, "window.width")),
+    height: Math.max(min.height, num(raw.window.height ?? blank.height, "window.height")),
+    resizable: raw.window.resizable !== false,
+    titlebar: raw.window.titlebar !== false,
+    closable: raw.window.closable !== false,
+    minimizable: raw.window.minimizable !== false,
+    maximizable: raw.window.maximizable !== false,
+    utility: raw.window.utility === true,
+    backColor: formBackColor(raw.window.backColor),
+    locked: raw.window.locked === true,
+    startPosition: isFormStartPosition(raw.window.startPosition)
+      ? raw.window.startPosition
       : blank.startPosition,
-    allowDrop: raw.form.allowDrop === true,
-    ...parseMobile(raw.form.mobile, `${at}form.mobile`, new Set(["backColor"]), MOBILE_FORM_KEYS),
-    ...parseHandlers(raw.form.handlers, `${at}form.handlers`),
-    ...(userControl ? { userControl: true as const, ...parseSurface(raw.form, `${at}form.`) } : {}),
+    allowDrop: raw.window.allowDrop === true,
+    initialFocus,
+    ...parseMobile(
+      raw.window.mobile,
+      `${at}window.mobile`,
+      new Set(["backColor"]),
+      MOBILE_FORM_KEYS,
+    ),
+    ...parseHandlers(raw.window.handlers, `${at}window.handlers`),
+    ...(userControl
+      ? { userControl: true as const, ...parseSurface(raw.window, `${at}window.`) }
+      : {}),
   };
   if (!CLASS_NAME_RE.test(form.name))
-    throw new FormParseError(`form.name "${form.name}" is not a valid name.`);
+    throw new FormParseError(`window.name "${form.name}" is not a valid name.`);
   const rawControls = raw.controls ?? [];
   if (!Array.isArray(rawControls)) throw new FormParseError("controls must be an array.");
   const parsed = rawControls.map(parseControl);
@@ -636,5 +651,5 @@ export function parseFormRecord(
   };
 }
 
-export type { FormDoc } from "./form-model.ts";
+export type { WindowDoc } from "./form-model.ts";
 export { CLASS_NAME_RE, FormParseError } from "./names.ts";

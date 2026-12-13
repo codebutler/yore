@@ -15,7 +15,7 @@ import type { Widget } from "../../../gui/toolkit.ts";
 import {
   userControlIcon,
   type ExposedProp,
-  type FormDoc,
+  type WindowDoc,
   type RaisedEvent,
 } from "../form-model.ts";
 import { surfaceImageParts } from "../print-view.ts";
@@ -37,7 +37,7 @@ import {
 /** A project's UserControl: its id and its surface's document. */
 export interface UserControlUnit {
   readonly id: string;
-  readonly doc: FormDoc;
+  readonly doc: WindowDoc;
 }
 
 /** The rows a placed UserControl has whatever it exposes: where it is, its
@@ -58,7 +58,7 @@ const PLACEMENT = new Set([
 ]);
 
 /** The id of the UserControl's own container its slot `name` is, or null. */
-export function slotControl(doc: FormDoc, name: string): string | null {
+export function slotControl(doc: WindowDoc, name: string): string | null {
   return (doc.form.slots ?? []).find((x) => x.name === name)?.control ?? null;
 }
 
@@ -71,9 +71,9 @@ export function userControlEventClass(unit: string, event: string): string {
  *  or null when either is gone (the designer marks it). */
 export function forwardedTarget(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   exposed: ExposedProp,
-): { control: FormDoc["controls"][number]; spec: PropSpec } | null {
+): { control: WindowDoc["controls"][number]; spec: PropSpec } | null {
   const control = doc.controls.find((c) => c.id === exposed.control);
   if (!control || !types.has(control.type)) return null;
   const spec = types.type(control.type).props.find((p) => p.key === exposed.prop);
@@ -123,7 +123,7 @@ export function surfaceInstance(
 
 /** The keys of a placed UserControl's props its instance takes at run time:
  *  its forwarded and code properties (not its placement). */
-export function exposedKeys(types: ControlRegistry, doc: FormDoc): Set<string> {
+export function exposedKeys(types: ControlRegistry, doc: WindowDoc): Set<string> {
   return new Set([
     ...(doc.form.exposed ?? []).filter((e) => forwardedTarget(types, doc, e)).map((e) => e.name),
     ...codeProperties(doc).rows.map((r) => r.key),

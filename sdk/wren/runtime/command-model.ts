@@ -29,7 +29,7 @@ import {
   reservedNameReason,
   validateControlName,
   type CommandSpec,
-  type FormDoc,
+  type WindowDoc,
   type FormToolbarSpec,
   type PopupSpec,
 } from "./form-model.ts";
@@ -84,11 +84,11 @@ export function findCommand(commands: readonly CommandSpec[], id: string): Comma
   return { item, parent, index: siblings.indexOf(item), siblings };
 }
 
-export function commandById(doc: FormDoc, id: string): CommandSpec | undefined {
+export function commandById(doc: WindowDoc, id: string): CommandSpec | undefined {
   return doc.commands.find((c) => c.id === id);
 }
 
-export function popupById(doc: FormDoc, id: string): PopupSpec | undefined {
+export function popupById(doc: WindowDoc, id: string): PopupSpec | undefined {
   return doc.popups.find((p) => p.id === id);
 }
 
@@ -148,7 +148,7 @@ function withParent(item: CommandSpec, parent: string | null): CommandSpec {
   return parent === null ? rest : { ...rest, parent };
 }
 
-function withCommands(doc: FormDoc, commands: readonly CommandSpec[]): FormDoc {
+function withCommands(doc: WindowDoc, commands: readonly CommandSpec[]): WindowDoc {
   if (commands.length === doc.commands.length && commands.every((c, i) => c === doc.commands[i]))
     return doc;
   return { ...doc, commands };
@@ -190,13 +190,17 @@ export function suggestedCommandName(text: string, parentName: string | null): s
 /** A readable reason the name cannot name a command or popup, or null.
  *  Checked against the form's controls, its other commands and popups, and
  *  its code's members (names belong to the form). */
-export function validateCommandName(doc: FormDoc, id: string | null, name: string): string | null {
+export function validateCommandName(
+  doc: WindowDoc,
+  id: string | null,
+  name: string,
+): string | null {
   if (RESERVED_COMMAND_NAMES.has(name)) return reservedNameReason(name);
   return validateControlName(doc, name, id);
 }
 
 /** `base`, else `base2`, `base3`… — the first name the form can take. */
-export function freeCommandName(doc: FormDoc, base: string, self: string | null = null): string {
+export function freeCommandName(doc: WindowDoc, base: string, self: string | null = null): string {
   const ok = (name: string) => validateCommandName(doc, self, name) === null;
   if (ok(base)) return base;
   for (let n = 2; ; n++) if (ok(`${base}${String(n)}`)) return `${base}${String(n)}`;
@@ -216,9 +220,9 @@ export interface AddCommandOptions {
 export const NEW_COMMAND_TEXT = "New Command";
 
 export function addCommand(
-  doc: FormDoc,
+  doc: WindowDoc,
   options: AddCommandOptions,
-): { doc: FormDoc; item: CommandSpec } {
+): { doc: WindowDoc; item: CommandSpec } {
   const parent = options.parent === null ? null : (commandById(doc, options.parent) ?? null);
   if (options.parent !== null && !parent) throw new Error("That command is gone.");
   const id = options.id ?? newCommandId();
@@ -246,7 +250,7 @@ export function addCommand(
 
 /** Deleting a command deletes its submenu, and takes every deleted name out
  *  of the form's toolbar, title list and popups. */
-export function deleteCommands(doc: FormDoc, ids: readonly string[]): FormDoc {
+export function deleteCommands(doc: WindowDoc, ids: readonly string[]): WindowDoc {
   const gone = commandWithDescendants(doc.commands, ids);
   if (gone.size === 0) return doc;
   const names = new Set(doc.commands.filter((c) => gone.has(c.id)).map((c) => c.name));
@@ -265,7 +269,7 @@ export function deleteCommands(doc: FormDoc, ids: readonly string[]): FormDoc {
 }
 
 /** Everywhere the form refers to the command named `from`, read `to`. */
-function renameReferences(doc: FormDoc, from: string, to: string): FormDoc {
+function renameReferences(doc: WindowDoc, from: string, to: string): WindowDoc {
   if (from === to) return doc;
   const entries = renamed(doc.toolbar.entries, from, to);
   const popups = doc.popups.map((p) => {
@@ -284,11 +288,11 @@ function renameReferences(doc: FormDoc, from: string, to: string): FormDoc {
  *  the index counted with the command already taken out. Refused (the
  *  document comes back unchanged) into itself or its own submenu. */
 export function moveCommand(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   parent: string | null,
   index: number,
-): FormDoc {
+): WindowDoc {
   const from = findCommand(doc.commands, id);
   if (!from) return doc;
   if (parent !== null) {
@@ -307,7 +311,7 @@ export type CommandStep = "up" | "down" | "indent" | "outdent";
  *  when it cannot go that way. Indent makes it the last command of the
  *  submenu of the command above it; Outdent puts it just after its parent. */
 export function stepTarget(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   step: CommandStep,
 ): { parent: string | null; index: number } | null {
@@ -336,7 +340,7 @@ export function stepTarget(
   }
 }
 
-export function stepCommand(doc: FormDoc, id: string, step: CommandStep): FormDoc {
+export function stepCommand(doc: WindowDoc, id: string, step: CommandStep): WindowDoc {
   const target = stepTarget(doc, id, step);
   return target ? moveCommand(doc, id, target.parent, target.index) : doc;
 }
@@ -371,11 +375,11 @@ export const COMMAND_PROP_KEYS: readonly CommandPropKey[] = [
  *  text (the suggested name) renames it too, as far as the new name is
  *  free; a rename rewrites the toolbar, title list and popups with it. */
 export function setCommandProp(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   key: CommandPropKey,
   value: string | boolean | null,
-): FormDoc {
+): WindowDoc {
   const place = findCommand(doc.commands, id);
   if (!place) return doc;
   const item = place.item;
@@ -447,11 +451,11 @@ export function setCommandProp(
 /** Bind one of a command's rows (COMMAND_BIND_KEYS) to a formula, one way;
  *  null unbinds it. A blank formula unbinds too. */
 export function setCommandBind(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   key: string,
   formula: string | null,
-): FormDoc {
+): WindowDoc {
   if (!COMMAND_BIND_KEYS.includes(key))
     throw new Error(`A command binds only ${COMMAND_BIND_KEYS.join(", ")}.`);
   const item = commandById(doc, id);
@@ -488,9 +492,9 @@ function hasToolbarLabels(
 }
 
 export function setToolbar(
-  doc: FormDoc,
+  doc: WindowDoc,
   toolbar: Omit<FormToolbarSpec, "labels"> & { labels: string },
-): FormDoc {
+): WindowDoc {
   if (!hasToolbarLabels(toolbar))
     throw new Error(`Toolbar labels are "icons" or "icons-and-text", not "${toolbar.labels}".`);
   const same =
@@ -513,9 +517,9 @@ export interface AddPopupOptions {
 export const NEW_POPUP_NAME = "popup";
 
 export function addPopup(
-  doc: FormDoc,
+  doc: WindowDoc,
   options: AddPopupOptions = {},
-): { doc: FormDoc; popup: PopupSpec } {
+): { doc: WindowDoc; popup: PopupSpec } {
   const name = options.name ?? freeCommandName(doc, NEW_POPUP_NAME);
   const reason = validateCommandName(doc, null, name);
   if (reason) throw new Error(reason);
@@ -527,11 +531,11 @@ export function addPopup(
   return { doc: { ...doc, popups: [...doc.popups, popup] }, popup };
 }
 
-export function deletePopup(doc: FormDoc, id: string): FormDoc {
+export function deletePopup(doc: WindowDoc, id: string): WindowDoc {
   return popupById(doc, id) ? { ...doc, popups: doc.popups.filter((p) => p.id !== id) } : doc;
 }
 
-export function setPopupItems(doc: FormDoc, id: string, items: readonly string[]): FormDoc {
+export function setPopupItems(doc: WindowDoc, id: string, items: readonly string[]): WindowDoc {
   const popup = popupById(doc, id);
   if (!popup) return doc;
   if (popup.items.length === items.length && popup.items.every((n, i) => n === items[i]))
@@ -540,7 +544,7 @@ export function setPopupItems(doc: FormDoc, id: string, items: readonly string[]
 }
 
 /** Rename a popup. Throws with a readable reason when the name is refused. */
-export function renamePopup(doc: FormDoc, id: string, name: string): FormDoc {
+export function renamePopup(doc: WindowDoc, id: string, name: string): WindowDoc {
   const popup = popupById(doc, id);
   if (!popup || popup.name === name) return doc;
   const reason = validateCommandName(doc, id, name);

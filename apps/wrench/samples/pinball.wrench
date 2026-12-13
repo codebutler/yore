@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Pinball
   description: Three balls, chargeable plunger, bumpers, slingshots, and live flippers.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_game
-forms:
+windows:
   - id: f_game
-    form:
+    window:
       name: Pinball
       width: 360
       height: 660
@@ -61,11 +61,10 @@ forms:
           text: SCORE 0    BALL 1 / 3
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
 
-      class Pinball is Form {
+      class Pinball is Window {
         _game as PinballGame
         formLoad(e as Any) {
           _game = PinballGame.new()

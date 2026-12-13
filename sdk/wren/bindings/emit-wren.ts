@@ -863,7 +863,7 @@ function propLines(
  *  `late<Name>_(…)` with every parameter, which makes the host object for
  *  an object already allocated. Wren runs a superclass's constructor only
  *  through an explicit `super(…)`, so a subclass whose own constructor does
- *  not call it (`class Note is Form { construct new(path) { … } }`) can make
+ *  not call it (`class Note is Window { construct new(path) { … } }`) can make
  *  its host object on first use with it instead. Each arity's constructor
  *  calls it, the defaults filled in. */
 function ctorLines(

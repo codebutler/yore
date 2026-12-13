@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Invaders
   description: Defend the desktop or playfield from a marching alien fleet.
@@ -17,9 +17,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_desktop
-    form:
+    window:
       name: InvadersDesktop
       width: 640
       height: 480
@@ -45,13 +45,12 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "system/program" for Program
       import "system/screen" for Screen, ScreenPointerEvent
 
-      class InvadersDesktop is Form {
+      class InvadersDesktop is Window {
         _game as InvadersGame
         formLoad(e as Any) {
           _game = InvadersGame.new(true)
@@ -76,7 +75,7 @@ forms:
         }
       }
   - id: f_window
-    form:
+    window:
       name: InvadersWindow
       text: Invaders
       width: 640
@@ -171,11 +170,10 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
 
-      class InvadersWindow is Form {
+      class InvadersWindow is Window {
         _game as InvadersGame
         formLoad(e as Any) {
           _game = InvadersGame.new(false)

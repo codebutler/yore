@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Serpent
   description: "Serpent on the desktop or in a window: dodge the walls, eat, grow, and beat your score."
@@ -17,9 +17,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_desk
-    form:
+    window:
       name: SerpentDesktop
       width: 640
       height: 480
@@ -42,16 +42,15 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window, WindowLoadEvent
       import "std/timers" for Timers
       import "system/program" for Program
 
-      class SerpentDesktop is Form {
+      class SerpentDesktop is Window {
         _game as SerpentGame
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _game = SerpentGame.new(true)
           Timers.every(110) {
             _game.tick()
@@ -74,7 +73,7 @@ forms:
         }
       }
   - id: f_window
-    form:
+    window:
       name: SerpentWindow
       text: Serpent
       width: 640
@@ -156,15 +155,14 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
-      import "gui/toolkit" for KeySample, PressSample, Button
+      import "gui/toolkit" for KeySample, PressSample, Button, Window, WindowLoadEvent
       import "std/timers" for Timers
 
-      class SerpentWindow is Form {
+      class SerpentWindow is Window {
         _game as SerpentGame
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _game = SerpentGame.new(false)
           sync_()
           Timers.every(110) {

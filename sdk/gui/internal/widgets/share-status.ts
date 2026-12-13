@@ -61,9 +61,9 @@ export class ShareStatus extends Widget {
    *
    * @example
    * ```wren
-   * import "gui/form" for Form
+   * import "gui/toolkit" for Window
    * import "gui/status" for ShareStatus
-   * class Jot is Form {
+   * class Jot is Window {
    *   showShare(chip) { chip.document(document) }
    * }
    * System.print(Jot is Class) //> true

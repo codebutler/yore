@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Bouncing Shapes
   description: "A Canvas animates: Update moves the balls, Paint draws every frame."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: BouncingShapes
       text: Bouncing Shapes
       width: 420
@@ -35,7 +35,7 @@ forms:
         props: {}
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
       import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
@@ -76,7 +76,7 @@ forms:
         }
       }
 
-      class BouncingShapes is Form {
+      class BouncingShapes is Window {
         _balls as List(of Ball)
         _spin as Num
         _frames as Num
@@ -88,7 +88,7 @@ forms:
 
         // Update moves the world; Paint only draws it, so the desktop may ask
         // for a Paint again (a theme change, a resize) without moving a thing.
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           var colors = [Color.accent, Color.share, Color.danger, Color.success, Color.warning]
           _balls = []
           for (i in 0...12) {

@@ -1,6 +1,6 @@
 import { fixturePromise } from "../../../std/testing/promise.ts";
 // The generated system/testing bindings over a fake runner context: what a
-// Wren test sees of TestRun, TestForm and TestApp. The real runner
+// Wren test sees of TestRun, TestWindow and TestApp. The real runner
 // (runner.ts) installs nothing page-wide: it binds context-bound copies of
 // these bindings into the test VM alone (context-bindings.ts).
 
@@ -39,8 +39,8 @@ function driverNamed(name: string, forms = new Map<string, FormDriver>()): FormD
   return driver;
 }
 
-test("TestForm.app crosses to Wren and opens another form", async () => {
-  const start = driverNamed("Form1");
+test("TestWindow.app crosses to Wren and opens another form", async () => {
+  const start = driverNamed("Window1");
   const cx: TestingContext = {
     fakes: createFakes({ strictDialogs: false, strictHttp: false }),
     snapshot: () => Promise.reject(new Error("no snapshots here")),
@@ -61,14 +61,14 @@ System.print(TestRun.start() == form)
     await tick();
     expect(vm.errors()).toEqual([]);
     expect(rc).toBe(0);
-    expect(vm.output().trim().split("\n")).toEqual(["Form1", "true", "About", "true"]);
+    expect(vm.output().trim().split("\n")).toEqual(["Window1", "true", "About", "true"]);
   } finally {
     await vm.dispose();
   }
 });
 
 test("testContextBindings: the VM's own test, NO_TEST when none, every static covered", async () => {
-  const start = driverNamed("Form1");
+  const start = driverNamed("Window1");
   let current: TestingContext | null = null;
   const scoped = testContextBindings(() => current);
   // Every static and static property the generated bindings have is wrapped.
@@ -104,7 +104,7 @@ System.print(FakeNet.chat.lines("lounge")[0].text)
 `);
     await tick();
     expect(rc).toBe(0);
-    expect(vm.output().trim().split("\n")).toEqual(["hi", "Form1", "hey"]);
+    expect(vm.output().trim().split("\n")).toEqual(["hi", "Window1", "hey"]);
     // Nothing page-wide: TypeScript outside the VM sees no test.
     expect(() => currentTest()).toThrow("only inside a running test");
   } finally {
@@ -112,7 +112,7 @@ System.print(FakeNet.chat.lines("lounge")[0].text)
   }
 });
 
-test("TestForm.paint crosses as a TestFrame whose queries are values", async () => {
+test("TestWindow.paint crosses as a TestFrame whose queries are values", async () => {
   const frame: FrameData = {
     commands: [
       {
@@ -143,7 +143,7 @@ test("TestForm.paint crosses as a TestFrame whose queries are values", async () 
     pixel: (x, y) => fixturePromise(() => [x, y, 0, 255]),
   };
   const start = {
-    ...driverNamed("Form1"),
+    ...driverNamed("Window1"),
     paint: () => fixturePromise(() => frame),
   } as unknown as FormDriver;
   const cx: TestingContext = {
@@ -183,10 +183,10 @@ System.print(f.commands[0]["op"])
   }
 });
 
-test("TestForm.pointer: the four-argument form presses left, the five-argument one names a button", async () => {
+test("TestWindow.pointer: the four-argument form presses left, the five-argument one names a button", async () => {
   const calls: unknown[][] = [];
   const start = {
-    ...driverNamed("Form1"),
+    ...driverNamed("Window1"),
     pointer: (...args: unknown[]) => fixturePromise(() => void calls.push(args)),
   } as unknown as FormDriver;
   const cx: TestingContext = {

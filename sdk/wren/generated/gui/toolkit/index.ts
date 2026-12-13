@@ -75,6 +75,7 @@ import { WidgetFocusChangeEvent } from "./WidgetFocusChangeEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
+import { WidgetOwnResizeEvent } from "./WidgetOwnResizeEvent.ts";
 import { WidgetDragEvent } from "./WidgetDragEvent.ts";
 import { CheckControlChangeEvent } from "./CheckControlChangeEvent.ts";
 import { TextControlValueEvent } from "./TextControlValueEvent.ts";
@@ -170,6 +171,7 @@ export {
   WidgetHoverChangeEvent,
   WidgetWheelEvent,
   WidgetResizeEvent,
+  WidgetOwnResizeEvent,
   WidgetDragEvent,
   CheckControlChangeEvent,
   TextControlValueEvent,
@@ -193,7 +195,7 @@ export {
   ListboxDismissEvent,
 };
 
-/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, MouseSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowLoadEvent, WindowUnloadEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
+/** `import "gui/toolkit" for Toolkit, Widget, Frame, Radio, Box, Button, Checkbox, CheckControl, TextControl, FormRow, Link, ListDetail, Style, SearchField, Spacer, TabbedPane, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, TextArea, Window, Menu, Text, Input, Listbox, SplitView, Length, ScreenBounds, ThemeColor, Rect, EventModifiers, PressSample, SelectEntry, WordSample, BoxShadow, OutsidePressSample, DragStartSample, DragOverSample, DropSample, DragEndSample, MouseSample, RightClickSample, ScrollSample, KeyStrokeSample, KeySample, HoverSample, PointerPressSample, TextRange, TextControlKeySample, PageSetup, WindowKeySample, WindowFrameRect, WindowFramePaperAppearance, WindowContextSample, NumericBounds, ListboxRowSample, ListboxDismissRequest, TextSelection, WindowFramePaperPalette, RgbColor, SelectOption, WidgetLinkEvent, WidgetEditCommandEvent, WidgetPointerEvent, WidgetFocusEvent, WidgetBlurEvent, WidgetFocusChangeEvent, WidgetHoverChangeEvent, WidgetWheelEvent, WidgetResizeEvent, WidgetOwnResizeEvent, WidgetDragEvent, CheckControlChangeEvent, TextControlValueEvent, TextControlInputEvent, TextControlEnterEvent, TextControlEscapeEvent, TextControlCommitEvent, TextControlBlurValueEvent, SearchFieldInputEvent, SearchFieldEnterEvent, SearchFieldEscapeEvent, TabbedPaneChangeEvent, WindowLoadEvent, WindowUnloadEvent, WindowCloseRequestEvent, WindowShowingChangeEvent, WindowSuspendedChangeEvent, WindowActiveChangeEvent, MenuOpenEvent, MenuClickEvent, ListboxDismissEvent` */
 export const MODULE = {
   path: "gui/toolkit",
   file: "sdk/gui/toolkit.ts",
@@ -271,6 +273,7 @@ export const MODULE = {
     WidgetHoverChangeEvent,
     WidgetWheelEvent,
     WidgetResizeEvent,
+    WidgetOwnResizeEvent,
     WidgetDragEvent,
     CheckControlChangeEvent,
     TextControlValueEvent,

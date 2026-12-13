@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Asteroids
   description: Pilot a ship through splitting rocks and hostile UFOs.
@@ -12,9 +12,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_window
-    form:
+    window:
       name: AsteroidsWindow
       text: Asteroids
       width: 640
@@ -118,11 +118,10 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
 
-      class AsteroidsWindow is Form {
+      class AsteroidsWindow is Window {
         _game as AsteroidsGame
         formLoad(e as Any) {
           _game = AsteroidsGame.new(false)

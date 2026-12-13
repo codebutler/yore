@@ -390,10 +390,10 @@ for (const thread of ["main", "worker"] as const) {
       const base = await prepare();
       const execution = `class Execution {
   static run() {
-var inner = Callbacks_.own_(Forms.Form1, Fn.new {
+var inner = Callbacks_.own_(Windows.Window1, Fn.new {
   Fiber.abort("inner failure")
 })
-var outer = Callbacks_.own_(Forms.Form1, Fn.new {
+var outer = Callbacks_.own_(Windows.Window1, Fn.new {
   ExecutionProbe.postFail()
   ExecutionProbe.keep {
     ${caught ? "System.print(Fiber.new { inner[1].call([]) }.try())\n    ExecutionProbe.done()" : "inner[1].call([])"}

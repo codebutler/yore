@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Hearts
   description: Hearts against three computer players; pass, score, shoot the moon and play to 100.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_game
-forms:
+windows:
   - id: f_game
-    form:
+    window:
       name: Hearts
       width: 768
       height: 600
@@ -76,7 +76,7 @@ forms:
           text: Mute
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
       import "gui/pictures" for CanvasPaintEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
@@ -86,7 +86,7 @@ forms:
       import "random" for Random
       import "@libraries/Card Table.wrench" for CardTable, PlayingCards
 
-      class Hearts is Form {
+      class Hearts is Window {
         _seats as Any
         _random as Any
         _table as Any

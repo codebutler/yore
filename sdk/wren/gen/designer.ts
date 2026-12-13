@@ -471,7 +471,7 @@ export function designRows(
         ? { step: defined(num("step"), 'num("step") must exist') }
         : {}),
       ...(kind === "color" && p.type.optional ? { theme: true } : {}),
-      ...(exclusive === "form" || exclusive === "container" ? { exclusive } : {}),
+      ...(exclusive === "window" || exclusive === "container" ? { exclusive } : {}),
       ...(kind === "text" && (format === "icon" || format === "tracks") ? { format } : {}),
       setter: defined(p.sugar.set, "p.sugar.set must exist"),
       reader: p.sugar.get,

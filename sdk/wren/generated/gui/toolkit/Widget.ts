@@ -33,6 +33,7 @@ import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
+import { WidgetOwnResizeEvent } from "./WidgetOwnResizeEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -3340,6 +3341,11 @@ export const Widget = defineClass("Widget", {
         coalesce: { per: "id" },
         docs: "A Wren block hears the newest size of each widget in a burst.",
       },
+    ),
+    OwnResize: event(
+      { e: t.value(WidgetOwnResizeEvent) },
+      "This widget's own laid-out size changed (never a descendant's).",
+      { coalesce: { per: "id" }, docs: "A Wren block hears the newest size in a burst." },
     ),
     Drag: event(
       { e: t.value(WidgetDragEvent) },

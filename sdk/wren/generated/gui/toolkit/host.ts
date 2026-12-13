@@ -1663,6 +1663,11 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
         });
       },
+      OwnResize: (fire) => {
+        o.onOwnResize((p0) => {
+          fire({ e: { type: p0.type, id: p0.id, width: p0.width, height: p0.height } });
+        });
+      },
       Drag: (fire) => {
         o.onDrag((p0) => {
           fire({

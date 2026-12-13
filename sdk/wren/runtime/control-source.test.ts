@@ -16,7 +16,7 @@ import {
   setCode,
   setFormProp,
   setProp,
-  type FormDoc,
+  type WindowDoc,
 } from "./form-model.ts";
 import { surfaceImageParts } from "./print-view.ts";
 import {
@@ -72,7 +72,7 @@ function laidOut(root: Widget, widget: Widget, frame: Widget) {
 }
 
 /** A SplitView with a Fill-width Input in its second pane. */
-function slotFillForm(): FormDoc {
+function slotFillForm(): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "SplitView", {
     rect: { x: 0, y: 0, width: 300, height: 200 },
@@ -87,12 +87,12 @@ function slotFillForm(): FormDoc {
   return setProp(doc, "c_in", "widthSizing", "fill");
 }
 
-const FORM1 = `import "gui/form" for Form
-class Form1 is Form {
+const FORM1 = `import "gui/toolkit" for Window
+class Window1 is Window {
 }
 `;
 
-function run(doc: FormDoc) {
+function run(doc: WindowDoc) {
   return startTestRun(replaceForm(blankProject(), "f_1", setCode(doc, FORM1)));
 }
 
@@ -105,13 +105,13 @@ describe("the emitted source", () => {
     }).doc;
     doc = setProp(doc, "c_ok", "text", "100% sure");
     const source = buildClassSource({
-      name: "Form1",
+      name: "Window1",
       kind: "form",
       controls: doc.controls,
       frame: { width: 400, height: 300 },
       backColor: null,
     });
-    expect(source).toContain("class Form1__Build_ {");
+    expect(source).toContain("class Window1__Build_ {");
     // The stored text, as a Wren string (its % escaped), on the generated class.
     expect(source).toContain(
       'WrenchWButton_.new().minW(0).minH(0).overflow("hidden").nowrap().text("100\\% sure")',
@@ -140,7 +140,7 @@ describe("the emitted source", () => {
       }).doc;
       if (selectable !== undefined) doc = setProp(doc, "c_list", "rowsSelectable", selectable);
       const source = buildClassSource({
-        name: "Form1",
+        name: "Window1",
         kind: "form",
         controls: doc.controls,
         frame: { width: 400, height: 300 },
@@ -170,7 +170,7 @@ describe("the emitted source", () => {
       controls: ownControls(controls),
       frame: { width: 400, height: 300 },
       root: "root",
-      formName: "Form1",
+      formName: "Window1",
       controlId: (id) => `"${id}"`,
       made: "made",
       self: "form",
@@ -199,10 +199,10 @@ describe("on the VM", () => {
       expect([sample.get("c_ok", "left"), sample.get("c_ok", "top")]).toEqual([10, 20]);
       const r1 = sample.widget("c_r1");
       const r2 = sample.widget("c_r2");
-      expect(r1.state.control.group).toBe("wrench-Form1-form");
+      expect(r1.state.control.group).toBe("wrench-Window1-form");
       expect(r2.state.control.group).toBe(r1.state.control.group);
       // Built by the form's Wren, in Tab order.
-      expect(sample.controls("Form1")).toEqual(["c_ok", "c_r1", "c_r2"]);
+      expect(sample.controls("Window1")).toEqual(["c_ok", "c_r1", "c_r2"]);
     } finally {
       await sample.vm.dispose();
     }
@@ -221,9 +221,9 @@ describe("on the VM", () => {
     try {
       expect(sample.vm.errors()).toEqual([]);
       const group = (id: string) => sample.widget(id).state.control.group;
-      expect(group("c_r1")).toBe("wrench-Form1-c_frame");
+      expect(group("c_r1")).toBe("wrench-Window1-c_frame");
       expect(group("c_r2")).toBe(group("c_r1"));
-      expect(group("c_r3")).toBe("wrench-Form1-form");
+      expect(group("c_r3")).toBe("wrench-Window1-form");
     } finally {
       await sample.vm.dispose();
     }
@@ -233,7 +233,7 @@ describe("on the VM", () => {
     const sample = await run(slotFillForm());
     try {
       expect(sample.vm.errors()).toEqual([]);
-      const box = sample.formBox("Form1");
+      const box = sample.formBox("Window1");
       const input = sample.widget("c_in");
       const pane = input.parent as Widget;
       // No slot size yet: at its rectangle, Fixed at its width — not
@@ -267,11 +267,11 @@ describe("a set of exclusive options is a declaration", () => {
       'control-source.test.ts:227: expected DESIGNER_CONTROLS.find((d) => d.widget === "Radio")',
     );
     const choice = { ...radio, widget: "Choice", exclusiveGroup: "join" };
-    expect(exclusiveGroupCalls(choice, "wrench-Form1-c_frame")).toEqual([
-      '.join("wrench-Form1-c_frame")',
+    expect(exclusiveGroupCalls(choice, "wrench-Window1-c_frame")).toEqual([
+      '.join("wrench-Window1-c_frame")',
     ]);
     const { exclusiveGroup: _, ...plain } = radio;
-    expect(exclusiveGroupCalls(plain, "wrench-Form1-form")).toEqual([]);
+    expect(exclusiveGroupCalls(plain, "wrench-Window1-form")).toEqual([]);
   });
 });
 
@@ -379,7 +379,7 @@ describe("a file's values are values, never source", () => {
     try {
       expect(sample.vm.errors()).toEqual([]);
       expect(sample.vm.output()).toBe("");
-      expect(await sample.vm.interpret("System.print(Forms.Form1.part.caption)")).toBe(2);
+      expect(await sample.vm.interpret("System.print(Windows.Window1.part.caption)")).toBe(2);
       expect(
         sample.vm
           .errors()

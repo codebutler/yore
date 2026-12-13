@@ -2962,6 +2962,9 @@ class Widget is WidgetNode {
   // size of a descendant that is watched too: the sample's `id` says whose.
   onResize(fn as Fn(WidgetResizeEvent))
 
+  // This widget's own laid-out size changed (never a descendant's).
+  onOwnResize(fn as Fn(WidgetOwnResizeEvent))
+
   // Something is being dragged over the widget, or was dropped on it.
   onDrag(fn as Fn(WidgetDragEvent))
 }
@@ -6203,6 +6206,24 @@ class WidgetWheelEvent(of T as Widget) {
 
 // What a Widget's Resize event carries.
 class WidgetResizeEvent(of T as Widget) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // The width, in pixels.
+  width as Num
+
+  // The height, in pixels.
+  height as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Widget's OwnResize event carries.
+class WidgetOwnResizeEvent(of T as Widget) {
   // The kind of event.
   type as String
 

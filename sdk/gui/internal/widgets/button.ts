@@ -385,7 +385,7 @@ export class Button extends Widget {
    * nothing else took the key (a button or a multi-line field with the
    * focus keeps its own Enter). One per window; the first one wins.
    *
-   * @wren-design label=Default exclusive=form
+   * @wren-design label=Default exclusive=window
    * @example
    * ```wren
    * import "gui/toolkit" for Button
@@ -406,7 +406,7 @@ export class Button extends Widget {
    * Makes the button its window's cancel button: Escape presses it when
    * nothing else took the key. One per window; the first one wins.
    *
-   * @wren-design label=Cancel exclusive=form
+   * @wren-design label=Cancel exclusive=window
    */
   cancelButton(on: boolean): this {
     return this.#windowAction("cancel", on);

@@ -52,19 +52,19 @@ export const TEMPLATES: readonly TemplateEntry[] = [
   {
     id: "blank",
     title: "Blank Project",
-    description: "An empty project. Add a form, module, or run target when you need it.",
+    description: "An empty project. Add a window, module, or run target when you need it.",
     icon: "plus-box",
   },
   {
     id: "form",
-    title: "Form App",
-    description: "One empty form, ready for controls and code.",
+    title: "Window App",
+    description: "One empty window, ready for controls and code.",
     icon: "window-frame",
   },
   {
     id: "code",
     title: "Code Only",
-    description: "No forms: Main.run() builds its windows in code.",
+    description: "No designed windows: Main.run() builds its windows in code.",
     icon: "file-text",
   },
   {

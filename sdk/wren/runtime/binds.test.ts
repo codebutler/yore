@@ -14,7 +14,7 @@ import {
   serializeForm,
   setBind,
   setCode,
-  type FormDoc,
+  type WindowDoc,
 } from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { addCommand } from "./command-model.ts";
@@ -40,7 +40,7 @@ const done: TrayItemSpec = {
   props: {},
 };
 
-function fixture(): FormDoc {
+function fixture(): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "Text", { rect: { x: 10, y: 10 }, id: "c_label", name: "status" }).doc;
   doc = addControl(doc, "Checkbox", { rect: { x: 10, y: 40 }, id: "c_box", name: "doneBox" }).doc;
@@ -101,7 +101,7 @@ describe("the generated base class", () => {
     ]);
     const source = formBaseSource({
       id: "f_1",
-      name: "Form1",
+      name: "Window1",
       handlers: [],
       objects: doc.controls.map((c) => ({ id: c.id, name: c.name })),
       tray: doc.tray,
@@ -119,8 +119,8 @@ describe("the generated base class", () => {
 describe("a cycle", () => {
   test("two formulas reading each other abort the run with the cycle's path (F16 § 2.4)", async () => {
     let p = blankProject();
-    const doc: FormDoc = {
-      ...setCode(fixture(), 'import "gui/form" for Form\nclass Form1 is Form {\n}\n'),
+    const doc: WindowDoc = {
+      ...setCode(fixture(), 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n'),
       tray: [
         { id: "t_a", kind: "Computed", name: "a", formula: "b.value + 1", props: {} },
         { id: "t_b", kind: "Computed", name: "b", formula: "a.value + 1", props: {} },
@@ -143,9 +143,9 @@ describe("on the VM", () => {
     doc = setBind(doc, "c_box", "checked", { formula: "done", twoWay: true });
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("load: %(status.text) %(doneBox.checked)") }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("load: %(status.text) %(doneBox.checked)") }
   bump() { count.set(count.value + 1) }
 }
 `,
@@ -156,18 +156,18 @@ class Form1 is Form {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("load: 2 left false\n");
       expect(run.get("status", "text")).toBe("2 left");
-      await run.vm.interpret("Forms.Form1.bump()");
+      await run.vm.interpret("Windows.Window1.bump()");
       expect(run.get("status", "text")).toBe("3 left");
       // Two-way: the cell drives the box (the box's own Change writing the
       // cell back is std/signal's link_, F16.1; the headless run has no
       // pointer to tick a designed box with).
-      await run.vm.interpret("Forms.Form1.done.set(true)");
+      await run.vm.interpret("Windows.Window1.done.set(true)");
       expect(run.get("doneBox", "checked")).toBe(true);
-      await run.vm.interpret("Forms.Form1.done.set(false)");
+      await run.vm.interpret("Windows.Window1.done.set(false)");
       expect(run.get("doneBox", "checked")).toBe(false);
       expect(run.vm.errors()).toEqual([]);
       // Unload disposes the root with the tray.
-      await run.vm.interpret("Forms.Form1.close()");
+      await run.vm.interpret("Windows.Window1.close()");
       expect(run.vm.errors()).toEqual([]);
     } finally {
       await run.vm.dispose();
@@ -207,20 +207,20 @@ describe("a command's rows", () => {
     ).toEqual({
       formula: "count.value > 2",
     });
-    doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
+    doc = setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n');
     p = replaceForm(p, "f_1", doc);
     const run = await startRun(wireByName(p));
     const read = async () => {
       run.vm.reset();
       await run.vm.interpret(
-        'Fn.new {|c| System.print("%(c.isEnabled()) %(c.isChecked()) %(c.getLabel()) %(c.getIcon())") }.call(Forms.Form1.send)',
+        'Fn.new {|c| System.print("%(c.isEnabled()) %(c.isChecked()) %(c.getLabel()) %(c.getIcon())") }.call(Windows.Window1.send)',
       );
       return run.vm.output().trim();
     };
     try {
       expect(run.vm.errors()).toEqual([]);
       expect(await read()).toBe("false false Send 2 null");
-      await run.vm.interpret("Forms.Form1.count.set(3)\nForms.Form1.done.set(true)");
+      await run.vm.interpret("Windows.Window1.count.set(3)\nWindows.Window1.done.set(true)");
       expect(run.vm.errors()).toEqual([]);
       expect(await read()).toBe("true true Stop close");
       expect(run.vm.errors()).toEqual([]);

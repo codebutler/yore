@@ -9,7 +9,7 @@ a script pause and resume. You write Wren in three places:
   time. See [Scribe help](help://app:scribe).
 - **Wrench** — a form designer. You draw a window, then write the Wren that
   runs when its buttons are clicked. See [Wrench help](help://app:wrench).
-  A form is a [Form](help://ref:gui/form:Form) and its controls are the
+  A designed window is a [Window](help://ref:gui/toolkit:Window) and its controls are the
   toolkit's widgets ([gui/toolkit](help://ref:gui/toolkit)), the same classes
   any script can build a window from.
 - **Droplets** — small Wren apps that live on the desktop. A Wren script
@@ -76,7 +76,7 @@ script imports what it uses, `import "system/files" for Files`: files
 [Runtime](help://ref:wren/builtin:Runtime)).
 
 **A Wrench program** is written against the same library: its forms are
-[Form](help://ref:gui/form:Form), its controls and menus the toolkit's
+[Window](help://ref:gui/toolkit:Window), its controls and menus the toolkit's
 [widgets](help://ref:gui/toolkit) and [Menu](help://ref:gui/toolkit:Menu).
 What Wrench adds — methods the project file wires to a control's events
 (`button1Click(e as PressSample(of Button))`), the designer's own

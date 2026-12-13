@@ -31,7 +31,7 @@ test("addControl: a control below the others, named or the Toolbox's next name; 
     "There is no control type Spaceship.",
   );
   expect(fails(() => addControl(project, { type: "Button", form: "Nope" }))).toBe(
-    "The project has no form Nope. Its forms are Form1.",
+    "The project has no form Nope. Its forms are Window1.",
   );
 });
 
@@ -44,7 +44,7 @@ test("setProperty: a control's or the form's, checked like the Properties window
   addControl(project, { type: "Button", name: "ok" });
   setProperty(project, { object: "ok", property: "text", value: "OK" });
   setProperty(project, { property: "text", value: "Hello" });
-  setProperty(project, { object: "Form1", property: "width", value: 400 });
+  setProperty(project, { object: "Window1", property: "width", value: 400 });
   expect(form.doc.get().controls[0].props.text).toBe("OK");
   expect(form.doc.get().form.text).toBe("Hello");
   expect(form.doc.get().form.width).toBe(400);
@@ -54,7 +54,7 @@ test("setProperty: a control's or the form's, checked like the Properties window
     fails(() => {
       setProperty(project, { object: "nope", property: "text", value: 1 });
     }),
-  ).toBe("Form1 has no control nope.");
+  ).toBe("Window1 has no control nope.");
   expect(
     fails(() => {
       setProperty(project, { object: "ok", property: "colour", value: "red" });

@@ -1074,7 +1074,9 @@ export class WidgetNode {
   /** Something a snapshot of this node holds changed: its own state or its
    *  child list. Every ancestor's snapshot holds it too. */
   #staleSnapshot(): void {
-    for (let node: WidgetNode | null = this; node !== null && node.#snapshot; node = node.parent)
+    if (!this.#snapshot) return;
+    this.#snapshot = null;
+    for (let node = this.parent; node !== null && node.#snapshot; node = node.parent)
       node.#snapshot = null;
   }
 
@@ -1977,7 +1979,8 @@ export class WidgetNode {
     this.#staleSnapshot();
     if (existing >= 0) this.childNodes.splice(existing, 1);
     const at = Math.max(0, Math.min(index, this.childNodes.length));
-    this.childNodes.splice(at, 0, child);
+    if (at === this.childNodes.length) this.childNodes.push(child);
+    else this.childNodes.splice(at, 0, child);
     child.parent = this;
     if (oldParent !== this) child.#resolveSizing();
 
@@ -2026,9 +2029,17 @@ export class WidgetNode {
       return this;
     const incoming = children.filter((child) => child.parent !== this);
     if (this._root?.hasSnapshotAdmission()) {
+      let ancestors: Set<WidgetNode> | null = null;
       for (const child of children) {
         if (!live(child)) return this;
-        if (child === this || child.contains(this)) throw new Error("widget cycle");
+        if (child === this) throw new Error("widget cycle");
+        if (child.parent !== this && child.childNodes.length > 0) {
+          if (ancestors === null) {
+            ancestors = new Set();
+            for (let cur = this.parent; cur; cur = cur.parent) ancestors.add(cur);
+          }
+          if (ancestors.has(child)) throw new Error("widget cycle");
+        }
       }
       // Reject the complete proposed list before removing any accepted child.
       // Children already attached here were admitted on their first attach.
@@ -2050,8 +2061,7 @@ export class WidgetNode {
         const removingSet = new Set(removing);
         for (const child of removing) {
           if (child.parent !== this) continue;
-          if ((this._root ?? this._detachedRoot)?.cancelInput(child))
-            this.#childBatch?.admitted.clear();
+          if ((this._root ?? this._detachedRoot)?.cancelInput(child)) batch.admitted.clear();
         }
         const detached: WidgetNode[] = [];
         let kept = 0;
@@ -2689,11 +2699,17 @@ export class WidgetNode {
       if (index >= 0) parent.childNodes.splice(index, 1);
       root?.unindexSubtree(this);
       parent.#queueChildren();
+    } else {
+      root?.unindexSubtree(this);
     }
-    while (this.childNodes.length) {
-      const child = this.childNodes[0];
-      if (!child) break;
-      child.dispose();
+    if (this.childNodes.length) {
+      this.#staleSnapshot();
+      while (this.childNodes.length) {
+        const child = this.childNodes.shift();
+        if (!child) break;
+        if (child.parent === this) child.parent = null;
+        child.dispose();
+      }
     }
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;
@@ -3102,6 +3118,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #requestedFocus: { readonly id: WidgetId; readonly preventScroll: boolean } | null = null;
   #cancelRequestedFocus: (() => void) | null = null;
   #coalesced = new Map<string, PendingRenderPatch>();
+  #coalescedIds = new Set<WidgetId>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
   // cancels them. Mark those releases by identity and compact once per flush;
@@ -4462,7 +4479,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
       this.#buttonKeyOperations.delete(patch.id);
-      if (this.#coalesced.size) {
+      if (this.#coalescedIds.delete(patch.id)) {
         const prefix = `${String(patch.id)}:`;
         this.#coalesced.delete(`${prefix}layout`);
         this.#coalesced.delete(`${prefix}paint`);
@@ -4485,8 +4502,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       patch.type === "interactions"
     ) {
       const key = `${String(patch.id)}:${patch.type}`;
+      this.#coalescedIds.add(patch.id);
       this.#coalesced.set(key, coalesceStatePatch(this.#coalesced.get(key), patch));
     } else if (patch.type === "snapshotChildren" || patch.type === "children") {
+      this.#coalescedIds.add(patch.id);
       this.#coalesced.set(`${String(patch.id)}:children`, patch);
     } else {
       this.#ordered.push(patch);
@@ -4563,6 +4582,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           ? this.#ordered.filter((patch) => !cancelledReleases.has(patch))
           : this.#ordered;
         this.#coalesced = new Map();
+        this.#coalescedIds = new Set();
         this.#childrenSources = new Map();
         this.#ordered = [];
         this.#orderedReleases = new Map();

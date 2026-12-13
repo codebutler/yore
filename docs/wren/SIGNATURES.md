@@ -4330,6 +4330,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onDragEnd(_)` → `gui/toolkit.Widget.onDragEnd` — `onDragEnd(fn as Fn(DragEndSample))`. A drag of the widget ended: e.dropped says whether something took it, e.target what.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
+- `onOwnClick(_)` → `gui/toolkit.Widget.onOwnClick` — `onOwnClick(fn as Fn(PressSample))`. The user clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.
+- `onOwnDoubleClick(_)` → `gui/toolkit.Widget.onOwnDoubleClick` — `onOwnDoubleClick(fn as Fn(PressSample))`. The user double-clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.
+- `onOwnMouseDown(_)` → `gui/toolkit.Widget.onOwnMouseDown` — `onOwnMouseDown(fn as Fn(MouseSample))`. A mouse button went down directly on this widget (not a descendant, and not during a drag).
+- `onOwnMouseUp(_)` → `gui/toolkit.Widget.onOwnMouseUp` — `onOwnMouseUp(fn as Fn(MouseSample))`. A mouse button came up directly on this widget (not a descendant, and not during a drag).
+- `onOwnMouseMove(_)` → `gui/toolkit.Widget.onOwnMouseMove` — `onOwnMouseMove(fn as Fn(MouseSample))`. The mouse moved directly over this widget (not a descendant, and not during a drag).
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
 - `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.
 - `onOwnScroll(_)` → `gui/toolkit.Widget.onOwnScroll` — `onOwnScroll(fn as Fn(ScrollSample))`. This widget's own scroll changed. Descendant scrolls are ignored.
@@ -5196,6 +5201,22 @@ A drag of the widget ended.
 - `target` — `target as Widget or Null`. The widget it was dropped on (null when nothing took it).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## MouseSample (value, import "gui/toolkit")
+
+A mouse button going down or up, or the mouse moving, over a widget.
+
+- `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
+- `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `x` — `x as Num`. Where the pointer is, in pixels from the widget's left edge.
+- `y` — `y as Num`. Where the pointer is, in pixels from the widget's top edge.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+
 ## RightClickSample (value, import "gui/toolkit")
 
 A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held.
@@ -5259,22 +5280,6 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
-
-## MouseSample (value, import "gui/toolkit")
-
-A mouse button going down or up, or the mouse moving, over a widget.
-
-- `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
-- `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
-- `x` — `x as Num`. Where the pointer is, in pixels from the widget's left edge.
-- `y` — `y as Num`. Where the pointer is, in pixels from the widget's top edge.
-- `shift` — `shift as Bool`. Whether Shift was held.
-- `ctrl` — `ctrl as Bool`. Whether Control was held.
-- `alt` — `alt as Bool`. Whether Alt (Option) was held.
-- `meta` — `meta as Bool`. Whether Meta (Command) was held.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## HoverSample (value, import "gui/toolkit")
 

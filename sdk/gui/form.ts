@@ -30,12 +30,9 @@
 
 import type { JsonValue } from "../std/json-value.ts";
 import type { WidgetEventResponse } from "../platform/renderer/types.ts";
-import { flagLog } from "../platform/perf-debug.ts";
-import { dragging } from "./internal/drag-drop.ts";
 import { Window, type WindowOptions } from "./internal/widgets/window.ts";
 import {
   Widget,
-  deliverMouseSample,
   type MouseSample,
   type PressSample,
   type ResizeSample,
@@ -44,7 +41,6 @@ import {
 /** A window that loads once, shows (or shows as a dialog) and closes. */
 export class Form extends Window {
   #surface: Widget | null = null;
-  #surfacePress = false;
   readonly #click: (
     | ((sample: PressSample) => WidgetEventResponse)
     | ((sample: PressSample) => void)
@@ -71,40 +67,24 @@ export class Form extends Window {
    */
   formSurface(widget: Widget): this {
     this.#surface = widget;
-    widget.onPointer((event) => {
+    widget.onOwnMouseDown((sample) => {
       if (this.#surface !== widget) return;
-      const own = event.id === widget.id;
-      flagLog(
-        "yore.gui.formSurfaceDebug",
-        "form-surface",
-        own ? (event.phase === "down" ? "armed" : "counted") : "not-own",
-        event.id,
-      );
-      if (event.phase === "down") this.#surfacePress = own;
-      if (dragging(widget)) return;
-      if (!own || !this.#mouse.has(event.phase as "down" | "up" | "move")) return;
-      if (event.phase !== "down" && event.phase !== "up" && event.phase !== "move") return;
-      return deliverMouseSample(event, event.phase, event.bounds, (sample) => {
-        for (const handler of this.#mouse.get(event.phase as "down" | "up" | "move") ?? [])
-          handler(sample);
-      });
+      for (const handler of this.#mouse.get("down") ?? []) handler(sample);
     });
-    widget.onClick((event) => {
-      if (this.#surface !== widget || !this.#surfacePress || event.id !== widget.id) return;
-      const sample = {
-        ...event,
-        x: Math.round(event.clientX - event.bounds.left),
-        y: Math.round(event.clientY - event.bounds.top),
-      };
+    widget.onOwnMouseUp((sample) => {
+      if (this.#surface !== widget) return;
+      for (const handler of this.#mouse.get("up") ?? []) handler(sample);
+    });
+    widget.onOwnMouseMove((sample) => {
+      if (this.#surface !== widget) return;
+      for (const handler of this.#mouse.get("move") ?? []) handler(sample);
+    });
+    widget.onOwnClick((sample) => {
+      if (this.#surface !== widget) return;
       for (const handler of this.#click) void handler(sample);
     });
-    widget.onDoubleClick((event) => {
-      if (this.#surface !== widget || !this.#surfacePress || event.id !== widget.id) return;
-      const sample = {
-        ...event,
-        x: Math.round(event.clientX - event.bounds.left),
-        y: Math.round(event.clientY - event.bounds.top),
-      };
+    widget.onOwnDoubleClick((sample) => {
+      if (this.#surface !== widget) return;
       for (const handler of this.#doubleClick) void handler(sample);
     });
     return this;

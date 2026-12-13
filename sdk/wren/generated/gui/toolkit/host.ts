@@ -1317,6 +1317,114 @@ export const membersWidget = (o: M.Widget): ClassImpl<typeof D.Widget> => {
           });
         });
       },
+      OwnClick: (fire) => {
+        o.onOwnClick((p0) => {
+          fire({
+            e: {
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
+              pointerType: nul(p0.pointerType),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+            },
+          });
+        });
+      },
+      OwnDoubleClick: (fire) => {
+        o.onOwnDoubleClick((p0) => {
+          fire({
+            e: {
+              id: p0.id,
+              type: p0.type,
+              button: p0.button,
+              clientX: p0.clientX,
+              clientY: p0.clientY,
+              clickCount: p0.clickCount,
+              activatedWindow: p0.activatedWindow,
+              pointerType: nul(p0.pointerType),
+              bounds: p0.bounds,
+              modifiers: p0.modifiers,
+              left: p0.left,
+              top: p0.top,
+              right: p0.right,
+              bottom: p0.bottom,
+              width: p0.width,
+              height: p0.height,
+              x: p0.x,
+              y: p0.y,
+              ctrl: p0.ctrl,
+              meta: p0.meta,
+              alt: p0.alt,
+              shift: p0.shift,
+            },
+          });
+        });
+      },
+      OwnMouseDown: (fire) => {
+        o.onOwnMouseDown((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      OwnMouseUp: (fire) => {
+        o.onOwnMouseUp((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
+      OwnMouseMove: (fire) => {
+        o.onOwnMouseMove((p0) => {
+          fire({
+            e: {
+              button: nul(p0.button),
+              buttons: [...p0.buttons],
+              x: p0.x,
+              y: p0.y,
+              shift: p0.shift,
+              ctrl: p0.ctrl,
+              alt: p0.alt,
+              meta: p0.meta,
+            },
+          });
+        });
+      },
       RightClick: (fire) => {
         o.onRightClick((p0) => {
           fire({

@@ -2886,6 +2886,28 @@ class Widget is WidgetNode {
   // The user double-clicked the widget.
   onDoubleClick(fn as Fn(PressSample))
 
+  // The user clicked directly on this widget (not a descendant) for a press
+  // that began on this widget itself. Coordinates `x`/`y` are relative to
+  // this widget's bounds.
+  onOwnClick(fn as Fn(PressSample))
+
+  // The user double-clicked directly on this widget (not a descendant) for a
+  // press that began on this widget itself. Coordinates `x`/`y` are relative
+  // to this widget's bounds.
+  onOwnDoubleClick(fn as Fn(PressSample))
+
+  // A mouse button went down directly on this widget (not a descendant, and
+  // not during a drag).
+  onOwnMouseDown(fn as Fn(MouseSample))
+
+  // A mouse button came up directly on this widget (not a descendant, and not
+  // during a drag).
+  onOwnMouseUp(fn as Fn(MouseSample))
+
+  // The mouse moved directly over this widget (not a descendant, and not
+  // during a drag).
+  onOwnMouseMove(fn as Fn(MouseSample))
+
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
 
@@ -5471,6 +5493,46 @@ class DragEndSample(of T as Widget) {
   source as T or Null
 }
 
+// A mouse button going down or up, or the mouse moving, over a widget.
+class MouseSample(of T as Widget) {
+  // The button that went down or up (null for a move).
+  button as "left" or "middle" or "right" or Null
+
+  // The buttons held down.
+  buttons as List(of "left" or "middle" or "right")
+
+  // Where the pointer is, in pixels from the widget's left edge.
+  x as Num
+
+  // Where the pointer is, in pixels from the widget's top edge.
+  y as Num
+
+  // Whether Shift was held.
+  shift as Bool
+
+  // Whether Control was held.
+  ctrl as Bool
+
+  // Whether Alt (Option) was held.
+  alt as Bool
+
+  // Whether Meta (Command) was held.
+  meta as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Stops what the press does by default (the click it would make, the focus
+  // it would move). From Wren it is recorded, and the embedder that runs the
+  // handler honours it after the handler returns.
+  preventDefault()
+
+  // Stops the event reaching the widgets around this one. From Wren it is
+  // recorded, and the embedder that runs the handler honours it after the
+  // handler returns.
+  consume()
+}
+
 // A right-click: where it happened (x, y), the widget's bounds, and the
 // modifier keys held.
 class RightClickSample(of T as Widget) {
@@ -5622,46 +5684,6 @@ class KeySample(of T as Widget) {
   // Stops the key reaching the widgets around this one. From Wren, prevents a
   // held key's default and commands until the block first waits or for one
   // second. Handlers already reached still run.
-  consume()
-}
-
-// A mouse button going down or up, or the mouse moving, over a widget.
-class MouseSample(of T as Widget) {
-  // The button that went down or up (null for a move).
-  button as "left" or "middle" or "right" or Null
-
-  // The buttons held down.
-  buttons as List(of "left" or "middle" or "right")
-
-  // Where the pointer is, in pixels from the widget's left edge.
-  x as Num
-
-  // Where the pointer is, in pixels from the widget's top edge.
-  y as Num
-
-  // Whether Shift was held.
-  shift as Bool
-
-  // Whether Control was held.
-  ctrl as Bool
-
-  // Whether Alt (Option) was held.
-  alt as Bool
-
-  // Whether Meta (Command) was held.
-  meta as Bool
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-
-  // Stops what the press does by default (the click it would make, the focus
-  // it would move). From Wren it is recorded, and the embedder that runs the
-  // handler honours it after the handler returns.
-  preventDefault()
-
-  // Stops the event reaching the widgets around this one. From Wren it is
-  // recorded, and the embedder that runs the handler honours it after the
-  // handler returns.
   consume()
 }
 

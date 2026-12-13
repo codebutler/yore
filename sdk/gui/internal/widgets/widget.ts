@@ -3696,6 +3696,92 @@ export class Widget extends WidgetNode {
     });
   }
 
+  #ownPressArmed = false;
+  #ownPressTracked = false;
+
+  #trackOwnPress(): void {
+    if (this.#ownPressTracked) return;
+    this.#ownPressTracked = true;
+    this.onPointer((event) => {
+      if (event.phase === "down") this.#ownPressArmed = event.id === this.id;
+    });
+  }
+
+  /**
+   * The user clicked directly on this widget (not a descendant) for a press
+   * that began on this widget itself. Coordinates `x`/`y` are relative to this
+   * widget's bounds.
+   */
+  onOwnClick(
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
+  ): this {
+    this.#trackOwnPress();
+    return this.onClick((event) => {
+      if (!this.#ownPressArmed || event.id !== this.id) return;
+      return handler({
+        ...event,
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
+      });
+    });
+  }
+
+  /**
+   * The user double-clicked directly on this widget (not a descendant) for a
+   * press that began on this widget itself. Coordinates `x`/`y` are relative
+   * to this widget's bounds.
+   */
+  onOwnDoubleClick(
+    handler:
+      | ((sample: PressSample) => WidgetEventResponse)
+      | ((sample: PressSample) => void)
+      | ((sample: PressSample) => Promise<void>),
+  ): this {
+    this.#trackOwnPress();
+    return this.onDoubleClick((event) => {
+      if (!this.#ownPressArmed || event.id !== this.id) return;
+      return handler({
+        ...event,
+        x: Math.round(event.clientX - event.bounds.left),
+        y: Math.round(event.clientY - event.bounds.top),
+      });
+    });
+  }
+
+  /** A mouse button went down directly on this widget (not a descendant, and
+   *  not during a drag). */
+  onOwnMouseDown(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("down", handler);
+  }
+
+  /** A mouse button came up directly on this widget (not a descendant, and
+   *  not during a drag). */
+  onOwnMouseUp(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("up", handler);
+  }
+
+  /**
+   * The mouse moved directly over this widget (not a descendant, and not
+   * during a drag).
+   *
+   * A Wren block hears the newest of a burst of moves.
+   *
+   * @wren-coalesce
+   */
+  onOwnMouseMove(handler: (e: MouseSample) => void): this {
+    return this.#onOwnMouse("move", handler);
+  }
+
+  #onOwnMouse(phase: "down" | "up" | "move", handler: (e: MouseSample) => void): this {
+    return this.onPointer((event) => {
+      if (event.id !== this.id || event.phase !== phase || dragging(this)) return;
+      return deliverMouseSample(event, phase, event.bounds, handler);
+    });
+  }
+
   /** The user right-clicked the widget (or pressed the menu key on it). */
   onRightClick(
     handler:

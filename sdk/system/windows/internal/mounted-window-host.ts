@@ -8,11 +8,7 @@ import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../wind
 import { mountBuiltWindow } from "../mount.ts";
 import { resolveDialogMountPresentation } from "./sheet-reachability.ts";
 import { windowDeparture } from "./window-departures.ts";
-import {
-  closeWindowPresentation,
-  hasWindowPresentation,
-  setDialogDismiss,
-} from "./window-presentation-state.ts";
+import { closeWindowPresentation, hasWindowPresentation } from "./window-presentation-state.ts";
 
 declare const console: Omit<typeof globalThis.console, "warn"> & {
   warn(...args: unknown[]): unknown;
@@ -62,16 +58,12 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
       { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
     ) {
       options.beforePresent?.();
-      if (sheet || modal) {
-        setDialogDismiss(win, () => {
-          windowSystem(win).pressCloseBox();
-        });
-      }
       const frame = widgetKernel(windowFrameNode(win)).state.content.windowFrame;
       const isDialogFrame = !!frame?.dialog;
+      const hasFrameSize = typeof frame?.width === "number" || typeof frame?.height === "number";
       const sizing = bodySize
         ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-        : isDialogFrame
+        : isDialogFrame || hasFrameSize
           ? {
               ...(typeof frame.width === "number" ? { width: frame.width } : {}),
               ...(typeof frame.height === "number" ? { height: frame.height } : {}),
@@ -83,17 +75,14 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
           title: win.name(),
           label: title,
           ...sizing,
-          ...(isDialogFrame
-            ? {
-                dialog: frame.dialog,
-                noResize: frame.noResize,
-                noActivate: frame.noActivate,
-                noTaskButton: frame.noTaskButton,
-                alwaysOnTop: frame.alwaysOnTop,
-                ...(typeof frame.minWidth === "number" ? { minWidth: frame.minWidth } : {}),
-                ...(typeof frame.minHeight === "number" ? { minHeight: frame.minHeight } : {}),
-              }
-            : {}),
+          ...(isDialogFrame ? { dialog: frame.dialog } : {}),
+          ...(frame?.noResize ? { noResize: true } : {}),
+          ...(frame?.noClose ? { noClose: true } : {}),
+          ...(frame?.noActivate ? { noActivate: true } : {}),
+          ...(frame?.noTaskButton ? { noTaskButton: true } : {}),
+          ...(frame?.alwaysOnTop ? { alwaysOnTop: true } : {}),
+          ...(typeof frame?.minWidth === "number" ? { minWidth: frame.minWidth } : {}),
+          ...(typeof frame?.minHeight === "number" ? { minHeight: frame.minHeight } : {}),
           // A dialog sheets onto its owner while the owner is reachable on the
           // desktop; otherwise (minimized, hidden, another workspace, mobile,
           // still opening, or gone) it is a modal on the desktop.

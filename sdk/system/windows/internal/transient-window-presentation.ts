@@ -42,7 +42,6 @@ import type { DesktopWindowMountDependencies } from "./browser-window-mounts.ts"
 import { workingArea } from "./index.ts";
 import { WINDOW_Z } from "./window-system-constants.ts";
 import {
-  dismissDialog,
   restorePresentationTeardown,
   setPresentationTeardown,
 } from "./window-presentation-state.ts";
@@ -445,7 +444,7 @@ export async function presentTransientWindow(
   // screen modal per desktop).
   const existing = parent ? sheetSlots.get(parent) : screenModalSlots.get(windowSystem);
   if (existing && existing !== win && existing.lifecycle === "mounted") {
-    dismissDialog(existing);
+    frameSystem(existing).pressCloseBox();
   }
   if (parent) sheetSlots.set(parent, win);
   else screenModalSlots.set(windowSystem, win);
@@ -465,7 +464,7 @@ export async function presentTransientWindow(
     sheet: parent,
     genie: () => !!parent && fxEnabled("genie"),
     dismiss: () => {
-      dismissDialog(win);
+      if (win.canClose()) frameSystem(win).pressCloseBox();
     },
   };
   const fillWorkingArea =
@@ -620,7 +619,7 @@ export async function presentTransientWindow(
       if (!registration) throw new SheetOwnerRetired(parent);
       stopParent = registration.onTerminal(() => {
         try {
-          dismissDialog(win);
+          frameSystem(win).pressCloseBox();
         } finally {
           win.dispose();
         }

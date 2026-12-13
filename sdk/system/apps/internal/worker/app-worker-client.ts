@@ -1115,13 +1115,9 @@ export function spawnAppWorker(
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
       if (plain.sheet || plain.modal) {
-        const dismissToWorker = () => {
+        mounted.onCloseRequest(() => {
           post({ kind: "window-close", window: shadow.ref });
-        };
-        const { setDialogDismiss } =
-          await import("../../../windows/internal/window-presentation-state.ts");
-        setDialogDismiss(mounted, dismissToWorker);
-        mounted.onCloseRequest(dismissToWorker);
+        });
       }
       if (!beforeClose.has(shadow.ref)) {
         beforeClose.set(

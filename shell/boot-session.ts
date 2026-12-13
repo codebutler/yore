@@ -1,39 +1,30 @@
 import { promiseFrom } from "../sdk/std/promise.ts";
-import {
-  closeWindowPresentation,
-  setDialogDismiss,
-} from "../sdk/system/windows/internal/window-presentation-state.ts";
-import { setWindowCloseAction } from "../sdk/system/windows/internal/window-policy-state.ts";
 // Boot session: the full-screen curtain shown during boot, plus the
 // mobile-resolution warning and the Win2000-style login panel rendered on it.
 // The curtain covers (and disables) the desktop until the user proceeds.
 //
-// The login + warning panels are mountWindow MODAL windows (the shared modal
-// presentation: backdrop, input block, Esc and focus return on every
-// renderer; there is no native <dialog> anywhere in the codebase — epic #420
-// dialogs PR2)
-// rendered on top of the opaque curtain — so boot/login uses the same modal
-// primitive as the rest of the OS instead of hand-rolling panel chrome. The
-// curtain itself stays bespoke: it's mounted synchronously at the very top of
-// bootstrap (before anything is built) and is opaque, which the modal's dim
-// backdrop doesn't replace. This is system chrome, not an app — module-level
-// state for the live curtain is intentional (the no-module-state rule is for
-// apps).
+// The login + warning panels are modal Windows shown through Window.showDialog
+// (the shared modal presentation: backdrop, input block, initial focus,
+// Enter/Esc and focus return on every renderer) rendered on top of the opaque
+// curtain — so boot/login uses the same modal primitive as the rest of the OS
+// instead of hand-rolling panel chrome. The curtain itself stays bespoke: it's
+// mounted synchronously at the very top of bootstrap (before anything is built)
+// and is opaque, which the modal's dim backdrop doesn't replace. This is system
+// chrome, not an app — module-level state for the live curtain is intentional
+// (the no-module-state rule is for apps).
 
 import { desktopEnvironment } from "../sdk/system/environment.ts";
 import { isMobile } from "../sdk/system/environment/internal/mobile.ts";
 import { setScreenName } from "../sdk/system/identity.ts";
 import { loadOrCreate, current } from "../sdk/system/identity/internal/keys.ts";
-import { pushHandler } from "../sdk/system/keyboard.ts";
 
 import { autogenScreenName } from "../sdk/system/identity/internal/screen-names.ts";
-import { mountWindow } from "../sdk/system/windows/mount.ts";
 import { loginChime, logoutChime } from "../sdk/system/audio/internal/system-sounds.ts";
 import { confirmDialog } from "../sdk/system/dialog.ts";
 import { lockScreen } from "../sdk/system/screensaver.ts";
 import type * as ToolkitModule from "../sdk/gui/toolkit.ts";
 import type { Window } from "../sdk/gui/toolkit.ts";
-import type { WidgetNode } from "../sdk/gui/widget-kernel.ts";
+import type { JsonValue } from "../sdk/std/json.ts";
 import {
   dismissBootCurtain,
   setBootCurtainReadout,
@@ -98,44 +89,29 @@ function makeCurtain() {
   return mountEnteringBootCurtain();
 }
 
-// Mount a boot panel as a modal window (shared chrome + native-dialog backdrop)
-// on top of the opaque curtain. `body` + `buttons` are mounted Widgets; the
-// returned window's teardown is on
-// the handle's modal policy state. Dismiss hooks (Esc/backdrop/×) route to onDismiss unless
-// null (a required panel can't be dismissed except by its own action). noClose
-// hides the titlebar × button.
-function mountPanel({
-  title,
-  body,
-  buttons,
-  noClose = false,
-  onDismiss = null,
-}: {
-  title: string;
-  body: WidgetNode;
-  buttons: WidgetNode;
-  noClose?: boolean;
-  onDismiss?: (() => unknown) | null;
-}) {
-  return mountWindow({
-    app: "boot",
-    title,
-    dialog: "alert",
-    modal: true,
-    noMinimize: true,
-    noMaximize: true,
-    noResize: true,
-    noTaskButton: true,
-    noActivate: true,
-    noClose,
-    // The DOM renderer supplies the universal layered base for this toolkit body.
-    body: [body, buttons],
-  }).then((win) => {
-    setDialogDismiss(win, onDismiss || (() => {}));
-    setWindowCloseAction(win, () => {
-      onDismiss?.();
-    });
-    return win;
+// Present a boot panel through Window.showDialog on top of the opaque curtain.
+// When `signal` aborts while the panel is open, Window.showDialog closes the
+// window without answering and this helper resolves null so boot finishes
+// cleanly.
+async function showBootDialog(win: Window, signal?: AbortSignal): Promise<JsonValue> {
+  if (signal?.aborted) return null;
+  const answer = win.showDialog(null, null, desktopEnvironment(), undefined, undefined, signal);
+  if (!signal) return answer;
+  return new Promise<JsonValue>((resolve, reject) => {
+    const onAbort = () => {
+      resolve(null);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void answer.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
   });
 }
 
@@ -331,82 +307,42 @@ export function showLogin({
           if (editable) input.selectAll();
         });
 
-        let off: (() => void) | null = null;
-        let finished = false;
-        let win: Window | null = null;
-        const finish = async (commit: boolean) => {
-          if (finished) return;
-          let name = "";
-          if (commit) {
-            name = input.getValue().trim();
-            if (!name) return; // refuse an empty name without locking the dialog
-          }
-          finished = true;
-          try {
-            if (commit) {
-              await setScreenName(name);
-              signal?.throwIfAborted();
-              desktopEnvironment().retirement.own(loginChime()); // plays as the panel closes / curtain lifts
-            }
-            if (off) off();
-            if (win) await closeWindowPresentation(win); // close the login modal
-            if (ownCurtain) dismissBootCurtain(c); // Log Off: lift its own curtain
-            // boot: leave the curtain for runBootSession to lift
-            resolve();
-          } catch (error) {
-            off?.();
-            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the original lifecycle failure, including non-Error host reasons.
-            reject(error);
-          }
-        };
+        const win = new tk.Window({
+          frame: {
+            name: "boot-login",
+            dialog: "alert",
+            noResize: true,
+            noActivate: true,
+            noClose: required,
+          },
+        }).title("Log On to Yore");
 
-        logOn.onClick(() => finish(true));
+        logOn.onClick(() => {
+          const name = input.getValue().trim();
+          if (!name) return; // refuse an empty name without locking the dialog
+          void win.close(name);
+        });
         btnsBox.child(logOn);
         if (!required) {
-          const cancel = new Button("Cancel");
-          cancel.onClick(() => finish(false));
+          const cancel = new Button("Cancel").cancelButton(true);
+          cancel.onClick(() => void win.close(null));
           btnsBox.child(cancel);
         }
 
+        win.children([bodyBox, btnsBox]);
+
         // required boot login can't be dismissed except by logging on; Log Off
         // can cancel via Esc / backdrop / titlebar ×.
-        mountPanel({
-          title: "Log On to Yore",
-          body: bodyBox,
-          buttons: btnsBox,
-          noClose: required,
-          onDismiss: required ? null : () => finish(false),
-        })
-          .then((w) => {
-            win = w;
-            if (signal?.aborted) {
-              w.dispose();
-              resolve();
-              return;
+        showBootDialog(win, signal)
+          .then(async (chosen) => {
+            if (typeof chosen === "string" && chosen) {
+              await setScreenName(chosen);
+              signal?.throwIfAborted();
+              desktopEnvironment().retirement.own(loginChime()); // plays as the panel closes / curtain lifts
             }
-            const abort = () => {
-              if (finished) return; // A submitted identity write must settle first.
-              finished = true;
-              off?.();
-              resolve();
-            };
-            signal?.addEventListener("abort", abort, { once: true });
-            w.own(() => signal?.removeEventListener("abort", abort));
-            off = pushHandler("boot-login", (e) => {
-              if (e.key === "Enter") {
-                if (logOn.isEnabled()) desktopEnvironment().retirement.own(finish(true));
-                return true;
-              }
-              if (e.key === "Escape" && !required) {
-                desktopEnvironment().retirement.own(finish(false));
-                return true;
-              }
-              return false;
-            });
-            w.own(() => off?.());
-            desktopEnvironment().services.scheduler.frame(() => {
-              if (editable) input.selectAll();
-            });
+            if (ownCurtain) dismissBootCurtain(c); // Log Off: lift its own curtain
+            // boot: leave the curtain for runBootSession to lift
+            resolve();
           })
           .catch(reject);
       })
@@ -486,57 +422,33 @@ export function showLogOffDialog() {
         select.onChange(syncDesc);
 
         const btnsBox = dialogButtonsBox(Box);
-        const cancel = new Button("Cancel");
+        const cancel = new Button("Cancel").cancelButton(true);
         const ok = new Button("OK").dialog({ primary: true });
         btnsBox.child(cancel).child(ok);
 
-        let off: (() => void) | null = null;
-        let finished = false;
-        let win: Window | null = null;
-        const close = async () => {
-          if (off) off();
-          if (win) await closeWindowPresentation(win);
-          dismissBootCurtain(c);
-        };
-        const finish = async (commit: boolean) => {
-          if (finished) return;
-          finished = true;
-          const action = ACTIONS[select.getValue() as keyof typeof ACTIONS];
-          // Tear the panel + curtain down before running the action: each action
-          // mounts its own UI (relog curtain, lock, reset reload) on a clean stage.
-          try {
-            await close();
-            if (commit) await action.run();
-            resolve();
-          } catch (error) {
-            // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- Preserve the original lifecycle failure, including non-Error host reasons.
-            reject(error);
-          }
-        };
-        cancel.onClick(() => finish(false));
-        ok.onClick(() => finish(true));
-
-        mountPanel({
-          title: "Log Off Yore",
-          body: bodyBox,
-          buttons: btnsBox,
-          onDismiss: () => finish(false),
+        const win = new tk.Window({
+          frame: {
+            name: "boot-logoff",
+            dialog: "alert",
+            noResize: true,
+            noActivate: true,
+          },
         })
-          .then((w) => {
-            win = w;
-            off = pushHandler("boot-logoff", (e) => {
-              if (e.key === "Enter") {
-                desktopEnvironment().retirement.own(finish(true));
-                return true;
-              }
-              if (e.key === "Escape") {
-                desktopEnvironment().retirement.own(finish(false));
-                return true;
-              }
-              return false;
-            });
-            w.own(() => off?.());
-            desktopEnvironment().services.scheduler.frame(() => ok.focus());
+          .title("Log Off Yore")
+          .children([bodyBox, btnsBox]);
+
+        cancel.onClick(() => void win.close(null));
+        ok.onClick(() => void win.close(select.getValue()));
+
+        showBootDialog(win)
+          .then(async (choice) => {
+            // Tear the curtain down before running the action: each action
+            // mounts its own UI (relog curtain, lock, reset reload) on a clean stage.
+            dismissBootCurtain(c);
+            if (typeof choice === "string" && choice in ACTIONS) {
+              await ACTIONS[choice as keyof typeof ACTIONS].run();
+            }
+            resolve();
           })
           .catch(reject);
       })
@@ -576,49 +488,25 @@ function showMobileWarning(signal?: AbortSignal) {
         const ok = new Button("OK").dialog({ primary: true });
         btnsBox.child(ok);
 
-        let off: (() => void) | null = null;
-        let finished = false;
-        let win: Window | null = null;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          if (cb.isChecked()) {
-            writeLocalStorage(MOBILE_WARN_KEY, "1");
-          }
-          if (off) off();
-          if (win) desktopEnvironment().retirement.own(closeWindowPresentation(win));
-          resolve();
-        };
-        ok.onClick(finish);
-
-        mountPanel({
-          title: "Display Notice",
-          body: bodyBox,
-          buttons: btnsBox,
-          onDismiss: finish,
+        const win = new tk.Window({
+          frame: {
+            name: "boot-mobile-warning",
+            dialog: "alert",
+            noResize: true,
+            noActivate: true,
+          },
         })
-          .then((w) => {
-            win = w;
-            const abort = () => {
-              finished = true;
-              w.dispose();
-              resolve();
-            };
-            if (signal?.aborted) {
-              abort();
-              return;
+          .title("Display Notice")
+          .children([bodyBox, btnsBox]);
+
+        ok.onClick(() => void win.close(true));
+
+        showBootDialog(win, signal)
+          .then(() => {
+            if (!signal?.aborted && cb.isChecked()) {
+              writeLocalStorage(MOBILE_WARN_KEY, "1");
             }
-            signal?.addEventListener("abort", abort, { once: true });
-            w.own(() => signal?.removeEventListener("abort", abort));
-            off = pushHandler("boot-mobile-warning", (e) => {
-              if (e.key === "Enter" || e.key === "Escape") {
-                finish();
-                return true;
-              }
-              return false;
-            });
-            w.own(() => off?.());
-            desktopEnvironment().services.scheduler.frame(() => ok.focus());
+            resolve();
           })
           .catch(reject);
       })

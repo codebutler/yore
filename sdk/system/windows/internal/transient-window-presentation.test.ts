@@ -10,7 +10,7 @@ import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { createDesktopWindowMounts } from "./browser-window-mounts.ts";
-import { closeWindowPresentation, setDialogDismiss } from "./window-presentation-state.ts";
+import { closeWindowPresentation } from "./window-presentation-state.ts";
 import { setWindowHistory } from "./window-policy-state.ts";
 import { environmentRootHost, type DesktopRootHost } from "./semantic-window-mounts.ts";
 
@@ -221,7 +221,7 @@ test("retiring a parent dismisses its exact sheet and removes the dim root", asy
       null,
     );
     let dismissed = 0;
-    setDialogDismiss(sheet, () => dismissed++);
+    sheet.onCloseRequest(() => dismissed++);
     parent.dispose();
     expect(dismissed).toBe(1);
     expect(sheet.lifecycle).toBe("disposed");
@@ -465,7 +465,7 @@ test("replacement slots: a second screen modal or sheet on the same parent repla
       null,
     );
     let firstModalDismissed = 0;
-    setDialogDismiss(firstModal, () => {
+    firstModal.onCloseRequest(() => {
       firstModalDismissed++;
       void closeWindowPresentation(firstModal);
     });
@@ -482,7 +482,7 @@ test("replacement slots: a second screen modal or sheet on the same parent repla
       null,
     );
     let firstSheetDismissed = 0;
-    setDialogDismiss(firstSheet, () => {
+    firstSheet.onCloseRequest(() => {
       firstSheetDismissed++;
       void closeWindowPresentation(firstSheet);
     });

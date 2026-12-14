@@ -65,11 +65,13 @@ export function skiaAccessibleDesktop(
   return roots;
 }
 
-/** A token that changes whenever `skiaAccessibleRoot(tree, …)` may: the
- *  scene's revision (every patch batch), the focus revision, and whether the
- *  tree shows. Comparing it costs nothing next to building the tree. */
+/** A token that changes whenever `skiaAccessibleRoot(tree, …)` may, or
+ *  where its widgets are: the scene's revision (every patch batch), the
+ *  focus revision, the scroll revision (a scroll moves widgets without a
+ *  patch), and whether the tree shows. Comparing it costs nothing next to
+ *  building the tree. */
 export function skiaAccessibleRevision(tree: SkiaTree): string {
-  return `${String(tree.scene.rootId)}:${String(tree.scene.revision)}:${String(tree.focusRevision)}:${tree.visible ? "v" : "h"}${tree.stopped ? "s" : "l"}`;
+  return `${String(tree.scene.rootId)}:${String(tree.scene.revision)}:${String(tree.focusRevision)}:${String(tree.scrollRevision)}:${tree.visible ? "v" : "h"}${tree.stopped ? "s" : "l"}`;
 }
 
 /** The desktop's token (`skiaAccessibleRevision`), over the roots it shows. */

@@ -1263,6 +1263,12 @@ export class SkiaTree {
    *  them: the window raster compares the offsets themselves (and can
    *  shift-copy), while the caches below that cannot see offsets key on it. */
   #scrollRevision = 0;
+  /** Bumped by every scroll (read-only): what moved widgets without a scene
+   *  change, for consumers that keep widget positions (the native
+   *  accessibility tree's frames). */
+  get scrollRevision(): number {
+    return this.#scrollRevision;
+  }
   /** PDF pages: their rasters, text runs, highlights and selection. */
   readonly pdfPages: SkiaPdfPages;
   /** The window's text selection: selectable text (`selectableText`) and PDF

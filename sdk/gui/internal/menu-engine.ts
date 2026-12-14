@@ -683,7 +683,6 @@ function mountLevel(opts: MountOpts): void {
 
   const container = menuFrame().minW(120);
   widgetKernel(container).semantics({ role: "menu" });
-  surface.child(container).open(opts.environment);
 
   const ctrl: LevelCtrl = {
     environment: opts.environment,
@@ -694,6 +693,14 @@ function mountLevel(opts: MountOpts): void {
     parentRow: opts.attachTo?.parentRow,
     closed: false,
   };
+  const openedAt = opts.environment.services.scheduler.now();
+  // Populate rows before opening the surface so the initial mount/flush
+  // already carries the complete menu tree (avoiding an empty menu frame
+  // across the worker overlay bridge). A tree is read again now: an Open
+  // handler may have changed it while its rows were on their way here.
+  const kbItems = fillLevel(ctrl, opts.source ? menuRows(opts.source) : opts.items, openedAt);
+
+  surface.child(container).open(opts.environment);
   stack.push({
     depth: opts.depth,
     teardown: () => {
@@ -708,10 +715,6 @@ function mountLevel(opts: MountOpts): void {
     ctrl.keyboard?.dispose();
   });
   if (opts.attachTo) opts.attachTo.parentCtrl.child = { item: opts.attachTo.item, ctrl };
-  const openedAt = opts.environment.services.scheduler.now();
-  // A tree is read again now: an Open handler may have changed it while
-  // its rows were on their way here.
-  const kbItems = fillLevel(ctrl, opts.source ? menuRows(opts.source) : opts.items, openedAt);
 
   // Keyboard ownership starts with semantic mounting, before fonts/styles
   // finish. A fast Enter after ArrowRight must reach the new submenu.

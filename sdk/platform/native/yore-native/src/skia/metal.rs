@@ -56,6 +56,11 @@ const RESIZE_HOLD_SECONDS: f64 = 0.1;
 /// bounds with the old frame in a corner of them.
 const RESIZE_STEP_HOLD_SECONDS: f64 = 0.5;
 
+/// How long a window asked to minimize or hide is taken to be on its way
+/// out (`MetalHost::parked_at`): the Dock's minimize animation, about 0.6 s,
+/// with room to spare.
+const PARK_SECONDS: f64 = 1.0;
+
 // Metal constants (verified against macOS SDK headers).
 const MTL_PIXEL_FORMAT_BGRA8_UNORM: usize = 80;
 const MTL_TEXTURE_USAGE_SHADER_READ: usize = 0x1;
@@ -1578,10 +1583,13 @@ pub(crate) struct MetalHost {
     /// The animation of its frame AppKit is running for `animate_frame`
     /// (its serial), or 0.
     animation: Cell<u64>,
-    /// Asked to minimize or hide, and not shown or restored since: it draws
-    /// no frame, though SDL calls it minimized only once the Dock's
-    /// animation ends (about 0.6 s later).
-    parked: Cell<bool>,
+    /// When it was asked to minimize or hide (`media_time`), or 0 once
+    /// shown or restored. SDL calls it minimized only when the Dock's
+    /// animation ends (about 0.6 s later); until then this says it draws no
+    /// frame. It lapses after `PARK_SECONDS`, from then on the window's own
+    /// flags say: the Dock can give the window back without asking us, and
+    /// macOS can refuse a minimize outright.
+    parked_at: Cell<f64>,
     hit_regions: RefCell<Vec<HitRegion>>,
     state: RefCell<HostState>,
 }
@@ -1623,7 +1631,8 @@ impl MetalHost {
     }
 
     fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int, limit: f64) {
-        if self.closed.get() || self.parked.get() {
+        let parked_at = self.parked_at.get();
+        if self.closed.get() || (parked_at > 0.0 && media_time() - parked_at < PARK_SECONDS) {
             return;
         }
         {
@@ -2236,7 +2245,7 @@ fn make_window(
         children: RefCell::new(Vec::new()),
         closed: Cell::new(false),
         animation: Cell::new(0),
-        parked: Cell::new(false),
+        parked_at: Cell::new(0.0),
         hit_regions: RefCell::new(Vec::new()),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
@@ -4213,12 +4222,12 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
         // every window's Core Animation commits until the hold expires.
         match op {
             0 | 5 => {
-                host.parked.set(true);
+                host.parked_at.set(media_time());
                 if host.app.resize_waits_for(&host) {
                     host.app.release_resize(&host);
                 }
             }
-            1 | 2 | 4 => host.parked.set(false),
+            1 | 2 | 4 => host.parked_at.set(0.0),
             _ => {}
         }
         match op {

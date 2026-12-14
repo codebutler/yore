@@ -403,6 +403,38 @@ gpuTest("a window minimized or hidden while its rect animates owes no frame", as
   }
 });
 
+gpuTest("a window brought back from the Dock some other way holds its frames again", async () => {
+  // A window asked to minimize is taken to be leaving for the Dock's
+  // animation only; then its own state says. The Dock gives a window back
+  // without the app asking, and so does ordering it front (`raise`).
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      const red = app.createWindow({ width: 300, height: 200, borderless: true });
+      const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+      await presentColor(owner, red, [255, 0, 0]);
+      const asked = performance.now();
+      red.minimize();
+      await pumpUntil(app, () => red.poll().hidden, 3000);
+      red.raise();
+      await pumpUntil(app, () => !red.poll().hidden, 3000);
+      while (performance.now() - asked < 1200) {
+        app.events();
+        await Bun.sleep(4);
+      }
+      const start = red.screenRect();
+      red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+      await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+      red.dispose();
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
 function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

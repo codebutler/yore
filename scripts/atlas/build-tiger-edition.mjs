@@ -372,15 +372,19 @@ async function main() {
     const nam = {};
     await elapsed("listing", () =>
       pool(states, POOL, async (st) => {
-        if (year === 1992)
+        if (year === 1990 || year === 1992) {
+          const namName = `TGR${String(year).slice(2)}S${st}.NAM`;
           await archive
-            .get(namArchive(st), join(zipDir(st), "OtherFiles.zip"), async (z) => {
-              nam[st] = await member(z, `TGR92S${st}.NAM`);
-              if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no TGR92S${st}.NAM`);
+            .get(namArchive(st, year), join(zipDir(st), "OtherFiles.zip"), async (z) => {
+              nam[st] = await member(z, namName);
+              if (nam[st] === undefined) throw new Error(`OtherFiles.zip has no ${namName}`);
             })
             .catch((/** @type {unknown} */ e) => {
-              throw new Error(`1992 ${st}: ${e instanceof Error ? e.message : String(e)}`);
+              throw new Error(
+                `${String(year)} ${st}: ${e instanceof Error ? e.message : String(e)}`,
+              );
             });
+        }
         const counties = await archive.counties(st);
         for (const c of counties) tasks.push({ st, c });
         logp(`[${String(year)}] state ${st}: ${String(counties.length)} counties`);
@@ -415,7 +419,7 @@ async function main() {
               `[${String(year)}]   ${c}: no ${recordFileName(t, year, st, c.slice(2))} (0 records)`,
             );
         }
-        if (year === 1992) files.NAM = nam[st] ?? "";
+        if (year === 1990 || year === 1992) files.NAM = nam[st] ?? "";
         build.addCounty(st, c.slice(2), files);
         if (!cache && !archive.inPlace) rmSync(zip, { force: true });
         countyDone();

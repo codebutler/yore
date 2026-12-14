@@ -55,7 +55,7 @@ in cb-windows.
     before the bytes existed and the guest never repainted — a resize/maximize "stretched" the
     stale buffer). It also takes an optional `resizing` flag (carried into `configureResizing`) so a
     shell-driven resize ends cleanly and the client's resize cursor resets (no "stuck cursor").
-  - **#143** — **fixed-size CSD window geometry** (codebutler/nix-wasm#143; greenfield source
+  - **#143** — **fixed-size CSD window geometry** (codebutler/yorenix#143; greenfield source
     `307f48e` + `d65b084` + `080bd34` on branch `claude/nix-wasm-143-bplcb2`). A non-resizable GTK
     CSD window rendered one headerbar-height too short (bottom button row clipped) because GTK3's
     wayland backend sizes a `0x0`-configured window from a fallback captured before its CSD titlebar
@@ -136,7 +136,7 @@ in cb-windows.
   (`cursor: none`) over every Wayland window (a GTK app's cursor vanished inside
   its window). Fix: accept both shapes — `cursorImage.bitmap !== undefined ?
   cursorImage.bitmap : cursorImage`.
-  (Diagnosed + verified via codebutler/nix-wasm#94's demo, which vendors the same
+  (Diagnosed + verified via codebutler/yorenix#94's demo, which vendors the same
   greenfield: hovering a GTK window now sets `document.body.style.cursor` to a
   `url(data:image/png…)` of the actual cursor instead of `none`.)
 - **Fork change (Xwayland first-buffer):** `XdgSurface.commit` used to

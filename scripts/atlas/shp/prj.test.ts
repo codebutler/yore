@@ -42,8 +42,8 @@ describe("parsePrj", () => {
     expect(readFileSync(`${d}/nhpn.prj`, "utf8").trimEnd()).toBe(NHPN);
   });
   test("unsupported projections throw, naming the file", () => {
-    const tm = ATACK.replace('"Albers"', '"Transverse_Mercator"');
-    expect(() => parsePrj(tm, "tm.prj")).toThrow(/tm\.prj.*unsupported projection/);
+    const lcc = ATACK.replace('"Albers"', '"Lambert_Conformal_Conic"');
+    expect(() => parsePrj(lcc, "lcc.prj")).toThrow(/lcc\.prj.*unsupported projection/);
     expect(() =>
       parsePrj(NEWBERRY.replace("D_North_American_1983", "D_North_American_1927"), "27.prj"),
     ).toThrow(/27\.prj.*unsupported projection/);
@@ -53,6 +53,15 @@ describe("parsePrj", () => {
     expect(() =>
       parsePrj(ATACK.replace('UNIT["Meter",1.0]', 'UNIT["Meter",2.0]'), "m.prj"),
     ).toThrow(/m\.prj.*unsupported projection/);
+  });
+  test("GDA94 is accepted only when named in datums", () => {
+    const gda =
+      'GEOGCS["GCS_GDA_1994",DATUM["D_GDA_1994",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
+    expect(() => parsePrj(gda, "gda.prj")).toThrow(/gda\.prj.*unsupported projection/);
+    expect(parsePrj(gda, "gda.prj", ["GDA94"])).toEqual({
+      kind: "geographic",
+      datum: "GDA94",
+    });
   });
   test("a missing Albers parameter or broken WKT throws", () => {
     expect(() => parsePrj(ATACK.replace("Latitude_Of_Origin", "Nope"), "p.prj")).toThrow(

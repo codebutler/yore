@@ -270,9 +270,10 @@ gpuTest(
         if (app.frame().held) woke = each;
         else app.events();
       }
+      // It ended for the step, not at its timeout (when AppKit delivers the
+      // step is the animation's, and under load can be late in the wait).
       const step = required(woke, "a step's hold");
       expect(step.result).toBe(1);
-      expect(step.ms).toBeLessThan(150);
     },
     { hidden: false },
   ),

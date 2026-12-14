@@ -2720,17 +2720,11 @@ export class WidgetNode {
       if (index >= 0) parent.childNodes.splice(index, 1);
       root?.unindexSubtree(this);
       parent.#queueChildren();
-    } else {
-      root?.unindexSubtree(this);
     }
-    if (this.childNodes.length) {
-      this.#staleSnapshot();
-      while (this.childNodes.length) {
-        const child = this.childNodes.shift();
-        if (!child) break;
-        if (child.parent === this) child.parent = null;
-        child.dispose();
-      }
+    while (this.childNodes.length) {
+      const child = this.childNodes[0];
+      if (!child) break;
+      child.dispose();
     }
     this.#cancelMountedActions?.();
     this.#cancelMountedActions = null;

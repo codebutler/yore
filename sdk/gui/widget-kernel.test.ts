@@ -4658,3 +4658,44 @@ test("batched replaceChildren rechecks child parent after cancelInput focus-loss
   expect(source.childNodes).toEqual([c]);
   mounted.dispose();
 });
+
+test("root dispose preserves child re-entrant parent disposal and keeps later siblings indexed during cleanups", () => {
+  const renderer = new RecordingRenderer();
+  const frame = new WidgetNode("box");
+  class CascadingChild extends WidgetNode {
+    #disposingFrame = false;
+    constructor() {
+      super("box");
+    }
+    override dispose(): void {
+      if (frame.lifecycle !== "disposed" && !this.#disposingFrame) {
+        this.#disposingFrame = true;
+        frame.dispose();
+        return;
+      }
+      super.dispose();
+    }
+  }
+  const child = new CascadingChild();
+  frame.append(child);
+  const mountedFrame = frame.mount(renderer, "reentrant-frame");
+  mountedFrame.dispose();
+  expect(frame.lifecycle).toBe("disposed");
+  expect(child.lifecycle).toBe("disposed");
+
+  const root = new WidgetNode("column");
+  const first = new WidgetNode("box");
+  const slider = new WidgetNode("slider").control({ min: 0, max: 100, value: 25, step: 1 });
+  let updated = false;
+  first.own(() => {
+    slider.control({ disabled: true });
+    updated = true;
+  });
+  root.append(first).append(slider);
+  root.mount(renderer, "sibling-cleanup-slider");
+  root.dispose();
+  expect(updated).toBe(true);
+  expect(root.lifecycle).toBe("disposed");
+  expect(first.lifecycle).toBe("disposed");
+  expect(slider.lifecycle).toBe("disposed");
+});

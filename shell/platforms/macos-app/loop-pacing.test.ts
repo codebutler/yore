@@ -291,6 +291,32 @@ describe("the display links", () => {
     expect(taken?.generation).toBe(10);
   });
 
+  test("a hold that begins during the wait ends it at once (no tick can come)", async () => {
+    let now = 0;
+    let held = false;
+    const sleeps: number[] = [];
+    const taken = await waitForTick({
+      sleep: (ms) => {
+        sleeps.push(ms);
+        now += 2;
+        // An animated zoom's step lands in the wait: its input wakes it,
+        // and the window now owes the frame of the step's size.
+        held = true;
+        return Promise.resolve();
+      },
+      frame: () => ({ generation: 3, vsync: 0, target: 0, held }),
+      seen: 3,
+      lastCommit: 0,
+      yieldTurn: () => Promise.resolve(),
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => now,
+    });
+    expect(taken).toBe("held");
+    expect(sleeps).toEqual([16.7]);
+    expect(now).toBe(2);
+  });
+
   test("no tick within the fallback (a minimized window's link) still gives a turn", async () => {
     let now = 0;
     const tick = await waitForTick({

@@ -229,12 +229,18 @@ export interface LinkTick {
   readonly target: number;
 }
 
+/** What `waitForTick` read: a link's tick, and whether a window owes the
+ *  frame of a held resize (`NativeFrameTick.held`). */
+export interface LinkFrame extends LinkTick {
+  readonly held?: boolean;
+}
+
 export interface TickWait {
   /** A wake-aware sleep (`LoopWake.sleep`): the native wait wakes it for a
    *  tick, input, or work JavaScript scheduled. */
   readonly sleep: (ms: number) => Promise<void>;
   /** The newest tick. */
-  frame(): LinkTick;
+  frame(): LinkFrame;
   /** The generation the last turn ran for. */
   readonly seen: number;
   /** When a turn last committed a frame (media clock, ms). A tick whose
@@ -255,15 +261,22 @@ export interface TickWait {
   now(): number;
 }
 
-/** Waits for a display link's next tick: the tick, or null once
- *  `fallbackMs` passed without one (or the loop closed). Other wakes
- *  (input, scheduled work) are folded into the tick's turn, which reads
- *  them. */
-export async function waitForTick(wait: TickWait): Promise<LinkTick | null> {
+/** Waits for a display link's next tick: the tick, `"held"` once a window
+ *  owes the frame of a held resize, or null once `fallbackMs` passed
+ *  without either (or the loop closed). Other wakes (input, scheduled work)
+ *  are folded into the tick's turn, which reads them.
+ *
+ *  A hold can begin while this waits: an animated zoom's step opens it in
+ *  SDL's event watch, inside the run loop the native wait turns. No tick can
+ *  come while it lasts (the wait stays off the run loop until the frame is
+ *  presented), so the step's input wake ends the wait at once, and the turn
+ *  draws the frame of the new size. */
+export async function waitForTick(wait: TickWait): Promise<LinkTick | "held" | null> {
   const deadline = wait.now() + wait.fallbackMs;
   await wait.yieldTurn();
   for (;;) {
     const tick = wait.frame();
+    if (tick.held) return "held";
     if (tick.generation !== wait.seen && tick.vsync > wait.lastCommit) return tick;
     const left = deadline - wait.now();
     if (left <= 0 || wait.closed()) return null;

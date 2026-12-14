@@ -253,3 +253,26 @@ gpuTest("a window its parent's close took has no link, and asking says so withou
     symbols.ys_app_close(app);
   }
 });
+
+gpuTest(
+  "an animated zoom's step during the wait ends it, and the frame it owes is held",
+  withWindow(
+    (wait, app, window) => {
+      const at = window.screenRect();
+      window.animateRect({ ...at, width: at.width + 240, height: at.height + 160 });
+      // Its steps come from AppKit's animation, inside the run loop the wait
+      // turns. The first ends the wait as input, with its hold open: no tick
+      // can come until its frame is drawn, so the loop must see `held`.
+      let woke: { result: number; ms: number } | null = null;
+      for (let tries = 0; tries < 20 && !woke; tries++) {
+        const each = wait(200);
+        if (app.frame().held) woke = each;
+        else app.events();
+      }
+      const step = required(woke, "a step's hold");
+      expect(step.result).toBe(1);
+      expect(step.ms).toBeLessThan(150);
+    },
+    { hidden: false },
+  ),
+);

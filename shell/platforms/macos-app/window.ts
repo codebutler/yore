@@ -873,7 +873,7 @@ export async function runStandaloneApp(
             trace?.waitEnd("held");
             continue;
           }
-          tick = await waitForTick({
+          const taken = await waitForTick({
             sleep: wake.sleep,
             frame: () => app.frame(),
             seen: seenTick,
@@ -888,6 +888,13 @@ export async function runStandaloneApp(
             closed: () => session?.closed() ?? true,
             now: () => performance.now(),
           });
+          if (taken === "held") {
+            // A step of an animated zoom opened a hold while the loop waited:
+            // its frame is drawn now (no tick can come until it is).
+            trace?.waitEnd("held");
+            continue;
+          }
+          tick = taken;
           if (tick) {
             seenTick = tick.generation;
             linkPeriod = tickPeriodMs(tick);

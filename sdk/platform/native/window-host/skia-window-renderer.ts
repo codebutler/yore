@@ -1175,14 +1175,20 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       // frame. Left to the end of the job, it is in the next frame, which
       // during the OS's animated zoom is the next step's: every step would
       // show the step before's content. Twice, for an answer that changes
-      // a size in turn.
-      nativePhase("settle", () => {
+      // a size in turn. A handler that throws is reported by the tree
+      // (`reportSizes`); one that closes its own window ends this draw.
+      const closed = nativePhase("settle", () => {
         for (let pass = 0; pass < 2; pass++) {
-          for (const each of trees) each.reportSizes();
+          for (const each of trees) {
+            each.reportSizes();
+            if (views.get(win) !== view || each.stopped) return true;
+          }
           win.flush();
           for (const each of trees) each.flush();
         }
+        return false;
       });
+      if (closed || frameTree(view) !== tree) return false;
     }
     nativePhase("accessibility", () => {
       view.accessibility.update();

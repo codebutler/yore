@@ -1308,6 +1308,33 @@ test("a resize: a size handler that throws is reported, and the other windows an
   }
 });
 
+test("a resize: a size handler that closes its own window ends that window's draw", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const probe = new Box().fill();
+    let closing = false;
+    probe.onResize((event) => {
+      if (closing && event.id === probe.id) a.dispose();
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const framesB = osB.presents;
+    closing = true;
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(osB.presents).toBeGreaterThan(framesB);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
   const s = standalone({ osFrameGestures: true });
   try {

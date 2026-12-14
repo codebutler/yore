@@ -2590,18 +2590,18 @@ test("the windows' commit time is each one's own native stamp, the oldest of tho
     await s.settle();
     const [osA, osB] = s.native.windows;
     if (!osA || !osB) throw new Error("no OS windows");
-    expect(s.host.committed()).toBe(-Infinity);
+    expect(s.host.committed().oldest).toBe(-Infinity);
     osA.linkable = true;
     osB.linkable = true;
     s.host.frameRate("running");
     osA.tick = { vsync: 990, target: 1006.7, committed: 1001, held: false };
     osB.tick = { vsync: 990, target: 1006.7, committed: 995, held: false };
     // A tick for 998 is owed to B, which has not drawn since 995.
-    expect(s.host.committed()).toBe(995);
+    expect(s.host.committed()).toEqual({ oldest: 995, newest: 1001 });
     osB.tick = { ...osB.tick, committed: 0 };
-    expect(s.host.committed()).toBe(-Infinity);
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
     s.host.frameRate("paused");
-    expect(s.host.committed()).toBe(-Infinity);
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
   } finally {
     s.dispose();
   }

@@ -37,6 +37,7 @@ import {
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
   IDLE_TURN_MS,
+  heldWaitMs,
   nextLinkRate,
   nextTurnDue,
   tickPeriodMs,
@@ -793,6 +794,9 @@ export async function runStandaloneApp(
     let seenTick = app.frame().generation;
     let idleTicks = 0;
     let linkPeriod: number | null = null;
+    // When the loop last took a turn for a held frame (media clock), until a
+    // turn that is not for one.
+    let heldAt: number | null = null;
     let noLinkLogged = false;
     stopTicker();
     while (!session.closed()) {
@@ -863,18 +867,22 @@ export async function runStandaloneApp(
           if (app.frame().held) {
             // A window owes the OS a frame of its new size, and the wait
             // turns no run loop until it presents (native_loop.rs
-            // `resize_hold`), so no tick comes: the next turn draws it now.
-            await wake.sleep(0);
-            trace?.waitEnd("held");
+            // `resize_hold`), so no tick comes: the next turn draws it now,
+            // or, when the last held turn could not present it, shortly.
+            const waitMs = heldWaitMs(heldAt, host.committed().newest, linkPeriod ?? period());
+            heldAt = app.mediaNow();
+            await wake.sleep(waitMs);
+            trace?.waitEnd(waitMs ? "held-stalled" : "held");
             continue;
           }
+          heldAt = null;
           const taken = await waitForTick({
             sleep: wake.sleep,
             frame: () => app.frame(),
             seen: seenTick,
             // Stamped natively at each window's commit, not at the end of
             // the pump: a tick for a vsync between the two is still owed.
-            lastCommit: host.committed(),
+            lastCommit: host.committed().oldest,
             yieldTurn: () =>
               new Promise<void>((done) => {
                 setImmediate(done);
@@ -889,6 +897,7 @@ export async function runStandaloneApp(
           if (taken === "held") {
             // A step of an animated zoom opened a hold while the loop waited:
             // its frame is drawn now (no tick can come until it is).
+            heldAt = app.mediaNow();
             trace?.waitEnd("held");
             continue;
           }

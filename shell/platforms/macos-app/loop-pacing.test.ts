@@ -2,20 +2,21 @@ import { describe, expect, test } from "bun:test";
 import {
   createDisplayPeriod,
   createLoopWake,
-  IDLE_CHECK_MS,
-  IDLE_TURN_MS,
-  waitWhileIdle,
   displayPeriodMs,
   FALLBACK_REFRESH_HZ,
+  heldWaitMs,
+  IDLE_CHECK_MS,
   IDLE_POLL_MS,
+  IDLE_TURN_MS,
   LINK_GRACE_TICKS,
   nextLinkRate,
   nextTurnDue,
-  tickPeriodMs,
-  waitForTick,
   REFRESH_READ_MS,
+  tickPeriodMs,
   TIMER_FLOOR_MS,
   turnWait,
+  waitForTick,
+  waitWhileIdle,
 } from "./loop-pacing.ts";
 
 describe("run loop pacing", () => {
@@ -340,4 +341,15 @@ describe("the display links", () => {
     expect(tickPeriodMs({ generation: 1, vsync: 100, target: 108.33 })).toBeCloseTo(8.33);
     expect(tickPeriodMs({ generation: 1, vsync: 0, target: 0 })).toBeCloseTo(1000 / 60);
   });
+});
+
+test("a held frame's turn waits only when the last held turn could not present it", () => {
+  // A new hold: drawn at once.
+  expect(heldWaitMs(null, 500, 16)).toBe(0);
+  // The last held turn (at 1000) committed a frame: this hold is a new one.
+  expect(heldWaitMs(1000, 1002, 16)).toBe(0);
+  // It committed nothing (both drawables in flight): a quarter interval,
+  // not a whole turn every millisecond.
+  expect(heldWaitMs(1000, 990, 16)).toBe(4);
+  expect(heldWaitMs(1000, -Infinity, 8)).toBe(2);
 });

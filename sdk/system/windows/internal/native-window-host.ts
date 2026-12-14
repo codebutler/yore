@@ -261,11 +261,13 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  risk 9). `linked`: a window on screen has a running link; `onScreen`:
    *  any window is on screen (false at launch, before the first shows). */
   frameRate(rate: NativeFrameRate): { readonly linked: boolean; readonly onScreen: boolean };
-  /** When the windows whose links run last committed a frame (media clock,
-   *  ms; stamped natively at the commit): the oldest of their newest
-   *  commits, so a tick is skipped only when every one of them has a frame
-   *  after its vsync. -Infinity while none has committed, or none runs. */
-  committed(): number;
+  /** When the windows last committed a frame (media clock, ms; stamped
+   *  natively at the commit). `oldest`: the oldest newest commit of the
+   *  windows whose links run, so a tick is skipped only when every one of
+   *  them has a frame after its vsync (-Infinity while none has committed,
+   *  or none runs). `newest`: any window's newest commit (-Infinity before
+   *  the first). */
+  committed(): { readonly oldest: number; readonly newest: number };
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -1195,13 +1197,16 @@ export function createNativeWindowHost(
     return { linked, onScreen };
   }
 
-  function committed(): number {
+  function committed(): { oldest: number; newest: number } {
     let oldest = Infinity;
+    let newest = -Infinity;
     for (const record of records.values()) {
-      if (record.disposed || record.frameRate !== "running" || !record.linked) continue;
-      oldest = Math.min(oldest, record.os.frameTick().committed || -Infinity);
+      if (record.disposed) continue;
+      const at = record.os.frameTick().committed || -Infinity;
+      newest = Math.max(newest, at);
+      if (record.frameRate === "running" && record.linked) oldest = Math.min(oldest, at);
     }
-    return oldest === Infinity ? -Infinity : oldest;
+    return { oldest: oldest === Infinity ? -Infinity : oldest, newest };
   }
 
   function refreshRate(): number | null {

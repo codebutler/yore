@@ -290,3 +290,17 @@ export function tickPeriodMs(tick: LinkTick): number {
   const period = tick.target - tick.vsync;
   return period >= 1000 / 480 && period <= 1000 / 20 ? period : 1000 / FALLBACK_REFRESH_HZ;
 }
+
+/** How long the loop waits before the turn that draws a held frame (a
+ *  window owes the OS the frame of a held resize): none for a new hold; a
+ *  quarter of a display interval when the turn taken for the hold at
+ *  `heldAt` committed nothing since (`newestCommit`, media clock): the
+ *  window could not present yet (both drawables in flight, or a step's
+ *  revision still on its way). Then the GPU frees a drawable within an
+ *  interval, so polling a few times in it shows the frame no later than a
+ *  tick would, without a whole turn every millisecond. A wake (input)
+ *  still ends the wait. */
+export function heldWaitMs(heldAt: number | null, newestCommit: number, periodMs: number): number {
+  if (heldAt === null || newestCommit >= heldAt) return 0;
+  return periodMs / 4;
+}

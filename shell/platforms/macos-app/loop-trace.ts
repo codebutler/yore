@@ -21,7 +21,8 @@ import { writeFileSync } from "node:fs";
  *  (`kqueue`), Bun's timer (`timeout`), anything else (`other`). The
  *  display links' (slice 3): a tick (`link`), no tick in two intervals
  *  (`fallback`), a window's frame of a new size owed while ticks cannot
- *  come (`held`). */
+ *  come (`held`), and that frame still owed after a turn that could not
+ *  present it (`held-stalled`). */
 export type LoopWaitReason =
   | "paced"
   | "input"
@@ -34,6 +35,7 @@ export type LoopWaitReason =
   | "link"
   | "fallback"
   | "held"
+  | "held-stalled"
   | "other";
 
 export interface LoopWait {

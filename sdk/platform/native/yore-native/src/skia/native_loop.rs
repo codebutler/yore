@@ -1082,6 +1082,16 @@ pub(crate) unsafe fn set_frame_link_rate(link: *mut AnyObject, level: c_int, max
     }
 }
 
+/// The preferred maximum rate of `link`'s range (Hz), or 0 for no link.
+/// Main thread.
+pub(crate) fn frame_link_max_hz(link: *mut AnyObject) -> f64 {
+    if link.is_null() {
+        return 0.0;
+    }
+    let range: FrameRateRange = unsafe { msg_send![link, preferredFrameRateRange] };
+    f64::from(range.maximum)
+}
+
 /// The newest display-link tick, into `out` (f64s): its generation (it
 /// moves once per new vsync; JavaScript compares it with the last one it
 /// drew for), its vsync and its target (ms, media clock), and 1 while a

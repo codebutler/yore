@@ -302,6 +302,11 @@ export interface NativeMetalTestHooks {
   /** That query's answer (screen points: x, y, width, height), or null
    *  before it ran or when the window had no element. */
   accessibilityFrameAnswer(): readonly number[] | null;
+  /** Makes the window's screen read as `hz` at its fastest (0: the
+   *  screen's own), as moving it to a screen of that rate would. */
+  screenRate(hz: number): void;
+  /** Its display link's preferred maximum rate (Hz; 0 with no link). */
+  linkRate(): number;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -2081,6 +2086,13 @@ export function createNativeSkiaFromBindings(
             const values = [...new Float64Array(hook(11, 0, 0, new Uint8Array(32)).buffer)];
             return values.every(Number.isFinite) ? values : null;
           },
+          screenRate: (hz: number) => void hook(12, Math.round(hz)),
+          linkRate: () =>
+            requiredNumberAt(
+              new Float64Array(hook(13, 0, 0, new Uint8Array(8)).buffer),
+              0,
+              "Native link rate",
+            ),
         })
       : undefined;
     const window: NativeSkiaWindow = {

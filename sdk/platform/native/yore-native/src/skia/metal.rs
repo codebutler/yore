@@ -1744,6 +1744,13 @@ pub(crate) struct MetalHost {
     /// Its display link (`native_loop.rs`, retained), made on the first
     /// `ys_window_frame_rate`; null until then, or when the view has none.
     frame_link: Cell<*mut AnyObject>,
+    /// What the link was last asked (`ys_window_frame_rate`'s level), and
+    /// the screen rate its range was set for (Hz): the range follows the
+    /// window to a screen of another rate (`follow_screen_rate`).
+    frame_link_level: Cell<c_int>,
+    frame_link_hz: Cell<f64>,
+    /// Test hooks only: a screen rate (Hz) to use instead of the screen's.
+    test_screen_hz: Cell<f64>,
 }
 
 impl MetalHost {
@@ -2409,6 +2416,9 @@ fn make_window(
         parked_at: Cell::new(0.0),
         hit_regions: RefCell::new(Vec::new()),
         frame_link: Cell::new(ptr::null_mut()),
+        frame_link_level: Cell::new(0),
+        frame_link_hz: Cell::new(0.0),
+        test_screen_hz: Cell::new(0.0),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
             ..HostState::default()
@@ -3378,6 +3388,21 @@ pub unsafe extern "C" fn ys_host_test(
                     let bytes = value.to_ne_bytes();
                     unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out.add(index * 8), 8) };
                 }
+                Ok(1)
+            }
+            12 => {
+                // A screen rate (Hz) to use instead of the screen's; 0 is the
+                // screen's own.
+                host.test_screen_hz.set(f64::from(x));
+                Ok(1)
+            }
+            13 => {
+                // The window's link's preferred maximum rate (Hz; 0 with no
+                // link), as one f64.
+                require(!out.is_null() && bytes >= size_of::<f64>(), "short test rate")?;
+                let rate = super::native_loop::frame_link_max_hz(host.frame_link.get());
+                let bytes = rate.to_ne_bytes();
+                unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out, 8) };
                 Ok(1)
             }
             _ => Err("unknown host test hook".to_string()),
@@ -4484,21 +4509,55 @@ pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
             }
             host.frame_link.set(link);
         }
-        let max_hz = unsafe {
-            let screen: *mut AnyObject = msg_send![ns_window, screen];
-            if screen.is_null() {
-                0.0
-            } else {
-                let fps: isize = msg_send![screen, maximumFramesPerSecond];
-                fps as f64
-            }
-        };
+        let max_hz = screen_max_hz(&host, ns_window);
         unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
+        host.frame_link_level.set(level);
+        host.frame_link_hz.set(max_hz);
         Ok(1)
     })
 }
 
-/// The window's own display-link tick and frame, into `out` (f64s): the
+/// The fastest rate of the screen `ns_window` is on (Hz; 0 when it is on
+/// none), or the test hooks' stand-in.
+fn screen_max_hz(host: &MetalHost, ns_window: *mut AnyObject) -> f64 {
+    let test = host.test_screen_hz.get();
+    if test > 0.0 {
+        return test;
+    }
+    unsafe {
+        let screen: *mut AnyObject = msg_send![ns_window, screen];
+        if screen.is_null() {
+            0.0
+        } else {
+            let fps: isize = msg_send![screen, maximumFramesPerSecond];
+            fps as f64
+        }
+    }
+}
+
+/// Keeps a running link's rate range at the fastest rate of the screen its
+/// window is on now: a window dragged from a 120 Hz panel to a 60 Hz display
+/// mid-animation (or back) has its range set again, not left at the rate of
+/// the screen it was on when the link was asked to run.
+fn follow_screen_rate(host: &MetalHost) {
+    let link = host.frame_link.get();
+    let level = host.frame_link_level.get();
+    if link.is_null() || level <= 0 {
+        return;
+    }
+    let Ok(ns_window) = host.native_window() else {
+        return;
+    };
+    let max_hz = screen_max_hz(host, ns_window);
+    if max_hz != host.frame_link_hz.get() {
+        unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
+        host.frame_link_hz.set(max_hz);
+    }
+}
+
+/// The window's own display-link tick and frame, into `out` (f64s), after
+/// setting a running link's rate range again if the window is now on a
+/// screen of another rate (`follow_screen_rate`): the
 /// vsync its link last ticked for and the target a frame drawn now is shown
 /// at (ms, media clock; zeros before its first tick, or with no link), when
 /// its newest frame was committed (ms; 0 before the first), and 1 while it
@@ -4514,6 +4573,7 @@ pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
 pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(w)?;
+        follow_screen_rate(&host);
         let (vsync, target) = super::native_loop::link_tick(host.frame_link.get());
         let committed = host.state.borrow().last_commit_ms;
         host.app.expire_resize();

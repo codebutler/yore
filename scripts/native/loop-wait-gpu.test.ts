@@ -352,3 +352,24 @@ gpuTest("two windows' links: each window is drawn once per vsync of its own scre
     owner.dispose();
   }
 });
+
+gpuTest(
+  "a running link's rate range follows its window to a screen of another rate",
+  withWindow(
+    (_wait, _app, window, hooks) => {
+      expect(window.frameRate("running")).toBe(true);
+      const own = hooks.linkRate();
+      expect(own).toBeGreaterThanOrEqual(30);
+      // The window is now on a 30 Hz screen (or back on its own): the next
+      // read of its frame sets the range again, mid-animation.
+      hooks.screenRate(own === 30 ? 50 : 30);
+      window.frameTick();
+      expect(hooks.linkRate()).toBe(own === 30 ? 50 : 30);
+      hooks.screenRate(0);
+      window.frameTick();
+      expect(hooks.linkRate()).toBe(own);
+      window.frameRate("paused");
+    },
+    { hidden: false },
+  ),
+);

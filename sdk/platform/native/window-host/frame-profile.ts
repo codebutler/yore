@@ -34,6 +34,7 @@ export type NativeFramePhase =
   | "size"
   | "winFlush"
   | "treeFlush"
+  | "settle"
   | "accessibility"
   | "textInput"
   | "acquire"

@@ -6799,11 +6799,37 @@ export class SkiaTree {
     });
     for (const id of this.#observedSizes.keys()) if (!seen.has(id)) this.#observedSizes.delete(id);
     if (!changed.length) return;
-    queueMicrotask(() => {
-      for (const { id, width, height } of changed)
-        if (!this.stopped && this.scene.has(id) && this.scene.get(id).state.interactions.resize)
-          this.events({ type: "resize", id, width, height });
-    });
+    const waiting = this.#sizeReports.length > 0;
+    this.#sizeReports.push(...changed);
+    if (!waiting)
+      queueMicrotask(() => {
+        this.reportSizes();
+      });
+  }
+
+  /** Size reports not delivered yet, oldest first. */
+  readonly #sizeReports: Array<{ id: WidgetId; width: number; height: number }> = [];
+
+  /** Delivers the size reports the last flushes left, now rather than when
+   *  the JavaScript job ends. A host that lays out and draws in one job (the
+   *  native pump) calls it between layouts, so content that answers its size
+   *  is in the frame drawn at that size; otherwise the frame after.
+   *
+   *  It never throws: a handler that does is reported as an uncaught error
+   *  (`reportError`, the channel a throw in the old microtask reached) and
+   *  the other reports are still delivered. The queue holds several
+   *  flushes' reports, which a throw would otherwise drop with the rest of
+   *  the batch, and the native pump calls this in the middle of a frame. */
+  reportSizes(): void {
+    for (const { id, width, height } of this.#sizeReports.splice(0)) {
+      if (this.stopped || !this.scene.has(id) || !this.scene.get(id).state.interactions.resize)
+        continue;
+      try {
+        this.events({ type: "resize", id, width, height });
+      } catch (error) {
+        reportError(error);
+      }
+    }
   }
 
   /** Whether each widget watching its visibility was last reported in view. */

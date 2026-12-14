@@ -18,6 +18,7 @@
 // Window policy is the window system's (`.claude/rules/platform-layering.md`);
 // the drawing is the renderer's (`NativeWindowRenderer`).
 
+import { debugFlag } from "../../../platform/perf-debug.ts";
 import type {
   NativeScreenRect,
   NativeSkiaApp,
@@ -53,6 +54,7 @@ import {
 } from "../../../platform/native/window-host/frame-profile.ts";
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
+import { windowAnimationState } from "./window-state.ts";
 
 /** The window system's answers to what the OS did to a window. */
 export interface NativeWindowPolicy {
@@ -124,6 +126,14 @@ export function desktopNativeWindowPolicy(
   });
 }
 
+/** `localStorage["yore.native.windowDebug"]="1"`: every minimize, maximize
+ *  and restore asked of the OS and reported by it, as `[native-window]`
+ *  lines with the time, beside the renderer's `present` lines. */
+function trace(win: Window, what: string): void {
+  if (debugFlag("yore.native.windowDebug"))
+    console.log(`[native-window] ${what} "${win.label()}" at=${performance.now().toFixed(1)}`);
+}
+
 /** What one OS window was last told, and what it last reported. */
 interface WindowRecord {
   readonly win: Window;
@@ -157,6 +167,9 @@ interface WindowRecord {
   /** Where a window Yore maximized was before (its OS window takes the
    *  usable area by `setRect`, not by the OS's zoom). */
   unzoomed: NativeScreenRect | null;
+  /** Where the OS is taking the window step by step (`animateRect`), until
+   *  a step it reports gets there or another rect is asked for. */
+  animatingTo: NativeScreenRect | null;
   /** The window it is a child of (`setParent`): a sheet's parent, a tool
    *  window's owner. */
   parent: WindowRecord | null;
@@ -323,23 +336,63 @@ export function createNativeWindowHost(
     return origin ?? { x: 0, y: 0 };
   }
 
-  function setRect(record: WindowRecord, rect: NativeScreenRect) {
-    const next = {
+  /** The OS window's rect for `rect`: whole points, at least one wide. */
+  function screenRect(rect: NativeScreenRect): NativeScreenRect {
+    return {
       x: Math.round(rect.x),
       y: Math.round(rect.y),
       width: Math.max(1, Math.ceil(rect.width)),
       height: Math.max(1, Math.ceil(rect.height)),
     };
-    const was = record.screen;
-    if (
-      next.x === was.x &&
-      next.y === was.y &&
-      next.width === was.width &&
-      next.height === was.height
-    )
-      return;
+  }
+
+  function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
+    return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  }
+
+  /** Whether giving the OS window `rect` changes its size, not only its
+   *  place (a zoom that only moves it has no step to wait for). */
+  function changesSize(record: WindowRecord, rect: NativeScreenRect): boolean {
+    const next = screenRect(rect);
+    return next.width !== record.screen.width || next.height !== record.screen.height;
+  }
+
+  /** A step the OS reported took the window where it was animating to. */
+  function arrived(record: WindowRecord) {
+    if (record.animatingTo && sameRect(record.animatingTo, record.screen))
+      record.animatingTo = null;
+  }
+
+  /** Gives the OS window `rect`. True when the OS animates the change.
+   *
+   *  `animate`: the change is a zoom (a maximize, or the way back), which
+   *  the OS window makes over a moment. The frame follows each step it
+   *  reports (`observeSize`), so nothing here asks again meanwhile. Asked
+   *  for any other rect meanwhile, the OS window takes it at once and the
+   *  animation ends there. */
+  function setRect(record: WindowRecord, rect: NativeScreenRect, animate = false): boolean {
+    const next = screenRect(rect);
+    // Where the window is, or where the OS is still taking it: while it
+    // does, the frame follows each step, and asks for the step it is at.
+    if (sameRect(next, record.screen)) return false;
+    if (record.animatingTo && sameRect(next, record.animatingTo)) return false;
+    trace(
+      record.win,
+      `ask ${animate ? "animated " : ""}rect ${String(next.x)},${String(next.y)} ${String(next.width)}x${String(next.height)}`,
+    );
+    // A window nobody sees takes the rect at once.
+    if (animate && record.shown && !record.minimized) {
+      // The OS takes the window there step by step, and reports each step
+      // (a move, a resize): `record.screen` follows those, as it does a
+      // drag, and reaches `next` with the last.
+      record.animatingTo = next;
+      record.os.animateRect(next);
+      return true;
+    }
+    record.animatingTo = null;
     record.screen = next;
     record.os.setRect(next);
+    return false;
   }
 
   function placement(record: () => WindowRecord): NativeWindowPlacement {
@@ -703,6 +756,7 @@ export function createNativeWindowHost(
         regions: "",
         edgeResize: true,
         unzoomed: null,
+        animatingTo: null,
         parent: null,
         modal: null,
         sheets: new Set(),
@@ -764,6 +818,7 @@ export function createNativeWindowHost(
     }
     switch (kind) {
       case 1:
+        trace(win, "os close request");
         policy.close(win);
         return;
       case 11:
@@ -803,10 +858,12 @@ export function createNativeWindowHost(
         const y = v[3];
         if (x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y))
           record.screen = { ...record.screen, x, y };
+        arrived(record);
         render.moved(win);
         return;
       }
       case 29:
+        trace(win, "os minimized");
         if (record.minimized) return;
         record.minimized = true;
         if (!windowSystem(win).frameState().minimized) policy.minimize(win);
@@ -814,6 +871,7 @@ export function createNativeWindowHost(
       case 31:
         // Back from the Dock, or unzoomed: a present it refused meanwhile
         // can find a drawable now.
+        trace(win, "os restored");
         render.exposed(win);
         if (record.minimized) {
           record.minimized = false;
@@ -825,6 +883,7 @@ export function createNativeWindowHost(
         }
         return;
       case 30:
+        trace(win, "os maximized");
         record.maximized = true;
         if (!windowSystem(win).frameState().maximized)
           windowSystem(win).applyFrameState({ maximized: true });
@@ -853,6 +912,7 @@ export function createNativeWindowHost(
       for (const listener of desktopListeners) listener();
     }
     record.screen = { ...record.screen, width: Math.round(width), height: Math.round(height) };
+    arrived(record);
     render.resized(record.win, status);
     if (width > 0 && height > 0 && windowSystem(record.win).frameMounted()) {
       const frame = record.win.frame();
@@ -898,22 +958,47 @@ export function createNativeWindowHost(
     const { win, os } = record;
     if (!windowSystem(win).frameMounted()) return;
     const state = windowSystem(win).frameState();
+    // This turn zooms or unzooms the window itself.
+    let zoom = false;
     if (state.minimized !== record.minimized) {
       record.minimized = state.minimized;
+      trace(win, state.minimized ? "ask minimize" : "ask restore");
       if (state.minimized) os.minimize();
       else os.restore();
     } else if (!state.minimized && state.maximized !== record.maximized) {
       record.maximized = state.maximized;
+      trace(win, state.maximized ? "ask maximize" : "ask unmaximize");
       if (osFrameGestures) {
         if (state.maximized) os.maximize();
         else os.restore();
       } else if (state.maximized) {
         // A window that is not resizable is not zoomed by the OS: it takes
-        // its display's usable area itself.
-        record.unzoomed = record.screen;
+        // its display's usable area itself. Maximized again on its way back
+        // from a zoom, it goes back to where that way was going, not to the
+        // step it had reached; the frame's own restore size, read from the
+        // frame the steps resized, is put right too.
+        const rest = record.animatingTo;
+        record.unzoomed = rest ?? record.screen;
+        const restore = windowAnimationState(win).preMaxRect;
+        if (rest && restore) {
+          // The step's place and size were the frame's: moved by as much as
+          // the step was short of the rest.
+          const shift = (length: typeof restore.left, by: number) =>
+            typeof length === "number" ? length + by : length;
+          windowAnimationState(win).preMaxRect = {
+            left: shift(restore.left, rest.x - record.screen.x),
+            top: shift(restore.top, rest.y - record.screen.y),
+            width: rest.width,
+            height: rest.height,
+          };
+        }
         const { usable } = os.displayBounds();
-        setRect(record, usable);
+        // Growing, Yore's frame is already laid out at the far end, so what
+        // each step uncovers is built before the step shows it.
+        const resized = changesSize(record, usable);
+        if (setRect(record, usable, true) && resized) render.stepping(win);
       } else {
+        zoom = true;
         // Back where it was, unless Yore moved it meanwhile.
         const unzoomed = record.unzoomed;
         record.unzoomed = null;
@@ -926,12 +1011,19 @@ export function createNativeWindowHost(
       record.pending = null;
       if (frame.width > 0 && frame.height > 0) {
         const size = { width: frame.width, height: frame.height };
-        setRect(
-          record,
-          record.modal
-            ? centredOn(record.modal.display, size)
-            : { x: place.x, y: place.y, ...size },
-        );
+        const from = record.screen;
+        const target = record.modal
+          ? centredOn(record.modal.display, size)
+          : { x: place.x, y: place.y, ...size };
+        const resized = changesSize(record, target);
+        if (setRect(record, target, zoom) && resized) {
+          // Shrinking, Yore's frame goes back to the size the window still
+          // has and follows each step from there (`observeSize`): left at
+          // the far end, what the window shows on the way would be only
+          // what the smaller window keeps.
+          win.setGeometry({ width: from.width, height: from.height });
+          render.stepping(win);
+        }
       }
     }
     const title = win.label();

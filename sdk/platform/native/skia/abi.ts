@@ -348,6 +348,7 @@ export const symbols = {
   },
   ys_window_op: { args: ["u32", "i32"], returns: "i32" },
   ys_window_set_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
+  ys_window_animate_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
   ys_window_rect: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_window_display: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_window_set_title: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },

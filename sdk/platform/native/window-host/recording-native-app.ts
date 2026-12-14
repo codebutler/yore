@@ -29,6 +29,10 @@ export class FakeOsWindow {
   /** Shown and not minimized: off screen, the OS has no drawable to present
    *  into (`present()` answers false), as on macOS. */
   onScreen = false;
+  /** A minimize leaves the window on screen, as macOS does while its
+   *  animation shrinks the window's pixels into the Dock, until the test
+   *  takes it off (`onScreen = false`). */
+  minimizeAnimates = false;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
   /** On screen, but the OS has no drawable to give (a present answers
@@ -216,7 +220,9 @@ export class FakeOsWindow {
       setHitRegions: (regions) => {
         this.regions = regions;
       },
-      minimize: op("minimize", false),
+      minimize: () => {
+        op("minimize", this.minimizeAnimates ? undefined : false)();
+      },
       maximize: op("maximize"),
       restore: op("restore", true),
       raise: op("raise"),

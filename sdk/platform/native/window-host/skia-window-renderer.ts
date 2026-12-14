@@ -1145,6 +1145,18 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       view.text.update(editingView === view);
     });
     if (!view.dirty) return false;
+    // A window that is not shown (minimized, hidden, closed) keeps the frame
+    // it last presented: its tree draws nothing, and presenting that would
+    // blank the OS window while the OS still shows it. A minimize's
+    // animation shrinks the window's own pixels and starts after the frame
+    // is told (measured: the blank frame went out 3 ms after the minimize
+    // was asked, 630 ms before the OS reported it done). It draws again
+    // when it is shown, still dirty (and, like a hidden OS window, does not
+    // keep the run loop turning meanwhile).
+    if (!tree.visible) {
+      view.hidden = true;
+      return false;
+    }
     // Off screen (hidden, minimized) the window has no drawable to present
     // into: it draws when it shows again, not every pump meanwhile. Two
     // frames already waiting on the GPU: draw on a later pump (the native

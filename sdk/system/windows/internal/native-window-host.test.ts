@@ -1052,6 +1052,38 @@ test("maximize: Yore's zoom gives the OS window the usable area, and a restore p
   }
 });
 
+test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.minimizeAnimates = true;
+    const shown = osA.presents;
+
+    minimizeWindow(a);
+    await s.settle(120);
+    expect(osA.ops.filter((op) => op === "minimize")).toHaveLength(1);
+    // Still on screen, and nothing was drawn over what it showed: a frame
+    // of the minimized window is an empty one.
+    expect(osA.onScreen).toBe(true);
+    expect(osA.presents).toBe(shown);
+
+    // In the Dock, then back: it draws again.
+    osA.onScreen = false;
+    s.native.push(osA, 29);
+    await s.settle(60);
+    osA.onScreen = true;
+    s.native.push(osA, 31);
+    await s.settle(120);
+    expect(windowSystem(a).frameState()).toMatchObject({ minimized: false, visible: true });
+    expect(osA.presents).toBeGreaterThan(shown);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
   const s = standalone({ osFrameGestures: true });
   try {

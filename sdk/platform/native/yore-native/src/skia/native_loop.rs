@@ -286,6 +286,8 @@ thread_local! {
     /// only then).
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static WOKE: Cell<bool> = const { Cell::new(false) };
+    /// The timestamp of the AppKit event the wait last reported.
+    static REPORTED: Cell<f64> = const { Cell::new(f64::NAN) };
     static READY: Cell<bool> = const { Cell::new(false) };
     static STATS: Cell<WaitStats> = Cell::new(WaitStats::default());
     /// JavaScript's wake: called by the runtime once the wait returns for
@@ -379,6 +381,11 @@ extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
 /// delivered inside the run loop) or one in AppKit's queue (looked at, not
 /// taken). Not SDL's whole queue: events the app never takes out would end
 /// every wait at once.
+///
+/// AppKit's head event is reported once: JavaScript, once woken, may not
+/// pump until a paced turn's timer fires, and the next wait must not return
+/// again for the same event meanwhile (that spun the loop for the rest of
+/// the turn).
 unsafe fn input_waiting() -> bool {
     unsafe {
         if SDL_QUEUED.load(Ordering::Acquire) {
@@ -401,6 +408,11 @@ unsafe fn input_waiting() -> bool {
         if event.is_null() {
             return false;
         }
+        let at: f64 = msg_send![event, timestamp];
+        if REPORTED.with(Cell::get) == at {
+            return false;
+        }
+        REPORTED.with(|cell| cell.set(at));
         if DEBUG.with(|debug| *debug) {
             let kind: usize = msg_send![event, type];
             INPUT_KIND.with(|cell| cell.set(kind as i64));

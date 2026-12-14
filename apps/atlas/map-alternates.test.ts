@@ -33,7 +33,7 @@ describe("a year's alternate maps", () => {
     expect(ALTERNATE_EDITIONS.map((e) => e.mapLabel)).toEqual([
       "1997 Highways (NHPN)",
       "1997 Highways (Trip Planner)",
-      "2004 Highways (NHPN)",
+      "2004 Streets (Streets & Trips)",
     ]);
     expect(EXPEDIA_1997).toMatchObject({
       routable: false,
@@ -45,11 +45,11 @@ describe("a year's alternate maps", () => {
     expect(editionDescription(EXPEDIA_1997)).toContain("not Census");
   });
 
-  test("2004 defaults to Streets & Trips and falls back to its installed highway map", () => {
-    expect(yearMaps(2004).map((e) => e.id)).toEqual(["atlas-2004-streets", "atlas-2004"]);
+  test("2004 defaults to TIGER/Line and falls back to Streets & Trips when TIGER is unpublished", () => {
+    expect(yearMaps(2004).map((e) => e.id)).toEqual(["atlas-2004", "atlas-2004-streets"]);
     const choice = { map: "year", year: 2004 } as const;
-    expect(editionInEffect(choice, () => true)).toBe("atlas-2004-streets");
-    expect(editionInEffect(choice, (id) => id === "atlas-2004")).toBe("atlas-2004");
+    expect(editionInEffect(choice, () => true)).toBe("atlas-2004");
+    expect(editionInEffect(choice, (id) => id === "atlas-2004-streets")).toBe("atlas-2004-streets");
   });
 
   test("the default map is in effect unless the choice names the alternate", () => {
@@ -73,8 +73,8 @@ describe("a year's alternate maps", () => {
     expect(shownEdition(y1997, (id) => id === "atlas-1997", all)).toBe("atlas-1997");
     // Neither installed: an older installed edition stands in, as for any year.
     expect(shownEdition(y1997, (id) => id === "atlas-1995", all)).toBe("atlas-1995");
-    // A later year with no map of its own (2001) reaches back to 2000, not 1997.
-    expect(editionInEffect({ map: "year", year: 2001 }, all)).toBe("atlas-2000");
+    // A later year with no map of its own (1993) reaches back to 1992, not 1990.
+    expect(editionInEffect({ map: "year", year: 1993 }, all)).toBe("atlas-1992");
   });
 
   test("stored choices keep a valid alternate and drop anything else", () => {

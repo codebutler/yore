@@ -119,7 +119,8 @@ export function readDbf(
         return text.replaceAll("\u0000", "").trim();
       case "N":
       case "F": {
-        if (t === "") return null;
+        // ESRI / Shapelib writes all-asterisk numeric cells for NULL values.
+        if (t === "" || /^\*+$/.test(t)) return null;
         if (!NUMBER.test(t))
           throw new Error(
             `${what}: record ${String(i + 1)} field ${field.name} not numeric (${JSON.stringify(t)})`,

@@ -10,6 +10,14 @@ import { assertFields } from "./shp/dbf.ts";
 
 const [requestedRelease, directory, output] = process.argv.slice(2);
 const editions = {
+  gmau10: {
+    region: "australia",
+    district: "AU",
+    year: 2001,
+    settlementLayers: ["builtupp", "mispopp"],
+    credit:
+      "Global Map Australia 1M 2001 © Commonwealth of Australia (Geoscience Australia) / ISCGM",
+  },
   gmge10: {
     region: "georgia",
     district: "GE",
@@ -107,7 +115,7 @@ const japaneseExport = release === "gmjp10";
 // Only the pinned Japanese shapefiles lack .prj sidecars.
 const japanesePrj =
   'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]';
-function layer(dir: string, name: string, type: 1 | 3 | 11 | 13) {
+function layer(dir: string, name: string, accept: readonly (1 | 3 | 11 | 13)[]) {
   function file(ext: string) {
     const filename = name + "." + ext;
     const bytes = readFileSync(join(dir, filename));
@@ -123,7 +131,7 @@ function layer(dir: string, name: string, type: 1 | 3 | 11 | 13) {
       prj: japaneseExport ? japanesePrj : file("prj").toString("utf8"),
       cpg: release === "gmmd10" ? "ISO-8859-2" : null,
     },
-    { accept: [type], what: name, datums: ["WGS84"] },
+    { accept, what: name, datums: ["WGS84"] },
   );
   if (result.crs.kind !== "geographic") throw new Error("Expected geographic coordinates");
   return result;
@@ -131,7 +139,7 @@ function layer(dir: string, name: string, type: 1 | 3 | 11 | 13) {
 
 const roadLayer = japaneseExport ? "transl" : "roadl";
 const routeType = japaneseExport ? "RTT" : "rtt";
-const roads = layer(directory, roadLayer, japaneseExport ? 3 : 13);
+const roads = layer(directory, roadLayer, japaneseExport || release === "gmau10" ? [3] : [13]);
 assertFields(roads.table, japaneseExport ? [routeType, "F_CODE"] : [routeType], roadLayer);
 function* records() {
   for (const [i, shape] of roads.shapes.entries()) {
@@ -154,7 +162,7 @@ function* records() {
 function* localities(dir: string): Generator<Locality> {
   let offset = 0;
   for (const name of edition.settlementLayers) {
-    const places = layer(dir, name, japaneseExport ? 1 : 11);
+    const places = layer(dir, name, japaneseExport || release === "gmau10" ? [1] : [11]);
     const nameField = japaneseExport ? "NAM" : "nam";
     assertFields(places.table, [nameField], name);
     for (const [i, shape] of places.shapes.entries()) {

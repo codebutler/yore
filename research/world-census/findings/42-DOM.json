@@ -415,19 +415,23 @@
         }
       ],
       "detail": "boundaries",
-      "format": "unknown",
+      "format": "shapefile + ESRI File Geodatabase",
       "datum": null,
       "availability": {
         "state": "account",
-        "url": "https://doi.org/10.58153/wa22z-10e23",
-        "checked": "2026-11-25",
-        "method": "DataCite record listed (2020); access not checked"
+        "url": "https://ultraviolet.library.nyu.edu/records/yqzg9-hxp90",
+        "checked": "2026-12-13",
+        "method": "DOI 10.58153/wa22z-10e23 resolves to NYU UltraViolet record yqzg9-hxp90 (robots.txt allows /records/); files are restricted to members of the NYU community (institution-only, East View Cartographic license)"
       },
-      "licence": null,
+      "licence": "License Held by Publisher (East View Cartographic, Inc.; NYU community only)",
       "evidence": [
         {
           "url": "https://doi.org/10.58153/wa22z-10e23",
           "note": "DataCite DOI 10.58153/wa22z-10e23"
+        },
+        {
+          "url": "https://ultraviolet.library.nyu.edu/records/yqzg9-hxp90",
+          "note": "NYU UltraViolet record (checked 2026-12-13): 5 thematic shapefile polygon layers + source ESRI Geodatabase covering 12,565 barrios (ADM5); files restricted to members of the NYU community"
         }
       ],
       "verified": true,

@@ -265,10 +265,10 @@
       "format": "shapefile tiles",
       "datum": "NAD83",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/vector/ntdb_bndt/",
-        "checked": "2026-12-09",
-        "method": "listing read once; the tile listing timed out after 110 s"
+        "checked": "2026-12-13",
+        "method": "local NAS copies at /Volumes/mediaz/Data/GIS/manual/nrcan-ntdb/250k/ (all 981/981 live server tile ZIPs across 92 NTS blocks) and /Volumes/mediaz/Data/GIS/manual/nrcan-ntdb/50k/ (all 11,525/11,525 live server tile ZIPs across 88 NTS blocks), completed 2026-12-13 after owner approval"
       },
       "licence": "OGL-Canada",
       "evidence": [
@@ -277,8 +277,8 @@
           "note": "50k_shp_{en,fr}, 250k_shp_{en,fr}"
         }
       ],
-      "verified": false,
-      "caveats": "Per-tile edition dates (1980s–2000s) unverified; 1:50k is near street level in towns. NAS snapshot has partial tiles: 970/1,243 1:250k and 11,501/11,525 1:50k zips.",
+      "verified": true,
+      "caveats": "Per-tile edition dates (1980s–2000s) are stored in each tile's metadata XML; 1:50k is near street level in towns. Complete live English shapefile sets are now on the NAS (981 1:250k ZIPs across 92 NTS blocks; 11,525 1:50k ZIPs across 88 NTS blocks).",
       "origin": {
         "kind": "seed",
         "ref": "PR #2485 docs/superpowers/specs/2026-11-24-atlas-world-sources.md §11–20 NRCan"

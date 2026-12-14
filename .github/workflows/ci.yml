@@ -41,7 +41,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # paths-filter reads PR files, including renames/deletions
+  pull-requests: read # reads PR changed files (including renames/deletions) for test selection
 
 # New pushes to the same PR (or main) supersede in-flight runs.
 # Closing/merging a PR enters that same group to cancel its obsolete run.
@@ -103,30 +103,54 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      - run: bun install --frozen-lockfile
-      # Fixture-based codemod tests need not run for an unrelated app change.
-      # Include the SDK: toolkit migration fixtures compile against its real
-      # declarations. The two whole-repository migration checks remain in the
-      # unconditional test suite. Pushes, dispatches and failed filters run all.
-      - uses: dorny/paths-filter@v3.0.2
-        if: github.event_name == 'pull_request_target'
-        id: migrations
+      # Fetch the PR's changed files (including previous names on renames) via
+      # the GitHub API before running PR code, so scripts/test-selection.mjs can
+      # scope PR unit tests to the reverse dependency graph of changed code.
+      # Pushes, dispatches, truncated diffs (>= 3000 files), and API failures
+      # fall back to the full suite. GITHUB_TOKEN is scoped only to this step.
+      - name: Fetch PR changed files
+        if: ${{ !cancelled() && github.event_name == 'pull_request_target' }}
+        id: changed-files
         continue-on-error: true
-        with:
-          filters: |
-            migrations:
-              - '.github/workflows/ci.yml'
-              - 'package.json'
-              - 'bun.lock'
-              - 'bun.lockb'
-              - 'bunfig.toml'
-              - 'tsconfig*.json'
-              - 'jsconfig.json'
-              - 'scripts/**'
-              - 'sdk/**'
-              - 'vendor/**'
-              - 'patches/**'
-              - 'docs/superpowers/plans/2026-09-24-ts-tree-map.json'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          OUT_PATH: ${{ runner.temp }}/pr-changed-files.json
+        run: |
+          bun -e '
+            import { writeFileSync } from "node:fs";
+            const outPath = process.env.OUT_PATH;
+            const total = Number(process.env.PR_CHANGED_FILES);
+            if (!Number.isFinite(total) || total >= 3000) {
+              writeFileSync(outPath, JSON.stringify({ truncated: true, files: [] }));
+              process.exit(0);
+            }
+            const base = `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/pulls/${process.env.PR_NUMBER}/files`;
+            const headers = {
+              Accept: "application/vnd.github+json",
+              Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+              "X-GitHub-Api-Version": "2022-11-28",
+            };
+            const files = new Set();
+            let truncated = false;
+            for (let page = 1; page <= 30; page++) {
+              const res = await fetch(`${base}?per_page=100&page=${page}`, { headers });
+              if (!res.ok) throw new Error(`GitHub PR files API failed: HTTP ${res.status}`);
+              const batch = await res.json();
+              if (!Array.isArray(batch)) throw new Error("Unexpected PR files API payload");
+              for (const item of batch) {
+                if (typeof item.filename === "string") files.add(item.filename);
+                if (typeof item.previous_filename === "string") files.add(item.previous_filename);
+              }
+              if (batch.length < 100) break;
+              if (page === 30) truncated = true;
+            }
+            if (total > 0 && files.size === 0) truncated = true;
+            writeFileSync(outPath, JSON.stringify({ truncated, files: [...files].sort() }));
+            console.log(`Recorded ${files.size} changed PR file path(s) (truncated=${truncated})`);
+          '
+      - run: bun install --frozen-lockfile
       - name: format
         if: ${{ !cancelled() }}
         run: bun run format:check
@@ -143,11 +167,10 @@ jobs:
       - name: Install xorriso
         if: ${{ !cancelled() }}
         run: sudo apt-get update && sudo apt-get install -y xorriso
-      - name: test # bun test (pure-logic unit tests)
+      - name: test # bun test (pure-logic unit tests; PRs scoped to affected tests)
         if: ${{ !cancelled() }}
         env:
-          # GitHub's PR-files API caps results at 3000; never filter a truncated diff.
-          CI_MIGRATION_TESTS: ${{ github.event.pull_request.changed_files >= 3000 || steps.migrations.outcome != 'success' || steps.migrations.outputs.migrations != 'false' }}
+          CI_CHANGED_FILES_PATH: ${{ github.event_name == 'pull_request_target' && steps.changed-files.outcome == 'success' && format('{0}/pr-changed-files.json', runner.temp) || '' }}
         run: bun run test
 
       # Through scripts/test.mjs like the unit tests, so a test that only

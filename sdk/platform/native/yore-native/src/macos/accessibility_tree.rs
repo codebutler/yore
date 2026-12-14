@@ -169,6 +169,11 @@ extern "C" fn ax_frame(this: *const AnyObject, _cmd: Sel) -> NSRect {
         if window.is_null() {
             return NSRect::ZERO;
         }
+        // The frame comes from JavaScript, which may not run inside the
+        // loop's idle wait (script_guard.rs).
+        if !super::script_guard::may_call_script() {
+            return NSRect::ZERO;
+        }
         let mut rect = [0.0f64; 4];
         if frame_cb(root as f64, widget as f64, rect.as_mut_ptr(), frame_ctx) != 1 {
             return NSRect::ZERO;

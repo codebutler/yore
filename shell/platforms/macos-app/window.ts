@@ -8,6 +8,7 @@ import {
 } from "../../../sdk/platform/font-assets.ts";
 import {
   NativeSkiaGeometryChanged,
+  type NativeLoopWait,
   type NativeSkiaApp,
   type createNativeSkiaFromBindings,
   type NativeSkiaAppEvent,
@@ -34,6 +35,7 @@ import {
   createLoopWake,
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
+  IDLE_TURN_MS,
   nextTurnDue,
   turnWait,
   waitWhileIdle,
@@ -67,6 +69,11 @@ const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
  *  measurement (`IDLE_CHECK_MS` for the app loop, `IDLE_POLL_MS` for the
  *  one-window loop, by default). */
 const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]);
+/** `YORE_NATIVE_LOOP=appkit`: the runtime's idle wait sleeps in AppKit's run
+ *  loop (`native_loop.rs`), so input wakes the app loop instead of an idle
+ *  poll finding it. Needs a runtime with an idle-wait hook (the
+ *  codebutler/bun fork); without one the loop polls, and says why. */
+const APPKIT_LOOP = process.env["YORE_NATIVE_LOOP"] === "appkit";
 
 function optionalNumber(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
@@ -79,6 +86,21 @@ function optionalNumber(value: string | undefined): number | null {
  *  the JavaScript event loop runs between turns): a timer, or, after a busy
  *  turn, the end of the event loop's pass for a wait shorter than a timer
  *  can give (loop-pacing.ts `turnWait`). */
+/** The native idle wait for `app`, or null (logged) when the runtime has
+ *  no idle-wait hook: the loop then polls as before. */
+function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
+  try {
+    const wait = app.installLoopWait(wake);
+    console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
+    return wait;
+  } catch (error) {
+    console.error(
+      `[native-loop] polling: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
 function waitForTurn(milliseconds: number, busy: boolean): Promise<void> {
   return new Promise<void>((done) => {
     if (turnWait(milliseconds, busy) === "timer") setTimeout(done, milliseconds);
@@ -702,7 +724,15 @@ export async function runStandaloneApp(
       },
     });
     const period = createDisplayPeriod(() => host.refreshRate());
-    const trace = createLoopTrace(app);
+    // The native idle wait wakes the loop when input arrives while the
+    // runtime sleeps; the idle check then finds the input.
+    const loopWait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    const trace = createLoopTrace({
+      vsyncs: (newest) => app.vsyncs(newest),
+      presents: () => app.presents(),
+      mediaNow: () => app.mediaNow(),
+      loopStats: () => (loopWait ? { ...loopWait.stats() } : null),
+    });
     // Why the idle wait ended, for the trace: the reason its check found.
     let idleReason: LoopWaitReason = "turn";
     // An idle loop's cheap check: the scheduler's due work runs, a measuring
@@ -783,12 +813,17 @@ export async function runStandaloneApp(
         nextDueMs: () => scheduler.nextDue(),
         closed: () => session?.closed() ?? true,
         now: () => performance.now(),
-        checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
+        // Input wakes the native wait: no poll between whole turns.
+        checkMs: loopWait ? IDLE_TURN_MS : (IDLE_POLL ?? IDLE_CHECK_MS),
       });
       trace?.waitEnd(idleReason);
       due = performance.now();
     }
     trace?.dispose();
+    if (loopWait) {
+      console.error(`[native-loop] appkit wait ${JSON.stringify(loopWait.stats())}`);
+      loopWait.close();
+    }
   } finally {
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);

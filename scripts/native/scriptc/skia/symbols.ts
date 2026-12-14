@@ -425,6 +425,9 @@ declare function sc_ys_app_pending(a0: number): number;
 declare function sc_ys_loop_vsyncs(a0: Uint8Array): number;
 declare function sc_ys_loop_presents(a0: Uint8Array): number;
 declare function sc_ys_loop_now(): number;
+declare function sc_ys_loop_uninstall(): number;
+declare function sc_ys_loop_stats(a0: Uint8Array): number;
+declare function sc_ys_loop_wait(a0: number, a1: number): number;
 declare function sc_ys_app_cursor(
   a0: number,
   a1: number,
@@ -1016,6 +1019,9 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ys_loop_presents: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) =>
     sc_ys_loop_presents(span(a0, a1)),
   ys_loop_now: () => sc_ys_loop_now(),
+  ys_loop_uninstall: () => sc_ys_loop_uninstall(),
+  ys_loop_stats: (a0: NativeSkiaBuffer, a1: NativeSkiaBuffer) => sc_ys_loop_stats(span(a0, a1)),
+  ys_loop_wait: (a0: number, a1: number) => sc_ys_loop_wait(a0, a1),
   ys_app_cursor: (
     a0: number,
     a1: number,

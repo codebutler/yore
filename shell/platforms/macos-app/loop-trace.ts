@@ -63,6 +63,9 @@ export interface LoopTraceSource {
   vsyncs(newest?: number): readonly { readonly vsync: number; readonly target: number }[];
   presents(): readonly { readonly committed: number; readonly shown: number }[];
   mediaNow(): number;
+  /** The native idle wait's counters (`YORE_NATIVE_LOOP=appkit`), when it
+   *  is installed: the summary prints how each second's waits ended. */
+  loopStats?(): Readonly<Record<string, number>> | null;
 }
 
 /** The records kept: the newest, about three minutes of 120 Hz turns. */
@@ -143,6 +146,7 @@ export function createLoopTrace(
   let waitAt = 0;
   // What the next summary line covers.
   let windowAt = source.mediaNow();
+  let lastStats: Readonly<Record<string, number>> | null = null;
   let current: { waits: LoopWait[]; turns: LoopTurn[]; presents: LoopPresent[] } = {
     waits: [],
     turns: [],
@@ -190,13 +194,23 @@ export function createLoopTrace(
       newPresents.flatMap((present) => (present.shown ? [present.shown - present.committed] : [])),
     );
     const fixed = (value: number | undefined) => (value === undefined ? "-" : value.toFixed(2));
+    const stats = source.loopStats?.() ?? null;
+    let native = "";
+    if (stats) {
+      const delta: Record<string, number> = {};
+      for (const [key, value] of Object.entries(stats))
+        delta[key] = Math.round((value - (lastStats?.[key] ?? 0)) * 10) / 10;
+      native = ` native=${JSON.stringify(delta)}`;
+      lastStats = stats;
+    }
     log(
       `[native-loop] ${((now - windowAt) / 1000).toFixed(2)}s turns=${String(newTurns.length)}` +
         ` busy=${String(newTurns.filter((turn) => turn.busy).length)}` +
         ` turnMs=${fixed(turnMs?.mean)}/${maxTurn.toFixed(2)}` +
         ` waits=${JSON.stringify(reasons)} asleepMs=${asleep.toFixed(1)}` +
         ` presents=${String(newPresents.length)} commitPhase=${fixed(commit?.mean)}±${fixed(commit?.sd)}` +
-        ` shownOffset=${fixed(offset?.mean)}±${fixed(offset?.sd)} latency=${fixed(latency?.mean)}`,
+        ` shownOffset=${fixed(offset?.mean)}±${fixed(offset?.sd)} latency=${fixed(latency?.mean)}` +
+        native,
     );
     windowAt = now;
     current = { waits: [], turns: [], presents: [] };

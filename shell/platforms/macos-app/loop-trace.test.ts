@@ -96,4 +96,25 @@ describe("createLoopTrace", () => {
     trace.dispose();
     expect((globalThis as { yoreNativeLoop?: unknown }).yoreNativeLoop).toBeUndefined();
   });
+
+  test("the summary prints each second's change in the native wait's counters", () => {
+    let stats = { waits: 10, input: 2 };
+    const source = Object.assign(fakeSource(), { loopStats: () => stats });
+    const lines: string[] = [];
+    const trace = createLoopTrace(source, { YORE_NATIVE_LOOP_TRACE: "1" }, (line) =>
+      lines.push(line),
+    );
+    if (!trace) throw new Error("trace off");
+    const second = () => {
+      source.advance(1001);
+      trace.turnBegin();
+      trace.turnEnd(false);
+    };
+    second();
+    stats = { waits: 25, input: 3 };
+    second();
+    expect(lines[0]).toEndWith(' native={"waits":10,"input":2}');
+    expect(lines[1]).toEndWith(' native={"waits":15,"input":1}');
+    trace.dispose();
+  });
 });

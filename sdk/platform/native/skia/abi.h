@@ -476,6 +476,23 @@ YORE_EXPORT int ys_loop_vsyncs(double *out, size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_loop_presents(double *out, size_t bytes) YORE_NOEXCEPT;
 /* CACurrentMediaTime in ms: the clock of the vsync and present rings. */
 YORE_EXPORT double ys_loop_now(void) YORE_NOEXCEPT;
+/* The idle wait (YORE_NATIVE_LOOP=appkit): the main thread sleeps in the main
+   CFRunLoop until `fd` is readable, `timeout_ms` passes (< 0: none) or input
+   waits for the app. Returns 1 for input, 0 otherwise, -1 off the main
+   thread. JavaScript must not run during it. */
+YORE_EXPORT int ys_loop_wait(int fd, double timeout_ms) YORE_NOEXCEPT;
+/* Makes ys_loop_wait the runtime's main-thread idle wait through the
+   runtime's us_loop_set_idle_wait hook; the runtime calls `wake` where
+   JavaScript may run after a wait that ended for input. Returns 1, or 0 with
+   the error set when the runtime has no hook. */
+YORE_EXPORT int ys_loop_install(void (*wake)(void)) YORE_NOEXCEPT;
+/* Gives the idle wait back to the runtime. Returns 1, or 0 with the error set. */
+YORE_EXPORT int ys_loop_uninstall(void) YORE_NOEXCEPT;
+/* The idle wait's counters as doubles: waits, ended by the descriptor, by the
+   timeout, by input, wakes slept through, ms asleep, calls into JavaScript
+   refused inside the wait, waits that ended before sleeping for input already
+   queued. Returns how many it wrote. */
+YORE_EXPORT int ys_loop_stats(double *out, size_t bytes) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */

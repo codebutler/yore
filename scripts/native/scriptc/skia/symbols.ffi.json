@@ -1089,6 +1089,24 @@
       "returns": "f64"
     },
     {
+      "name": "sc_ys_loop_uninstall",
+      "symbol": "ys_loop_uninstall",
+      "params": [],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_stats",
+      "symbol": "ys_loop_stats",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_loop_wait",
+      "symbol": "ys_loop_wait",
+      "params": ["i32", "f64"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_app_cursor",
       "symbol": "ys_app_cursor",
       "params": ["u32", "i32", "mutable-bytes", "i32", "i32", "i32", "i32"],

@@ -533,6 +533,11 @@ extern "C" fn ed_frame_for_range(this: *const AnyObject, _cmd: Sel, range: NSRan
         if window.is_null() {
             return NSRect::ZERO;
         }
+        // Geometry comes from JavaScript, which may not run inside the loop's
+        // idle wait (script_guard.rs).
+        if !super::script_guard::may_call_script() {
+            return NSRect::ZERO;
+        }
         let mut rect = [0.0f64; 4];
         if query(
             0.0,
@@ -598,6 +603,9 @@ extern "C" fn ed_range_for_position(this: *const AnyObject, _cmd: Sel, point: NS
         if !flipped.as_bool() {
             let bounds: NSRect = msg_send![&*view, bounds];
             local.y = bounds.size.height - local.y;
+        }
+        if !super::script_guard::may_call_script() {
+            return NSRange::NOT_FOUND;
         }
         let mut result = [0.0f64; 4];
         if query(

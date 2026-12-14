@@ -71,6 +71,22 @@ function bindingsFor(path: string): NativeSkiaBindings {
         },
       };
     },
+    loopWake: (call) => {
+      // Called by the runtime itself between its wait and its dispatch, on
+      // the JavaScript thread: a direct callback, not a threadsafe one.
+      const callback = new RuntimeCallback(
+        () => {
+          call();
+        },
+        { args: [], returns: "void" },
+      );
+      return {
+        install: () => library.symbols.ys_loop_install(callback.ptr),
+        close: () => {
+          callback.close();
+        },
+      };
+    },
     clearFrameCallback: (host) => library.symbols.ys_host_accessibility_frames(host, null),
     clearGeometryCallback: (host) => library.symbols.ys_host_text_geometry(host, null),
   };

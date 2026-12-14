@@ -30,7 +30,10 @@ export interface NativeSkiaWorkerImport {
 export type NativeSkiaOutput = (a: number, b: number, c: number, d: number) => void;
 
 export interface NativeSkiaBindings {
-  readonly symbols: Omit<NativeSymbols, "ys_host_accessibility_frames" | "ys_host_text_geometry">;
+  readonly symbols: Omit<
+    NativeSymbols,
+    "ys_host_accessibility_frames" | "ys_host_text_geometry" | "ys_loop_install"
+  >;
   openWorkerSurface(): NativeSkiaWorkerImport;
   frameCallback(
     call: (root: number, widget: number, output: NativeSkiaOutput) => number,
@@ -47,6 +50,17 @@ export interface NativeSkiaBindings {
   ): NativeSkiaCallback;
   clearFrameCallback(host: number): number;
   clearGeometryCallback(host: number): number;
+  /** The idle wait's wake (`ys_loop_install`): `call` runs where JavaScript
+   *  may, after a wait that ended for input. Absent from a runtime that
+   *  cannot hand native code a callback (ScriptC, for now). */
+  loopWake?(call: () => void): NativeSkiaLoopWake;
+}
+
+/** A wake callback the native idle wait holds (`NativeSkiaBindings.loopWake`). */
+export interface NativeSkiaLoopWake {
+  /** `ys_loop_install` with this callback: 1, or 0 with the error set. */
+  install(): number;
+  close(): void;
 }
 
 function requiredNumberAt(
@@ -356,6 +370,11 @@ export interface NativeSkiaApp {
   /** The native media clock (ms, `CACurrentMediaTime`), the vsyncs' and
    *  presents' clock. */
   mediaNow(): number;
+  /** Makes the main thread's idle wait the native one
+   *  (`YORE_NATIVE_LOOP=appkit`): the runtime sleeps in AppKit's run loop,
+   *  and `wake` runs when input arrives while it sleeps. Throws, saying why,
+   *  when the runtime has no idle-wait hook (a stock Bun). */
+  installLoopWait(wake: () => void): NativeLoopWait;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -373,6 +392,31 @@ export interface NativeSkiaApp {
   readonly menuTestHooks?: NativeAppMenuTestHooks;
   /** Destroys its windows, then the app. */
   dispose(): void;
+}
+
+/** The native idle wait, once installed (`NativeSkiaApp.installLoopWait`). */
+export interface NativeLoopWait {
+  /** The wait's counters since the process started. */
+  stats(): NativeLoopStats;
+  /** Gives the idle wait back to the runtime. */
+  close(): void;
+}
+
+/** The native idle wait's counters (`ys_loop_stats`). */
+export interface NativeLoopStats {
+  readonly waits: number;
+  /** Ended because the runtime's own descriptor was readable. */
+  readonly descriptor: number;
+  readonly timeout: number;
+  /** Ended for input: these are the waits that woke JavaScript. */
+  readonly input: number;
+  /** Wakes with no reason to return (an AppKit timer, a commit). */
+  readonly sleptThrough: number;
+  readonly asleepMs: number;
+  /** Calls into JavaScript the guard refused inside the wait. */
+  readonly refused: number;
+  /** Of `input`: ended before sleeping, the input already queued. */
+  readonly pending: number;
 }
 
 /** One vsync of the passive display link (`NativeSkiaApp.vsyncs`). */
@@ -2652,6 +2696,39 @@ export function createNativeSkiaFromBindings(
       mediaNow() {
         assertApp();
         return s.ys_loop_now();
+      },
+      installLoopWait(wake) {
+        assertApp();
+        if (!bindings.loopWake) throw new Error("this runtime cannot install the native idle wait");
+        const callback = bindings.loopWake(wake);
+        if (callback.install() !== 1) {
+          callback.close();
+          throw error();
+        }
+        let closed = false;
+        return {
+          stats() {
+            const count = status(s.ys_loop_stats(vsyncValues, vsyncValues));
+            const value = (index: number) =>
+              index < count ? requiredNumberAt(vsyncValues, index, "Skia native loop stats") : 0;
+            return {
+              waits: value(0),
+              descriptor: value(1),
+              timeout: value(2),
+              input: value(3),
+              sleptThrough: value(4),
+              asleepMs: value(5),
+              refused: value(6),
+              pending: value(7),
+            };
+          },
+          close() {
+            if (closed) return;
+            closed = true;
+            status(s.ys_loop_uninstall() === 1 ? 1 : -1);
+            callback.close();
+          },
+        };
       },
       status() {
         assertApp();

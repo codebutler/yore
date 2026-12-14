@@ -1173,6 +1173,98 @@ test("minimize: the window keeps its last frame while the OS shrinks it into the
   }
 });
 
+test("maximize: maximized again on its animated way back, it unzooms to where it was, not to the step it had reached", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    expect(osA.rect).toEqual(USABLE);
+    // Half-way back, maximized again.
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    const midway = { ...osA.rect };
+    expect(midway.width).toBeGreaterThan(before.width);
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    await step(midway, 1);
+    expect(osA.rect).toEqual(USABLE);
+
+    // Unmaximized, it goes back to the rect it had before the first zoom.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: a size asked for while the OS animates the zoom ends the animation there", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    // The frame is given a size of its own on the way back: the OS window
+    // takes it at once, and the animation is over.
+    a.setGeometry({ width: 300, height: 200 });
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toMatch(/^rect .* 300x200$/);
+    expect(osA.animatingTo).toBeNull();
+    expect(osA.rect).toMatchObject({ width: 300, height: 200 });
+    // Maximized and back again, that size is the one it returns to.
+    const asked = { ...osA.rect };
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(asked, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(asked);
+    expect(a.frame()).toMatchObject({ width: 300, height: 200 });
+  } finally {
+    s.dispose();
+  }
+});
+
 test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
   const s = standalone({ osFrameGestures: true });
   try {

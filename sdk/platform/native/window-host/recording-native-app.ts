@@ -261,6 +261,8 @@ export class FakeOsWindow {
         );
         if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
         this.rect = rect;
+        // A rect asked for while the OS animates ends the animation there.
+        this.animatingTo = null;
       },
       // The recording OS has no time: an animated rect lands at once, unless
       // the test steps it.

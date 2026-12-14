@@ -1560,6 +1560,9 @@ pub(crate) struct MetalHost {
     parent_host: RefCell<Option<Weak<MetalHost>>>,
     children: RefCell<Vec<Weak<MetalHost>>>,
     closed: Cell<bool>,
+    /// The animation of its frame AppKit is running for `animate_frame`
+    /// (its serial), or 0.
+    animation: Cell<u64>,
     hit_regions: RefCell<Vec<HitRegion>>,
     state: RefCell<HostState>,
 }
@@ -2213,6 +2216,7 @@ fn make_window(
         parent_host: RefCell::new(None),
         children: RefCell::new(Vec::new()),
         closed: Cell::new(false),
+        animation: Cell::new(0),
         hit_regions: RefCell::new(Vec::new()),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
@@ -3022,6 +3026,7 @@ pub unsafe extern "C" fn ys_app_event(
 pub extern "C" fn ys_host_resize(h: u32, w: c_int, height: c_int) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(h)?;
+        host.end_animation()?;
         host.hold_resize_to(w, height, RESIZE_HOLD_SECONDS);
         require(
             unsafe { SDL_SetWindowSize(host.window.get(), w, height) },
@@ -4103,11 +4108,25 @@ pub unsafe extern "C" fn ys_window_set_hit_regions(
     })
 }
 
-/// Moves and resizes `ns_win` to `frame` (screen coordinates) over the time
-/// AppKit gives a resize of that distance. The call returns at once: the
+/// Serials of `animate_frame`'s animations, so the end of one a later one
+/// replaced is not taken for the end of the later one.
+static ANIMATION_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// Moves and resizes `host`'s window to `frame` (screen coordinates) over the
+/// time AppKit gives a resize of that distance. The call returns at once: the
 /// frame changes step by step on the run loop, each step a resize the window
 /// reports and redraws like a drag of its edge.
-fn animate_frame(ns_win: *mut AnyObject, frame: NSRect) {
+fn animate_frame(host: &Rc<MetalHost>, ns_win: *mut AnyObject, frame: NSRect) {
+    let serial = ANIMATION_SERIAL.fetch_add(1, Ordering::Relaxed) + 1;
+    host.animation.set(serial);
+    let weak = Rc::downgrade(host);
+    let ended = RcBlock::new(move || {
+        if let Some(host) = weak.upgrade()
+            && host.animation.get() == serial
+        {
+            host.animation.set(0);
+        }
+    });
     unsafe {
         let duration: f64 = msg_send![ns_win, animationResizeTime: frame];
         if resize_trace() {
@@ -4129,8 +4148,37 @@ fn animate_frame(ns_win: *mut AnyObject, frame: NSRect) {
         let _: () = msg_send![
             class!(NSAnimationContext),
             runAnimationGroup: &*block,
-            completionHandler: ptr::null::<DynBlock<dyn Fn()>>()
+            completionHandler: &*ended
         ];
+    }
+}
+
+impl MetalHost {
+    /// Ends `animate_frame`'s animation where it is, before the window is
+    /// given a rect or size of its own: a frame set without the animator
+    /// leaves the animation running, and its remaining steps take the window
+    /// back towards where it was going (measured: a Tile asked part of the
+    /// way through a zoom ended at the zoom's rect). Replacing it with a
+    /// zero-length animation of the frame it has is what stops it.
+    fn end_animation(&self) -> Result<(), String> {
+        if self.animation.replace(0) == 0 {
+            return Ok(());
+        }
+        let ns_win = self.native_window()?;
+        unsafe {
+            let here: NSRect = msg_send![ns_win, frame];
+            let block = RcBlock::new(move |context: *mut AnyObject| {
+                let _: () = msg_send![context, setDuration: 0.0f64];
+                let animator: *mut AnyObject = msg_send![ns_win, animator];
+                let _: () = msg_send![animator, setFrame: here, display: Bool::NO];
+            });
+            let _: () = msg_send![
+                class!(NSAnimationContext),
+                runAnimationGroup: &*block,
+                completionHandler: ptr::null::<DynBlock<dyn Fn()>>()
+            ];
+        }
+        Ok(())
     }
 }
 
@@ -4170,6 +4218,7 @@ pub extern "C" fn ys_window_set_rect(
         require(width > 0 && height > 0, "invalid window size")?;
         let host = get_host(w)?;
         let window = host.window.get();
+        host.end_animation()?;
         host.hold_resize_to(width, height, RESIZE_HOLD_SECONDS);
         require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
         require(
@@ -4219,7 +4268,7 @@ pub extern "C" fn ys_window_animate_rect(
                 },
             };
             let frame: NSRect = msg_send![ns_win, frameRectForContentRect: content];
-            animate_frame(ns_win, frame);
+            animate_frame(&host, ns_win, frame);
         }
         Ok(0)
     });

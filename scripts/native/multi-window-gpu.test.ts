@@ -277,6 +277,60 @@ gpuTest(
   },
 );
 
+/** Draws `window` whenever it owes a frame, until `done`, or fails after `ms`. */
+async function drawUntil(
+  owner: Owner,
+  app: { events(): unknown },
+  window: NativeSkiaWindow,
+  done: () => boolean,
+  ms: number,
+) {
+  const hooks = required(window.testHooks, "stage-5 app windows have test hooks");
+  const deadline = performance.now() + ms;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error("timed out");
+    app.events();
+    if (hooks.resizeHold().waiting) await presentColor(owner, window, [255, 0, 0]);
+    await Bun.sleep(4);
+  }
+}
+
+gpuTest("a rect asked for while AppKit animates the window's frame ends the animation there", async () => {
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      for (const ask of ["rect", "size"] as const) {
+        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        const start = red.screenRect();
+        red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+        await presentColor(owner, red, [255, 0, 0]);
+        // Part of the way, a rect of its own (a Tile, a frame drag) or a size
+        // (an edge drag).
+        const asked =
+          ask === "rect"
+            ? { x: start.x + 30, y: start.y + 20, width: 260, height: 180 }
+            : { ...red.screenRect(), width: 260, height: 180 };
+        if (ask === "rect") red.setRect(asked);
+        else red.resize(asked.width, asked.height);
+        expect(sameRect(red.screenRect(), asked)).toBe(true);
+        // What was left of the animation does not pull it back.
+        const until = performance.now() + 700;
+        await drawUntil(owner, app, red, () => performance.now() > until, 2000);
+        expect(red.screenRect()).toEqual(asked);
+        red.dispose();
+      }
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
 function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

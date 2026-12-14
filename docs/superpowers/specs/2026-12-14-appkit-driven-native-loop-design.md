@@ -736,3 +736,21 @@ Measure the same set against the ScriptC polling build.
 6. **One shared native wait for Bun and ScriptC, in `yore-native`?**
    Recommended: yes. One `ys_loop_wait`, with Bun and ScriptC differing only
    in how they call it.
+
+## 10. Decisions (Eric, 2026-12-14)
+
+1. **No import rebinding.** Go straight to the `codebutler/bun` idle-wait
+   hook (option E); option D (rebinding `kevent64`) is not shipped, not even
+   behind a flag. Slice 2 is therefore the fork hook plus the shared native
+   wait, and slice 6 folds into it. The rebinding probe stays as the
+   experiment that proved the wait, not as product code.
+2. Frame callbacks get the link's `targetTimestamp`.
+3. Keep SDL for windowing, with the event watch and the `NSWindow` observers.
+4. Accept stalled timers/I/O and frozen worker canvases during AppKit's
+   nested loops for now; measure them in slice 4.
+5. Slice 1 (symptom (a) in today's loop) first. It is in progress on
+   `native-window-anim`, which uses AppKit's own zoom animation with a
+   synchronous redraw in its per-step resize callbacks (never our own
+   stepping).
+6. One shared native wait, `ys_loop_wait` in `yore-native`, for Bun and
+   ScriptC.

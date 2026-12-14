@@ -43,6 +43,8 @@ export class FakeOsWindow {
   /** On screen, but the OS has no drawable to give (a present answers
    *  false), as when a Metal layer's drawables run out. */
   noDrawable = false;
+  /** Frames the GPU still holds, as a test sets it (2: backpressure). */
+  inFlight = 0;
   /** What its display link was asked (`frameRate`), in order, and whether
    *  it has one (false: an OS without view display links). */
   readonly frameRates: string[] = [];
@@ -123,7 +125,7 @@ export class FakeOsWindow {
       revision: this.revision,
       submitted: 0,
       completed: 0,
-      inFlight: 0,
+      inFlight: this.inFlight,
       presentedAt: 0,
       presentedFrame: 0,
       nativeNow: 0,

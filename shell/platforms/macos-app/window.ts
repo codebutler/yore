@@ -754,6 +754,10 @@ export async function runStandaloneApp(
     // runtime sleeps; the idle check then finds the input.
     const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
     loopWait = wait;
+    // Tick turns that left a window's draw for later because two of its
+    // frames were still in flight (design §4, "Backpressure"): no catch-up
+    // frame is queued, the next tick draws it.
+    let linkSkips = 0;
     const trace = createLoopTrace({
       vsyncs: (newest) => app.vsyncs(newest),
       presents: () => app.presents(),
@@ -762,7 +766,7 @@ export async function runStandaloneApp(
       loopStats: () => {
         if (!wait) return null;
         const { installed: _installed, ...counters } = wait.stats();
-        return counters;
+        return { ...counters, linkSkip: linkSkips };
       },
     });
     // Why the idle wait ended, for the trace: the reason its check found.
@@ -817,7 +821,9 @@ export async function runStandaloneApp(
         nativePhase("drive", () => {
           if (drive?.step()) busy = true;
         });
+        const refused = render.backpressure();
         if (host.pump()) busy = true;
+        if (tick) linkSkips += render.backpressure() - refused;
         if (!started) {
           started = true;
           session.started?.().catch((error: unknown) => {
@@ -945,7 +951,10 @@ export async function runStandaloneApp(
       due = performance.now();
     }
     trace?.dispose();
-    if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
+    if (wait)
+      console.error(
+        `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips })}`,
+      );
   } finally {
     try {
       loopWait?.close();

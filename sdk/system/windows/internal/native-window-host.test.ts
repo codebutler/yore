@@ -2606,3 +2606,26 @@ test("the windows' commit time is each one's own native stamp, the oldest of tho
     s.dispose();
   }
 });
+
+test("a draw left for later because two frames are in flight is counted", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await s.settle();
+    const before = s.render.backpressure();
+    osA.inFlight = 2;
+    a.setGeometry({ width: 420 });
+    // Still something to draw: the run loop keeps going, and the draw is
+    // counted as left for later, not presented.
+    const presents = osA.presents;
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(presents);
+    expect(s.render.backpressure()).toBe(before + 1);
+    osA.inFlight = 0;
+    s.host.pump();
+    expect(osA.presents).toBe(presents + 1);
+    expect(s.render.backpressure()).toBe(before + 1);
+  } finally {
+    s.dispose();
+  }
+});

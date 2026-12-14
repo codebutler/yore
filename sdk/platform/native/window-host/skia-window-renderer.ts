@@ -98,6 +98,11 @@ export interface NativeWindowRenderer {
    *  resize, a move, `exposed`): it gets a drawable from the OS, not from
    *  the run loop asking again, and a pump still retries it. */
   wantsDraw(): boolean;
+  /** How many draws the windows and popups have left for later because two
+   *  frames were still in flight (presentation backpressure), counting up:
+   *  a loop paced by display links counts those on its ticks' turns as
+   *  `linkSkip`s. */
+  backpressure(): number;
   /** Whether `win`'s OS window should stay hidden for now although `win` is
    *  shown: its first frame is not complete yet (its masks and images are
    *  still loading) and its short hold has not run out (`SkiaTree.
@@ -353,6 +358,8 @@ const STEP_WAIT_MS = 250;
 /** One Skia renderer drawing many OS windows. */
 export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   const views = new Map<Window, WindowView>();
+  // Draws left for later under presentation backpressure (`backpressure`).
+  let backpressure = 0;
   const byRoot = new Map<WidgetId, WindowView>();
   /** The window an overlay was mounted over, by its tree's root. */
   const overlayViews = new Map<WidgetId, WindowView>();
@@ -941,7 +948,10 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     popup.accessibility?.update();
     popup.hidden = status.hidden;
     if (!popup.dirty || status.hidden) return false;
-    if (status.inFlight >= 2) return true;
+    if (status.inFlight >= 2) {
+      backpressure++;
+      return true;
+    }
     popup.dirty = false;
     return present(popup, os, status, [tree], { left: popup.origin.left, top: popup.origin.top });
   }
@@ -1222,6 +1232,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       view.stepping = null;
     }
     if (status.inFlight >= 2) {
+      backpressure++;
       noteNativePump((sample) => sample.inFlightSkips++);
       return true;
     }
@@ -1384,6 +1395,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     release,
     releasePopup,
     appearanceChanged,
+    backpressure: () => backpressure,
     wantsDraw: () => {
       for (const view of views.values())
         if (view.dirty && !view.hidden && !view.refused) return true;

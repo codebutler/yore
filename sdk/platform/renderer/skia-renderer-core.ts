@@ -7100,7 +7100,11 @@ export class SkiaTree {
       for (const id of this.#visibilityWatchers)
         if (!this.scene.has(id) || !this.scene.get(id).state.interactions.visibility)
           this.#visibilityWatchers.delete(id);
-      this.scene.walk((node) => {
+      // Seed from every retained scene node (attached or detached) so a
+      // released subtree that reattaches later via an unchanged snapshot
+      // retains its descendant resize/visibility watchers; observers check
+      // attachment before reporting.
+      this.scene.forEachRetained((node) => {
         if (node.state.interactions.resize) this.#resizeWatchers.add(node.id);
         if (node.state.interactions.visibility) this.#visibilityWatchers.add(node.id);
       });

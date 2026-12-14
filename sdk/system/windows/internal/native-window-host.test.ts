@@ -2498,3 +2498,24 @@ test("a new appearance repaints every window, though no widget changed", async (
     s.dispose();
   }
 });
+
+test("the display links are asked only when a window's rate changes, and say whether one runs", async () => {
+  const s = standalone();
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    const os = s.native.windows[0];
+    if (!os) throw new Error("no OS window");
+    // An OS without view display links: nothing to pace by.
+    expect(s.host.frameRate("running")).toBe(false);
+    os.linkable = true;
+    // Already asked to run: not asked again, so it still reads as linkless.
+    expect(s.host.frameRate("running")).toBe(false);
+    expect(s.host.frameRate("paused")).toBe(true);
+    expect(s.host.frameRate("running")).toBe(true);
+    expect(s.host.frameRate("running")).toBe(true);
+    expect(os.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});

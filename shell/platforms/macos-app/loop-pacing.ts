@@ -23,8 +23,16 @@
 // queue and reads its length, not a whole turn. Every `IDLE_TURN_MS` a whole turn
 // runs anyway, for what no check sees (a reduced-motion change, a menu).
 //
+// With the native idle wait (`YORE_NATIVE_LOOP=appkit`) the display paces
+// busy turns instead: each window has a display link (`frameRate`), whose
+// tick wakes the wait, and a turn runs per tick, its frame callbacks given
+// the tick's target time (`waitForTick`, `nextLinkRate`). Nothing then runs
+// on a timer while something needs frames, and the links stop two ticks
+// after nothing does, leaving the idle wait above.
+//
 // The desktop (scripts/native/desktop.ts) paces differently on purpose: one
 // renderer, frames scheduled through its own `scheduler.frame`, a 4 ms pump.
+// It has no native idle wait, so it keeps that pump.
 
 /** The refresh rate assumed when the host cannot tell, Hz. */
 export const FALLBACK_REFRESH_HZ = 60;
@@ -188,4 +196,81 @@ export async function waitWhileIdle(loop: IdleLoop): Promise<number> {
     checks++;
     if (loop.check()) return checks;
   }
+}
+
+/** How many ticks the display links keep running with nothing to do before
+ *  they stop (a worker canvas commits its next frame within this, or the
+ *  idle wait takes over). */
+export const LINK_GRACE_TICKS = 2;
+
+/** What the display links do after a turn (`NativeWindowHost.frameRate`):
+ *  run at the display's full rate while there is something to do (input, a
+ *  frame callback, a draw) and through the grace ticks after, then stop.
+ *  The grace ticks keep the full rate: a worker canvas commits its next
+ *  frame during the wait, so its turns end with nothing to do, and a slower
+ *  rate there would halve its animation. `idleTicks` counts the turns in a
+ *  row with nothing to do. */
+export function nextLinkRate(
+  demand: boolean,
+  idleTicks: number,
+): { readonly rate: "running" | "paused"; readonly idleTicks: number } {
+  if (demand) return { rate: "running", idleTicks: 0 };
+  const idle = idleTicks + 1;
+  return { rate: idle <= LINK_GRACE_TICKS ? "running" : "paused", idleTicks: idle };
+}
+
+/** A display link's tick (`NativeSkiaApp.frame`), media clock, ms. */
+export interface LinkTick {
+  readonly generation: number;
+  readonly vsync: number;
+  readonly target: number;
+}
+
+export interface TickWait {
+  /** A wake-aware sleep (`LoopWake.sleep`): the native wait wakes it for a
+   *  tick, input, or work JavaScript scheduled. */
+  readonly sleep: (ms: number) => Promise<void>;
+  /** The newest tick. */
+  frame(): LinkTick;
+  /** The generation the last turn ran for. */
+  readonly seen: number;
+  /** When a turn last committed a frame (media clock, ms). A tick whose
+   *  vsync is not after it is for an interval that already has its frame:
+   *  the loop does not catch up on ticks a long turn missed, which would
+   *  queue a second frame for one vsync, and every frame after it a vsync
+   *  later than it need be. */
+  readonly lastCommit: number;
+  /** One pass of the event loop (`setImmediate`), taken before every turn
+   *  even when a tick is already waiting, so workers' messages and due
+   *  timers run between turns. */
+  readonly yieldTurn: () => Promise<void>;
+  /** How long to wait for a tick before a turn runs anyway, ms: a window
+   *  whose link never ticks (minimized, hidden: no display shows it) still
+   *  gets its turns. */
+  readonly fallbackMs: number;
+  closed(): boolean;
+  now(): number;
+}
+
+/** Waits for a display link's next tick: the tick, or null once
+ *  `fallbackMs` passed without one (or the loop closed). Other wakes
+ *  (input, scheduled work) are folded into the tick's turn, which reads
+ *  them. */
+export async function waitForTick(wait: TickWait): Promise<LinkTick | null> {
+  const deadline = wait.now() + wait.fallbackMs;
+  await wait.yieldTurn();
+  for (;;) {
+    const tick = wait.frame();
+    if (tick.generation !== wait.seen && tick.vsync > wait.lastCommit) return tick;
+    const left = deadline - wait.now();
+    if (left <= 0 || wait.closed()) return null;
+    await wait.sleep(left);
+  }
+}
+
+/** A tick's display interval, ms (its target less the vsync it ticked
+ *  for), or one 60 Hz frame for a tick that cannot say. */
+export function tickPeriodMs(tick: LinkTick): number {
+  const period = tick.target - tick.vsync;
+  return period >= 1000 / 480 && period <= 1000 / 20 ? period : 1000 / FALLBACK_REFRESH_HZ;
 }

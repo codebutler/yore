@@ -20,6 +20,7 @@
 
 import { debugFlag } from "../../../platform/perf-debug.ts";
 import type {
+  NativeFrameRate,
   NativeScreenRect,
   NativeSkiaApp,
   NativeSkiaAppEvent,
@@ -152,6 +153,10 @@ interface WindowRecord {
   maximized: boolean;
   /** Whether this host believes the window holds the OS keyboard focus. */
   key: boolean;
+  /** What its display link was last asked to do (`frameRate`; null: never
+   *  asked), and whether the window could do it (false: it has no link). */
+  frameRate: NativeFrameRate | null;
+  linked: boolean;
   /** The frame's active state when last carried to the OS window. */
   active: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
@@ -248,6 +253,11 @@ export interface NativeWindowHost extends DesktopRootHost {
   /** The key window's display refresh rate in Hz, or null when the host
    *  cannot tell (or no window is open). */
   refreshRate(): number | null;
+  /** Runs or stops every window's display link: each tick
+   *  wakes the native idle wait (`NativeSkiaWindow.frameRate`). True when a
+   *  window has a link to ask; false when none has (no window open, or an
+   *  OS without view display links). */
+  frameRate(rate: NativeFrameRate): boolean;
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -759,6 +769,8 @@ export function createNativeWindowHost(
         animatingTo: null,
         parent: null,
         modal: null,
+        frameRate: null,
+        linked: false,
         sheets: new Set(),
         lentToPopup: false,
         pressing: false,
@@ -1137,6 +1149,19 @@ export function createNativeWindowHost(
     return busy;
   }
 
+  function frameRate(rate: NativeFrameRate): boolean {
+    let linked = false;
+    for (const record of records.values()) {
+      if (record.disposed) continue;
+      if (record.frameRate !== rate) {
+        record.frameRate = rate;
+        record.linked = record.os.frameRate(rate);
+      }
+      if (record.linked) linked = true;
+    }
+    return linked;
+  }
+
   function refreshRate(): number | null {
     const win = keyWindow();
     const record = win && records.get(win);
@@ -1204,6 +1229,7 @@ export function createNativeWindowHost(
         render.wantsDraw() ||
         [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,
+    frameRate,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

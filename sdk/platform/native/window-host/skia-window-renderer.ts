@@ -98,6 +98,10 @@ export interface NativeWindowRenderer {
    *  resize, a move, `exposed`): it gets a drawable from the OS, not from
    *  the run loop asking again, and a pump still retries it. */
   wantsDraw(): boolean;
+  /** How many frames the windows and popups have presented, counting up: a
+   *  run loop paced by the display reads it around a turn to know the turn
+   *  committed a frame. */
+  presents(): number;
   /** Whether `win`'s OS window should stay hidden for now although `win` is
    *  shown: its first frame is not complete yet (its masks and images are
    *  still loading) and its short hold has not run out (`SkiaTree.
@@ -353,6 +357,7 @@ const STEP_WAIT_MS = 250;
 /** One Skia renderer drawing many OS windows. */
 export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
   const views = new Map<Window, WindowView>();
+  let presents = 0;
   const byRoot = new Map<WidgetId, WindowView>();
   /** The window an overlay was mounted over, by its tree's root. */
   const overlayViews = new Map<WidgetId, WindowView>();
@@ -1304,6 +1309,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
           // Nothing changed: the screen already shows this frame.
           if (isEmpty(damage)) complete = true;
           else if (nativePhase("present", () => frame.present(damage))) {
+            presents++;
             noteNativePump((sample) => sample.presented++);
             state.owed = false;
             into.refused = false;
@@ -1391,6 +1397,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
         if (popup.dirty && !popup.hidden && !popup.refused) return true;
       return false;
     },
+    presents: () => presents,
     mountOverlay,
     mountPopup,
     popupBounds,

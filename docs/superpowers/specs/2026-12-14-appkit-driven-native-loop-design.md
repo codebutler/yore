@@ -246,8 +246,13 @@ A dash means the row was not captured in that build's runs.
 
 Hook stats (JIT, one run): 3025 idle waits. 809 ended because Bun's kqueue
 became ready, 248 on Bun's timeout, and 1968 because another run-loop source
-woke the thread. The wrapper passed through 469 non-idle calls on the main
-thread and 198 off it.
+woke the thread. In an earlier run (1356 waits), the wrapper passed through
+469 non-idle calls on the main thread and 198 off it.
+
+Tails: the hooked input wake's p99 was 0.2–1.0 ms in most runs, but one
+`--compile` run reached p99 15 ms and max 24 ms. That host's load average
+was about 35 at the time, and the poll's own tail in the same pairs was
+9–17 ms.
 
 What the numbers mean:
 
@@ -330,9 +335,19 @@ Objective-C in the same crate) keeps the probe's shape with these changes.
      callbacks that fire from the idle wait's own `CFRunLoopRunInMode`
      (expose, occlusion, did-miniaturize, screen change) take this path.
    - Debug builds abort if a direct callback is attempted at depth 0.
-   - Re-entrancy: at `js_depth > 1` (a resize notification fired from inside
-     JavaScript's own `setRect`), the callback is queued and served after
-     the outer call returns, not run re-entrantly.
+   - **Re-entrancy is decided by the entry point, not the depth.** A
+     live-resize loop inside `ys_app_pump` and a `windowDidResize` fired
+     synchronously inside JavaScript's own `ys_window_set_rect` (called from
+     `reconcile`, mid-turn) are both depth 1. So each FFI entry point
+     declares whether a direct redraw may run beneath it:
+     - Allowed: `ys_app_pump` (AppKit's nested loops start from the events
+       it dispatches), `ys_window_op` for zoom and miniaturize, menu popups,
+       modal panels.
+     - Queued: `ys_window_set_rect` and `ys_host_resize`. The turn that
+       called them draws next anyway, under the resize hold.
+
+     A callback beneath a queued entry point records the work and returns;
+     the outer turn serves it after the call returns.
 6. **Self-check and fallback.** At startup the dylib rebinds and requires
    exactly one changed slot, a probe wait that returns on a CF timer, and
    Bun's version in a known list. If any check fails, the app keeps today's
@@ -345,14 +360,20 @@ link (§4).
 
 ## 4. Frame pacing from the display link
 
-**Source.** Each OS window gets `[contentView displayLinkWithTarget:selector:]`
-(macOS 14+; the apps already require 14.0,
-`scripts/native/scriptc/standalone/info-plist.ts:152`). SDL exposes the
-`NSWindow` through `SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`. A view's link
-follows the screen the window is on, so moving a window between a 120 Hz
-panel and a 60 Hz external display changes its rate with no code. Windows on
-one screen share one link in practice; the host keeps a link per screen and
-attaches windows to it.
+**Source.** One link per OS window, from
+`[contentView displayLinkWithTarget:selector:]` (macOS 14+; the apps already
+require 14.0, `scripts/native/scriptc/standalone/info-plist.ts:152`). SDL
+exposes the `NSWindow` through `SDL_PROP_WINDOW_COCOA_WINDOW_POINTER`.
+
+- A view's link follows the screen the window is on, so moving a window
+  between a 120 Hz panel and a 60 Hz external display changes its rate with
+  no code.
+- When several windows on one screen need frames, one turn serves every
+  window whose link ticked for the same vsync, not one turn per window.
+- The probe measured an `NSScreen` link (§3.4), not a view link, so the
+  view link's behaviour is risk 9. If a view link does not tick for a window
+  that is hidden or not yet shown, the first frame is drawn by an ordinary
+  turn, and links attach only once the window is on screen.
 
 **When it runs.** The link is paused unless something needs a frame:
 
@@ -496,7 +517,7 @@ cf-direct). During a live resize, a zoom animation or an open menu:
 This is today's behaviour too, except that the main-thread frames are new.
 A fork export that drains Bun's task queue from a direct callback would
 remove the gap, but it is not proposed until measured worker staleness says
-it matters (question 5).
+it matters (question 4).
 
 ## 6. The shared scheduler contract
 
@@ -679,13 +700,20 @@ Measure the same set against the ScriptC polling build.
 7. **Re-entrancy.**
    - Cause: AppKit calls back synchronously inside JavaScript's own window
      calls (`setRect` → `windowDidResize`), so a callback can arrive mid-turn.
-   - Experiment: count depth > 1 callbacks in slice 4, and check none ran
-     re-entrantly.
+   - Experiment: in slice 4, trace every callback beneath a queued entry
+     point (`ys_window_set_rect`, `ys_host_resize`) and check that none ran
+     JavaScript directly.
 8. **Display-link rate choice on ProMotion.**
    - Cause: AppKit may hold 120 Hz while the link is merely unpaused,
      costing power.
    - Experiment: slice 3's ProMotion run, with power from `powermetrics`,
      comparing idle-with-blink at preferred 30 against 120.
+9. **A view-bound display link may not tick for a window that is hidden,
+   minimized or not yet shown.** If it doesn't, "holds its first frame"
+   can never be satisfied from the link.
+   - Experiment: extend the probe with a real `NSWindow` and an `NSView`
+     link, and count ticks while the window is unshown, shown, minimized,
+     and fully occluded.
 
 ## 9. Open questions for Eric
 

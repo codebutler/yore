@@ -11,13 +11,28 @@ audio, threading and network imports.
   its author (the Wine catalog's read-only downloads from berrry.wine are the
   one exception, `.claude/rules/wine.md`); generic emulator fixes go to the
   fork's `main`.
-- **Vendored snapshot:** fork commit `d4ffea7979d47671b622c8544050e7cb7f590205` (2026-12-06).
+- **Vendored snapshot:** fork commit `2256888bbea33bc0d4dead272811dbfd4276cd04` (2026-12-13).
 - **Also vendored (same pin):** `lib/vendor/webaudio-tinysynth.js`
   (Apache-2.0, from g200kg/webaudio-tinysynth by way of the fork), the
   General MIDI synthesizer the engine plays MIDI output through. Without it
   the engine falls back to plain oscillators. `fetch.sh` copies it with
   `VENDOR_LIB_FILES`.
-- **Since the previous pin (`e7ef0743`, 2026-12-06):**
+- **Since the previous pin (`d4ffea79`, 2026-12-06):**
+  - `GetSystemMetrics` now answers the Win98/NT5 virtual screen metrics
+    (`SM_CXVIRTUALSCREEN`, `SM_CYVIRTUALSCREEN`, `SM_CMONITORS`,
+    `SM_SAMEDISPLAYFORMAT`) for a single display at `(0, 0)` so OpenGL
+    screensavers such as 3D Maze size their window instead of creating a
+    0×0 frame.
+  - `ChoosePixelFormat` accepts `nVersion == 0` alongside `nVersion == 1`
+    when `nSize == 40`, matching Win32 `gdi32` (Microsoft's OpenGL screen
+    savers zero `PIXELFORMATDESCRIPTOR` and fill only `nSize`).
+  - `DestroyWindow` hides the window before teardown and delivers the root
+    window's final `WM_NCDESTROY` on the main guest stack via continuation
+    `0xCACA0044` when invoked at top level (`sync_msg_depth == 0`, 32-bit
+    mode), so `PostNcDestroy` handlers that open a modal dialog (Hover!'s
+    splash screen opening Quick Help) do not hit the 64-round recursive-send
+    cap.
+- **Before that (`e7ef0743` → `d4ffea79`, 2026-12-06):**
   - A keystroke a dialog consumed has no character. The host queues each
     typed character as its own WM_CHAR behind the key, and it used to be
     delivered after the dialog closed: the Enter that closed Notepad's Save

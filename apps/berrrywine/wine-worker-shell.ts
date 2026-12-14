@@ -721,7 +721,6 @@ export function createWineWorkerDriver(
     if (!cv) throw new Error("Wine view has no input canvas");
     if (readLocalStorage("yore.berrrywine.inputDebug") === "1")
       console.log("[wine-input] wire", view.hwnd, cv.measure());
-    const hwnd = view.hwnd;
 
     // Native: window-INDEPENDENT absolute mapping (never reads the moving
     // canvas rect, so live-dragging a window can't feed its own motion back
@@ -747,7 +746,7 @@ export function createWineWorkerDriver(
     const mouse = (kind: InputKind, e: GuestPointer): void => {
       post({
         type: "input",
-        hwnd,
+        hwnd: view.hwnd,
         kind,
         ...coords(e.clientX, e.clientY),
         button: e.button,
@@ -781,7 +780,7 @@ export function createWineWorkerDriver(
 
     cv.onPointer((e) => {
       if (readLocalStorage("yore.berrrywine.inputDebug") === "1" && e.phase !== "move")
-        console.log("[wine-input] canvas pointer", hwnd, e.phase, e.clientX, e.clientY);
+        console.log("[wine-input] canvas pointer", view.hwnd, e.phase, e.clientX, e.clientY);
       if (e.phase === "down") {
         cv.focus();
         mouse("down", e); // worker applies modal blocking + guest z-raise
@@ -795,7 +794,7 @@ export function createWineWorkerDriver(
     cv.onWheel((e) => {
       post({
         type: "input",
-        hwnd,
+        hwnd: view.hwnd,
         kind: "wheel",
         ...coords(e.clientX, e.clientY),
         deltaY: e.deltaY,
@@ -804,15 +803,15 @@ export function createWineWorkerDriver(
     });
     cv.onKeyStroke((e) => {
       if (readLocalStorage("yore.berrrywine.inputDebug") === "1")
-        console.log("[wine-input] canvas key", hwnd, e.kind, e.key, e.keyCode);
+        console.log("[wine-input] canvas key", view.hwnd, e.kind, e.key, e.keyCode);
       const vk = e.keyCode;
       const mods = { shift: e.shift, ctrl: e.ctrl, alt: e.alt };
       if (e.kind === "up") {
-        post({ type: "input", hwnd, kind: "keyup", vk, mods });
+        post({ type: "input", hwnd: view.hwnd, kind: "keyup", vk, mods });
         if (!keepForBrowser(e)) return { type: "prevent-default" };
         return;
       }
-      post({ type: "input", hwnd, kind: "keydown", vk, mods });
+      post({ type: "input", hwnd: view.hwnd, kind: "keydown", vk, mods });
       if (keepForBrowser(e)) return;
       // The typed character travels as its own WM_CHAR; the engine delivers
       // it only to a thread that translates (TranslateMessage), so a program
@@ -823,7 +822,7 @@ export function createWineWorkerDriver(
           : e.key === "Enter"
             ? 13
             : 0;
-      if (ch) post({ type: "input", hwnd, kind: "keypress", ch });
+      if (ch) post({ type: "input", hwnd: view.hwnd, kind: "keypress", ch });
       return { type: "consume" };
     });
 
@@ -1213,6 +1212,15 @@ export function createWineWorkerDriver(
           v.hidden = false;
           if (v.window) showSingleWindow(v.window);
         }
+        // The worker rebinds the primary view onto the frontmost surviving
+        // guest window (e.g. a splash screen giving way to a modal dialog).
+        // Raise it above any older secondary sibling that destroyView(dup)
+        // may have brought forward, and restore keyboard focus to its canvas.
+        if (v.window && !v.minimized && !v.window.isMinimized()) {
+          bringToFront(v.window);
+          syncHostFocus();
+        }
+        if (keyboardHwnd === m.to) focusKeyboardView();
         break;
       }
       case "view-hide": {

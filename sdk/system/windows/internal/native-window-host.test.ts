@@ -2581,3 +2581,28 @@ test("under display links, a window is drawn once per vsync of its own screen, w
     s.dispose();
   }
 });
+
+test("the windows' commit time is each one's own native stamp, the oldest of those whose links run", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    expect(s.host.committed()).toBe(-Infinity);
+    osA.linkable = true;
+    osB.linkable = true;
+    s.host.frameRate("running");
+    osA.tick = { vsync: 990, target: 1006.7, committed: 1001, held: false };
+    osB.tick = { vsync: 990, target: 1006.7, committed: 995, held: false };
+    // A tick for 998 is owed to B, which has not drawn since 995.
+    expect(s.host.committed()).toBe(995);
+    osB.tick = { ...osB.tick, committed: 0 };
+    expect(s.host.committed()).toBe(-Infinity);
+    s.host.frameRate("paused");
+    expect(s.host.committed()).toBe(-Infinity);
+  } finally {
+    s.dispose();
+  }
+});

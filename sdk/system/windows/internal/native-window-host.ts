@@ -261,6 +261,11 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  risk 9). `linked`: a window on screen has a running link; `onScreen`:
    *  any window is on screen (false at launch, before the first shows). */
   frameRate(rate: NativeFrameRate): { readonly linked: boolean; readonly onScreen: boolean };
+  /** When the windows whose links run last committed a frame (media clock,
+   *  ms; stamped natively at the commit): the oldest of their newest
+   *  commits, so a tick is skipped only when every one of them has a frame
+   *  after its vsync. -Infinity while none has committed, or none runs. */
+  committed(): number;
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -1190,6 +1195,15 @@ export function createNativeWindowHost(
     return { linked, onScreen };
   }
 
+  function committed(): number {
+    let oldest = Infinity;
+    for (const record of records.values()) {
+      if (record.disposed || record.frameRate !== "running" || !record.linked) continue;
+      oldest = Math.min(oldest, record.os.frameTick().committed || -Infinity);
+    }
+    return oldest === Infinity ? -Infinity : oldest;
+  }
+
   function refreshRate(): number | null {
     const win = keyWindow();
     const record = win && records.get(win);
@@ -1258,6 +1272,7 @@ export function createNativeWindowHost(
         [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,
     frameRate,
+    committed,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

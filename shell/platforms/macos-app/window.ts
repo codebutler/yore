@@ -793,9 +793,6 @@ export async function runStandaloneApp(
     let seenTick = app.frame().generation;
     let idleTicks = 0;
     let linkPeriod: number | null = null;
-    // When a turn last presented a frame (media clock): pump end, read only
-    // when the renderer's present count moved.
-    let lastCommit = -Infinity;
     let noLinkLogged = false;
     stopTicker();
     while (!session.closed()) {
@@ -816,9 +813,7 @@ export async function runStandaloneApp(
         nativePhase("drive", () => {
           if (drive?.step()) busy = true;
         });
-        const presentsBefore = render.presents();
         if (host.pump()) busy = true;
-        if (wait && render.presents() !== presentsBefore) lastCommit = app.mediaNow();
         if (!started) {
           started = true;
           session.started?.().catch((error: unknown) => {
@@ -877,7 +872,9 @@ export async function runStandaloneApp(
             sleep: wake.sleep,
             frame: () => app.frame(),
             seen: seenTick,
-            lastCommit,
+            // Stamped natively at each window's commit, not at the end of
+            // the pump: a tick for a vsync between the two is still owed.
+            lastCommit: host.committed(),
             yieldTurn: () =>
               new Promise<void>((done) => {
                 setImmediate(done);

@@ -2507,14 +2507,40 @@ test("the display links are asked only when a window's rate changes, and say whe
     const os = s.native.windows[0];
     if (!os) throw new Error("no OS window");
     // An OS without view display links: nothing to pace by.
-    expect(s.host.frameRate("running")).toBe(false);
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: true });
     os.linkable = true;
     // Already asked to run: not asked again, so it still reads as linkless.
-    expect(s.host.frameRate("running")).toBe(false);
-    expect(s.host.frameRate("paused")).toBe(true);
-    expect(s.host.frameRate("running")).toBe(true);
-    expect(s.host.frameRate("running")).toBe(true);
+    expect(s.host.frameRate("running").linked).toBe(false);
+    expect(s.host.frameRate("paused").linked).toBe(false);
+    expect(s.host.frameRate("running").linked).toBe(true);
+    expect(s.host.frameRate("running").linked).toBe(true);
     expect(os.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window's link runs only while it is on screen, so nothing waits on a link that cannot tick", async () => {
+  const s = standalone();
+  try {
+    // No window yet (launch): nothing on screen, nothing linked.
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.linkable = true;
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    // Minimized: its link is paused, and no other window is on screen.
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    expect(osA.frameRates).toEqual(["running", "paused"]);
+    // Back on screen: running again.
+    s.native.push(osA, 31);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    expect(osA.frameRates).toEqual(["running", "paused", "running"]);
   } finally {
     s.dispose();
   }

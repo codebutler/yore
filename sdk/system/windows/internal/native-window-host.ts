@@ -253,11 +253,13 @@ export interface NativeWindowHost extends DesktopRootHost {
   /** The key window's display refresh rate in Hz, or null when the host
    *  cannot tell (or no window is open). */
   refreshRate(): number | null;
-  /** Runs or stops every window's display link: each tick
-   *  wakes the native idle wait (`NativeSkiaWindow.frameRate`). True when a
-   *  window has a link to ask; false when none has (no window open, or an
-   *  OS without view display links). */
-  frameRate(rate: NativeFrameRate): boolean;
+  /** Runs or stops the display links of the windows on screen: each tick
+   *  wakes the native idle wait (`NativeSkiaWindow.frameRate`). A window
+   *  that is not on screen (not shown yet, holding its first frame, hidden,
+   *  minimized) gets no running link: its link would never tick (design §4,
+   *  risk 9). `linked`: a window on screen has a running link; `onScreen`:
+   *  any window is on screen (false at launch, before the first shows). */
+  frameRate(rate: NativeFrameRate): { readonly linked: boolean; readonly onScreen: boolean };
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -1149,17 +1151,25 @@ export function createNativeWindowHost(
     return busy;
   }
 
-  function frameRate(rate: NativeFrameRate): boolean {
+  function frameRate(rate: NativeFrameRate): { linked: boolean; onScreen: boolean } {
     let linked = false;
+    let onScreen = false;
     for (const record of records.values()) {
       if (record.disposed) continue;
-      if (record.frameRate !== rate) {
-        record.frameRate = rate;
-        record.linked = record.os.frameRate(rate);
+      // Links attach only once the window is on screen: shown (its first
+      // frame no longer held) and not minimized. Its OS window's link would
+      // not tick before, and a loop waiting on it would wait out its
+      // fallback, deaf to wakes.
+      const shown = record.shown && !record.minimized;
+      if (shown) onScreen = true;
+      const asked: NativeFrameRate = shown ? rate : "paused";
+      if (record.frameRate !== asked) {
+        record.frameRate = asked;
+        record.linked = record.os.frameRate(asked);
       }
-      if (record.linked) linked = true;
+      if (asked !== "paused" && record.linked) linked = true;
     }
-    return linked;
+    return { linked, onScreen };
   }
 
   function refreshRate(): number | null {

@@ -788,11 +788,11 @@ export async function runStandaloneApp(
     // The display links (appkit): the tick the next turn is for (null: a
     // turn for input or work scheduled), the generation the last tick turn
     // ran for, the turns in a row with nothing to do, and the display
-    // interval the last tick gave.
+    // interval the last tick gave (null before the first).
     let tick: LinkTick | null = null;
     let seenTick = app.frame().generation;
     let idleTicks = 0;
-    let linkPeriod = 1000 / 60;
+    let linkPeriod: number | null = null;
     // When a turn last presented a frame (media clock): pump end, read only
     // when the renderer's present count moved.
     let lastCommit = -Infinity;
@@ -863,7 +863,7 @@ export async function runStandaloneApp(
         idleTicks = link.idleTicks;
         // A tick from before the links paused is for an interval long gone.
         if (link.resumed) seenTick = app.frame().generation;
-        const linked = host.frameRate(link.rate);
+        const { linked, onScreen } = host.frameRate(link.rate);
         if (link.rate !== "paused" && linked) {
           if (app.frame().held) {
             // A window owes the OS a frame of its new size, and the wait
@@ -884,7 +884,8 @@ export async function runStandaloneApp(
               }),
             // Two intervals: a link that does not tick (a minimized or
             // hidden window's) still gets its turns.
-            fallbackMs: 2 * linkPeriod,
+            // Before the first tick, the display's own period.
+            fallbackMs: 2 * (linkPeriod ?? period()),
             closed: () => session?.closed() ?? true,
             now: () => performance.now(),
           });
@@ -903,9 +904,10 @@ export async function runStandaloneApp(
           continue;
         }
         if (link.rate !== "paused") {
-          // No window has a link (none open yet, or before macOS 14): a
-          // timer paces instead.
-          if (!noLinkLogged && host.windows().length) {
+          // No window on screen has a link: none is on screen yet (launch,
+          // a first frame held), or the OS has none (before macOS 14). A
+          // timer paces at the display's rate instead, as without links.
+          if (!noLinkLogged && onScreen) {
             noLinkLogged = true;
             console.error("[native-loop] appkit: no display link, a timer paces the turns");
           }

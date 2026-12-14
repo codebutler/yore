@@ -25,7 +25,7 @@ function fixture(onDone: () => unknown = () => {}) {
       : command(tree, request);
   const window = new Window({ frame: { name: "chirp-compose" } });
   host.environment.mount(window);
-  window.setVisibility(true);
+  window.visible(true);
   const store = createChirpStore();
   const options: ComposeViewOpts = { store, request: { kind: "new" }, onDone };
   const view = buildComposeView(window, options);

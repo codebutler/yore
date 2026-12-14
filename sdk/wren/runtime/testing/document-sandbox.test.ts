@@ -23,14 +23,14 @@ const SPEC = {
   share: false,
 } as const;
 const SOURCE = `import "lib/documents" for Documents
-import "gui/form" for Form
+import "gui/toolkit" for Window
 class Main {
   static kind { __kind }
   static current { __current }
   static run() {
     __kind = Documents.kind({"type": "jot", "label": "Jots", "share": true, "scheme": "jot"})
     __kind.onOpen {|e|
-      __current = Form.new({"frame": {"name": "document"}, "document": e.document})
+      __current = Window.new({"frame": {"name": "document"}, "document": e.document})
       __current.onLoad { e.document.set("from Load", "Load") }
       __current.show()
     }
@@ -202,13 +202,13 @@ test("the Tests panel's own VM can import Documents without touching the real fa
           name: "Documents",
           code: `import "wren-testie/testie" for Testie, Expect
 import "lib/documents" for Documents
-import "gui/form" for Form
+import "gui/toolkit" for Window
 Testie.test("Documents") {|it|
   it.should("open a private draft") {
     var kind = Documents.kind({"type": "jot", "label": "Jots"})
     var shown = null
     kind.onOpen {|e|
-      shown = Form.new({"frame": {"name": "document"}, "document": e.document})
+      shown = Window.new({"frame": {"name": "document"}, "document": e.document})
       shown.show()
     }
     kind.start()

@@ -148,7 +148,7 @@ describe("the generated base class", () => {
     expect(source).toContain(
       'row["doneBox"].text = Signal.computed(Fn.new { WrenchBind_.read_(Fn.new { item.text }, "", "list.doneBox.Text", fid_, ["c_done", "text"]) }, "list.doneBox.Text")',
     );
-    expect(source).not.toContain("doneBox { WrenchForms_.own_");
+    expect(source).not.toContain("doneBox { WrenchWindows_.own_");
   });
 });
 
@@ -182,13 +182,13 @@ describe("on the VM: Todo (Form)", () => {
       const first = rows[0];
       await run.click(first.doneBox);
       expect(run.get(first.doneBox, "checked")).toBe(true);
-      await run.vm.interpret("System.print(Forms.TodoForm.todos.value[0].done.value)");
+      await run.vm.interpret("System.print(Windows.TodoForm.todos.value[0].done.value)");
       await run.settled();
       expect(run.vm.output()).toContain("true");
       expect(run.get("status", "text")).toBe("2 things left");
       expect(run.get("clearButton", "enabled")).toBe(true);
       // The cell drives the row too.
-      await run.vm.interpret("Forms.TodoForm.todos.value[0].done.set(false)");
+      await run.vm.interpret("Windows.TodoForm.todos.value[0].done.set(false)");
       await run.settled();
       expect(run.get(first.doneBox, "checked")).toBe(false);
       expect(run.get("status", "text")).toBe("3 things left");
@@ -211,7 +211,7 @@ describe("on the VM: Todo (Form)", () => {
       expect(run.get("status", "text")).toBe("1 thing left");
       expect(run.get("clearButton", "enabled")).toBe(false);
       // Unload: the rows' bindings and widgets go with the form.
-      await run.vm.interpret("Forms.TodoForm.close()");
+      await run.vm.interpret("Windows.TodoForm.close()");
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
     } finally {
@@ -224,7 +224,7 @@ describe("on the VM: Todo (Form)", () => {
     try {
       const t0 = performance.now();
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set((1..5000).map {|i| Todo.new("Item %(i)") }.toList)',
+        'Windows.TodoForm.todos.set((1..5000).map {|i| Todo.new("Item %(i)") }.toList)',
       );
       await run.settled();
       const built = performance.now() - t0;
@@ -247,7 +247,7 @@ describe("on the VM: Todo (Form)", () => {
       expect(run.get("status", "text")).toBe("5000 things left");
       run.vm.reset();
       const t1 = performance.now();
-      await run.vm.interpret("Forms.TodoForm.todos.value[3].done.set(true)");
+      await run.vm.interpret("Windows.TodoForm.todos.value[3].done.set(true)");
       await run.settled();
       const toggled = performance.now() - t1;
       expect(
@@ -276,12 +276,12 @@ describe("rows on request", () => {
     const run = await startTestRun(todoForm());
     try {
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+        'Windows.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
       );
       await run.settled();
       const before = run.rows("list");
       await run.vm.interpret(
-        'var l = Forms.TodoForm.todos.value.toList\nl[1] = Todo.new("x")\nForms.TodoForm.todos.set(l)',
+        'var l = Windows.TodoForm.todos.value.toList\nl[1] = Todo.new("x")\nWindows.TodoForm.todos.set(l)',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -333,7 +333,7 @@ describe("a change in one place sends only its keys", () => {
     const run = await startTestRun(todoForm());
     try {
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+        'Windows.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -341,21 +341,21 @@ describe("a change in one place sends only its keys", () => {
       splice.mockClear();
       // An append: one key crosses, not four.
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("d")])',
+        'Windows.TodoForm.todos.set(Windows.TodoForm.todos.value + [Todo.new("d")])',
       );
       await run.settled();
       expect(whole.mock.calls.length).toBe(wholeBefore);
       expect(splice.mock.calls.map((c) => [c[0], c[1], c[2].length])).toEqual([[3, 0, 1]]);
       // A removal in the middle: two keys go at 1, none come.
       await run.vm.interpret(
-        "Forms.TodoForm.todos.set([Forms.TodoForm.todos.value[0], Forms.TodoForm.todos.value[3]])",
+        "Windows.TodoForm.todos.set([Windows.TodoForm.todos.value[0], Windows.TodoForm.todos.value[3]])",
       );
       await run.settled();
       expect(splice.mock.calls.at(-1)?.slice(0, 2)).toEqual([1, 2]);
       expect(run.rows("list").map((r) => run.get(r.doneBox, "text"))).toEqual(["a", "d"]);
       // Nothing changed: nothing crosses.
       const calls = splice.mock.calls.length + whole.mock.calls.length;
-      await run.vm.interpret("Forms.TodoForm.todos.set(Forms.TodoForm.todos.value[0..-1])");
+      await run.vm.interpret("Windows.TodoForm.todos.set(Windows.TodoForm.todos.value[0..-1])");
       await run.settled();
       expect(splice.mock.calls.length + whole.mock.calls.length).toBe(calls);
       expect(run.vm.errors()).toEqual([]);
@@ -371,13 +371,13 @@ describe("an item that appears more than once", () => {
   test("each occurrence keeps its own row when Items changes", async () => {
     const run = await startTestRun(todoForm());
     try {
-      await run.vm.interpret('var t = Todo.new("twice")\nForms.TodoForm.todos.set([t, t])');
+      await run.vm.interpret('var t = Todo.new("twice")\nWindows.TodoForm.todos.set([t, t])');
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const before = run.rows("list");
       expect(before.length).toBe(2);
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("once")])',
+        'Windows.TodoForm.todos.set(Windows.TodoForm.todos.value + [Todo.new("once")])',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -414,36 +414,36 @@ describe("Selected and Selectable (F16 § 6.1)", () => {
     const run = await startTestRun(await selectable());
     try {
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
+        'Windows.TodoForm.todos.set(["a", "b", "c"].map {|t| Todo.new(t) }.toList)',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.get("list", "selectedIndex")).toBeNull();
       // Code sets the cell: the row is picked.
-      await run.vm.interpret("Forms.TodoForm.picked.set(Forms.TodoForm.todos.value[1])");
+      await run.vm.interpret("Windows.TodoForm.picked.set(Windows.TodoForm.todos.value[1])");
       await run.settled();
       expect(run.get("list", "selectedIndex")).toBe(1);
       // A press on a row (the widget's own pick) writes the cell.
       const rows = run.rows("list");
       await run.fire(rows[2].doneBox, "MouseDown", { x: 1, y: 1 });
-      await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      await run.vm.interpret("System.print(Windows.TodoForm.picked.value.text.value)");
       await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
       // An item before the picked one goes: the pick moves with its item.
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "a" }.toList)',
+        'Windows.TodoForm.todos.set(Windows.TodoForm.todos.value.where {|t| t.text.value != "a" }.toList)',
       );
       await run.settled();
       expect(run.get("list", "selectedIndex")).toBe(1);
-      await run.vm.interpret("System.print(Forms.TodoForm.picked.value.text.value)");
+      await run.vm.interpret("System.print(Windows.TodoForm.picked.value.text.value)");
       await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("c");
       // The picked item goes: the pick, and the cell, clear.
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set(Forms.TodoForm.todos.value.where {|t| t.text.value != "c" }.toList)',
+        'Windows.TodoForm.todos.set(Windows.TodoForm.todos.value.where {|t| t.text.value != "c" }.toList)',
       );
       await run.settled();
-      await run.vm.interpret("System.print(Forms.TodoForm.picked.value == null)");
+      await run.vm.interpret("System.print(Windows.TodoForm.picked.value == null)");
       await run.settled();
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("true");
       expect(run.get("list", "selectedIndex")).toBeNull();
@@ -464,8 +464,8 @@ describe("a check write of the value it has (the kernel early-out)", () => {
     doc = setHandler(BUILTIN_CONTROLS, doc, ["c_box"], "Change", "refuse");
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   refuse(e) {
     System.print("change: %(box.checked)")
     box.checked = false
@@ -488,7 +488,7 @@ class Form1 is Form {
 
 describe("a row belongs to the form its Repeater is on", () => {
   test("a row another form's Load added keeps its events after that form closes", async () => {
-    // Form2's Load adds an item to TodoForm's list, then Form2 closes: the
+    // Window2's Load adds an item to TodoForm's list, then Window2 closes: the
     // row's Remove is TodoForm's and still removes it.
     let p = todoForm();
     p = addForm(p, "f_2").project;
@@ -498,10 +498,10 @@ describe("a row belongs to the form its Repeater is on", () => {
       "f_2",
       setCode(
         p.forms[1].doc,
-        `import "gui/form" for Form
-class ${other} is Form {
-  Form_Load(e) {
-    Forms.TodoForm.todos.set(Forms.TodoForm.todos.value + [Todo.new("From Form2")])
+        `import "gui/toolkit" for Window
+class ${other} is Window {
+  Window_Load(e) {
+    Windows.TodoForm.todos.set(Windows.TodoForm.todos.value + [Todo.new("From Window2")])
   }
 }
 `,
@@ -509,7 +509,7 @@ class ${other} is Form {
     );
     const run = await startTestRun(wireByName(p));
     try {
-      const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      const shown = await run.vm.interpret(`Windows.${other}.show()\nWindows.${other}.close()`);
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(shown).toBe(0);
@@ -548,7 +548,7 @@ describe("Items a formula computes afresh", () => {
     const run = await startTestRun(p);
     try {
       expect(
-        await run.vm.interpret('Forms.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])'),
+        await run.vm.interpret('Windows.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])'),
       ).toBe(0);
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -565,8 +565,8 @@ describe("Items a formula computes afresh", () => {
 describe("a UserControl's control belongs to the form the UserControl is on", () => {
   test("a block another form's Load gave it outlives that form", async () => {
     // The UserControl's own controls carry "<form>/<placing id>/<id>": the
-    // block Form2's Load hands the part's button is Form1's, so it still
-    // runs once Form2 has closed (a UserControl has no bound rows, so
+    // block Window2's Load hands the part's button is Window1's, so it still
+    // runs once Window2 has closed (a UserControl has no bound rows, so
     // this is how its controls meet another form).
     let p = addUserControl(todoForm(), "u_part").project;
     const unit = requireFixture(
@@ -594,7 +594,7 @@ describe("a UserControl's control belongs to the form the UserControl is on", ()
       id: "c_part",
       name: "part",
     }).doc;
-    host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+    host = setCode(host, 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n');
     p = replaceForm(p, "f_1", host);
     p = addForm(p, "f_2").project;
     const other = p.forms[1].doc.form.name;
@@ -603,20 +603,20 @@ describe("a UserControl's control belongs to the form the UserControl is on", ()
       "f_2",
       setCode(
         p.forms[1].doc,
-        `import "gui/form" for Form
-class ${other} is Form {
-  Form_Load(e) { Forms.Form1.part.wire() }
+        `import "gui/toolkit" for Window
+class ${other} is Window {
+  Window_Load(e) { Windows.Window1.part.wire() }
 }
 `,
       ),
     );
     const run = await startTestRun(wireByName(p));
     try {
-      const shown = await run.vm.interpret(`Forms.${other}.show()\nForms.${other}.close()`);
+      const shown = await run.vm.interpret(`Windows.${other}.show()\nWindows.${other}.close()`);
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(shown).toBe(0);
-      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.loaded()).toEqual(["Window1"]);
       expect(await run.fire("c_part/c_b", "Click")).toBe(0);
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("clicked\n");
@@ -643,7 +643,7 @@ describe("a row's index follows the row", () => {
     );
     const run = await startTestRun(p);
     try {
-      await run.vm.interpret('Forms.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])');
+      await run.vm.interpret('Windows.TodoForm.todos.set([Todo.new("a"), Todo.new("b")])');
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       const before = run.rows("list");
@@ -653,7 +653,7 @@ describe("a row's index follows the row", () => {
         ),
       ).toEqual(["1. a", "2. b"]);
       await run.vm.interpret(
-        'Forms.TodoForm.todos.set([Todo.new("z")] + Forms.TodoForm.todos.value)',
+        'Windows.TodoForm.todos.set([Todo.new("z")] + Windows.TodoForm.todos.value)',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);

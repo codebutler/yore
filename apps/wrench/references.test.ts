@@ -2,7 +2,7 @@ import { required as requiredFixtureValue } from "../../sdk/std/testing/required
 // Find All References and Rename Symbol over Wrench's shipped samples,
 // through the one Wren language service and Wrench's provider: every symbol
 // kind — a method, a static across a form and a module, a control (and
-// `Forms.X.y`), a form and a module class, a field, a local and a closure
+// `Windows.X.y`), a form and a module class, a field, a local and a closure
 // parameter — plus the refusals M2's naming rules add. A handler is a method
 // like any other: its name says nothing about the control it handles.
 
@@ -93,11 +93,11 @@ describe("Address Book", () => {
     );
     expect(refs.symbol).toMatchObject({ key: "member:Book:i:refresh_", owner: "Book" });
     expect(places([...refs.references])).toEqual([
-      "f_book:9",
-      "f_book:13*",
-      "f_book:26",
-      "f_book:43",
-      "f_book:57",
+      "f_book:8",
+      "f_book:12*",
+      "f_book:25",
+      "f_book:42",
+      "f_book:56",
     ]);
     const plan = svc.rename("f_book", at(p, "f_book", "    refresh_()", "refresh_"), "reload");
     expect(plan).toMatchObject({ ok: true, label: "Rename refresh_ → reload" });
@@ -114,7 +114,7 @@ describe("Address Book", () => {
       owner: "Book",
       definition: { kind: "provider", ref: "control:f_book:c_names" },
     });
-    expect(places([...refs.references])).toEqual(["f_book:14", "f_book:35", "f_book:47"]);
+    expect(places([...refs.references])).toEqual(["f_book:13", "f_book:34", "f_book:46"]);
     const plan = svc.rename("f_book", at(p, "f_book", "names.items(", "names"), "people");
     const code = after(plan, "f_book");
     expect(code).toContain("people.items(Contacts.all");
@@ -182,16 +182,16 @@ describe("Address Book", () => {
     ]);
   });
 
-  test("a form class through Forms.X, from another form", () => {
+  test("a form class through Windows.X, from another form", () => {
     const refs = requiredFixtureValue(
-      svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card")),
-      'a form class through Forms.X, from another form requires svc.references("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"))',
+      svc.references("f_book", at(p, "f_book", "Windows.Card.showDialog", "Card")),
+      'a form class through Windows.X, from another form requires svc.references("f_book", at(p, "f_book", "Windows.Card.showDialog", "Card"))',
     );
     expect(refs.symbol.key).toBe("class:Card");
-    expect(places([...refs.references])).toEqual(["f_book:23", "f_book:40", "f_card:5*"]);
-    const plan = svc.rename("f_book", at(p, "f_book", "Forms.Card.showDialog", "Card"), "Editor");
-    expect(after(plan, "f_card")).toMatch(/^class Editor is Form/m);
-    expect(after(plan, "f_book")).toContain("Forms.Editor.showDialog");
+    expect(places([...refs.references])).toEqual(["f_book:22", "f_book:39", "f_card:4*"]);
+    const plan = svc.rename("f_book", at(p, "f_book", "Windows.Card.showDialog", "Card"), "Editor");
+    expect(after(plan, "f_card")).toMatch(/^class Editor is Window/m);
+    expect(after(plan, "f_book")).toContain("Windows.Editor.showDialog");
   });
 
   test("a local, its interpolated use, and a static field", () => {
@@ -214,10 +214,10 @@ describe("Address Book", () => {
   });
 
   test("the object model is found, never renamed", () => {
-    const show = at(p, "f_book", "Forms.Card.showDialog", "showDialog");
-    expect(svc.symbolAt("f_book", show)?.key).toBe("ext:member:Form:i:showDialog");
+    const show = at(p, "f_book", "Windows.Card.showDialog", "showDialog");
+    expect(svc.symbolAt("f_book", show)?.key).toBe("ext:member:Window:i:showDialog");
     expect(svc.prepareRename("f_book", show)).toEqual({
-      error: "showDialog belongs to Form (Desktop library), so it can't be renamed.",
+      error: "showDialog belongs to Window (Desktop library), so it can't be renamed.",
     });
     // ListView's items(source) overrides Widget's items(value): one symbol,
     // owned by the class that declares it first.

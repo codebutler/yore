@@ -29,7 +29,7 @@ import {
   type ControlRegistry,
 } from "./controls/registry.ts";
 import { formFrameLook } from "./form-chrome.ts";
-import { flowOfControl, parentMap, slotOf, stateLooksOf, type FormDoc } from "./form-model.ts";
+import { flowOfControl, parentMap, slotOf, stateLooksOf, type WindowDoc } from "./form-model.ts";
 
 import { applyFlow, flowHost, placedHost } from "./flow-host.ts";
 import { axisAnchors, modesOf, realizedModes } from "./layout.ts";
@@ -41,7 +41,7 @@ function heading(text: string): Text {
 
 /** The form as the designer draws it: its window frame, its colour, and
  *  every control at its place in z-order. */
-function formImage(types: ControlRegistry, doc: FormDoc): Widget {
+function formImage(types: ControlRegistry, doc: WindowDoc): Widget {
   const form = surfaceImage(types, doc)
     .background(colorOf(doc.form.backColor) ?? bgWindow())
     .foreground(fg());
@@ -54,7 +54,7 @@ function formImage(types: ControlRegistry, doc: FormDoc): Widget {
 /** A form's (or a UserControl's, F15) surface as the designer draws it:
  *  every control at its place in z-order, built in design mode, in a box of
  *  the surface's size. Disposing the box disposes them. */
-export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
+export function surfaceImage(types: ControlRegistry, doc: WindowDoc): Box {
   return surfaceImageParts(types, doc).box;
 }
 
@@ -62,7 +62,7 @@ export function surfaceImage(types: ControlRegistry, doc: FormDoc): Box {
  *  UserControl previews its forwarded properties on them, F15.3). */
 export function surfaceImageParts(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
 ): { box: Box; instances: Map<string, AnyControlInstance> } {
   const instances = new Map<string, AnyControlInstance>();
   const form = new Box().relative().w(doc.form.width).h(doc.form.height).clip();
@@ -139,12 +139,12 @@ export interface PrintModule {
  *  (Range: Project) every form, then every module's code. */
 export function printJob(
   types: ControlRegistry,
-  doc: FormDoc | readonly FormDoc[],
+  doc: WindowDoc | readonly WindowDoc[],
   what: PrintWhat,
   projectName: string,
   modules: readonly PrintModule[] = [],
 ): Widget {
-  const docs: readonly FormDoc[] = Array.isArray(doc) ? doc : [doc as FormDoc];
+  const docs: readonly WindowDoc[] = Array.isArray(doc) ? doc : [doc as WindowDoc];
   const sections = docs.flatMap((d) => formSections(types, d, what, projectName));
   if (what.code)
     for (const m of modules)
@@ -159,7 +159,7 @@ export function printJob(
 
 function formSections(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   what: PrintWhat,
   projectName: string,
 ): Widget[] {

@@ -59,7 +59,7 @@ function setup(...children: Widget[]) {
   const win = new Window({ frame: { name: "edit-commands" } });
   for (const child of children) win.child(child);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   const inputs = requiredFixtureValue(
     host.renderer.mounts.at(-1),
@@ -429,7 +429,7 @@ test("the focus moving to another window (the palette's field) leaves the comman
     const other = new Button("Elsewhere");
     const second = new Window({ frame: { name: "edit-commands-other" } }).child(other);
     host.environment.mount(second);
-    second.setVisibility(true).activate();
+    second.visible(true).activate();
     requiredFixtureValue(
       host.renderer.mounts.at(-1),
       "the focus moving to another window (the palette's field) leaves the commands on the Input requires host.renderer.mounts.at(-1)",
@@ -446,7 +446,7 @@ test("a chord that names Shift beats one without it", () => {
   const host = recordingEnvironment(800);
   const win = new Window({ frame: { name: "edit-shift" } }).child(button);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const log: string[] = [];
   const redo = new Command("r", "Redo").shortcut("mod+shift+z").onRun(() => void log.push("redo"));
   win.addCommand(new Command("u", "Undo").shortcut("mod+z").onRun(() => void log.push("undo")));
@@ -552,7 +552,7 @@ test("a natively edited field (the DOM's) offers Copy, Cut, Paste and Select All
   const input = new Input().value("hello");
   const win = new Window({ frame: { name: "edit-native" } }).child(input);
   environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   const enabled = (operation: string) =>
     requiredFixtureValue(

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Note to Self
   description: "Mail over YoreNet: Mail.send to your own address, Mail.watch for what arrives, Security for the permission."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: NoteToSelf
       text: Note to Self
       width: 380
@@ -98,21 +98,20 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "system/mail" for Mail, MailChange, MailItem
       import "system/identity" for Identity
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
       import "system/security" for Security, ProgramGrant
 
       // Your mail address is your public key. A letter to it is signed,
       // queued in the Outbox, delivered back to this desktop over YoreNet,
       // and lands in the Inbox — Mail.watch hears it arrive. Sending as you
       // asks first; Security lists what you answered and can forget it.
-      class NoteToSelf is Form {
+      class NoteToSelf is Window {
         _me as String
         _sending as Bool
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _me = Identity.me().pubkey
           _sending = false
           Mail.watch {|c as MailChange|

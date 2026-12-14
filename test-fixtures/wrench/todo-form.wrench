@@ -1,10 +1,10 @@
-version: 13
+version: 14
 project:
   name: Todo (Form)
   description: ""
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: TodoForm
       text: Todo
       width: 380
@@ -101,7 +101,6 @@ forms:
         formula: "todos.value.where {|t| !t.done.value }.count"
     commands: []
     code: |
-      import "gui/form" for Form
 
       // Todo (Code), designed instead of coded. todos is a tray Signal holding
       // the project's Todo records (the Records folder); the Repeater list
@@ -110,9 +109,9 @@ forms:
       // by identity, so ticking one never rebuilds its row. status's Text and
       // Clear Done's Enabled follow the tray Computed left. Only the handlers
       // are code; a row's handler gets the row's item after the event.
-      import "gui/toolkit" for Button, Input, KeySample, PressSample
+      import "gui/toolkit" for Button, Input, KeySample, PressSample, Window
 
-      class TodoForm is Form {
+      class TodoForm is Window {
         entryKeyDown(e as KeySample(of Input)) {
           if (e.key != "Enter") return
           e.preventDefault()

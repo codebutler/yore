@@ -407,7 +407,7 @@ describe("previewNeeded: a geometry-only edit does not boot the preview", () => 
       ),
     ).toBe(true);
     const byCode = withButton(
-      'import "gui/form" for Form\nclass Form1 is Form {\n  w { panel.getWidth() }\n}\n',
+      'import "gui/toolkit" for Window\nclass Form1 is Window {\n  w { panel.getWidth() }\n}\n',
     );
     expect(
       previewNeeded(

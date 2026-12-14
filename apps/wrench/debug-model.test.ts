@@ -158,7 +158,7 @@ test("node ids name the value to expand", () => {
 
 test("a runtime class reads as the program's", () => {
   expect(programClassName("Form1__Run_")).toBe("Form1");
-  expect(programClassName("Form1__Form_")).toBe("Form1");
+  expect(programClassName("Form1__Window_")).toBe("Form1");
   expect(programClassName("Detail__Swap3")).toBe("Detail");
   expect(programClassName("Contact")).toBe("Contact");
 });

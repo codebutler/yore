@@ -883,7 +883,7 @@ test("quiet atlas convergence replaces a fallback raster but another size leaves
   const mounted = root.mount(renderer, target);
   const tree = renderer.tree(root.frameId());
   try {
-    root.setVisibility(true);
+    root.visible(true);
     for (let i = 0; i < 40; i++) {
       mounted.flush();
       renderer.draw(tree);

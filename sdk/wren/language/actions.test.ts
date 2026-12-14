@@ -180,7 +180,7 @@ describe("refactorings", () => {
           method: "namesKey",
           sample: "KeySample(of ListView)",
         },
-        { object: "Form", own: true, event: "Load", method: null, sample: "FormLoadEvent" },
+        { object: "Form", own: true, event: "Load", method: null, sample: "WindowLoadEvent" },
       ],
       handlerClass: () => "Book",
     };

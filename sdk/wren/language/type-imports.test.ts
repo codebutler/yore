@@ -8,16 +8,16 @@ test("a written type's classes, and the modules library classes come from", () =
     "Null",
   ]);
   expect(classModule("PressSample")).toBe("gui/toolkit");
-  expect(classModule("FormLoadEvent")).toBe("gui/form");
+  expect(classModule("WindowLoadEvent")).toBe("gui/toolkit");
   expect(classModule("Num")).toBeNull();
   expect(classModule("Contact")).toBeNull();
 });
 
 test("imports are added once, joining the module's line", () => {
-  const src = 'import "gui/form" for Form\n\nclass Form1 is Form {\n}\n';
-  const once = ensureImports(src, ["PressSample", "Button", "FormLoadEvent", "Num"]);
+  const src = 'import "gui/toolkit" for Window\n\nclass Window1 is Window {\n}\n';
+  const once = ensureImports(src, ["PressSample", "Button", "WindowLoadEvent", "Num"]);
   expect(once).toBe(
-    'import "gui/form" for Form, FormLoadEvent\nimport "gui/toolkit" for PressSample, Button\n\nclass Form1 is Form {\n}\n',
+    'import "gui/toolkit" for Window, PressSample, Button, WindowLoadEvent\n\nclass Window1 is Window {\n}\n',
   );
   expect(ensureImports(once, ["PressSample", "Button"])).toBe(once);
 });

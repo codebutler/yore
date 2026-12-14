@@ -186,12 +186,62 @@ record WindowFrameAppearance {
   contentSizeLimits as WindowContentSizeLimits or Null
 }
 
+record WindowFrameOptions {
+  name as String
+  label as String or Null
+  labelSuffix as String or Null
+  group as String or Null
+  groupLead as Bool or Null
+  mobileGroupStack as Bool or Null
+  independentClose as Bool or Null
+  mobileClusterSeparator as "subtle" or "strong" or Null
+  minId as String or Null
+  dockTo as String or Null
+  dockSide as "left" or "right" or "top" or "bottom" or Null
+  dockAlign as "start" or "center" or "end" or Null
+  dockFitHeight as String or Bool or Null
+  dockFitWidth as Bool or Null
+  dialog as "alert" or "resizable" or "floating" or Null
+  sheet as Bool or Null
+  noResize as Bool or Null
+  resizeY as Bool or Null
+  noClose as Bool or Null
+  noMinimize as Bool or Null
+  noMaximize as Bool or Null
+  noCollapse as Bool or Null
+  noTitlebar as Bool or Null
+  dragAnywhere as Bool or Null
+  noActivate as Bool or Null
+  noTaskButton as Bool or Null
+  utility as Bool or Null
+  compact as Bool or Null
+  sticky as Bool or Null
+  alwaysOnTop as Bool or Null
+  minWidth as "content" or Num or Null
+  minHeight as "content" or Num or Null
+  aspectBody as String or Null
+  document as Bool or Null
+  documentIcon as String or Null
+  paper as Bool or Null
+  mobile as Bool or Null
+  minimized as Bool or Null
+  width as Num or Null
+  height as Num or Null
+  left as Num or Null
+  top as Num or Null
+}
+
 record WindowGeometry {
   left as Num or Null
   top as Num or Null
   width as Num or Null
   height as Num or Null
   zIndex as Num or Null
+}
+
+record WindowOptions {
+  frame as WindowFrameOptions
+  document as Document or Null
 }
 
 record WindowToolbarOptions {
@@ -2886,6 +2936,28 @@ class Widget is WidgetNode {
   // The user double-clicked the widget.
   onDoubleClick(fn as Fn(PressSample))
 
+  // The user clicked directly on this widget (not a descendant) for a press
+  // that began on this widget itself. Coordinates `x`/`y` are relative to
+  // this widget's bounds.
+  onOwnClick(fn as Fn(PressSample))
+
+  // The user double-clicked directly on this widget (not a descendant) for a
+  // press that began on this widget itself. Coordinates `x`/`y` are relative
+  // to this widget's bounds.
+  onOwnDoubleClick(fn as Fn(PressSample))
+
+  // A mouse button went down directly on this widget (not a descendant, and
+  // not during a drag).
+  onOwnMouseDown(fn as Fn(MouseSample))
+
+  // A mouse button came up directly on this widget (not a descendant, and not
+  // during a drag).
+  onOwnMouseUp(fn as Fn(MouseSample))
+
+  // The mouse moved directly over this widget (not a descendant, and not
+  // during a drag).
+  onOwnMouseMove(fn as Fn(MouseSample))
+
   // The user right-clicked the widget (or pressed the menu key on it).
   onRightClick(fn as Fn(RightClickSample))
 
@@ -2939,6 +3011,9 @@ class Widget is WidgetNode {
   // The widget's laid-out size changed — or, since the event bubbles, the
   // size of a descendant that is watched too: the sample's `id` says whose.
   onResize(fn as Fn(WidgetResizeEvent))
+
+  // This widget's own laid-out size changed (never a descendant's).
+  onOwnResize(fn as Fn(WidgetOwnResizeEvent))
 
   // Something is being dragged over the widget, or was dropped on it.
   onDrag(fn as Fn(WidgetDragEvent))
@@ -4070,6 +4145,24 @@ class Window is Widget {
   // Toolbar choice. Its commands keep their keys while it is hidden.
   toolbarVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))
 
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition as "auto" or "center"
+
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition=(value as "auto" or "center")
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus as Widget or Null
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus=(value as Widget or Null)
+
   // Releases the keys still held down when the window stops being the active
   // one or the page loses focus: each gets its key-up, from the widget it
   // went down in. The real release goes to another window, or nowhere, so a
@@ -4268,17 +4361,86 @@ class Window is Widget {
   // with that text typed. The window must be showing.
   openCommandPalette(options as CommandPaletteOpenOptions) as Window
 
-  // Shows the window. The first time, it goes on the desktop as a window of
-  // the program `owner` belongs to (a script's own window, supplied for it);
-  // after that it comes back where it was. Given a lifetime (a script's,
-  // supplied for it), the window closes when the lifetime ends. Its canvases
-  // paint in that program's drawing thread (supplied for it). It is put up by
-  // the window host of `environment` (the program's, supplied for it), else
-  // of the environment `owner` is shown in; with neither there is no window
-  // host, and showing it throws. It settles once the window is on the desktop
-  // (or its host gave up on it), so the code after it finds the window's
-  // content mounted.
+  // Loads the window: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
+  load() as Window
+
+  // Loads the window: its Load handlers run, once, one after another, each
+  // finishing (an async one included) before the next. `arg` is what they get
+  // (showDialog's argument). Settles when the last has finished; a failing
+  // handler fails the load ("Load failed"), and the ones after it do not run.
+  load(arg as Any) as Window
+
+  // Whether the window is loaded (its Load has run and it is not closed).
+  isLoaded() as Bool
+
+  // Shows the window, loading it first: it appears once its Load has
+  // finished, and the call settles once it is on the desktop, so the code
+  // after it finds the window's controls there. With no Load handlers it
+  // presents synchronously. A Load that fails leaves it unshown, and the call
+  // fails too; one that closes the window shows nothing. Called from inside
+  // its own Load, it shows the window at once.
   show() as Window
+
+  // Loads the window with `arg`, shows it as a dialog and waits: the answer
+  // is what `close(result)` passed — null when the user closed it. It is a
+  // sheet on the caller's window when reachable, else a screen modal; on
+  // mobile, a screen modal.
+  showDialog() as Any
+
+  // Loads the window with `arg`, shows it as a dialog and waits: the answer
+  // is what `close(result)` passed — null when the user closed it. It is a
+  // sheet on the caller's window when reachable, else a screen modal; on
+  // mobile, a screen modal.
+  showDialog(arg as Any) as Any
+
+  // Whether the window is shown as a dialog: from showDialog until it closes.
+  isDialog() as Bool
+
+  // Hides the window. It stays loaded: its controls keep their values.
+  hide() as Window
+
+  // Closes the window programmatically: its Unload handlers run, one after
+  // another, each finishing (an async one included) before the next, then its
+  // window leaves the desktop (a dialog's sheet slides away). A dialog's
+  // `showDialog` answers `result` (null when none is given). Never asks about
+  // unsaved changes. A failing handler does not stop later handlers or the
+  // close, and the call fails afterwards ("Unload failed"). Called from
+  // inside its own Unload, it answers at once.
+  close() as Window
+
+  // Closes the window programmatically: its Unload handlers run, one after
+  // another, each finishing (an async one included) before the next, then its
+  // window leaves the desktop (a dialog's sheet slides away). A dialog's
+  // `showDialog` answers `result` (null when none is given). Never asks about
+  // unsaved changes. A failing handler does not stop later handlers or the
+  // close, and the call fails afterwards ("Unload failed"). Called from
+  // inside its own Unload, it answers at once.
+  close(result as Any) as Window
+
+  // Where the window opens when no explicit position is set: `"auto"`
+  // (cascade, the default) or `"center"` (centred on the desktop).
+  startPosition(position as "auto" or "center") as Window
+
+  // Where the window opens when no explicit position is set (`"auto"` or
+  // `"center"`).
+  getStartPosition() as "auto" or "center"
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus() as Window
+
+  // Names the widget that receives keyboard focus when this window opens
+  // (`null` leaves the default rule in charge: for dialogs, the first text
+  // field or the default button; for ordinary windows, nothing).
+  initialFocus(widget as Widget) as Window
+
+  // The widget named to receive keyboard focus when this window opens, or
+  // null.
+  getInitialFocus() as Widget or Null
 
   // Releases the keys still held down when the window stops being the active
   // one or the page loses focus: each gets its key-up, from the widget it
@@ -4430,9 +4592,6 @@ class Window is Widget {
   // returns to them.
   setPinned(pinned as Bool) as Window
 
-  // Shows (true) or hides (false) the window, keeping it.
-  setVisibility(visible as Bool) as Window
-
   // Moves and sizes the window frame, in pixels; a field left out stays as it
   // is.
   setGeometry(geometry as WindowGeometry) as Window
@@ -4450,6 +4609,14 @@ class Window is Widget {
   // Draws the window as a sheet of paper (a sticky note's look); its colour
   // is `setPaperAppearance`'s.
   paperSkin() as Window
+
+  // The window is loading: set it up here. It gets `showDialog`'s argument. A
+  // handler may be async: the window shows once it has finished.
+  onLoad(fn as Fn(WindowLoadEvent))
+
+  // The window is closing (`close()`, its close box, or disposal). A handler
+  // may be async: the window goes once it has finished.
+  onUnload(fn as Fn(WindowUnloadEvent))
 
   // Takes over the close box: pressing it calls the handler instead of
   // closing the window, which stays until the handler closes it (a form runs
@@ -5402,6 +5569,46 @@ class DragEndSample(of T as Widget) {
   source as T or Null
 }
 
+// A mouse button going down or up, or the mouse moving, over a widget.
+class MouseSample(of T as Widget) {
+  // The button that went down or up (null for a move).
+  button as "left" or "middle" or "right" or Null
+
+  // The buttons held down.
+  buttons as List(of "left" or "middle" or "right")
+
+  // Where the pointer is, in pixels from the widget's left edge.
+  x as Num
+
+  // Where the pointer is, in pixels from the widget's top edge.
+  y as Num
+
+  // Whether Shift was held.
+  shift as Bool
+
+  // Whether Control was held.
+  ctrl as Bool
+
+  // Whether Alt (Option) was held.
+  alt as Bool
+
+  // Whether Meta (Command) was held.
+  meta as Bool
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+
+  // Stops what the press does by default (the click it would make, the focus
+  // it would move). From Wren it is recorded, and the embedder that runs the
+  // handler honours it after the handler returns.
+  preventDefault()
+
+  // Stops the event reaching the widgets around this one. From Wren it is
+  // recorded, and the embedder that runs the handler honours it after the
+  // handler returns.
+  consume()
+}
+
 // A right-click: where it happened (x, y), the widget's bounds, and the
 // modifier keys held.
 class RightClickSample(of T as Widget) {
@@ -5553,46 +5760,6 @@ class KeySample(of T as Widget) {
   // Stops the key reaching the widgets around this one. From Wren, prevents a
   // held key's default and commands until the block first waits or for one
   // second. Handlers already reached still run.
-  consume()
-}
-
-// A mouse button going down or up, or the mouse moving, over a widget.
-class MouseSample(of T as Widget) {
-  // The button that went down or up (null for a move).
-  button as "left" or "middle" or "right" or Null
-
-  // The buttons held down.
-  buttons as List(of "left" or "middle" or "right")
-
-  // Where the pointer is, in pixels from the widget's left edge.
-  x as Num
-
-  // Where the pointer is, in pixels from the widget's top edge.
-  y as Num
-
-  // Whether Shift was held.
-  shift as Bool
-
-  // Whether Control was held.
-  ctrl as Bool
-
-  // Whether Alt (Option) was held.
-  alt as Bool
-
-  // Whether Meta (Command) was held.
-  meta as Bool
-
-  // The object the event happened to: the one whose handler or block it is.
-  source as T or Null
-
-  // Stops what the press does by default (the click it would make, the focus
-  // it would move). From Wren it is recorded, and the embedder that runs the
-  // handler honours it after the handler returns.
-  preventDefault()
-
-  // Stops the event reaching the widgets around this one. From Wren it is
-  // recorded, and the embedder that runs the handler honours it after the
-  // handler returns.
   consume()
 }
 
@@ -6128,6 +6295,24 @@ class WidgetResizeEvent(of T as Widget) {
   source as T or Null
 }
 
+// What a Widget's OwnResize event carries.
+class WidgetOwnResizeEvent(of T as Widget) {
+  // The kind of event.
+  type as String
+
+  // The widget's id.
+  id as Num
+
+  // The width, in pixels.
+  width as Num
+
+  // The height, in pixels.
+  height as Num
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
 // What a Widget's Drag event carries.
 class WidgetDragEvent(of T as Widget) {
   // The kind of event.
@@ -6269,6 +6454,22 @@ class TabbedPaneChangeEvent(of T as TabbedPane) {
   // Runs when the user selects another tab, with its value.
   value as String
 
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's Load event carries.
+class WindowLoadEvent(of T as Window) {
+  // The window is loading: set it up here. It gets `showDialog`'s argument. A
+  // handler may be async: the window shows once it has finished.
+  arg as Any
+
+  // The object the event happened to: the one whose handler or block it is.
+  source as T or Null
+}
+
+// What a Window's Unload event carries.
+class WindowUnloadEvent(of T as Window) {
   // The object the event happened to: the one whose handler or block it is.
   source as T or Null
 }

@@ -147,7 +147,7 @@ import {
   validateControlName,
   type ControlSpec,
   type DesignFlag,
-  type FormDoc,
+  type WindowDoc,
   type CommandSpec,
   type FormToolbarSpec,
   type OutlineEntry,
@@ -235,7 +235,7 @@ export interface WrenchDesignItem extends DesignItem {
 /** A grid's child spans its stored Column Span (a bad one the surface reads
  *  as one); a control in any other flow has none. */
 function spanIn(
-  doc: FormDoc,
+  doc: WindowDoc,
   control: ControlSpec,
   parent: string | undefined,
 ): number | undefined {
@@ -257,7 +257,7 @@ function designFlowOf(control: ControlSpec): DesignFlow | undefined {
  *  as the mobile document (`withMobileOverrides`) has them, and not editable. */
 export function mobilePreviewItems(
   items: readonly WrenchDesignItem[],
-  mobile: FormDoc,
+  mobile: WindowDoc,
 ): readonly WrenchDesignItem[] {
   const controls = new Map(mobile.controls.map((control) => [control.id, control]));
   const parents = parentMap(mobile.controls);
@@ -375,7 +375,7 @@ const TOOLBAR_RULES: readonly string[] = ["separator", "space", "flexible-space"
  *  name one — so the list can still be edited; only a new unknown name is
  *  refused. */
 function requireCommandNames(
-  doc: FormDoc,
+  doc: WindowDoc,
   names: readonly string[],
   rules: readonly string[],
   had: readonly string[],
@@ -387,7 +387,7 @@ function requireCommandNames(
 }
 
 /** Every Events-row and command Handler assignment of `from` repointed to `to`. */
-export function repointHandlers(doc: FormDoc, from: string, to: string): FormDoc {
+export function repointHandlers(doc: WindowDoc, from: string, to: string): WindowDoc {
   let changed = false;
   const wasChanged = () => changed;
   const repoint = (handlers: Readonly<Record<string, string>>) => {
@@ -423,7 +423,7 @@ export type WrenchDesignChange =
     });
 
 export interface WrenchStore {
-  readonly doc: ReadSignal<FormDoc>;
+  readonly doc: ReadSignal<WindowDoc>;
   /** Written by DesignSurface; may briefly hold ids that no longer exist. */
   readonly selection: Signal<string[]>;
   /** The selection resolved against live controls, in z-order. */
@@ -591,12 +591,12 @@ export interface WrenchStore {
   setDesignFlag(id: string, flag: DesignFlag, on: boolean): boolean;
   /** Replace the document wholesale (open, revert); clears the selection and
    *  does NOT count as a user edit. */
-  load(doc: FormDoc): undefined;
+  load(doc: WindowDoc): undefined;
   /** Revert to ▸ / the History panel's Restore: take `doc` as the change of
    *  the step the chrome has just recorded — no step of its own, and the
    *  history is kept (load would clear it). */
-  restore(doc: FormDoc): undefined;
-  snapshot(): FormDoc;
+  restore(doc: WindowDoc): undefined;
+  snapshot(): WindowDoc;
   serialize(): string;
   // ── Code (F4) ────────────────────────────────────────────────────────
   readonly code: ReadSignal<string>;
@@ -640,7 +640,7 @@ export interface WrenchStore {
    *  unchanged object; not an undo step; handlers are not renamed again (the
    *  code arrived with it). A Properties preview in flight is dropped when
    *  the form or its controls changed under it. */
-  applySynced(doc: FormDoc, info?: { remote?: boolean }): undefined;
+  applySynced(doc: WindowDoc, info?: { remote?: boolean }): undefined;
   /** Undo/redo through a shared history while a session is live (a
    *  Y.UndoManager over this form); null goes back to the snapshot history.
    *  Either way the old steps are dropped: they would restore documents
@@ -706,7 +706,7 @@ export interface WrenchStore {
    *  a Properties preview (not a step, not yet committed), or a document
    *  that arrived from the shared session (`remote` when another peer made
    *  it). */
-  onEdit(fn: (doc: FormDoc, info: EditInfo) => void): () => void;
+  onEdit(fn: (doc: WindowDoc, info: EditInfo) => void): () => void;
 }
 
 export interface EditInfo {
@@ -925,7 +925,7 @@ function stateStepName(
 /** A rename in the designer carries into the code what it names: the
  *  form's class. (A control's handlers are methods like any other: their
  *  names do not follow the control's.) */
-export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
+export function followNames(prev: WindowDoc, next: WindowDoc): WindowDoc {
   if (next === prev || next.code !== prev.code) return next;
   if (prev.form.name === next.form.name) return next;
   const code = renameFormClass(next.code, prev.form.name, next.form.name);
@@ -936,11 +936,11 @@ export function followNames(prev: FormDoc, next: FormDoc): FormDoc {
  *  to `method`. */
 export function wireEvent(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   object: string,
   event: string,
   method: string,
-): FormDoc {
+): WindowDoc {
   if (object === FORM_OBJECT) return setFormHandler(doc, event, method);
   const control = doc.controls.find((c) => c.name === object);
   if (control) return setHandler(types, doc, [control.id], event, method);
@@ -952,7 +952,7 @@ export function wireEvent(
 
 /** `base`, or `base2`, `base3`… — the first name no member of the form's
  *  class has. */
-export function freeMethodName(doc: FormDoc, base: string): string {
+export function freeMethodName(doc: WindowDoc, base: string): string {
   const taken = new Set(
     findClass(outline(doc.code), doc.form.name)?.members.map((m) => m.name) ?? [],
   );
@@ -967,7 +967,7 @@ export function freeMethodName(doc: FormDoc, base: string): string {
  *  its type names. An existing method is only found: its head and the
  *  imports are left alone. */
 export function writeHandler(
-  doc: FormDoc,
+  doc: WindowDoc,
   name: string,
   sample: string | null,
   extra: readonly string[] = [],
@@ -984,7 +984,7 @@ export function writeHandler(
  *  events pass different classes. */
 function sharedSample(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   event: string,
 ): string | null {
@@ -1000,12 +1000,15 @@ function sharedSample(
   return classes.size === 1 ? (classes.values().next().value ?? null) : null;
 }
 
-export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions = {}): WrenchStore {
+export function createWrenchStore(
+  initial: WindowDoc,
+  options: WrenchStoreOptions = {},
+): WrenchStore {
   const clipboard = options.clipboard ?? memoryClipboard();
   const gridStep = options.grid ?? (() => GRID);
   const types = options.controls ?? (() => BUILTIN_CONTROLS);
   /** `next` (a control of `type` just added) with the import it needs. */
-  const withImport = (next: FormDoc, type: string): FormDoc => {
+  const withImport = (next: WindowDoc, type: string): WindowDoc => {
     const needed = options.libraryImport?.(type);
     if (!needed) return next;
     const code = next.code;
@@ -1017,13 +1020,13 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   /** The project's other form and module names: what renaming the form
    *  checks against (controls, commands and popups check only their form). */
   const elsewhere = (): ProjectNames => options.projectNames?.() ?? new Map();
-  const doc = signal<FormDoc>(initial);
+  const doc = signal<WindowDoc>(initial);
   const selection = signal<string[]>([]);
   const tool = signal<DesignTool>({ kind: "pointer" });
   const sticky = signal(false);
   const items = signal<readonly WrenchDesignItem[]>([]);
   const retained = new Map<string, WrenchDesignItem>();
-  const editListeners = new Set<(doc: FormDoc, info: EditInfo) => void>();
+  const editListeners = new Set<(doc: WindowDoc, info: EditInfo) => void>();
   const propertyKey = signal<string | null>(null);
   const running = signal(false);
   const readOnly = signal(false);
@@ -1032,12 +1035,12 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   // The form size an Artboard drag is previewing; the items show the
   // anchored layout at that size without it being a document yet.
   let previewSize: { width: number; height: number } | null = null;
-  function shown(next: FormDoc): FormDoc {
+  function shown(next: WindowDoc): WindowDoc {
     return previewSize
       ? setFormProp(setFormProp(next, "width", previewSize.width), "height", previewSize.height)
       : next;
   }
-  function syncItems(committed: FormDoc): void {
+  function syncItems(committed: WindowDoc): void {
     const next = shown(committed);
     const keep = new Set<string>();
     const parents = parentMap(next.controls);
@@ -1104,7 +1107,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   /** Publish a new document as a user edit (render, save, dirty). While the
    *  program runs only the code may change (Edit and Continue); the form and
    *  its controls stay as the program was started with them. */
-  function commit(proposed: FormDoc, info: EditInfo = {}): void {
+  function commit(proposed: WindowDoc, info: EditInfo = {}): void {
     const current = doc.get();
     if (readOnly.get()) return;
     if (
@@ -1122,7 +1125,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   /** Show `next` and tell the listeners (the funnel under commit and
    *  applySynced). */
-  function publish(next: FormDoc, info: EditInfo): void {
+  function publish(next: WindowDoc, info: EditInfo): void {
     doc.set(next);
     syncItems(next);
     const live = new Set(next.controls.map((c) => c.id));
@@ -1131,7 +1134,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     for (const fn of editListeners) fn(next, info);
   }
 
-  const history = createHistory<FormDoc>({
+  const history = createHistory<WindowDoc>({
     snapshot: () => doc.get(),
     // The code editor owns code undo: restore the model around the live code.
     restore: (snapshot) => {
@@ -1153,7 +1156,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   /** Record the current document as the state an undo returns to, then
    *  apply. `label` names the step in the History panel. */
-  function record(next: FormDoc, label: HistoryLabel): void {
+  function record(next: WindowDoc, label: HistoryLabel): void {
     // A Run refuses the commit; recording first would leave a phantom step.
     if (next === doc.get() || running.get() || readOnly.get()) return;
     if (shared) shared.record(label);
@@ -1162,7 +1165,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   }
 
   /** "button1", or "3 controls". */
-  function namesOf(ids: readonly string[], d: FormDoc = doc.get()): string {
+  function namesOf(ids: readonly string[], d: WindowDoc = doc.get()): string {
     if (ids.length === 1) {
       const id = ids[0];
       return id === undefined ? "control" : (controlIn(d, id)?.name ?? "control");
@@ -1172,7 +1175,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
 
   /** Record a command, toolbar or popup edit as one named step; false when
    *  nothing changed. */
-  function recordCommands(next: FormDoc, label: string): boolean {
+  function recordCommands(next: WindowDoc, label: string): boolean {
     if (next === doc.get() || running.get() || readOnly.get()) return false;
     record(next, label);
     return true;
@@ -1205,7 +1208,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
 
   /** Record `next` as one step and select `ids` (paste, duplicate). */
-  function recordAndSelect(next: FormDoc, ids: string[], verb: string): boolean {
+  function recordAndSelect(next: WindowDoc, ids: string[], verb: string): boolean {
     if (next === doc.get()) return false;
     record(next, `${verb} ${namesOf(ids, next)}`);
     selection.set(ids);
@@ -1269,7 +1272,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
     return [
       // A multi-selection is no single object; the selector says so.
       ...(count > 1 ? [{ value: MULTI_OBJECT, label: `(${String(count)} controls)` }] : []),
-      { value: "", label: `${d.form.name}  ${d.form.userControl ? "UserControl" : "Form"}` },
+      { value: "", label: `${d.form.name}  ${d.form.userControl ? "UserControl" : "Window"}` },
       ...d.controls.map((c) => ({
         value: c.id,
         label: `${c.name}  ${controlShape(c.type).label}`,
@@ -1285,7 +1288,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
   });
 
   // Property edit in flight: the document as it was before the first preview.
-  let editBase: { key: string; doc: FormDoc } | null = null;
+  let editBase: { key: string; doc: WindowDoc } | null = null;
   // Bumped after undo/redo so a drafted field drops its keystrokes. The grid
   // skips values echoes while drafting; without this the field would keep the
   // preview and a later commit would write it back.
@@ -1472,7 +1475,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       dropPreview();
       const d = doc.get();
       const control = controlIn(d, objectId);
-      let next: FormDoc;
+      let next: WindowDoc;
       if (control) {
         // A formula a structured design property holds (a column's cell).
         const inSpec = parseSpecFormulaKey(key);
@@ -1564,7 +1567,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
           if (refusal) refresh.set(refresh.get() + 1);
           return refusal;
         }
-        let next: FormDoc;
+        let next: WindowDoc;
         try {
           next = applyTrayEdit(base, item, key, value, "commit", options.recordNames?.());
         } catch (err) {
@@ -1617,7 +1620,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         if (refusal) refresh.set(refresh.get() + 1);
         return refusal;
       }
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = applyPropertyEdit(
           types(),
@@ -1683,7 +1686,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const current = doc.get();
       if (enabled && id !== null && controlIn(current, id)?.binds?.[baseKey])
         return "A bound property cannot have a mobile override.";
-      let next: FormDoc;
+      let next: WindowDoc;
       if (enabled) {
         if (this.hasMobileOverride(baseKey)) return null;
         const control = id === null ? null : (controlIn(current, id) ?? null);
@@ -1937,7 +1940,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       // A Properties preview in flight is not part of this step.
       dropPreview();
       const tray = id ? trayItemById(doc.get(), id) : undefined;
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = tray
           ? renameTrayItem(doc.get(), id, name)
@@ -2093,7 +2096,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       const d = doc.get();
       const ids = selectedIds.get();
       const tray = trayItem();
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = tray
           ? setTrayHandler(d, tray.id, event, name)
@@ -2166,7 +2169,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         const spec = specs.find((p) => p.key === key);
         if (!spec)
           return `${tray.name} has no property ${key}. Its properties are ${specs.map((p) => p.key).join(", ")}.`;
-        let next: FormDoc;
+        let next: WindowDoc;
         try {
           next = applyTrayEdit(base, tray, key, value, "commit", options.recordNames?.());
         } catch (err) {
@@ -2181,7 +2184,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         const keys = specsFor(types(), base, ids).map((p) => p.key);
         return `${id ? (base.controls.find((c) => c.id === id)?.name ?? id) : base.form.name} has no property ${key}. Its properties are ${keys.join(", ")}.`;
       }
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = applyPropertyEdit(
           types(),
@@ -2283,7 +2286,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (!item) return null;
       const engine = options.rename?.();
       if (engine && key === "name" && item.name !== value) return engine(id, String(value));
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = setCommandProp(doc.get(), id, key, value);
       } catch (err) {
@@ -2298,7 +2301,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
         // toolbar, title list and popups, so restoring only the command name
         // there would leave those references dangling on refusal or Undo.
         const previous = doc.get();
-        const kept: FormDoc = {
+        const kept: WindowDoc = {
           ...previous,
           commands: previous.commands.map((m) => {
             if (m.id !== id) return m;
@@ -2334,7 +2337,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (readOnly.get()) return "This copy is read only until the host is back.";
       const item = commandById(doc.get(), id);
       if (!item) return null;
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = setCommandBind(doc.get(), id, key, formula);
       } catch (err) {
@@ -2396,7 +2399,7 @@ export function createWrenchStore(initial: FormDoc, options: WrenchStoreOptions 
       if (!popup || popup.name === name) return null;
       const engine = options.rename?.();
       if (engine) return engine(id, name);
-      let next: FormDoc;
+      let next: WindowDoc;
       try {
         next = renamePopupIn(doc.get(), id, name);
       } catch (err) {

@@ -27,6 +27,12 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     onLeave: overrides.onLeave ?? missing("onLeave"),
     claimPresentation: overrides.claimPresentation ?? missing("claimPresentation"),
     onDesktop: overrides.onDesktop ?? missing("onDesktop"),
+    presentation: overrides.presentation ?? (() => "window"),
+    setPresentation: overrides.setPresentation ?? (() => {}),
+    initialFocusTarget: overrides.initialFocusTarget ?? (() => null),
+    fireUnload: overrides.fireUnload ?? (() => {}),
+    resetUnload: overrides.resetUnload ?? (() => {}),
+    setVisibility: overrides.setVisibility ?? (() => {}),
     instanceKey: overrides.instanceKey ?? missing("instanceKey"),
     selectInputLead: overrides.selectInputLead ?? missing("selectInputLead"),
     notePointerActivation: overrides.notePointerActivation ?? missing("notePointerActivation"),
@@ -70,6 +76,11 @@ export function windowSystemDouble(overrides: Partial<WindowSystem>): WindowSyst
     watchFrameState: overrides.watchFrameState ?? missing("watchFrameState"),
     configure: overrides.configure ?? missing("configure"),
     prepareSheet: overrides.prepareSheet ?? missing("prepareSheet"),
+    prepareModal:
+      overrides.prepareModal ??
+      (() => {
+        throw new TypeError("Window system fixture does not implement prepareModal");
+      }),
     opened: overrides.opened ?? missing("opened"),
     presented: overrides.presented ?? missing("presented"),
     setIconImage: overrides.setIconImage ?? missing("setIconImage"),

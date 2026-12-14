@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Throws On Load
   description: A form whose Load raises, for the packaged runtime's error path.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: accessories
         startup: f_main
-forms:
+windows:
   - id: f_main
-    form:
+    window:
       name: MainForm
       text: Throws On Load
       width: 240
@@ -22,10 +22,11 @@ forms:
     controls: []
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
 
-      class MainForm is Form {
-        formLoad(e as FormLoadEvent) {
+      class MainForm is Window {
+        formLoad(e as WindowLoadEvent) {
           Fiber.abort("Load failed on purpose")
         }
       }
+modules: []

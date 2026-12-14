@@ -41,12 +41,12 @@ describe("Wren section", () => {
     expect(wren.classTopic("Fiber", reference)).toBe("wren:core:Fiber");
     // A scriptable app's class is on the App Classes page.
     expect(wren.classTopic("Calc")).toBe("wren:app-classes");
-    // A Wrench control is its toolkit class, and a form gui/form's Form:
+    // A Wrench control and window are gui/toolkit classes:
     // the Reference places both (Wrench's Open in Help lands there).
     const toolkit = (n: string) =>
-      n === "Button" ? "ref:gui/toolkit:Button" : n === "Form" ? "ref:gui/form:Form" : null;
+      n === "Button" ? "ref:gui/toolkit:Button" : n === "Window" ? "ref:gui/toolkit:Window" : null;
     expect(wren.classTopic("Button", toolkit)).toBe("ref:gui/toolkit:Button");
-    expect(wren.classTopic("Form", toolkit)).toBe("ref:gui/form:Form");
+    expect(wren.classTopic("Window", toolkit)).toBe("ref:gui/toolkit:Window");
     expect(wren.classTopic("Button")).toBeNull();
     // Implementation classes and unknown names have no page.
     expect(wren.classTopic("JSONParser")).toBeNull();

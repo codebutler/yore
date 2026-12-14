@@ -17,8 +17,8 @@ describe("late constructors", () => {
   test("a subclass that never calls super makes its host object on first use", async () => {
     const vm = await createTestVM({ stdlib: true });
     try {
-      const rc = await vm.interpret(`import "gui/form" for Form
-class Note is Form {
+      const rc = await vm.interpret(`import "gui/toolkit" for Window
+class Note is Window {
   construct new(path) { _path = path }
   id_ {
     if (_made != true) {
@@ -44,8 +44,8 @@ System.print([note.path, note.getTitle(), note.isLoaded()])
     const vm = await createTestVM({ stdlib: true });
     try {
       const rc = await vm.interpret(`import "gui/toolkit" for Button
-import "gui/form" for Form
-System.print([Button.new().getText(), Button.new("OK").getText(), Form.new().isLoaded()])
+import "gui/toolkit" for Window
+System.print([Button.new().getText(), Button.new("OK").getText(), Window.new().isLoaded()])
 `);
       expect(vm.errors()).toEqual([]);
       expect(rc).toBe(0);
@@ -58,8 +58,8 @@ System.print([Button.new().getText(), Button.new("OK").getText(), Form.new().isL
   test("a late constructor runs once: a second one aborts before making another host object", async () => {
     const vm = await createTestVM({ stdlib: true });
     try {
-      await vm.interpret(`import "gui/form" for Form
-class Twice is Form {
+      await vm.interpret(`import "gui/toolkit" for Window
+class Twice is Window {
   construct new() {
     lateNew_(null)
     lateNew_(null)
@@ -68,7 +68,7 @@ class Twice is Form {
 Twice.new()
 `);
       expect(vm.errors().map((e) => e.message)).toContain(
-        "Form is made already: its constructor runs once.",
+        "Window is made already: its constructor runs once.",
       );
     } finally {
       await vm.dispose();
@@ -78,8 +78,8 @@ Twice.new()
   test("a constructor reaches its own class's late constructor, never a subclass's", async () => {
     const vm = await createTestVM({ stdlib: true });
     try {
-      const rc = await vm.interpret(`import "gui/form" for Form
-class Odd is Form {
+      const rc = await vm.interpret(`import "gui/toolkit" for Window
+class Odd is Window {
   construct new() { super({"frame": {"name": "odd"}}) }
   // A method of the subclass's own, named like the late constructor.
   lateNew_(options) { System.print("the subclass's lateNew_") }
@@ -97,8 +97,8 @@ System.print(Odd.new().isLoaded())
   test("a late constructor checks its arguments as the constructor does", async () => {
     const vm = await createTestVM({ stdlib: true });
     try {
-      await vm.interpret(`import "gui/form" for Form
-class Bad is Form {
+      await vm.interpret(`import "gui/toolkit" for Window
+class Bad is Window {
   construct new() { lateNew_(3) }
 }
 Bad.new()

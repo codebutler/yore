@@ -19,7 +19,7 @@ import {
   type EventObject,
 } from "./code-model.ts";
 
-const FORM = `class Form1 is Form {
+const FORM = `class Window1 is Window {
   Button1_Click() {
     Label1.text = "Hello, " + Text1.text
   }
@@ -30,7 +30,7 @@ const FORM = `class Form1 is Form {
 
   count { _count }
   count=(value) { _count = value }
-  static make() { Form1 }
+  static make() { Window1 }
   construct new() {}
 }
 `;
@@ -68,7 +68,7 @@ describe("outline", () => {
   test("classes and every member kind with line ranges", () => {
     const o = outline(FORM);
     expect(o.classes.map((c) => [c.name, c.superclass, c.startLine, c.endLine])).toEqual([
-      ["Form1", "Form", 1, 14],
+      ["Window1", "Window", 1, 14],
     ]);
     const members = o.classes[0].members.map((m) => [
       m.name,
@@ -106,7 +106,7 @@ describe("outline", () => {
   });
 
   test("half-typed code never throws and keeps what it can", () => {
-    const partial = `class Form1 is Form {
+    const partial = `class Window1 is Window {
   Button1_Click() {
     if (x) {
   }
@@ -161,19 +161,19 @@ describe("handlers", () => {
   test("handlersFor is the wired methods that exist; the rest are general", () => {
     const src = ensureMember(
       FORM,
-      "Form1",
+      "Window1",
       "method",
       "loaded",
-      handlerParams("FormLoadEvent"),
+      handlerParams("WindowLoadEvent"),
     ).source;
-    const handlers = handlersFor(outline(src), "Form1", objects);
+    const handlers = handlersFor(outline(src), "Window1", objects);
     expect([...handlers.keys()].sort()).toEqual(["Button1_Click", "greet", "loaded"]);
     expect(handlers.get("greet")).toMatchObject({ object: "Text1", event: "Click" });
-    const general = generalMembers(outline(src), "Form1", objects).map((m) => m.name);
+    const general = generalMembers(outline(src), "Window1", objects).map((m) => m.name);
     expect(general).toEqual(["count", "count=", "make", "new"]);
     // A method named like a handler is general when nothing wires it.
     const unwired = [object("Button1", ["Click"])];
-    expect(handlersFor(outline(src), "Form1", unwired).size).toBe(0);
+    expect(handlersFor(outline(src), "Window1", unwired).size).toBe(0);
   });
 
   test("a new handler's name and head: the object and event, the event's class", () => {
@@ -182,42 +182,44 @@ describe("handlers", () => {
     expect(handlerParams("PressSample(of Button)")).toEqual(["e as PressSample(of Button)"]);
     expect(handlerParams(null)).toEqual(["e"]);
     const stub = ensureMember(
-      "class Form1 is Form {\n}\n",
-      "Form1",
+      "class Window1 is Window {\n}\n",
+      "Window1",
       "method",
       "button1Click",
       handlerParams("PressSample(of Button)"),
     );
     expect(stub.source).toBe(
-      "class Form1 is Form {\n  button1Click(e as PressSample(of Button)) {\n    \n  }\n}\n",
+      "class Window1 is Window {\n  button1Click(e as PressSample(of Button)) {\n    \n  }\n}\n",
     );
     expect(stub.caret).toEqual({ line: 3, col: 5 });
     // Idempotent: the method is found, whatever its head says.
-    expect(ensureMember(stub.source, "Form1", "method", "button1Click", ["e"]).source).toBe(
+    expect(ensureMember(stub.source, "Window1", "method", "button1Click", ["e"]).source).toBe(
       stub.source,
     );
   });
 
   test("a one-line class body is broken open", () => {
-    const out = ensureMember("class Form1 is Form {}", "Form1", "method", "formLoad", ["e"]);
-    expect(out.source).toBe("class Form1 is Form {\n  formLoad(e) {\n    \n  }\n}");
+    const out = ensureMember("class Window1 is Window {}", "Window1", "method", "formLoad", ["e"]);
+    expect(out.source).toBe("class Window1 is Window {\n  formLoad(e) {\n    \n  }\n}");
     expect(out.caret).toEqual({ line: 3, col: 5 });
   });
 
   test("a deleted class shell is re-created", () => {
-    const out = ensureMember("// nothing here\n", "Form1", "method", "go", ["e"]);
-    expect(out.source).toBe("// nothing here\nclass Form1 is Form {\n  go(e) {\n    \n  }\n}\n");
+    const out = ensureMember("// nothing here\n", "Window1", "method", "go", ["e"]);
+    expect(out.source).toBe(
+      "// nothing here\nclass Window1 is Window {\n  go(e) {\n    \n  }\n}\n",
+    );
     expect(out.caret).toEqual({ line: 4, col: 5 });
-    expect(findClass(outline(out.source), "Form1")?.members[0]?.name).toBe("go");
+    expect(findClass(outline(out.source), "Window1")?.members[0]?.name).toBe("go");
   });
 
   test("Add Procedure kinds", () => {
-    const blank = "class Form1 is Form {\n}\n";
-    const getter = ensureMember(blank, "Form1", "getter", "total");
+    const blank = "class Window1 is Window {\n}\n";
+    const getter = ensureMember(blank, "Window1", "getter", "total");
     expect(getter.source).toContain("  total {\n");
-    const setter = ensureMember(getter.source, "Form1", "setter", "total", ["n"]);
+    const setter = ensureMember(getter.source, "Window1", "setter", "total", ["n"]);
     expect(setter.source).toContain("  total=(n) {\n");
-    const stat = ensureMember(setter.source, "Form1", "static", "helper", ["a", "b"]);
+    const stat = ensureMember(setter.source, "Window1", "static", "helper", ["a", "b"]);
     expect(stat.source).toContain("  static helper(a, b) {\n");
     const kinds = outline(stat.source).classes[0].members.map((m) => m.kind);
     expect(kinds).toEqual(["getter", "setter", "static"]);
@@ -226,9 +228,9 @@ describe("handlers", () => {
 
 describe("renames", () => {
   test("renameFormClass edits only the class line", () => {
-    const src = `class Form1 is Form {\n  x() { Form1.make() }\n}\n`;
-    expect(renameFormClass(src, "Form1", "Main")).toBe(
-      `class Main is Form {\n  x() { Form1.make() }\n}\n`,
+    const src = `class Window1 is Window {\n  x() { Window1.make() }\n}\n`;
+    expect(renameFormClass(src, "Window1", "Main")).toBe(
+      `class Main is Window {\n  x() { Window1.make() }\n}\n`,
     );
     expect(renameFormClass(src, "Nope", "Main")).toBe(src);
   });
@@ -242,14 +244,14 @@ describe("Object / Procedure dropdowns", () => {
   test("objects, events marked when handled, general procedures by signature", () => {
     const o = outline(FORM);
     expect(objectOptions(objects).map((x) => x.value)).toEqual(["(General)", "Form", "Button1"]);
-    expect(procedureOptions(o, "Form1", objects, "Button1")).toEqual([
+    expect(procedureOptions(o, "Window1", objects, "Button1")).toEqual([
       { value: "Click", label: "Click — Button1_Click", defined: true },
     ]);
-    expect(procedureOptions(o, "Form1", objects, "Form").map((x) => x.defined)).toEqual([
+    expect(procedureOptions(o, "Window1", objects, "Form").map((x) => x.defined)).toEqual([
       false,
       false,
     ]);
-    const general = procedureOptions(o, "Form1", objects, "(General)").map((x) => x.label);
+    const general = procedureOptions(o, "Window1", objects, "(General)").map((x) => x.label);
     expect(general).toEqual([
       "(Declarations)",
       "greet(_)",
@@ -261,15 +263,18 @@ describe("Object / Procedure dropdowns", () => {
   });
   test("the dropdowns follow the caret", () => {
     const o = outline(FORM);
-    expect(dropdownsAt(o, "Form1", objects, 3)).toEqual({ object: "Button1", procedure: "Click" });
-    expect(dropdownsAt(o, "Form1", objects, 7)).toEqual({
+    expect(dropdownsAt(o, "Window1", objects, 3)).toEqual({
+      object: "Button1",
+      procedure: "Click",
+    });
+    expect(dropdownsAt(o, "Window1", objects, 7)).toEqual({
       object: "(General)",
       procedure: "greet(_)",
     });
-    expect(dropdownsAt(o, "Form1", objects, 5)).toEqual({
+    expect(dropdownsAt(o, "Window1", objects, 5)).toEqual({
       object: "(General)",
       procedure: "(Declarations)",
     });
-    expect(generalMemberBySignature(o, "Form1", "greet(_)")?.startLine).toBe(6);
+    expect(generalMemberBySignature(o, "Window1", "greet(_)")?.startLine).toBe(6);
   });
 });

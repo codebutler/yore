@@ -5,11 +5,11 @@ import {
   blankForm,
   renameControl,
   setCode,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 import { copyControls, duplicateControls, pasteControls, pasteName } from "./clipboard.ts";
 
-function doc2(): FormDoc {
+function doc2(): WindowDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   return addControl(a.doc, "Text", { rect: { x: 200, y: 100 }, id: "c_b" }).doc;
 }
@@ -59,7 +59,7 @@ describe("clipboard", () => {
   test("a pasted name the form cannot take gets the next ordinal", () => {
     const doc = setCode(
       renameControl(doc2(), "c_b", "free"),
-      "class Form1 is Form {\n  total { 0 }\n}\n",
+      "class Window1 is Window {\n  total { 0 }\n}\n",
     );
     expect(pasteName({ name: "free", type: "Text" }, doc)).toBe("text1");
     expect(pasteName({ name: "total", type: "Text" }, doc)).toBe("text1");
@@ -117,7 +117,7 @@ describe("clipboard", () => {
 });
 
 describe("containers (F8)", () => {
-  function framed(): FormDoc {
+  function framed(): WindowDoc {
     let doc = addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "g",

@@ -43,7 +43,7 @@ export interface WindowHost {
   /** Take a shown window off the desktop the way a close looks there — a
    *  sheet or modal leaves through its presentation — and dispose it once
    *  it has gone. Absent: closing a window disposes it at once. */
-  close?(win: Window): void;
+  close?(win: Window): void | Promise<void>;
   /** Bring a window it already shows back (un-hidden, restored, in front),
    *  the way the desktop shows one. Absent: the window is made visible. */
   show?(win: Window): void;

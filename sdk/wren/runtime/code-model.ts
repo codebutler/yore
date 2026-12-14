@@ -37,8 +37,8 @@ export {
 // form's `handlers:`, a command's `handler:`). A method's name means
 // nothing: the wiring is the only thing that makes a method a handler.
 
-/** The Object dropdown's and the event list's word for the form itself. */
-export const FORM_OBJECT = "Form";
+/** The Object dropdown's and the event list's word for the window itself. */
+export const FORM_OBJECT = "Window";
 
 /** An object code can handle events of: the form (FORM_OBJECT), a control,
  *  or a named command. */
@@ -152,7 +152,7 @@ export function ensureMember(
   name: string,
   params: readonly string[] = [],
 ): CodeEdit {
-  return ensureClassMember(source, formName, kind, name, params, "Form");
+  return ensureClassMember(source, formName, kind, name, params, "Window");
 }
 
 /** Rename the form's class — a guarded edit of the `class` line only. */

@@ -832,32 +832,6 @@ export function spawnAppWorker(
     resolveWindow: (ref) => shadows.get(ref)?.window ?? null,
     resolveWindowRef,
     resolveWidget: (windowRef, widgetId) => shadows.get(windowRef)?.nodeForWorker(widgetId) ?? null,
-    mountEmbeddedShadow: (ref, contentId) => {
-      const root = createShadowNode("box");
-      const shadow = new ShadowTree({
-        overlay: true,
-        root,
-        contentId,
-        ref,
-        post: postWithRoster,
-        resolveMainId,
-        storeSyncRetry,
-        trace: traceEnabled,
-        beforeRelay: (tree) => {
-          if (lastRelayed !== tree) lastRelayed?.flushPendingEvents();
-          lastRelayed = tree;
-        },
-      });
-      shadows.set(ref, shadow);
-      return {
-        root,
-        resolveNode: (workerId) => shadow.nodeForWorker(workerId) ?? null,
-        dispose: () => {
-          if (shadows.get(ref) === shadow) shadows.delete(ref);
-          shadow.dispose();
-        },
-      };
-    },
     mountWorkerPreview: (slot, previewKind, envelope) => {
       const ref = -1_000_000 - ++nextPreviewRef;
       const box = createShadowNode("box");
@@ -1140,6 +1114,11 @@ export function spawnAppWorker(
       });
       const shadow = shadowsByWindow.get(mounted);
       if (!shadow) throw new Error(`${app}'s window was mounted without a shadow`);
+      if (plain.sheet || plain.modal) {
+        mounted.onCloseRequest(() => {
+          post({ kind: "window-close", window: shadow.ref });
+        });
+      }
       if (!beforeClose.has(shadow.ref)) {
         beforeClose.set(
           shadow.ref,

@@ -35,7 +35,7 @@ for (const trigger of ["button", "enter"] as const) {
     };
     const view = buildSignonView(window, options);
     windowSystem(window).reveal(false);
-    window.setVisibility(true).activate();
+    window.visible(true).activate();
     window.flush();
     try {
       if (trigger === "button") {

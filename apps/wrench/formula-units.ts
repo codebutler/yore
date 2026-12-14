@@ -8,7 +8,7 @@
 import { specFormulas, specsOf } from "../../sdk/wren/runtime/spec-model.ts";
 import type { SourceUnit } from "../../sdk/wren/language/types.ts";
 import type { ProjectDoc } from "../../sdk/wren/runtime/project-model.ts";
-import type { ControlSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { ControlSpec, WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { isTrayFieldKey, trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 
 export const FORMULA_PREFIX = "formula:";
@@ -33,7 +33,7 @@ export function parseFormulaUnit(id: string): FormulaUnitRef | null {
 }
 
 /** The label a hover says a formula is declared in: `Form1 ▸ status.Text`. */
-function unitLabel(form: FormDoc, object: ControlSpec, key: string): string {
+function unitLabel(form: WindowDoc, object: ControlSpec, key: string): string {
   // A tray item's own value or formula is the item itself; any other key is
   // one of its rows.
   const row = isTrayFieldKey(key) ? "" : `.${key.charAt(0).toUpperCase()}${key.slice(1)}`;
@@ -43,7 +43,7 @@ function unitLabel(form: FormDoc, object: ControlSpec, key: string): string {
 /** Every formula of one form as units. */
 export function formFormulaUnits(
   formId: string,
-  doc: FormDoc,
+  doc: WindowDoc,
 ): Array<SourceUnit & { label: string }> {
   const out: Array<SourceUnit & { label: string }> = [];
   for (const c of doc.controls) {
@@ -107,7 +107,7 @@ export function formulaUnits(project: ProjectDoc): SourceUnit[] {
 export function formulaForm(
   project: ProjectDoc,
   unit: string,
-): { id: string; doc: FormDoc } | null {
+): { id: string; doc: WindowDoc } | null {
   const ref = parseFormulaUnit(unit);
   if (!ref) return null;
   return [...project.forms, ...project.userControls].find((f) => f.id === ref.formId) ?? null;
@@ -147,7 +147,7 @@ export interface BindingCycle {
 }
 
 /** The static cycles among one form's formulas. */
-export function bindingCycles(formId: string, doc: FormDoc): BindingCycle[] {
+export function bindingCycles(formId: string, doc: WindowDoc): BindingCycle[] {
   interface Node {
     readonly id: string;
     readonly name: string;

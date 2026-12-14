@@ -6,7 +6,7 @@ import { createFakes } from "./fakes.ts";
 import { startProgramHost } from "./program-host.ts";
 
 /** Capture the installed document's real Export menu operation. Do not use
- * TestForm.exportAs: that driver used to supply tracking the service lacked. */
+ * TestWindow.exportAs: that driver used to supply tracking the service lacked. */
 async function exporting(thread: "main" | "worker", handler: string, fakes = createFakes()) {
   let build!: (format: string) => Promise<unknown>;
   const createKind = documentKinds.makeDocumentKind;
@@ -28,7 +28,7 @@ async function exporting(thread: "main" | "worker", handler: string, fakes = cre
     codeOnlyProject(),
     "m_main",
     `import "lib/documents" for Documents
-import "gui/form" for Form
+import "gui/toolkit" for Window
 import "system/program" for Program
 import "system/scripting/apps" for Apps
 class Main {
@@ -38,7 +38,7 @@ class Main {
     }
     var kind = Documents.kind({"type": "jot", "label": "Jots", "exports": ["html"]})
     kind.onOpen {|e|
-      var form = Form.new({"frame": {"name": "document"}, "document": e.document})
+      var form = Window.new({"frame": {"name": "document"}, "document": e.document})
       form.onLoad { e.document.set("document body", "Load") }
       form.show()
     }

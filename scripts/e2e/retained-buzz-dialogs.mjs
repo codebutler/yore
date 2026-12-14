@@ -32,8 +32,7 @@ try {
   });
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async (reference) => {
-    const { mountToolkitWindow, onWindowClose } =
-      await import("/sdk/system/windows/toolkit-app.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
     const dialogs = await import("/apps/buzz/dialogs.ts");
     /** @type {NonNullable<Window["__buzzDialogsProof"]>} */
@@ -65,7 +64,7 @@ try {
       const view = result.value;
       if (!view) throw new Error("Dialog view is missing");
       proof.entries[name] = { win: result.win, view };
-      onWindowClose(result.win, () => {
+      result.win.onUnload(() => {
         view.dispose();
       });
       result.win.move(frame.left, frame.top);

@@ -229,11 +229,11 @@ test("a window hidden while held is not shown by its deadline, and holds again w
   try {
     w.root.reveal(false);
     expect(w.windowDrawn()).toBe(false);
-    w.root.setVisibility(false);
+    w.root.visible(false);
     w.mounted.flush();
     expect(w.tree.firstPaintHeld).toBe(false);
     await Bun.sleep(FIRST_PAINT_HOLD_MS + 20);
-    w.root.setVisibility(true);
+    w.root.visible(true);
     w.mounted.flush();
     expect(w.tree.firstPaintHeld).toBe(true);
     expect(w.windowDrawn()).toBe(false);

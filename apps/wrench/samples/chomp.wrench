@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Chomp
   description: Eat pellets while dodging ghosts; desktop windows reshape the maze.
@@ -17,9 +17,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_desktop
-    form:
+    window:
       name: ChompDesktop
       width: 640
       height: 480
@@ -43,12 +43,11 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "system/program" for Program
 
-      class ChompDesktop is Form {
+      class ChompDesktop is Window {
         _game as ChompGame
         formLoad(e as Any) {
           _game = ChompGame.new(true)
@@ -65,7 +64,7 @@ forms:
         }
       }
   - id: f_window
-    form:
+    window:
       name: ChompWindow
       text: Chomp
       width: 640
@@ -148,11 +147,10 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
 
-      class ChompWindow is Form {
+      class ChompWindow is Window {
         _game as ChompGame
         formLoad(e as Any) {
           _game = ChompGame.new(false)

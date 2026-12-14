@@ -156,8 +156,8 @@ function handleRefs(c: ClassIR): Set<string> {
 
 /** The handle classes of `m` that `c` names through `classRef`: those that
  *  name `c` back (directly or not, through any class of the module) and sort
- *  before it — so every cycle of handles that name each other (TestForm.app
- *  is a TestApp, TestApp.open answers a TestForm) has an edge that imports
+ *  before it — so every cycle of handles that name each other (TestWindow.app
+ *  is a TestApp, TestApp.open answers a TestWindow) has an edge that imports
  *  nothing, and the descriptor modules load in any order. A handle named by
  *  `classRef` resolves by its name when it crosses, as a value's field does. */
 function handleBreaks(m: ModuleIR, c: ClassIR): string[] {

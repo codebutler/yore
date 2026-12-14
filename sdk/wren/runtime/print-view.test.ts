@@ -23,7 +23,11 @@ test("Range: Project prints every form, then every module's code, each on its ow
     p.modules,
   );
   const headings = texts(job).filter((t) => t.startsWith("Demo — "));
-  expect(headings).toEqual(["Demo — Form1 (Code)", "Demo — Form2 (Code)", "Demo — Module1 (Code)"]);
+  expect(headings).toEqual([
+    "Demo — Window1 (Code)",
+    "Demo — Window2 (Code)",
+    "Demo — Module1 (Code)",
+  ]);
   expect(job.childNodes.map((section) => section.state.layout.pageBreakBefore === true)).toEqual([
     false,
     true,

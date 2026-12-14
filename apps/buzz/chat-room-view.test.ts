@@ -45,7 +45,7 @@ for (const trigger of ["button", "enter"] as const) {
       slug: "example",
       cb: { onOpenIm() {}, onOpenGetInfo() {}, onSendInvite() {}, onInspectSignature() {} },
     });
-    win.setVisibility(true);
+    win.visible(true);
     const editor = required(
       descendants(win).find((node): node is TextArea => node instanceof TextArea),
       "room composer",

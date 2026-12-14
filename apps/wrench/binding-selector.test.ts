@@ -104,7 +104,7 @@ test("a saved transformed binding reacts to its signal on the real VM", async ()
   doc = setBind(doc, "c_label", "text", {
     formula: transformedBinding(count, '"%(value * 2) items"'),
   });
-  doc = setCode(doc, 'import "gui/form" for Form\nclass Form1 is Form {}\n');
+  doc = setCode(doc, 'import "gui/toolkit" for Window\nclass Window1 is Window {}\n');
   doc = parseFormRecord(formRecord(doc) as never, "form");
   expect(
     selectedBinding(
@@ -118,7 +118,7 @@ test("a saved transformed binding reacts to its signal on the real VM", async ()
   const run = await startTestRun(wireByName(replaceForm(blankProject(), "f_1", doc)));
   try {
     expect(run.get("status", "text")).toBe("4 items");
-    await run.vm.interpret("Forms.Form1.count.set(7)");
+    await run.vm.interpret("Windows.Window1.count.set(7)");
     expect(run.get("status", "text")).toBe("14 items");
     expect(run.vm.errors()).toEqual([]);
   } finally {

@@ -1,10 +1,10 @@
-version: 13
+version: 14
 project:
   name: Address Book
   description: A list form and a detail form; contacts saved in Documents.
-forms:
+windows:
   - id: f_book
-    form:
+    window:
       name: Book
       text: Address Book
       width: 380
@@ -75,13 +75,12 @@ forms:
           text: ""
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
       import "gui/lists" for ListViewItemDoubleClickEvent, ListView
 
-      class Book is Form {
-        formLoad(e as FormLoadEvent) {
+      class Book is Window {
+        formLoad(e as WindowLoadEvent) {
           Contacts.load()
           refresh_()
         }
@@ -97,7 +96,7 @@ forms:
         // passed to close(result) — the contact, or null for Cancel.
         addButtonClick(e as PressSample(of Button)) {
           var blank = {"name": "", "phone": "", "email": ""}
-          var contact = Forms.Card.showDialog({"contact": blank, "title": "New Contact"})
+          var contact = Windows.Card.showDialog({"contact": blank, "title": "New Contact"})
           if (contact == null) return
           Contacts.add(contact)
           refresh_()
@@ -114,7 +113,7 @@ forms:
             Dialog.alert("Pick a contact to edit.", {"title": "Address Book"})
             return
           }
-          var contact = Forms.Card.showDialog({"contact": Contacts.all[index], "title": "Edit Contact"})
+          var contact = Windows.Card.showDialog({"contact": Contacts.all[index], "title": "Edit Contact"})
           if (contact == null) return
           Contacts.replace(index, contact)
           refresh_()
@@ -135,7 +134,7 @@ forms:
         }
       }
   - id: f_card
-    form:
+    window:
       name: Card
       text: Contact
       width: 330
@@ -231,14 +230,13 @@ forms:
           cancelButton: true
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "system/dialog" for Dialog
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window, WindowLoadEvent
 
-      class Card is Form {
+      class Card is Window {
         // showDialog(arg) hands the card what to show; close(result) hands the
         // edited contact back (close() alone is Cancel: null).
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           var arg = e.arg
           this.title = arg["title"]
           nameText.value = arg["contact"]["name"]

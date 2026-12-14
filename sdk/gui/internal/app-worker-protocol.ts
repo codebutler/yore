@@ -220,7 +220,7 @@ export type WorkerMessage =
       /** Only for a synchronous worker `read-frame` read (Window.sizeToContent). */
       readonly sync?: SharedArrayBuffer;
     }
-  /** The program revised its window's accepted state (`setVisibility`…). */
+  /** The program revised its window's accepted state (`visible`…). */
   | {
       readonly seq: number;
       readonly kind: "frame-state";

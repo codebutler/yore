@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Sketchbook
   description: Pencil strokes, shapes and text on one resizable page, with undo, sharing and SVG export.
@@ -25,9 +25,9 @@ project:
         kind: app
         category: app
         startup: f_sketch
-forms:
+windows:
   - id: f_sketch
-    form:
+    window:
       name: Sketchbook
       width: 520
       height: 420
@@ -229,8 +229,7 @@ forms:
     commands: []
     code: |
       import "gui/document" for DocumentChange
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, MouseSample, Button
+      import "gui/toolkit" for PressSample, MouseSample, Button, Window, WindowLoadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "gui/tools" for Artboard, ArtboardResize
       import "gui/values" for ColorPicker, ColorChange
@@ -244,7 +243,7 @@ forms:
       // width and points), so a shared sketch crosses stroke by stroke. The Canvas
       // paints every stroke on each Paint; the Artboard around it is the page, and
       // its handles resize it, one step of Undo.
-      class Sketchbook is Form {
+      class Sketchbook is Window {
         _tool as String
         _color as String
         _current as Map(of String, Any) or Null
@@ -254,7 +253,7 @@ forms:
         _editing as String or Null
         _value as Map(of String, Any)
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           if (document.isDraft && document.value.count == 0) document.set(Pages.starter, "New sketch")
           _tool = "pencil"
           _color = "#1d3557"

@@ -25,8 +25,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(async () => {
     const { signal } = await import("/sdk/std/signal.ts");
-    const { mountToolkitWindow, onWindowClose } =
-      await import("/sdk/system/windows/toolkit-app.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
     const { buildBuddyListView } = await import("/apps/buzz/buddy-list-view.ts");
     /** @type {NonNullable<Window["__buzzBuddyProof"]>} */
@@ -121,7 +120,7 @@ try {
     const view = result.value;
     if (!view) throw new Error("Buddy list view is missing");
     proof.entry = { win: result.win, view };
-    onWindowClose(result.win, () => {
+    result.win.onUnload(() => {
       view.dispose();
     });
     result.win.move(35, 55, 240, 420);

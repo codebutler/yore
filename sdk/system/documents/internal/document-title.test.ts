@@ -35,7 +35,7 @@ function fixture(frame: { document?: boolean } = {}) {
     'document-title.test.ts:31: expected find(windowFrameNode(win), "window-title")',
   );
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const tree = host.renderer.mounts[0];
   const press = (clickCount: number) =>
     host.renderer.emit(

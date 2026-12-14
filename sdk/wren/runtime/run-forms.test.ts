@@ -1,7 +1,7 @@
 // F7: several forms in one run, on the real Wren VM (test-run.ts's host).
 
 import { describe, expect, test } from "bun:test";
-import { addControl, setCode, setProp, type FormDoc } from "./form-model.ts";
+import { addControl, setCode, setProp, type WindowDoc } from "./form-model.ts";
 import { addCommand, setCommandProp } from "./command-model.ts";
 import { windowSystem } from "../../gui/internal/widgets/window.ts";
 import {
@@ -23,11 +23,11 @@ import { startProgramHost } from "./testing/program-host.ts";
  *  wires them, as the Events panel would. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
-function withButton(doc: FormDoc, id: string): FormDoc {
+function withButton(doc: WindowDoc, id: string): WindowDoc {
   return addControl(doc, "Button", { rect: { x: 10, y: 10 }, id }).doc;
 }
 
-/** Form1 and Form2, each with a control named button1 (names belong to
+/** Window1 and Window2, each with a control named button1 (names belong to
  *  their form, M2), with the code given. */
 function project(code1: string, code2: string, module = ""): ProjectDoc {
   let p = blankProject();
@@ -46,9 +46,9 @@ describe("forms in one run", () => {
     doc = addControl(doc, "Button", { rect: { x: 10, y: 50 }, id: "c_2" }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Form {
+class Window1 is Window {
   button1_Click() {
     Time.sleep(80)
     System.print("slept")
@@ -78,9 +78,9 @@ class Form1 is Form {
     doc = setCode(
       doc,
       `
-import "gui/form" for Form
-class Form1 is Form {
-  Form_KeyDown(e) {
+import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_KeyDown(e) {
     if (e.ctrl && e.key == "s") e.preventDefault()
   }
   save_Run() { System.print("saved") }
@@ -98,7 +98,7 @@ class Form1 is Form {
         shift: false,
         inText: false,
       };
-      await run.fire("Form", "KeyDown", { ...sample, serial: 83 });
+      await run.fire("Window", "KeyDown", { ...sample, serial: 83 });
       expect(run.vm.output()).not.toContain("saved");
       expect(windowSystem(run.formWindow()).runCommandKeys(sample)).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -115,8 +115,8 @@ class Form1 is Form {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   input1_KeyDown(e) {
     if (e.key == "1") e.preventDefault()
   }
@@ -147,8 +147,8 @@ class Form1 is Form {
     doc = setProp(doc, "c_default", "defaultButton", true);
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   input1_KeyDown(e) { System.print("key %(e.key)") }
   button1_Click() { System.print("default") }
 }
@@ -166,20 +166,20 @@ class Form1 is Form {
 
   test("a KeyDown may show a dialog while its Input receives another key", async () => {
     let p = project(
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   input1_KeyDown(e) {
     if (e.key == "Enter") {
       System.print("before dialog")
-      Forms.Form2.showDialog()
+      Windows.Window2.showDialog()
       System.print("after dialog")
     }
   }
   button1_Click() { System.print("outer default") }
 }
 `,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Window2 is Window {
   input1_KeyDown(e) { System.print("inner key %(e.key)") }
   button1_Click() { close("done") }
 }
@@ -192,8 +192,8 @@ class Form2 is Form {
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     try {
-      run.modal("Form2.input1", "KeyDown", { key: "b", code: "KeyB", serial: 98 });
-      run.modal("Form2.button1", "Click");
+      run.modal("Window2.input1", "KeyDown", { key: "b", code: "KeyB", serial: 98 });
+      run.modal("Window2.button1", "Click");
       await run.fire("input1", "KeyDown", { key: "Enter", code: "Enter", serial: 13 });
       expect(run.vm.output()).toContain("inner key b");
       expect(run.vm.output()).toContain("outer default");
@@ -202,19 +202,19 @@ class Form2 is Form {
       await run.vm.dispose();
     }
   });
-  test("Form2's Load timer opens its dialog after show and hide/re-show", async () => {
+  test("Window2's Load timer opens its dialog after show and hide/re-show", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  button1_Click() { Forms.Form2.show() }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  button1_Click() { Windows.Window2.show() }
 }
 `,
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/dialog" for Dialog
-class Form2 is Form {
-  Form_Load() { Timers.every(100) { Dialog.alert("Form2 tick") } }
+class Window2 is Window {
+  Window_Load() { Timers.every(100) { Dialog.alert("Window2 tick") } }
 }
 `,
       ),
@@ -224,45 +224,45 @@ class Form2 is Form {
       const [timer] = run.timers();
       expect(timer).toMatchObject({ kind: "every", formId: "f_2" });
       await run.tick(timer.id);
-      expect(run.messages).toEqual(["Form2 tick"]);
-      expect(await run.vm.interpret("Forms.Form2.hide()\nForms.Form2.show()")).toBe(0);
+      expect(run.messages).toEqual(["Window2 tick"]);
+      expect(await run.vm.interpret("Windows.Window2.hide()\nWindows.Window2.show()")).toBe(0);
       await run.tick(timer.id);
-      expect(run.messages).toEqual(["Form2 tick", "Form2 tick"]);
+      expect(run.messages).toEqual(["Window2 tick", "Window2 tick"]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
       await run.vm.dispose();
     }
   });
 
-  test("show / hide / close: Form_Load once per load, Form_Unload on close", async () => {
+  test("show / hide / close: Window_Load once per load, Window_Unload on close", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("load 1") }
-  button1_Click() { Forms.Form2.show() }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("load 1") }
+  button1_Click() { Windows.Window2.show() }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { System.print("load 2") }
-  Form_Unload() { System.print("unload 2") }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { System.print("load 2") }
+  Window_Unload() { System.print("unload 2") }
   button1_Click() { this.hide() }
 }
 `,
       ),
     );
-    expect(run.shown()).toEqual(["Form1"]);
+    expect(run.shown()).toEqual(["Window1"]);
     await run.fire("button1", "Click");
-    expect(run.shown()).toEqual(["Form1", "Form2"]);
-    await run.fire("Form2.button1", "Click");
-    // Hidden, still loaded: showing again does not run Form_Load again.
-    expect(run.shown()).toEqual(["Form1"]);
-    expect(run.loaded()).toEqual(["Form1", "Form2"]);
+    expect(run.shown()).toEqual(["Window1", "Window2"]);
+    await run.fire("Window2.button1", "Click");
+    // Hidden, still loaded: showing again does not run Window_Load again.
+    expect(run.shown()).toEqual(["Window1"]);
+    expect(run.loaded()).toEqual(["Window1", "Window2"]);
     await run.fire("button1", "Click");
-    expect(run.vm.interpret("Forms.Form2.close()")).resolves.toBe(0);
+    expect(run.vm.interpret("Windows.Window2.close()")).resolves.toBe(0);
     await Bun.sleep(0);
-    expect(run.loaded()).toEqual(["Form1"]);
+    expect(run.loaded()).toEqual(["Window1"]);
     expect(run.vm.output()).toBe("load 1\nload 2\nunload 2\n");
     expect(run.vm.errors()).toEqual([]);
     await run.vm.dispose();
@@ -271,50 +271,50 @@ class Form2 is Form {
   test("this is the form; a nested load runs as the loading form and gives it back", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     System.print(this.toString)
-    Forms.Form2.show()
+    Windows.Window2.show()
     System.print(toString)
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { System.print("in " + this.toString) }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { System.print("in " + this.toString) }
 }
 `,
       ),
     );
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("Form1\nin Form2\nForm1\n");
+    expect(run.vm.output()).toBe("Window1\nin Window2\nWindow1\n");
     await run.vm.dispose();
   });
 
-  test("touching an unloaded form's control loads it (Form_Load runs first)", async () => {
+  test("touching an unloaded form's control loads it (Window_Load runs first)", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    Forms.Form2.button1.text = "set from Form1"
-    System.print(Forms.Form2.visible)
+    Windows.Window2.button1.text = "set from Window1"
+    System.print(Windows.Window2.visible)
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { button1.text = "loaded" }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { button1.text = "loaded" }
 }
 `,
       ),
     );
-    expect(run.loaded()).toEqual(["Form1"]);
+    expect(run.loaded()).toEqual(["Window1"]);
     await run.fire("button1", "Click");
-    expect(run.loaded()).toEqual(["Form1", "Form2"]);
-    expect(run.get("Form2.button1", "text")).toBe("set from Form1");
-    expect(run.get("Form1.button1", "text")).toBe("button1");
+    expect(run.loaded()).toEqual(["Window1", "Window2"]);
+    expect(run.get("Window2.button1", "text")).toBe("set from Window1");
+    expect(run.get("Window1.button1", "text")).toBe("button1");
     expect(run.vm.output()).toBe("false\n");
     await run.vm.dispose();
   });
@@ -322,18 +322,18 @@ class Form2 is Form {
   test("showDialog(arg) waits: its Load gets e.arg, the dialog's events run inside the caller, close(result) returns", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     System.print("before")
-    var answer = Forms.Form2.showDialog("hello")
+    var answer = Windows.Window2.showDialog("hello")
     System.print("after: %(answer)")
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load(e) { button1.text = e.arg }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load(e) { button1.text = e.arg }
   button1_Click() {
     System.print("in dialog: " + button1.text)
     close(button1.text + "!")
@@ -343,11 +343,11 @@ class Form2 is Form {
       ),
     );
     // The user clicks the dialog's button while button1_Click waits in showDialog.
-    run.modal("Form2.button1", "Click");
+    run.modal("Window2.button1", "Click");
     await run.fire("button1", "Click");
     expect(run.vm.output()).toBe("before\nin dialog: hello\nafter: hello!\n");
     // A dialog unloads: the next showDialog loads it fresh.
-    expect(run.loaded()).toEqual(["Form1"]);
+    expect(run.loaded()).toEqual(["Window1"]);
     expect(run.vm.errors()).toEqual([]);
     await run.vm.dispose();
   });
@@ -355,16 +355,16 @@ class Form2 is Form {
   test("a failed dialog event leaves its waiting caller alive and a later click closes it", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     System.print("before")
-    System.print("answer: %(Forms.Form2.showDialog())")
+    System.print("answer: %(Windows.Window2.showDialog())")
   }
-  Form_Click() { System.print("later") }
+  Window_Click() { System.print("later") }
 }`,
-        `import "gui/form" for Form
-class Form2 is Form {
+        `import "gui/toolkit" for Window
+class Window2 is Window {
   __clicks as Num
   button1_Click() {
     __clicks = (__clicks == null ? 0 : __clicks) + 1
@@ -377,19 +377,19 @@ class Form2 is Form {
     );
     try {
       const waiting = run.fire("button1", "Click");
-      for (let i = 0; i < 100 && !run.shown().includes("Form2"); i++)
+      for (let i = 0; i < 100 && !run.shown().includes("Window2"); i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
-      expect(run.shown()).toContain("Form2");
-      const failedClick = run.fire("Form2.button1", "Click");
+      expect(run.shown()).toContain("Window2");
+      const failedClick = run.fire("Window2.button1", "Click");
       for (let i = 0; i < 100 && !run.vm.errors().length; i++)
         await new Promise((resolve) => setTimeout(resolve, 1));
       expect(run.vm.errors().some((error) => error.message.includes("dialog failed"))).toBe(true);
-      expect(run.shown()).toContain("Form2");
+      expect(run.shown()).toContain("Window2");
       expect(run.vm.output()).toBe("before\n");
-      const closingClick = run.fire("Form2.button1", "Click");
+      const closingClick = run.fire("Window2.button1", "Click");
       await Promise.all([waiting, failedClick, closingClick]);
       expect(run.vm.output()).toBe("before\nanswer: ok\n");
-      await run.fire("Form", "Click", {}, "Form1");
+      await run.fire("Window", "Click", {}, "Window1");
       expect(run.vm.output()).toContain("later");
     } finally {
       await run.vm.dispose();
@@ -399,11 +399,11 @@ class Form2 is Form {
   test("a timer failure during a handler's tried sleep leaves the handler waiting", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "std/time" for Time
 import "std/timers" for Timers
-class Form1 is Form {
-  Form_Load() { Timers.after(1000) { Fiber.abort("tick failed") } }
+class Window1 is Window {
+  Window_Load() { Timers.after(1000) { Fiber.abort("tick failed") } }
   button1_Click() {
     var f = Fiber.new {
       Time.sleep(80)
@@ -413,8 +413,8 @@ class Form1 is Form {
     System.print("try: %(f.try())")
   }
 }`,
-        `import "gui/form" for Form
-class Form2 is Form {}`,
+        `import "gui/toolkit" for Window
+class Window2 is Window {}`,
       ),
     );
     try {
@@ -437,14 +437,14 @@ class Form2 is Form {}`,
   test("a failing Unload still closes the dialog: its error is the block's, and showDialog answers null", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  button1_Click() { System.print("answer: %(Windows.Window2.showDialog())") }
 }`,
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form2 is Form {
-  Form_Unload() {
+class Window2 is Window {
+  Window_Unload() {
     System.print("unload")
     Time.sleep(20)
     Fiber.abort("unload failed")
@@ -454,11 +454,11 @@ class Form2 is Form {
       { holdDialogs: true },
     );
     try {
-      run.modalClose("Form2");
+      run.modalClose("Window2");
       await run.fire("button1", "Click");
       expect(run.vm.errors().some((error) => error.message.includes("unload failed"))).toBe(true);
-      expect(run.shown()).not.toContain("Form2");
-      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.shown()).not.toContain("Window2");
+      expect(run.loaded()).toEqual(["Window1"]);
       expect(run.vm.output()).toBe("unload\nanswer: null\n");
     } finally {
       await run.vm.dispose();
@@ -467,14 +467,14 @@ class Form2 is Form {
 
   test("a dialog may park a second dialog and return to the outer caller", async () => {
     let p = project(
-      `import "gui/form" for Form
-class Form1 is Form {
-  button1_Click() { System.print("outer %(Forms.Form2.showDialog())") }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  button1_Click() { System.print("outer %(Windows.Window2.showDialog())") }
 }`,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Window2 is Window {
   button1_Click() {
-    System.print("inner %(Forms.Form3.showDialog())")
+    System.print("inner %(Windows.Window3.showDialog())")
     close("two")
   }
 }`,
@@ -482,19 +482,19 @@ class Form2 is Form {
     p = addForm(p, "f_3").project;
     const three = setCode(
       withButton(p.forms[2].doc, "c_3"),
-      `import "gui/form" for Form
-class Form3 is Form {
+      `import "gui/toolkit" for Window
+class Window3 is Window {
   button1_Click() { close("three") }
 }`,
     );
     p = replaceForm(p, "f_3", three);
     const run = await startTestRun(p);
     try {
-      run.modal("Form2.button1", "Click");
-      run.modal("Form3.button1", "Click");
+      run.modal("Window2.button1", "Click");
+      run.modal("Window3.button1", "Click");
       await run.fire("button1", "Click");
       expect(run.vm.output()).toBe("inner three\nouter two\n");
-      expect(run.loaded()).toEqual(["Form1"]);
+      expect(run.loaded()).toEqual(["Window1"]);
       expect(run.vm.errors()).toEqual([]);
     } finally {
       await run.vm.dispose();
@@ -504,45 +504,45 @@ class Form3 is Form {
   test("a dialog's close button (or close()) returns null; hide() cannot end it", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    System.print(Forms.Form2.showDialog())
+    System.print(Windows.Window2.showDialog())
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Unload() { System.print("unload %(this)") }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Unload() { System.print("unload %(this)") }
 }
 `,
       ),
     );
-    run.modalClose("Form2");
+    run.modalClose("Window2");
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("unload Form2\nnull\n");
-    expect(run.loaded()).toEqual(["Form1"]);
+    expect(run.vm.output()).toBe("unload Window2\nnull\n");
+    expect(run.loaded()).toEqual(["Window1"]);
     await run.vm.dispose();
   });
 
-  test("showDialog refuses a form already loaded; a dialog that closes in Form_Load never shows", async () => {
+  test("showDialog refuses a form already loaded; a dialog that closes in Window_Load never shows", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    Forms.Form2.load()
-    Forms.Form2.showDialog()
+    Windows.Window2.load()
+    Windows.Window2.showDialog()
   }
-  Form_Click() {
-    Forms.Form2.close()
-    System.print(Forms.Form2.showDialog(42))
+  Window_Click() {
+    Windows.Window2.close()
+    System.print(Windows.Window2.showDialog(42))
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load(e) {
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load(e) {
     if (e.arg == 42) close("early")
   }
 }
@@ -555,26 +555,26 @@ class Form2 is Form {
         .errors()
         .map((e) => e.message)
         .join("\n"),
-    ).toContain("the form is already loaded: close() it first");
+    ).toContain("the window is already loaded: close() it first");
     run.vm.reset();
-    await run.fire("Form", "Click");
+    await run.fire("Window", "Click");
     expect(run.vm.output()).toBe("early\n");
-    expect(run.shown()).toEqual(["Form1"]);
+    expect(run.shown()).toEqual(["Window1"]);
     await run.vm.dispose();
   });
 
   test("setting a control on another form loads it but raises nothing (M1.2)", async () => {
     let p = project(
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    Forms.Form2.input1.value = "x"
+    Windows.Window2.input1.value = "x"
     System.print("back in %(this)")
   }
 }
 `,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Window2 is Window {
   input1_Input() { System.print("change on %(this)") }
 }
 `,
@@ -583,43 +583,43 @@ class Form2 is Form {
     p = replaceForm(p, "f_2", two.doc);
     const run = await startTestRun(p);
     await run.fire("button1", "Click");
-    expect(run.vm.output()).toBe("back in Form1\n");
-    expect(run.loaded()).toEqual(["Form1", "Form2"]);
+    expect(run.vm.output()).toBe("back in Window1\n");
+    expect(run.loaded()).toEqual(["Window1", "Window2"]);
     await run.vm.dispose();
   });
 
   test("Main.run() starts the program from a module; modules and forms see each other", async () => {
     let p = project(
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("greeting: " + Store.greeting) }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("greeting: " + Store.greeting) }
 }
 `,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Window2 is Window {
 }
 `,
       `class Main {
   static run() {
     System.print("main")
-    Forms.Form1.show()
+    Windows.Window1.show()
   }
 }
 class Store {
-  static greeting { "hi from %(Forms.Form1)" }
+  static greeting { "hi from %(Windows.Window1)" }
 }
 `,
     );
     p = setProjectInfo(p, { startup: STARTUP_MAIN });
     const run = await startTestRun(p);
-    expect(run.vm.output()).toBe("main\ngreeting: hi from Form1\n");
-    expect(run.shown()).toEqual(["Form1"]);
+    expect(run.vm.output()).toBe("main\ngreeting: hi from Window1\n");
+    expect(run.shown()).toEqual(["Window1"]);
     await run.vm.dispose();
   });
 });
 
 describe("copies of a form (G3.3)", () => {
-  /** Form1 (a button) opens notes; Note is a form with a label, made once
+  /** Window1 (a button) opens notes; Note is a form with a label, made once
    *  per path by its own constructor. */
   function notes(noteCode: string): ProjectDoc {
     let p = blankProject();
@@ -628,8 +628,8 @@ describe("copies of a form (G3.3)", () => {
       "f_1",
       setCode(
         withButton(p.forms[0].doc, "c_1"),
-        `import "gui/form" for Form
-class Form1 is Form {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     Note.open("/a")
     Note.open("/b")
@@ -648,19 +648,19 @@ class Form1 is Form {
     ).doc;
     return replaceForm(p, "f_2", setCode(labelled, noteCode));
   }
-  const NOTE = `import "gui/form" for Form
-class Note is Form {
+  const NOTE = `import "gui/toolkit" for Window
+class Note is Window {
   construct new(path) {
     _path = path
     this.key = path
     text1.text = path
   }
   static open(path) {
-    var note = Forms.find(Note, path)
+    var note = Windows.find(Note, path)
     if (note == null) note = Note.new(path)
     note.show()
   }
-  Form_Load(e) { System.print("load %(_path)") }
+  Window_Load(e) { System.print("load %(_path)") }
   text1_Click(e) { System.print("clicked %(_path)") }
 }
 `;
@@ -675,7 +675,7 @@ class Note is Form {
     ]);
     expect(run.vm.output()).toBe("load /a\nload /b\n");
     // Its key is its Wren's.
-    expect(await run.vm.interpret('System.print(Forms.find(Note, "/b").key)')).toBe(0);
+    expect(await run.vm.interpret('System.print(Windows.find(Note, "/b").key)')).toBe(0);
     expect(run.vm.output()).toEndWith("/b\n");
     // Each copy has its own label, and its events run on that copy.
     expect(run.controlOf("f_2~1", "text1")).toBe("/a");
@@ -683,14 +683,14 @@ class Note is Form {
     expect(await run.fire("c_note~2", "Click")).toBe(0);
     expect(run.vm.output()).toContain("clicked /b\n");
     // Loaded names include the live copies once; the default is untouched.
-    expect(run.loaded()).toEqual(["Form1", "Note"]);
+    expect(run.loaded()).toEqual(["Window1", "Note"]);
     expect(() => run.formWindow("f_2")).toThrow("has not been used yet");
   });
 
   test("a closed copy is not found again: opening its path makes a new one", async () => {
     const run = await startTestRun(notes(NOTE));
     await run.fire("button1", "Click");
-    expect(await run.vm.interpret('Forms.find(Note, "/a").close()')).toBe(0);
+    expect(await run.vm.interpret('Windows.find(Note, "/a").close()')).toBe(0);
     expect(run.copies()[0]).toMatchObject({ id: "f_2~1", loaded: false, shown: false });
     expect(await run.vm.interpret('Note.open("/a")')).toBe(0);
     expect(run.copies().map((c) => [c.id, c.loaded])).toEqual([
@@ -705,13 +705,13 @@ class Note is Form {
 describe("verbs (G3.4)", () => {
   test("Apps.tell reaches Verbs.<verb>(args) in the program, and answers what it returns", async () => {
     let p = project(
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {}
 }
 `,
-      `import "gui/form" for Form
-class Form2 is Form {}
+      `import "gui/toolkit" for Window
+class Window2 is Window {}
 `,
       `class Verbs {
   static addNote(args) {
@@ -741,17 +741,17 @@ class Notes {
 
   test("the verbs are what the program registered with Program.onVerb, Verbs class or not", async () => {
     const p = project(
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "system/program" for Program
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Program.onVerb("greet") {|req| req.answer("Hello, %(req.args["name"])") }
     Program.onVerb("refuse") {|req| req.fail("not today") }
   }
 }
 `,
-      `import "gui/form" for Form
-class Form2 is Form {}
+      `import "gui/toolkit" for Window
+class Window2 is Window {}
 `,
     );
     const run = await startTestRun(p);
@@ -769,28 +769,28 @@ class Form2 is Form {}
   test("a verb asked while a form waits on a dialog runs inside that wait: answered, or failing with its own error", async () => {
     const run = await startTestRun(
       project(
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "system/program" for Program
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Program.onVerb("greet") {|req|
       System.print("greet %(req.args["name"])")
       req.answer("Hello, %(req.args["name"])")
     }
     Program.onVerb("boom") {|req| Fiber.abort("verb boom") }
   }
-  button1_Click() { System.print("answer: %(Forms.Form2.showDialog())") }
+  button1_Click() { System.print("answer: %(Windows.Window2.showDialog())") }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
+        `import "gui/toolkit" for Window
+class Window2 is Window {
   button1_Click() { close("done") }
 }
 `,
       ),
     );
     try {
-      // Form1's handler is parked in showDialog while the verbs are asked.
+      // Window1's handler is parked in showDialog while the verbs are asked.
       let asks: Promise<unknown>[] = [];
       run.modalDo(() => {
         asks = [
@@ -800,7 +800,7 @@ class Form2 is Form {
         ];
         for (const a of asks) a.catch(() => {});
       });
-      run.modal("Form2.button1", "Click");
+      run.modal("Window2.button1", "Click");
       await run.fire("button1", "Click");
       // The verbs ran inside the wait, before showDialog returned.
       expect(run.vm.output()).toBe("greet Ada\ngreet Grace\nanswer: done\n");
@@ -818,18 +818,18 @@ class Form2 is Form {
 });
 
 describe("the close box (R3)", () => {
-  const code = `import "gui/form" for Form
+  const code = `import "gui/toolkit" for Window
 import "system/tray" for Tray
-class Form1 is Form {
-  Form_Load() { Tray.add({"id": "main"}) }
-  Form_Unload() { System.print("unload") }
+class Window1 is Window {
+  Window_Load() { Tray.add({"id": "main"}) }
+  Window_Unload() { System.print("unload") }
 }`;
   const closingToTray = (on: boolean): ProjectDoc => {
     const p = replaceForm(blankProject(), "f_1", setCode(blankProject().forms[0].doc, code));
     return { ...p, project: { ...p.project, app: { ...p.project.app, closeToTray: on } } };
   };
   const loaded = async (run: Awaited<ReturnType<typeof startTestRun>>) => {
-    await run.vm.interpret("System.print(Forms.Form1.isLoaded())", { library: true });
+    await run.vm.interpret("System.print(Windows.Window1.isLoaded())", { library: true });
     return run.vm.output().trim().split("\n").at(-1);
   };
 
@@ -875,16 +875,16 @@ describe("the debugger and the form's glue", () => {
     const run = await startProgramHost(
       wireByName(
         project(
-          `import "gui/form" for Form
-class Form1 is Form {
+          `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    var f = Fiber.new { Forms.Form2.showDialog() }
+    var f = Fiber.new { Windows.Window2.showDialog() }
     f.try()
   }
 }`,
-          `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { this.hide() }
+          `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { this.hide() }
 }`,
         ),
       ),

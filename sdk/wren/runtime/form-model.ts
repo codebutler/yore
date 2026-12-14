@@ -110,7 +110,7 @@ export type PropValue = string | number | boolean | null;
  *  (the window system's geometry persistence, keyed per project and form). */
 export type FormStartPosition = "center" | "remember";
 
-export interface FormSpec {
+export interface WindowSpec {
   readonly name: string;
   /** The title bar's text. */
   readonly text: string;
@@ -118,7 +118,7 @@ export interface FormSpec {
   readonly width: number;
   readonly height: number;
   /** The run window's frame switches (form-chrome.ts maps them; the designer
-   *  draws the same frame around the form). Without a titlebar the others do
+   *  draws the same frame around the window). Without a titlebar the others do
    *  nothing, and only a resizable window can be maximized. */
   readonly resizable: boolean;
   readonly titlebar: boolean;
@@ -133,12 +133,14 @@ export interface FormSpec {
   readonly locked: boolean;
   /** Where the run window opens. */
   readonly startPosition: FormStartPosition;
-  /** Dragged controls and Filer's files can be dropped on the running form (F17). */
+  /** Dragged controls and Filer's files can be dropped on the running window (F17). */
   readonly allowDrop: boolean;
+  /** Control name that receives initial focus when shown, or null for automatic. */
+  readonly initialFocus: string | null;
   /** Values used in mobile mode instead of the corresponding designer rows. */
   readonly mobile?: Readonly<Record<string, PropValue>>;
-  /** The form's own events and the method each runs (`Load: loaded`), called
-   *  with the event (`loaded(e as FormLoadEvent)`). An event with no entry
+  /** The window's own events and the method each runs (`Load: loaded`), called
+   *  with the event (`loaded(e as WindowLoadEvent)`). An event with no entry
    *  runs nothing. */
   readonly handlers?: Readonly<Record<string, string>>;
   /** A UserControl's surface (F15), not a window: its size may be as small
@@ -192,7 +194,7 @@ export const USER_CONTROL_ICONS: readonly string[] = [
 ];
 
 /** A UserControl's glyph: its own, or `package`. */
-export function userControlIcon(form: FormSpec): string {
+export function userControlIcon(form: WindowSpec): string {
   return form.icon ?? "package";
 }
 
@@ -332,8 +334,8 @@ export function isDefaultToolbar(t: FormToolbarSpec): boolean {
   return t.labels === "icons" && t.entries.length === 0;
 }
 
-export interface FormDoc {
-  readonly form: FormSpec;
+export interface WindowDoc {
+  readonly form: WindowSpec;
   readonly controls: readonly ControlSpec[];
   /** The form's commands, flat; siblings in list order. */
   readonly commands: readonly CommandSpec[];
@@ -362,7 +364,7 @@ export interface Rect {
 
 /** The members the form's own code declares on its class (a setter by its
  *  bare name). */
-export function formCodeMembers(doc: Pick<FormDoc, "form" | "code">): Set<string> {
+export function formCodeMembers(doc: Pick<WindowDoc, "form" | "code">): Set<string> {
   const cls = findClass(outline(doc.code), doc.form.name);
   return new Set(cls?.members.map((m) => m.name.replace(/=$/, "")) ?? []);
 }
@@ -375,7 +377,7 @@ export function formCodeMembers(doc: Pick<FormDoc, "form" | "code">): Set<string
  *  rename path — the model's and the rename engine's — refuses it alike.
  *  `members`: the form code's members, when the caller already has them. */
 export function validateControlName(
-  doc: FormDoc,
+  doc: WindowDoc,
   name: string,
   selfId: string | null = null,
   members: ReadonlySet<string> = formCodeMembers(doc),
@@ -410,7 +412,7 @@ export function nameStem(type: string): string {
 /** `button1`, `button2`, … — the first ordinal for the type's stem the form
  *  can take (another type sharing the stem, a command or a member of the
  *  form's code already using a name skips it). */
-export function nextName(type: string, doc: FormDoc): string {
+export function nextName(type: string, doc: WindowDoc): string {
   const stem = nameStem(type);
   const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
@@ -429,8 +431,7 @@ const NOWHERE: ReadonlyMap<string, string> = new Map();
 export const RESERVED_NAMES: ReadonlySet<string> = new Set([
   ...CONTROL_METADATA.map((t) => t.label),
   ...PRELUDE_CLASS_NAMES,
-  "Form",
-  "FormObject",
+  "Window",
   "WrenchHost_",
   // Wren core
   "Bool",
@@ -506,21 +507,26 @@ export function validateClassName(
 
 /** Rename the form (its class in code follows through the store). */
 export function renameForm(
-  doc: FormDoc,
+  doc: WindowDoc,
   name: string,
   reserved: ReadonlySet<string> = NO_NAMES,
   elsewhere: ProjectNames = NOWHERE,
-): FormDoc {
+): WindowDoc {
   if (name === doc.form.name) return doc;
   const reason = validateClassName(name, reserved, elsewhere);
   if (reason) throw new Error(reason);
   return { ...doc, form: { ...doc.form, name } };
 }
 
-export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
+export function renameControl(doc: WindowDoc, id: string, name: string): WindowDoc {
   const reason = validateControlName(doc, name, id);
   if (reason) throw new Error(reason);
-  return mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+  const existing = doc.controls.find((c) => c.id === id);
+  const next = mapControl(doc, id, (c) => (c.name === name ? c : { ...c, name }));
+  if (existing && doc.form.initialFocus === existing.name && existing.name !== name) {
+    return { ...next, form: { ...next.form, initialFocus: name } };
+  }
+  return next;
 }
 
 // ── The component tray (F16 § 4) ──────────────────────────────────────────
@@ -528,13 +534,13 @@ export function renameControl(doc: FormDoc, id: string, name: string): FormDoc {
 // mutator per Properties row, each returning the same document when nothing
 // changed, so a preview that lands on the current value is no step.
 
-export function trayItemById(doc: FormDoc, id: string): TrayItemSpec | undefined {
+export function trayItemById(doc: WindowDoc, id: string): TrayItemSpec | undefined {
   return doc.tray?.find((t) => t.id === id);
 }
 
 /** `signal1`, `timer2`, … — the first ordinal for the kind's stem the form
  *  can take (a control, command or code member already using it skips). */
-export function nextTrayName(kind: string, doc: FormDoc): string {
+export function nextTrayName(kind: string, doc: WindowDoc): string {
   const stem = checkedInvariant(kind[0], "required kind[0]").toLowerCase() + kind.slice(1);
   const members = formCodeMembers(doc);
   for (let n = 1; ; n++) {
@@ -545,10 +551,10 @@ export function nextTrayName(kind: string, doc: FormDoc): string {
 
 /** A new item of `kind` at the end of the tray, at its rows' defaults. */
 export function addTrayItem(
-  doc: FormDoc,
+  doc: WindowDoc,
   kind: string,
   options: { readonly name?: string; readonly id?: string } = {},
-): { doc: FormDoc; item: TrayItemSpec } {
+): { doc: WindowDoc; item: TrayItemSpec } {
   const name = options.name ?? nextTrayName(kind, doc);
   const reason = validateControlName(doc, name);
   if (reason) throw new Error(reason);
@@ -561,7 +567,11 @@ export function addTrayItem(
   return { doc: { ...doc, tray: [...(doc.tray ?? []), item] }, item };
 }
 
-function mapTrayItem(doc: FormDoc, id: string, fn: (item: TrayItemSpec) => TrayItemSpec): FormDoc {
+function mapTrayItem(
+  doc: WindowDoc,
+  id: string,
+  fn: (item: TrayItemSpec) => TrayItemSpec,
+): WindowDoc {
   const change = { happened: false };
   const tray = (doc.tray ?? []).map((t) => {
     if (t.id !== id) return t;
@@ -572,7 +582,7 @@ function mapTrayItem(doc: FormDoc, id: string, fn: (item: TrayItemSpec) => TrayI
   return change.happened ? { ...doc, tray } : doc;
 }
 
-export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc {
+export function renameTrayItem(doc: WindowDoc, id: string, name: string): WindowDoc {
   const reason = validateControlName(doc, name, id);
   if (reason) throw new Error(reason);
   return mapTrayItem(doc, id, (t) => (t.name === name ? t : { ...t, name }));
@@ -581,7 +591,7 @@ export function renameTrayItem(doc: FormDoc, id: string, name: string): FormDoc 
 /** One row's value: `type`, `of`, `value` and `formula` are the item's own
  *  text (an empty text drops the key); any other key is one of its kind's
  *  props. */
-export function setTrayField(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
+export function setTrayField(doc: WindowDoc, id: string, key: string, value: PropValue): WindowDoc {
   return mapTrayItem(doc, id, (t) => {
     // The keys the file keeps as the item's own fields (TRAY_FIELD_KEYS).
     if (isTrayFieldKey(key)) {
@@ -596,11 +606,11 @@ export function setTrayField(doc: FormDoc, id: string, key: string, value: PropV
 
 /** Wire `event` of a tray item to `method` (null = unwire it). */
 export function setTrayHandler(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   event: string,
   method: string | null,
-): FormDoc {
+): WindowDoc {
   if (method !== null && !HANDLER_RE.test(method))
     throw new Error(`${method} is not a method name: letters, digits and underscores.`);
   return mapTrayItem(doc, id, (t) => {
@@ -611,7 +621,7 @@ export function setTrayHandler(
   });
 }
 
-export function removeTrayItems(doc: FormDoc, ids: readonly string[]): FormDoc {
+export function removeTrayItems(doc: WindowDoc, ids: readonly string[]): WindowDoc {
   const wanted = new Set(ids);
   const tray = (doc.tray ?? []).filter((t) => !wanted.has(t.id));
   if (tray.length === (doc.tray ?? []).length) return doc;
@@ -640,7 +650,7 @@ function withHandler(
 }
 
 /** Wire the form's own `event` to `method` (null = unwire it). */
-export function setFormHandler(doc: FormDoc, event: string, method: string | null): FormDoc {
+export function setFormHandler(doc: WindowDoc, event: string, method: string | null): WindowDoc {
   if (method !== null && !HANDLER_RE.test(method))
     throw new Error(`${method} is not a method name: letters, digits and underscores.`);
   if ((doc.form.handlers?.[event] ?? null) === method) return doc;
@@ -653,11 +663,11 @@ export function setFormHandler(doc: FormDoc, event: string, method: string | nul
  *  Controls whose type has no such event are left alone. */
 export function setHandler(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   event: string,
   method: string | null,
-): FormDoc {
+): WindowDoc {
   if (method !== null && !HANDLER_RE.test(method))
     throw new Error(`${method} is not a method name: letters, digits and underscores.`);
   const wanted = new Set(ids);
@@ -693,14 +703,14 @@ export interface Size {
 
 /** Whether the control's container lays it out (a Row or Box), so its
  *  Left/Top mean nothing and anchors do not apply. */
-export function isFlowed(doc: FormDoc, id: string): boolean {
+export function isFlowed(doc: WindowDoc, id: string): boolean {
   const parent = parentOf(doc, id);
   return parent !== null && flowOfControl(controlById(doc, parent)) !== null;
 }
 
 /** Whether the control's container is a Box laid out as a grid, so its
  *  Column Span means something. */
-export function isInGrid(doc: FormDoc, id: string): boolean {
+export function isInGrid(doc: WindowDoc, id: string): boolean {
   const parent = parentOf(doc, id);
   return parent !== null && flowOfControl(controlById(doc, parent))?.direction === "grid";
 }
@@ -730,7 +740,7 @@ function reanchor(controls: ControlSpec[], parent: string | null, was: Size, now
  *  (at least 8) — its children sit at Left/Top, so the box is sized from
  *  their rectangles, innermost boxes first. (A Row or Box hugs in the
  *  layout instead: its controls flow.) Returns `doc` when nothing changes. */
-export function fitHuggingBoxes(doc: FormDoc): FormDoc {
+export function fitHuggingBoxes(doc: WindowDoc): WindowDoc {
   const parents = parentMap(doc.controls);
   const hugging = doc.controls.filter(
     (c) =>
@@ -765,7 +775,7 @@ export function fitHuggingBoxes(doc: FormDoc): FormDoc {
 }
 
 /** The control's container id, or null (the form). */
-export function parentOf(doc: FormDoc, id: string): string | null {
+export function parentOf(doc: WindowDoc, id: string): string | null {
   return parentMap(doc.controls).get(id) ?? null;
 }
 
@@ -784,7 +794,7 @@ export function withDescendants(controls: readonly ControlSpec[], ids: Iterable<
 /** The other controls of `control`'s type that share one exclusive boolean
  *  with it: the whole form's, or (`"container"`) its container's. */
 export function exclusivePeers(
-  doc: FormDoc,
+  doc: WindowDoc,
   control: ControlSpec,
   scope: boolean | "container",
 ): ControlSpec[] {
@@ -801,7 +811,7 @@ export function exclusivePeers(
 /** Controls that just arrived in a container (a drop, a paste) keep the
  *  container's set of exclusive options intact: an arriving RadioButton
  *  whose Value is True lets go when one already there holds it. */
-export function settleExclusive(doc: FormDoc, arrived: readonly string[]): FormDoc {
+export function settleExclusive(doc: WindowDoc, arrived: readonly string[]): WindowDoc {
   let out = doc;
   const moved = new Set(arrived);
   for (const id of arrived) {
@@ -820,13 +830,13 @@ export function settleExclusive(doc: FormDoc, arrived: readonly string[]): FormD
 }
 
 /** The size a control is clamped to: its container's, or the form's. */
-export function frameSize(doc: FormDoc, parent: string | null): Size {
+export function frameSize(doc: WindowDoc, parent: string | null): Size {
   const container = parent === null ? undefined : controlById(doc, parent);
   return container ?? doc.form;
 }
 
 /** The control's rectangle in form coordinates. */
-export function absoluteRect(doc: FormDoc, id: string): Rect | null {
+export function absoluteRect(doc: WindowDoc, id: string): Rect | null {
   const parents = parentMap(doc.controls);
   const own = controlById(doc, id);
   if (!own) return null;
@@ -858,14 +868,14 @@ function clampChildren(controls: ControlSpec[], container: string): void {
  *  A parent that is not a container, or is inside one of the controls, is
  *  refused (the document comes back unchanged). */
 export function reparentControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   parent: string | null,
   dx = 0,
   dy = 0,
   /** The container's slot it lands in (its first when absent). */
   slot?: string,
-): FormDoc {
+): WindowDoc {
   if (!ids.length) return doc;
   let into: string | null = null;
   if (parent !== null) {
@@ -898,7 +908,7 @@ function sameRect(a: Rect, b: Rect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
-function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpec): FormDoc {
+function mapControl(doc: WindowDoc, id: string, fn: (c: ControlSpec) => ControlSpec): WindowDoc {
   const change = { happened: false };
   const controls = doc.controls.map((c) => {
     if (c.id !== id) return c;
@@ -910,7 +920,7 @@ function mapControl(doc: FormDoc, id: string, fn: (c: ControlSpec) => ControlSpe
 }
 
 /** The controls in Tab order (TabIndex, then z-order for ties). */
-export function tabOrder(doc: FormDoc): ControlSpec[] {
+export function tabOrder(doc: WindowDoc): ControlSpec[] {
   return doc.controls
     .map((c, z) => ({ c, z }))
     .sort((a, b) => a.c.tabIndex - b.c.tabIndex || a.z - b.z)
@@ -920,7 +930,7 @@ export function tabOrder(doc: FormDoc): ControlSpec[] {
 /** Give one control a place in the Tab order and renumber every control
  *  0…n-1 around it, as VB6 does when TabIndex is set. The runtime skips
  *  what cannot take the focus (a Label). */
-export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
+export function setTabIndex(doc: WindowDoc, id: string, index: number): WindowDoc {
   const ordered = tabOrder(doc);
   const at = ordered.findIndex((c) => c.id === id);
   if (at < 0) return doc;
@@ -942,7 +952,7 @@ export function setTabIndex(doc: FormDoc, id: string, index: number): FormDoc {
   };
 }
 
-export function controlById(doc: FormDoc, id: string): ControlSpec | undefined {
+export function controlById(doc: WindowDoc, id: string): ControlSpec | undefined {
   return doc.controls.find((c) => c.id === id);
 }
 
@@ -974,10 +984,10 @@ export interface AddControlOptions {
 export const CONTAINER_TYPE: string = CONTAINER_DESIGN.widget;
 
 export function addControl(
-  doc: FormDoc,
+  doc: WindowDoc,
   type: string,
   options: AddControlOptions,
-): { doc: FormDoc; control: ControlSpec } {
+): { doc: WindowDoc; control: ControlSpec } {
   const kind = controlShape(type);
   const name = options.name ?? nextName(type, doc);
   const into = options.parent ? controlById(doc, options.parent) : undefined;
@@ -1011,11 +1021,11 @@ export function addControl(
 }
 
 export function moveControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   dx: number,
   dy: number,
-): FormDoc {
+): WindowDoc {
   if ((!dx && !dy) || !ids.length) return doc;
   const wanted = new Set(ids);
   const parents = parentMap(doc.controls);
@@ -1032,7 +1042,7 @@ export function moveControls(
 }
 
 /** A container that shrinks pulls its children back inside, as the form does. */
-export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
+export function resizeControl(doc: WindowDoc, id: string, rect: Rect): WindowDoc {
   const next = mapControl(doc, id, (c) => {
     const clamped = clampRect(rect, c.type, frameSize(doc, parentOf(doc, c.id)));
     return sameRect(clamped, c) ? c : { ...c, ...clamped };
@@ -1049,18 +1059,22 @@ export function resizeControl(doc: FormDoc, id: string, rect: Rect): FormDoc {
 }
 
 /** Deleting a container deletes everything inside it. */
-export function deleteControls(doc: FormDoc, ids: readonly string[]): FormDoc {
+export function deleteControls(doc: WindowDoc, ids: readonly string[]): WindowDoc {
   const wanted = new Set(withDescendants(doc.controls, ids));
   const controls = doc.controls.filter((c) => !wanted.has(c.id));
   if (controls.length === doc.controls.length) return doc;
+  const clearInitialFocus =
+    doc.form.initialFocus !== null &&
+    doc.controls.some((c) => wanted.has(c.id) && c.name === doc.form.initialFocus);
   // tabIndex stays dense so a later control keeps its keyboard order.
   return {
     ...doc,
+    ...(clearInitialFocus ? { form: { ...doc.form, initialFocus: null } } : {}),
     controls: controls.map((c, i) => (c.tabIndex === i ? c : { ...c, tabIndex: i })),
   };
 }
 
-export function setProp(doc: FormDoc, id: string, key: string, value: PropValue): FormDoc {
+export function setProp(doc: WindowDoc, id: string, key: string, value: PropValue): WindowDoc {
   return mapControl(doc, id, (c) => {
     const kind = builtinControlType(c.type);
     // UserControl rows are supplied by the project or a library, outside this
@@ -1073,7 +1087,7 @@ export function setProp(doc: FormDoc, id: string, key: string, value: PropValue)
 }
 
 /** Forget one stored value, so the control reads the row's default again. */
-export function removeProp(doc: FormDoc, id: string, key: string): FormDoc {
+export function removeProp(doc: WindowDoc, id: string, key: string): WindowDoc {
   return mapControl(doc, id, (c) => {
     if (!(key in c.props)) return c;
     const { [key]: _removed, ...props } = c.props;
@@ -1083,11 +1097,11 @@ export function removeProp(doc: FormDoc, id: string, key: string): FormDoc {
 
 /** Set one mobile Properties value without changing its desktop value. */
 export function setMobileOverride(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string | null,
   key: string,
   value: PropValue,
-): FormDoc {
+): WindowDoc {
   if (id === null) {
     if (doc.form.mobile?.[key] === value) return doc;
     return { ...doc, form: { ...doc.form, mobile: { ...doc.form.mobile, [key]: value } } };
@@ -1100,7 +1114,7 @@ export function setMobileOverride(
 }
 
 /** Remove an override so the mobile layout inherits the desktop value. */
-export function removeMobileOverride(doc: FormDoc, id: string | null, key: string): FormDoc {
+export function removeMobileOverride(doc: WindowDoc, id: string | null, key: string): WindowDoc {
   const remove = <T extends { readonly mobile?: Readonly<Record<string, PropValue>> }>(
     value: T,
   ): T => {
@@ -1123,7 +1137,7 @@ export function stateLooksOf(control: ControlSpec): StateLooks {
 
 /** Give a control a look for `state` (empty until a field is set), or take
  *  it away. */
-export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boolean): FormDoc {
+export function setStateLook(doc: WindowDoc, id: string, state: StateName, on: boolean): WindowDoc {
   if (!isStateName(state)) throw new Error(`"${String(state)}" is not a state.`);
   return mapControl(doc, id, (control) => {
     const states = control.states ?? {};
@@ -1139,12 +1153,12 @@ export function setStateLook(doc: FormDoc, id: string, state: StateName, on: boo
  *  none), or forget the field when `value` is undefined. Throws for a state
  *  or field that does not exist or a value the field cannot hold. */
 export function setStateValue(
-  doc: FormDoc,
+  doc: WindowDoc,
   id: string,
   state: StateName,
   field: string,
   value: PropValue | undefined,
-): FormDoc {
+): WindowDoc {
   // Refuse what the file would refuse on reopening.
   if (!isStateName(state)) throw new Error(`"${String(state)}" is not a state.`);
   const spec = stateField(field);
@@ -1170,7 +1184,7 @@ export function setStateValue(
 }
 
 /** The concrete form and control values for the desktop's mobile mode. */
-export function withMobileOverrides(doc: FormDoc): FormDoc {
+export function withMobileOverrides(doc: WindowDoc): WindowDoc {
   const formValues = doc.form.mobile ?? {};
   const form = { ...doc.form, ...formValues };
   const controls = doc.controls.map((control) => {
@@ -1196,7 +1210,7 @@ export function bindOf(control: ControlSpec, key: string): BindSpec | null {
 
 /** Replace one of a control's structured design properties (`@wren-spec`)
  *  as one immutable form edit; a key its type does not declare is left alone. */
-export function setSpec(doc: FormDoc, id: string, key: string, value: DesignJson): FormDoc {
+export function setSpec(doc: WindowDoc, id: string, key: string, value: DesignJson): WindowDoc {
   return mapControl(doc, id, (control) =>
     control.specs?.[key] !== undefined &&
     JSON.stringify(control.specs[key]) !== JSON.stringify(value)
@@ -1208,7 +1222,7 @@ export function setSpec(doc: FormDoc, id: string, key: string, value: DesignJson
 /** Bind a control's row to a formula (its stored value goes back to the
  *  type's default: a bound row has none), or unbind it (`null`: the row
  *  keeps the default, as Unbind restores it). */
-export function setBind(doc: FormDoc, id: string, key: string, bind: BindSpec | null): FormDoc {
+export function setBind(doc: WindowDoc, id: string, key: string, bind: BindSpec | null): WindowDoc {
   return mapControl(doc, id, (c) => {
     const was = c.binds?.[key] ?? null;
     if (bind === null) {
@@ -1235,21 +1249,21 @@ export function setBind(doc: FormDoc, id: string, key: string, bind: BindSpec | 
   });
 }
 
-export type FormPropKey = keyof FormSpec;
+export type FormPropKey = keyof WindowSpec;
 
 /** Width/height are clamped to `FORM_MIN`; controls that no longer fit are
  *  pulled back inside (a form never hides a control off its edge). */
 export function setFormProp<K extends FormPropKey>(
-  doc: FormDoc,
+  doc: WindowDoc,
   key: K,
-  value: FormSpec[K],
-): FormDoc {
+  value: WindowSpec[K],
+): WindowDoc {
   let next = value;
   if (key === "width" || key === "height") {
     const min = doc.form.userControl ? USER_CONTROL_MIN : FORM_MIN;
     const floor = key === "width" ? min.width : min.height;
     const n = Math.round(Number(value));
-    next = Math.max(floor, Number.isFinite(n) ? n : floor) as FormSpec[K];
+    next = Math.max(floor, Number.isFinite(n) ? n : floor) as WindowSpec[K];
   }
   if (doc.form[key] === next) return doc;
   const form = { ...doc.form, [key]: next };
@@ -1268,7 +1282,7 @@ export function setFormProp<K extends FormPropKey>(
   return { ...doc, form, controls };
 }
 
-export function setCode(doc: FormDoc, code: string): FormDoc {
+export function setCode(doc: WindowDoc, code: string): WindowDoc {
   return doc.code === code ? doc : { ...doc, code };
 }
 
@@ -1282,7 +1296,7 @@ export function setCode(doc: FormDoc, code: string): FormDoc {
  *  the siblings that are NOT moving, keeping their relative order. The
  *  controls should share a container (the first one's is used). Out-of-range
  *  indexes clamp to the bottom (0) or top (the siblings' count). */
-export function placeInStack(doc: FormDoc, ids: readonly string[], index: number): FormDoc {
+export function placeInStack(doc: WindowDoc, ids: readonly string[], index: number): WindowDoc {
   const wanted = new Set(ids);
   const moving = doc.controls.filter((c) => wanted.has(c.id));
   if (!moving.length) return doc;
@@ -1309,7 +1323,7 @@ export function placeInStack(doc: FormDoc, ids: readonly string[], index: number
 }
 
 /** Each container's selected controls, in the order met. */
-function byContainer(doc: FormDoc, ids: readonly string[]): string[][] {
+function byContainer(doc: WindowDoc, ids: readonly string[]): string[][] {
   const parents = parentMap(doc.controls);
   const groups = new Map<string | null, string[]>();
   for (const c of doc.controls)
@@ -1321,12 +1335,12 @@ function byContainer(doc: FormDoc, ids: readonly string[]): string[][] {
 }
 
 /** Moves the controls to the top of their containers' stacks. */
-export function bringToFront(doc: FormDoc, ids: readonly string[]): FormDoc {
+export function bringToFront(doc: WindowDoc, ids: readonly string[]): WindowDoc {
   return byContainer(doc, ids).reduce((d, group) => placeInStack(d, group, Infinity), doc);
 }
 
 /** Moves the controls to the bottom of their containers' stacks. */
-export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
+export function sendToBack(doc: WindowDoc, ids: readonly string[]): WindowDoc {
   return byContainer(doc, ids).reduce((d, group) => placeInStack(d, group, 0), doc);
 }
 
@@ -1334,7 +1348,12 @@ export function sendToBack(doc: FormDoc, ids: readonly string[]): FormDoc {
 
 export type DesignFlag = "locked" | "hidden";
 
-export function setDesignFlag(doc: FormDoc, id: string, flag: DesignFlag, on: boolean): FormDoc {
+export function setDesignFlag(
+  doc: WindowDoc,
+  id: string,
+  flag: DesignFlag,
+  on: boolean,
+): WindowDoc {
   return mapControl(doc, id, (c) => {
     if ((c[flag] === true) === on) return c;
     const { [flag]: _was, ...rest } = c;
@@ -1343,7 +1362,7 @@ export function setDesignFlag(doc: FormDoc, id: string, flag: DesignFlag, on: bo
 }
 
 /** Whether the designer may move or resize the control. */
-export function isLocked(doc: FormDoc, control: ControlSpec): boolean {
+export function isLocked(doc: WindowDoc, control: ControlSpec): boolean {
   return doc.form.locked || control.locked === true;
 }
 
@@ -1383,9 +1402,9 @@ export function outlineTree(
  *  result). Values are rounded to whole pixels, then clamped to the form and
  *  each type's minimum like any other move or resize. */
 export function applyRects(
-  doc: FormDoc,
+  doc: WindowDoc,
   rects: readonly ({ readonly id: string } & Rect)[],
-): FormDoc {
+): WindowDoc {
   const byId = new Map(rects.map((r) => [r.id, r]));
   const parents = parentMap(doc.controls);
   const change = { happened: false };
@@ -1454,7 +1473,7 @@ function orderedProps(props: Readonly<Record<string, PropValue>>): Record<string
  *  and each switch only when it differs from a blank form's. The parser
  *  fills what is missing from the same defaults, so an omitted value and
  *  an explicit default read back the same. */
-export function formSpecRecord(form: FormSpec): YamlRecord {
+export function formSpecRecord(form: WindowSpec): YamlRecord {
   const blank = blankForm().form;
   const out: Record<string, YamlValue> = { name: form.name };
   if (form.text !== form.name) out.text = form.text;
@@ -1472,7 +1491,7 @@ export function formSpecRecord(form: FormSpec): YamlRecord {
 
 /** A UserControl's forwarded properties and raised events as the file
  *  writes them (each left out when empty). */
-export function surfaceRecord(form: FormSpec): Record<string, YamlValue> {
+export function surfaceRecord(form: WindowSpec): Record<string, YamlValue> {
   const out: Record<string, YamlValue> = {};
   if (form.exposed?.length)
     out.exposed = form.exposed.map((e) => ({ name: e.name, control: e.control, prop: e.prop }));
@@ -1514,7 +1533,8 @@ const FORM_SWITCHES = [
   "locked",
   "startPosition",
   "allowDrop",
-] as const satisfies readonly (keyof FormSpec)[];
+  "initialFocus",
+] as const satisfies readonly (keyof WindowSpec)[];
 
 /** What a derived row (`DesignRow.derived`) reads on a control that has not
  *  set it: its reader's answer given the control's other rows. Undefined for
@@ -1639,9 +1659,9 @@ function yamlProps(c: ControlSpec): YamlRecord {
 /** The form as a plain object in stable key order (so version-history diffs
  *  are line-clean), holding only what differs from the defaults. A project
  *  file (project-model.ts) writes one per form. */
-export function formRecord(doc: FormDoc): YamlRecord {
+export function formRecord(doc: WindowDoc): YamlRecord {
   return {
-    form: formSpecRecord(doc.form),
+    window: formSpecRecord(doc.form),
     controls: doc.controls.map((c) => controlRecord(c, isFlowed(doc, c.id))),
     ...(doc.tray?.length ? { tray: doc.tray.map(trayItemRecord) } : {}),
     commands: doc.commands.map(commandRecord),
@@ -1696,7 +1716,7 @@ export function popupRecord(p: PopupSpec): YamlRecord {
 /** One form's record as YAML text (the project file's canonical form): what
  *  a form's store hands out, and what tests compare. A file is always a
  *  project (project-model.ts's serializeProject). */
-export function serializeForm(doc: FormDoc): string {
+export function serializeForm(doc: WindowDoc): string {
   return writeYaml(formRecord(doc));
 }
 
@@ -1709,7 +1729,7 @@ export function pathLabel(path: string | null | undefined): string {
 
 /** The status-bar readout: the selection's name + geometry, or the form's. */
 export function selectionLabel(
-  doc: FormDoc,
+  doc: WindowDoc,
   selection: readonly string[],
   /** A Hug or Fill control's laid-out size, when the designer has one. */
   laidOut?: (id: string) => { readonly width: number; readonly height: number } | null,
@@ -1768,7 +1788,7 @@ function shareList<T extends { readonly id: string }>(
   return list.length === prev.length && list.every((x, i) => x === prev[i]) ? prev : list;
 }
 
-export function shareForm(prev: FormDoc, next: FormDoc): FormDoc {
+export function shareForm(prev: WindowDoc, next: WindowDoc): WindowDoc {
   const form = sameRecord(prev.form, next.form) ? prev.form : next.form;
   const before = new Map(prev.controls.map((c) => [c.id, c]));
   const list = next.controls.map((c) => {

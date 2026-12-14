@@ -107,7 +107,7 @@ describe("Run Tests' Output lines", () => {
     });
     expect(testProblemLine(p, { file: null, unit: "f_1", line: null, message: "x" })).toEqual({
       kind: "error",
-      text: "Problem (Form1): x",
+      text: "Problem (Window1): x",
     });
     expect(
       testProblemLine(p, { file: null, line: null, message: "The project does not compile" }),

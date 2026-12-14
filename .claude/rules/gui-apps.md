@@ -665,7 +665,7 @@ elsewhere, "⌃⇧F8" and "⇧⌘Z" on a Mac, where Redo is ⇧⌘Z (Ctrl+Y else
   - **The one sharp edge:** inherited widget methods act on CONTENT
     (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,
     `measure()`), while the NAMED frame methods act on the WINDOW
-    (`setVisibility()`, `rect()`, `setGeometry()`, `title()`, `onKey()`).
+    (`visible()`, `hide()`, `rect()`, `setGeometry()`, `title()`, `onKey()`).
     The window system's own half — frame state, reveal, identity in the
     desktop's policy, pointers on the whole frame (Show Desktop's restore
     guard) — is `windowSystem(win)` (`sdk/gui/internal/window-system.ts`),
@@ -1564,7 +1564,7 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   focusable peer should do the same, and wire its renderer realization's
   `capabilityFocus`; `Button.icon(name,label?)` (tinted icon+label action);
   `success()`/`danger()`/`share()`/`monoFont()` token helpers (no raw status rgb()/hex);
-  the `onWindowClose`/`mountToolkitWindow` seams (sdk/system/windows/toolkit-app.ts) and
+  the `mountToolkitWindow` seam (sdk/system/windows/toolkit-app.ts), `win.onUnload(...)`, and
   `customDialog` (sdk/system/dialog/custom.ts) for a dialog with a toolkit body;
   every other dialog is the Dialog service in sdk/system/dialog.ts, the same API
   Wren scripts call (`parent` makes it a sheet on your window). **Floating layer (`sdk/gui/internal/widgets/surface.ts`):**
@@ -2184,9 +2184,10 @@ from the Start menu: launch it with Run, F2 → "React Todo").
 
 ## Reference apps
 
-`Form.formSurface(widget)` identifies the form's background content. Form mouse
-events count only reports owned by that surface itself; reports on descendants
-belong to those descendants. Wrench uses this for designed form backgrounds.
+`Widget.onOwnClick` / `onOwnDoubleClick` / `onOwnMouseDown` / `onOwnMouseUp` /
+`onOwnMouseMove` / `onOwnResize` deliver events owned by that widget itself (not
+descendants); Wrench wires a designed window's background pointer and click
+events through its surface's `onOwn*` hooks.
 
 - **glyphs** — Sidebar; lazy tile grid (hydrator + contentVisibility); derived
   selection; keymap with modifier chords + inText context; park/unpark.

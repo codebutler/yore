@@ -5,7 +5,7 @@
 // and every window's state lives in its own store (store.ts) and view
 // (view.ts). DOM-free, like every app file.
 
-import { mountToolkitInstanceWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { getAllInstanceWindows } from "../../sdk/system/windows/mount.ts";
 import { showWindowGroup, hideWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import * as files from "../../sdk/system/files.ts";
@@ -78,15 +78,14 @@ async function openArchiver(path?: string): Promise<unknown> {
 
   // Lifecycle: the × destroys the window by default — free the archive
   // handle + any preview blob URL just before it goes, and stop following
-  // the file. onWindowClose is idempotent per window, so a cache-hit
-  // re-open of the same instanceKey never double-subscribes.
+  // the file. Cache-hit re-opens return early above, so onUnload is wired once.
   const unfollow = followById(files, id, {
     onPath: (next) => {
       if (next) win.title(basename(next));
     },
     onGone: () => void closeWindow(win),
   });
-  onWindowClose(win, () => {
+  win.onUnload(() => {
     unfollow();
     instance.view.dispose();
     instance.store.dispose();

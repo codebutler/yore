@@ -887,10 +887,10 @@ Testie.test("Open") {|it|
         "f_1",
         setCode(
           requireFixture(plain.forms[0], "expected plain.forms[0]").doc,
-          `import "gui/form" for Form
+          `import "gui/toolkit" for Window
 import "system/scripting/apps" for Apps
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Apps.tell("boot-probe", "ready", null)
     System.print("load returned")
   }
@@ -958,7 +958,7 @@ Testie.test("Stop") {|it|
           name: "U",
           code: `import "wren-testie/testie" for Testie, Expect
 import "system/testing" for TestRun
-Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Form1") } }
+Testie.test("Next") {|it| it.test("boots") { Expect.value(TestRun.start().name).toEqual("Window1") } }
 `,
         },
       ],
@@ -1221,7 +1221,7 @@ Testie.test("${id}") {|it| it.test("t") { ${body} } }
   });
 });
 
-/** Form1 with four buttons and a label, each button reaching one desktop
+/** Window1 with four buttons and a label, each button reaching one desktop
  *  service the fakes stand in for. */
 function servicesProject(): ProjectDoc {
   const p = blankProject();
@@ -1239,12 +1239,12 @@ function servicesProject(): ProjectDoc {
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "system/dialog" for Dialog
 import "system/files" for Files
 import "net/http" for Http
 import "std/time" for Date
-class Form1 is Form {
+class Window1 is Window {
   save_Click() {
     if (Dialog.confirm("Save changes?")) Files.writeText("/Home/list.json", "[]")
   }
@@ -1331,7 +1331,7 @@ Testie.test("Refusals") {|it|
   expect(results[1].failure?.message).toContain("no response was stubbed for https://api/other");
 }, 20000);
 
-test("a code-built window is a TestForm without named controls; no window refuses", async () => {
+test("a code-built window is a TestWindow without named controls; no window refuses", async () => {
   const windowed = setModuleCode(
     codeOnlyProject(),
     "m_main",
@@ -1378,11 +1378,11 @@ test("a closed program's timers stop at once: advance after close fires nothing"
   const p = blankProject();
   const doc = setCode(
     p.forms[0].doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/files" for Files
-class Form1 is Form {
-  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+class Window1 is Window {
+  Window_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
 }
 `,
   );
@@ -1414,11 +1414,10 @@ test("a code-built window hears press at its root; it ends with the form whose c
   const p = blankProject();
   const doc = setCode(
     p.forms[0].doc,
-    `import "gui/form" for Form
-import "gui/toolkit" for Window, Box
+    `import "gui/toolkit" for Window, Box
 import "system/files" for Files
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Window.new().title("Side").setBodySize(100, 60).children([Box.new()])
       .onKeyStroke {|e| Files.writeText("/Home/key.txt", "%(e.kind) %(e.key)") }
       .show()
@@ -1479,11 +1478,11 @@ test("a hidden form that is still loaded keeps its program and timers running", 
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/files" for Files
-class Form1 is Form {
-  Form_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
+class Window1 is Window {
+  Window_Load() { Timers.every(100) { Files.writeText("/Home/tick.txt", "x") } }
   hide_Click() { this.hide() }
 }
 `,
@@ -1507,7 +1506,7 @@ Testie.test("Hidden") {|it|
   expect(results.map((r) => [r.status, r.failure?.message])).toEqual([["pass", undefined]]);
 }, 20000);
 
-/** Form1 with a `hide` button that hides the form, a `boom` button whose
+/** Window1 with a `hide` button that hides the form, a `boom` button whose
  *  timer aborts, and a 100 ms `every` that counts into a file. */
 function drivenProject(): ProjectDoc {
   const p = blankProject();
@@ -1519,11 +1518,11 @@ function drivenProject(): ProjectDoc {
     doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/files" for Files
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     __ticks = 0
     Timers.every(100) {
       __ticks = __ticks + 1
@@ -1563,9 +1562,9 @@ Testie.test("Unreachable") {|it|
 `,
   );
   expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
-    ["refuse a hidden form", "fail", "hide is hidden: Form1 is not shown"],
-    ["refuse a press on a hidden form", "fail", "press Enter: Form1 is not shown"],
-    ["refuse an ended program", "fail", "hide cannot be reached: Form1 has closed"],
+    ["refuse a hidden form", "fail", "hide is hidden: Window1 is not shown"],
+    ["refuse a press on a hidden form", "fail", "press Enter: Window1 is not shown"],
+    ["refuse an ended program", "fail", "hide cannot be reached: Window1 has closed"],
   ]);
 }, 20000);
 
@@ -1624,8 +1623,8 @@ test("a form test's result carries the program's output too", async () => {
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
-class Form1 is Form {
+    `import "gui/toolkit" for Window
+class Window1 is Window {
   go_Click() { System.print("clicked") }
 }
 `,
@@ -1690,11 +1689,11 @@ Testie.test("Containers") {|it|
 // test-painter.test.ts's GAME form: a 200×100 Canvas `canvas1` whose Paint
 // draws one rectangle and its size (duplicated: importing a test file would
 // run its tests here too).
-const PAINT_GAME = `import "gui/form" for Form
+const PAINT_GAME = `import "gui/toolkit" for Window
 import "gui/drawing" for Paint
 import "std/color" for Color
-class Form1 is Form {
-  Form_Load() { _x = 10 }
+class Window1 is Window {
+  Window_Load() { _x = 10 }
   canvas1_Paint(e) {
     var p = e.painter
     p.clear(Color.window)
@@ -1707,7 +1706,7 @@ class Form1 is Form {
 }
 `;
 
-test("TestForm.paint: what a Canvas drew on the worker program VM, as queries and pixels", async () => {
+test("TestWindow.paint: what a Canvas drew on the worker program VM, as queries and pixels", async () => {
   const p = blankProject();
   const placed = addControl(p.forms[0].doc, "Canvas", {
     rect: { x: 0, y: 0, width: 200, height: 100 },
@@ -1743,7 +1742,7 @@ Testie.test("Paint") {|it|
   expect(results.map((r) => [r.path.at(-1), r.status, r.failure?.message])).toEqual([
     ["read the frame", "pass", undefined],
     ["refuse a pixel outside the frame", "fail", "pixel(200, 0) is outside the 200×100 frame"],
-    ["refuse a control that is not a Canvas", "fail", 'Form1 has no control "nope"'],
+    ["refuse a control that is not a Canvas", "fail", 'Window1 has no control "nope"'],
   ]);
 }, 30000);
 
@@ -1870,7 +1869,7 @@ Testie.test("S") {|it|
   expect(sized[0].snapshots?.[0]).toMatchObject({ status: "different", differing: 0, diff: null });
 }, 30000);
 
-/** Form1 that follows the mailbox and what the desktop shares, and reads
+/** Window1 that follows the mailbox and what the desktop shares, and reads
  *  the packages, synced folders and computer name when asked. */
 function networkedProject(): ProjectDoc {
   const p = blankProject();
@@ -1889,13 +1888,13 @@ function networkedProject(): ProjectDoc {
     doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "system/mail" for Mail
 import "system/sharing" for Sharing
 import "system/packages" for Packages
 import "system/sync" for Sync
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Mail.watch {|change|
       if (change.kind == "received") {
         if (change.item.envelope.subject == "boom") Fiber.abort("the watch broke")
@@ -2010,7 +2009,7 @@ Testie.test("Handlers") {|it|
   ]);
 }, 20000);
 
-/** Form1 in a YoreNet room, a chat room and (when asked) a YoreLink
+/** Window1 in a YoreNet room, a chat room and (when asked) a YoreLink
  *  session, showing what it hears. */
 function netProject(): ProjectDoc {
   const p = blankProject();
@@ -2034,14 +2033,14 @@ function netProject(): ProjectDoc {
     doc = addControl(doc, "Text", { rect: { x: 100, y, width: 300, height: 24 }, name }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "net/rooms" for Rooms
 import "net/chat" for Chat
 import "net/yorelink" for YoreLink
 import "net/testing" for FakeNet
 import "system/files" for Files
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     _room = Rooms.join("lounge")
     _room.onJoin {|e| peers.text = _room.peers().join(",") }
     _room.onLeave {|e| peers.text = _room.peers().join(",") }
@@ -2182,16 +2181,16 @@ Testie.test("Net") {|it|
   ]);
 }, 30000);
 
-/** Form1 that answers every message in its room by sending it to itself
+/** Window1 that answers every message in its room by sending it to itself
  *  again: it never stops talking. */
 function chattyProject(): ProjectDoc {
   const p = blankProject();
   const doc = setCode(
     p.forms[0].doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "net/rooms" for Rooms
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     var room = Rooms.join("echo")
     var ch = room.channel("ping")
     ch.onMessage {|e| ch.send(e.data, room.peerId) }
@@ -2593,9 +2592,9 @@ test("Fake.random: every run draws the same numbers; seed(n) changes them; Rando
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "random" for Random
-class Form1 is Form {
+class Window1 is Window {
   go_Click() {
     System.print("%(Random.new().int(1000000)) %(Random.new().int(1000000)) %(Random.new(5).int(1000000))")
   }
@@ -2673,8 +2672,8 @@ test("Help's Dice example passes as written: the rolls it quotes are the ones dr
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
-class Form1 is Form {
+    `import "gui/toolkit" for Window
+class Window1 is Window {
   roll_Click() { result.text = "%(Die.new().roll())" }
 }
 `,
@@ -2687,7 +2686,7 @@ class Form1 is Form {
 }, 30000);
 
 describe("Debug Test reaches the program's code", () => {
-  // Form1's own lines: go_Click's body is 4–6, bad_Click is 8.
+  // Window1's own lines: go_Click's body is 4–6, bad_Click is 8.
   function debugProject(): ProjectDoc {
     const p = blankProject();
     let doc = p.forms[0].doc;
@@ -2698,8 +2697,8 @@ describe("Debug Test reaches the program's code", () => {
       doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, name }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   go_Click() {
     var n = 41
     n = n + 1
@@ -2919,8 +2918,8 @@ Testie.test("A") {|it|
     const p = debugProject();
     const doc = setCode(
       p.forms[0].doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   go_Click() { this.nope() }
   bad_Click() { }
 }
@@ -2938,7 +2937,7 @@ Testie.test("A") {|it|
     expect(
       requireFixture(results[0].failure, "runner.test.ts:2795: expected results[0].failure")
         .message,
-    ).toBe("click go failed: Form1 does not implement 'nope()'.");
+    ).toBe("click go failed: Window1 does not implement 'nope()'.");
   }, 30000);
 
   test("a test that catches the driver's failure and then fails otherwise still stops at its own line", async () => {
@@ -2966,7 +2965,7 @@ Testie.test("A") {|it|
     expect(results.map((r) => r.status)).toEqual(["fail"]);
   }, 30000);
 
-  // Form_Load (lines 3–6) arms a timer whose block is lines 5–6, with an
+  // Window_Load (lines 3–6) arms a timer whose block is lines 5–6, with an
   // error message full of quotes and backslashes in bad_Click (line 8).
   function loadProject(loadFails: boolean): ProjectDoc {
     const p = blankProject();
@@ -2975,10 +2974,10 @@ Testie.test("A") {|it|
         rect: { x: 10, y: 10, width: 80, height: 24 },
         name: "bad",
       }).doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Timers.after(100) {
       System.print("tick")
     }${
@@ -3003,7 +3002,7 @@ Testie.test("A") {|it|
 }
 `;
 
-  test("a breakpoint in Form_Load stops during TestRun.start(); one set while the test is stopped reaches the boot", async () => {
+  test("a breakpoint in Window_Load stops during TestRun.start(); one set while the test is stopped reaches the boot", async () => {
     const { handle, seen, results } = debugRun({
       breakpoints: [["t_1", [5]]],
       project: loadProject(false),
@@ -3123,7 +3122,7 @@ Testie.test("A") {|it|
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 60000);
 
-  test("Step Into TestRun.start() lands in Form_Load, and a later timer does not stop", async () => {
+  test("Step Into TestRun.start() lands in Window_Load, and a later timer does not stop", async () => {
     const { handle, seen, results } = stepRun(
       [["t_1", [5]]],
       ["stepInto"],
@@ -3215,8 +3214,8 @@ Testie.test("A") {|it|
         "f_1",
         setCode(
           p.forms[0].doc,
-          `import "gui/form" for Form
-class Form1 is Form {
+          `import "gui/toolkit" for Window
+class Window1 is Window {
   go_Click() {
     System.print("in")
     var n = 1
@@ -3265,8 +3264,8 @@ class Form1 is Form {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   entry_Input(e) {
     System.print("typed")
   }
@@ -3293,7 +3292,7 @@ Testie.test("A") {|it|
     expect(results.map((r) => r.status)).toEqual(["pass"]);
   }, 60000);
 
-  test("an error in Form_Load (quotes, backslashes) stops once; Continue fails the test", async () => {
+  test("an error in Window_Load (quotes, backslashes) stops once; Continue fails the test", async () => {
     const { handle, seen, results, problems } = debugRun({
       breakpoints: [],
       project: loadProject(true),

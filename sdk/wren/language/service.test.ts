@@ -471,10 +471,10 @@ describe("members a provider adds", () => {
   test("a member the provider adds later reaches the class's completion rows", () => {
     const added: string[] = ["button1"];
     const provider: LanguageProvider = {
-      units: () => [{ id: "f", source: "class Form1 {\n  construct new() {}\n}\n" }],
-      receiver: () => "Form1",
+      units: () => [{ id: "f", source: "class Window1 {\n  construct new() {}\n}\n" }],
+      receiver: () => "Window1",
       classMembers: (name) =>
-        name === "Form1"
+        name === "Window1"
           ? added.map((member) => ({
               name: member,
               kind: "getter" as const,

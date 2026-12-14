@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Paints
   description: A window painted from Wren, and a wallpaper twin a package skips.
@@ -15,9 +15,9 @@ project:
         kind: app
         category: accessories
         startup: f_main
-forms:
+windows:
   - id: f_main
-    form:
+    window:
       name: MainForm
       text: Paints
       width: 240
@@ -38,12 +38,13 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "std/color" for Color
 
-      class MainForm is Form {
+      class MainForm is Window {
         boardPaint(e as CanvasPaintEvent(of Canvas)) {
           e.painter.clear(Color.accent)
         }
       }
+modules: []

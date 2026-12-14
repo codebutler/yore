@@ -72,7 +72,7 @@ function fixture(
   };
   const window = new Window({ frame: { name: "scribe-index" } });
   host.environment.mount(window);
-  window.setVisibility(true);
+  window.visible(true);
   let view: views.ScribeView | undefined;
   let callbacks: views.ScribeViewOpts | undefined;
   let beforeClose: ((win: Window) => void) | undefined;
@@ -95,8 +95,11 @@ function fixture(
     spyOn(files, "isWritablePath").mockReturnValue(true),
     spyOn(mounts, "getAllInstanceWindows").mockImplementation(() => (built ? [window] : [])),
     spyOn(toolkitWindows, "mountToolkitWindow").mockImplementation(mount),
-    spyOn(toolkitWindows, "onWindowClose").mockImplementation((_window, callback) => {
-      beforeClose = callback;
+    spyOn(window, "onUnload").mockImplementation((callback) => {
+      beforeClose = () => {
+        void callback();
+      };
+      return window;
     }),
     spyOn(windows, "showWindowGroup").mockImplementation(() => {
       events.push("show");

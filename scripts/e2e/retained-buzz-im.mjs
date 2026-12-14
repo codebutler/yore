@@ -32,8 +32,7 @@ try {
   await page.evaluate(async () => {
     const { promiseFrom } = await import("/sdk/std/promise.ts");
     const { signal } = await import("/sdk/std/signal.ts");
-    const { mountToolkitWindow, onWindowClose } =
-      await import("/sdk/system/windows/toolkit-app.ts");
+    const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
     const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
     const { buildImView } = await import("/apps/buzz/im-window-view.ts");
     /** @type {NonNullable<Window["__buzzImProof"]>} */
@@ -145,7 +144,7 @@ try {
     if (!view) throw new Error("Buzz IM view is missing");
     proof.entry = { win: result.win, view };
     proof.close = () => closeWindow(result.win);
-    onWindowClose(result.win, () => {
+    result.win.onUnload(() => {
       view.dispose();
     });
     showWindowGroup(result.win);

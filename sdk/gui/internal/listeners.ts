@@ -98,6 +98,11 @@ export class Listeners<F extends (...args: never[]) => unknown> {
     return true;
   }
 
+  /** Removes every handler. */
+  clear(): void {
+    this.#items = [];
+  }
+
   /** How many handlers are registered. */
   get size(): number {
     return this.#items.length;

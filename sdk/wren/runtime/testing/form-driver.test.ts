@@ -31,9 +31,9 @@ function pointerLog() {
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { log.text = "" }
+    `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { log.text = "" }
   note(what, e) { log.text = log.text + "%(what) %(e.button) %(e.buttons); " }
   pad_MouseDown(e) { note("down", e) }
   pad_MouseMove(e) { note("move", e) }
@@ -49,8 +49,8 @@ const sample = (file: string) =>
     readFileSync(new URL(`../../../../apps/wrench/samples/${file}`, import.meta.url), "utf8"),
   );
 
-// Form1's button shows Form2 as a dialog and writes its answer into a Text;
-// Form2 answers its Input's text from its OK button.
+// Window1's button shows Window2 as a dialog and writes its answer into a Text;
+// Window2 answers its Input's text from its OK button.
 function askProject() {
   let p = addForm(blankProject(), "f_2").project;
   let one = addControl(p.forms[0].doc, "Button", {
@@ -65,9 +65,9 @@ function askProject() {
   }).doc;
   one = setCode(
     one,
-    `import "gui/form" for Form
-class Form1 is Form {
-  ask_Click() { answer.text = "%(Forms.Form2.showDialog())" }
+    `import "gui/toolkit" for Window
+class Window1 is Window {
+  ask_Click() { answer.text = "%(Windows.Window2.showDialog())" }
 }
 `,
   );
@@ -80,8 +80,8 @@ class Form1 is Form {
   two = addControl(two, "Button", { rect: { x: 10, y: 50 }, id: "c_ok", name: "okButton" }).doc;
   two = setCode(
     two,
-    `import "gui/form" for Form
-class Form2 is Form {
+    `import "gui/toolkit" for Window
+class Window2 is Window {
   okButton_Click() { close(nameInput.value) }
 }
 `,
@@ -92,9 +92,9 @@ class Form2 is Form {
 describe("FormDriver", () => {
   test("dialog steps run in order while the next dialog waits; then a dialog with none closes", async () => {
     const host = await startProgramHost(askProject(), { fakes: createFakes() });
-    const form = createFormDriver(host, "Form1", raster);
-    form.dialogStep("Form2", { kind: "type", name: "nameInput", text: "Ada" });
-    form.dialogStep("Form2", { kind: "click", name: "okButton" });
+    const form = createFormDriver(host, "Window1", raster);
+    form.dialogStep("Window2", { kind: "type", name: "nameInput", text: "Ada" });
+    form.dialogStep("Window2", { kind: "click", name: "okButton" });
     await form.click("ask");
     expect(host.get("answer", "text")).toBe("Ada");
     // The steps were used up: the next dialog has none, and closes with no answer.
@@ -156,7 +156,7 @@ describe("FormDriver", () => {
   });
   test("pointer presses the button it is given; a move reports the buttons held", async () => {
     const host = await startProgramHost(pointerLog(), { fakes: createFakes() });
-    const form = createFormDriver(host, "Form1", raster);
+    const form = createFormDriver(host, "Window1", raster);
     const log = () => String(host.get("log", "text"));
     await form.pointer("pad", "down", 5, 5, "right");
     await form.pointer("pad", "move", 9, 9);

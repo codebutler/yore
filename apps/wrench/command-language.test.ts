@@ -70,9 +70,9 @@ describe("a form's commands and popups (Plan 4)", () => {
     const p = blankProject();
     const form = p.forms[0];
     const code = [
-      'import "gui/form" for Form',
+      'import "gui/toolkit" for Window',
       'import "gui/commands" for CommandRunEvent',
-      "class Form1 is Form {",
+      "class Window1 is Window {",
       "  saveRun(e as CommandRunEvent) {",
       "    var tag = e.command.tag",
       '    save.label = "Saved"',
@@ -98,7 +98,7 @@ describe("a form's commands and popups (Plan 4)", () => {
       wrenchLanguageProvider(() => p),
       "classMembers",
       "a command is a getter typed Command; a popup, one typed Menu requires stable method classMembers",
-    ).classMembers("Form1");
+    ).classMembers("Window1");
     expect(members.find((m) => m.name === "save")).toMatchObject({
       kind: "getter",
       typed: "save: Command",

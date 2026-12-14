@@ -33,6 +33,7 @@ import { WidgetFocusEvent } from "./WidgetFocusEvent.ts";
 import { WidgetHoverChangeEvent } from "./WidgetHoverChangeEvent.ts";
 import { WidgetLinkEvent } from "./WidgetLinkEvent.ts";
 import { WidgetNode } from "../widget-kernel/WidgetNode.ts";
+import { WidgetOwnResizeEvent } from "./WidgetOwnResizeEvent.ts";
 import { WidgetPointerEvent } from "./WidgetPointerEvent.ts";
 import { WidgetResizeEvent } from "./WidgetResizeEvent.ts";
 import { WidgetWheelEvent } from "./WidgetWheelEvent.ts";
@@ -3253,6 +3254,27 @@ export const Widget = defineClass("Widget", {
       "The user clicked the widget (or pressed Enter or Space on it).",
     ),
     DoubleClick: event({ e: t.value(PressSample) }, "The user double-clicked the widget."),
+    OwnClick: event(
+      { e: t.value(PressSample) },
+      "The user clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.",
+    ),
+    OwnDoubleClick: event(
+      { e: t.value(PressSample) },
+      "The user double-clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.",
+    ),
+    OwnMouseDown: event(
+      { e: t.value(MouseSample) },
+      "A mouse button went down directly on this widget (not a descendant, and not during a drag).",
+    ),
+    OwnMouseUp: event(
+      { e: t.value(MouseSample) },
+      "A mouse button came up directly on this widget (not a descendant, and not during a drag).",
+    ),
+    OwnMouseMove: event(
+      { e: t.value(MouseSample) },
+      "The mouse moved directly over this widget (not a descendant, and not during a drag).",
+      { coalesce: {}, docs: "A Wren block hears the newest of a burst of moves." },
+    ),
     RightClick: event(
       { e: t.value(RightClickSample) },
       "The user right-clicked the widget (or pressed the menu key on it).",
@@ -3319,6 +3341,11 @@ export const Widget = defineClass("Widget", {
         coalesce: { per: "id" },
         docs: "A Wren block hears the newest size of each widget in a burst.",
       },
+    ),
+    OwnResize: event(
+      { e: t.value(WidgetOwnResizeEvent) },
+      "This widget's own laid-out size changed (never a descendant's).",
+      { coalesce: { per: "id" }, docs: "A Wren block hears the newest size in a burst." },
     ),
     Drag: event(
       { e: t.value(WidgetDragEvent) },

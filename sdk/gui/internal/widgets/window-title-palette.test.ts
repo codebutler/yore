@@ -103,7 +103,7 @@ test("pressing any window's title opens the palette anchored under it", () => {
   });
   const { host, win, press } = fixture();
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     expect(windowSystem(win).commandPalette()).toBeNull();
     press(1);
     // It opens at once, with no delay.
@@ -178,7 +178,7 @@ test("a document window's title has the chevron's slot only while it shows", () 
 test("an open palette keeps the arrow visible after hover ends", () => {
   const { host, win, hover, chevronShown } = fixture();
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     hover("enter");
     windowSystem(win).openCommandPalette();
     hover("leave");
@@ -201,7 +201,7 @@ test("an open palette keeps the arrow visible after hover ends", () => {
 test("a dialog's title is plain: no chevron, and a press opens nothing", () => {
   const { host, win, title, press } = fixture({ frame: { dialog: "alert" } });
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     const snapshot = widgetKernel(title).snapshot();
     expect(snapshot.state.content.documentTitle).toBeUndefined();
     expect(snapshot.children.map((child) => child.state.content.icon)).not.toContain(
@@ -217,7 +217,7 @@ test("a dialog's title is plain: no chevron, and a press opens nothing", () => {
 test("a double-click closes the palette and leaves a plain window's frame alone", () => {
   const { host, win, press, frameIntents } = fixture();
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     press(1);
     const palette = requiredFixtureValue(
       windowSystem(win).commandPalette(),
@@ -238,7 +238,7 @@ test("a double-click closes the palette and leaves a plain window's frame alone"
 test("a document window's double-click leaves its frame alone (it renames)", () => {
   const { host, win, press, frameIntents } = fixture({ frame: { document: true } });
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     press(1);
     press(2);
     expect(windowSystem(win).commandPalette()).toBeNull();
@@ -252,7 +252,7 @@ test("a document window's double-click leaves its frame alone (it renames)", () 
 test("pressing the title while its palette is open closes it", () => {
   const { host, win, press, pointerDown } = fixture();
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     pointerDown();
     press(1);
     const palette = requiredFixtureValue(
@@ -278,7 +278,7 @@ test("pressing the title while its palette is open closes it", () => {
 test("a title press does nothing while a modal holds the window", () => {
   const { host, win, press, frameIntents } = fixture();
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     let modal = true;
     const unblock = windowSystem(win).blockTitlePress(() => modal);
     press(1);
@@ -304,7 +304,7 @@ test("a palette-opening listener that throws or never settles cannot stop the pa
   const warn = console.warn;
   console.warn = (...args: unknown[]) => void warnings.push(args);
   try {
-    win.setVisibility(true).activate();
+    win.visible(true).activate();
     const system = windowSystem(win);
     const heard: string[] = [];
     system.onPaletteOpening(() => {

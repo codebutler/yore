@@ -15,10 +15,10 @@ import { installSpiedDesktop } from "./spied-desktop.ts";
 import { UiEnvironment } from "../../../platform/ui-environment.ts";
 import { WATCHDOG_MESSAGE } from "../../index.ts";
 
-// `go_Click` / `Form_Click` are wired by name (test-wiring.ts), as the
+// `go_Click` / `Window_Click` are wired by name (test-wiring.ts), as the
 // runtime's own tests do.
-const FORM_CODE = `import "gui/form" for Form
-class Form1 is Form {
+const FORM_CODE = `import "gui/toolkit" for Window
+class Window1 is Window {
 }
 `;
 
@@ -31,10 +31,10 @@ function project() {
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "system/dialog" for Dialog
 import "std/time" for Date
-class Form1 is Form {
+class Window1 is Window {
   go_Click() { Dialog.alert("now %(Date.now().year)") }
 }
 `,
@@ -50,9 +50,9 @@ describe("startProgramHost", () => {
         "f_1",
         setCode(
           blankProject().forms[0].doc,
-          `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+          `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     if (_loaded) Fiber.abort("repeat-load")
     _loaded = true
   }
@@ -63,7 +63,7 @@ class Form1 is Form {
     );
     const host = await startProgramHost(p);
     try {
-      expect(await host.fire("Form", "Load", { arg: null })).toBe(2);
+      expect(await host.fire("Window", "Load", { arg: null })).toBe(2);
       expect(host.vm.errors().some((error) => error.message.includes("repeat-load"))).toBe(true);
       expect(await host.settled()).toBe(0);
     } finally {
@@ -84,13 +84,13 @@ class Form1 is Form {
         },
       },
     });
-    expect(host.shown()).toEqual(["Form1"]);
+    expect(host.shown()).toEqual(["Window1"]);
     const original = host.formWindow();
     expect(original.lifecycle).toBe("mounted");
     expect(widgetKernel(original).environment).toBe(host.environment);
-    expect(host.formBox("Form1")).toBe(original);
-    expect(host.startupForm()).toBe("Form1");
-    const formId = host.formId("Form1");
+    expect(host.formBox("Window1")).toBe(original);
+    expect(host.startupForm()).toBe("Window1");
+    const formId = host.formId("Window1");
     expect(host.controlId("go", formId)).toBe("c_b");
     expect(host.controlId("nope", formId)).toBeNull();
     expect(host.widget("c_b")).toBeInstanceOf(Button);
@@ -105,10 +105,10 @@ class Form1 is Form {
     expect(host.shown()).toEqual([]);
     expect(host.loaded()).toEqual([]);
     expect(original.lifecycle).toBe("disposed");
-    expect(await host.showForm("Form1")).toBe(0);
+    expect(await host.showForm("Window1")).toBe(0);
     expect(host.formWindow()).not.toBe(original);
     expect(host.formWindow().lifecycle).toBe("mounted");
-    expect(host.shown()).toEqual(["Form1"]);
+    expect(host.shown()).toEqual(["Window1"]);
     expect(await host.settled()).toBe(0);
     await host.dispose();
   });
@@ -121,9 +121,9 @@ class Form1 is Form {
         "f_1",
         setCode(
           requireFixture(p.forms[0], "expected p.forms[0]").doc,
-          `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { Forms.Form2.show() }
+          `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { Windows.Window2.show() }
 }
 `,
         ),
@@ -133,10 +133,10 @@ class Form1 is Form {
         "f_2",
         setCode(
           requireFixture(p.forms[1], "expected p.forms[1]").doc,
-          `import "gui/form" for Form
+          `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form2 is Form {
-  Form_Load() {
+class Window2 is Window {
+  Window_Load() {
     Timers.every(100) { System.print("detail tick") }
   }
 }
@@ -151,13 +151,13 @@ class Form2 is Form {
         );
         expect(timer).toBeDefined();
         expect(timer.formId).toBe("f_2");
-        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
-        expect(await host.close("Form1")).toBe(0);
-        expect(host.formWindow("Form2").lifecycle).toBe("mounted");
+        expect(host.formWindow("Window2").lifecycle).toBe("mounted");
+        expect(await host.close("Window1")).toBe(0);
+        expect(host.formWindow("Window2").lifecycle).toBe("mounted");
         expect(host.fakes.timers.list()).toHaveLength(1);
         expect(await host.tick(timer.id)).toBe(0);
         expect(host.vm.output()).toBe("detail tick\n");
-        expect(await host.close("Form2")).toBe(0);
+        expect(await host.close("Window2")).toBe(0);
         // The fake keeps its manually driven timer entry; the owned callback
         // must have been released when its form closed.
         expect(await host.tick(timer.id)).toBe(0);
@@ -205,9 +205,9 @@ class Form2 is Form {
         "f_1",
         setCode(
           main,
-          `import "gui/form" for Form
+          `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Form {
+class Window1 is Window {
   partChanged(e) { Timers.every(100) { System.print("main tick") } }
 }
 `,
@@ -218,26 +218,26 @@ class Form1 is Form {
         "f_2",
         setCode(
           requireFixture(p.forms[1], "expected p.forms[1]").doc,
-          `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { Forms.Form1.part.fire() }
+          `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { Windows.Window1.part.fire() }
 }
 `,
         ),
       );
       const host = await startProgramHost(wireByName(p), { thread });
       try {
-        expect(await host.showForm("Form2")).toBe(0);
+        expect(await host.showForm("Window2")).toBe(0);
         const timer = requireFixture(
           host.fakes.timers.list()[0],
           "expected host.fakes.timers.list()[0]",
         );
         expect(timer).toBeDefined();
         expect(timer.formId).toBe("f_1");
-        expect(await host.close("Form2")).toBe(0);
+        expect(await host.close("Window2")).toBe(0);
         expect(await host.tick(timer.id)).toBe(0);
         expect(host.vm.output()).toBe("main tick\n");
-        expect(await host.close("Form1")).toBe(0);
+        expect(await host.close("Window1")).toBe(0);
         expect(await host.tick(timer.id)).toBe(0);
         expect(host.vm.output()).toBe("main tick\n");
       } finally {
@@ -286,8 +286,8 @@ class Form2 is Form {
   test("ending the sandbox disposes a loaded form that was never shown", async () => {
     const host = await startProgramHost(addForm(blankProject(), "f_2").project);
     try {
-      expect(await host.vm.interpret("Forms.Form2.load()")).toBe(0);
-      const unshown = host.formWindow("Form2");
+      expect(await host.vm.interpret("Windows.Window2.load()")).toBe(0);
+      const unshown = host.formWindow("Window2");
       expect(unshown.lifecycle).toBe("detached");
       expect(unshown.isVisible()).toBe(false);
       await host.dispose();
@@ -305,24 +305,24 @@ class Form2 is Form {
           "f_1",
           setCode(
             blankProject().forms[0].doc,
-            `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("loaded") }
+            `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("loaded") }
 }
 `,
           ),
         ),
       );
     const stopped = await startProgramHost(withLoad(), {
-      startup: { form: "Form1" },
+      startup: { form: "Window1" },
       stopBeforeLoad: true,
     });
     expect(stopped.vm.output()).toBe("");
     expect(stopped.shown()).toEqual([]);
     await stopped.dispose();
-    const normal = await startProgramHost(withLoad(), { startup: { form: "Form1" } });
+    const normal = await startProgramHost(withLoad(), { startup: { form: "Window1" } });
     expect(normal.vm.output()).toBe("loaded\n");
-    expect(normal.shown()).toEqual(["Form1"]);
+    expect(normal.shown()).toEqual(["Window1"]);
     await normal.dispose();
   });
 
@@ -385,9 +385,9 @@ class Form1 is Form {
         "f_1",
         setCode(
           blankProject().forms[0].doc,
-          `import "gui/form" for Form
-class Form1 is Form {
-  Form_Click() {
+          `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Click() {
     while (true) {}
   }
 }
@@ -404,7 +404,7 @@ class Form1 is Form {
         },
       },
     });
-    expect(await host.fire("Form", "Click")).not.toBe(0);
+    expect(await host.fire("Window", "Click")).not.toBe(0);
     await host.dispose();
   }, 10000);
 
@@ -416,11 +416,11 @@ class Form1 is Form {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
 import "std/timers" for Timers
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Timers.after(1000) {
       System.print("timer entered")
       while (true) {}
@@ -430,7 +430,7 @@ class Form1 is Form {
     System.print("sleeping")
     Time.sleep(500)
   }
-  Form_Click() { System.print("later") }
+  Window_Click() { System.print("later") }
 }
 `,
     );
@@ -472,7 +472,7 @@ class Form1 is Form {
       expect(host.vm.errors().filter((error) => error.message === WATCHDOG_MESSAGE)).toHaveLength(
         1,
       );
-      await host.fire("Form", "Click");
+      await host.fire("Window", "Click");
       expect(host.vm.output()).toContain("later\n");
     } finally {
       await host.dispose();
@@ -487,10 +487,10 @@ class Form1 is Form {
         "f_1",
         setCode(
           blankProject().forms[0].doc,
-          `import "gui/form" for Form
+          `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Timers.after(10) { System.print("late") }
     Fiber.abort("no")
   }
@@ -508,7 +508,7 @@ class Form1 is Form {
     const broken = replaceForm(
       blankProject(),
       "f_1",
-      setCode(blankProject().forms[0].doc, "class Form1 is {"),
+      setCode(blankProject().forms[0].doc, "class Window1 is {"),
     );
     {
       expect(startProgramHost(broken, { fakes })).rejects.toThrow("did not compile");
@@ -527,10 +527,9 @@ class Form1 is Form {
           "f_1",
           setCode(
             blankProject().forms[0].doc,
-            `import "gui/form" for Form
-import "gui/toolkit" for Window
-class Form1 is Form {
-  Form_Click() { Window.new().title("Mine").show() }
+            `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Click() { Window.new().title("Mine").show() }
 }
 `,
           ),
@@ -544,7 +543,7 @@ class Form1 is Form {
         .show(null, undefined, undefined, undefined, desktop.environment);
       expect(desktop.windows.presented.map((w) => w.request.title)).toEqual(["Theirs"]);
       // The program's own is the host's, and never reaches the desktop.
-      expect(await host.fire("Form", "Click")).toBe(0);
+      expect(await host.fire("Window", "Click")).toBe(0);
       expect(host.windows.map((w) => w.request.title)).toEqual(["Mine"]);
       expect(desktop.windows.presented.map((w) => w.request.title)).toEqual(["Theirs"]);
       await host.dispose();
@@ -567,12 +566,11 @@ class Form1 is Form {
           "f_1",
           setCode(
             withButton,
-            `import "gui/form" for Form
-import "gui/toolkit" for Window, SplitView, Box
+            `import "gui/toolkit" for Window, SplitView, Box
 import "gui/pictures" for Image
 import "gui/lists" for FileList
-class Form1 is Form {
-  Form_Click() {
+class Window1 is Window {
+  Window_Click() {
     var split = SplitView.new(Box.new(), Box.new(), {"persistKey": "probe", "persistShown": true})
     var list = FileList.new("/Home/Documents")
     Window.new().title("Mine").children([split, list, Image.new().file("/Home/Documents/a.png")]).show()
@@ -592,7 +590,7 @@ class Form1 is Form {
       expect(control.hostServices?.dockFloat).toBeUndefined();
       // Measured as a code-built window's widgets are: an empty box, no error.
       expect(host.widget("go").measure().width).toBe(0);
-      expect(await host.fire("Form", "Click")).toBe(0);
+      expect(await host.fire("Window", "Click")).toBe(0);
       const shown = host.windows.at(0);
       expect(shown?.request.title).toBe("Mine");
       // Mounted in the sandbox, which reads the fake's files and keeps the
@@ -634,11 +632,10 @@ class Form1 is Form {
           "f_1",
           setCode(
             withButton,
-            `import "gui/form" for Form
-import "gui/toolkit" for Toolkit, Text, Window
+            `import "gui/toolkit" for Toolkit, Text, Window
 import "gui/floating" for Surface, Popover
-class Form1 is Form {
-  Form_Click() {
+class Window1 is Window {
+  Window_Click() {
     var anchor = Text.new("anchor")
     Window.new().title("A").children([anchor]).show()
     var at = {"left": 0, "top": 0, "right": 1, "bottom": 1}
@@ -655,7 +652,7 @@ class Form1 is Form {
       );
       const host = await startProgramHost(p, { refuseUnfaked: "desktop" });
       const before = host.environment.mountedRoots;
-      expect(await host.fire("Form", "Click")).toBe(0);
+      expect(await host.fire("Window", "Click")).toBe(0);
       // The window, and five floating surfaces, each a root of the sandbox.
       expect(host.environment.mountedRoots).toBe(before + 6);
       expect(desktop.renderer.mounts).toEqual([]);
@@ -683,9 +680,9 @@ class Form1 is Form {
           "f_1",
           setCode(
             blankProject().forms[0].doc,
-            `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { Fiber.abort("load broke") }
+            `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { Fiber.abort("load broke") }
 }
 `,
           ),
@@ -752,11 +749,11 @@ class Form1 is Form {
         "f_1",
         setCode(
           blankProject().forms[0].doc,
-          `import "gui/form" for Form
+          `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/scripting/apps" for Apps
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Timers.after(10) { System.print("late") }
     Apps.tell("never", "answers", null)
   }
@@ -801,7 +798,7 @@ class Form1 is Form {
     // Running: the abort disposes it.
     const running = new AbortController();
     const host = await startProgramHost(project(), { signal: running.signal });
-    expect(host.shown()).toEqual(["Form1"]);
+    expect(host.shown()).toEqual(["Window1"]);
     running.abort();
     await host.dispose();
   }, 10000);
@@ -831,10 +828,10 @@ class Form1 is Form {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "gui/drawing" for Paint
-class Form1 is Form {
-  Form_Load() { gone.visible = false }
+class Window1 is Window {
+  Window_Load() { gone.visible = false }
   board_Paint(e) { e.painter.drawCircle(1, 2, 3, Paint.new()) }
 }
 `,
@@ -849,7 +846,7 @@ class Form1 is Form {
       },
     });
     try {
-      const frame = await host.formSnapshot("Form1");
+      const frame = await host.formSnapshot("Window1");
       expect([frame.width, frame.height]).toEqual([doc.form.width, doc.form.height]);
       const ops = frame.commands.map((c) =>
         c.op === "translate" ? `translate ${String(c.x)},${String(c.y)}` : c.op,
@@ -888,10 +885,10 @@ class Form1 is Form {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "gui/drawing" for Paint
-class Form1 is Form {
-  Form_Load() { board.backing(40, 30) }
+class Window1 is Window {
+  Window_Load() { board.backing(40, 30) }
   board_Paint(e) { e.painter.drawCircle(1, 2, 3, Paint.new()) }
 }
 `,
@@ -906,7 +903,7 @@ class Form1 is Form {
       },
     });
     try {
-      const frame = await host.formSnapshot("Form1");
+      const frame = await host.formSnapshot("Window1");
       expect(frame.commands[0]).toEqual({ op: "clear", color: "accent" });
       expect(frame.commands.find((c) => c.op === "scale")).toMatchObject({ x: 2, y: 2 });
       expect(frame.commands.find((c) => c.op === "drawCircle")).toMatchObject({ radius: 3 });
@@ -927,8 +924,8 @@ class Form1 is Form {
     });
     try {
       {
-        expect(host.formSnapshot("Form1")).rejects.toThrow(
-          'Form1 has nothing a snapshot can draw: only a Canvas or a Shape is drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
+        expect(host.formSnapshot("Window1")).rejects.toThrow(
+          'Window1 has nothing a snapshot can draw: only a Canvas or a Shape is drawn. Snapshot a Canvas instead: Snapshot.of(form.paint("canvas1")).',
         );
         await Promise.resolve();
       }
@@ -948,11 +945,11 @@ describe("startProgramHost with debug", () => {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
 import "std/timers" for Timers
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     Timers.after(1000) {
       Fiber.abort("tick failed")
     }
@@ -973,7 +970,7 @@ class Form1 is Form {
     return wireByName(replaceForm(p, "f_1", doc));
   }
 
-  // Lines of Form1's own code: go_Click's body is 4–6, bad_Click is 8.
+  // Lines of Window1's own code: go_Click's body is 4–6, bad_Click is 8.
   function debugProject() {
     const p = blankProject();
     let doc = p.forms[0].doc;
@@ -984,8 +981,8 @@ class Form1 is Form {
       doc = addControl(doc, "Button", { rect: { x: 10, y, width: 80, height: 24 }, id, name }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   go_Click() {
     var n = 41
     n = n + 1

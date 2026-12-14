@@ -13,7 +13,7 @@ import * as D from "./index.ts";
 import { wrapCommand } from "../../gui/commands/host.ts";
 import { wrapWidget } from "../../gui/toolkit/host.ts";
 
-export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => {
+export const membersTestWindow = (o: M.TestWindow): ClassImpl<typeof D.TestWindow> => {
   return {
     props: {
       name: { get: () => o.name },
@@ -76,7 +76,7 @@ export const membersTestForm = (o: M.TestForm): ClassImpl<typeof D.TestForm> => 
     events: {},
   };
 };
-export const wrapTestForm = handleClass(D.TestForm, M.TestForm, membersTestForm);
+export const wrapTestWindow = handleClass(D.TestWindow, M.TestWindow, membersTestWindow);
 export const membersTestFrame = (o: M.TestFrame): ClassImpl<typeof D.TestFrame> => {
   return {
     props: {
@@ -123,8 +123,8 @@ export const membersTestApp = (o: M.TestApp): ClassImpl<typeof D.TestApp> => {
     props: {},
     methods: {
       open: async (a, _c) => {
-        const r = await o.open(a.form);
-        return wrapTestForm.wrap(r);
+        const r = await o.open(a.name);
+        return wrapTestWindow.wrap(r);
       },
     },
     events: {},
@@ -352,11 +352,11 @@ export const bindings: readonly ServiceBinding[] = [
     statics: {
       start: async (_a, _c) => {
         const r = await M.TestRun.start();
-        return wrapTestForm.wrap(r);
+        return wrapTestWindow.wrap(r);
       },
       open: async (a, _c) => {
-        const r = await M.TestRun.open(a.form);
-        return wrapTestForm.wrap(r);
+        const r = await M.TestRun.open(a.name);
+        return wrapTestWindow.wrap(r);
       },
       terminal: async (_a, _c) => {
         const r = await M.TestRun.terminal();
@@ -364,7 +364,7 @@ export const bindings: readonly ServiceBinding[] = [
       },
     },
   }),
-  constructorsOf(D.TestForm, {}),
+  constructorsOf(D.TestWindow, {}),
   constructorsOf(D.TestFrame, {}),
   implement(D.Snapshot, {
     statics: {
@@ -372,7 +372,7 @@ export const bindings: readonly ServiceBinding[] = [
         const r = M.Snapshot.of(
           wrapTestFrame.is(a.target)
             ? wrapTestFrame.unwrap(a.target)
-            : wrapTestForm.unwrap(a.target),
+            : wrapTestWindow.unwrap(a.target),
         );
         return wrapSnapshotMatch.wrap(r);
       },

@@ -8,7 +8,7 @@
 
 import { findClass, FORM_OBJECT, outline } from "./code-model.ts";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
-import type { FormDoc } from "./form-model.ts";
+import type { WindowDoc } from "./form-model.ts";
 import { FORM_EVENTS } from "./prelude.ts";
 import type { ProjectDoc } from "./project-model.ts";
 
@@ -16,7 +16,7 @@ const SHAPE = /^([A-Za-z_][A-Za-z0-9]*)_([A-Z][A-Za-z0-9]*)$/;
 
 /** `doc` with each `<object>_<Event>` method of its class wired to that
  *  object's event (`Form` is the form), unless the event is wired already. */
-export function wireFormByName(doc: FormDoc): FormDoc {
+export function wireFormByName(doc: WindowDoc): WindowDoc {
   const cls = findClass(outline(doc.code), doc.form.name);
   if (!cls) return doc;
   let form = doc.form;

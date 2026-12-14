@@ -33,7 +33,7 @@ function codeProgram(body: string) {
   return setModuleCode(
     codeOnlyProject(),
     "m_main",
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "system/program" for Program
 import "system/scripting/apps" for Apps
 class Main {
@@ -42,7 +42,7 @@ class Main {
   static allow=(value) { __allow = value }
   static run() {
     Program.onLaunch { System.print("launch heard") }
-    __form = Form.new().title("Code Form")
+    __form = Window.new().title("Code Form")
     ${body}
     __form.show()
   }
@@ -57,10 +57,10 @@ function twoForms(unload = "") {
     "f_1",
     setCode(
       strictFixture(p.forms[0], "expected p.forms[0]").doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "system/scripting/apps" for Apps
-class Form1 is Form {
-  Form_Unload() {
+class Window1 is Window {
+  Window_Unload() {
     ${unload}
   }
 }`,
@@ -277,11 +277,11 @@ class Main {
     const first = await startProgramHost(twoForms(), { thread, endWhenClosed: true });
     const second = await startProgramHost(twoForms(), { thread, endWhenClosed: true });
     try {
-      expect(await first.showForm("Form2")).toBe(0);
-      expect(await first.close("Form1")).toBe(0);
+      expect(await first.showForm("Window2")).toBe(0);
+      expect(await first.close("Window1")).toBe(0);
       expect(first.environment.disposed).toBe(false);
-      expect(first.shown()).toEqual(["Form2"]);
-      expect(await first.close("Form2")).toBe(0);
+      expect(first.shown()).toEqual(["Window2"]);
+      expect(await first.close("Window2")).toBe(0);
       expect(first.environment.disposed).toBe(true);
       expect(second.environment.disposed).toBe(false);
       expect(await second.vm.interpret('System.print("still alive")')).toBe(0);
@@ -296,7 +296,7 @@ class Main {
     const entered = Promise.withResolvers<undefined>();
     const release = Promise.withResolvers<null>();
     const host = await startProgramHost(
-      twoForms('Apps.tell("end-probe", "hold", null)\n    Forms.Form2.show()'),
+      twoForms('Apps.tell("end-probe", "hold", null)\n    Windows.Window2.show()'),
       {
         thread,
         endWhenClosed: true,
@@ -306,15 +306,15 @@ class Main {
         },
       },
     );
-    const closing = host.close("Form1");
+    const closing = host.close("Window1");
     try {
       await entered.promise;
       expect(host.environment.disposed).toBe(false);
       release.resolve(null);
       expect(await closing).toBe(0);
-      expect(host.shown()).toEqual(["Form2"]);
+      expect(host.shown()).toEqual(["Window2"]);
       expect(host.environment.disposed).toBe(false);
-      expect(await host.close("Form2")).toBe(0);
+      expect(await host.close("Window2")).toBe(0);
       expect(host.environment.disposed).toBe(true);
     } finally {
       release.resolve(null);
@@ -336,18 +336,18 @@ class Main {
     });
     const active = host.vm.interpret(`import "system/scripting/apps" for Apps
 Apps.tell("end-probe", "hold", null)
-Forms.Form2.show()`);
+Windows.Window2.show()`);
     await entered.promise;
     const queued = host.vm.interpret('System.print("queued after wait")');
     try {
-      expect(await host.close("Form1")).toBe(0);
+      expect(await host.close("Window1")).toBe(0);
       expect(host.environment.disposed).toBe(false);
       release.resolve(null);
       expect(await active).toBe(0);
       expect(await queued).toBe(0);
-      expect(host.shown()).toEqual(["Form2"]);
+      expect(host.shown()).toEqual(["Window2"]);
       expect(host.vm.output()).toBe("queued after wait\n");
-      expect(await host.close("Form2")).toBe(0);
+      expect(await host.close("Window2")).toBe(0);
       expect(host.environment.disposed).toBe(true);
     } finally {
       release.resolve(null);

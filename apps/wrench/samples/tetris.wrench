@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Tetris
   description: Seven-bag falling blocks with hold, ghost, next preview and classic line scoring.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Tetris
       width: 420
       height: 560
@@ -171,8 +171,7 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for KeySample, PressSample, Button
+      import "gui/toolkit" for KeySample, PressSample, Button, Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/pictures" for Canvas, CanvasPaintEvent
       import "gui/drawing" for Paint, Painter
       import "std/color" for Color
@@ -184,7 +183,7 @@ forms:
 
       // The board stores 0 for empty, or one of the seven piece numbers.
       // Coordinates inside a piece are encoded as y * 4 + x.
-      class Tetris is Form {
+      class Tetris is Window {
         _well as List(of Num)
         _shapes as List(of List(of Num))
         _colors as List(of Color)
@@ -212,7 +211,7 @@ forms:
         _music as Bool
         _musicPaused as Bool
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _shapes = [
             [4, 5, 6, 7],       // I
             [1, 2, 5, 6],       // O
@@ -269,7 +268,7 @@ forms:
           board.refresh()
         }
 
-        formUnload(e as FormUnloadEvent) {
+        formUnload(e as WindowUnloadEvent) {
           if (_synth != null) _synth.close()
         }
 

@@ -1265,6 +1265,30 @@ test("maximize: a size asked for while the OS animates the zoom ends the animati
   }
 });
 
+test("maximize: a zoom that only moves the window draws at once, with no step to wait for", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // Already the usable area's size, somewhere else.
+    a.setGeometry({ width: USABLE.width, height: USABLE.height });
+    await s.settle(60);
+    expect(osA.rect).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.rectAnimates = true;
+    const frames = osA.presents;
+    const asked = osA.ops.length;
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.slice(asked).some((op) => op.startsWith("animate rect "))).toBe(true);
+    // The maximized frame is drawn before any step: the OS only moves it.
+    expect(osA.presents).toBeGreaterThan(frames);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("a resize: a size handler that throws is reported, and the other windows and handlers go on", async () => {
   const s = standalone();
   const reported: unknown[] = [];

@@ -349,6 +349,13 @@ export function createNativeWindowHost(
     return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
   }
 
+  /** Whether giving the OS window `rect` changes its size, not only its
+   *  place (a zoom that only moves it has no step to wait for). */
+  function changesSize(record: WindowRecord, rect: NativeScreenRect): boolean {
+    const next = screenRect(rect);
+    return next.width !== record.screen.width || next.height !== record.screen.height;
+  }
+
   /** A step the OS reported took the window where it was animating to. */
   function arrived(record: WindowRecord) {
     if (record.animatingTo && sameRect(record.animatingTo, record.screen))
@@ -987,7 +994,8 @@ export function createNativeWindowHost(
         const { usable } = os.displayBounds();
         // Growing, Yore's frame is already laid out at the far end, so what
         // each step uncovers is built before the step shows it.
-        if (setRect(record, usable, true)) render.stepping(win);
+        const resized = changesSize(record, usable);
+        if (setRect(record, usable, true) && resized) render.stepping(win);
       } else {
         zoom = true;
         // Back where it was, unless Yore moved it meanwhile.
@@ -1006,7 +1014,8 @@ export function createNativeWindowHost(
         const target = record.modal
           ? centredOn(record.modal.display, size)
           : { x: place.x, y: place.y, ...size };
-        if (setRect(record, target, zoom)) {
+        const resized = changesSize(record, target);
+        if (setRect(record, target, zoom) && resized) {
           // Shrinking, Yore's frame goes back to the size the window still
           // has and follows each step from there (`observeSize`): left at
           // the far end, what the window shows on the way would be only

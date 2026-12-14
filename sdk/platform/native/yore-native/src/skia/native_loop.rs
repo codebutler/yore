@@ -210,6 +210,7 @@ use std::cell::Cell;
 use std::ffi::{CStr, c_char};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use super::sdl::{SDL_AddEventWatch, SDL_Event, SDL_RemoveEventWatch};
 use crate::macos::script_guard;
 
 type CFRef = *mut c_void;
@@ -263,14 +264,6 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" {
-    fn SDL_AddEventWatch(
-        filter: extern "C" fn(*mut c_void, *mut c_void) -> bool,
-        userdata: *mut c_void,
-    ) -> bool;
-    fn SDL_RemoveEventWatch(
-        filter: extern "C" fn(*mut c_void, *mut c_void) -> bool,
-        userdata: *mut c_void,
-    );
     fn SDL_UpdateJoysticks();
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
 }
@@ -341,7 +334,7 @@ pub(crate) fn sdl_quitting() {
 
 /// SDL's event watch (any thread). The generation moves before the flag is
 /// set, so `sdl_drained` never clears a flag for an event it did not see.
-extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
+unsafe extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut SDL_Event) -> bool {
     SDL_GEN.fetch_add(1, Ordering::AcqRel);
     INPUT_GEN.fetch_add(1, Ordering::AcqRel);
     SDL_QUEUED.store(true, Ordering::Release);
@@ -351,13 +344,13 @@ extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
 /// Watches SDL's queue while an app (and so SDL) is live.
 fn watch_sdl() {
     if super::metal::live_input().is_some() && !SDL_WATCHING.swap(true, Ordering::AcqRel) {
-        unsafe { SDL_AddEventWatch(sdl_queued, std::ptr::null_mut()) };
+        unsafe { SDL_AddEventWatch(Some(sdl_queued), std::ptr::null_mut()) };
     }
 }
 
 fn unwatch_sdl() {
     if SDL_WATCHING.swap(false, Ordering::AcqRel) {
-        unsafe { SDL_RemoveEventWatch(sdl_queued, std::ptr::null_mut()) };
+        unsafe { SDL_RemoveEventWatch(Some(sdl_queued), std::ptr::null_mut()) };
     }
     SDL_QUEUED.store(false, Ordering::Release);
 }

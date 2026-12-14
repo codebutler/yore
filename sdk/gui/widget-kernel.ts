@@ -2063,10 +2063,13 @@ export class WidgetNode {
           if (child.parent !== this) continue;
           if ((this._root ?? this._detachedRoot)?.cancelInput(child)) batch.admitted.clear();
         }
+        // Focus-loss callbacks may synchronously remove, reparent, or dispose
+        // children (or this parent). Recheck ownership before detaching.
+        if (!live(this)) return this;
         const detached: WidgetNode[] = [];
         let kept = 0;
         for (const child of this.childNodes) {
-          if (removingSet.has(child)) detached.push(child);
+          if (removingSet.has(child) && child.parent === this) detached.push(child);
           else this.childNodes[kept++] = child;
         }
         if (detached.length) {
@@ -2074,6 +2077,7 @@ export class WidgetNode {
           this.childNodes.length = kept;
           const detachedRoot = this._root ?? this._detachedRoot;
           for (const child of detached) {
+            if (child.parent !== this) continue;
             bumpAttachmentGeneration(child);
             child.parent = null;
             setDetachedRoot(child, detachedRoot);

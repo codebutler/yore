@@ -4633,3 +4633,28 @@ test("a children patch sends a child nothing changed as the snapshot it was", ()
   expect(fourth.children[1]).toBe(third[1]);
   mounted.dispose();
 });
+
+test("batched replaceChildren rechecks child parent after cancelInput focus-loss callbacks", () => {
+  const renderer = new RecordingRenderer();
+  const a = new WidgetNode("button");
+  const b = new WidgetNode("button");
+  const c = new WidgetNode("button");
+  const source = new WidgetNode("column").append(a).append(b).append(c);
+  const target = new WidgetNode("column");
+  const root = new WidgetNode("column").append(source).append(target);
+  const mounted = root.mount(renderer, "replace-children-reparent");
+  // Focus-loss during batched removal of [a, b] re-parents `a` into `target`.
+  a.onFocusEvent((event) => {
+    if (!event.focused) target.append(a);
+  });
+  renderer.mounts[0].inputs.observeFocus({ id: a.id, focused: true });
+
+  source.replaceChildren([c]);
+  expect(a.parent).toBe(target);
+  expect(a.lifecycle).toBe("mounted");
+  expect(target.childNodes).toEqual([a]);
+  expect(b.parent).toBeNull();
+  expect(b.lifecycle).toBe("detached");
+  expect(source.childNodes).toEqual([c]);
+  mounted.dispose();
+});

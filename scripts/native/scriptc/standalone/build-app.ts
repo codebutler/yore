@@ -258,7 +258,10 @@ export function packagedResourceRootLines(): string[] {
  *  from the checkout by the repository's route (yoga/library.ts) unless
  *  `--yoga <libyore-yoga.dylib>` names a build, which must match the
  *  checkout. `--yoga-source <archive>` gives the route Yoga's pinned source
- *  archive the first time. What remains are the positional arguments. */
+ *  archive the first time. `--loop appkit` (with `--bun`) bakes
+ *  `YORE_NATIVE_LOOP=appkit` into the app and refuses a Bun without the
+ *  idle-wait hook (vendor/bun/README.md). What remains are the positional
+ *  arguments. */
 function bundleFlags(args: readonly string[]) {
   const rest: string[] = [];
   const flags: {
@@ -270,12 +273,17 @@ function bundleFlags(args: readonly string[]) {
     version?: string;
     bun: boolean;
     aot: boolean;
+    loop?: "appkit";
   } = { bun: false, aot: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--bun") flags.bun = true;
     else if (arg === "--aot") flags.aot = true;
-    else if (arg === "--version") {
+    else if (arg === "--loop") {
+      const value = args[++i];
+      if (value !== "appkit") throw new Error("--loop takes appkit (the default loop polls)");
+      flags.loop = value;
+    } else if (arg === "--version") {
       const value = args[++i];
       if (!value) throw new Error("--version needs a version");
       flags.version = value;
@@ -292,6 +300,7 @@ function bundleFlags(args: readonly string[]) {
   if (flags.bundle && !flags.library) throw new Error("--bundle needs --library");
   if (flags.bun && !flags.bundle) throw new Error("--bun builds a bundle: give --bundle");
   if (flags.aot && !flags.bun) throw new Error("--aot is a Bun build: give --bun");
+  if (flags.loop && !flags.bun) throw new Error("--loop appkit is a Bun build: give --bun");
   if (flags.yoga && !flags.bun) throw new Error("--yoga is for a Bun build: give --bun");
   if (flags.yogaSource && (!flags.bun || flags.yoga))
     throw new Error("--yoga-source is for a Bun build's own native Yoga: give --bun, not --yoga");
@@ -304,7 +313,7 @@ function bundleFlags(args: readonly string[]) {
  *  and its Wren worker. */
 export async function mainEntrySource(
   written: WrittenPackage,
-  { bun }: { bun: boolean },
+  { bun, loop }: { bun: boolean; loop?: "appkit" },
 ): Promise<string> {
   const wren = written.kind === "wap";
   const bindings = [
@@ -316,6 +325,9 @@ export async function mainEntrySource(
   ];
   return bun
     ? [
+        // The loop's mode (`--loop appkit`), before the macOS loop's module
+        // reads it; the environment may still choose another.
+        ...(loop ? [`process.env["YORE_NATIVE_LOOP"] ??= ${JSON.stringify(loop)};`] : []),
         // The resource root is set from the bundle's Contents/Resources/app
         // before any module that reads it loads.
         ...packagedResourceRootLines(),
@@ -406,7 +418,12 @@ export function installedNodeTypes(dir: string): boolean {
 
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
-async function writeSource(id: string, destination: string, bun: boolean) {
+async function writeSource(
+  id: string,
+  destination: string,
+  bun: boolean,
+  loop: "appkit" | undefined,
+) {
   const source = join(resolve(destination), "source");
   mkdirSync(source, { recursive: true });
   // ScriptC starts declaration lookup at the generated entry. An external
@@ -447,7 +464,7 @@ async function writeSource(id: string, destination: string, bun: boolean) {
         JSON.stringify(fileURLToPath(new URL("./wren-worker.ts", import.meta.url))) +
         ";\n",
     );
-  writeFileSync(entry, await mainEntrySource(selected, { bun }));
+  writeFileSync(entry, await mainEntrySource(selected, { bun, ...(loop ? { loop } : {}) }));
   writeFileSync(
     join(source, "tsconfig.json"),
     JSON.stringify({
@@ -463,6 +480,21 @@ async function writeSource(id: string, destination: string, bun: boolean) {
  *  `--aot` there would quietly build a JIT executable. */
 export function bunCompilesAheadOfTime(buildHelp: string): boolean {
   return /^\s*--aot\s/m.test(buildHelp);
+}
+
+/** The runtime export the AppKit loop installs its idle wait through
+ *  (native_loop.rs `HOOK`; the codebutler/bun fork's). */
+export const IDLE_WAIT_HOOK = "_us_loop_set_idle_wait_v2";
+
+/** Whether `dyld_info -exports` output lists the idle-wait hook. `nm` sees
+ *  nothing in a stripped release Bun; the export trie is what dlsym reads. */
+export function exportsIdleWaitHook(exports: string): boolean {
+  return exports.split("\n").some((line) => line.trim().split(/\s+/).at(-1) === IDLE_WAIT_HOOK);
+}
+
+/** Whether the Bun at `bin` exports the idle-wait hook. */
+function bunHasIdleWaitHook(bin: string): boolean {
+  return exportsIdleWaitHook(execFileSync("dyld_info", ["-exports", bin], { encoding: "utf8" }));
 }
 
 /** Compiles `entry` with Bun into the executable `out`; its modules read
@@ -524,7 +556,20 @@ export async function buildApp(id: string, args: string[]) {
       flags.yoga ??
       (await preparedYogaLibrary(flags.yogaSource ? { source: flags.yogaSource } : {}));
   }
-  const { resources, entry, wren, assets } = await writeSource(id, destination, flags.bun);
+  // The executable embeds the Bun running this build: its loop can sleep in
+  // AppKit only if that Bun has the idle-wait hook. Checked before the long
+  // compile; never a silent fallback.
+  if (flags.bun && !bunHasIdleWaitHook(process.execPath)) {
+    const why = `Bun ${Bun.version} (${process.execPath}) has no ${IDLE_WAIT_HOOK}: the app's loop will poll. Build with vendor/bun/build.sh's Bun (vendor/bun/README.md).`;
+    if (flags.loop) throw new Error(`--loop appkit: ${why}`);
+    console.error(`[build-app] WARNING: ${why}`);
+  }
+  const { resources, entry, wren, assets } = await writeSource(
+    id,
+    destination,
+    flags.bun,
+    flags.loop,
+  );
   const executable = join(resolve(destination), id);
   if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
   else
@@ -546,6 +591,8 @@ export async function buildApp(id: string, args: string[]) {
       ...(yoga ? { yoga } : {}),
       out: flags.bundle,
       ...(version ? { version } : {}),
+      // Which Bun the executable embeds, for anyone reading the bundle.
+      ...(flags.bun ? { info: { YoreBunRevision: Bun.revision } } : {}),
     });
 }
 

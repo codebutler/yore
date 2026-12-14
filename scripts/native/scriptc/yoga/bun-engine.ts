@@ -197,7 +197,7 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
   type LengthSetters = {
     readonly points: (ptr: NativePointer, v: number) => void;
     readonly percent: (ptr: NativePointer, v: number) => void;
-    readonly keywords: Readonly<Record<string, ((ptr: NativePointer) => void) | undefined>>;
+    readonly keywords: Readonly<Record<string, (ptr: NativePointer) => void>>;
   };
   const bindLength = (family: LengthFamily): LengthSetters => {
     const points = symbols[`YGNodeStyleSet${family}`] as
@@ -207,12 +207,13 @@ export function bunYogaEngine(path: string): LayoutYogaEngine {
       | ((ptr: NativePointer, v: number) => void)
       | undefined;
     if (!points || !percent) throw new Error(`Yoga length symbols for ${family} are not declared`);
-    const keywords: Record<string, ((ptr: NativePointer) => void) | undefined> = {};
+    const keywords: Record<string, (ptr: NativePointer) => void> = {};
     for (const [key, suffix] of Object.entries(KEYWORDS)) {
       if (suffix === "Auto" && family.startsWith("M")) continue;
-      keywords[key] = symbols[`YGNodeStyleSet${family}${suffix}`] as
-        | ((ptr: NativePointer) => void)
-        | undefined;
+      const symbolName = `YGNodeStyleSet${family}${suffix}`;
+      const fn = symbols[symbolName] as ((ptr: NativePointer) => void) | undefined;
+      if (!fn) throw new Error(`Yoga symbol ${symbolName} is not declared`);
+      keywords[key] = fn;
     }
     return { points, percent, keywords };
   };

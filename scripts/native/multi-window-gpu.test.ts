@@ -295,41 +295,78 @@ async function drawUntil(
   }
 }
 
-gpuTest("a rect asked for while AppKit animates the window's frame ends the animation there", async () => {
-  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
-  try {
-    const app = owner.createApp(5);
+gpuTest(
+  "a rect asked for while AppKit animates the window's frame ends the animation there",
+  async () => {
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
     try {
-      for (const ask of ["rect", "size"] as const) {
-        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+      const app = owner.createApp(5);
+      try {
+        for (const ask of ["rect", "size"] as const) {
+          const red = app.createWindow({ width: 300, height: 200, borderless: true });
+          const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+          await presentColor(owner, red, [255, 0, 0]);
+          const start = red.screenRect();
+          red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+          await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+          await presentColor(owner, red, [255, 0, 0]);
+          // Part of the way, a rect of its own (a Tile, a frame drag) or a size
+          // (an edge drag).
+          const asked =
+            ask === "rect"
+              ? { x: start.x + 30, y: start.y + 20, width: 260, height: 180 }
+              : { ...red.screenRect(), width: 260, height: 180 };
+          if (ask === "rect") red.setRect(asked);
+          else red.resize(asked.width, asked.height);
+          expect(sameRect(red.screenRect(), asked)).toBe(true);
+          // What was left of the animation does not pull it back.
+          const until = performance.now() + 700;
+          await drawUntil(owner, app, red, () => performance.now() > until, 2000);
+          expect(red.screenRect()).toEqual(asked);
+          red.dispose();
+        }
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+gpuTest(
+  "only a step of the window's own animated rect waits for its frame, not AppKit's zoom",
+  async () => {
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+    try {
+      const app = owner.createApp(5);
+      try {
+        const red = app.createWindow({ width: 300, height: 200, resizable: true });
         const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
         await presentColor(owner, red, [255, 0, 0]);
         const start = red.screenRect();
-        red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
-        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
-        await presentColor(owner, red, [255, 0, 0]);
-        // Part of the way, a rect of its own (a Tile, a frame drag) or a size
-        // (an edge drag).
-        const asked =
-          ask === "rect"
-            ? { x: start.x + 30, y: start.y + 20, width: 260, height: 180 }
-            : { ...red.screenRect(), width: 260, height: 180 };
-        if (ask === "rect") red.setRect(asked);
-        else red.resize(asked.width, asked.height);
-        expect(sameRect(red.screenRect(), asked)).toBe(true);
-        // What was left of the animation does not pull it back.
+        // The OS's own zoom (`osFrameGestures`): its steps hold nothing.
+        red.maximize();
+        let held = hooks.resizeHold().open;
         const until = performance.now() + 700;
-        await drawUntil(owner, app, red, () => performance.now() > until, 2000);
-        expect(red.screenRect()).toEqual(asked);
+        while (performance.now() < until) {
+          app.events();
+          held ||= hooks.resizeHold().open;
+          await Bun.sleep(4);
+        }
+        expect(held).toBe(false);
+        expect(red.screenRect().width).toBeGreaterThan(start.width);
+        red.restore();
+        await pumpUntil(app, () => red.screenRect().width === start.width, 2000);
         red.dispose();
+      } finally {
+        app.dispose();
       }
     } finally {
-      app.dispose();
+      owner.dispose();
     }
-  } finally {
-    owner.dispose();
-  }
-});
+  },
+);
 
 function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;

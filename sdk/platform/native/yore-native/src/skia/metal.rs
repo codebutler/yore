@@ -733,12 +733,19 @@ pub(crate) struct MetalApp {
 }
 
 /// SDL's event watch: runs inside AppKit's own resize notification, before
-/// the run loop turn that applied the new frame ends. A size the OS gave the
-/// window step by step (an animated zoom) opens the resize hold there, so the
-/// frame change waits in its Core Animation transaction for the frame drawn
-/// at that size and the two reach the screen together. A drag of a system
-/// frame's edge is AppKit's tracking loop, where nothing draws until it
-/// ends: no hold there, it would only delay each step by the hold's limit.
+/// the run loop turn that applied the new frame ends. A size a step of
+/// `animate_frame`'s animation gave the window opens the resize hold there,
+/// so the frame change waits in its Core Animation transaction for the frame
+/// drawn at that size and the two reach the screen together. Any other
+/// resize AppKit makes (its own `zoom:` in the OS-gesture measurement mode,
+/// a display reconfiguration) gets no hold: one of those may run its steps
+/// synchronously, where a hold could only make them land at once. Nor does
+/// a step inside a tracking loop (an open menu), where nothing draws until
+/// it ends: a hold there would only delay each step by its limit.
+///
+/// `catch_unwind` does nothing in the shipped library, whose release profile
+/// aborts on a panic (`Cargo.toml`), so nothing here may panic: a borrow
+/// already taken (AppKit re-entering us) skips the hold instead.
 unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -> bool {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if info.is_null() || event.is_null() {
@@ -756,14 +763,22 @@ unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -
             return;
         };
         drop(windows);
-        // A size this host asked for itself (`ys_window_set_rect`) already
-        // holds, for its own time. A step of an animation here would be one
-        // applied under the frame drawn for the step before
-        // (`MetalApp::pump` keeps that from happening).
+        if host.animation.get() == 0 {
+            return;
+        }
+        let free = app.resize.try_borrow_mut().is_ok()
+            && host.state.try_borrow_mut().is_ok()
+            && host.layer.try_borrow_mut().is_ok();
+        if !free {
+            return;
+        }
+        // A step while the window still owes the frame of the step before
+        // would be one applied under that frame (`MetalApp::pump` keeps that
+        // from happening); a size it asked for itself holds already.
         if app.resize_waits_for(&host) {
             if resize_trace() {
                 eprintln!(
-                    "[native-resize] resized while waiting t={:.3} to={}x{}",
+                    "[native-resize] step while waiting t={:.3} to={}x{}",
                     trace_now_ms(),
                     resized.data1,
                     resized.data2

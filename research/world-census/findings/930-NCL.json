@@ -255,19 +255,23 @@
         }
       ],
       "detail": "street",
-      "format": "shapefile/TIFF/JPEG (per product)",
-      "datum": "RGNC91-93 / Lambert NC (assumed)",
+      "format": "ESRI File Geodatabase (ZIP)",
+      "datum": "RGNC 1991-93 / Lambert New Caledonia",
       "availability": {
-        "state": "manual",
-        "url": "https://sig-public.gouv.nc/plateforme_telechargement/Legende_BDCARTO500-NC.pdf",
-        "checked": "2026-11-24",
-        "method": "synthesis PDF (v1.1, Sept 2019) read in full; legend PDF fetched (290,962 B); the download platform listing returned 403 so no data file was checked"
+        "state": "local",
+        "url": "https://sig-public.gouv.nc/plateforme_telechargement/BDROUTENC.zip",
+        "checked": "2026-12-13",
+        "method": "local NAS copies at /Volumes/mediaz/Data/GIS/manual/dittt-nc-bd/2019/ (direct URLs discovered via Géorep Plateforme_Telechargement ArcGIS Online catalog; sig-public.gouv.nc/robots.txt is 404): BDROUTENC.zip (132,763,211 B, BD_ROUTENC.gdb with Noeud/Segment), DITTT_BDCARTO500-NC.zip (17,880,537 B, BDCARTO500NC.gdb with 55 feature classes), BDADMINNC.zip (25,287,153 B, BDADMIN-NC.gdb with 41 commune/province feature classes), BDCHANTIERNC.zip (10,883,864 B, BDCHANTIERNC.gdb with META_ORTHO_NC/META_BDTOPO_NC + CGU/readme PDFs), and Legende_BDCARTO500-NC.pdf (290,962 B); all CRS verified as RGNC_1991_93_Lambert_New_Caledonia"
       },
       "licence": "CC BY-NC-SA (BDAGGLO-NC; free distribution by arrêté 2017-1505/GNC of 4 July 2017)",
       "evidence": [
         {
           "url": "https://dittt.gouv.nc/sites/default/files/documents/Synth%C3%A8se%20bases%20de%20donn%C3%A9es%20g%C3%A9ographiques.pdf",
           "note": "DITTT catalogue: BDTOPO-NC (1:10,000, 152 object classes incl. roads and toponymy), BDROUTE-NC (street names, one-way, speed), BDCARTO50/500"
+        },
+        {
+          "url": "https://georep-dtsi-sgt.opendata.arcgis.com",
+          "note": "Géorep Plateforme_Telechargement ArcGIS Online catalog linking BDROUTENC.zip, DITTT_BDCARTO500-NC.zip, BDADMINNC.zip, and BDCHANTIERNC.zip on sig-public.gouv.nc"
         }
       ],
       "verified": true,

@@ -757,8 +757,18 @@ unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -
         };
         drop(windows);
         // A size this host asked for itself (`ys_window_set_rect`) already
-        // holds, for its own time.
+        // holds, for its own time. A step of an animation here would be one
+        // applied under the frame drawn for the step before
+        // (`MetalApp::pump` keeps that from happening).
         if app.resize_waits_for(&host) {
+            if resize_trace() {
+                eprintln!(
+                    "[native-resize] resized while waiting t={:.3} to={}x{}",
+                    trace_now_ms(),
+                    resized.data1,
+                    resized.data2
+                );
+            }
             return;
         }
         let tracking: bool = unsafe {
@@ -917,6 +927,18 @@ impl MetalApp {
         if should_release_all {
             self.release_all_resizes();
         }
+    }
+
+    /// Whether any window owes the frame of a held resize. A borrow already
+    /// taken (re-entry from AppKit) answers false rather than panicking.
+    fn resize_waiting(&self) -> bool {
+        let Ok(state) = self.resize.try_borrow() else {
+            return false;
+        };
+        state
+            .holders
+            .iter()
+            .any(|(weak, presented)| !*presented && weak.strong_count() > 0)
     }
 
     fn resize_waits_for(&self, host: &MetalHost) -> bool {
@@ -1101,7 +1123,25 @@ impl MetalApp {
             self.expire_terminations();
         }
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
-        while unsafe { SDL_PollEvent(&mut e) } {
+        loop {
+            // While a window owes the frame of a size it was given, nothing
+            // turns the run loop, from any caller and for any window: a turn
+            // could apply the OS's next animation step to that window under
+            // the frame being drawn for the one before
+            // (`NativeSkiaGeometryChanged`: the layout thrown away, the hold
+            // left to expire). Events SDL already queued are still taken.
+            // The hold ends by its present, `ResizeGiveUp`, its timer or
+            // `expire_resize` above.
+            let got = if self.resize_waiting() {
+                unsafe {
+                    SDL_PeepEvents(&mut e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0
+                }
+            } else {
+                unsafe { SDL_PollEvent(&mut e) }
+            };
+            if !got {
+                break;
+            }
             let mut out = Event::new();
             let event_type = unsafe { e.event_type };
             out.values[1] = (unsafe { e.common.timestamp } as f64) / 1e6 + self.event_clock_offset;
@@ -1689,14 +1729,8 @@ impl MetalHost {
                 }
             }
         }
-        // A window that owes the frame of its new size takes no further
-        // run loop turn before that frame: a turn here could apply the OS's
-        // next step, and the frame being drawn would be for a size the
-        // window no longer has (`NativeSkiaGeometryChanged`: a whole layout
-        // thrown away, at the sizes where one costs most).
-        if !self.app.resize_waits_for(self) {
-            self.app.pump()?;
-        }
+        // Not while a window owes a held frame (`MetalApp::pump`).
+        self.app.pump()?;
         Ok(())
     }
 

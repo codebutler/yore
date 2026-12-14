@@ -3,7 +3,7 @@
 // window they belong to. Needs YORE_SKIA_FFI_LIBRARY and YORE_SKIA_GPU_TESTS=1.
 import { expect, test } from "bun:test";
 import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
-import type { NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
+import type { NativeScreenRect, NativeSkiaWindow } from "../../sdk/platform/native/skia/objects.ts";
 import { required } from "../../sdk/std/testing/required.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
@@ -206,3 +206,77 @@ gpuTest("a resize the app asks for presents with its new-size frame, or lets go"
     owner.dispose();
   }
 });
+
+/** Takes turns of the app's own pump until `done`, or fails after `ms`. */
+async function pumpUntil(app: { events(): unknown }, done: () => boolean, ms: number) {
+  const deadline = performance.now() + ms;
+  while (!done()) {
+    if (performance.now() > deadline) throw new Error("timed out");
+    app.events();
+    await Bun.sleep(4);
+  }
+}
+
+gpuTest(
+  "while a window owes the frame of an animated step, no window or app call applies the next",
+  async () => {
+    // metal.rs MetalApp::pump: AppKit steps an animated rect from its run
+    // loop. Between a step and the frame drawn at its size, nothing turns
+    // that run loop, whichever window or app call would.
+    const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+    try {
+      const app = owner.createApp(5);
+      try {
+        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+        const blue = app.createWindow({ width: 200, height: 150, borderless: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        await presentColor(owner, blue, [0, 0, 255]);
+        const start = red.screenRect();
+        const target = {
+          x: start.x,
+          y: start.y,
+          width: start.width + 400,
+          height: start.height + 300,
+        };
+        red.animateRect(target);
+        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+        const step = red.poll().revision;
+
+        // The other window draws, and the app reads its state and events,
+        // for longer than AppKit's step interval.
+        for (let turn = 0; turn < 8; turn++) {
+          await Bun.sleep(25);
+          const frame = blue.acquireFrame(blue.poll().geometry);
+          frame.surface.getCanvas().clear(owner.kit.Color(0, 0, turn * 20));
+          frame.present();
+          frame.release();
+          app.status();
+          app.pending();
+          app.events();
+          expect(red.poll().revision).toBe(step);
+          expect(hooks.resizeHold().waiting).toBe(true);
+        }
+
+        // Its frame presented, the animation goes on to its end.
+        const deadline = performance.now() + 3000;
+        while (!sameRect(red.screenRect(), target)) {
+          if (performance.now() > deadline) throw new Error("the animation never ended");
+          app.events();
+          if (hooks.resizeHold().waiting) await presentColor(owner, red, [255, 0, 0]);
+          await Bun.sleep(4);
+        }
+        red.dispose();
+        blue.dispose();
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  },
+);
+
+function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}

@@ -12,7 +12,7 @@
 //! it was committed and when Metal reported it shown (`note_present`, from
 //! the drawable's presented handler), drained by `ys_loop_presents`.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -208,7 +208,7 @@ pub extern "C" fn ys_loop_now() -> f64 {
 // Animation commit) goes back to sleep inside CFRunLoop without returning to
 // the runtime. JavaScript never runs inside it (`macos/script_guard.rs`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -916,8 +916,12 @@ pub unsafe extern "C" fn ys_loop_stats(out: *mut f64, bytes: usize) -> c_int {
 // returns for a generation it has not reported (as for input), so the
 // runtime wakes JavaScript, which reads the newest tick (`ys_loop_frame`)
 // and draws the frame for its target. Ticks of several windows for one
-// vsync are one generation. Nothing here calls JavaScript: a tick may fire
-// inside the wait, or inside a pump that turns the run loop.
+// vsync are one generation. Windows on screens out of phase, or at
+// different rates, tick at different times, and each such tick wakes the
+// loop: every link keeps its own newest tick (`ys_window_frame`), and a turn
+// draws only the windows whose own screen has a vsync they have not
+// committed for (frame-due.ts). Nothing here calls JavaScript: a tick may
+// fire inside the wait, or inside a pump that turns the run loop.
 
 /// `CAFrameRateRange`: the rates a display link may tick at, Hz.
 #[repr(C)]
@@ -948,6 +952,17 @@ thread_local! {
     /// waits that ended for a tick.
     static FRAME_TICKS: Cell<f64> = const { Cell::new(0.0) };
     static FRAME_WAKES: Cell<f64> = const { Cell::new(0.0) };
+    /// Each link's own newest tick (by the link's address): its vsync and
+    /// target, ms. Windows on screens out of phase, or at different rates,
+    /// tick at different times; a window is drawn for its own screen's
+    /// vsync (`ys_window_frame`), not for whichever tick woke the loop.
+    static LINK_TICKS: RefCell<HashMap<usize, (f64, f64)>> = RefCell::new(HashMap::new());
+}
+
+/// The newest tick of `link` (`make_frame_link`): its vsync and target, ms
+/// on the media clock, or zeros before its first.
+pub(crate) fn link_tick(link: *mut AnyObject) -> (f64, f64) {
+    LINK_TICKS.with(|ticks| ticks.borrow().get(&(link as usize)).copied().unwrap_or((0.0, 0.0)))
 }
 
 extern "C" fn frame_tick(_this: *mut AnyObject, _cmd: Sel, link: *mut AnyObject) {
@@ -958,6 +973,9 @@ extern "C" fn frame_tick(_this: *mut AnyObject, _cmd: Sel, link: *mut AnyObject)
         unsafe { (msg_send![link, timestamp], msg_send![link, targetTimestamp]) };
     let (timestamp, target) = (timestamp * 1000.0, target * 1000.0);
     FRAME_TICKS.with(|cell| cell.set(cell.get() + 1.0));
+    LINK_TICKS.with(|ticks| {
+        ticks.borrow_mut().insert(link as usize, (timestamp, target));
+    });
     // Another window's tick for a vsync already recorded is the same frame.
     let (_, newest) = FRAME_TICK.with(Cell::get);
     if target <= newest + 0.5 {
@@ -1031,6 +1049,9 @@ pub(crate) unsafe fn drop_frame_link(link: *mut AnyObject) {
     if link.is_null() {
         return;
     }
+    LINK_TICKS.with(|ticks| {
+        ticks.borrow_mut().remove(&(link as usize));
+    });
     unsafe {
         let _: () = msg_send![link, invalidate];
         let _: () = msg_send![link, release];

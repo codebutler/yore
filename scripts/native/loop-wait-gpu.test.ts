@@ -13,6 +13,7 @@ import type {
   NativeSkiaWindow,
 } from "../../sdk/platform/native/skia/objects.ts";
 import { required } from "../../sdk/std/testing/required.ts";
+import { frameDue } from "../../sdk/system/windows/internal/frame-due.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
@@ -276,3 +277,77 @@ gpuTest(
     { hidden: false },
   ),
 );
+
+gpuTest("two windows' links: each window is drawn once per vsync of its own screen", async () => {
+  const path = required(library, "loop-wait-gpu: library");
+  const owner = createNativeSkia(path);
+  try {
+    const app = owner.createApp(5);
+    try {
+      const windows = [
+        app.createWindow({ width: 160, height: 120 }),
+        app.createWindow({ width: 160, height: 120 }),
+      ];
+      const wait = waiter(path);
+      const present = (window: NativeSkiaWindow) => {
+        const frame = window.acquireFrame(window.poll().geometry);
+        frame.surface.getCanvas().clear(owner.kit.Color(40, 80, 120));
+        const shown = frame.present();
+        frame.release();
+        return shown;
+      };
+      // Each window's first frame shows it.
+      for (const window of windows) present(window);
+      for (let tries = 0; tries < 40; tries++) {
+        for (const window of windows) window.poll();
+        app.events();
+        if (wait(100).result === 0) break;
+      }
+      for (const window of windows) expect(window.frameRate("running")).toBe(true);
+      // The loop: every tick wakes it, and each window draws only when its
+      // own screen has a vsync it has not committed for.
+      const presents = windows.map(() => 0);
+      const drawnFor: number[][] = windows.map(() => []);
+      const first = app.frame().generation;
+      let committedAt = 0;
+      for (let turn = 0; turn < 120; turn++) {
+        // Every other turn is a second one in the same vsync, as another
+        // screen's tick or input would wake: it draws nothing new.
+        if (turn % 2 === 0) wait(100);
+        app.events();
+        windows.forEach((window, index) => {
+          const tick = window.frameTick();
+          expect(tick.target).toBeGreaterThan(tick.vsync);
+          if (!frameDue(tick, app.mediaNow())) return;
+          const before = app.mediaNow();
+          // The screen's newest vsync now: a window is drawn once for each.
+          const period = tick.target - tick.vsync;
+          const vsync = tick.vsync + Math.floor((before - tick.vsync) / period) * period;
+          if (!present(window)) return;
+          presents[index] = (presents[index] ?? 0) + 1;
+          const seen = drawnFor[index] ?? [];
+          expect(seen.some((each) => Math.abs(each - vsync) < period / 2)).toBe(false);
+          seen.push(vsync);
+          drawnFor[index] = seen;
+          // The commit is stamped as it happens.
+          committedAt = window.frameTick().committed;
+          expect(committedAt).toBeGreaterThanOrEqual(before);
+          expect(committedAt).toBeLessThanOrEqual(app.mediaNow());
+        });
+        while (windows.some((window) => window.poll().inFlight > 1)) await Bun.sleep(1);
+      }
+      const ticks = app.frame().generation - first;
+      // One screen: one frame per vsync each, never two (and never every
+      // other vsync for the window whose tick comes second).
+      for (const count of presents) {
+        expect(count).toBeLessThanOrEqual(ticks + 1);
+        expect(count).toBeGreaterThanOrEqual(ticks * 0.8);
+      }
+      for (const window of windows) window.frameRate("paused");
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});

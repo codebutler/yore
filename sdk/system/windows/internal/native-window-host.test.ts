@@ -2545,3 +2545,39 @@ test("a window's link runs only while it is on screen, so nothing waits on a lin
     s.dispose();
   }
 });
+
+test("under display links, a window is drawn once per vsync of its own screen, whichever tick woke the turn", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    const { win: b, os: osB } = await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    osA.linkable = true;
+    osB.linkable = true;
+    expect(s.host.frameRate("running").linked).toBe(true);
+    const now = performance.now();
+    // A's screen ticked 2 ms ago and A committed after it; B's screen is out
+    // of phase (its vsync 8 ms ago) and B has not committed since.
+    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now - 1, held: false };
+    osB.tick = { vsync: now - 8, target: now + 8.667, committed: now - 20, held: false };
+    const before = { a: osA.presents, b: osB.presents };
+    a.setGeometry({ width: 420 });
+    b.setGeometry({ width: 420 });
+    // A has something to draw, so the turn says so, and the links keep running.
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(before.a);
+    expect(osB.presents).toBe(before.b + 1);
+    // A resize hold draws A all the same: the OS waits on that frame.
+    osA.tick = { ...osA.tick, held: true };
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 1);
+    // Links paused: no gate.
+    s.host.frameRate("paused");
+    osA.tick = { ...osA.tick, held: false };
+    a.setGeometry({ width: 440 });
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 2);
+  } finally {
+    s.dispose();
+  }
+});

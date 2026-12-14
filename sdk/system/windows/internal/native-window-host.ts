@@ -56,6 +56,7 @@ import {
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
+import { frameDue } from "./frame-due.ts";
 
 /** The window system's answers to what the OS did to a window. */
 export interface NativeWindowPolicy {
@@ -1140,7 +1141,24 @@ export function createNativeWindowHost(
       }
     });
     let busy = events.length > 0;
-    for (const record of records.values()) if (render.draw(record.win)) busy = true;
+    // Under display links, each window is drawn once per vsync of its own
+    // screen (frame-due.ts): a turn another screen's tick woke leaves it be.
+    // Without links (`frameRate` never asked to run) nothing is read.
+    let now: number | null = null;
+    let skipped = false;
+    for (const record of records.values()) {
+      if (record.frameRate === "running" && record.linked) {
+        now ??= app.mediaNow();
+        if (!frameDue(record.os.frameTick(), now)) {
+          skipped = true;
+          continue;
+        }
+      }
+      if (render.draw(record.win)) busy = true;
+    }
+    // A window left for its own vsync that has something to draw keeps the
+    // links running until it is drawn.
+    if (skipped && render.wantsDraw()) busy = true;
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
         if (popup.disposed) continue;

@@ -596,6 +596,13 @@ YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
    fastest rate. The first call makes it. Returns 1, or 0 when the window can
    have no link (before macOS 14, or one already closed natively). */
 YORE_EXPORT int ys_window_frame_rate(uint32_t w, int level) YORE_NOEXCEPT;
+/* The window's own display-link tick and frame as doubles: the vsync its link
+   last ticked for and the target a frame drawn now is shown at (ms,
+   CACurrentMediaTime clock; zeros before its first tick or with no link), when
+   its newest frame was committed (ms; 0 before the first), and 1 while it owes
+   the frame of a held resize. Windows on different screens tick for vsyncs of
+   their own. Returns how many it wrote. */
+YORE_EXPORT int ys_window_frame(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
 /* Screen points, top-left origin. */
 YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
 YORE_EXPORT int ys_window_animate_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;

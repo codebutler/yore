@@ -47,6 +47,14 @@ export class FakeOsWindow {
    *  it has one (false: an OS without view display links). */
   readonly frameRates: string[] = [];
   linkable = false;
+  /** Its link's newest tick and its newest commit (`frameTick`), as a test
+   *  sets them. */
+  tick: { vsync: number; target: number; committed: number; held: boolean } = {
+    vsync: 0,
+    target: 0,
+    committed: 0,
+    held: false,
+  };
   /** Its output texture: the surface every frame of a geometry revision
    *  draws on, and whether it holds the last frame presented. */
   private output: {
@@ -248,6 +256,7 @@ export class FakeOsWindow {
         this.frameRates.push(rate);
         return this.linkable;
       },
+      frameTick: () => ({ ...this.tick }),
       minimize: () => {
         op("minimize", this.minimizeAnimates ? undefined : false)();
       },

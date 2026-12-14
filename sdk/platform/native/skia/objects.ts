@@ -459,6 +459,18 @@ export interface NativeFrameTick {
   readonly held: boolean;
 }
 
+/** A window's own display-link tick and frame (`NativeSkiaWindow.frameTick`):
+ *  the vsync its link last ticked for and the target a frame drawn now is
+ *  shown at (ms, media clock; zeros before its first tick or with no link),
+ *  when its newest frame was committed (ms; 0 before the first), and whether
+ *  it owes the OS the frame of a held resize. */
+export interface NativeWindowFrame {
+  readonly vsync: number;
+  readonly target: number;
+  readonly committed: number;
+  readonly held: boolean;
+}
+
 /** Whether a window's display link runs (`NativeSkiaWindow.frameRate`),
  *  and then at the screen's fastest rate (ProMotion's 120 Hz). */
 export type NativeFrameRate = "paused" | "running";
@@ -559,6 +571,10 @@ export interface NativeSkiaWindow {
    *  the window can have no link (before macOS 14, or its OS window was
    *  already closed natively, as a parent's close takes its children). */
   frameRate(rate: NativeFrameRate): boolean;
+  /** Its own link's newest tick and its newest commit: windows on screens
+   *  out of phase, or at different rates, tick for vsyncs of their own, and
+   *  each is drawn once per vsync of its own screen. */
+  frameTick(): NativeWindowFrame;
   /** To the Dock. Window operations are asynchronous: `poll().hidden` and the
    *  app's events follow. */
   minimize(): void;
@@ -2016,6 +2032,7 @@ export function createNativeSkiaFromBindings(
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
     const pollValues = new Float64Array(27);
+    const windowFrameValues = new Float64Array(4);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
     let frameCallback: NativeSkiaCallback | null = null;
@@ -2320,6 +2337,20 @@ export function createNativeSkiaFromBindings(
         const result = s.ys_window_frame_rate(h, FRAME_RATES.indexOf(rate));
         status(result);
         return result === 1;
+      },
+      frameTick() {
+        assertWindow();
+        const count = status(s.ys_window_frame(h, windowFrameValues, windowFrameValues));
+        const value = (index: number) =>
+          index < count
+            ? requiredNumberAt(windowFrameValues, index, "Skia native window frame")
+            : 0;
+        return {
+          vsync: value(0),
+          target: value(1),
+          committed: value(2),
+          held: value(3) !== 0,
+        };
       },
       minimize() {
         windowOp(0);

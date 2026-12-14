@@ -1668,6 +1668,10 @@ struct HostState {
     last_presented: f64,
     last_presented_frame: u32,
     gpu_latency_ms: f64,
+    /// When the newest frame was committed (ms, media clock; 0 before the
+    /// first): the window's own frame for a vsync is drawn once
+    /// (`ys_window_frame`).
+    last_commit_ms: f64,
 }
 
 impl Default for HostState {
@@ -1703,6 +1707,7 @@ impl Default for HostState {
             last_presented: 0.0,
             last_presented_frame: 0,
             gpu_latency_ms: 0.0,
+            last_commit_ms: 0.0,
         }
     }
 }
@@ -3953,6 +3958,7 @@ pub unsafe extern "C" fn ys_frame_present(
         unsafe {
             let _: () = msg_send![&*command, commit];
         }
+        host.state.borrow_mut().last_commit_ms = committed_media * 1000.0;
         if with_transaction {
             unsafe {
                 let _: () = msg_send![&*command, waitUntilScheduled];
@@ -4489,6 +4495,35 @@ pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
         };
         unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
         Ok(1)
+    })
+}
+
+/// The window's own display-link tick and frame, into `out` (f64s): the
+/// vsync its link last ticked for and the target a frame drawn now is shown
+/// at (ms, media clock; zeros before its first tick, or with no link), when
+/// its newest frame was committed (ms; 0 before the first), and 1 while it
+/// owes the OS the frame of a held resize. A window on another screen, or
+/// at another rate, ticks for vsyncs of its own: a turn draws it once per
+/// vsync of its own screen, whichever window's tick woke the loop. How many
+/// it wrote.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
+/// is 0).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) -> c_int {
+    main_autorelease(-1, || {
+        let host = get_host(w)?;
+        let (vsync, target) = super::native_loop::link_tick(host.frame_link.get());
+        let committed = host.state.borrow().last_commit_ms;
+        host.app.expire_resize();
+        let held = host.app.resize_waits_for(&host);
+        let values = [vsync, target, committed, if held { 1.0 } else { 0.0 }];
+        let written = (bytes / size_of::<f64>()).min(values.len());
+        for (index, value) in values.iter().take(written).enumerate() {
+            unsafe { *out.add(index) = *value };
+        }
+        Ok(written as c_int)
     })
 }
 

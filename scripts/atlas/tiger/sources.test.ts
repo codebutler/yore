@@ -232,9 +232,11 @@ describe("listed years (UChicago-first)", () => {
   test("the releases and which of them are listed", () => {
     expect(RELEASE_ROOT[1999]).toBe("TIGER1999/");
     expect(RELEASE_ROOT[2005]).toBe("tiger2005se/");
-    expect(LISTED_YEARS).toEqual([1999, 2002, 2003, 2005]);
-    expect([1992, 1999, 2000, 2002, 2003, 2005, 2006].every(isSourceYear)).toBe(true);
-    expect(isSourceYear(2004)).toBe(false);
+    expect(LISTED_YEARS).toEqual([1990, 1999, 2001, 2002, 2003, 2004, 2005]);
+    expect([1990, 1992, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006].every(isSourceYear)).toBe(
+      true,
+    );
+    expect(isSourceYear(1995)).toBe(false);
     // Every shapefile year (each has a row) is a source year; RT years are the rest.
     const shp = Array.from({ length: 20 }, (_, i) => 2007 + i);
     expect(shp.every(isSourceYear)).toBe(true);
@@ -243,7 +245,7 @@ describe("listed years (UChicago-first)", () => {
     expect([1992, 1999, 2006].every(isRtYear)).toBe(true);
     for (const y of shp) expect(releaseRoot(y as SourceYear)).toBe(shpYear(y).root);
     expect(releaseRoot(2007)).toBe("TIGER2007FE/");
-    expect(() => releaseRoot(2004 as SourceYear)).toThrow(/2004 has no release root/);
+    expect(() => releaseRoot(1995 as SourceYear)).toThrow(/1995 has no release root/);
     expect([1992, 2000, 2006].every(isConstructedYear)).toBe(true);
     expect(LISTED_YEARS.some(isConstructedYear)).toBe(false);
   });

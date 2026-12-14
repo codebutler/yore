@@ -3,7 +3,7 @@ import { SHP_WORKFLOW_POOL, vintageParams } from "./vintage-params.ts";
 
 describe("the vintage workflow's per-year parameters", () => {
   test("a record year keeps the source and the build's default pool", () => {
-    for (const y of [1992, 1999, 2000, 2002, 2003, 2005, 2006]) {
+    for (const y of [1990, 1992, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006]) {
       expect(vintageParams(y, "uchicago")).toEqual({
         source: "uchicago",
         pool: null,
@@ -54,7 +54,7 @@ describe("the vintage workflow's per-year parameters", () => {
   });
 
   test("a year with no edition, or another source, is refused", () => {
-    expect(() => vintageParams(2004, "uchicago")).toThrow(/not a TIGER source year/);
+    expect(() => vintageParams(1995, "uchicago")).toThrow(/not a TIGER source year/);
     expect(() => vintageParams(2010, "dir:/x")).toThrow(/not uchicago or census/);
   });
 

@@ -304,6 +304,12 @@ export const CT_PLANNING_REGIONS =
 /** Every edition, ascending by year. */
 export const EDITIONS: readonly EditionSpec[] = Object.freeze([
   DIME_1980,
+  tigerRt(
+    1990,
+    "TIGER/Line 1990",
+    "NAD27",
+    "Hawaii is drawn as filed and may sit a little off. Hardin County, KY is incomplete in the surviving 1990 archive, and New York place names come from the 1992 TIGER/Line name table.",
+  ),
   tigerRt(1992, "TIGER/Line 1992", "NAD27", "Hawaii is drawn as filed and may sit a little off."),
   TIGER_1994,
   nhpn(
@@ -351,26 +357,10 @@ export const EDITIONS: readonly EditionSpec[] = Object.freeze([
     "Issued June 2000",
   ),
   tigerRt(2000, "TIGER/Line 2000", "NAD83", null),
+  tigerRt(2001, "TIGER/Line 2001", "NAD83", null),
   tigerRt(2002, "TIGER/Line 2002", "NAD83", null, "Issued January 2003"),
   tigerRt(2003, "TIGER/Line 2003", "NAD83", null, "Issued March 2004"),
-  Object.freeze({
-    id: "atlas-2004-streets",
-    year: 2004,
-    label: "2004 Streets",
-    kind: "streets-trips",
-    source: "Microsoft Streets & Trips 2005",
-    publisher: "Microsoft",
-    released: "Data May 2004",
-    datum: "NAD83",
-    routable: false,
-    addresses: true,
-    detail: "streets",
-    survey: "original",
-    coverage: "Every state",
-    note: "Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code.",
-    noDirections: "Choose 2004 Highways (NHPN) for directions.",
-    mapLabel: "2004 Streets (Streets & Trips)",
-  } as const),
+  tigerRt(2004, "TIGER/Line 2004 Second Edition", "NAD83", null),
   tigerRt(2005, "TIGER/Line 2005 Second Edition", "NAD83", null, "Issued May 2006"),
   tigerRt(2006, "TIGER/Line 2006 Second Edition", "NAD83", null),
   // The TIGER/Line Shapefile years, one edition each (scripts/atlas/tiger/shp-years.ts).
@@ -418,15 +408,23 @@ export const ALTERNATE_EDITIONS: readonly EditionSpec[] = Object.freeze([
     mapLabel: "1997 Highways (Trip Planner)",
   }),
   Object.freeze({
-    ...nhpn(
-      2004,
-      "2004.06",
-      "Issued 2005",
-      true,
-      "Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.",
-    ),
-    mapLabel: "2004 Highways (NHPN)",
-  }),
+    id: "atlas-2004-streets",
+    year: 2004,
+    label: "2004 Streets",
+    kind: "streets-trips",
+    source: "Microsoft Streets & Trips 2005",
+    publisher: "Microsoft",
+    released: "Data May 2004",
+    datum: "NAD83",
+    routable: false,
+    addresses: true,
+    detail: "streets",
+    survey: "original",
+    coverage: "Every state",
+    note: "Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code.",
+    noDirections: "Choose 2004 Edition for directions.",
+    mapLabel: "2004 Streets (Streets & Trips)",
+  } as const),
 ]);
 
 /** Regional rows use independent package channels. Europe 2005 stays
@@ -837,15 +835,10 @@ export function yearMaps(year: number, region: AtlasRegion = "us"): EditionSpec[
 export const MISSING_EDITIONS: readonly MissingEdition[] = Object.freeze(
   [
     {
-      year: 1990,
-      label: "1990",
-      reason:
-        "The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
-    },
-    {
       year: 2005,
       label: "2005 First Edition",
-      reason: "The 2005 First Edition survives only in a research archive that needs an account.",
+      reason:
+        "Atlas carries the 2005 Second Edition; the 2005 First Edition is not built as a separate disc.",
     },
   ].map((m) => Object.freeze(m)),
 );

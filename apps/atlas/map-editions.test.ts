@@ -93,7 +93,7 @@ describe("showing a map choice", () => {
   test("with install, only the edition in effect that is not here", () => {
     expect(choiceStep(year(2001), only("atlas-1992"), ALL, true)).toEqual({
       kind: "install",
-      edition: "atlas-2000",
+      edition: "atlas-2001",
     });
     expect(choiceStep(year(2000), only("atlas-2000"), ALL, true)).toEqual({
       kind: "show",

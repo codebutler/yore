@@ -101,7 +101,7 @@ test("picking installs a missing edition, updates a stale one, else just shows i
     action: "Install",
     id: "atlas-1999",
   });
-  expect(pickAction({ map: "year", year: 2001 }, s, published)).toEqual({
+  expect(pickAction({ map: "year", year: 2000 }, s, published)).toEqual({
     action: "Update",
     id: "atlas-2000",
   });

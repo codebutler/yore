@@ -531,3 +531,34 @@ test("recycled tile px-move, tooltip, and maskImage updates take style fast path
     layout.dispose();
   }
 });
+
+test("a throw during an in-place flush invalidates changesSince instead of returning an empty set", () => {
+  const label = new Text("hello");
+  const root = new Box().fill().flexCol().child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  let failMeasure = false;
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    measureText: (text, style, maxWidth) => {
+      if (failMeasure) throw new Error("boom in measureText");
+      return environment(state).measureText(text, style, maxWidth);
+    },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    const beforeRev = layout.nodeRevision;
+    expect(layout.changesSince(beforeRev)).toEqual(new Set());
+
+    // Trigger a throw during an in-place flush; changesSince(beforeRev) must return null.
+    failMeasure = true;
+    scene.apply([{ type: "content", id: label.id, changes: { text: "world" } }]);
+    expect(() => {
+      layout.flush(scene, env());
+    }).toThrow("boom in measureText");
+    expect(layout.changesSince(beforeRev)).toBeNull();
+  } finally {
+    layout.dispose();
+  }
+});

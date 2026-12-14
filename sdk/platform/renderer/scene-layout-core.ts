@@ -779,15 +779,32 @@ export class EngineSceneLayout implements LaidOutScene {
         !plainEqual([...shadowViewports], [...shadow.#windowBodyViewportRects]);
       let metrics = moved;
       let changed = moved;
+      const logged = this.changesSince(revisions[2]);
       for (const [id, node] of shadow.#output) {
         const old = shadowOutput.get(id);
-        if (!old) moved = metrics = changed = true;
-        else if (!plainEqual(old, node)) {
+        if (!old) {
+          moved = metrics = changed = true;
+          if (logged !== null && !logged.has(id))
+            note(`${describe(id)} joined output without appearing in changesSince`);
+        } else if (!plainEqual(old, node)) {
           changed = true;
           if (movedBox(old, node)) moved = true;
           if (scrollMetricsDiffer(old, node)) metrics = true;
+          if (logged !== null && !logged.has(id))
+            note(`${describe(id)} changed output without appearing in changesSince`);
         }
-        if (moved && metrics) break;
+        if (logged === null && moved && metrics) break;
+      }
+      if (logged !== null) {
+        for (const id of shadowOutput.keys())
+          if (!shadow.#output.has(id) && !logged.has(id))
+            note(`${describe(id)} left output without appearing in changesSince`);
+        for (const [id, rect] of shadow.#windowBodyViewportRects)
+          if (!plainEqual(shadowViewports.get(id), rect) && !logged.has(id))
+            note(`${describe(id)} viewport changed without appearing in changesSince`);
+        for (const id of shadowViewports.keys())
+          if (!shadow.#windowBodyViewportRects.has(id) && !logged.has(id))
+            note(`${describe(id)} viewport left without appearing in changesSince`);
       }
       if (moved && this.#geometryRevision === revisions[0])
         note("boxes moved and the geometry revision did not advance");
@@ -2911,6 +2928,7 @@ export class EngineSceneLayout implements LaidOutScene {
       this.#settled = null;
       this.#since = null;
       this.#nodeChanges.length = 0;
+      this.#nodeRevision++;
       if (wroteInPlace) {
         this.#rawOutput = new Map();
         this.#rawStyles = new Map();

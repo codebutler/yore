@@ -90,14 +90,18 @@ function eventValue(values: Float64Array, index: number): number {
   return value;
 }
 
-/** The topmost root at (x, y), or undefined. */
-function hitTree<Tree>(window: NativeInputWindow<Tree>, x: number, y: number): Tree | undefined {
+/** The topmost root at (x, y), falling back to `window.root`. Skip hitting
+ *  `window.root` itself when it is the bottommost fallback, since the caller
+ *  routes misses to `window.root` anyway. */
+function hitTree<Tree>(window: NativeInputWindow<Tree>, x: number, y: number): Tree {
   const trees = window.trees();
   for (let i = trees.length - 1; i >= 0; i--) {
     const tree = trees[i];
-    if (tree !== undefined && window.hit(tree, x, y)) return tree;
+    if (tree === undefined) continue;
+    if (i === 0 && tree === window.root) return window.root;
+    if (window.hit(tree, x, y)) return tree;
   }
-  return undefined;
+  return window.root;
 }
 
 /**
@@ -132,7 +136,7 @@ export function dispatchNativeInput<Tree>(
     }
     const x = eventValue(v, 2);
     const y = eventValue(v, 3);
-    const destination = window.pointerOwner ?? hitTree(window, x, y) ?? window.root;
+    const destination = window.pointerOwner ?? hitTree(window, x, y);
     if (kind === 3) window.pointerOwner = destination;
     renderer.pointer(destination, {
       type: kind === 2 ? "move" : kind === 3 ? "down" : "up",
@@ -154,7 +158,7 @@ export function dispatchNativeInput<Tree>(
   }
   if (kind === 5) {
     const sample = decodeNativeSdlWheelRecord((index) => eventValue(v, index), 16);
-    renderer.wheel(hitTree(window, sample.x, sample.y) ?? window.root, sample);
+    renderer.wheel(hitTree(window, sample.x, sample.y), sample);
     return true;
   }
   if (kind === 6 || kind === 7) {

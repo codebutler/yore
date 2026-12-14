@@ -14,6 +14,7 @@ import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { SkiaText } from "./skia-text.ts";
 import { SkiaWidgetRenderer } from "./skia-renderer.ts";
+import { ScrollPlacement } from "./layout-delta.ts";
 import { themePalette } from "../theme-palette.ts";
 
 const kit = await init({
@@ -145,25 +146,47 @@ test("a hit pruned by painted extents lands where the whole walk does", async ()
     // no frame drawn the hit walks everything.
     for (const each of [walked, pruned]) each.root.reveal(false);
     pruned.draw();
-    await Bun.sleep(0); // the retained extent snapshot follows the full frame
+    await Bun.sleep(0); // flush reveal
     pruned.draw();
+    await Bun.sleep(0); // the retained extent snapshot + spatial index follow the full frame
     for (const top of [1, 0]) {
       for (const each of [walked, pruned]) each.scroller.scrollTo(0, top);
       pruned.draw();
     }
     expect(walked.tree.hitBound(walked.scroller.id)).toBeNull();
     expect(pruned.tree.hitBound(pruned.scroller.id)).not.toBeNull();
+    expect(pruned.tree.hitIndex()).not.toBeNull();
     const expected = walked.sweep();
     // The sweep reaches rows, swatches, text and overflowing badges.
     for (const kind of ["row", "swatch", "text", "badge", "scroller", "stage"])
       expect(expected.some((label) => label.startsWith(kind))).toBe(true);
-    expect(pruned.sweep()).toEqual(expected);
-    // Scrolled: the extents are kept as if nothing were scrolled and placed
-    // at the current offsets.
-    for (const each of [walked, pruned]) each.scroller.scrollTo(0, 157);
-    pruned.draw();
-    expect(pruned.tree.hitBound(pruned.scroller.id)).not.toBeNull();
-    expect(pruned.sweep()).toEqual(walked.sweep());
+    let placed = 0;
+    ScrollPlacement.onPlace = () => {
+      placed++;
+    };
+    try {
+      expect(pruned.sweep()).toEqual(expected);
+      expect(placed).toBe(0);
+      // Scrolled: the extents are kept as if nothing were scrolled and placed
+      // at the current offsets (tested both before and after snapshot indexing).
+      for (const each of [walked, pruned]) each.scroller.scrollTo(0, 157);
+      pruned.draw();
+      expect(pruned.tree.hitBound(pruned.scroller.id)).not.toBeNull();
+      const scrolledExpected = walked.sweep();
+      expect(pruned.sweep()).toEqual(scrolledExpected);
+      await Bun.sleep(0);
+      expect(pruned.tree.hitIndex()).not.toBeNull();
+      expect(pruned.sweep()).toEqual(scrolledExpected);
+      // Point hits carry scroll offsets down the walk without allocating
+      // shifted LaidOutNodes for every sibling checked.
+      pruned.scroller.scrollTo(0, 160);
+      placed = 0;
+      for (let y = 9; y < 9 + 260; y += 9)
+        for (let x = 11; x < 11 + 320; x += 9) pruned.renderer.pointerHit(pruned.tree, x, y);
+      expect(placed).toBe(0);
+    } finally {
+      ScrollPlacement.onPlace = null;
+    }
   } finally {
     walked.dispose();
     pruned.dispose();

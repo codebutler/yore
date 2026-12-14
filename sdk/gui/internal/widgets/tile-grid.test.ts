@@ -2,6 +2,7 @@ import { required as requiredFixtureValue } from "../../../std/testing/required.
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import { signal, computed, effect } from "../../../std/signal.ts";
 import { TileGrid } from "./tile-grid.ts";
 import type { Widget } from "./widget.ts";
@@ -334,5 +335,386 @@ test("TileGrid retires the tiles a jump left behind a few rows at a time", async
     expect(Math.min(...tops())).toBeGreaterThanOrEqual(98);
   } finally {
     mounted.dispose();
+  }
+});
+
+test("fixed-height TileGrid frames register no resize observers and place tiles before attach", () => {
+  const grid = new TileGrid().tileSize(32, 32).tileGap(4).tileInset(8).overscan(36).keys(keys(500));
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-batch");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 320, height: 200 });
+    mounted.flush();
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes.length).toBeGreaterThan(0);
+    for (const frame of spacer.childNodes)
+      expect(widgetKernel(frame).state.interactions.resize).toBeUndefined();
+    renderer.batches.length = 0;
+    renderer.emit({ type: "scroll", id: grid.id, top: 72, left: 0, width: 320, height: 4500 });
+    mounted.flush();
+    const patches = renderer.batches.flat();
+    // Newly created tile frames are positioned before attachment, so the batch
+    // carries a single children update on the spacer and no post-attach layout
+    // patches for those frames.
+    const childrenPatches = patches.filter((p) => p.type === "children" && p.id === spacer.id);
+    expect(childrenPatches).toHaveLength(1);
+    const frameIds = new Set(spacer.childNodes.map((child) => child.id));
+    expect(patches.filter((p) => p.type === "layout" && frameIds.has(p.id))).toHaveLength(0);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle reuses leaving tile frames without child-list or create/dispose churn", async () => {
+  const needed: string[] = [];
+  const recycled: { id: string; tile: Widget }[] = [];
+  const binding = new Map<Widget, string>();
+  const byId = new Map<string, Widget>();
+  const bind = (id: string, tile: Widget) => {
+    const prev = binding.get(tile);
+    if (prev !== undefined && byId.get(prev) === tile) byId.delete(prev);
+    binding.set(tile, id);
+    byId.set(id, tile);
+  };
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(128)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      bind(id, tile);
+    })
+    .onTileRecycle((id, tile) => {
+      recycled.push({ id, tile });
+      bind(id, tile);
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle");
+  try {
+    // 1 column × 10 visible rows (320 px) + 1 partial row + 4 overscan rows each side.
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 320 });
+    grid.keys(keys(1000));
+    await prefetched();
+    mounted.flush();
+    const spacer = grid.childNodes[0];
+    const initialNeeded = needed.length;
+    const initialFrames = new Set(spacer.childNodes);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    const tile1 = requiredFixtureValue(byId.get("1"), "expected tile 1");
+
+    // Warm up the leading overscan (rows 0..3 stay in overscan until row 4 leaves at top=160).
+    for (let row = 1; row <= 6; row++) {
+      renderer.emit({
+        type: "scroll",
+        id: grid.id,
+        top: row * 32,
+        left: 0,
+        width: 32,
+        height: 32000,
+      });
+    }
+    await prefetched();
+    mounted.flush();
+    expect(tile0.lifecycle).toBe("mounted");
+    expect(tile1.lifecycle).toBe("mounted");
+    // Farthest-away tiles (0, 1) were recycled rather than disposed.
+    expect(recycled.some((entry) => entry.tile === tile0)).toBe(true);
+    expect(recycled.some((entry) => entry.tile === tile1)).toBe(true);
+
+    // Steady scroll down by 1 row at a time (32 px × 4 <= 128 px overscan, so no lead growth):
+    // every entering row recycles a leaving tile with zero new allocations and
+    // zero spacer children patches.
+    const steadyNeeded = needed.length;
+    const steadyFrames = new Set(spacer.childNodes);
+    renderer.batches.length = 0;
+    recycled.length = 0;
+    for (let row = 7; row <= 14; row++) {
+      renderer.emit({
+        type: "scroll",
+        id: grid.id,
+        top: row * 32,
+        left: 0,
+        width: 32,
+        height: 32000,
+      });
+    }
+    mounted.flush();
+    expect(needed.length).toBe(steadyNeeded);
+    expect(recycled.length).toBe(8);
+    expect(spacer.childNodes.every((frame) => steadyFrames.has(frame))).toBe(true);
+    const patches = renderer.batches.flat();
+    expect(patches.filter((p) => p.type === "children" && p.id === spacer.id)).toHaveLength(0);
+    // Every visible row 14..23 is bound to a mounted tile positioned at row * 32.
+    for (let row = 14; row <= 23; row++) {
+      const tile = requiredFixtureValue(byId.get(String(row)), `expected tile ${String(row)}`);
+      expect(tile.lifecycle).toBe("mounted");
+      const frame = requiredFixtureValue(tile.parent, `expected frame for tile ${String(row)}`);
+      expect(widgetKernel(frame).state.layout.top).toEqual({ unit: "px", value: row * 32 });
+    }
+
+    // Reverse direction (scroll up): farthest bottom tile (row 28) is recycled first, still zero churn.
+    renderer.batches.length = 0;
+    recycled.length = 0;
+    const highTile = requiredFixtureValue(byId.get("28"), "expected high tile 28");
+    renderer.emit({ type: "scroll", id: grid.id, top: 13 * 32, left: 0, width: 32, height: 32000 });
+    mounted.flush();
+    expect(needed.length).toBe(steadyNeeded);
+    expect(recycled.length).toBe(1);
+    expect(recycled[0]?.tile).toBe(highTile);
+    expect(
+      renderer.batches.flat().filter((p) => p.type === "children" && p.id === spacer.id),
+    ).toHaveLength(0);
+
+    // Big jump (20 viewports): recycles from the previous viewport, parks leftovers while
+    // scrolling, and retires excess leaving tiles on quiet follow-up renders.
+    const beforeJumpNeeded = needed.length;
+    renderer.emit({ type: "scroll", id: grid.id, top: 6400, left: 0, width: 32, height: 32000 });
+    expect(needed.length).toBe(beforeJumpNeeded);
+    for (let row = 200; row <= 209; row++) {
+      expect(byId.get(String(row))?.lifecycle).toBe("mounted");
+    }
+    await prefetched();
+    const settledTops = spacer.childNodes.map(
+      (frame) => (widgetKernel(frame).state.layout.top as { value: number }).value / 32,
+    );
+    expect(Math.min(...settledTops)).toBeGreaterThanOrEqual(196);
+
+    // Replacing keys or clearing disposes all pooled tiles cleanly.
+    expect(initialNeeded).toBeGreaterThan(0);
+    expect(initialFrames.size).toBe(initialNeeded);
+    grid.keys([]);
+    for (const tile of binding.keys()) expect(tile.lifecycle).toBe("disposed");
+    expect(spacer.childNodes).toHaveLength(0);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle with overscan(0) reuses tiles and disposes excess immediately", () => {
+  const needed: string[] = [];
+  const recycled: string[] = [];
+  const byId = new Map<string, Widget>();
+  const binding = new Map<Widget, string>();
+  const bind = (id: string, tile: Widget) => {
+    const prev = binding.get(tile);
+    if (prev !== undefined && byId.get(prev) === tile) byId.delete(prev);
+    binding.set(tile, id);
+    byId.set(id, tile);
+  };
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      bind(id, tile);
+    })
+    .onTileRecycle((id, tile) => {
+      recycled.push(id);
+      bind(id, tile);
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle-zero-overscan");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 160 });
+    grid.keys(keys(100));
+    const spacer = grid.childNodes[0];
+    expect(needed).toHaveLength(6); // 5 visible + 1 partial row
+    expect(spacer.childNodes).toHaveLength(6);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    // Jump mid-list: all 6 slots recycled, zero new tiles created.
+    renderer.emit({ type: "scroll", id: grid.id, top: 1600, left: 0, width: 32, height: 3200 });
+    expect(needed).toHaveLength(6);
+    expect(recycled).toHaveLength(6);
+    expect(tile0.lifecycle).toBe("mounted");
+    expect(spacer.childNodes).toHaveLength(6);
+    // Jump to end where only 5 rows remain (95..99): 5 recycled, 1 excess disposed immediately.
+    renderer.emit({ type: "scroll", id: grid.id, top: 3040, left: 0, width: 32, height: 3200 });
+    expect(needed).toHaveLength(6);
+    expect(spacer.childNodes).toHaveLength(5);
+    expect([...binding.keys()].filter((tile) => tile.lifecycle === "disposed")).toHaveLength(1);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle owns a fresh reactive root per recycle and disposes prior recycle effects", () => {
+  const selected = signal("");
+  const runsById = new Map<string, number>();
+  const recycledTiles: Widget[] = [];
+  const byId = new Map<string, Widget>();
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      byId.set(id, tile);
+    })
+    .onTileRecycle((id, tile) => {
+      byId.set(id, tile);
+      recycledTiles.push(tile);
+      const isSelected = computed(() => selected.get() === id);
+      tile.bindSelected(isSelected);
+      effect(() => {
+        selected.get();
+        runsById.set(id, (runsById.get(id) ?? 0) + 1);
+      });
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle-reactive");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 64 });
+    grid.keys(keys(100));
+    // First recycle: rows 0..2 move to rows 20..22.
+    renderer.emit({ type: "scroll", id: grid.id, top: 20 * 32, left: 0, width: 32, height: 3200 });
+    const tile = requiredFixtureValue(byId.get("20"), "expected recycled tile for 20");
+    selected.set("20");
+    expect(widgetKernel(tile).state.semantics.selected).toBe(true);
+
+    // Second recycle: same tile moves to row 50 (or one of 50..52).
+    recycledTiles.length = 0;
+    renderer.emit({ type: "scroll", id: grid.id, top: 50 * 32, left: 0, width: 32, height: 3200 });
+    const secondId = ["50", "51", "52"].find((id) => byId.get(id) === tile);
+    expect(secondId).toBeDefined();
+    if (!secondId) throw new Error("expected tile to be recycled into 50..52");
+
+    selected.set("none");
+    const runs20Before = runsById.get("20") ?? 0;
+    const runsSecondBefore = runsById.get(secondId) ?? 0;
+
+    // Selecting the old id ("20") must NOT re-run the old effect or highlight the tile.
+    selected.set("20");
+    expect(runsById.get("20")).toBe(runs20Before);
+    expect(widgetKernel(tile).state.semantics.selected).toBe(false);
+
+    // Selecting the new id updates the tile via the new recycle root's computed.
+    selected.set(secondId);
+    expect(runsById.get("20")).toBe(runs20Before);
+    expect(runsById.get(secondId)).toBeGreaterThan(runsSecondBefore);
+    expect(widgetKernel(tile).state.semantics.selected).toBe(true);
+
+    // Disposing the grid/tiles also disposes the active recycle root.
+    const runsSecondAfter = runsById.get(secondId) ?? 0;
+    grid.keys([]);
+    selected.set("other");
+    expect(runsById.get(secondId)).toBe(runsSecondAfter);
+  } finally {
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle throwing disposes the failed tile, falls back to onTileNeeded, and keeps retained frames tracked", () => {
+  const needed: string[] = [];
+  const byId = new Map<string, Widget>();
+  const allTiles = new Set<Widget>();
+  let shouldThrowOn: string | null = "5";
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      byId.set(id, tile);
+      allTiles.add(tile);
+    })
+    .onTileRecycle((id, tile) => {
+      if (id === shouldThrowOn) {
+        shouldThrowOn = null;
+        throw new Error("boom in recycle");
+      }
+      byId.set(id, tile);
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle-throw");
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    // 1 column × 3 visible rows (96 px) + 1 partial row = 4 frames (rows 0..3).
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 96 });
+    grid.keys(keys(50));
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes).toHaveLength(4);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    const tile1 = requiredFixtureValue(byId.get("1"), "expected tile 1");
+    const retained2 = requiredFixtureValue(byId.get("2"), "expected retained tile 2");
+    const retained3 = requiredFixtureValue(byId.get("3"), "expected retained tile 3");
+    const neededBefore = needed.length;
+
+    // Scroll down 2 rows (rows 2..5): rows 0 and 1 leave; row 4 recycles tile0,
+    // row 5 tries to recycle tile1 and throws -> tile1 is disposed and row 5
+    // falls back to onTileNeeded, while retained tiles 2 and 3 remain tracked.
+    renderer.emit({ type: "scroll", id: grid.id, top: 64, left: 0, width: 32, height: 1600 });
+    expect(tile0.lifecycle).toBe("mounted");
+    expect(tile1.lifecycle).toBe("disposed");
+    expect(retained2.lifecycle).toBe("mounted");
+    expect(retained3.lifecycle).toBe("mounted");
+    expect(needed.slice(neededBefore)).toEqual(["5"]);
+    expect(byId.get("5")?.lifecycle).toBe("mounted");
+    expect(spacer.childNodes).toHaveLength(4);
+
+    // Subsequent scroll and clear still track and dispose every tile cleanly.
+    renderer.emit({ type: "scroll", id: grid.id, top: 640, left: 0, width: 32, height: 1600 });
+    expect(spacer.childNodes).toHaveLength(4);
+    grid.keys([]);
+    expect(grid.childNodes[0]?.childNodes).toHaveLength(0);
+    for (const tile of allTiles) expect(tile.lifecycle).toBe("disposed");
+  } finally {
+    console.error = origError;
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle disposes and falls back to onTileNeeded if cancelInput disposes the tile", () => {
+  const needed: string[] = [];
+  const byId = new Map<string, Widget>();
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      byId.set(id, tile);
+      if (id === "0") {
+        tile.tabIndex(0).onFocusChange((focused) => {
+          if (!focused) tile.dispose();
+        });
+      }
+    })
+    .onTileRecycle((id, tile) => {
+      byId.set(id, tile);
+    });
+  const host = recordingEnvironment(32);
+  const mounted = host.environment.mount(grid);
+  try {
+    host.renderer.emit({ type: "resize", id: grid.id, width: 32, height: 64 });
+    grid.keys(keys(50));
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes).toHaveLength(3);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    const frame0 = requiredFixtureValue(tile0.parent, "expected frame 0");
+    mounted.flush();
+    requiredFixtureValue(
+      host.renderer.mounts[0]?.inputs,
+      "expected renderer mount inputs",
+    ).observeFocus({ id: tile0.id, focused: true });
+    const neededBefore = needed.length;
+
+    // Scroll 1 row down: row 0 is popped for row 3, cancelInput blurs tile0 which disposes it;
+    // frame0 must be removed from spacer and disposed, and row 3 rebuilt via onTileNeeded.
+    host.renderer.emit({ type: "scroll", id: grid.id, top: 32, left: 0, width: 32, height: 1600 });
+    expect(tile0.lifecycle).toBe("disposed");
+    expect(frame0.lifecycle).toBe("disposed");
+    expect(spacer.childNodes).not.toContain(frame0);
+    expect(spacer.childNodes).toHaveLength(3);
+    expect(needed.slice(neededBefore)).toEqual(["3"]);
+    expect(byId.get("3")?.lifecycle).toBe("mounted");
+  } finally {
+    mounted.dispose();
+    host.environment.dispose();
   }
 });

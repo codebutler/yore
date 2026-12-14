@@ -3,6 +3,7 @@
 // layout a full one makes fails the test that made it.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Box } from "../../gui/internal/widgets/box.ts";
+import { Image } from "../../gui/internal/widgets/image.ts";
 import { Text } from "../../gui/internal/widgets/text.ts";
 import { Window } from "../../gui/internal/widgets/window.ts";
 import { windowFrameNode as frameOf } from "../../gui/internal/window-frame/frame-node.ts";
@@ -348,3 +349,216 @@ for (const shaped of [true, false])
     expect(after.mismatches).toBe(before.mismatches);
     expect(after.flushes - before.flushes).toBe(steps.length + 1);
   });
+
+test("inserting fixed-size tiles with fill() image children settles in one pass and matches a full layout", () => {
+  const spacer = new Box().relative().w(320).h(2000).flexNone();
+  const scroller = new Box().w(320).h(240).scrollY().child(spacer);
+  const root = new Box().w(320).h(240).flexCol().child(scroller);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    const imgIds: WidgetId[] = [];
+    const added = Array.from({ length: 20 }, (_, i) => {
+      const img = new Image().fill();
+      imgIds.push(img.id);
+      const glyph = new Box().w(24).h(24).child(img);
+      return new Box()
+        .absolute()
+        .left((i % 8) * 36)
+        .top(Math.floor(i / 8) * 36)
+        .w(32)
+        .h(32)
+        .child(glyph);
+    });
+    scene.apply([
+      { type: "children", id: spacer.id, children: added.map((box) => box.snapshot()) },
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    const firstImgId = imgIds[0];
+    expect(firstImgId).toBeDefined();
+    if (firstImgId !== undefined) {
+      expect(layout.get(firstImgId).rect.width).toBe(24);
+      expect(layout.get(firstImgId).rect.height).toBe(24);
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("anchored absolute tile turnover and px-only moves skip unchanged siblings", () => {
+  const makeTile = (i: number) =>
+    new Box()
+      .absolute()
+      .left((i % 10) * 36)
+      .top(Math.floor(i / 10) * 36)
+      .w(32)
+      .h(32)
+      .child(new Box().w(24).h(24));
+  const initial = Array.from({ length: 200 }, (_, i) => makeTile(i));
+  const pct = new Box().absolute().right(8).bottom(8).w(12).h(12);
+  const spacer = new Box()
+    .relative()
+    .flexCol()
+    .w(400)
+    .h(2000)
+    .children([...initial, pct]);
+  const root = new Box().fill().flexCol().child(spacer);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    // 1. Structural turnover of 20 tiles: kept 180 anchored absolute frames are skipped.
+    const added = Array.from({ length: 20 }, (_, i) => makeTile(200 + i));
+    scene.apply([
+      {
+        type: "children",
+        id: spacer.id,
+        children: [...initial.slice(20), pct, ...added].map((b) => b.snapshot()),
+      },
+      ...initial.slice(0, 20).map((b) => ({ type: "dispose" as const, id: b.id })),
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.lastFlushLay.laid).toBeLessThan(60);
+
+    // 2. Recycled px-only left/top moves on 20 tiles: kept 180 tiles are skipped.
+    const recycled = initial.slice(20, 40);
+    scene.apply(
+      recycled.map((box, i) => ({
+        type: "layout" as const,
+        id: box.id,
+        changes: {
+          left: { unit: "px" as const, value: ((220 + i) % 10) * 36 },
+          top: { unit: "px" as const, value: Math.floor((220 + i) / 10) * 36 },
+        },
+      })),
+    );
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    expect(layout.lastFlushLay.laid).toBeLessThan(60);
+    const firstRecycled = recycled[0];
+    expect(firstRecycled).toBeDefined();
+    if (firstRecycled) {
+      expect(layout.get(firstRecycled.id).rect.top).toBe(22 * 36);
+    }
+
+    // 3. Resizing the relative spacer still updates right/bottom-anchored children.
+    scene.apply([
+      { type: "layout", id: spacer.id, changes: { width: { unit: "px", value: 500 } } },
+    ]);
+    layout.flush(scene, environment(state));
+    expect(layout.get(pct.id).rect.right).toBe(492);
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("recycled tile px-move, tooltip, and maskImage updates take style fast paths and match full layout", () => {
+  const tiles = Array.from({ length: 40 }, (_, i) => {
+    const glyph = new Box()
+      .w(24)
+      .h(24)
+      .mask(`img/icons/a-${String(i)}.svg`);
+    const tile = new Box()
+      .flexRow()
+      .justify("center")
+      .p(4)
+      .w(32)
+      .h(32)
+      .tooltip(`icon-${String(i)}`)
+      .child(glyph);
+    const frame = new Box()
+      .absolute()
+      .left((i % 10) * 36)
+      .top(Math.floor(i / 10) * 36)
+      .w(32)
+      .h(32)
+      .child(tile);
+    return { frame, tile, glyph };
+  });
+  const spacer = new Box()
+    .relative()
+    .flexCol()
+    .w(400)
+    .h(2000)
+    .children(tiles.map((t) => t.frame));
+  const root = new Box().fill().flexCol().child(spacer);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 640, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, environment(state));
+    // Recycle 20 tiles: move frame top, change tile tooltip, swap glyph maskImage.
+    const moved = tiles.slice(0, 20);
+    scene.apply(
+      moved.flatMap(({ frame, tile, glyph }, i) => [
+        {
+          type: "layout" as const,
+          id: frame.id,
+          changes: { top: { unit: "px" as const, value: (10 + Math.floor(i / 10)) * 36 } },
+        },
+        { type: "content" as const, id: tile.id, changes: { tooltip: `next-${String(i)}` } },
+        {
+          type: "semantics" as const,
+          id: tile.id,
+          changes: { label: `next-${String(i)}`, description: `next-${String(i)}` },
+        },
+        {
+          type: "paint" as const,
+          id: glyph.id,
+          changes: { maskImage: i % 2 === 0 ? `img/icons/b-${String(i)}.svg` : undefined },
+        },
+      ]),
+    );
+    layout.flush(scene, environment(state));
+    expect(layout.lastFlushPasses).toBe(1);
+    // All 20 frames/tiles/glyphs took the style fast paths; at most spacer was re-styled.
+    expect(layout.lastFlushStyled).toBeLessThanOrEqual(1);
+    const first = moved[0];
+    const second = moved[1];
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (first && second) {
+      expect(layout.get(first.frame.id).rect.top).toBe(360);
+      expect(layout.get(first.glyph.id).paint.maskImage).toBe("img/icons/b-0.svg");
+      expect(layout.get(second.glyph.id).paint.maskImage).toBeUndefined();
+    }
+  } finally {
+    layout.dispose();
+  }
+});
+
+test("a throw during an in-place flush invalidates changesSince instead of returning an empty set", () => {
+  const label = new Text("hello");
+  const root = new Box().fill().flexCol().child(label);
+  const scene = new RetainedScene(root.snapshot());
+  const state = { width: 320, scroll: new Map<WidgetId, { left: number; top: number }>() };
+  let failMeasure = false;
+  const env = (): SceneLayoutEnvironment => ({
+    ...environment(state),
+    measureText: (text, style, maxWidth) => {
+      if (failMeasure) throw new Error("boom in measureText");
+      return environment(state).measureText(text, style, maxWidth);
+    },
+  });
+  const layout = new SceneLayout();
+  try {
+    layout.flush(scene, env());
+    const beforeRev = layout.nodeRevision;
+    expect(layout.changesSince(beforeRev)).toEqual(new Set());
+
+    // Trigger a throw during an in-place flush; changesSince(beforeRev) must return null.
+    failMeasure = true;
+    scene.apply([{ type: "content", id: label.id, changes: { text: "world" } }]);
+    expect(() => {
+      layout.flush(scene, env());
+    }).toThrow("boom in measureText");
+    expect(layout.changesSince(beforeRev)).toBeNull();
+  } finally {
+    layout.dispose();
+  }
+});

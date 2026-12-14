@@ -371,8 +371,8 @@ test("dashed border paint is released when native path-effect acquisition fails"
   };
   try {
     expect(fixture.paint).toThrow("injected dash acquisition failure");
-    // The traversal Paint and the dashed-border Paint are both released.
-    expect(deletes).toBe(2);
+    // The dashed-border Paint is released; traversal Paint is lazy and unallocated.
+    expect(deletes).toBe(1);
   } finally {
     kit.PathEffect.MakeDash = originalMakeDash;
     prototype.delete = originalDelete;
@@ -402,8 +402,8 @@ for (const inset of [false, true])
     };
     try {
       expect(fixture.paint).toThrow("injected blur acquisition failure");
-      // Inset shadows are reached after the traversal Paint is allocated.
-      expect(deletes).toBe(inset ? 2 : 1);
+      // Only the shadow Paint is allocated; traversal Paint is lazy and unallocated.
+      expect(deletes).toBe(1);
     } finally {
       kit.MaskFilter.MakeBlur = originalMakeBlur;
       prototype.delete = originalDelete;

@@ -10,7 +10,7 @@ export const TileGrid = defineClass("TileGrid", {
   module: "gui/lists",
   wire: "gui/lists.TileGrid",
   description:
-    "A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return.",
+    "A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return unless `onTileRecycle` is set to rebind leaving tiles in place.",
   docs: '```wren\nimport "gui/lists" for TileGrid\nimport "gui/toolkit" for Text\nvar grid = TileGrid.new().tileSize(80, 32)\ngrid.onTileNeeded {|e| e.tile.child(Text.new(e.id)) }\ngrid.keys(["One", "Two", "Three"])\n```',
   extends: Widget,
   constructors: { new: ctor({}, "An empty grid with 32 px square tiles.", { host: true }) },
@@ -83,7 +83,7 @@ export const TileGrid = defineClass("TileGrid", {
   events: {
     TileNeeded: event(
       { e: t.value(TileGridTileNeededEvent) },
-      "Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.",
+      "Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.",
     ),
   },
 });

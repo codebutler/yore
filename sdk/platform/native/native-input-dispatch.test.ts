@@ -254,3 +254,20 @@ test("wheels of another window, other modifiers or a pinch stay apart", () => {
   const alone = [wheel(1, {})];
   expect(coalesceNativeWheels(alone)).toBe(alone);
 });
+
+test("single-root window routes pointer and wheel straight to root without redundant hit-test", () => {
+  const r = recording();
+  let hits = 0;
+  r.window.trees = () => ["window"];
+  r.window.hit = () => {
+    hits++;
+    return true;
+  };
+  r.send(record(2, { 2: 20, 3: 30 }));
+  r.send(record(5, { 2: 20, 3: 30, 11: -2 }));
+  expect(hits).toBe(0);
+  expect(r.calls.map(([kind, tree]) => [kind, tree])).toEqual([
+    ["pointer", "window"],
+    ["wheel", "window"],
+  ]);
+});

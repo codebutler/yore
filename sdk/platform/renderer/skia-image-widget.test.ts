@@ -426,3 +426,57 @@ test("syncing glyph requires an explicit host clock", () => {
     host.dispose();
   }
 });
+
+test("cached images and masks paint immediately without queueing a post-paint invalidation", async () => {
+  // Warm the shared image and mask caches first.
+  const warmImage = new Image("cached-sync-image").w(8).h(8).pixelated();
+  const warmHost = fixture(warmImage);
+  try {
+    await warmHost.tree.imageJobs.get(warmImage.id);
+    expect(warmHost.pixel(0, 0)).toEqual([255, 0, 0, 255]);
+  } finally {
+    warmHost.dispose();
+  }
+  const warmMask = new Box()
+    .w(8)
+    .h(8)
+    .mask("img/icons/pixelarticons/close.svg")
+    .foreground(Color.rgb(0, 0, 255));
+  const warmMaskHost = fixture(new Image("cached-sync-image").w(1).h(1));
+  warmMaskHost.root.child(warmMask);
+  warmMaskHost.mounted.flush();
+  try {
+    await warmMaskHost.iconsReady();
+  } finally {
+    warmMaskHost.dispose();
+  }
+
+  // Re-mounting the cached image and mask must paint on the first frame, still
+  // fire onLoad when registered, and queue no redundant invalidation afterwards.
+  let loads = 0;
+  const cachedImage = new Image("cached-sync-image")
+    .w(8)
+    .h(8)
+    .pixelated()
+    .onLoad(() => {
+      loads++;
+    });
+  const host = fixture(cachedImage);
+  const cachedMask = new Box()
+    .w(8)
+    .h(8)
+    .mask("img/icons/pixelarticons/close.svg")
+    .foreground(Color.rgb(0, 0, 255));
+  host.root.child(cachedMask);
+  host.mounted.flush();
+  try {
+    expect(host.pixel(0, 0)).toEqual([255, 0, 0, 255]);
+    const before = host.invalidations();
+    await host.tree.imageJobs.get(cachedImage.id);
+    await Promise.resolve();
+    expect(loads).toBe(1);
+    expect(host.invalidations()).toBe(before);
+  } finally {
+    host.dispose();
+  }
+});

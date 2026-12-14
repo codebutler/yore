@@ -839,7 +839,13 @@ function mixedWindow(withFlow: boolean) {
     sparse = 0;
   try {
     layout.flush(scene, env());
+    let deltaSteps = 0;
     for (let step = 0; step < 320; step++) {
+      const beforeNodeRev = layout.nodeRevision;
+      const beforeScrollFree = new Map<WidgetId, ReturnType<SceneLayout["scrollFree"]>>();
+      scene.walk((node) => {
+        if (layout.has(node.id)) beforeScrollFree.set(node.id, layout.scrollFree(node.id));
+      });
       // Every kind once, in order, then at random: one kind a flush, or two
       // to four together (structural and style changes in one flush).
       const count = step < kinds.length || random(3) > 0 ? 1 : 2 + random(3);
@@ -857,6 +863,19 @@ function mixedWindow(withFlow: boolean) {
       if (count > 1) mixed++;
       told = random(5) > 0;
       layout.flush(scene, env());
+      const reported = layout.changesSince(beforeNodeRev);
+      if (reported !== null) {
+        deltaSteps++;
+        const missed: WidgetId[] = [];
+        scene.walk((node) => {
+          const after = layout.has(node.id) ? layout.scrollFree(node.id) : undefined;
+          if (after !== beforeScrollFree.get(node.id) && !reported.has(node.id))
+            missed.push(node.id);
+        });
+        for (const id of beforeScrollFree.keys())
+          if (!layout.has(id) && !reported.has(id)) missed.push(id);
+        expect({ step, name, missed }).toEqual({ step, name, missed: [] });
+      }
       // Against the nodes laid out, not the scene (which keeps released
       // ones): a full pass visits every attached node.
       let attached = 0;
@@ -882,7 +901,10 @@ function mixedWindow(withFlow: boolean) {
     expect(reused).toBeGreaterThan(160);
     expect(mixed).toBeGreaterThan(60);
     if (withFlow) expect(sparse).toBe(0);
-    else expect(sparse).toBeGreaterThan(60);
+    else {
+      expect(sparse).toBeGreaterThan(60);
+      expect(deltaSteps).toBeGreaterThan(60);
+    }
     return sparse;
   } finally {
     layout.dispose();
@@ -909,10 +931,10 @@ test("a transition started earlier in a flush is presented, not skipped, in a la
     .w(120)
     .h(40)
     // The hover border narrows the tile's content box, which the child's
-    // percent width reads from the previous pass: a second pass.
+    // calculated percentage width reads from the previous pass: a second pass.
     .hover(new Style().background(Color.hex("#ff0000")).border(Color.hex("#000000"), 6))
     .motion(["background"], 200, "linear")
-    .child(new Box().w(percent(50)).h(10));
+    .child(new Box().w(calculatedLength(percent(50), "subtract", { unit: "px", value: 2 })).h(10));
   const root = new Box().w(320).h(200).flexCol().child(tile);
   const scene = new RetainedScene(root.snapshot());
   const state = { width: 320, hovered: new Set<WidgetId>(), scroll: new Map() };
@@ -1051,6 +1073,51 @@ test("nested inline intrinsic sizing tracks a distant ancestor through constrain
         copy.dispose();
       }
     }
+  } finally {
+    layout.dispose();
+    scene.dispose();
+  }
+});
+
+test("changesSince reports in-place node updates and removals, and returns null after a full pass", () => {
+  const a = new Box().w(80).h(20);
+  const b = new Box().w(80).h(20);
+  const c = new Box().w(80).h(20);
+  const root = new Box().w(300).h(200).flexCol().children([a, b, c]);
+  const scene = new RetainedScene(root.snapshot());
+  const layout = new SceneLayout();
+  const state = { width: 300, hovered: new Set<WidgetId>(), scroll: new Map() };
+  try {
+    layout.flush(scene, environment(state));
+    const rev0 = layout.nodeRevision;
+    expect(layout.changesSince(rev0)?.size).toBe(0);
+
+    // Restyle only `b` (paint-only change): in-place pass reports `b` without touching `a` or `c`.
+    scene.apply([{ type: "paint", id: b.id, changes: { background: Color.hex("#ff0000") } }]);
+    layout.flush(scene, environment(state));
+    const afterPaint = layout.changesSince(rev0);
+    expect(afterPaint).not.toBeNull();
+    expect(afterPaint?.has(b.id)).toBe(true);
+    expect(afterPaint?.has(a.id)).toBe(false);
+    expect(afterPaint?.has(c.id)).toBe(false);
+
+    // Remove `c`: in-place pass reports `c` (left) in the combined delta from `rev0`.
+    const rev1 = layout.nodeRevision;
+    scene.apply([{ type: "dispose", id: c.id }]);
+    layout.flush(scene, environment(state));
+    const afterDispose = layout.changesSince(rev1);
+    expect(afterDispose).not.toBeNull();
+    expect(afterDispose?.has(c.id)).toBe(true);
+    const combined = layout.changesSince(rev0);
+    expect(combined?.has(b.id)).toBe(true);
+    expect(combined?.has(c.id)).toBe(true);
+
+    // Changing the viewport width triggers a full pass: `changesSince` returns null.
+    const rev2 = layout.nodeRevision;
+    state.width = 400;
+    layout.flush(scene, environment(state));
+    expect(layout.changesSince(rev2)).toBeNull();
+    expect(layout.changesSince(rev0)).toBeNull();
   } finally {
     layout.dispose();
     scene.dispose();

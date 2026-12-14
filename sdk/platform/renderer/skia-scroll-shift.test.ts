@@ -126,6 +126,7 @@ function harness(scale: number, overlay: boolean) {
   return {
     root,
     scroller,
+    renderer,
     tree,
     culls,
     pixels,
@@ -906,4 +907,99 @@ test("a neighbour that only abuts the scrolled view is not repainted with each s
           h.dispose();
         }
       }
+});
+
+test("fractional wheel scrolling snaps to backing pixels, copies the raster, and preserves total travel", async () => {
+  for (const scale of [1, 1.5, 2]) {
+    const h = harness(scale, false);
+    try {
+      h.root.reveal(false);
+      for (let i = 0; i < 3; i++) {
+        h.pixels();
+        await Bun.sleep(0);
+      }
+      const view = h.tree.layout.get(h.scroller.id).rect;
+      const x = h.tree.left + view.left + 20;
+      const y = h.tree.top + view.top + 20;
+      // Trackpad-like line deltas (multiples of 0.1 lines * 16 px = 1.6 px):
+      // fractional backing pixels at scale 1, 1.5, and 2.
+      const lines = [0.9, 1.8, 2.4, 3.3, 4.8, 1.8];
+      let expectedTotal = 0;
+      for (const line of lines) {
+        expectedTotal += line * 16;
+        const copiedBefore = scrollCopiedFrames();
+        expect(
+          h.renderer.wheel(h.tree, {
+            x,
+            y,
+            deltaX: 0,
+            deltaY: line,
+            unit: "line",
+            lineStep: 16,
+          }),
+        ).toBe(true);
+        const shifted = h.pixels();
+        expect({ scale, line, copied: scrollCopiedFrames() - copiedBefore }).toEqual({
+          scale,
+          line,
+          copied: 1,
+        });
+        h.tree.invalidate();
+        const full = h.pixels();
+        expect({ scale, line, maximum: maximumPixelDelta(shifted, full) }).toEqual({
+          scale,
+          line,
+          maximum: 0,
+        });
+        for (let i = 0; i < 2; i++) {
+          h.pixels();
+          await Bun.sleep(0);
+        }
+      }
+      // Total travel matches the unsnapped sum within half a backing pixel.
+      const offsetAfterDown = h.tree.scrollOffsets.get(h.scroller.id)?.top ?? 0;
+      expect(Math.abs(offsetAfterDown - expectedTotal)).toBeLessThanOrEqual(0.5 / scale + 1e-6);
+
+      // Tiny sub-pixel deltas accumulate across events until they cross half a backing pixel.
+      const beforeTiny = h.tree.scrollOffsets.get(h.scroller.id)?.top ?? 0;
+      const tiny = 0.2 / scale;
+      for (let i = 0; i < 10; i++)
+        h.renderer.wheel(h.tree, { x, y, deltaX: 0, deltaY: tiny, unit: "pixel" });
+      const afterTiny = h.tree.scrollOffsets.get(h.scroller.id)?.top ?? 0;
+      expect(Math.abs(afterTiny - (beforeTiny + 10 * tiny))).toBeLessThanOrEqual(
+        0.5 / scale + 1e-6,
+      );
+
+      // Reversing direction does not carry the old direction's remainder.
+      const beforeUp = h.tree.scrollOffsets.get(h.scroller.id)?.top ?? 0;
+      expect(h.renderer.wheel(h.tree, { x, y, deltaX: 0, deltaY: -10, unit: "pixel" })).toBe(true);
+      const afterUp = h.tree.scrollOffsets.get(h.scroller.id)?.top ?? 0;
+      expect(Math.abs(beforeUp - afterUp - 10)).toBeLessThan(1e-6);
+    } finally {
+      h.dispose();
+    }
+  }
+});
+
+test("a picture recorded on a busy turn is indexed before a setImmediate next turn", async () => {
+  const h = harness(2, false);
+  try {
+    h.root.reveal(false);
+    // Warm fonts/layout, then invalidate to trigger a fresh full record.
+    h.pixels();
+    await Bun.sleep(0);
+    h.tree.invalidate();
+    h.pixels();
+    // Simulate a busy native run loop starting its next turn via setImmediate
+    // (before any setTimeout timer floor elapses).
+    await new Promise<void>((done) => setImmediate(done));
+    const copiedBefore = scrollCopiedFrames();
+    h.scroller.scrollTo(0, 20);
+    const shifted = h.pixels();
+    expect(scrollCopiedFrames()).toBe(copiedBefore + 1);
+    h.tree.invalidate();
+    expect(maximumPixelDelta(shifted, h.pixels())).toBe(0);
+  } finally {
+    h.dispose();
+  }
 });

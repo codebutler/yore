@@ -125,6 +125,66 @@ test("SVG images use host pixels at intrinsic size and release stale rasterizati
   expect(images.nativeImages).toBe(0);
 });
 
+test("a host with both draws SVG off its thread, falling back to its own document", async () => {
+  const svg = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>',
+  );
+  const text = new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><text>a</text></svg>',
+  );
+  const sources: Record<string, Uint8Array> = { "a.svg": svg, "b.svg": svg, "text.svg": text };
+  let documents = 0;
+  let rasters = 0;
+  let fail = false;
+  const images = new SkiaImages(
+    kit,
+    (source) => fixturePromise(() => requireFixture(sources[source], `no ${source}`)),
+    () => {
+      documents++;
+      return {
+        width: 4,
+        height: 3,
+        render: (canvas) => {
+          canvas.clear(kit.RED);
+        },
+        delete: () => {},
+      };
+    },
+    (_bytes, _signal) => {
+      rasters++;
+      return fail
+        ? Promise.reject(new Error("raster worker failed"))
+        : Promise.resolve({
+            width: 4,
+            height: 3,
+            data: new Uint8ClampedArray(4 * 3 * 4).fill(255),
+          });
+    },
+  );
+  expect(await images.set(new TestWidgetNode("image").id, "a.svg")).toEqual({
+    state: "ready",
+    width: 4,
+    height: 3,
+  });
+  expect([rasters, documents]).toEqual([1, 0]);
+  fail = true;
+  expect(await images.set(new TestWidgetNode("image").id, "b.svg")).toEqual({
+    state: "ready",
+    width: 4,
+    height: 3,
+  });
+  expect([rasters, documents]).toEqual([2, 1]);
+  // Text needs the desktop's fonts: the host's own document draws it.
+  fail = false;
+  expect(await images.set(new TestWidgetNode("image").id, "text.svg")).toEqual({
+    state: "ready",
+    width: 4,
+    height: 3,
+  });
+  expect([rasters, documents]).toEqual([2, 2]);
+  images.dispose();
+});
+
 test("widgets showing one URL share its decoded image, kept after the last goes", async () => {
   let reads = 0;
   const read = () =>

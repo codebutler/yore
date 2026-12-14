@@ -1,0 +1,76 @@
+// Trains and road vehicles
+wheel Do4c1 Dobc1
+coach Ba25db cb3668 cb7698 cba6c8 @wheel
+front Sa43bd db5598 cb5677 cb8697 yd4baa
+🚂 Ra59db Db256b Docb2 Yo891 sd5464
+🚃 @coach:BY nl5383
+🚄 @coach:BA bb29d9
+🚅 @coach:BA rb2ada ap25e987
+🚆 @front:SB
+🚇 Do776 @front:SR
+🚈 @front:SC kl5572a5
+🚉 @front db1eae Rb3445
+🚊 @front:SG kl435183
+🚝 @coach:BS sl2dcd
+🚞 @coach:BR gp228292
+🚋 @coach:BG kl657193
+🚌 @coach:BO
+🚍 @front:SY
+🚎 @coach:BG kl4682 kl8692
+🚐 @coach:BA
+🚑 @coach:BA rb76c7 rb95a9
+🚓 @coach:BD wb68a9 rb7384
+🚔 @front:SD rb6384
+🚕 @coach:BY db7384
+🚖 @front:SO kb6273
+car Rp2854a4c8d9db2b cp4765a5b7 kl7675 @wheel
+🚗 @car
+🚘 @front:SR
+🚙 @car:RB bb25a5
+🛻 @car:RG xb2465 db2767
+🚚 Ab26aa Obb7db @wheel
+🚛 Bb16ab Nbb7da @wheel Do7c1
+cycle Do4b2 Dobb2 so4b1 sobb1
+🚲 @cycle rl4b669bbb9555
+🏍 @cycle Rt3978b9 klbb94
+🦽 Do5a4 so5a3 kl52173aaaab Docb1
+🦼 @🦽 Ba4a9c
+🛺 @coach:BG Yb24b6
+🛴 @cycle sl4bba94 kl6484
+🛹 Rp1b387975c9 @wheel
+🛼 Ba447a Bb59ba @wheel
+🚏 Sl797d Ba33b8 wb5586
+🛣 Dp1d6392dd wl787c
+🛤 @🛣 nl39c9 nl4bcb sl3d62 slbd92
+🛢 Ba43bc sl47b7 sl49b9
+⛽ Ra329d cb4476 klb4ceba
+🛞 Do776 so774 do772 sl277b
+🚨 Ra439c Db2adc wd5576 yl3172
+🚥 Da25da ro471 yo771 lob71
+🚦 Da52ad ro731 yo771 lo7b1
+🛑 Ro776 wl45b5
+🚧 St4a4d Stbabd Yb25da kt4659 kt8699
+// Sea and air
+⚓ So732 Sl737c Sl47b7 Sl297cca
+🛟 Ro776 ao775 xo773 rt2839 rtacbb
+boat Bp1aebbc4c
+⛵ @boat Ap287288 Rp9793d8
+🚤 @boat:BR Ap2856b9
+🛳 @boat Aa36b9 db5477 rd6898
+⛴ @boat Gb47b9 wb58a8
+🛥 @boat:BA Cp2976b9
+✈ Ap17667471a779e78a7d6a5a bl787d
+🛩 @✈:SY rd78
+🛫 @✈ bl2dbd cl97c4
+🛬 @✈ bl2dbd cl95cb
+🪂 Rp1971e9 wl3472 kl497cba
+💺 Ba357b Bb59aa Sl4c9c
+🚟 @coach:BS kl22e2 kl6275
+🚠 @front:SO kl13e2
+🚡 @front:SR kl14d1 kl5273
+🧳 Nb5385 Oa36cb nl555b nla6ab
+// Moon phases and sky
+🌞 Ys7789 yo775 @eyes
+⭐ Ys777 wd5674
+🌟 @⭐ yd22d3ac
+🌫 Sl25b5 Cl39d9 Sl5cbc

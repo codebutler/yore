@@ -8,17 +8,23 @@ import { createNativeSkia } from "../native/skia/ffi.ts";
 import type { SkiaApi } from "./skia-api.ts";
 import { SkiaText } from "./skia-text.ts";
 import { formatMissingGlyph, type MissingGlyph } from "./skia-paragraph.ts";
-import { loadCoreFontAssets } from "../font-assets.ts";
+import { loadCoreFontAssets, CORE_FONT_FACES } from "../font-assets.ts";
 
 const kit = await init({
   locateFile: (name) =>
     fileURLToPath(new URL(`../../../vendor/canvaskit/${name}`, import.meta.url)),
 });
-const fonts = await loadCoreFontAssets((path) =>
+const core = await loadCoreFontAssets((path) =>
   fixturePromise(
     () => new Uint8Array(readFileSync(new URL(`../../../${path}`, import.meta.url))).buffer,
   ),
 );
+
+// Exercise an actual missing emoji by loading a text-only stack.
+const fonts = {
+  ...core,
+  stacks: { ui: core.stacks.ui?.filter((id) => id !== CORE_FONT_FACES.emoji.id) ?? [] },
+};
 
 /** Dark pixels drawing `value` in the ui stack, black on white. */
 function ink(text: SkiaText, value: string, skia: SkiaApi = kit): number {
@@ -73,7 +79,7 @@ const hosts: [string, () => { skia: SkiaApi; dispose(): void }][] = [
     : []),
 ];
 
-// No bundled face covers CJK or an emoji Dotto has no art for (🦩), and a
+// This fixture has neither CJK nor colour emoji coverage, and a
 // Skia host may have no OS font to fall back on (the browser's canvas mode).
 // Such text must still lay out and paint, never take the frame down.
 test.each(hosts)(

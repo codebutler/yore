@@ -49,9 +49,9 @@ run. `--session NAME` selects a scoped session; `--keep-open` is for inspection.
 
 The inventory checks all ten real sets (2,490 SVGs at `cf79e333`), both metadata
 sidecars, all Noun Project credits and every core font file. Missing/empty files,
-invalid SVG/font signatures and malformed required JSON fail. Shipped alternate
-Dotto artwork without an emoji mapping is reported in `unmappedEmoji`; the app
-intentionally falls back to filenames for those entries.
+invalid SVG/font signatures and malformed required JSON fail. The inventory lists
+any Yoremoji SVGs without a character mapping in `unmappedEmoji`. The corpus
+test expects this list to be empty.
 
 The browser reference covers initial populated grid/sidebar/status/font,
 Noun Project selection/deselection/attribution, color emoji and cursor SVGs,

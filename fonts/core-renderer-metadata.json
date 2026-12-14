@@ -102,14 +102,14 @@
     }
   },
   {
-    "path": "fonts/DottoEmoji.ttf",
-    "sha256": "277fcae3d26c5578e13f3d90d977c779123df98ee108cdf09cf9bd4ab3cad821",
+    "path": "fonts/Yoremoji.ttf",
+    "sha256": "414ad3e4f968b677c756272606d1ef7964a27b09335b19b04dffce51df7a86f4",
     "names": {
-      "0": "Dotto Emoji by Meritite Union",
-      "1": "Dotto Emoji",
+      "0": "Yoremoji — Yore",
+      "1": "Yoremoji",
       "5": "Version 1.000",
-      "13": "Creative Commons Attribution-ShareAlike 4.0 International",
-      "14": "https://creativecommons.org/licenses/by-sa/4.0/"
+      "13": null,
+      "14": null
     }
   },
   {

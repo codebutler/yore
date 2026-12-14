@@ -70,38 +70,38 @@ export function imScope(pubkey: string): string {
 }
 
 // ── smileys ─────────────────────────────────────────────────────────────
-// Emoticon shortcode → vendored Dotto Emoji SVG. Substitution is render-only;
+// Emoticon shortcode → Yoremoji SVG. Substitution is render-only;
 // the underlying text survives in the message body.
-const DOTTO = "img/icons/dotto/";
+const YOREMOJI = "img/icons/yore/yoremoji/";
 
 export const SHORTCODE_TO_IMG: Record<string, string> = {
-  ":-)": DOTTO + "slightly_smiling_face.svg",
-  ":)": DOTTO + "slightly_smiling_face.svg",
-  ":-(": DOTTO + "slightly_frowning_face.svg",
-  ":(": DOTTO + "slightly_frowning_face.svg",
-  ":-D": DOTTO + "grinning_face_with_smiling_eyes.svg",
-  ":D": DOTTO + "grinning_face_with_smiling_eyes.svg",
-  ":-P": DOTTO + "face_with_tongue.svg",
-  ":P": DOTTO + "face_with_tongue.svg",
-  ":p": DOTTO + "face_with_tongue.svg",
-  ";-)": DOTTO + "winking_face.svg",
-  ";)": DOTTO + "winking_face.svg",
-  "<3": DOTTO + "orange_heart.svg",
-  "B-)": DOTTO + "smiling_face_with_sunglasses.svg",
-  "B)": DOTTO + "smiling_face_with_sunglasses.svg",
+  ":-)": YOREMOJI + "slightly_smiling_face.svg",
+  ":)": YOREMOJI + "slightly_smiling_face.svg",
+  ":-(": YOREMOJI + "slightly_frowning_face.svg",
+  ":(": YOREMOJI + "slightly_frowning_face.svg",
+  ":-D": YOREMOJI + "grinning_face_with_smiling_eyes.svg",
+  ":D": YOREMOJI + "grinning_face_with_smiling_eyes.svg",
+  ":-P": YOREMOJI + "face_with_tongue.svg",
+  ":P": YOREMOJI + "face_with_tongue.svg",
+  ":p": YOREMOJI + "face_with_tongue.svg",
+  ";-)": YOREMOJI + "winking_face.svg",
+  ";)": YOREMOJI + "winking_face.svg",
+  "<3": YOREMOJI + "orange_heart.svg",
+  "B-)": YOREMOJI + "smiling_face_with_sunglasses.svg",
+  "B)": YOREMOJI + "smiling_face_with_sunglasses.svg",
 };
 
-export const DEFAULT_SMILEY_SRC = DOTTO + "smiling_face_with_smiling_eyes.svg";
+export const DEFAULT_SMILEY_SRC = YOREMOJI + "smiling_face_with_smiling_eyes.svg";
 
 // The expressive emoji shown in the picker grid.
 export const PICKER_EMOJI: ReadonlyArray<{ code: string; src: string; label: string }> = [
-  { code: ":)", src: DOTTO + "slightly_smiling_face.svg", label: "Smile" },
-  { code: ":(", src: DOTTO + "slightly_frowning_face.svg", label: "Frown" },
-  { code: ":D", src: DOTTO + "grinning_face_with_smiling_eyes.svg", label: "Big smile" },
-  { code: ":P", src: DOTTO + "face_with_tongue.svg", label: "Tongue out" },
-  { code: ";)", src: DOTTO + "winking_face.svg", label: "Wink" },
-  { code: "<3", src: DOTTO + "orange_heart.svg", label: "Heart" },
-  { code: "B)", src: DOTTO + "smiling_face_with_sunglasses.svg", label: "Sunglasses" },
+  { code: ":)", src: YOREMOJI + "slightly_smiling_face.svg", label: "Smile" },
+  { code: ":(", src: YOREMOJI + "slightly_frowning_face.svg", label: "Frown" },
+  { code: ":D", src: YOREMOJI + "grinning_face_with_smiling_eyes.svg", label: "Big smile" },
+  { code: ":P", src: YOREMOJI + "face_with_tongue.svg", label: "Tongue out" },
+  { code: ";)", src: YOREMOJI + "winking_face.svg", label: "Wink" },
+  { code: "<3", src: YOREMOJI + "orange_heart.svg", label: "Heart" },
+  { code: "B)", src: YOREMOJI + "smiling_face_with_sunglasses.svg", label: "Sunglasses" },
 ];
 
 const SMILEY_SORTED = Object.keys(SHORTCODE_TO_IMG).sort((a, b) => b.length - a.length);

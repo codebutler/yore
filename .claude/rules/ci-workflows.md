@@ -257,7 +257,7 @@ No pin needed (no ambient-node step):
   `busybox-rebuild.yml` (no node), `sync-linux-engine.yml` (git/grep +
   `peter-evans/create-pull-request` JS action).
 
-## PR queue cleanup and migration test selection
+## PR queue cleanup and changed-file test selection
 
 `ci.yml` also listens for `pull_request_target: closed`. That event shares the
 PR's workflow concurrency group and cancels its queued/running checks; the
@@ -266,18 +266,36 @@ PR's workflow concurrency group and cancels its queued/running checks; the
 close events a separate concurrency group or move cancellation into a job
 behind the same queue it is supposed to clear.
 
-On open PRs, `dorny/paths-filter` reads the PR file list with a
-read-only `pull-requests` permission. `scripts/test-selection.mjs` omits only
-the enumerated migration fixture files when the filter explicitly says they
-are unchanged. Migration scripts/helpers, SDK declarations, vendor code,
-compiler/package configuration, patches and the tree map all select them.
-The two tests that inspect the live repository are in
-`scripts/toolkit-migration-contract.test.js` and always run. A missing or failed
-filter runs everything, as do local tests, branch pushes and manual dispatches.
-PRs at or above the API's 3000-file limit also run everything.
-Keep new migration dependencies in the filter; new test paths are included
-by default until explicitly classified. Ordinary application tests are never
-filtered by this mechanism.
+On open PRs, `ci.yml` fetches the PR's changed file list (including
+`previous_filename` on renames) from the GitHub Pull Request Files API using
+the read-only `pull-requests` permission before `bun install` and writes it to
+`$RUNNER_TEMP/pr-changed-files.json`, passed to `bun run test` via
+`CI_CHANGED_FILES_PATH`. `scripts/test-selection.mjs` scopes PR unit tests to
+the subset of the suite transitively affected by the changed files:
+
+- **Reverse dependency graph**: scans JS/TS static and dynamic imports (via
+  `Bun.Transpiler.scanImports`), `new URL(..., import.meta.url)` worker/asset
+  edges, explicit file-I/O/spawn literal references in tests and scripts, and
+  `scripts/test-preload.js` host-to-seam bindings.
+- **Repo-walking contract rules & non-JS fallbacks**: maps directory-scanning
+  tests (`apps/toolbar-rule.test.ts`, `apps/wap-apps.test.ts`,
+  `sdk/gui/focus-ring-rule.test.ts`, `sdk/gui/setter-readers.test.ts`,
+  `sdk/wren/corpus.test.ts`, `sdk/wren/gen/{no-hidden,not-generated}.test.ts`,
+  `apps/help/*-examples.test.ts`, `scripts/toolkit-migration-contract.test.js`,
+  `scripts/lint-config.test.mjs`, `scripts/e2e/check-guest-filter.test.js`,
+  native Rust/Objective-C subtrees, etc.) and falls back to the owning subtree
+  for deleted files or unreferenced non-JS assets.
+- **Fail-open full suite**: local runs, branch pushes (`main`,
+  `wrench-integration`), manual dispatches, API failures, truncated diffs
+  (`>= 3000` files), global config/runner changes (`package.json`, `bun.lock`,
+  `bunfig.toml`, `tsconfig*.json`, `jsconfig.json`, `patches/**`,
+  `.github/workflows/ci.yml`, `scripts/test*.mjs`, `scripts/test-preload.js`),
+  and broad changes hitting `>= 75%` of the suite all run the full 4-shard
+  suite. Format, lint, and full typecheck still run unconditionally on every PR.
+- **Dynamic sharding**: `scripts/test-sharded.mjs` skips `bun test` when zero
+  unit tests are affected (e.g. docs/blog-only PRs) and scales shard count
+  (`1..4`, ~250 files per shard) for scoped PR runs so small PRs pay one Bun
+  process startup instead of four.
 
 The full typecheck includes `tsconfig.system.json`, which covers the vnet
 source set with identical compiler options. `tsconfig.vnet.json` stays useful

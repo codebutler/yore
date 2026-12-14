@@ -25,7 +25,7 @@
 //   text    — free text, trimmed
 //   raw     — free text, trimmed, not validated (address numbers may be "10-01")
 
-export type Vintage = 1992 | 1999 | 2000 | 2002 | 2003 | 2005 | 2006;
+export type Vintage = 1990 | 1992 | 1999 | 2000 | 2001 | 2002 | 2003 | 2004 | 2005 | 2006;
 export type LayoutFamily = "F92" | "L99" | "L02";
 export type RecordType = "1" | "2" | "4" | "5" | "6" | "7" | "C" | "NAM";
 
@@ -212,11 +212,14 @@ const NAM_1992: Layout = {
 
 /** The layout family each release belongs to. */
 export const FAMILY: Record<Vintage, LayoutFamily> = {
+  1990: "F92",
   1992: "F92",
   1999: "L99",
   2000: "L99",
+  2001: "L99",
   2002: "L02",
   2003: "L02",
+  2004: "L02",
   2005: "L02",
   2006: "L02",
 };
@@ -241,12 +244,14 @@ const RELEASE_OVERRIDES: Partial<Record<Vintage, Partial<Record<RecordType, Layo
  * one per county.
  */
 export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
+  1990: ["1", "2", "4", "5", "6", "7", "NAM"],
   1992: ["1", "2", "4", "5", "6", "7", "NAM"],
   // dictionaries/1999.json prints every field of these at L99's columns (RT5
   // 52 characters with FILE, no VERSION; RTC 112 with NAME at 53), so 1999
   // needs no override.
   1999: ["1", "2", "4", "5", "6", "7", "C"],
   2000: ["1", "2", "4", "5", "6", "7", "C"],
+  2001: ["1", "2", "4", "5", "6", "7", "C"],
   // dictionaries/2002.json, 2003.json and 2005.json print every field the
   // reader uses at L02's (2006's) columns: RT5 56 characters with FEAT at
   // 11–18, RTC 122 with NAME at 63. What fills RTC's 53–62 differs (2002:
@@ -254,6 +259,7 @@ export const RELEASE_TYPES: Partial<Record<Vintage, readonly RecordType[]>> = {
   // RS-C2), but the reader reads none of it, so none needs an override.
   2002: ["1", "2", "4", "5", "6", "7", "C"],
   2003: ["1", "2", "4", "5", "6", "7", "C"],
+  2004: ["1", "2", "4", "5", "6", "7", "C"],
   2005: ["1", "2", "4", "5", "6", "7", "C"],
   2006: ["1", "2", "4", "5", "6", "7", "C"],
 };

@@ -20,7 +20,7 @@
 > read-only `distro` image for first-boot seeding, and closes both raw port
 > handlers cleanly on early boot error or shutdown while leaving the default
 > EROFS + data-disk path 100% untouched. Both upstream 9P-root implementations
-> (`codebutler/nix-wasm#266` and `codebutler/unkernel#3`) and their `pc`
+> (`codebutler/yorenix#266` and `codebutler/unkernel#3`) and their `pc`
 > runtime integrations have now landed; **only publishing the rebuilt Linux and
 > Debian channel images** (carrying the `rootfstype=9p` / `yore.root=9p`
 > initramfs) **and flipping `yore.linux.ninepRoot` on by default** (after
@@ -75,7 +75,7 @@
 >   schema 3 / ABI 14 and `packages/linux-debian/latest.json` ABI 4) do not yet
 >   include a `rootfstype=9p` + `switch_root` initramfs. Legacy disk-image and
 >   state-disk code therefore stays intact until external image cutover:
->   - `codebutler/nix-wasm`: expose virtio-9p tags `linuxroot` + `nixstore` in the
+>   - `codebutler/yorenix`: expose virtio-9p tags `linuxroot` + `nixstore` in the
 >     engine/kernel transport, add `rootfstype=9p` + `switch_root` support to
 >     `initramfs.cpio.gz` (mounting `/tmp`, `/run`, `/dev`, `/proc`, `/sys` as
 >     tmpfs/devtmpfs/proc/sysfs), and republish the `linux` channel.
@@ -253,7 +253,7 @@
 > **2026-10-18 — guest desktop integration draft PRs.**
 > [pc #1900](https://github.com/codebutler/pc/pull/1900) implements the host
 > tray, menu, notification, activation, and taskbar-attention paths.
-> [nix-wasm #250](https://github.com/codebutler/nix-wasm/pull/250) adds a guest
+> [yorenix #250](https://github.com/codebutler/yorenix/pull/250) adds a guest
 > D-Bus session bus, SNI watcher and menu projection, desktop notification
 > service, and X11/Wayland attention forwarding. The XEmbed manager is still a
 > fallback while the upstream proxy evaluation remains open. The host checks
@@ -632,7 +632,7 @@
 > `runtime/` package and vendored into pc at `vendor/linux-wasm/runtime/`; pc's
 > own `sdk/lib/linux/internal/` is now thin glue — `kernel-service.js` only (the /Ctl protocol + vsock binding are hoisted to `sdk/lib/emulator/internal/guest-ctl/`).
 > The linux-wasm build moved to the separate
-> [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo; the in-tree
+> [`yorenix`](https://github.com/codebutler/yorenix) repo; the in-tree
 > `build.sh` + `patches/` and the `linux-wasm-*` rebuild workflows were removed,
 > and pc now only vendors the built artifacts. Provenance/rebuild docs above
 > updated to point at nix-wasm.)
@@ -895,7 +895,7 @@ that runs the injected desktop seams — `openApp`, `openEntry`, the
 
 > **As of 2026-06-18**, the JS engine (boot orchestrator, 9P stack, nix-store/cache
 > wiring, kernel host/worker) lives in `vendor/linux-wasm/runtime/`, synced from
-> the [nix-wasm](https://github.com/codebutler/nix-wasm) repo's `runtime/` package
+> the [yorenix](https://github.com/codebutler/yorenix) repo's `runtime/` package
 > via `nix-wasm/runtime/sync-to-pc.sh`. pc does **not** build this JS. A one-line
 > bytes-mode squashfs guard in `boot-nix-system.js` is pending the next
 > `sync-to-pc.sh` (see `vendor/linux-wasm/SOURCE.md`). Yore's own glue is only
@@ -1104,7 +1104,7 @@ What pc adds on top of upstream:
   `sdk/platform/make-worker.ts`'s `createModuleWorker` (a Blob shim) so module workers
   survive `coi-serviceworker` on GitHub Pages.
 
-**Pinned provenance** (tracked in the [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
+**Pinned provenance** (tracked in the [`yorenix`](https://github.com/codebutler/yorenix) repo, which builds these artifacts and owns the JS runtime engine in its `runtime/` package):
 
 | Component | Upstream | Pin |
 |---|---|---|
@@ -1117,7 +1117,7 @@ What pc adds on top of upstream:
 > expired). GPL-2.0; `vendor/linux-wasm/LICENSE` is the kernel's COPYING.
 
 These artifacts are **not built in this repo.** They are produced by the
-separate [`nix-wasm`](https://github.com/codebutler/nix-wasm) repo, which builds
+separate [`yorenix`](https://github.com/codebutler/yorenix) repo, which builds
 the whole `wasm32-linux-musl` NOMMU guest — kernel, userspace, the in-guest
 Nix + clang toolchain — **entirely through Nix derivations** (no hand-rolled
 build scripts). To regenerate an artifact, build the matching target there and

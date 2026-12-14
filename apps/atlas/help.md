@@ -737,18 +737,18 @@ in **Layers**:
   the files TIGER replaced. Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name. Each street keeps its 1980 name
   and address ranges, and Find knows each area by its name. San Juan's 1980
   file was never given coordinates, so Puerto Rico is not on this disc.
-- **1992, 1999, 2000, 2002, 2003, 2005 and 2006 Editions, and every year
+- **1990, 1992, 1999, 2000, 2001, 2002, 2003, 2004, 2005 and 2006 Editions, and every year
   from 2007 to 2026**
   (TIGER/Line): a throwback to the annual road-atlas CD-ROMs, built from
-  that year's US Census road data. The 2005 and 2006 Editions are the
-  Census Bureau's Second Editions of those years. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
+  that year's US Census road data. The 2004, 2005 and 2006 Editions are the
+  Census Bureau's Second Editions of those years. On the 1990 Edition: Hawaii is drawn as filed and may sit a little off. Hardin County, KY is incomplete in the surviving 1990 archive, and New York place names come from the 1992 TIGER/Line name table. From 2007 the Census Bureau published TIGER/Line as shapefiles; these editions class roads by MTFCC and carry no ferry routes.
 - **1994 Edition** (TIGER/Line): every street of the 1994 Census map,
   with its names and address ranges. No copy of the 1994 TIGER/Line files
   can be downloaded today, but a 1996 business-directory CD carried them,
   packed into the street files of its own map program. Read from the street files of a 1996 business-directory CD, which keep TIGER/Line 1994 on an 11 m grid. The files name a ZIP code for each address, not a town; an address is found by its ZIP code or by any name the Postal Service accepts for that ZIP, from the same CD's city table. Those files keep
   how each road was drawn, not what kind of road it is: a ramp is filed as
   a street. So there are no directions on this map.
-- **2004 Streets** is the default map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Highways (NHPN) for directions.
+- **2004 Streets** is an alternate map for 2004. Microsoft Streets & Trips 2005 combines Geographic Data Technology (2003) and NAVTEQ (2004) street data. Find searches the map’s house numbers by town or ZIP code. Choose 2004 Edition for directions.
 - **1996 Edition** (Microsoft Automap Streets Plus). Built locally from the 1997 Edition CD. August 1996 dates the map file. The road survey date is unknown.
 - **1997 Streets** (Microsoft Expedia Streets 98): 1997's own street map,
   and the year's default. From Microsoft Expedia Streets 98 (data June 1997), digitised by Microsoft's map supplier, not the Census Bureau. Addresses are its own ranges, found by town or ZIP code. Streets the original map leaves unnamed (mostly rural roads) are drawn without a name.
@@ -757,7 +757,7 @@ in **Layers**:
   knows its towns and street addresses, but it has no directions: its roads
   do not join up into a network Atlas can trust. Choose **1997 Highways (NHPN)** for directions that year.
 - **1997 Highways (Trip Planner)**. The August 1997 Trip Planner map shows named highways across all 50 states and DC. Some freeway overpasses share a junction with the road below. Atlas displays these roads without directions.
-- **1995, 1997, 1998 and 2004 Editions** (NHPN): the years no Census
+- **1995, 1997 and 1998 Editions** (NHPN): the years no Census
   street map survives for. Each is the Federal Highway Administration's
   National Highway Planning Network of that year: the Interstates, US
   routes and other major roads of every state, with no local streets and no
@@ -771,7 +771,6 @@ in **Layers**:
   - **1995.** No copy of the 1995 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
   - **1997.** The only 1997 TIGER/Line copy online was corrected by a third party, so the 1997 highway map shows the national major roads.
   - **1998.** No copy of the 1998 TIGER/Line edition can be downloaded today, so this year shows the national major roads.
-  - **2004.** Both 2004 TIGER/Line editions survive only in a research archive that needs an account, so this highway edition shows the national major roads.
 
 An edition whose disc is not published yet is dimmed in the **Map** list and
 reads **Not published yet** when you point at it; until it is, its
@@ -809,9 +808,7 @@ from Packages in Settings.
 Some years have no edition, because no faithful copy of that year's map can
 be had:
 
-**1990.** The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.
-
-**2005 First Edition.** The 2005 First Edition survives only in a research archive that needs an account.
+**2005 First Edition.** Atlas carries the 2005 Second Edition; the 2005 First Edition is not built as a separate disc.
 
 **Before 1980.** No street map of the country exists in a form Atlas can read.
 

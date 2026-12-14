@@ -275,14 +275,14 @@ describe("the edition catalog", () => {
       });
   });
 
-  test("32 editions, ascending: every shapefile year 2007–2026", () => {
+  test("34 editions, ascending: every shapefile year 2007–2026", () => {
     expect(editionById("atlas-2010")?.kind).toBe("tiger-shp");
     const years = EDITIONS.filter((e) => e.kind !== "dime" && e.kind !== "tiger-ghp").map(
       (e) => e.year,
     );
-    expect(years).toHaveLength(32);
+    expect(years).toHaveLength(34);
     expect(years).toEqual([...years].sort((a, b) => a - b));
-    expect(new Set(years).size).toBe(32);
+    expect(new Set(years).size).toBe(34);
     const shp = Array.from({ length: 20 }, (_, i) => 2007 + i);
     expect(EDITIONS.filter((e) => e.kind === "tiger-shp").map((e) => e.year)).toEqual(shp);
     for (const year of shp) {
@@ -406,29 +406,32 @@ describe("the edition catalog", () => {
     expect(editionDescription(TIGER_1994)).toContain("No directions.");
   });
 
-  test("the derived lists name the 31 TIGER and NHPN editions and the 1980 city maps", () => {
+  test("the derived lists name the TIGER and NHPN editions and the 1980 city maps", () => {
     const tiger = [
+      1990,
       1992,
       1999,
       2000,
+      2001,
       2002,
       2003,
+      2004,
       2005,
       2006,
       ...Array.from({ length: 20 }, (_, i) => 2007 + i),
     ];
-    const nhpn = [1995, 1997, 1998, 2004];
+    const nhpn = [1995, 1997, 1998];
     const years = [...tiger, ...nhpn].sort((a, b) => a - b);
-    // 1997 has two maps: the Expedia streets (its default) before the NHPN highways.
+    // 1997 has three maps; 2004 has TIGER/Line (its default) before Streets & Trips.
     const ids = (ys: number[]) =>
       ys.flatMap((y) =>
         y === 1997
           ? ["atlas-1997-streets", "atlas-1997", "atlas-1997-trip"]
           : y === 2004
-            ? ["atlas-2004-streets", "atlas-2004"]
+            ? ["atlas-2004", "atlas-2004-streets"]
             : [`atlas-${String(y)}`],
       );
-    expect(TIGER_EDITIONS).toEqual(ids(tiger));
+    expect(TIGER_EDITIONS).toEqual(ids(tiger).filter((id) => id !== "atlas-2004-streets"));
     // 1994 has street files and addresses but no routing, so it is no TIGER edition.
     const streets = ids([...years, 1994, 1996].sort((a, b) => a - b));
     expect(STREET_FILE_EDITIONS.filter((id) => !editionById(id)?.region)).toEqual([
@@ -463,8 +466,8 @@ describe("the edition catalog", () => {
               ]
             : y === 2004
               ? [
-                  ["2004 Highways (NHPN)", "NHPN"],
                   ["2004 Streets (Streets & Trips)", "Streets & Trips"],
+                  ["2004 Edition", "TIGER/Line"],
                 ]
               : [
                   [
@@ -488,7 +491,7 @@ describe("the NHPN editions", () => {
 
   test("the gap years, major roads, routable exactly where the measurement says", () => {
     const nhpn = ALL_EDITIONS.filter((e) => e.kind === "nhpn");
-    expect(nhpn.map((e) => e.year)).toEqual([1995, 1997, 1998, 2004]);
+    expect(nhpn.map((e) => e.year)).toEqual([1995, 1997, 1998]);
     for (const e of nhpn) {
       expect(e).toMatchObject({
         publisher: "FHWA",

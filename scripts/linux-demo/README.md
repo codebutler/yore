@@ -8,7 +8,7 @@ registry, and exercise app-lifecycle and desktop-integration behaviour.
 > **Engine-level** boot/exec/9P/multitty/wall harnesses (raw kernel boot,
 > BusyBox smoke tests, the multi-tty model, exec, threads, resize, writes,
 > probe, debug, applet-sweep) are now in the
-> [**nix-wasm**](https://github.com/codebutler/nix-wasm) repo under
+> [**yorenix**](https://github.com/codebutler/yorenix) repo under
 > `runtime/node/` and `runtime/web/`. The node CLI and the browser demo
 > that used to live in `scripts/linux-demo/node-kernel/` moved there too.
 

@@ -43,7 +43,13 @@ export const REGIONS = {
   canada: { label: "Canada", bounds: [-141, 41.6, -52.5, 83.1] },
   france: { label: "France", bounds: [-5.3, 41.3, 9.7, 51.2] },
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
+  australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
+  "new-caledonia": { label: "New Caledonia", bounds: [163.5, -22.8, 168.2, -19.5] },
+  africa: { label: "Africa", bounds: [-17.6, -34.9, 51.5, 37.4] },
+  kenya: { label: "Kenya", bounds: [33.9, -4.7, 41.9, 5.1] },
+  norway: { label: "Norway", bounds: [4.5, 57.9, 31.2, 71.2] },
+  svalbard: { label: "Svalbard", bounds: [10.0, 74.3, 33.6, 80.8] },
   "north-macedonia": { label: "North Macedonia", bounds: [20.4, 40.8, 23.1, 42.4] },
   kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
@@ -77,7 +83,18 @@ export interface EditionSpec {
   readonly released: string | null;
   readonly licence?: string;
   /** The datum the source was filed in. */
-  readonly datum: "NAD27" | "NAD83" | "WGS84" | "RD New" | "RGF93" | "ITRF92" | "Unverified";
+  readonly datum:
+    | "NAD27"
+    | "NAD83"
+    | "WGS84"
+    | "GDA94"
+    | "Arc 1960"
+    | "ETRS89"
+    | "RGNC91-93"
+    | "RD New"
+    | "RGF93"
+    | "ITRF92"
+    | "Unverified";
   readonly routable: boolean;
   readonly addresses: boolean;
   readonly detail: EditionDetail;
@@ -557,7 +574,7 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
     };
   },
 );
-const CANADA_EDITIONS: readonly EditionSpec[] = [2005, 2006, 2007].map((year) => ({
+const CANADA_EDITIONS: readonly EditionSpec[] = [2001, 2005, 2006, 2007].map((year) => ({
   region: "canada",
   id: "atlas-canada-" + String(year),
   year,
@@ -677,6 +694,168 @@ const JAPAN_EDITIONS = [
     "55,004 operational roads. The original transport layer also contains rail lines and tunnels. Named settlements come from the population point layer.",
   ),
 ];
+const AUSTRALIA_EDITIONS: readonly EditionSpec[] = [
+  globalMapEdition(
+    "australia",
+    "2001-01-01",
+    "ISCGM / Geoscience Australia",
+    "Global Map Australia 1M 2001 © Commonwealth of Australia (Geoscience Australia).",
+    "81,553 roads at 1:1 million and 10,128 named settlements from two point layers.",
+  ),
+  {
+    region: "australia",
+    id: "atlas-australia-2006",
+    year: 2006,
+    label: "Australia 2006",
+    kind: "regional",
+    source: "GEODATA TOPO 250K Series 3",
+    publisher: "Geoscience Australia",
+    released: "2006-08-18",
+    licence: "CC BY 4.0 (Commonwealth of Australia / Geoscience Australia)",
+    datum: "GDA94",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Australia",
+    note: "459,525 roads at 1:250,000, including 80,975 named or route-numbered segments and 1,681 named populated places.",
+    noDirections: "TOPO 250K supplies no house-number ranges or verified routing topology.",
+    mapLabel: "Australia 2006",
+  },
+];
+const AFRICA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "africa",
+    id: "atlas-africa-1985",
+    year: 1985,
+    label: "Africa 1985",
+    kind: "regional",
+    source: "Michelin Africa 1:4,000,000 road maps (1985–1986)",
+    publisher: "Jedwab & Storeygard / Princeton University Library",
+    released: "2021-08-19",
+    licence: "CC BY-NC-SA 4.0",
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Africa",
+    note: "20,099 classified continental road segments digitised from three 1985–1986 Michelin 1:4M sheets (major rail excluded).",
+    noDirections: "Digitised continental road maps supply unnamed roads without routing data.",
+    mapLabel: "Africa 1985",
+  },
+  {
+    region: "africa",
+    id: "atlas-africa-1994",
+    year: 1994,
+    label: "Africa 1994",
+    kind: "regional",
+    source: "Michelin Africa 1:4,000,000 road maps (1993–1995)",
+    publisher: "Jedwab & Storeygard / Princeton University Library",
+    released: "2021-08-19",
+    licence: "CC BY-NC-SA 4.0",
+    datum: "WGS84",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Africa",
+    note: "21,862 classified continental road segments digitised from 1993–1995 Michelin 1:4M sheets (major rail excluded).",
+    noDirections: "Digitised continental road maps supply unnamed roads without routing data.",
+    mapLabel: "Africa 1994",
+  },
+];
+const KENYA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "kenya",
+    id: "atlas-kenya-1988",
+    year: 1988,
+    label: "Kenya 1988",
+    kind: "regional",
+    source: "Historical road network of Kenya (1950s–1980s, v1.2)",
+    publisher: "University of Cologne (CRC TRR 228)",
+    released: "2025-05-14",
+    licence: "CC BY 4.0 (DOI 10.5880/TRR228DB.37)",
+    datum: "Arc 1960",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Kenya",
+    sheetEditions: "Extracted from 520 Survey of Kenya / DOS topographic sheets dated 1947–1988.",
+    note: "16,648 classified road segments across 3 surface classes (Main Road, Secondary Road, Dry Weather Road/Track), reprojected from Arc 1960 UTM 37N to WGS84.",
+    noDirections:
+      "Digitised topographic sheets supply unnamed roads without routing or address data.",
+    mapLabel: "Kenya 1988",
+  },
+];
+const NORWAY_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "norway",
+    id: "atlas-norway-2006",
+    year: 2006,
+    label: "Norway 2006",
+    kind: "regional",
+    source: "N50 Kartdata Historiske Data 2006",
+    publisher: "Kartverket",
+    released: "2006-02-07",
+    licence: "CC BY 4.0 (Kartverket)",
+    datum: "ETRS89",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Norway (431 municipalities)",
+    note: "732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.",
+    noDirections:
+      "N50 topographic road centrelines supply no house-number ranges or routing topology.",
+    mapLabel: "Norway 2006",
+  },
+];
+const SVALBARD_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "svalbard",
+    id: "atlas-svalbard-2009",
+    year: 2009,
+    label: "Svalbard 2009",
+    kind: "regional",
+    source: "S100 Kartdata 2009",
+    publisher: "Norwegian Polar Institute",
+    released: "2009-08-01",
+    licence: "CC BY 4.0 (Norwegian Polar Institute)",
+    datum: "ETRS89",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Svalbard",
+    note: "447 roads and 341 vehicle tracks at 1:100,000 with 47 named settlements, stations and mines across Spitsbergen and the archipelago.",
+    noDirections: "S100 topographic roads are unnamed and supply no routing graph.",
+    mapLabel: "Svalbard 2009",
+  },
+];
+const NEW_CALEDONIA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "new-caledonia",
+    id: "atlas-new-caledonia-2019",
+    year: 2019,
+    label: "New Caledonia 2019",
+    kind: "regional",
+    source: "BDROUTE-NC (DITTT / Géorep, 2019)",
+    publisher: "DITTT Nouvelle-Calédonie",
+    released: "2019-12-31",
+    licence: "Licence Ouverte / Etalab 2.0 (DITTT Nouvelle-Calédonie)",
+    datum: "RGNC91-93",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "realigned",
+    coverage: "New Caledonia",
+    note: "274,570 road and track segments valid through 2019, including 44,518 named street and route segments across 5,194 street names and 779 named localities.",
+    noDirections: "BDROUTE-NC is built without house-number ranges or verified turn rules.",
+    mapLabel: "New Caledonia 2019",
+  },
+];
 const NEW_ZEALAND_EDITIONS = [
   globalMapEdition(
     "new-zealand",
@@ -786,7 +965,13 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     azerbaijan: AZERBAIJAN_EDITIONS,
     latvia: LATVIA_EDITIONS,
     japan: JAPAN_EDITIONS,
+    australia: AUSTRALIA_EDITIONS,
     "new-zealand": NEW_ZEALAND_EDITIONS,
+    "new-caledonia": NEW_CALEDONIA_EDITIONS,
+    africa: AFRICA_EDITIONS,
+    kenya: KENYA_EDITIONS,
+    norway: NORWAY_EDITIONS,
+    svalbard: SVALBARD_EDITIONS,
     "north-macedonia": NORTH_MACEDONIA_EDITIONS,
     kyrgyzstan: KYRGYZSTAN_EDITIONS,
     kazakhstan: KAZAKHSTAN_EDITIONS,
@@ -811,7 +996,13 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...AZERBAIJAN_EDITIONS,
     ...LATVIA_EDITIONS,
     ...JAPAN_EDITIONS,
+    ...AUSTRALIA_EDITIONS,
     ...NEW_ZEALAND_EDITIONS,
+    ...NEW_CALEDONIA_EDITIONS,
+    ...AFRICA_EDITIONS,
+    ...KENYA_EDITIONS,
+    ...NORWAY_EDITIONS,
+    ...SVALBARD_EDITIONS,
     ...NORTH_MACEDONIA_EDITIONS,
     ...KYRGYZSTAN_EDITIONS,
     ...KAZAKHSTAN_EDITIONS,

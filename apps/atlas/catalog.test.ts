@@ -50,7 +50,13 @@ describe("the edition catalog", () => {
           volumeName:
             {
               japan: "Atlas JP",
+              australia: "Atlas AU",
               "new-zealand": "Atlas NZ",
+              "new-caledonia": "Atlas NC",
+              africa: "Atlas AF",
+              kenya: "Atlas KE",
+              norway: "Atlas NO",
+              svalbard: "Atlas SJ",
               "north-macedonia": "Atlas MK",
               kyrgyzstan: "Atlas KG",
               kazakhstan: "Atlas KZ",

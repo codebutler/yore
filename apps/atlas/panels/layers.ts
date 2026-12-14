@@ -181,11 +181,17 @@ export function buildLayersPanel(ctx: AtlasContext): Widget {
     .bindEnabled(editable)
     .onPick((value) => {
       const currentYear = untrack(() => ctx.mapChoice.get().year);
-      void pick(
-        isRegionalMap(value)
-          ? { map: "year", year: editionsOf(value).at(-1)?.year ?? currentYear, region: value }
-          : { map: "base", year: currentYear },
-      );
+      if (!isRegionalMap(value)) {
+        void pick({ map: "base", year: currentYear });
+        return;
+      }
+      const regional = editionsOf(value);
+      const target =
+        [...regional].reverse().find((e) => {
+          const st = untrack(() => discs.status(e.id));
+          return st !== null && (st.state === "current" || st.state === "stale");
+        }) ?? regional.at(-1);
+      void pick({ map: "year", year: target?.year ?? currentYear, region: value });
     });
   const details = new Button("Map details…").onClick(() => {
     const body = new Box()

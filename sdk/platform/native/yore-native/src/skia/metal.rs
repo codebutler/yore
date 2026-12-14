@@ -1962,7 +1962,9 @@ impl MetalHost {
         }
         autoreleasepool(|_| {
             self.app.forget_resize(self);
-            unsafe { super::native_loop::drop_frame_link(self.frame_link.replace(ptr::null_mut())) };
+            unsafe {
+                super::native_loop::drop_frame_link(self.frame_link.replace(ptr::null_mut()))
+            };
             let children: Vec<Rc<MetalHost>> = self
                 .children
                 .borrow_mut()
@@ -3399,7 +3401,10 @@ pub unsafe extern "C" fn ys_host_test(
             13 => {
                 // The window's link's preferred maximum rate (Hz; 0 with no
                 // link), as one f64.
-                require(!out.is_null() && bytes >= size_of::<f64>(), "short test rate")?;
+                require(
+                    !out.is_null() && bytes >= size_of::<f64>(),
+                    "short test rate",
+                )?;
                 let rate = super::native_loop::frame_link_max_hz(host.frame_link.get());
                 let bytes = rate.to_ne_bytes();
                 unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out, 8) };
@@ -4572,7 +4577,15 @@ fn follow_screen_rate(host: &MetalHost) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) -> c_int {
     main_autorelease(-1, || {
-        let host = get_host(w)?;
+        let written = (bytes / size_of::<f64>()).min(4);
+        // A window already closed natively (a parent's close takes its
+        // children) has no link and no frame: zeros, not an error.
+        let Ok(host) = get_host(w) else {
+            for index in 0..written {
+                unsafe { *out.add(index) = 0.0 };
+            }
+            return Ok(written as c_int);
+        };
         follow_screen_rate(&host);
         let (vsync, target) = super::native_loop::link_tick(host.frame_link.get());
         let committed = host.state.borrow().last_commit_ms;

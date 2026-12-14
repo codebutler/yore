@@ -2629,3 +2629,44 @@ test("a draw left for later because two frames are in flight is counted", async 
     s.dispose();
   }
 });
+
+test("under display links, a popup is drawn once per vsync of its window's screen", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(
+      20,
+      20,
+      new Menu("Context").add(new Menu("First")).add(new Menu("Second")),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    osA.linkable = true;
+    s.host.frameRate("running");
+    const now = performance.now();
+    // Its window's screen ticked 2 ms ago; the popup has committed since
+    // (stamped ahead, so it stays committed for the whole test).
+    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now + 1e6, held: false };
+    menu.tick = { vsync: 0, target: 0, committed: now + 1e6, held: false };
+    const presents = menu.presents;
+    // The pointer moves over its rows: something to draw, left for its vsync.
+    const { width, height } = menu.rect;
+    s.native.push(menu, 2, { 2: width / 2, 3: height / 4, 8: 0 });
+    s.native.push(menu, 2, { 2: width / 2, 3: (height * 3) / 4, 8: 0 });
+    expect(s.host.pump()).toBe(true);
+    expect(menu.presents).toBe(presents);
+    // Not committed since its screen's vsync: drawn.
+    menu.tick = { ...menu.tick, committed: now - 20 };
+    s.host.pump();
+    expect(menu.presents).toBeGreaterThan(presents);
+    // Its commit counts among the windows' newest.
+    menu.tick = { ...menu.tick, committed: now + 2e6 };
+    expect(s.host.committed().newest).toBe(now + 2e6);
+  } finally {
+    s.dispose();
+  }
+});

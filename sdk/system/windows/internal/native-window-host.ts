@@ -1163,16 +1163,29 @@ export function createNativeWindowHost(
       }
       if (render.draw(record.win)) busy = true;
     }
-    // A window left for its own vsync that has something to draw keeps the
-    // links running until it is drawn.
-    if (skipped && render.wantsDraw()) busy = true;
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
         reconcilePopup(popup);
-        if (popup.os && render.drawPopup(popup.root)) busy = true;
+        if (!popup.os) continue;
+        // A popup shows on its window's screen: once per vsync of it, like
+        // the window (frame-due.ts), by the window's tick and its own commit.
+        const base = popup.base;
+        if (!base.disposed && base.frameRate === "running" && base.linked) {
+          now ??= app.mediaNow();
+          const tick = base.os.frameTick();
+          const committed = popup.os.frameTick().committed;
+          if (!frameDue({ ...tick, committed }, now)) {
+            skipped = true;
+            continue;
+          }
+        }
+        if (render.drawPopup(popup.root)) busy = true;
       }
     });
+    // A window or popup left for its own vsync that has something to draw
+    // keeps the links running until it is drawn.
+    if (skipped && render.wantsDraw()) busy = true;
     return busy;
   }
 
@@ -1206,6 +1219,9 @@ export function createNativeWindowHost(
       newest = Math.max(newest, at);
       if (record.frameRate === "running" && record.linked) oldest = Math.min(oldest, at);
     }
+    for (const popup of popups.values())
+      if (!popup.disposed && popup.os)
+        newest = Math.max(newest, popup.os.frameTick().committed || -Infinity);
     return { oldest: oldest === Infinity ? -Infinity : oldest, newest };
   }
 

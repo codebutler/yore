@@ -17,7 +17,7 @@ import { addControl, blankForm, setBind, setCode } from "./form-model.ts";
 import { startTestRun } from "./test-run.ts";
 
 /** A UserControl `List` whose Repeater shows its tray Signal `items`, one
- *  Label per item, placed once on Form1. */
+ *  Label per item, placed once on Window1. */
 function listProject(opts: { share?: boolean } = {}): ProjectDoc {
   let p = addUserControl(blankProject(), "u_list").project;
   const unit = requireFixture(
@@ -57,7 +57,7 @@ function listProject(opts: { share?: boolean } = {}): ProjectDoc {
     id: "c_part",
     name: "part",
   }).doc;
-  host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+  host = setCode(host, 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n');
   return replaceForm(p, "f_1", host);
 }
 
@@ -69,7 +69,7 @@ describe("a Repeater inside a UserControl", () => {
       expect(run.vm.errors()).toEqual([]);
       const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText, "text"));
       expect(texts()).toEqual(["a", "b"]);
-      await run.vm.interpret('Forms.Form1.part.items.set(["x", "y", "z"])');
+      await run.vm.interpret('Windows.Window1.part.items.set(["x", "y", "z"])');
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["x", "y", "z"]);
@@ -77,17 +77,17 @@ describe("a Repeater inside a UserControl", () => {
       // form closed, builds no row.
       run.vm.reset();
       await run.vm.interpret(
-        'var oldItems = Forms.Form1.part.items\nForms.Form1.close()\noldItems.set(["late"])',
+        'var oldItems = Windows.Window1.part.items\nWindows.Window1.close()\noldItems.set(["late"])',
       );
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).not.toContain("row late");
       // Reload: the fresh copy's rows are its own Items.
-      await run.vm.interpret("Forms.Form1.show()");
+      await run.vm.interpret("Windows.Window1.show()");
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["a", "b"]);
-      await run.vm.interpret('Forms.Form1.part.items.set(["q"])');
+      await run.vm.interpret('Windows.Window1.part.items.set(["q"])');
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["q"]);
@@ -127,7 +127,7 @@ describe("a Share in a UserControl's tray", () => {
       const run = where === "a library" ? await libraryRun(whole) : await startTestRun(whole);
       try {
         expect(run.vm.errors()).toEqual([]);
-        await run.vm.interpret("System.print(Forms.Form1.part.trayName_)", { library: true });
+        await run.vm.interpret("System.print(Windows.Window1.part.trayName_)", { library: true });
         await run.settled();
         expect(run.vm.errors()).toEqual([]);
         expect(run.vm.output()).toContain(`${whole.userControls[0].doc.form.name}\n`);
@@ -143,7 +143,7 @@ describe("a Share in a UserControl's tray", () => {
     const run = await startTestRun(listProject({ share: true }));
     try {
       await run.vm.interpret(
-        "System.print([Forms.Form1.takesLaunchInvite_, Forms.Form1.part.takesLaunchInvite_])",
+        "System.print([Windows.Window1.takesLaunchInvite_, Windows.Window1.part.takesLaunchInvite_])",
         { library: true },
       );
       await run.settled();
@@ -198,14 +198,14 @@ describe("a UserControl in a Repeater's row", () => {
       ...host,
       tray: [{ id: "t_items", kind: "Signal", name: "items", value: '["a", "b"]', props: {} }],
     };
-    host = setCode(host, 'import "gui/form" for Form\nclass Form1 is Form {\n}\n');
+    host = setCode(host, 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n');
     p = replaceForm(p, "f_1", host);
     const run = await startTestRun(parseProject(serializeProject(p)));
     try {
       expect(run.vm.errors()).toEqual([]);
       expect(run.vm.output()).toBe("load chip\nload chip\n");
       run.vm.reset();
-      await run.vm.interpret('Forms.Form1.items.set(["a"])', { library: true });
+      await run.vm.interpret('Windows.Window1.items.set(["a"])', { library: true });
       await run.settled();
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -213,7 +213,7 @@ describe("a UserControl in a Repeater's row", () => {
       // Its form closing stops the rows' parts too: they do not wait for a
       // block the host fires while the form's lifetime is already over.
       run.vm.reset();
-      await run.vm.interpret("Forms.Form1.close()", { library: true });
+      await run.vm.interpret("Windows.Window1.close()", { library: true });
       await run.settled();
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
@@ -251,7 +251,7 @@ describe("a Repeater inside a library's UserControl", () => {
       expect(run.vm.errors()).toEqual([]);
       const texts = () => run.rows("c_part/c_rep").map((r) => run.get(r.itemText, "text"));
       expect(texts()).toEqual(["a", "b"]);
-      await run.vm.interpret('Forms.Form1.part.items.set(["x"])');
+      await run.vm.interpret('Windows.Window1.part.items.set(["x"])');
       await run.settled();
       expect(run.vm.errors()).toEqual([]);
       expect(texts()).toEqual(["x"]);

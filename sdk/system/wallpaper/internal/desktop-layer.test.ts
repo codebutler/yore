@@ -3,7 +3,6 @@ import { required as requiredFixtureValue } from "../../../std/testing/required.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Box, Color, Window } from "../../../gui/toolkit.ts";
 import { establishWindowLifetime } from "../../../gui/internal/window-lifetime.ts";
-import { Form } from "../../../gui/form.ts";
 import { Command } from "../../../gui/commands.ts";
 import { recordingWindowEnvironment } from "../../../gui/test-environment.ts";
 import { deferKeyDefault, type KeyDeferral } from "../../../gui/internal/key-hold.ts";
@@ -87,7 +86,7 @@ test("a layer hides without disposing its content and ends with its lifetime", (
 
 test("a form's content fills the layer and survives until after awaited Unload", async () => {
   const content = new Box();
-  const form = new Form().child(content);
+  const form = new Window().child(content);
   await form.load();
   const layer = mountDesktopLayer(form, {
     kind: "wallpaper",
@@ -216,7 +215,7 @@ test("a saver never installs a key route even when keys were requested", () => {
 test("a form layer uses its own lifetime and its replacement is independent", async () => {
   const caller = new AbortController();
   const own = new AbortController();
-  const form = new Form().child(new Box());
+  const form = new Window().child(new Box());
   establishWindowLifetime(form, own.signal);
   await form.load();
   const first = mountDesktopLayer(form, {
@@ -228,7 +227,7 @@ test("a form layer uses its own lifetime and its replacement is independent", as
   expect(first.isVisible()).toBe(true);
   await form.close();
   expect(first.isVisible()).toBe(false);
-  const replacement = new Form().child(new Box());
+  const replacement = new Window().child(new Box());
   const next = new AbortController();
   establishWindowLifetime(replacement, next.signal);
   await replacement.load();
@@ -313,7 +312,7 @@ test("failed key registration restores mounted content and permits another layer
 for (const reason of ["dispose", "abort"] as const) {
   test(`ending a Window layer by ${reason} also ends the loaded Form`, async () => {
     const owner = new AbortController();
-    const form = new Form().child(new Box());
+    const form = new Window().child(new Box());
     let unloads = 0;
     form.onUnload(() => {
       unloads++;
@@ -336,7 +335,7 @@ for (const reason of ["dispose", "abort"] as const) {
 }
 
 test("a Window whose content belongs to a layer cannot show an empty frame", async () => {
-  const form = new Form().child(new Box());
+  const form = new Window().child(new Box());
   await form.load();
   const layer = mountDesktopLayer(form, { kind: "wallpaper", environment: host.environment });
   try {
@@ -354,7 +353,7 @@ test("a Window whose content belongs to a layer cannot show an empty frame", asy
 
 test("forced layer disposal starts async Unload once and its close settles", async () => {
   const content = new Box();
-  const form = new Form().child(content);
+  const form = new Window().child(content);
   let finish!: () => void;
   let unloads = 0;
   form.onUnload(async () => {
@@ -378,7 +377,7 @@ test("forced layer disposal starts async Unload once and its close settles", asy
 });
 
 test("environment teardown disposes the layer's original Form", async () => {
-  const form = new Form().child(new Box());
+  const form = new Window().child(new Box());
   let unloads = 0;
   form.onUnload(() => {
     unloads++;

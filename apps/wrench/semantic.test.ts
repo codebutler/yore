@@ -106,7 +106,7 @@ describe("Address Book", () => {
       "Dialog class library binding imported",
       "alert method static library binding",
     ]);
-    expect(tokensOn(svc, "f_book", book, "Forms.Card.showDialog")).toContain("Card class");
+    expect(tokensOn(svc, "f_book", book, "Windows.Card.showDialog")).toContain("Card class");
   });
 });
 

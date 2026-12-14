@@ -33,7 +33,7 @@ function setup(calls: string[]) {
   };
   const { handle: view, dispose } = buildSlideView(win, opts);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   return {
     win,

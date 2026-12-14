@@ -9,7 +9,14 @@
 
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
-import { addControl, blankForm, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
+import {
+  addControl,
+  blankForm,
+  setCode,
+  setHandler,
+  setProp,
+  type WindowDoc,
+} from "./form-model.ts";
 import { blankProject, replaceForm } from "./project-model.ts";
 import { addCommand, setCommandProp } from "./command-model.ts";
 import { preludeForms, preludeSource } from "./prelude.ts";
@@ -17,7 +24,7 @@ import { startTestRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
 
 /** button1 ("1"), button2 ("2"), a text1 display and a Checkbox. */
-function keypad(code: string): FormDoc {
+function keypad(code: string): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
   doc = addControl(doc, "Button", { rect: { x: 100, y: 0 }, id: "b2" }).doc;
@@ -31,13 +38,12 @@ function keypad(code: string): FormDoc {
 
 /** The fixtures' `button1_Click`-style handlers are wired by their names
  *  (test-wiring.ts), as the Events panel would wire them. */
-const run = (doc: FormDoc) => startTestRun(wireByName(replaceForm(blankProject(), "f_1", doc)));
+const run = (doc: WindowDoc) => startTestRun(wireByName(replaceForm(blankProject(), "f_1", doc)));
 
 describe("shared handlers", () => {
   test("controls of different types share one handler; e.source is the control", async () => {
-    let doc = keypad(`import "gui/form" for Form
-import "gui/toolkit" for Button, PressSample
-class Form1 is Form {
+    let doc = keypad(`import "gui/toolkit" for Button, PressSample, Window
+class Window1 is Window {
   digitClick(e) {
     text1.text = text1.text + e.source.text
     System.print([e is PressSample, e.source is Button, e.source == button2])
@@ -58,9 +64,8 @@ class Form1 is Form {
   });
 
   test("mouse and key events are the widget's MouseSample and KeySample", async () => {
-    let doc = keypad(`import "gui/form" for Form
-import "gui/toolkit" for KeySample, MouseSample
-class Form1 is Form {
+    let doc = keypad(`import "gui/toolkit" for KeySample, MouseSample, Window
+class Window1 is Window {
   anyDown(e) {
     System.print([e is MouseSample, e.source == text1, e.button, e.buttons, e.x, e.y, e.shift, e.ctrl, e.alt, e.meta])
   }
@@ -89,9 +94,9 @@ class Form1 is Form {
 
   test("preventDefault() stays local to held keys; MouseDown does not swallow Click", async () => {
     const sample = await run(
-      keypad(`import "gui/form" for Form
-class Form1 is Form {
-  Form_KeyDown(e) {
+      keypad(`import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_KeyDown(e) {
     if (e.ctrl && e.key == "s") e.preventDefault()
     System.print(e.key)
   }
@@ -105,8 +110,8 @@ class Form1 is Form {
 }
 `),
     );
-    await sample.fire("Form", "KeyDown", { key: "s", ctrl: true, serial: 7 });
-    await sample.fire("Form", "KeyDown", { key: "x", ctrl: true, serial: 8 });
+    await sample.fire("Window", "KeyDown", { key: "s", ctrl: true, serial: 7 });
+    await sample.fire("Window", "KeyDown", { key: "x", ctrl: true, serial: 8 });
     await sample.fire("button1", "KeyDown", { key: "q", serial: 11 });
     // A MouseDown and its later Click are independent toolkit events.
     await sample.fire("button1", "MouseDown", { button: "left", shift: true, serial: 9 });
@@ -119,11 +124,11 @@ class Form1 is Form {
   });
 
   test("an event runs only the method it is wired to; a method's name means nothing", async () => {
-    let doc = keypad(`import "gui/form" for Form
-class Form1 is Form {
+    let doc = keypad(`import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() { System.print("named for it") }
   shared(e) { System.print("shared " + e.source.text) }
-  Form_Load(e) { System.print("named for the form") }
+  Window_Load(e) { System.print("named for the form") }
 }
 `);
     doc = setHandler(BUILTIN_CONTROLS, doc, ["b2"], "Click", "shared");
@@ -154,8 +159,8 @@ class Form1 is Form {
     doc = setHandler(BUILTIN_CONTROLS, doc, ["t2"], "Input", "edited");
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   edited(e) { System.print("edited " + e.source.value) }
   input1_Input() { System.print("input1_Input") }
   button1_Click() {
@@ -179,9 +184,9 @@ class Form1 is Form {
 
 describe("groups", () => {
   test("this.group is a List of the Group's controls in Tab order; controls lists all", async () => {
-    let doc = keypad(`import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+    let doc = keypad(`import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     var digits = this.group("digits")
     System.print([digits is List, digits.map {|b| b.text }.toList, this.group("none"), this.controls.count])
     for (b in digits) b.enabled = false
@@ -206,10 +211,9 @@ class Form1 is Form {
 describe("controls made at run time", () => {
   test("Button.new(), set it up, this.add it; its block gets the widget's sample", async () => {
     const sample = await run(
-      keypad(`import "gui/form" for Form
-import "gui/toolkit" for Button
-class Form1 is Form {
-  Form_Load() {
+      keypad(`import "gui/toolkit" for Button, Window
+class Window1 is Window {
+  Window_Load() {
     for (i in 1..3) {
       var b = Button.new()
       b.text = "#%(i)"
@@ -225,7 +229,7 @@ class Form1 is Form {
     );
     expect(sample.vm.errors()).toEqual([]);
     expect(sample.vm.output()).toBe("7\n");
-    const made = sample.controls("Form1").filter((id) => id.startsWith("rt_"));
+    const made = sample.controls("Window1").filter((id) => id.startsWith("rt_"));
     expect(made).toHaveLength(3);
     expect(sample.get(made[1], "left")).toBe(80);
     // Visible straight away: nothing is hidden by default.
@@ -237,10 +241,9 @@ class Form1 is Form {
 
   test("this.add(control, container, slot) puts it in a slot of a container made in code", async () => {
     const sample = await run(
-      keypad(`import "gui/form" for Form
-import "gui/toolkit" for Button, SplitView
-class Form1 is Form {
-  Form_Load() {
+      keypad(`import "gui/toolkit" for Button, SplitView, Window
+class Window1 is Window {
+  Window_Load() {
     var split = SplitView.new()
     this.add(split)
     this.add(Button.new("left"), split)
@@ -257,10 +260,9 @@ class Form1 is Form {
 
   test("a block stays until replaced; this.remove takes the control off and add puts it back", async () => {
     const sample = await run(
-      keypad(`import "gui/form" for Form
-import "gui/toolkit" for Button
-class Form1 is Form {
-  Form_Load() {
+      keypad(`import "gui/toolkit" for Button, Window
+class Window1 is Window {
+  Window_Load() {
     _b = Button.new()
     _b.onClick {|e| System.print("pressed " + _b.text) }
     _b.text = "made"
@@ -275,7 +277,7 @@ class Form1 is Form {
 }
 `),
     );
-    const [made] = sample.controls("Form1").filter((id) => id.startsWith("rt_"));
+    const [made] = sample.controls("Window1").filter((id) => id.startsWith("rt_"));
     await sample.fire(made, "Click");
     await sample.fire("button2", "Click");
     expect(sample.vm.output()).toBe("pressed made\n4\n5\n");
@@ -285,9 +287,9 @@ class Form1 is Form {
 
   test("a block runs after the control's own handler; a bad one is an error", async () => {
     const sample = await run(
-      keypad(`import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+      keypad(`import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     button1.onClick {|e| System.print("block " + button1.text) }
   }
   button1_Click(e) { System.print("default " + button1.text) }
@@ -305,8 +307,8 @@ class Form1 is Form {
 
 describe("a command's event", () => {
   test("the prelude declares no event classes; a command's Run gets its sample", async () => {
-    let doc = keypad(`import "gui/form" for Form
-class Form1 is Form {
+    let doc = keypad(`import "gui/toolkit" for Window
+class Window1 is Window {
   openRun(e) { System.print(["command", e.command.label, e.command == open, e.source == open]) }
   Shared_Run(e) { System.print(["shared", e.command.label, e.command.tag]) }
 }

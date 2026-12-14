@@ -24,7 +24,7 @@ import {
   setProp,
   validateClassName,
   validateControlName,
-  type FormDoc,
+  type WindowDoc,
   setTabIndex,
   tabOrder,
   isLocked,
@@ -53,7 +53,7 @@ import { writeYaml, type YamlRecord } from "./project-yaml.ts";
 import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
 /** One form record's text back into a form (a project's `forms` entry). */
-function parseForm(text: string): FormDoc {
+function parseForm(text: string): WindowDoc {
   return parseFormRecord(readFile(text));
 }
 
@@ -82,7 +82,7 @@ test("new buttons hug height while saved fixed buttons keep their geometry acros
   expect(requireFixture(again.controls[0], "expected again.controls[0]").height).toBe(52);
 });
 
-function twoControls(): FormDoc {
+function twoControls(): WindowDoc {
   const a = addControl(blankForm(), "Button", { rect: { x: 40, y: 60 }, id: "c_a" });
   const b = addControl(a.doc, "Text", {
     rect: { x: 200, y: 100, width: 80, height: 40 },
@@ -92,11 +92,11 @@ function twoControls(): FormDoc {
 }
 
 describe("blankForm / parse / serialize", () => {
-  test("a blank form is Form1 480×320 with the class shell", () => {
+  test("a blank form is Window1 480×320 with the class shell", () => {
     const doc = blankForm();
     expect(doc.form).toEqual({
-      name: "Form1",
-      text: "Form1",
+      name: "Window1",
+      text: "Window1",
       width: 480,
       height: 320,
       resizable: true,
@@ -109,9 +109,10 @@ describe("blankForm / parse / serialize", () => {
       locked: false,
       startPosition: "center",
       allowDrop: false,
+      initialFocus: null,
     });
     expect(doc.controls).toEqual([]);
-    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
+    expect(doc.code).toBe(`import "gui/toolkit" for Window\n\nclass Window1 is Window {\n}\n`);
   });
 
   test("serialize → parse round-trips byte-identically", () => {
@@ -125,7 +126,7 @@ describe("blankForm / parse / serialize", () => {
     const text = serializeForm(twoControls());
     expect(text.endsWith("}\n")).toBe(true);
     const keys = Object.keys(readFile(text));
-    expect(keys).toEqual(["form", "controls", "commands", "code"]);
+    expect(keys).toEqual(["window", "controls", "commands", "code"]);
     const control = yamlRecords(readFile(text).controls)[0];
     expect(Object.keys(control)).toEqual([
       "id",
@@ -152,7 +153,7 @@ describe("blankForm / parse / serialize", () => {
   });
 
   test("every control type: a default is omitted and parses back equal", () => {
-    // A form not named Form1, so a Text left out as "the name" reads back as
+    // A form not named Window1, so a Text left out as "the name" reads back as
     // THIS form's name, not the blank form's.
     let doc = renameForm(blankForm(), "Main");
     doc = { ...doc, form: { ...doc.form, text: "Main" } };
@@ -165,7 +166,7 @@ describe("blankForm / parse / serialize", () => {
     // longer the default, so it is written.
     doc = renameControl(doc, "c_0", "renamed");
     const record = readFile(serializeForm(doc));
-    expect(record.form).toEqual({ name: "Main", width: 480, height: 320 });
+    expect(record.window).toEqual({ name: "Main", width: 480, height: 320 });
     for (const [i, c] of yamlRecords(record.controls).entries()) {
       const wanted: Record<string, unknown> =
         i === 0 && "text" in requireFixture(doc.controls[0], "first control").props
@@ -191,7 +192,7 @@ describe("blankForm / parse / serialize", () => {
     );
     const record = readFile(serializeForm(changed));
     expect(yamlRecords(record.controls)[1].props).toEqual({ font: "default 20px" });
-    expect(yamlRecord(record.form).backColor).toBe("#336699");
+    expect(yamlRecord(record.window).backColor).toBe("#336699");
     const reset = setFormProp(setProp(changed, "c_b", "font", "default 14px"), "backColor", null);
     expect(serializeForm(reset)).toBe(serializeForm(doc));
     expect(yamlRecords(readFile(serializeForm(reset)).controls)[1].props).toEqual({});
@@ -224,7 +225,7 @@ describe("blankForm / parse / serialize", () => {
       dark: "#88aadd",
       opacity: 0.5,
     });
-    expect(yamlRecord(record.form).backColor).toEqual({
+    expect(yamlRecord(record.window).backColor).toEqual({
       light: "#336699",
       dark: "#88aadd",
       opacity: 0.25,
@@ -232,18 +233,18 @@ describe("blankForm / parse / serialize", () => {
     expect(parseForm(serializeForm(doc))).toEqual(doc);
     // A bad opacity is a bad colour: the default.
     const bad = parseForm(
-      writeYaml({ form: { backColor: { light: "#336699", dark: "#88AADD", opacity: 3 } } }),
+      writeYaml({ window: { backColor: { light: "#336699", dark: "#88AADD", opacity: 3 } } }),
     );
     expect(bad.form.backColor).toBeNull();
   });
 
   test("a form's Text left out is its name; a Text that differs is written", () => {
     const doc = renameForm(blankForm(), "Main");
-    // blankForm's Text is "Form1": after the rename it differs from the name.
-    expect(yamlRecord(readFile(serializeForm(doc)).form).text).toBe("Form1");
-    expect(parseForm(serializeForm(doc)).form.text).toBe("Form1");
+    // blankForm's Text is "Window1": after the rename it differs from the name.
+    expect(yamlRecord(readFile(serializeForm(doc)).window).text).toBe("Window1");
+    expect(parseForm(serializeForm(doc)).form.text).toBe("Window1");
     const titled = setFormProp(doc, "text", "Main");
-    expect(yamlRecord(readFile(serializeForm(titled)).form).text).toBeUndefined();
+    expect(yamlRecord(readFile(serializeForm(titled)).window).text).toBeUndefined();
     expect(parseForm(serializeForm(titled)).form.text).toBe("Main");
   });
 
@@ -272,15 +273,15 @@ describe("blankForm / parse / serialize", () => {
   });
 
   test("bad names and shapes are rejected", () => {
-    expect(() => parseForm('{"controls": []}')).toThrow(/form must be an object/);
-    expect(() => parseForm('{"form": {"name": "form1"}}')).toThrow(/not a valid name/);
-    expect(() => parseForm('{"form": {}, "controls": {}}')).toThrow(/must be an array/);
+    expect(() => parseForm('{"controls": []}')).toThrow(/window must be an object/);
+    expect(() => parseForm('{"window": {"name": "form1"}}')).toThrow(/not a valid name/);
+    expect(() => parseForm('{"window": {}, "controls": {}}')).toThrow(/must be an array/);
   });
 
   test("missing optional fields take defaults; unknown props survive", () => {
     const doc = parseForm(
       writeYaml({
-        form: { width: 300, height: 200 },
+        window: { width: 300, height: 200 },
         controls: [
           {
             id: "x",
@@ -295,10 +296,10 @@ describe("blankForm / parse / serialize", () => {
         ],
       }),
     );
-    expect(doc.form.name).toBe("Form1");
+    expect(doc.form.name).toBe("Window1");
     expect(doc.form.resizable).toBe(true);
     expect(doc.form.titlebar).toBe(true);
-    expect(doc.code).toBe(`import "gui/form" for Form\n\nclass Form1 is Form {\n}\n`);
+    expect(doc.code).toBe(`import "gui/toolkit" for Window\n\nclass Window1 is Window {\n}\n`);
     expect(doc.controls[0]?.tabIndex).toBe(0);
     expect(doc.controls[0]?.props).toMatchObject({
       text: "go",
@@ -312,39 +313,39 @@ describe("blankForm / parse / serialize", () => {
 
   test("duplicate control ids are rejected; form size floors at FORM_MIN", () => {
     const dup = writeYaml({
-      form: {},
+      window: {},
       controls: [
         { id: "x", type: "Button", name: "a", x: 0, y: 0, width: 50, height: 25 },
         { id: "x", type: "Button", name: "b", x: 0, y: 0, width: 50, height: 25 },
       ],
     });
     expect(() => parseForm(dup)).toThrow(/Duplicate control id/);
-    const tiny = parseForm(writeYaml({ form: { width: 1, height: 1 } }));
+    const tiny = parseForm(writeYaml({ window: { width: 1, height: 1 } }));
     expect(tiny.form.width).toBe(FORM_MIN.width);
     expect(tiny.form.height).toBe(FORM_MIN.height);
-    const foreign = parseForm(writeYaml({ form: { backColor: "red" }, controls: [] }));
+    const foreign = parseForm(writeYaml({ window: { backColor: "red" }, controls: [] }));
     expect(foreign.form.backColor).toBeNull();
-    const painted = parseForm(writeYaml({ form: { backColor: "#112233" }, controls: [] }));
+    const painted = parseForm(writeYaml({ window: { backColor: "#112233" }, controls: [] }));
     expect(painted.form.backColor).toBe("#112233");
     // Theme colours and light/dark pairs survive the round trip as written.
     // A theme colour is its name; a pair is a { light, dark } mapping in the
     // file and its text in memory. The slash form never reaches a file.
-    const accent = serializeForm(parseForm(writeYaml({ form: { backColor: "accent" } })));
+    const accent = serializeForm(parseForm(writeYaml({ window: { backColor: "accent" } })));
     expect(accent).toContain("backColor: accent");
     const pair = parseForm(
-      writeYaml({ form: { backColor: { light: "#336699", dark: "#88AADD" } }, controls: [] }),
+      writeYaml({ window: { backColor: { light: "#336699", dark: "#88AADD" } }, controls: [] }),
     );
     expect(pair.form.backColor).toBe("#336699/#88aadd");
     const written = serializeForm(pair);
     expect(written).toContain("light:");
     expect(written).not.toContain("#336699/#88aadd");
     expect(parseForm(written).form.backColor).toBe("#336699/#88aadd");
-    const slash = parseForm(writeYaml({ form: { backColor: "#336699/#88aadd" }, controls: [] }));
+    const slash = parseForm(writeYaml({ window: { backColor: "#336699/#88aadd" }, controls: [] }));
     expect(slash.form.backColor).toBeNull();
   });
 
   test("the window switches default on; a bad start position is Center", () => {
-    const load = (form: YamlRecord) => parseForm(writeYaml({ form })).form;
+    const load = (window: YamlRecord) => parseForm(writeYaml({ window })).form;
     expect(load({ resizable: false, maximizable: false })).toMatchObject({
       resizable: false,
       titlebar: true,
@@ -366,7 +367,7 @@ describe("naming", () => {
     const renamed = renameControl(doc, "c_a", "button3");
     expect(nextName("Button", renamed)).toBe("button1");
     // A member the form's code declares is taken too.
-    const coded = setCode(doc, "class Form1 is Form {\n  button2() {}\n}\n");
+    const coded = setCode(doc, "class Window1 is Window {\n  button2() {}\n}\n");
     expect(nextName("Button", coded)).toBe("button3");
   });
 
@@ -381,14 +382,14 @@ describe("naming", () => {
     expect(validateControlName(doc, "button1", "c_a")).toBeNull();
     expect(validateControlName(doc, "text")).toMatch(/member of every form/);
     expect(validateControlName(doc, "while")).toMatch(/Wren reserves/);
-    const coded = setCode(doc, "class Form1 is Form {\n  total { 1 }\n}\n");
+    const coded = setCode(doc, "class Window1 is Window {\n  total { 1 }\n}\n");
     expect(validateControlName(coded, "total")).toMatch(/code already declares/);
   });
 
   test("form names are classes: capitalised, project-wide", () => {
     expect(validateClassName("Main")).toBeNull();
     expect(validateClassName("main")).toMatch(/capital letter/);
-    expect(validateClassName("Form")).toMatch(/already a name in Wren/);
+    expect(validateClassName("Window")).toMatch(/already a name in Wren/);
     expect(validateClassName("Store", new Set(), new Map([["Store", "the module Store"]]))).toMatch(
       /the module Store/,
     );
@@ -453,7 +454,7 @@ describe("edit operations", () => {
     expect(setProp(doc, "c_a", "text", "Go").controls[0]?.props.text).toBe("Go");
     expect(setCode(doc, doc.code)).toBe(doc);
     expect(setCode(doc, "x").code).toBe("x");
-    expect(setFormProp(doc, "text", "Form1")).toBe(doc);
+    expect(setFormProp(doc, "text", "Window1")).toBe(doc);
     expect(setFormProp(doc, "text", "Hello").form.text).toBe("Hello");
   });
 
@@ -499,7 +500,7 @@ describe("z-order, rects, lock", () => {
   test("locked round-trips; a record without it is unlocked", () => {
     const doc = setFormProp(blankForm(), "locked", true);
     expect(parseForm(serializeForm(doc)).form.locked).toBe(true);
-    expect(parseForm('{"form": {}}').form.locked).toBe(false);
+    expect(parseForm('{"window": {}}').form.locked).toBe(false);
   });
 });
 
@@ -610,10 +611,10 @@ describe("F3 controls", () => {
 describe("presentation", () => {
   test("selectionLabel narrates the form, one control, or a count", () => {
     const doc = twoControls();
-    expect(selectionLabel(doc, [])).toBe("Form1 — 480 × 320");
+    expect(selectionLabel(doc, [])).toBe("Window1 — 480 × 320");
     expect(selectionLabel(doc, ["c_a"])).toBe("button1 — 40, 60 × 100 × 30");
     expect(selectionLabel(doc, ["c_a", "c_b"])).toBe("2 controls selected");
-    expect(selectionLabel(doc, ["gone"])).toBe("Form1 — 480 × 320");
+    expect(selectionLabel(doc, ["gone"])).toBe("Window1 — 480 × 320");
   });
 
   test("pathLabel is the basename", () => {
@@ -764,7 +765,7 @@ describe("F5 names and tab order", () => {
   test("a form cannot take the scripting system's app classes when reserved", () => {
     const doc = blankForm();
     expect(() => renameForm(doc, "Mail", new Set(["Mail"]))).toThrow("scripting class");
-    expect(() => renameForm(doc, "Form")).toThrow("already a name");
+    expect(() => renameForm(doc, "Window")).toThrow("already a name");
     expect(renameForm(doc, "Mailer", new Set(["Mail"])).form.name).toBe("Mailer");
     // A control's lowercase name can never be a class: `mail` is fine.
     const one = addControl(doc, "Button", { rect: { x: 0, y: 0 } }).doc;
@@ -789,7 +790,7 @@ describe("F5 names and tab order", () => {
 });
 
 describe("outline, stack placement, design-time flags", () => {
-  function three(): FormDoc {
+  function three(): WindowDoc {
     return addControl(twoControls(), "Button", { rect: { x: 0, y: 0 }, id: "c_c" }).doc;
   }
 
@@ -860,7 +861,7 @@ describe("outline, stack placement, design-time flags", () => {
 });
 
 describe("containers (F8)", () => {
-  function framed(): FormDoc {
+  function framed(): WindowDoc {
     let doc = addControl(blankForm(), "Frame", {
       rect: { x: 100, y: 50, width: 200, height: 150 },
       id: "c_f",
@@ -1057,7 +1058,7 @@ describe("layout containers and anchors (F8)", () => {
 });
 
 describe("shared handlers", () => {
-  function three(): FormDoc {
+  function three(): WindowDoc {
     let doc = blankForm();
     doc = addControl(doc, "Button", { rect: { x: 0, y: 0 }, id: "b1" }).doc;
     doc = addControl(doc, "Text", { rect: { x: 100, y: 0 }, id: "l1" }).doc;
@@ -1232,12 +1233,12 @@ describe("derived rows are saved against their own default (Button padding)", ()
     for (const [key, value] of Object.entries(props)) doc = setProp(doc, "b1", key, value);
     return doc;
   };
-  const reloaded = (doc: FormDoc) =>
+  const reloaded = (doc: WindowDoc) =>
     requireFixture(
       controlById(parseForm(serializeForm(doc)), "b1"),
       'form-model.test.ts:1075: expected controlById(parseForm(serializeForm(doc)), "b1")',
     );
-  const padX = (doc: FormDoc) => {
+  const padX = (doc: WindowDoc) => {
     const instance = BUILTIN_CONTROLS.type("Button").build(
       "run",
       requireFixture(
@@ -1325,7 +1326,7 @@ describe("derived rows are saved against their own default (Button padding)", ()
 
 describe("state looks (the `states` map)", () => {
   /** The two-control form with `states` (YAML text) written on c_a, parsed. */
-  const withStates = (states: string): FormDoc => {
+  const withStates = (states: string): WindowDoc => {
     const record = readFile(serializeForm(twoControls()));
     yamlRecords(record.controls)[0].states = readFile(states);
     return parseFormRecord(record);

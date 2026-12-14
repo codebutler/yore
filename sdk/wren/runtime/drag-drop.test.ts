@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { BUILTIN_CONTROLS } from "./controls/registry.ts";
-import { addControl, setCode, setHandler, setProp, type FormDoc } from "./form-model.ts";
+import { addControl, setCode, setHandler, setProp, type WindowDoc } from "./form-model.ts";
 import { addForm, blankProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { startTestRun as startRun } from "./test-run.ts";
 import { wireByName } from "./test-wiring.ts";
@@ -19,20 +19,20 @@ import type { ListView } from "../../gui/lists.ts";
  *  wires them, as the Events panel would. */
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
-/** Form1 with listView1 (c_1) and listView2 (c_2), and the code given. */
+/** Window1 with listView1 (c_1) and listView2 (c_2), and the code given. */
 function twoLists(code: string): ProjectDoc {
   const p = blankProject();
-  let doc: FormDoc = p.forms[0].doc;
+  let doc: WindowDoc = p.forms[0].doc;
   doc = addControl(doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
   doc = addControl(doc, "ListView", { rect: { x: 200, y: 10 }, id: "c_2" }).doc;
   doc = setProp(doc, "c_1", "draggable", true);
   return replaceForm(p, "f_1", setCode(doc, code));
 }
 
-const MOVE = `import "gui/form" for Form
+const MOVE = `import "gui/toolkit" for Window
 import "std/signal" for Signal
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     _one = Signal.new(["apple", "pear"])
     _two = Signal.new([])
     listView1.items(_one)
@@ -67,7 +67,7 @@ describe("drag and drop events", () => {
     await run.fire("listView2", "DragOver", { state: "enter", x: 5, y: 6, ...from });
     await run.fire("listView2", "Drop", { x: 5, y: 6, paths: [], ...from });
     await run.fire("listView1", "DragEnd", { dropped: true, target: run.ref("listView2") });
-    expect(await run.vm.interpret(`System.print(Forms.Form1.lists)`)).toBe(0);
+    expect(await run.vm.interpret(`System.print(Windows.Window1.lists)`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
     expect(run.vm.output()).toBe(
       "start listView1 at 3,4\nover enter listView2 from listView1 with pear\ndrop pear on listView2 at 5,6\nend dropped=true target=listView2\n[[apple], [pear]]\n",
@@ -79,9 +79,9 @@ describe("drag and drop events", () => {
 
   test("a drag with no data: e.data is null, e.dragSource the dragged control", async () => {
     const run = await startTestRun(
-      twoLists(`import "gui/form" for Form
+      twoLists(`import "gui/toolkit" for Window
 import "gui/lists" for ListView
-class Form1 is Form {
+class Window1 is Window {
   listView2_Drop(e) { System.print("from listView1: %(e.dragSource == listView1) (a ListBox: %(e.dragSource is ListView)), data %(e.data), paths %(e.paths)") }
 }
 `),
@@ -100,8 +100,8 @@ class Form1 is Form {
 
   test("preventDefault() in DragStart is handled by the ordinary event block", async () => {
     const allowed = await startTestRun(
-      twoLists(`import "gui/form" for Form
-class Form1 is Form {
+      twoLists(`import "gui/toolkit" for Window
+class Window1 is Window {
   listView1_DragStart(e) {}
 }
 `),
@@ -112,8 +112,8 @@ class Form1 is Form {
     await allowed.vm.dispose();
 
     const run = await startTestRun(
-      twoLists(`import "gui/form" for Form
-class Form1 is Form {
+      twoLists(`import "gui/toolkit" for Window
+class Window1 is Window {
   listView1_DragStart(e) {
     if (listView1.selectedIndex == null) e.preventDefault()
   }
@@ -128,14 +128,14 @@ class Form1 is Form {
 
   test("files from Filer: Drop with e.paths and no drag source", async () => {
     const run = await startTestRun(
-      twoLists(`import "gui/form" for Form
+      twoLists(`import "gui/toolkit" for Window
 import "std/signal" for Signal
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     _files = Signal.new([])
     listView1.items(_files)
   }
-  Form_Drop(e) {
+  Window_Drop(e) {
     _files.value = _files.value + e.paths
     System.print("%(e.paths.count) on %(e.source) at %(e.x),%(e.y); source %(e.dragSource)")
   }
@@ -143,36 +143,38 @@ class Form1 is Form {
 }
 `),
     );
-    await run.fire("Form", "Drop", {
+    await run.fire("Window", "Drop", {
       x: 9,
       y: 10,
       dragSource: null,
       data: null,
       paths: ["/Home/a.txt", "/Home/b c.txt"],
     });
-    expect(await run.vm.interpret(`System.print(Forms.Form1.files)`)).toBe(0);
+    expect(await run.vm.interpret(`System.print(Windows.Window1.files)`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.vm.output()).toBe("2 on Form1 at 9,10; source null\n[/Home/a.txt, /Home/b c.txt]\n");
+    expect(run.vm.output()).toBe(
+      "2 on Window1 at 9,10; source null\n[/Home/a.txt, /Home/b c.txt]\n",
+    );
     expect((run.widget("listView1") as ListView).getRowCount()).toBe(2);
     await run.vm.dispose();
   });
 
   test("a drag event survives a modal form's loop (its events arrive as JSON)", async () => {
-    let p = twoLists(`import "gui/form" for Form
-class Form1 is Form {
-  listView1_Click() { Forms.Form2.showDialog() }
+    let p = twoLists(`import "gui/toolkit" for Window
+class Window1 is Window {
+  listView1_Click() { Windows.Window2.showDialog() }
 }
 `);
     p = addForm(p, "f_2").project;
-    // Form2's list is its own listView1 (names belong to their form, M2).
+    // Window2's list is its own listView1 (names belong to their form, M2).
     const two = addControl(p.forms[1].doc, "ListView", { rect: { x: 10, y: 10 }, id: "c_3" });
     p = replaceForm(
       p,
       "f_2",
       setCode(
         two.doc,
-        `import "gui/form" for Form
-class Form2 is Form {
+        `import "gui/toolkit" for Window
+class Window2 is Window {
   listView1_Drop(e) {
     System.print("dropped mine: %(e.dragSource == listView1), on mine: %(e.source == listView1)")
     this.close()
@@ -182,10 +184,10 @@ class Form2 is Form {
       ),
     );
     const run = await startTestRun(p);
-    // Form2's controls exist once its dialog has loaded it (its Wren builds
+    // Window2's controls exist once its dialog has loaded it (its Wren builds
     // them then): the drop is made inside the dialog's loop.
     run.modalDo(() => {
-      run.modal("Form2.listView1", "Drop", {
+      run.modal("Window2.listView1", "Drop", {
         x: 1,
         y: 1,
         dragSource: run.ref("c_3"),
@@ -202,9 +204,8 @@ class Form2 is Form {
 
 describe("drag events through F11's routes", () => {
   test("a shared DragOver/Drop gets the target's sample; e.source is the target", async () => {
-    let p = twoLists(`import "gui/form" for Form
-import "gui/toolkit" for DragOverSample, DropSample
-class Form1 is Form {
+    let p = twoLists(`import "gui/toolkit" for DragOverSample, DropSample, Window
+class Window1 is Window {
   anyOver(e) {
     System.print("shared: %(e is DragOverSample) %(e.state) on listView2: %(e.source == listView2)")
   }

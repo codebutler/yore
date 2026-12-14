@@ -35,18 +35,50 @@ const snapshot = () => snapshotSchema.parse(ab("snapshot"));
 const logStateSchema = z.looseObject({ log: z.array(z.string()), state: z.string() });
 /** @param {number} ms */
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function reset() {
-  ab("reload");
-  for (let n = 0; n < 40; n++) {
-    await delay(250);
+const desktopTimeoutMs = Number(process.env.WRENCH_DESKTOP_TIMEOUT_MS || 120_000);
+let initialized = false;
+let resetSeq = 0;
+/** Wait until the page is SW-controlled and `#yore-taskbar` is mounted BEFORE
+ *  importing any `.ts` module: an import before `sw.js` takes control fetches
+ *  raw TypeScript from `dev-server.py` and permanently poisons the module map.
+ * @param {string} [previousToken] */
+async function waitForDesktop(previousToken = "") {
+  const deadline = Date.now() + desktopTimeoutMs;
+  let lastError = "";
+  while (Date.now() < deadline) {
     try {
-      if (evaluate(`import('/sdk/system/apps.ts').then(m => Object.keys(m.APPS).length > 0)`))
+      const shellReady = evaluate(
+        `Boolean(navigator.serviceWorker?.controller && document.getElementById('yore-taskbar') && (${JSON.stringify(previousToken)} === "" || window.__wrenchResetToken !== ${JSON.stringify(previousToken)}))`,
+      );
+      if (
+        shellReady &&
+        evaluate(`import('/sdk/system/apps.ts').then(m => Object.keys(m.APPS).length > 0)`)
+      ) {
         return;
-    } catch {
-      // The new page has not finished loading.
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
     }
+    await delay(500);
   }
-  throw new Error("Desktop did not compose after reload");
+  throw new Error(
+    `Desktop did not compose after reload within ${String(desktopTimeoutMs)}ms${lastError ? ` (${lastError})` : ""}`,
+  );
+}
+async function reset() {
+  if (!initialized) {
+    initialized = true;
+    await waitForDesktop();
+    return;
+  }
+  const token = `reset-${String(++resetSeq)}`;
+  try {
+    evaluate(`window.__wrenchResetToken = ${JSON.stringify(token)}; true`);
+  } catch {
+    // Page may not have a live context yet.
+  }
+  ab("reload");
+  await waitForDesktop(token);
 }
 /** @param {string} name @param {...(string|boolean)} args */
 async function probe(name, ...args) {
@@ -247,7 +279,7 @@ console.log("pass runaway close offers Wait/End and the explicit End action ends
 await reset();
 const error = logStateSchema.parse(await probe("closeErrorProbe"));
 assert.ok(
-  error.log.some((line) => line.includes("Runtime error in Form1's close box")),
+  error.log.some((line) => line.includes("Runtime error in Form1.formUnload")),
   JSON.stringify(error),
 );
 console.log("pass close action error has its action label");
@@ -275,22 +307,10 @@ await waitFor(
   `window.__step56.log.some(x => x.includes('Runtime error in Form1'))`,
 );
 await waitForSnapshot("first error sheet closed", /^(?![\s\S]*button "Continue")[\s\S]*$/);
-assert.equal(evaluate(`window.__step56.run.windows().length`), 1);
-evaluate(`window.__step56.requestClose(); true`);
-const secondError = await waitForSnapshot(
-  "second close reaches the Unload error",
-  /In Form1\.formUnload at line 3 of Form1/,
-);
-const secondContinueRef = Object.entries(secondError.refs).find(
-  ([, item]) => item.name === "Continue",
-)?.[0];
-assert.ok(secondContinueRef, "second Unload error sheet has Continue");
-ab("click", `@${secondContinueRef}`);
-await waitFor(
-  "second Unload error unwound",
-  `window.__step56.log.filter(x => x.includes('Runtime error in Form1')).length === 2`,
-);
-console.log("pass close box can retry after an Unload error and Continue");
+// A failing Unload handler still closes the form; Continue with no windows left ends the run.
+await waitFor("run ends after Unload error Continue", `window.__step56.run.state() === 'ended'`);
+assert.equal(evaluate(`window.__step56.run.windows().length`), 0);
+console.log("pass failing Unload still closes the form and Continue ends the run");
 
 await reset();
 const storm = z

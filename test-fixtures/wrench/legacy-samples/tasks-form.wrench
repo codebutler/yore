@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Tasks (Form)
   description: Tasks and daily habits with persistence, undo and optional YoreLink sharing.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: TasksForm
       text: Tasks
       width: 560
@@ -183,15 +183,14 @@ forms:
       - leaveSharing
       - joinTasks
     code: |
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/toolkit" for Button, Input, KeySample, PressSample, CheckControlChangeEvent
+      import "gui/toolkit" for Button, Input, KeySample, PressSample, CheckControlChangeEvent, Window, WindowLoadEvent, WindowUnloadEvent
       import "std/signal" for Signal
 
       // The same controls, geometry and model as Tasks (Code), placed in the designer.
       // The Repeater keeps a row per record; its formulas follow the model's cells.
-      class TasksForm is Form {
-        formLoad(e as FormLoadEvent) {
+      class TasksForm is Window {
+        formLoad(e as WindowLoadEvent) {
           undoEdit.bindEnabled(Signal.computed { model.value.canUndo })
           redoEdit.bindEnabled(Signal.computed { model.value.canRedo })
           leaveSharing.bindEnabled(Signal.computed { model.value.sharing.value != null })
@@ -202,7 +201,7 @@ forms:
         shareTasksRun(e as CommandRunEvent) { model.value.host() }
         leaveSharingRun(e as CommandRunEvent) { model.value.leave() }
         joinTasksRun(e as CommandRunEvent) { model.value.join() }
-        formUnload(e as FormUnloadEvent) { model.value.dispose() }
+        formUnload(e as WindowUnloadEvent) { model.value.dispose() }
         entryKeyDown(e as KeySample(of Input)) {
           if (e.key != "Enter") return
           e.preventDefault()

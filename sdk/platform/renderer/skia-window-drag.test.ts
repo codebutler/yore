@@ -185,7 +185,7 @@ for (const cancellation of ["cancel", "lost", "host", "hide"] as const)
       f.pointer();
       f.pointer({ type: "move", x: 30, y: 40 });
       if (cancellation === "host") f.renderer.cancelHostInput(f.tree, { type: "session" });
-      else if (cancellation === "hide") f.root.setVisibility(false);
+      else if (cancellation === "hide") f.root.visible(false);
       else
         f.pointer({
           type: cancellation === "lost" ? "move" : "cancel",
@@ -193,7 +193,7 @@ for (const cancellation of ["cancel", "lost", "host", "hide"] as const)
           buttons: 0,
         });
       expect(ends).toBe(1);
-      if (cancellation === "hide") f.root.setVisibility(true);
+      if (cancellation === "hide") f.root.visible(true);
       f.pointer({ type: "move", x: 60, y: 60, buttons: 0 });
       expect(f.root.frame()).toMatchObject({ left: 20, top: 30 });
       expect(ends).toBe(1);
@@ -206,7 +206,7 @@ test("retiring a window inside drag-start prevents stale movement", () => {
   const f = fixture();
   try {
     f.root.onFrameEvent((event) => {
-      if (event.type === "drag-start") f.root.setVisibility(false);
+      if (event.type === "drag-start") f.root.visible(false);
     });
     f.pointer();
     f.pointer({ type: "move", x: 30, y: 40 });

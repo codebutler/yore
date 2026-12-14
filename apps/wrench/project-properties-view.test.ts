@@ -51,8 +51,8 @@ test("Run Targets sets a linked default; General has no Startup Object selector"
     modifiers: { shift: false, alt: false, ctrl: false, meta: false },
   });
   await Promise.resolve();
-  expect(view.value().defaultTarget).toBe("form-app");
-  expect(changes).toEqual(["form-app"]);
+  expect(view.value().defaultTarget).toBe("window-app");
+  expect(changes).toEqual(["window-app"]);
   expect(setDefault.state.control.enabled).toBe(false);
   mounted.unmount();
 });

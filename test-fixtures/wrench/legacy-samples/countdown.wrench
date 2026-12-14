@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Countdown
   description: Ask for seconds, count them down, then ask whether to go again.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Form1
       text: Countdown
       width: 240
@@ -48,16 +48,15 @@ forms:
           defaultButton: true
     commands: []
     code: |
-      import "gui/form" for Form
 
       // Dialog.prompt asks how long; Timers.every counts down once a second;
       // Dialog.show asks with buttons of its own whether to go again, and answers
       // with the label of the one picked.
       import "system/dialog" for Dialog
       import "std/timers" for Timers, Timer
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window
 
-      class Form1 is Form {
+      class Form1 is Window {
         _left as Num
         _tick as Timer
 

@@ -15,14 +15,14 @@ import type {
   ToolbarOffer,
 } from "../../sdk/system/windows/toolbar.ts";
 import { computed, root } from "../../sdk/std/signal.ts";
-import type { CommandSpec, FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { CommandSpec, WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { DEFAULT_FORM_TOOLBAR } from "../../sdk/wren/runtime/form-model.ts";
 import type { WrenchStore } from "./store.ts";
 
 /** The toolbar the form's frame preview draws: each entry resolved against the
  *  form's commands (a name that is no command is left out, as a real window
  *  leaves out an id it has no command for). */
-export function previewToolbar(doc: FormDoc): WindowFrameToolbar {
+export function previewToolbar(doc: WindowDoc): WindowFrameToolbar {
   const byName = new Map(doc.commands.map((command) => [command.name, command]));
   const entries: WindowFrameToolbarEntry[] = [];
   for (const name of doc.toolbar.entries) {

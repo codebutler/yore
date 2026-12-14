@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Card Table Library
   description: Shared deck, table, undo, sound and statistics for Hearts and Solitaire.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: hidden
         startup: f_try
-forms:
+windows:
   - id: f_try
-    form:
+    window:
       name: Try
       text: Card Table Library
       width: 320
@@ -20,8 +20,8 @@ forms:
     controls: []
     commands: []
     code: |
-      import "gui/form" for Form
-      class Try is Form {}
+      import "gui/toolkit" for Window
+      class Try is Window {}
 modules:
   - id: m_cards
     name: PlayingCards

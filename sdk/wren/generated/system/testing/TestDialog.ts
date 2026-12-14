@@ -8,7 +8,7 @@ export const TestDialog = defineClass("TestDialog", {
   module: "system/testing",
   wire: "system/testing.TestDialog",
   description:
-    "The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).",
+    "The steps a test gives for a dialog window the program will show (`TestWindow.nextDialog`).",
   docs: 'Each step is queued when it is given and runs while the dialog\'s\n`showDialog()` waits, in the order given; a control is named as on the\ndialog\'s own form.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.nextDialog("Rename").type("nameInput", "Milk").press("Enter")\n  form.click("renameButton")\n}\n```',
   methods: {
     type: method(

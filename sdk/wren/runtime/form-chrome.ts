@@ -8,10 +8,10 @@ import {
   type WindowFrameFlags,
   type WindowFrameLook,
 } from "../../gui/toolkit.ts";
-import type { FormSpec } from "./form-model.ts";
+import type { WindowSpec } from "./form-model.ts";
 
 type FormChrome = Pick<
-  FormSpec,
+  WindowSpec,
   "text" | "resizable" | "titlebar" | "closable" | "minimizable" | "maximizable" | "utility"
 >;
 

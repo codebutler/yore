@@ -404,7 +404,7 @@ A code editor: syntax colouring, bracket closing, find and replace, folding, boo
 - `previousBookmark()` → `gui/content.CodeEditor.previousBookmark` — `previousBookmark()`. Moves the caret to the previous bookmarked line (wrapping round).
 - `clearBookmarks()` → `gui/content.CodeEditor.clearBookmarks` — `clearBookmarks()`. Removes every bookmark.
 - `bookmarkCount()` → `gui/content.CodeEditor.bookmarkCount` — `bookmarkCount() as Num`. How many lines are bookmarked.
-- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() as Bool`. Close the completion list; true when one was open. Escape does this inside the editor — but a dialog's Escape runs first, so an app whose editor sits in one closes the list itself (`onCompletionChange`).
+- `closeCompletion()` → `gui/content.CodeEditor.closeCompletion` — `closeCompletion() as Bool`. Close the completion list; true when one was open. Escape closes an open completion list inside the editor before bubbling to an enclosing dialog.
 - `openSearch()` → `gui/content.CodeEditor.openSearch` — `openSearch()`. Open the in-editor find/replace panel (also bound to mod+f inside the editor). For an app's Edit ▸ Find menu item.
 - `findNext()` → `gui/content.CodeEditor.findNext` — `findNext()`. Selects the next match of the find panel's text.
 - `findPrevious()` → `gui/content.CodeEditor.findPrevious` — `findPrevious()`. Selects the previous match of the find panel's text.
@@ -1987,38 +1987,6 @@ What a Popover's Dismiss event carries.
 - `reason` — `reason as "escape" or "outside" or "close"`. The popover closed: Escape, a press outside it, or `close()`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
-## Form (class is Window, import "gui/form")
-
-A window that loads once, shows (or shows as a dialog) and closes: build its content in its Load handler, show it with `show()`, or ask something with `showDialog()` — which waits for the answer `close(result)` gives. Both wait for Load to finish before the window appears (a Load handler may be async: it may wait for a file or a dialog), and a Load that fails leaves the form unshown. Its frame switches are the window's (`Form.new({"frame": {"noResize": true}})`). The close box closes it (Unload runs first). A closed form is done: make another to show it again.
-
-- `static new()` (Wren) — `new()`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
-- `static new(_)` (Wren) — `new(options as WindowOptions)`. Makes a form: `Form.new()`, or with frame switches (`{"frame": {"name": "prefs", "noResize": true}}`).
-- `formSurface(_)` → `gui/form.Form.formSurface` — `formSurface(widget as Widget)`. The widget behind the form's own content. Once set, the form's Click, DoubleClick, MouseDown, MouseUp and MouseMove are that surface's own: a press or pointer on a child belongs to the child, not the form.
-- `load()` → `gui/form.Form.load` — `load()`. Loads the form: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
-- `load(_)` → `gui/form.Form.load` — `load(arg as Any)`. Loads the form: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
-- `isLoaded()` → `gui/form.Form.isLoaded` — `isLoaded() as Bool`. Whether the form is loaded (its Load has run and it is not closed).
-- `showDialog()` → `gui/form.Form.showDialog` — `showDialog() as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
-- `showDialog(_)` → `gui/form.Form.showDialog` — `showDialog(arg as Any) as Any`. Loads the form with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the program's window, which it blocks; with no window to sheet onto, a modal on the whole desktop. Like `show`, it goes to the window host of `environment` (the program's, supplied for it), else of its owner's.
-- `isDialog()` → `gui/form.Form.isDialog` — `isDialog() as Bool`. Whether the form is shown as a dialog: from showDialog until it closes.
-- `hide()` → `gui/form.Form.hide` — `hide()`. Hides the form. It stays loaded: its controls keep their values.
-- `close()` → `gui/form.Form.close` — `close()`. Closes the form: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given). It always closes: a failing handler does not stop the ones after it or the close, and the call then fails ("Unload failed"). Called from inside its own Unload, it answers at once. Handlers that finish at once close the form before the call returns.
-- `close(_)` → `gui/form.Form.close` — `close(result as Any)`. Closes the form: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window goes, the way a window closes on its desktop (a dialog's sheet slides away). A dialog's showDialog answers `result` (null when none is given). It always closes: a failing handler does not stop the ones after it or the close, and the call then fails ("Unload failed"). Called from inside its own Unload, it answers at once. Handlers that finish at once close the form before the call returns.
-- `onLoad(_)` → `gui/form.Form.onLoad` — `onLoad(fn as Fn(FormLoadEvent))`. The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.
-- `onUnload(_)` → `gui/form.Form.onUnload` — `onUnload(fn as Fn(FormUnloadEvent))`. The form is closing (close(), or its close box). A handler may be async: the window goes once it has finished.
-
-## FormLoadEvent (value, import "gui/form")
-
-What a Form's Load event carries.
-
-- `arg` — `arg as Any`. The form is loading: set it up here. It gets showDialog's argument. A handler may be async: the form shows once it has finished.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## FormUnloadEvent (value, import "gui/form")
-
-What a Form's Unload event carries.
-
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
 ## Lists (service, import "gui/lists")
 
 Lists, pickers and trees: `ListView`, `Select`, `Sidebar`, `FileList`… — the Toolbox's Lists group.
@@ -2431,7 +2399,7 @@ One row of a Repeater whose rows are built as they come into view (`rowCount` wi
 
 ## TileGrid (class is Widget, import "gui/lists")
 
-A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return.
+A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return unless `onTileRecycle` is set to rebind leaving tiles in place.
 
 - `static new()` (Wren) — `new()`. An empty grid with 32 px square tiles.
 - `tileGap` (Wren) — `tileGap as Num`. The space between tiles, in pixels (4 by default).
@@ -2454,7 +2422,7 @@ A scrolling layout of fixed-size tiles, realized only near the viewport. Content
 - `getKeys()` → `gui/lists.TileGrid.getKeys` — `getKeys() as List(of String)`. The tiles' ids, in order (`keys`).
 - `revealIndex(_)` → `gui/lists.TileGrid.revealIndex` — `revealIndex(index as Num) as Bool`. Brings a model index into view, realizing it before returning.
 - `reveal(_)` → `gui/lists.TileGrid.reveal` — `reveal(id as String) as Bool`. Brings the item with this id into view.
-- `onTileNeeded(_)` → `gui/lists.TileGrid.onTileNeeded` — `onTileNeeded(fn as Fn(TileGridTileNeededEvent))`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
+- `onTileNeeded(_)` → `gui/lists.TileGrid.onTileNeeded` — `onTileNeeded(fn as Fn(TileGridTileNeededEvent))`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
 
 ## Sidebar (class is Widget, import "gui/lists")
 
@@ -2876,8 +2844,8 @@ What a Repeater's ItemActivate event carries.
 
 What a TileGrid's TileNeeded event carries.
 
-- `id` — `id as String`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
-- `tile` — `tile as Widget`. Fills each realized tile. Content is disposed when it leaves the window; keep selection and other item state in the model. Set this before `keys`.
+- `id` — `id as String`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
+- `tile` — `tile as Widget`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/lists")
@@ -4354,6 +4322,11 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onDragEnd(_)` → `gui/toolkit.Widget.onDragEnd` — `onDragEnd(fn as Fn(DragEndSample))`. A drag of the widget ended: e.dropped says whether something took it, e.target what.
 - `onClick(_)` → `gui/toolkit.Widget.onClick` — `onClick(fn as Fn(PressSample))`. The user clicked the widget (or pressed Enter or Space on it).
 - `onDoubleClick(_)` → `gui/toolkit.Widget.onDoubleClick` — `onDoubleClick(fn as Fn(PressSample))`. The user double-clicked the widget.
+- `onOwnClick(_)` → `gui/toolkit.Widget.onOwnClick` — `onOwnClick(fn as Fn(PressSample))`. The user clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.
+- `onOwnDoubleClick(_)` → `gui/toolkit.Widget.onOwnDoubleClick` — `onOwnDoubleClick(fn as Fn(PressSample))`. The user double-clicked directly on this widget (not a descendant) for a press that began on this widget itself. Coordinates `x`/`y` are relative to this widget's bounds.
+- `onOwnMouseDown(_)` → `gui/toolkit.Widget.onOwnMouseDown` — `onOwnMouseDown(fn as Fn(MouseSample))`. A mouse button went down directly on this widget (not a descendant, and not during a drag).
+- `onOwnMouseUp(_)` → `gui/toolkit.Widget.onOwnMouseUp` — `onOwnMouseUp(fn as Fn(MouseSample))`. A mouse button came up directly on this widget (not a descendant, and not during a drag).
+- `onOwnMouseMove(_)` → `gui/toolkit.Widget.onOwnMouseMove` — `onOwnMouseMove(fn as Fn(MouseSample))`. The mouse moved directly over this widget (not a descendant, and not during a drag).
 - `onRightClick(_)` → `gui/toolkit.Widget.onRightClick` — `onRightClick(fn as Fn(RightClickSample))`. The user right-clicked the widget (or pressed the menu key on it).
 - `onScroll(_)` → `gui/toolkit.Widget.onScroll` — `onScroll(fn as Fn(ScrollSample))`. A scroll in this widget or a descendant changed: its content offset and size. Scroll events bubble; use `onOwnScroll` for this widget alone.
 - `onOwnScroll(_)` → `gui/toolkit.Widget.onOwnScroll` — `onOwnScroll(fn as Fn(ScrollSample))`. This widget's own scroll changed. Descendant scrolls are ignored.
@@ -4371,6 +4344,7 @@ The base of every widget: its text, children, layout, colours and input events.
 - `onPointerPress(_)` → `gui/toolkit.Widget.onPointerPress` — `onPointerPress(fn as Fn(PointerPressSample))`. A pointer pressed the widget: which button, where, and the modifier keys.
 - `onWheel(_)` → `gui/toolkit.Widget.onWheel` — `onWheel(fn as Fn(WidgetWheelEvent))`. The user turned the mouse wheel (or scrolled a trackpad) over the widget.
 - `onResize(_)` → `gui/toolkit.Widget.onResize` — `onResize(fn as Fn(WidgetResizeEvent))`. The widget's laid-out size changed — or, since the event bubbles, the size of a descendant that is watched too: the sample's `id` says whose.
+- `onOwnResize(_)` → `gui/toolkit.Widget.onOwnResize` — `onOwnResize(fn as Fn(WidgetOwnResizeEvent))`. This widget's own laid-out size changed (never a descendant's).
 - `onDrag(_)` → `gui/toolkit.Widget.onDrag` — `onDrag(fn as Fn(WidgetDragEvent))`. Something is being dragged over the widget, or was dropped on it.
 
 ## Frame (class is Widget, import "gui/toolkit")
@@ -4769,6 +4743,10 @@ The semantic application window: the program-facing content root, plus the typed
 - `titleCommands=(_)` (Wren) — `titleCommands=(value as List(of String))`. Sets the commands the title palette lists, in order: command ids, and "separator" for a rule between groups. An id the window has no command for is skipped when the palette is drawn.
 - `toolbarVisible` (Wren) — `toolbarVisible as Bool`. Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.
 - `toolbarVisible=(_)` (Wren) — `toolbarVisible=(value as Bool or Signal(of Bool) or Computed(of Bool) or (Fn() as Bool))`. Shows (true, the default) or hides (false) the toolbar for the app's own reasons — a full-window mode, say — without touching the user's Hide Toolbar choice. Its commands keep their keys while it is hidden.
+- `startPosition` (Wren) — `startPosition as "auto" or "center"`. Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).
+- `startPosition=(_)` (Wren) — `startPosition=(value as "auto" or "center")`. Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).
+- `initialFocus` (Wren) — `initialFocus as Widget or Null`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
+- `initialFocus=(_)` (Wren) — `initialFocus=(value as Widget or Null)`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
 - `releaseKeysWhenInactive` (Wren) — `releaseKeysWhenInactive as Bool`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
 - `releaseKeysWhenInactive=(_)` (Wren) — `releaseKeysWhenInactive=(value as Bool)`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
 - `document` → `gui/toolkit.Window.document` — `document as Document or Null (read-only)`. The document the window shows, or null when it shows none.
@@ -4812,7 +4790,21 @@ The semantic application window: the program-facing content root, plus the typed
 - `addPaletteSearch(_)` → `gui/toolkit.Window.addPaletteSearch` — `addPaletteSearch(search as PaletteSearch)`. Adds a search to the window's Command Palette: a query that starts with its prefix searches its items instead of the commands, and a pick reports the item's id. A search whose prefix is empty takes every plain query, and the commands are typed after `>`. Searches added while a view is built leave with that view's content generation.
 - `openCommandPalette()` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette()`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
 - `openCommandPalette(_)` → `gui/toolkit.Window.openCommandPalette` — `openCommandPalette(options as CommandPaletteOpenOptions)`. Opens the window's Command Palette: its commands, the curated ones first, searchable as you type. It hangs under the title ("title") or from the top of the window's content ("center", the default); a query opens it with that text typed. The window must be showing.
-- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws. It settles once the window is on the desktop (or its host gave up on it), so the code after it finds the window's content mounted.
+- `load()` → `gui/toolkit.Window.load` — `load()`. Loads the window: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
+- `load(_)` → `gui/toolkit.Window.load` — `load(arg as Any)`. Loads the window: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog's argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.
+- `isLoaded()` → `gui/toolkit.Window.isLoaded` — `isLoaded() as Bool`. Whether the window is loaded (its Load has run and it is not closed).
+- `show()` → `gui/toolkit.Window.show` — `show()`. Shows the window, loading it first: it appears once its Load has finished, and the call settles once it is on the desktop, so the code after it finds the window's controls there. With no Load handlers it presents synchronously. A Load that fails leaves it unshown, and the call fails too; one that closes the window shows nothing. Called from inside its own Load, it shows the window at once.
+- `showDialog()` → `gui/toolkit.Window.showDialog` — `showDialog() as Any`. Loads the window with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the caller's window when reachable, else a screen modal; on mobile, a screen modal.
+- `showDialog(_)` → `gui/toolkit.Window.showDialog` — `showDialog(arg as Any) as Any`. Loads the window with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the caller's window when reachable, else a screen modal; on mobile, a screen modal.
+- `isDialog()` → `gui/toolkit.Window.isDialog` — `isDialog() as Bool`. Whether the window is shown as a dialog: from showDialog until it closes.
+- `hide()` → `gui/toolkit.Window.hide` — `hide()`. Hides the window. It stays loaded: its controls keep their values.
+- `close()` → `gui/toolkit.Window.close` — `close()`. Closes the window programmatically: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window leaves the desktop (a dialog's sheet slides away). A dialog's `showDialog` answers `result` (null when none is given). Never asks about unsaved changes. A failing handler does not stop later handlers or the close, and the call fails afterwards ("Unload failed"). Called from inside its own Unload, it answers at once.
+- `close(_)` → `gui/toolkit.Window.close` — `close(result as Any)`. Closes the window programmatically: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window leaves the desktop (a dialog's sheet slides away). A dialog's `showDialog` answers `result` (null when none is given). Never asks about unsaved changes. A failing handler does not stop later handlers or the close, and the call fails afterwards ("Unload failed"). Called from inside its own Unload, it answers at once.
+- `startPosition(_)` → `gui/toolkit.Window.startPosition` — `startPosition(position as "auto" or "center")`. Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).
+- `getStartPosition()` → `gui/toolkit.Window.getStartPosition` — `getStartPosition() as "auto" or "center"`. Where the window opens when no explicit position is set (`"auto"` or `"center"`).
+- `initialFocus()` → `gui/toolkit.Window.initialFocus` — `initialFocus()`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
+- `initialFocus(_)` → `gui/toolkit.Window.initialFocus` — `initialFocus(widget as Widget)`. Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).
+- `getInitialFocus()` → `gui/toolkit.Window.getInitialFocus` — `getInitialFocus() as Widget or Null`. The widget named to receive keyboard focus when this window opens, or null.
 - `releaseKeysWhenInactive()` → `gui/toolkit.Window.releaseKeysWhenInactive` — `releaseKeysWhenInactive()`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
 - `releaseKeysWhenInactive(_)` → `gui/toolkit.Window.releaseKeysWhenInactive` — `releaseKeysWhenInactive(on as Bool)`. Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.
 - `isReleaseKeysWhenInactive()` → `gui/toolkit.Window.isReleaseKeysWhenInactive` — `isReleaseKeysWhenInactive() as Bool`. Whether the window lets go of held keys when it stops being the active one.
@@ -4852,12 +4844,13 @@ The semantic application window: the program-facing content root, plus the typed
 - `paperColorId()` → `gui/toolkit.Window.paperColorId` — `paperColorId() as String or Null`. The id of the window's paper colour, or null when it has none.
 - `isPinned()` → `gui/toolkit.Window.isPinned` — `isPinned() as Bool`. Whether the window is pinned to the desktop (it stays put, under the others, off the taskbar).
 - `setPinned(_)` → `gui/toolkit.Window.setPinned` — `setPinned(pinned as Bool)`. Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.
-- `setVisibility(_)` → `gui/toolkit.Window.setVisibility` — `setVisibility(visible as Bool)`. Shows (true) or hides (false) the window, keeping it.
 - `setGeometry(_)` → `gui/toolkit.Window.setGeometry` — `setGeometry(geometry as WindowGeometry)`. Moves and sizes the window frame, in pixels; a field left out stays as it is.
 - `setBodySize(_,_)` → `gui/toolkit.Window.setBodySize` — `setBodySize(width as Num, height as Num)`. Sizes the window so its content area is width × height pixels.
 - `sizeToContent(_,_,_)` → `gui/toolkit.Window.sizeToContent` — `sizeToContent(target as Widget, width as Num, height as Num)`. Size the frame so `target` — a descendant widget of this window — measures exactly width × height.
 - `setActive(_)` → `gui/toolkit.Window.setActive` — `setActive(active as Bool)`. Makes the window the active one (true), or not (false).
 - `paperSkin()` → `gui/toolkit.Window.paperSkin` — `paperSkin()`. Draws the window as a sheet of paper (a sticky note's look); its colour is `setPaperAppearance`'s.
+- `onLoad(_)` → `gui/toolkit.Window.onLoad` — `onLoad(fn as Fn(WindowLoadEvent))`. The window is loading: set it up here. It gets `showDialog`'s argument. A handler may be async: the window shows once it has finished.
+- `onUnload(_)` → `gui/toolkit.Window.onUnload` — `onUnload(fn as Fn(WindowUnloadEvent))`. The window is closing (`close()`, its close box, or disposal). A handler may be async: the window goes once it has finished.
 - `onCloseRequest(_)` → `gui/toolkit.Window.onCloseRequest` — `onCloseRequest(fn as Fn(WindowCloseRequestEvent))`. Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.
 - `onShowingChange(_)` → `gui/toolkit.Window.onShowingChange` — `onShowingChange(fn as Fn(WindowShowingChangeEvent))`. The window started (true) or stopped (false) showing on the desktop.
 - `onSuspendedChange(_)` → `gui/toolkit.Window.onSuspendedChange` — `onSuspendedChange(fn as Fn(WindowSuspendedChangeEvent))`. Nobody can see the window any more (true), or somebody can again (false).
@@ -5206,6 +5199,22 @@ A drag of the widget ended.
 - `target` — `target as Widget or Null`. The widget it was dropped on (null when nothing took it).
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## MouseSample (value, import "gui/toolkit")
+
+A mouse button going down or up, or the mouse moving, over a widget.
+
+- `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
+- `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
+- `x` — `x as Num`. Where the pointer is, in pixels from the widget's left edge.
+- `y` — `y as Num`. Where the pointer is, in pixels from the widget's top edge.
+- `shift` — `shift as Bool`. Whether Shift was held.
+- `ctrl` — `ctrl as Bool`. Whether Control was held.
+- `alt` — `alt as Bool`. Whether Alt (Option) was held.
+- `meta` — `meta as Bool`. Whether Meta (Command) was held.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+- `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
+
 ## RightClickSample (value, import "gui/toolkit")
 
 A right-click: where it happened (x, y), the widget's bounds, and the modifier keys held.
@@ -5269,22 +5278,6 @@ A key going down or up on a widget (or inside it), and what the handler asks of 
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 - `preventDefault()` (Wren) — `preventDefault()`. Stops what the key does by default (typing the character, a shortcut). From Wren it counts until the block first waits, or for one second.
 - `consume()` (Wren) — `consume()`. Stops the key reaching the widgets around this one. From Wren, prevents a held key's default and commands until the block first waits or for one second. Handlers already reached still run.
-
-## MouseSample (value, import "gui/toolkit")
-
-A mouse button going down or up, or the mouse moving, over a widget.
-
-- `button` — `button as "left" or "middle" or "right" or Null`. The button that went down or up (null for a move).
-- `buttons` — `buttons as List(of "left" or "middle" or "right")`. The buttons held down.
-- `x` — `x as Num`. Where the pointer is, in pixels from the widget's left edge.
-- `y` — `y as Num`. Where the pointer is, in pixels from the widget's top edge.
-- `shift` — `shift as Bool`. Whether Shift was held.
-- `ctrl` — `ctrl as Bool`. Whether Control was held.
-- `alt` — `alt as Bool`. Whether Alt (Option) was held.
-- `meta` — `meta as Bool`. Whether Meta (Command) was held.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-- `preventDefault()` (Wren) — `preventDefault()`. Stops what the press does by default (the click it would make, the focus it would move). From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
-- `consume()` (Wren) — `consume()`. Stops the event reaching the widgets around this one. From Wren it is recorded, and the embedder that runs the handler honours it after the handler returns.
 
 ## HoverSample (value, import "gui/toolkit")
 
@@ -5554,6 +5547,16 @@ What a Widget's Resize event carries.
 - `height` — `height as Num`. The height, in pixels.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
+## WidgetOwnResizeEvent (value, import "gui/toolkit")
+
+What a Widget's OwnResize event carries.
+
+- `type` — `type as String`. The kind of event.
+- `id` — `id as Num`. The widget's id.
+- `width` — `width as Num`. The width, in pixels.
+- `height` — `height as Num`. The height, in pixels.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
 ## WidgetDragEvent (value, import "gui/toolkit")
 
 What a Widget's Drag event carries.
@@ -5648,6 +5651,19 @@ What a SearchField's Escape event carries.
 What a TabbedPane's Change event carries.
 
 - `value` — `value as String`. Runs when the user selects another tab, with its value.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowLoadEvent (value, import "gui/toolkit")
+
+What a Window's Load event carries.
+
+- `arg` — `arg as Any`. The window is loading: set it up here. It gets `showDialog`'s argument. A handler may be async: the window shows once it has finished.
+- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
+
+## WindowUnloadEvent (value, import "gui/toolkit")
+
+What a Window's Unload event carries.
+
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## WindowCloseRequestEvent (value, import "gui/toolkit")
@@ -9130,38 +9146,38 @@ The terminal a command-line program runs in: the arguments it was opened with, a
 
 ## TestRun (value, import "system/testing")
 
-Starts the project under test and opens its forms.
+Starts the project under test and opens its windows.
 
-- `static start()` → `system/testing.TestRun.start` — `start() as TestForm`. Starts the project at its startup form and answers that form; in one test, the same form again.
-- `static open(_)` → `system/testing.TestRun.open` — `open(form as String) as TestForm`. Starts the project with the form named `form` as its startup form and answers it.
+- `static start()` → `system/testing.TestRun.start` — `start() as TestWindow`. Starts the project at its startup window and answers that window; in one test, the same window again.
+- `static open(_)` → `system/testing.TestRun.open` — `open(name as String) as TestWindow`. Starts the project with the window named `name` as its startup window and answers it.
 - `static terminal()` → `system/testing.TestRun.terminal` — `terminal() as FakeTerminal`. Starts a terminal project's Main.run(), waits until it asks for input or ends, and answers its terminal; in one test, the same running program again.
 
-## TestForm (class, import "system/testing")
+## TestWindow (class, import "system/testing")
 
-One form of the running program, as a test reads and drives it.
+One window of the running program, as a test reads and drives it.
 
-- `name` → `system/testing.TestForm.name` — `name as String (read-only)`. The form's name.
-- `app` → `system/testing.TestForm.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
-- `shown` → `system/testing.TestForm.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
-- `documentValue` → `system/testing.TestForm.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
-- `[_]` → `system/testing.TestForm.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
-- `command(_)` → `system/testing.TestForm.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
-- `click(_)` → `system/testing.TestForm.click` — `click(name as String)`. Clicks the named control.
-- `doubleClick(_)` → `system/testing.TestForm.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
-- `type(_,_)` → `system/testing.TestForm.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
-- `press(_)` → `system/testing.TestForm.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
-- `press(_,_)` → `system/testing.TestForm.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
-- `select(_,_)` → `system/testing.TestForm.select` — `select(name as String, value as String)`. Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.
-- `drag(_,_)` → `system/testing.TestForm.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
-- `nextDialog(_)` → `system/testing.TestForm.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
-- `pointer(_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
-- `pointer(_,_,_,_,_)` → `system/testing.TestForm.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
-- `paint(_)` → `system/testing.TestForm.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
-- `exportAs(_)` → `system/testing.TestForm.exportAs` — `exportAs(format as String) as String`. Exports the current document with its `Exports` handler.
-- `cellCommit(_,_,_,_)` → `system/testing.TestForm.cellCommit` — `cellCommit(name as String, col as Num, row as Num, text as String)`. Commits one Sheet cell at its one-based column and row.
-- `frame(_,_)` → `system/testing.TestForm.frame` — `frame(name as String, elapsed as Num)`. Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
-- `advance(_)` → `system/testing.TestForm.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
-- `close()` → `system/testing.TestForm.close` — `close()`. Closes the form, as its close button would.
+- `name` → `system/testing.TestWindow.name` — `name as String (read-only)`. The form's name.
+- `app` → `system/testing.TestWindow.app` — `app as TestApp (read-only)`. The running program, to open its other forms.
+- `shown` → `system/testing.TestWindow.shown` — `shown as Bool (read-only)`. Whether the form is on screen.
+- `documentValue` → `system/testing.TestWindow.documentValue` — `documentValue as Any (read-only)`. The document app's current content, or null when it has no document.
+- `[_]` → `system/testing.TestWindow.[]` — `[name as String] as Widget`. Reads a named control, or a qualified id for one inside a user control, as its live widget; aborts when absent.
+- `command(_)` → `system/testing.TestWindow.command` — `command(name as String) as Command`. The form's command `name`: whether it is enabled or checked, and its label and icon, as the form has them now.
+- `click(_)` → `system/testing.TestWindow.click` — `click(name as String)`. Clicks the named control.
+- `doubleClick(_)` → `system/testing.TestWindow.doubleClick` — `doubleClick(name as String)`. Double-clicks the named control.
+- `type(_,_)` → `system/testing.TestWindow.type` — `type(name as String, text as String)`. Sets the named control's text to text and raises its input event once, as pasting it would.
+- `press(_)` → `system/testing.TestWindow.press` — `press(key as String)`. Presses a key on the form, with the modifier keys given held down.
+- `press(_,_)` → `system/testing.TestWindow.press` — `press(key as String, modifiers as DriverModifiers)`. Presses a key on the form, with the modifier keys given held down.
+- `select(_,_)` → `system/testing.TestWindow.select` — `select(name as String, value as String)`. Picks the item `value` in the named list (pressing the row that shows that text, as its user would) or drop-down.
+- `drag(_,_)` → `system/testing.TestWindow.drag` — `drag(from as String, to as String)`. Drags the control named `from` onto the control named `to`.
+- `nextDialog(_)` → `system/testing.TestWindow.nextDialog` — `nextDialog(form as String) as TestDialog`. What the user will do in the dialog form `form` the program shows next, while its `showDialog()` waits.
+- `pointer(_,_,_,_)` → `system/testing.TestWindow.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num)`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `pointer(_,_,_,_,_)` → `system/testing.TestWindow.pointer` — `pointer(name as String, phase as "down" or "up" or "move", x as Num, y as Num, button as "left" or "middle" or "right")`. Sends one pointer event ("down", "move" or "up") at x, y inside the named control.
+- `paint(_)` → `system/testing.TestWindow.paint` — `paint(name as String) as TestFrame`. Runs the named Canvas's Paint handler once, at the canvas's size, and answers what it drew.
+- `exportAs(_)` → `system/testing.TestWindow.exportAs` — `exportAs(format as String) as String`. Exports the current document with its `Exports` handler.
+- `cellCommit(_,_,_,_)` → `system/testing.TestWindow.cellCommit` — `cellCommit(name as String, col as Num, row as Num, text as String)`. Commits one Sheet cell at its one-based column and row.
+- `frame(_,_)` → `system/testing.TestWindow.frame` — `frame(name as String, elapsed as Num)`. Runs one Update and Paint frame of an animated canvas, advancing the program clock by elapsed seconds.
+- `advance(_)` → `system/testing.TestWindow.advance` — `advance(ms as Num)`. Moves the program's clock on by ms milliseconds; the timers due by then fire, in order.
+- `close()` → `system/testing.TestWindow.close` — `close()`. Closes the form, as its close button would.
 
 ## TestFrame (class, import "system/testing")
 
@@ -9181,7 +9197,7 @@ One frame of a Canvas: what its Paint handler drew in a test.
 
 Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes, compared with a picture the project keeps.
 
-- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestForm or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.
+- `static of(_)` → `system/testing.Snapshot.of` — `of(target as TestWindow or TestFrame) as SnapshotMatch`. A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's background, Canvases and Shapes, to compare with `matches`.
 
 ## SnapshotMatch (class, import "system/testing")
 
@@ -9193,11 +9209,11 @@ A picture a test compares with a stored snapshot (`Snapshot.of`).
 
 The running program a form belongs to.
 
-- `open(_)` → `system/testing.TestApp.open` — `open(form as String) as TestForm`. Shows the form named `form` in the running program and answers it.
+- `open(_)` → `system/testing.TestApp.open` — `open(name as String) as TestWindow`. Shows the window named `window` in the running program and answers it.
 
 ## TestDialog (class, import "system/testing")
 
-The steps a test gives for a dialog form the program will show (`TestForm.nextDialog`).
+The steps a test gives for a dialog window the program will show (`TestWindow.nextDialog`).
 
 - `type(_,_)` → `system/testing.TestDialog.type` — `type(name as String, text as String)`. Types text into the dialog's named control, replacing what it held, as pasting it would.
 - `click(_)` → `system/testing.TestDialog.click` — `click(name as String)`. Clicks the dialog's named control.

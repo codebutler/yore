@@ -12,7 +12,7 @@ interface SavedControl {
   props?: Record<string, unknown>;
 }
 interface SavedProject {
-  forms: Array<{ id: string; controls: SavedControl[] }>;
+  windows: Array<{ id: string; controls: SavedControl[] }>;
 }
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,7 +31,7 @@ for (const file of new Bun.Glob("apps/**/*.{wap,wrench}").scanSync(root)) {
       for (const control of form.doc.controls) {
         if (control.type !== "Button" && control.type !== "ListView") continue;
         const savedForm = required(
-          raw.forms.find((f) => f.id === form.id),
+          raw.windows.find((f) => f.id === form.id),
           "saved form",
         );
         const saved = required(

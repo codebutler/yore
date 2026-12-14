@@ -19,7 +19,7 @@ import {
   type WidgetStateStore,
   type WindowShowRequest,
 } from "./host-services.ts";
-import type { Window } from "./widgets/window.ts";
+import { windowSystem, type Window } from "./widgets/window.ts";
 
 /** A screenless environment, its host services not yet attached. Roots it
  *  mounts go on `renderer`; `links` keeps every href a widget opened. */
@@ -128,7 +128,7 @@ export function createSandboxEnvironment(options: SandboxEnvironmentOptions = {}
         const renderer = answeringMeasures(new RecordingRenderer());
         environment.ownMount(window, widgetKernel(window).mount(renderer, "window", environment));
         // Shown, as the window system shows it (a hidden window takes no input).
-        window.setVisibility(true);
+        windowSystem(window).setVisibility(true);
         const shown = { window, request, renderer };
         windows.push(shown);
         options.onWindow?.(shown);

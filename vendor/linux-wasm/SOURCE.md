@@ -5,9 +5,9 @@ plus a musl/BusyBox userspace and an in-guest Nix + C/C++ toolchain, for pc's
 **Linux** app (ticket #74, V2 — see `docs/linux.md`). These are **vendored
 build outputs**: pc loads them as-is and never builds them itself.
 
-## How these artifacts are built — the `nix-wasm` repo
+## How these artifacts are built — the `yorenix` repo
 
-Everything here is produced by the **[`nix-wasm`](https://github.com/codebutler/nix-wasm)**
+Everything here is produced by the **[`yorenix`](https://github.com/codebutler/yorenix)**
 repo, which builds both supported `wasm32-linux-musl` process models: the default
 checked software-MMU/real-fork guest and the selectable NOMMU guest. Both are
 produced **entirely through Nix derivations** (no hand-rolled build scripts). pc
@@ -138,7 +138,7 @@ real VFS mount) and the `runtime/web/` browser demo. YoreOS's surviving checks a
 `shoot-newtab-menu.mjs`).
 
 <!-- runtime-sync --> Engine synced from nix-wasm@15cdc8b4bd on 2026-12-11
-(`ENGINE_ABI 15`, codebutler/nix-wasm#266, Refs codebutler/pc#2562): adds
+(`ENGINE_ABI 15`, codebutler/yorenix#266, Refs codebutler/pc#2562): adds
 `linuxroot` (dev 16, IRQ 32) and `nixstore` (dev 17, IRQ 33) 9P2000.L guest
 root runtime support, `runtime/ninep/port-server.ts` MessagePort adapter,
 `ninepRoot` options + `buildNinePRootCmdline()` in `boot.ts` /

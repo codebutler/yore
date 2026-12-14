@@ -153,11 +153,11 @@ export function refOfKey(key: string): WrenValueRef | null {
   return null;
 }
 
-/** The program's class for a class the runtime reports: a form's run class
- *  (`Form1__Run_`), its base (`Form1__Form_`) and an Edit and Continue swap
- *  (`Form1__Swap2`) are the form's class, `Form1`. */
+/** The program's class for a class the runtime reports: a window's run class
+ *  (`Window1__Run_`), its base (`Window1__Window_`) and an Edit and Continue swap
+ *  (`Window1__Swap2`) are the window's class, `Window1`. */
 export function programClassName(type: string): string {
-  return type.replace(/__(?:Run_|Form_|Swap\d+)$/, "");
+  return type.replace(/__(?:Run_|Window_|Swap\d+)$/, "");
 }
 
 /** A value as the debugger shows it after its name: `as Contact =

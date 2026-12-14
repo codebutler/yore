@@ -223,7 +223,7 @@ export function libraryBaseSource(project: ProjectDoc, path: string): string | n
   if (!project.userControls.length) return null;
   const units = preludeForms(libraryControls(project, path));
   return [
-    'import "main" for WrenchForms_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTray_, WrenchRowsDebug_, Refs_',
+    'import "main" for WrenchWindows_, WrenchParts_, WrenchHost_, WrenchPlace_, WrenchBind_, WrenchTray_, WrenchRowsDebug_, Refs_',
     // A tray kind is its declared module's class (a Store is lib/store's, a
     // Timer std/timers', F16 § 4.4).
     ...trayImports(

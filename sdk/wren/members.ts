@@ -113,7 +113,7 @@ export function ensureMember(
     const blank = cls.members.length > 0 ? "\n" : "";
     text = blank + stub;
   } else {
-    // `class Form1 is Form {}` or `… }` sharing a line: break the brace out.
+    // `class Window1 is Window {}` or `… }` sharing a line: break the brace out.
     insertAt = closeAt;
     const blank = cls.members.length > 0 ? "\n" : "";
     text = `\n${blank}${stub}`;

@@ -13,7 +13,6 @@ import { MODULE as m_gui_drag_reorder } from "./gui/drag-reorder/index.ts";
 import { MODULE as m_gui_drawing } from "./gui/drawing/index.ts";
 import { MODULE as m_gui_engines } from "./gui/engines/index.ts";
 import { MODULE as m_gui_floating } from "./gui/floating/index.ts";
-import { MODULE as m_gui_form } from "./gui/form/index.ts";
 import { MODULE as m_gui_lists } from "./gui/lists/index.ts";
 import { MODULE as m_gui_mesh } from "./gui/mesh/index.ts";
 import { MODULE as m_gui_palette } from "./gui/palette/index.ts";
@@ -93,7 +92,6 @@ export const GENERATED_MODULES = [
   m_gui_drawing,
   m_gui_engines,
   m_gui_floating,
-  m_gui_form,
   m_gui_lists,
   m_gui_mesh,
   m_gui_palette,

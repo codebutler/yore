@@ -34,7 +34,7 @@ function setup() {
         ? { type: "code-editor", result: { type: "string", value: UNFORMATTED } }
         : command(tree, request);
   host.environment.mount(window);
-  window.setVisibility(true).activate();
+  window.visible(true).activate();
   const applied: string[] = [];
   const wire = (
     unit: string,

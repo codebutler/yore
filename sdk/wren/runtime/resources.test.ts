@@ -10,10 +10,10 @@ import { checkResourceName } from "../../system/program.ts";
 
 function project(load: string): ProjectDoc {
   const p = blankProject();
-  const code = `import "gui/form" for Form
+  const code = `import "gui/toolkit" for Window
 import "system/program" for Program
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
 ${load}
   }
 }

@@ -27,8 +27,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(
     async ({ reference }) => {
-      const { mountToolkitWindow, onWindowClose } =
-        await import("/sdk/system/windows/toolkit-app.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { showWindowGroup } = await import("/sdk/system/windows.ts");
       const { signal, computed } = await import("/sdk/std/signal.ts");
       const { buildArchiverView } = await import("/apps/archiver/view.ts");
@@ -187,7 +186,7 @@ try {
         (chrome) => buildArchiverView(chrome, store),
       );
       if (!reference)
-        onWindowClose(result.win, () => {
+        result.win.onUnload(() => {
           store.dispose();
         });
       showWindowGroup(result.win);

@@ -5,11 +5,7 @@
 // dialogs and the composer's file picker + @mention popover.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import {
-  mountToolkitWindow,
-  onWindowClose,
-  toolkitApp,
-} from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow, toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { closeWindow, showWindowGroup } from "../../sdk/system/windows.ts";
 import type { Window } from "../../sdk/gui/toolkit.ts";
 import { AsyncRetirement } from "../../sdk/std/async-retirement.ts";
@@ -142,7 +138,7 @@ export function create(context: AppFactoryContext) {
       await closeWindow(win);
       return;
     }
-    onWindowClose(win, () => value?.dispose());
+    win.onUnload(() => value?.dispose());
     showWindowGroup(win);
     const focusTimer = setTimeout(() => {
       if (isLive() && win.lifecycle === "mounted") value?.focus();

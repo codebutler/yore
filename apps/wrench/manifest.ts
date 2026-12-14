@@ -29,7 +29,7 @@ export const manifest = {
   scripting: () => import("./scripting.ts"),
   verbs: {
     new: {
-      description: "Open a fresh Wrench project (a blank Form1) in a new window.",
+      description: "Open a fresh Wrench project (a blank Window1) in a new window.",
       args: {},
       returns: { type: "string", description: "VFS path of the new draft" },
     },

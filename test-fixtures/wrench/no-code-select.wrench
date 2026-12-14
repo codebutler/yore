@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: No-Code Select
   description: A Select and a ListView over one tray Store, picked together, with no code.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: PickForm
       text: Pick a Contact
       width: 420
@@ -35,12 +35,12 @@ forms:
       - id: c_pickName
         type: Text
         name: pickName
-        parent: c_pick
         x: 4
         y: 0
         width: 150
         height: 24
         tabIndex: 1
+        parent: c_pick
         binds:
           text: item.name
         props:
@@ -82,20 +82,14 @@ forms:
           initial: "[{\"name\": \"Ada\"}, {\"name\": \"Grace\"}, {\"name\": \"Katherine\"}]"
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
 
       // A Select and a ListView over one tray Store of Contact records, with
       // no code. The Select's row is a Text bound to item.name; both link
       // their Selected to contacts.selection, so a pick in one is a pick in
       // the other, and the field below edits the picked contact's name.
-      class PickForm is Form {}
+      class PickForm is Window {}
 modules: []
-records:
-  - id: r_contact
-    name: Contact
-    fields:
-      - name: name
-        type: String
 tests:
   - id: t_1
     name: PickTests
@@ -128,3 +122,9 @@ tests:
           Expect.value(form["contactPick"].selectedIndex).toEqual(0)
         }
       }
+records:
+  - id: r_contact
+    name: Contact
+    fields:
+      - name: name
+        type: String

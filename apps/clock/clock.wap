@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Clock
   description: Analog and digital clock with a month calendar.
@@ -25,9 +25,9 @@ project:
         kind: app
         category: accessories
         startup: f_clock
-forms:
+windows:
   - id: f_clock
-    form:
+    window:
       name: ClockForm
       text: Clock
       width: 240
@@ -54,11 +54,11 @@ forms:
         tabIndex: 0
         props:
           flow: column
+          foreground: foreground@0.9
           gap: 8
           heightSizing: fill
           items: center
           padding: 14
-          foreground: foreground@0.9
           widthSizing: fill
         mobile:
           gap: 18
@@ -94,12 +94,12 @@ forms:
       - id: c_digital
         type: Text
         name: digital
-        binds:
-          text: ClockText.time(now.value)
         width: 212
         height: 25
         tabIndex: 3
         parent: c_readout
+        binds:
+          text: ClockText.time(now.value)
         props:
           font: default 22px
           foreground: accent@0.95
@@ -112,12 +112,12 @@ forms:
       - id: c_datetext
         type: Text
         name: dateText
-        binds:
-          text: ClockText.date(now.value)
         width: 212
         height: 17
         tabIndex: 4
         parent: c_readout
+        binds:
+          text: ClockText.date(now.value)
         props:
           foreground: foreground@0.7
           textAlign: center
@@ -166,17 +166,17 @@ forms:
           Click: previousClick
         props:
           text: "‹"
-          padX: 0
           tag: previous
+          padX: 0
       - id: c_monthtitle
         type: Text
         name: monthTitle
-        binds:
-          text: ClockText.monthTitle(year.value, month.value)
         width: 156
         height: 22
         tabIndex: 8
         parent: c_header
+        binds:
+          text: ClockText.monthTitle(year.value, month.value)
         props:
           textAlign: center
           widthSizing: fill
@@ -193,8 +193,8 @@ forms:
           Click: nextClick
         props:
           text: "›"
-          padX: 0
           tag: next
+          padX: 0
       - id: c_calendargrid
         type: Box
         name: calendarGrid
@@ -219,8 +219,8 @@ forms:
         parent: c_calendargrid
         props:
           text: S
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -235,8 +235,8 @@ forms:
         parent: c_calendargrid
         props:
           text: M
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -251,8 +251,8 @@ forms:
         parent: c_calendargrid
         props:
           text: T
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -267,8 +267,8 @@ forms:
         parent: c_calendargrid
         props:
           text: W
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -283,8 +283,8 @@ forms:
         parent: c_calendargrid
         props:
           text: T
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -299,8 +299,8 @@ forms:
         parent: c_calendargrid
         props:
           text: F
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -315,8 +315,8 @@ forms:
         parent: c_calendargrid
         props:
           text: S
-          foreground: accent@0.8
           group: weekdays
+          foreground: accent@0.8
           textAlign: center
           widthSizing: fill
         mobile:
@@ -1408,8 +1408,7 @@ forms:
           Tick: tickerTick
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
-      import "gui/toolkit" for Button, KeySample, PressSample, Text
+      import "gui/toolkit" for Button, KeySample, PressSample, Text, Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/pictures" for Icon
       import "std/color" for Color
       import "std/time" for Date
@@ -1421,8 +1420,8 @@ forms:
       // it and the shown year and month (the days Computed). Only the handlers
       // and the looks no designer row has yet (letter spacing, margins, the
       // calendar's rule, the arrows' glyphs) are code.
-      class ClockForm is Form {
-        formLoad(e as FormLoadEvent) {
+      class ClockForm is Window {
+        formLoad(e as WindowLoadEvent) {
           var mobile = Screen.mobile()
           this.background = Color.window
           body.background(Color.window).foreground(Color.foreground.withOpacity(0.9))
@@ -1467,7 +1466,7 @@ forms:
             if (event.suspended) face.pause() else face.resume()
           }
         }
-        formUnload(e as FormUnloadEvent) { face.pause() }
+        formUnload(e as WindowUnloadEvent) { face.pause() }
         formKeyDown(e as KeySample) {
           if (e.key == "ArrowLeft") navigate_(-1)
           if (e.key == "ArrowRight") navigate_(1)
@@ -1587,96 +1586,6 @@ modules:
             "hour": d.hour, "minute": d.minute, "second": d.second, "weekday": d.weekday}
         }
       }
-userControls:
-  - id: u_analog_clock
-    control:
-      name: AnalogClock
-      width: 180
-      height: 180
-      handlers:
-        Load: controlLoad
-        Unload: controlUnload
-    controls:
-      - id: c_analog_face
-        type: Canvas
-        name: face
-        x: 0
-        y: 0
-        width: 180
-        height: 180
-        tabIndex: 0
-        handlers:
-          Paint: facePaint
-        props:
-          widthSizing: fill
-          heightSizing: fill
-    tray:
-      - id: t_tick
-        kind: Timer
-        name: tick
-        props:
-          interval: 1000
-          enabled: false
-        handlers:
-          Tick: tickTick
-    code: |
-      import "gui/form" for FormLoadEvent, FormUnloadEvent
-      import "gui/pictures" for Canvas, CanvasPaintEvent
-      import "gui/drawing" for Paint, Painter
-      import "std/color" for Color
-      import "std/time" for Date
-      import "std/timers" for TimerTickEvent
-
-      #previewCanvas = "face"
-      #previewHour = 10
-      #previewMinute = 8
-      #previewSecond = 30
-      // The face redraws on its own tray Timer, which runs only while the
-      // clock is shown (and never in the designer).
-      class AnalogClock is UserControl {
-        controlLoad(e as FormLoadEvent) {
-          face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
-          resume()
-        }
-        controlUnload(e as FormUnloadEvent) { pause() }
-        pause() {
-          tick.enabled = false
-        }
-        resume() {
-          if (DesignContext.isDesignMode) return
-          face.refresh()
-          tick.enabled = true
-        }
-        tickTick(e as TimerTickEvent) { face.refresh() }
-        facePaint(e as CanvasPaintEvent(of Canvas)) {
-          var d = Date.now()
-          AnalogClock.paintFace(e.painter, d.hour, d.minute, d.second)
-        }
-        static designPaint(p as Painter, data as Map) {
-          AnalogClock.paintFace(p, data["hour"], data["minute"], data["second"])
-        }
-        static paintFace(p as Painter, hour as Num, minute as Num, second as Num) {
-          var cx = p.width / 2
-          var cy = p.height / 2
-          var r = cx.min(cy) - 3
-          p.clear()
-          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
-          for (i in 0...12) {
-            var a = i * Num.pi / 6
-            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
-              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
-              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
-          }
-          hand_(p, cx, cy, (hour % 12 + minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
-          hand_(p, cx, cy, (minute + second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
-          hand_(p, cx, cy, second * Num.pi / 30, r * 0.85, 1, Color.danger)
-          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
-        }
-        static hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
-          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
-            Paint.new().stroke(width).color(color).alpha(0.95))
-        }
-      }
 resources:
   - name: Help.md
     text: |
@@ -1735,5 +1644,95 @@ tests:
         it.should("answer the now verb") {
           var d = Date.now()
           Expect.value(Verbs.now({})["year"]).toEqual(d.year)
+        }
+      }
+userControls:
+  - id: u_analog_clock
+    control:
+      name: AnalogClock
+      width: 180
+      height: 180
+      handlers:
+        Load: controlLoad
+        Unload: controlUnload
+    controls:
+      - id: c_analog_face
+        type: Canvas
+        name: face
+        x: 0
+        y: 0
+        width: 180
+        height: 180
+        tabIndex: 0
+        handlers:
+          Paint: facePaint
+        props:
+          heightSizing: fill
+          widthSizing: fill
+    tray:
+      - id: t_tick
+        kind: Timer
+        name: tick
+        props:
+          interval: 1000
+          enabled: false
+        handlers:
+          Tick: tickTick
+    code: |
+      import "gui/toolkit" for WindowLoadEvent, WindowUnloadEvent
+      import "gui/pictures" for Canvas, CanvasPaintEvent
+      import "gui/drawing" for Paint, Painter
+      import "std/color" for Color
+      import "std/time" for Date
+      import "std/timers" for TimerTickEvent
+
+      #previewCanvas = "face"
+      #previewHour = 10
+      #previewMinute = 8
+      #previewSecond = 30
+      // The face redraws on its own tray Timer, which runs only while the
+      // clock is shown (and never in the designer).
+      class AnalogClock is UserControl {
+        controlLoad(e as WindowLoadEvent) {
+          face.backing(140, 140).pixelated().ariaLabel("Analog clock face")
+          resume()
+        }
+        controlUnload(e as WindowUnloadEvent) { pause() }
+        pause() {
+          tick.enabled = false
+        }
+        resume() {
+          if (DesignContext.isDesignMode) return
+          face.refresh()
+          tick.enabled = true
+        }
+        tickTick(e as TimerTickEvent) { face.refresh() }
+        facePaint(e as CanvasPaintEvent(of Canvas)) {
+          var d = Date.now()
+          AnalogClock.paintFace(e.painter, d.hour, d.minute, d.second)
+        }
+        static designPaint(p as Painter, data as Map) {
+          AnalogClock.paintFace(p, data["hour"], data["minute"], data["second"])
+        }
+        static paintFace(p as Painter, hour as Num, minute as Num, second as Num) {
+          var cx = p.width / 2
+          var cy = p.height / 2
+          var r = cx.min(cy) - 3
+          p.clear()
+          p.drawCircle(cx, cy, r, Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          for (i in 0...12) {
+            var a = i * Num.pi / 6
+            p.drawLine(cx + (r - 6) * a.sin, cy - (r - 6) * a.cos,
+              cx + (r - 2) * a.sin, cy - (r - 2) * a.cos,
+              Paint.new().stroke(2).color(Color.foreground).alpha(0.95))
+          }
+          hand_(p, cx, cy, (hour % 12 + minute / 60) * Num.pi / 6, r * 0.5, 3, Color.foreground)
+          hand_(p, cx, cy, (minute + second / 60) * Num.pi / 30, r * 0.78, 2, Color.foreground)
+          hand_(p, cx, cy, second * Num.pi / 30, r * 0.85, 1, Color.danger)
+          p.drawCircle(cx, cy, 2, Paint.new().color(Color.foreground).alpha(0.95))
+        }
+        static hand_(p as Painter, cx as Num, cy as Num, angle as Num, length as Num, width as Num, color as Color) {
+          p.drawLine(cx, cy, cx + length * angle.sin, cy - length * angle.cos,
+            Paint.new().stroke(width).color(color).alpha(0.95))
         }
       }

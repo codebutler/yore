@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Glyph Finder
   description: Http.fetch the desktop's icon catalogue; search it; copy a name.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Glyphs
       text: Glyph Finder
       width: 320
@@ -76,19 +76,18 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "net/http" for Http
       import "system/clipboard" for Clipboard
-      import "gui/toolkit" for TextControlInputEvent, Input
+      import "gui/toolkit" for TextControlInputEvent, Input, Window, WindowLoadEvent
       import "gui/lists" for ListViewItemDoubleClickEvent, ListView
 
       // The icon catalogue is a JSON file the desktop serves: a Map from each
       // icon set to its file names. Http.fetch reads it the way any page's
       // fetch would; its reply is read once, here as JSON.
-      class Glyphs is Form {
+      class Glyphs is Window {
         _all as List(of String)
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           findLabel.labelFor(query)
           var reply = Http.fetch("img/icons/manifest.json")
           if (!reply.ok) {

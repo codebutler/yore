@@ -4,8 +4,8 @@
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { SnapshotMatch } from "./SnapshotMatch.ts";
-import { TestForm } from "./TestForm.ts";
 import { TestFrame } from "./TestFrame.ts";
+import { TestWindow } from "./TestWindow.ts";
 
 export const Snapshot = defineValue("Snapshot", {
   module: "system/testing",
@@ -17,11 +17,11 @@ export const Snapshot = defineValue("Snapshot", {
   fieldDocs: {},
   statics: {
     of: method(
-      { target: t.oneOf(t.handle(TestForm), t.handle(TestFrame)) },
+      { target: t.oneOf(t.handle(TestWindow), t.handle(TestFrame)) },
       t.handle(SnapshotMatch),
-      "A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's background, Canvases and Shapes, to compare with `matches`.",
+      "A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's background, Canvases and Shapes, to compare with `matches`.",
       {
-        docs: 'A form with no Canvas or Shape is refused when `matches` runs: its\nother controls are not drawn (see the class\'s description).\n\n```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) Snapshot.of(TestRun.start()).matches("start screen")\n```',
+        docs: 'A window with no Canvas or Shape is refused when `matches` runs: its\nother controls are not drawn (see the class\'s description).\n\n```wren\nimport "system/testing" for TestRun, Snapshot\nif (false) Snapshot.of(TestRun.start()).matches("start screen")\n```',
       },
     ),
   },

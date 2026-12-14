@@ -812,7 +812,7 @@ export function createBrushDriver(
     view.clearShareStatus();
     if (entry.isPeer) {
       try {
-        entry.win.setVisibility(false);
+        entry.win.visible(false);
       } catch {}
       const hiding = import("../../sdk/system/windows.ts").then(({ hideWindowGroup }) => {
         hideWindowGroup(entry.win);

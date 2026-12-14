@@ -4,28 +4,28 @@
 import { defineValue, method } from "../../../bindings/define.ts";
 import { t } from "../../../bindings/types.ts";
 import { FakeTerminal } from "./FakeTerminal.ts";
-import { TestForm } from "./TestForm.ts";
+import { TestWindow } from "./TestWindow.ts";
 
 export const TestRun = defineValue("TestRun", {
   module: "system/testing",
   wire: "system/testing.TestRun",
-  description: "Starts the project under test and opens its forms.",
-  docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form.name)\n}\n```',
+  description: "Starts the project under test and opens its windows.",
+  docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var win = TestRun.start()\n  System.print(win.name)\n}\n```',
   fields: {},
   fieldDocs: {},
   statics: {
     start: method(
       {},
-      t.handle(TestForm),
-      "Starts the project at its startup form and answers that form; in one test, the same form again.",
+      t.handle(TestWindow),
+      "Starts the project at its startup window and answers that window; in one test, the same window again.",
       {
-        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  System.print(form.shown)\n}\n```',
+        docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var win = TestRun.start()\n  System.print(win.shown)\n}\n```',
       },
     ),
     open: method(
-      { form: t.string },
-      t.handle(TestForm),
-      "Starts the project with the form named `form` as its startup form and answers it.",
+      { name: t.string },
+      t.handle(TestWindow),
+      "Starts the project with the window named `name` as its startup window and answers it.",
       {
         docs: '```wren\nimport "system/testing" for TestRun\nif (false) {\n  var settings = TestRun.open("Settings")\n  System.print(settings.name)\n}\n```',
       },

@@ -329,6 +329,9 @@ export const symbols = {
   },
   ys_app_poll: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_app_pending: { args: ["u32"], returns: "i32" },
+  ys_loop_vsyncs: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_loop_presents: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_loop_now: { args: [], returns: "f64" },
   ys_app_cursor: {
     args: ["u32", "i32", "buffer", "buffer_length", "i32", "i32", "i32", "i32"],
     returns: "i32",
@@ -348,6 +351,7 @@ export const symbols = {
   },
   ys_window_op: { args: ["u32", "i32"], returns: "i32" },
   ys_window_set_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
+  ys_window_animate_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
   ys_window_rect: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_window_display: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_window_set_title: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },

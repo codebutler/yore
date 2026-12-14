@@ -112,7 +112,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("form → a method in the same file", () => {
     const c = cell(svc, p, "f_book", "    refresh_()", "refresh_");
-    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 13, col: 3 });
+    expect(c.definition).toEqual({ kind: "source", unit: "f_book", line: 12, col: 3 });
     expect(c.hover?.text).toBe("Book.refresh_() as Null");
     expect(c.hover?.detail).toContain("The list shows every contact's name");
   });
@@ -131,8 +131,8 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   });
 
   test("form → another form, its methods, and the Form it inherits", () => {
-    const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
-    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 5, col: 7 });
+    const card = cell(svc, p, "f_book", 'Windows.Card.showDialog({"contact": b', "Windows.Card");
+    expect(card.definition).toEqual({ kind: "source", unit: "f_card", line: 4, col: 7 });
     expect(card.members).toEqual<unknown>(
       expect.arrayContaining(["okButtonClick", "showDialog", "close", "text"]),
     );
@@ -140,15 +140,15 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
       svc,
       p,
       "f_book",
-      'Forms.Card.showDialog({"contact": b',
-      "Forms.Card.showDialog",
+      'Windows.Card.showDialog({"contact": b',
+      "Windows.Card.showDialog",
     );
     expect(show.definition).toMatchObject({
       kind: "declaration",
-      className: "Form",
+      className: "Window",
       member: "showDialog",
     });
-    expect(show.hover?.help).toEqual({ wrenClass: "Form" });
+    expect(show.hover?.help).toEqual({ wrenClass: "Window" });
   });
 
   test("a control is a member of its form (M2): its designer, typed by its class", () => {
@@ -166,12 +166,12 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     const self = svc.resolve("f_book", "this.names", at(p, "f_book", "names.items(", "names"));
     expect(self?.definition).toEqual({ kind: "provider", ref: "control:f_book:c_names" });
     // Another form's control is reached through that form, from anywhere…
-    const nameText = svc.resolve("f_book", "Forms.Card.nameText", { line: 3, col: 5 });
+    const nameText = svc.resolve("f_book", "Windows.Card.nameText", { line: 3, col: 5 });
     expect(nameText?.definition).toEqual({ kind: "provider", ref: "control:f_card:c_name" });
     expect(
-      svc.resolve("m_contacts", "Forms.Card.nameText", { line: 3, col: 5 })?.definition,
+      svc.resolve("m_contacts", "Windows.Card.nameText", { line: 3, col: 5 })?.definition,
     ).toEqual({ kind: "provider", ref: "control:f_card:c_name" });
-    const card = cell(svc, p, "f_book", 'Forms.Card.showDialog({"contact": b', "Forms.Card");
+    const card = cell(svc, p, "f_book", 'Windows.Card.showDialog({"contact": b', "Windows.Card");
     expect(card.members).toEqual<unknown>(expect.arrayContaining(["nameText", "okButton"]));
     expect(card.members).not.toContain("names");
     // …never as a bare name in another form: Book has no nameText.
@@ -214,15 +214,15 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
 
   test("locals and parameters go to their declaration", () => {
     const contact = cell(svc, p, "f_book", "Contacts.add(contact)", "contact");
-    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 23 });
+    expect(contact.definition).toMatchObject({ kind: "source", unit: "f_book", line: 22 });
     expect(contact.hover?.text).toBe("(variable) contact as Any");
     const arg = cell(svc, p, "f_card", "nameText.value = arg", "arg");
-    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 9, col: 9 });
-    // FormLoadEvent.arg is any value the opener passed.
+    expect(arg.definition).toEqual({ kind: "source", unit: "f_card", line: 8, col: 9 });
+    // WindowLoadEvent.arg is any value the opener passed.
     expect(arg.hover?.text).toBe("(variable) arg as Any");
     // The Load handler's parameter is its annotated event.
     const e = cell(svc, p, "f_card", "var arg = e.arg", "e");
-    expect(e.hover?.text).toBe("(parameter) e as FormLoadEvent");
+    expect(e.hover?.text).toBe("(parameter) e as WindowLoadEvent");
   });
 
   test("module → its own statics, a static field, the stdlib and the core", () => {
@@ -274,7 +274,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("runtime, desktop, core and app classes all have a definition and Help", () => {
     const pos = { line: 3, col: 5 };
     for (const [name, help] of [
-      ["Form", { wrenClass: "Form" }],
+      ["Window", { wrenClass: "Window" }],
       ["Button", { wrenClass: "Button" }],
       ["DropSample", { wrenClass: "DropSample" }],
       ["Files", { wrenClass: "Files" }],
@@ -346,10 +346,10 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
   test("completion: the file's scope has locals, this, the controls and the library", () => {
     const scope = svc.completionScope("f_book");
     const names = new Set(scope.symbols.map((s) => s.name));
-    for (const name of ["this", "Forms", "names", "status", "Contacts", "List", "Files", "Calc"])
+    for (const name of ["this", "Windows", "names", "status", "Contacts", "List", "Files", "Calc"])
       expect(names).toContain(name);
     // Completion is per form: Card's controls are not Book's bare words, and
-    // a module has no controls at all (they are Forms.<Name>.<control>).
+    // a module has no controls at all (they are Windows.<Name>.<control>).
     expect(names).not.toContain("nameText");
     const module = new Set(svc.completionScope("m_contacts").symbols.map((s) => s.name));
     expect(module).not.toContain("names");
@@ -358,7 +358,7 @@ describe("Address Book: Book (form), Card (form), Contacts (module)", () => {
     expect(names).not.toContain("names_KeyDown");
     // The forms first; a class object also answers Class's members.
     expect(
-      completionMembersAt(scope, ["Forms"], 3)
+      completionMembersAt(scope, ["Windows"], 3)
         ?.map((m) => m.name)
         .slice(0, 2),
     ).toEqual(["Book", "Card"]);
@@ -420,9 +420,9 @@ describe("Bill Splitter: fields, closures and handler events", () => {
       "the provider lists each object's events, what is wired to each, and its type requires stable method handlers",
     ).handlers("f_1");
     expect(slots.find((h) => h.own && h.event === "Load")).toMatchObject({
-      object: "Form",
+      object: "Window",
       method: "formLoad",
-      sample: "FormLoadEvent",
+      sample: "WindowLoadEvent",
     });
     expect(slots.find((h) => h.object === "personName" && h.event === "KeyDown")).toMatchObject({
       method: "personNameKeyDown",
@@ -768,7 +768,7 @@ describe("a project that imports a library (Phone Book → Contacts, F12)", () =
     const { svc, unit } = await withLibrary((c) => c.replace("for Contacts", "for Contacts, Card"));
     const marks = svc.diagnostics(unit).filter((d) => d.code === "library-import");
     expect(marks.map((d) => [d.line, d.message])).toEqual([
-      [2, "Contacts has no Card: it exports Contacts."],
+      [1, "Contacts has no Card: it exports Contacts."],
     ]);
   });
 });
@@ -869,7 +869,7 @@ describe("Star Rating: a UserControl (F15.2)", () => {
     const base = svc.resolve("u_rating", "UserControl", { line: 7, col: 20 });
     expect(base?.definition).toEqual({ kind: "declaration", className: "UserControl" });
     // On the form, a placed Rating is typed by the UserControl's class.
-    const food = svc.resolve("u_rating", "Forms.Form1.food", { line: 1, col: 1 });
+    const food = svc.resolve("u_rating", "Windows.Form1.food", { line: 1, col: 1 });
     expect(food?.definition).toEqual({ kind: "provider", ref: "control:f_1:c_rating1" });
     expect(food?.type).toEqual({ kind: "class", name: "Rating" });
     // Go to Symbol lists it as a UserControl.
@@ -932,7 +932,7 @@ describe("Star Rating: what a UserControl exposes (F15.3)", () => {
     const raise = cell(svc, p, "u_rating", 'raise("Changed"', "raise");
     expect(raise.definition).toMatchObject({ kind: "declaration", className: "UserControl" });
     // The forwarded colour is a member of Rating, typed by the row it forwards.
-    const color = svc.resolve("u_rating", "Forms.Form1.food.color", { line: 1, col: 1 });
+    const color = svc.resolve("u_rating", "Windows.Form1.food.color", { line: 1, col: 1 });
     expect(color?.type).toEqual({ kind: "class", name: "Color" });
   });
 
@@ -1072,14 +1072,14 @@ test("symbol search is a palette search", async () => {
 test("a tray Signal of binding records takes a list of the same records from code", () => {
   // The tray's type text names DocumentLayoutTab; code annotated with the
   // record builds the list it sets. One name is one type either way.
-  const project = parseProject(`version: 13
+  const project = parseProject(`version: 14
 project:
   name: Tabs
-forms:
+windows:
   - id: f_1
-    form:
-      name: Form1
-      text: Form1
+    window:
+      name: Window1
+      text: Window1
       width: 300
       height: 200
     controls: []
@@ -1091,9 +1091,9 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
 
-      class Form1 is Form {
+      class Window1 is Window {
         retitle(t as DocumentLayoutTab) as DocumentLayoutTab { {"id": t["id"], "title": "x"} }
         rename() { tabs.set(tabs.value.map {|t as DocumentLayoutTab| retitle(t) }.toList) }
       }

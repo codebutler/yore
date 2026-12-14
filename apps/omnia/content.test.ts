@@ -40,7 +40,7 @@ for (const mode of ["home", "article"] as const) {
     const content = createOmniaContent(hooks);
     win.child(content.pane);
     host.environment.mount(win);
-    win.setVisibility(true);
+    win.visible(true);
     if (mode === "home")
       content.loadHome([
         { title: "Contents", detail: "Test section", action: { type: "section", key: "science" } },

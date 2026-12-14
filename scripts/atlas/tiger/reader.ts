@@ -225,6 +225,15 @@ function range(r: Row, side: "L" | "R"): RangeRaw {
   };
 }
 
+function zipField(s: Row, key: "ZIPL" | "ZIPR", vintage: Vintage): string {
+  const v = s(key);
+  if (vintage !== 1990) return v;
+  // 1990 files ZIPs as right-justified integers without leading zeros (" 6413"
+  // for 06413) and uses "    0" for blank.
+  if (v === "" || /^0+$/.test(v)) return "";
+  return v.padStart(5, "0");
+}
+
 function parseLine(
   type: RecordType,
   vintage: Vintage,
@@ -248,8 +257,8 @@ function parseLine(
         cfcc: s("CFCC"),
         left: range(s, "L"),
         right: range(s, "R"),
-        zipL: s("ZIPL"),
-        zipR: s("ZIPR"),
+        zipL: zipField(s, "ZIPL", vintage),
+        zipR: zipField(s, "ZIPR", vintage),
         stateL: s("STATEL"),
         stateR: s("STATER"),
         countyL: s("COUNTYL"),
@@ -295,8 +304,8 @@ function parseLine(
         seq: n("RTSQ"),
         left: range(s, "L"),
         right: range(s, "R"),
-        zipL: s("ZIPL"),
-        zipR: s("ZIPR"),
+        zipL: zipField(s, "ZIPL", vintage),
+        zipR: zipField(s, "ZIPR", vintage),
       } satisfies RT6;
     case "7": {
       const rec: RT7 = { land: n("LAND"), cfcc: s("CFCC"), name: s("LANAME") };
@@ -555,6 +564,9 @@ export function recordFileName(
   layoutFor(type, vintage); // throws for a type the edition does not have
   switch (FAMILY[vintage]) {
     case "F92":
+      if (vintage === 1990) {
+        return type === "NAM" ? `TGR90S${state}.NAM` : `TGR${state}${county}.RT${type}`;
+      }
       return type === "NAM" ? `TGR92S${state}.NAM` : `TGR${state}${county}.F5${type}`;
     case "L99":
     case "L02":

@@ -31,7 +31,7 @@ function setup(calls: string[] = []) {
   };
   const view = buildPageView(win, opts);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   return {
     host,
@@ -119,7 +119,7 @@ test("choosing an Edit row runs the focused surface's operation once", () => {
     .onEditCommand((operation) => void ran.push(operation));
   win.child(surface);
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     requiredFixtureValue(
@@ -227,7 +227,7 @@ test("a right-click in the page, through the driver, focuses the editor first", 
     onShareStatusClick: () => {},
   });
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const remove = addEditCommands(win);
   try {
     const entry = {

@@ -57,9 +57,9 @@ export function printDialogBody(initial: PrintWhat, page: PageSetup): DialogBody
     .children([
       new FormRow("Range:", range, { labelWidth: 70, labelAlign: "left", gap: 8, align: "center" }),
       new Text("Print what:"),
-      box("Form Image", "formImage"),
+      box("Window Image", "formImage"),
       box("Code", "code"),
-      box("Form As Text", "formAsText"),
+      box("Window As Text", "formAsText"),
       new Text(`Page: ${pageSetupSummary(page)} (Print Setup… changes it)`)
         .foreground(fg(0.7))
         .size(12)

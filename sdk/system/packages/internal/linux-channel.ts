@@ -159,13 +159,23 @@ interface LinuxInstaller {
   installerUI: (owner?: { id: string; label: string }) => InstallDeps["ui"];
 }
 
-// The guest image and the vendored engine must speak the EXACT SAME ABI: every
-// ENGINE_ABI bump is an incompatible change to the guest↔engine contract (see
-// vendor/linux-wasm/runtime/abi.js), so there is no forward/backward compat — an
-// image built at ABI N boots ONLY on an engine at ABI N. A mismatch is reported
-// in the direction that names the stale side: the image's ABI HIGHER than the
-// engine's → pc is behind (reload); LOWER → the published image is behind
-// (needs a rebuild/republish). The image stamps its ABI as `minEngine`.
+// The guest image and the vendored engine must speak a compatible ABI (see
+// vendor/linux-wasm/runtime/abi.js). Normally an ENGINE_ABI bump is
+// incompatible in both directions, so mismatches are reported in the direction
+// that names the stale side: image ABI HIGHER than ENGINE_ABI → pc is behind
+// (reload); image ABI LOWER than the supported minimum → the published image is
+// behind (needs a rebuild/republish). The image stamps its ABI as `minEngine`.
+
+/**
+ * Minimum guest image ABI supported for standard (non-9P-root) boots.
+ * ABI 15 is strictly additive (virtio-9p dev 16/17 + IRQs 32/33 for opt-in
+ * 9P root, codebutler/pc#2562), so ABI 14 images remain fully compatible for
+ * standard disk-root boots until an ABI 15 channel image is published.
+ */
+export const MIN_SUPPORTED_IMAGE_ABI = 14;
+
+/** Minimum image ABI required when opt-in 9P root (`rootfstype=9p`) is enabled. */
+export const NINEP_ROOT_MIN_ENGINE_ABI = 15;
 
 /** Image needs a NEWER engine than this build ships → the user reloads pc. */
 export class EngineTooOldError extends Error {
@@ -200,16 +210,31 @@ export class ImageTooOldError extends Error {
 }
 
 /**
- * Exact-match engine↔image ABI guard (see the note above). Throws
- * EngineTooOldError / ImageTooOldError on a mismatch, returns on a match.
- * Shared by the boot path (ensureLinuxImage) and the `linux` registry row's
- * install-time preflight hook (#401), so Add/Remove installs surface the
- * mismatch before the download instead of at first boot.
- * @param {number} imageAbi
+ * Return whether an image/mirror ABI falls within the engine's supported range
+ * `[minAbi, ENGINE_ABI]`.
  */
-export function checkImageAbi(imageAbi: number) {
+export function isSupportedImageAbi(
+  imageAbi: number | undefined,
+  { minAbi = MIN_SUPPORTED_IMAGE_ABI }: { minAbi?: number } = {},
+): imageAbi is number {
+  return typeof imageAbi === "number" && imageAbi >= minAbi && imageAbi <= ENGINE_ABI;
+}
+
+/**
+ * Engine↔image ABI guard (see the note above). Accepts `minAbi <= imageAbi <= ENGINE_ABI`,
+ * throws EngineTooOldError if `imageAbi > ENGINE_ABI`, and throws ImageTooOldError if
+ * `imageAbi < minAbi`. Shared by the boot path (ensureLinuxImage) and the `linux`
+ * registry row's install-time preflight hook (#401), so Add/Remove installs surface
+ * mismatches before the download instead of at first boot.
+ * @param {number} imageAbi
+ * @param {{ minAbi?: number }} [opts]
+ */
+export function checkImageAbi(
+  imageAbi: number,
+  { minAbi = MIN_SUPPORTED_IMAGE_ABI }: { minAbi?: number } = {},
+) {
   if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
-  if (imageAbi < ENGINE_ABI) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
+  if (imageAbi < minAbi) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
 }
 
 /**
@@ -306,6 +331,7 @@ export async function resolveLinuxChannel({
 export async function ensureLinuxImage(
   deps: {
     mode?: NixWasmMode;
+    minAbi?: number;
     _resolve?: typeof resolveLinuxChannel;
     vfs?: LinuxVfs;
     installer?: LinuxInstaller;
@@ -321,6 +347,7 @@ export async function ensureLinuxImage(
   squashfs?: ArrayBuffer;
   stateBaseline?: LinuxStateBaseline;
   nixCacheBaseUrl: string | null;
+  imageAbi?: number;
 }> {
   // Load vfs first so its stat is available for the offline fallback in
   // resolveLinuxChannel. Without this, production calls (no args) have
@@ -331,6 +358,7 @@ export async function ensureLinuxImage(
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
   const mode = deps.mode ?? "mmu";
+  const minAbi = deps.minAbi ?? MIN_SUPPORTED_IMAGE_ABI;
   const pinned = deps.pinnedSource;
   const pinnedFiles = pinned ? filesForIsoName(mode, pinned.isoName) : undefined;
   const ch: ResolvedLinuxChannel = pinned
@@ -353,7 +381,7 @@ export async function ensureLinuxImage(
     : await resolve({ mode, fetchImpl, stat: vfs.stat });
   const files = ch.files ?? LEGACY_MODE_FILES[mode];
 
-  // Exact-match ABI guard (see the EngineTooOldError/ImageTooOldError note above).
+  // Engine↔image ABI guard (see the EngineTooOldError/ImageTooOldError note above).
   // Online: the image's ABI is `ch.minEngine` (from latest.json). Offline: resolve
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).
@@ -370,7 +398,7 @@ export async function ensureLinuxImage(
       imageAbi = null;
     }
   }
-  if (imageAbi != null) checkImageAbi(imageAbi);
+  if (imageAbi != null) checkImageAbi(imageAbi, { minAbi });
 
   // Load iso-mount unless BOTH are injected (tests pass both/neither) — guarding
   // on only mountIso would null `isoMount` yet still deref it for ejectBySourceId.
@@ -470,12 +498,13 @@ export async function ensureLinuxImage(
   const manifestAbi = imageFields.minEngine;
   if (manifestAbi != null) {
     if (typeof manifestAbi !== "number") throw new Error("Linux image ABI is invalid.");
-    checkImageAbi(manifestAbi);
+    checkImageAbi(manifestAbi, { minAbi });
   }
+  const resolvedImageAbi = typeof manifestAbi === "number" ? manifestAbi : (imageAbi ?? undefined);
   const baselineManifest = parseStateBaselineManifest(manifest, mode);
   if (!baselineManifest) {
     const squashfs = await (await read("base.squashfs")).arrayBuffer();
-    return { vmlinux, initramfs, squashfs, nixCacheBaseUrl };
+    return { vmlinux, initramfs, squashfs, nixCacheBaseUrl, imageAbi: resolvedImageAbi };
   }
   const source: LinuxStateBaseSource = pinned ??
     sidecar?.source ?? {
@@ -501,5 +530,6 @@ export async function ensureLinuxImage(
       mode: baselineManifest.mode,
     },
     nixCacheBaseUrl,
+    imageAbi: resolvedImageAbi,
   };
 }

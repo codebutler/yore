@@ -92,7 +92,7 @@ function fixture(scale: number) {
     },
   };
   const mounted = root.mount(renderer, target);
-  root.setVisibility(true);
+  root.visible(true);
   root.reveal(false);
   root.setActive(true);
   const tree: SkiaTree = renderer.tree(windowSystem(root).frameId());

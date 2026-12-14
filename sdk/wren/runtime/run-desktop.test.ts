@@ -108,16 +108,16 @@ function project(): ProjectDoc {
     "f_1",
     setCode(
       strictFixture(p.forms[0], "expected p.forms[0]").doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
-  Form_Unload() { System.print("unloaded") }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
+  Window_Unload() { System.print("unloaded") }
   toggle(shown, stamp) {
     if (shown) show() else hide()
     System.print(stamp)
   }
   detail() {
-    Forms.Form2.show()
+    Windows.Window2.show()
     System.print("detail-shown")
   }
 }`,
@@ -132,9 +132,9 @@ class Form1 is Form {
     "f_2",
     setCode(
       second.doc,
-      `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { System.print("detail") }
+      `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { System.print("detail") }
 }`,
     ),
   );
@@ -194,19 +194,19 @@ for (const kind of ["wallpaper", "saver"] as const) {
   test(`${kind} keeps its generated handle and hides, shows, and raises that layer`, async () => {
     const { handle, printed, until } = await start(kind);
     try {
-      expect(await value(handle, "Forms.Form1.layer_ != null")).toBe("true");
-      expect(await value(handle, "Forms.Form1.layer_.kind")).toBe(kind);
-      expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
-      handle.evaluate('Forms.Form1.toggle(false, "hidden")');
+      expect(await value(handle, "Windows.Window1.layer_ != null")).toBe("true");
+      expect(await value(handle, "Windows.Window1.layer_.kind")).toBe(kind);
+      expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("true");
+      handle.evaluate('Windows.Window1.toggle(false, "hidden")');
       await until(() => printed.includes("hidden"));
-      expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("false");
-      handle.evaluate('Forms.Form1.toggle(true, "shown")');
+      expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("false");
+      handle.evaluate('Windows.Window1.toggle(true, "shown")');
       await until(() => printed.includes("shown"));
-      expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
-      handle.evaluate('Forms.Form1.toggle(false, "hidden-again")');
+      expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("true");
+      handle.evaluate('Windows.Window1.toggle(false, "hidden-again")');
       await until(() => printed.includes("hidden-again"));
       handle.raise();
-      expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
+      expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("true");
     } finally {
       handle.end();
     }
@@ -218,9 +218,9 @@ test("a watch waits for interprets asked for before it: a raise behind a queued 
   try {
     // Nothing waits between the three: the watch must read the state the
     // hide and then the raise leave, not run ahead of the raise.
-    handle.evaluate('Forms.Form1.toggle(false, "hidden-queued")');
+    handle.evaluate('Windows.Window1.toggle(false, "hidden-queued")');
     handle.raise();
-    expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
+    expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("true");
     await until(() => printed.includes("hidden-queued"));
   } finally {
     handle.end();
@@ -230,25 +230,26 @@ test("a watch waits for interprets asked for before it: a raise behind a queued 
 test("disposing the generated layer unloads its Form; a secondary Form and new layer survive", async () => {
   const { handle, printed, until } = await start("wallpaper");
   try {
-    expect(await value(handle, "Forms.Form1.layer_ != null")).toBe("true");
-    handle.evaluate("Forms.Form1.detail()");
+    expect(await value(handle, "Windows.Window1.layer_ != null")).toBe("true");
+    handle.evaluate("Windows.Window1.detail()");
     await until(
       () =>
-        printed.includes("detail-shown") && system.windows().some((w) => w.getTitle() === "Form2"),
+        printed.includes("detail-shown") &&
+        system.windows().some((w) => w.getTitle() === "Window2"),
     );
     const detail = strictFixture(
-      system.windows().find((w) => w.getTitle() === "Form2"),
-      'expected system.windows().find((w) => w.getTitle() === "Form2")',
+      system.windows().find((w) => w.getTitle() === "Window2"),
+      'expected system.windows().find((w) => w.getTitle() === "Window2")',
     );
     expect(detail.lifecycle).toBe("mounted");
-    handle.evaluate("Forms.Form1.layer_.dispose()");
+    handle.evaluate("Windows.Window1.layer_.dispose()");
     await until(() => printed.includes("unloaded"));
-    expect(await value(handle, "Forms.Form2.isVisible()")).toBe("true");
+    expect(await value(handle, "Windows.Window2.isVisible()")).toBe("true");
     expect(detail.lifecycle).toBe("mounted");
-    expect(await value(handle, "Forms.Form1.isClosed()")).toBe("false");
-    handle.evaluate('Forms.Form1.toggle(true, "reopened")');
+    expect(await value(handle, "Windows.Window1.isClosed()")).toBe("false");
+    handle.evaluate('Windows.Window1.toggle(true, "reopened")');
     await until(() => printed.includes("reopened"));
-    expect(await value(handle, "Forms.Form1.layer_.isVisible()")).toBe("true");
+    expect(await value(handle, "Windows.Window1.layer_.isVisible()")).toBe("true");
   } finally {
     handle.end();
   }

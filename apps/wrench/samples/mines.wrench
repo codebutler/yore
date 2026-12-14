@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Mines
   description: Clear a minefield in a window or across the desktop.
@@ -17,9 +17,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_desktop
-    form:
+    window:
       name: MinesDesktop
       width: 640
       height: 480
@@ -43,14 +43,13 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "std/timers" for Timers
       import "system/program" for Program
       import "system/screen" for Screen, ScreenPointerEvent, ScreenRightClickEvent
 
-      class MinesDesktop is Form {
+      class MinesDesktop is Window {
         _game as MinesGame
         formLoad(e as Any) {
           _game = MinesGame.new(true)
@@ -86,7 +85,7 @@ forms:
         }
       }
   - id: f_window
-    form:
+    window:
       name: MinesWindow
       text: Mines
       width: 640
@@ -175,12 +174,11 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "std/timers" for Timers
 
-      class MinesWindow is Form {
+      class MinesWindow is Window {
         _game as MinesGame
         formLoad(e as Any) {
           _game = MinesGame.new(false)

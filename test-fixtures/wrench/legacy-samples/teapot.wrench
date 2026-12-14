@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Teapot
   description: "The shaded Utah teapot: an OBJ resource, a MeshView, and drag-to-orbit."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Teapot
       width: 480
       height: 372
@@ -35,11 +35,11 @@ forms:
     code: |
       // MeshView is the same TypeScript control available to other apps.
       // It owns worker rendering and drag-to-orbit; this project owns the pot.
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "system/program" for Program
 
-      class Teapot is Form {
-        formLoad(e as FormLoadEvent) {
+      class Teapot is Window {
+        formLoad(e as WindowLoadEvent) {
           pot.obj(Program.resource("teapot.obj"))
           pot.material(0.85, 0.42, 0.28)
           pot.camera(11.5)

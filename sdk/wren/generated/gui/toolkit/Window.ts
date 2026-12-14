@@ -18,15 +18,17 @@ import { WindowContextSample } from "./WindowContextSample.ts";
 import { WindowFramePaperAppearance } from "./WindowFramePaperAppearance.ts";
 import { WindowFrameRect } from "./WindowFrameRect.ts";
 import { WindowKeySample } from "./WindowKeySample.ts";
+import { WindowLoadEvent } from "./WindowLoadEvent.ts";
 import { WindowShowingChangeEvent } from "./WindowShowingChangeEvent.ts";
 import { WindowSuspendedChangeEvent } from "./WindowSuspendedChangeEvent.ts";
+import { WindowUnloadEvent } from "./WindowUnloadEvent.ts";
 
 export const Window = defineClass("Window", {
   module: "gui/toolkit",
   wire: "gui/toolkit.Window",
   description:
     "The semantic application window: the program-facing content root, plus the typed frame API for its renderer-realized chrome.",
-  docs: "A Window IS its own content host, so ordinary fluent composition reads as one\nchain — `window.flexCol().fill().background(windowColor()).child(toolbar)` styles and\nfills the content, exactly like any other widget. The frame around it\n(titlebar, resize grip) is renderer-owned and private; app code reaches it\nonly through the named frame methods below.\n\nThat split is the one sharp edge worth knowing: inherited widget methods act\non CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,\n`measure()`), while the named frame methods act on the WINDOW\n(`setVisibility()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).",
+  docs: "A Window IS its own content host, so ordinary fluent composition reads as one\nchain — `window.flexCol().fill().background(windowColor()).child(toolbar)` styles and\nfills the content, exactly like any other widget. The frame around it\n(titlebar, resize grip) is renderer-owned and private; app code reaches it\nonly through the named frame methods below.\n\nThat split is the one sharp edge worth knowing: inherited widget methods act\non CONTENT (`hidden()`, `bindVisible()`, `opacity()`, `onPointerEvent()`,\n`measure()`), while the named frame methods act on the WINDOW\n(`visible()`, `hide()`, `rect()`, `setGeometry()`, `onFramePointerEvent()`).",
   extends: Widget,
   constructors: {
     new: ctor(
@@ -138,6 +140,19 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\n// Playing a slideshow: the strip goes, its keys stay.\nvar win = Window.new().title("Slides").toolbarVisible(false)\n```',
       },
     ),
+    startPosition: prop(
+      t.enum(["auto", "center"]),
+      'Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).',
+      {
+        wren: { get: "return this.getStartPosition()", set: "this.startPosition(value)" },
+        reads: t.enum(["auto", "center"]),
+      },
+    ),
+    initialFocus: prop(
+      t.optional(t.handle(Widget)),
+      "Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).",
+      { wren: { get: "return this.getInitialFocus()", set: "this.initialFocus(value)" } },
+    ),
     releaseKeysWhenInactive: prop(
       t.bool,
       "Releases the keys still held down when the window stops being the active one or the page loses focus: each gets its key-up, from the widget it went down in. The real release goes to another window, or nowhere, so a game would otherwise keep the key held for ever (SDL does the same when a window loses the keyboard). Off unless asked.",
@@ -155,7 +170,7 @@ export const Window = defineClass("Window", {
       "The document the window shows, or null when it shows none.",
       {
         readOnly: true,
-        docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and this is that file: its path, and its content\nas one value to read, replace and hear changes to.\n\n```wren\nimport "gui/form" for Form\nclass Jot is Form {\n  Form_Load() {\n    if (document != null) System.print(document.name)\n  }\n}\nSystem.print(Jot is Class) //> true\n```',
+        docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and this is that file: its path, and its content\nas one value to read, replace and hear changes to.\n\n```wren\nimport "gui/toolkit" for Window\nclass Jot is Window {\n  windowLoad() {\n    if (document != null) System.print(document.name)\n  }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
   },
@@ -400,14 +415,70 @@ export const Window = defineClass("Window", {
         docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new().title("Notes")\nif (false) win.openCommandPalette({"anchor": "title"})\n```',
       },
     ),
+    load: method(
+      { arg: t.optional(t.any) },
+      t.void,
+      'Loads the window: its Load handlers run, once, one after another, each finishing (an async one included) before the next. `arg` is what they get (showDialog\'s argument). Settles when the last has finished; a failing handler fails the load ("Load failed"), and the ones after it do not run.',
+      {
+        fluent: true,
+        docs: '```wren\nimport "gui/toolkit" for Window\nvar win = Window.new()\nwin.onLoad {|e| System.print("loading %(e.arg)") }\nwin.load(3) //> loading 3\nwin.load(4)\n```',
+      },
+    ),
+    isLoaded: method(
+      {},
+      t.bool,
+      "Whether the window is loaded (its Load has run and it is not closed).",
+    ),
     show: method(
       {},
       t.void,
-      "Shows the window. The first time, it goes on the desktop as a window of the program `owner` belongs to (a script's own window, supplied for it); after that it comes back where it was. Given a lifetime (a script's, supplied for it), the window closes when the lifetime ends. Its canvases paint in that program's drawing thread (supplied for it). It is put up by the window host of `environment` (the program's, supplied for it), else of the environment `owner` is shown in; with neither there is no window host, and showing it throws. It settles once the window is on the desktop (or its host gave up on it), so the code after it finds the window's content mounted.",
+      "Shows the window, loading it first: it appears once its Load has finished, and the call settles once it is on the desktop, so the code after it finds the window's controls there. With no Load handlers it presents synchronously. A Load that fails leaves it unshown, and the call fails too; one that closes the window shows nothing. Called from inside its own Load, it shows the window at once.",
       {
         fluent: true,
         docs: '```wren\nimport "gui/toolkit" for Window, Text\nWindow.new().title("Hello").setBodySize(240, 80).children([Text.new("Hi!")]).show()\n```',
       },
+    ),
+    showDialog: method(
+      { arg: t.optional(t.any) },
+      t.any,
+      "Loads the window with `arg`, shows it as a dialog and waits: the answer is what `close(result)` passed — null when the user closed it. It is a sheet on the caller's window when reachable, else a screen modal; on mobile, a screen modal.",
+    ),
+    isDialog: method(
+      {},
+      t.bool,
+      "Whether the window is shown as a dialog: from showDialog until it closes.",
+    ),
+    hide: method({}, t.void, "Hides the window. It stays loaded: its controls keep their values.", {
+      fluent: true,
+      nowait: true,
+    }),
+    close: method(
+      { result: t.optional(t.any) },
+      t.void,
+      "Closes the window programmatically: its Unload handlers run, one after another, each finishing (an async one included) before the next, then its window leaves the desktop (a dialog's sheet slides away). A dialog's `showDialog` answers `result` (null when none is given). Never asks about unsaved changes. A failing handler does not stop later handlers or the close, and the call fails afterwards (\"Unload failed\"). Called from inside its own Unload, it answers at once.",
+      { fluent: true },
+    ),
+    startPosition: method(
+      { position: t.enum(["auto", "center"]) },
+      t.void,
+      'Where the window opens when no explicit position is set: `"auto"` (cascade, the default) or `"center"` (centred on the desktop).',
+      { fluent: true, nowait: true },
+    ),
+    getStartPosition: method(
+      {},
+      t.enum(["auto", "center"]),
+      'Where the window opens when no explicit position is set (`"auto"` or `"center"`).',
+    ),
+    initialFocus: method(
+      { widget: t.optional(t.handle(Widget)) },
+      t.void,
+      "Names the widget that receives keyboard focus when this window opens (`null` leaves the default rule in charge: for dialogs, the first text field or the default button; for ordinary windows, nothing).",
+      { fluent: true, nowait: true },
+    ),
+    getInitialFocus: method(
+      {},
+      t.optional(t.handle(Widget)),
+      "The widget named to receive keyboard focus when this window opens, or null.",
     ),
     releaseKeysWhenInactive: method(
       { on: t.optional(t.bool) },
@@ -602,12 +673,6 @@ export const Window = defineClass("Window", {
       "Pins the window to the desktop (true) or lets it go (false). A pinned window leaves the taskbar and the window switcher; an unpinned one returns to them.",
       { fluent: true, nowait: true },
     ),
-    setVisibility: method(
-      { visible: t.bool },
-      t.void,
-      "Shows (true) or hides (false) the window, keeping it.",
-      { fluent: true, nowait: true },
-    ),
     setGeometry: method(
       {
         geometry: t.record(
@@ -655,6 +720,16 @@ export const Window = defineClass("Window", {
     ),
   },
   events: {
+    Load: event(
+      { e: t.value(WindowLoadEvent) },
+      "The window is loading: set it up here. It gets `showDialog`'s argument. A handler may be async: the window shows once it has finished.",
+      { awaited: true },
+    ),
+    Unload: event(
+      { e: t.value(WindowUnloadEvent) },
+      "The window is closing (`close()`, its close box, or disposal). A handler may be async: the window goes once it has finished.",
+      { awaited: true },
+    ),
     CloseRequest: event(
       { e: t.value(WindowCloseRequestEvent) },
       "Takes over the close box: pressing it calls the handler instead of closing the window, which stays until the handler closes it (a form runs its Unload first). The latest handler wins. Set it before the window is shown.",

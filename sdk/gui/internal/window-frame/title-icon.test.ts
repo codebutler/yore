@@ -52,7 +52,7 @@ function fixture() {
   };
   win.addCommand(new Command("window.close", "Close").group("Window"));
   host.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   const tree = host.renderer.mounts[0];
   const emit = (event: WidgetEvent) => host.renderer.emit(event, tree);
   const pressIcon = (clickCount: number, modifiers = plain) =>

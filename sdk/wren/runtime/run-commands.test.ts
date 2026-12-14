@@ -3,7 +3,7 @@ import type { WidgetId } from "../../platform/renderer/types.ts";
 import { promiseFrom } from "../../std/promise.ts";
 import { required as requireFixture } from "../../std/testing/required.ts";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { addControl, blankForm, setCode, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setCode, type WindowDoc } from "./form-model.ts";
 import {
   addCommand,
   addPopup,
@@ -54,7 +54,7 @@ afterEach(() => {
 /** Create, Open (Ctrl+O), Recent ▸ One, Two (one shared handler, told apart
  *  by their tags), Status Bar (a toggle, on); a toolbar, a title list and
  *  a popup. */
-function commands(): FormDoc {
+function commands(): WindowDoc {
   let doc = blankForm();
   const add = (parent: string | null, text: string, id: string) => {
     doc = addCommand(doc, {
@@ -108,7 +108,7 @@ function fixtureCommands(
   const recent = make("recent", "Recent").submenu([one, two]);
   const status = make("statusBar", "Status Bar").checked(true);
   for (const command of [create, open, recent, one, two, status]) win.addCommand(command);
-  win.toolbar(["create", "separator", "open"], { id: "Form1", labels: "icons" });
+  win.toolbar(["create", "separator", "open"], { id: "Window1", labels: "icons" });
   win.titleCommands(["statusBar", "separator", "recent"]);
   const popup = new Menu().replaceItems([
     create.menuItem(),
@@ -121,7 +121,7 @@ function fixtureCommands(
 /** A popup's rows as their text ("-" a rule), read by the program. */
 async function popupRows(run: Awaited<ReturnType<typeof startTestRun>>, popup: string) {
   await run.vm.interpret(
-    `System.print(Forms.Form1.${popup}.items().map {|m| m.isSeparator() ? "-" : m.getText() }.toList)`,
+    `System.print(Windows.Window1.${popup}.items().map {|m| m.isSeparator() ? "-" : m.getText() }.toList)`,
     { library: true },
   );
   return run.vm.output().trim().split("\n").at(-1);
@@ -131,8 +131,8 @@ describe("a form's commands on its window", () => {
   test("each command on the window by its name; toolbar, title list and popups (emitted Wren)", async () => {
     let doc = setCode(
       commands(),
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   Recent_Run(e) {}
 }
 `,
@@ -191,7 +191,7 @@ class Form1 is Form {
       expect(win.getTitleCommands()).toEqual(["statusBar", "separator", "recent"]);
       expect(await popupRows(run, "editPopup")).toBe("[Create, -, Open]");
       // The form's getter is the window's own command.
-      await run.vm.interpret("System.print(Forms.Form1.open.getShortcut())", { library: true });
+      await run.vm.interpret("System.print(Windows.Window1.open.getShortcut())", { library: true });
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("mod+o");
     } finally {
       await run.vm.dispose();
@@ -371,7 +371,7 @@ class Form1 is Form {
     expect(desktopVisualTakesKey(false, false, host.commands(), key("Enter"))).toBe(false);
     expect(desktopVisualTakesKey(false, false, host.commands(), key("Escape"))).toBe(false);
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(false);
-    // Form_Load sets this on the live command, after the desktop layer mounts.
+    // Window_Load sets this on the live command, after the desktop layer mounts.
     save.shortcut("mod+s");
     expect(desktopVisualTakesKey(false, false, host.commands(), key("s", true))).toBe(true);
     expect(desktopVisualTakesKey(false, true, host.commands(), key("s", true))).toBe(false);
@@ -404,9 +404,9 @@ class Form1 is Form {
       // Without a place (the test host), the form's name; a run gives its own.
       expect(run.formWindow().toolbarEntries()).toEqual(["create", "separator", "open"]);
       run.formWindow().setToolbarEntries(["open"]);
-      expect([...stored.keys()]).toEqual(["yore-toolbar.system.Form1"]);
+      expect([...stored.keys()]).toEqual(["yore-toolbar.system.Window1"]);
       await run.vm.interpret(
-        'WrenchForms_.place_ = "proj-a"\nSystem.print(WrenchForms_.toolbarId_("Form1", "f_1"))',
+        'WrenchWindows_.place_ = "proj-a"\nSystem.print(WrenchWindows_.toolbarId_("Window1", "f_1"))',
         { library: true },
       );
       expect(run.vm.output().trim().split("\n").at(-1)).toBe("proj-a:f_1");
@@ -463,9 +463,8 @@ describe("a document form", () => {
   });
 });
 
-const CODE = `import "gui/form" for Form
-import "gui/toolkit" for Menu
-class Form1 is Form {
+const CODE = `import "gui/toolkit" for Menu, Window
+class Window1 is Window {
   construct new() {
     _log = []
   }
@@ -486,10 +485,10 @@ class Form1 is Form {
     open.enabled = !open.enabled
     create.label = "Create (" + open.enabled.toString + ")"
   }
-  Form_Load() {
+  Window_Load() {
     open.onRun {|e| _log.add("block " + e.command.label) }
   }
-  Form_MouseUp(e) {
+  Window_MouseUp(e) {
     if (e.button == "right") {
       this.popupMenu(editPopup, e.x, e.y)
     } else {
@@ -511,9 +510,9 @@ describe("run-time dispatch (real VM)", () => {
     }).doc;
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { save.shortcut("mod+s") }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { save.shortcut("mod+s") }
   save_Run() { System.print("saved") }
 }
 `,
@@ -552,9 +551,9 @@ class Form1 is Form {
     doc = setCommandProp(doc, "c_previous", "shortcut", "Alt+Up");
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_KeyDown(e) {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_KeyDown(e) {
     if (e.alt && e.key == "ArrowUp") e.preventDefault()
   }
   previous_Run() { System.print("previous") }
@@ -577,7 +576,7 @@ class Form1 is Form {
     };
     expect(matchesLiveCommandKey(win.commands(), sample)).toBe(true);
     expect(holdForCommandKey(sample, "native", false, true, true)).toBe(true);
-    await run.fire("Form", "KeyDown", { key: "ArrowUp", code: "ArrowUp", alt: true, serial: 91 });
+    await run.fire("Window", "KeyDown", { key: "ArrowUp", code: "ArrowUp", alt: true, serial: 91 });
     expect(run.vm.output()).not.toContain("previous");
     // The chord does run when the handler has not vetoed it.
     expect(windowSystem(win).runCommandKeys(sample)).toBe(true);
@@ -594,7 +593,7 @@ class Form1 is Form {
     doc = { ...doc, popups: doc.popups.map((p) => ({ ...p, name: "editPopup" })) };
     const run = await startTestRun(replaceForm(blankProject(), "f_1", doc));
     const log = async () => {
-      await run.vm.interpret("System.print(Forms.Form1.log)", { library: true });
+      await run.vm.interpret("System.print(Windows.Window1.log)", { library: true });
       return run.vm.output().trim().split("\n").at(-1);
     };
     return { run, log };
@@ -639,7 +638,7 @@ class Form1 is Form {
 
   test("a designed popup's row runs its command; a code-made Menu still pops up", async () => {
     const { run, log } = await start();
-    await run.fire("Form", "MouseUp", { button: "right", x: 40, y: 30 });
+    await run.fire("Window", "MouseUp", { button: "right", x: 40, y: 30 });
     const [, popup, x, y] = requireFixture(
       run.popups.at(-1),
       "run-commands.test.ts:615: expected run.popups.at(-1)",
@@ -648,9 +647,9 @@ class Form1 is Form {
     expect(popup.items().map((m) => m.getText())).toEqual(["Create", "", "Open"]);
     expect(await run.menu("Open")).toBe(0);
     expect(await log()).toBe("[open, block Open]");
-    await run.fire("Form", "MouseUp", { button: "left", x: 1, y: 2 });
+    await run.fire("Window", "MouseUp", { button: "left", x: 1, y: 2 });
     expect(await run.menu("Closure")).toBe(0);
-    expect(await log()).toBe("[open, block Open, closure on Form1]");
+    expect(await log()).toBe("[open, block Open, closure on Window1]");
     expect(run.vm.errors()).toEqual([]);
   });
 });
@@ -665,10 +664,10 @@ test("a tray Store on a dialog: Undo while the dialog waits steps the Store then
     "f_1",
     setCode(
       one,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
-    Forms.Form2.showDialog()
+    Windows.Window2.showDialog()
     System.print("closed")
   }
 }
@@ -679,8 +678,8 @@ class Form1 is Form {
   p = replaceForm(p, "f_2", {
     ...setCode(
       two,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Window2 is Window {
   button1_Click() {
     if (_removed == null) {
       people.remove(people.items.value[0])
@@ -709,15 +708,15 @@ class Form2 is Form {
   };
   const run = await startTestRun(p);
   try {
-    run.modal("Form2.button1", "Click");
+    run.modal("Window2.button1", "Click");
     run.modalDo(() => {
       requireFixture(
-        run.formWindow("Form2").getUndoHistory(),
-        'run-commands.test.ts:682: expected run.formWindow("Form2").getUndoHistory()',
+        run.formWindow("Window2").getUndoHistory(),
+        'run-commands.test.ts:682: expected run.formWindow("Window2").getUndoHistory()',
       ).undo();
     });
-    run.modal("Form2.button1", "Click");
-    run.modalClose("Form2");
+    run.modal("Window2.button1", "Click");
+    run.modalClose("Window2");
     await run.fire("button1", "Click");
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
@@ -736,11 +735,11 @@ test("a command of another form runs while a dialog waits, inside the wait", asy
     "f_1",
     setCode(
       one,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { Forms.Form3.show() }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { Windows.Window3.show() }
   button1_Click() {
-    Forms.Form2.showDialog()
+    Windows.Window2.showDialog()
     System.print("closed")
   }
 }
@@ -759,8 +758,8 @@ class Form1 is Form {
     "f_3",
     setCode(
       three,
-      `import "gui/form" for Form
-class Form3 is Form {
+      `import "gui/toolkit" for Window
+class Window3 is Window {
   goRun(e) { System.print("go") }
 }`,
     ),
@@ -769,11 +768,11 @@ class Form3 is Form {
   try {
     run.modalDo(() =>
       requireFixture(
-        run.formWindow("Form3").command("go"),
-        'run-commands.test.ts:734: expected run.formWindow("Form3").command("go")',
+        run.formWindow("Window3").command("go"),
+        'run-commands.test.ts:734: expected run.formWindow("Window3").command("go")',
       ).run(),
     );
-    run.modalClose("Form2");
+    run.modalClose("Window2");
     await run.fire("button1", "Click");
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
@@ -789,9 +788,9 @@ class Form3 is Form {
 test("a tray Share gives its form's window Share…, which shows the session's invite", async () => {
   let doc = setCode(
     blankForm(),
-    `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {}
+    `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {}
 }
 `,
   );
@@ -824,7 +823,7 @@ class Form1 is Form {
     // The session's own invite window, on the form's window.
     expect(shown).toEqual([win.getTitle()]);
     // Once the session is left, Share… has nothing to show.
-    await run.vm.interpret("Forms.Form1.share.leave()", { library: true });
+    await run.vm.interpret("Windows.Window1.share.leave()", { library: true });
     await run.settled();
     expect(run.vm.errors()).toEqual([]);
     expect(share.isEnabled()).toBe(false);
@@ -837,9 +836,9 @@ class Form1 is Form {
 test("a tray Store's change on the VM enables the window's Undo, which steps the Store", async () => {
   let doc = setCode(
     blankForm(),
-    `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {}
+    `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {}
 }
 `,
   );
@@ -874,7 +873,7 @@ class Form1 is Form {
         "run-commands.test.ts:824: expected win.getUndoHistory()",
       );
     expect([history().canUndo(), history().canRedo()]).toEqual([false, false]);
-    await run.vm.interpret("Forms.Form1.people.remove(Forms.Form1.people.items.value[0])", {
+    await run.vm.interpret("Windows.Window1.people.remove(Windows.Window1.people.items.value[0])", {
       library: true,
     });
     await run.settled();

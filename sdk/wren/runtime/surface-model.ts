@@ -6,7 +6,7 @@
 import {
   CLASS_NAME_RE,
   HANDLER_RE,
-  type FormDoc,
+  type WindowDoc,
   type ExposedProp,
   type RaisedEvent,
   type UserControlSlot,
@@ -37,7 +37,7 @@ const PLACEMENT_NAMES = new Set([
 
 /** The Exposed row's text: `name = control.property` per line (a control
  *  that is gone shows its id). */
-export function formatExposed(doc: FormDoc): string {
+export function formatExposed(doc: WindowDoc): string {
   return (doc.form.exposed ?? [])
     .map((e) => {
       const control = doc.controls.find((c) => c.id === e.control);
@@ -48,7 +48,7 @@ export function formatExposed(doc: FormDoc): string {
 
 /** The Slots row's text: `name = container` per line (a container that is
  *  gone shows its id). */
-export function formatSlots(doc: FormDoc): string {
+export function formatSlots(doc: WindowDoc): string {
   return (doc.form.slots ?? [])
     .map((x) => `${x.name} = ${doc.controls.find((c) => c.id === x.control)?.name ?? x.control}`)
     .join("\n");
@@ -64,7 +64,7 @@ const SLOT_CONTAINERS = containerNames(DESIGNER_CONTROLS, { placedItself: true }
 /** The Slots list `text` says, or why it cannot be: each line names one of
  *  the UserControl's own containers that takes placed controls itself (not
  *  one with panes of its own, nor one laid out in a row or column). */
-export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | string {
+export function parseSlots(doc: WindowDoc, text: string): UserControlSlot[] | string {
   const out: UserControlSlot[] = [];
   for (const line of text
     .split("\n")
@@ -86,7 +86,7 @@ export function parseSlots(doc: FormDoc, text: string): UserControlSlot[] | stri
 }
 
 /** The Raises row's text: `Changed(value: num)` per line. */
-export function formatRaises(doc: FormDoc): string {
+export function formatRaises(doc: WindowDoc): string {
   return (doc.form.raises ?? [])
     .map((e) => (e.params.length ? `${e.name}(${formatParams(e.params)})` : e.name))
     .join("\n");
@@ -96,7 +96,7 @@ export function formatRaises(doc: FormDoc): string {
  *  the UserControl's controls and one of that control's Properties rows. */
 export function parseExposed(
   types: ControlRegistry,
-  doc: FormDoc,
+  doc: WindowDoc,
   text: string,
 ): ExposedProp[] | string {
   const code = new Set(codeProperties(doc).rows.map((r) => r.key));

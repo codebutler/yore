@@ -6,7 +6,7 @@ import { required as strictFixture } from "../../std/testing/required.ts";
 import { fixturePromise } from "../../std/testing/promise.ts";
 // A form's lifecycle on the real run host (runtime.ts, real windows on a
 // recorded desktop): inside its own Unload — and in another form's code
-// while that Unload runs — `Forms.X` is still the closing form, never a
+// while that Unload runs — `Windows.X` is still the closing form, never a
 // fresh copy that would load; once its Unload has run, it is a fresh one.
 
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
@@ -104,12 +104,12 @@ test("last-window close ends desktop and sandbox program-owned subscriptions ali
   const p = setModuleCode(
     codeOnlyProject(),
     "m_main",
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "system/program" for Program
 class Main {
   static run() {
     Program.onLaunch { System.print("late launch") }
-    Form.new().title("Only window").show()
+    Window.new().title("Only window").show()
     System.print("ready")
   }
 }`,
@@ -183,7 +183,7 @@ function project(code1: string, code2: string): ProjectDoc {
   return wireByName(p);
 }
 
-/** Run `p`, then `line` once Form1 is up; what the run printed by `until`. */
+/** Run `p`, then `line` once Window1 is up; what the run printed by `until`. */
 async function run(
   p: ProjectDoc,
   line: string | ((handle: RunHandle) => void),
@@ -229,15 +229,15 @@ async function run(
 
 test("shared preparation preserves desktop diagnostics and sandbox error attribution", async () => {
   for (const sample of [
-    { code: "// missing\nclass Other {}", line: 1, message: "code has no class Form1" },
-    { code: "// wrong base\nclass Form1 {}", line: 2, message: "class must be declared" },
+    { code: "// missing\nclass Other {}", line: 1, message: "code has no class Window1" },
+    { code: "// wrong base\nclass Window1 {}", line: 2, message: "class must be declared" },
     {
-      code: 'import "gui/form" for Form\nclass Form1 is Form {\n  bad() { var = 1 }\n}\n',
+      code: 'import "gui/toolkit" for Window\nclass Window1 is Window {\n  bad() { var = 1 }\n}\n',
       line: 3,
       message: "Expected expression",
     },
     {
-      code: 'import "gui/form" for Form\nimport "/Missing.wrench" for Missing\nclass Form1 is Form {}\n',
+      code: 'import "gui/toolkit" for Window\nimport"/Missing.wrench" for Missing\nclass Window1 is Window {}\n',
       line: 2,
       message: "Missing.wrench",
     },
@@ -291,33 +291,33 @@ test("shared preparation preserves desktop diagnostics and sandbox error attribu
   }
 }, 20000);
 
-describe("Forms.X while its form closes", () => {
+describe("Windows.X while its form closes", () => {
   test("a form shown by another form keeps its own lifetime when the caller closes", async () => {
     const printed = await run(
       project(
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "gui/commands" for Command
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     var command = Command.new("probe", "Probe")
     command.onRun { probe() }
     addCommand(command)
     System.print("ready")
   }
   probe() {
-    Forms.Form2.show()
-    Forms.Form2.hide()
-    Forms.Form2.show()
+    Windows.Window2.show()
+    Windows.Window2.hide()
+    Windows.Window2.show()
     close()
     System.print("caller closed")
-    Forms.Form2.probe()
+    Windows.Window2.probe()
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { System.print("detail loaded") }
-  Form_Unload() { System.print("detail unloaded") }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { System.print("detail loaded") }
+  Window_Unload() { System.print("detail unloaded") }
   probe() {
     System.print("detail visible %(isVisible())")
     close()
@@ -345,37 +345,37 @@ class Form2 is Form {
   test("its own Unload and another form's code see the closing form; then a fresh one", async () => {
     const printed = await run(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
-  peek() { System.print("peek %(Forms.Form2.isClosed())") }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
+  peek() { System.print("peek %(Windows.Window2.isClosed())") }
   probe() {
-    Forms.Form2.show()
-    Forms.Form2.close()
+    Windows.Window2.show()
+    Windows.Window2.close()
     System.print("closed")
-    Forms.Form2.show()
+    Windows.Window2.show()
     System.print("done")
   }
 }
 `,
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 import "std/time" for Time
 var Loads = 0
-class Form2 is Form {
-  Form_Load() {
+class Window2 is Window {
+  Window_Load() {
     Loads = Loads + 1
     System.print("load %(Loads)")
   }
-  Form_Unload() {
-    System.print("same %(Object.same(Forms.Form2, this))")
-    Forms.Form2.button1.text = "bye"
+  Window_Unload() {
+    System.print("same %(Object.same(Windows.Window2, this))")
+    Windows.Window2.button1.text = "bye"
     Time.sleep(30)
-    Forms.Form1.peek()
+    Windows.Window1.peek()
   }
 }
 `,
       ),
-      "Forms.Form1.probe()",
+      "Windows.Window1.probe()",
       "done",
     );
     expect(printed).toEqual(["load 1", "same true", "peek true", "closed", "load 2", "done"]);

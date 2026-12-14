@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Walls
   description: Grow walls, capture territory, and dodge bouncing balls.
@@ -17,9 +17,9 @@ project:
         kind: app
         category: game
         startup: f_window
-forms:
+windows:
   - id: f_desktop
-    form:
+    window:
       name: WallsDesktop
       width: 640
       height: 480
@@ -45,13 +45,12 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
       import "system/program" for Program
       import "system/screen" for Screen, ScreenPointerEvent
 
-      class WallsDesktop is Form {
+      class WallsDesktop is Window {
         _game as WallsGame
         formLoad(e as Any) {
           _game = WallsGame.new(true)
@@ -76,7 +75,7 @@ forms:
         }
       }
   - id: f_window
-    form:
+    window:
       name: WallsWindow
       text: Walls
       width: 640
@@ -191,11 +190,10 @@ forms:
           verticalAlignment: middle
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent, CanvasUpdateEvent
-      import "gui/toolkit" for KeySample
+      import "gui/toolkit" for KeySample, Window
 
-      class WallsWindow is Form {
+      class WallsWindow is Window {
         _game as WallsGame
         formLoad(e as Any) {
           _game = WallsGame.new(false)

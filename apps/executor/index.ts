@@ -16,7 +16,7 @@
 // opaque, all DOM lives in executor-window.ts / rootless-window.ts (and the
 // toolkit hub-view.ts).
 
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { quitApp, maybeQuit, openApp, getProc } from "../../sdk/system/apps.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
 import { alertDialog, confirmDialog } from "../../sdk/system/dialog.ts";
@@ -350,7 +350,7 @@ function createManager() {
     const readyDriver = readDriver();
     if (!readyDriver) return;
     instances.set(FRAMED_KEY, { driver: readyDriver });
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       onInstanceExit(FRAMED_KEY);
     });
     void readyDriver.boot().catch((err: unknown) => {
@@ -593,7 +593,7 @@ function createManager() {
             switchDecorations(mode, { hasRunningEngine: instances.size > 0, from: window }),
         }),
     );
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       hubWin = null;
       macWatch.cancel();
     });

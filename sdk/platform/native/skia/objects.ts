@@ -344,6 +344,18 @@ export interface NativeSkiaApp {
    *  events wait for `events` (cheaper than `status`: a run loop with
    *  nothing to do asks this between turns). */
   pending(): number;
+  /** The display's newest vsyncs, oldest first, from a passive display link
+   *  that wakes nothing (ms, on the `CACurrentMediaTime` clock: `vsync` is
+   *  the refresh it ticked for, `target` the one a frame drawn now would be
+   *  shown at). The first call starts the link and answers none. `newest`
+   *  limits the answer to that many (at most 512). */
+  vsyncs(newest?: number): readonly NativeVsync[];
+  /** The frames presented since the last call (any window's), oldest first,
+   *  recorded only while the vsync link runs (after a first `vsyncs`). */
+  presents(): readonly NativePresent[];
+  /** The native media clock (ms, `CACurrentMediaTime`), the vsyncs' and
+   *  presents' clock. */
+  mediaNow(): number;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -361,6 +373,19 @@ export interface NativeSkiaApp {
   readonly menuTestHooks?: NativeAppMenuTestHooks;
   /** Destroys its windows, then the app. */
   dispose(): void;
+}
+
+/** One vsync of the passive display link (`NativeSkiaApp.vsyncs`). */
+export interface NativeVsync {
+  readonly vsync: number;
+  readonly target: number;
+}
+
+/** One presented frame (`NativeSkiaApp.presents`): when it was handed to
+ *  the compositor, and when it reached the screen (0: never). */
+export interface NativePresent {
+  readonly committed: number;
+  readonly shown: number;
 }
 
 /** A key press as the system delivers it (`NativeAppMenuTestHooks.press`). */
@@ -454,6 +479,10 @@ export interface NativeSkiaWindow {
   focus(): void;
   /** The content area, screen points (top-left origin). */
   setRect(rect: NativeScreenRect): void;
+  /** As `setRect`, with the frame changing over a moment, as the OS zooms a
+   *  window: each step is a resize the window reports. A window nobody sees
+   *  takes the rect at once. */
+  animateRect(rect: NativeScreenRect): void;
   /** The name the Dock and the Window menu show. */
   setTitle(title: string): void;
   /** Keeps this window above `parent` and moving with it (null: none);
@@ -2219,6 +2248,18 @@ export function createNativeSkiaFromBindings(
           ),
         );
       },
+      animateRect(rect) {
+        assertWindow();
+        status(
+          s.ys_window_animate_rect(
+            h,
+            Math.round(rect.x),
+            Math.round(rect.y),
+            Math.round(rect.width),
+            Math.round(rect.height),
+          ),
+        );
+      },
       setTitle(title) {
         assertWindow();
         if (title.includes("\0")) throw new Error("Window title contains NUL");
@@ -2517,6 +2558,8 @@ export function createNativeSkiaFromBindings(
       forget: (handle) => void members.delete(handle),
     };
     const statusValues = new Float64Array(3);
+    // As many pairs as the passive link's ring holds (native_loop.rs).
+    const vsyncValues = new Float64Array(512 * 2);
     function assertApp() {
       live();
       if (!a) throw new Error("Native app disposed");
@@ -2595,6 +2638,36 @@ export function createNativeSkiaFromBindings(
         const count = s.ys_app_pending(a);
         status(count);
         return count;
+      },
+      vsyncs(newest = vsyncValues.length / 2) {
+        assertApp();
+        const values = vsyncValues.subarray(0, Math.min(vsyncValues.length, newest * 2));
+        const count = status(s.ys_loop_vsyncs(values, values));
+        const vsyncs: NativeVsync[] = [];
+        for (let index = 0; index < count; index++)
+          vsyncs.push({
+            vsync: requiredNumberAt(vsyncValues, index * 2, "Skia native vsync"),
+            target: requiredNumberAt(vsyncValues, index * 2 + 1, "Skia native vsync"),
+          });
+        return vsyncs;
+      },
+      presents() {
+        assertApp();
+        const presents: NativePresent[] = [];
+        for (;;) {
+          const count = s.ys_loop_presents(vsyncValues, vsyncValues);
+          status(count);
+          for (let index = 0; index < count; index++)
+            presents.push({
+              committed: requiredNumberAt(vsyncValues, index * 2, "Skia native present"),
+              shown: requiredNumberAt(vsyncValues, index * 2 + 1, "Skia native present"),
+            });
+          if (count * 2 < vsyncValues.length) return presents;
+        }
+      },
+      mediaNow() {
+        assertApp();
+        return s.ys_loop_now();
       },
       status() {
         assertApp();

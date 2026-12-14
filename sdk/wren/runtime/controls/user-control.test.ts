@@ -1,6 +1,6 @@
 import { required as requireFixture } from "../../../std/testing/required.ts";
 import { describe, expect, test } from "bun:test";
-import { addControl, setFormProp, setCode, type FormDoc } from "../form-model.ts";
+import { addControl, setFormProp, setCode, type WindowDoc } from "../form-model.ts";
 import { addUserControl, blankProject } from "../project-model.ts";
 import { projectControls } from "./project-controls.ts";
 import { codeProperties } from "./code-properties.ts";
@@ -12,7 +12,7 @@ import { DESIGNER_CONTROLS } from "../../generated/designer/index.ts";
  *  `caption`, a code property `value`, and a raised `Changed(value)`. */
 function rating(code?: string) {
   const { project, id } = addUserControl(blankProject());
-  let doc: FormDoc = project.userControls[0].doc;
+  let doc: WindowDoc = project.userControls[0].doc;
   doc = setFormProp(doc, "name", "Rating");
   doc = addControl(doc, "Text", {
     rect: { x: 0, y: 0, width: 60, height: 20 },
@@ -139,7 +139,7 @@ describe("a UserControl with slots (F15.6)", () => {
     const { parseProject, serializeProject } = await import("../project-model.ts");
     const added = addUserControl(blankProject());
     const unit = added.project.userControls[0];
-    let doc: FormDoc = unit.doc;
+    let doc: WindowDoc = unit.doc;
     doc = addControl(doc, "Frame", {
       rect: { x: 0, y: 0, width: 100, height: 60 },
       id: "c_box",

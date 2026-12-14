@@ -1,13 +1,13 @@
 # Gecko engine modules
 
 - Maintained embedding source: https://github.com/codebutler/firefox-wasm
-- Wrapper commit: `ef955ecc2affb8e4980644be0c396115d3eda134`
+- Wrapper commit: `632f3f5d2f4306d87e14c33a7e5cd0f87c1178ea`
 - Module support: https://github.com/codebutler/firefox-wasm/pull/31
-- Prebuilt engine release: `surf-gecko-candidate-dd9faf4`
-- Release wrapper/engine source identity: `dd9faf40ca228b2c8bb13cc8a9250cf881e51283`
+- Prebuilt engine release: `surf-gecko-candidate-9c32d59`
+- Release wrapper/engine source identity: `9c32d59fd048dcf39e997fce82cf6f16a80c2794`
   / `f08e4aa189eb02015568aea1085dab77a187c330`
 - Compiler: Emscripten 6.0.1, optimized release build.
-- Archive SHA-256: `bfb5e0407dd7f83dc4bc40180399c15694a4858e545f10b17f8df63b80888b24`
+- Archive SHA-256: `dd7c69a001bea434e896c13f702c7e65bf34ca8d61aff7c7b1b48de1588d1d64`
 - License: Mozilla Public License 2.0 (`LICENSE`). The wrapper bundle also
   includes zstddec (MIT/BSD-3-Clause) and wisp-js (AGPL-3.0); their full
   licenses are in `LICENSE.zstddec` and `LICENSE.wisp-js`.

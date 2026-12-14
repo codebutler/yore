@@ -557,10 +557,9 @@ function backgroundOf(backColor: string | null): string {
     : `${COLOR_CLASS}.window`;
 }
 
-/** The controls class of one form or UserControl: `build_(form)` makes its
- *  controls on a fresh surface (a form's fills its window: the form's
- *  content and its formSurface), and `row_<id>_(form, item)` makes one row
- *  of each Repeater. */
+/** The controls class of one window or UserControl: `build_(form)` makes its
+ *  controls on a fresh surface (a window's fills its window), and
+ *  `row_<id>_(form, item)` makes one row of each Repeater. */
 export function buildClassSource(unit: BuildUnit): string {
   const self = unit.kind === "form" ? "form" : "part";
   // The designer id is a value from the file: spelled as a Wren string of
@@ -575,7 +574,7 @@ export function buildClassSource(unit: BuildUnit): string {
     `  static build_(${self}) {`,
     "    var made = WrenchPlace_.made_()",
     `    ${self}.made_ = made`,
-    // A form's box fills its window, from its designed height: printed, its
+    // A window's box fills its window, from its designed height: printed, its
     // window's height is its content's, and every control in it is placed,
     // so a box that only filled would print as nothing.
     unit.kind === "form"
@@ -585,7 +584,6 @@ export function buildClassSource(unit: BuildUnit): string {
     ...(unit.kind === "form"
       ? [
           `    form.flexCol().fill().background(${backgroundOf(unit.backColor)}).foreground(${COLOR_CLASS}.foreground).child(root)`,
-          "    form.formSurface(root)",
         ]
       : []),
     ...scopeSource({

@@ -214,34 +214,39 @@ const CT_PLANNING_REGIONS: CountyChange[] = [
 ];
 const COUNTIES_2022: CountyChange[] = [...COUNTIES_2020, ...CT_PLANNING_REGIONS];
 
+const COUNTIES_1990_1992: readonly CountyChange[] = [
+  DENALI,
+  ...SKAGWAY_YAKUTAT,
+  BROOMFIELD,
+  {
+    county: "12025",
+    change: "add",
+    why: "Dade County, FL, was renumbered 12086 (Miami-Dade) in 1997",
+  },
+  { county: "12086", change: "remove", why: "Miami-Dade County, FL, took this code in 1997" },
+  {
+    county: "30113",
+    change: "add",
+    why: "Yellowstone National Park, MT, was absorbed into Gallatin and Park counties in 1997",
+  },
+  CLIFTON_FORGE,
+  {
+    county: "51780",
+    change: "add",
+    why: "South Boston city, VA, became a town in Halifax County in 1995",
+  },
+];
+
 /** Each release's departures from the baseline (none for 2002–2006). Only the years with a row have counties. */
 export const COUNTY_CHANGES: Partial<Record<SourceYear, readonly CountyChange[]>> = {
-  1992: [
-    DENALI,
-    ...SKAGWAY_YAKUTAT,
-    BROOMFIELD,
-    {
-      county: "12025",
-      change: "add",
-      why: "Dade County, FL, was renumbered 12086 (Miami-Dade) in 1997",
-    },
-    { county: "12086", change: "remove", why: "Miami-Dade County, FL, took this code in 1997" },
-    {
-      county: "30113",
-      change: "add",
-      why: "Yellowstone National Park, MT, was absorbed into Gallatin and Park counties in 1997",
-    },
-    CLIFTON_FORGE,
-    {
-      county: "51780",
-      change: "add",
-      why: "South Boston city, VA, became a town in Halifax County in 1995",
-    },
-  ],
+  1990: COUNTIES_1990_1992,
+  1992: COUNTIES_1990_1992,
   1999: [BROOMFIELD, CLIFTON_FORGE],
   2000: [BROOMFIELD, CLIFTON_FORGE],
+  2001: [BROOMFIELD, CLIFTON_FORGE],
   2002: [],
   2003: [],
+  2004: [],
   2005: [],
   2006: [],
   // A shapefile year's county is one with an EDGES file. 2007–2009 keep a

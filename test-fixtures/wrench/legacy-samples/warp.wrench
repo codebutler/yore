@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Warp
   description: "A screensaver: stars stream out of the middle of the screen, snapped to the desktop's grid."
@@ -11,9 +11,9 @@ project:
         kind: saver
         category: saver
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Warp
       width: 400
       height: 300
@@ -36,7 +36,7 @@ forms:
           widthSizing: fill
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "gui/drawing" for Paint
       import "std/color" for Color
       import "gui/pictures" for CanvasUpdateEvent, Canvas, CanvasPaintEvent
@@ -71,13 +71,13 @@ forms:
 
       // Made (Project Properties ▸ App ▸ Type: Screensaver), it is one of
       // the desktop's screensavers, and any key or mouse movement ends it.
-      class Warp is Form {
+      class Warp is Window {
         _stars as List(of Star)
         _cell as Num
         _dark as Color
         _light as Color
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           var random = Random.new()
           _stars = []
           for (i in 0...220) _stars.add(Star.new(random, true))

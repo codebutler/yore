@@ -8,8 +8,6 @@ import type {
   ToolbarCustomizerModel,
 } from "../../../gui/internal/widgets/toolbar-customizer.ts";
 import { Window } from "../../../gui/toolkit.ts";
-import type { Dispose } from "../../../std/signal.ts";
-import { pushHandler } from "../../keyboard.ts";
 
 /** An open sheet. */
 export interface ToolbarCustomizeSheet {
@@ -86,12 +84,13 @@ export function openToolbarCustomizeSheet(
       const width = customizerWidth(owner.frame().width, chrome);
       if (width !== Math.round(sample.width)) customizer.w(width);
     });
-    let offKeys: Dispose | null = null;
-    const stopWatching = customizer.onWellFocusChange((focused) => {
-      offKeys?.();
-      offKeys = focused
-        ? pushHandler("toolbar-customize", (e) => e.key === "Enter" && customizer.addSelectedWell())
-        : null;
+    // Enter in the well appends the selected item and consumes the key before
+    // it bubbles to the dialog's Done default button.
+    customizer.well.onKeyStroke((e) => {
+      if (e.kind === "down" && e.key === "Enter" && !e.ctrl && !e.meta && !e.alt && !e.shift) {
+        if (customizer.addSelectedWell()) return { type: "consume" };
+      }
+      return undefined;
     });
     const dialog = customDialog({
       title: "Customize Toolbar",
@@ -106,9 +105,6 @@ export function openToolbarCustomizeSheet(
       () => void 0,
     );
     void closed.finally(() => {
-      stopWatching();
-      offKeys?.();
-      offKeys = null;
       open.delete(key);
     });
     return { customizer, closed };

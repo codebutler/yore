@@ -15,13 +15,18 @@ test("cards at the edges and holes", () => {
     action: null,
     supports: null,
   });
-  // Before 1992 the 1980 city maps are the edition in effect.
-  expect(editionCard({ map: "year", year: 1990 }, missingAll)).toMatchObject({
+  // 1990 is the first TIGER/Line edition; before 1990 the 1980 city maps are in effect.
+  expect(editionCard({ map: "year", year: 1989 }, missingAll)).toMatchObject({
     heading: "1980 Edition — GBF/DIME 1980 (Census)",
     supports: "Streets, addresses, no directions",
     note: "Only the cores of 323 metropolitan areas were mapped in 1980; rural roads and small towns are missing. Addresses are found by ZIP code or by the area's name.",
-    cursor:
-      "1990. The first TIGER/Line files. A complete copy survives only in a research archive that needs an account; Atlas does not use logins.",
+    cursor: "1989 — no edition that year; showing the 1980 Edition",
+    action: "Install",
+  });
+  expect(editionCard({ map: "year", year: 1990 }, missingAll)).toMatchObject({
+    heading: "1990 Edition — TIGER/Line 1990 (Census)",
+    cursor: null,
+    supports: "Streets, addresses and directions",
     action: "Install",
   });
   expect(editionCard({ map: "year", year: 1993 }, missingAll)).toMatchObject({
@@ -36,7 +41,7 @@ test("cards at the edges and holes", () => {
   expect(editionCard({ map: "year", year: 2005 }, missingAll)).toMatchObject({
     heading: "2005 Edition — TIGER/Line 2005 Second Edition (Census)",
     cursor: null,
-    note: "The 2005 First Edition survives only in a research archive that needs an account.",
+    note: "Atlas carries the 2005 Second Edition; the 2005 First Edition is not built as a separate disc.",
   });
   expect(editionCard({ map: "year", year: 2025 }, missingAll)).toMatchObject({
     heading: "2025 Edition — TIGER/Line Shapefiles 2025 (Census)",
@@ -47,8 +52,8 @@ test("cards at the edges and holes", () => {
     cursor: null,
   });
   expect(editionCard({ map: "year", year: 2001 }, missingAll)).toMatchObject({
-    heading: "2000 Edition — TIGER/Line 2000 (Census)",
-    cursor: "2001 — no edition that year; showing the 2000 Edition",
+    heading: "2001 Edition — TIGER/Line 2001 (Census)",
+    cursor: null,
   });
   expect(editionCard({ map: "year", year: 2000 }, missingAll)).toMatchObject({
     heading: "2000 Edition — TIGER/Line 2000 (Census)",
@@ -196,11 +201,11 @@ test("base and Detailed cards", () => {
 });
 
 test("the card names the older installed edition the map draws", () => {
-  // 2001 selected (the 2000 Edition), only the 1992 disc installed and current.
+  // 2001 selected, only the 1992 disc installed and current.
   const st = (id: string): DiscStatus =>
     id === "atlas-1992" ? { state: "current", bytes: 1, published: true } : missingAll();
   expect(editionCard({ map: "year", year: 2001 }, st)).toMatchObject({
-    heading: "2000 Edition — TIGER/Line 2000 (Census)",
+    heading: "2001 Edition — TIGER/Line 2001 (Census)",
     action: "Install",
     onMap: "On the map: the 1992 Edition.",
   });

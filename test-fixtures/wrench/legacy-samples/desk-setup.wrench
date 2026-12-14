@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Desk Setup
   description: "The desktop's own settings from Wren: Appearance, Screensaver and Speech's Talking Alerts."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: DeskSetup
       text: Desk Setup
       width: 360
@@ -49,12 +49,12 @@ forms:
       - id: c_accentName
         type: Text
         name: accentName
-        parent: c_accent
         x: 6
         y: 0
         width: 120
         height: 24
         tabIndex: 12
+        parent: c_accent
         binds:
           text: item.label
         props:
@@ -128,7 +128,7 @@ forms:
         handlers:
           Change: saverWaitChange
         binds:
-          items: '["1 minute", "5 minutes", "15 minutes", "Never"]'
+          items: "[\"1 minute\", \"5 minutes\", \"15 minutes\", \"Never\"]"
         props: {}
       - id: c_lock
         type: Button
@@ -184,8 +184,7 @@ forms:
         value: Appearance.accentSwatches()
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button, Checkbox
+      import "gui/toolkit" for PressSample, Button, Checkbox, Window, WindowLoadEvent
       import "gui/lists" for SelectChangeEvent, Select
       import "system/appearance" for Appearance, AccentSwatch
       import "system/screensaver" for Screensaver
@@ -196,10 +195,10 @@ forms:
       // effects, snap-to-grid, the screen saver's wait and Talking Alerts.
       // Each change applies at once and is remembered; Settings shows the
       // same values, so change one there and reopen this to see it.
-      class DeskSetup is Form {
+      class DeskSetup is Window {
         _waits as List(of Num or Null)
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           accent.selectedIndex = swatches.value.map {|s as AccentSwatch| s.id }.toList.indexOf(Appearance.accentId())
           wobbly.checked = Appearance.fxEnabled("wobbly")
           genie.checked = Appearance.fxEnabled("genie")

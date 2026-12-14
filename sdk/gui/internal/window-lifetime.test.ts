@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { Form } from "../form.ts";
 import { Window } from "../toolkit.ts";
+import { windowSystem } from "./widgets/window.ts";
 import { recordingEnvironment } from "../test-environment.ts";
 import { attachHostServices } from "./host-services.ts";
 import { establishWindowLifetime, windowLifetime } from "./window-lifetime.ts";
@@ -14,7 +14,7 @@ function desktop() {
       present(window, request) {
         requests.push({ window, owner: request.owner, sheet: request.sheet === true });
         host.environment.mount(window);
-        window.setVisibility(true);
+        windowSystem(window).setVisibility(true);
       },
     },
   });
@@ -25,7 +25,7 @@ test("an established window survives its caller, including hide and re-show", as
   const host = desktop();
   const caller = new AbortController();
   const own = new AbortController();
-  const detail = new Form();
+  const detail = new Window();
   establishWindowLifetime(detail, own.signal);
   try {
     await detail.show(null, caller.signal, undefined, undefined, host.environment);
@@ -47,7 +47,7 @@ test("a dialog retains its asking window and uses its established lifetime", asy
   const host = desktop();
   const parent = new Window();
   const own = new AbortController();
-  const detail = new Form();
+  const detail = new Window();
   establishWindowLifetime(detail, own.signal);
   try {
     await parent.show(null, undefined, undefined, undefined, host.environment);
@@ -60,8 +60,13 @@ test("a dialog retains its asking window and uses its established lifetime", asy
       sheet: true,
     });
     expect(windowsKeptBy(own.signal)).toEqual([detail]);
+    let answered = false;
+    void answer.then(() => {
+      answered = true;
+    });
     own.abort();
-    expect(await answer).toBeNull();
+    await Promise.resolve();
+    expect(answered).toBe(false);
     expect(detail.lifecycle).toBe("disposed");
   } finally {
     host.environment.dispose();

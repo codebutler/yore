@@ -88,6 +88,11 @@ describe("readDbf", () => {
     n.set(new TextEncoder().encode("     12a"), rowAt(0, 1));
     fails(n, /src: record 1 field N not numeric/);
   });
+  test("N holding asterisks decodes as null", () => {
+    const n = make();
+    n.set(new TextEncoder().encode("********"), rowAt(0, 1));
+    expect(read(n).row(0).N).toBeNull();
+  });
   test("bad D and bad L", () => {
     const d = make();
     d.set(new TextEncoder().encode("2018-7-4!"), rowAt(0, 3));

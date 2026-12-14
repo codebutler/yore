@@ -362,7 +362,7 @@ for (const mode of ["play", "present"] as const) {
     try {
       await driver.ready;
       windowSystem(window).reveal(false);
-      window.setVisibility(true).activate();
+      window.visible(true).activate();
       window.flush();
       // This recording fixture supplies a fitted card's layout rectangle;
       // the test exercises script retirement, not a rendered geometry oracle.

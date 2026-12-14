@@ -163,9 +163,12 @@ describe("Wrench collaboration — sync", () => {
     expect(control(form(host), "button1").props.text).toBe("button1");
     const file: unknown = readYaml(host.serialize());
     assert(
-      file !== null && typeof file === "object" && "forms" in file && isUnknownArray(file.forms),
+      file !== null &&
+        typeof file === "object" &&
+        "windows" in file &&
+        isUnknownArray(file.windows),
     );
-    const formRecord = file.forms.at(0);
+    const formRecord = file.windows.at(0);
     assert(
       formRecord !== null &&
         typeof formRecord === "object" &&
@@ -187,10 +190,10 @@ describe("Wrench collaboration — sync", () => {
     assert(
       saved !== null &&
         typeof saved === "object" &&
-        "forms" in saved &&
-        isUnknownArray(saved.forms),
+        "windows" in saved &&
+        isUnknownArray(saved.windows),
     );
-    const savedForm = saved.forms.at(0);
+    const savedForm = saved.windows.at(0);
     assert(
       savedForm !== null &&
         typeof savedForm === "object" &&
@@ -447,7 +450,7 @@ describe("Wrench collaboration — conflicts", () => {
     expect(form(peer).renameObject("", "Start")).toBeNull();
     net.online();
     const won = form(host).doc.get().form.name;
-    expect(form(host).code.get()).toContain(`class ${won} is Form`);
+    expect(form(host).code.get()).toContain(`class ${won} is Window`);
     converged(host, peer);
   });
 

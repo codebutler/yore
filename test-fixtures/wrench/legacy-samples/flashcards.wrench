@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Flashcards
   description: A document app for decks of question cards, played by a Slide in the window or full screen, shared card by card, printed one card to a page.
@@ -23,9 +23,9 @@ project:
         kind: app
         category: app
         startup: f_flash
-forms:
+windows:
   - id: f_flash
-    form:
+    window:
       name: Flashcards
       width: 640
       height: 430
@@ -156,9 +156,8 @@ forms:
       - printCards
     code: |
       import "gui/document" for DocumentChange
-      import "gui/form" for Form, FormLoadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, Button
+      import "gui/toolkit" for PressSample, TextControlInputEvent, Input, Button, Window, WindowLoadEvent
       import "gui/lists" for ListViewChangeEvent, ListView
       import "gui/content" for Slide, SlidePlayLink, SlidePlayNavigation, SlidePlayStopEvent
 
@@ -167,10 +166,10 @@ forms:
       // card by card. The player is a Slide showing a stack made from the deck —
       // a question card, then its answer — played in the window or presented full
       // screen; its buttons ask the program where to go.
-      class Flashcards is Form {
+      class Flashcards is Window {
         _presented as Num or Null
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           if (document.isDraft && document.value.count == 0) document.set(Deck.starter, "New deck")
           _presented = null
           player.mode = "present"
@@ -284,7 +283,7 @@ modules:
           return {
             "c1": {"q": "What is the capital of France?", "a": "Paris", "n": 1},
             "c2": {"q": "How many legs has a spider?", "a": "Eight", "n": 2},
-            "c3": {"q": "What does a Wren class say it is?", "a": "class Name is Form", "n": 3}
+            "c3": {"q": "What does a Wren class say it is?", "a": "class Name is Window", "n": 3}
           }
         }
 

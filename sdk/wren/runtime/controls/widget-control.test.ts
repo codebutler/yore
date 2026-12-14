@@ -902,8 +902,8 @@ describe("designer capabilities come from the declaration, not the widget's name
     }
     const declared = { ...designOf("Checkbox"), widget: "Choice", exclusiveGroup: "join" };
     const type = widgetControlType(declared, Choice, descOf("Checkbox"));
-    const run = type.build("run", {}, { group: "wrench-Form1-c_frame" });
-    expect((run.widget as Choice).joined()).toBe("wrench-Form1-c_frame");
+    const run = type.build("run", {}, { group: "wrench-Window1-c_frame" });
+    expect((run.widget as Choice).joined()).toBe("wrench-Window1-c_frame");
     const a = type.build("design", {});
     const b = type.build("design", {});
     expect((a.widget as Choice).joined()).toMatch(/^wrench-design-/);
@@ -916,8 +916,8 @@ describe("designer capabilities come from the declaration, not the widget's name
     ).build("run", {}, { group: "x" });
     expect((plain.widget as Choice).joined()).toBe("");
     // The toolkit's Radio is grouped the same way, by its declaration.
-    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Form1-form" });
-    expect(radio.widget.state.control.group).toBe("wrench-Form1-form");
+    const radio = BUILTIN_CONTROLS.type("Radio").build("run", {}, { group: "wrench-Window1-form" });
+    expect(radio.widget.state.control.group).toBe("wrench-Window1-form");
     for (const c of [run, a, b, plain, radio]) c.dispose();
   });
 

@@ -7,7 +7,7 @@
 // that does says so (`leads`).
 import type { WrenLanguageService } from "../../sdk/wren/language/service.ts";
 import type { Type } from "../../sdk/wren/language/types.ts";
-import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { templateMap } from "../../sdk/wren/runtime/repeater-model.ts";
 import { fitsExpectation, isCell, isReadCell, type BindingExpectation } from "./binding-fit.ts";
 
@@ -39,7 +39,7 @@ export interface BindingSource {
 }
 
 export interface BindingContext {
-  readonly doc: FormDoc;
+  readonly doc: WindowDoc;
   readonly scope: ReturnType<WrenLanguageService["completionScope"]>;
   /** The certain type of an expression in the row's scope (the language
    *  service's `resolve`); absent, a source's kind is read off its key. */

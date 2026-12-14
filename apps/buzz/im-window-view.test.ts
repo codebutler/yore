@@ -57,7 +57,7 @@ for (const trigger of ["button", "enter", "typing"] as const) {
       pubkey: "peer",
       cb: { onWarn() {}, onBlock() {}, onGetInfo() {}, onInspectSignature() {} },
     });
-    win.setVisibility(true);
+    win.visible(true);
     const editor = required(
       descendants(win).find((node): node is TextArea => node instanceof TextArea),
       "IM composer",

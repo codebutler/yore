@@ -121,7 +121,45 @@ export function layoutBoxLiveCount(): number {
   return liveLayoutBoxes;
 }
 
+const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
+const EMPTY_TRACKS: {
+  readonly columns: readonly Track[];
+  readonly rows: readonly Track[];
+  readonly autoRows: readonly Track[];
+} = { columns: [], rows: [], autoRows: [] };
+
+function positiveEdge(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 /** One retained layout node; native handles never leave this module. */
+function sameMetrics(a: LayoutMetrics, b: LayoutMetrics): boolean {
+  return (
+    a.viewportWidth === b.viewportWidth &&
+    a.viewportHeight === b.viewportHeight &&
+    a.containingWidth === b.containingWidth &&
+    a.containingHeight === b.containingHeight &&
+    a.fontSize === b.fontSize &&
+    a.characterWidth === b.characterWidth &&
+    a.safeArea.top === b.safeArea.top &&
+    a.safeArea.right === b.safeArea.right &&
+    a.safeArea.bottom === b.safeArea.bottom &&
+    a.safeArea.left === b.safeArea.left
+  );
+}
+
+function sameLayoutExceptLeftTop(a: LayoutState, b: LayoutState): boolean {
+  for (const key in a) {
+    if (key === "left" || key === "top" || !Object.prototype.hasOwnProperty.call(a, key)) continue;
+    if (!plainEqual(a[key as keyof LayoutState], b[key as keyof LayoutState])) return false;
+  }
+  for (const key in b) {
+    if (key === "left" || key === "top" || !Object.prototype.hasOwnProperty.call(b, key)) continue;
+    if (!(key in a) && b[key as keyof LayoutState] !== undefined) return false;
+  }
+  return true;
+}
+
 export class EngineLayoutBox {
   readonly #engine: LayoutYogaEngine;
   readonly #config: { dispose(): void };
@@ -153,6 +191,11 @@ export class EngineLayoutBox {
     readonly rows: readonly Track[];
     readonly autoRows: readonly Track[];
   } | null = null;
+  #hasStyle = false;
+  #edgeTop = 0;
+  #edgeRight = 0;
+  #edgeBottom = 0;
+  #edgeLeft = 0;
   #applied: {
     readonly layout: LayoutState;
     readonly borders: readonly (number | undefined)[];
@@ -166,13 +209,14 @@ export class EngineLayoutBox {
 
   /** `gutter` is the room a scroll container's scroll bars take: between
    *  its border and its padding, as the DOM's classic scroll bars sit, so
-   *  its children are laid out beside the bars rather than under them. */
+   *  its children are laid out beside the bars rather than under them.
+   *  Returns whether any Yoga input on this box changed. */
   update(
     layout: LayoutState,
     paint: PaintState,
     metrics: LayoutMetrics,
     gutter: ScrollbarGutter = NO_SCROLLBAR_GUTTER,
-  ): void {
+  ): boolean {
     this.#assertLive();
     // Paint contributes only its border widths to layout; colours and the
     // rest may change (a hover) without touching Yoga.
@@ -186,13 +230,49 @@ export class EngineLayoutBox {
     const last = this.#applied;
     if (
       last &&
-      plainEqual(last.borders, borders) &&
+      last.borders[0] === borders[0] &&
+      last.borders[1] === borders[1] &&
+      last.borders[2] === borders[2] &&
+      last.borders[3] === borders[3] &&
+      last.borders[4] === borders[4] &&
       last.gutter.right === gutter.right &&
       last.gutter.bottom === gutter.bottom &&
-      plainEqual(last.layout, layout) &&
-      plainEqual(last.metrics, metrics)
-    )
-      return;
+      sameMetrics(last.metrics, metrics)
+    ) {
+      if (plainEqual(last.layout, layout)) return false;
+      // Fast path for repositioning an existing box by px `left`/`top` alone
+      // (recycled virtualized tiles): update only the 1–2 Yoga position edges
+      // instead of re-writing all ~35 Yoga setters and cloning the full style.
+      if (
+        layout.centerLeft === undefined &&
+        layout.centerTop === undefined &&
+        layout.left?.unit === "px" &&
+        layout.top?.unit === "px" &&
+        last.layout.left?.unit === "px" &&
+        last.layout.top?.unit === "px" &&
+        sameLayoutExceptLeftTop(last.layout, layout)
+      ) {
+        const { Edge } = this.#engine.values;
+        let moved = false;
+        if (layout.left.value !== last.layout.left.value) {
+          this.#node.setPosition(Edge.Left, layout.left.value);
+          moved = true;
+        }
+        if (layout.top.value !== last.layout.top.value) {
+          this.#node.setPosition(Edge.Top, layout.top.value);
+          moved = true;
+        }
+        this.#applied = {
+          ...last,
+          layout: {
+            ...last.layout,
+            left: { unit: "px", value: layout.left.value },
+            top: { unit: "px", value: layout.top.value },
+          },
+        };
+        return moved;
+      }
+    }
     // Cleared first so an input that throws part-way is never mistaken for
     // an applied one.
     this.#applied = null;
@@ -210,9 +290,23 @@ export class EngineLayoutBox {
     this.#applied = {
       layout: plainClone(layout),
       borders,
-      gutter: { ...gutter },
-      metrics: plainClone(metrics),
+      gutter: { right: gutter.right, bottom: gutter.bottom },
+      metrics: {
+        viewportWidth: metrics.viewportWidth,
+        viewportHeight: metrics.viewportHeight,
+        containingWidth: metrics.containingWidth,
+        containingHeight: metrics.containingHeight,
+        fontSize: metrics.fontSize,
+        characterWidth: metrics.characterWidth,
+        safeArea: {
+          top: metrics.safeArea.top,
+          right: metrics.safeArea.right,
+          bottom: metrics.safeArea.bottom,
+          left: metrics.safeArea.left,
+        },
+      },
     };
+    return true;
   }
 
   #applyStyle(
@@ -233,21 +327,6 @@ export class EngineLayoutBox {
       PositionType,
       Wrap,
     } = this.#engine.values;
-    const alignment = {
-      start: Align.FlexStart,
-      center: Align.Center,
-      end: Align.FlexEnd,
-      stretch: Align.Stretch,
-      baseline: Align.Baseline,
-    };
-    const VERTICAL_ALIGNMENT = { top: "start", middle: "center", bottom: "end" } as const;
-    const justification = {
-      start: Justify.FlexStart,
-      center: Justify.Center,
-      end: Justify.FlexEnd,
-      between: Justify.SpaceBetween,
-      around: Justify.SpaceAround,
-    };
 
     const node = this.#node;
     const autoFillWidth = layout.autoFillColumnWidth ?? layout.autoColumnsMin;
@@ -261,56 +340,89 @@ export class EngineLayoutBox {
       (!Number.isInteger(layout.columnSpan) || layout.columnSpan < 1)
     )
       throw new Error("Grid span must be a positive integer");
-    node.setDisplay(
-      layout.hidden ? Display.None : layout.mode === "grid" ? Display.Grid : Display.Flex,
-    );
-    node.setFlexDirection(layout.mode === "row" ? FlexDirection.Row : FlexDirection.Column);
-    node.setBoxSizing(
-      layout.boxSizing === "content-box" ? BoxSizing.ContentBox : BoxSizing.BorderBox,
-    );
+    // A freshly created Yoga node starts at Yoga's defaults (Flex, Column,
+    // BorderBox, Relative, grow 0, shrink 0, NoWrap, alignItems Stretch,
+    // alignSelf Auto, justifyContent FlexStart, alignContent FlexStart,
+    // undefined min/max/gap/padding/margin/border/position/aspectRatio/grid).
+    // Skipping setters that already match those defaults cuts ~80% of FFI/Wasm
+    // calls for newly created boxes; subsequent updates write every property.
+    const fresh = !this.#hasStyle;
+    this.#hasStyle = true;
+    const isGrid = layout.mode === "grid";
+    const display = layout.hidden ? Display.None : isGrid ? Display.Grid : Display.Flex;
+    if (!fresh || display !== Display.Flex) node.setDisplay(display);
+    const flexDirection = layout.mode === "row" ? FlexDirection.Row : FlexDirection.Column;
+    if (!fresh || flexDirection !== FlexDirection.Column) node.setFlexDirection(flexDirection);
+    const boxSizing =
+      layout.boxSizing === "content-box" ? BoxSizing.ContentBox : BoxSizing.BorderBox;
+    if (!fresh || boxSizing !== BoxSizing.BorderBox) node.setBoxSizing(boxSizing);
     // CSS positioning: a box is static unless it says otherwise, so an
     // absolute box is placed against its nearest positioned ancestor (Page's
     // object bar sits in a static layer inside a relative host), not against
     // whatever its parent happens to be. A sticky box or a stack container is
     // positioned too (a DataTable header holds its column's resize strip; a
     // Stack layers its absolute children over its own padding box).
-    node.setPositionType(
+    const positionType =
       layout.position === "absolute" || layout.position === "fixed"
         ? PositionType.Absolute
         : layout.position === "relative" ||
             layout.stickyTop !== undefined ||
             layout.mode === "stack"
           ? PositionType.Relative
-          : PositionType.Static,
-    );
-    node.setFlexGrow(layout.grow ?? 0);
-    node.setFlexShrink(layout.shrink ?? 1);
+          : PositionType.Static;
+    if (!fresh || positionType !== PositionType.Relative) node.setPositionType(positionType);
+    const grow = layout.grow ?? 0;
+    if (!fresh || grow !== 0) node.setFlexGrow(grow === 0 ? undefined : grow);
+    const shrink = layout.shrink ?? 1;
+    if (!fresh || shrink !== 0) node.setFlexShrink(shrink);
     node.setFlexBasis(dimension(layout.basis, metrics, "x"));
-    node.setFlexWrap(layout.wrap ? Wrap.Wrap : Wrap.NoWrap);
-    node.setAlignItems(alignment[layout.align ?? "stretch"]);
-    node.setAlignSelf(
-      layout.alignSelf && layout.alignSelf !== "auto" ? alignment[layout.alignSelf] : Align.Auto,
-    );
+    const wrap = layout.wrap ? Wrap.Wrap : Wrap.NoWrap;
+    if (!fresh || wrap !== Wrap.NoWrap) node.setFlexWrap(wrap);
+    const alignValue = (value: "start" | "center" | "end" | "stretch" | "baseline") =>
+      value === "stretch"
+        ? Align.Stretch
+        : value === "start"
+          ? Align.FlexStart
+          : value === "center"
+            ? Align.Center
+            : value === "end"
+              ? Align.FlexEnd
+              : Align.Baseline;
+    const justifyValue = (value: "start" | "center" | "end" | "between" | "around") =>
+      value === "start"
+        ? Justify.FlexStart
+        : value === "center"
+          ? Justify.Center
+          : value === "end"
+            ? Justify.FlexEnd
+            : value === "between"
+              ? Justify.SpaceBetween
+              : Justify.SpaceAround;
+    const alignItems = alignValue(layout.align ?? "stretch");
+    if (!fresh || alignItems !== Align.Stretch) node.setAlignItems(alignItems);
+    const alignSelf =
+      layout.alignSelf && layout.alignSelf !== "auto" ? alignValue(layout.alignSelf) : Align.Auto;
+    if (!fresh || alignSelf !== Align.Auto) node.setAlignSelf(alignSelf);
     // A block box's content alignment is its (column) main axis here.
+    const verticalAlignment = layout.verticalAlignment;
     const blockContent =
-      layout.verticalAlignment !== undefined &&
+      verticalAlignment !== undefined &&
       layout.mode !== "row" &&
       layout.mode !== "column" &&
-      layout.mode !== "grid";
-    node.setJustifyContent(
-      blockContent
-        ? justification[VERTICAL_ALIGNMENT[layout.verticalAlignment]]
-        : layout.mode === "grid" && layout.justify === undefined
-          ? Justify.Stretch
-          : justification[layout.justify ?? "start"],
-    );
-    node.setAlignContent(
+      !isGrid;
+    const justify = blockContent
+      ? justifyValue(VERTICAL_ALIGNMENT[verticalAlignment])
+      : isGrid && layout.justify === undefined
+        ? Justify.Stretch
+        : justifyValue(layout.justify ?? "start");
+    if (!fresh || justify !== Justify.FlexStart) node.setJustifyContent(justify);
+    const alignContent =
       layout.contentAlign === "between"
         ? Align.SpaceBetween
         : layout.contentAlign === "around"
           ? Align.SpaceAround
-          : alignment[layout.contentAlign ?? "stretch"],
-    );
+          : alignValue(layout.contentAlign ?? "stretch");
+    if (!fresh || alignContent !== Align.FlexStart) node.setAlignContent(alignContent);
     // CSS takes a scroll bar out of the content box, whatever the box
     // sizing. Yoga adds a content-box border outside the given size, so a
     // definite content-box size gives the gutter back. (A percentage is
@@ -332,110 +444,133 @@ export class EngineLayoutBox {
     // calculate() measures and supplies it; other unsupported uses still fail.
     const minimum = (value: Length | undefined, axis: "x" | "y") =>
       value?.unit === "min-content" ? undefined : limit(value, axis);
-    node.setMinWidth(minimum(layout.minWidth, "x"));
-    node.setMaxWidth(limit(layout.maxWidth, "x"));
-    node.setMinHeight(minimum(layout.minHeight, "y"));
-    node.setMaxHeight(limit(layout.maxHeight, "y"));
-    node.setGap(Gutter.Row, layout.rowGap ?? layout.gap ?? 0);
-    node.setGap(
-      Gutter.Column,
-      layout.mode === "grid" &&
-        layout.columnSubgrid === true &&
-        layout.columnGap === undefined &&
-        layout.gap === undefined
-        ? undefined
-        : (layout.columnGap ?? layout.gap ?? 0),
-    );
-    const sides = [
-      ["top", Edge.Top],
-      ["right", Edge.Right],
-      ["bottom", Edge.Bottom],
-      ["left", Edge.Left],
-    ] as const;
-    const padding = {
-      top: layout.paddingTop,
-      right: layout.paddingRight,
-      bottom: layout.paddingBottom,
-      left: layout.paddingLeft,
-    };
-    const borders = {
-      top: paint.borderTop,
-      right: paint.borderRight,
-      bottom: paint.borderBottom,
-      left: paint.borderLeft,
-    };
-    for (const [side, edge] of sides) {
-      const safeAreaBase =
-        side === "top"
-          ? layout.paddingTopSafeArea
-          : side === "bottom"
-            ? layout.paddingBottomSafeArea
-            : undefined;
-      node.setPadding(
-        edge,
+    const minW = minimum(layout.minWidth, "x");
+    if (!fresh || minW !== undefined) node.setMinWidth(minW);
+    const maxW = limit(layout.maxWidth, "x");
+    if (!fresh || maxW !== undefined) node.setMaxWidth(maxW);
+    const minH = minimum(layout.minHeight, "y");
+    if (!fresh || minH !== undefined) node.setMinHeight(minH);
+    const maxH = limit(layout.maxHeight, "y");
+    if (!fresh || maxH !== undefined) node.setMaxHeight(maxH);
+    const rowGap = layout.rowGap ?? layout.gap ?? 0;
+    if (!fresh || rowGap !== 0) node.setGap(Gutter.Row, rowGap === 0 ? undefined : rowGap);
+    const isSubgrid = isGrid && layout.columnSubgrid === true;
+    const subgridColGap = isSubgrid && layout.columnGap === undefined && layout.gap === undefined;
+    const colGap = subgridColGap ? undefined : (layout.columnGap ?? layout.gap ?? 0);
+    if (!fresh || isSubgrid || colGap !== 0)
+      node.setGap(Gutter.Column, !isSubgrid && colGap === 0 ? undefined : colGap);
+    const baseBorder = paint.border?.width ?? 0;
+    const applySide = (
+      side: "top" | "right" | "bottom" | "left",
+      edge: Parameters<LayoutYogaNode["setPadding"]>[0],
+      padOverride: number | undefined,
+      safeAreaBase: number | undefined,
+      borderWidth: number | undefined,
+      gutterSide: number,
+      centred: number | undefined,
+    ): number => {
+      const pad =
         safeAreaBase === undefined
-          ? (padding[side] ?? layout.padding?.[side] ?? 0)
-          : safeAreaBase + metrics.safeArea[side],
-      );
+          ? (padOverride ?? layout.padding?.[side] ?? 0)
+          : safeAreaBase + metrics.safeArea[side];
+      if (!fresh || pad !== 0) node.setPadding(edge, pad === 0 ? undefined : pad);
       // A centred offset (`centerLeft`/`centerTop`) is half the containing
       // block, which Yoga resolves as a percentage, plus a constant it has no
       // calc for: carried as extra start margin, which moves an absolute box
       // the same way. `bounds()` rounds the result to a whole pixel.
-      const centred =
-        side === "left" ? layout.centerLeft : side === "top" ? layout.centerTop : undefined;
-      node.setMargin(edge, (layout.margin?.[side] ?? 0) + (centred ?? 0));
+      const margin = (layout.margin?.[side] ?? 0) + (centred ?? 0);
+      if (!fresh || margin !== 0) node.setMargin(edge, margin === 0 ? undefined : margin);
       // Yoga has no scroll bars; an extra border reserves the same room.
-      node.setBorder(
-        edge,
-        (borders[side]?.width ?? paint.border?.width ?? 0) +
-          (side === "right" ? gutter.right : side === "bottom" ? gutter.bottom : 0),
-      );
+      const border = (borderWidth ?? baseBorder) + gutterSide;
+      if (!fresh || border !== 0) node.setBorder(edge, border === 0 ? undefined : border);
       if (centred !== undefined) {
         node.setPositionPercent(edge, 50);
-        continue;
-      }
-      const value = layout[side];
-      if (value?.unit === "auto") {
-        node.setPositionAuto(edge);
-        continue;
-      }
-      // A percentage offset is Yoga's to resolve: against the containing
-      // block's padding box for an absolute box, as in CSS.
-      if (value?.unit === "percent") node.setPositionPercent(edge, value.value);
-      else
-        node.setPosition(
-          edge,
-          value
+      } else {
+        const value = layout[side];
+        if (value?.unit === "auto") {
+          node.setPositionAuto(edge);
+        } else if (value?.unit === "percent") {
+          // A percentage offset is Yoga's to resolve: against the containing
+          // block's padding box for an absolute box, as in CSS.
+          node.setPositionPercent(edge, value.value);
+        } else {
+          const pos = value
             ? resolveLayoutLength(value, metrics, side === "left" || side === "right" ? "x" : "y")
-            : layout.inset?.[side],
-        );
-    }
-    for (const [value, edge] of [
-      [layout.marginLeft, Edge.Left],
-      [layout.marginRight, Edge.Right],
-    ] as const) {
-      if (value)
-        node.setMargin(
-          edge,
-          value.unit === "auto"
-            ? "auto"
-            : resolveLayoutLength(value, metrics, "x") +
-                (edge === Edge.Left ? (layout.centerLeft ?? 0) : 0),
-        );
-    }
-    node.setGridAutoFillColumns(
-      layout.mode === "grid" ? (autoFillWidth ?? null) : null,
-      layout.autoFillColumnWidth === undefined && layout.autoColumnsMin !== undefined,
+            : layout.inset?.[side];
+          if (!fresh || pos !== undefined) node.setPosition(edge, pos);
+        }
+      }
+      return positiveEdge(pad) + positiveEdge(border);
+    };
+    this.#edgeTop = applySide(
+      "top",
+      Edge.Top,
+      layout.paddingTop,
+      layout.paddingTopSafeArea,
+      paint.borderTop?.width,
+      0,
+      layout.centerTop,
     );
+    this.#edgeRight = applySide(
+      "right",
+      Edge.Right,
+      layout.paddingRight,
+      undefined,
+      paint.borderRight?.width,
+      gutter.right,
+      undefined,
+    );
+    this.#edgeBottom = applySide(
+      "bottom",
+      Edge.Bottom,
+      layout.paddingBottom,
+      layout.paddingBottomSafeArea,
+      paint.borderBottom?.width,
+      gutter.bottom,
+      undefined,
+    );
+    this.#edgeLeft = applySide(
+      "left",
+      Edge.Left,
+      layout.paddingLeft,
+      undefined,
+      paint.borderLeft?.width,
+      0,
+      layout.centerLeft,
+    );
+    if (layout.marginLeft) {
+      node.setMargin(
+        Edge.Left,
+        layout.marginLeft.unit === "auto"
+          ? "auto"
+          : resolveLayoutLength(layout.marginLeft, metrics, "x") + (layout.centerLeft ?? 0),
+      );
+    }
+    if (layout.marginRight) {
+      node.setMargin(
+        Edge.Right,
+        layout.marginRight.unit === "auto"
+          ? "auto"
+          : resolveLayoutLength(layout.marginRight, metrics, "x"),
+      );
+    }
+    if (!fresh || isGrid) {
+      node.setGridAutoFillColumns(
+        isGrid ? (autoFillWidth ?? null) : null,
+        layout.autoFillColumnWidth === undefined && layout.autoColumnsMin !== undefined,
+      );
+    }
     // Yoga's track-list setters mark the node dirty whatever they are
     // given, so a list is set only when it changed: a restyle that keeps
     // every Yoga input (a hover) must leave the tree clean (#2014).
     // Yoga's column-track bindings reject native MinContent tracks because
     // Yoga has no minimum-inline measurement mode; calculate() probes item
     // min-content contributions and supplies resolved Points widths instead.
-    const tracks = {
-      columns:
-        layout.mode === "grid"
+    if (fresh && !isGrid && !layout.rowTracks && !layout.autoRowTrack) {
+      this.#tracks = EMPTY_TRACKS;
+    } else {
+      const tracks = {
+        columns: isGrid
           ? (layout.columnTracks?.map((value) =>
               value.unit === "min-content"
                 ? { type: GridTrackType.Points, value: 0 }
@@ -447,45 +582,53 @@ export class EngineLayoutBox {
               max: { type: GridTrackType.Fr, value: 1 },
             })))
           : [],
-      rows: layout.rowTracks?.map((value) => track(value, metrics, "y", GridTrackType)) ?? [],
-      autoRows: layout.autoRowTrack
-        ? [
-            track(
-              layout.autoRowTrack === "min-content"
-                ? { unit: "min-content" }
-                : layout.autoRowTrack === "max-content"
-                  ? { unit: "max-content" }
-                  : layout.autoRowTrack,
-              metrics,
-              "y",
-              GridTrackType,
-            ),
-          ]
-        : [],
-    };
-    const set = this.#tracks;
-    if (!set || !plainEqual(set.columns, tracks.columns))
-      node.setGridTemplateColumns(tracks.columns);
-    node.setGridTemplateColumnsSubgrid(layout.mode === "grid" && layout.columnSubgrid === true);
-    if (!set || !plainEqual(set.rows, tracks.rows)) node.setGridTemplateRows(tracks.rows);
-    if (!set || !plainEqual(set.autoRows, tracks.autoRows)) node.setGridAutoRows(tracks.autoRows);
-    this.#tracks = tracks;
+        rows: layout.rowTracks?.map((value) => track(value, metrics, "y", GridTrackType)) ?? [],
+        autoRows: layout.autoRowTrack
+          ? [
+              track(
+                layout.autoRowTrack === "min-content"
+                  ? { unit: "min-content" }
+                  : layout.autoRowTrack === "max-content"
+                    ? { unit: "max-content" }
+                    : layout.autoRowTrack,
+                metrics,
+                "y",
+                GridTrackType,
+              ),
+            ]
+          : [],
+      };
+      const set = this.#tracks;
+      if (!set || !plainEqual(set.columns, tracks.columns))
+        node.setGridTemplateColumns(tracks.columns);
+      if (!set || !plainEqual(set.rows, tracks.rows)) node.setGridTemplateRows(tracks.rows);
+      if (!set || !plainEqual(set.autoRows, tracks.autoRows)) node.setGridAutoRows(tracks.autoRows);
+      this.#tracks = tracks;
+    }
+    const subgrid = isGrid && layout.columnSubgrid === true;
+    if (!fresh || subgrid) node.setGridTemplateColumnsSubgrid(subgrid);
     if (layout.columnSpan) node.setGridColumnEndSpan(layout.columnSpan);
-    else node.setGridColumnEndAuto();
-    node.setAspectRatio(layout.aspectRatio);
+    else if (!fresh) node.setGridColumnEndAuto();
+    if (!fresh || layout.aspectRatio !== undefined) node.setAspectRatio(layout.aspectRatio);
   }
 
   children(children: readonly EngineLayoutBox[]): void {
     this.#assertLive();
     if (this.#hasMeasure && children.length)
       throw new Error("Measured layout leaves cannot have children");
-    if (new Set(children).size !== children.length) throw new Error("Duplicate layout child");
+    if (children.length > 1 && new Set(children).size !== children.length)
+      throw new Error("Duplicate layout child");
+    let ancestors: Set<EngineLayoutBox> | null = null;
     for (const child of children) {
       child.#assertLive();
       if (child.#engine !== this.#engine) throw new Error("Cannot mix layout engines in one tree");
       if (child === this) throw new Error("Cyclic layout tree");
-      for (let parent = this.#parent; parent; parent = parent.#parent) {
-        if (parent === child) throw new Error("Cyclic layout tree");
+      if (child.#parent !== this && child.#children.length > 0) {
+        if (ancestors === null) {
+          ancestors = new Set();
+          for (let parent = this.#parent; parent; parent = parent.#parent) ancestors.add(parent);
+        }
+        if (ancestors.has(child)) throw new Error("Cyclic layout tree");
       }
     }
     // The children it keeps stay where they are when they are still in
@@ -501,7 +644,8 @@ export class EngineLayoutBox {
       if (this.#children[index] === child) continue;
       if (child.#parent) child.#parent.#remove(child);
       this.#node.insertChild(child.#node, index);
-      this.#children.splice(index, 0, child);
+      if (index === this.#children.length) this.#children.push(child);
+      else this.#children.splice(index, 0, child);
       child.#parent = this;
       this.#adjustMinimumCount(child.#contentMinimumCount);
     }
@@ -510,11 +654,28 @@ export class EngineLayoutBox {
   /** Give up every child not in `kept`. */
   release(kept: ReadonlySet<EngineLayoutBox>): void {
     this.#assertLive();
-    for (let index = this.#children.length - 1; index >= 0; index--) {
-      const child = this.#children[index];
+    const children = this.#children;
+    if (!children.length) return;
+    let removedMin = 0;
+    let removedAny = false;
+    for (let index = children.length - 1; index >= 0; index--) {
+      const child = children[index];
       if (!child) throw new Error("Yoga child list is inconsistent");
-      if (!kept.has(child)) this.#remove(child);
+      if (!kept.has(child)) {
+        this.#node.removeChild(child.#node);
+        removedMin += child.#contentMinimumCount;
+        child.#parent = null;
+        removedAny = true;
+      }
     }
+    if (!removedAny) return;
+    let write = 0;
+    for (let index = 0; index < children.length; index++) {
+      const child = children[index];
+      if (child && child.#parent === this) children[write++] = child;
+    }
+    children.length = write;
+    this.#adjustMinimumCount(-removedMin);
   }
 
   #remove(child: EngineLayoutBox): void {
@@ -870,7 +1031,9 @@ export class EngineLayoutBox {
 
   bounds(): Rect {
     this.#assertLive();
-    const computed = this.#node.getComputedLayout();
+    const computed = this.#node.getComputedBox
+      ? this.#node.getComputedBox()
+      : this.#node.getComputedLayout();
     const { width, height } = computed;
     // A centred offset lands on a whole pixel, as the DOM's `round()` puts it.
     const placed = this.#applied?.layout;
@@ -880,28 +1043,15 @@ export class EngineLayoutBox {
   }
 
   /** Reuse a border box read after the same calculate, when the caller already
-   * needs it. This avoids another Wasm layout read; it is not a retained cache. */
+   * needs it. Padding and border inputs to Yoga are always non-percentage points
+   * with pointScaleFactor = 0, so the cached non-negative edge sums match
+   * Yoga's computed border + padding without crossing the Wasm/FFI boundary. */
   contentBounds(rect: Rect = this.bounds()): Rect {
-    const { Edge } = this.#engine.values;
     this.#assertLive();
-    const left =
-      rect.left +
-      this.#node.getComputedBorder(Edge.Left) +
-      this.#node.getComputedPadding(Edge.Left);
-    const top =
-      rect.top + this.#node.getComputedBorder(Edge.Top) + this.#node.getComputedPadding(Edge.Top);
-    const right = Math.max(
-      left,
-      rect.right -
-        this.#node.getComputedBorder(Edge.Right) -
-        this.#node.getComputedPadding(Edge.Right),
-    );
-    const bottom = Math.max(
-      top,
-      rect.bottom -
-        this.#node.getComputedBorder(Edge.Bottom) -
-        this.#node.getComputedPadding(Edge.Bottom),
-    );
+    const left = rect.left + this.#edgeLeft;
+    const top = rect.top + this.#edgeTop;
+    const right = Math.max(left, rect.right - this.#edgeRight);
+    const bottom = Math.max(top, rect.bottom - this.#edgeBottom);
     return { left, top, right, bottom, width: right - left, height: bottom - top };
   }
 
@@ -909,7 +1059,7 @@ export class EngineLayoutBox {
     if (this.#disposed) return;
     if (this.#parent) this.#parent.#remove(this);
     while (this.#children.length) {
-      const child = this.#children[0];
+      const child = this.#children[this.#children.length - 1];
       if (!child) throw new Error("Yoga child list is inconsistent");
       child.dispose();
     }

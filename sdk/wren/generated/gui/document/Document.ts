@@ -11,7 +11,7 @@ export const Document = defineClass("Document", {
   module: "gui/document",
   wire: "gui/document.Document",
   description: "The document a window shows: its file, and its content as one value.",
-  docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and the form\'s `document` is that file. Its `value`\nis the content — text, or a Map/List for a JSON document — `set` replaces\nit as one Undo step and saves it, and `onChange` reports content that\ncame from elsewhere (Undo, a restored version, a collaborator).\n\n```wren\nimport "gui/form" for Form\nclass Jot is Form {\n  // The file\'s content as the window opens, and content from elsewhere.\n  showFile() {\n    System.print(document.value)\n    document.onChange {|e|\n      if (!e.local) System.print(e.value)\n    }\n  }\n  // An edit: one Undo step, then saved.\n  typed(text) { document.set(text, "Typing") }\n}\nSystem.print(Jot is Class) //> true\n```',
+  docs: 'A made app\'s document form (Project Properties ▸ App ▸ Document) opens\none window per file, and the form\'s `document` is that file. Its `value`\nis the content — text, or a Map/List for a JSON document — `set` replaces\nit as one Undo step and saves it, and `onChange` reports content that\ncame from elsewhere (Undo, a restored version, a collaborator).\n\n```wren\nimport "gui/toolkit" for Window\nclass Jot is Window {\n  // The file\'s content as the window opens, and content from elsewhere.\n  showFile() {\n    System.print(document.value)\n    document.onChange {|e|\n      if (!e.local) System.print(e.value)\n    }\n  }\n  // An edit: one Undo step, then saved.\n  typed(text) { document.set(text, "Typing") }\n}\nSystem.print(Jot is Class) //> true\n```',
   props: {
     path: prop(t.string, "The file's path (it follows the file when it is renamed or moved).", {
       readOnly: true,
@@ -44,7 +44,7 @@ export const Document = defineClass("Document", {
       t.void,
       "Replaces the content, as one step of Undo named `label`; marks the document edited and saves it.",
       {
-        docs: '```wren\nimport "gui/form" for Form\nclass Jot is Form {\n  // The file\'s content as the window opens, and content from elsewhere.\n  showFile() {\n    System.print(document.value)\n    document.onChange {|e|\n      if (!e.local) System.print(e.value)\n    }\n  }\n  // An edit: one Undo step, then saved.\n  typed(text) { document.set(text, "Typing") }\n}\nSystem.print(Jot is Class) //> true\n```',
+        docs: '```wren\nimport "gui/toolkit" for Window\nclass Jot is Window {\n  // The file\'s content as the window opens, and content from elsewhere.\n  showFile() {\n    System.print(document.value)\n    document.onChange {|e|\n      if (!e.local) System.print(e.value)\n    }\n  }\n  // An edit: one Undo step, then saved.\n  typed(text) { document.set(text, "Typing") }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
     markEdited: method(

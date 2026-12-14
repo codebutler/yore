@@ -398,6 +398,12 @@ export class RetainedScene {
     }
   }
 
+  /** Visits every node retained in the scene, including detached subtrees. */
+  forEachRetained(visit: (node: SceneNode) => void): void {
+    this.#assertLive();
+    for (const node of this.#nodes.values()) visit(node);
+  }
+
   /** Only attached nodes participate in layout/paint/input; detached nodes are retained. */
   walk(visit: (node: SceneNode) => void): void {
     this.#assertLive();

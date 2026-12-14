@@ -5,7 +5,7 @@ import {
   blankForm,
   parseFormRecord,
   serializeForm,
-  type FormDoc,
+  type WindowDoc,
 } from "./form-model.ts";
 import {
   addCommand,
@@ -39,12 +39,12 @@ import { writeYaml } from "./project-yaml.ts";
 import { readFixtureYaml as readFile, yamlRecord, yamlRecords } from "./testing/yaml-values.ts";
 
 /** One form record's text back into a form (a project's `forms` entry). */
-function parseForm(text: string): FormDoc {
+function parseForm(text: string): WindowDoc {
   return parseFormRecord(readFile(text));
 }
 
 /** File (New, Open, Save As), View (Status Bar). */
-function fileCommands(): FormDoc {
+function fileCommands(): WindowDoc {
   let doc = blankForm();
   const add = (parent: string | null, text: string, id: string) => {
     const at = commandChildren(doc.commands, parent).length;
@@ -61,7 +61,7 @@ function fileCommands(): FormDoc {
 
 /** The same, with a toolbar, a curated title list and a popup that name
  *  commands. */
-function withReferences(): FormDoc {
+function withReferences(): WindowDoc {
   let doc = fileCommands();
   doc = setToolbar(doc, {
     entries: ["fileNew", "separator", "fileOpen", "flexible-space", "viewStatusBar"],
@@ -76,7 +76,7 @@ function withReferences(): FormDoc {
   return doc;
 }
 
-const names = (doc: FormDoc) => doc.commands.map((c) => c.name);
+const names = (doc: WindowDoc) => doc.commands.map((c) => c.name);
 
 describe("naming", () => {
   test("text words, PascalCase", () => {
@@ -119,7 +119,7 @@ describe("naming", () => {
 
   test("a taken name gets a number — controls, commands, popups and code members all count", () => {
     let doc = addControl(blankForm(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
-    doc = { ...doc, code: "class Form1 is Form {\n  help() {}\n}\n" };
+    doc = { ...doc, code: "class Window1 is Window {\n  help() {}\n}\n" };
     doc = addCommand(doc, { parent: null, index: 0, text: "button1" }).doc;
     doc = addCommand(doc, { parent: null, index: 1, text: "Help" }).doc;
     doc = addCommand(doc, { parent: null, index: 2, text: "Help" }).doc;
@@ -356,9 +356,9 @@ describe("file format", () => {
     expect(parseProject(text)).toEqual(p);
     expect(serializeForm(parseForm(serializeForm(doc)))).toBe(serializeForm(doc));
     const json = readFile(text);
-    expect(Object.keys(yamlRecords(json.forms)[0])).toEqual([
+    expect(Object.keys(yamlRecords(json.windows)[0])).toEqual([
       "id",
-      "form",
+      "window",
       "controls",
       "commands",
       "toolbar",
@@ -366,7 +366,7 @@ describe("file format", () => {
       "code",
     ]);
     // Flat, like the controls: a command names its submenu's owner.
-    const commands = yamlRecords(yamlRecords(json.forms)[0].commands);
+    const commands = yamlRecords(yamlRecords(json.windows)[0].commands);
     // The fields only when they differ from a new command's.
     expect(Object.keys(commands[0])).toEqual(["id", "name", "text"]);
     const byId = new Map(commands.map((c) => [c.id, c]));
@@ -381,10 +381,10 @@ describe("file format", () => {
     ).toEqual(["id", "parent", "name", "text", "icon", "shortcut"]);
     expect(byId.get("m_status")).toMatchObject({ toggle: true, checked: true });
     // `labels` is left out while it is the default.
-    expect(yamlRecords(json.forms)[0].toolbar).toEqual({
+    expect(yamlRecords(json.windows)[0].toolbar).toEqual({
       entries: ["fileSaveAs", "separator", "fileOpen"],
     });
-    expect(yamlRecords(json.forms)[0].popups).toEqual([
+    expect(yamlRecords(json.windows)[0].popups).toEqual([
       { id: "p_1", name: "fileMenu", items: ["fileNew", "separator"] },
     ]);
   });
@@ -419,7 +419,7 @@ describe("file format", () => {
 
   test("a default toolbar, an empty title list and no popups are left out", () => {
     const form = readFile(serializeForm(fileCommands()));
-    expect(Object.keys(form)).toEqual(["form", "controls", "commands", "code"]);
+    expect(Object.keys(form)).toEqual(["window", "controls", "commands", "code"]);
     const parsed = parseForm(serializeForm(blankForm()));
     expect(parsed.titleCommands).toEqual([]);
     expect(parsed.toolbar).toEqual({ entries: [], labels: "icons" });
@@ -428,27 +428,27 @@ describe("file format", () => {
 
   test("menus: is rejected, naming commands:", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", fileCommands())));
-    yamlRecords(json.forms)[0].menus = [];
+    yamlRecords(json.windows)[0].menus = [];
     expect(() => parseProject(writeYaml(json))).toThrow(/commands:/);
-    expect(() => parseForm(`form: { name: Form1 }\nmenus: []\n`)).toThrow(/commands:/);
+    expect(() => parseForm(`window: { name: Window1 }\nmenus: []\n`)).toThrow(/commands:/);
   });
 
   test("a command name used twice on a form is refused", () => {
     const doc = addControl(fileCommands(), "Button", { rect: { x: 0, y: 0 }, id: "c_1" }).doc;
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", doc)));
-    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "button1";
+    yamlRecords(yamlRecords(json.windows)[0].commands)[1].name = "button1";
     expect(() => parseProject(writeYaml(json))).toThrow(/named "button1"/);
-    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "bad name";
+    yamlRecords(yamlRecords(json.windows)[0].commands)[1].name = "bad name";
     expect(() => parseProject(writeYaml(json))).toThrow(/start with a lowercase letter/);
-    yamlRecords(yamlRecords(json.forms)[0].commands)[1].name = "separator";
+    yamlRecords(yamlRecords(json.windows)[0].commands)[1].name = "separator";
     expect(() => parseProject(writeYaml(json))).toThrow(/reserve/);
   });
 
   test("a bad toolbar is refused", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", withReferences())));
-    yamlRecord(yamlRecords(json.forms)[0].toolbar).labels = "text";
+    yamlRecord(yamlRecords(json.windows)[0].toolbar).labels = "text";
     expect(() => parseProject(writeYaml(json))).toThrow(/labels/);
-    yamlRecords(json.forms)[0].toolbar = { entries: "fileNew" };
+    yamlRecords(json.windows)[0].toolbar = { entries: "fileNew" };
     expect(() => parseProject(writeYaml(json))).toThrow(/entries/);
   });
 });
@@ -456,7 +456,7 @@ describe("file format", () => {
 describe("a flat list", () => {
   test("a parent that is gone or a cycle puts the command at the top", () => {
     const json = readFile(serializeProject(replaceForm(blankProject(), "f_1", fileCommands())));
-    const commands = yamlRecords(yamlRecords(json.forms)[0].commands);
+    const commands = yamlRecords(yamlRecords(json.windows)[0].commands);
     const item = (id: string) =>
       requireFixture(
         commands.find((c) => c.id === id),

@@ -99,8 +99,8 @@ go.set(true)
       // both VMs.
       const vm = await createTestVM({ thread, stdlib: true });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+        const rc = await vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onLoad {|e| System.print("load") }
 form.onUnload {|e| System.print("unload") }
 form.load()

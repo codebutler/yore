@@ -84,10 +84,13 @@ test("standalone Glyphs ships without the desktop", async () => {
 // predates measuring the floor: even with sdk/gui/toolkit.ts gone entirely
 // the graph is 611, because Glyphs genuinely uses the Skia renderer, the
 // toolkit's widgets and the window system. The bound catches a regrowth of
-// the desktop, not that floor.
-test("standalone Glyphs carries fewer than 800 files", async () => {
+// the desktop, not that floor. Measured again at 800 on 2026-12-14 (the
+// desktop-leak test above still passing): ordinary growth since 2026-12-04,
+// the last of it Form folding into Window (#2814) and the native turn watch
+// (#2811). The bound moved to 850, keeping the same headroom.
+test("standalone Glyphs carries fewer than 850 files", async () => {
   const { files } = await appGraph("glyphs", { bun: true });
-  expect(files.length).toBeLessThan(800);
+  expect(files.length).toBeLessThan(850);
 }, 60_000);
 
 // The Wrench form apps carry the Wren VM, the form runtime and the generated
@@ -115,7 +118,7 @@ for (const { id, bound } of FORM_APPS) {
     expect(main).not.toBe("");
     expect(files).toContain("shell/platforms/macos-app/runtime.ts");
     expect(files).toContain("sdk/wren/runtime/runtime.ts");
-    expect(files).toContain("sdk/wren/generated/gui/form/host.ts");
+    expect(files).toContain("sdk/wren/generated/gui/toolkit/host.ts");
     expect(leaksOf(inputs, files, main, WRENCH_DESKTOP_ONLY)).toEqual([]);
   }, 60_000);
 

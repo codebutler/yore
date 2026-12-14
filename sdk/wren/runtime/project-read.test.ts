@@ -76,7 +76,7 @@ test("the project reader has no live widget, prelude emitter or generated dispat
   expect(result.logs).toEqual([]);
   const inputs = Object.keys(strictFixture(result.metafile, "expected result.metafile").inputs);
   expect(inputs).toContain("sdk/wren/generated/designer/index.ts");
-  expect(inputs).toContain("sdk/wren/generated/gui/form/Form.ts");
+  expect(inputs).toContain("sdk/wren/generated/gui/toolkit/Window.ts");
   for (const path of inputs) {
     expect(path).not.toMatch(/sdk\/gui\/internal\/widgets\//);
     expect(path).not.toMatch(/sdk\/wren\/generated\/.*\/host\.ts$/);

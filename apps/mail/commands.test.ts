@@ -240,7 +240,7 @@ for (const route of ["compose", "reply", "send"] as const) {
     if (route === "send") buildComposeView(window, composeCallbacks);
     else buildMailView(window, callbacks).handle.setSelected("message");
     windowSystem(window).reveal(false);
-    window.setVisibility(true).activate();
+    window.visible(true).activate();
     window.flush();
     const button =
       route === "send"

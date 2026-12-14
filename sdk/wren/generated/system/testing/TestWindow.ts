@@ -8,11 +8,11 @@ import { TestDialog } from "./TestDialog.ts";
 import { TestFrame } from "./TestFrame.ts";
 import { Widget } from "../../gui/toolkit/Widget.ts";
 
-export const TestForm = defineClass("TestForm", {
+export const TestWindow = defineClass("TestWindow", {
   module: "system/testing",
-  wire: "system/testing.TestForm",
-  description: "One form of the running program, as a test reads and drives it.",
-  docs: '`form["name"]` is the named control\'s live widget. The drivers act as a\nuser would and wait until everything the event started has finished.\nClicking, typing into or otherwise driving a hidden or disabled control,\nor a control or key of a form that is not shown or of a program that has\nended, fails the test, naming it.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var form = TestRun.start()\n  form.type("entry", "milk")\n  form.click("add")\n  System.print(form["entry"].text)\n}\n```',
+  wire: "system/testing.TestWindow",
+  description: "One window of the running program, as a test reads and drives it.",
+  docs: '`win["name"]` is the named control\'s live widget. The drivers act as a\nuser would and wait until everything the event started has finished.\nClicking, typing into or otherwise driving a hidden or disabled control,\nor a control or key of a window that is not shown or of a program that has\nended, fails the test, naming it.\n\n```wren\nimport "system/testing" for TestRun\nif (false) {\n  var win = TestRun.start()\n  win.type("entry", "milk")\n  win.click("add")\n  System.print(win["entry"].text)\n}\n```',
   props: {
     name: prop(t.string, "The form's name.", {
       readOnly: true,

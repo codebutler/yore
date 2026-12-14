@@ -19,7 +19,8 @@ function pixels(value: number, positive = false): number {
 /**
  * A scrolling layout of fixed-size tiles, realized only near the viewport.
  * Content owns its appearance, focus and selection. Keep item state in the
- * model: content is disposed outside the window and built again on return.
+ * model: content is disposed outside the window and built again on return
+ * unless `onTileRecycle` is set to rebind leaving tiles in place.
  *
  * @example
  * ```wren
@@ -37,6 +38,7 @@ export class TileGrid extends Widget {
   #items: TileRecord[] = [];
   readonly #needed = new HandlerSlot<(id: string, tile: Widget) => void>();
   readonly #recycle = new HandlerSlot<(id: string, tile: Widget) => void>();
+  readonly #recycleDisposers = new WeakMap<Widget, () => void>();
   readonly #window: TileWindow<TileRecord> = new TileWindow<TileRecord>(
     this,
     () => this.#items,
@@ -47,8 +49,14 @@ export class TileGrid extends Widget {
           .h(requiredValue(this.#window.height, "tile-grid.ts: expected this.#window.height"));
         try {
           this.#needed.get()?.(record.id, tile);
-          return tile.own(dispose);
+          return tile.own(() => {
+            this.#recycleDisposers.get(tile)?.();
+            this.#recycleDisposers.delete(tile);
+            dispose();
+          });
         } catch (error) {
+          this.#recycleDisposers.get(tile)?.();
+          this.#recycleDisposers.delete(tile);
           dispose();
           throw error;
         }
@@ -64,9 +72,19 @@ export class TileGrid extends Widget {
       const handler = this.#recycle.get();
       if (!handler) return undefined;
       return (content, next, previous) => {
+        this.#recycleDisposers.get(content)?.();
+        this.#recycleDisposers.delete(content);
+        root((dispose) => {
+          try {
+            handler(next.id, content);
+            this.#recycleDisposers.set(content, dispose);
+          } catch (error) {
+            dispose();
+            throw error;
+          }
+        });
         if (previous.content === content) previous.content = null;
         next.content = content;
-        handler(next.id, content);
       };
     },
   );
@@ -157,8 +175,14 @@ export class TileGrid extends Widget {
 
   /** Rebinds a tile that left the window to a new id instead of disposing and
    * rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is
-   * available to reuse; `onTileRecycle` updates the existing tile widget in
-   * place. Set this alongside `onTileNeeded` before `keys`. */
+   * available to reuse; `onTileRecycle` runs under a fresh reactive child root
+   * owned by the tile, disposing the previous recycle's root on the next
+   * recycle and when the tile is disposed so any `bind*`, computed, or effect
+   * created in `onTileRecycle` replaces rather than stacks. Reactive effects
+   * created in `onTileNeeded` remain tied to the original id for the tile's
+   * lifetime, so a recycling program must rebind everything id-dependent in
+   * `onTileRecycle` and avoid closing `onTileNeeded` effects over the initial
+   * id. Set this alongside `onTileNeeded` before `keys`. */
   onTileRecycle(handler: (id: string, tile: Widget) => void): this {
     this.#recycle.set(handler);
     return this;

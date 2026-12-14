@@ -538,3 +538,69 @@ test("TileGrid.onTileRecycle with overscan(0) reuses tiles and disposes excess i
     mounted.dispose();
   }
 });
+
+test("TileGrid.onTileRecycle owns a fresh reactive root per recycle and disposes prior recycle effects", () => {
+  const selected = signal("");
+  const runsById = new Map<string, number>();
+  const recycledTiles: Widget[] = [];
+  const byId = new Map<string, Widget>();
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      byId.set(id, tile);
+    })
+    .onTileRecycle((id, tile) => {
+      byId.set(id, tile);
+      recycledTiles.push(tile);
+      const isSelected = computed(() => selected.get() === id);
+      tile.bindSelected(isSelected);
+      effect(() => {
+        selected.get();
+        runsById.set(id, (runsById.get(id) ?? 0) + 1);
+      });
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle-reactive");
+  try {
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 64 });
+    grid.keys(keys(100));
+    // First recycle: rows 0..2 move to rows 20..22.
+    renderer.emit({ type: "scroll", id: grid.id, top: 20 * 32, left: 0, width: 32, height: 3200 });
+    const tile = requiredFixtureValue(byId.get("20"), "expected recycled tile for 20");
+    selected.set("20");
+    expect(widgetKernel(tile).state.semantics.selected).toBe(true);
+
+    // Second recycle: same tile moves to row 50 (or one of 50..52).
+    recycledTiles.length = 0;
+    renderer.emit({ type: "scroll", id: grid.id, top: 50 * 32, left: 0, width: 32, height: 3200 });
+    const secondId = ["50", "51", "52"].find((id) => byId.get(id) === tile);
+    expect(secondId).toBeDefined();
+    if (!secondId) throw new Error("expected tile to be recycled into 50..52");
+
+    selected.set("none");
+    const runs20Before = runsById.get("20") ?? 0;
+    const runsSecondBefore = runsById.get(secondId) ?? 0;
+
+    // Selecting the old id ("20") must NOT re-run the old effect or highlight the tile.
+    selected.set("20");
+    expect(runsById.get("20")).toBe(runs20Before);
+    expect(widgetKernel(tile).state.semantics.selected).toBe(false);
+
+    // Selecting the new id updates the tile via the new recycle root's computed.
+    selected.set(secondId);
+    expect(runsById.get("20")).toBe(runs20Before);
+    expect(runsById.get(secondId)).toBeGreaterThan(runsSecondBefore);
+    expect(widgetKernel(tile).state.semantics.selected).toBe(true);
+
+    // Disposing the grid/tiles also disposes the active recycle root.
+    const runsSecondAfter = runsById.get(secondId) ?? 0;
+    grid.keys([]);
+    selected.set("other");
+    expect(runsById.get(secondId)).toBe(runsSecondAfter);
+  } finally {
+    mounted.dispose();
+  }
+});

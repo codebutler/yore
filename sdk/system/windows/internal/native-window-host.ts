@@ -767,16 +767,20 @@ export function createNativeWindowHost(
       record = created;
       records.set(win, created);
       byOs.set(os, created);
-      const mounted = render.mount(
+      // Owned before the mount, so it runs after the mount's own cleanups
+      // (a window's cleanups run newest first): the OS window closes only
+      // once its tree has let go of everything drawn on its GPU target —
+      // a painter canvas's surface and image. Closed first, the host
+      // refuses (`host has live GPU resources`) and quitting fails.
+      win.own(() => {
+        forget(created);
+      });
+      return render.mount(
         win,
         windowSystem(win).frameId(),
         os,
         placement(() => created),
       );
-      win.own(() => {
-        forget(created);
-      });
-      return mounted;
     } catch (error) {
       if (record) forget(record);
       else os.dispose();

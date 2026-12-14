@@ -140,12 +140,9 @@ Choose Europe in Layers to step through European map years. The Europe 2005 cata
 
 ## Canada street editions
 
-Choose Canada in Layers for the 2001 NTDB 1:250,000 national road network or the June 2005, January 2006 and July 2007 street networks.
+Choose Canada in Layers for the May 2001, June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
 
-- **Canada 2001** (NRCan NTDB 1:250,000): 553,675 road and limited-use segments at 1:250,000 across 981 NTS tiles, including 92,775 route-numbered highway segments and 20,814 named populated places.
-- **Canada 2005–2007** (Statistics Canada RNF): In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
-
-Adapted from Natural Resources Canada’s National Topographic Data Base and Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
+Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 
 ## France road editions
 

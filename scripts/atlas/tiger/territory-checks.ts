@@ -36,7 +36,7 @@ export function territoryExpectations(year: number): TerritoryExpectations {
     throw new Error(`${String(year)} is not a TIGER source year`);
   }
   const guamFrom: TerritoryStop =
-    year === 1992
+    year <= 1992
       ? { query: "Agana, GU", label: "Agana, GU" }
       : year === 1999
         ? { query: "Hagatn#a, GU", label: "Hagatn#a, GU" }
@@ -46,11 +46,11 @@ export function territoryExpectations(year: number): TerritoryExpectations {
       ? { query: "Tamuning, Guam", label: "Tamuning, GU" }
       : { query: "Tamuning, GU", label: "Tamuning, GU" };
   const prTo: TerritoryStop =
-    year === 1992
+    year <= 1992
       ? { query: "Bayamo]n, PR", label: "Bayamo]n, PR" }
       : { query: "Bayamón, PR", label: "Bayamón, PR" };
   const viTo: TerritoryStop =
-    year === 1992
+    year <= 1992
       ? { query: "Coral Bay subdistrict, VI", label: "Coral Bay subdistrict, VI" }
       : { query: "Coral Bay, VI", label: "Coral Bay, VI" };
 
@@ -69,7 +69,7 @@ export function territoryExpectations(year: number): TerritoryExpectations {
       [{ query: "Cruz Bay, VI", label: "Cruz Bay, VI" }, viTo],
     ],
     address:
-      year === 1992
+      year <= 1992
         ? {
             queries: ["50 Calle Fortaleza, San Juan, PR"],
             detail: "San Juan, PR 00901",

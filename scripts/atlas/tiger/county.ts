@@ -181,11 +181,14 @@ export interface ReleaseRules {
  * from geocoding", as 2006 does.
  */
 export const RELEASE_RULES: Partial<Record<Vintage, ReleaseRules>> = {
+  1990: { names: "NAM", imputeFlags: null, excludeFlag: null },
   1992: { names: "NAM", imputeFlags: null, excludeFlag: null },
   1999: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2000: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
+  2001: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2002: { names: "C", imputeFlags: ["", "0", "1"], excludeFlag: null },
   2003: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
+  2004: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
   2005: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
   2006: { names: "C", imputeFlags: ["", "0", "1", "2"], excludeFlag: "2" },
 };
@@ -273,7 +276,8 @@ export function assembleCounty(
   let region: TerritoryDatum | undefined;
   if (state === "66" || state === "69") region = "Guam1963";
   if (state === "60") region = "AmericanSamoa1962";
-  if (vintage === 1992 && (state === "72" || state === "78")) region = "PuertoRico";
+  if ((vintage === 1990 || vintage === 1992) && (state === "72" || state === "78"))
+    region = "PuertoRico";
   const shift = datumFor(vintage) === "NAD27";
   const pt = (p: [number, number]): [number, number] => {
     if (region) return territoryToNad83(region, ...p);
@@ -285,6 +289,10 @@ export function assembleCounty(
     if (byTlid.has(r.tlid)) throw new Error(`${fileName("1")}: TLID ${String(r.tlid)} filed twice`);
     byTlid.set(r.tlid, r);
   }
+  // Surviving openICPSR 1990 TGR21093.RT1 (Hardin County, KY) is missing TLIDs
+  // 34617095–34630133 that RT2/RT4 still reference; keep the 3,718 surviving
+  // chains rather than dropping the county, while failing on any other county.
+  const allowOrphanLinked = vintage === 1990 && fips === "21093";
   const linked = <T extends { tlid: number; seq: number }>(
     recs: T[],
     t: RecordType,
@@ -292,6 +300,7 @@ export function assembleCounty(
     const m = new Map<number, T[]>();
     for (const r of recs) {
       if (!byTlid.has(r.tlid)) {
+        if (allowOrphanLinked) continue;
         throw new Error(`${fileName(t)}: TLID ${String(r.tlid)} is not in ${fileName("1")}`);
       }
       const list = m.get(r.tlid);

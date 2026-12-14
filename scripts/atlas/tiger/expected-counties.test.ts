@@ -85,7 +85,7 @@ describe("expectedCounties", () => {
   test("every source year has a row, and a year with none throws", () => {
     for (const y of Object.keys(RELEASE_ROOT).map(Number) as SourceYear[])
       expect(COUNTY_CHANGES[y]).toBeDefined();
-    expect(() => countyChanges(2004 as SourceYear)).toThrow(/2004 has no county table row/);
+    expect(() => countyChanges(1995 as SourceYear)).toThrow(/1995 has no county table row/);
   });
 
   // Each shapefile year's county count is its own listing's: the counties

@@ -74,9 +74,10 @@ import {
   type GraphSource,
 } from "./graph-build.ts";
 import { STREET_DP_METERS } from "./quantize.ts";
+import { FAMILY } from "./layouts.ts";
 import type { RecordType, Vintage } from "./reader.ts";
 import { isShpYear, type ShpYear } from "./shp-years.ts";
-import { isNhpnYear, type NhpnYear } from "../nhpn/sources.ts";
+import type { NhpnYear } from "../nhpn/sources.ts";
 import {
   deflateRaw9,
   runStreetBuckets,
@@ -676,14 +677,15 @@ export class TigerDiscBuild {
       throw new Error(
         `addCounty reads TIGER record files; ${String(year)} is a draw-only build (use addAssembled)`,
       );
-    if (isShpYear(year) || isNhpnYear(year))
+    if (isShpYear(year) || !(year in FAMILY))
       throw new Error(
         `addCounty reads record files; ${String(year)} is not a record year (use addAssembled)`,
       );
+    const vintage = year as Vintage;
     const fips = state + county;
     if (this.#countyFips.includes(fips)) throw new Error(`county ${fips} added twice`);
     const a = this.clock.time("county assembly (parse + assemble + datum)", () =>
-      assembleCounty(files, year, state, county, { unknownCfcc: this.#unknown }),
+      assembleCounty(files, vintage, state, county, { unknownCfcc: this.#unknown }),
     );
     this.addAssembled(state, county, a);
   }

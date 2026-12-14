@@ -292,26 +292,26 @@
       "detail": "roads",
       "extent": "national",
       "routing": "unknown",
-      "names": "unknown",
+      "names": "no",
       "addressRanges": "no",
-      "format": "vector (version 1.2)",
-      "datum": null,
+      "format": "shapefile (version 1.2)",
+      "datum": "Arc 1960 / UTM Zone 37N",
       "availability": {
-        "state": "manual",
+        "state": "local",
         "url": "https://www.trr228db.uni-koeln.de/search/view.php?doiID=37",
-        "checked": "2026-11-24",
-        "method": "landing page 200; file download not attempted"
+        "checked": "2026-12-13",
+        "method": "local NAS copy at /Volumes/mediaz/Data/GIS/manual/kenya-hist-roads/1950-1989/Kenya_HistRoads_1950_1980_V1_2.zip (24,884,385 B, 17 entries); inspected Kenya_HistRoads_1950_1980_V1_2.dbf: 16,648 polylines (MapYear 1947–1988 across 30 distinct years; RoadName holds 3 surface/class labels, not street names), NoMapsAvailable shapefile, and Documentation_Kenya_HistRoads.pdf"
       },
-      "licence": "see landing page",
+      "licence": "CC BY 4.0",
       "evidence": [
         {
           "url": "https://www.trr228db.uni-koeln.de/search/view.php?doiID=37",
-          "note": "over 56,000 km of roads from 449 1:50,000 and 71 1:100,000 Survey of Kenya sheets"
+          "note": "over 56,000 km of roads from 449 1:50,000 and 71 1:100,000 Survey of Kenya sheets; DOI 10.5880/TRR228DB.37, CC BY 4.0"
         }
       ],
       "languages": ["en"],
       "verified": true,
-      "caveats": "Retrospective extraction, labelled by the dates of the source sheets.",
+      "caveats": "Retrospective extraction, labelled by the dates of the source sheets (MapYear 1947–1988; 4,075 Main Road - Bound Surface, 3,699 Secondary Road - Loose Surface, 8,874 Dry Weather Road/Motorable Track). RoadName field is road class, not street/route names.",
       "origin": {
         "kind": "agent",
         "region": "africa-es",

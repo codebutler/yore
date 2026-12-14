@@ -153,7 +153,7 @@ test("unpublished phase 1 editions never take effect, are never written, and nev
   }
   // 2005 keeps the First Edition's reason as its note even while unpublished.
   expect(editionCard({ map: "year", year: 2005 }, (id) => discs.status(id)).note).toBe(
-    "The 2005 First Edition survives only in a research archive that needs an account.",
+    "Atlas carries the 2005 Second Edition; the 2005 First Edition is not built as a separate disc.",
   );
 
   // The Map drop-down: the new years are dim with nothing to install (not

@@ -581,7 +581,7 @@ export const CREDITS = {
     license: "GPL-2.0-only",
     copyright: "Copyright Linus Torvalds and Linux kernel contributors",
     url: "https://github.com/joelseverin/linux",
-    sourceUrl: "https://github.com/codebutler/nix-wasm",
+    sourceUrl: "https://github.com/codebutler/yorenix",
     note: "Distributed under the GNU General Public License v2.0 with no warranty. Build derivations and kernel patches are available at the source repository.",
     licenseFiles: ["vendor/linux-wasm/LICENSE", GPL_2_FILE],
   },

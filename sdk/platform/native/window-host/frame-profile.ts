@@ -88,6 +88,11 @@ export interface NativePumpSample {
    *  distinct values over a run are the display's own present cadence, which
    *  the pump interval need not match. Null when nothing was drawn. */
   presentedAt: number | null;
+  /** The display's vsync nearest `presentedAt`, from the host's passive
+   *  display link (ms, the same clock): `presentedAt - vsyncAt` places the
+   *  present against the display. Null when nothing was drawn or the host
+   *  has no link. */
+  vsyncAt: number | null;
   /** The host's GPU time of its last timed frame (`YORE_SKIA_GPU_TIME=1`). */
   gpuFrameMs: number;
   /** The renderer's own phases for the frames drawn this pump, ms. */
@@ -276,6 +281,7 @@ export function beginNativePump(): () => void {
     nodes: 0,
     gpuLatencyMs: 0,
     presentedAt: null,
+    vsyncAt: null,
     gpuFrameMs: 0,
     render: {},
     damageFraction: null,

@@ -42,7 +42,9 @@ import {
   beginNativePump,
   nativeFrameProfileJson,
   nativePhase,
+  noteNativePump,
 } from "../../../sdk/platform/native/window-host/frame-profile.ts";
+import { createLoopTrace, nearestVsync, type LoopWaitReason } from "./loop-trace.ts";
 import { writeFileSync } from "node:fs";
 import { mimeForName } from "../../../sdk/system/files/internal/mime.ts";
 import { basename } from "node:path";
@@ -536,7 +538,14 @@ export async function runStandaloneApp(
   // Wakes the loop's idle wait for work scheduled or a window invalidated
   // while it waits (an image landing, a timer's callback).
   const wake = createLoopWake();
-  const stopScheduleWake = scheduler.onSchedule(wake.wake);
+  // `YORE_NATIVE_LOOP_TRACE=1` (loop-trace.ts): whether the idle wait was
+  // woken, so its trace can say why it ended.
+  let woken = false;
+  const wakeLoop = () => {
+    woken = true;
+    wake.wake();
+  };
+  const stopScheduleWake = scheduler.onSchedule(wakeLoop);
   const cursor = createAppCursor(app, skiaCursorDecoder(native.kit));
   // macOS's appearance (dark mode, reduced motion), read before the first
   // frame and on every pump, with the user's own choices over it.
@@ -577,7 +586,7 @@ export async function runStandaloneApp(
       console.error("[native-file-transfer]", error);
       notify(`File transfer failed: ${error instanceof Error ? error.message : String(error)}`);
     },
-    invalidated: wake.wake,
+    invalidated: wakeLoop,
   });
   const fontsReady = (roles: Parameters<UiEnvironment["services"]["fonts"]["ready"]>[0]) =>
     promiseFrom(() => {
@@ -693,12 +702,26 @@ export async function runStandaloneApp(
       },
     });
     const period = createDisplayPeriod(() => host.refreshRate());
+    const trace = createLoopTrace(app);
+    // Why the idle wait ended, for the trace: the reason its check found.
+    let idleReason: LoopWaitReason = "turn";
     // An idle loop's cheap check: the scheduler's due work runs, a measuring
     // drive steps, and the host says whether OS input or a draw waits.
     const idleCheck = () => {
       advanceScheduler();
-      if (drive?.check()) return true;
-      return scheduler.nextDue() === 0 || host.pending();
+      if (drive?.check()) {
+        idleReason = "drive";
+        return true;
+      }
+      if (scheduler.nextDue() === 0) {
+        idleReason = woken ? "wake" : "scheduled";
+        return true;
+      }
+      if (host.pending()) {
+        idleReason = woken ? "wake" : "input";
+        return true;
+      }
+      return false;
     };
     let due = performance.now();
     stopTicker();
@@ -706,6 +729,7 @@ export async function runStandaloneApp(
       // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the wait and
       // what runs during it are the sample's gap.
       const endTurn = beginNativePump();
+      trace?.turnBegin();
       // A measuring drive is input every turn while it runs.
       let busy = false;
       try {
@@ -727,18 +751,32 @@ export async function runStandaloneApp(
         nativePhase("menuBar", () => {
           menuBar?.refresh();
         });
+        // `YORE_NATIVE_FRAME_PROFILE`: the vsync nearest the last present,
+        // from the host's passive display link.
+        noteNativePump((sample) => {
+          if (sample.presentedAt)
+            sample.vsyncAt = nearestVsync(
+              app.vsyncs(32).map((each) => each.vsync),
+              sample.presentedAt,
+            );
+        });
       } finally {
         endTurn();
       }
       const nextDueMs = scheduler.nextDue();
       const now = performance.now();
       busy ||= nextDueMs === 0;
+      trace?.turnEnd(busy);
+      trace?.waitBegin();
       if (busy || LOOP_SLEEP_MS !== null) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now), busy);
+        trace?.waitEnd("paced");
         continue;
       }
       // Idle: wait for a reason to take the next turn (loop-pacing.ts).
+      woken = false;
+      idleReason = "turn";
       await waitWhileIdle({
         sleep: wake.sleep,
         check: idleCheck,
@@ -747,8 +785,10 @@ export async function runStandaloneApp(
         now: () => performance.now(),
         checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
       });
+      trace?.waitEnd(idleReason);
       due = performance.now();
     }
+    trace?.dispose();
   } finally {
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);

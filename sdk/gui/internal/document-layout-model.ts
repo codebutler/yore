@@ -93,12 +93,17 @@ export interface DocRect {
   readonly height: number;
 }
 
+/** Where each group's tab strip sits: along the top (horizontal) or left (vertical). */
+export type DocumentTabPosition = "top" | "left";
+
 /** One group's measured geometry, in client pixels. */
 export interface DocGroupRects {
   readonly group: string;
   readonly strip: DocRect;
   readonly pane: DocRect;
   readonly tabs: readonly { readonly id: string; readonly rect: DocRect }[];
+  /** Strip orientation: `"x"` (horizontal, default) or `"y"` (vertical). */
+  readonly stripAxis?: "x" | "y";
 }
 
 /** Nothing flexes: every split is a weight split. */
@@ -474,8 +479,8 @@ function contains(rect: DocRect, x: number, y: number): boolean {
 }
 
 /** The drop target under (x, y): a strip inserts before the first tab whose
- *  centre is right of the point; a pane splits toward the nearest edge when
- *  the point is within `DOC_SPLIT_BAND` of it, and joins otherwise. */
+ *  centre is past the point along its axis; a pane splits toward the nearest
+ *  edge when the point is within `DOC_SPLIT_BAND` of it, and joins otherwise. */
 export function regionAt(
   rects: readonly DocGroupRects[],
   x: number,
@@ -483,7 +488,10 @@ export function regionAt(
 ): DocDropTarget | null {
   for (const entry of rects) {
     if (!contains(entry.strip, x, y)) continue;
-    const index = entry.tabs.filter((tab) => tab.rect.left + tab.rect.width / 2 < x).length;
+    const index =
+      entry.stripAxis === "y"
+        ? entry.tabs.filter((tab) => tab.rect.top + tab.rect.height / 2 < y).length
+        : entry.tabs.filter((tab) => tab.rect.left + tab.rect.width / 2 < x).length;
     return { kind: "strip", group: entry.group, index };
   }
   for (const entry of rects) {
@@ -523,6 +531,10 @@ export function previewRect(
   const tabs = entry.tabs;
   const at = itemAt(tabs, target.index);
   const last = itemAt(tabs, tabs.length - 1);
+  if (entry.stripAxis === "y") {
+    const y = at ? at.rect.top : last ? last.rect.top + last.rect.height : entry.strip.top;
+    return { left: entry.strip.left, top: y - 1, width: entry.strip.width, height: 2 };
+  }
   const x = at ? at.rect.left : last ? last.rect.left + last.rect.width : entry.strip.left;
   return { left: x - 1, top: entry.strip.top, width: 2, height: entry.strip.height };
 }

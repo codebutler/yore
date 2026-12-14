@@ -29,7 +29,11 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       {
         options: t.optional(
           t.record(
-            { key: t.optional(t.string), persistKey: t.optional(t.string) },
+            {
+              key: t.optional(t.string),
+              persistKey: t.optional(t.string),
+              tabPosition: t.optional(t.enum(["top", "left"])),
+            },
             "DocumentLayoutOptions",
           ),
         ),
@@ -45,6 +49,15 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       {
         wren: { get: "return this.getActiveTab()", set: "this.activeTab(value)" },
         bind: "bindActiveTab",
+      },
+    ),
+    tabPosition: prop(
+      t.enum(["top", "left"]),
+      'Where each group\'s tab strip sits: `"top"` (horizontal, the default) or `"left"` (vertical along the group\'s leading edge).',
+      {
+        wren: { get: "return this.getTabPosition()", set: "this.tabPosition(value)" },
+        bind: "bindTabPosition",
+        reads: t.enum(["top", "left"]),
       },
     ),
     key: prop(t.optional(t.string), "The drag key this layout was made with.", { readOnly: true }),
@@ -105,6 +118,26 @@ export const DocumentLayout = defineClass("DocumentLayout", {
       "Follows a signal of the focused group's tab (see `activeTab`); the layout writes it back when the user activates a tab or one closes.",
       {
         wren: 'Signal.bind_(this, "activeTab", signal) {|v| this.activeTab(v) }\nreturn this',
+        fluent: true,
+      },
+    ),
+    tabPosition: method(
+      { position: t.enum(["top", "left"]) },
+      t.void,
+      'Where each group\'s tab strip sits: `"top"` (horizontal, the default) or `"left"` (vertical along the group\'s leading edge).',
+      { fluent: true, nowait: true },
+    ),
+    getTabPosition: method(
+      {},
+      t.enum(["top", "left"]),
+      'Where each group\'s tab strip sits (`"top"` or `"left"`).',
+    ),
+    bindTabPosition: method(
+      { signal: t.follows(t.enum(["top", "left"])) },
+      t.void,
+      "Follows a signal of where each group's tab strip sits (see `tabPosition`).",
+      {
+        wren: 'Signal.bind_(this, "tabPosition", signal) {|v| this.tabPosition(v) }\nreturn this',
         fluent: true,
       },
     ),

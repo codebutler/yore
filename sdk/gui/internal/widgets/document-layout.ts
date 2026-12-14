@@ -81,6 +81,7 @@ import {
   type DocSide,
   type DocTree,
   type DocumentLayoutValue,
+  type DocumentTabPosition,
   type StoredDocumentLayout,
   type StoredDocumentWindow,
 } from "../document-layout-model.ts";
@@ -116,6 +117,8 @@ export interface DocumentLayoutOptions {
   /** Store the arrangement (and its editor windows') in local storage under
    *  `yore-doc-layout.<persistKey>`. Omit to keep nothing. */
   readonly persistKey?: string;
+  /** Where each group's tab strip sits: `"top"` (default) or `"left"`. */
+  readonly tabPosition?: DocumentTabPosition;
 }
 
 /** A tab dropped here from another layout with the same key: the app moves
@@ -286,6 +289,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   readonly #stash: Box;
   readonly #value = signal<DocumentLayoutValue>(documentLayout());
   readonly #tabs = signal<readonly T[]>([]);
+  readonly #tabPosition: Signal<DocumentTabPosition>;
   #active: Signal<string | null> | null = null;
   readonly #onPaneNeeded = new HandlerSlot<(id: string) => void>();
   readonly #panes = new Map<string, PaneEntry>();
@@ -336,6 +340,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
   constructor(options: DocumentLayoutOptions = {}) {
     super("box");
     this.#options = options;
+    this.#tabPosition = signal<DocumentTabPosition>(options.tabPosition ?? "top");
     this.flexCol().minW(0).minH(0);
     this.#shellHost = new Box().flexCol().items("stretch").grow().minW(0).minH(0);
     this.#stash = new Box().absolute().inset(0).visibility("hidden").pointerEvents("none");
@@ -520,6 +525,30 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     this.own(
       effect(() => {
         this.activeTab(source.get());
+      }),
+    );
+    return this;
+  }
+
+  /** Where each group's tab strip sits: `"top"` (horizontal, the default) or
+   *  `"left"` (vertical along the group's leading edge). */
+  tabPosition(position: DocumentTabPosition): this {
+    untrack(() => {
+      this.#tabPosition.set(position);
+    });
+    return this;
+  }
+
+  /** Where each group's tab strip sits (`"top"` or `"left"`). */
+  getTabPosition(): DocumentTabPosition {
+    return untrack(() => this.#tabPosition.get());
+  }
+
+  /** Follows a signal of where each group's tab strip sits (see `tabPosition`). */
+  bindTabPosition(source: ReadSignal<DocumentTabPosition>): this {
+    this.own(
+      effect(() => {
+        this.tabPosition(source.get());
       }),
     );
     return this;
@@ -1157,6 +1186,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
       .bindActive(active)
       .bindStrong(strong)
       .bindLabel(label)
+      .bindTabPosition(this.#tabPosition)
       .onActivate((tab) => this.#applyUser(tab, (value) => activateTab(value, tab)))
       .onClose((tab) => this.#onClose.get()?.(tab))
       .onGrip((sample) => {
@@ -1340,6 +1370,7 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
           strip: frame.stripRect(),
           pane: frame.paneRect(),
           tabs: frame.tabRects(),
+          stripAxis: frame.stripAxis(),
         },
       ];
     });
@@ -1350,7 +1381,10 @@ export class DocumentLayout<T extends DocumentLayoutTab = DocumentLayoutTab> ext
     drag.rects = this.#measure();
     const own = drag.rects.find((entry) => entry.tabs.some((tab) => tab.id === drag.tab));
     if (own && own.pane.width > 0 && own.pane.height > 0)
-      drag.groupSize = { width: own.pane.width, height: own.pane.height + own.strip.height };
+      drag.groupSize =
+        own.stripAxis === "y"
+          ? { width: own.pane.width + own.strip.width, height: own.pane.height }
+          : { width: own.pane.width, height: own.pane.height + own.strip.height };
     const peer = this.#peer;
     if (peer) {
       drag.ownBounds = toDocRect(this.measure());

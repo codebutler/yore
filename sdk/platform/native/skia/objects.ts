@@ -556,7 +556,8 @@ export interface NativeSkiaWindow {
   setHitRegions(regions: readonly NativeHitRegion[]): void;
   /** Runs or pauses the window's display link: each tick for a new vsync
    *  wakes the app's native idle wait (`NativeSkiaApp.frame`). False when
-   *  the window can have no link (before macOS 14). */
+   *  the window can have no link (before macOS 14, or its OS window was
+   *  already closed natively, as a parent's close takes its children). */
   frameRate(rate: NativeFrameRate): boolean;
   /** To the Dock. Window operations are asynchronous: `poll().hidden` and the
    *  app's events follow. */

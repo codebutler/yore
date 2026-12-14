@@ -226,3 +226,30 @@ gpuTest(
     { hidden: false },
   ),
 );
+
+gpuTest("a window its parent's close took has no link, and asking says so without an error", () => {
+  const path = required(library, "loop-wait-gpu: library");
+  const { symbols } = dlopen(path, {
+    ys_app_create: { args: ["i32", "i32"], returns: "u32" },
+    ys_app_close: { args: ["u32"], returns: "i32" },
+    ys_window_create: { args: ["u32", "i32", "i32", "i32", "u32", "i32", "i32"], returns: "u32" },
+    ys_window_destroy: { args: ["u32"], returns: "i32" },
+    ys_window_frame_rate: { args: ["u32", "i32"], returns: "i32" },
+  });
+  const app = symbols.ys_app_create(0, 0);
+  expect(app).toBeGreaterThan(0);
+  try {
+    // Hidden (flag 32): a parent and a child of it.
+    const parent = symbols.ys_window_create(app, 120, 80, 32, 0, 0, 0);
+    const child = symbols.ys_window_create(app, 60, 40, 32, parent, 0, 0);
+    expect(parent).toBeGreaterThan(0);
+    expect(child).toBeGreaterThan(0);
+    // The parent's close takes the child natively, before JavaScript
+    // forgets it: a loop still asking its link gets "no link", not -1.
+    symbols.ys_window_destroy(parent);
+    expect(symbols.ys_window_frame_rate(child, 1)).toBe(0);
+    expect(symbols.ys_window_frame_rate(child, 0)).toBe(0);
+  } finally {
+    symbols.ys_app_close(app);
+  }
+});

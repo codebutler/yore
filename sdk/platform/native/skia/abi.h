@@ -594,7 +594,7 @@ YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t
 YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
 /* The window's display link: level 0 pauses it, 1 runs it at the screen's
    fastest rate. The first call makes it. Returns 1, or 0 when the window can
-   have no link (before macOS 14). */
+   have no link (before macOS 14, or one already closed natively). */
 YORE_EXPORT int ys_window_frame_rate(uint32_t w, int level) YORE_NOEXCEPT;
 /* Screen points, top-left origin. */
 YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;

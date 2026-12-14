@@ -4455,25 +4455,31 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
 /// Pauses the window's display link (`level` 0) or runs it (1) at its
 /// screen's fastest rate (`native_loop.rs`, "Frames from the display
 /// link"). The first call makes the link. 1 when the window has a link, 0
-/// when it cannot have one (before macOS 14): its frames are then the
-/// caller's to pace.
+/// when it cannot have one (before macOS 14, or a window already closed
+/// natively, as its parent's close takes a child): its frames are then the
+/// caller's to pace, and the caller's loop goes on.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
     main_autorelease(-1, || {
-        let host = get_host(w)?;
+        let Ok(host) = get_host(w) else {
+            return Ok(0);
+        };
+        let Ok(ns_window) = host.native_window() else {
+            return Ok(0);
+        };
         let mut link = host.frame_link.get();
         if link.is_null() {
             if level <= 0 {
                 return Ok(1);
             }
-            link = unsafe { super::native_loop::make_frame_link(host.native_window()?) };
+            link = unsafe { super::native_loop::make_frame_link(ns_window) };
             if link.is_null() {
                 return Ok(0);
             }
             host.frame_link.set(link);
         }
         let max_hz = unsafe {
-            let screen: *mut AnyObject = msg_send![host.native_window()?, screen];
+            let screen: *mut AnyObject = msg_send![ns_window, screen];
             if screen.is_null() {
                 0.0
             } else {

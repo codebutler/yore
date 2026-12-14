@@ -6793,11 +6793,23 @@ export class SkiaTree {
   /** Delivers the size reports the last flushes left, now rather than when
    *  the JavaScript job ends. A host that lays out and draws in one job (the
    *  native pump) calls it between layouts, so content that answers its size
-   *  is in the frame drawn at that size; otherwise the frame after. */
+   *  is in the frame drawn at that size; otherwise the frame after.
+   *
+   *  It never throws: a handler that does is reported as an uncaught error
+   *  (`reportError`, the channel a throw in the old microtask reached) and
+   *  the other reports are still delivered. The queue holds several
+   *  flushes' reports, which a throw would otherwise drop with the rest of
+   *  the batch, and the native pump calls this in the middle of a frame. */
   reportSizes(): void {
-    for (const { id, width, height } of this.#sizeReports.splice(0))
-      if (!this.stopped && this.scene.has(id) && this.scene.get(id).state.interactions.resize)
+    for (const { id, width, height } of this.#sizeReports.splice(0)) {
+      if (this.stopped || !this.scene.has(id) || !this.scene.get(id).state.interactions.resize)
+        continue;
+      try {
         this.events({ type: "resize", id, width, height });
+      } catch (error) {
+        reportError(error);
+      }
+    }
   }
 
   /** Whether each widget watching its visibility was last reported in view. */

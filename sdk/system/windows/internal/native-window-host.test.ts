@@ -1265,6 +1265,49 @@ test("maximize: a size asked for while the OS animates the zoom ends the animati
   }
 });
 
+test("a resize: a size handler that throws is reported, and the other windows and handlers go on", async () => {
+  const s = standalone();
+  const reported: unknown[] = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error: unknown) => {
+    reported.push(error);
+  };
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const widths: number[] = [];
+    const thrower = new Box().fill();
+    thrower.onResize((event) => {
+      if (event.id === thrower.id) throw new Error("size handler failed");
+    });
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(thrower).child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const heard = widths.length;
+    const failures = reported.length;
+    const framesB = osB.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(reported.length).toBeGreaterThan(failures);
+    expect(String(reported.at(-1))).toContain("size handler failed");
+    // The handler after it heard its size, and the other window drew.
+    expect(widths.length).toBe(heard + 1);
+    expect(osB.presents).toBeGreaterThan(framesB);
+  } finally {
+    globalThis.reportError = report;
+    s.dispose();
+  }
+});
+
 test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
   const s = standalone({ osFrameGestures: true });
   try {

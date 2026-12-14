@@ -20,13 +20,18 @@ const HEADED = process.env.HEADED === "1";
 const BOOT_TIMEOUT = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 3_600_000);
 const COMMAND_TIMEOUT = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 900_000);
 const PROMPT_TIMEOUT = Number(process.env.LINUX_PROMPT_TIMEOUT_MS || 180_000);
+const DESKTOP_TIMEOUT = Number(process.env.LINUX_DESKTOP_TIMEOUT_MS || 120_000);
 const SCOPE = process.env.LINUX_ACCEPTANCE_SCOPE || "full";
 const USER = `linux-177-${String(Date.now())}`;
 mkdirSync(ARTIFACTS, { recursive: true });
 
+const extraBrowserArgs = (process.env.LINUX_PERSISTENCE_BROWSER_ARGS || "")
+  .split(",")
+  .map((arg) => arg.trim())
+  .filter(Boolean);
 const browser = await chromium.launch({
   headless: !HEADED,
-  args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  args: ["--no-sandbox", "--disable-dev-shm-usage", ...extraBrowserArgs],
 });
 const context = await browser.newContext({
   viewport: { width: 1280, height: 800 },
@@ -81,7 +86,10 @@ const shot = async (name) => {
   await page.screenshot({ path: `${ARTIFACTS}/${name}.png`, fullPage: true });
 };
 async function waitForDesktop() {
-  await page.locator("#yore-taskbar").waitFor({ state: "visible", timeout: 30_000 });
+  // Background requests can keep networkidle pending and cold SW transpilation on
+  // GPU-less ARM64 runners can exceed 30s; match disc-install / linux-debian by
+  // waiting for #yore-taskbar attachment with a 120s budget.
+  await page.locator("#yore-taskbar").waitFor({ state: "attached", timeout: DESKTOP_TIMEOUT });
 }
 
 async function loadDesktop() {

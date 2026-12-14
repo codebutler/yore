@@ -58,6 +58,7 @@ jobs:
       - name: Headed install, cold-boot, rollback, mode-switch, and reset acceptance
         env:
           HEADED: "1"
+          LINUX_PERSISTENCE_BROWSER_ARGS: "--use-angle=swiftshader,--enable-unsafe-swiftshader"
           LINUX_BOOT_TIMEOUT_MS: "3600000"
           LINUX_COMMAND_TIMEOUT_MS: "900000"
           LINUX_ACCEPTANCE_SCOPE: ${{ inputs.scope || 'full' }}

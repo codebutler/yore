@@ -4589,3 +4589,47 @@ describe("removable subscriptions", () => {
     expect(list.size).toBe(0);
   });
 });
+
+test("a children patch sends a child nothing changed as the snapshot it was", () => {
+  const renderer = new RecordingRenderer();
+  const leaf = new WidgetNode("text");
+  const kept = new WidgetNode("column").append(leaf);
+  const other = new WidgetNode("text");
+  const root = new WidgetNode("column").append(kept).append(other);
+  const mounted = root.mount(renderer, "snapshot-identity");
+  const children = () => {
+    const patch = renderer.batches.flat().find((each) => each.type === "children");
+    if (patch?.type !== "children") throw new Error("no children patch");
+    renderer.batches.length = 0;
+    return patch.children;
+  };
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const first = children();
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const second = children();
+  expect(second[0]).toBe(first[0]);
+  expect(second[1]).toBe(first[1]);
+  // A change anywhere in a child's subtree makes a new snapshot of it, and
+  // of nothing beside it.
+  leaf.paint({ opacity: 0.5 });
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const third = children();
+  expect(third[0]).not.toBe(second[0]);
+  expect(third[0]?.children[0]?.state.paint.opacity).toBe(0.5);
+  expect(third[1]).toBe(second[1]);
+  // So does a change of who its children are.
+  kept.append(new WidgetNode("text"));
+  root.append(new WidgetNode("text"));
+  mounted.flush();
+  const fourth = renderer.batches
+    .flat()
+    .find((each) => each.type === "children" && each.id === root.id);
+  if (fourth?.type !== "children") throw new Error("no children patch");
+  expect(fourth.children[0]).not.toBe(third[0]);
+  expect(fourth.children[0]?.children).toHaveLength(2);
+  expect(fourth.children[1]).toBe(third[1]);
+  mounted.dispose();
+});

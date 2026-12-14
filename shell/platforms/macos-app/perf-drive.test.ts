@@ -1,7 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
-import { nativePerfDrive } from "./perf-drive.ts";
+import { nativePerfDrive, nativeWheelRecorder } from "./perf-drive.ts";
 
 const saved = { ...process.env };
 afterEach(() => {
@@ -59,4 +63,30 @@ test("input an idle check gave is the next turn's: one step per turn", () => {
   expect(t.inputs).toHaveLength(1);
   expect(drive.step()).toBe(true);
   expect(t.inputs).toHaveLength(2);
+});
+
+test("a wheel recording keeps the OS's wheels, as a stream a fling replays", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wheel-record-"));
+  const path = join(dir, "wheels.json");
+  process.env["YORE_NATIVE_WHEEL_RECORD"] = path;
+  const recorder = nativeWheelRecorder();
+  if (!recorder) throw new Error("no recorder");
+  const event = (kind: number, pinch: number) => {
+    const values = new Float64Array(16);
+    values.set([kind, 1234.5, 40, 50], 0);
+    values[10] = 0.25;
+    values[11] = -1.6;
+    values[14] = pinch;
+    return { window: null, values, text: "" } as unknown as NativeSkiaAppEvent;
+  };
+  // A pointer move and a pinch are not a scroll.
+  recorder.note([event(1, 0), event(5, 0), event(5, 1)]);
+  recorder.write();
+  try {
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual([
+      { t: 1234.5, x: 40, y: 50, dx: 0.25, dy: -1.6 },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

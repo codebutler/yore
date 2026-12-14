@@ -96,7 +96,7 @@ if (ENVIRONMENT_IS_PTHREAD) {
 
 // --pre-jses are emitted after the Module integration code, so that they can
 // refer to Module (if they choose; they can also define Module)
-// include: /tmp/tmpvi4qd9od.js
+// include: /tmp/tmpi98nttiy.js
 if (!Module["expectedDataFileDownloads"]) Module["expectedDataFileDownloads"] = 0;
 
 Module["expectedDataFileDownloads"]++;
@@ -5804,15 +5804,15 @@ Module["expectedDataFileDownloads"]++;
   });
 })();
 
-// end include: /tmp/tmpvi4qd9od.js
-// include: /tmp/tmp_yi3o3ma.js
+// end include: /tmp/tmpi98nttiy.js
+// include: /tmp/tmpj87dq3mf.js
 // All the pre-js content up to here must remain later on, we need to run
 // it.
 if ((typeof ENVIRONMENT_IS_WASM_WORKER != "undefined" && ENVIRONMENT_IS_WASM_WORKER) || (typeof ENVIRONMENT_IS_PTHREAD != "undefined" && ENVIRONMENT_IS_PTHREAD) || (typeof ENVIRONMENT_IS_AUDIO_WORKLET != "undefined" && ENVIRONMENT_IS_AUDIO_WORKLET)) Module["preRun"] = [];
 
 var necessaryPreJSTasks = Module["preRun"].slice();
 
-// end include: /tmp/tmp_yi3o3ma.js
+// end include: /tmp/tmpj87dq3mf.js
 // include: /home/runner/work/firefox-wasm/firefox-wasm/gecko.js/runtime-lifecycle.js
 // Runs inside each MODULARIZE factory, before worker allocation/instantiation.
 // Gecko has no safe synchronous XPCOM shutdown from the embedding thread. Stop
@@ -5869,14 +5869,14 @@ if (!ENVIRONMENT_IS_PTHREAD) {
 }
 
 // end include: /home/runner/work/firefox-wasm/firefox-wasm/gecko.js/runtime-lifecycle.js
-// include: /tmp/tmppctwuu8q.js
+// include: /tmp/tmp68rri75j.js
 if (!Module["preRun"]) throw "Module.preRun should exist because file support used it; did a pre-js delete it?";
 
 necessaryPreJSTasks.forEach(task => {
   if (Module["preRun"].indexOf(task) < 0) throw "All preRun tasks that exist before user pre-js code should remain after; did you replace Module or modify Module.preRun?";
 });
 
-// end include: /tmp/tmppctwuu8q.js
+// end include: /tmp/tmp68rri75j.js
 var programArgs = [];
 
 var thisProgram = "./this.program";
@@ -16042,15 +16042,15 @@ function checkIncomingModuleAPI() {
 }
 
 var ASM_CONSTS = {
-  109957736: $0 => {
+  109957608: $0 => {
     if (typeof Module !== "undefined" && typeof Module["geckoOnLocationChange"] === "function") {
       Module["geckoOnLocationChange"](UTF8ToString($0));
     }
   },
-  109957887: () => (typeof Module !== "undefined" && Module["geckoScreen"]) ? (Module["geckoScreen"].sw | 0) : 0,
-  109957993: () => (typeof Module !== "undefined" && Module["geckoScreen"]) ? (Module["geckoScreen"].sh | 0) : 0,
-  109958099: () => (typeof Module !== "undefined" && typeof Module["geckoOnPopups"] === "function") ? 1 : 0,
-  109958200: $0 => {
+  109957759: () => (typeof Module !== "undefined" && Module["geckoScreen"]) ? (Module["geckoScreen"].sw | 0) : 0,
+  109957865: () => (typeof Module !== "undefined" && Module["geckoScreen"]) ? (Module["geckoScreen"].sh | 0) : 0,
+  109957971: () => (typeof Module !== "undefined" && typeof Module["geckoOnPopups"] === "function") ? 1 : 0,
+  109958072: $0 => {
     if (typeof Module !== "undefined" && typeof Module["geckoOnNewWindow"] === "function") {
       try {
         Module["geckoOnNewWindow"]({
@@ -16060,9 +16060,9 @@ var ASM_CONSTS = {
       } catch (e) {}
     }
   },
-  109958387: () => (typeof Module !== "undefined" && typeof Module["geckoOnNewWindow"] === "function") ? 1 : 0,
-  109958491: () => (typeof Module !== "undefined" && typeof Module["geckoOnContextMenu"] === "function") ? 1 : 0,
-  109958597: $0 => {
+  109958259: () => (typeof Module !== "undefined" && typeof Module["geckoOnNewWindow"] === "function") ? 1 : 0,
+  109958363: () => (typeof Module !== "undefined" && typeof Module["geckoOnContextMenu"] === "function") ? 1 : 0,
+  109958469: $0 => {
     var s = UTF8ToString($0);
     console.log("[embed] ctxmenu " + s);
     if (typeof Module !== "undefined" && typeof Module["geckoOnContextMenu"] === "function") {
@@ -16075,7 +16075,29 @@ var ASM_CONSTS = {
       console.log("[embed] no geckoOnContextMenu");
     }
   },
-  109958927: ($0, $1, $2, $3) => {
+  109958799: ($0, $1, $2, $3, $4, $5, $6, $7) => {
+    if (typeof Module !== "undefined" && typeof Module["geckoOnImeState"] === "function") {
+      try {
+        var req = UTF8ToString($7);
+        var rect = null;
+        if ($2) {
+          rect = {};
+          rect.x = $3;
+          rect.y = $4;
+          rect.width = $5;
+          rect.height = $6;
+        }
+        var payload = {};
+        payload.editable = $0 !== 0;
+        payload.editableKind = $0 === 2 ? "password" : ($0 === 1 ? "text" : "none");
+        payload.composing = $1 !== 0;
+        payload.rect = rect;
+        if (req) payload.request = req;
+        Module["geckoOnImeState"](payload);
+      } catch (e) {}
+    }
+  },
+  109959287: ($0, $1, $2, $3) => {
     var request = UTF8ToString($0);
     var donePtr = $1;
     var resultPtr = $2;
@@ -16118,22 +16140,22 @@ var ASM_CONSTS = {
       finish();
     });
   },
-  109960072: $0 => {
+  109960432: $0 => {
     if (Module["geckoCancelPicker"]) Module["geckoCancelPicker"](UTF8ToString($0));
   },
-  109960156: $0 => {
+  109960516: $0 => {
     if (Module["geckoClosePicker"]) Module["geckoClosePicker"](UTF8ToString($0));
   },
-  109960238: $0 => {
+  109960598: $0 => {
     Module["geckoCancelSave"]?.(JSON.parse(UTF8ToString($0)).id);
   },
-  109960304: ($0, $1, $2) => {
+  109960664: ($0, $1, $2) => {
     Module["geckoSaveChunk"]?.(JSON.parse(UTF8ToString($0)).id, (growMemViews(), HEAPU8).slice($1, $1 + $2));
   },
-  109960396: $0 => {
+  109960756: $0 => {
     Module["geckoSaveError"]?.(JSON.parse(UTF8ToString($0)).id, "Could not read the completed download.");
   },
-  109960503: $0 => {
+  109960863: $0 => {
     try {
       var oc = new OffscreenCanvas(300, 150);
       var attrs = {};
@@ -16154,7 +16176,7 @@ var ASM_CONSTS = {
       return 0;
     }
   },
-  109961014: ($0, $1) => {
+  109961374: ($0, $1) => {
     var id = $1 * 4294967296 + ($0 >>> 0);
     var m = globalThis.geckoHostImgTex;
     if (!m) {
@@ -16175,20 +16197,20 @@ var ASM_CONSTS = {
     } catch (_) {}
     m.delete(id);
   },
-  109961368: ($0, $1) => {
+  109961728: ($0, $1) => {
     var id = $1 * 4294967296 + ($0 >>> 0);
     var m = globalThis.geckoHostImgTex;
     var e = m ? m.get(id) : null;
     return (e && e.ready) ? e.tex : 0;
   },
-  109961512: $0 => {
+  109961872: $0 => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(UTF8ToString($0));
       }
     } catch (e) {}
   },
-  109961648: () => (typeof wasmOffsetConverter !== "undefined")
+  109962008: () => (typeof wasmOffsetConverter !== "undefined")
 };
 
 function WasmInvoke(fp, thisPtr, argbuf, sigPtr, nparams) {

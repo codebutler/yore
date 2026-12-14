@@ -10,13 +10,13 @@ import { createHash } from "node:crypto";
 import { writeDisc } from "../../scripts/lib/write-disc.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const wrapperRef = "ef955ecc2affb8e4980644be0c396115d3eda134";
-const release = "surf-gecko-candidate-dd9faf4";
-const archiveHash = "bfb5e0407dd7f83dc4bc40180399c15694a4858e545f10b17f8df63b80888b24";
+const wrapperRef = "632f3f5d2f4306d87e14c33a7e5cd0f87c1178ea";
+const release = "surf-gecko-candidate-9c32d59";
+const archiveHash = "dd7c69a001bea434e896c13f702c7e65bf34ca8d61aff7c7b1b48de1588d1d64";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const scratch = mkdtempSync(join(tmpdir(), "yore-gecko-module-"));
-const checkout = process.argv[2] ?? join(scratch, "source");
-const archive = process.argv[3] ?? join(scratch, "engine.tar.gz");
+const checkout = process.argv[2] || join(scratch, "source");
+const archive = process.argv[3] || join(scratch, "engine.tar.gz");
 if (!process.argv[2]) {
   execFileSync("git", ["clone", "--filter=blob:none", "--sparse", "https://github.com/codebutler/firefox-wasm", checkout]);
   execFileSync("git", ["fetch", "origin", wrapperRef], { cwd: checkout });
@@ -49,7 +49,8 @@ function literal(name) {
 const pkg = join(checkout, "gecko.js");
 mkdirSync(join(pkg, "wasm"), { recursive: true });
 mkdirSync(join(pkg, "dist"), { recursive: true });
-writeFileSync(join(pkg, "wasm/gecko.js"), literal("geckosource_namespaceObject"));
+copyFileSync(join(dist, "gecko-engine.mjs"), join(pkg, "wasm/gecko-engine.mjs"));
+copyFileSync(join(dist, "gecko-pthread.mjs"), join(pkg, "dist/gecko-pthread.mjs"));
 const data = Buffer.from(literal("gecko_datainline_namespaceObject").split(",")[1], "base64");
 const assetIndex = sourceMap.sources.findIndex((name) => name.endsWith("gecko-assets.json"));
 if (assetIndex < 0) throw new Error("Missing Gecko engine sizes");
@@ -60,7 +61,6 @@ const sizes = JSON.parse(sizesSource.slice(sizesSource.indexOf("{")));
 const sizeKey = source.match(/decoder\.decode\(zst, gecko_assets_namespaceObject\.(\w+)\)/)?.[1];
 if (!sizeKey || !Number.isSafeInteger(sizes[sizeKey])) throw new Error("Missing Gecko wasm size");
 writeFileSync(join(pkg, "wasm/gecko-assets.json"), JSON.stringify({ wasmSize: sizes[sizeKey] }));
-execFileSync("bun", [join(pkg, "module-glue.mjs")]);
 // Bun migrates the pinned pnpm workspace lock, including exact transitive
 // versions. Install at the workspace root rather than resolving its ranges
 // again from the nested library package.
@@ -80,7 +80,7 @@ if (!build.success) throw new AggregateError(build.logs, "Gecko wrapper build fa
 writeFileSync(join(here, "gecko.mjs"), await build.outputs[0].text());
 copyFileSync(join(pkg, "wasm/gecko-engine.mjs"), join(here, "gecko-engine.mjs"));
 copyFileSync(join(pkg, "dist/gecko-pthread.mjs"), join(here, "gecko-pthread.mjs"));
-writeDisc(process.argv[4] ?? join(scratch, "gecko-runtime.iso"), "GECKO", {
+writeDisc(process.argv[4] || join(scratch, "gecko-runtime.iso"), "GECKO", {
   "gecko.wasm.zst": readFileSync(join(dist, "gecko.wasm.zst")),
   "gecko.data.zst": data,
 });

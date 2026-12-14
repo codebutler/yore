@@ -1,10 +1,10 @@
 {
-  "wrapperRef": "ef955ecc2affb8e4980644be0c396115d3eda134",
-  "release": "surf-gecko-candidate-dd9faf4",
-  "archiveHash": "bfb5e0407dd7f83dc4bc40180399c15694a4858e545f10b17f8df63b80888b24",
+  "wrapperRef": "632f3f5d2f4306d87e14c33a7e5cd0f87c1178ea",
+  "release": "surf-gecko-candidate-9c32d59",
+  "archiveHash": "dd7c69a001bea434e896c13f702c7e65bf34ca8d61aff7c7b1b48de1588d1d64",
   "sha256": {
-    "gecko.mjs": "3ce929fbd44f57b0a87874d0dc6476103a8c9637038814ddab04a648ab3c5963",
-    "gecko-engine.mjs": "5223e30fe42e79bfddfa8b4f95041b226b558a499dd99ac2aad6597a0601493b",
+    "gecko.mjs": "d01d1b618371b88359687464dec844419ac1a259a4609ca6855eef619f1d1981",
+    "gecko-engine.mjs": "8e153a320663895a4543ce635cebc69d6b1a21eeced85f04e0db7cbb1168175d",
     "gecko-pthread.mjs": "7f191f7a05157176a61405e1115b603cff6a52d9382765234dac05981b308a19",
     "LICENSE": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
     "LICENSE.wisp-js": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",

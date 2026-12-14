@@ -1,6 +1,7 @@
 import { requiredValue as checkedInvariant } from "../required-value.ts";
 import { ownerDbg, ownerDebugEnabled } from "../tab-routing-debug.ts";
 import { debugFlag, flagLog } from "../perf-debug.ts";
+import { noteTurn, timeTurn, turnWatching } from "../turn-watch.ts";
 import type { TextCaretStyle } from "./text-caret.ts";
 import {
   installSkiaPerformance,
@@ -701,6 +702,12 @@ const PRINT_PALETTE = printPalette();
 type ScrollOffset = { readonly left: number; readonly top: number };
 
 const NO_SCROLL: ReadonlyMap<WidgetId, ScrollOffset> = new Map();
+/** How many changed nodes a repaint's damage is still worked out from, node
+ *  by node, against the picture's snapshot. Past it the window is recorded
+ *  again in full. A windowed grid's turnover of a row or two (each tile a few
+ *  nodes, as many leaving as arriving) must fit, or every row a scroll
+ *  crosses costs a full record; the damage's area is bounded separately. */
+const SNAPSHOT_DAMAGE_CHANGES = 1024;
 
 /** A presented image's laid-out nodes as if nothing were scrolled, with each
  *  node's parent then: where a node that has since left was drawn. */
@@ -3208,7 +3215,8 @@ export class SkiaTree {
   /** What changed since `previousScene` against a snapshot of the laid-out
    *  nodes and painted extents a presented image was drawn from: every node
    *  the scene log names or whose laid-out node differs, at its old and new
-   *  extent. `null` without a log or a snapshot, or past 128 changes; a
+   *  extent. `null` without a log or a snapshot, or past
+   *  `SNAPSHOT_DAMAGE_CHANGES`; a
    *  `null` damage when an extent is unbounded or the union passes
    *  `maxArea`. The window's synchronous layout and display lists share it. */
   #snapshotDamage(
@@ -3225,7 +3233,7 @@ export class SkiaTree {
   } | null {
     const changed = this.scene.changesSince(previousScene);
     const before = snapshot?.nodes;
-    if (!changed || !snapshot || !before || !oldExtents || changed.size > 128) {
+    if (!changed || !snapshot || !before || !oldExtents || changed.size > SNAPSHOT_DAMAGE_CHANGES) {
       noteDamageDebug(
         this.scene.rootId,
         "full repaint",
@@ -6444,7 +6452,9 @@ export class SkiaTree {
     )
       this.#escalate(`${String(this.scene.size)} nodes (mode ${mode})`);
     const started = flushDebugEnabled() ? performance.now() : 0;
-    if (this.layout instanceof EngineSceneLayout) this.layout.phaseTiming = started !== 0;
+    const watching = turnWatching();
+    if (this.layout instanceof EngineSceneLayout)
+      this.layout.phaseTiming = started !== 0 || watching;
     const timed =
       mode !== "off" && this.layout instanceof EngineSceneLayout ? performance.now() : 0;
     const budget = windowBudget();
@@ -6452,7 +6462,9 @@ export class SkiaTree {
     const layoutMotion = () => this.widgetMotion.active && !this.widgetMotion.paintOnly();
     if (layoutMotion()) this.#listMotionDirect = true;
     try {
-      this.#flush(expandedOnly, motionWasActive);
+      timeTurn("layout", () => {
+        this.#flush(expandedOnly, motionWasActive);
+      });
     } finally {
       budget.end(charge);
     }
@@ -6461,6 +6473,9 @@ export class SkiaTree {
     if (!motionOnly || this.layout instanceof ThreadedSceneLayout)
       this.#listLayoutRevision = this.#layoutRevision;
     this.#flushedInputs = plainClone(inputs);
+    if (watching && this.layout instanceof EngineSceneLayout)
+      for (const [phase, value] of this.layout.lastFlushPhases ?? [])
+        noteTurn(phase.startsWith("n:") ? `layout.${phase.slice(2)}` : `layout.${phase}.ms`, value);
     if (started)
       noteFlush(
         performance.now() - started,
@@ -6518,6 +6533,11 @@ export class SkiaTree {
     // `layout` (a clock pair per measured paragraph otherwise).
     const budget = windowBudget();
     const rootId = this.scene.rootId;
+    // A document scroller's extent, which its bars are decided from.
+    const documentExtents = this.documentScrollerIds().map((id) => [
+      id,
+      this.documentScroller(id)?.scrollExtent ?? null,
+    ]);
     const environment: SceneLayoutEnvironment = {
       ...this.target.environment,
       presentationValues: () => ({
@@ -6641,13 +6661,8 @@ export class SkiaTree {
           ...this.documentScrollerIds(),
         ]),
         // What imageSize and scrollExtent answer from.
-        inputs: [
-          this.images.revision,
-          this.documentScrollerIds().map((id) => [
-            id,
-            this.documentScroller(id)?.scrollExtent ?? null,
-          ]),
-        ],
+        inputs: [this.images.revision, documentExtents],
+        extents: documentExtents,
       },
     };
     // A collapsed (shaded) window lays out twice, expanded then presented;
@@ -6739,11 +6754,16 @@ export class SkiaTree {
     };
     const timed = layoutPhaseDebugEnabled();
     const watched = flushDebugEnabled();
-    const sizesAt = timed || watched ? performance.now() : 0;
+    const turn = turnWatching();
+    const sizesAt = timed || watched || turn ? performance.now() : 0;
     if (sizes) this.#observeSizes();
     if (timed) noteLayoutPhase(this.scene.rootId, "sizes", performance.now() - sizesAt);
-    const visibilityAt = timed || watched ? performance.now() : 0;
+    const visibilityAt = timed || watched || turn ? performance.now() : 0;
     this.#observeVisibility();
+    if (turn) {
+      noteTurn("layout.observe sizes.ms", visibilityAt - sizesAt);
+      noteTurn("layout.observe visibility.ms", performance.now() - visibilityAt);
+    }
     if (timed) noteLayoutPhase(this.scene.rootId, "visibility", performance.now() - visibilityAt);
     if (watched) {
       noteFlushPhase("tree: observe sizes", visibilityAt - sizesAt);
@@ -7113,18 +7133,24 @@ export class SkiaTree {
           : 0,
     };
     if (previous.left === next.left && previous.top === next.top) return;
+    noteTurn(
+      "scroll.distance",
+      Math.abs(next.top - previous.top) + Math.abs(next.left - previous.left),
+    );
     this.scrollOffsets.set(id, next);
     // Virtualized views replace their visible children in the scroll handler.
     // Let that mutation precede layout instead of placing the old children at
     // the new offset first. Geometry reads inside a handler still flush lazily.
     try {
-      this.events({
-        type: "scroll",
-        id,
-        ...next,
-        width: metrics.scrollWidth,
-        height: metrics.scrollHeight,
-      });
+      timeTurn("scroll", () =>
+        this.events({
+          type: "scroll",
+          id,
+          ...next,
+          width: metrics.scrollWidth,
+          height: metrics.scrollHeight,
+        }),
+      );
     } finally {
       if (!this.stopped) {
         this.flush();
@@ -7468,11 +7494,28 @@ function stageSliderSnapshot(
       state = { ...state, control, semantics };
     }
   }
-  return {
-    ...snapshot,
-    state,
-    children: snapshot.children.map((child) => stageSliderSnapshot(child, acceptedState, fresh)),
-  };
+  const children = sameOrMapped(snapshot.children, (child) =>
+    stageSliderSnapshot(child, acceptedState, fresh),
+  );
+  // An untouched subtree stays the object it was: the scene knows it by that.
+  return state === snapshot.state && children === snapshot.children
+    ? snapshot
+    : { ...snapshot, state, children };
+}
+
+/** `items` mapped, or `items` itself when the map changed none of them. */
+function sameOrMapped<T>(items: readonly T[], map: (item: T) => T): readonly T[] {
+  let mapped: T[] | null = null;
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index] as T;
+    const next = map(item);
+    if (mapped) mapped.push(next);
+    else if (next !== item) {
+      mapped = items.slice(0, index);
+      mapped.push(next);
+    }
+  }
+  return mapped ?? items;
 }
 
 function stageCheckSnapshot(
@@ -7492,11 +7535,12 @@ function stageCheckSnapshot(
         semantics: { ...snapshot.state.semantics, checked: accepted?.semantics.checked ?? checked },
       }
     : snapshot.state;
-  return {
-    ...snapshot,
-    state,
-    children: snapshot.children.map((child) => stageCheckSnapshot(child, acceptedState)),
-  };
+  const children = sameOrMapped(snapshot.children, (child) =>
+    stageCheckSnapshot(child, acceptedState),
+  );
+  return state === snapshot.state && children === snapshot.children
+    ? snapshot
+    : { ...snapshot, state, children };
 }
 
 function snapshotScrollOffsets(
@@ -7782,10 +7826,49 @@ export class SkiaWidgetRenderer
    * visual bug, an extra frame is only cost.
    */
   apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
+    noteTurn("apply.patches", patches.length);
+    return timeTurn("apply", () => this.#apply(tree, patches));
+  }
+
+  #apply(tree: SkiaTree, patches: readonly RenderPatch[]): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     const debug = applyDebugEnabled();
     const started = debug ? performance.now() : 0;
-    const inserted = patches.flatMap((patch) => (patch.type === "children" ? patch.children : []));
+    // A children patch re-sends every child its parent keeps. One the scene
+    // was last realized from, object for object, and still shows is as this
+    // tree admitted it: nothing below is asked of it again (a windowed grid
+    // keeps hundreds of tiles each time a row turns over).
+    const attachedNow = new Map<WidgetId, boolean>();
+    const attached = (id: WidgetId): boolean => {
+      const cached = attachedNow.get(id);
+      if (cached !== undefined) return cached;
+      const parent = tree.scene.has(id) ? tree.scene.get(id).parent : null;
+      const answer = id === tree.scene.rootId || (parent !== null && attached(parent));
+      attachedNow.set(id, answer);
+      return answer;
+    };
+    // Kept means in place through the whole batch: under the same parent,
+    // which no other patch of the batch gives children, and not let go of.
+    const kept = new Set<RenderSnapshot>();
+    const childPatches = new Map<WidgetId, number>();
+    const letGo = new Set<WidgetId>();
+    for (const patch of patches)
+      if (patch.type === "children")
+        childPatches.set(patch.id, (childPatches.get(patch.id) ?? 0) + 1);
+      else if (patch.type === "release" || patch.type === "dispose") letGo.add(patch.id);
+    for (const patch of patches)
+      if (patch.type === "children" && childPatches.get(patch.id) === 1)
+        for (const child of patch.children)
+          if (
+            tree.scene.holds(child) &&
+            tree.scene.get(child.id).parent === patch.id &&
+            !letGo.has(child.id) &&
+            attached(child.id)
+          )
+            kept.add(child);
+    const arriving = (patch: Extract<RenderPatch, { type: "children" }>) =>
+      kept.size ? patch.children.filter((child) => !kept.has(child)) : patch.children;
+    const inserted = patches.flatMap((patch) => (patch.type === "children" ? arriving(patch) : []));
     requireSkiaSnapshots(
       inserted,
       "inserted-subtree",
@@ -7803,17 +7886,8 @@ export class SkiaWidgetRenderer
     // change log names its root, but descendants' image, mask and media
     // leases were released while it was away from this window.
     const reattached = new Set<WidgetId>();
-    const priorAttachment = new Map<WidgetId, boolean>();
-    const wasAttached = (id: WidgetId): boolean => {
-      const cached = priorAttachment.get(id);
-      if (cached !== undefined) return cached;
-      const parent = tree.scene.has(id) ? tree.scene.get(id).parent : null;
-      const attached = id === tree.scene.rootId || (parent !== null && wasAttached(parent));
-      priorAttachment.set(id, attached);
-      return attached;
-    };
     const findReattached = (snapshot: RenderSnapshot): void => {
-      if (!wasAttached(snapshot.id)) {
+      if (!attached(snapshot.id)) {
         reattached.add(snapshot.id);
         return;
       }
@@ -7822,7 +7896,12 @@ export class SkiaWidgetRenderer
     for (const snapshot of inserted) findReattached(snapshot);
     patches = patches.map((patch): RenderPatch => {
       if (patch.type === "children")
-        return { ...patch, children: patch.children.map(copyWindowFramePaperSnapshot) };
+        return {
+          ...patch,
+          children: patch.children.map((child) =>
+            kept.has(child) ? child : copyWindowFramePaperSnapshot(child),
+          ),
+        };
       if (patch.type === "content" && "windowPaper" in patch.changes) {
         const { windowPaper, ...changes } = patch.changes;
         return {
@@ -7847,7 +7926,7 @@ export class SkiaWidgetRenderer
       for (const child of snapshot.children) collectKinds(child);
     };
     for (const patch of patches)
-      if (patch.type === "children") for (const child of patch.children) collectKinds(child);
+      if (patch.type === "children") for (const child of arriving(patch)) collectKinds(child);
     for (const patch of patches) {
       if (
         patch.type === "content" &&
@@ -7872,7 +7951,7 @@ export class SkiaWidgetRenderer
       }
       if (patch.type === "layout") validateGridAutoFillLayoutInput(patch.changes);
       if (patch.type === "children")
-        for (const child of patch.children) {
+        for (const child of arriving(patch)) {
           validateGridAutoFillSnapshot(child);
           validateSkiaWindowPaperScope(child, tree.scene.rootId);
         }
@@ -7898,6 +7977,7 @@ export class SkiaWidgetRenderer
     for (const patch of patches) {
       if (patch.type === "children") {
         const children = patch.children.map((child) => {
+          if (kept.has(child)) return child;
           const collect = (snapshot: RenderSnapshot): void => {
             kinds.set(snapshot.id, snapshot.kind);
             for (const nested of snapshot.children) collect(nested);
@@ -7988,7 +8068,9 @@ export class SkiaWidgetRenderer
       (progressBefore.size === 0 && insertedStart === undefined) ||
       !sliderStaging.patches.some(progressRelevant)
     ) {
-      tree.scene.apply(sliderStaging.patches);
+      timeTurn("apply.scene", () => {
+        tree.scene.apply(sliderStaging.patches);
+      });
     } else {
       const needsFreshStart =
         insertedStart !== undefined ||
@@ -8047,16 +8129,22 @@ export class SkiaWidgetRenderer
       };
       for (const id of reattached) include(id);
     }
-    tree.syncImages(changed);
+    timeTurn("apply.images", () => {
+      tree.syncImages(changed);
+    });
     if (debug)
       console.info(
         `[skia-apply] window #${String(tree.scene.rootId)}: ${String(patches.length)} patches, ` +
           `${String(changed?.size ?? "full")}/${String(tree.scene.size)} touched, ` +
           `${(performance.now() - started).toFixed(1)} ms through resource sync`,
       );
-    tree.reconcileScrollOffsets();
+    timeTurn("apply.scroll", () => {
+      tree.reconcileScrollOffsets();
+    });
     if (treeStopped(tree)) return true;
-    this.#reconcileInput(tree);
+    timeTurn("apply.input", () => {
+      this.#reconcileInput(tree);
+    });
     this.#reconcileFileDrag(tree, patches);
     if (paperAppearanceChanged && !treeStopped(tree)) tree.invalidate();
     return (
@@ -8202,6 +8290,9 @@ export class SkiaWidgetRenderer
     for (const patch of patches) {
       if (patch.type === "children") {
         const children = patch.children.map((child) => {
+          // The scene's own subtree, object for object: no slider is in it
+          // (a staged slider is never the object the widget sent).
+          if (tree.scene.holds(child)) return child;
           const collect = (snapshot: RenderSnapshot): void => {
             kinds.set(snapshot.id, snapshot.kind);
             for (const nested of snapshot.children) collect(nested);
@@ -10751,8 +10842,10 @@ export class SkiaWidgetRenderer
 
   #hit(tree: SkiaTree, x: number, y: number): WidgetId | null {
     if (!tree.visible) return null;
-    tree.flush();
-    return this.#pointHit(tree, x - tree.left, y - tree.top, false);
+    timeTurn("hit.flush", () => {
+      tree.flush();
+    });
+    return timeTurn("hit", () => this.#pointHit(tree, x - tree.left, y - tree.top, false));
   }
 
   #presentationHit(tree: SkiaTree, x: number, y: number): WidgetId | null {
@@ -11275,10 +11368,21 @@ export class SkiaWidgetRenderer
     return result.response;
   }
 
+  /** The part of a pixel each tree's pixel wheels have yet to scroll. */
+  readonly #wheelCarry = new WeakMap<SkiaTree, { x: number; y: number }>();
+
   /** Returns whether widget handling or default scrolling consumed the sample.
    *  Rich-text and code-editor viewports scroll inside their capability;
    *  every other scroller is the shared scroll policy's. */
   wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
+    noteTurn(
+      "wheel.deltaY",
+      Math.abs(sample.deltaY) * (sample.unit === "line" ? (sample.lineStep ?? 16) : 1),
+    );
+    return timeTurn("wheel", () => this.#wheel(tree, sample));
+  }
+
+  #wheel(tree: SkiaTree, sample: SkiaWheelSample): boolean {
     if (tree.stopped) throw new Error("Skia tree is unmounted");
     if (![sample.x, sample.y, sample.deltaX, sample.deltaY].every(Number.isFinite))
       throw new Error("Wheel values must be finite");
@@ -11341,14 +11445,38 @@ export class SkiaWidgetRenderer
     }
     // Which scroller takes the rest, and how far, is the shared scroll
     // policy's (#1505); this tree only reports and realizes offsets.
-    return tree.inputs.wheel({
-      id: hit,
-      deltaX: sample.deltaX,
-      deltaY: sample.deltaY,
-      unit,
-      ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
-      modifiers: keys,
-    });
+    // A wheel that reports pixels, or parts of a line (a trackpad), scrolls
+    // by whole backing pixels, as a browser's compositor does: a scroll by
+    // part of a pixel cannot move the pixels already drawn
+    // (`scroll-shift.ts`), so every frame of a fling drew the whole window
+    // again. What is left over is carried to the next wheel, so slow
+    // scrolling still adds up; turning round drops it.
+    const step = unit === "pixel" ? 1 : unit === "line" ? sample.lineStep : undefined;
+    // A zoom wheel (Ctrl) is the host's, and scrolls nothing here.
+    if (step === undefined || keys.ctrl)
+      return tree.inputs.wheel({
+        id: hit,
+        deltaX: sample.deltaX,
+        deltaY: sample.deltaY,
+        unit,
+        ...(sample.lineStep === undefined ? {} : { lineStep: sample.lineStep }),
+        modifiers: keys,
+      });
+    const scale = tree.target.scale,
+      carry = this.#wheelCarry.get(tree) ?? { x: 0, y: 0 };
+    const whole = (delta: number, axis: "x" | "y") => {
+      if (delta === 0) return 0;
+      const wanted = delta * step + (Math.sign(carry[axis]) === Math.sign(delta) ? carry[axis] : 0);
+      const moved = Math.trunc(wanted * scale + Math.sign(wanted) * 1e-6) / scale;
+      carry[axis] = wanted - moved;
+      return moved;
+    };
+    const deltaX = whole(sample.deltaX, "x"),
+      deltaY = whole(sample.deltaY, "y");
+    this.#wheelCarry.set(tree, carry);
+    // Still short of a pixel: taken, and owed.
+    if (deltaX === 0 && deltaY === 0) return true;
+    return tree.inputs.wheel({ id: hit, deltaX, deltaY, unit: "pixel", modifiers: keys });
   }
 
   #sliderPoint(tree: SkiaTree, id: WidgetId, sample: { readonly x: number; readonly y: number }) {

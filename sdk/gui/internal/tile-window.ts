@@ -2,6 +2,7 @@
 // content and its lifetime policy; this controller owns only placement frames.
 import { uniformWindow } from "./row-window.ts";
 import { untrack } from "../../std/signal.ts";
+import { noteTurn, timeTurn } from "../../platform/turn-watch.ts";
 import { widgetKernel } from "./widget-kernel-access.ts";
 import { Box } from "./widgets/box.ts";
 import { requiredItem } from "../../std/array.ts";
@@ -11,6 +12,22 @@ import type { Widget } from "./widgets/widget.ts";
  *  icon takes 2–3 frames to arrive, so a fling faster than the fixed overscan
  *  would otherwise show tiles before their icons. */
 const LEAD_STEPS = 4;
+
+/** How many rows of tiles outside the viewport one render builds. The rest
+ *  of the overscan and lead follow in later renders, a turn apart: a scroll
+ *  that jumps a viewport then builds what it shows in its own turn and
+ *  prefetches around it afterwards, and a steady scroll (a row or two a
+ *  frame) still prefetches as fast as it moves. */
+const PREFETCH_ROWS = 2;
+
+/** How many rows of tiles that left the window one render disposes. A jump
+ *  leaves a viewport of them behind; the rest stay, out of view, for the
+ *  renders that follow. */
+const RETIRE_ROWS = 4;
+
+/** How long after a render the next one builds and retires what it left: a
+ *  scroll's next step comes sooner and does it on its way. */
+const FOLLOW_UP_MS = 40;
 
 export interface TileFrame<T> {
   frame: Box;
@@ -45,6 +62,8 @@ export class TileWindow<T> {
   #lead = 0;
   #leadDown = true;
   #lastTop: number | null = null;
+  /** The render that builds the prefetch rows the last one left out. */
+  #more: ReturnType<typeof setTimeout> | null = null;
   constructor(
     readonly host: Widget,
     readonly items: () => readonly T[],
@@ -92,6 +111,8 @@ export class TileWindow<T> {
     this.rowHeight = this.height === null ? 32 : this.height + this.gap;
     this.#lead = 0;
     this.#lastTop = null;
+    if (this.#more !== null) clearTimeout(this.#more);
+    this.#more = null;
   }
 
   #remove(entry: TileFrame<T>): void {
@@ -103,7 +124,9 @@ export class TileWindow<T> {
   render(): void {
     // A caller's reactive effect must not subscribe to the content factory.
     untrack(() => {
-      this.#render();
+      timeTurn("tiles", () => {
+        this.#render();
+      });
     });
   }
 
@@ -139,32 +162,71 @@ export class TileWindow<T> {
     const end = Math.min(items.length, range.end * columns);
     const retained = new Map<number, TileFrame<T>>();
     const held: TileFrame<T>[] = [];
+    // Tiles that left the window and wait for a later render to dispose
+    // them. One whose record is no longer the model's goes at once.
+    const leaving: TileFrame<T>[] = [];
+    // A window with no overscan keeps exactly what it shows.
+    let retire = this.overscan ? RETIRE_ROWS * columns : Infinity;
     for (const entry of this.frames) {
       if (entry.frame.lifecycle === "disposed") continue;
       const current = items[entry.index] === entry.record;
       if (current && entry.index >= start && entry.index < end) retained.set(entry.index, entry);
       else if (current && this.#held.has(entry.record)) held.push(entry);
-      else this.#remove(entry);
+      else if (current && retire <= 0) leaving.push(entry);
+      else {
+        retire--;
+        noteTurn("tiles.disposed");
+        this.#remove(entry);
+      }
     }
+    // Never more waiting than the window itself holds: a long fling leaves
+    // a viewport behind on every step.
+    while (leaving.length > end - start) {
+      const entry = leaving.shift();
+      if (!entry) break;
+      noteTurn("tiles.disposed");
+      this.#remove(entry);
+    }
+    noteTurn("tiles.kept", retained.size);
     this.frames = [];
     const indexes = Array.from({ length: end - start }, (_, i) => start + i);
+    // How far a tile's row is outside the viewport: 0 in view, positive
+    // below, negative above.
+    const outside = (index: number) => {
+      const top = this.inset + Math.floor(index / columns) * this.rowHeight;
+      const below = top - (this.scrollTop + this.viewportHeight);
+      if (below >= 0) return below + 1;
+      const above = this.scrollTop - (top + (this.height ?? this.rowHeight));
+      return above >= 0 ? -(above + 1) : 0;
+    };
+    let prefetch = Infinity;
     if (this.overscan !== null) {
       // Request visible resources before the prefetch rows, including when
-      // scrolling upward into a previously unrealized range.
-      const visible = (index: number) => {
-        const top = this.inset + Math.floor(index / columns) * this.rowHeight;
-        return (
-          top < this.scrollTop + this.viewportHeight &&
-          top + (this.height ?? this.rowHeight) > this.scrollTop
-        );
+      // scrolling upward into a previously unrealized range; then the rows
+      // the scroll is heading for, nearest first.
+      const order = (index: number) => {
+        const distance = outside(index);
+        if (distance === 0) return 0;
+        const ahead = distance > 0 === this.#leadDown;
+        return Math.abs(distance) + (ahead ? 0 : 1e9);
       };
-      indexes.sort((a, b) => Number(visible(b)) - Number(visible(a)) || a - b);
+      const rank = new Map(indexes.map((index) => [index, order(index)]));
+      indexes.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0) || a - b);
+      prefetch = PREFETCH_ROWS * columns;
     }
+    let deferred = 0;
     for (const index of indexes) {
       const record = requiredItem(items, index);
       let entry = retained.get(index);
       if (!entry) {
-        const content = this.make(record);
+        if (prefetch !== Infinity && outside(index) !== 0) {
+          if (prefetch <= 0) {
+            deferred++;
+            continue;
+          }
+          prefetch--;
+        }
+        const content = timeTurn("tiles.make", () => this.make(record));
         const frame = new Box().absolute().w(this.width).child(content);
         frame.onResize((event) => {
           if (
@@ -186,6 +248,21 @@ export class TileWindow<T> {
     for (const entry of held) {
       this.#place(entry, columns);
       this.frames.push(entry);
+    }
+    for (const entry of leaving) {
+      // Where its index is under the columns of now, out of view.
+      this.#place(entry, columns);
+      this.frames.push(entry);
+    }
+    if (this.#more !== null) clearTimeout(this.#more);
+    this.#more = null;
+    if (deferred || leaving.length) {
+      noteTurn("tiles.deferred", deferred);
+      noteTurn("tiles.leaving", leaving.length);
+      this.#more = setTimeout(() => {
+        this.#more = null;
+        this.render();
+      }, FOLLOW_UP_MS);
     }
   }
 

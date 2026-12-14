@@ -1736,6 +1736,9 @@ pub(crate) struct MetalHost {
     parked_at: Cell<f64>,
     hit_regions: RefCell<Vec<HitRegion>>,
     state: RefCell<HostState>,
+    /// Its display link (`native_loop.rs`, retained), made on the first
+    /// `ys_window_frame_rate`; null until then, or when the view has none.
+    frame_link: Cell<*mut AnyObject>,
 }
 
 impl MetalHost {
@@ -1947,6 +1950,7 @@ impl MetalHost {
         }
         autoreleasepool(|_| {
             self.app.forget_resize(self);
+            unsafe { super::native_loop::drop_frame_link(self.frame_link.replace(ptr::null_mut())) };
             let children: Vec<Rc<MetalHost>> = self
                 .children
                 .borrow_mut()
@@ -2399,6 +2403,7 @@ fn make_window(
         animation: Cell::new(0),
         parked_at: Cell::new(0.0),
         hit_regions: RefCell::new(Vec::new()),
+        frame_link: Cell::new(ptr::null_mut()),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
             ..HostState::default()
@@ -4443,6 +4448,40 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
             6 => require(unsafe { SDL_RaiseWindow(window) }, sdl_error())?,
             _ => return Err("unknown window operation".to_string()),
         }
+        Ok(1)
+    })
+}
+
+/// Pauses the window's display link (`level` 0) or runs it (1) at its
+/// screen's fastest rate (`native_loop.rs`, "Frames from the display
+/// link"). The first call makes the link. 1 when the window has a link, 0
+/// when it cannot have one (before macOS 14): its frames are then the
+/// caller's to pace.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_window_frame_rate(w: u32, level: c_int) -> c_int {
+    main_autorelease(-1, || {
+        let host = get_host(w)?;
+        let mut link = host.frame_link.get();
+        if link.is_null() {
+            if level <= 0 {
+                return Ok(1);
+            }
+            link = unsafe { super::native_loop::make_frame_link(host.native_window()?) };
+            if link.is_null() {
+                return Ok(0);
+            }
+            host.frame_link.set(link);
+        }
+        let max_hz = unsafe {
+            let screen: *mut AnyObject = msg_send![host.native_window()?, screen];
+            if screen.is_null() {
+                0.0
+            } else {
+                let fps: isize = msg_send![screen, maximumFramesPerSecond];
+                fps as f64
+            }
+        };
+        unsafe { super::native_loop::set_frame_link_rate(link, level, max_hz) };
         Ok(1)
     })
 }

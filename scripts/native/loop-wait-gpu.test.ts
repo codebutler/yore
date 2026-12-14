@@ -175,3 +175,54 @@ gpuTest(
     { hidden: false },
   ),
 );
+
+gpuTest(
+  "a running display link's tick ends the wait, once a vsync; a paused link sleeps",
+  withWindow(
+    (wait, app, window) => {
+      expect(window.frameRate("running")).toBe(true);
+      const start = app.frame().generation;
+      let previous = start;
+      for (let index = 0; index < 10; index++) {
+        const woke = wait(200);
+        // Each wait ends for a tick, within a display interval or two.
+        expect(woke.result).toBe(1);
+        expect(woke.ms).toBeLessThan(40);
+        const tick = app.frame();
+        expect(tick.generation).toBeGreaterThan(previous);
+        // The tick's target is the vsync its frame would be shown at.
+        expect(tick.target).toBeGreaterThan(tick.vsync);
+        expect(tick.target - tick.vsync).toBeLessThan(40);
+        previous = tick.generation;
+      }
+      expect(previous - start).toBeGreaterThanOrEqual(10);
+      expect(window.frameRate("paused")).toBe(true);
+      // A tick that came as it paused may still end one wait.
+      wait(50);
+      const paused = app.frame().generation;
+      const asleep = wait(150);
+      expect(asleep.result).toBe(0);
+      expect(app.frame().generation).toBe(paused);
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest(
+  "a minimized window's link does not tick",
+  withWindow(
+    (wait, app, window) => {
+      window.minimize();
+      const deadline = performance.now() + 2000;
+      while (!window.poll().hidden && performance.now() < deadline) wait(20);
+      expect(window.frameRate("running")).toBe(true);
+      wait(50);
+      const before = app.frame().generation;
+      wait(150);
+      wait(150);
+      expect(app.frame().generation).toBe(before);
+      window.frameRate("paused");
+    },
+    { hidden: false },
+  ),
+);

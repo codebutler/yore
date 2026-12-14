@@ -495,9 +495,15 @@ YORE_EXPORT int ys_loop_uninstall(void) YORE_NOEXCEPT;
 /* The idle wait's counters as doubles: waits, ended by the descriptor, by the
    timeout, by input, wakes slept through, ms asleep, calls into JavaScript
    refused inside the wait, waits that ended before sleeping for input already
-   queued, and 1 while the runtime's idle wait is ys_loop_wait. Returns how
-   many it wrote. */
+   queued, 1 while the runtime's idle wait is ys_loop_wait, display-link ticks
+   received, and waits that ended for a tick. Returns how many it wrote. */
 YORE_EXPORT int ys_loop_stats(double *out, size_t bytes) YORE_NOEXCEPT;
+/* The newest tick of the windows' display links (ys_window_frame_rate) as
+   doubles: its generation (it moves once per new vsync), its vsync and its
+   target (ms, CACurrentMediaTime clock), and 1 while a window owes the frame
+   of a held resize (no tick comes until it is drawn). The idle wait returns
+   for each new generation once. Returns how many it wrote. */
+YORE_EXPORT int ys_loop_frame(double *out, size_t bytes) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */
@@ -586,6 +592,10 @@ YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t
                                           const int32_t *kinds, size_t kindBytes) YORE_NOEXCEPT;
 /* op: 0 minimize, 1 maximize, 2 restore, 3 raise, 4 show, 5 hide, 6 focus. */
 YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
+/* The window's display link: level 0 pauses it, 1 runs it at the screen's
+   fastest rate. The first call makes it. Returns 1, or 0 when the window can
+   have no link (before macOS 14). */
+YORE_EXPORT int ys_window_frame_rate(uint32_t w, int level) YORE_NOEXCEPT;
 /* Screen points, top-left origin. */
 YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
 YORE_EXPORT int ys_window_animate_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;

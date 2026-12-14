@@ -1101,6 +1101,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_loop_frame",
+      "symbol": "ys_loop_frame",
+      "params": ["mutable-bytes"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_loop_wait",
       "symbol": "ys_loop_wait",
       "params": ["i32", "f64"],
@@ -1139,6 +1145,12 @@
     {
       "name": "sc_ys_window_op",
       "symbol": "ys_window_op",
+      "params": ["u32", "i32"],
+      "returns": "i32"
+    },
+    {
+      "name": "sc_ys_window_frame_rate",
+      "symbol": "ys_window_frame_rate",
       "params": ["u32", "i32"],
       "returns": "i32"
     },

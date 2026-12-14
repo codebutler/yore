@@ -329,6 +329,9 @@ export interface NativeScreenRect {
   readonly height: number;
 }
 // SDL_HitTestResult order.
+/** `ys_window_frame_rate`'s levels, by index. */
+const FRAME_RATES: readonly NativeFrameRate[] = ["paused", "running"];
+
 const HIT_REGION_KINDS: readonly NativeHitRegionKind[] = [
   "normal",
   "drag",
@@ -385,9 +388,12 @@ export interface NativeSkiaApp {
   mediaNow(): number;
   /** Makes the main thread's idle wait the native one
    *  (`YORE_NATIVE_LOOP=appkit`): the runtime sleeps in AppKit's run loop,
-   *  and `wake` runs when input arrives while it sleeps. Throws, saying why,
+   *  and `wake` runs when input arrives while it sleeps, or a window's
+   *  display link ticks (`NativeSkiaWindow.frameRate`). Throws, saying why,
    *  when the runtime has no idle-wait hook (a stock Bun). */
   installLoopWait(wake: () => void): NativeLoopWait;
+  /** The newest tick of the windows' display links (`frameRate`). */
+  frame(): NativeFrameTick;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -434,7 +440,28 @@ export interface NativeLoopStats {
    *  wait failed and gave it back (the runtime then waits in its own kqueue,
    *  so the loop must poll again). */
   readonly installed: boolean;
+  /** Display-link ticks received (every window's), and waits that ended
+   *  for one. */
+  readonly ticks: number;
+  readonly tickWakes: number;
 }
+
+/** The newest display-link tick (`NativeSkiaApp.frame`). `generation` moves
+ *  once per new vsync (ticks of several windows for one vsync are one);
+ *  `vsync` is the refresh it ticked for and `target` the one a frame drawn
+ *  now is shown at (ms, the media clock; 0 before the first tick). `held`:
+ *  a window owes the frame of a held resize, and no tick comes until that
+ *  frame is drawn. */
+export interface NativeFrameTick {
+  readonly generation: number;
+  readonly vsync: number;
+  readonly target: number;
+  readonly held: boolean;
+}
+
+/** Whether a window's display link runs (`NativeSkiaWindow.frameRate`),
+ *  and then at the screen's fastest rate (ProMotion's 120 Hz). */
+export type NativeFrameRate = "paused" | "running";
 
 /** One vsync of the passive display link (`NativeSkiaApp.vsyncs`). */
 export interface NativeVsync {
@@ -527,6 +554,10 @@ export interface NativeSkiaWindow {
   /** Where SDL's hit test sends a press: a drag region moves the window, a
    *  resize edge resizes it; first match wins, normal elsewhere. */
   setHitRegions(regions: readonly NativeHitRegion[]): void;
+  /** Runs or pauses the window's display link: each tick for a new vsync
+   *  wakes the app's native idle wait (`NativeSkiaApp.frame`). False when
+   *  the window can have no link (before macOS 14). */
+  frameRate(rate: NativeFrameRate): boolean;
   /** To the Dock. Window operations are asynchronous: `poll().hidden` and the
    *  app's events follow. */
   minimize(): void;
@@ -2283,6 +2314,12 @@ export function createNativeSkiaFromBindings(
         });
         status(s.ys_window_set_hit_regions(h, rects, rects, kinds, kinds));
       },
+      frameRate(rate) {
+        assertWindow();
+        const result = s.ys_window_frame_rate(h, FRAME_RATES.indexOf(rate));
+        status(result);
+        return result === 1;
+      },
       minimize() {
         windowOp(0);
       },
@@ -2628,6 +2665,7 @@ export function createNativeSkiaFromBindings(
     const statusValues = new Float64Array(3);
     // As many pairs as the passive link's ring holds (native_loop.rs).
     const vsyncValues = new Float64Array(512 * 2);
+    const frameValues = new Float64Array(4);
     function assertApp() {
       live();
       if (!a) throw new Error("Native app disposed");
@@ -2737,6 +2775,18 @@ export function createNativeSkiaFromBindings(
         assertApp();
         return s.ys_loop_now();
       },
+      frame() {
+        assertApp();
+        const count = status(s.ys_loop_frame(frameValues, frameValues));
+        const value = (index: number) =>
+          index < count ? requiredNumberAt(frameValues, index, "Skia native frame tick") : 0;
+        return {
+          generation: value(0),
+          vsync: value(1),
+          target: value(2),
+          held: value(3) !== 0,
+        };
+      },
       installLoopWait(wake) {
         assertApp();
         if (!bindings.loopWake) throw new Error("this runtime cannot install the native idle wait");
@@ -2761,6 +2811,8 @@ export function createNativeSkiaFromBindings(
               refused: value(6),
               pending: value(7),
               installed: value(8) !== 0,
+              ticks: value(9),
+              tickWakes: value(10),
             };
           },
           close() {

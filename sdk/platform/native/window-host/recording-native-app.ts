@@ -43,6 +43,10 @@ export class FakeOsWindow {
   /** On screen, but the OS has no drawable to give (a present answers
    *  false), as when a Metal layer's drawables run out. */
   noDrawable = false;
+  /** What its display link was asked (`frameRate`), in order, and whether
+   *  it has one (false: an OS without view display links). */
+  readonly frameRates: string[] = [];
+  linkable = false;
   /** Its output texture: the surface every frame of a geometry revision
    *  draws on, and whether it holds the last frame presented. */
   private output: {
@@ -240,6 +244,10 @@ export class FakeOsWindow {
       setHitRegions: (regions) => {
         this.regions = regions;
       },
+      frameRate: (rate) => {
+        this.frameRates.push(rate);
+        return this.linkable;
+      },
       minimize: () => {
         op("minimize", this.minimizeAnimates ? undefined : false)();
       },
@@ -379,6 +387,7 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     installLoopWait: () => {
       throw new Error("the recording app has no native idle wait");
     },
+    frame: () => ({ generation: 0, vsync: 0, target: 0, held: false }),
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

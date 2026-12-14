@@ -836,7 +836,14 @@ export async function runStandaloneApp(
     trace?.dispose();
     if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
   } finally {
-    loopWait?.close();
+    try {
+      loopWait?.close();
+    } catch (error) {
+      // Giving the wait back must not skip the rest of the teardown.
+      console.error(
+        `[native-loop] the idle wait was not given back: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
     loopWait = null;
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);

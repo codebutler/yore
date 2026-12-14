@@ -48,7 +48,10 @@ die() {
 verify() {
   local bin="$1" ref="${2:-}"
   [[ -x "$bin" ]] || return 1
-  dyld_info -exports "$bin" 2>/dev/null | grep -q "[[:space:]]$HOOK\$" || return 1
+  # Read whole: `grep -q` closing the pipe early fails it under pipefail.
+  local exports
+  exports="$(dyld_info -exports "$bin" 2>/dev/null)" || return 1
+  grep -q "[[:space:]]$HOOK\$" <<<"$exports" || return 1
   if [[ -n "$ref" ]]; then
     local revision
     revision="$("$bin" --revision 2>/dev/null)" || return 1

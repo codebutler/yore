@@ -633,6 +633,24 @@ unsafe fn test_timer(ms: i32, callback: extern "C" fn(*mut c_void, *mut c_void),
     }
 }
 
+/// Runs the live app's native expiries that are due (an unanswered quit
+/// request is cancelled after `termination_timeout`) and returns when the
+/// next one is due (ms, the media clock), for the loop's idle wait: it
+/// wakes for them, so they never wait for JavaScript's next turn. The
+/// resize hold has a run-loop timer of its own.
+pub(crate) fn native_expiries() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_terminations();
+    let terms = app.terminations.try_borrow().ok()?;
+    terms
+        .iter()
+        .map(|&(_, since)| (since + app.termination_timeout) * 1000.0)
+        .reduce(f64::min)
+}
+
 /// What the live app has that JavaScript has not read, for the loop's idle
 /// wait (`native_loop.rs`, main thread): how many events wait in its queue,
 /// and whether a gamepad is open (SDL reads gamepads only when pumped).

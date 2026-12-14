@@ -606,11 +606,16 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
             break;
         }
         let gamepads = super::metal::live_input().is_some_and(|(_, gamepads)| gamepads);
-        let run_ms = if gamepads {
-            left.min(GAMEPAD_POLL_MS)
+        // The app's own deadlines (a quit request's expiry) are kept here,
+        // not at JavaScript's next turn.
+        let expiry = super::metal::native_expiries()
+            .map_or(f64::INFINITY, |at| (at - media_now_ms()).max(0.0));
+        let run_ms = left.min(expiry).min(if gamepads {
+            GAMEPAD_POLL_MS
         } else {
-            left
-        };
+            f64::INFINITY
+        });
+        let polling = run_ms < left;
         WOKE.with(|cell| cell.set(false));
         DEPTH.with(|cell| cell.set(0));
         RUNNING.with(|cell| cell.set(true));
@@ -639,8 +644,9 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         if media_now_ms() >= deadline {
             break;
         }
-        // A wake with nothing for the runtime, or the end of a gamepad poll.
-        if !gamepads || WOKE.with(Cell::get) {
+        // A wake with nothing for the runtime, not the end of a run cut
+        // short for gamepads or an expiry.
+        if !polling || WOKE.with(Cell::get) {
             slept += 1;
             count(|stats| stats.slept_through += 1.0);
         }

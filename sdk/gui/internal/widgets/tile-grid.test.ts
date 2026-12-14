@@ -2,6 +2,7 @@ import { required as requiredFixtureValue } from "../../../std/testing/required.
 import { widgetKernel } from "../widget-kernel-access.ts";
 import { expect, test } from "bun:test";
 import { RecordingRenderer } from "../../widget-kernel.ts";
+import { recordingEnvironment } from "../../test-environment.ts";
 import { signal, computed, effect } from "../../../std/signal.ts";
 import { TileGrid } from "./tile-grid.ts";
 import type { Widget } from "./widget.ts";
@@ -602,5 +603,118 @@ test("TileGrid.onTileRecycle owns a fresh reactive root per recycle and disposes
     expect(runsById.get(secondId)).toBe(runsSecondAfter);
   } finally {
     mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle throwing disposes the failed tile, falls back to onTileNeeded, and keeps retained frames tracked", () => {
+  const needed: string[] = [];
+  const byId = new Map<string, Widget>();
+  const allTiles = new Set<Widget>();
+  let shouldThrowOn: string | null = "5";
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      byId.set(id, tile);
+      allTiles.add(tile);
+    })
+    .onTileRecycle((id, tile) => {
+      if (id === shouldThrowOn) {
+        shouldThrowOn = null;
+        throw new Error("boom in recycle");
+      }
+      byId.set(id, tile);
+    });
+  const renderer = new RecordingRenderer();
+  const mounted = widgetKernel(grid).mount(renderer, "tile-recycle-throw");
+  const origError = console.error;
+  console.error = () => {};
+  try {
+    // 1 column × 3 visible rows (96 px) + 1 partial row = 4 frames (rows 0..3).
+    renderer.emit({ type: "resize", id: grid.id, width: 32, height: 96 });
+    grid.keys(keys(50));
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes).toHaveLength(4);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    const tile1 = requiredFixtureValue(byId.get("1"), "expected tile 1");
+    const retained2 = requiredFixtureValue(byId.get("2"), "expected retained tile 2");
+    const retained3 = requiredFixtureValue(byId.get("3"), "expected retained tile 3");
+    const neededBefore = needed.length;
+
+    // Scroll down 2 rows (rows 2..5): rows 0 and 1 leave; row 4 recycles tile0,
+    // row 5 tries to recycle tile1 and throws -> tile1 is disposed and row 5
+    // falls back to onTileNeeded, while retained tiles 2 and 3 remain tracked.
+    renderer.emit({ type: "scroll", id: grid.id, top: 64, left: 0, width: 32, height: 1600 });
+    expect(tile0.lifecycle).toBe("mounted");
+    expect(tile1.lifecycle).toBe("disposed");
+    expect(retained2.lifecycle).toBe("mounted");
+    expect(retained3.lifecycle).toBe("mounted");
+    expect(needed.slice(neededBefore)).toEqual(["5"]);
+    expect(byId.get("5")?.lifecycle).toBe("mounted");
+    expect(spacer.childNodes).toHaveLength(4);
+
+    // Subsequent scroll and clear still track and dispose every tile cleanly.
+    renderer.emit({ type: "scroll", id: grid.id, top: 640, left: 0, width: 32, height: 1600 });
+    expect(spacer.childNodes).toHaveLength(4);
+    grid.keys([]);
+    expect(grid.childNodes[0]?.childNodes).toHaveLength(0);
+    for (const tile of allTiles) expect(tile.lifecycle).toBe("disposed");
+  } finally {
+    console.error = origError;
+    mounted.dispose();
+  }
+});
+
+test("TileGrid.onTileRecycle disposes and falls back to onTileNeeded if cancelInput disposes the tile", () => {
+  const needed: string[] = [];
+  const byId = new Map<string, Widget>();
+  const grid = new TileGrid()
+    .tileSize(32, 32)
+    .tileGap(0)
+    .tileInset(0)
+    .overscan(0)
+    .onTileNeeded((id, tile) => {
+      needed.push(id);
+      byId.set(id, tile);
+      if (id === "0") {
+        tile.tabIndex(0).onFocusChange((focused) => {
+          if (!focused) tile.dispose();
+        });
+      }
+    })
+    .onTileRecycle((id, tile) => {
+      byId.set(id, tile);
+    });
+  const host = recordingEnvironment(32);
+  const mounted = host.environment.mount(grid);
+  try {
+    host.renderer.emit({ type: "resize", id: grid.id, width: 32, height: 64 });
+    grid.keys(keys(50));
+    const spacer = grid.childNodes[0];
+    expect(spacer.childNodes).toHaveLength(3);
+    const tile0 = requiredFixtureValue(byId.get("0"), "expected tile 0");
+    const frame0 = requiredFixtureValue(tile0.parent, "expected frame 0");
+    mounted.flush();
+    requiredFixtureValue(
+      host.renderer.mounts[0]?.inputs,
+      "expected renderer mount inputs",
+    ).observeFocus({ id: tile0.id, focused: true });
+    const neededBefore = needed.length;
+
+    // Scroll 1 row down: row 0 is popped for row 3, cancelInput blurs tile0 which disposes it;
+    // frame0 must be removed from spacer and disposed, and row 3 rebuilt via onTileNeeded.
+    host.renderer.emit({ type: "scroll", id: grid.id, top: 32, left: 0, width: 32, height: 1600 });
+    expect(tile0.lifecycle).toBe("disposed");
+    expect(frame0.lifecycle).toBe("disposed");
+    expect(spacer.childNodes).not.toContain(frame0);
+    expect(spacer.childNodes).toHaveLength(3);
+    expect(needed.slice(neededBefore)).toEqual(["3"]);
+    expect(byId.get("3")?.lifecycle).toBe("mounted");
+  } finally {
+    mounted.dispose();
+    host.environment.dispose();
   }
 });

@@ -195,103 +195,135 @@ export class TileWindow<T> {
       toRemove.push(entry);
     }
     noteTurn("tiles.kept", retained.size);
-    this.frames = [];
+    const nextFrames: TileFrame<T>[] = [];
     const missing: number[] = [];
     for (let index = start; index < end; index++) {
       const entry = retained.get(index);
       if (entry) {
         this.#place(entry, columns);
-        this.frames.push(entry);
+        nextFrames.push(entry);
       } else {
         missing.push(index);
       }
     }
     let deferred = 0;
-    const addedFrames: Box[] = [];
+    const addedEntries: TileFrame<T>[] = [];
     let builtOrRecycled = false;
-    if (missing.length) {
-      // How far a tile's row is outside the viewport: 0 in view, positive
-      // below, negative above.
-      const outside = (index: number) => {
-        const top = this.inset + Math.floor(index / columns) * this.rowHeight;
-        const below = top - (this.scrollTop + this.viewportHeight);
-        if (below >= 0) return below + 1;
-        const above = this.scrollTop - (top + (this.height ?? this.rowHeight));
-        return above >= 0 ? -(above + 1) : 0;
-      };
-      let prefetch = Infinity;
-      if (this.overscan !== null) {
-        // Request visible resources before the prefetch rows, including when
-        // scrolling upward into a previously unrealized range; then the rows
-        // the scroll is heading for, nearest first.
-        if (missing.length > 1) {
-          const order = (index: number) => {
-            const distance = outside(index);
-            if (distance === 0) return 0;
-            const ahead = distance > 0 === this.#leadDown;
-            return Math.abs(distance) + (ahead ? 0 : 1e9);
-          };
-          const rank = new Map(missing.map((index) => [index, order(index)]));
-          missing.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0) || a - b);
+    try {
+      if (missing.length) {
+        // How far a tile's row is outside the viewport: 0 in view, positive
+        // below, negative above.
+        const outside = (index: number) => {
+          const top = this.inset + Math.floor(index / columns) * this.rowHeight;
+          const below = top - (this.scrollTop + this.viewportHeight);
+          if (below >= 0) return below + 1;
+          const above = this.scrollTop - (top + (this.height ?? this.rowHeight));
+          return above >= 0 ? -(above + 1) : 0;
+        };
+        let prefetch = Infinity;
+        if (this.overscan !== null) {
+          // Request visible resources before the prefetch rows, including when
+          // scrolling upward into a previously unrealized range; then the rows
+          // the scroll is heading for, nearest first.
+          if (missing.length > 1) {
+            const order = (index: number) => {
+              const distance = outside(index);
+              if (distance === 0) return 0;
+              const ahead = distance > 0 === this.#leadDown;
+              return Math.abs(distance) + (ahead ? 0 : 1e9);
+            };
+            const rank = new Map(missing.map((index) => [index, order(index)]));
+            missing.sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0) || a - b);
+          }
+          prefetch = PREFETCH_ROWS * columns;
         }
-        prefetch = PREFETCH_ROWS * columns;
+        for (const index of missing) {
+          if (prefetch !== Infinity && outside(index) !== 0) {
+            if (prefetch <= 0) {
+              deferred++;
+              continue;
+            }
+            prefetch--;
+          }
+          const record = requiredItem(items, index);
+          let entry: TileFrame<T> | undefined;
+          if (rebind && poolHead < recyclable.length) {
+            // Reuse the farthest-away leaving tile so a brief reversal keeps
+            // nearby rows intact; keep its frame attached to avoid child-list
+            // mutations, Yoga restructuring, and widget disposal churn.
+            const recycled = this.#leadDown
+              ? requiredItem(recyclable, poolHead++)
+              : recyclable.pop();
+            if (!recycled) throw new Error("TileWindow recycle pool unexpectedly empty");
+            (recycled.frame._root ?? recycled.frame._detachedRoot)?.cancelInput(recycled.frame);
+            const isDisposed = (widget: Widget): boolean => widget.lifecycle === "disposed";
+            if (isDisposed(recycled.frame) || isDisposed(recycled.content)) {
+              noteTurn("tiles.disposed");
+              toRemove.push(recycled);
+            } else {
+              const previous = recycled.record;
+              try {
+                timeTurn("tiles.recycle", () => {
+                  rebind(recycled.content, record, previous);
+                });
+                if (isDisposed(recycled.frame) || isDisposed(recycled.content)) {
+                  noteTurn("tiles.disposed");
+                  toRemove.push(recycled);
+                } else {
+                  recycled.record = record;
+                  recycled.index = index;
+                  noteTurn("tiles.recycled");
+                  this.#place(recycled, columns);
+                  entry = recycled;
+                }
+              } catch (error) {
+                console.error("[tile-window] recycle handler threw; falling back to make:", error);
+                noteTurn("tiles.disposed");
+                toRemove.push(recycled);
+              }
+            }
+          }
+          if (!entry) {
+            const content = timeTurn("tiles.make", () => this.make(record));
+            const frame = new Box().absolute().w(this.width).child(content);
+            if (this.height === null) {
+              frame.onResize((event) => {
+                if (
+                  this.height !== null ||
+                  event.id !== frame.id ||
+                  event.height + this.gap <= this.rowHeight
+                )
+                  return;
+                this.rowHeight = event.height + this.gap;
+                this.render();
+              });
+            }
+            entry = { frame, content, record, index };
+            // Place before attaching to the spacer so admission sees final
+            // geometry without invalidating its snapshot or queuing layout patches.
+            this.#place(entry, columns);
+            addedEntries.push(entry);
+          }
+          nextFrames.push(entry);
+          builtOrRecycled = true;
+        }
       }
-      for (const index of missing) {
-        if (prefetch !== Infinity && outside(index) !== 0) {
-          if (prefetch <= 0) {
-            deferred++;
-            continue;
-          }
-          prefetch--;
-        }
-        const record = requiredItem(items, index);
-        let entry: TileFrame<T> | undefined;
-        if (rebind && poolHead < recyclable.length) {
-          // Reuse the farthest-away leaving tile so a brief reversal keeps
-          // nearby rows intact; keep its frame attached to avoid child-list
-          // mutations, Yoga restructuring, and widget disposal churn.
-          const recycled = this.#leadDown ? requiredItem(recyclable, poolHead++) : recyclable.pop();
-          if (!recycled) throw new Error("TileWindow recycle pool unexpectedly empty");
-          (recycled.frame._root ?? recycled.frame._detachedRoot)?.cancelInput(recycled.frame);
-          if (
-            recycled.frame.lifecycle !== "disposed" &&
-            recycled.content.lifecycle !== "disposed"
-          ) {
-            const previous = recycled.record;
-            recycled.record = record;
-            recycled.index = index;
-            timeTurn("tiles.recycle", () => {
-              rebind(recycled.content, record, previous);
-            });
-            noteTurn("tiles.recycled");
-            this.#place(recycled, columns);
-            entry = recycled;
-          }
-        }
-        if (!entry) {
-          const content = timeTurn("tiles.make", () => this.make(record));
-          const frame = new Box().absolute().w(this.width).child(content);
-          if (this.height === null) {
-            frame.onResize((event) => {
-              if (
-                this.height !== null ||
-                event.id !== frame.id ||
-                event.height + this.gap <= this.rowHeight
-              )
-                return;
-              this.rowHeight = event.height + this.gap;
-              this.render();
-            });
-          }
-          entry = { frame, content, record, index };
-          // Place before attaching to the spacer so admission sees final
-          // geometry without invalidating its snapshot or queuing layout patches.
-          this.#place(entry, columns);
-          addedFrames.push(frame);
-        }
-        this.frames.push(entry);
-        builtOrRecycled = true;
+    } catch (error) {
+      // Keep every retained, held, leaving, and unconsumed pool frame tracked
+      // in `this.frames`, dispose any uncommitted newly-built entries, and
+      // detach/dispose any entries already queued for removal (e.g. a failed
+      // recycle) so nothing leaks if `make` throws.
+      if (toRemove.length) {
+        const removedSet = new Set(toRemove);
+        const removedFrames = new Set<unknown>(toRemove.map((entry) => entry.frame));
+        this.frames = this.frames.filter((entry) => !removedSet.has(entry));
+        this.spacer.replaceChildren(
+          this.spacer.childNodes.filter((child) => !removedFrames.has(child)),
+        );
+        for (const entry of toRemove) this.#remove(entry);
       }
+      for (const entry of addedEntries) this.#remove(entry);
+      throw error;
     }
     if (rebind && poolHead < recyclable.length) {
       // Keep unused pool tiles parked while actively scrolling or while
@@ -320,23 +352,24 @@ export class TileWindow<T> {
         toRemove.push(entry);
       }
     }
-    if (builtOrRecycled && this.frames.length > 1) this.frames.sort((a, b) => a.index - b.index);
+    if (builtOrRecycled && nextFrames.length > 1) nextFrames.sort((a, b) => a.index - b.index);
     for (const entry of held) {
       this.#place(entry, columns);
-      this.frames.push(entry);
+      nextFrames.push(entry);
     }
     for (const entry of leaving) {
       // Where its index is under the columns of now, out of view.
       this.#place(entry, columns);
-      this.frames.push(entry);
+      nextFrames.push(entry);
     }
+    this.frames = nextFrames;
     // Apply removals and additions in one child-list batch while keeping
     // retained frames in their existing order (preserves `keptInOrder` for
     // incremental damage and Yoga child reuse), then dispose detached frames.
-    if (toRemove.length || addedFrames.length) {
+    if (toRemove.length || addedEntries.length) {
       const removedFrames = new Set<unknown>(toRemove.map((entry) => entry.frame));
       const nextChildren = this.spacer.childNodes.filter((child) => !removedFrames.has(child));
-      for (const frame of addedFrames) nextChildren.push(frame);
+      for (const entry of addedEntries) nextChildren.push(entry.frame);
       this.spacer.replaceChildren(nextChildren);
       for (const entry of toRemove) this.#remove(entry);
     }

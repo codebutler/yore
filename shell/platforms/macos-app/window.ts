@@ -843,6 +843,10 @@ export async function runStandaloneApp(
     }
     trace?.dispose();
     if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
+    // A launch that failed also ends the session (the runtime rolls the app
+    // back, so it has no window and the loop stops before its next check):
+    // the failure is still why the app ended, never a quiet exit.
+    if (start.failure) throw start.failure.error;
   } finally {
     try {
       loopWait?.close();

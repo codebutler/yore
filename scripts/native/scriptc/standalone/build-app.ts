@@ -25,6 +25,7 @@ import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { painterWorkerModules } from "./painter-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -404,6 +405,44 @@ export async function bundleBunWrenWorker(source: string) {
   return join(source, "wren-worker.mjs");
 }
 
+/** Bundles the Bun build's painter worker (bun-painter-worker.ts) into
+ *  `<source>/painter-worker.mjs`, with `programs` (the repo-relative painter
+ *  programs the app can start, painter-workers.ts) compiled in: an executable
+ *  runs no code from disk, so the program a canvas names is looked up in it.
+ *  The worker sets the resource root first, as main.ts does. */
+export async function bundleBunPainterWorker(source: string, programs: readonly string[]) {
+  const entry = join(source, "painter-worker-entry.ts");
+  writeFileSync(
+    entry,
+    [
+      ...packagedResourceRootLines(),
+      "const { servePackagedPainterWorker } = await import(" +
+        JSON.stringify(fileURLToPath(new URL("./bun-painter-worker.ts", import.meta.url))) +
+        ");",
+      "servePackagedPainterWorker({",
+      ...programs.map(
+        (program) =>
+          `  ${JSON.stringify(program)}: () => import(${JSON.stringify(join(repository, program))}),`,
+      ),
+      "});",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [entry],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "painter-worker.mjs",
+    plugins: [compiledResourcePaths(repository)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  // One file: the bundle carries only it, so a split-off chunk would be lost.
+  if (build.outputs.length !== 1)
+    throw new Error(`The painter worker bundled to ${String(build.outputs.length)} files, not one`);
+  return join(source, "painter-worker.mjs");
+}
+
 /** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
  *  `<source>/svg-raster-worker.mjs`: one file the executable carries as an
  *  entry point (bun-launcher.ts starts it by that name). */
@@ -476,6 +515,9 @@ async function writeSource(
   if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
   else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   if (bun) await bundleBunSvgRasterWorker(source);
+  // The painter programs the app's canvases can start (none: no worker).
+  const painters = bun ? painterWorkerModules(selected.bindingEntries) : [];
+  if (painters.length) await bundleBunPainterWorker(source, painters);
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
@@ -492,7 +534,7 @@ async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets };
+  return { resources, entry, wren, painters: painters.length > 0, assets: selected.assets };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -522,7 +564,12 @@ function bunHasIdleWaitHook(bin: string): boolean {
  *  written beside it are entry points too, so the executable carries them
  *  (bun-launcher.ts starts them by name). `aot` compiles it to machine code
  *  ahead of time (Bun's `--compile --aot`). */
-async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+async function compileWithBun(
+  entry: string,
+  { wren, painters }: { wren: boolean; painters: boolean },
+  out: string,
+  aot: boolean,
+) {
   if (
     aot &&
     !bunCompilesAheadOfTime(
@@ -536,6 +583,7 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
   const workers = [
     "bidi-worker.mjs",
     "svg-raster-worker.mjs",
+    ...(painters ? ["painter-worker.mjs"] : []),
     ...(wren ? ["wren-worker.mjs"] : []),
   ];
   const build = await Bun.build({
@@ -588,14 +636,14 @@ export async function buildApp(id: string, args: string[]) {
     if (flags.loop) throw new Error(`--loop appkit: ${why}`);
     console.error(`[build-app] WARNING: ${why}`);
   }
-  const { resources, entry, wren, assets } = await writeSource(
+  const { resources, entry, wren, painters, assets } = await writeSource(
     id,
     destination,
     flags.bun,
     flags.loop,
   );
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
+  if (flags.bun) await compileWithBun(entry, { wren, painters }, executable, flags.aot);
   else
     buildStandalone({
       name: id,

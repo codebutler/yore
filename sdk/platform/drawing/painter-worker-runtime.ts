@@ -4,20 +4,40 @@
 // carries the app's messages. The app reaches it through
 // sdk/gui/drawing-worker.ts, which turns a frame into a Painter.
 //
+// The worker's entry chooses its transport (a web worker's, or Node's parent
+// port) and its surfaces (CanvasKit in a browser, the native Skia library in
+// a packaged app), and how the program module the page names is loaded:
+// `startPainterWorker`.
+//
 // Every frame the page asks for is answered with `idle`, drawn or not and
 // whether or not a handler threw, so the canvas's pacing never waits on a
 // frame that will not come.
 
-import type { PainterWorkerResponse } from "./painter-worker-protocol.ts";
-import type { PainterWorkerWireRequest } from "./painter-worker-wire.ts";
-import { createSurfaceHost } from "./surface-host.ts";
-import type { PainterWorkerHandlers, PainterWorkerPort } from "./painter-worker-service.ts";
+import type { PainterWorkerRequest, PainterWorkerResponse } from "./painter-worker-protocol.ts";
+import {
+  bindPainterWorkerRuntime,
+  type PainterWorkerHandlers,
+  type PainterWorkerPort,
+} from "./painter-worker-service.ts";
+import type { SurfaceHost, SurfaceHostEvents, SurfaceMessage } from "./surface-host-contract.ts";
+import type { WorkerScope } from "../worker-scope.ts";
 
-export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWorkerPort {
-  const scope = self as unknown as {
-    postMessage(message: PainterWorkerResponse): void;
-    onmessage: ((event: MessageEvent<PainterWorkerWireRequest>) => void) | null;
-  };
+/** What a painter worker hears: the page's requests, its surfaces in the
+ *  entry's own realization (`Surface`), and the first message, which names
+ *  the program module. */
+export type PainterWorkerIncoming<Surface extends SurfaceMessage> =
+  | Exclude<PainterWorkerRequest, { readonly type: "surface" }>
+  | Surface
+  | { readonly type: "painter-worker-init"; readonly url: string };
+
+function serve<Surface extends SurfaceMessage>(
+  scope: WorkerScope<PainterWorkerIncoming<Surface>, PainterWorkerResponse>,
+  createSurfaces: (events: SurfaceHostEvents) => SurfaceHost<Surface>,
+  handlers: PainterWorkerHandlers,
+): {
+  readonly port: PainterWorkerPort;
+  readonly handle: (data: PainterWorkerIncoming<Surface>) => void;
+} {
   const send = (message: PainterWorkerResponse) => {
     scope.postMessage(message);
   };
@@ -27,7 +47,7 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
       message: error instanceof Error ? (error.stack ?? error.message) : String(error),
     });
   };
-  const surfaces = createSurfaceHost({
+  const surfaces = createSurfaces({
     picture: (surface, value) => {
       send({ type: "drawing-picture", surface, value });
     },
@@ -48,9 +68,9 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
   // Time spent on the program's messages since the last frame (reading the
   // message is where the browser deserializes it, so that is included).
   let messageMs = 0;
-  scope.onmessage = (event) => {
+  const handle = (data: PainterWorkerIncoming<Surface>) => {
     const started = performance.now();
-    const data = event.data;
+    if (data.type === "painter-worker-init") return;
     if (data.type === "surface") {
       surfaces.handle(data);
       return;
@@ -86,8 +106,54 @@ export function servePainterWorker(handlers: PainterWorkerHandlers): PainterWork
   };
 
   return {
-    post: (data) => {
-      send({ type: "message", data });
+    port: {
+      post: (data) => {
+        send({ type: "message", data });
+      },
     },
+    handle,
   };
+}
+
+/** Starts a painter worker: binds the runtime the program module serves
+ *  through (`servePainterWorker`), then loads the module the first message
+ *  names with `load`. What arrives before the module has installed its
+ *  handlers waits, then runs in order. A module that cannot load, or that
+ *  installs no handler, fails the worker, as a module worker that cannot
+ *  start does: its owner retires the thread, releases frame pacing and
+ *  rejects pending reads. */
+export function startPainterWorker<Surface extends SurfaceMessage>(
+  scope: WorkerScope<PainterWorkerIncoming<Surface>, PainterWorkerResponse>,
+  createSurfaces: (events: SurfaceHostEvents) => SurfaceHost<Surface>,
+  load: (url: string) => Promise<unknown>,
+): void {
+  let handle: ((data: PainterWorkerIncoming<Surface>) => void) | null = null;
+  bindPainterWorkerRuntime((handlers) => {
+    if (handle) throw new Error("Painter worker is already served");
+    const served = serve(scope, createSurfaces, handlers);
+    handle = served.handle;
+    return served.port;
+  });
+  const pending: PainterWorkerIncoming<Surface>[] = [];
+  let loaded = false;
+  let started = false;
+  scope.onMessage((data) => {
+    if (data.type === "painter-worker-init" && !started) {
+      started = true;
+      load(data.url)
+        .then(() => {
+          if (!handle) throw new Error("Painter worker installed no handler: " + data.url);
+          loaded = true;
+          for (const message of pending.splice(0)) handle(message);
+        })
+        .catch((error: unknown) => {
+          queueMicrotask(() => {
+            throw error;
+          });
+        });
+      return;
+    }
+    if (loaded && handle) handle(data);
+    else pending.push(data);
+  });
 }

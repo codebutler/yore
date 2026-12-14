@@ -11,6 +11,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import type { HostWorker } from "../../../sdk/platform/host-worker.ts";
+import {
+  painterWorkers,
+  type PainterWorkerInput,
+} from "../../../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../../../sdk/platform/drawing/painter-worker-protocol.ts";
 import {
   bunRealFileOperations,
   type HeldDescriptor,
@@ -52,6 +58,11 @@ export interface PackagedAppPlatform {
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
+  /** Starts a painter worker, for a canvas's painter program
+   *  (`canvasPainterWorker`), where the toolchain built one for the app's
+   *  programs; without it, starting one fails saying the host is
+   *  unavailable. */
+  painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
 }
 
 export async function runPackagedAppOn(
@@ -74,7 +85,16 @@ export async function runPackagedAppOn(
       identity,
     );
     try {
-      const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
+      const stopBidi = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
+      const painterWorker = platform.painterWorker?.bind(platform);
+      const stopPainters = painterWorker ? painterWorkers.bind(painterWorker) : null;
+      const stopWorkers = async () => {
+        try {
+          await stopPainters?.();
+        } finally {
+          await stopBidi();
+        }
+      };
       try {
         const native = platform.native();
         try {

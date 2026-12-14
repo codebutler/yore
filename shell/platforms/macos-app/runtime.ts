@@ -32,6 +32,8 @@ import {
 } from "../../../sdk/gui/internal/host-services.ts";
 import { setShortcutPlatform } from "../../../sdk/gui/shortcuts.ts";
 import { providePictureThread } from "../../../sdk/gui/internal/picture-thread.ts";
+import { providePainterWorkers } from "../../../sdk/gui/internal/painter-workers.ts";
+import { spawnPainterWorker } from "../../../sdk/platform/drawing/painter-worker-host.ts";
 import { pictureReplayThread } from "../../../sdk/platform/drawing/picture-replay.ts";
 import { bindAppRuntime, type AppManifest } from "../../../sdk/system/apps.ts";
 import {
@@ -263,6 +265,13 @@ export async function createSingleAppRuntime(
     // A retained picture (a Shape, a Line) goes straight to the window
     // renderer, which replays whole pictures; there is no picture worker.
     releases.push(providePictureThread(pictureReplayThread()));
+    // A canvas's painter program (`canvasPainterWorker`) runs in the painter
+    // worker its toolchain binds (painterWorkers); with none bound, starting
+    // one fails saying so.
+    providePainterWorkers(spawnPainterWorker);
+    releases.push(() => {
+      providePainterWorkers(null);
+    });
     releases.push(
       shellViewport.install({
         read: () => environment.services.geometry.read(),

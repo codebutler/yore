@@ -6,8 +6,10 @@
 // relayout ~50x slower there; Yoga's wasm is only the fallback, said on
 // stderr). A Wrench package's VMs run in the Wren worker over
 // its reduced bindings. SVG images are drawn to pixels in a worker of their
-// own. The workers (wren-worker.mjs, bidi-worker.mjs, svg-raster-worker.mjs) are
-// entry points compiled into the executable beside main.ts, so they are
+// own, and a canvas's painter program in the painter worker. The workers
+// (wren-worker.mjs, bidi-worker.mjs, svg-raster-worker.mjs,
+// painter-worker.mjs) are entry points compiled into the executable beside
+// main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
 // from disk. The modules' other resources (wasm, fonts, icons, Wren sources)
 // are read from the bundle's `Contents/Resources/app`
@@ -21,6 +23,8 @@ import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
 import { createSvgRasterThread } from "../../../../sdk/platform/svg-raster-thread.ts";
 import { nodeWorker } from "../../node-worker.ts";
+import type { PainterWorkerInput } from "../../../../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../../../../sdk/platform/drawing/painter-worker-protocol.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
 import { nativeYogaOr } from "../yoga/bun-engine.ts";
@@ -117,6 +121,20 @@ export async function runBunPackagedApp(
         attributes: bunRealFileAttributes(),
         inodePath: macInodePath,
         openHeld: bunOpenHeld,
+        painterWorker() {
+          const raw = started("painter-worker.mjs", new Worker("./painter-worker.mjs"));
+          return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {
+            // worker_threads carries no OffscreenCanvas: the painter worker
+            // draws with the bundle's Skia on a command stream.
+            if (
+              message.type === "surface" &&
+              message.op === "attach" &&
+              (message.target.type !== "drawing-command-stream" || message.kitModule)
+            )
+              throw new Error("Native painter workers require a command-stream drawing target");
+            raw.postMessage(message, [...transfer]);
+          });
+        },
       },
       bindings,
     );

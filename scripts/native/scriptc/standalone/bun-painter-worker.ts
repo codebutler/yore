@@ -1,0 +1,50 @@
+// A Bun-built packaged app's painter worker (build-app.ts bundles it as
+// painter-worker.mjs and compiles it into the executable): the worker a
+// canvas's painter program runs in (sdk/platform/drawing/painter-worker-host.ts
+// starts it), drawing its pictures as a command stream with the bundle's own
+// Skia library through FFI. An executable runs no code from disk, so the
+// programs the app can start are compiled in beside the runtime and looked up
+// by the path their URL names under the packaged resource root.
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
+import type { PainterWorkerResponse } from "../../../../sdk/platform/drawing/painter-worker-protocol.ts";
+import {
+  startPainterWorker,
+  type PainterWorkerIncoming,
+} from "../../../../sdk/platform/drawing/painter-worker-runtime.ts";
+import type { NativeSurfaceRequest } from "../../command-surface-request.ts";
+import { nodeWorkerScope } from "../../node-worker.ts";
+import { createNativeSurfaceHost } from "../../skia-surface-host.ts";
+
+/** Serves the painter worker over `programs`: each painter program the app
+ *  can start, by its repo-relative path (painter-workers.ts). */
+export function servePackagedPainterWorker(
+  programs: Readonly<Record<string, () => Promise<unknown>>>,
+): void {
+  const root: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
+  if (typeof root !== "string") throw new Error("The packaged resource root is not set");
+  const library = join(
+    resolve(dirname(process.execPath), ".."),
+    "Resources/native/libyore-skia.dylib",
+  );
+  startPainterWorker(
+    nodeWorkerScope<PainterWorkerIncoming<NativeSurfaceRequest>, PainterWorkerResponse>(),
+    (events) =>
+      createNativeSurfaceHost(
+        events,
+        () => createNativeSkia(library),
+        (path) => readFileSync(join(fileURLToPath(root), path)),
+      ),
+    (url) => {
+      const path = url.startsWith(root) ? url.slice(root.length) : url;
+      const load = programs[path];
+      if (!load)
+        return Promise.reject(
+          new Error(`The painter program ${url} is not compiled into this app`),
+        );
+      return load();
+    },
+  );
+}

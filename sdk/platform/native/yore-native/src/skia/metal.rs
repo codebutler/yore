@@ -665,6 +665,24 @@ pub(crate) fn native_expiries() -> Option<f64> {
         .reduce(f64::min)
 }
 
+/// When the live app's held resize expires (`CACurrentMediaTime`, ms), while
+/// a window owes its frame: the loop's idle wait must not turn the run loop
+/// until then (`MetalApp::pump`). An expired hold is released here.
+pub(crate) fn resize_hold() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_resize();
+    if !app.resize_waiting() {
+        return None;
+    }
+    let state = app.resize.try_borrow().ok()?;
+    state
+        .held
+        .then(|| (state.held_since + state.limit) * 1000.0)
+}
+
 /// What the live app has that JavaScript has not read, for the loop's idle
 /// wait (`native_loop.rs`, main thread): how many events wait in its queue,
 /// and whether a gamepad is open (SDL reads gamepads only when pumped).
@@ -1254,6 +1272,7 @@ impl MetalApp {
             self.expire_terminations();
         }
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
+        let mut held;
         loop {
             // While a window owes the frame of a size it was given, nothing
             // turns the run loop, from any caller and for any window: a turn
@@ -1267,7 +1286,8 @@ impl MetalApp {
             // SDL's queue, drained either way: the idle wait stops counting
             // it as unread unless SDL queued more meanwhile (native_loop.rs).
             let sdl_seen = super::native_loop::sdl_generation();
-            let got = if self.resize_waiting() {
+            held = self.resize_waiting();
+            let got = if held {
                 unsafe {
                     SDL_PeepEvents(&mut e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0
                 }
@@ -1527,8 +1547,12 @@ impl MetalApp {
             }
             self.push_event(out)?;
         }
-        // SDL's pump took everything in AppKit's queue too.
-        super::native_loop::appkit_drained();
+        // SDL's pump took everything in AppKit's queue too, unless a held
+        // resize kept it from turning the run loop: then AppKit's head event
+        // is still the one the idle wait reported.
+        if !held {
+            super::native_loop::appkit_drained();
+        }
         self.menu_taken.borrow_mut().clear();
         Ok(())
     }

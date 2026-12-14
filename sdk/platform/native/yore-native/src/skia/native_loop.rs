@@ -510,6 +510,11 @@ unsafe fn input_waiting() -> bool {
             return true;
         }
     }
+    // AppKit's peek turns the run loop, which a held resize must not
+    // (`resize_hold`); the pump leaves AppKit's queue alone meanwhile too.
+    if super::metal::resize_hold().is_some() {
+        return false;
+    }
     unsafe {
         let app = crate::macos::ns_app();
         if app.is_null() {
@@ -537,6 +542,36 @@ unsafe fn input_waiting() -> bool {
         INPUT_KIND.with(|cell| cell.set(kind as i64));
         true
     }
+}
+
+#[repr(C)]
+struct PollFd {
+    fd: c_int,
+    events: i16,
+    revents: i16,
+}
+
+const POLLIN: i16 = 0x1;
+
+unsafe extern "C" {
+    fn poll(fds: *mut PollFd, count: u32, timeout_ms: c_int) -> c_int;
+}
+
+/// Sleeps until `fd` is readable (true) or `ms` passes, without the run
+/// loop. `fd` < 0 only sleeps.
+unsafe fn readable(fd: c_int, ms: f64) -> bool {
+    let timeout = ms.ceil().clamp(0.0, f64::from(c_int::MAX)) as c_int;
+    let mut entry = PollFd {
+        fd,
+        events: POLLIN,
+        revents: 0,
+    };
+    let (fds, count) = if fd < 0 {
+        (std::ptr::null_mut(), 0)
+    } else {
+        (&raw mut entry, 1)
+    };
+    unsafe { poll(fds, count, timeout) > 0 && entry.revents & POLLIN != 0 }
 }
 
 /// Marks the thread as inside the wait for its lifetime: the guard refuses
@@ -609,6 +644,23 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
             f64::INFINITY
         });
         let polling = run_ms < left;
+        if let Some(hold_ends) = super::metal::resize_hold() {
+            // A window owes the frame of a held resize: turning the run loop
+            // now could let AppKit's animation apply its next step under
+            // that frame (`MetalApp::pump`). Sleep on the descriptor alone,
+            // as the runtime's own wait does, until the hold expires; the
+            // frame's present ends it sooner, from JavaScript's turn.
+            let ms = run_ms.min((hold_ends - media_now_ms()).max(0.0));
+            if unsafe { readable(fd, ms) } {
+                reason = "descriptor";
+                break;
+            }
+            if unsafe { input_waiting() } {
+                reason = "input";
+                break;
+            }
+            continue;
+        }
         WOKE.with(|cell| cell.set(false));
         DEPTH.with(|cell| cell.set(0));
         RUNNING.with(|cell| cell.set(true));

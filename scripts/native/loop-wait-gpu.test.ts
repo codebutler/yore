@@ -43,6 +43,7 @@ function withWindow(
     hooks: NativeMetalTestHooks,
     menu: NativeAppMenuTestHooks,
   ) => void,
+  { hidden = true }: { hidden?: boolean } = {},
 ) {
   return () => {
     const path = required(library, "loop-wait-gpu: library");
@@ -50,7 +51,7 @@ function withWindow(
     try {
       const app = owner.createApp(5);
       try {
-        const window = app.createWindow({ width: 120, height: 80, hidden: true });
+        const window = app.createWindow({ width: 120, height: 80, hidden });
         const wait = waiter(path);
         // Nothing unread to start with: pump and drain until AppKit has gone
         // quiet after the window's creation (activation events and the like).
@@ -150,4 +151,27 @@ gpuTest(
     window.accessibilityTreeFrames(null);
     window.accessibilityTree("");
   }),
+);
+
+gpuTest(
+  "a held resize keeps the wait off the run loop until it expires",
+  withWindow(
+    (wait, app, window, hooks) => {
+      // A size the window has not drawn yet holds it (metal.rs `hold_resize`,
+      // 100 ms): turning the run loop now could apply AppKit's next
+      // animation step under the frame still owed.
+      window.resize(200, 140);
+      app.events();
+      hooks.queueNativeEventAfter(10);
+      const held = wait(60);
+      expect(held.result).toBe(0);
+      expect(app.pending()).toBe(0);
+      // Once the hold expires the run loop turns, and the timer's event ends
+      // the wait.
+      const after = wait(1000);
+      expect(after.result).toBe(1);
+      expect(app.events().some((event) => event.values[0] === 20)).toBe(true);
+    },
+    { hidden: false },
+  ),
 );

@@ -919,9 +919,13 @@ test("apps/page runs in a real worker: RichTextEditor protocol, declared sync ve
       }),
     ).toEqual({ type: "consume" });
     await until(
-      () => desktop.mountedOverlays.length > overlaysBefore,
+      () => {
+        if (desktop.mountedOverlays.length <= overlaysBefore) return false;
+        const overlay = desktop.mountedOverlays.at(-1);
+        return overlay !== undefined && textOf(overlay).length > 0;
+      },
       10_000,
-      "page context menu overlay opened",
+      "page context menu overlay opened with items",
     );
     const menuOverlay = required(desktop.mountedOverlays.at(-1), "page context menu overlay");
     const menuText = textOf(menuOverlay);

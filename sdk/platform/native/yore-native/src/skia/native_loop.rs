@@ -200,14 +200,15 @@ pub extern "C" fn ys_loop_now() -> f64 {
 // a runtime without one may call `ys_loop_wait` itself.
 //
 // The wait returns when the runtime's descriptor is readable, the timeout
-// passes, or the app has input waiting (AppKit's queue or SDL's). Any other
-// wake (an AppKit timer, a Core Animation commit) goes back to sleep inside
-// CFRunLoop without returning to the runtime. JavaScript never runs inside it
-// (`macos/script_guard.rs`).
+// passes, or the app has input JavaScript has not read: events in the app's
+// own queue (`MetalApp::push_event`, from SDL's pump or a native callback),
+// in SDL's queue, or in AppKit's. Any other wake (an AppKit timer, a Core
+// Animation commit) goes back to sleep inside CFRunLoop without returning to
+// the runtime. JavaScript never runs inside it (`macos/script_guard.rs`).
 
 use std::cell::Cell;
-use std::ffi::c_char;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::ffi::{CStr, c_char};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::macos::script_guard;
 
@@ -215,10 +216,15 @@ type CFRef = *mut c_void;
 type CFFileDescriptorCallBack = extern "C" fn(CFRef, usize, *mut c_void);
 type CFRunLoopObserverCallBack = extern "C" fn(CFRef, usize, *mut c_void);
 const K_CF_FILE_DESCRIPTOR_READ_CALLBACK: usize = 1;
+const K_CF_RUN_LOOP_ENTRY: usize = 1;
 const K_CF_RUN_LOOP_BEFORE_WAITING: usize = 1 << 5;
 const K_CF_RUN_LOOP_AFTER_WAITING: usize = 1 << 6;
+const K_CF_RUN_LOOP_EXIT: usize = 1 << 7;
 const K_CF_RUN_LOOP_RUN_FINISHED: i32 = 1;
-const K_CF_RUN_LOOP_RUN_TIMED_OUT: i32 = 3;
+
+/// How often the wait reads gamepads while one is open: SDL reads them only
+/// when pumped, and the wait does not pump.
+const GAMEPAD_POLL_MS: f64 = 8.0;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
@@ -227,7 +233,9 @@ unsafe extern "C" {
     fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, after_source: u8) -> i32;
     fn CFRunLoopStop(run_loop: CFRef);
     fn CFRunLoopAddSource(run_loop: CFRef, source: CFRef, mode: *const c_void);
+    fn CFRunLoopRemoveSource(run_loop: CFRef, source: CFRef, mode: *const c_void);
     fn CFRunLoopAddObserver(run_loop: CFRef, observer: CFRef, mode: *const c_void);
+    fn CFRunLoopRemoveObserver(run_loop: CFRef, observer: CFRef, mode: *const c_void);
     fn CFFileDescriptorCreate(
         allocator: CFRef,
         fd: c_int,
@@ -250,6 +258,7 @@ unsafe extern "C" {
         callout: CFRunLoopObserverCallBack,
         context: *const c_void,
     ) -> CFRef;
+    fn CFRunLoopObserverInvalidate(observer: CFRef);
     fn CFRelease(object: *const c_void);
 }
 
@@ -258,6 +267,11 @@ unsafe extern "C" {
         filter: extern "C" fn(*mut c_void, *mut c_void) -> bool,
         userdata: *mut c_void,
     ) -> bool;
+    fn SDL_RemoveEventWatch(
+        filter: extern "C" fn(*mut c_void, *mut c_void) -> bool,
+        userdata: *mut c_void,
+    );
+    fn SDL_UpdateJoysticks();
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
 }
 
@@ -278,21 +292,99 @@ struct WaitStats {
     pending: f64,
 }
 
+// --- Input JavaScript has not read -------------------------------------------
+
+/// Bumped by every event queued for the app: each `MetalApp::push_event`
+/// (SDL's pump, or a native callback such as VoiceOver's press, a file drop
+/// or a quit request) and each event SDL queues (its watch). The wait reports
+/// unread input once per value, so a runtime that, once woken, waits for a
+/// paced turn before it reads is not woken again for the same input.
+static INPUT_GEN: AtomicU64 = AtomicU64::new(0);
+/// Bumped by each event SDL queues (`sdl_queued`).
+static SDL_GEN: AtomicU64 = AtomicU64::new(0);
+/// Set when SDL queues an event; cleared when the app's pump has drained
+/// SDL's queue (`sdl_drained`), not before: an event SDL queued after a pump
+/// stays unread until the next one.
+static SDL_QUEUED: AtomicBool = AtomicBool::new(false);
+static SDL_WATCHING: AtomicBool = AtomicBool::new(false);
+
+/// An event was queued for JavaScript (`MetalApp::push_event`, main thread).
+pub(crate) fn note_input() {
+    INPUT_GEN.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Read before the pump's last `SDL_PollEvent`: what `sdl_drained` compares.
+pub(crate) fn sdl_generation() -> u64 {
+    SDL_GEN.load(Ordering::Acquire)
+}
+
+/// The pump found SDL's queue empty after reading `seen`. Watches run before
+/// SDL adds their event, so one that ran since `seen` (another thread's)
+/// keeps the queue marked unread.
+pub(crate) fn sdl_drained(seen: u64) {
+    SDL_QUEUED.store(false, Ordering::Release);
+    if SDL_GEN.load(Ordering::Acquire) != seen {
+        SDL_QUEUED.store(true, Ordering::Release);
+    }
+}
+
+/// The pump read AppKit's queue too: the next event there is a new one.
+pub(crate) fn appkit_drained() {
+    REPORTED_EVENT.with(|cell| cell.set(None));
+}
+
+/// SDL is quitting, and its event watches go with it.
+pub(crate) fn sdl_quitting() {
+    SDL_WATCHING.store(false, Ordering::Release);
+    SDL_QUEUED.store(false, Ordering::Release);
+}
+
+/// SDL's event watch (any thread). The generation moves before the flag is
+/// set, so `sdl_drained` never clears a flag for an event it did not see.
+extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
+    SDL_GEN.fetch_add(1, Ordering::AcqRel);
+    INPUT_GEN.fetch_add(1, Ordering::AcqRel);
+    SDL_QUEUED.store(true, Ordering::Release);
+    true
+}
+
+/// Watches SDL's queue while an app (and so SDL) is live.
+fn watch_sdl() {
+    if super::metal::live_input().is_some() && !SDL_WATCHING.swap(true, Ordering::AcqRel) {
+        unsafe { SDL_AddEventWatch(sdl_queued, std::ptr::null_mut()) };
+    }
+}
+
+fn unwatch_sdl() {
+    if SDL_WATCHING.swap(false, Ordering::AcqRel) {
+        unsafe { SDL_RemoveEventWatch(sdl_queued, std::ptr::null_mut()) };
+    }
+    SDL_QUEUED.store(false, Ordering::Release);
+}
+
 thread_local! {
     /// The runtime's descriptor and its run-loop source, made once per fd.
     static SOURCE: Cell<Option<(c_int, CFRef, CFRef)>> = const { Cell::new(None) };
     static OBSERVER: Cell<CFRef> = const { Cell::new(std::ptr::null_mut()) };
     /// Set while `CFRunLoopRunInMode` runs for the wait (the observer acts
-    /// only then).
+    /// only then), and how deep runs are nested inside it: the observer stops
+    /// the wait's own run, never one a callback runs inside it.
     static RUNNING: Cell<bool> = const { Cell::new(false) };
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
     static WOKE: Cell<bool> = const { Cell::new(false) };
-    /// The timestamp of the AppKit event the wait last reported.
-    static REPORTED: Cell<f64> = const { Cell::new(f64::NAN) };
+    /// The input generation the wait last reported.
+    static REPORTED_GEN: Cell<u64> = const { Cell::new(0) };
+    /// The AppKit event the wait last reported: its object, type and
+    /// timestamp (several events can share a timestamp: posted events and
+    /// SDL's wakeup carry 0).
+    static REPORTED_EVENT: Cell<Option<(usize, usize, u64)>> = const { Cell::new(None) };
     static READY: Cell<bool> = const { Cell::new(false) };
     static STATS: Cell<WaitStats> = Cell::new(WaitStats::default());
     /// JavaScript's wake: called by the runtime once the wait returns for
     /// input (Bun's hook) and JavaScript may run.
     static WAKE: Cell<Option<extern "C" fn()>> = const { Cell::new(None) };
+    /// Whether the runtime's idle wait is this module's (`ys_loop_install`).
+    static INSTALLED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn count(update: impl FnOnce(&mut WaitStats)) {
@@ -309,52 +401,74 @@ extern "C" fn descriptor_ready(_descriptor: CFRef, _flags: usize, _info: *mut c_
 
 /// Any wake ends the run at its next BeforeWaiting, not only a handled
 /// source: an event another thread posts only calls `CFRunLoopWakeUp`, which
-/// a returnAfterSourceHandled run would sleep through.
+/// a returnAfterSourceHandled run would sleep through. Only the wait's own
+/// run: a run a callback nests inside it (depth 2 and over) runs on.
 extern "C" fn observe(_observer: CFRef, activity: usize, _info: *mut c_void) {
     if !RUNNING.with(Cell::get) {
         return;
     }
-    if activity == K_CF_RUN_LOOP_AFTER_WAITING {
-        WOKE.with(|cell| cell.set(true));
-    } else if activity == K_CF_RUN_LOOP_BEFORE_WAITING && WOKE.with(Cell::get) {
-        unsafe { CFRunLoopStop(CFRunLoopGetMain()) };
+    let depth = DEPTH.with(Cell::get);
+    match activity {
+        K_CF_RUN_LOOP_ENTRY => DEPTH.with(|cell| cell.set(depth + 1)),
+        K_CF_RUN_LOOP_EXIT => DEPTH.with(|cell| cell.set(depth.saturating_sub(1))),
+        K_CF_RUN_LOOP_AFTER_WAITING if depth == 1 => WOKE.with(|cell| cell.set(true)),
+        K_CF_RUN_LOOP_BEFORE_WAITING if depth == 1 && WOKE.with(Cell::get) => unsafe {
+            CFRunLoopStop(CFRunLoopGetMain());
+        },
+        _ => {}
     }
 }
 
-/// Watches `fd` from the main run loop's default mode (re-made when the
-/// runtime's descriptor changes) and installs the wake observer once.
+/// Removes the runtime descriptor's source from the main run loop.
+unsafe fn drop_source(source: Option<(c_int, CFRef, CFRef)>) {
+    if let Some((_, descriptor, run_loop_source)) = source {
+        unsafe {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), run_loop_source, kCFRunLoopCommonModes);
+            CFFileDescriptorInvalidate(descriptor);
+            CFRelease(run_loop_source);
+            CFRelease(descriptor);
+        }
+    }
+}
+
+/// Watches `fd` (none when < 0) from the main run loop's common modes,
+/// re-made when the runtime's descriptor changes, and installs the wake
+/// observer and SDL's watch once.
 unsafe fn prepare(fd: c_int) {
     unsafe {
         let run_loop = CFRunLoopGetMain();
-        let current = SOURCE.with(Cell::get);
-        let descriptor = match current {
-            Some((watched, descriptor, _)) if watched == fd => descriptor,
-            _ => {
-                if let Some((_, old, old_source)) = current {
-                    CFFileDescriptorInvalidate(old);
-                    CFRelease(old_source);
-                    CFRelease(old);
+        if fd >= 0 {
+            let current = SOURCE.with(Cell::get);
+            let descriptor = match current {
+                Some((watched, descriptor, _)) if watched == fd => descriptor,
+                _ => {
+                    drop_source(current);
+                    let descriptor = CFFileDescriptorCreate(
+                        std::ptr::null_mut(),
+                        fd,
+                        0,
+                        descriptor_ready,
+                        std::ptr::null(),
+                    );
+                    let source =
+                        CFFileDescriptorCreateRunLoopSource(std::ptr::null_mut(), descriptor, 0);
+                    // Common modes, so AppKit's own nested loops (event
+                    // tracking, a modal panel) serve the runtime too.
+                    CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
+                    SOURCE.with(|cell| cell.set(Some((fd, descriptor, source))));
+                    descriptor
                 }
-                let descriptor = CFFileDescriptorCreate(
-                    std::ptr::null_mut(),
-                    fd,
-                    0,
-                    descriptor_ready,
-                    std::ptr::null(),
-                );
-                let source =
-                    CFFileDescriptorCreateRunLoopSource(std::ptr::null_mut(), descriptor, 0);
-                CFRunLoopAddSource(run_loop, source, kCFRunLoopDefaultMode);
-                SOURCE.with(|cell| cell.set(Some((fd, descriptor, source))));
-                descriptor
-            }
-        };
-        // One-shot: armed again for every wait.
-        CFFileDescriptorEnableCallBacks(descriptor, K_CF_FILE_DESCRIPTOR_READ_CALLBACK);
+            };
+            // One-shot: armed again for every wait.
+            CFFileDescriptorEnableCallBacks(descriptor, K_CF_FILE_DESCRIPTOR_READ_CALLBACK);
+        }
         if OBSERVER.with(Cell::get).is_null() {
             let observer = CFRunLoopObserverCreate(
                 std::ptr::null_mut(),
-                K_CF_RUN_LOOP_BEFORE_WAITING | K_CF_RUN_LOOP_AFTER_WAITING,
+                K_CF_RUN_LOOP_ENTRY
+                    | K_CF_RUN_LOOP_BEFORE_WAITING
+                    | K_CF_RUN_LOOP_AFTER_WAITING
+                    | K_CF_RUN_LOOP_EXIT,
                 1,
                 0,
                 observe,
@@ -364,34 +478,46 @@ unsafe fn prepare(fd: c_int) {
             OBSERVER.with(|cell| cell.set(observer));
         }
     }
+    watch_sdl();
 }
 
-/// Set when SDL queues an event (any thread). Cleared as each wait begins:
-/// what SDL queued before then, JavaScript's own pump has read.
-static SDL_QUEUED: AtomicBool = AtomicBool::new(false);
-static SDL_WATCHING: AtomicBool = AtomicBool::new(false);
-
-extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
-    SDL_QUEUED.store(true, Ordering::Release);
-    true
-}
-
-/// Whether input waits for the app that JavaScript has not read: an event
-/// SDL queued since the wait began (a window delegate's resize or focus,
-/// delivered inside the run loop) or one in AppKit's queue (looked at, not
-/// taken). Not SDL's whole queue: events the app never takes out would end
-/// every wait at once.
-///
-/// AppKit's head event is reported once: JavaScript, once woken, may not
-/// pump until a paced turn's timer fires, and the next wait must not return
-/// again for the same event meanwhile (that spun the loop for the rest of
-/// the turn).
-unsafe fn input_waiting() -> bool {
+/// Takes everything `prepare` added off the main run loop, and SDL's watch.
+unsafe fn teardown() {
     unsafe {
-        if SDL_QUEUED.load(Ordering::Acquire) {
-            INPUT_KIND.with(|cell| cell.set(-1));
+        drop_source(SOURCE.with(|cell| cell.replace(None)));
+        let observer = OBSERVER.with(|cell| cell.replace(std::ptr::null_mut()));
+        if !observer.is_null() {
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, kCFRunLoopDefaultMode);
+            CFRunLoopObserverInvalidate(observer);
+            CFRelease(observer);
+        }
+    }
+    unwatch_sdl();
+}
+
+/// Whether input waits for the app that JavaScript has not read, reported
+/// once:
+/// - events in the app's own queue or SDL's, once per input generation (a
+///   pump inside JavaScript's turn may have moved input there after the turn
+///   read the queue: a window's size check pumps, say);
+/// - the event at the head of AppKit's queue (looked at, not taken), once
+///   per event.
+///
+/// Once woken, JavaScript may not read until a paced turn's timer fires, and
+/// the next wait must not return again for the same input meanwhile (that
+/// spun the loop for the rest of the turn).
+unsafe fn input_waiting() -> bool {
+    let generation = INPUT_GEN.load(Ordering::Acquire);
+    if generation != REPORTED_GEN.with(Cell::get) {
+        let queued = super::metal::live_input().map_or(0, |(queued, _)| queued);
+        let sdl = SDL_QUEUED.load(Ordering::Acquire);
+        if queued > 0 || sdl {
+            REPORTED_GEN.with(|cell| cell.set(generation));
+            INPUT_KIND.with(|cell| cell.set(if queued > 0 { -2 } else { -1 }));
             return true;
         }
+    }
+    unsafe {
         let app = crate::macos::ns_app();
         if app.is_null() {
             return false;
@@ -408,22 +534,41 @@ unsafe fn input_waiting() -> bool {
         if event.is_null() {
             return false;
         }
+        let kind: usize = msg_send![event, type];
         let at: f64 = msg_send![event, timestamp];
-        if REPORTED.with(Cell::get) == at {
+        let identity = Some((event as usize, kind, at.to_bits()));
+        if REPORTED_EVENT.with(Cell::get) == identity {
             return false;
         }
-        REPORTED.with(|cell| cell.set(at));
-        if DEBUG.with(|debug| *debug) {
-            let kind: usize = msg_send![event, type];
-            INPUT_KIND.with(|cell| cell.set(kind as i64));
-        }
+        REPORTED_EVENT.with(|cell| cell.set(identity));
+        INPUT_KIND.with(|cell| cell.set(kind as i64));
         true
     }
 }
 
+/// Marks the thread as inside the wait for its lifetime: the guard refuses
+/// calls into JavaScript, and the observer acts on the wait's runs. Dropped
+/// on every way out, a panic included.
+struct Waiting;
+
+impl Waiting {
+    fn enter() -> Self {
+        script_guard::set_waiting(true);
+        Waiting
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        RUNNING.with(|cell| cell.set(false));
+        DEPTH.with(|cell| cell.set(0));
+        script_guard::set_waiting(false);
+    }
+}
+
 /// The wait itself (main thread): 1 when it ended for input (JavaScript has
-/// work), 0 for the descriptor or the timeout. `timeout_ms` < 0 waits with no
-/// deadline.
+/// work), 0 for the descriptor or the timeout. `fd` < 0 watches no
+/// descriptor; `timeout_ms` < 0 waits with no deadline.
 unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
     let start = media_now_ms();
     let deadline = if timeout_ms < 0.0 {
@@ -432,15 +577,10 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         start + timeout_ms
     };
     count(|stats| stats.waits += 1.0);
+    let _waiting = Waiting::enter();
     unsafe { prepare(fd) };
     READY.with(|cell| cell.set(false));
-    if !SDL_WATCHING.swap(true, Ordering::AcqRel) {
-        unsafe { SDL_AddEventWatch(sdl_queued, std::ptr::null_mut()) };
-    }
-    SDL_QUEUED.store(false, Ordering::Release);
-    script_guard::set_waiting(true);
-    let mut result = 0;
-    let mut slept = 0u32;
+    let queued = super::metal::live_input().map_or(0, |(queued, _)| queued);
     // Input that reached the app while JavaScript ran (a run of the loop
     // inside the turn queued it) wakes nothing: its mach message is already
     // read. Look before sleeping, or the wait runs to its timeout over it.
@@ -449,37 +589,45 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
             stats.input += 1.0;
             stats.pending += 1.0;
         });
-        script_guard::set_waiting(false);
-        debug_wait(start, "pending", 0);
+        debug_wait(start, "pending", 0, queued);
         return 1;
     }
     let mut reason = "timeout";
+    let mut slept = 0u32;
     loop {
         // The descriptor's callback is one-shot and may have run inside an
         // input peek, outside the run below: never sleep over it.
         if READY.with(Cell::get) {
-            count(|stats| stats.descriptor += 1.0);
             reason = "descriptor";
             break;
         }
         let left = deadline - media_now_ms();
         if left <= 0.0 {
-            count(|stats| stats.timeout += 1.0);
             break;
         }
+        let gamepads = super::metal::live_input().is_some_and(|(_, gamepads)| gamepads);
+        let run_ms = if gamepads {
+            left.min(GAMEPAD_POLL_MS)
+        } else {
+            left
+        };
         WOKE.with(|cell| cell.set(false));
+        DEPTH.with(|cell| cell.set(0));
         RUNNING.with(|cell| cell.set(true));
         // A day stands for no deadline: the runtime's own timeout is finite.
-        let seconds = (left / 1000.0).min(86_400.0);
+        let seconds = (run_ms / 1000.0).min(86_400.0);
         let ended = unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 1) };
         RUNNING.with(|cell| cell.set(false));
+        if gamepads {
+            // Their events reach SDL's queue, and so its watch.
+            unsafe { SDL_UpdateJoysticks() };
+        }
         if READY.with(Cell::get) {
-            count(|stats| stats.descriptor += 1.0);
             reason = "descriptor";
             break;
         }
-        if ended == K_CF_RUN_LOOP_RUN_TIMED_OUT {
-            count(|stats| stats.timeout += 1.0);
+        if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
+            reason = "input";
             break;
         }
         if ended == K_CF_RUN_LOOP_RUN_FINISHED {
@@ -488,43 +636,64 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
             reason = "finished";
             break;
         }
-        if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
-            count(|stats| stats.input += 1.0);
-            result = 1;
-            reason = "input";
+        if media_now_ms() >= deadline {
             break;
         }
-        slept += 1;
-        count(|stats| stats.slept_through += 1.0);
+        // A wake with nothing for the runtime, or the end of a gamepad poll.
+        if !gamepads || WOKE.with(Cell::get) {
+            slept += 1;
+            count(|stats| stats.slept_through += 1.0);
+        }
     }
-    script_guard::set_waiting(false);
+    // Every way out looks once more: what the run's last callout queued (an
+    // SDL window event, a native push) must not wait for the next wait.
+    let result = if reason == "input" || objc2::rc::autoreleasepool(|_| unsafe { input_waiting() })
+    {
+        count(|stats| stats.input += 1.0);
+        1
+    } else {
+        0
+    };
+    match reason {
+        "descriptor" => count(|stats| stats.descriptor += 1.0),
+        "timeout" => count(|stats| stats.timeout += 1.0),
+        _ => {}
+    }
     count(|stats| stats.asleep_ms += media_now_ms() - start);
-    debug_wait(start, reason, slept);
+    if result == 1 && reason != "input" {
+        debug_wait(start, &format!("{reason}+input"), slept, queued);
+    } else {
+        debug_wait(start, reason, slept, queued);
+    }
     result
 }
 
 thread_local! {
     /// `YORE_NATIVE_LOOP_DEBUG=1`: one stderr line per idle wait, naming the
-    /// input that ended it (an NSEventType, or -1 for an SDL event).
+    /// input that ended it (an NSEventType; -1 SDL's queue, -2 the app's own)
+    /// and how many events waited in the app's queue as it began and ended.
     static DEBUG: bool = std::env::var_os("YORE_NATIVE_LOOP_DEBUG").is_some_and(|value| value == "1");
     static INPUT_KIND: Cell<i64> = const { Cell::new(0) };
 }
 
-fn debug_wait(start: f64, reason: &str, slept: u32) {
+fn debug_wait(start: f64, reason: &str, slept: u32, queued_at_start: usize) {
     if DEBUG.with(|debug| *debug) {
         let now = media_now_ms();
+        let queued = super::metal::live_input().map_or(0, |(queued, _)| queued);
         eprintln!(
-            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept} input={}",
+            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept} input={} events={queued_at_start}/{queued} sdl={}",
             now - start,
-            INPUT_KIND.with(Cell::get)
+            INPUT_KIND.with(Cell::get),
+            u8::from(SDL_QUEUED.load(Ordering::Acquire)),
         );
-        INPUT_KIND.with(|cell| cell.set(0));
     }
+    INPUT_KIND.with(|cell| cell.set(0));
 }
 
 /// The shared idle wait, for a runtime that calls it itself: sleeps in the
-/// main CFRunLoop until `fd` is readable, `timeout_ms` passes (< 0: none) or
-/// input waits. 1 for input, 0 otherwise, -1 off the main thread.
+/// main CFRunLoop until `fd` is readable (none when < 0), `timeout_ms` passes
+/// (< 0: none) or input waits. 1 for input, 0 otherwise, -1 off the main
+/// thread or when the wait failed.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_loop_wait(fd: c_int, timeout_ms: f64) -> c_int {
     main_boundary_raw(|| unsafe { wait(fd, timeout_ms) })
@@ -545,59 +714,104 @@ struct Timespec {
     tv_nsec: i64,
 }
 
-type IdleWait = extern "C" fn(*mut c_void, c_int, *const Timespec) -> c_int;
-type IdleWake = extern "C" fn(*mut c_void);
-type SetIdleWait = unsafe extern "C" fn(Option<IdleWait>, Option<IdleWake>, *mut c_void);
+// The runtime's hook, version 2 (codebutler/bun: `us_loop_set_idle_wait_v2`
+// in packages/bun-usockets/src/libusockets.h). The version is in the name: a
+// runtime whose hook has another signature has no symbol of this name.
+type IdleWait = extern "C" fn(*mut c_void, *mut c_void, c_int, *const Timespec) -> c_int;
+type IdleWake = extern "C" fn(*mut c_void, *mut c_void);
+type SetIdleWait = unsafe extern "C" fn(Option<IdleWait>, Option<IdleWake>, *mut c_void) -> c_int;
+const HOOK: &CStr = c"us_loop_set_idle_wait_v2";
+/// The first version's name, which only says why a runtime is refused.
+const HOOK_V1: &CStr = c"us_loop_set_idle_wait";
 
-extern "C" fn bun_wait(_ctx: *mut c_void, fd: c_int, timeout: *const Timespec) -> c_int {
+/// Bun's wait for the loop it installed this on (the thread's own: the hook
+/// never calls it for another loop, such as `spawnSync`'s).
+extern "C" fn bun_wait(
+    _ctx: *mut c_void,
+    _loop: *mut c_void,
+    fd: c_int,
+    timeout: *const Timespec,
+) -> c_int {
     let timeout_ms = if timeout.is_null() {
         -1.0
     } else {
         let timeout = unsafe { &*timeout };
         timeout.tv_sec as f64 * 1000.0 + timeout.tv_nsec as f64 / 1e6
     };
-    main_boundary_raw(|| unsafe { wait(fd, timeout_ms) }).max(0)
+    let result = main_boundary_raw(|| unsafe { wait(fd, timeout_ms) });
+    if result < 0 {
+        // Never return at once again and again (a spin): give the wait back
+        // to the runtime, whose own kqueue wait sleeps, and say so once.
+        degrade("the idle wait failed");
+        return 0;
+    }
+    result
 }
 
-extern "C" fn bun_wake(_ctx: *mut c_void) {
+extern "C" fn bun_wake(_ctx: *mut c_void, _loop: *mut c_void) {
     if let Some(wake) = WAKE.with(Cell::get) {
         wake();
     }
 }
 
-/// The runtime's idle-wait hook (`us_loop_set_idle_wait`, a symbol of the
-/// codebutler/bun fork), or why there is none.
+/// The runtime's idle-wait hook, or why there is none.
 fn idle_wait_hook() -> Result<SetIdleWait, String> {
-    let symbol = unsafe { dlsym(RTLD_DEFAULT, c"us_loop_set_idle_wait".as_ptr()) };
-    require(
-        !symbol.is_null(),
-        "this runtime has no us_loop_set_idle_wait (a stock Bun; the codebutler/bun fork has it)",
-    )?;
+    let symbol = unsafe { dlsym(RTLD_DEFAULT, HOOK.as_ptr()) };
+    if symbol.is_null() {
+        let older = unsafe { dlsym(RTLD_DEFAULT, HOOK_V1.as_ptr()) };
+        return Err(if older.is_null() {
+            "this runtime has no us_loop_set_idle_wait_v2 (a stock Bun; the codebutler/bun fork has it)".to_string()
+        } else {
+            "this runtime's idle-wait hook is an older version (us_loop_set_idle_wait); this build needs us_loop_set_idle_wait_v2".to_string()
+        });
+    }
     Ok(unsafe { std::mem::transmute::<*mut c_void, SetIdleWait>(symbol) })
+}
+
+/// Gives the idle wait back to the runtime after a failure.
+fn degrade(why: &str) {
+    if !INSTALLED.with(|cell| cell.replace(false)) {
+        return;
+    }
+    if let Ok(set) = idle_wait_hook() {
+        unsafe { set(None, None, std::ptr::null_mut()) };
+    }
+    WAKE.with(|cell| cell.set(None));
+    eprintln!("[native-loop] polling: {why}; the runtime's own wait takes over");
 }
 
 /// Makes the main thread's idle wait this module's, through the runtime's
 /// hook; `wake` is called (by the runtime, where JavaScript may run) after a
 /// wait that ended for input. 1 on success; 0 with the error set when the
-/// runtime has no hook.
+/// runtime has no hook of this version.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_loop_install(wake: Option<extern "C" fn()>) -> c_int {
     main_autorelease(0, || {
         let set = idle_wait_hook()?;
         require(wake.is_some(), "the idle wait needs a wake callback")?;
         WAKE.with(|cell| cell.set(wake));
-        unsafe { set(Some(bun_wait), Some(bun_wake), std::ptr::null_mut()) };
+        let installed = unsafe { set(Some(bun_wait), Some(bun_wake), std::ptr::null_mut()) };
+        if installed != 1 {
+            WAKE.with(|cell| cell.set(None));
+            return Err("the runtime has no event loop on this thread".to_string());
+        }
+        INSTALLED.with(|cell| cell.set(true));
+        watch_sdl();
         Ok(1)
     })
 }
 
-/// Gives the main thread's idle wait back to the runtime. 1 on success.
+/// Gives the main thread's idle wait back to the runtime and takes the wait's
+/// run-loop source, observer and SDL watch away. 1 on success.
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_loop_uninstall() -> c_int {
     main_autorelease(0, || {
-        let set = idle_wait_hook()?;
-        unsafe { set(None, None, std::ptr::null_mut()) };
+        if INSTALLED.with(|cell| cell.replace(false)) {
+            let set = idle_wait_hook()?;
+            unsafe { set(None, None, std::ptr::null_mut()) };
+        }
         WAKE.with(|cell| cell.set(None));
+        unsafe { teardown() };
         Ok(1)
     })
 }
@@ -605,7 +819,8 @@ pub extern "C" fn ys_loop_uninstall() -> c_int {
 /// The idle wait's counters, into `out` (f64s): waits, ended by the
 /// descriptor, by the timeout, by input, wakes slept through, ms asleep,
 /// calls into JavaScript refused inside the wait, waits that ended before
-/// sleeping for input already queued. How many it wrote.
+/// sleeping for input already queued, and 1 while the runtime's idle wait is
+/// this module's (0 once it failed and gave it back). How many it wrote.
 ///
 /// # Safety
 /// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
@@ -623,6 +838,7 @@ pub unsafe extern "C" fn ys_loop_stats(out: *mut f64, bytes: usize) -> c_int {
             stats.asleep_ms,
             script_guard::refusals() as f64,
             stats.pending,
+            if INSTALLED.with(Cell::get) { 1.0 } else { 0.0 },
         ];
         let written = (bytes / size_of::<f64>()).min(values.len());
         for (index, value) in values.iter().take(written).enumerate() {

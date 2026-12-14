@@ -1,0 +1,119 @@
+// The native idle wait (native_loop.rs `ys_loop_wait`, YORE_NATIVE_LOOP=appkit)
+// returns for input JavaScript has not read, once per input: events already
+// moved into the app's queue by a pump after JavaScript's read, and events a
+// run-loop callback queues while it sleeps. Needs YORE_SKIA_FFI_LIBRARY and
+// YORE_SKIA_GPU_TESTS=1.
+import { expect, test } from "bun:test";
+import { dlopen } from "bun:ffi";
+import { createNativeSkia } from "../../sdk/platform/native/skia/ffi.ts";
+import type {
+  NativeAppMenuTestHooks,
+  NativeMetalTestHooks,
+  NativeSkiaApp,
+  NativeSkiaWindow,
+} from "../../sdk/platform/native/skia/objects.ts";
+import { required } from "../../sdk/std/testing/required.ts";
+
+const library = process.env.YORE_SKIA_FFI_LIBRARY;
+const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
+
+/** `ys_loop_wait(fd, timeout_ms)` on a descriptor that never becomes
+ *  readable (a pipe's read end, as a runtime's idle kqueue would be): 1 for
+ *  input, 0 at the timeout, and how long it took. */
+function waiter(path: string) {
+  const { symbols } = dlopen(path, {
+    ys_loop_wait: { args: ["i32", "f64"], returns: "i32" },
+  });
+  const libc = dlopen("libc.dylib", { pipe: { args: ["ptr"], returns: "i32" } });
+  const fds = new Int32Array(2);
+  expect(libc.symbols.pipe(fds)).toBe(0);
+  const fd = required(fds[0], "loop-wait-gpu: pipe");
+  return (timeoutMs: number) => {
+    const start = performance.now();
+    const result = symbols.ys_loop_wait(fd, timeoutMs);
+    return { result, ms: performance.now() - start };
+  };
+}
+
+function withWindow(
+  run: (
+    wait: ReturnType<typeof waiter>,
+    app: NativeSkiaApp,
+    window: NativeSkiaWindow,
+    hooks: NativeMetalTestHooks,
+    menu: NativeAppMenuTestHooks,
+  ) => void,
+) {
+  return () => {
+    const path = required(library, "loop-wait-gpu: library");
+    const owner = createNativeSkia(path);
+    try {
+      const app = owner.createApp(5);
+      try {
+        const window = app.createWindow({ width: 120, height: 80, hidden: true });
+        const wait = waiter(path);
+        // Nothing unread to start with: pump and drain until AppKit has gone
+        // quiet after the window's creation (activation events and the like).
+        for (let tries = 0; tries < 40; tries++) {
+          window.poll();
+          app.events();
+          if (wait(150).result === 0) break;
+        }
+        run(
+          wait,
+          app,
+          window,
+          required(window.testHooks, "loop-wait-gpu: window test hooks"),
+          required(app.menuTestHooks, "loop-wait-gpu: menu test hooks"),
+        );
+      } finally {
+        app.dispose();
+      }
+    } finally {
+      owner.dispose();
+    }
+  };
+}
+
+gpuTest(
+  "input a window poll moved into the app's queue after JavaScript read ends the wait at once",
+  withWindow((wait, app, window, _hooks, menu) => {
+    // SDL's key-down alone (SDL's queue), then a status poll: its pump moves
+    // the key into the app's queue, where JavaScript has not read it.
+    menu.press({ window, scancode: 4, keyCode: 0, characters: "a", modifiers: [], sdlOnly: true });
+    window.poll();
+    expect(app.pending()).toBeGreaterThan(0);
+    const first = wait(300);
+    expect(first.result).toBe(1);
+    expect(first.ms).toBeLessThan(50);
+    // Reported once: until JavaScript reads it or more input comes, the next
+    // wait sleeps (a woken loop may wait for a paced turn before reading).
+    const again = wait(120);
+    expect(again.result).toBe(0);
+    expect(again.ms).toBeGreaterThan(100);
+    expect(app.events().some((event) => event.values[0] === 6)).toBe(true);
+  }),
+);
+
+gpuTest(
+  "an event queued natively before the wait ends it at once",
+  withWindow((wait, app, _window, hooks) => {
+    hooks.queueNativeEvent();
+    const first = wait(300);
+    expect(first.result).toBe(1);
+    expect(first.ms).toBeLessThan(50);
+    expect(app.events().some((event) => event.values[0] === 20)).toBe(true);
+  }),
+);
+
+gpuTest(
+  "an event a run-loop callback queues during the wait ends it then",
+  withWindow((wait, app, _window, hooks) => {
+    hooks.queueNativeEventAfter(60);
+    const woke = wait(1000);
+    expect(woke.result).toBe(1);
+    expect(woke.ms).toBeGreaterThan(40);
+    expect(woke.ms).toBeLessThan(400);
+    expect(app.events().some((event) => event.values[0] === 20)).toBe(true);
+  }),
+);

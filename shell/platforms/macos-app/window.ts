@@ -82,10 +82,6 @@ function optionalNumber(value: string | undefined): number | null {
   return number;
 }
 
-/** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
- *  the JavaScript event loop runs between turns): a timer, or, after a busy
- *  turn, the end of the event loop's pass for a wait shorter than a timer
- *  can give (loop-pacing.ts `turnWait`). */
 /** The native idle wait for `app`, or null (logged) when the runtime has
  *  no idle-wait hook: the loop then polls as before. */
 function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
@@ -101,6 +97,10 @@ function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait |
   }
 }
 
+/** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
+ *  the JavaScript event loop runs between turns): a timer, or, after a busy
+ *  turn, the end of the event loop's pass for a wait shorter than a timer
+ *  can give (loop-pacing.ts `turnWait`). */
 function waitForTurn(milliseconds: number, busy: boolean): Promise<void> {
   return new Promise<void>((done) => {
     if (turnWait(milliseconds, busy) === "timer") setTimeout(done, milliseconds);
@@ -615,6 +615,9 @@ export async function runStandaloneApp(
       requireNativeFontRoles<string>(fonts, roles);
     });
   let menuBar: MenuBar | null = null;
+  // `YORE_NATIVE_LOOP=appkit`: the native idle wait, given back in the
+  // `finally` however the loop ends.
+  let loopWait: NativeLoopWait | null = null;
   // A measuring drive's queued events join the OS's (`post`), and a wheel
   // recording taps them (perf-drive.ts). Neither exists outside a measuring
   // run, which leaves the app's own `events` alone.
@@ -726,12 +729,13 @@ export async function runStandaloneApp(
     const period = createDisplayPeriod(() => host.refreshRate());
     // The native idle wait wakes the loop when input arrives while the
     // runtime sleeps; the idle check then finds the input.
-    const loopWait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    loopWait = wait;
     const trace = createLoopTrace({
       vsyncs: (newest) => app.vsyncs(newest),
       presents: () => app.presents(),
       mediaNow: () => app.mediaNow(),
-      loopStats: () => (loopWait ? { ...loopWait.stats() } : null),
+      loopStats: () => (wait ? { ...wait.stats() } : null),
     });
     // Why the idle wait ended, for the trace: the reason its check found.
     let idleReason: LoopWaitReason = "turn";
@@ -783,13 +787,17 @@ export async function runStandaloneApp(
         });
         // `YORE_NATIVE_FRAME_PROFILE`: the vsync nearest the last present,
         // from the host's passive display link.
-        noteNativePump((sample) => {
-          if (sample.presentedAt)
-            sample.vsyncAt = nearestVsync(
-              app.vsyncs(32).map((each) => each.vsync),
-              sample.presentedAt,
-            );
-        });
+        // Only while the loop is traced: the first read starts the passive
+        // display link, which a profile alone must not (its rows are paired
+        // with builds that have none).
+        if (trace)
+          noteNativePump((sample) => {
+            if (sample.presentedAt)
+              sample.vsyncAt = nearestVsync(
+                app.vsyncs(32).map((each) => each.vsync),
+                sample.presentedAt,
+              );
+          });
       } finally {
         endTurn();
       }
@@ -814,17 +822,17 @@ export async function runStandaloneApp(
         closed: () => session?.closed() ?? true,
         now: () => performance.now(),
         // Input wakes the native wait: no poll between whole turns.
-        checkMs: loopWait ? IDLE_TURN_MS : (IDLE_POLL ?? IDLE_CHECK_MS),
+        // Polling again once a failed wait gave the idle wait back.
+        checkMs: wait?.stats().installed ? IDLE_TURN_MS : (IDLE_POLL ?? IDLE_CHECK_MS),
       });
       trace?.waitEnd(idleReason);
       due = performance.now();
     }
     trace?.dispose();
-    if (loopWait) {
-      console.error(`[native-loop] appkit wait ${JSON.stringify(loopWait.stats())}`);
-      loopWait.close();
-    }
+    if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
   } finally {
+    loopWait?.close();
+    loopWait = null;
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();

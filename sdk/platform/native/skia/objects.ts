@@ -289,6 +289,12 @@ export interface NativeMetalTestHooks {
    *  nested tracking loop (a live resize, an open menu) does: no SDL pump,
    *  no JavaScript in between. */
   runTrackingLoop(ms: number): void;
+  /** Queues a native event for this window at once (an accessibility press
+   *  on no widget), as a run-loop callback such as VoiceOver's does. */
+  queueNativeEvent(): void;
+  /** Queues the same event from a one-shot timer `ms` (0 to 5000) from now
+   *  in the main run loop: it fires inside whatever runs the loop then. */
+  queueNativeEventAfter(ms: number): void;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -417,6 +423,10 @@ export interface NativeLoopStats {
   readonly refused: number;
   /** Of `input`: ended before sleeping, the input already queued. */
   readonly pending: number;
+  /** Whether the runtime's idle wait is still the native one: false once a
+   *  wait failed and gave it back (the runtime then waits in its own kqueue,
+   *  so the loop must poll again). */
+  readonly installed: boolean;
 }
 
 /** One vsync of the passive display link (`NativeSkiaApp.vsyncs`). */
@@ -2004,6 +2014,8 @@ export function createNativeSkiaFromBindings(
             return { waiting: out[0] === 1, open: out[1] === 1 };
           },
           runTrackingLoop: (ms: number) => void hook(7, Math.round(ms)),
+          queueNativeEvent: () => void hook(8),
+          queueNativeEventAfter: (ms: number) => void hook(9, Math.round(ms)),
         })
       : undefined;
     const window: NativeSkiaWindow = {
@@ -2720,6 +2732,7 @@ export function createNativeSkiaFromBindings(
               asleepMs: value(5),
               refused: value(6),
               pending: value(7),
+              installed: value(8) !== 0,
             };
           },
           close() {

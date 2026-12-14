@@ -477,21 +477,26 @@ YORE_EXPORT int ys_loop_presents(double *out, size_t bytes) YORE_NOEXCEPT;
 /* CACurrentMediaTime in ms: the clock of the vsync and present rings. */
 YORE_EXPORT double ys_loop_now(void) YORE_NOEXCEPT;
 /* The idle wait (YORE_NATIVE_LOOP=appkit): the main thread sleeps in the main
-   CFRunLoop until `fd` is readable, `timeout_ms` passes (< 0: none) or input
-   waits for the app. Returns 1 for input, 0 otherwise, -1 off the main
-   thread. JavaScript must not run during it. */
+   CFRunLoop until `fd` is readable (< 0: no descriptor), `timeout_ms` passes
+   (< 0: none) or input JavaScript has not read waits for the app, reported
+   once per input. Returns 1 for input, 0 otherwise, -1 off the main thread.
+   JavaScript must not run during it. */
 YORE_EXPORT int ys_loop_wait(int fd, double timeout_ms) YORE_NOEXCEPT;
 /* Makes ys_loop_wait the runtime's main-thread idle wait through the
-   runtime's us_loop_set_idle_wait hook; the runtime calls `wake` where
-   JavaScript may run after a wait that ended for input. Returns 1, or 0 with
-   the error set when the runtime has no hook. */
+   runtime's us_loop_set_idle_wait_v2 hook (the calling thread's own loop);
+   the runtime calls `wake` where JavaScript may run after a wait that ended
+   for input. Returns 1, or 0 with the error set when the runtime has no hook
+   of that version. A wait that fails gives the idle wait back to the
+   runtime (the stats' `installed` turns 0). */
 YORE_EXPORT int ys_loop_install(void (*wake)(void)) YORE_NOEXCEPT;
-/* Gives the idle wait back to the runtime. Returns 1, or 0 with the error set. */
+/* Gives the idle wait back to the runtime and removes the wait's run-loop
+   source, observer and SDL event watch. Returns 1, or 0 with the error set. */
 YORE_EXPORT int ys_loop_uninstall(void) YORE_NOEXCEPT;
 /* The idle wait's counters as doubles: waits, ended by the descriptor, by the
    timeout, by input, wakes slept through, ms asleep, calls into JavaScript
    refused inside the wait, waits that ended before sleeping for input already
-   queued. Returns how many it wrote. */
+   queued, and 1 while the runtime's idle wait is ys_loop_wait. Returns how
+   many it wrote. */
 YORE_EXPORT int ys_loop_stats(double *out, size_t bytes) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
@@ -515,7 +520,9 @@ YORE_EXPORT uint32_t ys_window_create(uint32_t app, int w, int h, int flags, uin
 YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
 /* Test-only, stage-5 hosts: op 1 drops the next present's drawable, 2 fails the
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
-   the RGBA of (x, y) in the last presented drawable into out (yore-native/src/skia/metal.rs). */
+   the RGBA of (x, y) in the last presented drawable into out; 8 queues a
+   native event for the window now and 9 from a main run-loop timer x ms
+   later (the idle wait's tests); the rest: yore-native/src/skia/metal.rs. */
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,

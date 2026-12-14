@@ -994,9 +994,9 @@ export function createNativeWindowHost(
     const events = nativePhase("events", () => coalesceNativeWheels(app.events()));
     if (events.length)
       noteNativePump((sample) => {
-        // The OS's clock (`nativeNow`) is any window's.
-        const record = records.values().next().value;
-        if (record && !record.disposed) sample.eventsReadAt = record.os.poll().nativeNow;
+        // The OS's clock (a window's `nativeNow`), read without a window
+        // poll: that pumps the OS queue again, after the read.
+        sample.eventsReadAt = app.mediaNow();
       });
     const closing = events.some((event) => event.values[0] === 1 && event.window !== null);
     let quitting = false;

@@ -50,9 +50,31 @@ struct EditingElementState {
     action_ctx: *mut c_void,
     geometry: TextAxGeometryCallback,
     geometry_ctx: *mut c_void,
+    /// The field's frame in its view, from the published accessibility tree
+    /// (`set_field_frame`): text geometry while JavaScript may not run (the
+    /// loop's idle wait). Field-level only: a range anywhere in the field
+    /// answers the whole field, and a point a one-line field's line. Exact
+    /// geometry needs the editor's layout, which is JavaScript's.
+    field_frame: Option<[f64; 4]>,
 }
 
 impl EditingElementState {
+    /// The range at (x, y) in the view while JavaScript may not run: a
+    /// one-line field's line when the point is in the field. A field of
+    /// several lines may be scrolled, so where its lines are is the
+    /// editor's to say: not found.
+    fn field_range_at(&self, x: f64, y: f64) -> NSRange {
+        let (Some(frame), Some(lines)) = (self.field_frame, self.lines.as_ref()) else {
+            return NSRange::NOT_FOUND;
+        };
+        let inside =
+            x >= frame[0] && x <= frame[0] + frame[2] && y >= frame[1] && y <= frame[1] + frame[3];
+        match lines.as_slice() {
+            [line] if inside => *line,
+            _ => NSRange::NOT_FOUND,
+        }
+    }
+
     fn emit_action(&self, kind: i32, start: usize, length: usize, text: Option<&str>) {
         let Some(cb) = self.action else {
             return;
@@ -508,7 +530,7 @@ extern "C" fn ed_frame_for_range(this: *const AnyObject, _cmd: Sel, range: NSRan
         let Some(cell) = ed_state_cell(this) else {
             return NSRect::ZERO;
         };
-        let (view_opt, token, revision, query, ctx) = {
+        let (view_opt, token, revision, query, ctx, field) = {
             let state = cell.borrow();
             if state.action.is_none()
                 || state.lines.is_none()
@@ -524,6 +546,7 @@ extern "C" fn ed_frame_for_range(this: *const AnyObject, _cmd: Sel, range: NSRan
                 state.revision,
                 state.geometry.expect("checked"),
                 state.geometry_ctx,
+                state.field_frame,
             )
         };
         let Some(view) = view_opt else {
@@ -534,23 +557,28 @@ extern "C" fn ed_frame_for_range(this: *const AnyObject, _cmd: Sel, range: NSRan
             return NSRect::ZERO;
         }
         // Geometry comes from JavaScript, which may not run inside the loop's
-        // idle wait (script_guard.rs).
-        if !super::script_guard::may_call_script() {
-            return NSRect::ZERO;
-        }
-        let mut rect = [0.0f64; 4];
-        if query(
-            0.0,
-            token as f64,
-            revision as f64,
-            range.location as f64,
-            range.max_range() as f64,
-            rect.as_mut_ptr(),
-            ctx,
-        ) != 1
-        {
-            return NSRect::ZERO;
-        }
+        // idle wait (script_guard.rs): there the field's frame stands in.
+        let rect = if super::script_guard::may_call_script() {
+            let mut rect = [0.0f64; 4];
+            if query(
+                0.0,
+                token as f64,
+                revision as f64,
+                range.location as f64,
+                range.max_range() as f64,
+                rect.as_mut_ptr(),
+                ctx,
+            ) != 1
+            {
+                return NSRect::ZERO;
+            }
+            rect
+        } else {
+            match field {
+                Some(rect) => rect,
+                None => return NSRect::ZERO,
+            }
+        };
         if !rect.iter().all(|v| v.is_finite()) || rect[2] < 0.0 || rect[3] < 0.0 {
             return NSRect::ZERO;
         }
@@ -605,7 +633,7 @@ extern "C" fn ed_range_for_position(this: *const AnyObject, _cmd: Sel, point: NS
             local.y = bounds.size.height - local.y;
         }
         if !super::script_guard::may_call_script() {
-            return NSRange::NOT_FOUND;
+            return cell.borrow().field_range_at(local.x, local.y);
         }
         let mut result = [0.0f64; 4];
         if query(
@@ -685,6 +713,14 @@ thread_local! {
 /// Returns the currently focused `YoreEditingAccessibilityElement`, if any.
 pub(crate) fn current_element(handle: u32) -> Option<Retained<AnyObject>> {
     TEXT_AX_PEERS.with(|map| map.borrow().get(&handle).and_then(|p| p.element.clone()))
+}
+
+/// The editing element's field frame (x, y, width, height in its view), from
+/// the accessibility tree the element sits in.
+pub(crate) fn set_field_frame(element: &AnyObject, frame: Option<[f64; 4]>) {
+    if let Some(cell) = unsafe { ed_state_cell(element) } {
+        cell.borrow_mut().field_frame = frame;
+    }
 }
 
 /// Installs or clears the tree placement callback invoked when the editing element is replaced or removed.
@@ -1038,6 +1074,7 @@ pub unsafe extern "C" fn yore_text_ax_update_json(
                         action_ctx: peer.action_ctx,
                         geometry: peer.geometry,
                         geometry_ctx: peer.geometry_ctx,
+                        field_frame: None,
                     }));
                     let st_raw = Rc::into_raw(st.clone()) as *mut c_void;
                     if let Some(ivar) = (*EDITING_ELEMENT_CLASS).instance_variable(c"_yore_state") {

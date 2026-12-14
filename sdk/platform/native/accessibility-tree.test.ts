@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { createNativeAccessibilityTree } from "./accessibility-tree.ts";
+import type { AccessibleNode } from "../renderer/accessible-tree.ts";
+import type { WidgetId } from "../renderer/widget-id-contract.ts";
 
 test("the tree is rebuilt only when its revision changes, so idle does no work", () => {
   let revision = "a";
@@ -79,5 +81,39 @@ test("a tree that changes every frame is built once a second, then when it stops
   expect(builds).toBe(4);
   tree.update(now + 300);
   expect(builds).toBe(4);
+  tree.dispose();
+});
+
+test("each node carries its frame, so the native side answers without JavaScript", () => {
+  const published: string[] = [];
+  const node = (id: number, children: AccessibleNode[] = []): AccessibleNode => ({
+    id: id as WidgetId,
+    role: "button",
+    name: String(id),
+    children,
+  });
+  const tree = createNativeAccessibilityTree(
+    {
+      roots: () => [{ rootId: 1, role: "window", nodes: [node(10, [node(11), node(12)])] }],
+      revision: () => "a",
+      // 12 is not drawn: it gets no frame.
+      frame: (_root, widget) =>
+        widget === 12 ? null : { left: widget, top: 2 * widget, width: 30, height: 10 },
+      action: () => {},
+    },
+    {
+      accessibilityTree: (json: string) => {
+        published.push(json);
+      },
+      accessibilityTreeFrames: () => {},
+    },
+  );
+  tree.update(0);
+  const [root] = JSON.parse(published[0] ?? "[]") as {
+    nodes: { frame?: number[]; children: { frame?: number[] }[] }[];
+  }[];
+  const top = root?.nodes[0];
+  expect(top?.frame).toEqual([10, 20, 30, 10]);
+  expect(top?.children.map((child) => child.frame)).toEqual([[11, 22, 30, 10], undefined]);
   tree.dispose();
 });

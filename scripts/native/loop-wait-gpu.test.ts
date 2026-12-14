@@ -117,3 +117,37 @@ gpuTest(
     expect(app.events().some((event) => event.values[0] === 20)).toBe(true);
   }),
 );
+
+gpuTest(
+  "VoiceOver's frame query during the wait is answered from the published tree, without JavaScript",
+  withWindow((wait, _app, window, hooks) => {
+    let asked = 0;
+    window.accessibilityTreeFrames(() => {
+      asked++;
+      return { left: 1, top: 1, width: 7, height: 9 };
+    });
+    window.accessibilityTree(
+      JSON.stringify([
+        {
+          root: 1,
+          nodes: [{ id: 5, role: "button", name: "OK", frame: [10, 10, 40, 20], children: [] }],
+        },
+      ]),
+    );
+    // Inside the wait JavaScript may not run: the published frame answers.
+    hooks.queryAccessibilityFrameAfter(40);
+    wait(300);
+    const inWait = required(hooks.accessibilityFrameAnswer(), "an answer inside the wait");
+    expect(inWait.slice(2)).toEqual([40, 20]);
+    expect(asked).toBe(0);
+    // Outside it (a pump runs the run loop) JavaScript answers, live.
+    hooks.queryAccessibilityFrameAfter(0);
+    const deadline = performance.now() + 1000;
+    while (!hooks.accessibilityFrameAnswer() && performance.now() < deadline) window.poll();
+    const live = required(hooks.accessibilityFrameAnswer(), "an answer outside the wait");
+    expect(live.slice(2)).toEqual([7, 9]);
+    expect(asked).toBe(1);
+    window.accessibilityTreeFrames(null);
+    window.accessibilityTree("");
+  }),
+);

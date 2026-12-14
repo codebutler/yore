@@ -578,6 +578,61 @@ extern "C" fn test_push_timer_cb(_timer: *mut c_void, info: *mut c_void) {
     }));
 }
 
+thread_local! {
+    /// What the last accessibility query of a test timer (`ys_host_test` op
+    /// 10) answered: the first element's screen frame.
+    static TEST_AX_FRAME: Cell<Option<NSRect>> = const { Cell::new(None) };
+}
+
+/// A test timer's accessibility query: what VoiceOver asks the window's first
+/// accessibility element for (its frame), from inside whatever runs the run
+/// loop when the timer fires (the idle wait, say).
+extern "C" fn test_ax_query_cb(_timer: *mut c_void, info: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let frame = get_host(info as usize as u32).ok().and_then(|host| {
+            let window = host.native_window().ok()?;
+            unsafe {
+                let view: *mut AnyObject = msg_send![window, contentView];
+                let children: *mut AnyObject = msg_send![view, accessibilityChildren];
+                if children.is_null() {
+                    return None;
+                }
+                let first: *mut AnyObject = msg_send![children, firstObject];
+                if first.is_null() {
+                    return None;
+                }
+                let frame: NSRect = msg_send![first, accessibilityFrame];
+                Some(frame)
+            }
+        });
+        TEST_AX_FRAME.with(|cell| cell.set(frame));
+    }));
+}
+
+/// A one-shot timer `ms` from now in the main run loop's default mode.
+unsafe fn test_timer(ms: i32, callback: extern "C" fn(*mut c_void, *mut c_void), info: u32) {
+    let mut ctx = CFRunLoopTimerContext {
+        version: 0,
+        info: info as usize as *mut c_void,
+        retain: ptr::null(),
+        release: ptr::null(),
+        copy_description: ptr::null(),
+    };
+    unsafe {
+        let timer = CFRunLoopTimerCreate(
+            kCFAllocatorDefault,
+            CFAbsoluteTimeGetCurrent() + (ms as f64) / 1000.0,
+            0.0,
+            0,
+            0,
+            callback,
+            &mut ctx,
+        );
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
+        CFRelease(timer);
+    }
+}
+
 /// What the live app has that JavaScript has not read, for the loop's idle
 /// wait (`native_loop.rs`, main thread): how many events wait in its queue,
 /// and whether a gamepad is open (SDL reads gamepads only when pumped).
@@ -3074,25 +3129,32 @@ pub unsafe extern "C" fn ys_host_test(
                 // run loop's default mode: it fires inside whatever runs the
                 // loop then (the idle wait, say).
                 require((0..=5000).contains(&x), "test timer time out of range")?;
-                let mut ctx = CFRunLoopTimerContext {
-                    version: 0,
-                    info: host.handle.get() as usize as *mut c_void,
-                    retain: ptr::null(),
-                    release: ptr::null(),
-                    copy_description: ptr::null(),
-                };
-                unsafe {
-                    let timer = CFRunLoopTimerCreate(
-                        kCFAllocatorDefault,
-                        CFAbsoluteTimeGetCurrent() + (x as f64) / 1000.0,
-                        0.0,
-                        0,
-                        0,
-                        test_push_timer_cb,
-                        &mut ctx,
-                    );
-                    CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
-                    CFRelease(timer);
+                unsafe { test_timer(x, test_push_timer_cb, host.handle.get()) };
+                Ok(1)
+            }
+            10 => {
+                // Asks the window's first accessibility element for its frame
+                // from a one-shot timer `x` ms from now, as VoiceOver's query
+                // would arrive; op 11 reads the answer.
+                require((0..=5000).contains(&x), "test timer time out of range")?;
+                TEST_AX_FRAME.with(|cell| cell.set(None));
+                unsafe { test_timer(x, test_ax_query_cb, host.handle.get()) };
+                Ok(1)
+            }
+            11 => {
+                // The answer as four f64s (screen x, y, width, height); NaN
+                // when the timer has not fired or there was no element.
+                require(
+                    !out.is_null() && bytes >= 4 * size_of::<f64>(),
+                    "short test frame",
+                )?;
+                let frame = TEST_AX_FRAME.with(Cell::get);
+                let values = frame.map_or([f64::NAN; 4], |f| {
+                    [f.origin.x, f.origin.y, f.size.width, f.size.height]
+                });
+                for (index, value) in values.iter().enumerate() {
+                    let bytes = value.to_ne_bytes();
+                    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out.add(index * 8), 8) };
                 }
                 Ok(1)
             }

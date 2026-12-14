@@ -295,6 +295,13 @@ export interface NativeMetalTestHooks {
   /** Queues the same event from a one-shot timer `ms` (0 to 5000) from now
    *  in the main run loop: it fires inside whatever runs the loop then. */
   queueNativeEventAfter(ms: number): void;
+  /** Asks the window's first accessibility element for its frame from a
+   *  one-shot main run-loop timer `ms` (0 to 5000) from now, as VoiceOver's
+   *  query would arrive. */
+  queryAccessibilityFrameAfter(ms: number): void;
+  /** That query's answer (screen points: x, y, width, height), or null
+   *  before it ran or when the window had no element. */
+  accessibilityFrameAnswer(): readonly number[] | null;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -2016,6 +2023,11 @@ export function createNativeSkiaFromBindings(
           runTrackingLoop: (ms: number) => void hook(7, Math.round(ms)),
           queueNativeEvent: () => void hook(8),
           queueNativeEventAfter: (ms: number) => void hook(9, Math.round(ms)),
+          queryAccessibilityFrameAfter: (ms: number) => void hook(10, Math.round(ms)),
+          accessibilityFrameAnswer: () => {
+            const values = [...new Float64Array(hook(11, 0, 0, new Uint8Array(32)).buffer)];
+            return values.every(Number.isFinite) ? values : null;
+          },
         })
       : undefined;
     const window: NativeSkiaWindow = {

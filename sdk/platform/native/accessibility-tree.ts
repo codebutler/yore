@@ -6,7 +6,9 @@
 // standalone app. It is recomputed once it has stopped changing for 100 ms,
 // or once a second while it keeps changing, and sent only when it changed:
 // building and sending a window of a few thousand nodes takes 4 to 8 ms, and
-// a scroll through a windowed grid changes the tree on every frame.
+// a scroll through a windowed grid changes the tree on every frame. Each node
+// carries its frame, so the native side can answer VoiceOver while the
+// macOS loop sleeps without calling back into JavaScript.
 // `yore.a11y.debug` = "1" traces each publication and action (`[native-a11y]`).
 import type { NativeSkiaWindow } from "./skia/objects.ts";
 import type { AccessibleNode } from "../renderer/accessible-tree.ts";
@@ -17,11 +19,22 @@ const dbg = (...values: unknown[]) => {
   flagLog("yore.a11y.debug", "native-a11y", ...values);
 };
 
-/** A node as the native bridge reads it (no frame: it asks for one). */
-function wire(node: AccessibleNode): unknown {
+/** A node as the native bridge reads it, with its frame in the window's
+ *  points as `[x, y, width, height]` when it has one. The bridge asks for a
+ *  live frame when it can; the published one answers VoiceOver while
+ *  JavaScript may not run (the macOS loop's idle wait, where most queries
+ *  arrive), so it is at most one publication old. */
+function wire(node: AccessibleNode, frame: (widget: number) => Frame | null): unknown {
   const { frame: _frame, children, ...rest } = node;
-  return { ...rest, children: children.map(wire) };
+  const rect = frame(node.id);
+  return {
+    ...rest,
+    ...(rect ? { frame: [rect.left, rect.top, rect.width, rect.height] } : {}),
+    children: children.map((child) => wire(child, frame)),
+  };
 }
+
+type Frame = { left: number; top: number; width: number; height: number };
 
 /** What one window's accessibility tree is made of, in its own points. */
 export interface NativeAccessibleSource {
@@ -32,10 +45,7 @@ export interface NativeAccessibleSource {
    *  idle window does no accessibility work. */
   revision(): string;
   /** Where a root's widget is drawn in the window, or null when it is gone. */
-  frame(
-    root: number,
-    widget: number,
-  ): { left: number; top: number; width: number; height: number } | null;
+  frame(root: number, widget: number): Frame | null;
   /** VoiceOver pressed or focused a root's widget. */
   action(root: number, widget: number, action: "press" | "focus"): void;
 }
@@ -79,7 +89,12 @@ export function createNativeAccessibilityTree(
       publishedRevision = revision;
       const roots = source.roots().map((root) => ({
         root: root.rootId,
-        nodes: root.nodes.map(wire),
+        nodes: root.nodes.map((node) =>
+          wire(node, (widget) => {
+            const rect = source.frame(root.rootId, widget);
+            return rect && rect.width >= 0 && rect.height >= 0 ? rect : null;
+          }),
+        ),
       }));
       const json = JSON.stringify(roots);
       if (json === published) return;

@@ -3693,10 +3693,16 @@ pub unsafe extern "C" fn ys_frame_present(
         }
         {
             let timing_cb = Arc::clone(&timing);
+            // The loop trace's present ring (native_loop.rs), while it runs.
+            let committed =
+                super::native_loop::recording_presents().then(super::native_loop::media_now_ms);
             let block = RcBlock::new(move |presented_drawable: *mut AnyObject| {
                 let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
                     if !presented_drawable.is_null() {
                         let pt: f64 = msg_send![presented_drawable, presentedTime];
+                        if let Some(committed) = committed {
+                            super::native_loop::note_present(committed, pt * 1000.0);
+                        }
                         timing_cb
                             .presented_bits
                             .store((pt * 1000.0).to_bits(), Ordering::Relaxed);

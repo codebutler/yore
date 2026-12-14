@@ -373,6 +373,9 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     },
     events: () => queue.splice(0),
     pending: () => queue.length,
+    vsyncs: () => [],
+    presents: () => [],
+    mediaNow: () => performance.now(),
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

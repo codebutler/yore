@@ -463,6 +463,19 @@ YORE_EXPORT int ys_app_poll(uint32_t app, double *out, size_t bytes) YORE_NOEXCE
 /* Drains SDL's queue like ys_app_poll; returns how many events wait for
    ys_app_event (an idle run loop's check before running a turn). */
 YORE_EXPORT int ys_app_pending(uint32_t app) YORE_NOEXCEPT;
+/* The display's newest vsyncs from a passive display link on a thread of its
+   own (yore-native/src/skia/native_loop.rs): (timestamp, targetTimestamp)
+   pairs in ms on the CACurrentMediaTime clock, oldest first; returns how many
+   pairs it wrote. The first call starts the link and returns 0; -1 when the
+   link cannot start (ys_error says why). */
+YORE_EXPORT int ys_loop_vsyncs(double *out, size_t bytes) YORE_NOEXCEPT;
+/* Moves the presents recorded since the last call (any window's, while the
+   vsync link runs) into out as (committed, shown) pairs, ms on the same clock,
+   oldest first; returns how many pairs it wrote. shown is 0 for a frame that
+   never reached the screen. */
+YORE_EXPORT int ys_loop_presents(double *out, size_t bytes) YORE_NOEXCEPT;
+/* CACurrentMediaTime in ms: the clock of the vsync and present rings. */
+YORE_EXPORT double ys_loop_now(void) YORE_NOEXCEPT;
 /* The app's pointer cursor: SDL_SystemCursor `system` (-1 hides it) when
  * `bytes` is 0, else a width x height RGBA colour cursor with its hotspot.
  * Returns 1 once SDL shows it, -1 on failure. */

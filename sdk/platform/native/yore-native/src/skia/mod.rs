@@ -14,6 +14,8 @@ pub mod camera;
 #[cfg(all(feature = "skia", target_os = "macos"))]
 pub mod metal;
 #[cfg(all(feature = "skia", target_os = "macos"))]
+pub mod native_loop;
+#[cfg(all(feature = "skia", target_os = "macos"))]
 pub mod paragraph_jobs;
 #[cfg(all(feature = "skia", feature = "webgl", target_os = "macos"))]
 pub mod webgl_image;

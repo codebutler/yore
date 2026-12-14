@@ -2623,6 +2623,7 @@ export class EngineSceneLayout implements LaidOutScene {
             const prior = previous.get(id);
             if (!forced && !fresh && prior !== undefined) return;
             const wasHidden = hiddenBefore.has(id);
+            const priorStyle = previousStyles.get(id);
             journal.set(id, prior);
             if (viewport) viewportsBefore.set(id, previousViewports.get(id));
             lay(id, !fresh);
@@ -2642,7 +2643,7 @@ export class EngineSceneLayout implements LaidOutScene {
               after.contentRect.top === prior.contentRect.top &&
               after.contentRect.width === prior.contentRect.width &&
               after.contentRect.height === prior.contentRect.height &&
-              styles.get(id) === previousStyles.get(id) &&
+              styles.get(id) === priorStyle &&
               (parentLayout.position === "relative" ||
                 parentLayout.position === "absolute" ||
                 parentLayout.position === "fixed" ||

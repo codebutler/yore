@@ -15,8 +15,10 @@ import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts"
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { repository } from "./build.ts";
 import {
+  buildApp,
   bunCompilesAheadOfTime,
   bundleBunWrenWorker,
+  exportsIdleWaitHook,
   installedNodeTypes,
   mainEntrySource,
   packagedResourceRootLines,
@@ -141,6 +143,33 @@ test("--aot is offered only by a Bun whose build help lists it", () => {
     bunCompilesAheadOfTime("      --aot-huge-heap   With --aot: remove the 32 GB heap limit\n"),
   ).toBe(false);
 });
+
+test("--loop appkit needs a Bun build whose runtime exports the idle-wait hook", async () => {
+  // dyld_info -exports lists a stripped release Bun's exports (nm does not).
+  expect(
+    exportsIdleWaitHook(
+      "bun [arm64]:\n    -exports:\n        offset      symbol\n        0x00000000  __mh_execute_header\n        0x00844730  _us_loop_set_idle_wait_v2\n",
+    ),
+  ).toBe(true);
+  // A stock Bun, and one with only the first version of the hook.
+  expect(exportsIdleWaitHook("        0x00000000  __mh_execute_header\n")).toBe(false);
+  expect(exportsIdleWaitHook("        0x00844730  _us_loop_set_idle_wait\n")).toBe(false);
+  expect(await rejection(buildApp("glyphs", ["--loop", "appkit", "out"]))).toBe(
+    "--loop appkit is a Bun build: give --bun",
+  );
+  expect(await rejection(buildApp("glyphs", ["--bun", "--loop", "poll", "out"]))).toBe(
+    "--loop takes appkit (the default loop polls)",
+  );
+});
+
+test("an appkit-loop entry sets the loop's mode before anything imports the loop", async () => {
+  const out = join(folder, "glyphs-entry");
+  await mkdir(out);
+  const written = await writeAppPackage("glyphs", join(out, "package.ts"));
+  const source = await mainEntrySource(written, { bun: true, loop: "appkit" });
+  expect(source.split("\n")[0]).toBe('process.env["YORE_NATIVE_LOOP"] ??= "appkit";');
+  expect(await mainEntrySource(written, { bun: true })).not.toContain("YORE_NATIVE_LOOP");
+}, 60_000);
 
 test("Node's types are looked for on disk, where ScriptC looks, not in Bun's install cache", async () => {
   const outside = join(folder, "types-outside", "source");

@@ -16,6 +16,7 @@ pub mod file_panels;
 pub mod file_receive;
 pub mod menu_bar;
 pub mod print;
+pub mod script_guard;
 pub mod text_accessibility;
 
 use std::cell::RefCell;

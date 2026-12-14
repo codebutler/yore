@@ -376,6 +376,9 @@ export function recordingNativeApp(kit: SkiaTarget["kit"]) {
     vsyncs: () => [],
     presents: () => [],
     mediaNow: () => performance.now(),
+    installLoopWait: () => {
+      throw new Error("the recording app has no native idle wait");
+    },
     status: () => ({ ...appStatus }),
     setCursor: (cursor) => {
       cursors.push(cursor);

@@ -103,7 +103,11 @@ export function claimedSchemes(manifest: PlistManifest): string[] {
 /** The app's Info.plist (XML): bundle id `computer.yore.<id>`, its label as
  *  its name, `version`, the camera and microphone usage descriptions every
  *  Yore app carries, and one Alternate document type for what it opens. */
-export function infoPlist(manifest: PlistManifest, version: string): string {
+export function infoPlist(
+  manifest: PlistManifest,
+  version: string,
+  extra: Readonly<Record<string, string>> = {},
+): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(manifest.id)) throw new Error("Invalid app ID: " + manifest.id);
   const extensions = openedExtensions(manifest);
   const mimes = [...new Set(manifest.openMimes ?? [])];
@@ -162,6 +166,7 @@ export function infoPlist(manifest: PlistManifest, version: string): string {
     ),
     ...(documents ? [documents] : []),
     urls,
+    ...Object.entries(extra).map(([key, value]) => entry(key, value)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

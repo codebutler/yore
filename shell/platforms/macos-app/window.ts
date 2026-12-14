@@ -9,6 +9,7 @@ import {
 } from "../../../sdk/platform/font-assets.ts";
 import {
   NativeSkiaGeometryChanged,
+  type NativeLoopWait,
   type NativeSkiaApp,
   type createNativeSkiaFromBindings,
   type NativeSkiaAppEvent,
@@ -35,6 +36,7 @@ import {
   createLoopWake,
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
+  IDLE_TURN_MS,
   nextTurnDue,
   turnWait,
   waitWhileIdle,
@@ -68,12 +70,32 @@ const LOOP_SLEEP_MS = optionalNumber(process.env["YORE_NATIVE_LOOP_SLEEP_MS"]);
  *  measurement (`IDLE_CHECK_MS` for the app loop, `IDLE_POLL_MS` for the
  *  one-window loop, by default). */
 const IDLE_POLL = optionalNumber(process.env["YORE_NATIVE_IDLE_POLL_MS"]);
+/** `YORE_NATIVE_LOOP=appkit`: the runtime's idle wait sleeps in AppKit's run
+ *  loop (`native_loop.rs`), so input wakes the app loop instead of an idle
+ *  poll finding it. Needs a runtime with an idle-wait hook (the
+ *  codebutler/bun fork); without one the loop polls, and says why. */
+const APPKIT_LOOP = process.env["YORE_NATIVE_LOOP"] === "appkit";
 
 function optionalNumber(value: string | undefined): number | null {
   if (value === undefined || value === "") return null;
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) throw new Error(`Not a duration: ${value}`);
   return number;
+}
+
+/** The native idle wait for `app`, or null (logged) when the runtime has
+ *  no idle-wait hook: the loop then polls as before. */
+function installLoopWait(app: NativeSkiaApp, wake: () => void): NativeLoopWait | null {
+  try {
+    const wait = app.installLoopWait(wake);
+    console.error("[native-loop] appkit: the idle wait sleeps in AppKit's run loop");
+    return wait;
+  } catch (error) {
+    console.error(
+      `[native-loop] polling: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
 }
 
 /** Waits `milliseconds` before the loop's next turn (yielding even at 0, so
@@ -601,6 +623,9 @@ export async function runStandaloneApp(
       requireNativeFontRoles<string>(fonts, roles);
     });
   let menuBar: MenuBar | null = null;
+  // `YORE_NATIVE_LOOP=appkit`: the native idle wait, given back in the
+  // `finally` however the loop ends.
+  let loopWait: NativeLoopWait | null = null;
   // A measuring drive's queued events join the OS's (`post`), and a wheel
   // recording taps them (perf-drive.ts). Neither exists outside a measuring
   // run, which leaves the app's own `events` alone.
@@ -710,7 +735,21 @@ export async function runStandaloneApp(
       },
     });
     const period = createDisplayPeriod(() => host.refreshRate());
-    const trace = createLoopTrace(app);
+    // The native idle wait wakes the loop when input arrives while the
+    // runtime sleeps; the idle check then finds the input.
+    const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
+    loopWait = wait;
+    const trace = createLoopTrace({
+      vsyncs: (newest) => app.vsyncs(newest),
+      presents: () => app.presents(),
+      mediaNow: () => app.mediaNow(),
+      // The counters: whether it is still installed is no count.
+      loopStats: () => {
+        if (!wait) return null;
+        const { installed: _installed, ...counters } = wait.stats();
+        return counters;
+      },
+    });
     // Why the idle wait ended, for the trace: the reason its check found.
     let idleReason: LoopWaitReason = "turn";
     // An idle loop's cheap check: the scheduler's due work runs, a measuring
@@ -761,13 +800,17 @@ export async function runStandaloneApp(
         });
         // `YORE_NATIVE_FRAME_PROFILE`: the vsync nearest the last present,
         // from the host's passive display link.
-        noteNativePump((sample) => {
-          if (sample.presentedAt)
-            sample.vsyncAt = nearestVsync(
-              app.vsyncs(32).map((each) => each.vsync),
-              sample.presentedAt,
-            );
-        });
+        // Only while the loop is traced: the first read starts the passive
+        // display link, which a profile alone must not (its rows are paired
+        // with builds that have none).
+        if (trace)
+          noteNativePump((sample) => {
+            if (sample.presentedAt)
+              sample.vsyncAt = nearestVsync(
+                app.vsyncs(32).map((each) => each.vsync),
+                sample.presentedAt,
+              );
+          });
       } finally {
         endTurn();
       }
@@ -791,13 +834,25 @@ export async function runStandaloneApp(
         nextDueMs: () => scheduler.nextDue(),
         closed: () => session?.closed() ?? true,
         now: () => performance.now(),
-        checkMs: IDLE_POLL ?? IDLE_CHECK_MS,
+        // Input wakes the native wait: no poll between whole turns.
+        // Polling again once a failed wait gave the idle wait back.
+        checkMs: wait?.stats().installed ? IDLE_TURN_MS : (IDLE_POLL ?? IDLE_CHECK_MS),
       });
       trace?.waitEnd(idleReason);
       due = performance.now();
     }
     trace?.dispose();
+    if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
   } finally {
+    try {
+      loopWait?.close();
+    } catch (error) {
+      // Giving the wait back must not skip the rest of the teardown.
+      console.error(
+        `[native-loop] the idle wait was not given back: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    loopWait = null;
     stopScheduleWake();
     ticker ??= setInterval(advanceScheduler, 8);
     menuBar?.dispose();

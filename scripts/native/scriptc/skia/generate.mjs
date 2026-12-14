@@ -15,7 +15,11 @@ const functions = [];
 const declarations = [];
 const adapters = [];
 const wrappers = [];
-const excluded = new Set(["ys_host_accessibility_frames", "ys_host_text_geometry"]);
+const excluded = new Set([
+  "ys_host_accessibility_frames",
+  "ys_host_text_geometry",
+  "ys_loop_install",
+]);
 const scalarType = (type) => (type === "u64_fast" ? "bigint" : "number");
 
 for (const [name, descriptor] of Object.entries(symbols)) {

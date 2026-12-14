@@ -30,7 +30,10 @@ export interface NativeSkiaWorkerImport {
 export type NativeSkiaOutput = (a: number, b: number, c: number, d: number) => void;
 
 export interface NativeSkiaBindings {
-  readonly symbols: Omit<NativeSymbols, "ys_host_accessibility_frames" | "ys_host_text_geometry">;
+  readonly symbols: Omit<
+    NativeSymbols,
+    "ys_host_accessibility_frames" | "ys_host_text_geometry" | "ys_loop_install"
+  >;
   openWorkerSurface(): NativeSkiaWorkerImport;
   frameCallback(
     call: (root: number, widget: number, output: NativeSkiaOutput) => number,
@@ -47,6 +50,17 @@ export interface NativeSkiaBindings {
   ): NativeSkiaCallback;
   clearFrameCallback(host: number): number;
   clearGeometryCallback(host: number): number;
+  /** The idle wait's wake (`ys_loop_install`): `call` runs where JavaScript
+   *  may, after a wait that ended for input. Absent from a runtime that
+   *  cannot hand native code a callback (ScriptC, for now). */
+  loopWake?(call: () => void): NativeSkiaLoopWake;
+}
+
+/** A wake callback the native idle wait holds (`NativeSkiaBindings.loopWake`). */
+export interface NativeSkiaLoopWake {
+  /** `ys_loop_install` with this callback: 1, or 0 with the error set. */
+  install(): number;
+  close(): void;
 }
 
 function requiredNumberAt(
@@ -275,6 +289,19 @@ export interface NativeMetalTestHooks {
    *  nested tracking loop (a live resize, an open menu) does: no SDL pump,
    *  no JavaScript in between. */
   runTrackingLoop(ms: number): void;
+  /** Queues a native event for this window at once (an accessibility press
+   *  on no widget), as a run-loop callback such as VoiceOver's does. */
+  queueNativeEvent(): void;
+  /** Queues the same event from a one-shot timer `ms` (0 to 5000) from now
+   *  in the main run loop: it fires inside whatever runs the loop then. */
+  queueNativeEventAfter(ms: number): void;
+  /** Asks the window's first accessibility element for its frame from a
+   *  one-shot main run-loop timer `ms` (0 to 5000) from now, as VoiceOver's
+   *  query would arrive. */
+  queryAccessibilityFrameAfter(ms: number): void;
+  /** That query's answer (screen points: x, y, width, height), or null
+   *  before it ran or when the window had no element. */
+  accessibilityFrameAnswer(): readonly number[] | null;
 }
 /** A resizing edge or corner of a window. */
 export type NativeResizeEdge =
@@ -356,6 +383,11 @@ export interface NativeSkiaApp {
   /** The native media clock (ms, `CACurrentMediaTime`), the vsyncs' and
    *  presents' clock. */
   mediaNow(): number;
+  /** Makes the main thread's idle wait the native one
+   *  (`YORE_NATIVE_LOOP=appkit`): the runtime sleeps in AppKit's run loop,
+   *  and `wake` runs when input arrives while it sleeps. Throws, saying why,
+   *  when the runtime has no idle-wait hook (a stock Bun). */
+  installLoopWait(wake: () => void): NativeLoopWait;
   /** Shows `cursor` over whichever of the app's windows the pointer is in
    *  (one cursor per process, SDL's); true once SDL shows it. */
   setCursor(cursor: NativeCursor): boolean;
@@ -373,6 +405,35 @@ export interface NativeSkiaApp {
   readonly menuTestHooks?: NativeAppMenuTestHooks;
   /** Destroys its windows, then the app. */
   dispose(): void;
+}
+
+/** The native idle wait, once installed (`NativeSkiaApp.installLoopWait`). */
+export interface NativeLoopWait {
+  /** The wait's counters since the process started. */
+  stats(): NativeLoopStats;
+  /** Gives the idle wait back to the runtime. */
+  close(): void;
+}
+
+/** The native idle wait's counters (`ys_loop_stats`). */
+export interface NativeLoopStats {
+  readonly waits: number;
+  /** Ended because the runtime's own descriptor was readable. */
+  readonly descriptor: number;
+  readonly timeout: number;
+  /** Ended for input: these are the waits that woke JavaScript. */
+  readonly input: number;
+  /** Wakes with no reason to return (an AppKit timer, a commit). */
+  readonly sleptThrough: number;
+  readonly asleepMs: number;
+  /** Calls into JavaScript the guard refused inside the wait. */
+  readonly refused: number;
+  /** Of `input`: ended before sleeping, the input already queued. */
+  readonly pending: number;
+  /** Whether the runtime's idle wait is still the native one: false once a
+   *  wait failed and gave it back (the runtime then waits in its own kqueue,
+   *  so the loop must poll again). */
+  readonly installed: boolean;
 }
 
 /** One vsync of the passive display link (`NativeSkiaApp.vsyncs`). */
@@ -1964,6 +2025,13 @@ export function createNativeSkiaFromBindings(
             return { waiting: out[0] === 1, open: out[1] === 1 };
           },
           runTrackingLoop: (ms: number) => void hook(7, Math.round(ms)),
+          queueNativeEvent: () => void hook(8),
+          queueNativeEventAfter: (ms: number) => void hook(9, Math.round(ms)),
+          queryAccessibilityFrameAfter: (ms: number) => void hook(10, Math.round(ms)),
+          accessibilityFrameAnswer: () => {
+            const values = [...new Float64Array(hook(11, 0, 0, new Uint8Array(32)).buffer)];
+            return values.every(Number.isFinite) ? values : null;
+          },
         })
       : undefined;
     const window: NativeSkiaWindow = {
@@ -2668,6 +2736,40 @@ export function createNativeSkiaFromBindings(
       mediaNow() {
         assertApp();
         return s.ys_loop_now();
+      },
+      installLoopWait(wake) {
+        assertApp();
+        if (!bindings.loopWake) throw new Error("this runtime cannot install the native idle wait");
+        const callback = bindings.loopWake(wake);
+        if (callback.install() !== 1) {
+          callback.close();
+          throw error();
+        }
+        let closed = false;
+        return {
+          stats() {
+            const count = status(s.ys_loop_stats(vsyncValues, vsyncValues));
+            const value = (index: number) =>
+              index < count ? requiredNumberAt(vsyncValues, index, "Skia native loop stats") : 0;
+            return {
+              waits: value(0),
+              descriptor: value(1),
+              timeout: value(2),
+              input: value(3),
+              sleptThrough: value(4),
+              asleepMs: value(5),
+              refused: value(6),
+              pending: value(7),
+              installed: value(8) !== 0,
+            };
+          },
+          close() {
+            if (closed) return;
+            closed = true;
+            status(s.ys_loop_uninstall() === 1 ? 1 : -1);
+            callback.close();
+          },
+        };
       },
       status() {
         assertApp();

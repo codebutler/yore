@@ -146,6 +146,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     static kCFAllocatorDefault: *const c_void;
     static kCFRunLoopCommonModes: *const c_void;
+    static kCFRunLoopDefaultMode: *const c_void;
     fn CFAbsoluteTimeGetCurrent() -> f64;
     fn CFRunLoopGetMain() -> *mut c_void;
     fn CFRunLoopTimerCreate(
@@ -572,6 +573,130 @@ thread_local! {
     static QUIT_EVENTS_INSTALLED: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }
 
+/// The native event the test hooks queue: an accessibility press (20) on no
+/// widget of window `handle`.
+fn test_native_event(handle: u32) -> Event {
+    let mut event = Event::new();
+    event.values[0] = 20.0;
+    event.values[15] = handle as f64;
+    event
+}
+
+extern "C" fn test_push_timer_cb(_timer: *mut c_void, info: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(app) = LIVE_APP.with(|cell| cell.borrow().upgrade())
+            && let Err(err) = app.push_event(test_native_event(info as usize as u32))
+        {
+            eprintln!("[yore-skia] warning: the test event could not be queued ({err})");
+        }
+    }));
+}
+
+thread_local! {
+    /// What the last accessibility query of a test timer (`ys_host_test` op
+    /// 10) answered: the first element's screen frame.
+    static TEST_AX_FRAME: Cell<Option<NSRect>> = const { Cell::new(None) };
+}
+
+/// A test timer's accessibility query: what VoiceOver asks the window's first
+/// accessibility element for (its frame), from inside whatever runs the run
+/// loop when the timer fires (the idle wait, say).
+extern "C" fn test_ax_query_cb(_timer: *mut c_void, info: *mut c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let frame = get_host(info as usize as u32).ok().and_then(|host| {
+            let window = host.native_window().ok()?;
+            unsafe {
+                let view: *mut AnyObject = msg_send![window, contentView];
+                let children: *mut AnyObject = msg_send![view, accessibilityChildren];
+                if children.is_null() {
+                    return None;
+                }
+                let first: *mut AnyObject = msg_send![children, firstObject];
+                if first.is_null() {
+                    return None;
+                }
+                let frame: NSRect = msg_send![first, accessibilityFrame];
+                Some(frame)
+            }
+        });
+        TEST_AX_FRAME.with(|cell| cell.set(frame));
+    }));
+}
+
+/// A one-shot timer `ms` from now in the main run loop's default mode.
+unsafe fn test_timer(ms: i32, callback: extern "C" fn(*mut c_void, *mut c_void), info: u32) {
+    let mut ctx = CFRunLoopTimerContext {
+        version: 0,
+        info: info as usize as *mut c_void,
+        retain: ptr::null(),
+        release: ptr::null(),
+        copy_description: ptr::null(),
+    };
+    unsafe {
+        let timer = CFRunLoopTimerCreate(
+            kCFAllocatorDefault,
+            CFAbsoluteTimeGetCurrent() + (ms as f64) / 1000.0,
+            0.0,
+            0,
+            0,
+            callback,
+            &mut ctx,
+        );
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopDefaultMode);
+        CFRelease(timer);
+    }
+}
+
+/// Runs the live app's native expiries that are due (an unanswered quit
+/// request is cancelled after `termination_timeout`) and returns when the
+/// next one is due (ms, the media clock), for the loop's idle wait: it
+/// wakes for them, so they never wait for JavaScript's next turn. The
+/// resize hold has a run-loop timer of its own.
+pub(crate) fn native_expiries() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_terminations();
+    let terms = app.terminations.try_borrow().ok()?;
+    terms
+        .iter()
+        .map(|&(_, since)| (since + app.termination_timeout) * 1000.0)
+        .reduce(f64::min)
+}
+
+/// When the live app's held resize expires (`CACurrentMediaTime`, ms), while
+/// a window owes its frame: the loop's idle wait must not turn the run loop
+/// until then (`MetalApp::pump`). An expired hold is released here.
+pub(crate) fn resize_hold() -> Option<f64> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    app.expire_resize();
+    if !app.resize_waiting() {
+        return None;
+    }
+    let state = app.resize.try_borrow().ok()?;
+    state
+        .held
+        .then(|| (state.held_since + state.limit) * 1000.0)
+}
+
+/// What the live app has that JavaScript has not read, for the loop's idle
+/// wait (`native_loop.rs`, main thread): how many events wait in its queue,
+/// and whether a gamepad is open (SDL reads gamepads only when pumped).
+/// None while no app is live (SDL is not running).
+pub(crate) fn live_input() -> Option<(usize, bool)> {
+    let app = LIVE_APP.with(|cell| cell.borrow().upgrade())?;
+    if !app.initialized.get() {
+        return None;
+    }
+    let queued = app.events.try_borrow().map_or(0, |events| events.len());
+    let gamepads = app.gamepads.try_borrow().is_ok_and(|pads| !pads.is_empty());
+    Some((queued, gamepads))
+}
+
 fn install_quit_events() {
     QUIT_EVENTS_INSTALLED.with(|slot| {
         let mut guard = slot.borrow_mut();
@@ -827,10 +952,14 @@ extern "C" fn resize_hold_timer_cb(_timer: *mut c_void, info: *mut c_void) {
 }
 
 impl MetalApp {
+    /// Queues an event for JavaScript. Every push goes through here: the
+    /// loop's idle wait (`native_loop.rs`) counts them as input JavaScript has
+    /// not read.
     fn push_event(&self, event: Event) -> Result<(), String> {
         let mut events = self.events.borrow_mut();
         require(events.len() < 8192, "native input queue overflow")?;
         events.push_back(event);
+        super::native_loop::note_input();
         Ok(())
     }
 
@@ -1143,6 +1272,7 @@ impl MetalApp {
             self.expire_terminations();
         }
         let mut e: SDL_Event = unsafe { std::mem::zeroed() };
+        let mut held;
         loop {
             // While a window owes the frame of a size it was given, nothing
             // turns the run loop, from any caller and for any window: a turn
@@ -1152,7 +1282,12 @@ impl MetalApp {
             // left to expire). Events SDL already queued are still taken.
             // The hold ends by its present, `ResizeGiveUp`, its timer or
             // `expire_resize` above.
-            let got = if self.resize_waiting() {
+            //
+            // SDL's queue, drained either way: the idle wait stops counting
+            // it as unread unless SDL queued more meanwhile (native_loop.rs).
+            let sdl_seen = super::native_loop::sdl_generation();
+            held = self.resize_waiting();
+            let got = if held {
                 unsafe {
                     SDL_PeepEvents(&mut e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0
                 }
@@ -1160,6 +1295,7 @@ impl MetalApp {
                 unsafe { SDL_PollEvent(&mut e) }
             };
             if !got {
+                super::native_loop::sdl_drained(sdl_seen);
                 break;
             }
             let mut out = Event::new();
@@ -1411,6 +1547,12 @@ impl MetalApp {
             }
             self.push_event(out)?;
         }
+        // SDL's pump took everything in AppKit's queue too, unless a held
+        // resize kept it from turning the run loop: then AppKit's head event
+        // is still the one the idle wait reported.
+        if !held {
+            super::native_loop::appkit_drained();
+        }
         self.menu_taken.borrow_mut().clear();
         Ok(())
     }
@@ -1447,6 +1589,8 @@ impl Drop for MetalApp {
                 unsafe { yore_skia_mtl_context_destroy(ctx) };
             }
             if self.initialized.replace(false) {
+                // SDL_Quit drops every event watch, the idle wait's too.
+                super::native_loop::sdl_quitting();
                 unsafe {
                     SDL_RemoveEventWatch(
                         Some(resize_watch_cb),
@@ -2159,7 +2303,9 @@ extern "C" fn drop_emit_cb(
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
         event.values[12] = event.text.len() as f64;
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!("[yore-skia] warning: a file drop could not be queued ({err})");
+        }
     }));
 }
 
@@ -2188,7 +2334,11 @@ extern "C" fn text_ax_action_cb(
         if !text.is_null() && text_len > 0 {
             event.text = unsafe { std::slice::from_raw_parts(text, text_len) }.to_vec();
         }
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!(
+                "[yore-skia] warning: a text accessibility action could not be queued ({err})"
+            );
+        }
     }));
 }
 
@@ -2203,7 +2353,9 @@ extern "C" fn ax_tree_action_cb(kind: c_int, root: u64, widget: u64, ctx: *mut c
         event.values[1] = root as f64;
         event.values[2] = widget as f64;
         event.values[15] = host.handle.get() as f64;
-        host.app.events.borrow_mut().push_back(event);
+        if let Err(err) = host.app.push_event(event) {
+            eprintln!("[yore-skia] warning: an accessibility action could not be queued ({err})");
+        }
     }));
 }
 
@@ -3175,6 +3327,46 @@ pub unsafe extern "C" fn ys_host_test(
                         break;
                     }
                     unsafe { CFRunLoopRunInMode(NSEventTrackingRunLoopMode, left, 0) };
+                }
+                Ok(1)
+            }
+            8 => {
+                // Queues an accessibility press for this window at once, as a
+                // run-loop callback does (ax_tree_action_cb).
+                host.app.push_event(test_native_event(host.handle.get()))?;
+                Ok(1)
+            }
+            9 => {
+                // The same, from a one-shot timer `x` ms from now in the main
+                // run loop's default mode: it fires inside whatever runs the
+                // loop then (the idle wait, say).
+                require((0..=5000).contains(&x), "test timer time out of range")?;
+                unsafe { test_timer(x, test_push_timer_cb, host.handle.get()) };
+                Ok(1)
+            }
+            10 => {
+                // Asks the window's first accessibility element for its frame
+                // from a one-shot timer `x` ms from now, as VoiceOver's query
+                // would arrive; op 11 reads the answer.
+                require((0..=5000).contains(&x), "test timer time out of range")?;
+                TEST_AX_FRAME.with(|cell| cell.set(None));
+                unsafe { test_timer(x, test_ax_query_cb, host.handle.get()) };
+                Ok(1)
+            }
+            11 => {
+                // The answer as four f64s (screen x, y, width, height); NaN
+                // when the timer has not fired or there was no element.
+                require(
+                    !out.is_null() && bytes >= 4 * size_of::<f64>(),
+                    "short test frame",
+                )?;
+                let frame = TEST_AX_FRAME.with(Cell::get);
+                let values = frame.map_or([f64::NAN; 4], |f| {
+                    [f.origin.x, f.origin.y, f.size.width, f.size.height]
+                });
+                for (index, value) in values.iter().enumerate() {
+                    let bytes = value.to_ne_bytes();
+                    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), out.add(index * 8), 8) };
                 }
                 Ok(1)
             }

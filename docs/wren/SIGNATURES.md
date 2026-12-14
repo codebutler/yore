@@ -6079,6 +6079,8 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `static new(_)` (Wren) — `new(options as DocumentLayoutOptions)`. An empty layout. Layouts made with one `key` take each other's tabs (across windows); with a `persistKey` it remembers its arrangement.
 - `activeTab` (Wren) — `activeTab as String or Null`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
 - `activeTab=(_)` (Wren) — `activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
+- `tabPosition` (Wren) — `tabPosition as "top" or "left"`. Where each group's tab strip sits: `"top"` (horizontal, the default) or `"left"` (vertical along the group's leading edge).
+- `tabPosition=(_)` (Wren) — `tabPosition=(value as "top" or "left" or Signal(of "top" or "left") or Computed(of "top" or "left") or (Fn() as "top" or "left"))`. Where each group's tab strip sits: `"top"` (horizontal, the default) or `"left"` (vertical along the group's leading edge).
 - `key` → `gui/tools.DocumentLayout.key` — `key as String or Null (read-only)`. The drag key this layout was made with.
 - `tabs(_)` → `gui/tools.DocumentLayout.tabs` — `tabs(list as List(of DocumentLayoutTab))`. The app's tab records, in any order. Rows are kept by id (reuse a record to keep its row), and where each tab sits is the layout's.
 - `bindTabs(_)` (Wren) — `bindTabs(signal as Signal(of List(of DocumentLayoutTab)) or Computed(of List(of DocumentLayoutTab)) or (Fn() as List(of DocumentLayoutTab)))`. Follows a signal of the tab records (see `tabs`).
@@ -6086,6 +6088,9 @@ Document tabs in a grid of groups that split side by side or stacked, as in an e
 - `activeTab(_)` → `gui/tools.DocumentLayout.activeTab` — `activeTab(id as String)`. Shows the tab `id` in its group and gives that group the focus (null: leave things as they are).
 - `getActiveTab()` → `gui/tools.DocumentLayout.getActiveTab` — `getActiveTab() as String or Null`. The focused group's shown tab, or null.
 - `bindActiveTab(_)` (Wren) — `bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String))`. Follows a signal of the focused group's tab (see `activeTab`); the layout writes it back when the user activates a tab or one closes.
+- `tabPosition(_)` → `gui/tools.DocumentLayout.tabPosition` — `tabPosition(position as "top" or "left")`. Where each group's tab strip sits: `"top"` (horizontal, the default) or `"left"` (vertical along the group's leading edge).
+- `getTabPosition()` → `gui/tools.DocumentLayout.getTabPosition` — `getTabPosition() as "top" or "left"`. Where each group's tab strip sits (`"top"` or `"left"`).
+- `bindTabPosition(_)` (Wren) — `bindTabPosition(signal as Signal(of "top" or "left") or Computed(of "top" or "left") or (Fn() as "top" or "left"))`. Follows a signal of where each group's tab strip sits (see `tabPosition`).
 - `paneContent(_,_)` → `gui/tools.DocumentLayout.paneContent` — `paneContent(id as String, widget as Widget)`. The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it had. The layout keeps it while the tab is hidden or moves.
 - `emptyState(_)` → `gui/tools.DocumentLayout.emptyState` — `emptyState(widget as Widget)`. Shown in the pane area while there are no tabs.
 - `trailing()` → `gui/tools.DocumentLayout.trailing` — `trailing()`. A widget pinned at the end of the focused group's strip (Terminal's "+").

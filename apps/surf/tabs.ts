@@ -10,6 +10,34 @@
 // Pure: no widgets, no services, loads headless under `bun test`.
 
 import { signal, untrack, type ReadSignal, type Signal } from "../../sdk/std/signal.ts";
+import type { DocumentTabPosition } from "../../sdk/gui/document-layout.ts";
+
+/** Persisted tab strip placement shared across a Surf session's windows. */
+export interface SurfTabPosition {
+  readonly value: ReadSignal<DocumentTabPosition>;
+  set(position: DocumentTabPosition): void;
+  toggle(): void;
+}
+
+export function createSurfTabPosition(
+  read: () => unknown = () => null,
+  write: (position: DocumentTabPosition) => void = () => {},
+): SurfTabPosition {
+  const initial: DocumentTabPosition = read() === "left" ? "left" : "top";
+  const value = signal<DocumentTabPosition>(initial);
+  const set = (position: DocumentTabPosition) => {
+    if (untrack(() => value.get()) === position) return;
+    value.set(position);
+    write(position);
+  };
+  return {
+    value,
+    set,
+    toggle() {
+      set(untrack(() => value.get()) === "left" ? "top" : "left");
+    },
+  };
+}
 
 export interface SurfTabs<T extends { readonly id: string }> {
   readonly tabs: ReadSignal<readonly T[]>;

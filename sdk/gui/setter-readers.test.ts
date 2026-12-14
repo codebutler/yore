@@ -1003,6 +1003,7 @@ const VALUES: Record<string, { readonly value: unknown; readonly reads?: unknown
   },
   "DocumentLayout.tabs": { value: [{ id: "c", title: "C" }] },
   "DocumentLayout.activeTab": { value: "a" },
+  "DocumentLayout.tabPosition": { value: "left" },
   "FileTile.spec": { value: "px-folder" },
   "FileTile.syncing": { value: "up" },
   "IconGrid.value": { value: ["b"] },

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createSurfTabs } from "./tabs.ts";
+import { createSurfTabPosition, createSurfTabs } from "./tabs.ts";
 
 const tab = (id: string) => ({ id });
 const ids = (tabs: ReturnType<typeof createSurfTabs<{ id: string }>>) =>
@@ -42,4 +42,28 @@ test("adding a tab that is already here does nothing", () => {
   tabs.add(a);
   tabs.add(a);
   expect(ids(tabs)).toEqual(["a"]);
+});
+
+test("tab position defaults to top, restores left, toggles, and persists changes", () => {
+  let saved: unknown = "invalid";
+  let writes = 0;
+  const pref = createSurfTabPosition(
+    () => saved,
+    (next) => {
+      saved = next;
+      writes += 1;
+    },
+  );
+  expect(pref.value.get()).toBe("top");
+  pref.set("top");
+  expect(writes).toBe(0);
+  pref.toggle();
+  expect(pref.value.get()).toBe("left");
+  expect(saved).toBe("left");
+  expect(writes).toBe(1);
+
+  const restored = createSurfTabPosition(() => saved);
+  expect(restored.value.get()).toBe("left");
+  restored.toggle();
+  expect(restored.value.get()).toBe("top");
 });

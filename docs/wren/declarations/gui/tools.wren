@@ -48,6 +48,7 @@ record DockPanelSpec {
 record DocumentLayoutOptions {
   key as String or Null
   persistKey as String or Null
+  tabPosition as "top" or "left" or Null
 }
 
 record DocumentLayoutTab {
@@ -1326,6 +1327,14 @@ class DocumentLayout is Widget {
   // leave things as they are).
   activeTab=(value as String or Null or Signal(of String or Null) or Computed(of String or Null) or (Fn() as String or Null))
 
+  // Where each group's tab strip sits: `"top"` (horizontal, the default) or
+  // `"left"` (vertical along the group's leading edge).
+  tabPosition as "top" or "left"
+
+  // Where each group's tab strip sits: `"top"` (horizontal, the default) or
+  // `"left"` (vertical along the group's leading edge).
+  tabPosition=(value as "top" or "left" or Signal(of "top" or "left") or Computed(of "top" or "left") or (Fn() as "top" or "left"))
+
   // The drag key this layout was made with.
   key as String or Null // read-only
 
@@ -1350,6 +1359,17 @@ class DocumentLayout is Widget {
   // Follows a signal of the focused group's tab (see `activeTab`); the layout
   // writes it back when the user activates a tab or one closes.
   bindActiveTab(signal as Signal(of String) or Computed(of String) or (Fn() as String)) as DocumentLayout
+
+  // Where each group's tab strip sits: `"top"` (horizontal, the default) or
+  // `"left"` (vertical along the group's leading edge).
+  tabPosition(position as "top" or "left") as DocumentLayout
+
+  // Where each group's tab strip sits (`"top"` or `"left"`).
+  getTabPosition() as "top" or "left"
+
+  // Follows a signal of where each group's tab strip sits (see
+  // `tabPosition`).
+  bindTabPosition(signal as Signal(of "top" or "left") or Computed(of "top" or "left") or (Fn() as "top" or "left")) as DocumentLayout
 
   // The pane of the tab `id` (the answer to `onPaneNeeded`), replacing any it
   // had. The layout keeps it while the tab is hidden or moves.

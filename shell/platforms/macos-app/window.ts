@@ -735,7 +735,12 @@ export async function runStandaloneApp(
       vsyncs: (newest) => app.vsyncs(newest),
       presents: () => app.presents(),
       mediaNow: () => app.mediaNow(),
-      loopStats: () => (wait ? { ...wait.stats() } : null),
+      // The counters: whether it is still installed is no count.
+      loopStats: () => {
+        if (!wait) return null;
+        const { installed: _installed, ...counters } = wait.stats();
+        return counters;
+      },
     });
     // Why the idle wait ended, for the trace: the reason its check found.
     let idleReason: LoopWaitReason = "turn";

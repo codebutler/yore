@@ -522,7 +522,9 @@ YORE_EXPORT int ys_window_destroy(uint32_t window) YORE_NOEXCEPT;
    next acquire after its output handle, 3 abandons the Skia context, 4 reads
    the RGBA of (x, y) in the last presented drawable into out; 8 queues a
    native event for the window now and 9 from a main run-loop timer x ms
-   later (the idle wait's tests); the rest: yore-native/src/skia/metal.rs. */
+   later; 10 asks the window's first accessibility element for its frame
+   from such a timer and 11 reads the answer (four doubles) into out (the
+   idle wait's tests); the rest: yore-native/src/skia/metal.rs. */
 YORE_EXPORT int ys_host_test(uint32_t h, int op, int x, int y, uint8_t *out,
                              size_t bytes) YORE_NOEXCEPT;
 YORE_EXPORT int ys_host_poll(uint32_t h, double *out,

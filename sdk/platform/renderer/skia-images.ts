@@ -1,6 +1,8 @@
 import type { SkiaApi as CanvasKit, SkiaImage as Image, SkiaSvgDocument } from "./skia-api.ts";
 import type { CanvasPixels } from "./canvas-values-contract.ts";
 import type { WidgetId } from "./types.ts";
+import { noteTurn } from "../turn-watch.ts";
+import { svgImageSize } from "./svg-image-size.ts";
 
 /** A URL the host reads and decodes, or pixels (straight RGBA) used as they are. */
 export type SkiaImageSource = string | CanvasPixels | { readonly encoded: Uint8Array };
@@ -159,42 +161,47 @@ export class SkiaImages<TKey = WidgetId> {
   /** Decode an image, or draw an SVG document into one at its own size
    * (Chromium's 300×150 default object for one with no size). */
   async #decode(bytes: Uint8Array, signal: AbortSignal): Promise<Image | null> {
+    const started = performance.now();
+    try {
+      return await this.#decodeNow(bytes, signal);
+    } finally {
+      // Its synchronous part and anything awaited inside (a worker raster).
+      noteTurn("image.decode");
+      noteTurn("image.decode.ms", performance.now() - started);
+    }
+  }
+  async #decodeNow(bytes: Uint8Array, signal: AbortSignal): Promise<Image | null> {
     const image = this.kit.MakeImageFromEncoded(bytes);
     if (image || (!this.svg && !this.rasterizeSvg)) return image;
     const head = new TextDecoder().decode(bytes.subarray(0, 1024));
     if (!/<svg[\s>]/.test(head)) return null;
-    if (!this.svg && this.rasterizeSvg) {
-      const pixels = await this.rasterizeSvg(bytes, signal, "intrinsic");
-      signal.throwIfAborted();
-      return this.kit.MakeImage(
-        {
-          width: pixels.width,
-          height: pixels.height,
-          alphaType: this.kit.AlphaType.Unpremul,
-          colorType: this.kit.ColorType.RGBA_8888,
-          colorSpace: this.kit.ColorSpace.SRGB,
-        },
-        pixels.data,
-        pixels.width * 4,
-      );
+    // A host that draws SVG off the drawing thread does it there; its own
+    // document, where it has one, is the way back when that fails. It also
+    // draws the documents with text: its document has the desktop's fonts,
+    // which a raster thread need not.
+    if (this.rasterizeSvg && !(this.svg && /<text[\s>]/.test(new TextDecoder().decode(bytes)))) {
+      try {
+        const pixels = await this.rasterizeSvg(bytes, signal, "intrinsic");
+        signal.throwIfAborted();
+        return this.kit.MakeImage(
+          {
+            width: pixels.width,
+            height: pixels.height,
+            alphaType: this.kit.AlphaType.Unpremul,
+            colorType: this.kit.ColorType.RGBA_8888,
+            colorSpace: this.kit.ColorSpace.SRGB,
+          },
+          pixels.data,
+          pixels.width * 4,
+        );
+      } catch (error) {
+        if (!this.svg || signal.aborted) throw error;
+      }
     }
     if (!this.svg) return null;
     const document = this.svg(bytes);
     try {
-      const source = new TextDecoder().decode(bytes);
-      const box = /\bviewBox\s*=\s*["'][^"']*?([\d.]+)[\s,]+([\d.]+)\s*["']/.exec(
-        /<svg\b[^>]*>/.exec(source)?.[0] ?? "",
-      );
-      const ratio =
-        box && Number(box[1]) > 0 && Number(box[2]) > 0 ? Number(box[1]) / Number(box[2]) : 2;
-      const width = Math.max(
-        1,
-        Math.round(document.width ?? (document.height ? document.height * ratio : 300)),
-      );
-      const height = Math.max(1, Math.round(document.height ?? width / ratio));
-      // An image's own size is untrusted: refuse one too large to draw.
-      if (width > 4096 || height > 4096)
-        throw new Error(`SVG image is too large to draw: ${String(width)}x${String(height)}`);
+      const { width, height } = svgImageSize(bytes, document.width, document.height);
       const surface = this.kit.MakeSurface(width, height);
       if (!surface) return null;
       try {

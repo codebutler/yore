@@ -5,7 +5,8 @@
 // (an executable compiled ahead of time interprets wasm, which makes a
 // relayout ~50x slower there; Yoga's wasm is only the fallback, said on
 // stderr). A Wrench package's VMs run in the Wren worker over
-// its reduced bindings. Both workers (wren-worker.mjs, bidi-worker.mjs) are
+// its reduced bindings. SVG images are drawn to pixels in a worker of their
+// own. The workers (wren-worker.mjs, bidi-worker.mjs, svg-raster-worker.mjs) are
 // entry points compiled into the executable beside main.ts, so they are
 // started by those names: an executable compiled ahead of time runs no code
 // from disk. The modules' other resources (wasm, fonts, icons, Wren sources)
@@ -18,6 +19,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { createNativeSkia } from "../../../../sdk/platform/native/skia/ffi.ts";
+import { createSvgRasterThread } from "../../../../sdk/platform/svg-raster-thread.ts";
+import { nodeWorker } from "../../node-worker.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import type { LayoutYogaEngine } from "../../../../sdk/platform/renderer/yoga-engine.ts";
 import { nativeYogaOr } from "../yoga/bun-engine.ts";
@@ -89,6 +92,10 @@ export async function runBunPackagedApp(
   const root = resourceRoot();
   const releaseWren =
     bindWren?.(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))) ?? null;
+  const svgRaster = createSvgRasterThread(
+    () => nodeWorker(started("svg-raster-worker.mjs", new Worker("./svg-raster-worker.mjs"))),
+    library,
+  );
   try {
     await runPackagedAppOn(
       pkg,
@@ -104,6 +111,7 @@ export async function runBunPackagedApp(
           const bytes = readFileSync(join(root, path));
           return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         },
+        rasterizeSvg: (bytes, signal) => svgRaster.rasterize(bytes, signal),
         storage: createNativeStorage,
         sqlite: bunSqliteFileHost,
         attributes: bunRealFileAttributes(),
@@ -113,6 +121,7 @@ export async function runBunPackagedApp(
       bindings,
     );
   } finally {
+    await svgRaster.dispose();
     await releaseWren?.();
   }
 }

@@ -392,6 +392,25 @@ export async function bundleBunWrenWorker(source: string) {
   return join(source, "wren-worker.mjs");
 }
 
+/** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
+ *  `<source>/svg-raster-worker.mjs`: one file the executable carries as an
+ *  entry point (bun-launcher.ts starts it by that name). */
+export async function bundleBunSvgRasterWorker(source: string) {
+  const build = await Bun.build({
+    entrypoints: [fileURLToPath(new URL("./svg-raster-worker.ts", import.meta.url))],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "svg-raster-worker.mjs",
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  if (build.outputs.length !== 1)
+    throw new Error(
+      `The SVG raster worker bundled to ${String(build.outputs.length)} files, not one`,
+    );
+  return join(source, "svg-raster-worker.mjs");
+}
+
 /** Whether `dir` or a directory above it holds `node_modules/@types/node`,
  *  where ScriptC's declaration lookup looks. Looked for on disk: Bun's module
  *  resolution also finds packages in its global install cache, which ScriptC
@@ -439,6 +458,7 @@ async function writeSource(id: string, destination: string, bun: boolean) {
   mkdirSync(resources, { recursive: true });
   if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
   else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (bun) await bundleBunSvgRasterWorker(source);
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
@@ -481,7 +501,11 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
       `--aot needs a Bun that compiles ahead of time (1.4.6 canary or later); this is Bun ${Bun.version}`,
     );
   const source = dirname(entry);
-  const workers = ["bidi-worker.mjs", ...(wren ? ["wren-worker.mjs"] : [])];
+  const workers = [
+    "bidi-worker.mjs",
+    "svg-raster-worker.mjs",
+    ...(wren ? ["wren-worker.mjs"] : []),
+  ];
   const build = await Bun.build({
     entrypoints: [entry, ...workers.map((name) => join(source, name))],
     target: "bun",

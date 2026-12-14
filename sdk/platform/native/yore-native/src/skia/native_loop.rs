@@ -939,12 +939,14 @@ unsafe impl objc2::Encode for FrameRateRange {
     );
 }
 
-/// Bumped by each tick for a vsync newer than the last one recorded.
+/// Bumped by each tick for a vsync later than the newest one recorded.
 static FRAME_GEN: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     /// The newest tick: its vsync (`timestamp`) and the vsync a frame drawn
-    /// now is shown at (`targetTimestamp`), ms on the media clock.
+    /// now is shown at (`targetTimestamp`), ms on the media clock. With
+    /// screens at different rates, a later tick's target may be earlier than
+    /// this one's (the loop's scheduler only moves forward).
     static FRAME_TICK: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
     /// The frame generation the wait last reported.
     static REPORTED_FRAME: Cell<u64> = const { Cell::new(0) };
@@ -962,7 +964,13 @@ thread_local! {
 /// The newest tick of `link` (`make_frame_link`): its vsync and target, ms
 /// on the media clock, or zeros before its first.
 pub(crate) fn link_tick(link: *mut AnyObject) -> (f64, f64) {
-    LINK_TICKS.with(|ticks| ticks.borrow().get(&(link as usize)).copied().unwrap_or((0.0, 0.0)))
+    LINK_TICKS.with(|ticks| {
+        ticks
+            .borrow()
+            .get(&(link as usize))
+            .copied()
+            .unwrap_or((0.0, 0.0))
+    })
 }
 
 extern "C" fn frame_tick(_this: *mut AnyObject, _cmd: Sel, link: *mut AnyObject) {
@@ -974,15 +982,26 @@ extern "C" fn frame_tick(_this: *mut AnyObject, _cmd: Sel, link: *mut AnyObject)
     let (timestamp, target) = (timestamp * 1000.0, target * 1000.0);
     FRAME_TICKS.with(|cell| cell.set(cell.get() + 1.0));
     LINK_TICKS.with(|ticks| {
-        ticks.borrow_mut().insert(link as usize, (timestamp, target));
+        ticks
+            .borrow_mut()
+            .insert(link as usize, (timestamp, target));
     });
-    // Another window's tick for a vsync already recorded is the same frame.
-    let (_, newest) = FRAME_TICK.with(Cell::get);
-    if target <= newest + 0.5 {
+    let (newest, _) = FRAME_TICK.with(Cell::get);
+    if !new_vsync(newest, timestamp) {
         return;
     }
     FRAME_TICK.with(|cell| cell.set((timestamp, target)));
     FRAME_GEN.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Whether a tick for `vsync` is a new frame, after the newest vsync a tick
+/// was recorded for (ms). Another window's tick for the same vsync (one
+/// screen) is the same frame. A tick for a later vsync of another screen is a
+/// new frame even when its target is not after the newest target: a 60 Hz
+/// screen's target lies a whole 16.7 ms ahead, and compared by target a
+/// 120 Hz screen's ticks before it would be dropped, halving that screen.
+fn new_vsync(newest: f64, vsync: f64) -> bool {
+    vsync > newest + 0.5
 }
 
 static FRAME_TARGET_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
@@ -1119,4 +1138,45 @@ pub unsafe extern "C" fn ys_loop_frame(out: *mut f64, bytes: usize) -> c_int {
         }
         Ok(written as c_int)
     })
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::new_vsync;
+
+    // Every tick of a 120 Hz screen (from 0) and a 60 Hz one (from 3), in
+    // arrival order: each screen's vsyncs are each a new frame.
+    #[test]
+    fn mixed_rates_each_wake_for_every_vsync_of_their_own() {
+        let mut ticks: Vec<(f64, char)> = Vec::new();
+        for n in 0..24 {
+            ticks.push((n as f64 * 1000.0 / 120.0, 'a'));
+        }
+        for n in 0..12 {
+            ticks.push((3.0 + n as f64 * 1000.0 / 60.0, 'b'));
+        }
+        ticks.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut newest = -1.0;
+        let (mut a, mut b) = (0, 0);
+        for (vsync, screen) in ticks {
+            if new_vsync(newest, vsync) {
+                newest = vsync;
+                if screen == 'a' {
+                    a += 1;
+                } else {
+                    b += 1;
+                }
+            }
+        }
+        assert_eq!((a, b), (24, 12));
+    }
+
+    // Two windows on one screen tick for the same vsync: one frame.
+    #[test]
+    fn one_screen_two_windows_is_one_frame() {
+        assert!(new_vsync(-1.0, 100.0));
+        assert!(!new_vsync(100.0, 100.0));
+        assert!(!new_vsync(100.0, 100.2));
+        assert!(new_vsync(100.0, 108.3));
+    }
 }

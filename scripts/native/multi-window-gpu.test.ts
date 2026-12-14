@@ -368,6 +368,41 @@ gpuTest(
   },
 );
 
+gpuTest("a window minimized or hidden while its rect animates owes no frame", async () => {
+  // A minimize's Dock animation lasts about 0.6 s before SDL calls the
+  // window minimized, and the zoom's steps go on meanwhile.
+  const owner = createNativeSkia(required(library, "multi-window-gpu: library"));
+  try {
+    const app = owner.createApp(5);
+    try {
+      for (const leave of ["minimize", "hide"] as const) {
+        const red = app.createWindow({ width: 300, height: 200, borderless: true });
+        const hooks = required(red.testHooks, "stage-5 app windows have test hooks");
+        await presentColor(owner, red, [255, 0, 0]);
+        const start = red.screenRect();
+        red.animateRect({ ...start, width: start.width + 400, height: start.height + 300 });
+        await pumpUntil(app, () => hooks.resizeHold().waiting, 2000);
+        if (leave === "minimize") red.minimize();
+        else red.hide();
+        expect(hooks.resizeHold()).toEqual({ waiting: false, open: false });
+        let held = false;
+        const until = performance.now() + 800;
+        while (performance.now() < until) {
+          app.events();
+          held ||= hooks.resizeHold().open;
+          await Bun.sleep(4);
+        }
+        expect(held).toBe(false);
+        red.dispose();
+      }
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
 function sameRect(a: NativeScreenRect, b: NativeScreenRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }

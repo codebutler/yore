@@ -1578,6 +1578,10 @@ pub(crate) struct MetalHost {
     /// The animation of its frame AppKit is running for `animate_frame`
     /// (its serial), or 0.
     animation: Cell<u64>,
+    /// Asked to minimize or hide, and not shown or restored since: it draws
+    /// no frame, though SDL calls it minimized only once the Dock's
+    /// animation ends (about 0.6 s later).
+    parked: Cell<bool>,
     hit_regions: RefCell<Vec<HitRegion>>,
     state: RefCell<HostState>,
 }
@@ -1619,7 +1623,7 @@ impl MetalHost {
     }
 
     fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int, limit: f64) {
-        if self.closed.get() {
+        if self.closed.get() || self.parked.get() {
             return;
         }
         {
@@ -2232,6 +2236,7 @@ fn make_window(
         children: RefCell::new(Vec::new()),
         closed: Cell::new(false),
         animation: Cell::new(0),
+        parked: Cell::new(false),
         hit_regions: RefCell::new(Vec::new()),
         state: RefCell::new(HostState {
             fail_initial_poll: app.fail_stage == 4,
@@ -4202,6 +4207,20 @@ pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(w)?;
         let window = host.window.get();
+        // A window asked to minimize or hide draws no frame for a size it is
+        // given meanwhile (a zoom's steps go on through the Dock's
+        // animation): the frame it owes is let go now, rather than holding
+        // every window's Core Animation commits until the hold expires.
+        match op {
+            0 | 5 => {
+                host.parked.set(true);
+                if host.app.resize_waits_for(&host) {
+                    host.app.release_resize(&host);
+                }
+            }
+            1 | 2 | 4 => host.parked.set(false),
+            _ => {}
+        }
         match op {
             0 => require(unsafe { SDL_MinimizeWindow(window) }, sdl_error())?,
             1 => require(unsafe { SDL_MaximizeWindow(window) }, sdl_error())?,

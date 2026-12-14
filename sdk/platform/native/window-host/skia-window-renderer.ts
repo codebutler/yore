@@ -288,6 +288,8 @@ interface WindowView {
   /** The OS is about to change the window's size step by step (`stepping`):
    *  the `poll()` revision the wait began at, and when it gives up. */
   stepping: { readonly revision: number; readonly until: number } | null;
+  /** The OS window changed size since the last frame was laid out. */
+  sized: boolean;
   /** What VoiceOver reads of the window, and of the field it edits. */
   readonly accessibility: ReturnType<typeof createNativeAccessibilityTree>;
   readonly text: ReturnType<typeof createNativeTextAccessibility>;
@@ -680,6 +682,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       hidden: false,
       refused: false,
       stepping: null,
+      sized: false,
       accessibility: createNativeAccessibilityTree(
         accessibleSource(
           () => treesOf(current()),
@@ -1097,6 +1100,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     view.refused = false;
     view.status = status;
     view.dirty = true;
+    view.sized = true;
   }
 
   function settle(view: WindowView) {
@@ -1163,6 +1167,23 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     nativePhase("treeFlush", () => {
       for (const each of trees) each.flush();
     });
+    if (view.sized) {
+      view.sized = false;
+      // The first frame of a new size: what the layout reported (each
+      // watched widget's size) is answered now and laid out again, so
+      // content that follows its size (a windowed grid's rows) is in this
+      // frame. Left to the end of the job, it is in the next frame, which
+      // during the OS's animated zoom is the next step's: every step would
+      // show the step before's content. Twice, for an answer that changes
+      // a size in turn.
+      nativePhase("settle", () => {
+        for (let pass = 0; pass < 2; pass++) {
+          for (const each of trees) each.reportSizes();
+          win.flush();
+          for (const each of trees) each.flush();
+        }
+      });
+    }
     nativePhase("accessibility", () => {
       view.accessibility.update();
     });

@@ -1112,6 +1112,35 @@ test("maximize: the OS animates Yore's zoom, and each step is drawn at the size 
   }
 });
 
+test("a resize: content that follows its size hears the new size before the frame of that size is drawn", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const widths: number[] = [];
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const heard = widths.length;
+    const frames = osA.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    s.native.push(osA, 12);
+    // One pump, and no JavaScript job boundary: the report is not left to a
+    // microtask, where it would reach the content after this frame.
+    s.host.pump();
+    expect(osA.presents).toBe(frames + 1);
+    expect(widths.length).toBe(heard + 1);
+    expect(widths.at(-1)).toBe((widths[heard - 1] ?? 0) + 120);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
   const s = standalone();
   try {

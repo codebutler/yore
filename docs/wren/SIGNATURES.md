@@ -2431,7 +2431,7 @@ One row of a Repeater whose rows are built as they come into view (`rowCount` wi
 
 ## TileGrid (class is Widget, import "gui/lists")
 
-A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return.
+A scrolling layout of fixed-size tiles, realized only near the viewport. Content owns its appearance, focus and selection. Keep item state in the model: content is disposed outside the window and built again on return unless `onTileRecycle` is set to rebind leaving tiles in place.
 
 - `static new()` (Wren) — `new()`. An empty grid with 32 px square tiles.
 - `tileGap` (Wren) — `tileGap as Num`. The space between tiles, in pixels (4 by default).
@@ -2455,7 +2455,6 @@ A scrolling layout of fixed-size tiles, realized only near the viewport. Content
 - `revealIndex(_)` → `gui/lists.TileGrid.revealIndex` — `revealIndex(index as Num) as Bool`. Brings a model index into view, realizing it before returning.
 - `reveal(_)` → `gui/lists.TileGrid.reveal` — `reveal(id as String) as Bool`. Brings the item with this id into view.
 - `onTileNeeded(_)` → `gui/lists.TileGrid.onTileNeeded` — `onTileNeeded(fn as Fn(TileGridTileNeededEvent))`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
-- `onTileRecycle(_)` → `gui/lists.TileGrid.onTileRecycle` — `onTileRecycle(fn as Fn(TileGridTileRecycleEvent))`. Rebinds a tile that left the window to a new id instead of disposing and rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is available to reuse; `onTileRecycle` updates the existing tile widget in place. Set this alongside `onTileNeeded` before `keys`.
 
 ## Sidebar (class is Widget, import "gui/lists")
 
@@ -2879,14 +2878,6 @@ What a TileGrid's TileNeeded event carries.
 
 - `id` — `id as String`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
 - `tile` — `tile as Widget`. Fills each realized tile. Content is disposed when it leaves the window unless `onTileRecycle` rebinds it; keep selection and other item state in the model. Set this before `keys`.
-- `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
-
-## TileGridTileRecycleEvent (value, import "gui/lists")
-
-What a TileGrid's TileRecycle event carries.
-
-- `id` — `id as String`. Rebinds a tile that left the window to a new id instead of disposing and rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is available to reuse; `onTileRecycle` updates the existing tile widget in place. Set this alongside `onTileNeeded` before `keys`.
-- `tile` — `tile as Widget`. Rebinds a tile that left the window to a new id instead of disposing and rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is available to reuse; `onTileRecycle` updates the existing tile widget in place. Set this alongside `onTileNeeded` before `keys`.
 - `source` — `source as T or Null`. The object the event happened to: the one whose handler or block it is.
 
 ## SidebarChangeEvent (value, import "gui/lists")

@@ -173,7 +173,8 @@ export class TileGrid extends Widget {
     return this.keys(this.#items.map((record) => record.id));
   }
 
-  /** Rebinds a tile that left the window to a new id instead of disposing and
+  /**
+   * Rebinds a tile that left the window to a new id instead of disposing and
    * rebuilding it. When set, `onTileNeeded` runs only when no leaving tile is
    * available to reuse; `onTileRecycle` runs under a fresh reactive child root
    * owned by the tile, disposing the previous recycle's root on the next
@@ -182,7 +183,11 @@ export class TileGrid extends Widget {
    * created in `onTileNeeded` remain tied to the original id for the tile's
    * lifetime, so a recycling program must rebind everything id-dependent in
    * `onTileRecycle` and avoid closing `onTileNeeded` effects over the initial
-   * id. Set this alongside `onTileNeeded` before `keys`. */
+   * id. Set this alongside `onTileNeeded` before `keys`.
+   *
+   * @wren-ts-only The tile's new content must be bound before the frame presents, and a Wren
+   * block runs on a later turn.
+   */
   onTileRecycle(handler: (id: string, tile: Widget) => void): this {
     this.#recycle.set(handler);
     return this;

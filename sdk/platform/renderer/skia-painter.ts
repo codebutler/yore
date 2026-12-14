@@ -1496,6 +1496,7 @@ export class SkiaPainter {
             // borderless box, the DOM's peer element), so the gradient's
             // phase starts at the padding edge.
             const paint = getPaint();
+            paint.setAntiAlias(fillAntiAliased(style));
             const area = inset ? fillRect : paddingBoxRect(rect, style);
             const line = linearGeometry(gradient, area);
             const colors = gradient.stops.map((stop) => this.#color(stop.color, foreground));
@@ -1532,6 +1533,7 @@ export class SkiaPainter {
             fillRect.height > 0
           ) {
             const paint = getPaint();
+            paint.setAntiAlias(fillAntiAliased(style));
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(fillRect, style));
             const ramp = withHardStopBias(
               radialRamp(style.radialGradient.stops, (value) =>
@@ -1863,6 +1865,7 @@ export class SkiaPainter {
             const badge = glyphBadge(glyph, content);
             if (badge) {
               const paint = getPaint();
+              paint.setAntiAlias(fillAntiAliased(style));
               paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));
               canvas.drawRect(this.#rect(badge.box), paint);
               this.#border(canvas, badge.box, GLYPH_BADGE_CHROME.border, foreground);

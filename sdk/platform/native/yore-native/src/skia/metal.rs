@@ -13,7 +13,7 @@ use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 
-use block2::RcBlock;
+use block2::{DynBlock, RcBlock};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool, ClassBuilder, Sel};
 use objc2::{Encode, Encoding, class, msg_send, sel};
@@ -47,6 +47,14 @@ const OUTPUT_TEXTURE_DEFAULT: bool = true;
 /// Maximum duration a resize Core Animation transaction is held waiting for
 /// the resized frame to present.
 const RESIZE_HOLD_SECONDS: f64 = 0.1;
+
+/// The same for a size the OS gave the window as a step of its own animation
+/// (a zoom). The step's frame is laid out and drawn before the run loop turns
+/// again, as a view drawing inside AppKit's resize would be, and a window
+/// that grew to the display can take longer than `RESIZE_HOLD_SECONDS` to
+/// build what the growth uncovered. Giving up earlier would show the new
+/// bounds with the old frame in a corner of them.
+const RESIZE_STEP_HOLD_SECONDS: f64 = 0.5;
 
 // Metal constants (verified against macOS SDK headers).
 const MTL_PIXEL_FORMAT_BGRA8_UNORM: usize = 80;
@@ -126,6 +134,7 @@ unsafe extern "C" {
 #[link(name = "QuartzCore", kind = "framework")]
 unsafe extern "C" {
     fn CACurrentMediaTime() -> f64;
+    static kCAGravityTopLeft: *mut AnyObject;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -655,6 +664,8 @@ struct ResizeState {
     holders: Vec<(Weak<MetalHost>, bool)>,
     held_since: f64,
     held: bool,
+    /// How long this hold may last (`RESIZE_HOLD_SECONDS`, or longer).
+    limit: f64,
     timer: *mut c_void,
 }
 
@@ -664,6 +675,7 @@ impl Default for ResizeState {
             holders: Vec::new(),
             held_since: 0.0,
             held: false,
+            limit: RESIZE_HOLD_SECONDS,
             timer: ptr::null_mut(),
         }
     }
@@ -720,6 +732,57 @@ pub(crate) struct MetalApp {
     menu_taken: RefCell<Vec<TakenKey>>,
 }
 
+/// SDL's event watch: runs inside AppKit's own resize notification, before
+/// the run loop turn that applied the new frame ends. A size the OS gave the
+/// window step by step (an animated zoom) opens the resize hold there, so the
+/// frame change waits in its Core Animation transaction for the frame drawn
+/// at that size and the two reach the screen together. A drag of a system
+/// frame's edge is AppKit's tracking loop, where nothing draws until it
+/// ends: no hold there, it would only delay each step by the hold's limit.
+unsafe extern "C" fn resize_watch_cb(info: *mut c_void, event: *mut SDL_Event) -> bool {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if info.is_null() || event.is_null() {
+            return;
+        }
+        if unsafe { (*event).event_type } != SDL_EVENT_WINDOW_RESIZED {
+            return;
+        }
+        let app = unsafe { &*info.cast::<MetalApp>() };
+        let resized = unsafe { (*event).window };
+        let Ok(windows) = app.windows.try_borrow() else {
+            return;
+        };
+        let Some(host) = windows.get(&resized.window_id).and_then(Weak::upgrade) else {
+            return;
+        };
+        drop(windows);
+        // A size this host asked for itself (`ys_window_set_rect`) already
+        // holds, for its own time.
+        if app.resize_waits_for(&host) {
+            return;
+        }
+        let tracking: bool = unsafe {
+            let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), currentRunLoop];
+            let mode: *mut AnyObject = msg_send![run_loop, currentMode];
+            let b: Bool = msg_send![mode, isEqual: NSEventTrackingRunLoopMode.cast::<AnyObject>()];
+            !mode.is_null() && b.as_bool()
+        };
+        if tracking {
+            return;
+        }
+        if resize_trace() {
+            eprintln!(
+                "[native-resize] step t={:.3} to={}x{}",
+                trace_now_ms(),
+                resized.data1,
+                resized.data2
+            );
+        }
+        host.hold_resize_to(resized.data1, resized.data2, RESIZE_STEP_HOLD_SECONDS);
+    }));
+    true
+}
+
 extern "C" fn resize_hold_timer_cb(_timer: *mut c_void, info: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if info.is_null() {
@@ -746,7 +809,31 @@ impl MetalApp {
         self.events.borrow_mut().retain(|e| e.values[15] != target);
     }
 
-    fn hold_resize(self: &Rc<Self>, host: &Rc<MetalHost>) {
+    /// The run loop timer that ends a hold nothing presented for.
+    fn resize_hold_timer(self: &Rc<Self>, after: f64) -> *mut c_void {
+        let mut ctx = CFRunLoopTimerContext {
+            version: 0,
+            info: Rc::as_ptr(self) as *mut c_void,
+            retain: ptr::null(),
+            release: ptr::null(),
+            copy_description: ptr::null(),
+        };
+        unsafe {
+            let t = CFRunLoopTimerCreate(
+                kCFAllocatorDefault,
+                CFAbsoluteTimeGetCurrent() + after,
+                0.0,
+                0,
+                0,
+                resize_hold_timer_cb,
+                &mut ctx,
+            );
+            CFRunLoopAddTimer(CFRunLoopGetMain(), t, kCFRunLoopCommonModes);
+            t
+        }
+    }
+
+    fn hold_resize(self: &Rc<Self>, host: &Rc<MetalHost>, limit: f64) {
         if host.layer.borrow().is_none() {
             return;
         }
@@ -756,30 +843,27 @@ impl MetalApp {
             unsafe {
                 let _: () = msg_send![class!(CATransaction), begin];
             }
-            let mut ctx = CFRunLoopTimerContext {
-                version: 0,
-                info: Rc::as_ptr(self) as *mut c_void,
-                retain: ptr::null(),
-                release: ptr::null(),
-                copy_description: ptr::null(),
-            };
-            let timer = unsafe {
-                let t = CFRunLoopTimerCreate(
-                    kCFAllocatorDefault,
-                    CFAbsoluteTimeGetCurrent() + RESIZE_HOLD_SECONDS,
-                    0.0,
-                    0,
-                    0,
-                    resize_hold_timer_cb,
-                    &mut ctx,
-                );
-                CFRunLoopAddTimer(CFRunLoopGetMain(), t, kCFRunLoopCommonModes);
-                t
-            };
+            let timer = self.resize_hold_timer(limit);
             let mut state = self.resize.borrow_mut();
             state.held = true;
             state.held_since = media_time();
+            state.limit = limit;
             state.timer = timer;
+        } else if limit > self.resize.borrow().limit {
+            // A longer hold joins a shorter one: the one transaction waits
+            // for both.
+            let left = self.resize.borrow().held_since + limit - media_time();
+            let timer = self.resize_hold_timer(left.max(0.0));
+            let mut state = self.resize.borrow_mut();
+            let old = std::mem::replace(&mut state.timer, timer);
+            state.limit = limit;
+            drop(state);
+            if !old.is_null() {
+                unsafe {
+                    CFRunLoopTimerInvalidate(old);
+                    CFRelease(old);
+                }
+            }
         }
         let mut state = self.resize.borrow_mut();
         for (weak, presented) in &mut state.holders {
@@ -850,7 +934,7 @@ impl MetalApp {
     fn expire_resize(&self) {
         let expired = {
             let state = self.resize.borrow();
-            state.held && media_time() - state.held_since > RESIZE_HOLD_SECONDS
+            state.held && media_time() - state.held_since > state.limit
         };
         if expired {
             if resize_trace() {
@@ -1303,7 +1387,13 @@ impl Drop for MetalApp {
                 unsafe { yore_skia_mtl_context_destroy(ctx) };
             }
             if self.initialized.replace(false) {
-                unsafe { SDL_Quit() };
+                unsafe {
+                    SDL_RemoveEventWatch(
+                        Some(resize_watch_cb),
+                        ptr::from_mut(self).cast::<c_void>(),
+                    );
+                    SDL_Quit();
+                }
             }
         });
     }
@@ -1470,7 +1560,7 @@ impl MetalHost {
         });
     }
 
-    fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int) {
+    fn hold_resize_to(self: &Rc<Self>, w: c_int, h: c_int, limit: f64) {
         if self.closed.get() {
             return;
         }
@@ -1484,7 +1574,7 @@ impl MetalHost {
         if (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0 {
             return;
         }
-        self.app.hold_resize(self);
+        self.app.hold_resize(self, limit);
     }
 
     fn geometry(&self) -> Result<(), String> {
@@ -1599,7 +1689,14 @@ impl MetalHost {
                 }
             }
         }
-        self.app.pump()?;
+        // A window that owes the frame of its new size takes no further
+        // run loop turn before that frame: a turn here could apply the OS's
+        // next step, and the frame being drawn would be for a size the
+        // window no longer has (`NativeSkiaGeometryChanged`: a whole layout
+        // thrown away, at the sizes where one costs most).
+        if !self.app.resize_waits_for(self) {
+            self.app.pump()?;
+        }
         Ok(())
     }
 
@@ -1966,6 +2063,10 @@ fn make_app(
         menu_taken: RefCell::new(Vec::new()),
     });
     LIVE_APP.with(|cell| *cell.borrow_mut() = Rc::downgrade(&app));
+    require(
+        unsafe { SDL_AddEventWatch(Some(resize_watch_cb), Rc::as_ptr(&app) as *mut c_void) },
+        sdl_error(),
+    )?;
     Ok(app)
 }
 
@@ -2168,6 +2269,9 @@ fn make_window(
         let _: () = msg_send![&*layer, setPixelFormat: MTL_PIXEL_FORMAT_BGRA8_UNORM];
         let _: () = msg_send![&*layer, setFramebufferOnly: Bool::NO];
         let _: () = msg_send![&*layer, setDisplaySyncEnabled: Bool::YES];
+        // A frame the window outgrew stays its own size at the top left
+        // until the next one: never scaled to the new bounds.
+        let _: () = msg_send![&*layer, setContentsGravity: kCAGravityTopLeft];
     }
     *host.layer.borrow_mut() = Some(layer);
 
@@ -2884,7 +2988,7 @@ pub unsafe extern "C" fn ys_app_event(
 pub extern "C" fn ys_host_resize(h: u32, w: c_int, height: c_int) -> c_int {
     main_autorelease(-1, || {
         let host = get_host(h)?;
-        host.hold_resize_to(w, height);
+        host.hold_resize_to(w, height, RESIZE_HOLD_SECONDS);
         require(
             unsafe { SDL_SetWindowSize(host.window.get(), w, height) },
             sdl_error(),
@@ -3965,6 +4069,37 @@ pub unsafe extern "C" fn ys_window_set_hit_regions(
     })
 }
 
+/// Moves and resizes `ns_win` to `frame` (screen coordinates) over the time
+/// AppKit gives a resize of that distance. The call returns at once: the
+/// frame changes step by step on the run loop, each step a resize the window
+/// reports and redraws like a drag of its edge.
+fn animate_frame(ns_win: *mut AnyObject, frame: NSRect) {
+    unsafe {
+        let duration: f64 = msg_send![ns_win, animationResizeTime: frame];
+        if resize_trace() {
+            eprintln!(
+                "[native-resize] animate t={:.3} to={:.0},{:.0} {:.0}x{:.0} over={:.3}",
+                trace_now_ms(),
+                frame.origin.x,
+                frame.origin.y,
+                frame.size.width,
+                frame.size.height,
+                duration
+            );
+        }
+        let block = RcBlock::new(move |context: *mut AnyObject| {
+            let _: () = msg_send![context, setDuration: duration];
+            let animator: *mut AnyObject = msg_send![ns_win, animator];
+            let _: () = msg_send![animator, setFrame: frame, display: Bool::YES];
+        });
+        let _: () = msg_send![
+            class!(NSAnimationContext),
+            runAnimationGroup: &*block,
+            completionHandler: ptr::null::<DynBlock<dyn Fn()>>()
+        ];
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ys_window_op(w: u32, op: c_int) -> c_int {
     main_autorelease(-1, || {
@@ -4001,7 +4136,7 @@ pub extern "C" fn ys_window_set_rect(
         require(width > 0 && height > 0, "invalid window size")?;
         let host = get_host(w)?;
         let window = host.window.get();
-        host.hold_resize_to(width, height);
+        host.hold_resize_to(width, height, RESIZE_HOLD_SECONDS);
         require(unsafe { SDL_SetWindowPosition(window, x, y) }, sdl_error())?;
         require(
             unsafe { SDL_SetWindowSize(window, width, height) },
@@ -4010,6 +4145,55 @@ pub extern "C" fn ys_window_set_rect(
         host.geometry()?;
         Ok(1)
     })
+}
+
+/// As `ys_window_set_rect`, with the frame changing over a moment as the
+/// OS's own zoom does for a window with a system titlebar (a maximize, and
+/// the way back). A window nobody sees (hidden, minimized) takes the rect at
+/// once.
+#[unsafe(no_mangle)]
+pub extern "C" fn ys_window_animate_rect(
+    w: u32,
+    x: c_int,
+    y: c_int,
+    width: c_int,
+    height: c_int,
+) -> c_int {
+    let hidden = main_autorelease(-1, || {
+        require(width > 0 && height > 0, "invalid window size")?;
+        let host = get_host(w)?;
+        let flags = unsafe { SDL_GetWindowFlags(host.window.get()) };
+        if (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0 {
+            return Ok(1);
+        }
+        let ns_win = host.native_window()?;
+        unsafe {
+            // SDL's rect is the content's, from the main display's top left;
+            // AppKit's frame is from its bottom left.
+            let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+            let main: *mut AnyObject = msg_send![screens, firstObject];
+            require(!main.is_null(), "no display")?;
+            let display: NSRect = msg_send![main, frame];
+            let content = NSRect {
+                origin: NSPoint {
+                    x: f64::from(x),
+                    y: display.size.height - f64::from(y) - f64::from(height),
+                },
+                size: NSSize {
+                    width: f64::from(width),
+                    height: f64::from(height),
+                },
+            };
+            let frame: NSRect = msg_send![ns_win, frameRectForContentRect: content];
+            animate_frame(ns_win, frame);
+        }
+        Ok(0)
+    });
+    match hidden {
+        1 => ys_window_set_rect(w, x, y, width, height),
+        0 => 1,
+        failed => failed,
+    }
 }
 
 /// # Safety

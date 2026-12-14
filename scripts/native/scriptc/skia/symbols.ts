@@ -451,6 +451,13 @@ declare function sc_ys_window_set_rect(
   a3: number,
   a4: number,
 ): number;
+declare function sc_ys_window_animate_rect(
+  a0: number,
+  a1: number,
+  a2: number,
+  a3: number,
+  a4: number,
+): number;
 declare function sc_ys_window_rect(a0: number, a1: Uint8Array): number;
 declare function sc_ys_window_display(a0: number, a1: Uint8Array): number;
 declare function sc_ys_window_set_title(a0: number, a1: Uint8Array): number;
@@ -1046,6 +1053,8 @@ export const staticSymbols: NativeSkiaBindings["symbols"] = {
   ys_window_op: (a0: number, a1: number) => sc_ys_window_op(a0, a1),
   ys_window_set_rect: (a0: number, a1: number, a2: number, a3: number, a4: number) =>
     sc_ys_window_set_rect(a0, a1, a2, a3, a4),
+  ys_window_animate_rect: (a0: number, a1: number, a2: number, a3: number, a4: number) =>
+    sc_ys_window_animate_rect(a0, a1, a2, a3, a4),
   ys_window_rect: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>
     sc_ys_window_rect(a0, span(a1, a2)),
   ys_window_display: (a0: number, a1: NativeSkiaBuffer, a2: NativeSkiaBuffer) =>

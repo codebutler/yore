@@ -345,6 +345,7 @@ pub union SDL_Event {
     pub padding: [u8; 128],
 }
 
+pub type SDL_EventFilter = Option<unsafe extern "C" fn(*mut c_void, *mut SDL_Event) -> bool>;
 pub type SDL_HitTest = Option<
     unsafe extern "C" fn(*mut SDL_Window, *const SDL_Point, *mut c_void) -> SDL_HitTestResult,
 >;
@@ -369,6 +370,8 @@ unsafe extern "C" {
 
     pub fn SDL_GetTicksNS() -> u64;
     pub fn SDL_PollEvent(event: *mut SDL_Event) -> bool;
+    pub fn SDL_AddEventWatch(filter: SDL_EventFilter, userdata: *mut c_void) -> bool;
+    pub fn SDL_RemoveEventWatch(filter: SDL_EventFilter, userdata: *mut c_void);
     pub fn SDL_PushEvent(event: *mut SDL_Event) -> bool;
 
     pub fn SDL_CreateWindow(

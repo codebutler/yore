@@ -27,6 +27,7 @@ import { writeFileSync } from "node:fs";
 import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
+import { minimizeWindow, restoreWindow, toggleMaximize } from "../../../sdk/system/windows.ts";
 import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { markFlushSegment } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import {
@@ -224,6 +225,20 @@ function clicking(points: string): Segment {
   };
 }
 
+/** A window command as its titlebar button gives it, then a second and a
+ *  half for the OS's animation of it (a minimize's is about 0.6 s). */
+function windowCommand(label: string, command: (win: Window) => void): Segment {
+  return {
+    label,
+    pumps: 0,
+    ms: 1500,
+    quiet: true,
+    step(win, index) {
+      if (index === 0) command(win);
+    },
+  };
+}
+
 /** A second with no input: what the clicks opened settles first. */
 const wait: Segment = { label: "wait", pumps: 0, ms: 1000, quiet: true, step() {} };
 
@@ -289,6 +304,9 @@ const SEGMENTS: Record<string, () => Segment[]> = {
   clicks: () => [...clickGroups(process.env["YORE_NATIVE_PERF_CLICKS"]), idle("idle", 30)],
   "idle-minute": () => [{ label: "idle-minute", pumps: 0, ms: 60_000, quiet: true, step() {} }],
   wait: () => [wait],
+  minimize: () => [windowCommand("minimize", minimizeWindow)],
+  restore: () => [windowCommand("restore", restoreWindow)],
+  zoom: () => [windowCommand("zoom", toggleMaximize)],
   scroll: () => [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),

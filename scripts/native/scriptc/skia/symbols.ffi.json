@@ -1113,6 +1113,12 @@
       "returns": "i32"
     },
     {
+      "name": "sc_ys_window_animate_rect",
+      "symbol": "ys_window_animate_rect",
+      "params": ["u32", "i32", "i32", "i32", "i32"],
+      "returns": "i32"
+    },
+    {
       "name": "sc_ys_window_rect",
       "symbol": "ys_window_rect",
       "params": ["u32", "mutable-bytes"],

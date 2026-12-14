@@ -1052,6 +1052,66 @@ test("maximize: Yore's zoom gives the OS window the usable area, and a restore p
   }
 });
 
+test("maximize: the OS animates Yore's zoom, and each step is drawn at the size it gives the window", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const rects = () => osA.ops.filter((op) => op.startsWith("rect ")).length;
+    const placed = rects();
+
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops).toContain(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    // Nothing is drawn into the window before the OS moves it: Yore's frame
+    // is already the zoomed one, and the window is not.
+    const asked = osA.presents;
+    await s.settle(60);
+    expect(osA.presents).toBe(asked);
+    expect(osA.rect).toEqual(before);
+
+    // Each step: the frame takes the step's size and one frame is drawn.
+    osA.osStep(before, 0.5);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(a.frame()).toMatchObject({ width: osA.rect.width, height: osA.rect.height });
+    expect(osA.presents).toBeGreaterThan(asked);
+    osA.osStep(before, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    // The window is there: Yore asks for nothing more.
+    expect(osA.ops.filter((op) => op.startsWith("animate rect"))).toHaveLength(1);
+    expect(rects()).toBe(placed);
+
+    // The way back: Yore's frame stays the window's until the OS shrinks it.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.osStep(USABLE, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+    expect(rects()).toBe(placed);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
   const s = standalone();
   try {

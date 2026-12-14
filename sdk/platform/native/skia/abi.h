@@ -549,6 +549,7 @@ YORE_EXPORT int ys_window_set_hit_regions(uint32_t w, const float *rects, size_t
 YORE_EXPORT int ys_window_op(uint32_t w, int op) YORE_NOEXCEPT;
 /* Screen points, top-left origin. */
 YORE_EXPORT int ys_window_set_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
+YORE_EXPORT int ys_window_animate_rect(uint32_t w, int x, int y, int width, int height) YORE_NOEXCEPT;
 /* out: x, y, width, height (screen points). */
 YORE_EXPORT int ys_window_rect(uint32_t w, double *out, size_t bytes) YORE_NOEXCEPT;
 /* out: display bounds x, y, w, h; usable bounds x, y, w, h; window scale. */

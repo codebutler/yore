@@ -33,6 +33,11 @@ export class FakeOsWindow {
    *  animation shrinks the window's pixels into the Dock, until the test
    *  takes it off (`onScreen = false`). */
   minimizeAnimates = false;
+  /** An animated rect waits for the test to step it (`osStep`), as the OS
+   *  takes a window to a zoomed frame over a moment. */
+  rectAnimates = false;
+  /** Where an animated rect is going, until its last step. */
+  animatingTo: NativeScreenRect | null = null;
   /** Frames presented, or attempted while off screen. */
   presents = 0;
   /** On screen, but the OS has no drawable to give (a present answers
@@ -120,6 +125,21 @@ export class FakeOsWindow {
   osResize(width: number, height: number) {
     this.rect = { ...this.rect, width, height };
     this.revision++;
+  }
+  /** One step of an animated rect: the window is `part` of the way (0 to 1)
+   *  from where it was asked to where it is going. */
+  osStep(from: NativeScreenRect, part: number) {
+    const to = this.animatingTo;
+    if (!to) throw new Error("No animated rect");
+    const at = (a: number, b: number) => Math.round(a + (b - a) * part);
+    this.rect = {
+      x: at(from.x, to.x),
+      y: at(from.y, to.y),
+      width: at(from.width, to.width),
+      height: at(from.height, to.height),
+    };
+    this.revision++;
+    if (part >= 1) this.animatingTo = null;
   }
   /** The window moved to a display of another scale: its pixel size, and so
    *  its geometry revision, changes (SDL's display-scale and pixel-size
@@ -239,6 +259,19 @@ export class FakeOsWindow {
         this.ops.push(
           `rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
         );
+        if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
+        this.rect = rect;
+      },
+      // The recording OS has no time: an animated rect lands at once, unless
+      // the test steps it.
+      animateRect: (rect) => {
+        this.ops.push(
+          `animate rect ${String(rect.x)},${String(rect.y)} ${String(rect.width)}x${String(rect.height)}`,
+        );
+        if (this.rectAnimates) {
+          this.animatingTo = rect;
+          return;
+        }
         if (rect.width !== this.rect.width || rect.height !== this.rect.height) this.revision++;
         this.rect = rect;
       },

@@ -1991,7 +1991,8 @@ export class WidgetNode {
     this.#staleSnapshot();
     if (existing >= 0) this.childNodes.splice(existing, 1);
     const at = Math.max(0, Math.min(index, this.childNodes.length));
-    this.childNodes.splice(at, 0, child);
+    if (at === this.childNodes.length) this.childNodes.push(child);
+    else this.childNodes.splice(at, 0, child);
     child.parent = this;
     if (oldParent !== this) child.#resolveSizing();
 
@@ -2040,9 +2041,17 @@ export class WidgetNode {
       return this;
     const incoming = children.filter((child) => child.parent !== this);
     if (this._root?.hasSnapshotAdmission()) {
+      let ancestors: Set<WidgetNode> | null = null;
       for (const child of children) {
         if (!live(child)) return this;
-        if (child === this || child.contains(this)) throw new Error("widget cycle");
+        if (child === this) throw new Error("widget cycle");
+        if (child.parent !== this && child.childNodes.length > 0) {
+          if (ancestors === null) {
+            ancestors = new Set();
+            for (let cur = this.parent; cur; cur = cur.parent) ancestors.add(cur);
+          }
+          if (ancestors.has(child)) throw new Error("widget cycle");
+        }
       }
       // Reject the complete proposed list before removing any accepted child.
       // Children already attached here were admitted on their first attach.
@@ -2056,7 +2065,39 @@ export class WidgetNode {
     for (const child of incoming) batch.admitted.add(child);
     this.#childBatch = batch;
     try {
-      for (const child of this.childNodes.slice()) if (!keep.has(child)) this.remove(child);
+      const removing = this.childNodes.filter((child) => !keep.has(child));
+      if (removing.length === 1) {
+        const only = removing[0];
+        if (only) this.remove(only);
+      } else if (removing.length > 1) {
+        const removingSet = new Set(removing);
+        for (const child of removing) {
+          if (child.parent !== this) continue;
+          if ((this._root ?? this._detachedRoot)?.cancelInput(child)) batch.admitted.clear();
+        }
+        // Focus-loss callbacks may synchronously remove, reparent, or dispose
+        // children (or this parent). Recheck ownership before detaching.
+        if (!live(this)) return this;
+        const detached: WidgetNode[] = [];
+        let kept = 0;
+        for (const child of this.childNodes) {
+          if (removingSet.has(child) && child.parent === this) detached.push(child);
+          else this.childNodes[kept++] = child;
+        }
+        if (detached.length) {
+          this.#staleSnapshot();
+          this.childNodes.length = kept;
+          const detachedRoot = this._root ?? this._detachedRoot;
+          for (const child of detached) {
+            if (child.parent !== this) continue;
+            bumpAttachmentGeneration(child);
+            child.parent = null;
+            setDetachedRoot(child, detachedRoot);
+            setLifecycle(child, "detached");
+          }
+          this.#queueChildren();
+        }
+      }
       // A bulk replacement commonly keeps most old siblings and appends new
       // ones. Attach the newcomers, then order the list once; repeatedly
       // inserting the kept siblings searches and splices the same large list.
@@ -3093,6 +3134,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   #cancelRequestedFocus: (() => void) | null = null;
   #initialFocusDone = false;
   #coalesced = new Map<string, PendingRenderPatch>();
+  #coalescedIds = new Set<WidgetId>();
   #ordered: RenderPatch[] = [];
   // Release patches retain their order, but a later dispose for the same node
   // cancels them. Mark those releases by identity and compact once per flush;
@@ -4454,8 +4496,15 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       this.#childrenSources.delete(patch.id);
       this.#buttonStates.delete(patch.id);
       this.#buttonKeyOperations.delete(patch.id);
-      for (const key of this.#coalesced.keys()) {
-        if (key.startsWith(`${String(patch.id)}:`)) this.#coalesced.delete(key);
+      if (this.#coalescedIds.delete(patch.id)) {
+        const prefix = `${String(patch.id)}:`;
+        this.#coalesced.delete(`${prefix}layout`);
+        this.#coalesced.delete(`${prefix}paint`);
+        this.#coalesced.delete(`${prefix}content`);
+        this.#coalesced.delete(`${prefix}control`);
+        this.#coalesced.delete(`${prefix}semantics`);
+        this.#coalesced.delete(`${prefix}interactions`);
+        this.#coalesced.delete(`${prefix}children`);
       }
       for (const release of this.#orderedReleases.get(patch.id) ?? [])
         this.#cancelledReleases.add(release);
@@ -4470,8 +4519,10 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       patch.type === "interactions"
     ) {
       const key = `${String(patch.id)}:${patch.type}`;
+      this.#coalescedIds.add(patch.id);
       this.#coalesced.set(key, coalesceStatePatch(this.#coalesced.get(key), patch));
     } else if (patch.type === "snapshotChildren" || patch.type === "children") {
+      this.#coalescedIds.add(patch.id);
       this.#coalesced.set(`${String(patch.id)}:children`, patch);
     } else {
       this.#ordered.push(patch);
@@ -4548,6 +4599,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
           ? this.#ordered.filter((patch) => !cancelledReleases.has(patch))
           : this.#ordered;
         this.#coalesced = new Map();
+        this.#coalescedIds = new Set();
         this.#childrenSources = new Map();
         this.#ordered = [];
         this.#orderedReleases = new Map();
@@ -5001,6 +5053,34 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
   }
 
   cancelInput(node: WidgetNode, options: { preserveLegacyFocus?: boolean } = {}): boolean {
+    const requested = this.#inputScope?.focus.requested();
+    const currentFocus = this.#inputScope?.focus.current();
+    const requestedId = requested?.root === this ? requested.id : null;
+    const currentFocusId = currentFocus?.root === this ? currentFocus.id : null;
+    const hasMaps =
+      this.#editors.size > 0 ||
+      this.#buttonStates.size > 0 ||
+      this.#buttonKeyOperations.size > 0 ||
+      this.#richEditors.size > 0;
+    const hasActive = (cur: WidgetNode): boolean => {
+      const id = cur.id;
+      if (
+        id === requestedId ||
+        id === currentFocusId ||
+        cur.kind === "checkbox" ||
+        cur.kind === "radio" ||
+        cur.kind === "slider" ||
+        (hasMaps &&
+          (this.#editors.has(id) ||
+            this.#buttonStates.has(id) ||
+            this.#buttonKeyOperations.has(id) ||
+            this.#richEditors.has(id)))
+      )
+        return true;
+      for (const child of cur.childNodes) if (hasActive(child)) return true;
+      return false;
+    };
+    if (!hasActive(node)) return false;
     const nodes: WidgetNode[] = [];
     const visit = (current: WidgetNode): void => {
       nodes.push(current);

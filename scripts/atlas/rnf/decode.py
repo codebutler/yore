@@ -12,6 +12,7 @@ from pathlib import Path
 from metadata import write_metadata
 
 PINS = {
+    "grnf000r01a_e": "ef07b6c8ec64356da0ffdce8d1d4735cbf29752d9af139d5880e9ce298f1c1ee",
     "grnf000r05a_e": "ea15391ec57e013c229c93a8b9c0625a12b028762a32b7630915c9fb28fab5b0",
     "grnf000r06a_e": "c112d701cb30dc05c31e4fdf536da70cd81238ff3e1378155233edebee7028ae",
     "grnf000r07a_e": "e32163b66fe1a3c35549d26d938d6fef509290e75a5caf4746f47165da1a22f0",
@@ -71,10 +72,129 @@ def arcs(path, stem):
                 (sources / Path(member).name).write_bytes(z.read(member))
 
 
+def arcs_e00(path, stem):
+    """Stream uncompressed double-precision ArcInfo .e00 (2001 RNF) road arcs."""
+    with open(path, "rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+    if digest != PINS[stem]:
+        raise ValueError(f"{path}: expected the pinned {stem} archive")
+    e00_tmp = work / f"{stem}.e00"
+    with zipfile.ZipFile(path) as z:
+        e00_members = [m for m in z.namelist() if m.lower().endswith(".e00")]
+        if len(e00_members) != 1:
+            raise ValueError(f"{path}: expected one .e00 member, got {e00_members}")
+        with z.open(e00_members[0]) as inp, open(e00_tmp, "wb") as out:
+            while chunk := inp.read(16 * 1024 * 1024):
+                out.write(chunk)
+        for member in z.namelist():
+            if member.endswith(".pdf"):
+                (sources / Path(member).name).write_bytes(z.read(member))
+    try:
+        # Locate PRJ and AAT in the extracted .e00 file.
+        sz = e00_tmp.stat().st_size
+        with open(e00_tmp, "rb") as f:
+            search_start = max(0, sz - 750_000_000)
+            f.seek(search_start)
+            tail = f.read()
+            prj_idx = tail.find(b"\nPRJ ")
+            if prj_idx == -1:
+                raise ValueError(f"{stem}: missing PRJ section")
+            prj_block = tail[prj_idx : prj_idx + 400].decode("latin1")
+            if "GEOGRAPHIC" not in prj_block or "NAD83" not in prj_block:
+                raise ValueError("Expected geographic NAD83")
+            aat_idx = tail.find(b".AAT ")
+            if aat_idx == -1:
+                raise ValueError(f"{stem}: missing .AAT table")
+            aat_line_start = tail.rfind(b"\n", 0, aat_idx) + 1
+            aat_off = search_start + aat_line_start
+        with open(e00_tmp, "rb") as f_arc, open(e00_tmp, "rb") as f_aat:
+            hdr = f_arc.readline().decode("latin1")
+            if not hdr.startswith("EXP  0"):
+                raise ValueError(f"{stem}: expected uncompressed EXP  0 .e00")
+            sec = f_arc.readline().decode("latin1")
+            if not sec.startswith("ARC  3"):
+                raise ValueError(f"{stem}: expected double-precision ARC  3 section")
+            f_aat.seek(aat_off)
+            aat_hdr = f_aat.readline().decode("latin1")
+            nfields = int(aat_hdr[34:38])
+            nrows = int(aat_hdr[46:57])
+            cols = {}
+            off = 0
+            for _ in range(nfields):
+                line = f_aat.readline().decode("latin1")
+                cname = line[:16].strip()
+                width = int(line[16:19])
+                ftype = int(line[34:37])
+                aw = 11 if ftype == 50 else 24 if ftype == 60 else width
+                cols[cname] = (off, off + aw)
+                off += aw
+            nlines = (off + 79) // 80
+            c_grp = cols["ARC_GROUP"]
+            c_nm = cols["NAME"]
+            c_tp = cols["TYPE"]
+            c_dr = cols["DIRECTION"]
+            c_afl = cols["ADDR_FM_LEFT"]
+            c_atl = cols["ADDR_TO_LEFT"]
+            c_afr = cols["ADDR_FM_RGHT"]
+            c_atr = cols["ADDR_TO_RGHT"]
+            c_rk1 = cols["RANK1"]
+            c_rk2 = cols["RANK2"]
+            c_rk3 = cols["RANK3"]
+            c_cls = cols["CLASS"]
+            for idx in range(nrows):
+                aline = f_arc.readline()
+                cov_id = int(aline[0:10])
+                if cov_id != idx + 1:
+                    raise ValueError(f"{stem}: ARC {cov_id} out of sequence at {idx + 1}")
+                npts = int(aline[60:70])
+                rec = "".join(
+                    f_aat.readline().decode("latin1").rstrip("\r\n").ljust(80)
+                    for _ in range(nlines)
+                )
+                grp = rec[c_grp[0] : c_grp[1]].strip()
+                if grp not in ("AD", "NA"):
+                    for _ in range(npts):
+                        f_arc.readline()
+                    continue
+                coords = []
+                for _ in range(npts):
+                    pl = f_arc.readline()
+                    coords.append(float(pl[0:21]))
+                    coords.append(float(pl[21:42]))
+                geom = struct.pack(f"<{len(coords)}d", *coords)
+                clean = lambda span: (
+                    b""
+                    if (v := rec[span[0] : span[1]].strip()) in ("", "_")
+                    else v.encode("cp1252", "replace")
+                )
+                row = {
+                    "NAME": clean(c_nm),
+                    "TYPE": clean(c_tp),
+                    "DIRECTION": clean(c_dr),
+                    "ADDR_FM_LE": clean(c_afl),
+                    "ADDR_TO_LE": clean(c_atl),
+                    "ADDR_FM_RG": clean(c_afr),
+                    "ADDR_TO_RG": clean(c_atr),
+                    "CLASS": clean(c_cls),
+                    "RANK1": rec[c_rk1[0] : c_rk1[1]].strip().encode("ascii"),
+                    "RANK2": rec[c_rk2[0] : c_rk2[1]].strip().encode("ascii"),
+                    "RANK3": rec[c_rk3[0] : c_rk3[1]].strip().encode("ascii"),
+                }
+                yield geom, row
+    finally:
+        e00_tmp.unlink(missing_ok=True)
+
+
 def key(line):
     # Same vertex sequence, in the same direction, at Atlas storage precision.
     xy = [round(x * 1e6) for (x,) in struct.iter_unpack("<d", line)]
     return hashlib.blake2b(struct.pack(f"<{len(xy)}i", *xy), digest_size=16).digest()
+
+
+def rev_key(line):
+    xy = [round(x * 1e6) for (x,) in struct.iter_unpack("<d", line)]
+    rxy = [v for i in range(len(xy) - 2, -1, -2) for v in (xy[i], xy[i + 1])]
+    return hashlib.blake2b(struct.pack(f"<{len(rxy)}i", *rxy), digest_size=16).digest()
 
 
 def field(row, name):
@@ -92,6 +212,11 @@ for geometry, row in arcs(geography, "grgf000r06a_e"):
     shape = key(geometry)
     value = (*ids, field(row, "RANK"))
     attrs[shape] = value if attrs.get(shape, value) == value else None
+    if year == "2001":
+        rshape = rev_key(geometry)
+        rvalue = (ids[1], ids[0], value[2])
+        if rshape not in attrs:
+            attrs[rshape] = rvalue
 
 centres = {}
 localities = {}
@@ -108,7 +233,9 @@ def flush():
     batch.clear()
 
 
-for geometry, row in arcs(roads, "grnf000r" + year[-2:] + "a_e"):
+stem = "grnf000r" + year[-2:] + "a_e"
+road_iter = arcs_e00(roads, stem) if year == "2001" else arcs(roads, stem)
+for geometry, row in road_iter:
     pts = list(struct.iter_unpack("<dd", geometry))
     matched = attrs.get(key(geometry))
     left, right, rank = matched or (0, 0, "")
@@ -139,11 +266,14 @@ for geometry, row in arcs(roads, "grnf000r" + year[-2:] + "a_e"):
             centre[1] += pts[0][1]
             centre[2] += 1
     roadclass = row.get("CLASS", b"").strip()
+    rk1 = row.get("RANK1", b"") == b"1"
+    rk2 = row.get("RANK2", b"") == b"1"
+    rk3 = row.get("RANK3", b"") == b"1"
     draw = (
         "P"
-        if (rank in ("1", "2") or roadclass == b"HI")
+        if (rk1 or rk2 or rank in ("1", "2") or roadclass == b"HI")
         else "S"
-        if rank == "3"
+        if (rk3 or rank == "3")
         else "L"
     )
     record = dict(

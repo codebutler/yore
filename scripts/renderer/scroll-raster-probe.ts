@@ -352,7 +352,7 @@ export function installScrollRasterProbe(
           tree.progressStarts,
           cull,
           true,
-          damage ? false : (id) => extents.get(id),
+          damage ? false : { kind: "node", get: (id) => extents.get(id) },
         );
       } finally {
         destination.restore();

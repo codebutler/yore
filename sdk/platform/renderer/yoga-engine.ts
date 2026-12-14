@@ -64,6 +64,13 @@ export interface LayoutYogaNode extends Pick<
   insertChild(child: LayoutYogaNode, index: number): void;
   removeChild(child: LayoutYogaNode): void;
   copyStyle(source: LayoutYogaNode): void;
+  /** Optional 4-field fast path for `bounds()` (skips unused right/bottom/hadOverflow). */
+  getComputedBox?(): {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  };
 }
 
 export interface LayoutYogaEngine {

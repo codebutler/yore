@@ -1660,7 +1660,8 @@ class RepeaterRow is Widget {
 
 // A scrolling layout of fixed-size tiles, realized only near the viewport.
 // Content owns its appearance, focus and selection. Keep item state in the
-// model: content is disposed outside the window and built again on return.
+// model: content is disposed outside the window and built again on return
+// unless `onTileRecycle` is set to rebind leaving tiles in place.
 class TileGrid is Widget {
   // An empty grid with 32 px square tiles.
   construct new()
@@ -1725,8 +1726,9 @@ class TileGrid is Widget {
   // Brings the item with this id into view.
   reveal(id as String) as Bool
 
-  // Fills each realized tile. Content is disposed when it leaves the window;
-  // keep selection and other item state in the model. Set this before `keys`.
+  // Fills each realized tile. Content is disposed when it leaves the window
+  // unless `onTileRecycle` rebinds it; keep selection and other item state in
+  // the model. Set this before `keys`.
   onTileNeeded(fn as Fn(TileGridTileNeededEvent))
 }
 
@@ -2467,12 +2469,14 @@ class RepeaterItemActivateEvent(of T as Repeater) {
 
 // What a TileGrid's TileNeeded event carries.
 class TileGridTileNeededEvent(of T as TileGrid) {
-  // Fills each realized tile. Content is disposed when it leaves the window;
-  // keep selection and other item state in the model. Set this before `keys`.
+  // Fills each realized tile. Content is disposed when it leaves the window
+  // unless `onTileRecycle` rebinds it; keep selection and other item state in
+  // the model. Set this before `keys`.
   id as String
 
-  // Fills each realized tile. Content is disposed when it leaves the window;
-  // keep selection and other item state in the model. Set this before `keys`.
+  // Fills each realized tile. Content is disposed when it leaves the window
+  // unless `onTileRecycle` rebinds it; keep selection and other item state in
+  // the model. Set this before `keys`.
   tile as Widget
 
   // The object the event happened to: the one whose handler or block it is.

@@ -3,6 +3,7 @@
  * Manual (USGS PP 1395), equations 14-3 to 14-21, 3-12 and the iteration 3-16.
  */
 import type { AlbersCrs, Crs } from "./prj.ts";
+import { tmercInverse } from "./tmerc.ts";
 
 export interface AlbersParams {
   a: number;
@@ -97,6 +98,7 @@ export function albersInverse(p: AlbersParams, x: number, y: number): [number, n
 /** Degrees lon/lat from file units: identity for geographic. */
 export function toLonLat(crs: Crs): (x: number, y: number) => [number, number] {
   if (crs.kind === "geographic") return (x, y) => [x, y];
+  if (crs.kind === "tmerc") return tmercInverse(crs);
   const p = albersParams(crs);
   return (x, y) => albersInverse(p, x, y);
 }

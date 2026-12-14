@@ -1052,6 +1052,313 @@ test("maximize: Yore's zoom gives the OS window the usable area, and a restore p
   }
 });
 
+test("maximize: the OS animates Yore's zoom, and each step is drawn at the size it gives the window", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const rects = () => osA.ops.filter((op) => op.startsWith("rect ")).length;
+    const placed = rects();
+
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops).toContain(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    // Nothing is drawn into the window before the OS moves it: Yore's frame
+    // is already the zoomed one, and the window is not.
+    const asked = osA.presents;
+    await s.settle(60);
+    expect(osA.presents).toBe(asked);
+    expect(osA.rect).toEqual(before);
+
+    // Each step: the frame takes the step's size and one frame is drawn.
+    osA.osStep(before, 0.5);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(a.frame()).toMatchObject({ width: osA.rect.width, height: osA.rect.height });
+    expect(osA.presents).toBeGreaterThan(asked);
+    osA.osStep(before, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(USABLE);
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    // The window is there: Yore asks for nothing more.
+    expect(osA.ops.filter((op) => op.startsWith("animate rect"))).toHaveLength(1);
+    expect(rects()).toBe(placed);
+
+    // The way back: Yore's frame stays the window's until the OS shrinks it.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    expect(a.frame()).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.osStep(USABLE, 1);
+    s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+    s.native.push(osA, 12);
+    await s.settle(60);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+    expect(rects()).toBe(placed);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a resize: content that follows its size hears the new size before the frame of that size is drawn", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    const widths: number[] = [];
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const heard = widths.length;
+    const frames = osA.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    s.native.push(osA, 12);
+    // One pump, and no JavaScript job boundary: the report is not left to a
+    // microtask, where it would reach the content after this frame.
+    s.host.pump();
+    expect(osA.presents).toBe(frames + 1);
+    expect(widths.length).toBe(heard + 1);
+    expect(widths.at(-1)).toBe((widths[heard - 1] ?? 0) + 120);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("minimize: the window keeps its last frame while the OS shrinks it into the Dock", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.minimizeAnimates = true;
+    const shown = osA.presents;
+
+    minimizeWindow(a);
+    await s.settle(120);
+    expect(osA.ops.filter((op) => op === "minimize")).toHaveLength(1);
+    // Still on screen, and nothing was drawn over what it showed: a frame
+    // of the minimized window is an empty one.
+    expect(osA.onScreen).toBe(true);
+    expect(osA.presents).toBe(shown);
+
+    // In the Dock, then back: it draws again.
+    osA.onScreen = false;
+    s.native.push(osA, 29);
+    await s.settle(60);
+    osA.onScreen = true;
+    s.native.push(osA, 31);
+    await s.settle(120);
+    expect(windowSystem(a).frameState()).toMatchObject({ minimized: false, visible: true });
+    expect(osA.presents).toBeGreaterThan(shown);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: maximized again on its animated way back, it unzooms to where it was, not to the step it had reached", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    expect(osA.rect).toEqual(USABLE);
+    // Half-way back, maximized again.
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    const midway = { ...osA.rect };
+    expect(midway.width).toBeGreaterThan(before.width);
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(USABLE.x)},${String(USABLE.y)} ${String(USABLE.width)}x${String(USABLE.height)}`,
+    );
+    await step(midway, 1);
+    expect(osA.rect).toEqual(USABLE);
+
+    // Unmaximized, it goes back to the rect it had before the first zoom.
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toBe(
+      `animate rect ${String(before.x)},${String(before.y)} ${String(before.width)}x${String(before.height)}`,
+    );
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(before);
+    expect(a.frame()).toMatchObject({ width: before.width, height: before.height });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: a size asked for while the OS animates the zoom ends the animation there", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    const before = { ...osA.rect };
+    osA.rectAnimates = true;
+    const step = async (from: typeof before, part: number) => {
+      osA.osStep(from, part);
+      s.native.push(osA, 28, { 2: osA.rect.x, 3: osA.rect.y });
+      s.native.push(osA, 12);
+      await s.settle(60);
+    };
+
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(before, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 0.5);
+    // The frame is given a size of its own on the way back: the OS window
+    // takes it at once, and the animation is over.
+    a.setGeometry({ width: 300, height: 200 });
+    await s.settle(60);
+    expect(osA.ops.at(-1)).toMatch(/^rect .* 300x200$/);
+    expect(osA.animatingTo).toBeNull();
+    expect(osA.rect).toMatchObject({ width: 300, height: 200 });
+    // Maximized and back again, that size is the one it returns to.
+    const asked = { ...osA.rect };
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(asked, 1);
+    toggleMaximize(a);
+    await s.settle(60);
+    await step(USABLE, 1);
+    expect(osA.rect).toEqual(asked);
+    expect(a.frame()).toMatchObject({ width: 300, height: 200 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("maximize: a zoom that only moves the window draws at once, with no step to wait for", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    // Already the usable area's size, somewhere else.
+    a.setGeometry({ width: USABLE.width, height: USABLE.height });
+    await s.settle(60);
+    expect(osA.rect).toMatchObject({ width: USABLE.width, height: USABLE.height });
+    osA.rectAnimates = true;
+    const frames = osA.presents;
+    const asked = osA.ops.length;
+    toggleMaximize(a);
+    await s.settle(60);
+    expect(osA.ops.slice(asked).some((op) => op.startsWith("animate rect "))).toBe(true);
+    // The maximized frame is drawn before any step: the OS only moves it.
+    expect(osA.presents).toBeGreaterThan(frames);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a resize: a size handler that throws is reported, and the other windows and handlers go on", async () => {
+  const s = standalone();
+  const reported: unknown[] = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error: unknown) => {
+    reported.push(error);
+  };
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const widths: number[] = [];
+    const thrower = new Box().fill();
+    thrower.onResize((event) => {
+      if (event.id === thrower.id) throw new Error("size handler failed");
+    });
+    const probe = new Box().fill();
+    probe.onResize((event) => {
+      if (event.id === probe.id) widths.push(event.width);
+    });
+    a.child(thrower).child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const heard = widths.length;
+    const failures = reported.length;
+    const framesB = osB.presents;
+
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(reported.length).toBeGreaterThan(failures);
+    expect(String(reported.at(-1))).toContain("size handler failed");
+    // The handler after it heard its size, and the other window drew.
+    expect(widths.length).toBe(heard + 1);
+    expect(osB.presents).toBeGreaterThan(framesB);
+  } finally {
+    globalThis.reportError = report;
+    s.dispose();
+  }
+});
+
+test("a resize: a size handler that closes its own window ends that window's draw", async () => {
+  const s = standalone();
+  try {
+    const a = await s.mount("Alpha");
+    await s.mount("Beta");
+    const probe = new Box().fill();
+    let closing = false;
+    probe.onResize((event) => {
+      if (closing && event.id === probe.id) a.dispose();
+    });
+    a.child(probe);
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    const framesB = osB.presents;
+    closing = true;
+    osA.osResize(osA.rect.width + 120, osA.rect.height);
+    osB.osResize(osB.rect.width + 40, osB.rect.height);
+    s.native.push(osA, 12);
+    s.native.push(osB, 12);
+    expect(() => s.host.pump()).not.toThrow();
+    expect(osB.presents).toBeGreaterThan(framesB);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("maximize and Tile when the OS resizes: Yore's zoom is the OS window's, and the OS's is Yore's", async () => {
   const s = standalone({ osFrameGestures: true });
   try {

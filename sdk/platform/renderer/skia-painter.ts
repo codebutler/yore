@@ -187,6 +187,10 @@ export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
 }
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
+export type PaintViewportExtent =
+  | { readonly kind: "map"; readonly get: () => ReadonlyMap<WidgetId, PaintExtent> }
+  | { readonly kind: "node"; readonly get: (id: WidgetId) => PaintExtent | undefined };
+
 export class SkiaPainter {
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
@@ -776,6 +780,8 @@ export class SkiaPainter {
     return this.kit.Color(...result.rgb, result.opacity);
   }
 
+  readonly #scratchRect = new Float32Array(4);
+
   #rect(rect: Rect): Float32Array {
     return this.kit.LTRBRect(rect.left, rect.top, rect.right, rect.bottom);
   }
@@ -944,6 +950,14 @@ export class SkiaPainter {
   }
 
   #borders(canvas: Canvas, rect: Rect, style: PaintState, inherited: RgbColor): void {
+    if (
+      !style.border &&
+      !style.borderTop &&
+      !style.borderRight &&
+      !style.borderBottom &&
+      !style.borderLeft
+    )
+      return;
     const overrides = [style.borderTop, style.borderRight, style.borderBottom, style.borderLeft];
     const visible = (border: BorderState | undefined): border is BorderState =>
       border !== undefined &&
@@ -1232,8 +1246,10 @@ export class SkiaPainter {
     /** A cached window raster keeps root opacity at one; composition applies
      *  the current window opacity without repainting its body on activation. */
     cacheRootOpacity = false,
-    /** False when the canvas clip is damage, rather than actual visibility. */
-    viewportExtent?: false | ((id: WidgetId) => PaintExtent | undefined),
+    /** False when the canvas clip is damage, rather than actual visibility.
+     *  May supply either a per-node placed extent getter or a lazy getter for
+     *  the scroll-free extent map (shifted by carried scroll offsets). */
+    viewportExtent?: false | PaintViewportExtent,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
@@ -1244,8 +1260,23 @@ export class SkiaPainter {
     // offscreen controls begin in their settled state when first painted.
     // Extents under authored transforms/animations are unbounded and never
     // rejected. Existing sparse damage paints already have their own index.
-    const visibleExtent =
-      !cull && viewportExtent && scene.size > 128 && !this.animating ? viewportExtent : null;
+    const wantsVisibleCull =
+      !cull && Boolean(viewportExtent) && scene.size > 128 && !this.animating;
+    const scrollOffsets = layout.scrollOffsets;
+    let visibleExtentFn: ((id: WidgetId) => PaintExtent | undefined) | null = null;
+    let visibleExtentMap: ReadonlyMap<WidgetId, PaintExtent> | null = null;
+    if (wantsVisibleCull && viewportExtent) {
+      if (viewportExtent.kind === "map") visibleExtentMap = viewportExtent.get();
+      else visibleExtentFn = viewportExtent.get;
+    }
+    const cullFreeExtents = cull?.scrollFreeExtents ?? null;
+    const cullRect = cull?.rect ?? null;
+    const framePaints: { plainImage: Paint | null; fill: Paint | null } = {
+      plainImage: null,
+      fill: null,
+    };
+    const getPlainImagePaint = () => (framePaints.plainImage ??= new this.kit.Paint());
+    const getFillPaint = () => (framePaints.fill ??= new this.kit.Paint());
     const seenControls = new Set<WidgetId>();
     // A partial paint sees only some nodes: what it did not visit keeps its
     // animation state, and the flags only gain. One that holds every
@@ -1268,16 +1299,45 @@ export class SkiaPainter {
         if (scene.get(id).kind === "window-body" && scene.get(id).parent === parent) bodies++;
       return bodies === 1 && scene.get(child).parent === parent;
     };
-    const visit = (id: typeof scene.rootId, inherited: RgbColor) => {
+    const visit = (
+      id: typeof scene.rootId,
+      inherited: RgbColor,
+      shiftX: number,
+      shiftY: number,
+    ) => {
       // A threaded window's node with no layout yet is drawn when its
       // layout lands (#1974); a synchronous layout has every attached node.
       if (!layout.has(id)) return;
-      if (cull) {
-        const extent = cull.extent(id);
-        if (extent === undefined || (extent !== null && !rectsMeet(extent, cull.rect))) return;
+      if (cull && cullRect) {
+        if (cullFreeExtents) {
+          const extent = cullFreeExtents.get(id);
+          if (
+            extent === undefined ||
+            (extent !== null &&
+              !(
+                extent.left + shiftX < cullRect.right &&
+                cullRect.left < extent.right + shiftX &&
+                extent.top + shiftY < cullRect.bottom &&
+                cullRect.top < extent.bottom + shiftY
+              ))
+          )
+            return;
+        } else {
+          const extent = cull.extent(id);
+          if (extent === undefined || (extent !== null && !rectsMeet(extent, cullRect))) return;
+        }
       }
-      if (visibleExtent) {
-        const extent = visibleExtent(id);
+      if (visibleExtentMap) {
+        const extent = visibleExtentMap.get(id);
+        if (extent !== undefined && extent !== null) {
+          this.#scratchRect[0] = extent.left + shiftX;
+          this.#scratchRect[1] = extent.top + shiftY;
+          this.#scratchRect[2] = extent.right + shiftX;
+          this.#scratchRect[3] = extent.bottom + shiftY;
+          if (canvas.quickReject(this.#scratchRect)) return;
+        }
+      } else if (visibleExtentFn) {
+        const extent = visibleExtentFn(id);
         if (extent !== undefined && extent !== null && canvas.quickReject(this.#rect(extent)))
           return;
       }
@@ -1292,16 +1352,18 @@ export class SkiaPainter {
       const foreground = style.foreground
         ? resolveThemeColor(style.foreground, this.#themePalette(), inherited, this.colorScheme())
         : inherited;
-      canvas.save();
+      const [a, b, c, d, e, f] = item.transform;
+      const hasTransform = a !== 1 || b !== 0 || c !== 0 || d !== 1 || e !== 0 || f !== 0;
+      const hasAnimation = Boolean(style.animation && this.reducedMotion() !== true);
+      const savedOuter = hasTransform || hasAnimation;
+      if (savedOuter) canvas.save();
       let layer: Paint | null = null;
       let ownOverflowClip = false;
       try {
-        const [a, b, c, d, e, f] = item.transform;
         // Identity is overwhelmingly common. In CanvasKit concat crosses the
         // JS/Wasm boundary and copies a matrix even when it changes nothing.
-        if (a !== 1 || b !== 0 || c !== 0 || d !== 1 || e !== 0 || f !== 0)
-          canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
-        if (style.animation && this.reducedMotion() !== true) {
+        if (hasTransform) canvas.concat([a, c, e, b, d, f, 0, 0, 1]);
+        if (hasAnimation && style.animation) {
           if (!this.now) throw new Error("Skia animation requires a host clock");
           const time = this.now();
           if (!Number.isFinite(time)) throw new Error("Invalid Skia animation time");
@@ -1367,7 +1429,25 @@ export class SkiaPainter {
             layer.setColorFilter(filter);
             filter.delete();
           }
-          const extent = cull ? cull.extent(id) : visibleExtent ? visibleExtent(id) : null;
+          const extent = cull
+            ? cull.extent(id)
+            : visibleExtentMap
+              ? (() => {
+                  const raw = visibleExtentMap.get(id);
+                  return raw
+                    ? {
+                        left: raw.left + shiftX,
+                        top: raw.top + shiftY,
+                        right: raw.right + shiftX,
+                        bottom: raw.bottom + shiftY,
+                        width: raw.width,
+                        height: raw.height,
+                      }
+                    : raw;
+                })()
+              : visibleExtentFn
+                ? visibleExtentFn(id)
+                : null;
           // Group opacity needs only this subtree's conservative paint bounds.
           // Transforms/animations have a null extent and keep Skia's fallback.
           // Borrow only an index already needed for culling; building one just
@@ -1379,7 +1459,8 @@ export class SkiaPainter {
           const shadow = skiaAt(shadows, i, "Box shadow");
           if (!shadow.inset) this.#shadow(canvas, rect, shadow, foreground, style.radius);
         }
-        const paint = new this.kit.Paint();
+        const ownPaint: { current: Paint | null } = { current: null };
+        const getPaint = () => (ownPaint.current ??= new this.kit.Paint());
         try {
           const inset = style.backgroundInset;
           const fillRect = inset
@@ -1393,6 +1474,7 @@ export class SkiaPainter {
               }
             : rect;
           if (style.background) {
+            const paint = getFillPaint();
             paint.setAntiAlias(fillAntiAliased(style));
             paint.setColor(this.#color(style.background, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
@@ -1411,6 +1493,8 @@ export class SkiaPainter {
             // that image under the borders (an inset fill is its own
             // borderless box, the DOM's peer element), so the gradient's
             // phase starts at the padding edge.
+            const paint = getPaint();
+            paint.setAntiAlias(fillAntiAliased(style));
             const area = inset ? fillRect : paddingBoxRect(rect, style);
             const line = linearGeometry(gradient, area);
             const colors = gradient.stops.map((stop) => this.#color(stop.color, foreground));
@@ -1446,6 +1530,8 @@ export class SkiaPainter {
             fillRect.width > 0 &&
             fillRect.height > 0
           ) {
+            const paint = getPaint();
+            paint.setAntiAlias(fillAntiAliased(style));
             const geometry = radialGeometry(style.radialGradient, paddingBoxRect(fillRect, style));
             const ramp = withHardStopBias(
               radialRamp(style.radialGradient.stops, (value) =>
@@ -1476,6 +1562,7 @@ export class SkiaPainter {
             // Not over a ruled-lines fill: the DOM's `background` shorthand for
             // ruled paper has no layer for it (style-declarations.ts), so both
             // renderers leave the overlay off there.
+            const paint = getFillPaint();
             paint.setAntiAlias(fillAntiAliased(style));
             paint.setColor(this.#color(style.overlay, foreground));
             this.#fillBox(canvas, fillRect, style, paint);
@@ -1519,6 +1606,7 @@ export class SkiaPainter {
           }
           this.#borders(canvas, rect, style, foreground);
           if (style.titledFrame) {
+            const paint = getPaint();
             const frame = style.titledFrame;
             const title = layout.get(frame.title).rect;
             paint.setAntiAlias(false);
@@ -1531,6 +1619,7 @@ export class SkiaPainter {
               canvas.drawRect(this.#rect(edge), paint);
           }
           if (indeterminateProgress) {
+            const paint = getPaint();
             paint.setAntiAlias(false);
             paint.setColor(
               this.#color(
@@ -1637,11 +1726,11 @@ export class SkiaPainter {
             }
             const left = content.left + (content.width - width * scaleX) / 2;
             const top = content.top + (content.height - height * scaleY) / 2;
-            const imagePaint = new this.kit.Paint();
+            const destRight = left + width * scaleX;
+            const destBottom = top + height * scaleY;
             const filter = rasterGlyph?.blueprint
               ? this.kit.ColorFilter.MakeMatrix([...BLUEPRINT_FILTERS[this.colorScheme()]])
               : null;
-            if (filter) imagePaint.setColorFilter(filter);
             const rasterShadow = rasterGlyph && node.state.content.glyph?.shadow;
             const shadow = rasterShadow
               ? this.kit.ImageFilter.MakeDropShadow(
@@ -1653,6 +1742,9 @@ export class SkiaPainter {
                   null,
                 )
               : null;
+            const customPaint = filter !== null || shadow !== null;
+            const imagePaint = customPaint ? new this.kit.Paint() : getPlainImagePaint();
+            if (filter) imagePaint.setColorFilter(filter);
             if (shadow) imagePaint.setImageFilter(shadow);
             const nearest =
               (node.kind === "canvas" && node.state.content.canvasSurface?.profile === "drawing") ||
@@ -1669,20 +1761,26 @@ export class SkiaPainter {
             // Sampling a small fraction of a texel past the boundary decides every
             // such centre the same way wherever the image is.
             const bias = nearest ? NEAREST_SAMPLE_BIAS : 0;
-            canvas.save();
+            const needsClip =
+              shadow !== null ||
+              left < content.left ||
+              top < content.top ||
+              destRight > content.right ||
+              destBottom > content.bottom;
+            if (needsClip) canvas.save();
             try {
-              canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
+              if (needsClip) canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
               canvas.drawImageRectOptions(
                 raster,
                 this.kit.LTRBRect(bias, bias, width + bias, height + bias),
-                this.kit.LTRBRect(left, top, left + width * scaleX, top + height * scaleY),
+                this.kit.LTRBRect(left, top, destRight, destBottom),
                 nearest ? this.kit.FilterMode.Nearest : this.kit.FilterMode.Linear,
                 this.kit.MipmapMode.None,
                 imagePaint,
               );
             } finally {
-              canvas.restore();
-              imagePaint.delete();
+              if (needsClip) canvas.restore();
+              if (customPaint) imagePaint.delete();
               filter?.delete();
               shadow?.delete();
             }
@@ -1764,6 +1862,8 @@ export class SkiaPainter {
             }
             const badge = glyphBadge(glyph, content);
             if (badge) {
+              const paint = getPaint();
+              paint.setAntiAlias(fillAntiAliased(style));
               paint.setColor(this.#color(GLYPH_BADGE_CHROME.background, foreground));
               canvas.drawRect(this.#rect(badge.box), paint);
               this.#border(canvas, badge.box, GLYPH_BADGE_CHROME.border, foreground);
@@ -1827,6 +1927,7 @@ export class SkiaPainter {
               // drawing fraction so malformed backend input cannot escape its box.
               const width = box.width * animatedFraction;
               const chunky = node.state.paint.recipe === "progress-chunky";
+              const paint = getPaint();
               paint.setAntiAlias(false);
               paint.setColor(
                 this.#color(
@@ -1865,6 +1966,7 @@ export class SkiaPainter {
               scale,
               marks,
             );
+            const paint = getPaint();
             paint.setAntiAlias(false);
             paint.setColor(this.#color({ token: "input" }, foreground));
             // The track, broken under each hatched mark (one piece without).
@@ -1945,6 +2047,7 @@ export class SkiaPainter {
             );
             const controlStyle = checkControlPaint(checked, node.state.control.enabled !== false);
             const checkRect = item.checkRect;
+            const paint = getPaint();
             const layerPaint = new this.kit.Paint();
             canvas.save();
             let dimmed = false;
@@ -2109,6 +2212,7 @@ export class SkiaPainter {
           }
           const inlineParagraph = item.inlineParagraph;
           if (inlineParagraph) {
+            const paint = getPaint();
             canvas.save();
             try {
               canvas.clipRect(this.#rect(content), this.kit.ClipOp.Intersect, false);
@@ -2151,6 +2255,7 @@ export class SkiaPainter {
           }
           const textValue = item.text;
           if (textValue !== null && !editor && !item.inlineTextPainted) {
+            const paint = getPaint();
             const textRect = item.textRect ?? content;
             const textClipRect = item.textClipRect ?? textRect;
             canvas.save();
@@ -2228,6 +2333,9 @@ export class SkiaPainter {
               false,
             );
           }
+          const ownScroll = scrollOffsets?.get(id);
+          const childShiftX = ownScroll ? shiftX - ownScroll.left : shiftX;
+          const childShiftY = ownScroll ? shiftY - ownScroll.top : shiftY;
           for (const child of cull?.children?.(id) ?? scene.paintChildren(id)) {
             const childNode = scene.get(child);
             if (childNode.kind === "window-body" && isFrameBody(id, child)) {
@@ -2235,11 +2343,11 @@ export class SkiaPainter {
               canvas.save();
               try {
                 canvas.clipRect(this.#rect(viewport), this.kit.ClipOp.Intersect, false);
-                visit(child, foreground);
+                visit(child, foreground, childShiftX, childShiftY);
               } finally {
                 canvas.restore();
               }
-            } else visit(child, foreground);
+            } else visit(child, foreground, childShiftX, childShiftY);
           }
           if (gutterClip) canvas.restore();
           if (item.scrollbarGutter) {
@@ -2247,13 +2355,14 @@ export class SkiaPainter {
             if (metrics)
               this.#scrollbars(
                 canvas,
-                paint,
+                getPaint(),
                 metrics,
                 item.scrollbarGutter,
                 this.scrollbarHover(id),
               );
           }
           if (style.edgeStrokes) {
+            const paint = getPaint();
             paint.setAntiAlias(false);
             for (const edge of edgeStrokeRects(rect, style.edgeStrokes)) {
               paint.setColor(this.#color(edge.stroke.color, foreground));
@@ -2315,6 +2424,7 @@ export class SkiaPainter {
             touchDialog: item.frameTouchDialog,
           });
           if (mark && (item.hovered || mark.alwaysShown)) {
+            const paint = getPaint();
             const rule = FRAME_CONTROL_RULE;
             paint.setColor(this.#color(mark.color, foreground));
             if (mark.shape === "close" || mark.shape === "maximize") {
@@ -2358,7 +2468,7 @@ export class SkiaPainter {
                 );
             }
           }
-          if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, paint);
+          if (node.kind === "window-resize") this.#resizeGrip(canvas, rect, getPaint());
           if (
             node.kind === "application-window" &&
             !this.clientDecorated() &&
@@ -2373,6 +2483,7 @@ export class SkiaPainter {
                 ? layout.windowBodyViewport(skiaAt(directBodies, 0, "Direct window body").id)
                 : null;
             if (viewport) {
+              const paint = getPaint();
               paint.setColor(this.#color(FRAME_EDGE.color, foreground));
               canvas.drawRect(
                 this.kit.LTRBRect(
@@ -2407,7 +2518,7 @@ export class SkiaPainter {
             );
           }
         } finally {
-          paint.delete();
+          ownPaint.current?.delete();
         }
       } finally {
         if (ownOverflowClip) canvas.restore();
@@ -2415,15 +2526,22 @@ export class SkiaPainter {
           canvas.restore();
           layer.delete();
         }
-        canvas.restore();
+        if (savedOuter) canvas.restore();
       }
     };
-    if (scene.has(scene.rootId)) {
-      const palette = this.#themePalette();
-      visit(
-        scene.rootId,
-        resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
-      );
+    try {
+      if (scene.has(scene.rootId)) {
+        const palette = this.#themePalette();
+        visit(
+          scene.rootId,
+          resolveThemeColor(WINDOW_FOREGROUND, palette, palette.foreground, this.colorScheme()),
+          0,
+          0,
+        );
+      }
+    } finally {
+      framePaints.plainImage?.delete();
+      framePaints.fill?.delete();
     }
     if (cull) {
       this.#progressAnimating ||= progressAnimating;

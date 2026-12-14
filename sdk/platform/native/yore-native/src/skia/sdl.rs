@@ -67,6 +67,10 @@ pub const SDL_KMOD_GUI: SDL_Keymod = 0x0c00;
 
 pub const SDL_EVENT_QUIT: u32 = 0x100;
 pub const SDL_EVENT_WINDOW_FIRST: u32 = 0x202;
+pub const SDL_EVENT_FIRST: u32 = 0;
+pub const SDL_EVENT_LAST: u32 = 0xFFFF;
+/// `SDL_EventAction`: take events from the front of the queue.
+pub const SDL_GETEVENT: c_int = 2;
 pub const SDL_EVENT_WINDOW_SHOWN: u32 = 0x202;
 pub const SDL_EVENT_WINDOW_HIDDEN: u32 = 0x203;
 pub const SDL_EVENT_WINDOW_MOVED: u32 = 0x205;
@@ -345,6 +349,7 @@ pub union SDL_Event {
     pub padding: [u8; 128],
 }
 
+pub type SDL_EventFilter = Option<unsafe extern "C" fn(*mut c_void, *mut SDL_Event) -> bool>;
 pub type SDL_HitTest = Option<
     unsafe extern "C" fn(*mut SDL_Window, *const SDL_Point, *mut c_void) -> SDL_HitTestResult,
 >;
@@ -369,6 +374,15 @@ unsafe extern "C" {
 
     pub fn SDL_GetTicksNS() -> u64;
     pub fn SDL_PollEvent(event: *mut SDL_Event) -> bool;
+    pub fn SDL_PeepEvents(
+        events: *mut SDL_Event,
+        numevents: c_int,
+        action: c_int,
+        min_type: u32,
+        max_type: u32,
+    ) -> c_int;
+    pub fn SDL_AddEventWatch(filter: SDL_EventFilter, userdata: *mut c_void) -> bool;
+    pub fn SDL_RemoveEventWatch(filter: SDL_EventFilter, userdata: *mut c_void);
     pub fn SDL_PushEvent(event: *mut SDL_Event) -> bool;
 
     pub fn SDL_CreateWindow(

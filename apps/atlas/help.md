@@ -42,6 +42,48 @@ Choose Bulgaria in Layers for Global Map Bulgaria 1.0, released 25 December 2009
 
 Global Map of Bulgaria ©ISCGM/ The Agency by Geodesy, cartography and cadastre, Bulgaria. Non-commercial use requires attribution. Contact the agency for commercial use.
 
+## Australia 2001 & 2006
+
+Choose Australia in Layers for two national road editions from Geoscience Australia:
+
+- **Australia 2001** (Global Map Australia 1M 2001): 81,553 roads at 1:1 million and 10,128 named settlements from two point layers.
+- **Australia 2006** (GEODATA TOPO 250K Series 3): 459,525 roads at 1:250,000, including 80,975 named or route-numbered segments and 1,681 named populated places. Find searches road names, National/State Routes and towns.
+
+© Commonwealth of Australia (Geoscience Australia), CC BY 4.0.
+
+## Africa 1985 & 1994
+
+Choose Africa in Layers for continental road networks digitised from the 1:4,000,000 Michelin Africa sheets:
+
+- **Africa 1985**: 20,099 classified continental road segments digitised from three 1985–1986 Michelin 1:4M sheets (major rail excluded).
+- **Africa 1994**: 21,862 classified continental road segments digitised from 1993–1995 Michelin 1:4M sheets (major rail excluded).
+
+Jedwab & Storeygard / Princeton University Library, CC BY-NC-SA 4.0.
+
+## Kenya 1988
+
+Choose Kenya in Layers for the Historical Road Network of Kenya (1950s–1980s, v1.2). Extracted from 520 Survey of Kenya / DOS topographic sheets dated 1947–1988. 16,648 classified road segments across 3 surface classes (Main Road, Secondary Road, Dry Weather Road/Track), reprojected from Arc 1960 UTM 37N to WGS84.
+
+University of Cologne (CRC TRR 228), DOI 10.5880/TRR228DB.37, CC BY 4.0.
+
+## Norway 2006
+
+Choose Norway in Layers for Kartverket’s N50 Kartdata Historiske Data 2006. 732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.
+
+© Kartverket, CC BY 4.0.
+
+## Svalbard 2009
+
+Choose Svalbard in Layers for the Norwegian Polar Institute’s S100 Kartdata 2009. 447 roads and 341 vehicle tracks at 1:100,000 with 47 named settlements, stations and mines across Spitsbergen and the archipelago.
+
+© Norwegian Polar Institute, CC BY 4.0.
+
+## New Caledonia 2019
+
+Choose New Caledonia in Layers for DITTT / Géorep’s BDROUTE-NC road network. 274,570 road and track segments valid through 2019, including 44,518 named street and route segments across 5,194 street names and 779 named localities.
+
+DITTT Nouvelle-Calédonie (Géorep), Licence Ouverte / Etalab 2.0.
+
 ## Romania 2008
 
 Choose Romania in Layers for Global Map Romania 1.0, released 18 February 2008. 5,658 roads, including 13 under construction, and 243 named settlement points. The 13 segments under construction are drawn with the other limited-access roads. The archive places Bucharest in a separate polygon layer.
@@ -98,7 +140,7 @@ Choose Europe in Layers to step through European map years. The Europe 2005 cata
 
 ## Canada street editions
 
-Choose Canada in Layers for the June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
+Choose Canada in Layers for the May 2001, June 2005, January 2006 and July 2007 road networks. In Find, enter a house number, street and municipality, for example **100 Queen St W, Toronto**. Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.
 
 Adapted from Statistics Canada’s Road Network Files and 2006 Road Network and Geographic Attribute File. Each disc includes the source guides and edition-specific attribution under `/sources`. [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada)
 

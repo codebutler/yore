@@ -540,6 +540,10 @@ export interface NativeSkiaWindow {
   focus(): void;
   /** The content area, screen points (top-left origin). */
   setRect(rect: NativeScreenRect): void;
+  /** As `setRect`, with the frame changing over a moment, as the OS zooms a
+   *  window: each step is a resize the window reports. A window nobody sees
+   *  takes the rect at once. */
+  animateRect(rect: NativeScreenRect): void;
   /** The name the Dock and the Window menu show. */
   setTitle(title: string): void;
   /** Keeps this window above `parent` and moving with it (null: none);
@@ -2304,6 +2308,18 @@ export function createNativeSkiaFromBindings(
         assertWindow();
         status(
           s.ys_window_set_rect(
+            h,
+            Math.round(rect.x),
+            Math.round(rect.y),
+            Math.round(rect.width),
+            Math.round(rect.height),
+          ),
+        );
+      },
+      animateRect(rect) {
+        assertWindow();
+        status(
+          s.ys_window_animate_rect(
             h,
             Math.round(rect.x),
             Math.round(rect.y),

@@ -249,6 +249,7 @@ class DepthQueue {
 export interface LaidOutScene {
   readonly size: number;
   readonly lastFlushPasses: number;
+  readonly scrollOffsets?: ReadonlyMap<WidgetId, { readonly left: number; readonly top: number }>;
   has(id: WidgetId): boolean;
   get(id: WidgetId): LaidOutNode;
   windowBodyViewport(id: WidgetId): Rect;
@@ -323,17 +324,60 @@ function layoutMemoDebug(): boolean {
   return debugFlag("yore.skia.layoutMemoDebug");
 }
 
-/** Whether a style holds a length that resolves against its containing
- *  block: a percentage or `fill`, directly or inside a calculation. Only then
- *  does a node's placement read the containing block's size, so a grid that
- *  shrinks under a filter keeps its tiles' remembered styles (#2014). */
-function readsContainingBlock(value: unknown): boolean {
+/** Whether a style value contains a `percent` or `fill` length anywhere inside it. */
+function hasContainingUnit(value: unknown): boolean {
   if (typeof value !== "object" || value === null) return false;
-  if (Array.isArray(value)) return value.some(readsContainingBlock);
+  if (Array.isArray(value)) return value.some(hasContainingUnit);
   const unit = (value as { readonly unit?: unknown }).unit;
   if (unit === "percent" || unit === "fill") return true;
   for (const key in value)
-    if (readsContainingBlock((value as Record<string, unknown>)[key])) return true;
+    if (hasContainingUnit((value as Record<string, unknown>)[key])) return true;
+  return false;
+}
+
+const YOGA_DIMENSION_KEYS: ReadonlySet<string> = new Set([
+  "width",
+  "height",
+  "minWidth",
+  "maxWidth",
+  "minHeight",
+  "maxHeight",
+  "basis",
+]);
+const YOGA_INSET_KEYS: ReadonlySet<string> = new Set(["top", "right", "bottom", "left"]);
+const YOGA_TRACK_KEYS: ReadonlySet<string> = new Set(["columnTracks", "rowTracks", "autoRowTrack"]);
+
+/** Whether placing `node` resolves any length against its containing block in
+ *  JavaScript (`metrics.containingWidth`/`Height`) rather than letting Yoga
+ *  resolve percentages natively in one pass. Plain `fill`/`percent` dimensions,
+ *  percentage insets, and grid tracks go straight to Yoga; calculations, margins,
+ *  root percentages, typography percentages, and intrinsic-minimum probes read
+ *  the containing block in JS and still need a follow-up pass when it changes. */
+function styleReadsContainingBlock(
+  layout: LayoutState,
+  paint: PaintState,
+  node: SceneNode,
+  isRoot: boolean,
+): boolean {
+  if (hasContainingUnit(paint)) return true;
+  const hasText = (node.state.content.text ?? node.state.content.windowTitleLabel ?? null) !== null;
+  const leaf = node.children.length === 0;
+  for (const key in layout) {
+    const value = (layout as Record<string, unknown>)[key];
+    if (typeof value !== "object" || value === null) continue;
+    if (YOGA_TRACK_KEYS.has(key)) continue;
+    const unit = (value as { readonly unit?: unknown }).unit;
+    if (YOGA_DIMENSION_KEYS.has(key) && (unit === "fill" || unit === "percent")) {
+      if (isRoot && unit === "percent" && (key === "width" || key === "height")) return true;
+      if (hasText && leaf && (key === "width" || key === "maxWidth")) return true;
+      if (node.kind === "image" && leaf && !hasText && (key === "minWidth" || key === "minHeight"))
+        return true;
+      if (!leaf && key === "minHeight") return true;
+      continue;
+    }
+    if (YOGA_INSET_KEYS.has(key) && unit === "percent") continue;
+    if (hasContainingUnit(value)) return true;
+  }
   return false;
 }
 
@@ -363,8 +407,11 @@ const NO_BOXES: ReadonlySet<EngineLayoutBox> = new Set();
 interface StructureDelta {
   readonly joined: ReadonlySet<WidgetId>;
   readonly left: ReadonlySet<WidgetId>;
+  readonly parents: ReadonlySet<WidgetId>;
 }
-const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set() };
+const NO_DELTA: StructureDelta = { joined: new Set(), left: new Set(), parents: new Set() };
+const EMPTY_NODE_IDS: ReadonlySet<WidgetId> = new Set();
+const NODE_CHANGE_LOG_LIMIT = 64;
 
 function sameBoxes(
   a: readonly EngineLayoutBox[] | undefined,
@@ -434,6 +481,10 @@ export class EngineSceneLayout implements LaidOutScene {
   #geometryRevision = 0;
   #boxRevision = 0;
   #nodeRevision = 0;
+  readonly #nodeChanges: Array<{
+    readonly revision: number;
+    readonly ids: ReadonlySet<WidgetId> | null;
+  }> = [];
   /**
    * The style pass, remembered per node (#1991). A node's resolved style is
    * reused while everything it was resolved from is the same: its own state
@@ -600,6 +651,31 @@ export class EngineSceneLayout implements LaidOutScene {
   scrollShift(id: WidgetId): { dx: number; dy: number } {
     return this.#placement.shift(id);
   }
+  /** The nodes whose scroll-free `LaidOutNode` changed since `nodeRevision`,
+   *  or null when a full pass ran or the revision fell off the ring buffer. */
+  changesSince(revision: number): ReadonlySet<WidgetId> | null {
+    if (revision === this.#nodeRevision) return EMPTY_NODE_IDS;
+    if (revision > this.#nodeRevision) return null;
+    const log = this.#nodeChanges;
+    const first = log[0];
+    if (!first || first.revision > revision + 1) return null;
+    const merged = new Set<WidgetId>();
+    let expected = revision + 1;
+    for (const entry of log) {
+      if (entry.revision < expected) continue;
+      if (entry.revision !== expected || entry.ids === null) return null;
+      for (const id of entry.ids) merged.add(id);
+      expected++;
+    }
+    return expected === this.#nodeRevision + 1 ? merged : null;
+  }
+
+  #recordNodeChanges(ids: ReadonlySet<WidgetId> | null): void {
+    this.#nodeRevision++;
+    this.#nodeChanges.push({ revision: this.#nodeRevision, ids });
+    if (this.#nodeChanges.length > NODE_CHANGE_LOG_LIMIT) this.#nodeChanges.shift();
+  }
+
   /** Whether `id` was laid out by the last flush. */
   has(id: WidgetId): boolean {
     return !this.#disposed && this.#output.has(id);
@@ -703,15 +779,32 @@ export class EngineSceneLayout implements LaidOutScene {
         !plainEqual([...shadowViewports], [...shadow.#windowBodyViewportRects]);
       let metrics = moved;
       let changed = moved;
+      const logged = this.changesSince(revisions[2]);
       for (const [id, node] of shadow.#output) {
         const old = shadowOutput.get(id);
-        if (!old) moved = metrics = changed = true;
-        else if (!plainEqual(old, node)) {
+        if (!old) {
+          moved = metrics = changed = true;
+          if (logged !== null && !logged.has(id))
+            note(`${describe(id)} joined output without appearing in changesSince`);
+        } else if (!plainEqual(old, node)) {
           changed = true;
           if (movedBox(old, node)) moved = true;
           if (scrollMetricsDiffer(old, node)) metrics = true;
+          if (logged !== null && !logged.has(id))
+            note(`${describe(id)} changed output without appearing in changesSince`);
         }
-        if (moved && metrics) break;
+        if (logged === null && moved && metrics) break;
+      }
+      if (logged !== null) {
+        for (const id of shadowOutput.keys())
+          if (!shadow.#output.has(id) && !logged.has(id))
+            note(`${describe(id)} left output without appearing in changesSince`);
+        for (const [id, rect] of shadow.#windowBodyViewportRects)
+          if (!plainEqual(shadowViewports.get(id), rect) && !logged.has(id))
+            note(`${describe(id)} viewport changed without appearing in changesSince`);
+        for (const id of shadowViewports.keys())
+          if (!shadow.#windowBodyViewportRects.has(id) && !logged.has(id))
+            note(`${describe(id)} viewport left without appearing in changesSince`);
       }
       if (moved && this.#geometryRevision === revisions[0])
         note("boxes moved and the geometry revision did not advance");
@@ -793,7 +886,7 @@ export class EngineSceneLayout implements LaidOutScene {
     )
       this.#geometryRevision++;
     if (!count) {
-      if (this.#output.size) this.#nodeRevision++;
+      if (this.#output.size) this.#recordNodeChanges(null);
       this.#rawOutput.clear();
       this.#rawStyles.clear();
       this.#rawOrigins.clear();
@@ -825,7 +918,7 @@ export class EngineSceneLayout implements LaidOutScene {
         intrinsicWidth,
         intrinsicMinimum: intrinsicMinimum ?? (changed ? undefined : current.intrinsicMinimum),
       });
-      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth)
+      if (!current || !!current.intrinsicWidth !== !!intrinsicWidth) {
         box.measure(
           (...args) => layoutEntry(this.#measures, id).callback(...args),
           intrinsicWidth
@@ -836,7 +929,25 @@ export class EngineSceneLayout implements LaidOutScene {
               }
             : undefined,
         );
-      if (changed) box.invalidateMeasurement();
+        markYoga(id);
+      }
+      if (changed) {
+        box.invalidateMeasurement();
+        markYoga(id);
+      }
+    };
+    // Tracks nodes whose Yoga box inputs, measure callbacks, or descendant
+    // structure changed this pass (propagated up to root): an unchanged
+    // anchored absolute child under an unchanged positioned parent cannot
+    // move in Yoga even when Yoga re-flags all absolute children on turnover.
+    let yogaTouched = new Set<WidgetId>();
+    const markYoga = (id: WidgetId): void => {
+      for (
+        let at: WidgetId | null = id;
+        at !== null && !yogaTouched.has(at) && scene.has(at);
+        at = scene.get(at).parent
+      )
+        yogaTouched.add(at);
     };
     let previous = this.#rawOutput;
     let previousStyles = this.#rawStyles;
@@ -971,6 +1082,11 @@ export class EngineSceneLayout implements LaidOutScene {
     try {
       for (let pass = 0; pass < 8; pass++) {
         this.#passes = pass + 1;
+        yogaTouched = new Set<WidgetId>();
+        if (pass === 0 && delta) {
+          for (const id of delta.joined) markYoga(id);
+          for (const id of delta.parents) markYoga(id);
+        }
         const sparse = !this.#exhaustive && seeds !== null && sparseAllowed();
         const settled = this.#settled;
         if (sparse && settled === null) throw new Error("Sparse layout requires a settled pass");
@@ -1015,24 +1131,83 @@ export class EngineSceneLayout implements LaidOutScene {
           const containingWidth = parentBounds?.width ?? environment.metrics.containingWidth;
           const containingHeight = parentBounds?.height ?? environment.metrics.containingHeight;
           const interaction = environment.interaction?.(id);
-          const siblings = node.parent === null ? [id] : scene.get(node.parent).children;
-          const firstSibling = siblings[0] === id;
-          const lastSibling = siblings[siblings.length - 1] === id;
-          const iconChild = node.children.some((child) => {
-            const candidate = scene.get(child);
-            return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
-          });
+          const parentChildren = node.parent === null ? null : scene.get(node.parent).children;
+          const firstSibling = parentChildren === null || parentChildren[0] === id;
+          const lastSibling =
+            parentChildren === null || parentChildren[parentChildren.length - 1] === id;
+          const iconChild =
+            node.state.paint.recipe === "tool-button" &&
+            node.children.some((child) => {
+              const candidate = scene.get(child);
+              return candidate.kind === "icon" && Boolean(candidate.state.content.icon);
+            });
           const remembered = this.#resolvedStyles.get(id);
           let resolved: { layout: LayoutState; paint: PaintState };
-          const resolvedHit =
+          const relationsMatch =
             remembered !== undefined &&
-            remembered.state === node.state &&
             remembered.firstSibling === firstSibling &&
             remembered.lastSibling === lastSibling &&
             remembered.iconChild === iconChild &&
             sameInteraction(remembered.interaction, interaction);
+          const resolvedHit = relationsMatch && sameLayoutState(remembered.state, node.state);
+          const plainRecipe = (recipe: PaintState["recipe"]) =>
+            recipe === undefined || recipe === "plain";
+          const plainBoxEligible =
+            !resolvedHit &&
+            relationsMatch &&
+            node.kind === "box" &&
+            id !== scene.rootId &&
+            sameLayoutSemantics(remembered.state.semantics, node.state.semantics) &&
+            node.state.control === remembered.state.control &&
+            node.state.interactions === remembered.state.interactions &&
+            sameLayoutContent(remembered.state.content, node.state.content) &&
+            node.state.content.text === undefined &&
+            node.state.content.windowTitleLabel === undefined &&
+            plainRecipe(node.state.paint.recipe) &&
+            node.state.paint.recipe === remembered.state.paint.recipe &&
+            node.state.paint.states === undefined &&
+            remembered.state.paint.states === undefined &&
+            (!environment.present || environment.motionActive?.() === false) &&
+            (!environment.windowPresentation ||
+              (environment.windowPresentation.rootId !== id &&
+                environment.windowPresentation.bodyId !== id)) &&
+            !this.#windowBodyViewports.has(id);
+          const fastPxMove =
+            plainBoxEligible &&
+            node.state.paint === remembered.state.paint &&
+            remembered.layout.left === remembered.state.layout.left &&
+            remembered.layout.top === remembered.state.layout.top &&
+            isPxPositionOnlyChange(remembered.state.layout, node.state.layout);
+          const fastMaskOnly =
+            plainBoxEligible &&
+            !fastPxMove &&
+            node.state.layout === remembered.state.layout &&
+            isMaskImageOnlyPaintChange(remembered.state.paint, node.state.paint);
           if (resolvedHit) resolved = { layout: remembered.layout, paint: remembered.paint };
-          else {
+          else if (fastPxMove) {
+            const nextLayout: LayoutState = {
+              ...remembered.layout,
+              ...(node.state.layout.left !== undefined ? { left: node.state.layout.left } : {}),
+              ...(node.state.layout.top !== undefined ? { top: node.state.layout.top } : {}),
+            };
+            resolved = { layout: nextLayout, paint: remembered.paint };
+            this.#resolvedStyles.set(id, {
+              ...remembered,
+              state: node.state,
+              layout: resolved.layout,
+            });
+          } else if (fastMaskOnly) {
+            const nextPaint: PaintState = {
+              ...remembered.paint,
+              maskImage: node.state.paint.maskImage,
+            };
+            resolved = { layout: remembered.layout, paint: nextPaint };
+            this.#resolvedStyles.set(id, {
+              ...remembered,
+              state: node.state,
+              paint: resolved.paint,
+            });
+          } else {
             if (misses)
               miss(
                 !remembered
@@ -1144,57 +1319,154 @@ export class EngineSceneLayout implements LaidOutScene {
             });
           }
           // An unchanged style with nothing animating presents as itself.
-          if (environment.present && !(resolvedHit && environment.motionActive?.() === false))
+          if (
+            environment.present &&
+            !((resolvedHit || fastPxMove || fastMaskOnly) && environment.motionActive?.() === false)
+          )
             resolved = environment.present(id, resolved.layout, resolved.paint);
           // Placement, remembered: a flow's children are placed one by one
           // against the flow's cursor, so a flow and its children never are.
           const grandparent = node.parent === null ? null : scene.get(node.parent).parent;
+          const grandparentLayout =
+            grandparent === null ? undefined : styles.get(grandparent)?.layout;
           const shown = this.#scrollbars.get(id);
           const imageSize = node.kind === "image" ? environment.imageSize?.(id) : undefined;
           const remembers =
             resolved.layout.mode !== "flow" && (node.parent === null || !flows.has(node.parent));
           const placed = remembers ? this.#placedStyles.get(id) : undefined;
-          this.#readsContaining.set(
-            id,
-            placed && placed.deps.layout === resolved.layout && placed.deps.paint === resolved.paint
+          const contextDepsMatch = (memo: PlacedStyleMemo): boolean =>
+            sameParentLayout(memo.deps.parentLayout, parentStyle?.layout) &&
+            sameInheritedPaint(memo.deps.parentPaint, parentStyle?.paint) &&
+            sameParentLayout(memo.deps.grandparentLayout, grandparentLayout) &&
+            memo.deps.withinInline === withinInline &&
+            memo.deps.parentInline === (node.parent !== null && inlineContexts.has(node.parent)) &&
+            memo.deps.parentHidden === (node.parent !== null && hiddenSubtree.has(node.parent)) &&
+            memo.deps.parentThin === (node.parent !== null && thinScrollbars.has(node.parent)) &&
+            Object.is(memo.deps.inlineHeight, previousInlineHeights.get(id)) &&
+            memo.deps.barV === shown?.vertical &&
+            memo.deps.barH === shown?.horizontal &&
+            (!memo.deps.readsContaining ||
+              (Object.is(memo.deps.containingWidth, containingWidth) &&
+                Object.is(memo.deps.containingHeight, containingHeight))) &&
+            memo.deps.hovered === interaction?.hovered &&
+            memo.deps.pressed === interaction?.pressed &&
+            memo.deps.focusVisible === interaction?.focusVisible &&
+            memo.deps.frameBody === frameBodies.has(id) &&
+            Object.is(memo.deps.imageWidth, imageSize?.width) &&
+            Object.is(memo.deps.imageHeight, imageSize?.height) &&
+            sameChildState(scene, node.children, memo.deps) &&
+            (memo.deps.inlineHug === undefined ||
+              plainEqual(
+                memo.deps.inlineHug,
+                this.#inlineHugDecision(scene, styles, id, resolved.layout),
+              )) &&
+            (memo.deps.hugsThrough === undefined ||
+              (node.parent !== null &&
+                memo.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)));
+          if (
+            fastPxMove &&
+            placed &&
+            placed.item.layout.left === placed.deps.layout.left &&
+            placed.item.layout.top === placed.deps.layout.top &&
+            !placed.hidden &&
+            !placed.inlineContext &&
+            placed.scrollbarSize === undefined &&
+            !withinInline &&
+            contextDepsMatch(placed)
+          ) {
+            if (placed.thin) thinScrollbars.add(id);
+            const nextItemLayout: LayoutState =
+              placed.item.layout === placed.deps.layout
+                ? resolved.layout
+                : {
+                    ...placed.item.layout,
+                    ...(resolved.layout.left !== undefined ? { left: resolved.layout.left } : {}),
+                    ...(resolved.layout.top !== undefined ? { top: resolved.layout.top } : {}),
+                  };
+            const nextItem = { ...placed.item, layout: nextItemLayout };
+            styles.set(id, nextItem);
+            this.#readsContaining.set(id, placed.deps.readsContaining);
+            const baseMetrics =
+              containingWidth === environment.metrics.containingWidth &&
+              containingHeight === environment.metrics.containingHeight
+                ? environment.metrics
+                : { ...environment.metrics, containingWidth, containingHeight };
+            const fontSize = placed.item.paint.typography?.size;
+            const metricsWithFont =
+              typeof fontSize === "number" && fontSize !== baseMetrics.fontSize
+                ? { ...baseMetrics, fontSize }
+                : baseMetrics;
+            if (
+              layoutEntry(this.#boxes, id).update(
+                nextItemLayout,
+                placed.item.paint,
+                metricsWithFont,
+                NO_SCROLLBAR_GUTTER,
+              )
+            )
+              markYoga(id);
+            this.#placedStyles.set(id, {
+              ...placed,
+              deps: {
+                ...placed.deps,
+                layout: resolved.layout,
+                state: node.state,
+                parentLayout: parentStyle?.layout,
+                parentPaint: parentStyle?.paint,
+                grandparentLayout,
+              },
+              item: nextItem,
+            });
+            return;
+          }
+          if (
+            fastMaskOnly &&
+            placed &&
+            !placed.hidden &&
+            !placed.inlineContext &&
+            placed.scrollbarSize === undefined &&
+            !withinInline &&
+            contextDepsMatch(placed)
+          ) {
+            if (placed.thin) thinScrollbars.add(id);
+            const nextPaint = { ...placed.item.paint, maskImage: resolved.paint.maskImage };
+            const nextItem = { ...placed.item, paint: nextPaint };
+            styles.set(id, nextItem);
+            this.#readsContaining.set(id, placed.deps.readsContaining);
+            this.#placedStyles.set(id, {
+              ...placed,
+              deps: {
+                ...placed.deps,
+                paint: resolved.paint,
+                state: node.state,
+                parentLayout: parentStyle?.layout,
+                parentPaint: parentStyle?.paint,
+                grandparentLayout,
+              },
+              item: nextItem,
+            });
+            return;
+          }
+          const readsContaining =
+            placed &&
+            placed.deps.layout === resolved.layout &&
+            placed.deps.paint === resolved.paint &&
+            sameLayoutState(placed.deps.state, node.state) &&
+            (placed.deps.children.length === 0) === (node.children.length === 0)
               ? placed.deps.readsContaining
-              : readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
-          );
+              : styleReadsContainingBlock(
+                  resolved.layout,
+                  resolved.paint,
+                  node,
+                  id === scene.rootId,
+                );
+          this.#readsContaining.set(id, readsContaining);
           if (
             placed &&
             placed.deps.layout === resolved.layout &&
             placed.deps.paint === resolved.paint &&
-            placed.deps.state === node.state &&
-            placed.deps.parentLayout === parentStyle?.layout &&
-            placed.deps.parentPaint === parentStyle?.paint &&
-            placed.deps.grandparentLayout ===
-              (grandparent === null ? undefined : styles.get(grandparent)?.layout) &&
-            placed.deps.withinInline === withinInline &&
-            placed.deps.parentInline ===
-              (node.parent !== null && inlineContexts.has(node.parent)) &&
-            placed.deps.parentHidden === (node.parent !== null && hiddenSubtree.has(node.parent)) &&
-            placed.deps.parentThin === (node.parent !== null && thinScrollbars.has(node.parent)) &&
-            Object.is(placed.deps.inlineHeight, previousInlineHeights.get(id)) &&
-            placed.deps.barV === shown?.vertical &&
-            placed.deps.barH === shown?.horizontal &&
-            (!placed.deps.readsContaining ||
-              (Object.is(placed.deps.containingWidth, containingWidth) &&
-                Object.is(placed.deps.containingHeight, containingHeight))) &&
-            placed.deps.hovered === interaction?.hovered &&
-            placed.deps.pressed === interaction?.pressed &&
-            placed.deps.focusVisible === interaction?.focusVisible &&
-            placed.deps.frameBody === frameBodies.has(id) &&
-            Object.is(placed.deps.imageWidth, imageSize?.width) &&
-            Object.is(placed.deps.imageHeight, imageSize?.height) &&
-            sameChildState(scene, node.children, placed.deps) &&
-            (placed.deps.inlineHug === undefined ||
-              plainEqual(
-                placed.deps.inlineHug,
-                this.#inlineHugDecision(scene, styles, id, resolved.layout),
-              )) &&
-            (placed.deps.hugsThrough === undefined ||
-              (node.parent !== null &&
-                placed.deps.hugsThrough === this.#hugsThrough(scene, styles, id, node.parent)))
+            sameLayoutState(placed.deps.state, node.state) &&
+            contextDepsMatch(placed)
           ) {
             if (placed.inlineContext) inlineContexts.add(id);
             if (placed.hidden) hiddenSubtree.add(id);
@@ -1202,15 +1474,17 @@ export class EngineSceneLayout implements LaidOutScene {
             if (placed.scrollbarSize !== undefined) scrollbarSizes.set(id, placed.scrollbarSize);
             styles.set(id, placed.item);
             const viewport = this.#windowBodyViewports.get(id);
-            if (viewport)
-              viewport.update(
+            if (
+              viewport?.update(
                 {
                   ...(frameBodies.has(id) ? WINDOW_BODY_VIEWPORT_LAYOUT : {}),
                   ...(environment.windowPresentation?.bodyId === id ? { hidden: true } : {}),
                 },
                 {},
                 { ...environment.metrics, containingWidth, containingHeight },
-              );
+              )
+            )
+              markYoga(id);
             // Its leaf measure stands: the inputs are the same, and a measurer
             // answers the same for the same inputs (SceneLayoutEnvironment), so
             // the callback of the flush that measured it is still right. A
@@ -1223,14 +1497,25 @@ export class EngineSceneLayout implements LaidOutScene {
           // Set when the content-basis rule below hugs through containers.
           let hugsThrough: boolean | undefined;
           let inlineHug: InlineHugDecision | undefined;
+          const readsChildStates =
+            node.children.length > 0 &&
+            (resolved.layout.mode === undefined ||
+              resolved.layout.mode === "block" ||
+              resolved.layout.mode === "stack") &&
+            !withinInline &&
+            !node.state.content.text;
           const placedDeps: PlacedStyleDeps | null = remembers
             ? {
                 layout: resolved.layout,
                 paint: resolved.paint,
                 state: node.state,
                 children: node.children,
-                childStates: node.children.map((child) => scene.get(child).state),
-                childChildren: node.children.map((child) => scene.get(child).children),
+                childStates: readsChildStates
+                  ? node.children.map((child) => scene.get(child).state)
+                  : null,
+                childChildren: readsChildStates
+                  ? node.children.map((child) => scene.get(child).children)
+                  : null,
                 parentLayout: parentStyle?.layout,
                 parentPaint: parentStyle?.paint,
                 grandparentLayout:
@@ -1242,8 +1527,7 @@ export class EngineSceneLayout implements LaidOutScene {
                 inlineHeight: previousInlineHeights.get(id),
                 barV: shown?.vertical,
                 barH: shown?.horizontal,
-                readsContaining:
-                  readsContainingBlock(resolved.layout) || readsContainingBlock(resolved.paint),
+                readsContaining,
                 containingWidth,
                 containingHeight,
                 hovered: interaction?.hovered,
@@ -1262,7 +1546,11 @@ export class EngineSceneLayout implements LaidOutScene {
                   ? "place:new"
                   : `place:${placedMissReason(placed.deps, placedDeps)}`,
             );
-          const metrics = { ...environment.metrics, containingWidth, containingHeight };
+          const metrics =
+            containingWidth === environment.metrics.containingWidth &&
+            containingHeight === environment.metrics.containingHeight
+              ? environment.metrics
+              : { ...environment.metrics, containingWidth, containingHeight };
           let measureSpec: MeasureSpec | null = null;
           // DOM block boxes establish an inline formatting context when their
           // children are inline elements. Yoga defaults to a column and would
@@ -1472,32 +1760,55 @@ export class EngineSceneLayout implements LaidOutScene {
             };
           }
           const inherited = parentStyle?.paint.typography ?? environment.typography;
-          const typography: TypographyState = { ...inherited, ...resolved.paint.typography };
-          const size = typography.size;
-          const fontSize =
-            size === "inherit" || size === undefined
-              ? inherited.size
-              : typeof size === "number"
-                ? size
-                : resolveLayoutLength(size, metrics, "x");
-          if (typeof fontSize !== "number")
-            throw new Error("Scene requires a resolved inherited font size");
-          const authoredSpacing = resolved.paint.typography?.letterSpacing;
-          const inheritedSpacing =
-            typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
-              ? (inherited.letterSpacing * inherited.size) / fontSize
-              : 0;
-          const paint: PaintState & { typography: TypographyState } = {
-            ...resolved.paint,
-            foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
-            typography: {
+          const authoredTypography = resolved.paint.typography;
+          let hasAuthoredTypography = false;
+          if (authoredTypography) {
+            for (const _ in authoredTypography) {
+              hasAuthoredTypography = true;
+              break;
+            }
+          }
+          let fontSize: number;
+          let resolvedTypography: TypographyState;
+          if (
+            !hasAuthoredTypography &&
+            typeof inherited.size === "number" &&
+            typeof inherited.letterSpacing === "number"
+          ) {
+            fontSize = inherited.size;
+            resolvedTypography = inherited;
+          } else {
+            const typography: TypographyState = hasAuthoredTypography
+              ? { ...inherited, ...authoredTypography }
+              : inherited;
+            const size = typography.size;
+            const resolvedSize =
+              size === "inherit" || size === undefined
+                ? inherited.size
+                : typeof size === "number"
+                  ? size
+                  : resolveLayoutLength(size, metrics, "x");
+            if (typeof resolvedSize !== "number")
+              throw new Error("Scene requires a resolved inherited font size");
+            fontSize = resolvedSize;
+            const authoredSpacing = authoredTypography?.letterSpacing;
+            const inheritedSpacing =
+              typeof inherited.letterSpacing === "number" && typeof inherited.size === "number"
+                ? (inherited.letterSpacing * inherited.size) / fontSize
+                : 0;
+            resolvedTypography = {
               ...typography,
               size: fontSize,
               letterSpacing:
                 authoredSpacing === undefined || authoredSpacing === "inherit"
                   ? inheritedSpacing
                   : authoredSpacing,
-            },
+            };
+          }
+          const paint: PaintState & { typography: TypographyState } = {
+            ...resolved.paint,
+            foreground: resolved.paint.foreground ?? parentStyle?.paint.foreground,
+            typography: resolvedTypography,
           };
           const text = node.state.content.text ?? node.state.content.windowTitleLabel ?? null;
           if (node.kind === "icon" && !node.state.content.glyph)
@@ -1526,26 +1837,34 @@ export class EngineSceneLayout implements LaidOutScene {
               height: rootLength(resolved.layout.height, "y"),
             };
           }
-          if (resolved.layout.mode === "flow" || (node.parent !== null && flows.has(node.parent)))
-            readsFlow = true;
-          const textWrap = this.#placeInFlow(
-            id,
-            node,
-            resolved,
-            flows,
-            previous,
-            previousFloatBottoms,
-            environment,
-            { ...metrics, fontSize },
-            text,
-            paint,
-          );
+          const metricsWithFont =
+            fontSize === metrics.fontSize ? metrics : { ...metrics, fontSize };
+          const inFlow =
+            resolved.layout.mode === "flow" || (node.parent !== null && flows.has(node.parent));
+          if (inFlow) readsFlow = true;
+          const textWrap = inFlow
+            ? this.#placeInFlow(
+                id,
+                node,
+                resolved,
+                flows,
+                previous,
+                previousFloatBottoms,
+                environment,
+                metricsWithFont,
+                text,
+                paint,
+              )
+            : undefined;
           const lead =
             node.kind === "checkbox" || node.kind === "radio"
               ? CHECK_CONTROL_DEFAULTS.size + (resolved.layout.gap ?? CHECK_CONTROL_DEFAULTS.gap)
               : 0;
           const styled = node.state.content.styledText ?? null;
-          const textInputs = ["text", text, paint.typography, lead, styled, textWrap ?? null];
+          const textInputs =
+            text !== null && !node.children.length
+              ? ["text", text, paint.typography, lead, styled, textWrap ?? null]
+              : null;
           // A row that sizes to its content is as wide as its items' content
           // in CSS, whatever their flex basis: a `grow()` label (`flex: 1 1 0`)
           // in a hugging Select still widens it. Yoga sizes such a row from
@@ -1679,17 +1998,19 @@ export class EngineSceneLayout implements LaidOutScene {
               : canvasBacking?.width && canvasBacking.height
                 ? { width: canvasBacking.width, height: canvasBacking.height }
                 : undefined;
-          box.update(resolved.layout, paint, { ...metrics, fontSize }, gutter);
+          if (box.update(resolved.layout, paint, metricsWithFont, gutter)) markYoga(id);
           const viewport = this.#windowBodyViewports.get(id);
-          if (viewport) {
-            viewport.update(
+          if (
+            viewport?.update(
               {
                 ...(frameBodies.has(id) ? WINDOW_BODY_VIEWPORT_LAYOUT : {}),
                 ...(environment.windowPresentation?.bodyId === id ? { hidden: true } : {}),
               },
               {},
               metrics,
-            );
+            )
+          ) {
+            markYoga(id);
           }
           // Text wins over an image measure (as it always has), so a leaf with
           // both never flips between two fingerprints within one flush.
@@ -1751,7 +2072,7 @@ export class EngineSceneLayout implements LaidOutScene {
           }
           if (text !== null && !node.children.length) {
             measureSpec = {
-              inputs: textInputs,
+              inputs: checkedInvariant(textInputs, "required textInputs"),
               callback: (width) => {
                 const measured = environment.measureText(
                   text,
@@ -1800,6 +2121,7 @@ export class EngineSceneLayout implements LaidOutScene {
             // keeps its last measured size.
             box.invalidateMeasurement();
             box.measure(null);
+            markYoga(id);
           }
           if (measureSpec)
             measureLeaf(
@@ -1888,19 +2210,24 @@ export class EngineSceneLayout implements LaidOutScene {
             const children = scene.get(id).children;
             if (after !== before) restyled.add(id);
             // Children read its layout and paint, grandchildren its layout.
+            // A px-only left/top move changes only this node's own placement;
+            // non-inherited paint changes (such as maskImage or background)
+            // never affect descendants.
             if (after?.layout !== before?.layout) {
-              // Inline intrinsic sizing can read beyond the grandparent. Only
-              // its recorded dependents need revisiting for this ancestor.
-              for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
-                this.#inlineDependencyVisits++;
-                if (dependent !== id) queue(dependent);
-              }
-              for (const child of children) {
-                queue(child);
-                for (const grandchild of scene.get(child).children) queue(grandchild);
+              if (!before || !after || !isPxPositionOnlyChange(before.layout, after.layout)) {
+                // Inline intrinsic sizing can read beyond the grandparent. Only
+                // its recorded dependents need revisiting for this ancestor.
+                for (const dependent of this.#inlineHugDependents.get(id) ?? []) {
+                  this.#inlineDependencyVisits++;
+                  if (dependent !== id) queue(dependent);
+                }
+                for (const child of children) {
+                  queue(child);
+                  for (const grandchild of scene.get(child).children) queue(grandchild);
+                }
               }
             } else if (
-              after?.paint !== before?.paint ||
+              !sameInheritedPaint(before?.paint, after?.paint) ||
               flagsAfter !== flagsBefore ||
               flows.has(id)
             )
@@ -2067,26 +2394,24 @@ export class EngineSceneLayout implements LaidOutScene {
           }
           const left = local.left + parentLeft,
             top = local.top + parentTop;
-          // A scrolled node commonly keeps its style but moves its origin.
-          // Read its content box once for both comparison and projection, and
-          // reuse the border box already read from Yoga in this same pass.
-          const content = noBox ? NO_BOX : layoutEntry(this.#boxes, id).contentBounds(local);
           if (sameStyle) {
-            // Laid out from the same style into the same boxes: the same node.
+            // Laid out from the same style into the same border box: padding,
+            // border, and scrollbar gutter are fixed in `style`, so contentRect
+            // is unchanged too.
             if (
               prior.rect.left === left &&
               prior.rect.top === top &&
               prior.rect.width === local.width &&
-              prior.rect.height === local.height &&
-              prior.contentRect.left === content.left + parentLeft &&
-              prior.contentRect.top === content.top + parentTop &&
-              prior.contentRect.width === content.width &&
-              prior.contentRect.height === content.height
+              prior.rect.height === local.height
             ) {
               next.set(id, prior);
               return;
             }
           }
+          // A scrolled node commonly keeps its style but moves its origin.
+          // Read its content box once for both comparison and projection, and
+          // reuse the border box already read from Yoga in this same pass.
+          const content = noBox ? NO_BOX : layoutEntry(this.#boxes, id).contentBounds(local);
           const rect = {
             ...local,
             left,
@@ -2298,6 +2623,7 @@ export class EngineSceneLayout implements LaidOutScene {
             const prior = previous.get(id);
             if (!forced && !fresh && prior !== undefined) return;
             const wasHidden = hiddenBefore.has(id);
+            const priorStyle = previousStyles.get(id);
             journal.set(id, prior);
             if (viewport) viewportsBefore.set(id, previousViewports.get(id));
             lay(id, !fresh);
@@ -2307,7 +2633,47 @@ export class EngineSceneLayout implements LaidOutScene {
               hidden !== wasHidden ||
               after.rect.left !== prior.rect.left ||
               after.rect.top !== prior.rect.top;
-            for (const child of scene.get(id).children) visit(child, carry);
+            const parentLayout = after.layout;
+            const skipCleanAbsolute =
+              !carry &&
+              !hidden &&
+              after.rect.width === prior.rect.width &&
+              after.rect.height === prior.rect.height &&
+              after.contentRect.left === prior.contentRect.left &&
+              after.contentRect.top === prior.contentRect.top &&
+              after.contentRect.width === prior.contentRect.width &&
+              after.contentRect.height === prior.contentRect.height &&
+              styles.get(id) === priorStyle &&
+              (parentLayout.position === "relative" ||
+                parentLayout.position === "absolute" ||
+                parentLayout.position === "fixed" ||
+                parentLayout.stickyTop !== undefined ||
+                parentLayout.mode === "stack");
+            for (const child of scene.get(id).children) {
+              if (
+                skipCleanAbsolute &&
+                !yogaTouched.has(child) &&
+                previous.has(child) &&
+                !this.#windowBodyViewports.has(child) &&
+                hiddenSubtree.has(child) === hiddenBefore.has(child)
+              ) {
+                const childStyle = styles.get(child);
+                if (
+                  childStyle !== undefined &&
+                  childStyle === previousStyles.get(child) &&
+                  childStyle.layout.position === "absolute" &&
+                  (childStyle.layout.inset !== undefined ||
+                    ((childStyle.layout.left !== undefined ||
+                      childStyle.layout.right !== undefined ||
+                      childStyle.layout.centerLeft !== undefined) &&
+                      (childStyle.layout.top !== undefined ||
+                        childStyle.layout.bottom !== undefined ||
+                        childStyle.layout.centerTop !== undefined)))
+                )
+                  continue;
+              }
+              visit(child, carry);
+            }
           };
           const seeds = [...restyled, ...structure.joined];
           let ordered = true;
@@ -2339,6 +2705,7 @@ export class EngineSceneLayout implements LaidOutScene {
         let heightsBefore: Map<WidgetId, number> | null = null;
         if (inPlace) {
           projected = previousProjected;
+          const passChanged = new Set<WidgetId>(structure.left);
           const inline = (id: WidgetId) => inlineContexts.has(id) || inlineDescendants.has(id);
           const compare = (before: LaidOutNode | undefined, after: LaidOutNode) => {
             if (before === after) return;
@@ -2353,6 +2720,7 @@ export class EngineSceneLayout implements LaidOutScene {
               reshape = true;
               continue;
             }
+            passChanged.add(id);
             compare(projected.get(id), after);
             projected.set(id, after);
           }
@@ -2374,19 +2742,27 @@ export class EngineSceneLayout implements LaidOutScene {
               if (height !== null) inlineHeights.set(id, height);
               else inlineHeights.delete(id);
             }
-            for (const [id, before] of shaped) compare(before, layoutEntry(projected, id));
+            for (const [id, before] of shaped) {
+              const after = layoutEntry(projected, id);
+              if (after !== before) passChanged.add(id);
+              compare(before, after);
+            }
           } else if (reshape)
             for (const [id] of journal)
               if (inline(id)) {
                 const after = layoutEntry(next, id);
+                passChanged.add(id);
                 compare(projected.get(id), after);
                 projected.set(id, after);
               }
           for (const [id, before] of viewportsBefore)
-            if (!plainEqual(before, viewportRects.get(id))) movedInPlace = metricsInPlace = true;
-          if (journal.size || structure.left.size) this.#nodeRevision++;
+            if (!plainEqual(before, viewportRects.get(id))) {
+              passChanged.add(id);
+              movedInPlace = metricsInPlace = true;
+            }
+          if (journal.size || structure.left.size) this.#recordNodeChanges(passChanged);
         } else {
-          this.#nodeRevision++;
+          this.#recordNodeChanges(null);
           projected = new Map(next);
           if (environment.inlineParagraph)
             for (const id of inlineContexts) {
@@ -2552,6 +2928,8 @@ export class EngineSceneLayout implements LaidOutScene {
       // layout made in place has already written over the last one.
       this.#settled = null;
       this.#since = null;
+      this.#nodeChanges.length = 0;
+      this.#nodeRevision++;
       if (wroteInPlace) {
         this.#rawOutput = new Map();
         this.#rawStyles = new Map();
@@ -2595,24 +2973,45 @@ export class EngineSceneLayout implements LaidOutScene {
       const paddingBottom = item.layout.paddingBottom ?? item.layout.padding?.bottom ?? 0;
       let right = client.right,
         bottom = client.bottom;
+      const limitRight = client.right + 0.5;
+      const limitBottom = client.bottom + 0.5;
+      const needX = autoX && fitsX;
+      const needY = autoY && fitsY;
       // The renderer's scrollMetrics, before transforms: an axis stops at
       // a nested scroll container, the other may go on into its children.
+      // Only a boolean overflow check is needed per axis, so stop walking as
+      // soon as every needed axis has already crossed its overflow threshold.
       const visit = (childId: WidgetId, x: boolean, y: boolean) => {
         const child = laidOut.get(childId);
         if (!child || child.layout.hidden) return;
         // Scroll-free: a child's box is where it would be unscrolled.
         if (x) right = Math.max(right, child.rect.right + paddingRight);
         if (y) bottom = Math.max(bottom, child.rect.bottom + paddingBottom);
-        const childX = x && (child.layout.overflowX ?? "visible") === "visible";
-        const childY = y && (child.layout.overflowY ?? "visible") === "visible";
-        if (childX || childY)
-          for (const descendant of scene.get(childId).children) visit(descendant, childX, childY);
+        const remX = x && right <= limitRight;
+        const remY = y && bottom <= limitBottom;
+        if (!remX && !remY) return;
+        const childX = remX && (child.layout.overflowX ?? "visible") === "visible";
+        const childY = remY && (child.layout.overflowY ?? "visible") === "visible";
+        if (childX || childY) {
+          for (const descendant of scene.get(childId).children) {
+            const nextX = childX && right <= limitRight;
+            const nextY = childY && bottom <= limitBottom;
+            if (!nextX && !nextY) return;
+            visit(descendant, nextX, nextY);
+          }
+        }
       };
       if (extent) {
         right = Math.max(right, client.left + extent.width);
         bottom = Math.max(bottom, client.top + extent.height);
-      } else if (autoX || autoY)
-        for (const child of scene.get(id).children) visit(child, autoX, autoY);
+      } else if (needX || needY) {
+        for (const child of scene.get(id).children) {
+          const remX = needX && right <= limitRight;
+          const remY = needY && bottom <= limitBottom;
+          if (!remX && !remY) break;
+          visit(child, remX, remY);
+        }
+      }
       const shown = this.#scrollbars.get(id) ?? { vertical: false, horizontal: false };
       const keep = (axis: "vertical" | "horizontal", overflows: boolean) => {
         const key = `${String(id)}:${axis}`;
@@ -3288,10 +3687,12 @@ export class EngineSceneLayout implements LaidOutScene {
       else if (this.#attached.has(box)) orphans.push(box);
     }
     this.#mark("structure walk");
+    const parents = new Set<WidgetId>();
+    for (const entry of changed.values()) if (entry.id !== undefined) parents.add(entry.id);
     this.#applyStructure([...changed.values()], [...staleBoxes], staleViewports, orphans, moved);
     this.#mark("structure boxes");
     this.#order = null;
-    return { joined, left };
+    return { joined, left, parents };
   }
 
   /** Re-attach the boxes whose children changed and let go of the ones that
@@ -3371,6 +3772,7 @@ export class EngineSceneLayout implements LaidOutScene {
     this.#rawStyles.clear();
     this.#rawOrigins.clear();
     this.#output.clear();
+    this.#nodeChanges.length = 0;
     this.#placement.forgetAll();
     this.#forgetStyles();
     this.#disposed = true;
@@ -3524,15 +3926,16 @@ interface PlacedStyleDeps {
   readonly paint: PaintState;
   readonly state: SceneNode["state"];
   readonly children: readonly WidgetId[];
-  /** Inline formatting and a sole text leaf read the children's state. */
-  readonly childStates: readonly SceneNode["state"][];
-  readonly childChildren: readonly (readonly WidgetId[])[];
+  /** Inline formatting and a sole text leaf read the children's state;
+   *  null when this placement did not inspect children beyond emptiness. */
+  readonly childStates: readonly SceneNode["state"][] | null;
+  readonly childChildren: readonly (readonly WidgetId[])[] | null;
   /** What a node reads of its parent's style: its layout and paint (not
    *  whether it is hovered), compared by identity. */
-  readonly parentLayout: unknown;
-  readonly parentPaint: unknown;
+  readonly parentLayout: LayoutState | undefined;
+  readonly parentPaint: PaintState | undefined;
   /** `#hugsWidth` reads the grandparent's layout. */
-  readonly grandparentLayout: unknown;
+  readonly grandparentLayout: LayoutState | undefined;
   /** What the content-basis rule found hugging through containers, which
    *  reads further ancestors and the row's other children; absent when it
    *  did not look that far. Checked again before the placement is reused. */
@@ -3567,6 +3970,100 @@ interface PlacedStyleMemo {
   readonly scrollbarSize: number | undefined;
 }
 
+/** Content fields that layout or style resolution actually inspect; non-layout
+ *  metadata such as `tooltip` does not affect placement. */
+function sameLayoutContent(
+  a: SceneNode["state"]["content"],
+  b: SceneNode["state"]["content"],
+): boolean {
+  return (
+    a === b ||
+    (a.text === b.text &&
+      a.windowTitleLabel === b.windowTitleLabel &&
+      a.styledText === b.styledText &&
+      a.glyph === b.glyph &&
+      a.canvasSurface === b.canvasSurface &&
+      a.icon === b.icon &&
+      a.textStyle === b.textStyle &&
+      a.windowPaper === b.windowPaper)
+  );
+}
+
+function sameLayoutSemantics(
+  a: SceneNode["state"]["semantics"],
+  b: SceneNode["state"]["semantics"],
+): boolean {
+  return (
+    a === b ||
+    (a.hasPopup === b.hasPopup &&
+      a.expanded === b.expanded &&
+      a.pressed === b.pressed &&
+      a.selected === b.selected)
+  );
+}
+
+function sameLayoutState(a: SceneNode["state"], b: SceneNode["state"]): boolean {
+  return (
+    a === b ||
+    (a.layout === b.layout &&
+      a.paint === b.paint &&
+      sameLayoutSemantics(a.semantics, b.semantics) &&
+      a.control === b.control &&
+      a.interactions === b.interactions &&
+      sameLayoutContent(a.content, b.content))
+  );
+}
+
+/** True when two LayoutStates differ at most in existing px left/top offsets. */
+function isPxPositionOnlyChange(a: LayoutState, b: LayoutState): boolean {
+  if (a === b) return true;
+  if (a.left !== b.left && (a.left?.unit !== "px" || b.left?.unit !== "px")) return false;
+  if (a.top !== b.top && (a.top?.unit !== "px" || b.top?.unit !== "px")) return false;
+  for (const key of Object.keys(a) as (keyof LayoutState)[]) {
+    if (key === "left" || key === "top") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  for (const key of Object.keys(b) as (keyof LayoutState)[]) {
+    if (key === "left" || key === "top") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function sameParentLayout(a: LayoutState | undefined, b: LayoutState | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && isPxPositionOnlyChange(a, b));
+}
+
+function sameInheritedPaint(a: PaintState | undefined, b: PaintState | undefined): boolean {
+  return (
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.typography === b.typography &&
+      a.foreground === b.foreground)
+  );
+}
+
+function isMaskImageOnlyPaintChange(a: PaintState, b: PaintState): boolean {
+  if (a === b) return true;
+  if (
+    a.recipe !== b.recipe ||
+    (a.recipe !== undefined && a.recipe !== "plain") ||
+    a.states !== undefined ||
+    b.states !== undefined
+  )
+    return false;
+  for (const key of Object.keys(a) as (keyof PaintState)[]) {
+    if (key === "maskImage") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  for (const key of Object.keys(b) as (keyof PaintState)[]) {
+    if (key === "maskImage") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /** The children a placement read are the ones it reads now, in the same
  *  states, without allocating a list for the comparison. */
 function sameChildState(
@@ -3574,13 +4071,16 @@ function sameChildState(
   children: readonly WidgetId[],
   deps: PlacedStyleDeps,
 ): boolean {
+  if (deps.childStates === null || deps.childChildren === null)
+    return (deps.children.length === 0) === (children.length === 0);
   if (deps.children !== children) {
     if (deps.childStates.length !== children.length) return false;
     for (let i = 0; i < children.length; i++) if (deps.children[i] !== children[i]) return false;
   }
   for (let i = 0; i < children.length; i++) {
     const child = scene.get(checkedInvariant(children[i], "required children[i]"));
-    if (deps.childStates[i] !== child.state || deps.childChildren[i] !== child.children)
+    const prev = checkedInvariant(deps.childStates[i], "required deps.childStates[i]");
+    if (!sameLayoutState(prev, child.state) || deps.childChildren[i] !== child.children)
       return false;
   }
   return true;

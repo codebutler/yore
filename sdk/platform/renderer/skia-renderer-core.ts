@@ -247,7 +247,12 @@ import {
 } from "./skia-images.ts";
 import { beginMaskFrame, iconAtlasPictures, SkiaMasks } from "./skia-masks.ts";
 import { SkiaText } from "./skia-text.ts";
-import { SkiaPainter, glyphFilterBoundsSupported, type ThemePalette } from "./skia-painter.ts";
+import {
+  SkiaPainter,
+  glyphFilterBoundsSupported,
+  type PaintViewportExtent,
+  type ThemePalette,
+} from "./skia-painter.ts";
 import {
   animatedPaintExtent,
   animatedRootExtent,
@@ -3810,11 +3815,11 @@ export class SkiaTree {
   ): void {
     // Do not move the deferred O(n) extent index back into ordinary fresh
     // records. Scrolled trees are where rejecting hidden rows pays for it.
-    let viewportExtent: false | (() => ReadonlyMap<WidgetId, PaintExtent>) = false;
+    let viewportExtent: false | PaintViewportExtent = false;
     if (fullVisibility)
       for (const offset of this.scrollOffsets.values())
         if (offset.left !== 0 || offset.top !== 0) {
-          viewportExtent = () => this.#extentMap().map;
+          viewportExtent = { kind: "map", get: () => this.#extentMap().map };
           break;
         }
     this.painter.paint(

@@ -108,7 +108,7 @@ for (const scale of [1, 1.5, 2])
                 }
               : undefined,
             false,
-            mode === "viewport" ? (id) => extents.get(id) : false,
+            mode === "viewport" ? { kind: "node", get: (id) => extents.get(id) } : false,
           );
         });
       } finally {
@@ -245,7 +245,7 @@ for (const scale of [1, 1.5, 2])
           undefined,
           undefined,
           false,
-          fullVisibility ? (id) => extents.get(id) : false,
+          fullVisibility ? { kind: "node", get: (id) => extents.get(id) } : false,
         );
       } finally {
         canvas.restore();

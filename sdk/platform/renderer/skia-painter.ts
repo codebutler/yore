@@ -187,6 +187,10 @@ export function glyphFilterBoundsSupported(canvas: Canvas): boolean {
 }
 
 /** Paint a committed retained layout; fonts and target lifetime belong to the host. */
+export type PaintViewportExtent =
+  | { readonly kind: "map"; readonly get: () => ReadonlyMap<WidgetId, PaintExtent> }
+  | { readonly kind: "node"; readonly get: (id: WidgetId) => PaintExtent | undefined };
+
 export class SkiaPainter {
   readonly #icons: SkiaIcons;
   #progressTile: Image | null = null;
@@ -1245,10 +1249,7 @@ export class SkiaPainter {
     /** False when the canvas clip is damage, rather than actual visibility.
      *  May supply either a per-node placed extent getter or a lazy getter for
      *  the scroll-free extent map (shifted by carried scroll offsets). */
-    viewportExtent?:
-      | false
-      | ((id: WidgetId) => PaintExtent | undefined)
-      | (() => ReadonlyMap<WidgetId, PaintExtent>),
+    viewportExtent?: false | PaintViewportExtent,
   ): void {
     void progressStarts;
     let sampledControlTime: number | undefined;
@@ -1265,11 +1266,8 @@ export class SkiaPainter {
     let visibleExtentFn: ((id: WidgetId) => PaintExtent | undefined) | null = null;
     let visibleExtentMap: ReadonlyMap<WidgetId, PaintExtent> | null = null;
     if (wantsVisibleCull && viewportExtent) {
-      if (viewportExtent.length === 0) {
-        visibleExtentMap = (viewportExtent as () => ReadonlyMap<WidgetId, PaintExtent>)();
-      } else {
-        visibleExtentFn = viewportExtent as (id: WidgetId) => PaintExtent | undefined;
-      }
+      if (viewportExtent.kind === "map") visibleExtentMap = viewportExtent.get();
+      else visibleExtentFn = viewportExtent.get;
     }
     const cullFreeExtents = cull?.scrollFreeExtents ?? null;
     const cullRect = cull?.rect ?? null;

@@ -45,8 +45,11 @@ export const REGIONS = {
   japan: { label: "Japan", bounds: [122.7, 23.9, 149, 45.8] },
   australia: { label: "Australia", bounds: [112.9, -43.7, 153.7, -10.2] },
   "new-zealand": { label: "New Zealand", bounds: [166.4, -48.1, 178.7, -34.1] },
+  "new-caledonia": { label: "New Caledonia", bounds: [163.5, -22.8, 168.2, -19.5] },
   africa: { label: "Africa", bounds: [-17.6, -34.9, 51.5, 37.4] },
   kenya: { label: "Kenya", bounds: [33.9, -4.7, 41.9, 5.1] },
+  norway: { label: "Norway", bounds: [4.5, 57.9, 31.2, 71.2] },
+  svalbard: { label: "Svalbard", bounds: [10.0, 74.3, 33.6, 80.8] },
   "north-macedonia": { label: "North Macedonia", bounds: [20.4, 40.8, 23.1, 42.4] },
   kyrgyzstan: { label: "Kyrgyzstan", bounds: [69.2, 39.1, 80.4, 43.4] },
   kazakhstan: { label: "Kazakhstan", bounds: [46.4, 40.5, 87.4, 55.5] },
@@ -86,6 +89,8 @@ export interface EditionSpec {
     | "WGS84"
     | "GDA94"
     | "Arc 1960"
+    | "ETRS89"
+    | "RGNC91-93"
     | "RD New"
     | "RGF93"
     | "ITRF92"
@@ -571,26 +576,48 @@ const MEXICO_NATIONAL_EDITIONS: readonly EditionSpec[] = mexicoSheetCounts.map(
     };
   },
 );
-const CANADA_EDITIONS: readonly EditionSpec[] = [2005, 2006, 2007].map((year) => ({
-  region: "canada",
-  id: "atlas-canada-" + String(year),
-  year,
-  label: "Canada " + String(year),
-  mapLabel: "Canada " + String(year),
-  kind: "regional",
-  source: "Road Network File and 2006 Census geographic attributes",
-  publisher: "Statistics Canada",
-  released: null,
-  licence: "Open Government Licence – Canada",
-  datum: "NAD83",
-  routable: false,
-  addresses: true,
-  detail: "streets",
-  survey: "original",
-  coverage: "Canada",
-  note: "Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.",
-  noDirections: "The census road network joins freeway overpasses to surface streets.",
-}));
+const CANADA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "canada",
+    id: "atlas-canada-2001",
+    year: 2001,
+    label: "Canada 2001",
+    mapLabel: "Canada 2001",
+    kind: "regional",
+    source: "National Topographic Data Base (NTDB) 1:250,000",
+    publisher: "Natural Resources Canada",
+    released: "2001-11-17",
+    licence: "Open Government Licence – Canada",
+    datum: "NAD83",
+    routable: false,
+    addresses: false,
+    detail: "major",
+    survey: "original",
+    coverage: "Canada (981 NTS 1:250,000 tiles, 539 with roads)",
+    note: "553,675 road and limited-use segments at 1:250,000 across 981 NTS tiles, including 92,775 route-numbered highway segments and 20,814 named populated places.",
+    noDirections: "NTDB 1:250,000 supplies no house-number ranges or verified routing topology.",
+  },
+  ...[2005, 2006, 2007].map((year) => ({
+    region: "canada" as const,
+    id: "atlas-canada-" + String(year),
+    year,
+    label: "Canada " + String(year),
+    mapLabel: "Canada " + String(year),
+    kind: "regional" as const,
+    source: "Road Network File and 2006 Census geographic attributes",
+    publisher: "Statistics Canada",
+    released: null,
+    licence: "Open Government Licence – Canada",
+    datum: "NAD83" as const,
+    routable: false,
+    addresses: true,
+    detail: "streets" as const,
+    survey: "original" as const,
+    coverage: "Canada",
+    note: "Municipality searches use matching 2006 census subdivisions. Civic ranges may be imputed. Freeway overpasses share endpoints with the streets below, so directions are unavailable.",
+    noDirections: "The census road network joins freeway overpasses to surface streets.",
+  })),
+];
 const FRANCE_EDITIONS: readonly EditionSpec[] = [1999, 2000, 2001, 2003, 2006, 2007].map(
   (year) => ({
     region: "france",
@@ -786,6 +813,73 @@ const KENYA_EDITIONS: readonly EditionSpec[] = [
     mapLabel: "Kenya 1988",
   },
 ];
+const NORWAY_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "norway",
+    id: "atlas-norway-2006",
+    year: 2006,
+    label: "Norway 2006",
+    kind: "regional",
+    source: "N50 Kartdata Historiske Data 2006",
+    publisher: "Kartverket",
+    released: "2006-02-07",
+    licence: "CC BY 4.0 (Kartverket)",
+    datum: "ETRS89",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Norway (431 municipalities)",
+    note: "732,625 road segments at 1:50,000 across 431 municipalities, including 164,424 numbered European, national and county routes and 2,877 named settlements.",
+    noDirections:
+      "N50 topographic road centrelines supply no house-number ranges or routing topology.",
+    mapLabel: "Norway 2006",
+  },
+];
+const SVALBARD_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "svalbard",
+    id: "atlas-svalbard-2009",
+    year: 2009,
+    label: "Svalbard 2009",
+    kind: "regional",
+    source: "S100 Kartdata 2009",
+    publisher: "Norwegian Polar Institute",
+    released: "2009-08-01",
+    licence: "CC BY 4.0 (Norwegian Polar Institute)",
+    datum: "ETRS89",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "original",
+    coverage: "Svalbard",
+    note: "447 roads and 341 vehicle tracks at 1:100,000 with 47 named settlements, stations and mines across Spitsbergen and the archipelago.",
+    noDirections: "S100 topographic roads are unnamed and supply no routing graph.",
+    mapLabel: "Svalbard 2009",
+  },
+];
+const NEW_CALEDONIA_EDITIONS: readonly EditionSpec[] = [
+  {
+    region: "new-caledonia",
+    id: "atlas-new-caledonia-2019",
+    year: 2019,
+    label: "New Caledonia 2019",
+    kind: "regional",
+    source: "BDROUTE-NC (DITTT / Géorep, 2019)",
+    publisher: "DITTT Nouvelle-Calédonie",
+    released: "2019-12-31",
+    licence: "Licence Ouverte / Etalab 2.0 (DITTT Nouvelle-Calédonie)",
+    datum: "RGNC91-93",
+    routable: false,
+    addresses: false,
+    detail: "streets",
+    survey: "realigned",
+    coverage: "New Caledonia",
+    note: "274,570 road and track segments valid through 2019, including 44,518 named street and route segments across 5,194 street names and 779 named localities.",
+    noDirections: "BDROUTE-NC is built without house-number ranges or verified turn rules.",
+    mapLabel: "New Caledonia 2019",
+  },
+];
 const NEW_ZEALAND_EDITIONS = [
   globalMapEdition(
     "new-zealand",
@@ -897,8 +991,11 @@ export function editionsOf(region: AtlasRegion = "us"): readonly EditionSpec[] {
     japan: JAPAN_EDITIONS,
     australia: AUSTRALIA_EDITIONS,
     "new-zealand": NEW_ZEALAND_EDITIONS,
+    "new-caledonia": NEW_CALEDONIA_EDITIONS,
     africa: AFRICA_EDITIONS,
     kenya: KENYA_EDITIONS,
+    norway: NORWAY_EDITIONS,
+    svalbard: SVALBARD_EDITIONS,
     "north-macedonia": NORTH_MACEDONIA_EDITIONS,
     kyrgyzstan: KYRGYZSTAN_EDITIONS,
     kazakhstan: KAZAKHSTAN_EDITIONS,
@@ -925,8 +1022,11 @@ export const ALL_EDITIONS: readonly EditionSpec[] = Object.freeze(
     ...JAPAN_EDITIONS,
     ...AUSTRALIA_EDITIONS,
     ...NEW_ZEALAND_EDITIONS,
+    ...NEW_CALEDONIA_EDITIONS,
     ...AFRICA_EDITIONS,
     ...KENYA_EDITIONS,
+    ...NORWAY_EDITIONS,
+    ...SVALBARD_EDITIONS,
     ...NORTH_MACEDONIA_EDITIONS,
     ...KYRGYZSTAN_EDITIONS,
     ...KAZAKHSTAN_EDITIONS,

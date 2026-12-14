@@ -28,6 +28,7 @@ import type { Window } from "../../../sdk/gui/toolkit.ts";
 import type { NativeSkiaAppEvent } from "../../../sdk/platform/native/skia/objects.ts";
 import type { NativeWindowHost } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { minimizeWindow, restoreWindow, toggleMaximize } from "../../../sdk/system/windows.ts";
+import { alertDialog } from "../../../sdk/system/dialog.ts";
 import { markNativeFrames } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { markFlushSegment } from "../../../sdk/platform/renderer/skia-flush-debug.ts";
 import {
@@ -307,6 +308,9 @@ const SEGMENTS: Record<string, () => Segment[]> = {
   minimize: () => [windowCommand("minimize", minimizeWindow)],
   restore: () => [windowCommand("restore", restoreWindow)],
   zoom: () => [windowCommand("zoom", toggleMaximize)],
+  dialog: () => [
+    windowCommand("dialog", () => void alertDialog("A second window.", { title: "Second" })),
+  ],
   scroll: () => [
     wheel(-3, 180, "scroll-cold-down"),
     wheel(3, 180, "scroll-up"),

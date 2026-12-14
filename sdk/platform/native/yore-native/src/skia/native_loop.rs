@@ -214,18 +214,6 @@ use crate::macos::script_guard;
 type CFRef = *mut c_void;
 type CFFileDescriptorCallBack = extern "C" fn(CFRef, usize, *mut c_void);
 type CFRunLoopObserverCallBack = extern "C" fn(CFRef, usize, *mut c_void);
-// metal.rs declares the timer calls too; these match its signatures.
-type CFRunLoopTimerCallBack = extern "C" fn(*mut c_void, *mut c_void);
-
-#[repr(C)]
-struct CFRunLoopTimerContext {
-    version: isize,
-    info: *mut c_void,
-    retain: *const c_void,
-    release: *const c_void,
-    copy_description: *const c_void,
-}
-
 const K_CF_FILE_DESCRIPTOR_READ_CALLBACK: usize = 1;
 const K_CF_RUN_LOOP_BEFORE_WAITING: usize = 1 << 5;
 const K_CF_RUN_LOOP_AFTER_WAITING: usize = 1 << 6;
@@ -262,18 +250,6 @@ unsafe extern "C" {
         callout: CFRunLoopObserverCallBack,
         context: *const c_void,
     ) -> CFRef;
-    fn CFRunLoopTimerCreate(
-        allocator: *const c_void,
-        fire_date: f64,
-        interval: f64,
-        flags: usize,
-        order: isize,
-        callout: CFRunLoopTimerCallBack,
-        context: *mut CFRunLoopTimerContext,
-    ) -> CFRef;
-    fn CFRunLoopTimerSetNextFireDate(timer: CFRef, fire_date: f64);
-    fn CFRunLoopAddTimer(run_loop: CFRef, timer: CFRef, mode: *const c_void);
-    fn CFAbsoluteTimeGetCurrent() -> f64;
     fn CFRelease(object: *const c_void);
 }
 
@@ -311,9 +287,6 @@ thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     static WOKE: Cell<bool> = const { Cell::new(false) };
     static READY: Cell<bool> = const { Cell::new(false) };
-    /// The deadline's own run-loop timer, and whether it fired this wait.
-    static TIMER: Cell<CFRef> = const { Cell::new(std::ptr::null_mut()) };
-    static TIMED: Cell<bool> = const { Cell::new(false) };
     static STATS: Cell<WaitStats> = Cell::new(WaitStats::default());
     /// JavaScript's wake: called by the runtime once the wait returns for
     /// input (Bun's hook) and JavaScript may run.
@@ -330,26 +303,6 @@ fn count(update: impl FnOnce(&mut WaitStats)) {
 
 extern "C" fn descriptor_ready(_descriptor: CFRef, _flags: usize, _info: *mut c_void) {
     READY.with(|cell| cell.set(true));
-}
-
-/// A distant fire date: the deadline timer, parked between waits.
-const PARKED: f64 = 1.0e12;
-
-extern "C" fn deadline_fired(_timer: CFRef, _info: *mut c_void) {
-    if RUNNING.with(Cell::get) {
-        TIMED.with(|cell| cell.set(true));
-        unsafe { CFRunLoopStop(CFRunLoopGetMain()) };
-    }
-}
-
-/// Whether the deadline is the wait's own run-loop timer (the default) or
-/// `CFRunLoopRunInMode`'s timeout (`YORE_NATIVE_LOOP_TIMER=run`), kept to
-/// A/B the two when a timer lands late.
-fn own_deadline_timer() -> bool {
-    thread_local! {
-        static OWN: bool = std::env::var_os("YORE_NATIVE_LOOP_TIMER").is_none_or(|value| value != "run");
-    }
-    OWN.with(|own| *own)
 }
 
 /// Any wake ends the run at its next BeforeWaiting, not only a handled
@@ -408,24 +361,6 @@ unsafe fn prepare(fd: c_int) {
             CFRunLoopAddObserver(run_loop, observer, kCFRunLoopDefaultMode);
             OBSERVER.with(|cell| cell.set(observer));
         }
-        if TIMER.with(Cell::get).is_null() {
-            // A run-loop timer is a mach timer the main thread itself waits
-            // on, with no tolerance, where the run's own timeout is a
-            // dispatch timer. Measured in a bare process, the two land
-            // equally late (about 3 ms on a 20 ms timer, against 1 ms for
-            // the runtime's kevent): process timer coalescing, not the path.
-            let timer = CFRunLoopTimerCreate(
-                std::ptr::null(),
-                PARKED,
-                PARKED,
-                0,
-                0,
-                deadline_fired,
-                std::ptr::null_mut(),
-            );
-            CFRunLoopAddTimer(run_loop, timer, kCFRunLoopDefaultMode);
-            TIMER.with(|cell| cell.set(timer));
-        }
     }
 }
 
@@ -447,6 +382,7 @@ extern "C" fn sdl_queued(_userdata: *mut c_void, _event: *mut c_void) -> bool {
 unsafe fn input_waiting() -> bool {
     unsafe {
         if SDL_QUEUED.load(Ordering::Acquire) {
+            INPUT_KIND.with(|cell| cell.set(-1));
             return true;
         }
         let app = crate::macos::ns_app();
@@ -462,7 +398,14 @@ unsafe fn input_waiting() -> bool {
             inMode: mode,
             dequeue: false
         ];
-        !event.is_null()
+        if event.is_null() {
+            return false;
+        }
+        if DEBUG.with(|debug| *debug) {
+            let kind: usize = msg_send![event, type];
+            INPUT_KIND.with(|cell| cell.set(kind as i64));
+        }
+        true
     }
 }
 
@@ -498,12 +441,6 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         debug_wait(start, "pending", 0);
         return 1;
     }
-    let own_timer = own_deadline_timer() && deadline.is_finite();
-    TIMED.with(|cell| cell.set(false));
-    if own_timer {
-        let fire = unsafe { CFAbsoluteTimeGetCurrent() } + (deadline - media_now_ms()) / 1000.0;
-        unsafe { CFRunLoopTimerSetNextFireDate(TIMER.with(Cell::get), fire) };
-    }
     let mut reason = "timeout";
     loop {
         // The descriptor's callback is one-shot and may have run inside an
@@ -521,15 +458,9 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         WOKE.with(|cell| cell.set(false));
         RUNNING.with(|cell| cell.set(true));
         // A day stands for no deadline: the runtime's own timeout is finite.
-        // With the deadline timer the run's timeout only backs it up.
-        let backup = if own_timer { 0.05 } else { 0.0 };
-        let seconds = (left / 1000.0 + backup).min(86_400.0);
+        let seconds = (left / 1000.0).min(86_400.0);
         let ended = unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, seconds, 1) };
         RUNNING.with(|cell| cell.set(false));
-        if TIMED.with(Cell::get) {
-            count(|stats| stats.timeout += 1.0);
-            break;
-        }
         if READY.with(Cell::get) {
             count(|stats| stats.descriptor += 1.0);
             reason = "descriptor";
@@ -554,9 +485,6 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
         slept += 1;
         count(|stats| stats.slept_through += 1.0);
     }
-    if own_timer {
-        unsafe { CFRunLoopTimerSetNextFireDate(TIMER.with(Cell::get), PARKED) };
-    }
     script_guard::set_waiting(false);
     count(|stats| stats.asleep_ms += media_now_ms() - start);
     debug_wait(start, reason, slept);
@@ -564,17 +492,21 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
 }
 
 thread_local! {
-    /// `YORE_NATIVE_LOOP_DEBUG=1`: one stderr line per idle wait.
+    /// `YORE_NATIVE_LOOP_DEBUG=1`: one stderr line per idle wait, naming the
+    /// input that ended it (an NSEventType, or -1 for an SDL event).
     static DEBUG: bool = std::env::var_os("YORE_NATIVE_LOOP_DEBUG").is_some_and(|value| value == "1");
+    static INPUT_KIND: Cell<i64> = const { Cell::new(0) };
 }
 
 fn debug_wait(start: f64, reason: &str, slept: u32) {
     if DEBUG.with(|debug| *debug) {
         let now = media_now_ms();
         eprintln!(
-            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept}",
-            now - start
+            "[native-loop-wait] at={start:.1} ms={:.2} end={reason} slept={slept} input={}",
+            now - start,
+            INPUT_KIND.with(Cell::get)
         );
+        INPUT_KIND.with(|cell| cell.set(0));
     }
 }
 

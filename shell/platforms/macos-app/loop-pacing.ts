@@ -209,14 +209,17 @@ export const LINK_GRACE_TICKS = 2;
  *  The grace ticks keep the full rate: a worker canvas commits its next
  *  frame during the wait, so its turns end with nothing to do, and a slower
  *  rate there would halve its animation. `idleTicks` counts the turns in a
- *  row with nothing to do. */
+ *  row with nothing to do. `resumed`: the links were paused and run again,
+ *  so a tick recorded before they paused (one the last grace turn never
+ *  took) is no frame to draw now: the loop waits for one newer than the
+ *  newest it can see. */
 export function nextLinkRate(
   demand: boolean,
   idleTicks: number,
-): { readonly rate: "running" | "paused"; readonly idleTicks: number } {
-  if (demand) return { rate: "running", idleTicks: 0 };
+): { readonly rate: "running" | "paused"; readonly idleTicks: number; readonly resumed: boolean } {
+  if (demand) return { rate: "running", idleTicks: 0, resumed: idleTicks > LINK_GRACE_TICKS };
   const idle = idleTicks + 1;
-  return { rate: idle <= LINK_GRACE_TICKS ? "running" : "paused", idleTicks: idle };
+  return { rate: idle <= LINK_GRACE_TICKS ? "running" : "paused", idleTicks: idle, resumed: false };
 }
 
 /** A display link's tick (`NativeSkiaApp.frame`), media clock, ms. */

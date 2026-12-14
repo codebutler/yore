@@ -203,16 +203,23 @@ describe("the idle wait", () => {
 
 describe("the display links", () => {
   test("run while there is something to do and through the grace ticks, then stop", () => {
-    let state = nextLinkRate(true, 5);
-    expect(state).toEqual({ rate: "running", idleTicks: 0 });
+    let state = nextLinkRate(true, 0);
+    expect(state).toEqual({ rate: "running", idleTicks: 0, resumed: false });
     const rates: string[] = [];
     for (let i = 0; i < LINK_GRACE_TICKS + 2; i++) {
       state = nextLinkRate(false, state.idleTicks);
       rates.push(state.rate);
     }
     expect(rates).toEqual([...Array<string>(LINK_GRACE_TICKS).fill("running"), "paused", "paused"]);
-    // Anything to do starts them again.
-    expect(nextLinkRate(true, state.idleTicks).rate).toBe("running");
+    // Anything to do starts them again, and says they resumed: a tick left
+    // from before the pause is not this turn's to take.
+    expect(nextLinkRate(true, state.idleTicks)).toEqual({
+      rate: "running",
+      idleTicks: 0,
+      resumed: true,
+    });
+    // Within the grace ticks they never stopped.
+    expect(nextLinkRate(true, LINK_GRACE_TICKS).resumed).toBe(false);
   });
 
   test("a turn waits for a tick newer than the last one it ran for", async () => {

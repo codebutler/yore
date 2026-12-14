@@ -861,6 +861,8 @@ export async function runStandaloneApp(
         // (loop-pacing.ts `nextLinkRate`): a tick wakes the native wait.
         const link = nextLinkRate(busy || render.wantsDraw(), idleTicks);
         idleTicks = link.idleTicks;
+        // A tick from before the links paused is for an interval long gone.
+        if (link.resumed) seenTick = app.frame().generation;
         const linked = host.frameRate(link.rate);
         if (link.rate !== "paused" && linked) {
           if (app.frame().held) {

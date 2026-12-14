@@ -107,8 +107,8 @@ for (const interrupt of ["cancel", "hide", "host", "dispose"] as const)
       f.pointer({ type: "move", x: 95, y: 95 });
       if (interrupt === "cancel") f.pointer({ type: "cancel", buttons: 0 });
       if (interrupt === "hide") {
-        f.root.setVisibility(false);
-        f.root.setVisibility(true);
+        f.root.visible(false);
+        f.root.visible(true);
       }
       if (interrupt === "host") f.renderer.cancelHostInput(f.tree, { type: "session" });
       if (interrupt === "dispose") f.mounted.dispose();
@@ -137,7 +137,7 @@ test("resize-start may synchronously hide its owner without stale geometry", () 
   const f = fixture();
   try {
     f.root.onFrameEvent((event) => {
-      if (event.type === "resize-start") f.root.setVisibility(false);
+      if (event.type === "resize-start") f.root.visible(false);
     });
     f.pointer({ x: 75, y: 75 });
     expect(f.tree.pointerLifetimes.size).toBe(0);

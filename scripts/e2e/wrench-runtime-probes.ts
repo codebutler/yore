@@ -59,9 +59,9 @@ export async function doubleCloseProbe() {
     "f_1",
     setCode(
       project.forms[0].doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Form {
+class Form1 is Window {
   Form_Unload() {
     System.print("unload entered")
     Time.sleep(500)
@@ -114,9 +114,9 @@ export async function computingApplySetup() {
     "f_1",
     setCode(
       project.forms[0].doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Form {
+class Form1 is Window {
   button1_Click() {
     System.print("computing")
     var start = Time.now()
@@ -193,10 +193,10 @@ export async function parkedApplySetup(breakpoint = false) {
     "f_1",
     setCode(
       one.doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Form1 is Window {
   button1_Click() {
-    Forms.Form2.showDialog()
+    Windows.Form2.showDialog()
     System.print("caller returned")
   }
 }`,
@@ -207,8 +207,8 @@ class Form1 is Form {
     "f_2",
     setCode(
       two.doc,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Form2 is Window {
   button1_Click() {
     System.print("old")
     close()
@@ -267,8 +267,8 @@ export async function closeErrorProbe(mode: "app" | "ide" = "app") {
     "f_1",
     setCode(
       project.forms[0].doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Form1 is Window {
   formUnload() { null.unloadBoom() }
 }`,
     ),
@@ -318,9 +318,9 @@ export async function slowUnloadProbe() {
     "f_1",
     setCode(
       project.forms[0].doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Form {
+class Form1 is Window {
   Form_Unload() { Time.sleep(2600) }
 }`,
     ),
@@ -364,9 +364,9 @@ export async function oneErrorSheetProbe() {
     "f_1",
     setCode(
       project.forms[0].doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Form {
+class Form1 is Window {
   Form_Load() { Timers.every(100) { null.fail() } }
 }`,
     ),
@@ -410,13 +410,13 @@ export async function closingSleepSetup() {
     "f_1",
     setCode(
       one.doc,
-      `import "gui/form" for Form
+      `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Form {
+class Form1 is Window {
   button1_Click() {
     System.print("sleep started")
     Time.sleep(2000)
-    Forms.Form2.show()
+    Windows.Form2.show()
     System.print("opened two")
   }
 }`,
@@ -427,8 +427,8 @@ class Form1 is Form {
     "f_2",
     setCode(
       project.forms[1].doc,
-      `import "gui/form" for Form
-class Form2 is Form {}`,
+      `import "gui/toolkit" for Window
+class Form2 is Window {}`,
     ),
   );
   project = wireByName(project);
@@ -480,8 +480,8 @@ export async function runawayCloseSetup() {
     "f_1",
     setCode(
       one.doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Form1 is Window {
   button1_Click() {
     System.print("runaway started")
     while (true) {}
@@ -529,8 +529,8 @@ export async function idleClickSetup() {
     "f_1",
     setCode(
       one.doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Form1 is Window {
   button1_Click() { System.print("clicked") }
 }`,
     ),
@@ -579,10 +579,10 @@ export async function failingDialogSetup() {
     "f_1",
     setCode(
       one.doc,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Form1 is Window {
   button1_Click() {
-    Forms.Form2.showDialog()
+    Windows.Form2.showDialog()
     System.print("caller returned")
   }
 }`,
@@ -593,8 +593,8 @@ class Form1 is Form {
     "f_2",
     setCode(
       two.doc,
-      `import "gui/form" for Form
-class Form2 is Form {
+      `import "gui/toolkit" for Window
+class Form2 is Window {
   button1_Click() {
     System.print("failing click")
     null.boom()

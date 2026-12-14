@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Signature
   description: "An add-in: signs another project through Wrench's own verbs."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_sig
-forms:
+windows:
   - id: f_sig
-    form:
+    window:
       name: Signature
       width: 340
       height: 196
@@ -105,17 +105,16 @@ forms:
           text: ""
     commands: []
     code: |
-      import "gui/form" for Form
       import "apps" for Wrench
       import "system/dialog" for Dialog
       import "std/time" for Date
-      import "gui/toolkit" for PressSample, Button
+      import "gui/toolkit" for PressSample, Button, Window
 
       // An add-in is any program that works on a Wrench project through Wrench's
       // own verbs: there is nothing to install. Run this, or make it an app, and
       // point it at a project. Each thing it does is one step in that project's
       // History, so Undo takes it back.
-      class Signature is Form {
+      class Signature is Window {
         browseButtonClick(e as PressSample(of Button)) {
           var path = Dialog.openFile({"title": "Sign which project?", "folder": "/Home/Documents"})
           if (path != null) pathText.value = path

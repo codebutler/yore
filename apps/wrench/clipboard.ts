@@ -16,7 +16,7 @@ import {
   validateControlName,
   withDescendants,
   type ControlSpec,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 
 export interface ClipboardPayload {
@@ -26,7 +26,7 @@ export interface ClipboardPayload {
 
 /** The selected controls and everything inside them, in z-order; null when
  *  nothing is selected. */
-export function copyControls(doc: FormDoc, ids: readonly string[]): ClipboardPayload | null {
+export function copyControls(doc: WindowDoc, ids: readonly string[]): ClipboardPayload | null {
   const wanted = new Set(withDescendants(doc.controls, ids));
   const controls = doc.controls.filter((c) => wanted.has(c.id));
   return controls.length ? { kind: "wrench-controls", controls } : null;
@@ -35,7 +35,7 @@ export function copyControls(doc: FormDoc, ids: readonly string[]): ClipboardPay
 /** A pasted control keeps its name when the form can take it; otherwise
  *  it takes the type's next ordinal (`button1` → `button2`). `doc` holds
  *  the controls pasted before it, so one paste never reuses a name twice. */
-export function pasteName(control: Pick<ControlSpec, "name" | "type">, doc: FormDoc): string {
+export function pasteName(control: Pick<ControlSpec, "name" | "type">, doc: WindowDoc): string {
   if (validateControlName(doc, control.name) === null) return control.name;
   return nextName(control.type, doc);
 }
@@ -52,7 +52,7 @@ function rectKey(controls: readonly ControlSpec[]): string {
 
 /** Where these drafts land after the form clamps them. Draft ids must not
  *  collide with controls already on the form. */
-function clampDrafts(doc: FormDoc, drafts: readonly ControlSpec[]): ControlSpec[] {
+function clampDrafts(doc: WindowDoc, drafts: readonly ControlSpec[]): ControlSpec[] {
   const next = applyRects({ ...doc, controls: [...doc.controls, ...drafts] }, drafts);
   const byId = new Map(next.controls.map((c) => [c.id, c]));
   return drafts.map((d) => {
@@ -62,7 +62,7 @@ function clampDrafts(doc: FormDoc, drafts: readonly ControlSpec[]): ControlSpec[
   });
 }
 
-function overlaps(doc: FormDoc, placed: readonly ControlSpec[]): boolean {
+function overlaps(doc: WindowDoc, placed: readonly ControlSpec[]): boolean {
   return placed.some((p) =>
     doc.controls.some((c) => c.type === p.type && c.parent === p.parent && coincides(c, p)),
   );
@@ -73,7 +73,7 @@ function overlaps(doc: FormDoc, placed: readonly ControlSpec[]): boolean {
  * same pixels is not a free cell — keep walking, and when down-right is pinned
  * to the form's edge, walk up-left so a second paste still cascades.
  */
-function cascade(doc: FormDoc, sources: readonly ControlSpec[], step: number): ControlSpec[] {
+function cascade(doc: WindowDoc, sources: readonly ControlSpec[], step: number): ControlSpec[] {
   const origin = clampDrafts(
     doc,
     sources.map((source, index) => ({ ...source, id: `~paste${String(index)}` })),
@@ -104,11 +104,11 @@ function cascade(doc: FormDoc, sources: readonly ControlSpec[], step: number): C
  * edge would fold that step back onto the same pixels.
  */
 export function pasteControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   payload: ClipboardPayload,
   grid = GRID,
   into: string | null = null,
-): { doc: FormDoc; ids: string[] } {
+): { doc: WindowDoc; ids: string[] } {
   // A type this project lacks (a UserControl of another project) is kept:
   // the designer shows it as a placeholder, as a file naming one does.
   const sources = payload.controls;
@@ -163,10 +163,10 @@ export function pasteControls(
 
 /** Copy + paste in one step (Duplicate). */
 export function duplicateControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   grid = GRID,
-): { doc: FormDoc; ids: string[] } {
+): { doc: WindowDoc; ids: string[] } {
   const payload = copyControls(doc, ids);
   if (!payload) return { doc, ids: [] };
   // The copy lands next to its original, in the same container.

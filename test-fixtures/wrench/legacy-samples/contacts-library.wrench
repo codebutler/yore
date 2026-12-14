@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Contacts
   description: Reusable contact search, JSON import/export and directory printing; used by Address Book.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: hidden
         startup: f_try
-forms:
+windows:
   - id: f_try
-    form:
+    window:
       name: Try
       text: Contacts (library)
       width: 280
@@ -27,13 +27,13 @@ forms:
         height: 180
         tabIndex: 0
         binds:
-          items: Contacts.read(Contacts.file).map {|c as Map(of String, Any)| "%(c["name"]) — %(c["phone"])" }.toList
+          items: "Contacts.read(Contacts.file).map {|c as Map(of String, Any)| \"%(c[\"name\"]) — %(c[\"phone\"])\" }.toList"
         props: {}
     commands: []
     code: |
-      import "gui/form" for Form
       // The list's Items formula reads the contact file: this form needs no code.
-      class Try is Form {}
+      import "gui/toolkit" for Window
+      class Try is Window {}
 modules:
   - id: m_contacts
     name: Contacts

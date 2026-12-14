@@ -5,7 +5,7 @@
 // its own place. The run gives the n-th copy of form `f_1` the id `f_1~n`
 // (its Wren builds the copy's own controls, control-source.ts); a test run
 // names a copy's control by the designer's id with the same suffix
-// (`copyObjectId`). The default copy (`Forms.Note`) keeps the designer's ids.
+// (`copyObjectId`). The default copy (`Windows.Note`) keeps the designer's ids.
 
 const SEP = "~";
 

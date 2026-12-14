@@ -24,7 +24,7 @@ import {
   type TestRun,
   type TestRunOptions,
 } from "../../sdk/wren/runtime/test-run.ts";
-import { type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { type WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { runTests } from "../../sdk/wren/runtime/testing/runner.ts";
 import type { TestResult } from "../../sdk/wren/runtime/testing/protocol.ts";
 import { snapshotResourceName } from "../../sdk/wren/runtime/testing/snapshots.ts";
@@ -118,12 +118,12 @@ function loadProject(file: string): ProjectDoc {
 }
 
 /** A one-form sample's form. */
-function load(file: string): FormDoc {
+function load(file: string): WindowDoc {
   return loadProject(file).forms[0].doc;
 }
 
 /** Boot a sample the way runtime.ts does, over an in-memory host. */
-function run(doc: FormDoc | ProjectDoc, opts: TestRunOptions = {}) {
+function run(doc: WindowDoc | ProjectDoc, opts: TestRunOptions = {}) {
   const project: ProjectDoc =
     "forms" in doc ? doc : { ...parseProject(""), forms: [{ id: "f_1", doc }] };
   return startTestRun(project, {
@@ -299,14 +299,14 @@ test("Stopwatch marks Start as default and Reset as cancel in its design", () =>
 async function addressBookLabels(sample: TestRun): Promise<string[]> {
   const before = sample.vm.output().length;
   await sample.vm.interpret(
-    'System.print(Contacts.matching(Forms.Book.rolodex, Forms.Book.search.value).map {|c| c.name.value }.join("\\n"))',
+    'System.print(Contacts.matching(Windows.Book.rolodex, Windows.Book.search.value).map {|c| c.name.value }.join("\\n"))',
     { library: true },
   );
   expect(sample.vm.errors()).toEqual([]);
   const labels = sample.vm.output().slice(before).trim();
   const rows = labels ? labels.split("\n") : [];
   const countStart = sample.vm.output().length;
-  await sample.vm.interpret("System.print(Forms.Book.contacts.visibleRowIds().count)", {
+  await sample.vm.interpret("System.print(Windows.Book.contacts.visibleRowIds().count)", {
     library: true,
   });
   expect(Number(sample.vm.output().slice(countStart).trim())).toBe(rows.length);
@@ -346,7 +346,7 @@ describe("Address Book: Store", () => {
       // linked Selected lets go of it, as every list's does when its item
       // leaves (the Store's selection is what Selected links), so Delete
       // is off until a row is picked again.
-      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value)", {
+      await sample.vm.interpret("System.print(Windows.Book.rolodex.selection.value)", {
         library: true,
       });
       expect(sample.vm.output().trim().split("\n").at(-1)).toBe("null");
@@ -375,7 +375,7 @@ describe("Address Book: Store", () => {
           reset: { label: string } | null;
         };
       expect(timeline().steps.map((s) => s.label)).toEqual(["Add", "Edit contact"]);
-      await sample.vm.interpret("Forms.Book.rolodex.history.undo()", { library: true });
+      await sample.vm.interpret("Windows.Book.rolodex.history.undo()", { library: true });
       await sample.settled();
       expect(sample.vm.errors()).toEqual([]);
       expect(timeline().position).toBe(1);
@@ -565,7 +565,7 @@ test("Tetris can pause while its synthesizer is still opening", async () => {
   const code = `${form.doc.code.replace("Audio.synth()", "MusicTest.synth()")}
 class MusicTest {
   static synth() {
-    Forms.Tetris.togglePause_()
+    Windows.Tetris.togglePause_()
     return FakeSynth.new()
   }
 }
@@ -720,8 +720,8 @@ describe("Star Rating", () => {
     const project = loadProject("star-rating.wrench");
     const form = project.forms[0];
     const code = form.doc.code.replace(
-      "class Form1 is Form {",
-      `class Form1 is Form {
+      "class Form1 is Window {",
+      `class Form1 is Window {
   onLoad(e) {
     food.visible = false
     service.enabled = false
@@ -765,10 +765,10 @@ describe("Star Rating", () => {
     const project = loadProject("star-rating.wrench");
     const rating = project.userControls[0];
     const loads = (name: string) => `import "system/dialog" for Dialog
-import "gui/form" for FormLoadEvent
+import "gui/toolkit" for Window, WindowLoadEvent
 
-class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
-  onLoad(e as FormLoadEvent) { Dialog.alert("${name}") }
+class ${name} is ${name === "Form1" ? "Window" : "UserControl"} {
+  onLoad(e as WindowLoadEvent) { Dialog.alert("${name}") }
 }
 `;
     const pair = {
@@ -798,7 +798,7 @@ class ${name} is ${name === "Form1" ? "Form" : "UserControl"} {
               ...form.doc.controls,
               { ...form.doc.controls[1], id: "c_pair", type: "Pair", name: "pair", y: 120 },
             ],
-            code: `import "gui/form" for Form\n${loads("Form1")}`,
+            code: loads("Form1"),
           },
         },
       ],
@@ -939,14 +939,14 @@ describe("Drag and Drop", () => {
     expect(dragging(sample.widget("basket"))).toBe(false);
     expect(sample.get("basket", "dragData")).toBe(null);
     // The note, dropped on the form at 300,250 and then on the Basket at 10,10.
-    await sample.fire("Form", "Drop", from("sticker"));
+    await sample.fire("Window", "Drop", from("sticker"));
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([245, 235]);
     await sample.fire("basket", "Drop", { ...from("sticker"), x: 10, y: 10 });
     expect([sample.get("sticker", "left"), sample.get("sticker", "top")]).toEqual([145, 33]);
     expect(listed("basket")).toBe("Banana");
     // Files from Filer: on the form and on the Files list.
     const files = (paths: string[]) => ({ x: 1, y: 1, dragSource: null, data: null, paths });
-    await sample.fire("Form", "Drop", files(["/Home/Documents/a.txt", "/Home/b.png"]));
+    await sample.fire("Window", "Drop", files(["/Home/Documents/a.txt", "/Home/b.png"]));
     expect(listed("files")).toBe("/Home/Documents/a.txt\n/Home/b.png");
     expect(sample.get("status", "text")).toBe("2 files dropped");
     await sample.fire("files", "Drop", files(["/Home/c.txt"]));
@@ -1261,7 +1261,7 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     expect(sample.get("status", "text")).toBe("12 contacts · 4 note words");
     // The Edit popup (a right-click) holds editUpper/editLower; each runs the
     // shared `convert` handler, which tells them apart by `e.command.tag`.
-    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    await sample.fire("Window", "MouseUp", { button: "right", x: 20, y: 20 });
     const [, popup] = requiredFixtureValue(
       sample.popups.at(-1),
       "Address Book: search notes, cancel/edit dialog, import/export and multipage printing requires sample.popups.at(-1)",
@@ -1269,7 +1269,7 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     expect(popup.items().map((m) => m.getText())).toEqual(["UPPERCASE", "lowercase"]);
     const notes = async () => {
       sample.vm.reset();
-      await sample.vm.interpret("System.print(Forms.Book.rolodex.selection.value.notes.value)", {
+      await sample.vm.interpret("System.print(Windows.Book.rolodex.selection.value.notes.value)", {
         library: true,
       });
       return sample.vm.output().trim();
@@ -1277,7 +1277,7 @@ test("Address Book: search notes, cancel/edit dialog, import/export and multipag
     expect(await notes()).toBe("Dinner friend and programmer");
     await sample.menu("UPPERCASE");
     expect(await notes()).toBe("DINNER FRIEND AND PROGRAMMER");
-    await sample.fire("Form", "MouseUp", { button: "right", x: 20, y: 20 });
+    await sample.fire("Window", "MouseUp", { button: "right", x: 20, y: 20 });
     await sample.menu("lowercase");
     expect(await notes()).toBe("dinner friend and programmer");
     await sample.command("fileSave");
@@ -1369,9 +1369,9 @@ test("Tasks sharing crosses form/code and leaving restores the guest's local lis
   try {
     await host.input("entry", "Milk");
     await host.fire("entry", "KeyDown", { key: "Enter" });
-    await host.vm.interpret("Forms.TasksForm.model.value.host()", { library: true });
+    await host.vm.interpret("Windows.TasksForm.model.value.host()", { library: true });
     host.vm.reset();
-    await host.vm.interpret("System.print(Forms.TasksForm.model.value.sharing.value.invite)", {
+    await host.vm.interpret("System.print(Windows.TasksForm.model.value.sharing.value.invite)", {
       library: true,
     });
     const invite = host.vm.output().trim();
@@ -1514,7 +1514,7 @@ test("Klondike draw option changes stock draws and keeps the deal intact", async
   try {
     const counts = async () => {
       const before = sample.vm.output().length;
-      await sample.vm.interpret("System.print(Forms.Solitaire.stockCounts())", { library: true });
+      await sample.vm.interpret("System.print(Windows.Solitaire.stockCounts())", { library: true });
       return sample.vm.output().slice(before).trim();
     };
     const clickStock = async () => {
@@ -1588,7 +1588,9 @@ test("Solitaire hints do not cycle cards between equivalent piles", async () => 
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
     const before = sample.vm.output().length;
-    await sample.vm.interpret("System.print(Forms.Solitaire.auditHintCycle())", { library: true });
+    await sample.vm.interpret("System.print(Windows.Solitaire.auditHintCycle())", {
+      library: true,
+    });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
@@ -1630,7 +1632,7 @@ test("a delayed first canvas frame still starts the Solitaire deal animation", a
   try {
     const motion = async () => {
       const before = sample.vm.output().length;
-      await sample.vm.interpret("System.print(Forms.Solitaire.firstDealMotion())", {
+      await sample.vm.interpret("System.print(Windows.Solitaire.firstDealMotion())", {
         library: true,
       });
       return sample.vm.output().slice(before).trim();
@@ -1699,7 +1701,7 @@ test("generated Klondike deals can win with draw one and draw three", async () =
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
     const before = sample.vm.output().length;
-    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeals())", { library: true });
+    await sample.vm.interpret("System.print(Windows.Solitaire.auditDeals())", { library: true });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
@@ -1760,7 +1762,7 @@ test("Solitaire reports proven dead ends without hiding possible moves", async (
   const sample = await run(project, sampleOptions("solitaire.wrench"));
   try {
     const before = sample.vm.output().length;
-    await sample.vm.interpret("System.print(Forms.Solitaire.auditDeadEnds())", { library: true });
+    await sample.vm.interpret("System.print(Windows.Solitaire.auditDeadEnds())", { library: true });
     expect(sample.vm.output().slice(before).trim()).toBe("true");
     expect(sample.vm.errors()).toEqual([]);
   } finally {
@@ -1780,10 +1782,10 @@ test("Card Table paints dragged cards last and releases from the pointer positio
           ...form.doc,
           form: { ...form.doc.form, handlers: { Load: "formLoad" } },
           controls: form.doc.controls.filter((c) => c.name === "board"),
-          code: `import "gui/form" for Form
+          code: `import "gui/toolkit" for Window
 import "gui/pictures" for CanvasPaintEvent
 import "@libraries/Card Table.wrench" for CardTable
-class Solitaire is Form {
+class Solitaire is Window {
   _table as Any
   formLoad(e as Any) {
     _table = CardTable.new(board, 780, 636)

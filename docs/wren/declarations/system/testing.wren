@@ -18,15 +18,15 @@ record IncomingLetter {
   kind as String or Null
 }
 
-// Starts the project under test and opens its forms.
+// Starts the project under test and opens its windows.
 class TestRun {
-  // Starts the project at its startup form and answers that form; in one
-  // test, the same form again.
-  static start() as TestForm
+  // Starts the project at its startup window and answers that window; in one
+  // test, the same window again.
+  static start() as TestWindow
 
-  // Starts the project with the form named `form` as its startup form and
+  // Starts the project with the window named `name` as its startup window and
   // answers it.
-  static open(form as String) as TestForm
+  static open(name as String) as TestWindow
 
   // Starts a terminal project's Main.run(), waits until it asks for input or
   // ends, and answers its terminal; in one test, the same running program
@@ -34,8 +34,8 @@ class TestRun {
   static terminal() as FakeTerminal
 }
 
-// One form of the running program, as a test reads and drives it.
-class TestForm {
+// One window of the running program, as a test reads and drives it.
+class TestWindow {
   // The form's name.
   name as String // read-only
 
@@ -148,9 +148,9 @@ class TestFrame {
 // Picture snapshots: what a Canvas draws, or a form's Canvases and Shapes,
 // compared with a picture the project keeps.
 class Snapshot {
-  // A snapshot of a Canvas's frame (`TestForm.paint`) or of a form's
+  // A snapshot of a Canvas's frame (`TestWindow.paint`) or of a window's
   // background, Canvases and Shapes, to compare with `matches`.
-  static of(target as TestForm or TestFrame) as SnapshotMatch
+  static of(target as TestWindow or TestFrame) as SnapshotMatch
 }
 
 // A picture a test compares with a stored snapshot (`Snapshot.of`).
@@ -163,12 +163,12 @@ class SnapshotMatch {
 
 // The running program a form belongs to.
 class TestApp {
-  // Shows the form named `form` in the running program and answers it.
-  open(form as String) as TestForm
+  // Shows the window named `window` in the running program and answers it.
+  open(name as String) as TestWindow
 }
 
-// The steps a test gives for a dialog form the program will show
-// (`TestForm.nextDialog`).
+// The steps a test gives for a dialog window the program will show
+// (`TestWindow.nextDialog`).
 class TestDialog {
   // Types text into the dialog's named control, replacing what it held, as
   // pasting it would.

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Analog Clock
   description: A Canvas's Paint event draws the face; a Timer moves the hands.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: AnalogClock
       text: Analog Clock
       width: 280
@@ -48,16 +48,16 @@ forms:
           textAlign: center
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "std/color" for Color
       import "std/timers" for Timers
       import "std/time" for Date
       import "gui/drawing" for Paint, Painter
       import "gui/pictures" for CanvasPaintEvent, Canvas
 
-      class AnalogClock is Form {
+      class AnalogClock is Window {
         // A timer asks the face to repaint once a second; Paint draws it all.
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           Timers.every(1000) { face.refresh() }
         }
 

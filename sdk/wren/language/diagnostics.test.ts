@@ -45,7 +45,7 @@ function script(
       ...(wrench
         ? {
             classMembers: (name: string) =>
-              new RegExp(`class ${name} is Form\\b`).test(source) ? formRunMembers() : [],
+              new RegExp(`class ${name} is Window\\b`).test(source) ? formRunMembers() : [],
           }
         : {}),
     },
@@ -341,11 +341,11 @@ describe("a runtime-added member hides the class's own", () => {
       units: () => [
         {
           id: "f",
-          source: `class Form1 {\n  construct new() {}\n  button1 { 1 }\n  other { button1 }\n}\n`,
+          source: `class Window1 {\n  construct new() {}\n  button1 { 1 }\n  other { button1 }\n}\n`,
         },
       ],
       classMembers: (name) =>
-        name === "Form1"
+        name === "Window1"
           ? [
               {
                 name: "button1",
@@ -360,7 +360,7 @@ describe("a runtime-added member hides the class's own", () => {
     };
     const svc = createWrenLanguageService({ library: () => library, provider });
     expect(brief(svc.diagnostics("f"))).toEqual([
-      "3:3-10 hidden-member button1 is a Button on Form1; this member is hidden by it and never runs.",
+      "3:3-10 hidden-member button1 is a Button on Window1; this member is hidden by it and never runs.",
     ]);
   });
 });

@@ -174,11 +174,11 @@ function crossFormProject(fail: boolean): ProjectDoc {
   };
   main = setCode(
     main,
-    `import "gui/form" for Form
+    `import "gui/toolkit" for Window
 import "std/timers" for Timers
 import "system/dialog" for Dialog
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
   timerEnabled { _timer.enabled }
   changed(e) {
     System.print("handler-before")
@@ -199,9 +199,9 @@ class Form1 is Form {
     "f_2",
     setCode(
       detail,
-      `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { _main = Forms.Form1 }
+      `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { _main = Windows.Window1 }
   fire_Click() {
     System.print("caller-before")
     _main.part.fire()
@@ -220,17 +220,18 @@ test("a cross-form custom raise waits synchronously, parents its dialog and owns
   const presentations = spyOn(system, "presentTransient");
   try {
     await run.until(
-      () => run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Form1"),
+      () =>
+        run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Window1"),
     );
-    run.handle.evaluate("Forms.Form2.show()");
-    await run.until(() => system.windows().some((w) => w.getTitle() === "Form2"));
+    run.handle.evaluate("Windows.Window2.show()");
+    await run.until(() => system.windows().some((w) => w.getTitle() === "Window2"));
     const main = strictFixture(
-      system.windows().find((w) => w.getTitle() === "Form1"),
-      'expected system.windows().find((w) => w.getTitle() === "Form1")',
+      system.windows().find((w) => w.getTitle() === "Window1"),
+      'expected system.windows().find((w) => w.getTitle() === "Window1")',
     );
     const detail = strictFixture(
-      system.windows().find((w) => w.getTitle() === "Form2"),
-      'expected system.windows().find((w) => w.getTitle() === "Form2")',
+      system.windows().find((w) => w.getTitle() === "Window2"),
+      'expected system.windows().find((w) => w.getTitle() === "Window2")',
     );
     strictFixture(buttons(detail)[0], "expected buttons(detail)[0]").activate();
     await run.until(() => presentations.mock.calls.length > 0);
@@ -254,12 +255,12 @@ test("a cross-form custom raise waits synchronously, parents its dialog and owns
       "handler-after",
       "caller-after",
     ]);
-    run.handle.evaluate("System.print(Forms.Form2.timerEnabled)");
+    run.handle.evaluate("System.print(Windows.Window2.timerEnabled)");
     await run.until(() => run.printed.includes("true"));
-    run.handle.evaluate("Forms.Form1.close()");
+    run.handle.evaluate("Windows.Window1.close()");
     await run.until(() => main.lifecycle === "disposed");
     expect(detail.lifecycle).toBe("mounted");
-    run.handle.evaluate("System.print(Forms.Form2.timerEnabled)");
+    run.handle.evaluate("System.print(Windows.Window2.timerEnabled)");
     await run.until(() => run.printed.includes("false"));
     expect(run.output.filter((e) => e.kind === "error")).toEqual([]);
   } finally {
@@ -276,21 +277,21 @@ test.each(["app", "ide"] as const)(
     try {
       await run.until(
         () =>
-          run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Form1"),
+          run.printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Window1"),
       );
-      run.handle.evaluate("Forms.Form2.show()");
-      await run.until(() => system.windows().some((w) => w.getTitle() === "Form2"));
-      run.handle.evaluate("Forms.Form2.caught()");
+      run.handle.evaluate("Windows.Window2.show()");
+      await run.until(() => system.windows().some((w) => w.getTitle() === "Window2"));
+      run.handle.evaluate("Windows.Window2.caught()");
       await run.until(() => run.printed.includes("custom failure"));
       expect(run.output.filter((e) => e.kind === "error")).toEqual([]);
       expect(presentations.mock.calls).toHaveLength(0);
       const main = strictFixture(
-        system.windows().find((w) => w.getTitle() === "Form1"),
-        'expected system.windows().find((w) => w.getTitle() === "Form1")',
+        system.windows().find((w) => w.getTitle() === "Window1"),
+        'expected system.windows().find((w) => w.getTitle() === "Window1")',
       );
       const detail = strictFixture(
-        system.windows().find((w) => w.getTitle() === "Form2"),
-        'expected system.windows().find((w) => w.getTitle() === "Form2")',
+        system.windows().find((w) => w.getTitle() === "Window2"),
+        'expected system.windows().find((w) => w.getTitle() === "Window2")',
       );
       strictFixture(buttons(detail)[0], "expected buttons(detail)[0]").activate();
       await run.until(() => presentations.mock.calls.length > 0);
@@ -327,10 +328,10 @@ test("a nested dialog event failure stays on Detail with the original user trace
     "f_1",
     setCode(
       strictFixture(p.forms[0], "expected p.forms[0]").doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
-  dialog() { Forms.Form2.showDialog() }
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
+  dialog() { Windows.Window2.showDialog() }
 }`,
     ),
   );
@@ -343,9 +344,9 @@ class Form1 is Form {
     "f_2",
     setCode(
       detail.doc,
-      `import "gui/form" for Form
-class Form2 is Form {
-  Form_Load() { System.print("detail-ready") }
+      `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Load() { System.print("detail-ready") }
   button1_Click() {
     Fiber.abort("detail exploded")
   }
@@ -380,16 +381,17 @@ class Form2 is Form {
   };
   try {
     await until(
-      () => printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Form1"),
+      () => printed.includes("ready") && system.windows().some((w) => w.getTitle() === "Window1"),
     );
-    handle.evaluate("Forms.Form1.dialog()");
+    handle.evaluate("Windows.Window1.dialog()");
     await until(
       () =>
-        printed.includes("detail-ready") && system.windows().some((w) => w.getTitle() === "Form2"),
+        printed.includes("detail-ready") &&
+        system.windows().some((w) => w.getTitle() === "Window2"),
     );
     const detailWindow = strictFixture(
-      system.windows().find((w) => w.getTitle() === "Form2"),
-      'expected system.windows().find((w) => w.getTitle() === "Form2")',
+      system.windows().find((w) => w.getTitle() === "Window2"),
+      'expected system.windows().find((w) => w.getTitle() === "Window2")',
     );
     strictFixture(buttons(detailWindow)[0], "expected buttons(detailWindow)[0]").activate();
     await until(() =>

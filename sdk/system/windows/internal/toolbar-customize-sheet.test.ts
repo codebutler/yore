@@ -20,6 +20,8 @@ import type { AppRuntime } from "../../apps/internal/app-runtime.ts";
 import { bindWindowMounts } from "../mount.ts";
 import { customizeToolbar } from "../toolbar.ts";
 import { createDesktopWindowMounts, type BrowserWindowMounts } from "./browser-window-mounts.ts";
+import { createMountedWindowHost } from "./mounted-window-host.ts";
+import { memoryWidgetState } from "../../../gui/internal/host-services.ts";
 import { bindDesktopWindowSystem } from "./desktop-window-binding.ts";
 import { DesktopWindowSystem } from "./desktop-window-system.ts";
 import { environmentRootHost } from "./semantic-window-mounts.ts";
@@ -71,7 +73,9 @@ function focus(renderer: RecordingRenderer, id: WidgetId, focused: boolean) {
 }
 
 async function desktop() {
-  const host = recordingWindowEnvironment(1024, 720);
+  const host = recordingWindowEnvironment(1024, 720, {
+    host: { windows: createMountedWindowHost(), widgetState: memoryWidgetState() },
+  });
   const system = new DesktopWindowSystem(host.scheduler, {
     windowsChanged() {},
     windowOpened() {},
@@ -126,18 +130,28 @@ test("Enter in the well appends the item instead of pressing Done", async () => 
     void sheet.closed.then(() => (closed = true));
     // The sheet's own focus lands on the well.
     await settle(d.host.scheduler);
+    const sheetMount = requireFixture(
+      d.host.renderer.mounts.find(
+        (m) =>
+          m.root.kind === "application-window" && m.root.id !== d.host.renderer.mounts[0]?.root.id,
+      ),
+      "expected sheet mount",
+    );
+    const sheetInputs = sheetMount.inputs;
+    sheetInputs.observeFocus({ id: customizer.well.id, focused: true });
     focus(d.host.renderer, customizer.well.id, true);
     expect(customizer.wellFocused()).toBe(true);
 
     customizer.selectWell("copy");
-    d.host.keyboard.dispatch(enter());
+    sheetInputs.key(enter());
     await Promise.resolve();
     expect(d.parent.toolbarEntries()).toEqual(["bold", "copy"]);
     expect(closed).toBe(false);
 
     // Off the well, Enter is the dialog's again: Done.
+    sheetInputs.observeFocus({ id: customizer.well.id, focused: false });
     focus(d.host.renderer, customizer.well.id, false);
-    d.host.keyboard.dispatch(enter());
+    sheetInputs.key(enter());
     await sheet.closed;
     expect(closed).toBe(true);
     expect(d.parent.toolbarEntries()).toEqual(["bold", "copy"]);
@@ -233,7 +247,14 @@ test("customizeToolbar resolves when its sheet closes with Done", async () => {
     const done = customizeToolbar(d.parent, model).then(() => (closed = true));
     await settle(d.host.scheduler);
     expect(closed).toBe(false);
-    d.host.keyboard.dispatch(enter());
+    const sheetInputs = requireFixture(
+      d.host.renderer.mounts.find(
+        (m) =>
+          m.root.kind === "application-window" && m.root.id !== d.host.renderer.mounts[0]?.root.id,
+      ),
+      "expected sheet mount",
+    ).inputs;
+    sheetInputs.key(enter());
     await done;
     expect(closed).toBe(true);
   } finally {

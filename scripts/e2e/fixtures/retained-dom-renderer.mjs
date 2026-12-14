@@ -81,14 +81,14 @@ export function mountDomWindowFocusContract() {
   field.onFocusEvent((event) => {
     if (!event.focused && reenter) {
       reenter = false;
-      root.setVisibility(true);
+      root.visible(true);
       mounted.flush();
       field.focus(true);
     }
   });
   const environment = createDomUiEnvironment(host);
   mounted = environment.mount(root);
-  root.setVisibility(true);
+  root.visible(true);
   mounted.flush();
   const frame = host.querySelector(".yore-window");
   const body = frame?.querySelector(".yore-window-body");
@@ -116,11 +116,11 @@ export function mountDomWindowFocusContract() {
       bodyInert: body.inert,
     }),
     hide: () => {
-      root.setVisibility(false);
+      root.visible(false);
       flush();
     },
     show: () => {
-      root.setVisibility(true);
+      root.visible(true);
       flush();
     },
     minimize: () => {
@@ -149,7 +149,7 @@ export function mountDomWindowFocusContract() {
     },
     hideAndReenter: () => {
       reenter = true;
-      root.setVisibility(false);
+      root.visible(false);
       flush();
     },
     dispose: () => {
@@ -192,7 +192,7 @@ export function mountDomWindowLegacyReleaseContract() {
     state.cancels++;
     if (mode === "throw") throw injectedError;
     if (mode === "reenter") {
-      root.setVisibility(true);
+      root.visible(true);
       mounted.flush();
       // A replacement stream starts during cancellation of the old stream.
       // The browser pointer is still down, so this exercises real capture.
@@ -221,7 +221,7 @@ export function mountDomWindowLegacyReleaseContract() {
     cancelAndReenter() {
       mode = "reenter";
       const before = system.frameStateRevision();
-      root.setVisibility(false);
+      root.visible(false);
       mounted.flush();
       return {
         before,
@@ -234,7 +234,7 @@ export function mountDomWindowLegacyReleaseContract() {
       /** @type {unknown} */
       let originalError;
       try {
-        root.setVisibility(false);
+        root.visible(false);
         mounted.flush();
       } catch (error) {
         originalError = error;
@@ -253,7 +253,7 @@ export function mountDomWindowLegacyReleaseContract() {
     },
     show() {
       mode = "none";
-      root.setVisibility(true);
+      root.visible(true);
       mounted.flush();
     },
     dispose() {

@@ -396,7 +396,7 @@ test("a plain-key chord yields to a focused slider's arrows", () => {
     }),
   );
   environment.mount(win);
-  win.setVisibility(true);
+  win.visible(true);
   const inputs = renderer.mounts[0].inputs;
   const key = () =>
     keyboard.dispatch({
@@ -433,7 +433,7 @@ test("with nothing inside focused, the window's frame runs the commands", () => 
   let runs = 0;
   win.addCommand(new Command("go", "Go").shortcut("f5").onRun(() => void runs++));
   environment.mount(win);
-  win.setVisibility(true);
+  win.visible(true);
   windowSystem(win).selectInputLead(true);
   const f5 = () =>
     keyboard.dispatch({
@@ -501,7 +501,7 @@ test("a command and Window.onKey on one chord: the command runs once, onKey neve
     unfocusedHeard.push(key.key);
   });
   environment.mount(win);
-  win.setVisibility(true);
+  win.visible(true);
   windowSystem(win).selectInputLead(true);
   keyboard.dispatch({
     kind: "down",
@@ -536,8 +536,8 @@ test("a group lead fallback runs its command before onKey, exactly once", () => 
   member.onKey(() => void order.push("member key"));
   environment.mount(lead);
   environment.mount(member);
-  lead.setVisibility(true);
-  member.setVisibility(true);
+  lead.visible(true);
+  member.visible(true);
   windowSystem(member).selectInputLead(true, lead);
   const f5 = () =>
     keyboard.dispatch({

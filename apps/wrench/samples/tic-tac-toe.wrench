@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Tic-Tac-Toe
   description: Play on one desktop or host and join a YoreLink game with the same board.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Match
       text: Tic-Tac-Toe
       width: 300
@@ -307,24 +307,23 @@ forms:
           text: Local Game
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
       import "net/yorelink" for YoreLink, Session, SharedMap, SharedMapChange, SessionMembersChangeEvent, SessionStatus, SessionMember
       import "std/color" for Color
-      import "gui/toolkit" for PressSample, Button, Text
+      import "gui/toolkit" for PressSample, Button, Text, Window, WindowLoadEvent
 
       // Two desktops, one board. Host starts a YoreLink session and puts its
       // invite in the box: send it to a friend (a Buzz line, a letter), who
       // pastes it and presses Join. The host plays X and moves first; the
       // guest plays O. The board is the session's shared map "board", one
       // key per taken cell, and both sides redraw whenever it changes.
-      class Match is Form {
+      class Match is Window {
         _session as Session or Null
         _board as Map(of String, String) or SharedMap
         _me as String or Null
         _starting as Bool
         _generation as Num
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _session = null
           _board = {}
           _me = null

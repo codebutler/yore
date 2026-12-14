@@ -59,7 +59,6 @@ import {
   type ServiceDatabaseName,
   type ServiceStoreName,
 } from "../../../../platform/service-storage-host.ts";
-import type { CustomDialog } from "../../../dialog.ts";
 import { registerMainWorkerPreviewProvider } from "../../../mail/internal/preview-transport.ts";
 import type { Window } from "../../../../gui/internal/widgets/window.ts";
 import type { WidgetId, WidgetNode } from "../../../../gui/widget-kernel.ts";
@@ -89,17 +88,10 @@ import type { SavedPermission } from "../../../scripting/internal/permissions.ts
 import type { Notification, ProgressNotification, ProgressUpdate } from "../../../notify.ts";
 import { hasDesktopWindowSystem } from "../../../windows/internal/desktop-window-binding.ts";
 
-export interface EmbeddedShadowHandle {
-  readonly root: WidgetNode;
-  resolveNode(workerId: WidgetId): WidgetNode | null;
-  dispose(): void;
-}
-
 export interface WorkerServiceHandlerContext {
   readonly resolveWindow: (ref: WindowRef) => Window | null;
   readonly resolveWindowRef: (win: Window) => WindowRef | null;
   readonly resolveWidget: (windowRef: WindowRef, widgetId: WidgetId) => WidgetNode | null;
-  readonly mountEmbeddedShadow: (ref: WindowRef, contentId: WidgetId) => EmbeddedShadowHandle;
   readonly mountWorkerPreview: (slot: WidgetNode, kind: string, envelope: unknown) => () => void;
   readonly showWindow: (ref: WindowRef) => void;
   readonly hideWindow: (ref: WindowRef) => void;
@@ -345,11 +337,6 @@ export function createWorkerServiceHandlers(
 
   // Owned notifications: dismissed when the worker exits.
   const notifications = new Map<number, Notification | ProgressNotification>();
-  const customDialogs = new Map<number, CustomDialog>();
-  const pendingCustomShadows = new Map<
-    WindowRef,
-    ReturnType<WorkerServiceHandlerContext["mountEmbeddedShadow"]>
-  >();
   const ownedTrayIds = new Set<string>();
   const registeredPreviewCleanups: Array<() => void> = [];
   let nextMountedPreviewId = 0;
@@ -513,55 +500,6 @@ export function createWorkerServiceHandlers(
     "dialog.prompt": async (message, opts) => {
       const { promptDialog } = await import("../../../dialog.ts");
       return promptDialog(message as string, resolveDialogOpts(opts, ctx.resolveWindow));
-    },
-    "dialog.color": async (colorStr, opts) => {
-      const { colorDialog } = await import("../../../dialog.ts");
-      const initial = typeof colorStr === "string" ? (Color.parse(colorStr) ?? null) : null;
-      const picked = await colorDialog(initial, resolveDialogOpts(opts, ctx.resolveWindow));
-      return picked ? picked.toString() : null;
-    },
-    "dialog.prepareCustom": (bodyRef, bodyContentId) => {
-      const ref = bodyRef as WindowRef;
-      const prev = pendingCustomShadows.get(ref);
-      if (prev) prev.dispose();
-      pendingCustomShadows.set(ref, ctx.mountEmbeddedShadow(ref, bodyContentId as WidgetId));
-    },
-    "dialog.custom": (dialogId, bodyRef, bodyContentId, initialFocusId, opts) => {
-      const id = dialogId as number;
-      const ref = bodyRef as WindowRef;
-      const shadow =
-        pendingCustomShadows.get(ref) ?? ctx.mountEmbeddedShadow(ref, bodyContentId as WidgetId);
-      pendingCustomShadows.delete(ref);
-      return (async () => {
-        try {
-          const { customDialog } = await import("../../../dialog.ts");
-          const resolved = resolveDialogOpts(opts, ctx.resolveWindow);
-          const focusNode =
-            typeof initialFocusId === "number"
-              ? shadow.resolveNode(initialFocusId as WidgetId)
-              : null;
-          const dialog = customDialog({
-            ...resolved,
-            body: shadow.root,
-            ...(focusNode ? { initialFocus: focusNode } : {}),
-          });
-          customDialogs.set(id, dialog);
-          try {
-            return await dialog.result();
-          } finally {
-            customDialogs.delete(id);
-          }
-        } finally {
-          shadow.dispose();
-        }
-      })();
-    },
-    "dialog.customAction": (dialogId, action, value) => {
-      const dialog = customDialogs.get(dialogId as number);
-      if (!dialog) return;
-      if (action === "setPrimaryEnabled") dialog.setPrimaryEnabled(Boolean(value));
-      else if (action === "accept") dialog.accept();
-      else if (action === "dismiss") dialog.dismiss();
     },
     "dialog.openFile": async (opts) => {
       const { openFileDialog } = await import("../../../dialog.ts");
@@ -960,6 +898,14 @@ export function createWorkerServiceHandlers(
     "windows.destroyGroup": async (ref, opts) => {
       const win = ctx.resolveWindow(ref as WindowRef);
       if (!win) return;
+      const { closeWindowPresentation, hasWindowPresentation } =
+        await import("../../../windows/internal/window-presentation-state.ts");
+      if (hasWindowPresentation(win)) {
+        await closeWindowPresentation(win).catch(() => {
+          win.dispose();
+        });
+        return;
+      }
       if (!hasDesktopWindowSystem()) {
         await ctx.closeWindow(ref as WindowRef);
         return;
@@ -1494,22 +1440,6 @@ export function createWorkerServiceHandlers(
         }
       }
       mountedPreviews.clear();
-      for (const dialog of customDialogs.values()) {
-        try {
-          dialog.dismiss();
-        } catch {
-          /* Best-effort teardown. */
-        }
-      }
-      customDialogs.clear();
-      for (const shadow of pendingCustomShadows.values()) {
-        try {
-          shadow.dispose();
-        } catch {
-          /* Best-effort teardown. */
-        }
-      }
-      pendingCustomShadows.clear();
       if (ownedTrayIds.size > 0) {
         const ids = [...ownedTrayIds];
         ownedTrayIds.clear();

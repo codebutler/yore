@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Solitaire
   description: Klondike, FreeCell, Spider and Pyramid on the shared Card Table Library.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: game
         startup: f_game
-forms:
+windows:
   - id: f_game
-    form:
+    window:
       name: Solitaire
       width: 780
       height: 670
@@ -181,16 +181,15 @@ forms:
           padX: 8
     commands: []
     code: |
-      import "gui/form" for Form
       import "gui/pictures" for CanvasPaintEvent
-      import "gui/toolkit" for KeySample, Toolkit, Box, Text
+      import "gui/toolkit" for KeySample, Toolkit, Box, Text, Window
       import "system/prefs" for Prefs
       import "system/notify" for Notify
       import "std/timers" for Timers
       import "random" for Random
       import "@libraries/Card Table.wrench" for CardTable, PlayingCards, CardHistory
 
-      class Solitaire is Form {
+      class Solitaire is Window {
         _random as Any
         _history as Any
         _mode as Any

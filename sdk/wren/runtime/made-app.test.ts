@@ -181,10 +181,10 @@ describe("made app lifecycle", () => {
   });
 
   test("a run that never started says why, then quits", async () => {
-    const h = harness({ endAtStart: "Compile error (Form1, line 3): Expect ')'." });
+    const h = harness({ endAtStart: "Compile error (Window1, line 3): Expect ')'." });
     await h.app.show();
     await flush();
-    expect(h.log).toEqual(["alert:Compile error (Form1, line 3): Expect ')'.", "quit"]);
+    expect(h.log).toEqual(["alert:Compile error (Window1, line 3): Expect ')'.", "quit"]);
   });
 
   test("after it quits, the next launch starts a fresh run", async () => {

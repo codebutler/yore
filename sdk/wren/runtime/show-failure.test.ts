@@ -94,7 +94,7 @@ function project(code1: string, code2: string): ProjectDoc {
   return wireByName(p);
 }
 
-/** Run `p`, then `line` once Form1 is up; what the run printed by `until`. */
+/** Run `p`, then `line` once Window1 is up; what the run printed by `until`. */
 async function run(p: ProjectDoc, line: string, until: string): Promise<string[]> {
   const printed: string[] = [];
   const output: RunOutput[] = [];
@@ -136,22 +136,22 @@ describe("a show that fails", () => {
   test("a form whose toolkit Load failed is closed: the next show loads a fresh copy", async () => {
     const printed = await run(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
   probe() {
-    var first = Fiber.new { Forms.Form2.show() }
+    var first = Fiber.new { Windows.Window2.show() }
     first.try()
     System.print("first failed: %(first.error != null)")
-    Forms.Form2.show()
+    Windows.Window2.show()
     System.print("second")
   }
 }
 `,
-        `import "gui/form" for Form
+        `import "gui/toolkit" for Window
 var Loads = 0
-class Form2 is Form {
-  Form_Load() {
+class Window2 is Window {
+  Window_Load() {
     Loads = Loads + 1
     System.print("load %(Loads)")
     if (Loads == 1) Fiber.abort("boom")
@@ -159,7 +159,7 @@ class Form2 is Form {
 }
 `,
       ),
-      "Forms.Form1.probe()",
+      "Windows.Window1.probe()",
       "second",
     );
     expect(printed).toEqual(["load 1", "first failed: true", "load 2", "second"]);
@@ -168,26 +168,26 @@ class Form2 is Form {
   test("a show refused for another reason leaves the form loaded", async () => {
     const printed = await run(
       project(
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
   probe() {
-    Forms.Form2.show()
-    var asking = Fiber.new { Forms.Form2.showDialog() }
+    Windows.Window2.show()
+    var asking = Fiber.new { Windows.Window2.showDialog() }
     asking.try()
     System.print(asking.error)
-    System.print("visible %(Forms.Form2.visible)")
+    System.print("visible %(Windows.Window2.visible)")
     System.print("done")
   }
 }
 `,
-        `import "gui/form" for Form
-class Form2 is Form {
-  Form_Unload() { System.print("unload") }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  Window_Unload() { System.print("unload") }
 }
 `,
       ),
-      "Forms.Form1.probe()",
+      "Windows.Window1.probe()",
       "done",
     );
     expect(printed.some((line) => line.includes("already loaded"))).toBe(true);

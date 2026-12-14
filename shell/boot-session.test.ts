@@ -25,7 +25,7 @@ if (process.env.PC_BOOT_PANEL_FAILURE === "1") {
         (error: unknown) => error,
       );
       expect(failure).toBeInstanceOf(Error);
-      expect(failure).toMatchObject({ message: "Application runtime has not been composed" });
+      expect(failure).toMatchObject({ message: "Desktop UI has not been initialized" });
     } finally {
       releasePresentation();
       releaseMobile();

@@ -230,6 +230,18 @@ const DETACH_FOR_DISPOSAL = Symbol("widget.detachForDisposal");
 
 export type WidgetLifecycle = "detached" | "mounted" | "disposed";
 
+/** @internal Dialog/window-policy hooks provided by a mounted window frame. */
+export interface WindowDialogKernelHooks {
+  /** Whether the window is shown as a dialog (sheet or modal). */
+  readonly isDialogPresentation: () => boolean;
+  /** Explicit initial-focus widget requested on the window, or null. */
+  readonly initialFocusTarget: () => WidgetNode | null;
+  /** Whether the window has a close box (false for `noClose`). */
+  readonly hasCloseBox: () => boolean;
+  /** Presses the window's close box (runs `onCloseRequest` or closes). */
+  readonly pressCloseBox: () => void;
+}
+
 /** Controls whose own executor takes the scrolling keys (a caret, a value,
  *  a grid or an engine), so the shared scroll policy never scrolls from
  *  them. Anything else that leaves a key alone lets it scroll, as a browser
@@ -2627,6 +2639,11 @@ export class WidgetNode {
     return null;
   }
 
+  /** @internal Dialog/window-policy hooks provided by a mounted window frame. */
+  _windowDialogHooks(): WindowDialogKernelHooks | null {
+    return null;
+  }
+
   _publishLifecycle(): void {}
 
   /** The node realized by this widget's renderer root. */
@@ -3121,6 +3138,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
    *  shows. */
   #requestedFocus: { readonly id: WidgetId; readonly preventScroll: boolean } | null = null;
   #cancelRequestedFocus: (() => void) | null = null;
+  #initialFocusDone = false;
   #coalesced = new Map<string, PendingRenderPatch>();
   #coalescedIds = new Set<WidgetId>();
   #ordered: RenderPatch[] = [];
@@ -3628,7 +3646,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       },
       publishAccepted: (_state, revision) => {
         this.node._publishWindowFrameState(revision);
-        if (this.#requestedFocus && this.#frameTakesKeys()) this.#scheduleRequestedFocus();
+        if ((this.#requestedFocus || !this.#initialFocusDone) && this.#frameTakesKeys())
+          this.#scheduleRequestedFocus();
       },
       suspend: ({ state, current }) => {
         this.#suspendWindowInput(state, current);
@@ -4993,7 +5012,8 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     this.#cancelLeadRestore?.();
     this.#cancelLeadRestore = null;
     if (selected && this.#releasedFocus !== null) this.#scheduleLeadRestore();
-    if (selected && this.#requestedFocus && this.#frameTakesKeys()) this.#scheduleRequestedFocus();
+    if (selected && (this.#requestedFocus || !this.#initialFocusDone) && this.#frameTakesKeys())
+      this.#scheduleRequestedFocus();
   }
 
   noteWindowPressActivation(pointerId: number, activated: boolean): void {
@@ -5297,24 +5317,109 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     );
   }
 
-  /** The frame shows, or leads while shown: the focus a program asked for
-   *  before lands, past the transition. A focus taken in the window
-   *  meanwhile (a press in it) is newer and wins. */
+  /** The frame shows, or leads while shown: initial focus (for dialog
+   *  presentations and windows naming `initialFocus`) and any focus a program
+   *  asked for before the frame could take keys land here, past the
+   *  transition. A focus taken in the window meanwhile (a press in it) is
+   *  newer and wins. */
   #scheduleRequestedFocus(): void {
     if (this.#cancelRequestedFocus) return;
     const run = () => {
       this.#cancelRequestedFocus = null;
-      const request = this.#requestedFocus;
-      if (!request || this.#stopped || !this.#inputScope || !this.#frameTakesKeys()) return;
+      if (this.#stopped || !this.#inputScope || !this.#frameTakesKeys()) return;
       const current = this.#inputScope.focus.current();
       // Shown without leading (a float reopened beside its owner, a window
       // coming back with its desktop) while another window holds the
       // focus: it waits until this one leads rather than take it away.
       if (current && current.root !== this && !this.#inputScope.leads(this)) {
-        ownerDbg("held-waiting", { frame: this.node.id, id: request.id });
+        if (this.#requestedFocus)
+          ownerDbg("held-waiting", { frame: this.node.id, id: this.#requestedFocus.id });
         return;
       }
+      const request = this.#requestedFocus;
       this.#requestedFocus = null;
+      if (!this.#initialFocusDone) {
+        this.#initialFocusDone = true;
+        const hooks = this.node._windowDialogHooks();
+        if (hooks) {
+          if (current?.root === this) {
+            if (request) ownerDbg("held-superseded", { frame: this.node.id, id: request.id });
+            ownerDbg("initial", {
+              frame: this.node.id,
+              rule: "existing",
+              id: current.id,
+              landed: true,
+            });
+            return;
+          }
+          // Rule 1: explicit Window.initialFocus(widget), if set and eligible.
+          const explicit = hooks.initialFocusTarget();
+          if (explicit && explicit._root === this && this.#eligible(explicit)) {
+            const landed = this.#requestFocus(explicit.id, true, false, "center-if-needed");
+            ownerDbg("initial", {
+              frame: this.node.id,
+              rule: "explicit",
+              id: explicit.id,
+              landed,
+            });
+            return;
+          }
+          // Rule 2: a focus already requested during Load wins unchanged.
+          if (request) {
+            const landed = this.#requestFocus(
+              request.id,
+              true,
+              request.preventScroll,
+              "center-if-needed",
+            );
+            ownerDbg("initial", {
+              frame: this.node.id,
+              rule: "requested",
+              id: request.id,
+              landed,
+            });
+            ownerDbg("held-landed", { frame: this.node.id, id: request.id, landed });
+            return;
+          }
+          // Rules 3 & 4 apply only to dialog presentations (sheet or modal).
+          if (hooks.isDialogPresentation()) {
+            const contentRoot = this.node._rootKeyTarget() ?? this.node;
+            // Rule 3: first eligible text-field / text-area in tree order,
+            // with its text selected.
+            const field = this.#firstDialogField(contentRoot);
+            if (field) {
+              const landed = this.#requestFocus(field.id, true, false, "center-if-needed");
+              if (landed) {
+                const value = widgetKernel(field).state.control.value ?? "";
+                field.setTextSelection({ start: 0, end: value.length });
+              }
+              ownerDbg("initial", {
+                frame: this.node.id,
+                rule: "field",
+                id: field.id,
+                landed,
+              });
+              return;
+            }
+            // Rule 4: the window's default button (eligible, enabled).
+            const defaultButton = this.#findWindowAction("default");
+            if (defaultButton) {
+              const landed = this.#requestFocus(defaultButton.id, true, false, "center-if-needed");
+              ownerDbg("initial", {
+                frame: this.node.id,
+                rule: "default-button",
+                id: defaultButton.id,
+                landed,
+              });
+              return;
+            }
+            // Rule 5: nothing.
+            ownerDbg("initial", { frame: this.node.id, rule: "none", id: null, landed: false });
+            return;
+          }
+        }
+      }
+      if (!request) return;
       if (current?.root === this) {
         ownerDbg("held-superseded", { frame: this.node.id, id: request.id });
         return;
@@ -5338,6 +5443,22 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
         cancelled = true;
       };
     }
+  }
+
+  #firstDialogField(root: WidgetNode): WidgetNode | null {
+    const state = widgetKernel(root).state;
+    if (
+      (root.kind === "text-field" || root.kind === "text-area") &&
+      this.#eligible(root) &&
+      state.semantics.disabled !== true &&
+      state.semantics.hidden !== true
+    )
+      return root;
+    for (const child of root.childNodes) {
+      const found = this.#firstDialogField(child);
+      if (found) return found;
+    }
+    return null;
   }
 
   #dropRequestedFocus(): void {
@@ -5416,10 +5537,22 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(sample.code);
       return m && this.pressAccessKey(m.at(1) ?? m.at(2) ?? "") ? "access" : "none";
     }
-    if (sample.ctrl || sample.meta || sample.alt || sample.shift) return "none";
-    if (sample.key === "Enter" && node?.kind !== "button" && node?.kind !== "link")
+    if (sample.key === "Enter") {
+      const modAccept = (sample.ctrl || sample.meta) && !sample.alt && !sample.shift;
+      if (!modAccept && (sample.ctrl || sample.meta || sample.alt || sample.shift)) return "none";
+      if (sample.inMultilineText && !modAccept) return "none";
+      if (!modAccept && (node?.kind === "button" || node?.kind === "link")) return "none";
       return this.pressWindowAction("default") ? "default" : "none";
-    if (sample.key === "Escape") return this.pressWindowAction("cancel") ? "cancel" : "none";
+    }
+    if (sample.key === "Escape" && !sample.ctrl && !sample.meta && !sample.alt && !sample.shift) {
+      if (this.pressWindowAction("cancel")) return "cancel";
+      const hooks = this.node._windowDialogHooks();
+      if (hooks?.isDialogPresentation() && hooks.hasCloseBox()) {
+        hooks.pressCloseBox();
+        return "cancel";
+      }
+      return "none";
+    }
     return "none";
   };
 
@@ -5483,9 +5616,7 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     return true;
   };
 
-  /** Press the first eligible button in this root (a window) that declares
-   *  `windowAction: action`. False when there is none. */
-  pressWindowAction = (action: "default" | "cancel"): boolean => {
+  #findWindowAction(action: "default" | "cancel"): WidgetNode | null {
     const visit = (node: WidgetNode): WidgetNode | null => {
       const state = widgetKernel(node).state;
       if (
@@ -5502,16 +5633,23 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
       }
       return null;
     };
-    const target = visit(this.node);
+    return visit(this.node);
+  }
+
+  /** Press the first eligible button in this root (a window) that declares
+   *  `windowAction: action`. False when there is none. */
+  pressWindowAction = (action: "default" | "cancel"): boolean => {
+    const target = this.#findWindowAction(action);
     if (!target) return false;
     target.activate();
     return true;
   };
 
   /** Enter or Escape that nothing handled: the window's default or cancel
-   *  button. Enter on a focused button is that button's, and in a
-   *  multi-line field it is a new line; Escape that armed a Tab escape from
-   *  an editor is the editor's. */
+   *  button (and for a dialog presentation with no cancel button, Escape
+   *  presses the close box). Enter on a focused button is that button's, and
+   *  in a multi-line field it is a new line unless Ctrl/Cmd is held; Escape
+   *  that armed a Tab escape from an editor is the editor's. */
   #windowActionDefault(
     focused: WidgetId | null,
     input: KeyInput,
@@ -5519,20 +5657,32 @@ class MountedRoot<TTarget, TTree> implements WidgetRoot, RootKeyRoute, OutsidePr
     shortcutConsumed: boolean,
   ): KeyRoutingResult | null {
     if (input.kind !== "down" || input.repeat || input.composing) return null;
-    if (input.ctrl || input.meta || input.alt || input.shift) return null;
     if (response.type === "prevent-default" || response.type === "consume" || shortcutConsumed)
       return null;
-    let action: "default" | "cancel";
     if (input.key === "Enter") {
-      if (input.inMultilineText) return null;
-      if (focused !== null && ["button", "link"].includes(this.#find(focused)?.kind ?? ""))
+      const modAccept = (input.ctrl || input.meta) && !input.alt && !input.shift;
+      if (!modAccept && (input.ctrl || input.meta || input.alt || input.shift)) return null;
+      if (input.inMultilineText && !modAccept) return null;
+      if (
+        !modAccept &&
+        focused !== null &&
+        ["button", "link"].includes(this.#find(focused)?.kind ?? "")
+      )
         return null;
-      action = "default";
-    } else if (input.key === "Escape") {
+      return this.pressWindowAction("default") ? this.#keyResult(true, "suppress", response) : null;
+    }
+    if (input.key === "Escape") {
+      if (input.ctrl || input.meta || input.alt || input.shift) return null;
       if (this.#tabEscapeArmed !== null) return null;
-      action = "cancel";
-    } else return null;
-    return this.pressWindowAction(action) ? this.#keyResult(true, "suppress", response) : null;
+      if (this.pressWindowAction("cancel")) return this.#keyResult(true, "suppress", response);
+      const hooks = this.node._windowDialogHooks();
+      if (hooks?.isDialogPresentation() && hooks.hasCloseBox()) {
+        hooks.pressCloseBox();
+        return this.#keyResult(true, "suppress", response);
+      }
+      return null;
+    }
+    return null;
   }
 
   /** Alt+letter (or digit) that nothing handled: the window's access key. */

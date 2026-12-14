@@ -9,7 +9,7 @@ import { required as requireFixture } from "../std/testing/required.ts";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { createTestVM, until } from "./test-vm.ts";
 import { createVM } from "./index.ts";
-import { Form } from "../gui/form.ts";
+import { Window } from "../gui/toolkit.ts";
 import { createSandboxEnvironment } from "../gui/internal/sandbox-environment.ts";
 import type { HostBindings } from "./bindings/dispatch.ts";
 import { defineService, implement, method, t, type WrenCallback } from "./bindings/index.ts";
@@ -57,9 +57,9 @@ describe("Form waits for its Load", () => {
     test(`show() runs an async Load to its end before the form appears (${thread})`, async () => {
       const vm = await createTestVM({ thread, stdlib: true });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
+        const rc = await vm.interpret(`import "gui/toolkit" for Window
 import "std/time" for Time
-var form = Form.new().title("Loaded")
+var form = Window.new().title("Loaded")
 form.onLoad {|e|
   System.print("load begins")
   Time.sleep(20)
@@ -81,8 +81,8 @@ System.print("shown")
     test(`a Load that fails leaves the form unshown and fails show() (${thread})`, async () => {
       const vm = await createTestVM({ thread, stdlib: true });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+        const rc = await vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onLoad {|e| Fiber.abort("no file") }
 var showing = Fiber.new { form.show() }
 showing.try()
@@ -102,10 +102,10 @@ System.print(showing.error)
     test(`showDialog() waits for Load too, and answers what close gives (${thread})`, async () => {
       const vm = await createTestVM({ thread, stdlib: true });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
+        const rc = await vm.interpret(`import "gui/toolkit" for Window
 import "std/time" for Time
 import "std/timers" for Timers
-var form = Form.new()
+var form = Window.new()
 form.onLoad {|e|
   Time.sleep(10)
   System.print("load %(e.arg), dialog %(form.isDialog())")
@@ -128,8 +128,8 @@ System.print("answer %(form.showDialog(21))")
         const vm = await createTestVM({ thread, stdlib: true });
         try {
           const rc = await Promise.race([
-            vm.interpret(`import "gui/form" for Form
-var form = Form.new().title("Reentrant")
+            vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new().title("Reentrant")
 form.onLoad {|e| form.${call}() }
 form.show()
 System.print("shown")
@@ -162,8 +162,8 @@ System.print("shown")
       },
     });
     try {
-      const rc = await vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+      const rc = await vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onLoad {|e|
   while (true) {}
 }
@@ -188,11 +188,11 @@ form.show()
       // Wrench's show step runs Form.load/show on the host: its Load blocks
       // fire before the step first awaits, and must answer the parked step,
       // not queue behind the interpret that waits for it.
-      let made: Form | null = null;
+      let made: Window | null = null;
       // oxlint-disable-next-line typescript/unbound-method -- Capture the original method for restoration and explicit receiver invocation below.
-      const onLoad = Form.prototype.onLoad;
-      Form.prototype.onLoad = function (this: Form, handler) {
-        // onLoad answers the form it was given to.
+      const onLoad = Window.prototype.onLoad;
+      Window.prototype.onLoad = function (this: Window, handler) {
+        // onLoad answers the window it was given to.
         made = onLoad.call(this, handler);
         return made;
       };
@@ -212,8 +212,8 @@ form.show()
       });
       try {
         const rc = await Promise.race([
-          vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+          vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onLoad {|e| System.print("load") }
 Host.callJSON("probe.load", null)
 System.print("after")
@@ -227,7 +227,7 @@ System.print("after")
         expect(rc).toBe(0);
         expect(vm.output()).toBe("load\nafter\n");
       } finally {
-        Form.prototype.onLoad = onLoad;
+        Window.prototype.onLoad = onLoad;
         await vm.dispose();
       }
     });
@@ -242,9 +242,9 @@ System.print("after")
       const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
-          vm.interpret(`import "gui/form" for Form
+          vm.interpret(`import "gui/toolkit" for Window
 import "std/time" for Time
-var form = Form.new().title("Nested")
+var form = Window.new().title("Nested")
 form.onLoad {|e|
   LoadProbe.nested {
     form.show()
@@ -279,9 +279,9 @@ System.print("shown")
       const vm = await createTestVM({ thread, stdlib: true });
       try {
         const rc = await Promise.race([
-          vm.interpret(`import "gui/form" for Form
-var a = Form.new().title("A")
-var b = Form.new().title("B")
+          vm.interpret(`import "gui/toolkit" for Window
+var a = Window.new().title("A")
+var b = Window.new().title("B")
 a.onLoad {|e|
   b.show()
   System.print("a load")
@@ -314,10 +314,10 @@ System.print("shown")
       const vm = await createTestVM({ thread, stdlib: true, ...nested.options });
       try {
         const rc = await Promise.race([
-          vm.interpret(`import "gui/form" for Form
+          vm.interpret(`import "gui/toolkit" for Window
 import "std/time" for Time
-var a = Form.new().title("A")
-var b = Form.new().title("B")
+var a = Window.new().title("A")
+var b = Window.new().title("B")
 a.onLoad {|e|
   LoadProbe.nested {
     b.show()
@@ -377,8 +377,8 @@ System.print("shown")
         },
       });
       try {
-        const closing = vm.interpret(`import "gui/form" for Form
-var form = Form.new().title("Closing")
+        const closing = vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new().title("Closing")
 form.onUnload {|e|
   System.print("unload begins")
   Host.callJSON("probe.unloading", null)
@@ -399,8 +399,7 @@ System.print("closed %(form.isClosed())")
             );
           }),
         ]);
-        const form = requireFixture(sandbox.windows[0], "expected sandbox.windows[0]")
-          .window as Form;
+        const form = requireFixture(sandbox.windows[0], "expected sandbox.windows[0]").window;
         expect([form.isClosed(), form.isLoaded(), form.isVisible()], trace.join("\n")).toEqual([
           true,
           true,
@@ -429,8 +428,8 @@ System.print("closed %(form.isClosed())")
       const vm = await createTestVM({ thread, stdlib: true });
       try {
         const rc = await Promise.race([
-          vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+          vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onUnload {|e|
   form.close()
   System.print("inner close returned")
@@ -456,8 +455,8 @@ System.print("closed %(form.isClosed())")
     test(`an Unload that fails still closes the form, and close() fails (${thread})`, async () => {
       const vm = await createTestVM({ thread, stdlib: true });
       try {
-        const rc = await vm.interpret(`import "gui/form" for Form
-var form = Form.new()
+        const rc = await vm.interpret(`import "gui/toolkit" for Window
+var form = Window.new()
 form.onUnload {|e| Fiber.abort("cannot save") }
 form.onUnload {|e| System.print("second unload") }
 form.show()

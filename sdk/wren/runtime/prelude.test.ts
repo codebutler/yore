@@ -39,14 +39,14 @@ const CONTROLS = [
   { id: "c_lbl", name: "text1", type: "Text" },
   { id: "c_lst", name: "listView1", type: "ListView" },
 ];
-const FORMS = [{ id: "f_1", name: "Form1", controls: CONTROLS }];
+const FORMS = [{ id: "f_1", name: "Window1", controls: CONTROLS }];
 
 /** One form's boot: its run class and instance. */
 function boot1(userConstructor = false, handlers: BootHandler[] = []): string {
-  return bootSource([{ id: "f_1", name: "Form1", userConstructor, handlers, objects: CONTROLS }]);
+  return bootSource([{ id: "f_1", name: "Window1", userConstructor, handlers, objects: CONTROLS }]);
 }
 
-/** Form1 with button1, input1, text1 and listView1, running `code` — booted
+/** Window1 with button1, input1, text1 and listView1, running `code` — booted
  *  the way runtime.ts boots it, over test-run's host (the real controls). */
 function project(code: string): ProjectDoc {
   let p = blankProject();
@@ -60,7 +60,7 @@ describe("prelude source", () => {
   test("a designed Click is subscribed as an ordinary block before Load", () => {
     const source = formBaseSource({
       id: "f_1",
-      name: "Form1",
+      name: "Window1",
       handlers: [{ method: "button1Click", arity: 0 }],
       objects: [{ id: "c_btn", name: "button1" }],
       controls: [
@@ -85,59 +85,61 @@ describe("prelude source", () => {
       expect(src).not.toMatch(new RegExp(`^class ${kind.type} `, "m"));
     // One getter per control (M2), on the form's base class, which every
     // copy of the form (Note.new(path)) inherits: `button1.text`.
-    expect(src).toContain("class Form1__Form_ is Form {");
+    expect(src).toContain("class Window1__Window_ is Window {");
     for (const [name, id] of [
       ["button1", "c_btn"],
       ["input1", "c_txt"],
       ["text1", "c_lbl"],
       ["listView1", "c_lst"],
     ])
-      expect(src).toContain(`  ${String(name)} { WrenchForms_.own_(this, "${String(id)}") }`);
+      expect(src).toContain(`  ${String(name)} { WrenchWindows_.own_(this, "${String(id)}") }`);
     // It IS a toolkit Form, made on its first use; Wrench's lifecycle runs
     // around the Form's own show, showDialog and close.
-    expect(src).toContain('    super.lateNew_(WrenchForms_.frame_(this, "f_1"))');
+    expect(src).toContain('    super.lateNew_(WrenchWindows_.frame_(this, "f_1"))');
     // Its lifecycle through super: a handler may be named `onLoad`.
-    expect(src).toContain("    super.onLoad {|e| WrenchForms_.loading_(this) }");
-    expect(src).toContain("  showDialog(arg) { WrenchForms_.showDialog_(this, arg) }");
+    expect(src).toContain("    super.onLoad {|e| WrenchWindows_.loading_(this) }");
+    expect(src).toContain("  showDialog(arg) { WrenchWindows_.showDialog_(this, arg) }");
     expect(src).toContain("  showDialogNow_(arg) { super.showDialog(arg) }");
-    expect(src).toContain("  close(result) { WrenchForms_.close_(this, result) }");
+    expect(src).toContain("  close(result) { WrenchWindows_.close_(this, result) }");
     // raise_ is always there: the handlers by name, else nothing.
     expect(src).toContain("  raise_(method, args) {");
     // Controls belong to their form (M2): no module-level name.
     expect(src).not.toMatch(/^var /m);
     // `this` is the form: there is no Me.
     expect(src).not.toMatch(/\bvar Me\b/);
-    // A form is gui/form's Form: the prelude declares no Form of its own,
-    // and a form's and a control's events are their widget's samples.
-    expect(src).not.toMatch(/^class Form /m);
+    // A designed window is gui/toolkit's Window: the prelude declares no Window of its own,
+    // and a window's and a control's events are their widget's samples.
+    expect(src).not.toMatch(/^class Window /m);
     expect(src).not.toMatch(/^class (KeyEvent|MouseEvent) /m);
     expect(src).not.toMatch(/^class (Event|DragEvent) /m);
-    // Each form by name: `Forms.Form1`, a fresh copy once the last closed.
-    expect(src).toContain('class Forms {\n  static Form1 { WrenchForms_.form_("f_1") }\n');
+    // Each form by name: `Windows.Window1`, a fresh copy once the last closed.
+    expect(src).toContain('class Windows {\n  static Window1 { WrenchWindows_.form_("f_1") }\n');
   });
 
   test("boot declares a run subclass per form for its default copy", () => {
     const boot = boot1().split("\n");
-    expect(boot[0]).toBe("class Form1__Run_ is Form1 {");
+    expect(boot[0]).toBe("class Window1__Run_ is Window1 {");
     // It takes a run id a copy made for it waits with, before the form's code.
     expect(boot.slice(1, 4)).toEqual([
       "  construct new() {",
-      '    WrenchForms_.claim_(this, "f_1")',
+      '    WrenchWindows_.claim_(this, "f_1")',
       "  }",
     ]);
-    expect(boot.at(-1)).toBe('WrenchForms_.default_("f_1", Fn.new { Form1__Run_.new() })');
-    expect(bootClassSource({ name: "Form1", userConstructor: true })).toBe(
-      "class Form1__Run_ is Form1 {\n  construct new() {\n    super()\n  }\n}",
+    expect(boot.at(-1)).toBe('WrenchWindows_.default_("f_1", Fn.new { Window1__Run_.new() })');
+    expect(bootClassSource({ name: "Window1", userConstructor: true })).toBe(
+      "class Window1__Run_ is Window1 {\n  construct new() {\n    super()\n  }\n}",
     );
-    expect(bootClassSource({ name: "Form1", userConstructor: false })).toContain(
+    expect(bootClassSource({ name: "Window1", userConstructor: false })).toContain(
       "construct new() {}",
     );
     // The form's own text runs on its base class, every line where it was.
     const code =
-      'import "gui/form" for Form\n\nclass Form1 is Form {\n  construct new(path) {}\n}\n';
-    expect(runnableFormCode(code, "Form1")).toBe(code.replace("is Form {", "is Form1__Form_ {"));
-    expect(runnableFormCode("class Form1 is Object {}", "Form1")).toBeNull();
-    expect(startSource({ form: "f_2" })).toBe('WrenchForms_.form_("f_2").show()');
+      'import "gui/toolkit" for Window\n\nclass Window1 is Window {\n  construct new(path) {}\n}\n';
+    expect(runnableFormCode(code, "Window1")).toBe(
+      code.replace("is Window {", "is Window1__Window_ {"),
+    );
+    expect(runnableFormCode("class Window1 is Object {}", "Window1")).toBeNull();
+    expect(startSource({ form: "f_2" })).toBe('WrenchWindows_.form_("f_2").show()');
     expect(startSource("main")).toBe("Main.run()");
   });
 
@@ -150,7 +152,7 @@ describe("prelude source", () => {
     expect(objects[0].own).toBe(true);
     expect(objects[0].events.slice(0, 2)).toEqual(["Load", "Unload"]);
     expect(objects[0].wired).toEqual({ Load: "loaded" });
-    expect(objects[0].samples.Load).toBe("FormLoadEvent");
+    expect(objects[0].samples.Load).toBe("WindowLoadEvent");
     // A handler's parameter is its event's class, with the control's type.
     expect(objects[1].wired).toEqual({ Click: "go" });
     expect(objects[1].samples.Click).toBe("PressSample(of Button)");
@@ -197,12 +199,12 @@ describe("per-form names (M2)", () => {
     let one = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_1" }).doc;
     one = setCode(
       one,
-      `import "gui/form" for Form
-class Form1 is Form {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     button1.text = "one"
-    Forms.Form2.button1.text = "two, from Form1"
-    Forms.Form2.show()
+    Windows.Window2.button1.text = "two, from Window1"
+    Windows.Window2.show()
   }
 }
 `,
@@ -215,19 +217,19 @@ class Form1 is Form {
       "f_2",
       setCode(
         two,
-        `import "gui/form" for Form
-class Form2 is Form {
-  button1_Click() { System.print([button1.text, Forms.Form1.button1.text]) }
+        `import "gui/toolkit" for Window
+class Window2 is Window {
+  button1_Click() { System.print([button1.text, Windows.Window1.button1.text]) }
 }
 `,
       ),
     );
     expect(p.forms.map((f) => f.doc.controls[0].name)).toEqual(["button1", "button1"]);
     const run = await startTestRun(p);
-    expect(await run.fire("Form1.button1", "Click")).toBe(0);
-    expect(await run.fire("Form2.button1", "Click")).toBe(0);
+    expect(await run.fire("Window1.button1", "Click")).toBe(0);
+    expect(await run.fire("Window2.button1", "Click")).toBe(0);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.vm.output()).toBe("[two, from Form1, one]\n");
+    expect(run.vm.output()).toBe("[two, from Window1, one]\n");
     await run.vm.dispose();
   });
 });
@@ -235,8 +237,8 @@ class Form2 is Form {
 describe("prelude executed on the real VM", () => {
   test("handlers read and write the controls' properties; this is the form", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     text1.text = "Hello, " + input1.value
     System.print([this.toString, toString])
@@ -251,18 +253,18 @@ class Form1 is Form {
     expect(run.vm.errors()).toEqual([]);
     expect(run.get("text1", "text")).toBe("Hello, World");
     // Form fields persist on the one form instance across events.
-    expect(run.vm.output()).toBe("[Form1, Form1]\n1\n[Form1, Form1]\n2\n");
+    expect(run.vm.output()).toBe("[Window1, Window1]\n1\n[Window1, Window1]\n2\n");
     await run.vm.dispose();
   });
 
   test("a ListView's items and selection; null for none; tag holds any value", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
     run.type("listView1", "tag", "start");
     expect(
-      await run.vm.interpret(`var list = Forms.Form1.listView1
+      await run.vm.interpret(`var list = Windows.Window1.listView1
 System.print([list.rowCount, list.selectedIndex, list.selectedItem])
 list.items(["kiwi", "pear", "fig", "apple"])
 System.print(list.rowCount)
@@ -284,24 +286,24 @@ System.print(list.tag["row"])`),
   });
 
   test("a user constructor runs; an error in a handler blames the handler line", async () => {
-    const p = project(`import "gui/form" for Form
-class Form1 is Form {
+    const p = project(`import "gui/toolkit" for Window
+class Window1 is Window {
   construct new() {
     _ready = "yes"
   }
-  Form_Click() {
+  Window_Click() {
     System.print(_ready)
     Fiber.abort("nope")
   }
 }
 `);
     const run = await startTestRun(p);
-    expect(await run.fire("Form", "Click")).toBe(2);
+    expect(await run.fire("Window", "Click")).toBe(2);
     expect(run.vm.output()).toBe("yes\n");
     const frames = run.vm.errors().filter((e) => e.type === 2);
     // The form's code follows its generated base class in the one text.
     const line = projectSource(wireByName(p)).prefixLines + 8;
-    expect(frames[0]).toEqual({ type: 2, module: "main", line, message: "Form_Click()" });
+    expect(frames[0]).toEqual({ type: 2, module: "main", line, message: "Window_Click()" });
     await run.vm.dispose();
   });
 
@@ -309,8 +311,8 @@ class Form1 is Form {
     // Inside a method a lowercase bare name is a send to `this` (M2), so
     // Wren compiles it; the run fails at the line. The language service
     // reports it while typing (sdk/wren/language/diagnostics.ts).
-    const code = `import "gui/form" for Form
-class Form1 is Form {\n  button1_Click() {\n    text9.text = "a"\n  }\n}\n`;
+    const code = `import "gui/toolkit" for Window
+class Window1 is Window {\n  button1_Click() {\n    text9.text = "a"\n  }\n}\n`;
     const run = await startTestRun(project(code));
     expect(await run.fire("button1", "Click")).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("does not implement 'text9'");
@@ -319,22 +321,22 @@ class Form1 is Form {\n  button1_Click() {\n    text9.text = "a"\n  }\n}\n`;
 
   test("a wrong value is the program's error, named by the property", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
-    expect(await run.vm.interpret(`Forms.Form1.input1.visible = "yes"`)).toBe(2);
+    expect(await run.vm.interpret(`Windows.Window1.input1.visible = "yes"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("visible");
     run.vm.reset();
-    expect(await run.vm.interpret(`Forms.Form1.text1.textAlign = "middle"`)).toBe(2);
+    expect(await run.vm.interpret(`Windows.Window1.text1.textAlign = "middle"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("textAlign");
     run.vm.reset();
     // A colour is a Color value, never a string.
-    expect(await run.vm.interpret(`Forms.Form1.text1.foreground = "red"`)).toBe(2);
+    expect(await run.vm.interpret(`Windows.Window1.text1.foreground = "red"`)).toBe(2);
     expect(run.vm.errors().at(0)?.message).toContain("foreground");
     run.vm.reset();
     expect(
       await run.vm.interpret(`import "std/color" for Color
-var text1 = Forms.Form1.text1
+var text1 = Windows.Window1.text1
 text1.foreground = Color.hex("#AABBCC")
 text1.background = null
 System.print([text1.foreground, text1.background])
@@ -352,9 +354,8 @@ System.print([text1.foreground, text1.background, text1.foreground.isTheme])`),
 describe("events and library classes (real VM)", () => {
   test("a handler of any arity: the widget's sample if it takes one, nothing if not", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-import "gui/toolkit" for KeySample
-class Form1 is Form {
+      project(`import "gui/toolkit" for KeySample, Window
+class Window1 is Window {
   input1_KeyDown(e) { System.print([e.kind, e.key, e.ctrl, e is KeySample]) }
   text1_Click() { System.print("label") }
 }
@@ -369,13 +370,13 @@ class Form1 is Form {
 
   test("assigning a value raises nothing (M1.2)", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {
   input1_Input() { System.print("input") }
 }
 `),
     );
-    expect(await run.vm.interpret(`Forms.Form1.input1.value = "b"`)).toBe(0);
+    expect(await run.vm.interpret(`Windows.Window1.input1.value = "b"`)).toBe(0);
     expect(run.vm.output()).toBe("");
     expect(run.get("input1", "value")).toBe("b");
     await run.vm.dispose();
@@ -383,8 +384,8 @@ class Form1 is Form {
 
   test("library classes: the generated Color by import", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
     expect(
       await run.vm.interpret(`import "std/color" for Color
@@ -398,8 +399,8 @@ System.print([Color.red, Color.rgb(255, 128.4, -3), Color.accent].join(","))`),
 describe("M1.13: PrintDocument, Printer.print and this.print() (real VM)", () => {
   test("a document is built line by line, each line keeping its Font", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
     const rc = await run.vm.interpret(`import "std/font" for Font
 import "gui/printer" for Printer, PrintDocument
@@ -433,8 +434,8 @@ Printer.print(doc, {"orientation": "landscape"})`);
 
   test("a bad value is a runtime error in the program", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
     const printer = `import "gui/printer" for Printer, PrintDocument\n`;
     expect(await run.vm.interpret(`${printer}PrintDocument.new().font = "big"`)).toBe(2);
@@ -454,12 +455,12 @@ Printer.print(d)`;
 
   test("this.print() prints the form on its window's page setup and title", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {}`),
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {}`),
     );
-    expect(await run.vm.interpret(`Forms.Form1.print({"margin": "narrow"})`)).toBe(0);
+    expect(await run.vm.interpret(`Windows.Window1.print({"margin": "narrow"})`)).toBe(0);
     expect(run.vm.errors()).toEqual([]);
-    expect(run.printedForms()).toEqual([["f_1", { title: "Form1", margin: "narrow" }]]);
+    expect(run.printedForms()).toEqual([["f_1", { title: "Window1", margin: "narrow" }]]);
     await run.vm.dispose();
   });
 });

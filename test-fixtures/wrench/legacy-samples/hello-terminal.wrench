@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Hello (Terminal)
   description: Greet a person in the terminal that launched this app.
@@ -11,7 +11,7 @@ project:
         kind: terminal
         category: app
         startup: Main.run()
-forms: []
+windows: []
 modules:
   - id: m_main
     name: Main

@@ -130,7 +130,7 @@ async function completeBrowserNormalWindow(
     size: () => appWindow.frame(),
     observeSize: (listener) => {
       let active = true;
-      appWindow.onResize(() => {
+      appWindow.onOwnResize(() => {
         if (!active || !current()) return;
         const size = appWindow.frame();
         listener(size.width, size.height);

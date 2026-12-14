@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Review Controls
   description: Reusable Rating, Scale and slotted Card controls, used by Dinner Review.
@@ -10,9 +10,9 @@ project:
         kind: app
         category: hidden
         startup: f_try
-forms:
+windows:
   - id: f_try
-    form:
+    window:
       name: Try
       text: Review Controls (pack)
       width: 280
@@ -38,11 +38,11 @@ forms:
         props: {}
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
 
       // A pack is a library whose UserControls every project's Toolbox offers.
       // This form is for trying them; a project that places one imports the pack.
-      class Try is Form {
+      class Try is Window {
       }
 modules: []
 userControls:

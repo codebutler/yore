@@ -377,9 +377,9 @@ describe("on the VM", () => {
     const form = {
       ...setCode(
         p.forms[0].doc,
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     System.print("%(count.value) %(double.value)")
     count.set(21)
     System.print(double.value)
@@ -404,9 +404,9 @@ class Form1 is Form {
     const form = {
       ...setCode(
         p.forms[0].doc,
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("%(tick.interval) %(tick.enabled)") }
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("%(tick.interval) %(tick.enabled)") }
   ticked(e) {
     System.print("tick")
     tick.cancel()
@@ -451,7 +451,7 @@ describe("unloading lets the items go", () => {
     const doc = {
       ...setCode(
         blankForm(),
-        'import "gui/form" for Form\nclass Form1 is Form {\n  ticked(e) { System.print("tick") }\n}\n',
+        'import "gui/toolkit" for Window\nclass Window1 is Window {\n  ticked(e) { System.print("tick") }\n}\n',
       ),
       tray: timerFirst ? [timer, store] : [store, timer],
     };
@@ -463,7 +463,7 @@ describe("unloading lets the items go", () => {
     };
     const fakes = createFakes();
     const run = await startRun(p, { fakes });
-    await run.vm.interpret('Forms.Form1.notes.add(Note.new("milk"))', { library: true });
+    await run.vm.interpret('Windows.Window1.notes.add(Note.new("milk"))', { library: true });
     await run.settled();
     expect(
       run

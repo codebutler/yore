@@ -153,7 +153,7 @@ describe("scalars", () => {
 
 describe("block literals", () => {
   const CODE = [
-    "class Form1 is Form {",
+    "class Window1 is Window {",
     "  // a: b # not a comment",
     '  go() { System.print("key: value # still code") }',
     "---",
@@ -247,7 +247,7 @@ describe("structure", () => {
   test("a one-line code edit is a one-line diff of the file", () => {
     let p = addModule(blankProject()).project;
     const code = (lines: string[]) => lines.join("\n") + "\n";
-    const body = ["class Form1 is Form {", "  go() {", '    System.print("one")', "  }", "}"];
+    const body = ["class Window1 is Window {", "  go() {", '    System.print("one")', "  }", "}"];
     const withCode = (text: string) => ({
       ...p,
       forms: p.forms.map((f) => ({ ...f, doc: { ...f.doc, code: text } })),

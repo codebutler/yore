@@ -13,18 +13,18 @@ import { recordingEnvironment } from "../../gui/test-environment.ts";
 import type { SessionHost } from "../../gui/internal/host-services.ts";
 import { installDesktopEnvironment } from "../../system/environment/internal/ui-environment.ts";
 import { previewBoundValues } from "./design-preview.ts";
-import { addControl, blankForm, setBind, setCode, setProp, type FormDoc } from "./form-model.ts";
+import { addControl, blankForm, setBind, setCode, setProp, type WindowDoc } from "./form-model.ts";
 import { blankProject, parseProject, replaceForm, type ProjectDoc } from "./project-model.ts";
 import { createFakes } from "./testing/fakes.ts";
 import { wireByName } from "./test-wiring.ts";
 import { installSpiedDesktop } from "./testing/spied-desktop.ts";
 
-const FORM_CODE = `import "gui/form" for Form
-class Form1 is Form {
+const FORM_CODE = `import "gui/toolkit" for Window
+class Window1 is Window {
 }
 `;
 
-function form(code = FORM_CODE): FormDoc {
+function form(code = FORM_CODE): WindowDoc {
   let doc = blankForm();
   doc = addControl(doc, "Text", { rect: { x: 10, y: 10 }, id: "c_label", name: "status" }).doc;
   doc = addControl(doc, "Text", { rect: { x: 10, y: 40 }, id: "c_other", name: "other" }).doc;
@@ -33,7 +33,7 @@ function form(code = FORM_CODE): FormDoc {
 }
 
 function project(
-  doc: FormDoc,
+  doc: WindowDoc,
   modules: readonly { name: string; code: string }[] = [],
 ): ProjectDoc {
   const p = replaceForm(blankProject(), "f_1", doc);
@@ -60,7 +60,7 @@ describe("previewBoundValues", () => {
   test("a Label bound to a module getter reads the module's value", async () => {
     const doc = setBind(form(), "c_label", "text", { formula: "Data.greeting" });
     const p = project(doc, [{ name: "Data", code: 'class Data { static greeting { "hi" } }\n' }]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "hi" });
   });
@@ -73,7 +73,7 @@ describe("previewBoundValues", () => {
     doc = setProp(setProp(doc, "c_grid", "flow", "grid"), "c_grid", "gridRowSizes", "1 2");
     doc = setBind(doc, "c_label", "text", { formula: "Data.greeting" });
     const p = project(doc, [{ name: "Data", code: 'class Data { static greeting { "hi" } }\n' }]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "hi" });
   });
@@ -93,7 +93,7 @@ S.init()
 `,
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "0" });
     expect(out.values.get("c_btn")).toEqual({ selected: true });
@@ -104,9 +104,9 @@ S.init()
     doc = setBind(doc, "c_other", "text", { formula: "Data.loads.toString" });
     doc = setCode(
       doc,
-      `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+      `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     Data.bump()
     status.text = "changed by Load"
   }
@@ -124,7 +124,7 @@ class Form1 is Form {
 `,
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "hi" });
     expect(out.values.get("c_other")).toEqual({ text: "0" });
@@ -136,7 +136,7 @@ class Form1 is Form {
       { name: "Data", code: 'class Data { static greeting { "hi" } }\nwhile (true) {}\n' },
     ]);
     const started = performance.now();
-    const out = await previewBoundValues(p, "Form1", { budgetMs: 300 });
+    const out = await previewBoundValues(p, "Window1", { budgetMs: 300 });
     expect(performance.now() - started).toBeLessThan(2500);
     expect(out.error).toMatch(/watchdog|not responding/i);
     expect(out.values.size).toBe(0);
@@ -145,9 +145,9 @@ class Form1 is Form {
   test("a compile error in the form's code reports the compiler's message", async () => {
     const doc = setCode(
       form(),
-      'import "gui/form" for Form\nclass Form1 is Form {\n  oops( {\n}\n',
+      'import "gui/toolkit" for Window\nclass Window1 is Window {\n  oops( {\n}\n',
     );
-    const out = await previewBoundValues(project(doc), "Form1", {});
+    const out = await previewBoundValues(project(doc), "Window1", {});
     expect(out.error).toBeTruthy();
     expect(out.error).not.toContain('"module"');
     expect(out.error).toMatch(/Expect variable name/);
@@ -159,7 +159,7 @@ class Form1 is Form {
     const p = project(doc, [
       { name: "Data", code: 'class Data { static boom { Fiber.abort("kaboom") } }\n' },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.failed?.get("c_label")).toEqual({ text: "status.Text: kaboom" });
     expect(out.values.size).toBe(0);
@@ -175,7 +175,7 @@ class Form1 is Form {
         code: 'class Data {\n  static greeting { "hi" }\n  static boom { Fiber.abort("kaboom") }\n}\n',
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_other")).toEqual({ text: "hi" });
     expect(out.values.has("c_label")).toBe(false);
@@ -195,7 +195,7 @@ Files.writeText("/Home/Documents/preview-probe.txt", "written")
       },
     ]);
     const fakes = createFakes();
-    const out = await previewBoundValues(p, "Form1", { fakes });
+    const out = await previewBoundValues(p, "Window1", { fakes });
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "hi" });
     expect(fakes.files.read("/Home/Documents/preview-probe.txt")).toBe("written");
@@ -217,7 +217,7 @@ while (true) {}
     ]);
     const fakes = createFakes();
     const controller = new AbortController();
-    const pending = previewBoundValues(p, "Form1", {
+    const pending = previewBoundValues(p, "Window1", {
       signal: controller.signal,
       budgetMs: 8000,
       fakes,
@@ -237,13 +237,13 @@ while (true) {}
     const already = new AbortController();
     already.abort();
     {
-      expect(previewBoundValues(p, "Form1", { signal: already.signal })).rejects.toThrow();
+      expect(previewBoundValues(p, "Window1", { signal: already.signal })).rejects.toThrow();
       await Promise.resolve();
     }
   }, 20000);
 
   test("a form with no bound rows yields no values and no error", async () => {
-    const out = await previewBoundValues(project(form()), "Form1", {});
+    const out = await previewBoundValues(project(form()), "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.size).toBe(0);
   });
@@ -258,7 +258,7 @@ class Pure { static colour { Color.hex("#336699").toString } }
 `,
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")?.text).toMatch(/336699/i);
   });
@@ -270,9 +270,9 @@ class Pure { static colour { Color.hex("#336699").toString } }
       tray: [
         { id: "t_timer", kind: "Timer", name: "ticker", props: { interval: 100, enabled: false } },
       ],
-    } as FormDoc;
+    } as WindowDoc;
     doc = setBind(doc, "c_label", "text", { formula: "ticker.interval.toString" });
-    const out = await previewBoundValues(project(doc), "Form1", {});
+    const out = await previewBoundValues(project(doc), "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toBeDefined();
   });
@@ -335,12 +335,12 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
       'Appearance.setAccent("blue")',
     );
     try {
-      const out = await previewBoundValues(p, "Form1", {});
+      const out = await previewBoundValues(p, "Window1", {});
       expect(out.error).toBe("Appearance.setAccent is not available in a design preview");
       expect(out.values.size).toBe(0);
       expect(spy.calls).toEqual([]);
       // The spy is live: without the option the same program reaches it.
-      const host = await startProgramHost(p, { startup: { form: "Form1" } });
+      const host = await startProgramHost(p, { startup: { form: "Window1" } });
       await host.dispose();
       expect(spy.calls.length).toBe(1);
     } finally {
@@ -353,7 +353,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     try {
       const out = await previewBoundValues(
         moduleCalling('import "system/screensaver" for Screensaver', "Screensaver.lockScreen()"),
-        "Form1",
+        "Window1",
         {},
       );
       expect(out.error).toBe("Screensaver.lockScreen is not available in a design preview");
@@ -370,10 +370,10 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     try {
       const out = await previewBoundValues(
         moduleCalling('import "gui/toolkit" for Window', 'Window.new().title("Hi").show()'),
-        "Form1",
+        "Window1",
         {},
       );
-      expect(out.error).toBe("Window.new is not available in a design preview");
+      expect(out.error).toBe("Window.show is not available in a design preview");
       expect(shown).toEqual([]);
     } finally {
       undo();
@@ -403,7 +403,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
           'import "gui/printer" for Printer, PrintDocument',
           'var d = PrintDocument.new()\nd.line("x")\nPrinter.print(d)',
         ),
-        "Form1",
+        "Window1",
         {},
       );
       expect(out.error).toBe("PrintDocument.new is not available in a design preview");
@@ -416,7 +416,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
   test("lib/ is refused too (markdown is harmless, but nothing is allowed by default)", async () => {
     const out = await previewBoundValues(
       moduleCalling('import "lib/markdown" for Markdown', 'Markdown.toHtml("# x")'),
-      "Form1",
+      "Window1",
       {},
     );
     expect(out.error).toBe("Markdown.toHtml is not available in a design preview");
@@ -443,7 +443,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
         (
           await previewBoundValues(
             moduleCalling('import "system/nostr" for Nostr', line),
-            "Form1",
+            "Window1",
             {},
           )
         ).error;
@@ -473,7 +473,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     try {
       const mail = await previewBoundValues(
         moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
-        "Form1",
+        "Window1",
         {},
       );
       expect(mail.error).toBe("Mail.proofFor is not available in a design preview");
@@ -483,7 +483,7 @@ describe("previewBoundValues refuses everything nothing fakes", () => {
     }
     const chat = await previewBoundValues(
       moduleCalling('import "net/chat" for Chat', "Chat.curatedRooms()"),
-      "Form1",
+      "Window1",
       {},
     );
     expect(chat.error).toBe("Chat.curatedRooms is not available in a design preview");
@@ -500,7 +500,7 @@ class Data { static greeting { Mail.replySubject("hello") + "|" + Nostr.normaliz
 `,
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", {});
+    const out = await previewBoundValues(p, "Window1", {});
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")?.text).toContain("hello");
   });
@@ -510,7 +510,7 @@ class Data { static greeting { Mail.replySubject("hello") + "|" + Nostr.normaliz
     try {
       const host = await startProgramHost(
         moduleCalling('import "system/mail" for Mail', 'Mail.proofFor("x")'),
-        { startup: { form: "Form1" } },
+        { startup: { form: "Window1" } },
       );
       await host.dispose();
       expect(proof.calls.length).toBe(1);
@@ -531,7 +531,7 @@ class Data { static greeting { Files.readText("/Home/Documents/in.txt") } }
 `,
       },
     ]);
-    const out = await previewBoundValues(p, "Form1", { fakes });
+    const out = await previewBoundValues(p, "Window1", { fakes });
     expect(out.error).toBeUndefined();
     expect(out.values.get("c_label")).toEqual({ text: "seeded" });
   });
@@ -577,7 +577,7 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
       doc = setBind(doc, "c_label", "text", {
         formula: 'engine1.engine("preview-test").load({"url": "https://example.com"}).getEngine()',
       });
-      const out = await previewBoundValues(project(doc), "Form1", {});
+      const out = await previewBoundValues(project(doc), "Window1", {});
       expect(out.error).toBeUndefined();
       expect(out.values.get("c_label")).toEqual({ text: "preview-test" });
       expect(desktop.asked).toEqual([]);
@@ -598,7 +598,7 @@ describe("previewBoundValues and widgets that start desktop sessions", () => {
       doc = setBind(doc, "c_label", "text", {
         formula: 'page1.source("https://example.com") == null ? "none" : "set"',
       });
-      const out = await previewBoundValues(project(doc), "Form1", {});
+      const out = await previewBoundValues(project(doc), "Window1", {});
       expect(out.error).toBeUndefined();
       expect(out.values.get("c_label")).toEqual({ text: "set" });
       expect(desktop.asked).toEqual([]);
@@ -652,7 +652,7 @@ while (true) {}
     ]);
     const fakes = createFakes();
     const started = performance.now();
-    const out = await previewBoundValues(p, "Form1", { deadlineMs: 800, budgetMs: 60000, fakes });
+    const out = await previewBoundValues(p, "Window1", { deadlineMs: 800, budgetMs: 60000, fakes });
     expect(performance.now() - started).toBeLessThan(30000);
     expect(out.error).toBe("the preview took longer than 0.8 s and was stopped");
     expect(out.values.size).toBe(0);
@@ -725,7 +725,7 @@ describe("the preview's stand-ins", () => {
   test("a service member the fake leaves out says it has no stand-in", async () => {
     const out = await previewBoundValues(
       moduleCalling('import "system/files" for Files', 'Files.read("/Home/Documents")'),
-      "Form1",
+      "Window1",
       {},
     );
     expect(out.error).toBe("Files.read has no stand-in in a design preview");
@@ -753,7 +753,7 @@ Files.writeText("${probe}", "ran")
 `,
         },
       ]);
-      const out = await previewBoundValues(p, "Form1", { deadlineMs: 4321, fakes });
+      const out = await previewBoundValues(p, "Window1", { deadlineMs: 4321, fakes });
       expect(out.error).toBeUndefined();
       expect(fakes.files.exists(probe)).toBe(true);
     } finally {

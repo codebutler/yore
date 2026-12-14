@@ -33,7 +33,7 @@ const PLACEMENT: readonly WrenchRow[] = [
       label: "(Name)",
       kind: "text",
       description:
-        "The identifier code uses for this control: a member of its form (button1, or Forms.Main.button1 from elsewhere). Starts with a lowercase letter; letters, digits and underscores only.",
+        "The identifier code uses for this control: a member of its window (button1, or Windows.Main.button1 from elsewhere). Starts with a lowercase letter; letters, digits and underscores only.",
     },
   },
   {
@@ -252,7 +252,7 @@ export function controlMetadata(design: DesignerControl): ControlMetadata {
       description: row.description,
       ...(row.exclusive === "container"
         ? { exclusive: "container" as const }
-        : row.exclusive === "form"
+        : row.exclusive === "window"
           ? { exclusive: true as const }
           : {}),
     };

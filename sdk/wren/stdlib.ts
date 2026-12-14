@@ -302,7 +302,7 @@ export const DESKTOP_OWN_REFUSED: ReadonlySet<string> = new Set(["system/program
  *    own controls (sdk/wren/runtime/control-source.ts), so the boot makes
  *    them with their constructors and sets their stored rows. A widget made
  *    and set up reaches nothing until a window shows it, and a preview
- *    shows none: Window, Form and Surface, and the toolkit's floating
+ *    shows none: Window and Surface, and the toolkit's floating
  *    layer (`Toolkit.openPopover` and the rest), stay refused. */
 const ALLOWED_UNFAKED: ReadonlySet<string> = new Set<string>([
   ...DESIGNER_CONTROLS.filter((d) => !d.tray).map((d) => `${d.module}:${d.widget}`),

@@ -79,7 +79,7 @@ import {
   commandRecord,
   parseFormRecord,
   type ControlSpec,
-  type FormDoc,
+  type WindowDoc,
   type CommandSpec,
 } from "../../sdk/wren/runtime/form-model.ts";
 import {
@@ -141,7 +141,7 @@ function roots(ydoc: Y.Doc): Roots {
   return {
     info: ydoc.getMap("info"),
     formOrder: ydoc.getArray<string>("formOrder"),
-    forms: ydoc.getMap<Field>("forms"),
+    forms: ydoc.getMap<Field>("windows"),
     moduleOrder: ydoc.getArray<string>("moduleOrder"),
     modules: ydoc.getMap<Field>("modules"),
     testOrder: ydoc.getArray<string>("testOrder"),
@@ -537,8 +537,8 @@ function readRefs(t: FormTypes): FormRefs {
 function writeForm(
   ydoc: Y.Doc,
   id: string,
-  prev: FormDoc | undefined,
-  next: FormDoc,
+  prev: WindowDoc | undefined,
+  next: WindowDoc,
   tight: boolean,
 ): void {
   const t = formTypes(ydoc, id);
@@ -801,7 +801,7 @@ function readControl(id: string, cy: Field | undefined): Record<string, unknown>
   return { id, ...unflatten(cy) };
 }
 
-function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null {
+function readForm(ydoc: Y.Doc, id: string, userControl = false): WindowDoc | null {
   const t = formTypes(ydoc, id);
   if (!t) return null;
   const ids = orderedIds(t.order, [...t.controls.keys()]);
@@ -811,7 +811,7 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
   const trayIds = orderedIds(t.trayOrder, [...t.tray.keys()]);
   return parseFormRecord(
     {
-      form: unflatten(t.spec),
+      window: unflatten(t.spec),
       controls: ids.map((cid) => readControl(cid, t.controls.get(cid))),
       ...(trayIds.length ? { tray: trayIds.map((tid) => readControl(tid, t.tray.get(tid))) } : {}),
       commands: commandIds.map((cid) => readControl(cid, t.commands.get(cid))),
@@ -837,7 +837,7 @@ function readForm(ydoc: Y.Doc, id: string, userControl = false): FormDoc | null 
         : {}),
       code: t.code.toString(),
     },
-    `forms[${id}].`,
+    `windows[${id}].`,
     { userControl },
   );
 }

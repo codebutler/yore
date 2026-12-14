@@ -41,7 +41,7 @@ import {
   isLocked,
   parentMap,
   setFormProp,
-  type FormDoc,
+  type WindowDoc,
 } from "../../sdk/wren/runtime/form-model.ts";
 
 export type FormatCommandId =
@@ -88,7 +88,7 @@ export const FORMAT_GROUP_LABELS: Readonly<Record<FormatGroup, string>> = {
   size: "Make Same Size",
   hspace: "Horizontal Spacing",
   vspace: "Vertical Spacing",
-  center: "Center in Form",
+  center: "Center in Window",
   lock: "Lock Controls",
 };
 
@@ -169,11 +169,18 @@ export const FORMAT_COMMANDS: readonly FormatCommand[] = [
     "center-horizontal",
     "center",
     "Horizontally",
-    "Center Horizontally in Form",
+    "Center Horizontally in Window",
     "wrench-center-h",
     1,
   ),
-  cmd("center-vertical", "center", "Vertically", "Center Vertically in Form", "wrench-center-v", 1),
+  cmd(
+    "center-vertical",
+    "center",
+    "Vertically",
+    "Center Vertically in Window",
+    "wrench-center-v",
+    1,
+  ),
   cmd("lock", "lock", "Lock Controls", "Lock Controls", "lock", 0),
 ];
 
@@ -184,7 +191,7 @@ export function formatCommand(id: FormatCommandId): FormatCommand {
 }
 
 /** The selection as DesignItems, in the order given (the reference first). */
-function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
+function itemsFor(doc: WindowDoc, ids: readonly string[]): DesignItem[] {
   const out: DesignItem[] = [];
   for (const id of ids) {
     const c = doc.controls.find((control) => control.id === id);
@@ -207,7 +214,7 @@ function itemsFor(doc: FormDoc, ids: readonly string[]): DesignItem[] {
 /** The one container every selected control sits in (null = the form), or
  *  undefined when they are in different ones: aligning across two frames
  *  would compare coordinates in two different frames. */
-function sharedParent(doc: FormDoc, ids: readonly string[]): string | null | undefined {
+function sharedParent(doc: WindowDoc, ids: readonly string[]): string | null | undefined {
   const parents = parentMap(doc.controls);
   const homes = new Set(ids.filter((id) => parents.has(id)).map((id) => parents.get(id) ?? null));
   return homes.size === 1 ? homes.values().next().value : homes.size === 0 ? null : undefined;
@@ -217,7 +224,11 @@ function sharedParent(doc: FormDoc, ids: readonly string[]): string | null | und
  *  enablement). A per-control lock does not count toward the minimum — the
  *  geometry helpers skip it, so counting it would enable a no-op. The form
  *  lock blocks every arrangement; the lock command itself always can. */
-export function formatEnabled(doc: FormDoc, ids: readonly string[], id: FormatCommandId): boolean {
+export function formatEnabled(
+  doc: WindowDoc,
+  ids: readonly string[],
+  id: FormatCommandId,
+): boolean {
   const command = formatCommand(id);
   if (command.group === "lock") return true;
   if (doc.form.locked) return false;
@@ -229,11 +240,11 @@ export function formatEnabled(doc: FormDoc, ids: readonly string[], id: FormatCo
 /** Runs one Format command over the selection (reference first). Returns the
  *  document unchanged when the command has nothing to do. */
 export function applyFormat(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   id: FormatCommandId,
   grid: number,
-): FormDoc {
+): WindowDoc {
   if (id === "lock") return setFormProp(doc, "locked", !doc.form.locked);
   if (!formatEnabled(doc, ids, id)) return doc;
   const items = itemsFor(doc, ids);
@@ -302,11 +313,11 @@ export interface NudgeKey {
 /** Arrow-key nudge: moves by the grid step (Ctrl: 1 px) as one rigid group
  *  clamped to the form, or with Shift grows/shrinks each control. */
 export function nudgeControls(
-  doc: FormDoc,
+  doc: WindowDoc,
   ids: readonly string[],
   key: NudgeKey,
   grid: number,
-): FormDoc {
+): WindowDoc {
   const items = itemsFor(doc, ids);
   if (!items.length || doc.form.locked) return doc;
   // A rigid group moves inside its container; across containers each

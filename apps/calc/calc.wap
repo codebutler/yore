@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Calc
   description: A four-function calculator.
@@ -40,9 +40,9 @@ project:
         kind: app
         category: accessories
         startup: f_calc
-forms:
+windows:
   - id: f_calc
-    form:
+    window:
       name: CalcForm
       text: Calc
       width: 200
@@ -573,10 +573,9 @@ forms:
           padY: 0
     commands: []
     code: |
-      import "gui/form" for Form
-      import "gui/toolkit" for Button, KeySample, PressSample
+      import "gui/toolkit" for Button, KeySample, PressSample, Window
 
-      class CalcForm is Form {
+      class CalcForm is Window {
         formKeyDown(e as KeySample) { CalcState.press(e.key) }
         keyClick(e as PressSample(of Button)) { CalcState.press(e.source.tag) }
       }

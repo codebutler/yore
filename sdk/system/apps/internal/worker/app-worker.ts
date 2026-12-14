@@ -95,13 +95,8 @@ import type {
   AppWindowContext,
 } from "../app-registry-types.ts";
 import type { WindowManifest } from "../../../windows/internal/window-mount-contract.ts";
-import { bindWindowMounts, mountBuiltWindow } from "../../../windows/mount.ts";
-import { destroyWindowGroup, hideWindowGroup, showWindowGroup } from "../../../windows.ts";
-import {
-  closeWindowPresentation,
-  hasWindowPresentation,
-} from "../../../windows/internal/window-presentation-state.ts";
-import { windowDeparture } from "../../../windows/internal/window-departures.ts";
+import { bindWindowMounts } from "../../../windows/mount.ts";
+import { createMountedWindowHost } from "../../../windows/internal/mounted-window-host.ts";
 import { documentWindowConfig } from "../../../documents/internal/document-window-config.ts";
 import { appFolder } from "../app-categories.ts";
 import type { DocumentCfg } from "../../../documents/model.ts";
@@ -725,6 +720,8 @@ async function mountWorkerWindow(
     root.dispose();
   });
   await setup?.(win);
+  const explicitInitialFocus = existingWin ? windowSystem(existingWin).initialFocusTarget() : null;
+  if (explicitInitialFocus) explicitInitialFocus.focus();
   root.flush();
   return win;
 }
@@ -958,36 +955,6 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
       };
     },
   });
-  const mountEmbeddedRoot = (rootNode: WidgetNode, fixedRef?: WindowRef) => {
-    const ref = fixedRef ?? -++nextOverlayRef;
-    const root = new RemoteRoot(rootNode, {
-      overlay: true,
-      window: ref,
-      environment: workerEnvironment ?? undefined,
-      hostServices,
-      post,
-      mirror: EMPTY_FRAME_MIRROR,
-      measure: (command) => {
-        const sync = createSyncRectRead();
-        post({ kind: "command", window: ref, command, sync });
-        return waitForSyncRectRead(sync);
-      },
-      syncCommand: (command, initialBytes) => syncCommand(ref, command, initialBytes),
-    });
-    overlays.set(ref, root);
-    root.attach();
-    return {
-      ref,
-      contentId: rootNode.id,
-      flush: () => {
-        root.flush();
-      },
-      dispose: () => {
-        overlays.delete(ref);
-        root.dispose();
-      },
-    };
-  };
   const windowRefForNode = (node: WidgetNode): { ref: WindowRef; flush: () => void } | null => {
     const root = node._root;
     if (!(root instanceof RemoteRoot)) return null;
@@ -1005,7 +972,6 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
     windowByRef: (ref) => windows.get(ref)?.window ?? null,
     frontmostWindow: () => context.windows.frontmost(),
     windowRefForNode,
-    mountEmbeddedRoot: (rootNode) => mountEmbeddedRoot(rootNode),
     unavailable,
   });
   // Widgets keep their state (a split's width, a dock's arrangement) in the
@@ -1013,64 +979,12 @@ function bindSeams(environment: InitEnvironment, context: AppFactoryContext): vo
   // (`Image.file`, `FileList`, `FolderList`) through the process VFS, and open
   // PDF sessions through main's PDF engine when bound.
   const pdf = serviceProxies.pdfEngine;
+  const workerBaseWindowHost = createMountedWindowHost({
+    defaultApp: context.appId,
+    logPrefix: "[app-worker]",
+  });
   const workerWindowHost: WindowHost = {
-    present(
-      win,
-      { owner, program, title, bodySize, position, sheet, modal, center, closeRequest },
-    ) {
-      return mountBuiltWindow(
-        {
-          app: owner?.app() ?? program?.app ?? context.appId,
-          title: win.name(),
-          label: title,
-          ...(bodySize
-            ? { contentWidth: bodySize.width, contentHeight: bodySize.height }
-            : { width: 600, height: 420 }),
-          ...(sheet && owner && owner.lifecycle === "mounted" && !owner.isClosed()
-            ? { sheet: owner }
-            : sheet || modal
-              ? { modal: true }
-              : {}),
-          ...(position ? { position } : center ? { center: true } : {}),
-          ...(closeRequest
-            ? {
-                onClose: () => {
-                  closeRequest();
-                },
-              }
-            : {}),
-          ...documentWindowConfig(win),
-        },
-        win,
-      ).then(
-        () => void win.title(win.getTitle()),
-        (error: unknown) => {
-          console.warn("[app-worker] Window.show() failed to mount:", error);
-        },
-      );
-    },
-    show(win) {
-      showWindowGroup(win);
-    },
-    hide(win) {
-      hideWindowGroup(win, { skipDirtyCheck: true });
-    },
-    close(win) {
-      if (hasWindowPresentation(win)) {
-        void closeWindowPresentation(win).catch(() => {
-          win.dispose();
-        });
-      } else {
-        destroyWindowGroup(win);
-        if (
-          win.lifecycle === "mounted" &&
-          !windowSystem(win).frameState().closed &&
-          !windowDeparture(win)
-        ) {
-          win.dispose();
-        }
-      }
-    },
+    ...workerBaseWindowHost,
     async customizeToolbar(win) {
       await (
         await import("../../../windows/internal/toolbar-customize-sheet.ts")
@@ -1788,6 +1702,7 @@ function handleMessage(message: MainMessage): void {
       if (remote) {
         for (const callback of Array.from(remote.beforeClose)) callback();
         deliverBridgedSignal(TOPIC_BEFORE_CLOSE, remote.window);
+        windowSystem(remote.window).fireUnload();
       }
       return;
     }

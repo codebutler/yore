@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Tasks
   description: Plan what matters, with due dates and quiet reminders.
@@ -29,7 +29,7 @@ project:
             type: string
         returns: void
       - name: pending
-        description: Return every incomplete task as {id, title, due}.
+        description: "Return every incomplete task as {id, title, due}."
         args: []
         returns: list
     events:
@@ -48,9 +48,9 @@ project:
         kind: app
         category: personal
         startup: f_tasks
-forms:
+windows:
   - id: f_tasks
-    form:
+    window:
       name: TasksForm
       text: Tasks
       width: 420
@@ -59,8 +59,8 @@ forms:
         Load: formLoad
         Unload: formUnload
       mobile:
-        width: 390
         height: 784
+        width: 390
     controls:
       - id: c_body
         type: Box
@@ -75,15 +75,15 @@ forms:
           heightSizing: fill
           widthSizing: fill
         mobile:
-          width: 390
           height: 784
+          width: 390
       - id: c_filters
         type: Segmented
         name: filterTabs
-        parent: c_body
         width: 206
         height: 20
         tabIndex: 1
+        parent: c_body
         handlers:
           Change: filterChanged
         props:
@@ -96,14 +96,14 @@ forms:
       - id: c_tasklist
         type: ListView
         name: taskList
-        parent: c_body
         width: 420
         height: 357
         tabIndex: 2
+        parent: c_body
         handlers:
           ItemDoubleClick: taskActivated
         binds:
-          empty: "TaskView.emptyText(filter.value)"
+          empty: TaskView.emptyText(filter.value)
           items: shown
           selected:
             formula: picked
@@ -115,25 +115,27 @@ forms:
       - id: c_taskrow
         type: Box
         name: taskRow
-        parent: c_tasklist
         x: 0
         y: 0
         width: 420
         height: 26
+        tabIndex: 3
+        parent: c_tasklist
         binds:
           opacity: "item[\"done\"] ? 0.45 : 1"
         props:
           flow: row
-          items: center
           gap: 14
+          items: center
           padX: 10
           widthSizing: fill
       - id: c_taskdone
         type: Checkbox
         name: doneBox
-        parent: c_taskrow
         width: 14
         height: 14
+        tabIndex: 4
+        parent: c_taskrow
         handlers:
           Change: doneChanged
         binds:
@@ -144,9 +146,10 @@ forms:
       - id: c_tasktext
         type: Text
         name: taskText
-        parent: c_taskrow
         width: 300
         height: 18
+        tabIndex: 5
+        parent: c_taskrow
         binds:
           text: "item[\"text\"]"
         props:
@@ -156,11 +159,12 @@ forms:
       - id: c_taskdue
         type: Text
         name: taskDue
-        parent: c_taskrow
         width: 60
         height: 16
+        tabIndex: 6
+        parent: c_taskrow
         binds:
-          text: "TaskView.dueText(item)"
+          text: TaskView.dueText(item)
           visible: "item[\"due\"] != null"
         props:
           font: default 12px
@@ -170,40 +174,40 @@ forms:
       - id: c_footer
         type: StatusBar
         name: footer
-        parent: c_body
         width: 420
         height: 26
         tabIndex: 3
+        parent: c_body
         props:
           widthSizing: fill
       - id: c_status
         type: Text
         name: status
-        parent: c_footer
         width: 220
         height: 20
         tabIndex: 4
+        parent: c_footer
         binds:
-          text: "TaskView.status(TaskStore.shared.items.value)"
+          text: TaskView.status(TaskStore.shared.items.value)
         props:
           widthSizing: fill
       - id: c_summary
         type: Text
         name: summary
-        parent: c_footer
         width: 72
         height: 20
         tabIndex: 5
+        parent: c_footer
         binds:
-          text: "TaskView.dueLabel(TaskStore.shared.items.value, today.value)"
-          visible: "TaskView.dueCount(TaskStore.shared.items.value, today.value) > 0"
+          text: TaskView.dueLabel(TaskStore.shared.items.value, today.value)
+          visible: TaskView.dueCount(TaskStore.shared.items.value, today.value) > 0
         props: {}
     tray:
       - id: t_filter
         kind: Signal
         name: filter
         type: String
-        value: '"all"'
+        value: "\"all\""
       - id: t_today
         kind: Signal
         name: today
@@ -218,7 +222,7 @@ forms:
         kind: Computed
         name: shown
         type: List(of Task)
-        formula: "TaskView.rows(TaskStore.shared.items.value, filter.value, today.value)"
+        formula: TaskView.rows(TaskStore.shared.items.value, filter.value, today.value)
       - id: t_tick
         kind: Timer
         name: dayCheck
@@ -245,16 +249,15 @@ forms:
         text: Clear Done
         handler: clearDoneRun
         binds:
-          enabled: "TaskView.doneCount(TaskStore.shared.items.value) > 0"
+          enabled: TaskView.doneCount(TaskStore.shared.items.value) > 0
     toolbar:
       entries:
         - addTask
         - removeTask
         - clearDone
     code: |
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/toolkit" for CheckControlChangeEvent
+      import "gui/toolkit" for CheckControlChangeEvent, Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/bars" for SegmentedChangeEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "std/color" for Color
@@ -269,11 +272,11 @@ forms:
       // of tasks stay quick. The status, the due summary, the empty note and
       // the commands' Enabled rows are formulas over the same cells; the
       // picked task is the picked cell. Only the handlers are code.
-      class TasksForm is Form {
+      class TasksForm is Window {
         _store as TaskStore
         _stopTray as Fn or Null
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _store = TaskStore.shared
           this.background = Color.window
           // Inset like the status bar's text: the tabs no longer sit in a
@@ -296,14 +299,14 @@ forms:
           }
         }
 
-        formUnload(e as FormUnloadEvent) {
+        formUnload(e as WindowUnloadEvent) {
           if (_stopTray != null) _stopTray.call()
           Tray.remove("tasks")
           _store.stop()
         }
 
         addTaskRun(e as CommandRunEvent) {
-          var answer as TaskInput or Null = Forms.AddTask.showDialog()
+          var answer as TaskInput or Null = Windows.AddTask.showDialog()
           if (answer != null) _store.create(answer["title"], answer["due"])
         }
         removeTaskRun(e as CommandRunEvent) {
@@ -329,7 +332,7 @@ forms:
         edit_(id as String) {
           var task = _store.get(id)
           if (task == null) return
-          var answer as TaskInput or Null = Forms.AddTask.showDialog(task)
+          var answer as TaskInput or Null = Windows.AddTask.showDialog(task)
           if (answer == null) return
           var patch as TaskPatch = {}
           if (answer["title"] != task["text"]) patch["text"] = answer["title"]
@@ -343,7 +346,7 @@ forms:
         }
       }
   - id: f_add
-    form:
+    window:
       name: AddTask
       text: Add Task
       width: 340
@@ -371,8 +374,7 @@ forms:
         width: 308
         height: 28
         tabIndex: 1
-        handlers:
-          KeyDown: titleKey
+        props: {}
       - id: a_date
         type: Button
         name: dateButton
@@ -384,7 +386,7 @@ forms:
         handlers:
           Click: dateClick
         props:
-          text: Due…
+          text: "Due…"
       - id: a_cancel
         type: Button
         name: cancelButton
@@ -397,6 +399,7 @@ forms:
           Click: cancelClick
         props:
           text: Cancel
+          cancelButton: true
       - id: a_add
         type: Button
         name: confirmButton
@@ -410,15 +413,15 @@ forms:
         props:
           text: Add
           defaultButton: true
+    commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, KeySample, PressSample
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
       import "system/dialog" for Dialog
 
-      class AddTask is Form {
+      class AddTask is Window {
         _due as String or Null
 
-        formLoad(e as FormLoadEvent) {
+        formLoad(e as WindowLoadEvent) {
           _due = e.arg == null ? null : e.arg["due"]
           titleInput.placeholder("Task title")
           titleInput.maxLen(500)
@@ -428,10 +431,6 @@ forms:
             dateButton.text = _due == null ? "Due…" : TaskDates.label(_due)
             confirmButton.text = "Save"
           }
-          titleInput.focus()
-        }
-        titleKey(e as KeySample) {
-          if (e.key == "Enter") confirm_()
         }
         dateClick(e as PressSample(of Button)) {
           var chosen = Dialog.promptDate({"title": "Due date", "defaultValue": _due == null ? TaskDates.today : _due})

@@ -62,7 +62,7 @@ export const ButtonDesign: DesignerControl = {
       description:
         "Makes the button its window's cancel button: Escape presses it when nothing else took the key. One per window; the first one wins.",
       kind: "boolean",
-      exclusive: "form",
+      exclusive: "window",
       setter: "cancelButton",
       reader: "isCancelButton",
       default: false,
@@ -83,7 +83,7 @@ export const ButtonDesign: DesignerControl = {
       description:
         "Makes the button its window's default button: Enter presses it when nothing else took the key (a button or a multi-line field with the focus keeps its own Enter). One per window; the first one wins.",
       kind: "boolean",
-      exclusive: "form",
+      exclusive: "window",
       setter: "defaultButton",
       reader: "isDefaultButton",
       default: false,

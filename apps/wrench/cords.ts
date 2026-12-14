@@ -6,7 +6,7 @@
 // label rides (the geometry is cords-geometry.ts, a leaf the painter worker
 // shares). No widgets, no DOM; the view measures and the worker paints.
 
-import type { FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import type { WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { trayKind, trayRowValue } from "../../sdk/wren/runtime/tray-model.ts";
 import {
   REPEATER_ITEMS_KEY,
@@ -83,7 +83,7 @@ export function defaultRowLabel(_type: string, key: string): string {
  *  the Properties labels; the default capitalises the key). */
 export function cordsFor(
   formId: string,
-  doc: FormDoc,
+  doc: WindowDoc,
   rowLabel: (type: string, key: string) => string = defaultRowLabel,
 ): CordSpec[] {
   const byName = new Map<string, CordEnd>();

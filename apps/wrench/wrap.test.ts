@@ -1,10 +1,10 @@
 import { required as requiredFixtureValue } from "../../sdk/std/testing/required.ts";
 import { expect, test } from "bun:test";
-import { addControl, blankForm, type FormDoc } from "../../sdk/wren/runtime/form-model.ts";
+import { addControl, blankForm, type WindowDoc } from "../../sdk/wren/runtime/form-model.ts";
 import { createWrenchStore } from "./store.ts";
 import { wrapControls } from "./wrap.ts";
 
-function add(doc: FormDoc, id: string, x: number, y: number, parent?: string, type = "Button") {
+function add(doc: WindowDoc, id: string, x: number, y: number, parent?: string, type = "Button") {
   return addControl(doc, type, {
     id,
     parent,

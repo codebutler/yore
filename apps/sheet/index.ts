@@ -312,7 +312,7 @@ export function create() {
             }
             entry.shareInfo = null;
             try {
-              entry.win.setVisibility(false);
+              entry.win.visible(false);
             } catch {
               /* ignore */
             }

@@ -6,7 +6,7 @@
 // the same way; a source place goes back to the app (`goTo`).
 
 import type { Window } from "../../gui/toolkit.ts";
-import { mountToolkitWindow, onWindowClose } from "../../system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../system/windows.ts";
 import {
   buildDeclarationView,
@@ -66,7 +66,9 @@ export async function showDeclaration(
     if (!value) return false;
     entry = { win, view: value };
     open.set(key, entry);
-    onWindowClose(win, () => open.delete(key));
+    win.onUnload(() => {
+      open.delete(key);
+    });
   }
   showWindowGroup(entry.win);
   entry.view.reveal(at ?? declarationCaret(decl, {}));

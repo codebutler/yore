@@ -28,7 +28,7 @@ function pageRecordingSurfaces(): number[] {
 
 const startTestRun: typeof startRun = (p, ...rest) => startRun(wireByName(p), ...rest);
 
-/** Form1 with a 200×100 Canvas named canvas1, and the code given. */
+/** Window1 with a 200×100 Canvas named canvas1, and the code given. */
 function project(code: string): ProjectDoc {
   const p = blankProject();
   const placed = addControl(p.forms[0].doc, "Canvas", {
@@ -38,11 +38,11 @@ function project(code: string): ProjectDoc {
   return replaceForm(p, "f_1", setCode(placed.doc, code));
 }
 
-const GAME = `import "gui/form" for Form
+const GAME = `import "gui/toolkit" for Window
 import "gui/drawing" for Paint
 import "std/color" for Color
-class Form1 is Form {
-  Form_Load() {
+class Window1 is Window {
+  Window_Load() {
     _x = 10
     _kept = null
   }
@@ -57,7 +57,7 @@ class Form1 is Form {
     p.restore()
     p.drawText("size %(p.width)x%(p.height)", 4, 90, Paint.new())
   }
-  Form_Click() { _kept.drawCircle(0, 0, 1, Paint.new()) }
+  Window_Click() { _kept.drawCircle(0, 0, 1, Paint.new()) }
 }
 `;
 
@@ -83,8 +83,8 @@ describe("TestRun.paint / frame", () => {
 
   test("drawPixels takes a Pixels record whose data is a string of bytes", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {
   canvas1_Paint(e) {
     var data = ""
     for (b in [255, 0, 0, 255, 0, 0, 255, 255]) data = data + String.fromByte(b)
@@ -116,15 +116,15 @@ class Form1 is Form {
   test("a painter kept past its Paint event fails as it does on the desktop", async () => {
     const run = await startTestRun(project(GAME));
     await run.paint("canvas1");
-    expect(await run.fire("Form", "Click")).not.toBe(0);
+    expect(await run.fire("Window", "Click")).not.toBe(0);
     expect(run.vm.errors()[0]?.message).toContain("frame has ended");
     await run.vm.dispose();
   });
 
   test("a Paint handler that fails is reported", async () => {
     const run = await startTestRun(
-      project(`import "gui/form" for Form
-class Form1 is Form {
+      project(`import "gui/toolkit" for Window
+class Window1 is Window {
   canvas1_Paint(e) { e.painter.nope() }
 }
 `),
@@ -156,7 +156,7 @@ describe("paint on a worker program VM", () => {
       expect(drawn[3]).toMatchObject({ op: "drawRect", x: 10, y: 20, width: 8, height: 8 });
       expect(drawn[5]).toMatchObject({ op: "drawText", text: "size 200x100" });
       expect(await host.paintSized("canvas1")).toMatchObject({ width: 200, height: 100 });
-      expect(await host.fire("Form", "Click")).not.toBe(0);
+      expect(await host.fire("Window", "Click")).not.toBe(0);
       expect(
         host.vm
           .errors()

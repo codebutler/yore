@@ -1038,6 +1038,44 @@ describe("linux-store", () => {
       "quota exhausted",
     );
   });
+
+  it("allows rollback across backward-compatible ABI range [minKernelAbi, kernelAbi] while skipping older ABIs", async () => {
+    const v = memVfs();
+    await writeBootMirror(
+      {
+        generation: 1,
+        vmlinux: new Uint8Array([1]),
+        initramfs: new Uint8Array([11]),
+        manifest: { generation: 1, kernelAbi: 14, mode: "mmu", system: "/nix/store/sys-1" },
+      },
+      v,
+    );
+    await writeBootMirror(
+      {
+        generation: 2,
+        vmlinux: new Uint8Array([2]),
+        initramfs: new Uint8Array([12]),
+        manifest: { generation: 2, kernelAbi: 13, mode: "mmu", system: "/nix/store/sys-2" },
+      },
+      v,
+    );
+    await writeBootMirror(
+      {
+        generation: 3,
+        vmlinux: new Uint8Array([3]),
+        initramfs: new Uint8Array([13]),
+        manifest: { generation: 3, kernelAbi: 14, mode: "mmu", system: "/nix/store/sys-3" },
+      },
+      v,
+    );
+
+    const selected = await rollbackBootGeneration(
+      { mode: "mmu", kernelAbi: 15, minKernelAbi: 14 },
+      v,
+    );
+    expect(selected.generation).toBe(1);
+    expect(selected.kernelAbi).toBe(14);
+  });
 });
 
 it.each([

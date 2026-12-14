@@ -316,7 +316,7 @@ export const Text = {
 
 /** Typed cross-app client for `wrench`. */
 export const Wrench = {
-  /** Open a fresh Wrench project (a blank Form1) in a new window. */
+  /** Open a fresh Wrench project (a blank Window1) in a new window. */
   async new(options?: TellOptions): Promise<string> {
     return (await tell("wrench", "new", undefined, options)) as string;
   },

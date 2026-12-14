@@ -98,7 +98,7 @@ for (const route of ["submit", "select"] as const) {
     const view = buildConsoleView(window, callback, callback);
     view.handle.setScripts([{ name: "greet.wren", live: true, errors: 0 }], null);
     windowSystem(window).reveal(false);
-    window.setVisibility(true).activate();
+    window.visible(true).activate();
     window.flush();
     try {
       if (route === "submit") {

@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Front Porch
   description: "What this desktop shows its neighbors: Sharing's name, folders and servers, Network's state."
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: FrontPorch
       text: Front Porch
       width: 420
@@ -75,7 +75,7 @@ forms:
         height: 100
         tabIndex: 4
         binds:
-          items: 'folders.value.count == 0 ? ["(nothing shared)"] : folders.value'
+          items: "folders.value.count == 0 ? [\"(nothing shared)\"] : folders.value"
         props:
           font: default 14px
       - id: c_add
@@ -154,8 +154,7 @@ forms:
         value: "[]"
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for PressSample, Button, Checkbox
+      import "gui/toolkit" for PressSample, Button, Checkbox, Window, WindowLoadEvent
       import "system/sharing" for Sharing, FileSharingChangeEvent, SharedFoldersChangeEvent, WebServingChangeEvent, ShellServingChangeEvent
       import "system/network" for Network
       import "system/dialog" for Dialog
@@ -165,8 +164,8 @@ forms:
       // change exposes something, so the first one asks you; the lines stay
       // current however they change (this form, Settings ▸ YoreNet, another
       // program).
-      class FrontPorch is Form {
-        formLoad(e as FormLoadEvent) {
+      class FrontPorch is Window {
+        formLoad(e as WindowLoadEvent) {
           nameBox.value = Sharing.computerName()
           Sharing.onFileSharingChange {|e as FileSharingChangeEvent| show_() }
           Sharing.onSharedFoldersChange {|e as SharedFoldersChangeEvent| show_() }

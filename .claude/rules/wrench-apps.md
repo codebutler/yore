@@ -116,14 +116,14 @@ findings; `apps/wap-apps.test.ts` is the gate. So:
   ListView))`. The `handler-mismatch` fix writes it for you.
 - No `Any`. Verb arguments and results are records (`record PressArgs {
   key as String }`); a dialog's answer is a record (`var target as
-  TelnetTarget or Null = Forms.ConnectHost.showDialog()`).
+  TelnetTarget or Null = Windows.ConnectHost.showDialog()`).
 - Private (`_`-suffixed) members are not checked by Strict; type them anyway
   when callers would otherwise lose the type.
 
 ## Tests live in the project
 
 A Wrench app's tests are its `tests:` files (wren-testie + `system/testing`:
-`TestRun.open("Form")`, `form.click(…)`, `form["name"].text`, `Fake.files`,
+`TestRun.open("Window")`, `win.click(…)`, `win["name"].text`, `Fake.files`,
 `Fake.dialogs`, `Fake.clock`, `FakeNet.rooms`…), exactly as a Wrench user tests in
 Test Explorer. `apps/wap-apps.test.ts` runs every shipped `.wap`'s tests in
 CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
@@ -138,7 +138,7 @@ CI. Do not add an `apps/<id>/*.test.ts` for a `.wap`'s behaviour.
   nothing listens on refuses, as the real network does.
 - A control in a list's row template is named by the list and the row,
   from 0: `form["taskList[1].doneBox"]`, `form.click("favoriteList[0].star")`.
-- A dialog form the program shows (`Forms.X.showDialog()`) is answered
+- A dialog window the program shows (`Windows.X.showDialog()`) is answered
   with `form.nextDialog("X").type("titleInput", "Milk").click("okButton")`
   given before the action that opens it: the steps run while it waits.
 - What happens during a file wait is `Fake.files.onNext("read" | "write" |

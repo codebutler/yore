@@ -23,7 +23,7 @@ export { wrenLiteral, wrenString };
 //
 //   the descriptors' classes   emitted by sdk/wren/bindings/emit-wren.ts
 //   class WrenchHost_          form entry posts and event wiring
-//   class WrenchForms_         each form's default copy, run ids, the
+//   class WrenchWindows_         each form's default copy, run ids, the
 //                              designer's controls, commands and popups, and
 //                              Wrench's lifecycle around each form's toolkit
 //                              Form (its Load / Unload blocks, the close box)
@@ -32,7 +32,7 @@ export { wrenLiteral, wrenString };
 //   class <Form>__Build_       each form's and UserControl's controls class
 //   class Forms                one static getter per form: `Forms.Detail`
 //
-// Every form IS its toolkit Form (gui/form), made on its first use with the
+// Every designed window IS a toolkit Window (gui/toolkit), made on its first use with the
 // generated late constructor, and a control, command or popup is the
 // widget, Command or Menu its Wren made, so a ref the host sends back (an
 // event's source, a Menu's items) is the same object code holds. A closed
@@ -41,7 +41,7 @@ export { wrenLiteral, wrenString };
 //
 // A project is ONE Wren module (the VM's shim has no module loader), but
 // controls, commands and popups belong to their form (M2): each is a GETTER on the
-// form's base class (`button1 { WrenchForms_.own_(this, "c_9f2") }`, what its
+// form's base class (`button1 { WrenchWindows_.own_(this, "c_9f2") }`, what its
 // build_ made).
 // Inside a method Wren compiles a lowercase bare name to a send to `this`,
 // so the form's own code says `button1.text`; anything else says
@@ -78,7 +78,7 @@ import { eventOf } from "../bindings/define.ts";
 import type { DesignRow } from "../bindings/designer.ts";
 import { DESIGNER_CONTROLS } from "../generated/designer/index.ts";
 import { Command as CommandDesc } from "../generated/gui/commands/Command.ts";
-import { Form as FormDesc } from "../generated/gui/form/Form.ts";
+import { Window as WindowDesc } from "../generated/gui/toolkit/Window.ts";
 import { FORM_OBJECT, findClass, outline, tokenize, type EventObject } from "./code-model.ts";
 import { commandChildren, tidySeparators } from "./command-tree.ts";
 import {
@@ -107,10 +107,10 @@ import { formFrameFlags } from "./form-chrome.ts";
 import type {
   CommandSpec,
   ControlSpec,
-  FormDoc,
   FormToolbarSpec,
   PopupSpec,
   RaisedEvent,
+  WindowDoc,
 } from "./form-model.ts";
 import { recordSource, type RecordUnit } from "./record-model.ts";
 import {
@@ -563,7 +563,9 @@ export interface PreludeForm {
     readonly height: number;
     readonly backColor: string | null;
   };
-  /** A form's window (form-chrome.ts): its label, frame switches, AllowDrop
+  /** Control name that receives initial focus when shown, or null for automatic. */
+  readonly initialFocus?: string | null;
+  /** A window's chrome (form-chrome.ts): its label, frame switches, AllowDrop
    *  and whether it remembers its position; absent: a plain resizable
    *  window labelled by its name (test fixtures). */
   readonly chrome?: {
@@ -595,8 +597,8 @@ export interface PreludeSurface {
   readonly slots?: readonly { readonly name: string; readonly control: string }[];
 }
 
-/** A project's forms as the prelude needs them. */
-export function preludeForms(forms: readonly { readonly id: string; readonly doc: FormDoc }[]) {
+/** A project's windows as the prelude needs them. */
+export function preludeForms(forms: readonly { readonly id: string; readonly doc: WindowDoc }[]) {
   return forms.map(
     (f): PreludeForm => ({
       id: f.id,
@@ -608,6 +610,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
       titleCommands: f.doc.titleCommands,
       handlers: formHandlers(f.doc),
       formWires: f.doc.form.handlers,
+      ...(f.doc.form.initialFocus ? { initialFocus: f.doc.form.initialFocus } : {}),
       frame: {
         width: f.doc.form.width,
         height: f.doc.form.height,
@@ -646,7 +649,7 @@ export function preludeForms(forms: readonly { readonly id: string; readonly doc
 
 /** Every instance method of a form's class, as the handlers its base class
  *  raises by name (runtime.ts's handler table). */
-export function formHandlers(doc: FormDoc): BootHandler[] {
+export function formHandlers(doc: WindowDoc): BootHandler[] {
   const out = new Map<string, number>();
   for (const m of findClass(outline(doc.code), doc.form.name)?.members ?? [])
     if (m.kind === "method" && !out.has(m.name)) out.set(m.name, m.params.length);
@@ -660,9 +663,9 @@ export interface ObjectRef {
   readonly __ref: readonly [string, string];
 }
 
-/** An event argument naming a form (an event's sender, a drop's target). */
+/** An event argument naming a window (an event's sender, a drop's target). */
 export function formArg(id: string): ObjectRef {
-  return { __ref: ["Form", id] };
+  return { __ref: ["Window", id] };
 }
 
 const HOST_SOURCE = `class WrenchHost_ {
@@ -698,7 +701,7 @@ const HOST_SOURCE = `class WrenchHost_ {
   }
 
 }
-class WrenchForms_ {
+class WrenchWindows_ {
   // A form's designed control (its id in the designer): its widget, or a
   // UserControl's object, which the form's build_() made when it loaded. A
   // copy of a form (Note.new(path)) builds controls of its own.
@@ -803,10 +806,11 @@ class WrenchForms_ {
   }
   static chrome_(form, docId) {
     var chrome = WrenchChrome_.of_(docId)
+    form.startPosition("center")
     form.setBodySize(chrome["width"], chrome["height"])
     if (chrome["allowDrop"]) form.allowDrop(true)
     // A key held when another window is clicked, or the page loses the
-    // keyboard, is released there: the form hears its KeyUp now, not never.
+    // keyboard, is released there: the window hears its KeyUp now, not never.
     form.releaseKeysWhenInactive()
     keyed_(form)
   }
@@ -1058,7 +1062,7 @@ class WrenchPlace_ {
     return {"mode": "fixed", "size": size}
   }
   static add_(form, control, container, slot) {
-    WrenchForms_.ensure_(form)
+    WrenchWindows_.ensure_(form)
     var made = form.made_
     var frame = form.surface_
     if (container != null) {
@@ -1111,7 +1115,7 @@ class WrenchPlace_ {
   }
   // this.controls (name null) and this.group(name), in Tab order.
   static controls_(form, name) {
-    WrenchForms_.ensure_(form)
+    WrenchWindows_.ensure_(form)
     var made = form.made_
     if (name == null) return made["list"].toList
     var group = made["groups"][name]
@@ -1349,18 +1353,18 @@ class WrenchParts_ {
       // Whether its Load ran (not in a design preview): its Unload runs
       // only then.
       __ran[part.fid_] = __preview != true
-      if (__preview != true) WrenchForms_.wired_(part, "Load", Refs_.value("FormLoadEvent", {"arg": null}))
+      if (__preview != true) WrenchWindows_.wired_(part, "Load", Refs_.value("WindowLoadEvent", {"arg": null}))
       }])
     }
   }
-  // They stop (the form unloads, the row goes): each one's Unload, then its
+  // They stop (the window unloads, the row goes): each one's Unload, then its
   // bound rows and components, then it is let go.
   static stop_(fid, parts) {
     for (part in parts) {
       var work = Fn.new {
       WrenchTray_.unloading_(part)
       if (__ran != null && __ran.remove(part.fid_) == true) {
-        WrenchForms_.wired_(part, "Unload", Refs_.value("FormUnloadEvent", {}))
+        WrenchWindows_.wired_(part, "Unload", Refs_.value("WindowUnloadEvent", {}))
       }
       WrenchBind_.drop_(part)
       part.trayDrop_()
@@ -1369,7 +1373,7 @@ class WrenchParts_ {
       if (scope == null) work.call() else scope[1].call([work])
       drop_(part.fid_)
     }
-    for (part in parts) WrenchForms_.dropPart_(part.fid_)
+    for (part in parts) WrenchWindows_.dropPart_(part.fid_)
   }
   // A Repeater row's own parts (a UserControl in its template): they start
   // with the row, before its own bindings (as a form's parts start before
@@ -1455,7 +1459,7 @@ class WrenchParts_ {
   static raise_(fid, event, fields) {
     if (__applying == true) return
     if (!(fields is Map)) Fiber.abort("raise(event, fields): fields must be a Map.")
-    var part = WrenchForms_.part_(fid)
+    var part = WrenchWindows_.part_(fid)
     var declared = part.raises_[event]
     if (declared == null) Fiber.abort("%(part) does not raise %(event): add it to its Raises list.")
     for (key in fields.keys) if (!declared.contains(key)) Fiber.abort("%(part)'s %(event) carries no %(key).")
@@ -1495,7 +1499,7 @@ export interface PreludeOptions {
   readonly desktop?: "wallpaper" | "saver";
 }
 
-/** Each form's window as its base class makes it (WrenchForms_.boot_). */
+/** Each form's window as its base class makes it (WrenchWindows_.boot_). */
 function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): string {
   const entry = (f: PreludeForm) => {
     const chrome = f.chrome ?? {
@@ -1530,12 +1534,12 @@ function chromeClass(forms: readonly PreludeForm[], opts: PreludeOptions): strin
   ].join("\n");
 }
 
-/** `Forms.<Name>` — each form of the project, by its class name. */
+/** `Windows.<Name>` — each window of the project, by its class name. */
 function formsClass(forms: readonly PreludeForm[]): string {
   return [
-    "class Forms {",
-    ...forms.map((f) => `  static ${f.name} { WrenchForms_.form_(${wrenString(f.id)}) }`),
-    "  static find(formClass, key) { WrenchForms_.find_(formClass, key) }",
+    "class Windows {",
+    ...forms.map((f) => `  static ${f.name} { WrenchWindows_.form_(${wrenString(f.id)}) }`),
+    "  static find(windowClass, key) { WrenchWindows_.find_(windowClass, key) }",
     "}",
   ].join("\n");
 }
@@ -1553,7 +1557,7 @@ export function preludeSource(
   const parts = [
     HOST_SOURCE,
     // Close to tray (Project Properties ▸ App): a close box hides its form
-    // while the program has an icon in the tray (WrenchForms_.closeBox_).
+    // while the program has an icon in the tray (WrenchWindows_.closeBox_).
     ...(opts.closeToTray
       ? [
           'import "system/tray" for Tray as WrenchTrayIcons_',
@@ -1620,7 +1624,7 @@ export function preludeSource(
     // (formBasesSource, projectSource): a formula may name a class a
     // module declares, which the prelude — compiled before the text —
     // cannot. `Form` is imported here so they find it.
-    ...(forms.length ? ['import "gui/form" for Form'] : []),
+    ...(forms.length ? ['import "gui/toolkit" for Window'] : []),
     // `live { … }` on a form or a UserControl is a Computed (F16 § 2.1).
     ...(forms.length || userControls.length ? ['import "std/signal" for Signal'] : []),
     // What a UserControl's class says it is: the live check compiles it as
@@ -1674,6 +1678,8 @@ export interface BootForm {
   /** The form's controls, commands and popups: one getter each. */
   readonly objects: readonly { readonly id: string; readonly name: string }[];
   readonly formWires?: Readonly<Record<string, string>>;
+  /** Control name that receives initial focus when shown; absent: automatic. */
+  readonly initialFocus?: string | null;
   readonly controls?: readonly PreludeControl[];
   readonly commands?: readonly CommandSpec[];
   /** Its popup menus, its toolbar slot's defaults and its title list
@@ -1722,8 +1728,12 @@ export function bootFormParts(doc: {
   readonly toolbar?: FormToolbarSpec;
   readonly titleCommands?: readonly string[];
   readonly tray?: readonly TrayItemSpec[];
-  readonly form?: { readonly handlers?: Readonly<Record<string, string>> };
+  readonly form?: {
+    readonly handlers?: Readonly<Record<string, string>>;
+    readonly initialFocus?: string | null;
+  };
   readonly formWires?: Readonly<Record<string, string>>;
+  readonly initialFocus?: string | null;
 }): Pick<
   BootForm,
   | "objects"
@@ -1737,18 +1747,25 @@ export function bootFormParts(doc: {
   | "toolbar"
   | "titleCommands"
   | "formWires"
+  | "initialFocus"
 > {
   const bindings = [...formBindings(doc.controls), ...commandBindings(doc.commands ?? [])];
   const repeaters = formRepeaters(doc.controls);
   const designed = formDesigned(doc.controls);
+  const objects = formObjects(doc);
+  const rawFocus = doc.form?.initialFocus ?? doc.initialFocus ?? null;
+  const under = templateMap(doc.controls);
+  const initialFocus =
+    rawFocus && doc.controls.some((c) => !under.has(c.id) && c.name === rawFocus) ? rawFocus : null;
   return {
-    objects: formObjects(doc),
+    objects,
     controls: doc.controls,
     commands: doc.commands,
     ...(doc.popups?.length ? { popups: doc.popups } : {}),
     ...(doc.toolbar ? { toolbar: doc.toolbar } : {}),
     ...(doc.titleCommands?.length ? { titleCommands: doc.titleCommands } : {}),
     formWires: doc.form?.handlers ?? doc.formWires,
+    ...(initialFocus ? { initialFocus } : {}),
     ...(doc.tray?.length ? { tray: doc.tray } : {}),
     ...(bindings.length ? { bindings } : {}),
     ...(repeaters.length ? { repeaters } : {}),
@@ -1848,31 +1865,39 @@ function controlWires(
   });
 }
 
-/** A form's base class: what its `is Form` compiles against at run time. */
+const SURFACE_EVENTS: ReadonlySet<string> = new Set([
+  "Click",
+  "DoubleClick",
+  "MouseDown",
+  "MouseUp",
+  "MouseMove",
+]);
+
+/** A window's base class: what its `is Window` compiles against at run time. */
 export function formBaseName(formName: string): string {
-  return `${formName}__Form_`;
+  return `${formName}__Window_`;
 }
 
 /** A runtime error's text with the run's generated class names read as the
- *  form they belong to: `Form1__Run_ does not implement 'nope()'` is
- *  `Form1 does not implement 'nope()'` (a form's run class and base class
+ *  window they belong to: `Window1__Run_ does not implement 'nope()'` is
+ *  `Window1 does not implement 'nope()'` (a window's run class and base class
  *  are its own class to the user). */
 export function programErrorText(text: string): string {
-  return text.replace(/\b(\w+?)__(?:Run_|Form_)\b/g, "$1");
+  return text.replace(/\b(\w+?)__(?:Run_|Window_)\b/g, "$1");
 }
 
-/** The run class that makes a form's default copy (`Forms.Detail`). */
+/** The run class that makes a window's default copy (`Windows.Detail`). */
 export function runClassName(formName: string): string {
   return `${formName}__Run_`;
 }
 
 /**
- * A form's code as the run compiles it: exactly the text the editor has,
- * with the form class's superclass `Form` read as its base class
- * (`class Note is Note__Form_`), which gives every copy of the form — the
+ * A window's code as the run compiles it: exactly the text the editor has,
+ * with the window class's superclass `Window` read as its base class
+ * (`class Note is Note__Window_`), which gives every copy of the window — the
  * default one and each `Note.new(…)` — its controls, its lifecycle and its
  * handlers. Only that one token changes, so every line is where the editor
- * has it. Null when the form's class does not say `is Form`.
+ * has it. Null when the window's class does not say `is Window`.
  */
 export function runnableFormCode(code: string, formName: string): string | null {
   const tokens = tokenize(code);
@@ -1884,33 +1909,33 @@ export function runnableFormCode(code: string, formName: string): string | null 
       defined(tokens[i + 3], "required tokens[i + 3]"),
     ];
     if (c.text !== "class" || n.text !== formName || is.text !== "is") continue;
-    if (sup.text !== "Form") return null;
+    if (sup.text !== "Window") return null;
     return code.slice(0, sup.start) + formBaseName(formName) + code.slice(sup.end);
   }
   return null;
 }
 
-/** One form's base class, declared in the prelude before the project's text.
- *  It has a getter per control, command and popup (`button1`), so the form's code
- *  reaches them as members of `this`, and every copy of the form has its
+/** One window's base class, declared in the prelude before the project's text.
+ *  It has a getter per control, command and popup (`button1`), so the window's code
+ *  reaches them as members of `this`, and every copy of the window has its
  *  own. `raise_` dispatches by name to the handlers that exist, passing the
  *  first `arity` arguments (null past the event's own). Edit and Continue
- *  re-swaps it (WrenVM.hotSwap) when the form's handler set changes. It IS
- *  a toolkit Form, made the first time anything on it is used (`id_`,
+ *  re-swaps it (WrenVM.hotSwap) when the window's handler set changes. It IS
+ *  a toolkit Window, made the first time anything on it is used (`id_`,
  *  `fid_`): Wren runs a superclass's constructor only through `super(…)`,
- *  and a form class with a constructor of its own does not call it, so the
- *  base makes its Form with the generated late constructor (`lateNew_`,
- *  WrenchForms_.boot_), whose Load and Unload run the form's lifecycle
+ *  and a window class with a constructor of its own does not call it, so the
+ *  base makes its Window with the generated late constructor (`lateNew_`,
+ *  WrenchWindows_.boot_), whose Load and Unload run the window's lifecycle
  *  (FORM_RUN_MEMBERS). */
 export function formBaseSource(form: Omit<BootForm, "userConstructor">): string {
   const docId = wrenString(form.id);
   const lines = [
-    `class ${formBaseName(form.name)} is Form {`,
+    `class ${formBaseName(form.name)} is Window {`,
     `  fid_ {`,
     `    if (_fid == null) boot_()`,
     `    return _fid`,
     `  }`,
-    // Every host member of the toolkit Form reads id_: the Form is made
+    // Every host member of the toolkit Window reads id_: the Window is made
     // before the first one runs.
     `  id_ {`,
     `    if (_fid == null) boot_()`,
@@ -1919,28 +1944,28 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     // Its run id (and a document's copy's document) first, so the members
     // its making calls find it made.
     `  boot_() {`,
-    `    var made = WrenchForms_.mint_(this, ${docId})`,
+    `    var made = WrenchWindows_.mint_(this, ${docId})`,
     `    _fid = made[0]`,
     `    _document = made[1]`,
-    // The toolkit Form's own members, through super: a form's code may name
+    // The toolkit Window's own members, through super: a window's code may name
     // a handler like one of them (`onLoad(e)`).
-    `    super.lateNew_(WrenchForms_.frame_(this, ${docId}))`,
-    `    Host.postJSON("wrench.form", [Refs_.ref(this), _fid])`,
-    `    WrenchForms_.chrome_(this, ${docId})`,
-    `    super.onLoad {|e| WrenchForms_.loading_(this) }`,
-    `    super.onLoad {|e| WrenchForms_.wired_(this, "Load", e) }`,
-    // Toolkit disposal can also close this Form. Keep its default copy
+    `    super.lateNew_(WrenchWindows_.frame_(this, ${docId}))`,
+    `    Host.postJSON("wrench.window", [Refs_.ref(this), _fid])`,
+    `    WrenchWindows_.chrome_(this, ${docId})`,
+    `    super.onLoad {|e| WrenchWindows_.loading_(this) }`,
+    `    super.onLoad {|e| WrenchWindows_.wired_(this, "Load", e) }`,
+    // Toolkit disposal can also close this Window. Keep its default copy
     // through Unload; unloading_ makes the next access create a fresh one.
     `    super.onUnload {|e|`,
     `      closed_ = true`,
     // From here its tray items' events reach nothing (WrenchTray_).
     `      WrenchTray_.unloading_(this)`,
-    `      WrenchForms_.wired_(this, "Unload", e)`,
+    `      WrenchWindows_.wired_(this, "Unload", e)`,
     `    }`,
-    `    super.onUnload {|e| WrenchForms_.unloading_(this) }`,
-    `    super.onCloseRequest {|e| WrenchForms_.closeBox_(this) }`,
+    `    super.onUnload {|e| WrenchWindows_.unloading_(this) }`,
+    `    super.onCloseRequest {|e| WrenchWindows_.closeBox_(this) }`,
     `    formWire_()`,
-    `    WrenchForms_.live_(this)`,
+    `    WrenchWindows_.live_(this)`,
     `  }`,
     `  docId_ { ${docId} }`,
     ...FORM_RUN_MEMBERS.map((m) => `  ${m.replace("NAME", wrenString(form.name))}`),
@@ -1954,11 +1979,11 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     ...formCommandLines(form, { id: form.id, name: form.name }),
     "  formWire_() {",
     ...Object.entries(form.formWires ?? {})
-      .filter(([event]) => event !== "Load" && event !== "Unload")
-      .map(
-        ([event, method]) =>
-          `    ${wireLine("this", "", "this", event, method, Object.keys(eventOf(FormDesc, event)?.args ?? {}).length)}`,
-      ),
+      .filter(([event]) => event !== "Load" && event !== "Unload" && !SURFACE_EVENTS.has(event))
+      .map(([event, method]) => {
+        const sub = event === "Resize" ? "OwnResize" : event;
+        return `    ${wireLine("this", "", "this", sub, method, Object.keys(eventOf(WindowDesc, sub)?.args ?? {}).length)}`;
+      }),
     "  }",
     "  wired_(event) {",
     ...["Load", "Unload"].flatMap((event) =>
@@ -1969,6 +1994,13 @@ export function formBaseSource(form: Omit<BootForm, "userConstructor">): string 
     "    return null",
     "  }",
     "  wire_() {",
+    ...(form.initialFocus ? [`    super.initialFocus(this.${form.initialFocus})`] : []),
+    ...Object.entries(form.formWires ?? {})
+      .filter(([event]) => SURFACE_EVENTS.has(event))
+      .map(([event, method]) => {
+        const sub = `Own${event}`;
+        return `    ${wireLine("this", "", "this.surface_", sub, method, Object.keys(eventOf(WindowDesc, sub)?.args ?? {}).length)}`;
+      }),
     ...controlWires(form).map((line) => `    ${line}`),
     ...(form.commands ?? []).flatMap((c) =>
       c.handler
@@ -2109,8 +2141,8 @@ function objectGetters(form: {
   ]);
   return form.objects.map((o) =>
     made.has(o.id)
-      ? `  ${o.name} { WrenchForms_.command_(this, ${wrenString(o.id)}) }`
-      : `  ${o.name} { WrenchForms_.own_(this, ${wrenString(o.id)}) }`,
+      ? `  ${o.name} { WrenchWindows_.command_(this, ${wrenString(o.id)}) }`
+      : `  ${o.name} { WrenchWindows_.own_(this, ${wrenString(o.id)}) }`,
   );
 }
 
@@ -2122,7 +2154,7 @@ function objectGetters(form: {
  * commands' rows (a name no command has left out, the rules around it
  * tidied). On a form (`window`, its designer id and name), every command
  * goes on the form's window, the toolbar slot is declared with the form's
- * arrangement (kept per run under WrenchForms_.toolbarId_) and its title
+ * arrangement (kept per run under WrenchWindows_.toolbarId_) and its title
  * list is the form's. A UserControl (`window` null) has no window: its
  * commands serve its code and popups. The form's load runs it, each time,
  * before the host adds what its tray and document give the window.
@@ -2167,7 +2199,7 @@ function formCommandLines(
     for (const v of added) body.push(`    this.addCommand(${v})`);
     const toolbar = form.toolbar ?? { entries: [], labels: "icons" };
     body.push(
-      `    this.toolbar(${wrenLiteral(toolbar.entries)}, {"id": WrenchForms_.toolbarId_(${wrenString(window.name)}, ${wrenString(window.id)}), "labels": ${wrenString(toolbar.labels)}})`,
+      `    this.toolbar(${wrenLiteral(toolbar.entries)}, {"id": WrenchWindows_.toolbarId_(${wrenString(window.name)}, ${wrenString(window.id)}), "labels": ${wrenString(toolbar.labels)}})`,
       `    this.titleCommands(${wrenLiteral(form.titleCommands ?? [])})`,
     );
   }
@@ -2244,7 +2276,7 @@ export function runnableUserControlCode(code: string, name: string): string | nu
 /** One UserControl's base class, declared in the prelude (F15). Like a
  *  form's, it has a getter per control on its surface and dispatches its
  *  handlers by name, but it is no window: each instance is embedded in the
- *  form that places it, and gets its run id there (WrenchForms_.addPart_). */
+ *  form that places it, and gets its run id there (WrenchWindows_.addPart_). */
 export function userControlBaseSource(
   u: Omit<BootForm, "userConstructor"> & { readonly surface: PreludeSurface },
 ): string {
@@ -2256,7 +2288,7 @@ export function userControlBaseSource(
     `  toString { ${wrenString(u.name)} }`,
     `  trayName_ { ${wrenString(u.name)} }`,
     "  takesLaunchInvite_ { false }",
-    // WrenchForms_.ensure_ loads a form on its first use; a UserControl is
+    // WrenchWindows_.ensure_ loads a form on its first use; a UserControl is
     // made by the form that places it, as that form loads.
     "  loaded_ { true }",
     "  closed_ { false }",
@@ -2280,7 +2312,7 @@ export function userControlBaseSource(
     "  place_(host, fid, props) {",
     "    _host = host",
     "    _props = props",
-    "    WrenchForms_.addPart_(fid, this)",
+    "    WrenchWindows_.addPart_(fid, this)",
     "    build_()",
     ...SURFACE_ROWS.map(
       (r) =>
@@ -2366,7 +2398,7 @@ export function userControlBaseSource(
       `class ${cls} {`,
       `  static fromMap_(m) { new_(m) }`,
       `  construct new_(m) { _m = m }`,
-      `  source { WrenchForms_.part_(_m["source"]["part_"]) }`,
+      `  source { WrenchWindows_.part_(_m["source"]["part_"]) }`,
       ...e.params.map((p) => `  ${p.name} { _m[${wrenString(p.name)}] }`),
       `  preventDefaultCalled_ { false }`,
       `  toString { ${wrenString(cls)} }`,
@@ -2384,9 +2416,9 @@ export function bootClassSource(
   form: Pick<BootForm, "name" | "userConstructor"> & { readonly id?: string },
 ): string {
   // A form's run class first takes the run id or document waiting for it
-  // (WrenchForms_.next_ / claim_).
+  // (WrenchWindows_.next_ / claim_).
   const body = [
-    ...(form.id === undefined ? [] : [`WrenchForms_.claim_(this, ${wrenString(form.id)})`]),
+    ...(form.id === undefined ? [] : [`WrenchWindows_.claim_(this, ${wrenString(form.id)})`]),
     ...(form.userConstructor ? ["super()"] : []),
   ];
   return [
@@ -2418,7 +2450,8 @@ export function bootSource(
     // first library's that exports one (the registry's choice).
     ...named.map((u) => `WrenchParts_.named_(${wrenString(u.name)}, ${wrenString(u.id)})`),
     ...forms.map(
-      (f) => `WrenchForms_.default_(${wrenString(f.id)}, Fn.new { ${runClassName(f.name)}.new() })`,
+      (f) =>
+        `WrenchWindows_.default_(${wrenString(f.id)}, Fn.new { ${runClassName(f.name)}.new() })`,
     ),
   ].join("\n");
 }
@@ -2475,9 +2508,9 @@ export function startSource(
   stopBeforeLoad = false,
 ): string {
   if (startup === "main") return "Main.run()";
-  const form = `WrenchForms_.form_(${wrenString(startup.form)})`;
+  const form = `WrenchWindows_.form_(${wrenString(startup.form)})`;
   // Loaded as show() loads it, up to its bound rows: no Load, never shown.
-  return stopBeforeLoad ? `WrenchForms_.preview_(${form})` : `${form}.show()`;
+  return stopBeforeLoad ? `WrenchWindows_.preview_(${form})` : `${form}.show()`;
 }
 
 /** A new copy of a form, shown (a made app launched again with Launch set
@@ -2511,7 +2544,7 @@ export function documentsSource(
   };
   return [
     'import "lib/documents" for Documents',
-    `WrenchForms_.documents_(Documents.kind(${wrenLiteral(kind)}), ${wrenString(docId)}, ${spec.share ? "true" : "false"})`,
+    `WrenchWindows_.documents_(Documents.kind(${wrenLiteral(kind)}), ${wrenString(docId)}, ${spec.share ? "true" : "false"})`,
   ].join("\n");
 }
 
@@ -2519,8 +2552,8 @@ export function documentsSource(
  *  launched with, else (`drafts`) its drafts, else a new draft. */
 export function documentsStartSource(drafts: boolean): string {
   return drafts
-    ? "WrenchForms_.documents_.start()"
-    : 'WrenchForms_.documents_.start({"drafts": false})';
+    ? "WrenchWindows_.documents_.start()"
+    : 'WrenchWindows_.documents_.start({"drafts": false})';
 }
 
 /** A form's own events and the value each passes its handler (its
@@ -2530,15 +2563,15 @@ export const FORM_EVENTS: readonly (EventSpec & { readonly sample: string | null
   {
     name: "Load",
     params: [],
-    sample: "FormLoadEvent",
+    sample: "WindowLoadEvent",
     description:
-      "The form is loading; set it up here. A dialog's Load handler gets what showDialog(arg) was given as e.arg.",
+      "The window is loading; set it up here. A dialog's Load handler gets what showDialog(arg) was given as e.arg.",
   },
   {
     name: "Unload",
     params: [],
-    sample: "FormUnloadEvent",
-    description: "The form is closing (close(), or the user closed its window).",
+    sample: "WindowUnloadEvent",
+    description: "The window is closing (close(), or the user closed its window).",
   },
   {
     name: "Resize",

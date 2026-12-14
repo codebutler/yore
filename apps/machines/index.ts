@@ -14,15 +14,12 @@
 // window lives in view.ts/gallery-view.ts/vm-view.ts.
 
 import type { AppFactoryContext } from "../../sdk/system/apps.ts";
-import {
-  mountToolkitWindow,
-  mountToolkitInstanceWindow,
-  onWindowClose,
-} from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitInstanceWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { toolkitApp } from "../../sdk/system/windows/toolkit-app.ts";
 import { environmentOf } from "../../sdk/gui/environment.ts";
+import { desktopEnvironment } from "../../sdk/system/environment.ts";
 import { itemAt } from "../../sdk/std/array.ts";
-import type { Window } from "../../sdk/gui/toolkit.ts";
+import { Window } from "../../sdk/gui/toolkit.ts";
 import { showWindowGroup, closeWindow } from "../../sdk/system/windows.ts";
 import { on as busOn } from "../../sdk/system/bus.ts";
 import { confirmDialog, alertDialog, openFileDialog } from "../../sdk/system/dialog.ts";
@@ -492,11 +489,22 @@ export function createMachines(context: AppFactoryContext) {
       })),
     ];
 
+    const win = new Window({
+      frame: {
+        name: "machines-gallery",
+        noTaskButton: true,
+        width: 560,
+        height: 400,
+        minWidth: 360,
+        minHeight: 280,
+      },
+    }).title("New Virtual Machine");
+
     async function confirm(entry: GalleryEntry | null | undefined): Promise<void> {
       if (!entry) return;
       // The footer dropdown chooses the engine: a specific pick wins when the
       // OS supports it; Automatic (or an unsupported pick) uses the default.
-      const picked = galleryView?.handle.engine.get() ?? "";
+      const picked = galleryView.handle.engine.get();
       const backendId = picked && entry.engines.includes(picked) ? picked : entry.engines[0];
       if (!backendId) {
         await alertDialog("No available emulator backend can run this machine profile.");
@@ -508,35 +516,22 @@ export function createMachines(context: AppFactoryContext) {
         profileId: entry.profile.id,
       });
       view?.selectedId.set(rec.id);
-      const closing = closeWindow(win);
+      const closing = win.close(true);
       const refreshing = refresh();
       await Promise.all([closing, refreshing]);
     }
 
-    const { win, value: galleryView } = await mountToolkitWindow(
-      {
-        app: "machines",
-        title: "New Virtual Machine",
-        sheet: managerWin,
-        noTaskButton: true,
-        width: 560,
-        height: 400,
-        minWidth: 360,
-        minHeight: 280,
-      },
-      (window): GalleryViewHandle =>
-        buildGalleryView(window, {
-          entries,
-          engineOptions,
-          onCancel: () => closeWindow(win),
-          onConfirm: (entry) => confirm(entry),
-          onOk: () => confirm(galleryView?.handle.selected.get()),
-        }),
-    );
-    if (galleryView)
-      onWindowClose(win, () => {
-        galleryView.dispose();
-      });
+    const galleryView: GalleryViewHandle = buildGalleryView(win, {
+      entries,
+      engineOptions,
+      onCancel: () => void win.close(null),
+      onConfirm: (entry) => confirm(entry),
+      onOk: () => confirm(galleryView.handle.selected.get()),
+    });
+    win.onUnload(() => {
+      galleryView.dispose();
+    });
+    await win.showDialog(null, managerWin);
   }
 
   // "Settings" opens a sheet on the manager window (same shape as the New
@@ -595,7 +590,7 @@ export function createMachines(context: AppFactoryContext) {
         await deleteSnapshot(vmId);
       }
       await updateVmSettings(vmId, { name, overrides });
-      const closing = closeWindow(win);
+      const closing = win.close(true);
       settingsOpenFor = null;
       const refreshing = refresh();
       await Promise.all([closing, refreshing]);
@@ -611,48 +606,44 @@ export function createMachines(context: AppFactoryContext) {
       await deleteSnapshot(vmId);
       // The pristine disk starts with the machine's factory settings too.
       await deleteNvram(vmId);
-      const closing = closeWindow(win);
+      const closing = win.close(true);
       settingsOpenFor = null;
       const refreshing = refresh();
       await Promise.all([closing, refreshing]);
     }
 
     settingsOpenFor = id;
-    const { win, value: settingsView } = await mountToolkitWindow(
-      {
-        app: "machines",
-        title: `${vm.name} — Settings`,
-        sheet: managerWin,
+    const retirement = environmentOf(managerWin).retirement;
+    const win = new Window({
+      frame: {
+        name: "machines-settings",
         noTaskButton: true,
         width: 420,
         height: 420,
         minWidth: 320,
         minHeight: 260,
       },
-      (window) =>
-        buildSettingsView(window, {
-          vmName: vm.name,
-          fields,
-          initial,
-          onCancel: () => {
-            retirement.own(closeWindow(win));
-            settingsOpenFor = null;
-          },
-          onOk: (result) => {
-            retirement.own(save(result));
-          },
-          onResetDisk: () => {
-            retirement.own(resetDisk());
-          },
-        }),
-    );
-    const retirement = environmentOf(win).retirement;
-    // Cover every close path (Escape/× as well as the buttons above) through
-    // the normalized opaque-window identity seam.
-    onWindowClose(win, () => {
-      settingsView?.dispose();
+    }).title(`${vm.name} — Settings`);
+    const settingsView = buildSettingsView(win, {
+      vmName: vm.name,
+      fields,
+      initial,
+      onCancel: () => {
+        retirement.own(win.close(null));
+        settingsOpenFor = null;
+      },
+      onOk: (result) => {
+        retirement.own(save(result));
+      },
+      onResetDisk: () => {
+        retirement.own(resetDisk());
+      },
+    });
+    win.onUnload(() => {
+      settingsView.dispose();
       settingsOpenFor = null;
     });
+    await win.showDialog(null, managerWin);
   }
 
   // ── OS-image download flow (issue #605) ─────────────────────────────────
@@ -680,70 +671,57 @@ export function createMachines(context: AppFactoryContext) {
   // One asset's download sheet (prompt → progress → done). Resolves true when
   // the image is fully stored, false on cancel (Escape/×/Cancel all abort the
   // in-flight fetches via the shared AbortController).
-  function runImageDownload(asset: ImageAsset, resumeBytes: number): Promise<boolean> {
+  async function runImageDownload(asset: ImageAsset, resumeBytes: number): Promise<boolean> {
     const managerWin = findManagerWindow();
     const ctl = new AbortController();
-    let finished = false;
-    return new Promise<boolean>((resolve) => {
-      const done = (ok: boolean) => {
-        if (!finished) {
-          finished = true;
-          resolve(ok);
-        }
-      };
-      void (async () => {
-        const { win, value: dlView } = await mountToolkitWindow(
-          {
-            app: "machines",
-            title: `Download ${asset.name}`,
-            sheet: managerWin ?? undefined,
-            noTaskButton: true,
-            width: 440,
-            height: 190,
-            minWidth: 360,
-            minHeight: 160,
-          },
-          (window): DownloadViewHandle =>
-            buildDownloadView(window, {
-              imageName: asset.name,
-              size: asset.size,
-              resumeBytes,
-              onCancel: () => closeWindow(win),
-              onDownload: () => {
-                start();
-              },
-            }),
-        );
-        // Every close path (Cancel button, Escape, ×) lands here through the
-        // normalized opaque-window identity seam: dispose the retained owner,
-        // abort the download, and unless it completed report a cancel.
-        onWindowClose(win, () => {
-          dlView?.dispose();
-          ctl.abort();
-          done(false);
-        });
-        function start(): void {
-          dlView?.handle.setPhase("downloading");
-          downloadImage(asset, {
-            signal: ctl.signal,
-            onProgress: (p) => dlView?.handle.setProgress(p),
-          })
-            .then(() => {
-              done(true);
-              return closeWindow(win);
-            })
-            .catch((err: unknown) => {
-              if (ctl.signal.aborted) return; // the close handler resolved it
-              console.error("[machines] image download failed", err);
-              const msg = (err as { message?: string } | undefined)?.message ?? String(err);
-              dlView?.handle.setError(
-                `Download failed: ${msg}. Everything fetched so far is kept — ` +
-                  `Download resumes from there.`,
-              );
-            });
-        }
-      })();
+    const win = new Window({
+      frame: {
+        name: "machines-download",
+        noTaskButton: true,
+        width: 440,
+        height: 190,
+        minWidth: 360,
+        minHeight: 160,
+      },
+    }).title(`Download ${asset.name}`);
+    const dlView: DownloadViewHandle = buildDownloadView(win, {
+      imageName: asset.name,
+      size: asset.size,
+      resumeBytes,
+      onCancel: () => void win.close(false),
+      onDownload: () => {
+        start();
+      },
     });
+    win.onUnload(() => {
+      dlView.dispose();
+      ctl.abort();
+    });
+    function start(): void {
+      dlView.handle.setPhase("downloading");
+      downloadImage(asset, {
+        signal: ctl.signal,
+        onProgress: (p) => {
+          dlView.handle.setProgress(p);
+        },
+      })
+        .then(() => win.close(true))
+        .catch((err: unknown) => {
+          if (ctl.signal.aborted) return; // the close handler resolved it
+          console.error("[machines] image download failed", err);
+          const msg = (err as { message?: string } | undefined)?.message ?? String(err);
+          dlView.handle.setError(
+            `Download failed: ${msg}. Everything fetched so far is kept — ` +
+              `Download resumes from there.`,
+          );
+        });
+    }
+    const result = await win.showDialog(
+      null,
+      managerWin,
+      managerWin ? undefined : desktopEnvironment(),
+    );
+    return result === true;
   }
 
   // "Images" opens the Disk Images sheet: the store's contents with size,
@@ -755,24 +733,23 @@ export function createMachines(context: AppFactoryContext) {
     const managerWin = findManagerWindow();
     if (!managerWin) return;
     imagesOpen = true;
-    const { win, value: imagesView } = await mountToolkitWindow(
-      {
-        app: "machines",
-        title: "Disk Images",
-        sheet: managerWin,
+    const win = new Window({
+      frame: {
+        name: "machines-images",
         noTaskButton: true,
         width: 500,
         height: 340,
         minWidth: 380,
         minHeight: 220,
       },
-      (window): ImagesViewHandle =>
-        buildImagesView(window, {
-          onClose: () => closeWindow(win),
-          onRemove: (row) => remove(row),
-        }),
-    );
-    const reload = async () => imagesView?.handle.rows.set(await listInstalledImages());
+    }).title("Disk Images");
+    const imagesView: ImagesViewHandle = buildImagesView(win, {
+      onClose: () => void win.close(null),
+      onRemove: (row) => remove(row),
+    });
+    const reload = async () => {
+      imagesView.handle.rows.set(await listInstalledImages());
+    };
     async function remove(row: InstalledImageRow): Promise<void> {
       // Screen modal — raised from inside the Disk Images sheet (see above).
       const ok = await confirmDialog(
@@ -782,11 +759,12 @@ export function createMachines(context: AppFactoryContext) {
       await removeImage(row.dirPath);
       await reload();
     }
-    environmentOf(win).retirement.own(reload());
-    onWindowClose(win, () => {
-      imagesView?.dispose();
+    environmentOf(managerWin).retirement.own(reload());
+    win.onUnload(() => {
+      imagesView.dispose();
       imagesOpen = false;
     });
+    await win.showDialog(null, managerWin);
   }
 
   async function bootVm(id: string | null): Promise<void> {
@@ -1053,7 +1031,7 @@ export function createMachines(context: AppFactoryContext) {
     // disk/snapshot flush so a waiting tab can't load a pre-flush overlay.
     // Registered before boot() so a failed start still frees the lock when
     // the user dismisses the window (release is idempotent).
-    onWindowClose(win, () => {
+    win.onUnload(() => {
       stopAutosave(id);
       const saving = persistVm(id, handle, {
         mode: "final",

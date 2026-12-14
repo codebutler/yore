@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Ledger
   description: "A document app for budgets: a Sheet whose formulas (=SUM(B2:B5)) are worked out in Wren, shared cell by cell, exported as CSV."
@@ -25,9 +25,9 @@ project:
         kind: app
         category: app
         startup: f_ledger
-forms:
+windows:
   - id: f_ledger
-    form:
+    window:
       name: Ledger
       width: 420
       height: 320
@@ -59,8 +59,8 @@ forms:
           widthSizing: fill
     commands: []
     code: |
+      import "gui/toolkit" for Window, WindowLoadEvent
       import "gui/document" for DocumentChange
-      import "gui/form" for Form, FormLoadEvent
       import "gui/sheet" for Sheet, SheetCellCommit, SheetClear, SheetResize
 
       // Ledger: a document app for budgets. The document's value is what was typed
@@ -68,8 +68,8 @@ forms:
       // widths; a formula (=SUM(B2:B5)) is worked out in Wren (the Formulas
       // module) every time the sheet is shown. Shared, each cell is its own key,
       // so two people can type in different cells at once.
-      class Ledger is Form {
-        formLoad(e as FormLoadEvent) {
+      class Ledger is Window {
+        formLoad(e as WindowLoadEvent) {
           // A new ledger starts as a small budget.
           if (document.isDraft && document.value.count == 0) {
             document.set(Formulas.starter, "New ledger")

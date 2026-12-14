@@ -94,7 +94,7 @@ function fixture(path: string, extra: Partial<DocumentCfg> = {}, existing: strin
     request.type === "measure" ? { type: "rect", rect: box } : command(tree, request);
   const win = new Window({ frame: { name: "notes.txt", document: true } });
   env.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   windowSystem(win).configure({ app: "text", instanceKey: "inode-1" });
   const removeEdit = addEditCommands(win);
   const cfg: DocumentCfg = {
@@ -512,7 +512,7 @@ test("a real file keeps no versions: Revert to and Name This Version… are off"
   const env = recordingEnvironment(800);
   const win = new Window({ frame: { name: "notes.txt", document: true } });
   env.environment.mount(win);
-  win.setVisibility(true).activate();
+  win.visible(true).activate();
   windowSystem(win).configure({ app: "text", instanceKey: id });
   try {
     setWindowHistory(win, history());

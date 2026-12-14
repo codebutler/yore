@@ -14,8 +14,8 @@
  *
  * @example
  * ```wren
- * import "gui/form" for Form
- * class Jot is Form {
+ * import "gui/toolkit" for Window
+ * class Jot is Window {
  *   // The file's content as the window opens, and content from elsewhere.
  *   showFile() {
  *     System.print(document.value)

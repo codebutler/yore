@@ -31,8 +31,7 @@ try {
   await page.waitForSelector("#yore-taskbar", { timeout: 20_000 });
   await page.evaluate(
     async ({ reference }) => {
-      const { mountToolkitWindow, onWindowClose } =
-        await import("/sdk/system/windows/toolkit-app.ts");
+      const { mountToolkitWindow } = await import("/sdk/system/windows/toolkit-app.ts");
       const { closeWindow, showWindowGroup } = await import("/sdk/system/windows.ts");
       const viewModule = reference
         ? await import("/apps/butler/view.ts")
@@ -104,7 +103,7 @@ try {
         proof.current = view;
         proof.win = result.win;
         if (!reference)
-          onWindowClose(result.win, () => {
+          result.win.onUnload(() => {
             view.dispose();
           });
         showWindowGroup(result.win);

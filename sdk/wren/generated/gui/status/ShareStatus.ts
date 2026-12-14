@@ -23,7 +23,7 @@ export const ShareStatus = defineClass("ShareStatus", {
       {
         fluent: true,
         nowait: true,
-        docs: '```wren\nimport "gui/form" for Form\nimport "gui/status" for ShareStatus\nclass Jot is Form {\n  showShare(chip) { chip.document(document) }\n}\nSystem.print(Jot is Class) //> true\n```',
+        docs: '```wren\nimport "gui/toolkit" for Window\nimport "gui/status" for ShareStatus\nclass Jot is Window {\n  showShare(chip) { chip.document(document) }\n}\nSystem.print(Jot is Class) //> true\n```',
       },
     ),
     show: method(

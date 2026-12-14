@@ -86,7 +86,7 @@ lookup, and never hand-builds a completion list.
     references, rename and `problems()` leave it out (Scribe's Console,
     Wrench's Immediate window).
   - `classes()` — the runtime's object model as `LangClass`es (Wrench's
-    `Forms`; Slide's Card/Button). Give each `help: { wrenClass }` so Open in
+    `Windows`; Slide's Card/Button). Give each `help: { wrenClass }` so Open in
     Help lands on the class's page (Help places it: a core class, the API
     Reference, or App Classes), `superclass` for inheritance (`Button is Widget`), and `returns` on members whose
     class is known (a `text` property → `String`) so chains keep typing. A
@@ -94,7 +94,7 @@ lookup, and never hand-builds a completion list.
   - `classMembers(className)` — members the runtime adds to a USER class.
   - `globals(unit)` — names the runtime injects: `{ name, type, detail,
     description, definition }`. Wrench's controls are module variables of
-    their control class; `Forms` is a class-typed global.
+    their control class; `Windows` is a class-typed global.
   - `receiver(unit)` — the class `this` is in TOP-LEVEL code (Slide: the
     card or button a script belongs to). Bare lowercase names then resolve
     to its members, exactly as inside a class body.
@@ -529,7 +529,7 @@ applied by the service.
   `local:` at their declaration; `provider:<ref>` for what the provider
   defines (Wrench's controls, `control:<form>:<id>`); `ext:…` for the
   library's (found, never renamed). An object-model member whose definition
-  is a program declaration (Wrench's `Forms.Book`) IS that declaration's
+  is a program declaration (Wrench's `Windows.Book`) IS that declaration's
   symbol.
 - **Sends of unknown receivers** (`list[0].refresh_()`, an untyped
   parameter) are `send:<name>` occurrences: counted as references of — and
@@ -585,7 +585,7 @@ applied by the service.
 - **Gaps (slice 1):** a rename's undo in a YoreLink session is this peer's
   per-file undo, linked the same way, but a closed file's share is
   restored by value (a new edit the others receive); sends through an untyped
-  chain are matched by name only; string keys (`G["n"]`) and `Forms` members
+  chain are matched by name only; string keys (`G["n"]`) and `Windows` members
   by string are not symbols.
 
 ## Rebuilding
@@ -969,7 +969,7 @@ member, reported with the frames the post was made in (`wren_host.c`'s
 that called it; the program goes on, and `Fiber.try` cannot catch it
 (Wrench prints it in Output, counted once per place, and keeps the error
 sheet for what stopped a fiber: the LAST runtime report). A block a post
-fires on the page (`Form.close` firing Unload) runs after the current
+fires on the page (`Window.close` firing Unload) runs after the current
 turn, on a main-thread VM as on a worker: a post is applied one-way
 (`JsonMethod`'s `oneWay`), never parked, so its blocks are delivered like
 any host-initiated fire. The bridge's own control posts carry no frames.
@@ -1112,7 +1112,7 @@ the block runner posts `__wren.block` as the block starts and ends, so
 its host calls get that caller (getters read when they run: a Wrench form's
 window). A block whose recorded signal has aborted is not fired.
 Every fire is one RUN with a token of its own: `__wren.block`,
-`__wren.failed` and `__wren.dropped` name it, so an awaited run (a Form's
+`__wren.failed` and `__wren.dropped` name it, so an awaited run (a Window's
 Load) settles exactly once with its own result however a block's runs
 interleave (released mid-run, an ordinary run beside a queued awaited one).
 An embedder can supply `blockCaller` when a newly handed block belongs to a
@@ -1235,7 +1235,7 @@ so `list.each(names) {|name| … }` types `name`).
 member with a `wren` body is answered in the VM — a value's constructor or
 copy written in Wren, state only the VM holds
 (`PrintDocument.line`, a Wrench control's `tag`), a lifecycle written in Wren
-(`Form.showDialog`). It is still declared, so Help, completions, the
+(`Window.showDialog`). It is still declared, so Help, completions, the
 snapshot (`(Wren)` instead of a host method) and the lint see it; the host
 implements nothing for it. `designOnly` props exist only for a designer's
 Properties grid (a Wrench form's BorderStyle): no Wren member at all.

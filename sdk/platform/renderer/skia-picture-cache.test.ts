@@ -154,7 +154,7 @@ test("window placement reuses local layout and pixel-aligned rasters", () => {
         "skia-picture-cache.test.ts:132: expected surface.getCanvas().readPixels(0, 0, { width: 600, height: 480, colorType: kit.ColorType.RGBA_8888, alphaType: kit.AlphaType.Unpremul, colorSpace: kit",
       );
     try {
-      root.setVisibility(true);
+      root.visible(true);
       root.setGeometry({ left: 10, top: 10 });
       draw();
       draw();

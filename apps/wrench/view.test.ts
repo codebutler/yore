@@ -431,7 +431,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Align",
     "Make Same Size",
     "Spacing",
-    "Center in Form",
+    "Center in Window",
     "Lock Controls",
     "Layout: Desktop",
     "Preview: Desktop",
@@ -448,7 +448,7 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
     "Align",
     "Make Same Size",
     "Spacing",
-    "Center in Form",
+    "Center in Window",
     "Layout: Desktop",
     "Preview: Desktop",
     "State: Normal",
@@ -490,8 +490,8 @@ test("the IDE shell retains a toolbar (no menubar), the Toolbox panel, the desig
   );
   expect(cells[0].state.semantics.pressed).toBe(true);
   expect(all).toContain("Toolbox");
-  expect(all).toContain("Form1 [Design]");
-  expect(all).toContain("Form1 — 480 × 320");
+  expect(all).toContain("Window1 [Design]");
+  expect(all).toContain("Window1 — 480 × 320");
   const surface = requiredFixtureValue(
     s.view.surface(),
     "the IDE shell retains a toolbar (no menubar), the Toolbox panel, the design tab, and the status readout requires s.view.surface()",
@@ -595,7 +595,7 @@ test("move, resize, and the form's Artboard handle commit one change each and ke
     ).state.layout.width,
   ).toEqual({ unit: "px", value: 530 });
   s.store.selection.set([]);
-  expect(texts(s.view.root)).toContain("Form1 — 530 × 390");
+  expect(texts(s.view.root)).toContain("Window1 — 530 × 390");
   s.dispose();
 });
 
@@ -619,8 +619,8 @@ test("Delete from a panel that does not handle it leaves the designer's selectio
     s.renderer.emit({
       type: "press",
       id: requiredFixtureValue(
-        explorer.childNodes.find((row) => row.state.semantics.label === "Forms"),
-        'Delete from a panel that does not handle it leaves the designer\'s selection alone requires explorer.childNodes.find((row) => row.state.semantics.label === "Forms")',
+        explorer.childNodes.find((row) => row.state.semantics.label === "Windows"),
+        'Delete from a panel that does not handle it leaves the designer\'s selection alone requires explorer.childNodes.find((row) => row.state.semantics.label === "Windows")',
       ).id,
       button: 0,
       clientX: 5,
@@ -767,7 +767,7 @@ test("the Properties panel shows the form's rows, then a selected control's, wit
   s.store.selection.set([]);
   expect(s.store.propertyKey.get()).toBe("text");
   expect(texts(s.view.root)).toContain(
-    "The text in the form's title bar at run time (`this.title` in code).",
+    "The text in the window's title bar at run time (`this.title` in code).",
   );
   s.dispose();
 });
@@ -962,7 +962,7 @@ test("the designer's menus: right-click has the clipboard, Order and Format; the
       "Make Same Size",
       "Horizontal Spacing",
       "Vertical Spacing",
-      "Center in Form",
+      "Center in Window",
       "—",
       "Lock Controls",
       "—",
@@ -1201,7 +1201,7 @@ test("the toolbar target picker follows project edits and directs Start and Step
   );
   expect(picker.getEntries()).toEqual([
     { value: "", label: "Default" },
-    { value: "form-app", label: "Form App (Window)" },
+    { value: "window-app", label: "Window App (Window)" },
   ]);
   s.project.setInfo({
     app: {
@@ -1268,7 +1268,7 @@ test("Project Preferences opens a document tab and clears the form inspector", (
     expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
     press("Project Preferences");
     expect(s.project.tabs.get().filter((tab) => tab.kind === "preferences")).toHaveLength(1);
-    expect(texts(s.view.root)).toContain("Select a Form Designer tab to inspect its properties.");
+    expect(texts(s.view.root)).toContain("Select a Window Designer tab to inspect its properties.");
     s.dispose();
   });
 });
@@ -1302,7 +1302,7 @@ test("the run state reads Running, then where the program paused", () => {
       state(),
       "the run state reads Running, then where the program paused requires state()",
     ).state.content.text,
-  ).toBe("Paused at Form1:2");
+  ).toBe("Paused at Window1:2");
   // It is the only word on break mode: no banner under the toolbar.
   expect(texts(s.view.root).some((t) => t.startsWith("Break mode"))).toBe(false);
   // A click shows that line (the Code tab needs a real editor: checked in
@@ -1333,7 +1333,7 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
     ),
   );
   expect(labels(rows)).toEqual([
-    "Form",
+    "Window",
     "Module",
     "Test",
     "UserControl",
@@ -1343,8 +1343,8 @@ test("the Project Add menu creates units; Make App stays in the main toolbar", (
   ]);
   const forms = s.project.project.get().forms.length;
   requiredFixtureValue(
-    rows.find((row) => row.getText() === "Form"),
-    'the Project Add menu creates units; Make App stays in the main toolbar requires rows.find((row) => row.getText() === "Form")',
+    rows.find((row) => row.getText() === "Window"),
+    'the Project Add menu creates units; Make App stays in the main toolbar requires rows.find((row) => row.getText() === "Window")',
   ).click();
   const modules = s.project.project.get().modules.length;
   requiredFixtureValue(
@@ -1473,7 +1473,7 @@ test("the Form Layout, Color Palette and Object Browser panels are gone", () => 
 
 test("in front of a Code tab the Outline lists the file's classes and members", () => {
   const s = setup();
-  s.store.setCode("class Form1 is Form {\n  total(a, b) {\n    return a + b\n  }\n}\n");
+  s.store.setCode("class Form1 is Window {\n  total(a, b) {\n    return a + b\n  }\n}\n");
   const codeOutline = () =>
     requiredFixtureValue(
       descendants(s.view.root).find((n) => n.state.semantics.label === "Code Outline"),
@@ -1519,8 +1519,8 @@ test("a press on a docked panel leaves the panels on the editor window's tab; a 
   expect(s.project.frontWindow.get()).toBe("editor1");
   // A press among the main window's documents (its tab strip) takes them back.
   const tabRow = requiredFixtureValue(
-    descendants(root).find((node) => node.state.content.text === "Form1 [Design]"),
-    'a press on a docked panel leaves the panels on the editor window\'s tab; a press in the documents takes them back requires descendants(root).find((node) => node.state.content.text === "Form1 [Design]")',
+    descendants(root).find((node) => node.state.content.text === "Window1 [Design]"),
+    'a press on a docked panel leaves the panels on the editor window\'s tab; a press in the documents takes them back requires descendants(root).find((node) => node.state.content.text === "Window1 [Design]")',
   );
   press(tabRow.id);
   expect(s.project.frontWindow.get()).toBe("main");
@@ -1545,22 +1545,22 @@ test("Bindings panel follows the active form and edits to its bindings", () => {
   const s = setup();
   s.view.dock.show("bindings").activatePanel("bindings");
   expect(labels(rowsOf(s.view.dock.viewMenuItems()))).toContain("Bindings");
-  expect(texts(s.view.root)).toContain("Form1 · No bindings.");
+  expect(texts(s.view.root)).toContain("Window1 · No bindings.");
   s.store.armCreate("Text");
   s.pointer("down", 20, 30);
   s.pointer("up", 20, 30);
   const control = s.store.doc.get().controls[0];
   s.store.selectOnly(control.id);
   expect(s.store.bindFormula("text", '"Hello"', false)).toBeNull();
-  expect(texts(s.view.root)).toContain("Form1 · 1 binding");
+  expect(texts(s.view.root)).toContain("Window1 · 1 binding");
   const other = s.project.addForm();
   s.project.openDesign(other);
-  expect(texts(s.view.root)).toContain("Form2 · No bindings.");
+  expect(texts(s.view.root)).toContain("Window2 · No bindings.");
   s.project.openDesign("f_1");
-  expect(texts(s.view.root)).toContain("Form1 · 1 binding");
+  expect(texts(s.view.root)).toContain("Window1 · 1 binding");
   s.store.selectOnly(control.id);
   s.store.unbind("text");
-  expect(texts(s.view.root)).toContain("Form1 · No bindings.");
+  expect(texts(s.view.root)).toContain("Window1 · No bindings.");
   s.dispose();
 });
 
@@ -1769,7 +1769,7 @@ test("Form Toolbar… is there once the form has commands, and a running program
     s.view.root.command("wrench.form-toolbar"),
     'Form Toolbar… is there once the form has commands, and a running program greys it requires s.view.root.command("wrench.form-toolbar")',
   );
-  expect(command.getLabel()).toBe("Form Toolbar…");
+  expect(command.getLabel()).toBe("Window Toolbar…");
   expect(command.isEnabled()).toBe(s.store.commands.get().length > 0);
   s.store.addCommand(null, 0);
   expect(command.isEnabled()).toBe(true);
@@ -2111,14 +2111,14 @@ test("the explorer's right-click rows for Add and Project Preferences are the co
     "View Code",
     "View Object",
     "—",
-    "Add Form",
+    "Add Window",
     "Add Module",
     "Add Test",
     "Add UserControl",
     "Add Record",
     "—",
     "Rename",
-    "Remove Form1",
+    "Remove Window1",
     "—",
     "Project Preferences",
   ]);
@@ -2214,7 +2214,7 @@ test("a bound Text row shows its formula until the preview lands, then its previ
   expect(texts(s.wrappers()[0])).toContain("= Data.greeting");
   s.clock.fire();
   await settle();
-  expect(requests).toEqual(["Form1"]);
+  expect(requests).toEqual(["Window1"]);
   expect(texts(s.wrappers()[0])).toContain("hi there");
   expect(texts(s.wrappers()[0])).not.toContain("= Data.greeting");
   // The document is untouched, so Properties still shows the row as bound.
@@ -2282,7 +2282,7 @@ test("a form with no bound rows never boots a preview", async () => {
   bindOne(s, "Text", "text", "Data.greeting");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   s.dispose();
 });
 
@@ -2353,19 +2353,19 @@ test("coming back to a Design tab whose preview landed boots nothing", async () 
   bindOne(s, "Text", "text", "Data.greeting");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   s.project.openDesign(other);
   s.project.openDesign("f_1");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   // Changed while away: it asks again.
   s.project.openDesign(other);
   s.store.addControlBelow("Button");
   s.project.openDesign("f_1");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1", "Form1"]);
+  expect(calls).toEqual(["Window1", "Window1"]);
   s.dispose();
 });
 
@@ -2380,17 +2380,17 @@ test("moving or resizing a bound control keeps its values without booting the pr
   bindOne(s, "Text", "text", "Data.greeting");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   expect(s.store.editProperty({ key: "left", value: 40, phase: "commit" })).toBeNull();
   expect(s.store.editProperty({ key: "width", value: 150, phase: "commit" })).toBeNull();
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   // Anything else still asks again.
   expect(s.store.editProperty({ key: "tooltip", value: "Hi", phase: "commit" })).toBeNull();
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1", "Form1"]);
+  expect(calls).toEqual(["Window1", "Window1"]);
   s.dispose();
 });
 
@@ -2434,12 +2434,12 @@ test("two forms keep their own previewed values", async () => {
   expect(second.bindFormula("text", "Data.other", false)).toBeNull();
   s.clock.fire();
   await settle();
-  expect(texts(s.wrappers()[0])).toContain("from Form2");
+  expect(texts(s.wrappers()[0])).toContain("from Window2");
   s.project.openDesign("f_1");
   s.clock.fire();
   await settle();
-  expect(texts(s.wrappers()[0])).toContain("from Form1");
-  expect(texts(s.wrappers()[0])).not.toContain("from Form2");
+  expect(texts(s.wrappers()[0])).toContain("from Window1");
+  expect(texts(s.wrappers()[0])).not.toContain("from Window2");
   s.dispose();
 });
 
@@ -2479,7 +2479,7 @@ test("a Design | Code split keeps previewing while the Code tab has the focus", 
   bindOne(s, "Text", "text", "Data.greeting");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1"]);
+  expect(calls).toEqual(["Window1"]);
   // Code beside Design, the focus in Code: the Design tab is still shown.
   s.project.openCode("f_1");
   s.view.tabs.splitTab(codeTabId("f_1"), "right");
@@ -2487,7 +2487,7 @@ test("a Design | Code split keeps previewing while the Code tab has the focus", 
   s.store.addControlBelow("Button");
   s.clock.fire();
   await settle();
-  expect(calls).toEqual(["Form1", "Form1"]);
+  expect(calls).toEqual(["Window1", "Window1"]);
   s.dispose();
 });
 
@@ -2518,7 +2518,7 @@ test("Last Position (Ctrl+Shift+F2) jumps back after Go to Definition and clears
 
   const moduleId = s.project.addModule();
   s.project.setModuleCode(moduleId, "class Module1 {\n  static greet() { 1 }\n}\n");
-  s.store.setCode("class Form1 is Form {\n  run() {\n    Module1.greet()\n  }\n}\n");
+  s.store.setCode("class Form1 is Window {\n  run() {\n    Module1.greet()\n  }\n}\n");
   s.project.openCode("f_1");
 
   // Put caret on line 3 in Form1, then press F12 on Module1.greet.

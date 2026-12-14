@@ -37,7 +37,7 @@ beforeAll(async () => {
   );
 });
 
-/** Form1 with a button (`button1`) and a list box (`entries`), and `code`. */
+/** Window1 with a button (`button1`) and a list box (`entries`), and `code`. */
 function form(code: string, edit?: (p: ProjectDoc) => ProjectDoc): ProjectDoc {
   const p = blankProject();
   let doc = addControl(p.forms[0].doc, "Button", { rect: { x: 10, y: 10 }, id: "c_b" }).doc;
@@ -62,8 +62,8 @@ function problems(project: ProjectDoc): string[] {
 
 describe("Wrench problems", () => {
   test("M2's lint, now the service's: an unknown name, a member a control hides", () => {
-    const code = `import "gui/form" for Form
-class Form1 is Form {
+    const code = `import "gui/toolkit" for Window
+class Window1 is Window {
   entries { "mine" }
   button1_Click(e) {
     var count = 0
@@ -78,44 +78,43 @@ class Form1 is Form {
 }
 `;
     expect(problems(form(code))).toEqual([
-      "3:3 warning hidden-member entries is a ListView on Form1; this member is hidden by it and never runs.",
+      "3:3 warning hidden-member entries is a ListView on Window1; this member is hidden by it and never runs.",
       // Wren calls each's block with one value; two parameters fail at run.
       "7:18 warning not-callable each calls its block with 1 value; this block takes 2.",
-      "8:5 error unknown-name Form1 has no member named status; this line fails when it runs.",
-      "11:21 error unknown-name Form1 has no member named missing; this line fails when it runs.",
+      "8:5 error unknown-name Window1 has no member named status; this line fails when it runs.",
+      "11:21 error unknown-name Window1 has no member named missing; this line fails when it runs.",
     ]);
   });
 
   test("a control's member, with did you mean; a stale control after a rename", () => {
-    const code = `import "gui/form" for Form
-class Form1 is Form {
+    const code = `import "gui/toolkit" for Window
+class Window1 is Window {
   button1_Click() {
     button1.txet = "Go"
     entries.itms = ["a"]
-    Forms.Form1.button1.subtitle = "x"
+    Windows.Window1.button1.subtitle = "x"
   }
 }
 `;
     expect(problems(form(code))).toEqual([
       "4:13 error unknown-member Button has no member named txet. Did you mean text?",
       "5:13 error unknown-member ListView has no member named itms. Did you mean items?",
-      "6:25 error unknown-member Button has no member named subtitle.",
+      "6:29 error unknown-member Button has no member named subtitle.",
     ]);
     // Renamed in the designer, the code still says button1.
     const renamed = form(
-      `import "gui/form" for Form
-class Form1 is Form {\n  go() { button1.text = "Go" }\n}\n`,
+      `import "gui/toolkit" for Window
+class Window1 is Window {\n  go() { button1.text = "Go" }\n}\n`,
       (p) => replaceForm(p, "f_1", renameControl(p.forms[0].doc, "c_b", "okButton")),
     );
     expect(problems(renamed)).toEqual([
-      "3:10 error unknown-name Form1 has no member named button1; this line fails when it runs. Did you mean okButton?",
+      "3:10 error unknown-name Window1 has no member named button1; this line fails when it runs. Did you mean okButton?",
     ]);
   });
 
   test("the wiring: a method nobody wrote; a handler that cannot take its event", () => {
-    const code = `import "gui/form" for Form
-import "gui/toolkit" for KeySample, PressSample, Widget
-class Form1 is Form {
+    const code = `import "gui/toolkit" for KeySample, PressSample, Widget, Window
+class Window1 is Window {
   Buton1_Click() {}
   typed(e as KeySample) {}
   wide(e as Widget) {}
@@ -130,19 +129,19 @@ class Form1 is Form {
       return replaceForm(p, "f_1", doc);
     };
     expect(problems(form(code, wired))).toEqual([
-      "3:7 error missing-handler button1's MouseDown is wired to go, which Form1 does not declare.",
-      "5:14 warning handler-mismatch button1's Click passes a PressSample, which is not a KeySample.",
-      "6:13 warning handler-mismatch Form1's Load passes a FormLoadEvent, which is not a Widget.",
-      "7:3 warning handler-mismatch two handles entries's Click, which passes one value: a handler takes one parameter.",
+      "2:7 error missing-handler button1's MouseDown is wired to go, which Window1 does not declare.",
+      "4:14 warning handler-mismatch button1's Click passes a PressSample, which is not a KeySample.",
+      "5:13 warning handler-mismatch Window1's Load passes a WindowLoadEvent, which is not a Widget.",
+      "6:3 warning handler-mismatch two handles entries's Click, which passes one value: a handler takes one parameter.",
     ]);
     // A handler-shaped name wired to nothing is an ordinary method.
     expect(problems(form(code, wired)).some((p) => p.includes("Buton1_Click"))).toBe(false);
   });
 
   test("a wrong number of arguments to a control's event and a library method", () => {
-    const code = `import "gui/form" for Form
+    const code = `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Form {
+class Window1 is Window {
   go() {
     button1.onClick(1, 2)
     Timers.every(10)
@@ -174,7 +173,7 @@ describe("Wrench's quick fixes", () => {
   };
 
   test("Generate Event Handler on a control: Wrench wires it (a command)", () => {
-    const code = "class Form1 is Form {\n  go() { entries.clear() }\n}\n";
+    const code = "class Window1 is Window {\n  go() { entries.clear() }\n}\n";
     const list = service(form(code)).codeActions("f_1", {
       from: at(code, "entries"),
       to: at(code, "entries"),
@@ -188,11 +187,14 @@ describe("Wrench's quick fixes", () => {
   });
 
   test("an event wired to a method nobody wrote: write it, typed and imported", () => {
-    const code = 'import "gui/form" for Form\nclass Form1 is Form {\n}\n';
+    const code = 'import "gui/toolkit" for Window\nclass Window1 is Window {\n}\n';
     const p = form(code, (q) =>
       replaceForm(q, "f_1", setHandler(BUILTIN_CONTROLS, q.forms[0].doc, ["c_b"], "Click", "go")),
     );
-    const [fix] = service(p).codeActions("f_1", { from: at(code, "Form1"), to: at(code, "Form1") });
+    const [fix] = service(p).codeActions("f_1", {
+      from: at(code, "Window1"),
+      to: at(code, "Window1"),
+    });
     expect(fix.title).toBe("Write go(e as PressSample(of Button))");
     expect(
       requiredFixtureValue(
@@ -200,7 +202,7 @@ describe("Wrench's quick fixes", () => {
         "an event wired to a method nobody wrote: write it, typed and imported requires fix.edit",
       ).units[0].after,
     ).toBe(
-      'import "gui/form" for Form\nimport "gui/toolkit" for PressSample, Button\nclass Form1 is Form {\n  go(e as PressSample(of Button)) {\n    \n  }\n}\n',
+      'import "gui/toolkit" for Window, PressSample, Button\nclass Window1 is Window {\n  go(e as PressSample(of Button)) {\n    \n  }\n}\n',
     );
   });
 });

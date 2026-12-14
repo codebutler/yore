@@ -5,7 +5,6 @@ import { bindings as m_gui_content } from "../../../sdk/wren/generated/gui/conte
 import { bindings as m_gui_document } from "../../../sdk/wren/generated/gui/document/host.ts";
 import { bindings as m_gui_engines } from "../../../sdk/wren/generated/gui/engines/host.ts";
 import { bindings as m_gui_floating } from "../../../sdk/wren/generated/gui/floating/host.ts";
-import { bindings as m_gui_form } from "../../../sdk/wren/generated/gui/form/host.ts";
 import { bindings as m_gui_lists } from "../../../sdk/wren/generated/gui/lists/host.ts";
 import { bindings as m_gui_mesh } from "../../../sdk/wren/generated/gui/mesh/host.ts";
 import { bindings as m_gui_palette } from "../../../sdk/wren/generated/gui/palette/host.ts";
@@ -34,7 +33,6 @@ export const bindings: readonly ServiceBinding[] = [
   ...m_gui_document,
   ...m_gui_engines,
   ...m_gui_floating,
-  ...m_gui_form,
   ...m_gui_lists,
   ...m_gui_mesh,
   ...m_gui_palette,

@@ -500,7 +500,7 @@ export function createSymbolIndex(host: IndexHost): SymbolIndex {
           return providerSymbol(member.definition.ref, member.name, owner.name);
         if (owner.origin !== "user" && member.definition?.kind === "source") {
           // An object-model member that stands for a program declaration
-          // (Wrench's `Forms.Book` is the class Book).
+          // (Wrench's `Windows.Book` is the class Book).
           const declared = declaredAt(member.definition);
           if (declared) return declared;
         }

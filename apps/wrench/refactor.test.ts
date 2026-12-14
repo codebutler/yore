@@ -256,16 +256,16 @@ describe("the designer's renames go through the engine", () => {
     );
   });
 
-  test("renaming a form renames Forms.X everywhere; a module, its uses in the forms", () => {
+  test("renaming a form renames Windows.X everywhere; a module, its uses in the forms", () => {
     const { project, linked, codeOf } = workspace(addressBook);
     const card = requiredFixtureValue(
       project.storeOf("f_card"),
-      'renaming a form renames Forms.X everywhere; a module, its uses in the forms requires project.storeOf("f_card")',
+      'renaming a form renames Windows.X everywhere; a module, its uses in the forms requires project.storeOf("f_card")',
     );
     expect(card.renameObject("", "Editor")).toBeNull();
     expect(card.doc.get().form.name).toBe("Editor");
-    expect(codeOf("f_card")).toMatch(/^class Editor is Form/m);
-    expect(codeOf("f_book")).toContain("Forms.Editor.showDialog");
+    expect(codeOf("f_card")).toMatch(/^class Editor is Window/m);
+    expect(codeOf("f_book")).toContain("Windows.Editor.showDialog");
 
     expect(project.renameModule("m_contacts", "People")).toBeNull();
     expect(project.modules.get()[0].name).toBe("People");

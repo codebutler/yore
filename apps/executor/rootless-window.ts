@@ -24,7 +24,7 @@ import { desktopEnvironment } from "../../sdk/system/environment.ts";
 // file never names a DOM type
 // or touches `.raw`.
 
-import { mountToolkitWindow, onWindowClose } from "../../sdk/system/windows/toolkit-app.ts";
+import { mountToolkitWindow } from "../../sdk/system/windows/toolkit-app.ts";
 import { showWindowGroup } from "../../sdk/system/windows.ts";
 import { activeWindowGroup, workingArea } from "../../sdk/system/windows/state.ts";
 import { toMacKeyCode } from "../../sdk/lib/emulator/keymap.ts";
@@ -451,7 +451,7 @@ export function createRootlessCompositor(
   function disposeMirror(window: Window): void {
     // Publish the hide before releasing the retained tree, so shell
     // observers and renderers see the window go as on a normal Quit.
-    window.setVisibility(false);
+    window.visible(false);
     window.dispose();
   }
 
@@ -527,7 +527,7 @@ export function createRootlessCompositor(
       // asynchronous engine teardown. Retire the mirror synchronously at
       // the window boundary so the next compositor tick cannot touch a
       // disposed retained widget (ordinary Quit/Kill must never BSOD Yore).
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         retireClosedView(view);
       });
       // Strip Yore's frame (background/border/shadow): Platinum IS the frame.
@@ -797,7 +797,7 @@ export function createRootlessCompositor(
         disposeMirror(win);
         return;
       }
-      onWindowClose(win, () => {
+      win.onUnload(() => {
         const internallyClosing = st.dead;
         st.dead = true;
         st.unwire?.();
@@ -1158,7 +1158,7 @@ export function createRootlessCompositor(
       // visibility, not display: the window's flex layout (display:flex,
       // set by showWindowGroup) must survive the toggle or the window body
       // collapses to 0 height and the canvas becomes unhittable.
-      strip.window.setVisibility(chromeShown);
+      strip.window.visible(chromeShown);
       if (chromeShown) blitStrip();
     }
 
@@ -1208,7 +1208,7 @@ export function createRootlessCompositor(
 
       // Shell strip: same focus gate as the menubar (see chromeShown).
       if (view.shell) {
-        view.window.setVisibility(chromeShown);
+        view.window.visible(chromeShown);
         if (!chromeShown) continue; // skip blits while hidden
       }
 

@@ -45,7 +45,7 @@ export interface DesignRow {
    *  (`tracks`, `"1 1 2"`: text the widget would refuse is never stored). */
   readonly format?: DesignTextFormat;
   /** Only one control holds it true: on the whole form, or in its container. */
-  readonly exclusive?: "form" | "container";
+  readonly exclusive?: "window" | "container";
   /** The value a new control starts with. For a `derived` row it is what
    *  the probe read off a standard widget, and only the fallback: the real
    *  default depends on the control's other rows. */

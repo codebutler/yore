@@ -72,7 +72,7 @@ test("Fake.http.respond takes (url, body) or (url, status, body)", () => {
   }).toThrow(/needs the body/);
 });
 
-test("one form driver is one TestForm; TestRun.start answers it", async () => {
+test("one form driver is one TestWindow; TestRun.start answers it", async () => {
   const driver = { name: "Form1" } as unknown as FormDriver;
   driver.open = () => fixturePromise(() => driver);
   const cx = {

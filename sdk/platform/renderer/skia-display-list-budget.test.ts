@@ -125,7 +125,7 @@ test("at scale 2, display lists and window rasters keep replaying while the fram
   const windowAt = (name: string, left: number, top: number, body: Box) => {
     const root = new Window({ frame: { name, width: 200, height: 120 } }).child(body);
     const mounted = root.mount(renderer, target);
-    root.setVisibility(true);
+    root.visible(true);
     root.setGeometry({ left, top });
     root.reveal(false);
     return { root, mounted, tree: renderer.tree(windowSystem(root).frameId()) };
@@ -327,7 +327,7 @@ test("a window that painted directly after an eviction records as a first one ag
     new Box().child(new Text("Evicted")),
   );
   const mounted = root.mount(renderer, targetFor(1, surface, text));
-  root.setVisibility(true);
+  root.visible(true);
   root.reveal(false);
   const tree = renderer.tree(windowSystem(root).frameId());
   try {
@@ -413,7 +413,7 @@ test("with the frame's rasters over the limit, a second window's new raster does
       new Box().child(new Text(name)),
     );
     const mounted = root.mount(renderer, target);
-    root.setVisibility(true);
+    root.visible(true);
     root.setGeometry({ left, top });
     root.reveal(false);
     return { root, mounted, tree: renderer.tree(windowSystem(root).frameId()) };
@@ -475,7 +475,7 @@ test("a window whose raster passes the ceiling paints direct, and as a direct pa
       ),
   );
   const mounted = root.mount(renderer, target);
-  root.setVisibility(true);
+  root.visible(true);
   root.setGeometry({ left: 30, top: 20 });
   root.reveal(false);
   const tree = renderer.tree(windowSystem(root).frameId());

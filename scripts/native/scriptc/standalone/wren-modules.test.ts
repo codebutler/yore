@@ -44,7 +44,7 @@ describe("Calc's set", () => {
 
   test("holds what Wrench inserts and every placed control's module", async () => {
     const set = closeWrenModules(await programWrenImports(calc));
-    for (const module of ["gui/form", "system/program", "std/color", "std/font"])
+    for (const module of ["gui/toolkit", "system/program", "std/color", "std/font"])
       expect(set).toContain(module);
     const designs = new Map(DESIGNER_CONTROLS.map((d) => [d.widget, d]));
     const placed = calc.forms.flatMap((f) => f.doc.controls.map((c) => c.type));
@@ -97,8 +97,8 @@ describe("closure follows the classes that arrive", () => {
   });
 
   test("an event sample's class names its source by name and still arrives", () => {
-    // gui/form's events pass Widget and Window samples to blocks.
-    const set = closeWrenModules(["gui/form"]);
+    // gui/document's events pass Document samples, and gui/toolkit reaches Window and Widget.
+    const set = closeWrenModules(["gui/toolkit"]);
     expect(set).toContain(ownerOf("Widget"));
     expect(set).toContain(ownerOf("Window"));
   });
@@ -140,7 +140,7 @@ describe("closure follows the classes that arrive", () => {
   });
 
   test("the set is sorted and has no duplicates", () => {
-    const set = closeWrenModules(["system/dialog", "gui/form", "system/dialog"]);
+    const set = closeWrenModules(["system/dialog", "gui/toolkit", "system/dialog"]);
     expect(set).toEqual([...new Set(set)].sort());
   });
 });

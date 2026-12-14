@@ -133,7 +133,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
 function runProject(p: ProjectDoc, mode: "app" | "ide") {
   const printed: string[] = [];
   const output: RunOutput[] = [];
-  const presentations = spyOn(system, "presentTransient");
+  const presentations = spyOn(system, "register");
   const handle = startRun(
     p,
     {
@@ -171,8 +171,8 @@ function runProject(p: ProjectDoc, mode: "app" | "ide") {
   };
   const form = () =>
     strictFixture(
-      system.windows().find((w) => w.getTitle() === "Form1"),
-      "expected the Form1 window",
+      system.windows().find((w) => w.getTitle() === "Window1"),
+      "expected the Window1 window",
     );
   const stop = async () => {
     presentations.mockRestore();
@@ -191,9 +191,9 @@ function failingLoad(): ProjectDoc {
       "f_1",
       setCode(
         strictFixture(p.forms[0], "expected the first form").doc,
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() {
     Fiber.abort("Load failed on purpose")
   }
 }`,
@@ -241,10 +241,10 @@ function failingUnload(): ProjectDoc {
       "f_1",
       setCode(
         strictFixture(p.forms[0], "expected the first form").doc,
-        `import "gui/form" for Form
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
-  Form_Unload() {
+        `import "gui/toolkit" for Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
+  Window_Unload() {
     Fiber.abort("Unload failed on purpose")
   }
 }`,
@@ -286,10 +286,9 @@ function failingPosts(): ProjectDoc {
   }).doc;
   doc = setCode(
     doc,
-    `import "gui/form" for Form
-import "gui/toolkit" for Box
-class Form1 is Form {
-  Form_Load() { System.print("ready") }
+    `import "gui/toolkit" for Box, Window
+class Window1 is Window {
+  Window_Load() { System.print("ready") }
   again_Click() {
     var b = Box.new()
     b.child(b)

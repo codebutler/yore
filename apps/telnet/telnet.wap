@@ -1,14 +1,14 @@
-version: 13
+version: 14
 project:
   name: Telnet
   description: A terminal, TCP sockets, and ten doors into the text internet.
-  defaultTarget: telnet
-  icon: modem
   keywords:
     - terminal
     - mud
     - bbs
     - tcp
+  defaultTarget: telnet
+  icon: modem
   app:
     launch: new-window
     entries:
@@ -17,9 +17,9 @@ project:
         kind: app
         category: internet
         startup: f_client
-forms:
+windows:
   - id: f_client
-    form:
+    window:
       name: TelnetWindow
       text: Telnet
       width: 900
@@ -35,28 +35,33 @@ forms:
         y: 0
         width: 900
         height: 520
+        tabIndex: 0
         props:
           flow: column
-          widthSizing: fill
           heightSizing: fill
+          widthSizing: fill
       - id: c_dock
         type: DockLayout
         name: dock
-        parent: c_root
         width: 900
         height: 492
+        tabIndex: 1
+        parent: c_root
         props:
-          panelNames: Favorites
-          startupLayout: '{"version":1,"root":{"kind":"split","axis":"x","children":[{"kind":"tabs","panels":["Favorites"],"active":"Favorites"},{"kind":"center"}],"sizes":[220,1]},"hidden":[],"lastPosition":{},"autoHide":{"left":[],"right":[],"top":[],"bottom":[]},"autoHideSize":{},"floating":[]}'
-          widthSizing: fill
           heightSizing: fill
+          panelNames: Favorites
+          startupLayout: "{\"version\":1,\"root\":{\"kind\":\"split\",\"axis\":\"x\",\"children\":[{\"kind\":\"tabs\",\"panels\":[\"Favorites\"],\"active\":\"Favorites\"},{\"kind\":\"center\"}],\"sizes\":[220,1]},\"hidden\":[],\"lastPosition\":{},\"autoHide\":{\"left\":[],\"right\":[],\"top\":[],\"bottom\":[]},\"autoHideSize\":{},\"floating\":[]}"
+          widthSizing: fill
       - id: c_favorites
         type: ListView
         name: favoriteList
-        parent: c_dock
-        slot: Favorites
+        x: 0
+        y: 0
         width: 220
         height: 492
+        tabIndex: 2
+        parent: c_dock
+        slot: Favorites
         handlers:
           ItemDoubleClick: favoriteOpened
         binds:
@@ -65,84 +70,95 @@ forms:
             formula: favorites.selection
             twoWay: true
         props:
-          empty: No favorites. Connect to a host, then Add to Favorites.
           bordered: false
-          widthSizing: fill
+          empty: No favorites. Connect to a host, then Add to Favorites.
           heightSizing: fill
+          widthSizing: fill
       - id: c_favoriteName
         type: Text
         name: favoriteName
-        parent: c_favorites
         x: 0
         y: 0
         width: 220
         height: 22
+        tabIndex: 3
+        parent: c_favorites
         binds:
           text: item.name
           tooltip: "item.description.value == \"\" ? \"%(item.host.value):%(item.port.value)\" : item.description.value"
         props:
-          verticalAlignment: middle
           padX: 8
+          verticalAlignment: middle
           widthSizing: fill
       - id: c_sessions
         type: DocumentLayout
         name: sessions
-        parent: c_dock
-        slot: center
+        x: 0
+        y: 0
         width: 680
         height: 492
+        tabIndex: 4
+        parent: c_dock
+        slot: center
         handlers:
           Activate: sessionActivated
           Close: sessionClosed
         props:
-          widthSizing: fill
           heightSizing: fill
+          widthSizing: fill
       - id: c_empty
         type: EmptyState
         name: emptyMessage
-        parent: c_sessions
-        slot: empty
+        x: 0
+        y: 0
         width: 680
         height: 492
+        tabIndex: 5
+        parent: c_sessions
+        slot: empty
         props:
           text: Double-click a favorite, or connect to a host and port.
-          widthSizing: fill
           heightSizing: fill
+          widthSizing: fill
       - id: c_statusBar
         type: StatusBar
         name: statusBar
-        parent: c_root
         width: 900
         height: 26
+        tabIndex: 6
+        parent: c_root
         props:
           widthSizing: fill
       - id: c_statusText
         type: Text
         name: statusText
-        parent: c_statusBar
         width: 400
         height: 20
+        tabIndex: 7
+        parent: c_statusBar
         binds:
           text: "active.value == null ? \"\" : active.value.status.value"
         props: {}
       - id: c_statusSpacer
         type: Spacer
         name: statusSpacer
-        parent: c_statusBar
         width: 8
         height: 20
+        tabIndex: 8
+        parent: c_statusBar
         props:
           widthSizing: fill
       - id: c_panelsButton
         type: Button
         name: panelsButton
-        parent: c_statusBar
         width: 28
         height: 22
+        tabIndex: 9
+        parent: c_statusBar
         props:
-          look: tool
+          text: ""
           iconName: sidebar
-          text: ''
+          look: tool
           tooltip: Panels
     tray:
       - id: t_favorites
@@ -174,7 +190,7 @@ forms:
         icon: reload
         handler: reconnectRun
         binds:
-          enabled: "active.value != null && !active.value.connected.value && !active.value.connecting.value"
+          enabled: active.value != null && !active.value.connected.value && !active.value.connecting.value
       - id: m_disconnect
         name: disconnect
         text: Disconnect
@@ -207,8 +223,8 @@ forms:
         - flexible-space
         - disconnect
     code: |
+      import "gui/toolkit" for Window, WindowLoadEvent, WindowUnloadEvent
       import "gui/commands" for CommandRunEvent
-      import "gui/form" for Form, FormLoadEvent, FormUnloadEvent
       import "gui/lists" for ListView, ListViewItemDoubleClickEvent
       import "gui/tools" for DocumentLayout, DocumentLayoutActivateEvent, DocumentLayoutCloseEvent, DocumentLayoutPaneNeededEvent
       import "system/program" for Program, UrlEvent
@@ -219,10 +235,10 @@ forms:
       // status bar and toolbar follow. Each tab is a TelnetSession, whose status,
       // connected and connecting are cells too, so the commands' Enabled rows and
       // the status text are formulas, not code. Only the handlers are code.
-      class TelnetWindow is Form {
+      class TelnetWindow is Window {
         _sessions as Map(of String, TelnetSession)
 
-        formLoad(e as FormLoadEvent(of TelnetWindow)) {
+        formLoad(e as WindowLoadEvent(of TelnetWindow)) {
           _sessions = {}
           sessions.bindTabs(tabs)
           sessions.onPaneNeeded {|request as DocumentLayoutPaneNeededEvent|
@@ -238,7 +254,7 @@ forms:
           }
         }
 
-        formUnload(e as FormUnloadEvent(of TelnetWindow)) {
+        formUnload(e as WindowUnloadEvent(of TelnetWindow)) {
           for (key in _sessions.keys) _sessions[key].dispose()
           _sessions.clear()
         }
@@ -246,7 +262,7 @@ forms:
         connectRun(e as CommandRunEvent) {
           var picked = favorites.selection.value
           var start as TelnetTarget or Null = picked == null ? null : {"host": picked.host.value, "port": picked.port.value}
-          var target as TelnetTarget or Null = Forms.ConnectHost.showDialog(start)
+          var target as TelnetTarget or Null = Windows.ConnectHost.showDialog(start)
           if (target != null) open_(target)
         }
         reconnectRun(e as CommandRunEvent) {
@@ -315,7 +331,7 @@ forms:
         }
       }
   - id: f_connect
-    form:
+    window:
       name: ConnectHost
       text: Connect to host
       width: 420
@@ -332,6 +348,7 @@ forms:
         y: 18
         width: 60
         height: 24
+        tabIndex: 0
         props:
           text: Host
       - id: d_host
@@ -341,6 +358,7 @@ forms:
         y: 14
         width: 324
         height: 28
+        tabIndex: 1
         props:
           placeholder: telehack.com
       - id: d_portLabel
@@ -350,6 +368,7 @@ forms:
         y: 56
         width: 60
         height: 24
+        tabIndex: 2
         props:
           text: Port
       - id: d_port
@@ -359,6 +378,7 @@ forms:
         y: 52
         width: 100
         height: 28
+        tabIndex: 3
         props:
           value: "23"
       - id: d_error
@@ -368,6 +388,7 @@ forms:
         y: 90
         width: 388
         height: 24
+        tabIndex: 4
         props:
           text: ""
       - id: d_cancel
@@ -377,6 +398,7 @@ forms:
         y: 138
         width: 88
         height: 30
+        tabIndex: 5
         handlers:
           Click: cancelClick
         props:
@@ -389,6 +411,7 @@ forms:
         y: 138
         width: 88
         height: 30
+        tabIndex: 6
         handlers:
           Click: connectClick
         props:
@@ -396,17 +419,15 @@ forms:
           defaultButton: true
     commands: []
     code: |
-      import "gui/form" for Form, FormLoadEvent
-      import "gui/toolkit" for Button, PressSample
+      import "gui/toolkit" for Button, PressSample, Window, WindowLoadEvent
 
-      class ConnectHost is Form {
-        formLoad(e as FormLoadEvent(of ConnectHost)) {
+      class ConnectHost is Window {
+        formLoad(e as WindowLoadEvent(of ConnectHost)) {
           var target as TelnetTarget or Null = e.arg
           if (target != null) {
             host.value = target["host"]
             port.value = target["port"].toString
           }
-          host.focus()
         }
 
         cancelClick(e as PressSample(of Button)) { close(null) }
@@ -790,25 +811,6 @@ modules:
           _connected.set(connection != null)
         }
       }
-records:
-  - id: r_favorite
-    name: Favorite
-    fields:
-      - name: name
-        type: String
-      - name: host
-        type: String
-      - name: port
-        type: Num
-        default: "23"
-      - name: description
-        type: String
-        default: "\"\""
-    rules:
-      - when: "host.value.trim() != \"\" && !host.value.contains(\" \")"
-        message: A favorite needs a host name.
-      - when: "port.value >= 1 && port.value <= 65535 && port.value.isInteger"
-        message: A port is a whole number from 1 to 65535.
 resources:
   - name: Help.md
     text: |
@@ -957,3 +959,22 @@ tests:
           Expect.value(session.status.value).toEqual("Disconnected from example.org:2303")
         }
       }
+records:
+  - id: r_favorite
+    name: Favorite
+    fields:
+      - name: name
+        type: String
+      - name: host
+        type: String
+      - name: port
+        type: Num
+        default: "23"
+      - name: description
+        type: String
+        default: "\"\""
+    rules:
+      - when: "host.value.trim() != \"\" && !host.value.contains(\" \")"
+        message: A favorite needs a host name.
+      - when: port.value >= 1 && port.value <= 65535 && port.value.isInteger
+        message: A port is a whole number from 1 to 65535.

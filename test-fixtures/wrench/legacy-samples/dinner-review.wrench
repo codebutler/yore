@@ -1,4 +1,4 @@
-version: 13
+version: 14
 project:
   name: Dinner Review
   description: Ratings and scales inside slotted Cards from the Review Controls library.
@@ -11,9 +11,9 @@ project:
         kind: app
         category: app
         startup: f_1
-forms:
+windows:
   - id: f_1
-    form:
+    window:
       name: Review
       text: Dinner Review
       width: 360
@@ -118,13 +118,13 @@ forms:
           text: Rate the food and the service.
     commands: []
     code: |
-      import "gui/form" for Form
+      import "gui/toolkit" for Window
       import "/Home/Library/wrench/Controls/Review Controls.wrench" for Rating, Scale, Card
 
       // Rating, Scale and Card come from the Review Controls pack in
       // Library/Wrench/Controls. Placing them from the Toolbox wrote the import
       // above; each one here is its own object, and the form hears its Changed.
-      class Review is Form {
+      class Review is Window {
         ratingChanged(e as RatingChangedEvent) { summarize_() }
         noiseChanged(e as ScaleChangedEvent) { summarize_() }
 

@@ -24,6 +24,9 @@ import { modulePath } from "./painter-program-path.ts";
 export function servePackagedPainterWorker(
   programs: Readonly<Record<string, () => Promise<unknown>>>,
 ): void {
+  // Looked up in a Map: a path an object answers by inheritance
+  // (`constructor`) is no program.
+  const compiled = new Map(Object.entries(programs));
   const root: unknown = Reflect.get(globalThis, Symbol.for("yore.packaged.resources"));
   if (typeof root !== "string") throw new Error("The packaged resource root is not set");
   const library = join(
@@ -42,7 +45,7 @@ export function servePackagedPainterWorker(
       // The program's path: a query or fragment names the same module
       // (painter-workers.ts reads it so).
       const path = modulePath(url.startsWith(root) ? url.slice(root.length) : url);
-      const load = programs[path];
+      const load = compiled.get(path);
       if (!load)
         return Promise.reject(
           new Error(`The painter program ${url} is not compiled into this app`),

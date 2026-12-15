@@ -119,6 +119,8 @@ test("the packaged painter worker starts each compiled-in program and refuses an
       '  picture: await start("sdk/platform/drawing/picture-worker.ts"),',
       '  versioned: await start("apps/usage/chart-worker.ts?v=2"),',
       '  missing: await start("apps/usage/not-compiled.ts"),',
+      // A name every object answers is no program either.
+      '  inherited: await start("constructor"),',
       "}));",
       "",
     ].join("\n"),
@@ -147,4 +149,5 @@ test("the packaged painter worker starts each compiled-in program and refuses an
   const result = JSON.parse(stdout) as Record<string, string>;
   expect(result).toMatchObject({ chart: "served", picture: "served", versioned: "served" });
   expect(result["missing"]).toContain("is not compiled into this app");
+  expect(result["inherited"]).toContain("is not compiled into this app");
 }, 120_000);

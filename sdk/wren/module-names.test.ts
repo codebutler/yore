@@ -8,7 +8,9 @@ import {
   normalizePath,
   resolveLibraryPath,
   resolveModuleName,
+  rootedName,
   setImportRoots,
+  withImportRoots,
 } from "./module-names.ts";
 import { registerDesktopImportRoots } from "./import-roots.ts";
 import { createTestVM } from "./test-vm.ts";
@@ -114,3 +116,24 @@ System.print(Greeter.hello)`);
     expect(vm.output()).toBe("hi\n");
     await vm.dispose();
   });
+
+test("a path under a root is named under it, and resolves back under another realm's", async () => {
+  await withImportRoots({ libraries: "/@libraries" }, () => {
+    expect(rootedName("/@libraries/Card Table.wrench")).toBe("@libraries/Card Table.wrench");
+    expect(rootedName("/Home/Lib/contacts.wrench")).toBe("/Home/Lib/contacts.wrench");
+    return Promise.resolve();
+  });
+  setImportRoots({ libraries: "/Users/someone/Libraries" });
+  expect(resolveLibraryPath("", "@libraries/Card Table.wrench")).toBe(
+    "/Users/someone/Libraries/Card Table.wrench",
+  );
+});
+
+test("withImportRoots gives back the roots the realm had", async () => {
+  setImportRoots({ libraries: "/Mine" });
+  await withImportRoots({ libraries: "/Theirs" }, () => {
+    expect(resolveLibraryPath("", "@libraries/a.wrench")).toBe("/Theirs/a.wrench");
+    return Promise.reject(new Error("stop")).catch(() => undefined);
+  });
+  expect(resolveLibraryPath("", "@libraries/a.wrench")).toBe("/Mine/a.wrench");
+});

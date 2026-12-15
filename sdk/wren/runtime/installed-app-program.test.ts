@@ -7,6 +7,7 @@ import { bindFileSystem } from "../../system/files/internal/files-binding.ts";
 import { setCode } from "./form-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
 import { installedAppProgram } from "./made-app.ts";
+import { setImportRoots } from "../module-names.ts";
 import { addModule, blankProject, serializeProject, setModuleCode } from "./project-model.ts";
 
 test("an installed app runs its saved relative libraries after the Home library changes", async () => {
@@ -51,5 +52,34 @@ test("an installed app runs its saved relative libraries after the Home library 
     unbind();
     await vfs.dispose();
     await rm(rootDirectory, { recursive: true, force: true });
+  }
+});
+
+test("a carried project runs its carried libraries, under this realm's import roots, reading no file", async () => {
+  // A packaged app: no file system is bound, so a read would throw.
+  const source = blankProject();
+  const project = {
+    ...source,
+    forms: source.forms.map((form) => ({
+      ...form,
+      doc: setCode(
+        form.doc,
+        'import "@libraries/Library.wrench" for Library\nclass Window1 is Window {}',
+      ),
+    })),
+  };
+  const text = serializeProject(project);
+  setImportRoots({ libraries: "/Users/someone/Libraries" });
+  try {
+    const program = await installedAppProgram("/Apps/Program.wap", "Program", "/Apps", undefined, {
+      text: () => Promise.resolve(text),
+      libraries: { "@libraries/Library.wrench": "class Library {}" },
+    })();
+    expect(program.file).toBeUndefined();
+    expect(program.libraries).toEqual({
+      "/Users/someone/Libraries/Library.wrench": "class Library {}",
+    });
+  } finally {
+    setImportRoots(null);
   }
 });

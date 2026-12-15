@@ -197,6 +197,7 @@ async function wrenSession(
   scenario: string,
   id: string,
   fixture?: string,
+  library?: string,
 ): Promise<Record<string, unknown>> {
   const child = Bun.spawn(
     [
@@ -204,7 +205,9 @@ async function wrenSession(
       fileURLToPath(new URL("./wren-session-check.ts", import.meta.url)),
       scenario,
       id,
-      ...(fixture ? [fileURLToPath(new URL(`./fixtures/${fixture}`, import.meta.url))] : []),
+      ...[fixture, library].flatMap((file) =>
+        file ? [fileURLToPath(new URL(`./fixtures/${file}`, import.meta.url))] : [],
+      ),
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
@@ -238,6 +241,17 @@ test("the packaged Calc runs on the single-app runtime and its reduced bindings"
   const workers = report.workers as { made: number; exited: number };
   expect(workers.made).toBeGreaterThan(0);
   expect(workers).toEqual(allExited(workers.made));
+  expect(report.outside).toEqual([]);
+}, 60_000);
+
+test("a packaged program runs the Wrench library it imports, carried with it", async () => {
+  // The title is the library's answer: its text came from the package (the
+  // session's library folder is empty), and its own import (std/json) was
+  // carried too.
+  const report = await wrenSession("opens", "greets", "greets.wap", "greeter.wrench");
+  expect(report.opened).toBe(true);
+  expect(report.titles).toEqual(['Hello from "Greeter"']);
+  expect(report.quit).toBe(true);
   expect(report.outside).toEqual([]);
 }, 60_000);
 

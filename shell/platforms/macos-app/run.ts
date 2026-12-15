@@ -85,38 +85,68 @@ export async function runPackagedAppOn(
       identity,
     );
     try {
-      const stopBidi = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
-      const painterWorker = platform.painterWorker?.bind(platform);
-      const stopPainters = painterWorker ? painterWorkers.bind(painterWorker) : null;
-      const stopWorkers = async () => {
-        try {
-          await stopPainters?.();
-        } finally {
-          await stopBidi();
-        }
-      };
-      try {
-        const native = platform.native();
-        try {
-          await presentPackage(
+      await withPackagedWorkers(
+        {
+          bidi: createBidiWorker,
+          ...(platform.painterWorker ? { painter: platform.painterWorker.bind(platform) } : {}),
+        },
+        () => platform.native(),
+        (native) =>
+          presentPackage(
             pkg,
             native,
             platform.layout,
             assetReader(platform),
             { appDataRoot, records: files },
             bindings,
-          );
-        } finally {
-          native.dispose();
-        }
-      } finally {
-        await stopWorkers();
-      }
+          ),
+      );
     } finally {
       unbind();
     }
   } finally {
     opened.dispose();
+  }
+}
+
+/** Runs `present` over the native library `native` opens, with the app's
+ *  workers bound: the editor's bidi worker, and the painter worker where the
+ *  toolchain built one. The painter workers draw with the same Skia library,
+ *  so they stop before it is disposed; every binding is given back however
+ *  the run ends (a binding that fails included). */
+export async function withPackagedWorkers<Native extends { dispose(): void }>(
+  workers: {
+    readonly bidi: () => Worker;
+    readonly painter?: () => HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+  },
+  native: () => Native,
+  present: (native: Native) => Promise<void>,
+  /** Where they are bound (a test's own services). */
+  services: {
+    readonly bidi: typeof editorBidiWorkers;
+    readonly painter: typeof painterWorkers;
+  } = { bidi: editorBidiWorkers, painter: painterWorkers },
+): Promise<void> {
+  const stopBidi = services.bidi.bind(() => nodeWorker(workers.bidi()));
+  try {
+    const stopPainters = workers.painter ? services.painter.bind(workers.painter) : null;
+    try {
+      const library = native();
+      try {
+        await present(library);
+      } finally {
+        try {
+          await stopPainters?.();
+        } finally {
+          library.dispose();
+        }
+      }
+    } finally {
+      // Already stopped unless opening the library failed: the same stop.
+      await stopPainters?.();
+    }
+  } finally {
+    await stopBidi();
   }
 }
 

@@ -21,7 +21,7 @@
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
 // | bindPdfEngine (PDFKit)          | pdf (PDFKit, over the bundle's        |
-// |                                 |   native library; the Bun build's)    |
+// |                                 |   native library; Bun builds only)    |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -44,6 +44,11 @@ export interface ServiceBinding {
   readonly service: string;
   /** The repo-relative module whose default export is the binding. */
   readonly binding: string;
+  /** Only a Bun build carries it: the binding needs the bundle's native
+   *  library through FFI, which a ScriptC executable (the library linked
+   *  in statically) has no way to load. A ScriptC build leaves it out, so
+   *  its graph does not grow by code it could never run. */
+  readonly bunOnly?: true;
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
@@ -65,8 +70,9 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
   // The PDF engine's seam: PdfPages opens documents with it, and file
-  // thumbnails draw a PDF's first page.
-  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts` },
+  // thumbnails draw a PDF's first page. PDFKit runs in a worker over the
+  // bundle's library (FFI), so only a Bun build has it.
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,

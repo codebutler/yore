@@ -93,6 +93,9 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
       expect(calc).toContain("link-opener.ts");
       expect(calc).not.toContain("speech.ts");
     }
+    // PDFKit is reached over FFI: a Bun build's binding, never ScriptC's.
+    expect(await entry("viewer", true)).toContain("pdf.ts");
+    expect(await entry("viewer", false)).not.toContain("pdf.ts");
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

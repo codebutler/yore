@@ -12,9 +12,9 @@ import { createPdfKitEngine } from "../../../../sdk/platform/native/pdfkit/engin
 import type { SingleAppBinding } from "../runtime.ts";
 
 const bindPdf: SingleAppBinding = ({ ffiLibrary }) => {
-  // A toolchain that links the native library into its executable (ScriptC)
-  // has no library for the worker to load: the engine stays unbound, and
-  // opening a PDF says it is not available in a standalone app.
+  // Only a Bun build carries this binding (service-bindings.ts), and its
+  // launcher always names the library; without one the engine stays
+  // unbound, and opening a PDF says it is not available in a standalone app.
   if (!ffiLibrary) return () => {};
   const pdf = createPdfKitEngine(ffiLibrary, {
     debug: process.env["YORE_PDFKIT_DEBUG"] === "1",

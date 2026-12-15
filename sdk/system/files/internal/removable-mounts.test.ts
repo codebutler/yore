@@ -48,7 +48,10 @@ test("a disc image mounts at /Discs/<Volume> over real files and reads its files
   expect((await stat("/Discs"))?.type).toBe("folder");
   expect((await list("/Discs")).map((e) => e.name)).toEqual(["Sample Disc"]);
   const root = await list(volume);
-  expect(root.map((e) => e.name).sort()).toEqual(["README.txt", "extras"]);
+  expect(root.map((e) => e.name).sort((a, b) => a.localeCompare(b))).toEqual([
+    "extras",
+    "README.txt",
+  ]);
   expect(root.every((e) => e.writable === false)).toBe(true);
   expect((await readBlob(`${volume}/extras/About.txt`)).size).toBe(56);
   expect((await stat(`${volume}/README.txt`))?.size).toBe(129);
@@ -87,14 +90,19 @@ test("ejecting unmounts the volume and leaves the stored image", async () => {
   expect(await stat("/Discs")).toBeNull();
   expect(isEjectable(volume)).toBe(false);
   expect(await stat(iso)).not.toBeNull();
-  expect(() => unmount(volume)).toThrow("Not an ejectable mount");
+  expect(() => {
+    unmount(volume);
+  }).toThrow("Not an ejectable mount");
 });
 
 test("a second mount inside a mounted volume is refused", async () => {
   const source = await stat(iso);
   const volume = await mountIso({ id: source?.id, path: iso }, { base: "/Discs" });
   expect(() =>
-    fs.mount?.(`${volume}/extras`, { list: async () => [], stat: async () => null }),
+    fs.mount?.(`${volume}/extras`, {
+      list: () => Promise.resolve([]),
+      stat: () => Promise.resolve(null),
+    }),
   ).toThrow("Mount point busy");
   ejectIso(volume);
 });

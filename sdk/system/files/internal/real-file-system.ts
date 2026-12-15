@@ -43,6 +43,7 @@ import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
 import {
   createMemoryRealFileRecords,
+  type RealFileReceipt,
   type RealFileRecord,
   type RealFileRecords,
 } from "./real-file-records.ts";
@@ -115,6 +116,30 @@ const STORED_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
   x: (value) => typeof value === "number" && Number.isFinite(value),
   y: (value) => typeof value === "number" && Number.isFinite(value),
 };
+
+/**
+ * Fields that vouch for a file's content: an installed disc's receipt (its
+ * package version and checksum, packages/internal/install.ts). They are kept
+ * only in Yore's records (real-file-records.ts) — an attribute could arrive
+ * on a downloaded file and vouch for bytes nobody checked — with the file's
+ * size and modified time when they were given, and they count only while
+ * the file still has both.
+ */
+const RECEIPT_FIELD_TYPES: Record<string, (value: unknown) => boolean> = {
+  pkgVersion: (value) =>
+    (typeof value === "number" && Number.isSafeInteger(value)) ||
+    (typeof value === "string" && value.length > 0 && value.length <= 128),
+  sha256: (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value),
+  kind: (value) => typeof value === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(value),
+  adoptAttempt: (value) => typeof value === "string" && value.length > 0 && value.length <= 128,
+};
+
+/** `record`'s receipt fields. */
+function receiptPart(record: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).filter(([key, value]) => RECEIPT_FIELD_TYPES[key]?.(value) === true),
+  );
+}
 
 function allowedFields(fields: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
@@ -498,9 +523,49 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     stat: RealStat,
     id: string | null,
     fields: Readonly<Record<string, unknown>> | null,
+    receipt: RealFileReceipt | null,
   ): RealFileRecord {
     const createdAt = stat.createdAt ?? null;
-    return { device: stat.device, inode: stat.inode, createdAt, path, id, fields };
+    return { device: stat.device, inode: stat.inode, createdAt, path, id, fields, receipt };
+  }
+
+  /** The receipt fields of the file at `path`: none unless its record is
+   *  certainly this file and it still has the size and modified time it had
+   *  when they were given. */
+  function receiptFields(path: string, stat: RealStat): Record<string, unknown> {
+    if (stat.kind !== "file" || stat.createdAt === undefined) return {};
+    const record = recordOf(path, stat);
+    const receipt = record?.receipt;
+    if (!record || !receipt || !certainly(record, stat)) return {};
+    if (receipt.size !== stat.size || receipt.modifiedAt !== stat.modifiedAt) return {};
+    return receiptPart(receipt.fields);
+  }
+
+  /** Gives the file at `path` the receipt fields `partial` carries, merged
+   *  with those it still has, for its content as it is now. Not on a volume
+   *  without birth times: no later session could be sure of the file. */
+  function storeReceipt(path: string, stat: RealStat, partial: object): void {
+    const given = receiptPart(partial);
+    if (!Object.keys(given).length || stat.createdAt === undefined) return;
+    const record = recordOf(path, stat);
+    const fields = { ...receiptFields(path, stat), ...given };
+    records.put(
+      recordFor(path, stat, record?.id ?? null, record?.fields ?? null, {
+        size: stat.size,
+        modifiedAt: stat.modifiedAt,
+        fields,
+      }),
+    );
+  }
+
+  /** `entry` after storing the receipt fields `record` carries. */
+  async function withReceipt(path: string, record: object, entry: FileEntry): Promise<FileEntry> {
+    if (!Object.keys(receiptPart(record)).length) return entry;
+    const at = entry.path ?? path;
+    const info = await ops.stat(at);
+    if (!info) throw notFound(at);
+    storeReceipt(at, info, record);
+    return { ...entry, ...receiptFields(at, info) };
   }
 
   /** Where the file a record certainly describes is now, or null. */
@@ -570,7 +635,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
       }
     }
     store.put(
-      recordFor(path, stat, record?.id ?? null, next.size ? Object.fromEntries(next) : null),
+      recordFor(
+        path,
+        stat,
+        record?.id ?? null,
+        next.size ? Object.fromEntries(next) : null,
+        record?.receipt ?? null,
+      ),
     );
   }
 
@@ -581,7 +652,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   function persistIdentity(path: string, stat: RealStat, id: string): RealFileRecord | null {
     const record = recordOf(path, stat);
     if (stat.createdAt === undefined || (record?.id === id && record.path === path)) return record;
-    const next = recordFor(path, stat, id, record?.fields ?? null);
+    const next = recordFor(path, stat, id, record?.fields ?? null, record?.receipt ?? null);
     records.put(next);
     return next;
   }
@@ -752,7 +823,7 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (!seen.has(id)) track(id, path, stat);
     const name = basename(path);
     const writable = await ops.isWritable(path);
-    const stored = await storedFields(path, stat);
+    const stored = { ...(await storedFields(path, stat)), ...receiptFields(path, stat) };
     if (stat.kind === "directory")
       return { ...stored, id, type: "folder", name, path, parent: dirname(path), writable };
     return {
@@ -1063,7 +1134,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     if (record && before && inodeKey(after) !== inodeKey(before)) {
       records.remove(record.device, record.inode);
       const keep = after.createdAt === undefined ? null : record.id;
-      records.put(recordFor(path, after, keep, record.fields));
+      // New bytes: whatever vouched for the old ones does not move.
+      records.put(recordFor(path, after, keep, record.fields, null));
     }
     track(id ?? idFor(after, path), path, after);
     const entry = await entryFor(path, after);
@@ -1075,13 +1147,13 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
   async function write(path: string, record: WriteRecord, _opts?: WriteOptions) {
     path = normalize(path);
     if (record.type === "folder") return mkdir(path);
-    return writeBytes(path, await recordBytes(record, path));
+    return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path)));
   }
 
   async function writeById(id: string, record: FileRecord, _opts?: WriteOptions) {
     return atIdPath(order, id, async (path) => {
       if (record.type === "folder") throw new YoreError(`EISDIR: ${path}`, "EISDIR");
-      return writeBytes(path, await recordBytes(record, path), id);
+      return withReceipt(path, record, await writeBytes(path, await recordBytes(record, path), id));
     });
   }
 
@@ -1099,7 +1171,8 @@ function realFiles(options: RealFileSystemOptions): FileSystemHost {
     const info = await ops.stat(at);
     if (!info) throw notFound(at);
     await storeFields(at, info, partial);
-    return { ...entry, ...(await storedFields(at, info)) };
+    storeReceipt(at, info, partial);
+    return { ...entry, ...(await storedFields(at, info)), ...receiptFields(at, info) };
   }
 
   /** Where a patch renames its file to, if it does. */

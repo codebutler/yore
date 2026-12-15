@@ -362,6 +362,52 @@ gpuTest("two windows' links: each window is drawn once per vsync of its own scre
 });
 
 gpuTest(
+  "a window's newest shown frame is reported with the vsync it was drawn for",
+  withWindow(
+    (wait, app, window) => {
+      // On screen and in front: an occluded window's frames are never shown.
+      window.raise();
+      window.focus();
+      expect(window.frameRate("running")).toBe(true);
+      let presented = 0;
+      for (let turn = 0; turn < 120 && presented < 40; turn++) {
+        wait(100);
+        app.events();
+        const tick = window.frameTick();
+        if (!frameDue(tick, app.mediaNow())) continue;
+        const frame = window.acquireFrame(window.poll().geometry);
+        frame.surface.getCanvas().clear(Float32Array.of(0.16, 0.31, 0.3 + (turn % 50) / 100, 1));
+        if (frame.present()) presented++;
+        frame.release();
+      }
+      expect(presented).toBeGreaterThanOrEqual(20);
+      // Metal reports a frame shown a few refreshes after its commit.
+      const deadline = performance.now() + 2000;
+      let tick = window.frameTick();
+      while (tick.shown.at === 0 && performance.now() < deadline) {
+        wait(20);
+        window.poll();
+        tick = window.frameTick();
+      }
+      const { shown } = tick;
+      expect(shown.at).toBeGreaterThan(0);
+      expect(shown.vsync).toBeGreaterThan(0);
+      expect(shown.committed).toBeGreaterThanOrEqual(shown.vsync);
+      expect(shown.committed).toBeLessThanOrEqual(tick.committed);
+      expect(shown.at).toBeGreaterThan(shown.committed);
+      expect(shown.before).toBeGreaterThan(0);
+      expect(shown.before).toBeLessThan(shown.at);
+      // How many refreshes after its vsync it showed: the queue's depth.
+      const depth = Math.round((shown.at - shown.vsync) / (tick.target - tick.vsync));
+      expect(depth).toBeGreaterThanOrEqual(1);
+      expect(depth).toBeLessThanOrEqual(12);
+      window.frameRate("paused");
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest(
   "a running link's rate range follows its window to a screen of another rate",
   withWindow(
     (_wait, _app, window, hooks) => {

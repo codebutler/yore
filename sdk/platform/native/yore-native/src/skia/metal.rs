@@ -234,16 +234,37 @@ struct Timing {
     frame: u32,
     presented_bits: AtomicU64,
     reported: AtomicBool,
+    /// When it was committed, and the vsync its window's display link last
+    /// ticked for then (the vsync it was drawn for; 0 with no link), ms on
+    /// the media clock. Main thread only, set before the present is read.
+    committed_bits: AtomicU64,
+    tick_vsync: f64,
 }
 
 impl Timing {
-    fn new(frame: u32) -> Self {
+    fn new(frame: u32, tick_vsync: f64) -> Self {
         Self {
             frame,
             presented_bits: AtomicU64::new(0.0_f64.to_bits()),
             reported: AtomicBool::new(false),
+            committed_bits: AtomicU64::new(0.0_f64.to_bits()),
+            tick_vsync,
         }
     }
+}
+
+/// The newest frame Metal reported shown: when it was committed, the vsync
+/// it was drawn for (`Timing::tick_vsync`), when it was shown, and when the
+/// shown frame before it was (ms, media clock; zeros before the first). How
+/// far behind its vsync a frame showed, against the least that frames show,
+/// is the presentation queue a loop paced by the display link drains
+/// (present-drain.ts).
+#[derive(Clone, Copy, Default)]
+struct ShownFrame {
+    committed: f64,
+    tick_vsync: f64,
+    shown: f64,
+    before: f64,
 }
 
 struct Presented {
@@ -1667,6 +1688,7 @@ struct HostState {
     fail_initial_poll: bool,
     last_presented: f64,
     last_presented_frame: u32,
+    shown_frame: ShownFrame,
     gpu_latency_ms: f64,
     /// When the newest frame was committed (ms, media clock; 0 before the
     /// first): the window's own frame for a vsync is drawn once
@@ -1706,6 +1728,7 @@ impl Default for HostState {
             fail_initial_poll: false,
             last_presented: 0.0,
             last_presented_frame: 0,
+            shown_frame: ShownFrame::default(),
             gpu_latency_ms: 0.0,
             last_commit_ms: 0.0,
         }
@@ -1899,29 +1922,39 @@ impl MetalHost {
             }
         }
         self.app.measure_gpu();
-        {
-            let mut st = self.state.borrow_mut();
-            let mut idx = 0;
-            while idx < st.timings.len() {
-                if st.timings[idx].reported.load(Ordering::Acquire) {
-                    let when =
-                        f64::from_bits(st.timings[idx].presented_bits.load(Ordering::Relaxed));
-                    let frame = st.timings[idx].frame;
-                    if when == 0.0 {
-                        st.dropped_presents += 1;
-                    } else if when >= st.last_presented {
-                        st.last_presented = when;
-                        st.last_presented_frame = frame;
-                    }
-                    st.timings.remove(idx);
-                } else {
-                    idx += 1;
-                }
-            }
-        }
+        self.collect_presented();
         // Not while a window owes a held frame (`MetalApp::pump`).
         self.app.pump()?;
         Ok(())
+    }
+
+    /// Takes the presents Metal has reported since the last call: the
+    /// newest shown (`last_presented`, `shown_frame`) and those that never
+    /// reached the screen (`dropped_presents`).
+    fn collect_presented(&self) {
+        let mut st = self.state.borrow_mut();
+        let mut idx = 0;
+        while idx < st.timings.len() {
+            if st.timings[idx].reported.load(Ordering::Acquire) {
+                let timing = st.timings.remove(idx).expect("timing in range");
+                let when = f64::from_bits(timing.presented_bits.load(Ordering::Relaxed));
+                if when == 0.0 {
+                    st.dropped_presents += 1;
+                } else if when >= st.last_presented {
+                    st.last_presented = when;
+                    st.last_presented_frame = timing.frame;
+                    let before = st.shown_frame.shown;
+                    st.shown_frame = ShownFrame {
+                        committed: f64::from_bits(timing.committed_bits.load(Ordering::Relaxed)),
+                        tick_vsync: timing.tick_vsync,
+                        shown: when,
+                        before,
+                    };
+                }
+            } else {
+                idx += 1;
+            }
+        }
     }
 
     fn set_parent_host(self: &Rc<Self>, parent: Option<&Rc<MetalHost>>) {
@@ -3909,7 +3942,10 @@ pub unsafe extern "C" fn ys_frame_present(
             host.state.borrow().timings.len() < 256,
             "presentation timing queue overflow",
         )?;
-        let timing = Arc::new(Timing::new(h));
+        let timing = Arc::new(Timing::new(
+            h,
+            super::native_loop::link_tick(host.frame_link.get()).0,
+        ));
         let (trace_w, trace_h): (usize, usize) = unsafe {
             let dr_tex: *mut AnyObject = msg_send![&*drawable, texture];
             (msg_send![dr_tex, width], msg_send![dr_tex, height])
@@ -3954,7 +3990,10 @@ pub unsafe extern "C" fn ys_frame_present(
                 let _: () = msg_send![&*drawable, addPresentedHandler: &*block];
             }
         }
-        host.state.borrow_mut().timings.push_back(timing);
+        host.state
+            .borrow_mut()
+            .timings
+            .push_back(Arc::clone(&timing));
 
         let with_transaction: bool = host
             .layer
@@ -3989,6 +4028,9 @@ pub unsafe extern "C" fn ys_frame_present(
             let _: () = msg_send![&*command, commit];
         }
         host.state.borrow_mut().last_commit_ms = committed_media * 1000.0;
+        timing
+            .committed_bits
+            .store((committed_media * 1000.0).to_bits(), Ordering::Relaxed);
         if with_transaction {
             unsafe {
                 let _: () = msg_send![&*command, waitUntilScheduled];
@@ -4568,8 +4610,10 @@ fn follow_screen_rate(host: &MetalHost) {
 /// its newest frame was committed (ms; 0 before the first), and 1 while it
 /// owes the OS the frame of a held resize. A window on another screen, or
 /// at another rate, ticks for vsyncs of its own: a turn draws it once per
-/// vsync of its own screen, whichever window's tick woke the loop. How many
-/// it wrote.
+/// vsync of its own screen, whichever window's tick woke the loop. Then its
+/// newest frame Metal reported shown (`ShownFrame`): when it was committed,
+/// the vsync it was drawn for, when it was shown and when the shown frame
+/// before it was (zeros before the first). How many it wrote.
 ///
 /// # Safety
 /// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
@@ -4577,7 +4621,7 @@ fn follow_screen_rate(host: &MetalHost) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) -> c_int {
     main_autorelease(-1, || {
-        let written = (bytes / size_of::<f64>()).min(4);
+        let written = (bytes / size_of::<f64>()).min(8);
         // A window already closed natively (a parent's close takes its
         // children) has no link and no frame: zeros, not an error.
         let Ok(host) = get_host(w) else {
@@ -4588,10 +4632,23 @@ pub unsafe extern "C" fn ys_window_frame(w: u32, out: *mut f64, bytes: usize) ->
         };
         follow_screen_rate(&host);
         let (vsync, target) = super::native_loop::link_tick(host.frame_link.get());
-        let committed = host.state.borrow().last_commit_ms;
+        host.collect_presented();
+        let (committed, shown) = {
+            let st = host.state.borrow();
+            (st.last_commit_ms, st.shown_frame)
+        };
         host.app.expire_resize();
         let held = host.app.resize_waits_for(&host);
-        let values = [vsync, target, committed, if held { 1.0 } else { 0.0 }];
+        let values = [
+            vsync,
+            target,
+            committed,
+            if held { 1.0 } else { 0.0 },
+            shown.committed,
+            shown.tick_vsync,
+            shown.shown,
+            shown.before,
+        ];
         let written = (bytes / size_of::<f64>()).min(values.len());
         for (index, value) in values.iter().take(written).enumerate() {
             unsafe { *out.add(index) = *value };

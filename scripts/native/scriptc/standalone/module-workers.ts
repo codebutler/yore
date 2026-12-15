@@ -10,7 +10,8 @@
 // The programs are read where a worker starts: the URL argument of a
 // `new Worker(…)` or a `createModuleWorker(…)` call names its program with the
 // literal form (also through a `const` of one), or hands on a parameter of
-// the function around it. That function then starts workers too, so the
+// the function around it. A module URL handed to a function that is itself
+// a parameter (a worker factory passed in) is a program too. That function then starts workers too, so the
 // literal URLs its callers pass (and a literal default of the parameter) are
 // programs as well; its callers are read the same way. A start whose program
 // the build cannot read fails the build rather than ship an app whose worker
@@ -162,6 +163,18 @@ export function readWorkerStarts(
       const index = name === null ? undefined : starts.get(name);
       const argument = index === undefined ? undefined : node.arguments[index];
       if (argument) read(node, argument);
+      else {
+        // A factory handed in as a parameter (`create(new URL("./x.ts",
+        // import.meta.url))`, renderer-worker-web-bindings.ts's): what it
+        // starts is up to its caller, and a module it is handed by URL is a
+        // program the caller's worker may run.
+        const root = chainRoot(callee);
+        if (root && parameterOwner(root.text, node))
+          for (const each of node.arguments) {
+            const program = named(each);
+            if (program !== null) programs.push(program);
+          }
+      }
     }
     ts.forEachChild(node, visit);
   };

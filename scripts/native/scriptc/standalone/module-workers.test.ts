@@ -46,6 +46,14 @@ test("a worker's program is read where it starts, through a const, a default or 
     "  return new Worker(new URL(name, import.meta.url));",
     "}",
     "new Worker(somewhere);",
+    // A factory handed in: the module it is handed by URL is a program.
+    "export function bindFactory(create: (url: URL) => Worker) {",
+    '  return create(new URL("./f-worker.ts", import.meta.url));',
+    "}",
+    "export const viaOptions = (o: { make(url: URL): Worker }) =>",
+    '  o.make(new URL("./g-worker.ts", import.meta.url));',
+    // Not a parameter: an ordinary call is no start.
+    'load(new URL("./h.ts", import.meta.url));',
   ].join("\n");
   const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
   expect([...reading.programs].sort()).toEqual([
@@ -54,6 +62,8 @@ test("a worker's program is read where it starts, through a const, a default or 
     "apps/x/c-worker.ts",
     "apps/x/d-worker.ts",
     "apps/x/e-worker.ts",
+    "apps/x/f-worker.ts",
+    "apps/x/g-worker.ts",
     "apps/x/route-worker.ts",
   ]);
   // `start` hands its first parameter on to a worker: its callers name programs.
@@ -122,6 +132,19 @@ test("an app that names a program or a file that is not there fails to build", a
   await writeFile(join(root, "apps/probe/gone-worker.ts"), "");
   expect(() => packagedWorkers(["apps/probe/main.ts"], [], root)).toThrow(
     /apps\/probe\/gone\.json \(named in apps\/probe\/main\.ts\)/,
+  );
+});
+
+test("the renderer's workers, started by a factory its binder is handed, are carried", () => {
+  // bindRendererWebWorkers(create) starts them as create(new URL(…)): before
+  // a parameter's call was read, an app reaching it carried none of them.
+  const { programs } = packagedWorkers(["sdk/platform/make-worker.ts"]);
+  expect(programs).toEqual(
+    expect.arrayContaining([
+      "sdk/platform/renderer/rich-clipboard-payload-worker.ts",
+      "sdk/platform/renderer/skia-layout-worker.ts",
+      "sdk/platform/renderer/skia-text-raster-worker.ts",
+    ]),
   );
 });
 

@@ -21,6 +21,11 @@ export interface BundledWap {
   readonly url: string;
   readonly icon: string;
   readonly present: (body: string) => Record<string, unknown>;
+  /** The Wrench libraries its project imports, as they ship: each file's
+   *  URL by the name the imports give it (`@libraries/Card Table.wrench`).
+   *  The desktop seeds them into the library folder (apps/wrench/
+   *  sample-files.ts); a standalone package carries them. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 export function appVolumes(

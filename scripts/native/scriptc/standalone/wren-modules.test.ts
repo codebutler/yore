@@ -14,9 +14,17 @@ import { tokenize } from "../../../../sdk/wren/outline.ts";
 import { parseProject, userControlCode } from "../../../../sdk/wren/runtime/project-read.ts";
 import type { ProjectDoc } from "../../../../sdk/wren/runtime/project-model.ts";
 import { STDLIB_MODULE_FILES } from "../../../../sdk/wren/stdlib-files.ts";
-import { closeWrenModules, programWrenImports, WrenLibraryRefusal } from "./wren-modules.ts";
+import { closeWrenModules, programWren, WrenLibraryRefusal } from "./wren-modules.ts";
 
-const read = (url: string): ProjectDoc => parseProject(readFileSync(fileURLToPath(url), "utf8"));
+const text = (url: string): string => readFileSync(fileURLToPath(url), "utf8");
+const read = (url: string): ProjectDoc => parseProject(text(url));
+
+/** A program's imports, read with no libraries of its own. */
+const programWrenImports = async (project: ProjectDoc) => (await programWren(project)).imports;
+
+/** A shipped project's libraries' texts, by the names its imports give them. */
+const shippedLibraries = (libraries: Readonly<Record<string, string>> = {}) =>
+  Object.fromEntries(Object.entries(libraries).map(([name, url]) => [name, text(url)]));
 const repoFile = (path: string): ProjectDoc =>
   read(new URL(`../../../../${path}`, import.meta.url).href);
 
@@ -157,29 +165,54 @@ describe("shipped .wap programs", () => {
       for (const module of set) expect(carried.has(module)).toBe(true);
     });
 
-  test("every shipped .wap gets a set or is refused for its library", async () => {
+  test("every shipped .wap gets a set, its libraries carried", async () => {
     for (const wap of SHIPPED_WRAP_PROJECTS) {
-      const project = read(wap.url);
-      try {
-        const set = closeWrenModules(await programWrenImports(project));
-        for (const module of set) expect(carried.has(module)).toBe(true);
-      } catch (error) {
-        expect(error).toBeInstanceOf(WrenLibraryRefusal);
-      }
+      const reached = await programWren(read(wap.url), shippedLibraries(wap.libraries));
+      for (const module of closeWrenModules(reached.imports))
+        expect(carried.has(module)).toBe(true);
+      expect(Object.keys(reached.libraries).sort()).toEqual(
+        Object.keys(wap.libraries ?? {}).sort(),
+      );
     }
   });
 });
 
-test("a program importing a Wrench library is refused, naming it", async () => {
+describe("a program importing a Wrench library", () => {
   const hearts = repoFile("apps/wrench/samples/hearts.wrench");
-  const refused = await programWrenImports(hearts).then(
-    () => null,
-    (error: unknown) => error,
+  const heartsWap = SHIPPED_WRAP_PROJECTS.find((wap) => wap.url.endsWith("/hearts.wrench"));
+  const library = text(
+    new URL("../../../../apps/wrench/samples/card-table-library.wrench", import.meta.url).href,
   );
-  expect(refused).toBeInstanceOf(WrenLibraryRefusal);
-  expect(refused instanceof Error ? refused.message : null).toBe(
-    "Hearts imports the Wrench library Card Table, which standalone apps do not carry yet",
-  );
+
+  test("carries the library's text under the name its import gives it", async () => {
+    const reached = await programWren(hearts, shippedLibraries(heartsWap?.libraries));
+    expect(reached.libraries).toEqual({ "@libraries/Card Table.wrench": library });
+  });
+
+  test("reaches the modules the library imports", async () => {
+    const reached = await programWren(hearts, shippedLibraries(heartsWap?.libraries));
+    // The Card Table library draws its cards: its own imports are the
+    // program's too, whether or not Hearts names them itself.
+    const own = new Set(
+      parseImports(tokenize(library))
+        .map((i) => i.module)
+        .filter((module) => !module.endsWith(".wrench")),
+    );
+    expect(own.size).toBeGreaterThan(0);
+    for (const module of own) expect(reached.imports).toContain(module);
+  });
+
+  test("is refused, naming the library, when the build cannot find it", async () => {
+    const refused = await programWren(hearts).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(WrenLibraryRefusal);
+    expect(refused instanceof Error ? refused.message : null).toBe(
+      "Hearts imports the Wrench library Card Table, which the build cannot find " +
+        "(@libraries/Card Table.wrench): it carries only the libraries the app ships with",
+    );
+  });
 });
 
 test("a library import the library reader never sees is refused too", async () => {
@@ -208,6 +241,6 @@ test("a library import the library reader never sees is refused too", async () =
   );
   expect(refused).toBeInstanceOf(WrenLibraryRefusal);
   expect(refused instanceof Error ? refused.message : null).toBe(
-    "Calc imports the Wrench library Widgets, which standalone apps do not carry yet",
+    "Calc imports the Wrench library Widgets, which the build cannot carry: a UserControl's code imports it, where libraries are not resolved",
   );
 });

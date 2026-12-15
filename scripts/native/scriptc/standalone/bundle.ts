@@ -120,7 +120,7 @@ export async function bundleApp(options: {
     await mkdir(join(contents, "Resources"), { recursive: true });
     await writeFile(join(contents, "Info.plist"), infoPlist(manifest, version, options.info));
     await writeFile(join(contents, "PkgInfo"), "APPL????");
-    await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"));
+    await renderAppIcon(manifest.icon, join(contents, "Resources/AppIcon.icns"), library);
     await cp(resolve(options.executable), join(contents, "MacOS", manifest.label));
     await cp(resolve(options.resources), join(contents, "Resources/app"), {
       recursive: true,

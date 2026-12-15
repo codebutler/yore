@@ -2655,8 +2655,20 @@ test("under display links, a window is drawn once per vsync of its own screen, w
     const now = performance.now();
     // A's screen ticked 2 ms ago and A committed after it; B's screen is out
     // of phase (its vsync 8 ms ago) and B has not committed since.
-    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now - 1, held: false, shown: NO_SHOWN };
-    osB.tick = { vsync: now - 8, target: now + 8.667, committed: now - 20, held: false, shown: NO_SHOWN };
+    osA.tick = {
+      vsync: now - 2,
+      target: now + 14.667,
+      committed: now - 1,
+      held: false,
+      shown: NO_SHOWN,
+    };
+    osB.tick = {
+      vsync: now - 8,
+      target: now + 8.667,
+      committed: now - 20,
+      held: false,
+      shown: NO_SHOWN,
+    };
     const before = { a: osA.presents, b: osB.presents };
     a.setGeometry({ width: 420 });
     b.setGeometry({ width: 420 });
@@ -2689,7 +2701,13 @@ test("under display links, a frame shown a refresh deeper than the window's leas
     const period = 16.667;
     const tick = (shown: typeof NO_SHOWN) => {
       const now = performance.now();
-      os.tick = { vsync: now - 8, target: now - 8 + period, committed: now - 20, held: false, shown };
+      os.tick = {
+        vsync: now - 8,
+        target: now - 8 + period,
+        committed: now - 10,
+        held: false,
+        shown,
+      };
     };
     // A frame shown three refreshes after its tick: the window's least.
     tick({ committed: 1000, vsync: 998, at: 998 + 3 * period, before: 998 + 2 * period });
@@ -2698,20 +2716,21 @@ test("under display links, a frame shown a refresh deeper than the window's leas
     s.host.pump();
     expect(os.presents).toBe(before + 1);
     expect(s.host.drained()).toEqual({ skips: 0, gaps: 0 });
-    // The next one shows four after: one frame queued. This tick is left
-    // out (the turn is still busy), so the queued frame covers it.
-    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 998 + 3 * period });
+    // The next one shows four after, on the refresh after the one before:
+    // one frame queued. The window drew on its last tick, so this tick is
+    // left out (the turn is still busy) and the queued frame covers it.
+    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 1015 + 3 * period });
     win.setGeometry({ width: 440 });
     expect(s.host.pump()).toBe(true);
     expect(os.presents).toBe(before + 1);
     expect(s.host.drained().skips).toBe(1);
     // The next tick draws: one tick is left out until a frame drawn after it
     // has shown.
-    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 998 + 3 * period });
+    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 1015 + 3 * period });
     s.host.pump();
     expect(os.presents).toBe(before + 2);
     // A held frame (a resize the OS waits on) is never left out.
-    tick({ committed: 1060, vsync: 1048, at: 1048 + 5 * period, before: 1015 + 4 * period });
+    tick({ committed: 1060, vsync: 1048, at: 1048 + 5 * period, before: 1048 + 4 * period });
     os.tick = { ...os.tick, held: true };
     win.setGeometry({ width: 460 });
     s.host.pump();
@@ -2790,7 +2809,13 @@ test("under display links, a popup is drawn once per vsync of its window's scree
     const now = performance.now();
     // Its window's screen ticked 2 ms ago; the popup has committed since
     // (stamped ahead, so it stays committed for the whole test).
-    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now + 1e6, held: false, shown: NO_SHOWN };
+    osA.tick = {
+      vsync: now - 2,
+      target: now + 14.667,
+      committed: now + 1e6,
+      held: false,
+      shown: NO_SHOWN,
+    };
     menu.tick = { vsync: 0, target: 0, committed: now + 1e6, held: false, shown: NO_SHOWN };
     const presents = menu.presents;
     // The pointer moves over its rows: something to draw, left for its vsync.

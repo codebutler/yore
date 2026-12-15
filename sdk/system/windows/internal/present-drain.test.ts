@@ -73,7 +73,7 @@ test("frames that show deeper on their own (drawn late in the refresh) are left 
 
 test("a held resize frame is never left out", () => {
   const drain = createPresentDrain();
-  const base = { vsync: 1000, target: 1000 + P, committed: 990, held: false };
+  const base = { vsync: 1000, target: 1000 + P, committed: 995, held: false };
   // A shallow frame, then a deep one: the next ask would skip.
   expect(
     drain.skip(
@@ -81,7 +81,7 @@ test("a held resize frame is never left out", () => {
       1000,
     ),
   ).toBe(false);
-  const deep = { committed: 950, vsync: 949, at: 949 + 4 * P, before: 899 + 3 * P };
+  const deep = { committed: 950, vsync: 949, at: 949 + 4 * P, before: 949 + 3 * P };
   expect(drain.skip({ ...base, held: true, shown: deep }, 1000)).toBe(false);
   expect(drain.skip({ ...base, shown: deep }, 1000)).toBe(true);
 });
@@ -107,22 +107,78 @@ test("no link, no shown frame or an implausible interval: never left out", () =>
   );
 });
 
-test("the least depth is the recent one", () => {
-  const drain = createPresentDrain();
-  const ask = (at: number, depth: number, committed: number) =>
-    drain.skip(
+/** Asks `drain` at a tick `at` whose newest shown frame showed `depth`
+ *  refreshes deep (`back`: on the refresh after the one before it), the
+ *  window having drawn `drewAgo` ms before the tick. */
+function asker(drain = createPresentDrain()) {
+  let committed = 0;
+  return (at: number, depth: number, opts: { back?: boolean; drewAgo?: number } = {}) => {
+    committed = Math.max(committed + 1, at - 30);
+    return drain.skip(
       {
         vsync: at,
         target: at + P,
-        committed,
+        committed: at - (opts.drewAgo ?? 2),
         held: false,
-        shown: { committed, vsync: at - depth * P, at, before: at - P },
+        shown: {
+          committed,
+          vsync: at - depth * P,
+          at,
+          before: at - ((opts.back ?? true) ? P : 2 * P),
+        },
       },
       at + 1,
     );
-  expect(ask(1000, 2, 900)).toBe(false);
+  };
+}
+
+test("the least depth is the recent one", () => {
+  const ask = asker();
+  expect(ask(1000, 2)).toBe(false);
   // Long after, a deeper frame is measured against what was seen since.
   const later = 1000 + DRAIN_FLOOR_MS + 100;
-  expect(ask(later, 3, later - 30)).toBe(false);
-  expect(ask(later + P, 3, later - 20)).toBe(false);
+  expect(ask(later, 3)).toBe(false);
+  expect(ask(later + P, 3)).toBe(false);
+  // The control: within the window, the same frame is left out.
+  const control = asker();
+  expect(control(1000, 2)).toBe(false);
+  expect(control(1000 + P, 3)).toBe(true);
+});
+
+test("a deeper frame after an empty refresh, or a window that has stopped drawing, is left alone", () => {
+  // Shown after an empty refresh: it was late itself, nothing queued behind it.
+  const gap = asker();
+  expect(gap(1000, 3)).toBe(false);
+  expect(gap(1000 + P, 4, { back: false })).toBe(false);
+  // The window did not draw on its last tick: no next frame is coming.
+  const idle = asker();
+  expect(idle(1000, 3)).toBe(false);
+  expect(idle(1000 + P, 4, { drewAgo: 1.5 * P })).toBe(false);
+  // Both, and it is left out.
+  const both = asker();
+  expect(both(1000, 3)).toBe(false);
+  expect(both(1000 + P, 4)).toBe(true);
+});
+
+test("a window drawing every other refresh is never left out", () => {
+  // Frames now and then (a fling slowing down): shown deeper at times, but
+  // each after an empty refresh.
+  const drain = createPresentDrain();
+  let skipped = 0;
+  let before = 0;
+  for (let n = 0; n < 200; n++) {
+    const at = 1000 + n * 2 * P;
+    const depth = n % 7 === 3 ? 4 : 3;
+    const shownAt = at + (depth - 3) * P;
+    const frame: DrainFrame = {
+      vsync: at + 2 * P,
+      target: at + 3 * P,
+      committed: at + 2 * P - P - 1,
+      held: false,
+      shown: { committed: at - 3 * P + 1, vsync: at - 3 * P, at: shownAt, before },
+    };
+    if (drain.skip(frame, at + 2 * P + 0.2)) skipped++;
+    before = shownAt;
+  }
+  expect(skipped).toBe(0);
 });

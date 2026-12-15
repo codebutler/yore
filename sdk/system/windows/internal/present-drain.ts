@@ -15,10 +15,18 @@
 // drawn for to the one it was shown at. The least depth seen lately is what
 // the display and compositor take for a frame drawn this late in a refresh;
 // a frame shown deeper had a frame in front of it. A tick is left out only
-// when the newest shown frame was drawn after the last one left out (the
-// frames committed before it are already queued, and leaving out a second
-// tick for them would leave a refresh empty) and showed deeper than that
-// least depth.
+// while frames are streaming and one is queued:
+//   - the newest shown frame was drawn after the last tick left out (the
+//     frames committed before it are already queued, and leaving out a
+//     second tick for them would leave a refresh empty);
+//   - it showed deeper than that least depth;
+//   - it showed on the refresh right after the frame before it. A frame
+//     that showed after an empty refresh was late itself, and a queue
+//     empties on any refresh with no new frame, so nothing waits behind it;
+//   - the window drew on its last tick, so the next frame is on its way.
+// A window that draws only now and then (a fling slowing down) never has a
+// queue to drain: an earlier version without the last two rules left a
+// refresh empty in three of four of its skips there.
 //
 // If leaving out a tick did leave a refresh with no new frame (the first
 // frame after it showed with a refresh empty before it), there was no queue:
@@ -98,6 +106,8 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
       }
       while (depths.length > 1 && (depths[0]?.at ?? 0) < shown.at - DRAIN_FLOOR_MS) depths.shift();
       if (pending !== null) return false;
+      if (!(shown.before > 0 && shown.at - shown.before < 1.5 * period)) return false;
+      if (!(frame.committed > 0 && frame.vsync - frame.committed < period)) return false;
       let least = Infinity;
       for (const each of depths) least = Math.min(least, each.depth);
       if (!(depth > least)) return false;

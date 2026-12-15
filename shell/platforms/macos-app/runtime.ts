@@ -24,6 +24,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import {
   attachHostServices,
   type DockFloatHost,
@@ -89,6 +90,9 @@ export interface SingleAppHost {
   /** The OS clipboard, as the presenting host reaches it; null when it has
    *  none. */
   readonly clipboard: ClipboardHost | null;
+  /** The sound output, opened on first use (the presenting host owns and
+   *  closes it); null when the host has none. */
+  readonly audio: (() => NativeAudioOutput) | null;
   /** Fills one of the app's host services; the returned function empties it
    *  again. A service filled twice throws. */
   provide<K extends keyof SingleAppHostServices>(
@@ -117,6 +121,8 @@ export interface SingleAppRuntimeOptions {
   readonly platform: DesktopRuntimeOptions["platform"];
   /** The OS clipboard a clipboard binding binds (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The sound output a sound binding binds (absent: none). */
+  readonly audio?: (() => NativeAudioOutput) | null;
   /** The optional seams the app's code reaches, bound in order after the
    *  window system and app runtime, released in reverse after the app quits. */
   readonly bindings: readonly SingleAppBinding[];
@@ -374,6 +380,7 @@ export async function createSingleAppRuntime(
       environment,
       platform,
       clipboard: options.clipboard ?? null,
+      audio: options.audio ?? null,
       provide: (service, value) => slots.provide(service, value),
     };
     for (const bind of options.bindings) releases.push(await bind(host));

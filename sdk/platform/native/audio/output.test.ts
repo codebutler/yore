@@ -299,3 +299,21 @@ test("long finite clips queue fully without relaxing streaming limits or losing 
   }).toThrow("thirty seconds");
   host.dispose();
 });
+
+test("whenBusy hears the first player open, not later ones, and again after all close", () => {
+  const { host } = fixture();
+  let busy = 0;
+  const unwatch = host.whenBusy(() => busy++);
+  const a = host.createPlayer();
+  const b = host.createPlayer();
+  expect(busy).toBe(1);
+  a.close();
+  b.close();
+  expect(host.resources).toBe(0);
+  host.createPlayer().close();
+  expect(busy).toBe(2);
+  unwatch();
+  host.createPlayer().close();
+  expect(busy).toBe(2);
+  host.dispose();
+});

@@ -135,6 +135,30 @@ test("an app that names a program or a file that is not there fails to build", a
   );
 });
 
+test("a vendored module the app names by URL is staged as data, unless a worker runs it", async () => {
+  const root = await fixture("vendored", {
+    "apps/probe/main.ts": [
+      'export const bundle = new URL("../../vendor/synth/synth.js", import.meta.url).href;',
+      'new Worker(new URL("../../vendor/engine/engine-worker.js", import.meta.url));',
+      "",
+    ].join("\n"),
+    "vendor/synth/synth.js": "globalThis.Synth = 1;\n",
+    "vendor/engine/engine-worker.js": "postMessage(1);\n",
+  });
+  expect(packagedWorkers(["apps/probe/main.ts"], [], root)).toEqual({
+    programs: ["vendor/engine/engine-worker.js"],
+    files: ["vendor/synth/synth.js"],
+    folders: [],
+  });
+  await writeFile(
+    join(root, "apps/probe/main.ts"),
+    'export const gone = new URL("../../vendor/synth/gone.js", import.meta.url);\n',
+  );
+  expect(() => packagedWorkers(["apps/probe/main.ts"], [], root)).toThrow(
+    /vendor\/synth\/gone\.js \(named in apps\/probe\/main\.ts\)/,
+  );
+});
+
 test("the renderer's workers, started by a factory its binder is handed, are carried", () => {
   // bindRendererWebWorkers(create) starts them as create(new URL(…)): before
   // a parameter's call was read, an app reaching it carried none of them.

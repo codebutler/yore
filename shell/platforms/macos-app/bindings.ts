@@ -25,7 +25,6 @@ import {
   type RealFileOperations,
 } from "../../../sdk/platform/real-files.ts";
 import { bindServiceStorageHost } from "../../../sdk/platform/service-storage-host.ts";
-import { bindSpeechAudio } from "../../../sdk/platform/speech.ts";
 import { bindStorageHost, type StorageHost } from "../../../sdk/platform/storage-host.ts";
 import { bindWebDocumentHost } from "../../../sdk/platform/web-document-host.ts";
 import { bindAlertAnnouncer } from "../../../sdk/system/dialog/internal/alert-announcer.ts";
@@ -138,9 +137,6 @@ export function bindMacosAppPlatform(
       bindSeam("bindServiceStorageHost", () =>
         bindServiceStorageHost({ transaction: () => missingLater("Service storage") }),
       ),
-    );
-    releases.push(
-      bindSeam("bindSpeechAudio", () => bindSpeechAudio(() => missing("Speech audio"))),
     );
     // An alert with Talking Alerts on says why it is silent; with them off
     // the announcer is never asked.

@@ -22,7 +22,11 @@
 // app's code and its workers' name with `new URL("./x.json",
 // import.meta.url)`: the executable's modules read them from the bundle's
 // resources (`Contents/Resources/app`, where the rewritten URL points), so
-// the build stages them there, a folder whole.
+// the build stages them there, a folder whole. So does a vendored module
+// the code names that way (`new URL("../../vendor/x/x.js", import.meta.url)`)
+// without starting a worker with it: such code is read and evaluated at run
+// time (a runtime bundle, an audio worklet's module), so it is data to the
+// executable.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -186,8 +190,8 @@ export function readWorkerStarts(
 export interface PackagedWorkers {
   /** The module-worker programs it can start, repo-relative and sorted. */
   readonly programs: readonly string[];
-  /** The data files its code names, repo-relative and sorted: staged in
-   *  its resources. */
+  /** The data files its code names (vendored modules it loads by URL
+   *  included), repo-relative and sorted: staged in its resources. */
   readonly files: readonly string[];
   /** The folders its code names (vendor/macintalk/, whose reader opens the
    *  names its manifest lists), each with every file under it: staged in
@@ -241,6 +245,7 @@ export function packagedWorkers(
   const files = new Set<string>();
   const folders = new Set<string>();
   const missing = new Set<string>();
+  const vendored = new Set<string>();
   const own = valueGraph(entries, root);
   // The app's own graph must be whole: a part it cannot read could start a
   // worker the package would then not carry.
@@ -264,7 +269,13 @@ export function packagedWorkers(
       for (const [name, index] of reading.forwarders)
         if (!starts.has(name)) starts.set(name, index);
       for (const place of reading.unreadable) unreadable.add(place);
-      for (const other of urlsIn(file, source, root).others) {
+      const named = urlsIn(file, source, root);
+      for (const module of named.modules)
+        if (module.startsWith("vendor/")) {
+          if (!existsSync(join(root, module))) missing.add(`${module} (named in ${file})`);
+          else vendored.add(module);
+        }
+      for (const other of named.others) {
         if (!existsSync(join(root, other))) missing.add(`${other} (named in ${file})`);
         else if (statSync(join(root, other)).isFile()) files.add(other);
         // A folder is a base the code reads names under, and which names it
@@ -287,10 +298,14 @@ export function packagedWorkers(
       throw new Error(`These module workers' programs do not exist:\n${absent.sort().join("\n")}`);
     if (missing.size)
       throw new Error(`The app names files that do not exist:\n${[...missing].sort().join("\n")}`);
+    const folderPaths = [...folders].sort();
+    for (const module of vendored)
+      if (!programs.has(module) && !folderPaths.some((folder) => holds(folder, module)))
+        files.add(module);
     return {
       programs: [...programs].sort(),
       files: [...files].sort(),
-      folders: [...folders].sort().map((folder) => folderContents(folder, root)),
+      folders: folderPaths.map((folder) => folderContents(folder, root)),
     };
   }
 }

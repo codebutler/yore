@@ -14,7 +14,8 @@
 // from disk. The modules' other resources (wasm, fonts, icons, Wren sources)
 // are read from the bundle's `Contents/Resources/app`
 // (`Symbol.for("yore.packaged.resources")`, set from `process.execPath` before
-// this module loads).
+// this module loads). Sound is the bundle's SDL (`openAudio`); the audio
+// graph and decoder workers are compiled-in entries like the others.
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -34,6 +35,9 @@ import { bunSqliteFileHost } from "../../../../sdk/system/files/internal/backend
 import { bunRealFileAttributes } from "../../../../sdk/platform/native/real-file-attributes.ts";
 import { macInodePath } from "../../../../sdk/platform/native/macos/inode-path.ts";
 import { bunOpenHeld } from "../../../../sdk/platform/native/real-file-holds.ts";
+import { createSdlAudio } from "../../../../sdk/platform/native/audio/sdl.ts";
+import { paceAudioOutput } from "../../../../sdk/platform/native/audio/pacer.ts";
+import type { PackagedAudio } from "../../../../shell/platforms/macos-app/run.ts";
 import type { AppPackage } from "./package.ts";
 import type { SingleAppBinding } from "../../../../shell/platforms/macos-app/runtime.ts";
 
@@ -72,6 +76,37 @@ function layoutEngine(contents: string): LayoutYogaEngine {
       `[yoga] layout engine: ${engine === wasmYogaEngine ? "wasm" : `native (${library})`}`,
     );
   return engine;
+}
+
+/** The sound output: the bundle's SDL (the one the Skia library links,
+ *  Contents/Resources/native), whose device thread reads the streams, pumped
+ *  on a timer while something plays (the app's loop pumps nothing).
+ *  `YORE_AUDIO_PACE_DEBUG=1` logs the pump's `[audio-pace]` lines: pumps,
+ *  the longest gap between them, and pumps that found the queue empty. */
+function openAudio(contents: string): PackagedAudio {
+  const output = createSdlAudio(join(contents, "Resources/native/libSDL3.0.dylib"));
+  const stop = paceAudioOutput(output, {
+    onError: (error) => {
+      console.error("[audio] pump failed", error);
+    },
+    ...(process.env.YORE_AUDIO_PACE_DEBUG === "1"
+      ? {
+          report: (line: string) => {
+            console.error(line);
+          },
+        }
+      : {}),
+  });
+  return {
+    output,
+    dispose() {
+      try {
+        stop();
+      } finally {
+        output.dispose();
+      }
+    },
+  };
 }
 
 /** The resource root's path (a `file:` URL the executable set). */
@@ -119,6 +154,7 @@ export async function runBunPackagedApp(
         attributes: bunRealFileAttributes(),
         inodePath: macInodePath,
         openHeld: bunOpenHeld,
+        audio: () => openAudio(contents),
         painterWorker() {
           const raw = started("painter-worker.mjs", new Worker("./painter-worker.mjs"));
           return nodeWorker<PainterWorkerInput, PainterWorkerResponse>(raw, (message, transfer) => {

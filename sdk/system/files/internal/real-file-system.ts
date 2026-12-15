@@ -1,10 +1,11 @@
 // The Files contract over the host's real files, for a standalone app.
 //
-// No mount table, no inode database, no version ledger: a path is a real
-// absolute path, and every operation goes through the platform's
-// RealFileOperations (sdk/platform/real-files.ts). What a Mac file cannot
-// carry — versions, sessions, aliases, mounts, Yore-only folders — rejects
-// with ENOTSUP.
+// No inode database, no version ledger: a path is a real absolute path, and
+// every operation goes through the platform's RealFileOperations
+// (sdk/platform/real-files.ts). What a Mac file cannot carry — versions,
+// sessions, aliases, Yore-only folders — rejects with ENOTSUP. Removable
+// volumes (an installed disc at /Discs/<Volume>) mount over it through
+// removable-mounts.ts, the VFS's mount()/unmount() contract.
 //
 // Ids are `real:<device>:<inode>:<birth>`, so a document keeps its identity
 // when Finder renames or moves it (pathFor asks the host where the inode is
@@ -36,6 +37,7 @@ import type { FileSystemHost } from "./files-binding.ts";
 import { vfsWatch, type WatchOptions } from "./file-watch.ts";
 import { asBlob, type FileWriter, type OpenWriteOpts } from "./open-write.ts";
 import { mimeForName } from "./mime.ts";
+import { withRemovableMounts } from "./removable-mounts.ts";
 import { contentBlob } from "./record-content.ts";
 import { checkAppDataId } from "./vfs-folders.ts";
 import type { VfsEvent, VfsListener } from "./vfs-instance.ts";
@@ -297,6 +299,10 @@ function atIdPath<T>(
 }
 
 export function createRealFileSystem(options: RealFileSystemOptions): FileSystemHost {
+  return withRemovableMounts(realFiles(options));
+}
+
+function realFiles(options: RealFileSystemOptions): FileSystemHost {
   const { ops, appDataRoot } = options;
   const store = options.records ?? createMemoryRealFileRecords();
   // Identity is best effort: records that cannot be read or written (a busy,
@@ -1410,8 +1416,8 @@ export function createRealFileSystem(options: RealFileSystemOptions): FileSystem
     isWritablePath: () => true,
     isSharedPath: () => false,
     listMounts: () => [],
-    unmount: () => {
-      throw unsupported("Ejecting");
+    unmount: (path: string) => {
+      throw new YoreError(`Not an ejectable mount: ${path}`, "EINVAL");
     },
     isEjectable: () => false,
     write: (path: string, record: WriteRecord) =>

@@ -169,7 +169,12 @@ for (const id of ["glyphs"]) {
         await session.dispose();
       }
       // The session took its binding with it.
-      expect(fontsReady()).rejects.toThrow("Font host is not bound");
+      expect(
+        await fontsReady().then(
+          () => "resolved",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        ),
+      ).toBe("Font host is not bound");
     } finally {
       clearInterval(timer);
       environment.dispose();

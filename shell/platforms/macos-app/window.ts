@@ -845,7 +845,14 @@ export async function runStandaloneApp(
     if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
     // A launch that failed also ends the session (the runtime rolls the app
     // back, so it has no window and the loop stops before its next check):
-    // the failure is still why the app ended, never a quiet exit.
+    // the failure is still why the app ended, never a quiet exit. The
+    // rollback closes the session before the failure has travelled back
+    // through the launch's awaits, and its window's disposal can wake the
+    // idle wait at once, so the loop may end first: one macrotask lets every
+    // one of those hops land before the failure is read.
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
     if (start.failure) throw start.failure.error;
   } finally {
     try {

@@ -455,9 +455,11 @@ export const SEAMS = [
   {
     seam: "bindPdfEngine",
     module: "sdk/platform/pdf.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // PDFKit, bound for an app whose code reaches the engine
+    // (macos-app/services/pdf.ts, chosen by the build:
+    // scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-pdf.ts", BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindPdfExportHost",

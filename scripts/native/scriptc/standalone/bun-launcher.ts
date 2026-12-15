@@ -140,7 +140,13 @@ export async function runBunPackagedApp(
             }
           : {}),
       },
-      bindings,
+      // The bundle's native library, for a binding whose worker loads it
+      // (the PDF engine's).
+      bindings.map(
+        (bind): SingleAppBinding =>
+          (host) =>
+            bind({ ...host, ffiLibrary: library }),
+      ),
     );
   } finally {
     await svgRaster.dispose();

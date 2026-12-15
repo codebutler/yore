@@ -29,6 +29,15 @@ test("Glyphs reaches the clipboard and its links, and not speech or audio", asyn
   expect(reached).not.toContain("audio-media.ts");
 });
 
+test("Viewer is given the PDF engine, and Glyphs is not", async () => {
+  expect(named(await reachedBindings("apps/viewer/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "pdf.ts",
+  );
+  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
+    "pdf.ts",
+  );
+});
+
 test("an app that speaks is given speech", async () => {
   const reached = named(await reachedBindings(`${FIXTURES}/speaking-app.ts`, SERVICE_BINDINGS));
   expect(reached).toContain("speech.ts");

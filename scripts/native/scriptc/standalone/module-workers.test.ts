@@ -15,6 +15,7 @@ import {
   stageBundleAssets,
 } from "./build-app.ts";
 import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
+import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 
 const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-module-workers-")));
 afterAll(() => rm(folder, { recursive: true, force: true }));
@@ -114,6 +115,16 @@ test("Atlas carries its route worker and the map data it reads", () => {
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
+});
+
+test("Viewer carries the PDFKit worker its PDF binding starts", async () => {
+  const graph = [
+    "apps/viewer/manifest.ts",
+    ...(await reachedBindings("apps/viewer/manifest.ts", SERVICE_BINDINGS)).map(
+      (row) => row.binding,
+    ),
+  ];
+  expect(packagedWorkers(graph).programs).toContain("sdk/platform/native/pdfkit/worker.ts");
 });
 
 test("a packaged module worker starts its compiled program, which reads its data and starts workers", async () => {

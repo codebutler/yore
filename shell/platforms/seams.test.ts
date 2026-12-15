@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { SEAMS, recordSeamBindings, type Platform, type SeamName } from "./seams.ts";
 import { bindMacosAppPlatform } from "./macos-app/bindings.ts";
 import { startPackagedSession } from "./macos-app/session.ts";
+import type { SingleAppBinding } from "./macos-app/runtime.ts";
 import { openSharedYoreStore } from "./macos-app/shared-store.ts";
 import { bunSqliteFileHost } from "../../sdk/system/files/internal/backends/bun-sqlite-host.ts";
 import { createAppearancePreferences } from "../../sdk/system/appearance/internal/preferences.ts";
@@ -156,7 +157,13 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
       platform: testHostPlatform({ isApple: true }).platform,
       onSuspend: () => () => {},
       preferences: createAppearancePreferences(storage, { dark: false, reducedMotion: false }),
-      bindings: await loadBindings(SERVICE_BINDINGS),
+      // As the Bun build gives them: with its native library (which the
+      // PDF engine would load with the first PDF; none opens here).
+      bindings: (await loadBindings(SERVICE_BINDINGS)).map(
+        (bind): SingleAppBinding =>
+          (host) =>
+            bind({ ...host, ffiLibrary: join(profile, "libyore-skia.dylib") }),
+      ),
       clipboard: {
         readText: () => Promise.resolve(null),
         writeText: () => Promise.resolve(false),

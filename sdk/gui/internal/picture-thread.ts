@@ -34,7 +34,9 @@ function acquire(): PainterWorkerHost {
 
 function release(): void {
   users = Math.max(0, users - 1);
-  if (users > 0 || lingering !== null) return;
+  // No worker (the desktop withdrew it): nothing to linger for, and a timer
+  // armed now would hold a native session open.
+  if (users > 0 || lingering !== null || host === null) return;
   lingering = setTimeout(() => {
     lingering = null;
     if (users > 0) return;

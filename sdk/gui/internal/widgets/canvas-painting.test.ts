@@ -323,11 +323,26 @@ test("a picture with no program thread goes to the desktop's one picture worker,
     "picture 7 frame=1 steps=1",
     "picture 7 frame=1 steps=1",
   ]);
-  for (const canvas of canvases) canvas.dispose();
-  // The worker lingers after its last canvas, but not past the desktop:
-  // taking the spawner out ends it at once (a native session exits on it).
+  const [first, last] = canvases;
+  first?.dispose();
+  // The worker outlives a canvas while another still uses it, but not past
+  // the desktop: taking the spawner out ends it at once (a native session
+  // exits on it), and a canvas that lets go afterwards arms no linger.
   expect(terminated).toBe(0);
   providePainterWorkers(null);
+  expect(terminated).toBe(1);
+  const delays: (number | undefined)[] = [];
+  const realSet = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    delays.push(ms);
+    return realSet(fn, ms);
+  }) as typeof setTimeout;
+  try {
+    last?.dispose();
+  } finally {
+    globalThis.setTimeout = realSet;
+  }
+  expect(delays).not.toContain(30_000);
   expect(terminated).toBe(1);
 });
 

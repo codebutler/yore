@@ -19,9 +19,10 @@ export interface DocumentDialogShape {
 export const sourceTab = (id: string): DocumentDialogTab => `source:${id}`;
 
 /** The tabs, in order: New (only an app that creates documents), each
- *  source, Existing, Recent. */
+ *  source, Existing (only when the host's file browser can be a tab), Recent. */
 export function dialogTabs(
   shape: DocumentDialogShape,
+  existing = true,
 ): { value: DocumentDialogTab; label: string }[] {
   return [
     ...(shape.canCreate === false ? [] : [{ value: "new", label: "New" }]),
@@ -29,9 +30,28 @@ export function dialogTabs(
       value: sourceTab(source.id),
       label: source.label,
     })),
-    { value: "existing", label: "Existing" },
+    ...(existing ? [{ value: "existing", label: "Existing" }] : []),
     { value: "recent", label: "Recent" },
   ];
+}
+
+/**
+ * How a document is chosen when the host's file panels stand alone (the
+ * Mac's: they cannot be a tab of the dialog), as a Mac app chooses one:
+ * - `panel`: straight to the host's Open panel. Open… does this, and so does
+ *   New… in an app that creates nothing. The panel lists its own recents.
+ * - `new`: the app's one kind of new document, made at once (⌘N).
+ * - `dialog`: the dialog for what the panel cannot offer (several templates,
+ *   the app's sources), without its Existing tab; its Open… button opens
+ *   the panel.
+ */
+export function standaloneRoute(
+  shape: DocumentDialogShape,
+  want: "new" | "open",
+): "panel" | "new" | "dialog" {
+  if (shape.sources?.length) return "dialog";
+  if (want === "open" || shape.canCreate === false) return "panel";
+  return newTemplates(shape).length > 1 ? "dialog" : "new";
 }
 
 /** What New offers: the app's templates, or one blank document. */
@@ -49,14 +69,19 @@ export function newTemplates(shape: DocumentDialogShape): readonly DocumentTempl
 }
 
 /** The tab the dialog opens on: New when asked for (and there is one),
- *  else Recent when there are recents, else Existing. */
+ *  else Recent when there are recents, else Existing. Without an Existing
+ *  tab, the first source (else Recent). */
 export function initialTab(
   shape: DocumentDialogShape,
   want: "new" | "open",
   recentCount: number,
+  existing = true,
 ): DocumentDialogTab {
   if (want === "new" && shape.canCreate !== false) return "new";
-  return recentCount > 0 ? "recent" : "existing";
+  if (recentCount > 0) return "recent";
+  if (existing) return "existing";
+  const source = shape.sources?.[0];
+  return source ? sourceTab(source.id) : "recent";
 }
 
 /** The dialog's title. */

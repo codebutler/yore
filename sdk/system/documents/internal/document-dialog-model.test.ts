@@ -7,6 +7,7 @@ import {
   initialTab,
   newTemplates,
   recentRows,
+  standaloneRoute,
 } from "./document-dialog-model.ts";
 
 const reader = { appLabel: "Viewer", canCreate: false };
@@ -37,6 +38,39 @@ test("the dialog opens on New when asked, else Recent when there are recents", (
   expect(initialTab(reader, "new", 0)).toBe("existing");
   expect(initialTab(editor, "open", 2)).toBe("recent");
   expect(initialTab(editor, "open", 0)).toBe("existing");
+});
+
+test("without an Existing tab the dialog lists the rest and opens on a source", () => {
+  expect(dialogTabs(reader, false).map((t) => t.value)).toEqual(["recent"]);
+  expect(dialogTabs(editor, false).map((t) => t.label)).toEqual([
+    "New",
+    "Installed Apps",
+    "Recent",
+  ]);
+  expect(initialTab(editor, "open", 0, false)).toBe("source:installed");
+  expect(initialTab(editor, "open", 2, false)).toBe("recent");
+  expect(initialTab(editor, "new", 0, false)).toBe("new");
+});
+
+// The Mac's panels stand alone: what a panel can choose goes to the panel.
+test("with standalone panels, Open… is the panel and New… the one new document", () => {
+  const text = { appLabel: "Text" };
+  const slides = {
+    appLabel: "Slide",
+    templates: [
+      { id: "blank", title: "Blank", icon: "file" },
+      { id: "photo", title: "Photo Album", icon: "image" },
+    ],
+  };
+  expect(standaloneRoute(reader, "open")).toBe("panel");
+  expect(standaloneRoute(reader, "new")).toBe("panel");
+  expect(standaloneRoute(text, "open")).toBe("panel");
+  expect(standaloneRoute(text, "new")).toBe("new");
+  expect(standaloneRoute(slides, "open")).toBe("panel");
+  expect(standaloneRoute(slides, "new")).toBe("dialog");
+  // A panel cannot list an app's own sources.
+  expect(standaloneRoute(editor, "open")).toBe("dialog");
+  expect(standaloneRoute(editor, "new")).toBe("dialog");
 });
 
 test("the title says whether the app creates documents", () => {

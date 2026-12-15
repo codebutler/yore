@@ -113,8 +113,11 @@ export interface NativeWindowRenderer {
    *  wanted a frame and should get another turn soon: it drew, or two
    *  frames were still on the GPU. A window with nothing new, one off
    *  screen, and one whose present found no drawable say false: a run loop
-   *  need not hurry for them. */
-  draw(win: Window): boolean;
+   *  need not hurry for them. `leaveOut` is asked once a frame is ready to
+   *  present (laid out, changed, a drawable free): true leaves it for a
+   *  later turn, still wanted (a display-link loop draining its
+   *  presentation queue, present-drain.ts). */
+  draw(win: Window, leaveOut?: () => boolean): boolean;
   /** The desktop changed size: frame lengths in percent follow it. */
   desktopChanged(): void;
   /** The palette, colour scheme or motion setting changed: every window and
@@ -1163,7 +1166,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
     return tree.firstPaintHeld;
   }
 
-  function draw(win: Window): boolean {
+  function draw(win: Window, leaveOut?: () => boolean): boolean {
     const view = views.get(win);
     const tree = view && frameTree(view);
     if (!view || !tree) return false;
@@ -1236,6 +1239,7 @@ export function createSkiaWindowRenderer(options: SkiaWindowRendererOptions) {
       noteNativePump((sample) => sample.inFlightSkips++);
       return true;
     }
+    if (leaveOut?.()) return true;
     view.dirty = false;
     noteNativePump((sample) => {
       const pixels = status.geometry.surfacePixels;

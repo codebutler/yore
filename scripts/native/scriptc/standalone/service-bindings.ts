@@ -16,8 +16,15 @@
 // | clipboard (its host adapters)   | clipboard (the Mac's, via its window) |
 // | externalFiles host service      | external-files (the dropped paths)    |
 // | dockFloat host service          | dock-float (a tool window)            |
-// | beginSpeechSession              | speech                                |
-// | beginAudioMediaSession          | audio-media                           |
+// | beginSpeechSession,             | speech (a voice plays through the     |
+// |   bindSpeechAudio               |   sound output)                       |
+// | bindAudioHost (SDL output)      | sound (the bundle's SDL, paced)       |
+// | beginAudioMediaSession,         | audio-media                           |
+// |   bindAudioMedia                |                                       |
+// | bindAudioTasks                  | audio-tasks (tasks compiled into the  |
+// |                                 |   app's audio graph worker)           |
+// | bindAudioAssets                 | audio-assets (the bundle's resources) |
+// | bindRuntimeBundles              | runtime-bundles                       |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
@@ -47,6 +54,16 @@ export interface ServiceBinding {
 const SERVICES = "shell/platforms/macos-app/services";
 
 export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
+  // The sound output first: the bindings after it play through it. Anything
+  // that plays reaches it: the audio mechanism, a media player, an audio
+  // task, speech.
+  { service: "sdk/platform/audio.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/audio-host.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/media.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/platform/speech.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/system/speech.ts", binding: `${SERVICES}/sound.ts` },
+  { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/sound.ts` },
   // The modules that make links: the Link widget, a styled run's
   // `link(href)` and Markdown's links. The opener itself is read by the
   // presenting host's link service, not imported by the app.
@@ -61,6 +78,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
+  { service: "sdk/platform/audio-task.ts", binding: `${SERVICES}/audio-tasks.ts` },
+  { service: "sdk/platform/audio-assets.ts", binding: `${SERVICES}/audio-assets.ts` },
+  {
+    service: "sdk/platform/vendors/runtime-bundle.ts",
+    binding: `${SERVICES}/runtime-bundles.ts`,
+  },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
   {
     service: "sdk/system/files/internal/file-transfer.ts",

@@ -34,6 +34,7 @@ function hostWith(openHttp: (url: string) => void): SingleAppHost {
       },
     },
     clipboard: null,
+    audio: null,
     provide: () => () => {},
   };
 }

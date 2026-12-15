@@ -17,6 +17,10 @@ export interface AudioDriver {
 }
 
 /** SDL owns consumption on its audio thread. Finite clips are queued in full; the desktop pump only retires drained owners. */
+/** A native audio output: SDL streams the device consumes on its own
+ *  thread, fed by players the host pumps (createAudioOutput). */
+export type NativeAudioOutput = ReturnType<typeof createAudioOutput>;
+
 export function createAudioOutput(driver: AudioDriver, now = () => performance.now() / 1000) {
   let disposed = false;
   let started = false;

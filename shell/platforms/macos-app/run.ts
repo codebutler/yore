@@ -31,6 +31,7 @@ import {
 import { nodeWorker } from "../../../scripts/native/node-worker.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
 import type { SingleAppBinding } from "./runtime.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import { openSharedYoreStore, withSharedPreferences } from "./shared-store.ts";
 
 /** What a toolchain gives the packaged app. */
@@ -63,6 +64,10 @@ export interface PackagedAppPlatform {
    *  programs; without it, starting one fails saying the host is
    *  unavailable. */
   painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+  /** Opens the sound output (the bundle's SDL, pumped while it plays),
+   *  where the toolchain has one; without it, the app's sound says it is
+   *  unavailable. */
+  audio?(): PackagedAudio;
   /** Binds a Wrench package's Wren VMs to their workers (`wren.ts`'s
    *  bindPackagedWren) and returns their release; none for a native app. */
   wren?(): () => Promise<void>;
@@ -95,15 +100,25 @@ export async function runPackagedAppOn(
           ...(platform.wren ? { wren: platform.wren.bind(platform) } : {}),
         },
         () => platform.native(),
-        (native) =>
-          presentPackage(
-            pkg,
-            native,
-            platform.layout,
-            assetReader(platform),
-            { appDataRoot, records: files },
-            bindings,
-          ),
+        async (native) => {
+          // Opened when the app first makes a sound, and closed once its
+          // last session has ended (its players and audio workers with it).
+          const audio = platform.audio ? lazyAudio(platform.audio.bind(platform)) : null;
+          try {
+            await presentPackage(
+              pkg,
+              native,
+              platform.layout,
+              assetReader(platform),
+              { appDataRoot, records: files },
+              bindings,
+              undefined,
+              audio ? () => audio.open() : null,
+            );
+          } finally {
+            audio?.dispose();
+          }
+        },
       );
     } finally {
       unbind();
@@ -111,6 +126,32 @@ export async function runPackagedAppOn(
   } finally {
     opened.dispose();
   }
+}
+
+/** A packaged app's sound output, and how the host that opened it closes
+ *  it (its pump included). */
+export interface PackagedAudio {
+  readonly output: NativeAudioOutput;
+  dispose(): void;
+}
+
+/** `open`'s sound, opened by the first `open()` and closed by `dispose`
+ *  (when it was opened). */
+export function lazyAudio(open: () => PackagedAudio) {
+  let audio: PackagedAudio | null = null;
+  let closed = false;
+  return {
+    open(): NativeAudioOutput {
+      if (closed) throw new Error("The app's sound output is closed");
+      return (audio ??= open()).output;
+    },
+    dispose() {
+      closed = true;
+      const opened = audio;
+      audio = null;
+      opened?.dispose();
+    },
+  };
 }
 
 /** Runs `present` over the native library `native` opens, with the app's

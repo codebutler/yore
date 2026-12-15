@@ -368,6 +368,8 @@ export function yorePickerOptions(request: FilePanelRequest, signal?: AbortSigna
  * service's Move to Trash.
  */
 export const yoreFilePanelHost: FilePanelHost = {
+  // Its browse view (file-picker-browse.ts) is a widget a dialog can hold.
+  embeddable: true,
   async pick(request, signal) {
     const picked = await yorePickPath(yorePickerOptions(request, signal));
     if (picked === null) return null;

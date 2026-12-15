@@ -38,6 +38,7 @@ async function failure(call: () => unknown): Promise<string | null> {
 function fakePanels(answers: Array<string[] | null>) {
   const requests: FilePanelRequest[] = [];
   const host: FilePanelHost = {
+    embeddable: false,
     pick(request) {
       requests.push(request);
       return Promise.resolve(answers.shift() ?? null);

@@ -515,8 +515,17 @@ async function writeSource(
   if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
   else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   if (bun) await bundleBunSvgRasterWorker(source);
-  // The painter programs the app's canvases can start (none: no worker).
-  const painters = bun ? painterWorkerModules(selected.bindingEntries) : [];
+  // The painter programs the app's canvases can start (none: no worker),
+  // read from all the app code its executable carries: the package and the
+  // service bindings it reaches.
+  const painters = bun
+    ? painterWorkerModules([
+        ...selected.bindingEntries,
+        ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
+          (row) => row.binding,
+        ),
+      ])
+    : [];
   if (painters.length) await bundleBunPainterWorker(source, painters);
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)

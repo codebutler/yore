@@ -17,6 +17,7 @@ import {
 import type { NativeSurfaceRequest } from "../../command-surface-request.ts";
 import { nodeWorkerScope } from "../../node-worker.ts";
 import { createNativeSurfaceHost } from "../../skia-surface-host.ts";
+import { modulePath } from "./painter-program-path.ts";
 
 /** Serves the painter worker over `programs`: each painter program the app
  *  can start, by its repo-relative path (painter-workers.ts). */
@@ -38,7 +39,9 @@ export function servePackagedPainterWorker(
         (path) => readFileSync(join(fileURLToPath(root), path)),
       ),
     (url) => {
-      const path = url.startsWith(root) ? url.slice(root.length) : url;
+      // The program's path: a query or fragment names the same module
+      // (painter-workers.ts reads it so).
+      const path = modulePath(url.startsWith(root) ? url.slice(root.length) : url);
       const load = programs[path];
       if (!load)
         return Promise.reject(

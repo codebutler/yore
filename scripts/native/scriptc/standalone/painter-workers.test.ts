@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
 import { repository } from "./build.ts";
 import { bundleBunPainterWorker, packagedResourceRootLines } from "./build-app.ts";
-import { moduleUrlsIn, painterWorkerModules } from "./painter-workers.ts";
+import { moduleUrlsIn, painterWorkerModules, unreadablePainterStarts } from "./painter-workers.ts";
 
 const folder = await mkdtemp(join(tmpdir(), "yore-painter-workers-"));
 afterAll(() => rm(folder, { recursive: true, force: true }));
@@ -19,6 +19,7 @@ test("a module URL is read only from new URL(<relative module>, import.meta.url)
   const source = [
     'new URL("./chart-worker.ts", import.meta.url);',
     'new URL("../shared/x.js", import.meta.url);',
+    'new URL("./versioned.ts?v=2#top", import.meta.url);',
     'new URL("./picture.png", import.meta.url);',
     'new URL("./y.ts", "file:///elsewhere/");',
     "new URL(name, import.meta.url);",
@@ -26,7 +27,46 @@ test("a module URL is read only from new URL(<relative module>, import.meta.url)
   expect(moduleUrlsIn("apps/usage/view.ts", source, repository)).toEqual([
     "apps/usage/chart-worker.ts",
     "apps/shared/x.js",
+    "apps/usage/versioned.ts",
   ]);
+});
+
+test("a painter worker started with a program the build cannot read is named", () => {
+  const source = [
+    "export function view(canvas, options, name) {",
+    '  canvasPainterWorker(canvas, new URL("./chart.ts", import.meta.url));',
+    '  canvasPainterWorker(canvas, new URL("./chart.ts?v=2", import.meta.url));',
+    "  canvasPainterWorker(canvas, program);",
+    "  canvasPainterWorker(canvas, options.worker);",
+    "  canvasPainterWorker(canvas, name as string);",
+    "  canvasPainterWorker(canvas, new URL(name, import.meta.url));",
+    "  canvasPainterWorker(canvas, new URL(`./${name}.ts`, import.meta.url));",
+    '  canvasPainterWorker(canvas, "/apps/usage/chart.ts");',
+    '  canvas.painterWorker(new URL("./face.png", import.meta.url));',
+    "  spawnPainterWorker(elsewhere);",
+    "}",
+    'const program = new URL("./chart.ts", import.meta.url);',
+  ].join("\n");
+  expect(unreadablePainterStarts("apps/x/view.ts", source)).toEqual([
+    "apps/x/view.ts:7: canvasPainterWorker(canvas, new URL(name, import.meta.url))",
+    "apps/x/view.ts:8: canvasPainterWorker(canvas, new URL(`./${name}.ts`, import.meta.url))",
+    'apps/x/view.ts:9: canvasPainterWorker(canvas, "/apps/usage/chart.ts")',
+    'apps/x/view.ts:10: canvas.painterWorker(new URL("./face.png", import.meta.url))',
+    "apps/x/view.ts:11: spawnPainterWorker(elsewhere)",
+  ]);
+});
+
+test("an app that starts a painter program the build cannot read fails to build", async () => {
+  const root = join(folder, "unreadable");
+  await mkdir(join(root, "apps/probe"), { recursive: true });
+  await writeFile(
+    join(root, "apps/probe/view.ts"),
+    "export const start = (canvas: unknown, name: string) =>\n" +
+      "  canvasPainterWorker(canvas, new URL(name, import.meta.url));\n",
+  );
+  expect(() => painterWorkerModules(["apps/probe/view.ts"], root)).toThrow(
+    /these start one it cannot[^]*apps\/probe\/view\.ts:2: /,
+  );
 });
 
 test("an app's painter programs are the URL-named modules that run in a painter worker", () => {
@@ -41,12 +81,17 @@ test("an app's painter programs are the URL-named modules that run in a painter 
   ]);
 });
 
-test("the packaged painter worker starts a compiled-in program and refuses any other", async () => {
+test("the packaged painter worker starts each compiled-in program and refuses any other", async () => {
   const source = join(folder, "source");
   const macos = join(folder, "Probe.app/Contents/MacOS");
   await mkdir(source, { recursive: true });
   await mkdir(macos, { recursive: true });
-  const worker = await bundleBunPainterWorker(source, ["apps/usage/chart-worker.ts"]);
+  // Disk Usage's two: each is loaded only when a worker starts it (one
+  // worker serves one program).
+  const worker = await bundleBunPainterWorker(source, [
+    "apps/usage/chart-worker.ts",
+    "sdk/platform/drawing/picture-worker.ts",
+  ]);
   const probe = join(source, "probe.ts");
   await writeFile(
     probe,
@@ -70,7 +115,9 @@ test("the packaged painter worker starts a compiled-in program and refuses any o
       '    worker.postMessage({ type: "frame", surface: 1, frame: { kind: "update", elapsed: 0, now: 0 } });',
       "  });",
       "console.log(JSON.stringify({",
-      '  compiled: await start("apps/usage/chart-worker.ts"),',
+      '  chart: await start("apps/usage/chart-worker.ts"),',
+      '  picture: await start("sdk/platform/drawing/picture-worker.ts"),',
+      '  versioned: await start("apps/usage/chart-worker.ts?v=2"),',
       '  missing: await start("apps/usage/not-compiled.ts"),',
       "}));",
       "",
@@ -97,7 +144,7 @@ test("the packaged painter worker starts a compiled-in program and refuses any o
     proc.exited,
   ]);
   expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
-  const result = JSON.parse(stdout) as { compiled: string; missing: string };
-  expect(result.compiled).toBe("served");
-  expect(result.missing).toContain("is not compiled into this app");
+  const result = JSON.parse(stdout) as Record<string, string>;
+  expect(result).toMatchObject({ chart: "served", picture: "served", versioned: "served" });
+  expect(result["missing"]).toContain("is not compiled into this app");
 }, 120_000);

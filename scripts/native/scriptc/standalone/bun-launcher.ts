@@ -94,8 +94,6 @@ export async function runBunPackagedApp(
   const contents = resolve(dirname(process.execPath), "..");
   const library = join(contents, "Resources/native/libyore-skia.dylib");
   const root = resourceRoot();
-  const releaseWren =
-    bindWren?.(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))) ?? null;
   const svgRaster = createSvgRasterThread(
     () => nodeWorker(started("svg-raster-worker.mjs", new Worker("./svg-raster-worker.mjs"))),
     library,
@@ -135,11 +133,16 @@ export async function runBunPackagedApp(
             raw.postMessage(message, [...transfer]);
           });
         },
+        ...(bindWren
+          ? {
+              wren: () =>
+                bindWren(() => started("wren-worker.mjs", new Worker("./wren-worker.mjs"))),
+            }
+          : {}),
       },
       bindings,
     );
   } finally {
     await svgRaster.dispose();
-    await releaseWren?.();
   }
 }

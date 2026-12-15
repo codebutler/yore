@@ -19,6 +19,7 @@ const Probe = defineService("ContextProbe", {
     bytes: method({ bytes: t.bytes }, t.int, "Record a binary call."),
     wait: method({}, t.void, "Wait until released."),
     keep: method({ fn: t.fn({}) }, t.void, "Keep a host callback."),
+    releaseKept: method({}, t.void, "Release the kept host callback."),
   },
 });
 
@@ -84,6 +85,9 @@ async function fixture(
           },
           wait: () => waiting.promise,
           keep: ({ fn }) => void blocks.push(fn),
+          releaseKept: () => {
+            blocks.at(-1)?.release();
+          },
         }),
       ],
     },
@@ -380,6 +384,33 @@ ContextProbe.see("restored")`),
       expect(f.errors.filter((e) => e.type === 1)).toHaveLength(1);
       expect(f.errors.find((e) => e.type === 1)?.context).toBeGreaterThan(0);
       expect(f.errors.find((e) => e.type === 2)?.line).toBe(4);
+    } finally {
+      await f.dispose();
+    }
+  });
+
+  test(`${thread}: a host callback that releases itself while running retains its owner until it returns`, async () => {
+    const f = await fixture(thread);
+    try {
+      expect(
+        await f.vm.interpret(`var a = ContextProbe.owner("a")
+var owned = Callbacks_.own_(a, Fn.new {
+  ContextProbe.keep(Fn.new {
+    ContextProbe.see("before-release")
+    ContextProbe.releaseKept()
+    ContextProbe.see("after-release")
+  })
+})
+owned[1].call([])`),
+      ).toBe(0);
+      const kept = strictFixture(f.blocks.at(-1), "expected kept callback");
+      kept.call({});
+      await until(() => f.seen.length >= 2, "kept callback completes after self-release");
+      // A second invocation after self-release is dropped.
+      kept.call({});
+      expect(await f.vm.interpret("null")).toBe(0);
+      expect(f.errors).toEqual([]);
+      expect(f.seen).toEqual(["before-release:a:false", "after-release:a:false"]);
     } finally {
       await f.dispose();
     }

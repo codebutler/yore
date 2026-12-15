@@ -37,7 +37,7 @@ import type { QuickOpenItem } from "./widgets/quick-open.ts";
 import type { CommandIndicator } from "../commands.ts";
 import type { ToolbarLabels } from "../toolbar-item.ts";
 import type { WorkerChromeIntent, WorkerToolbarState } from "./widgets/window.ts";
-import type { DrawingFrameTiming } from "../../platform/drawing/thread.ts";
+import type { DrawingFrameTiming, DrawingTarget } from "../../platform/drawing/thread.ts";
 import type { CodeEditorHistory } from "../../platform/renderer/code-editor-contract.ts";
 import type { EditingRequest } from "../../platform/renderer/editing-contract.ts";
 import type { JsonValue } from "../../std/json-value.ts";
@@ -122,6 +122,8 @@ export interface InputRoundTrace {
 export interface RelayedEvent {
   readonly event: WidgetEvent;
   readonly route: readonly RouteEntry[];
+  /** Main's ShadowTree deferred key-down hold id, awaiting a worker verdict. */
+  readonly keyHoldId?: number;
 }
 
 /** One node on an event's route, root first: the worker's id and the
@@ -265,6 +267,14 @@ export type WorkerMessage =
       readonly operations: readonly EditOperation[];
       readonly claimsEditingKeys: boolean;
     }
+  /** Answer a deferred key-down hold started by main's ShadowTree. */
+  | {
+      readonly seq: number;
+      readonly kind: "key-hold-answer";
+      readonly window: WindowRef;
+      readonly holdId: number;
+      readonly verdict: "prevent" | "default";
+    }
   /** An answer to a main → worker `rpc` or `wren-service`. */
   | {
       readonly seq: number;
@@ -359,6 +369,30 @@ export type WorkerMessage =
       readonly method: "isWritablePath" | "isSharedPath" | "isEjectable";
       readonly path: string;
       readonly sync: SharedArrayBuffer;
+    }
+  /** Synchronous audio clock / analyser read (`now` / `spectrum` / `waveform`) answered via SAB. */
+  | {
+      readonly seq: number;
+      readonly kind: "sync-audio";
+      readonly method: "now" | "spectrum" | "waveform";
+      readonly sync: SharedArrayBuffer;
+    }
+  /** Claim a main-thread renderer DrawingTarget for a nested worker (e.g. Wren VM). */
+  | {
+      readonly seq: number;
+      readonly kind: "claim-drawing-target";
+      readonly claimId: number;
+      readonly window: WindowRef;
+      readonly id: WidgetId;
+      readonly width: number;
+      readonly height: number;
+    }
+  /** Opt-in debug log line forwarded to main's console when a debug flag is enabled. */
+  | {
+      readonly seq: number;
+      readonly kind: "debug-log";
+      readonly prefix: string;
+      readonly values: readonly string[];
     }
   /** Reply to a main → worker `document-callback` request. */
   | {
@@ -1030,6 +1064,21 @@ export type MainMessage =
       readonly to: number;
       readonly result?: unknown;
       readonly error?: string;
+    }
+  /** Main's answer to a worker `claim-drawing-target` request (concrete host adapter attaches native transferables). */
+  | {
+      readonly seq: number;
+      readonly kind: "drawing-target-claimed";
+      readonly claimId: number;
+      readonly ok: true;
+      readonly target: DrawingTarget;
+    }
+  | {
+      readonly seq: number;
+      readonly kind: "drawing-target-claimed";
+      readonly claimId: number;
+      readonly ok: false;
+      readonly error: string;
     };
 
 /** A message as a sender builds it: the runtime stamps `seq`. */

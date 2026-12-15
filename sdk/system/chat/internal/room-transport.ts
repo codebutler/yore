@@ -7,6 +7,7 @@
 
 import { ensureOnline } from "../../yorenet.ts";
 import { getTrystero } from "../../yorenet/internal/fabric.ts";
+import { roomsWorkerTransport } from "../../yorenet/internal/rooms-transport.ts";
 import { log } from "./debug.ts";
 
 const ROOM_PREFIX = "yore-buzz-room-";
@@ -106,11 +107,21 @@ export async function joinChatRoom(
     existing.refs += 1;
     return existing;
   }
-  await driver.ensureOnline();
-  const room = driver.joinRoom(
-    privateRoom ? { appId: APP_ID, password: privateRoom.signalSecret } : { appId: APP_ID },
-    transportName,
-  );
+  const remote = driver === liveDriver ? roomsWorkerTransport() : null;
+  let room: ChatRoomHandle;
+  if (remote) {
+    const joined = await remote.join(transportName, {
+      app: APP_ID,
+      ...(privateRoom ? { password: privateRoom.signalSecret } : {}),
+    });
+    room = joined.native as unknown as ChatRoomHandle;
+  } else {
+    await driver.ensureOnline();
+    room = driver.joinRoom(
+      privateRoom ? { appId: APP_ID, password: privateRoom.signalSecret } : { appId: APP_ID },
+      transportName,
+    );
+  }
   console.log("[Buzz] joined room", slug);
   const [sendChat, recvChat] = room.makeAction<unknown>("chat");
   const [sendPresence, recvPresence] = room.makeAction<unknown>("presence");

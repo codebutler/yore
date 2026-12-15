@@ -135,6 +135,22 @@ export class HttpResponse {
   }
 }
 
+const SITE = new URL("../../", import.meta.url);
+
+function resolveUrl(url: string): string {
+  // In an app worker (including blob-shimmed nested workers), globalThis.fetch
+  // cannot resolve relative paths like "img/icons/manifest.json". Resolve them
+  // against the desktop root derived from this module's HTTP(S) URL.
+  if (SITE.protocol === "http:" || SITE.protocol === "https:") {
+    try {
+      return new URL(url, SITE).href;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
+
 function request(
   url: string,
   body: BodyInit | undefined,
@@ -142,7 +158,7 @@ function request(
   options: RequestOptions,
 ): Promise<HttpResponse> {
   return globalThis
-    .fetch(url, {
+    .fetch(resolveUrl(url), {
       method: options.method ?? method,
       ...(options.headers ? { headers: { ...options.headers } } : {}),
       ...(body !== undefined ? { body } : {}),

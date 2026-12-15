@@ -13,6 +13,15 @@ import { wireByName } from "/sdk/wren/runtime/test-wiring.ts";
 import { closeWindow } from "/sdk/system/windows.ts";
 import { appWindows } from "/sdk/system/apps.ts";
 
+async function waitForMountedWindow(run: ReturnType<typeof startRun>, extraReady = () => true) {
+  while (
+    (!run.windows().some((win) => win.lifecycle === "mounted") || !extraReady()) &&
+    run.state() !== "ended"
+  ) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
 export async function coldVerbProbe() {
   const added = addModule(documentProject(), "m_verbs");
   const project = setModuleCode(
@@ -61,8 +70,8 @@ export async function doubleCloseProbe() {
       project.forms[0].doc,
       `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Window {
-  Form_Unload() {
+class Window1 is Window {
+  Window_Unload() {
     System.print("unload entered")
     Time.sleep(500)
     System.print("unload left")
@@ -92,9 +101,11 @@ class Form1 is Window {
     },
   );
   (globalThis as unknown as { __step56: unknown }).__step56 = { run, log };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
-  const win = run.windows()[0];
+  await waitForMountedWindow(run);
+  const win = requirePresent(
+    run.windows()[0],
+    `doubleCloseProbe: no window opened (state=${run.state()}, log=${JSON.stringify(log)})`,
+  );
   const first = closeWindow(win);
   await new Promise((r) => setTimeout(r, 50));
   const second = closeWindow(win);
@@ -116,7 +127,7 @@ export async function computingApplySetup() {
       project.forms[0].doc,
       `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() {
     System.print("computing")
     var start = Time.now()
@@ -178,8 +189,7 @@ class Form1 is Window {
     applied: () => run.appliedCode().get("f_1"),
   };
   (globalThis as unknown as { __step56: unknown }).__step56 = probe;
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run);
   return { state: run.state(), windows: run.windows().length, log };
 }
 
@@ -194,9 +204,9 @@ export async function parkedApplySetup(breakpoint = false) {
     setCode(
       one.doc,
       `import "gui/toolkit" for Window
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() {
-    Windows.Form2.showDialog()
+    Windows.Window2.showDialog()
     System.print("caller returned")
   }
 }`,
@@ -208,7 +218,7 @@ class Form1 is Window {
     setCode(
       two.doc,
       `import "gui/toolkit" for Window
-class Form2 is Window {
+class Window2 is Window {
   button1_Click() {
     System.print("old")
     close()
@@ -254,8 +264,7 @@ class Form2 is Window {
     applied: () => run.appliedCode().get("f_2"),
   };
   (globalThis as unknown as { __step56: unknown }).__step56 = probe;
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run);
   if (breakpoint) run.debug.setBreakpoints(new Map([["f_2", [4]]]));
   return { state: run.state(), windows: run.windows().length, log };
 }
@@ -268,7 +277,7 @@ export async function closeErrorProbe(mode: "app" | "ide" = "app") {
     setCode(
       project.forms[0].doc,
       `import "gui/toolkit" for Window
-class Form1 is Window {
+class Window1 is Window {
   formUnload() { null.unloadBoom() }
 }`,
     ),
@@ -301,11 +310,15 @@ class Form1 is Window {
   (globalThis as unknown as { __step56: unknown }).__step56 = {
     run,
     log,
-    requestClose: () => closeWindow(run.windows()[0]),
+    requestClose: () => closeWindow(requirePresent(run.windows()[0], "closeErrorProbe window")),
   };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
-  void closeWindow(run.windows()[0]);
+  await waitForMountedWindow(run);
+  void closeWindow(
+    requirePresent(
+      run.windows()[0],
+      `closeErrorProbe: no window opened (state=${run.state()}, log=${JSON.stringify(log)})`,
+    ),
+  );
   for (let n = 0; n < 15 && !log.some((line) => line.includes("Runtime error in")); n++)
     await new Promise((r) => setTimeout(r, 200));
   return { log, state: run.state() };
@@ -320,8 +333,8 @@ export async function slowUnloadProbe() {
       project.forms[0].doc,
       `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Window {
-  Form_Unload() { Time.sleep(2600) }
+class Window1 is Window {
+  Window_Unload() { Time.sleep(2600) }
 }`,
     ),
   );
@@ -346,8 +359,7 @@ class Form1 is Window {
       placeKey: "slow-unload",
     },
   );
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run);
   if (run.windows().length === 0) return { during: run.state(), after: run.state(), log };
   void closeWindow(run.windows()[0]);
   await new Promise((r) => setTimeout(r, 2200));
@@ -366,8 +378,8 @@ export async function oneErrorSheetProbe() {
       project.forms[0].doc,
       `import "gui/toolkit" for Window
 import "std/timers" for Timers
-class Form1 is Window {
-  Form_Load() { Timers.every(100) { null.fail() } }
+class Window1 is Window {
+  Window_Load() { Timers.every(100) { null.fail() } }
 }`,
     ),
   );
@@ -412,11 +424,11 @@ export async function closingSleepSetup() {
       one.doc,
       `import "gui/toolkit" for Window
 import "std/time" for Time
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() {
     System.print("sleep started")
     Time.sleep(2000)
-    Windows.Form2.show()
+    Windows.Window2.show()
     System.print("opened two")
   }
 }`,
@@ -428,7 +440,7 @@ class Form1 is Window {
     setCode(
       project.forms[1].doc,
       `import "gui/toolkit" for Window
-class Form2 is Window {}`,
+class Window2 is Window {}`,
     ),
   );
   project = wireByName(project);
@@ -462,13 +474,12 @@ class Form2 is Window {}`,
     closeFirst: () =>
       closeWindow(
         requirePresent(
-          run.windows().find((win) => win.getTitle() === "Form1"),
-          'run.windows().find((win) => win.getTitle() === "Form1")',
+          run.windows().find((win) => win.getTitle() === "Window1"),
+          'run.windows().find((win) => win.getTitle() === "Window1")',
         ),
       ),
   };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run, () => settled > 0);
   return { state: run.state(), settled };
 }
 
@@ -481,7 +492,7 @@ export async function runawayCloseSetup() {
     setCode(
       one.doc,
       `import "gui/toolkit" for Window
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() {
     System.print("runaway started")
     while (true) {}
@@ -514,10 +525,9 @@ class Form1 is Window {
     run,
     log,
     project,
-    closeFirst: () => closeWindow(run.windows()[0]),
+    closeFirst: () => closeWindow(requirePresent(run.windows()[0], "runawayCloseSetup window")),
   };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run);
   return { state: run.state() };
 }
 
@@ -530,7 +540,7 @@ export async function idleClickSetup() {
     setCode(
       one.doc,
       `import "gui/toolkit" for Window
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() { System.print("clicked") }
 }`,
     ),
@@ -564,8 +574,7 @@ class Form1 is Window {
     project,
     settled: () => settled,
   };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run, () => settled > 0);
   return { state: run.state(), settled };
 }
 
@@ -580,9 +589,9 @@ export async function failingDialogSetup() {
     setCode(
       one.doc,
       `import "gui/toolkit" for Window
-class Form1 is Window {
+class Window1 is Window {
   button1_Click() {
-    Windows.Form2.showDialog()
+    Windows.Window2.showDialog()
     System.print("caller returned")
   }
 }`,
@@ -594,7 +603,7 @@ class Form1 is Window {
     setCode(
       two.doc,
       `import "gui/toolkit" for Window
-class Form2 is Window {
+class Window2 is Window {
   button1_Click() {
     System.print("failing click")
     null.boom()
@@ -624,8 +633,7 @@ class Form2 is Window {
     },
   );
   (globalThis as unknown as { __step56: unknown }).__step56 = { run, log, project };
-  while (run.windows().length === 0 && run.state() !== "ended")
-    await new Promise((r) => setTimeout(r, 10));
+  await waitForMountedWindow(run);
   return { state: run.state() };
 }
 
@@ -658,7 +666,12 @@ class Main {
       placeKey: "code-window",
     },
   );
-  for (let n = 0; n < 100 && !appWindows("wrench").some((win) => win.getTitle() === "Side"); n++)
+  for (
+    let n = 0;
+    n < 100 &&
+    !appWindows("wrench").some((win) => win.getTitle() === "Side" && win.lifecycle === "mounted");
+    n++
+  )
     await new Promise((r) => setTimeout(r, 20));
   const side = appWindows("wrench").find((win) => win.getTitle() === "Side");
   const during = {

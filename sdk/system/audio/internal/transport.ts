@@ -6,6 +6,9 @@ import type { BeepOptions, ToneOptions } from "../../audio.ts";
 export interface AudioWorkerTransport {
   beep(options?: BeepOptions): void;
   tone(options?: ToneOptions): void;
+  now?(): number;
+  spectrum?(): number[];
+  waveform?(): number[];
 }
 
 let transport: AudioWorkerTransport | null = null;

@@ -377,6 +377,10 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
 
   /** The caller each block was handed over by (`ctx.caller` then). */
   const owners = new Map<number, Partial<Caller>>();
+  /** Caller retained for a block released by its own callback (e.g. a timer
+   *  cancelling itself inside its tick, or a one-shot callback releasing right
+   *  after firing) until its running/queued invocation finishes. */
+  const runningOwners = new Map<number, Partial<Caller>>();
   let hostContext: number | undefined;
   const releasedContext: Partial<Caller> = {
     window: null,
@@ -385,9 +389,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const callingBlock = (): number | null =>
     hostContext === undefined ? (running.at(-1) ?? null) : hostContext || null;
   const suppliedCaller = (): Partial<Caller> | undefined => {
-    if (hostContext) return owners.get(hostContext) ?? releasedContext;
+    if (hostContext)
+      return owners.get(hostContext) ?? runningOwners.get(hostContext) ?? releasedContext;
     const top = hostContext === undefined ? running.at(-1) : undefined;
-    return (top === undefined ? undefined : owners.get(top)) ?? ctx.caller?.();
+    return (
+      (top === undefined ? undefined : (owners.get(top) ?? runningOwners.get(top))) ??
+      ctx.caller?.()
+    );
   };
   /** Blocks running now, innermost last. */
   const running: number[] = [];
@@ -1111,6 +1119,14 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     const state = blockStates.get(id);
     if (!state || state.released) return;
     state.released = true;
+    const owner = owners.get(id);
+    if (
+      origin === "callback" &&
+      owner &&
+      (running.includes(id) || inflight > 0 || nextWait.some(([block]) => block === id))
+    ) {
+      runningOwners.set(id, owner);
+    }
     forget(id);
     const inVm = () => {
       // A one-shot callback fires and releases in the same turn. If its
@@ -1755,6 +1771,7 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
     if (running.length) flagLog("yore.wren.callerDebug", "wren-caller", "reset", [...running]);
     running.length = 0;
     runningRuns.length = 0;
+    if (inflight === 0 && nextWait.length === 0) runningOwners.clear();
     for (const frame of answerFrames.splice(0)) resolveFrame(frame, "reset");
   };
   methods[OWN] = (json) =>
@@ -1818,8 +1835,13 @@ export function bindHost(services: readonly ServiceBinding[], ctx: BindContext =
   const leaveRun = (run: number): void => {
     const at = runningRuns.lastIndexOf(run);
     if (at < 0) return;
+    const removed = running.slice(at);
     running.length = at;
     runningRuns.length = at;
+    for (const id of removed) {
+      if (!running.includes(id) && !nextWait.some(([block]) => block === id))
+        runningOwners.delete(id);
+    }
   };
   // A run starts (`[id, run]`) or ends (`[-id, run]`); a bare 0 resets the
   // stack (an interpret starting on a worker VM).

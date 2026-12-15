@@ -284,6 +284,7 @@ test("a fixed backing keeps its pixels: the painter draws in them at density 1",
 test("a picture with no program thread goes to the desktop's one picture worker, in software", async () => {
   const { providePainterWorkers } = await import("../painter-workers.ts");
   const spawned: string[] = [];
+  let terminated = 0;
   const t = fakeThread();
   const options: unknown[] = [];
   providePainterWorkers((url) => {
@@ -299,7 +300,9 @@ test("a picture with no program thread goes to the desktop's one picture worker,
       post() {},
       onMessage: () => () => {},
       onError: () => () => {},
-      terminate() {},
+      terminate() {
+        terminated++;
+      },
     };
   });
   const host = recordingEnvironment();
@@ -321,7 +324,11 @@ test("a picture with no program thread goes to the desktop's one picture worker,
     "picture 7 frame=1 steps=1",
   ]);
   for (const canvas of canvases) canvas.dispose();
+  // The worker lingers after its last canvas, but not past the desktop:
+  // taking the spawner out ends it at once (a native session exits on it).
+  expect(terminated).toBe(0);
   providePainterWorkers(null);
+  expect(terminated).toBe(1);
 });
 
 for (const target of ["canvas-worker-transfer", "drawing-command-stream"] as const) {

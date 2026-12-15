@@ -5,13 +5,26 @@
 import type { PainterWorkerHost } from "../../platform/drawing/thread.ts";
 
 let spawner: ((url: URL | string) => PainterWorkerHost) | null = null;
+const withdrawals = new Set<() => void>();
 
 /** Install the desktop's painter-worker spawner (the shell does, once; a
- *  test that installed a fake passes null to take it out again). */
+ *  test that installed a fake passes null to take it out again). Taking it
+ *  out tells everyone `onPainterWorkersWithdrawn` registered: the desktop is
+ *  going, and a worker it started must not outlive it. */
 export function providePainterWorkers(
   spawn: ((url: URL | string) => PainterWorkerHost) | null,
 ): void {
+  const withdrawn = spawner !== null && spawn === null;
   spawner = spawn;
+  if (withdrawn) for (const withdraw of withdrawals) withdraw();
+}
+
+/** Calls `fn` when the spawner is taken out; the returned function stops it. */
+export function onPainterWorkersWithdrawn(fn: () => void): () => void {
+  withdrawals.add(fn);
+  return () => {
+    withdrawals.delete(fn);
+  };
 }
 
 /** Whether the desktop has installed a spawner (a headless test has none). */

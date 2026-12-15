@@ -23,6 +23,22 @@ test("resource rewriting changes syntax, not comments or strings", () => {
   );
 });
 
+test("a URL naming a compiled module worker names its entry under the module root", () => {
+  const workers = new Map([["apps/atlas/route-worker.ts", "worker~apps~atlas~route-worker.mjs"]]);
+  const source = [
+    'const a = new URL("./route-worker.ts", import.meta.url);',
+    'const b = new URL("../atlas/route-worker.ts?v=2", import.meta.url);',
+    'const c = new URL("./us.json", import.meta.url);',
+  ].join("\n");
+  expect(rewriteResourcePaths(source, "apps/atlas/view.mjs", "apps/atlas/view.mjs", workers)).toBe(
+    [
+      'const a = new URL("./worker~apps~atlas~route-worker.mjs", globalThis[Symbol.for("yore.packaged.modules")]);',
+      'const b = new URL("./worker~apps~atlas~route-worker.mjs", globalThis[Symbol.for("yore.packaged.modules")]);',
+      'const c = new URL("./us.json", new URL("apps/atlas/view.mjs", globalThis[Symbol.for("yore.packaged.resources")]).href);',
+    ].join("\n"),
+  );
+});
+
 test("compiled resource paths survive relocation, spaces, workers and executable self-spawn", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "yore-compile-test-")));
   try {

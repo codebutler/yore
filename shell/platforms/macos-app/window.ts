@@ -776,7 +776,13 @@ export async function runStandaloneApp(
       loopStats: () => {
         if (!wait) return null;
         const { installed: _installed, ...counters } = wait.stats();
-        return { ...counters, linkSkip: linkSkips };
+        const drained = host.drained();
+        return {
+          ...counters,
+          linkSkip: linkSkips,
+          drainSkip: drained.skips,
+          drainGap: drained.gaps,
+        };
       },
     });
     // Why the idle wait ended, for the trace: the reason its check found.
@@ -961,10 +967,12 @@ export async function runStandaloneApp(
       due = performance.now();
     }
     trace?.dispose();
-    if (wait)
+    if (wait) {
+      const drained = host.drained();
       console.error(
-        `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips })}`,
+        `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips, drainSkip: drained.skips, drainGap: drained.gaps })}`,
       );
+    }
     // A launch that failed also ends the session (the runtime rolls the app
     // back, so it has no window and the loop stops before its next check):
     // the failure is still why the app ended, never a quiet exit. The

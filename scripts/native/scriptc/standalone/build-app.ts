@@ -515,18 +515,20 @@ async function writeSource(
   if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
   else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   if (bun) await bundleBunSvgRasterWorker(source);
-  // The painter programs the app's canvases can start (none: no worker),
+  // The painter worker, with the programs the app's canvases can start,
   // read from all the app code its executable carries: the package and the
-  // service bindings it reaches.
-  const painters = bun
-    ? painterWorkerModules([
+  // service bindings it reaches. Every app has one at least (the desktop's
+  // picture worker, which sdk/gui/internal/picture-thread.ts names).
+  if (bun)
+    await bundleBunPainterWorker(
+      source,
+      painterWorkerModules([
         ...selected.bindingEntries,
         ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
           (row) => row.binding,
         ),
-      ])
-    : [];
-  if (painters.length) await bundleBunPainterWorker(source, painters);
+      ]),
+    );
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
@@ -543,7 +545,7 @@ async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, painters: painters.length > 0, assets: selected.assets };
+  return { resources, entry, wren, assets: selected.assets };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -573,12 +575,7 @@ function bunHasIdleWaitHook(bin: string): boolean {
  *  written beside it are entry points too, so the executable carries them
  *  (bun-launcher.ts starts them by name). `aot` compiles it to machine code
  *  ahead of time (Bun's `--compile --aot`). */
-async function compileWithBun(
-  entry: string,
-  { wren, painters }: { wren: boolean; painters: boolean },
-  out: string,
-  aot: boolean,
-) {
+async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
   if (
     aot &&
     !bunCompilesAheadOfTime(
@@ -592,7 +589,7 @@ async function compileWithBun(
   const workers = [
     "bidi-worker.mjs",
     "svg-raster-worker.mjs",
-    ...(painters ? ["painter-worker.mjs"] : []),
+    "painter-worker.mjs",
     ...(wren ? ["wren-worker.mjs"] : []),
   ];
   const build = await Bun.build({
@@ -645,14 +642,14 @@ export async function buildApp(id: string, args: string[]) {
     if (flags.loop) throw new Error(`--loop appkit: ${why}`);
     console.error(`[build-app] WARNING: ${why}`);
   }
-  const { resources, entry, wren, painters, assets } = await writeSource(
+  const { resources, entry, wren, assets } = await writeSource(
     id,
     destination,
     flags.bun,
     flags.loop,
   );
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, { wren, painters }, executable, flags.aot);
+  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
   else
     buildStandalone({
       name: id,

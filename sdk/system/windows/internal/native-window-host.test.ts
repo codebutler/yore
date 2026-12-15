@@ -2402,6 +2402,57 @@ test("a closing window's tree lets go of its OS window before the window closes"
   }
 });
 
+test("a closing popup's tree lets go of its OS window before the popup closes", async () => {
+  // As a window's: a popover's tree may draw on its popup's GPU target,
+  // which the real host refuses to close while that is alive. The popup
+  // closes by itself, and with the window it was opened from.
+  const unmounted: string[] = [];
+  let live: () => boolean = () => false;
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mountPopup(widget, environment, options, base, takesKeyboard) {
+        const mounted = render.mountPopup(widget, environment, options, base, takesKeyboard);
+        // A popup's tree goes by unmounting, or by disposing its mount (a
+        // popover's close): either way, its popup window must still be
+        // open once the tree has gone.
+        for (const operation of ["unmount", "dispose"] as const) {
+          const run = mounted[operation].bind(mounted);
+          mounted[operation] = () => {
+            run();
+            unmounted.push(live() ? "while open" : "after the popup closed");
+          };
+        }
+        return mounted;
+      },
+    }),
+  });
+  live = () => popups(s, "menu").length > 0;
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100);
+    const open = async () => {
+      s.native.push(os, 2, { 2: 20, 3: 40, 8: 0 });
+      await s.settle();
+      const popover = openPopover(
+        { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+        s.environment,
+      );
+      await s.settle();
+      expect(popups(s, "menu")).toHaveLength(1);
+      return popover;
+    };
+    (await open()).close();
+    await s.settle(300);
+    await open();
+    win.dispose();
+    await s.settle(300);
+    expect(popups(s, "menu")).toHaveLength(0);
+    expect(unmounted).toEqual(["while open", "while open"]);
+  } finally {
+    s.dispose();
+  }
+});
+
 test("the cursor is the one under the pointer, in the window it is over", async () => {
   const s = standalone();
   try {

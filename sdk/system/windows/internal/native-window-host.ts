@@ -455,8 +455,10 @@ export function createNativeWindowHost(
     // left open.
     for (const popup of popups.values())
       if (popup.base === record) {
-        forgetPopup(popup);
+        // The root first: its tree lets go of the popup's GPU target before
+        // the popup window closes (mountRoot).
         if (popup.root.lifecycle !== "disposed") popup.root.dispose();
+        forgetPopup(popup);
       }
     // A window parented to it (a sheet, a tool window) is the window
     // system's to close: it is unparented first, so the OS does not close
@@ -609,24 +611,43 @@ export function createNativeWindowHost(
       disposed: false,
     };
     popups.set(widget, popup);
+    let mounted: UiMount;
     try {
       // A popup menu (and so a popover) takes the keyboard while it is open
       // (SDL_WINDOW_POPUP_MENU); a tooltip never does.
-      const mounted = render.mountPopup(
-        widget,
-        environment,
-        mountOptions,
-        base.win,
-        kind === "menu",
-      );
-      widget.own(() => {
-        forgetPopup(popup);
-      });
-      return mounted;
+      mounted = render.mountPopup(widget, environment, mountOptions, base.win, kind === "menu");
     } catch (error) {
       forgetPopup(popup);
       throw error;
     }
+    // The popup window closes once its tree has let go of what it drew on
+    // the popup's GPU target, as a window's does: the real host refuses to
+    // close a window with live GPU resources. So it closes after the mount
+    // goes, not from a cleanup of the root's: a popover's close disposes its
+    // mount, which disposes the root (and its cleanups) before it unmounts
+    // the tree. A root disposed by itself unmounts through its environment.
+    const closeAfter = (operation: () => void) => {
+      try {
+        operation();
+      } finally {
+        forgetPopup(popup);
+      }
+    };
+    return {
+      flush: () => {
+        mounted.flush();
+      },
+      unmount: () => {
+        closeAfter(() => {
+          mounted.unmount();
+        });
+      },
+      dispose: () => {
+        closeAfter(() => {
+          mounted.dispose();
+        });
+      },
+    };
   }
 
   function scaleOf(root: WidgetNode): number | null {

@@ -308,6 +308,14 @@ export class ShadowTree {
   #commandChords: Chord[] = [];
   /** Events relayed in the current task, posted together at its end. */
   #pendingEvents: RelayedEvent[] = [];
+  /** Pointers whose stream-ending sample (`up` with buttons===0 or `cancel`)
+   *  is sitting in `#pendingEvents` waiting to be posted. */
+  readonly #pendingEndedPointers = new Set<number>();
+  /** Pointers whose stream-ending sample was posted in batch `seq` and not yet
+   *  acknowledged by the worker. A `capture-pointer` arriving before that ack
+   *  belongs to the ended gesture and must not capture a subsequent press that
+   *  reused the same pointerId (e.g. mouse pointerId 1). */
+  readonly #endedPointerSeq = new Map<number, number>();
   #eventsScheduled = false;
   #inputFlushScheduled = false;
   #pendingRelayAt: number | null = null;
@@ -382,6 +390,8 @@ export class ShadowTree {
     if (this.#disposed) return;
     this.#disposed = true;
     this.#pendingEvents = [];
+    this.#pendingEndedPointers.clear();
+    this.#endedPointerSeq.clear();
     this.#releasePresentationHold();
     this.#latestInputRound = 0;
     this.#acknowledgedInputRound = 0;
@@ -1262,6 +1272,16 @@ export class ShadowTree {
         },
       };
     }
+    if (event.type === "pointer") {
+      if (event.phase === "down" && this.#pendingEndedPointers.has(event.pointerId)) {
+        // Flush the ended gesture in its own batch so a stale capture-pointer
+        // from that gesture stays distinguishable from this new press.
+        this.#postEvents();
+      }
+      if (event.phase === "cancel" || (event.phase === "up" && event.buttons === 0)) {
+        this.#pendingEndedPointers.add(event.pointerId);
+      }
+    }
     this.#pendingEvents.push({ event: relayed, route });
     if (interactive && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
@@ -1294,6 +1314,8 @@ export class ShadowTree {
     if (this.#disposed || !this.#pendingEvents.length) return;
     const events = this.#pendingEvents;
     this.#pendingEvents = [];
+    const endedPointers = this.#pendingEndedPointers.size ? [...this.#pendingEndedPointers] : null;
+    this.#pendingEndedPointers.clear();
     const input = this.#unpostedInput;
     this.#unpostedInput = false;
     const trace =
@@ -1302,6 +1324,9 @@ export class ShadowTree {
         : undefined;
     this.#pendingRelayAt = null;
     const seq = this.#post({ kind: "events", window: this.ref, events, trace });
+    if (endedPointers && seq > this.#acknowledgedInputRound) {
+      for (const pointerId of endedPointers) this.#endedPointerSeq.set(pointerId, seq);
+    }
     if (input) this.#latestInputRound = seq;
   }
 
@@ -1367,8 +1392,19 @@ export class ShadowTree {
     release?.();
   }
 
+  #retireEndedPointers(handled: number): void {
+    for (const [pointerId, seq] of this.#endedPointerSeq) {
+      if (handled >= seq) this.#endedPointerSeq.delete(pointerId);
+    }
+  }
+
+  #isPointerEndUnacked(pointerId: number): boolean {
+    return this.#pendingEndedPointers.has(pointerId) || this.#endedPointerSeq.has(pointerId);
+  }
+
   /** The worker's ack follows every patch it flushed for this input round. */
   workerAck(handled: number): void {
+    this.#retireEndedPointers(handled);
     if (handled <= this.#acknowledgedInputRound) return;
     this.#acknowledgedInputRound = handled;
     if (handled < this.#latestInputRound || this.#unpostedInput) return;
@@ -1397,6 +1433,7 @@ export class ShadowTree {
       return false;
     }
     this.#acknowledgedInputRound = Math.max(this.#acknowledgedInputRound, round);
+    this.#retireEndedPointers(this.#acknowledgedInputRound);
     this.#releasePresentationHold();
     return true;
   }
@@ -1612,7 +1649,8 @@ export class ShadowTree {
       return;
     }
     const node = this.#byWorker.get(command.id);
-    if (!node) {
+    const root = node?._root ?? null;
+    if (!node || !root) {
       unavailable();
       return;
     }
@@ -1637,10 +1675,10 @@ export class ShadowTree {
         node.blur();
         break;
       case "text-user-edit":
-        node._root?.textUserEdit(node.id);
+        root.textUserEdit(node.id);
         break;
       case "text-program-value":
-        node._root?.textProgramValue(node.id, command.value);
+        root.textProgramValue(node.id, command.value);
         break;
       case "activate":
         node.activate();
@@ -1662,30 +1700,56 @@ export class ShadowTree {
         node.setTextSelection(command.selection);
         break;
       case "capture-pointer":
-        node.capturePointer(command.pointerId);
+        if (this.#isPointerEndUnacked(command.pointerId)) {
+          flagLog(
+            APP_WORKER_DEBUG,
+            "apps-worker",
+            "stale pointer capture dropped",
+            command.pointerId,
+          );
+          break;
+        }
+        try {
+          node.capturePointer(command.pointerId);
+        } catch (error) {
+          // Pointer streams live on main: by the time the worker handles
+          // `pointer down` and replies with `capture-pointer`, the pointer may
+          // already have ended (`up` / `cancel`) or be retiring on main.
+          flagLog(
+            APP_WORKER_DEBUG,
+            "apps-worker",
+            "pointer capture failed",
+            command.pointerId,
+            String(error),
+          );
+        }
         break;
       case "release-pointer":
-        node.releasePointer(command.pointerId);
+        try {
+          node.releasePointer(command.pointerId);
+        } catch (error) {
+          flagLog(
+            APP_WORKER_DEBUG,
+            "apps-worker",
+            "pointer release failed",
+            command.pointerId,
+            String(error),
+          );
+        }
         break;
       case "canvas-surface":
         if (sync) {
-          this.#answerSyncValue(
-            sync,
-            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
-          );
+          this.#answerSyncValue(sync, () => root.command({ ...command, id: node.id }));
         } else {
-          node._root?.command({ ...command, id: node.id });
+          root.command({ ...command, id: node.id });
         }
         break;
       case "vector-canvas":
         if (command.action.type === "measure" && sync) {
-          this.#answerSyncValue(
-            sync,
-            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
-          );
+          this.#answerSyncValue(sync, () => root.command({ ...command, id: node.id }));
         } else if (command.action.type === "rasterize") {
-          const result = node._root?.command({ ...command, id: node.id });
-          if (result?.type === "vector-canvas-png") {
+          const result = root.command({ ...command, id: node.id });
+          if (result.type === "vector-canvas-png") {
             void result.bytes.then(
               (bytes) => {
                 if (!this.#disposed) {
@@ -1706,11 +1770,11 @@ export class ShadowTree {
             this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
           }
         } else {
-          node._root?.command({ ...command, id: node.id });
+          root.command({ ...command, id: node.id });
         }
         break;
       case "when-ready": {
-        const ready = node._root?.whenReady(node.id) ?? Promise.resolve();
+        const ready = root.whenReady(node.id);
         void ready.then(
           () => {
             if (!this.#disposed) {
@@ -1726,8 +1790,8 @@ export class ShadowTree {
         break;
       }
       case "print": {
-        const result = node._root?.command({ ...command, id: node.id });
-        if (result?.type === "print-task") {
+        const result = root.command({ ...command, id: node.id });
+        if (result.type === "print-task") {
           void result.value.finally(() => {
             if (!this.#disposed) {
               this.#postAfterEvents({ kind: "result", to: seq, result: { type: "none" } });
@@ -1740,14 +1804,11 @@ export class ShadowTree {
       }
       case "code-editor":
         if (sync) {
-          this.#answerSyncValue(
-            sync,
-            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
-          );
+          this.#answerSyncValue(sync, () => root.command({ ...command, id: node.id }));
           if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
           if (this.#pendingEvents.length > 0) this.#postEvents();
         } else {
-          node._root?.command({ ...command, id: node.id });
+          root.command({ ...command, id: node.id });
           if (node.kind === "code-editor") this.#pushCodeEditorHistory(node, command.id);
           if (this.#pendingEvents.length > 0) this.#postEvents();
         }
@@ -1761,8 +1822,8 @@ export class ShadowTree {
           resolvedRequest = { ...command.request, session };
         }
         try {
-          node._root?.editing(node.id, resolvedRequest);
-          node._root?.queue({ type: "content", id: node.id, changes: {} });
+          root.editing(node.id, resolvedRequest);
+          root.queue({ type: "content", id: node.id, changes: {} });
         } catch (error) {
           flagLog(APP_WORKER_DEBUG, "apps-worker", "editing failed", String(error));
         }
@@ -1772,15 +1833,12 @@ export class ShadowTree {
       }
       case "rich-text":
         if (sync) {
-          this.#answerSyncValue(
-            sync,
-            () => node._root?.command({ ...command, id: node.id }) ?? { type: "none" },
-          );
+          this.#answerSyncValue(sync, () => root.command({ ...command, id: node.id }));
           if (this.#pendingEvents.length > 0) this.#postEvents();
         } else if (ASYNC_RICH_TEXT_ACTIONS.has(command.action.type)) {
-          const result = node._root?.command({ ...command, id: node.id });
+          const result = root.command({ ...command, id: node.id });
           if (
-            result?.type === "rich-text" &&
+            result.type === "rich-text" &&
             (result.result.type === "string-task" ||
               result.result.type === "nullable-string-task" ||
               result.result.type === "tree-task" ||
@@ -1818,7 +1876,7 @@ export class ShadowTree {
             });
           }
         } else {
-          node._root?.command({ ...command, id: node.id });
+          root.command({ ...command, id: node.id });
           if (this.#pendingEvents.length > 0) this.#postEvents();
         }
         break;
@@ -1826,7 +1884,7 @@ export class ShadowTree {
         if (node instanceof WebView) {
           node.postMessageWithTransfer(command.message, command.transfer);
         } else {
-          node._root?.command({ ...command, id: node.id });
+          root.command({ ...command, id: node.id });
         }
         break;
       default:

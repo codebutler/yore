@@ -2622,3 +2622,77 @@ test("Stage 6b-2: worker edit.* commands track focused RichTextEditor and mirror
     unbindClip();
   }
 });
+
+test("ShadowTree drops stale capture-pointer after pointer end and absorbs inactive-pointer errors", async () => {
+  const h = harness({ name: "stale-pointer-capture" });
+  try {
+    const first = new Box();
+    const second = new Box();
+    first.onPointer((sample) => {
+      if (sample.phase === "down") first.capturePointer(sample.pointerId);
+    });
+    second.onPointer((sample) => {
+      if (sample.phase === "down") second.capturePointer(sample.pointerId);
+    });
+    h.remote.replaceChildren([first, second]);
+    await h.settle();
+
+    const shadowFirst = h.shadowOf(first.id);
+    const shadowSecond = h.shadowOf(second.id);
+    const basePointer = {
+      type: "pointer" as const,
+      pointerId: 1,
+      pointerType: "mouse" as const,
+      primary: true,
+      button: 0,
+      detail: 1,
+      clientX: 10,
+      clientY: 10,
+      movementX: 0,
+      movementY: 0,
+      pressure: 0.5,
+      bounds: { left: 0, top: 0, right: 50, bottom: 50, width: 50, height: 50 },
+      modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+    };
+
+    // Quick click on `first` (down + up) followed immediately by a new press on
+    // `second` reusing pointerId 1: `first`'s stale capture-pointer must be
+    // dropped before it can fail or steal capture from `second`, while
+    // `second`'s own capture-pointer succeeds once the ended gesture is acked.
+    h.emit({ ...basePointer, id: shadowFirst.id, phase: "down", buttons: 1 });
+    h.emit({ ...basePointer, id: shadowFirst.id, phase: "up", buttons: 0, pressure: 0 });
+    h.emit({ ...basePointer, id: shadowSecond.id, phase: "down", buttons: 1 });
+    await h.settle();
+
+    const captures = h.renderer.commands.filter((cmd) => cmd.type === "capture-pointer");
+    expect(captures).toEqual([{ type: "capture-pointer", id: shadowSecond.id, pointerId: 1 }]);
+
+    // Even when main did not see a relayed `up` (e.g. pointer ended externally
+    // or retired on the renderer), an inactive-pointer throw from the renderer
+    // must not escape ShadowTree.applyCommand.
+    const originalCommand = h.renderer.command.bind(h.renderer);
+    h.renderer.command = (tree, command) => {
+      if (command.type === "capture-pointer") {
+        throw new Error(`Pointer ${String(command.pointerId)} is not active`);
+      }
+      if (command.type === "release-pointer") {
+        throw new Error(`Pointer ${String(command.pointerId)} is not captured`);
+      }
+      return originalCommand(tree, command);
+    };
+    expect(() => {
+      h.shadow.applyCommand({ type: "capture-pointer", id: first.id, pointerId: 1 }, 9001);
+      h.shadow.applyCommand({ type: "release-pointer", id: first.id, pointerId: 1 }, 9002);
+    }).not.toThrow();
+
+    // Commands addressing a retained-but-detached shadow node degrade cleanly.
+    h.remote.replaceChildren([second]);
+    await h.settle();
+    expect(() => {
+      h.shadow.applyCommand({ type: "capture-pointer", id: first.id, pointerId: 1 }, 9003);
+      h.shadow.applyCommand({ type: "focus", id: first.id }, 9004);
+    }).not.toThrow();
+  } finally {
+    h.dispose();
+  }
+});

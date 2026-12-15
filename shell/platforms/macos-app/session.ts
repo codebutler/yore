@@ -14,6 +14,7 @@ import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
 import { bindPreferences, type AppearancePreferences } from "../../../sdk/platform/preferences.ts";
 import {
@@ -34,6 +35,8 @@ export interface PackagedSessionOptions {
   readonly bindings: readonly SingleAppBinding[];
   /** The OS clipboard, for the clipboard binding (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The sound output, for the sound binding (absent: none). */
+  readonly audio?: (() => NativeAudioOutput) | null;
   /** The appearance the app's windows paint with (the shared settings'
    *  accent and Light/Dark over macOS's), for code that reads it directly. */
   readonly preferences: AppearancePreferences;
@@ -96,13 +99,16 @@ export async function startPackagedSession(
     );
     const manifest = pkg.catalog[pkg.initialApp];
     if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
+    const { [pkg.initialApp]: _initial, ...companions } = pkg.catalog;
     const runtime = await createSingleAppRuntime({
       app: { id: pkg.initialApp, manifest },
+      companions,
       environment: options.environment,
       root: options.root ?? environmentRootHost(options.environment),
       files,
       platform: options.platform,
       clipboard: options.clipboard ?? null,
+      audio: options.audio ?? null,
       bindings: [...packagedBindings(options.platform), ...options.bindings],
     });
     cleanup.push(() => runtime.dispose());

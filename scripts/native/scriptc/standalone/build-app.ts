@@ -12,6 +12,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
@@ -26,6 +27,7 @@ import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
+import { audioTaskModules } from "./audio-tasks.ts";
 import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
@@ -171,6 +173,13 @@ async function writeWapPackage(
   };
 }
 
+/** The apps a package carries beside `manifest`'s own, by what the manifest
+ *  declares: one that installs disc packages carries Setup, the installer
+ *  that ensureDisc opens (packages/internal/install.ts). */
+export function companionApps(manifest: AppManifest): string[] {
+  return manifest.packages?.length ? ["installer"] : [];
+}
+
 /** Writes the package module of app `id` to `destination`: a native app's
  *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
  *  `waps`, the shipped ones unless given). */
@@ -191,14 +200,22 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
+    const companions = companionApps(manifest);
     writeFileSync(
       destination,
       [
         "import { manifest } from " + JSON.stringify(source) + ";",
+        ...companions.map(
+          (companion, i) =>
+            `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, "apps", companion, "manifest.ts"))};`,
+        ),
         "import type { AppPackage } from " +
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
-        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${JSON.stringify(id)}:manifest}};`,
+        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
+          `${JSON.stringify(id)}:manifest`,
+          ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
+        ].join(",")}}};`,
         "",
       ].join("\n"),
     );
@@ -209,7 +226,7 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets: creditAssets,
-      bindingEntries: [`apps/${id}/manifest.ts`],
+      bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
     };
   }
   const wap = findWap(id, waps);
@@ -483,11 +500,15 @@ export async function bundleBunPainterWorker(
  *  first, as a module of its own rather than through `await`: an ordinary
  *  worker has no ready message, and one whose graph awaits at the top
  *  level drops what it is posted before it settles. `root` is the
- *  repository the programs are under. Returns the entries' paths. */
+ *  repository the programs are under; `served` gives a program the build
+ *  serves another way (the audio graph worker, with its tasks compiled in)
+ *  its entry's lines in place of importing the program. Returns the
+ *  entries' paths. */
 export async function bundleBunModuleWorkers(
   source: string,
   workers: ReadonlyMap<string, string>,
   root = repository,
+  served: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Promise<string[]> {
   const prelude = join(source, "packaged-roots.ts");
   writeFileSync(prelude, [...packagedResourceRootLines(), ""].join("\n"));
@@ -496,9 +517,11 @@ export async function bundleBunModuleWorkers(
     const entry = join(source, name.replace(/\.mjs$/, ".entry.ts"));
     writeFileSync(
       entry,
-      ['import "./packaged-roots.ts";', `import ${JSON.stringify(join(root, program))};`, ""].join(
-        "\n",
-      ),
+      [
+        'import "./packaged-roots.ts";',
+        ...(served.get(program) ?? [`import ${JSON.stringify(join(root, program))};`]),
+        "",
+      ].join("\n"),
     );
     const build = await Bun.build({
       entrypoints: [entry],
@@ -520,6 +543,27 @@ export async function bundleBunModuleWorkers(
     entries.push(join(source, name));
   }
   return entries;
+}
+
+/** The program the native audio tasks start their graph worker with
+ *  (sdk/platform/native/audio/tasks.ts). */
+export const AUDIO_GRAPH_WORKER = "sdk/platform/native/audio/graph-worker.ts";
+
+/** The packaged audio graph worker's entry lines (after the roots
+ *  prelude): the graph runtime serving `tasks` (repo-relative audio-task
+ *  modules, audio-tasks.ts), each compiled in and loaded when a task starts
+ *  (bun-audio-graph-worker.ts). */
+export function audioGraphWorkerEntry(tasks: readonly string[], root = repository): string[] {
+  return [
+    "import { servePackagedAudioGraph } from " +
+      JSON.stringify(fileURLToPath(new URL("./bun-audio-graph-worker.ts", import.meta.url))) +
+      ";",
+    "servePackagedAudioGraph({",
+    ...tasks.map(
+      (task) => `  ${JSON.stringify(task)}: () => import(${JSON.stringify(join(root, task))}),`,
+    ),
+    "});",
+  ];
 }
 
 /** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
@@ -628,14 +672,22 @@ async function writeSource(
   // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
   // names).
   const painters = painterWorkerModules(graph);
-  // The module workers the app and its painter programs start, each an
-  // entry of its own, and the data files they all name.
-  const packaged = packagedWorkers(graph, painters);
+  // The audio tasks the app starts (audio-tasks.ts), compiled into its
+  // audio graph worker.
+  const tasks = audioTaskModules(graph);
+  // The module workers the app, its painter programs and its audio tasks
+  // start, each an entry of its own, and the data files they all name.
+  const packaged = packagedWorkers(graph, [...painters, ...tasks]);
   let workers: ReadonlyMap<string, string> = new Map();
   if (bun) {
     workers = new Map(
       packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
     );
+    if (tasks.length && !workers.has(AUDIO_GRAPH_WORKER))
+      throw new Error(
+        `${id} starts audio tasks (${tasks.join(", ")}) but no audio graph worker: ` +
+          "its service bindings do not reach the native audio tasks",
+      );
     // A named folder goes whole; what it weighs is said, since its reader
     // may open only part of it.
     for (const folder of packaged.folders)
@@ -650,7 +702,12 @@ async function writeSource(
     ]);
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers);
-    await bundleBunModuleWorkers(source, workers);
+    await bundleBunModuleWorkers(
+      source,
+      workers,
+      repository,
+      new Map([[AUDIO_GRAPH_WORKER, audioGraphWorkerEntry(tasks)]]),
+    );
   } else {
     const refusal = scriptcRefusal(id, packaged, [...sharedUiAssets(), ...selected.assets]);
     if (refusal) throw new Error(refusal);

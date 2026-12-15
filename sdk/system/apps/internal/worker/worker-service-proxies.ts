@@ -206,6 +206,11 @@ export function installWorkerServiceProxies(options: {
   readonly windowByRef: (ref: WindowRef) => Window | null;
   readonly frontmostWindow: () => Window | null;
   readonly windowRefForNode: (node: WidgetNode) => { ref: WindowRef; flush: () => void } | null;
+  readonly syncAudio?: {
+    readonly now: () => number;
+    readonly spectrum: () => number[];
+    readonly waveform: () => number[];
+  };
   readonly unavailable: (what: string) => Error;
 }): WorkerServiceProxyController {
   const {
@@ -215,6 +220,7 @@ export function installWorkerServiceProxies(options: {
     windowByRef,
     frontmostWindow,
     windowRefForNode,
+    syncAudio,
     unavailable,
   } = options;
   const callVoid = async (service: string, method: string, args: unknown[]): Promise<void> => {
@@ -288,6 +294,13 @@ export function installWorkerServiceProxies(options: {
         tone: (opts) => {
           void call("audio", "tone", [opts ?? {}]).catch(() => undefined);
         },
+        ...(syncAudio
+          ? {
+              now: () => syncAudio.now(),
+              spectrum: () => syncAudio.spectrum(),
+              waveform: () => syncAudio.waveform(),
+            }
+          : {}),
       }),
     );
   }

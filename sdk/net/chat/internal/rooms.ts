@@ -13,7 +13,7 @@ import {
   type MessageBody,
   type MessageStyle,
 } from "../message.ts";
-import { currentIdentity } from "../../../system/identity.ts";
+import { currentIdentity, publicIdentity } from "../../../system/identity.ts";
 import { addMessage, getMessage, messagesFor, getRoomMeta, setRoomMeta } from "./storage.ts";
 import { signAsMe } from "./protocol.ts";
 import { deriveRoomSecrets } from "./room-key.ts";
@@ -464,6 +464,7 @@ async function finishJoinRoom(slug: string, password: string | null): Promise<Ro
   if (secrets)
     roomAuthDebug("kdf-ms", { slug, mode: "private", ms: Math.round(performance.now() - start) });
   const entry = await joinChatRoom(slug, secrets ?? undefined);
+  if (!currentIdentity()) await publicIdentity();
   const me = requireRoomIdentity().pubkey;
   const loaded = await loadOrCreateMeta(slug, password, me);
 

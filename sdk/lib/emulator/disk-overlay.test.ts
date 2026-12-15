@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import {
   applyDiskOverlay,
   applyDiskOverlayReadableStreamInPlace,
+  applyDiskOverlayStreamInPlace,
   bootDiskImage,
+  iterDiskOverlayStreamChunks,
   packDiskOverlay,
   packFromQemuDirties,
   packFromTinyEmuDirties,
   packFromV86State,
+  splitDiskOverlayStream,
   TINYEMU_BLOCK_SIZE,
   unpackDiskOverlay,
   unpackToQemuDirties,
@@ -175,5 +178,27 @@ describe("bootDiskImage", () => {
     expect(r.source).toBe("base");
     expect([...r.disk]).toEqual([...base]);
     expect(r.carry).toEqual([]);
+  });
+
+  test("iterDiskOverlayStreamChunks yields bounded frames lazily matching splitDiskOverlayStream", () => {
+    const packed = packDiskOverlay(
+      [
+        { index: 0, data: new Uint8Array(16).fill(1) },
+        { index: 2, data: new Uint8Array(16).fill(2) },
+        { index: 5, data: new Uint8Array(16).fill(3) },
+      ],
+      16,
+    );
+    // Max 2 entries per chunk: 16-byte header + 2 * (4 + 16) = 56 bytes.
+    const streamed = [...iterDiskOverlayStreamChunks(packed, 56)];
+    const eager = splitDiskOverlayStream(packed, 56);
+    expect(streamed.length).toBe(2);
+    expect(streamed.map((c) => [...c])).toEqual(eager.map((c) => [...c]));
+    // Replaying streamed chunks produces the exact same disk image.
+    const target = new Uint8Array(16 * 6);
+    for (const chunk of streamed) applyDiskOverlayStreamInPlace(target, chunk);
+    expect(target.slice(0, 16)).toEqual(new Uint8Array(16).fill(1));
+    expect(target.slice(32, 48)).toEqual(new Uint8Array(16).fill(2));
+    expect(target.slice(80, 96)).toEqual(new Uint8Array(16).fill(3));
   });
 });

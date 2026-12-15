@@ -5,6 +5,7 @@ import {
   BACKEND_OPTIONS,
   currentBackendKey,
   formatTime,
+  isAudioEntry,
   libraryFromEntries,
   nowPlayingTitle,
   pickAdjacentIndex,
@@ -90,6 +91,25 @@ test("library retains audio-file VFS identity alongside seeded MIDI", () => {
     { file: "music/seed.mid", title: "Seed" },
     { kind: "audio", file: "/Home/Music/recording.wav", title: "recording.wav" },
   ]);
+});
+
+test("a real file's audio media type puts it in the library (a standalone app's ~/Music)", () => {
+  // Real files (sdk/system/files/internal/real-file-system.ts) carry a mime
+  // and no imported `kind`; MIDI keeps its synthesizer.
+  expect(
+    libraryFromEntries([
+      { type: "file", path: "/Home/Music/logon.wav", name: "logon.wav", mime: "audio/wav" },
+      { type: "file", path: "/Home/Music/song.mp3", name: "song.mp3", mime: "audio/mpeg" },
+      { type: "file", path: "/Home/Music/tune.mid", name: "tune.mid", mime: "audio/midi" },
+      { type: "file", path: "/Home/Music/cover.png", name: "cover.png", mime: "image/png" },
+    ]),
+  ).toEqual([
+    { kind: "audio", file: "/Home/Music/logon.wav", title: "logon.wav" },
+    { kind: "audio", file: "/Home/Music/song.mp3", title: "song.mp3" },
+    { kind: "midi", file: "/Home/Music/tune.mid", title: "tune.mid" },
+  ]);
+  expect(isAudioEntry({ mime: "audio/midi", name: "tune.mid" })).toBe(true);
+  expect(isAudioEntry({ mime: "text/plain" })).toBe(false);
 });
 
 test("saved and exported MIDI files use the VFS MIDI player, not the audio element", () => {

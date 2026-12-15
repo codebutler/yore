@@ -169,33 +169,69 @@ async function boot(mode, label, { expectInstaller = false } = {}) {
     `${label}: installer ${expectInstaller ? "ran" : "was skipped"}`,
   );
   if (expectInstaller) {
-    const durableProgress = progressToast
-      .filter({ hasText: "Saving the Linux system" })
-      .locator("progress[value]");
-    const durableProgressVisible = await durableProgress
-      .first()
-      .waitFor({ state: "visible", timeout: BOOT_TIMEOUT })
-      .then(() => true)
+    // Observe the saving toast continuously so a small preseeded-baseline delta
+    // (which can finish in a single batch and immediately transition to ready)
+    // is still recorded and never hangs waiting for a mid-flight frame.
+    await page.evaluate(() => {
+      const state = {
+        sawSaving: false,
+        sawByteProgress: false,
+        sawReady: false,
+        maxValue: 0,
+        maxTotal: 0,
+      };
+      const scan = () => {
+        for (const progress of document.querySelectorAll("progress[value]")) {
+          const toast = progress.parentElement;
+          const text = toast?.textContent ?? "";
+          if (text.includes("Saving the Linux system") && progress instanceof HTMLProgressElement) {
+            state.sawSaving = true;
+            if (progress.value > state.maxValue) state.maxValue = progress.value;
+            if (progress.max > state.maxTotal) state.maxTotal = progress.max;
+            if (progress.value > 0 && progress.max >= progress.value) {
+              state.sawByteProgress = true;
+            }
+          }
+        }
+        if ((document.body.textContent || "").includes("Linux is ready.")) {
+          state.sawReady = true;
+        }
+      };
+      const observer = new MutationObserver(scan);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      scan();
+      window.__linux177SaveProgress = {
+        state,
+        stop: () => {
+          observer.disconnect();
+        },
+      };
+    });
+    const durableProgressAdvanced = await page
+      .waitForFunction(
+        () =>
+          Boolean(
+            window.__linux177SaveProgress?.state.sawByteProgress ||
+            window.__linux177SaveProgress?.state.sawReady ||
+            window.__linux177?.error,
+          ),
+        undefined,
+        { timeout: BOOT_TIMEOUT },
+      )
+      .then(async () => {
+        const result = await page.evaluate(() => {
+          const snapshot = window.__linux177SaveProgress?.state;
+          window.__linux177SaveProgress?.stop();
+          return snapshot;
+        });
+        return Boolean(result?.sawByteProgress);
+      })
       .catch(() => false);
-    const durableProgressAdvanced = durableProgressVisible
-      ? await page
-          .waitForFunction(
-            () =>
-              Array.from(document.querySelectorAll("progress[value]")).some((progress) => {
-                const toast = progress.parentElement;
-                return (
-                  toast?.textContent.includes("Saving the Linux system") &&
-                  progress instanceof HTMLProgressElement &&
-                  progress.value > 0 &&
-                  progress.max > progress.value
-                );
-              }),
-            undefined,
-            { timeout: BOOT_TIMEOUT },
-          )
-          .then(() => true)
-          .catch(() => false)
-      : false;
     check(durableProgressAdvanced, `${label}: durable save reports advancing byte progress`);
     if (durableProgressAdvanced) await shot(`${label}-${mode}-saving`);
   }

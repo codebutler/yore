@@ -169,12 +169,6 @@ export const SEAMS = [
     adapters: [BROWSER_HOST, BUN_DESKTOP],
   },
   {
-    seam: "bindSpeechAudio",
-    module: "sdk/platform/speech.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-  },
-  {
     seam: "bindWebDocumentHost",
     module: "sdk/platform/web-document-host.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
@@ -183,13 +177,6 @@ export const SEAMS = [
 
   // YoreOS's host adapters bind these; the macOS app does not provide them
   // and leaves them unbound for the reason given.
-  {
-    seam: "bindAudioAssets",
-    module: "sdk/platform/audio-assets.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
-  },
   {
     seam: "bindAudioEnvironmentHost",
     module: "sdk/platform/web-audio.ts",
@@ -203,27 +190,6 @@ export const SEAMS = [
     owner: { yoreos: "platform", "macos-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
-  },
-  {
-    seam: "bindAudioHost",
-    module: "sdk/platform/audio-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
-    unbound: PROBED,
-  },
-  {
-    seam: "bindAudioMedia",
-    module: "sdk/platform/media.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
-  },
-  {
-    seam: "bindAudioTasks",
-    module: "sdk/platform/audio-task.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindBrowserBootPresentation",
@@ -266,6 +232,54 @@ export const SEAMS = [
     // The Mac's pasteboard, bound for an app whose code reaches the
     // clipboard (macos-app/services/clipboard.ts, chosen by the build:
     // scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+  },
+  {
+    seam: "bindAudioAssets",
+    module: "sdk/platform/audio-assets.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-assets.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+  },
+  {
+    seam: "bindAudioHost",
+    module: "sdk/platform/audio-host.ts",
+    // Bound for an app whose code reaches it (macos-app/services/sound.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BUN_DESKTOP],
+  },
+  {
+    seam: "bindAudioMedia",
+    module: "sdk/platform/media.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-media.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+  },
+  {
+    seam: "bindAudioTasks",
+    module: "sdk/platform/audio-task.ts",
+    // Bound for an app whose code reaches it (macos-app/services/audio-tasks.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BUN_DESKTOP],
+  },
+  {
+    seam: "bindRuntimeBundles",
+    module: "sdk/platform/vendors/runtime-bundle.ts",
+    // Bound for an app whose code reaches it (macos-app/services/runtime-bundles.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
+  },
+  {
+    seam: "bindSpeechAudio",
+    module: "sdk/platform/speech.ts",
+    // Bound for an app whose code reaches it (macos-app/services/speech.ts,
+    // chosen by the build: scripts/native/scriptc/standalone/service-bindings.ts).
     owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
   },
@@ -384,6 +398,13 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindModuleWorkerBlobBoot",
+    module: "sdk/platform/module-worker-boot.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    adapters: ["shell/bootstrap-workers.ts"],
+    unbound: PROBED,
+  },
+  {
     seam: "bindModuleWorkerFactory",
     module: "sdk/platform/make-worker.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
@@ -486,9 +507,10 @@ export const SEAMS = [
   {
     seam: "bindProgramDiscInstaller",
     module: "sdk/system/program/internal/disc-installer.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
+    // A packaged app installs through the Setup it carries as a companion
+    // (build-app.ts `companionApps`), over the real files' disc mounts.
+    owner: { yoreos: "shared", "macos-app": "shared" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindRealFileOperations",
@@ -496,13 +518,6 @@ export const SEAMS = [
     // The macOS root binds the Bun real file operations its files are built
     // over. YoreOS reads files through its own VFS and never binds it.
     owner: { yoreos: "unavailable", "macos-app": "platform" },
-  },
-  {
-    seam: "bindRuntimeBundles",
-    module: "sdk/platform/vendors/runtime-bundle.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: QUIET,
   },
   {
     seam: "bindSerializationHost",

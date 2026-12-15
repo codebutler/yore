@@ -32,7 +32,7 @@ import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
 import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
 import { serviceStorageHost } from "../../sdk/platform/service-storage-host.ts";
-import { createSpeechAudio } from "../../sdk/platform/speech.ts";
+import { createAudioOutput, type AudioDriver } from "../../sdk/platform/native/audio/output.ts";
 import { webDocumentHost } from "../../sdk/platform/web-document-host.ts";
 import { writeLocalStorage } from "../../sdk/platform/storage.ts";
 import {
@@ -121,6 +121,31 @@ test("a seam a host already bound makes the root refuse to boot", async () => {
   }
 });
 
+/** An audio driver with no device: streams take what is put and hold it. */
+function silentAudioDriver(): AudioDriver {
+  let next = 0;
+  const queued = new Map<number, number>();
+  return {
+    ensure() {},
+    open() {
+      queued.set(++next, 0);
+      return next;
+    },
+    format() {},
+    put(id, data) {
+      queued.set(id, (queued.get(id) ?? 0) + data.byteLength);
+    },
+    queued: (id) => queued.get(id) ?? 0,
+    gain() {},
+    readGain: () => 1,
+    flush() {},
+    close(id) {
+      queued.delete(id);
+    },
+    dispose() {},
+  };
+}
+
 test("the macOS app root binds what it provides and stubs what it does not", async () => {
   const profile = await mkdtemp(join(tmpdir(), "yore-seams-macos-"));
   const path = join(profile, "package.ts");
@@ -143,6 +168,8 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
     screen.scheduler.advance(16);
   }, 16);
   const recording = recordSeamBindings();
+  // A sound output over no device: what the sound bindings play through.
+  const output = createAudioOutput(silentAudioDriver());
   const shared = openSharedYoreStore(join(profile, "shared"), bunSqliteFileHost);
   const release = bindMacosAppPlatform(storage, ops, shared.identity);
   try {
@@ -170,11 +197,13 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
         readImage: () => Promise.resolve(null),
         writeImage: () => Promise.resolve(false),
       },
+      audio: () => output,
     });
     await session.dispose();
   } finally {
     recording.stop();
     release();
+    output.dispose();
     shared.dispose();
     clearInterval(timer);
     environment.dispose();
@@ -202,7 +231,6 @@ const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindServiceStorageHost: [
     () => serviceStorageHost().transaction("web", [], "readonly", () => Promise.resolve(null)),
   ],
-  bindSpeechAudio: [() => createSpeechAudio()],
   // An alert with Talking Alerts on (with them off the announcer is not asked).
   bindAlertAnnouncer: [
     () => {

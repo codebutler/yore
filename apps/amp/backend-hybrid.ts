@@ -64,8 +64,11 @@ const globalWithSynth = globalThis as {
   __setCatChannels?: (file: string, chans: number[] | null) => void;
 };
 
-const MAIN_SF_URL = "soundfonts/GeneralUser-GS.sf3";
-const CAT_SF_URL = "soundfonts/Meowsic-Cat.sf3";
+// Named by URL, as the vendored synth below is: a packaged app carries the
+// files its code names so (these are also the SoundFonts Amp's other
+// backends read by the same relative names, amp-model.ts BACKEND_OPTIONS).
+const MAIN_SF_URL = new URL("../../soundfonts/GeneralUser-GS.sf3", import.meta.url).href;
+const CAT_SF_URL = new URL("../../soundfonts/Meowsic-Cat.sf3", import.meta.url).href;
 const LIBFLUIDSYNTH_URL = new URL(
   "../../vendor/js-synthesizer/libfluidsynth-2.4.6-with-libsndfile.js",
   import.meta.url,

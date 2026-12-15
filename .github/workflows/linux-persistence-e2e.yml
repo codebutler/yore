@@ -35,7 +35,9 @@ concurrency:
 
 jobs:
   persistence:
-    runs-on: [self-hosted, linux, ARM64, lima]
+    # Long-running acceptance lane (timeout 180m) with a 1.75 GiB state-disk SAB
+    # plus headed Chromium/SwiftShader: needs the 8 GB heavy pool (.claude/rules/ci-workflows.md).
+    runs-on: [self-hosted, linux, ARM64, lima, heavy]
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4.2.2

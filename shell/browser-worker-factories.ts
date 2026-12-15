@@ -1,16 +1,27 @@
 import { wrenDrawingWorker } from "../sdk/wren/drawing-worker-adapter.ts";
 import { painterDrawingWorker } from "../sdk/platform/drawing/painter-worker-adapter.ts";
 import { createBrowserModuleWorker } from "../sdk/platform/browser-module-worker.ts";
+import { postCanvasToWorker } from "../sdk/platform/canvas-worker-bridge.ts";
 import { webWorker } from "../sdk/platform/web-worker.ts";
 import type { DesktopWorkerFactories } from "./desktop-worker-factories.ts";
 
 export const browserWorkerFactories: DesktopWorkerFactories = {
-  app: () =>
-    webWorker(
-      createBrowserModuleWorker(
-        new URL("../sdk/system/apps/internal/worker/app-worker.ts", import.meta.url),
-      ),
-    ),
+  app: () => {
+    const raw = createBrowserModuleWorker(
+      new URL("../sdk/system/apps/internal/worker/app-worker.ts", import.meta.url),
+    );
+    return webWorker(raw, (message, transfer) => {
+      if (
+        message.kind === "drawing-target-claimed" &&
+        message.ok &&
+        message.target.type === "canvas-worker-transfer"
+      ) {
+        postCanvasToWorker(raw, message.target, message, [...transfer]);
+      } else {
+        raw.postMessage(message, [...transfer]);
+      }
+    });
+  },
 
   wren: () =>
     wrenDrawingWorker(

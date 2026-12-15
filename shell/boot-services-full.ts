@@ -5,6 +5,7 @@ import { initAppleTalkTrigger } from "./appletalk-trigger.ts";
 import { initSmbTrigger } from "./smb-trigger.ts";
 import { installAwareness } from "./awareness.ts";
 import { readLocalStorage } from "../sdk/platform/storage.ts";
+import { audioNow, ensureAudio, readFrequencyData, readWaveData } from "../sdk/platform/audio.ts";
 import {
   onRemoteDesktopControlChange,
   remoteDesktopControlActive,
@@ -492,6 +493,18 @@ function createWorkerDesktopServices(): DesktopBootService {
             const { tone } = await import("../sdk/system/audio.ts");
             tone((opts as Parameters<typeof tone>[0] | undefined) ?? {});
           },
+          "audio.now": () => {
+            ensureAudio();
+            return audioNow();
+          },
+          "audio.spectrum": () => {
+            ensureAudio();
+            return readFrequencyData() ?? new Uint8Array(64);
+          },
+          "audio.waveform": () => {
+            ensureAudio();
+            return readWaveData() ?? new Uint8Array(2048);
+          },
           "files.openEntry": async (entry, parent) => {
             const { openEntry } = await import("../sdk/system/files/internal/file-opener.ts");
             return openEntry(
@@ -540,6 +553,11 @@ function createWorkerDesktopServices(): DesktopBootService {
                 offAvail = rd.onRemoteDesktopAvailabilityChanged(() => {
                   pushRemote(false);
                 });
+              })
+              .catch(() => undefined);
+            void ensureIdentity()
+              .then((id) => {
+                if (!disposed) emitter.pushIdentity(id.currentIdentity());
               })
               .catch(() => undefined);
             const offControl = onRemoteDesktopControlChange(() => {

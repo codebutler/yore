@@ -26,6 +26,7 @@ import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
 import type { ClipboardHost } from "../../../sdk/platform/clipboard.ts";
+import type { NativeAudioOutput } from "../../../sdk/platform/native/audio/output.ts";
 import {
   attachHostServices,
   type DockFloatHost,
@@ -96,6 +97,9 @@ export interface SingleAppHost {
    *  it too (the PDF engine). Absent where it is linked into the executable
    *  (ScriptC). */
   readonly ffiLibrary?: string;
+  /** The sound output, opened on first use (the presenting host owns and
+   *  closes it); null when the host has none. */
+  readonly audio: (() => NativeAudioOutput) | null;
   /** Fills one of the app's host services; the returned function empties it
    *  again. A service filled twice throws. */
   provide<K extends keyof SingleAppHostServices>(
@@ -111,8 +115,12 @@ export type SingleAppBinding = (
 ) => (() => void | Promise<void>) | Promise<() => void | Promise<void>>;
 
 export interface SingleAppRuntimeOptions {
-  /** The package's one app. */
+  /** The package's app: the one the session opens, quits and ends with. */
   readonly app: { id: string; manifest: AppManifest };
+  /** Apps the package carries for it, by id: one its code opens (Setup,
+   *  which installs its disc packages). They run in the same process and
+   *  quit with it. */
+  readonly companions?: Readonly<Record<string, AppManifest>>;
   readonly environment: UiEnvironment;
   /** Where windows are realized (the macOS root's NativeWindowHost). */
   readonly root: DesktopRootHost;
@@ -120,6 +128,8 @@ export interface SingleAppRuntimeOptions {
   readonly platform: DesktopRuntimeOptions["platform"];
   /** The OS clipboard a clipboard binding binds (absent: none). */
   readonly clipboard?: ClipboardHost | null;
+  /** The sound output a sound binding binds (absent: none). */
+  readonly audio?: (() => NativeAudioOutput) | null;
   /** The optional seams the app's code reaches, bound in order after the
    *  window system and app runtime, released in reverse after the app quits. */
   readonly bindings: readonly SingleAppBinding[];
@@ -313,7 +323,7 @@ export async function createSingleAppRuntime(
     releases.push(bindSeam("bindWindowMounts", () => bindWindowMounts(mounts)));
 
     const runtime = createDesktopAppRuntime({
-      catalog: { [app.id]: app.manifest },
+      catalog: { ...options.companions, [app.id]: app.manifest },
       // A packaged macOS app already runs one app in its own OS process and
       // bundles its entry directly rather than shipping separate worker scripts.
       allowAppWorkers: false,
@@ -383,6 +393,7 @@ export async function createSingleAppRuntime(
       environment,
       platform,
       clipboard: options.clipboard ?? null,
+      audio: options.audio ?? null,
       provide: (service, value) => slots.provide(service, value),
     };
     for (const bind of options.bindings) releases.push(await bind(host));

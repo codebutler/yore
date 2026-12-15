@@ -357,6 +357,16 @@ declare global {
       send: ((text: string) => void) | null;
     };
     __linux177Action?: { done: boolean; error: string };
+    __linux177SaveProgress?: {
+      state: {
+        sawSaving: boolean;
+        sawByteProgress: boolean;
+        sawReady: boolean;
+        maxValue: number;
+        maxTotal: number;
+      };
+      stop: () => void;
+    };
 
     __meshPc?: {
       vnet: typeof MeshVnet;
@@ -379,7 +389,7 @@ declare global {
     __smokeCollectShadowText?: (node: Element | ShadowRoot) => string;
     __smokeDesignText?: () => string;
     __smokeCodeText?: (label: string) => string;
-    __smokeFrames?: { paints: number; done: number };
+    __smokeFrames?: { paints: number; done: number; beforeDrag?: number };
     __timerCard?: ToolkitTypes.Window;
     __firstTimerCard?: ToolkitTypes.Window;
     __vmWin?: HTMLElement;

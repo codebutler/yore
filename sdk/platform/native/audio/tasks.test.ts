@@ -108,6 +108,23 @@ test("Bun graph renders bounded PCM, pauses exactly, resumes and disposes", asyn
     f.host.dispose();
   }
 });
+test("one pump fills the queue to its target, each block following the last", async () => {
+  const f = fixture(),
+    task = f.create();
+  try {
+    await task.call("gain", [0.25]);
+    task.setRunning(true);
+    f.host.pump();
+    const end = performance.now() + 2000;
+    while (f.bytes < 4800 * 8 && performance.now() < end) await Bun.sleep(5);
+    expect(f.bytes).toBeGreaterThanOrEqual(4800 * 8);
+    expect(f.bytes).toBeLessThanOrEqual((4800 + 2048) * 8);
+    await task.dispose();
+  } finally {
+    await f.tasks.dispose();
+    f.host.dispose();
+  }
+});
 test("disposing during initialization awaits owned worker cleanup", async () => {
   const f = fixture(),
     task = f.create({ delay: 50 });

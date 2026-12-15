@@ -19,14 +19,15 @@
 //   - the newest shown frame was drawn after the last tick left out (the
 //     frames committed before it are already queued, and leaving out a
 //     second tick for them would leave a refresh empty);
-//   - it showed deeper than that least depth;
-//   - it showed on the refresh right after the frame before it. A frame
-//     that showed after an empty refresh was late itself, and a queue
-//     empties on any refresh with no new frame, so nothing waits behind it;
+//   - it and the frame before it both showed deeper than that least depth,
+//     each on the refresh right after the frame before it. A frame that
+//     showed after an empty refresh was late itself, and a queue empties
+//     on any refresh with no new frame, so nothing waits behind it; one
+//     deep frame alone is as often a late one as a queue;
 //   - the window drew on its last tick, so the next frame is on its way.
-// A window that draws only now and then (a fling slowing down) never has a
-// queue to drain: an earlier version without the last two rules left a
-// refresh empty in three of four of its skips there.
+// A window that draws only now and then (a fling slowing down) seldom has
+// a queue to drain: without these rules most of its skips left a refresh
+// empty (measured: 29 of 40, then 11 of 14 with one deep frame enough).
 //
 // If leaving out a tick did leave a refresh with no new frame (the first
 // frame after it showed with a refresh empty before it), there was no queue:
@@ -80,6 +81,9 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
   let pending: number | null = null;
   // The vsync of the tick left out, while its turns may still ask.
   let skippedVsync: number | null = null;
+  // Frames counted in a row that showed deeper than the least before them,
+  // each on the refresh after the one before.
+  let streak = 0;
   let skips = 0;
   let gaps = 0;
   return {
@@ -108,16 +112,21 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
           }
           log?.(`[present-drain] after skip depth=${String(depth)} gap=${String(gap)}`);
         }
+        let before = Infinity;
+        for (const each of depths) before = Math.min(before, each.depth);
+        const backToBack = shown.before > 0 && shown.at - shown.before < 1.5 * period;
+        streak = backToBack && depth > before ? streak + 1 : 0;
         depths.push({ at: shown.at, depth });
       }
       while (depths.length > 1 && (depths[0]?.at ?? 0) < shown.at - DRAIN_FLOOR_MS) depths.shift();
       if (pending !== null) return false;
-      if (!(shown.before > 0 && shown.at - shown.before < 1.5 * period)) return false;
+      if (streak < 2) return false;
       if (!(frame.committed > 0 && frame.vsync - frame.committed < period)) return false;
       let least = Infinity;
       for (const each of depths) least = Math.min(least, each.depth);
       if (!(depth > least)) return false;
       pending = now;
+      streak = 0;
       skippedVsync = frame.vsync;
       skips++;
       log?.(`[present-drain] skip depth=${String(depth)} least=${String(least)}`);

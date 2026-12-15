@@ -54,7 +54,8 @@ test("a frame shown a refresh late is drained: one tick left out, no refresh lef
 
 test("several slips: each is drained by one tick", () => {
   const run = display((n) => (n % 120 === 60 ? 4 : 3));
-  expect(run.depths.slice(-50).every((d) => d === 3)).toBe(true);
+  // The last slip (frame 540) is drained by frame 546.
+  expect(run.depths.slice(-40).every((d) => d === 3)).toBe(true);
   expect(run.skipped).toBe(run.stats.skips);
   expect(run.stats.gaps).toBe(0);
   // One skip per slip (frames 60, 180, 300, 420, 540 when not shifted by skips).
@@ -74,14 +75,16 @@ test("frames that show deeper on their own (drawn late in the refresh) are left 
 test("a held resize frame is never left out", () => {
   const drain = createPresentDrain();
   const base = { vsync: 1000, target: 1000 + P, committed: 995, held: false };
-  // A shallow frame, then a deep one: the next ask would skip.
+  // A shallow frame, then two deep ones: the next ask would skip.
   expect(
     drain.skip(
       { ...base, shown: { committed: 900, vsync: 899, at: 899 + 3 * P, before: 0 } },
       1000,
     ),
   ).toBe(false);
-  const deep = { committed: 950, vsync: 949, at: 949 + 4 * P, before: 949 + 3 * P };
+  const first = { committed: 940, vsync: 940 - P, at: 940 + 3 * P, before: 940 + 2 * P };
+  expect(drain.skip({ ...base, shown: first }, 1000)).toBe(false);
+  const deep = { committed: 950, vsync: 940, at: 940 + 4 * P, before: 940 + 3 * P };
   expect(drain.skip({ ...base, held: true, shown: deep }, 1000)).toBe(false);
   expect(drain.skip({ ...base, shown: deep }, 1000)).toBe(true);
 });
@@ -139,16 +142,15 @@ test("the least depth is the recent one", () => {
   const later = 1000 + DRAIN_FLOOR_MS + 100;
   expect(ask(later, 3)).toBe(false);
   expect(ask(later + P, 3)).toBe(false);
-  // The control: within the window, the same frame is left out.
+  expect(ask(later + 2 * P, 3)).toBe(false);
+  // The control: within the window, the same frames are left out.
   const control = asker();
   expect(control(1000, 2)).toBe(false);
-  expect(control(1000 + P, 3)).toBe(true);
+  expect(control(1000 + P, 3)).toBe(false);
+  expect(control(1000 + 2 * P, 3)).toBe(true);
 });
 
 test("every ask in the vsync of a tick left out leaves it out, counted once", () => {
-  const ask = asker();
-  expect(ask(1000, 3)).toBe(false);
-  expect(ask(1000 + P, 4)).toBe(true);
   // A second turn in that vsync: still out, one skip.
   const drain = createPresentDrain();
   const frame = (vsync: number, at: number, depth: number, committed: number): DrainFrame => ({
@@ -159,26 +161,35 @@ test("every ask in the vsync of a tick left out leaves it out, counted once", ()
     shown: { committed, vsync: at - depth * P, at, before: at - P },
   });
   expect(drain.skip(frame(1000, 1000, 3, 900), 1001)).toBe(false);
-  expect(drain.skip(frame(1000 + P, 1000 + P, 4, 910), 1001 + P)).toBe(true);
-  expect(drain.skip(frame(1000 + P, 1000 + P, 4, 910), 1005 + P)).toBe(true);
+  expect(drain.skip(frame(1000 + P, 1000 + P, 4, 910), 1001 + P)).toBe(false);
+  expect(drain.skip(frame(1000 + 2 * P, 1000 + 2 * P, 4, 920), 1001 + 2 * P)).toBe(true);
+  expect(drain.skip(frame(1000 + 2 * P, 1000 + 2 * P, 4, 920), 1005 + 2 * P)).toBe(true);
   expect(drain.stats().skips).toBe(1);
   // The next vsync draws.
-  expect(drain.skip(frame(1000 + 2 * P, 1000 + P, 4, 910), 1001 + 2 * P)).toBe(false);
+  expect(drain.skip(frame(1000 + 3 * P, 1000 + 2 * P, 4, 920), 1001 + 3 * P)).toBe(false);
 });
 
-test("a deeper frame after an empty refresh, or a window that has stopped drawing, is left alone", () => {
+test("one deep frame, deep frames after an empty refresh, or a window that has stopped drawing: left alone", () => {
+  // One deep frame alone: as often late itself as queued.
+  const one = asker();
+  expect(one(1000, 3)).toBe(false);
+  expect(one(1000 + P, 4)).toBe(false);
+  expect(one(1000 + 2 * P, 3)).toBe(false);
   // Shown after an empty refresh: it was late itself, nothing queued behind it.
   const gap = asker();
   expect(gap(1000, 3)).toBe(false);
-  expect(gap(1000 + P, 4, { back: false })).toBe(false);
+  expect(gap(1000 + P, 4)).toBe(false);
+  expect(gap(1000 + 3 * P, 4, { back: false })).toBe(false);
   // The window did not draw on its last tick: no next frame is coming.
   const idle = asker();
   expect(idle(1000, 3)).toBe(false);
-  expect(idle(1000 + P, 4, { drewAgo: 1.5 * P })).toBe(false);
-  // Both, and it is left out.
+  expect(idle(1000 + P, 4)).toBe(false);
+  expect(idle(1000 + 2 * P, 4, { drewAgo: 1.5 * P })).toBe(false);
+  // Two deep frames back to back while drawing: left out.
   const both = asker();
   expect(both(1000, 3)).toBe(false);
-  expect(both(1000 + P, 4)).toBe(true);
+  expect(both(1000 + P, 4)).toBe(false);
+  expect(both(1000 + 2 * P, 4)).toBe(true);
 });
 
 test("a window drawing every other refresh is never left out", () => {

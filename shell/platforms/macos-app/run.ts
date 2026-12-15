@@ -60,8 +60,7 @@ export interface PackagedAppPlatform {
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
   /** Starts a painter worker, for a canvas's painter program
    *  (`canvasPainterWorker`), where the toolchain built one for the app's
-   *  programs; without it, starting one fails saying the host is
-   *  unavailable. */
+   *  programs; without it, starting one fails saying so (`noPainterWorker`). */
   painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
   /** Binds a Wrench package's Wren VMs to their workers (`wren.ts`'s
    *  bindPackagedWren) and returns their release; none for a native app. */
@@ -113,6 +112,16 @@ export async function runPackagedAppOn(
   }
 }
 
+/** The painter worker of a build that has none (a ScriptC build: the Bun
+ *  build compiles the app's painter programs into one, and ScriptC's
+ *  equivalent is not built yet): starting it fails, saying why. */
+function noPainterWorker(): never {
+  throw new Error(
+    "This app was built with no painter worker, so a canvas's painter program cannot start: " +
+      "a ScriptC build compiles none in yet (build the app with --bun)",
+  );
+}
+
 /** Runs `present` over the native library `native` opens, with the app's
  *  workers bound: the editor's bidi worker, the painter worker where the
  *  toolchain built one, and a Wrench package's Wren workers (both
@@ -137,7 +146,7 @@ export async function withPackagedWorkers<Native extends { dispose(): void }>(
 ): Promise<void> {
   const stopBidi = services.bidi.bind(() => nodeWorker(workers.bidi()));
   try {
-    const stopPainters = workers.painter ? services.painter.bind(workers.painter) : null;
+    const stopPainters = services.painter.bind(workers.painter ?? noPainterWorker);
     try {
       const stopWren = workers.wren?.() ?? null;
       try {
@@ -146,7 +155,7 @@ export async function withPackagedWorkers<Native extends { dispose(): void }>(
           await present(library);
         } finally {
           try {
-            await Promise.all([stopWren?.(), stopPainters?.()]);
+            await Promise.all([stopWren?.(), stopPainters()]);
           } finally {
             library.dispose();
           }
@@ -156,7 +165,7 @@ export async function withPackagedWorkers<Native extends { dispose(): void }>(
         await stopWren?.();
       }
     } finally {
-      await stopPainters?.();
+      await stopPainters();
     }
   } finally {
     await stopBidi();

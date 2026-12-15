@@ -498,6 +498,15 @@ export const CREDITS = {
     url: "https://github.com/donmccurdy/zstddec",
     licenseFiles: ["vendor/gecko/LICENSE.zstddec"],
   },
+  fzstd: {
+    name: "fzstd",
+    version: "0.1.1",
+    description: "Pure JavaScript Zstandard decompression for lazy Nix store NAR materialization.",
+    license: "MIT",
+    copyright: "Copyright (c) 2021 Arjun Barrett",
+    url: "https://github.com/101arrowz/fzstd",
+    licenseFiles: ["vendor/fzstd/LICENSE"],
+  },
 
   // ── Terminal & Shell Tools ───────────────────────────────────────────
   ghostty: {

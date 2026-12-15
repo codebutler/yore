@@ -1331,7 +1331,7 @@ class BootGenerationValidationError extends Error {}
 function assertBootGeneration(
   generation: number,
   mirror: BootMirror | null,
-  expected: { mode: "mmu" | "nommu"; kernelAbi: number; minKernelAbi?: number },
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
 ): asserts mirror is BootMirror & {
   manifest: BootMirrorManifest & { generation: number };
 } {
@@ -1347,12 +1347,7 @@ function assertBootGeneration(
     throw new BootGenerationValidationError(
       `Linux generation ${String(generation)} uses a different memory mode.`,
     );
-  const minKernelAbi = expected.minKernelAbi ?? expected.kernelAbi;
-  if (
-    typeof mirror.manifest.kernelAbi !== "number" ||
-    mirror.manifest.kernelAbi < minKernelAbi ||
-    mirror.manifest.kernelAbi > expected.kernelAbi
-  )
+  if (mirror.manifest.kernelAbi !== expected.kernelAbi)
     throw new BootGenerationValidationError(
       `Linux generation ${String(generation)} requires a different engine ABI.`,
     );
@@ -1368,7 +1363,7 @@ function assertBootGeneration(
 /** Select a retained generation and synchronize this mode's boot/current + state. */
 export async function selectBootGeneration(
   generation: number,
-  expected: { mode: "mmu" | "nommu"; kernelAbi: number; minKernelAbi?: number },
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
   v?: LinuxStoreVfs,
 ): Promise<BootMirrorManifest & { generation: number }> {
   const vfs = await vfsOf(v);
@@ -1391,7 +1386,7 @@ export async function selectBootGeneration(
 
 /** Select the newest retained generation older than this mode's boot/current. */
 export async function rollbackBootGeneration(
-  expected: { mode: "mmu" | "nommu"; kernelAbi: number; minKernelAbi?: number },
+  expected: { mode: "mmu" | "nommu"; kernelAbi: number },
   v?: LinuxStoreVfs,
 ): Promise<BootMirrorManifest & { generation: number }> {
   const current = await loadBootMirror(v, expected.mode);

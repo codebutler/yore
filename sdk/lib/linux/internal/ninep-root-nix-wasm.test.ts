@@ -47,7 +47,6 @@ import {
 import { createKernelService } from "../../linux.ts";
 import {
   ImageTooOldError,
-  MIN_SUPPORTED_IMAGE_ABI,
   NINEP_ROOT_MIN_ENGINE_ABI,
 } from "../../../system/packages/internal/linux-channel.ts";
 import {
@@ -881,7 +880,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
       },
       _ensureLinuxImage: (deps) => {
         requestedMinAbis.push(deps?.minAbi);
-        return Promise.resolve(makeFakeImage({ imageAbi: MIN_SUPPORTED_IMAGE_ABI }));
+        return Promise.resolve(makeFakeImage({ imageAbi: NINEP_ROOT_MIN_ENGINE_ABI - 1 }));
       },
       _bootNixSystem: () => {
         bootCalled = true;

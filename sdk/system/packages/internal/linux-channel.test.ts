@@ -2,10 +2,8 @@ import { fixturePromise } from "../../../std/testing/promise.ts";
 import { beforeAll, afterAll, test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
-  MIN_SUPPORTED_IMAGE_ABI,
   NINEP_ROOT_MIN_ENGINE_ABI,
   checkImageAbi,
-  isSupportedImageAbi,
   resolveLinuxChannel,
   ensureLinuxImage,
   EngineTooOldError,
@@ -321,11 +319,12 @@ test("ensureLinuxImage throws EngineTooOldError when image ABI > ENGINE_ABI (Yor
   }
 });
 
-test("ensureLinuxImage throws ImageTooOldError when image ABI < MIN_SUPPORTED_IMAGE_ABI (image behind)", async () => {
-  // An image older than the supported backward-compat floor (ABI 13 on engine ABI 15).
+test("ensureLinuxImage throws ImageTooOldError when image ABI < ENGINE_ABI (image behind)", async () => {
+  // An image older than this build's ENGINE_ABI (e.g. ABI 14 on engine ABI 15)
+  // is rejected before download.
   {
     const error = await ensureLinuxImage({
-      _resolve: resolveWith(MIN_SUPPORTED_IMAGE_ABI - 1),
+      _resolve: resolveWith(ENGINE_ABI - 1),
       vfs: minimalVfs(),
     }).then(
       () => undefined,
@@ -333,70 +332,18 @@ test("ensureLinuxImage throws ImageTooOldError when image ABI < MIN_SUPPORTED_IM
     );
     expect(error).toBeInstanceOf(ImageTooOldError);
   }
-});
-
-test("ensureLinuxImage accepts ABI 14 for standard boot and rejects it when 9P root requires ABI 15", async () => {
-  const written: Partial<Record<string, { type: string; blob: Blob }>> = {};
-  const fakeVfs = {
-    stat: (p: string) => {
-      return fixturePromise(() => {
-        if (p.endsWith("linux.iso")) return { id: "x", pkgVersion: 9, size: 10 };
-        if (
-          p === "/Home/Library/packages/Discs" ||
-          p === "/Home" ||
-          p === "/Home/Library" ||
-          p === "/Home/Library/packages"
-        )
-          return {};
-        if (p.endsWith("linux.channel.json")) return { id: "sc" };
-        return null;
-      });
-    },
-    readBlob: (p: string) => fixturePromise(() => legacyImageMember(p, MIN_SUPPORTED_IMAGE_ABI)),
-    write: (p: string, rec: { type: string; blob: Blob }) => {
-      return fixturePromise(() => {
-        written[p] = rec;
-      });
-    },
-    mkdir: async () => {},
-  };
-  const fakeInstaller = {
-    installerUI: () => ({
-      begin: () => fixturePromise(() => ({ signal: new AbortController().signal })),
-      progress: () => {},
-      finish: async () => {},
-      fail: () => fixturePromise(() => "cancel"),
-      confirmUpdate: () => fixturePromise(() => "keep"),
-      close: () => {},
-    }),
-  };
-
-  // Standard (non-9P-root) boot accepts ABI 14 and records its actual ABI.
-  const result = await ensureLinuxImage({
-    _resolve: resolveWith(MIN_SUPPORTED_IMAGE_ABI),
-    vfs: fakeVfs,
-    mountIso: () => fixturePromise(() => "/Discs/Linux System"),
-    ejectBySourceId: () => false,
-    verify: () => fixturePromise(() => true),
-    installer: fakeInstaller,
-  });
-  expect(result.imageAbi).toBe(MIN_SUPPORTED_IMAGE_ABI);
-  const sidecar = written["/Home/Library/packages/Discs/linux.channel.json"];
-  if (sidecar === undefined) throw new Error("Linux ABI sidecar was not written");
-  expect(JSON.parse(await sidecar.blob.text())).toMatchObject({
-    minEngine: MIN_SUPPORTED_IMAGE_ABI,
-  });
-
-  // Opt-in 9P root requires ABI 15 and rejects ABI 14 before download.
-  const ninepError = await ensureLinuxImage({
-    minAbi: NINEP_ROOT_MIN_ENGINE_ABI,
-    _resolve: resolveWith(MIN_SUPPORTED_IMAGE_ABI),
-    vfs: minimalVfs(),
-  }).then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  expect(ninepError).toBeInstanceOf(ImageTooOldError);
+  // Opt-in 9P root also enforces NINEP_ROOT_MIN_ENGINE_ABI (15).
+  {
+    const error = await ensureLinuxImage({
+      minAbi: NINEP_ROOT_MIN_ENGINE_ABI,
+      _resolve: resolveWith(NINEP_ROOT_MIN_ENGINE_ABI - 1),
+      vfs: minimalVfs(),
+    }).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(ImageTooOldError);
+  }
 });
 
 test("ensureLinuxImage: exact ABI match boots and persists the image ABI to the sidecar", async () => {
@@ -669,12 +616,9 @@ test.each([
 
 // checkImageAbi — the shared engine↔image ABI guard (#401): the boot path and the
 // registry row's install-time preflight both go through it.
-test("checkImageAbi: accepts [MIN_SUPPORTED_IMAGE_ABI, ENGINE_ABI], rejects out-of-range, and enforces 9P root minAbi", () => {
-  expect(MIN_SUPPORTED_IMAGE_ABI).toBe(14);
+test("checkImageAbi: requires exact ENGINE_ABI match and enforces 9P root minAbi", () => {
+  expect(ENGINE_ABI).toBe(15);
   expect(NINEP_ROOT_MIN_ENGINE_ABI).toBe(15);
-  expect(() => {
-    checkImageAbi(MIN_SUPPORTED_IMAGE_ABI);
-  }).not.toThrow();
   expect(() => {
     checkImageAbi(ENGINE_ABI);
   }).not.toThrow();
@@ -682,21 +626,14 @@ test("checkImageAbi: accepts [MIN_SUPPORTED_IMAGE_ABI, ENGINE_ABI], rejects out-
     checkImageAbi(ENGINE_ABI + 1);
   }).toThrow(EngineTooOldError);
   expect(() => {
-    checkImageAbi(MIN_SUPPORTED_IMAGE_ABI - 1);
+    checkImageAbi(ENGINE_ABI - 1);
   }).toThrow(ImageTooOldError);
-  // Opt-in 9P root requires ABI 15; ABI 14 must be rejected.
   expect(() => {
-    checkImageAbi(MIN_SUPPORTED_IMAGE_ABI, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI });
+    checkImageAbi(NINEP_ROOT_MIN_ENGINE_ABI - 1, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI });
   }).toThrow(ImageTooOldError);
   expect(() => {
     checkImageAbi(NINEP_ROOT_MIN_ENGINE_ABI, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI });
   }).not.toThrow();
-  expect(isSupportedImageAbi(13)).toBe(false);
-  expect(isSupportedImageAbi(14)).toBe(true);
-  expect(isSupportedImageAbi(15)).toBe(true);
-  expect(isSupportedImageAbi(16)).toBe(false);
-  expect(isSupportedImageAbi(14, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI })).toBe(false);
-  expect(isSupportedImageAbi(15, { minAbi: NINEP_ROOT_MIN_ENGINE_ABI })).toBe(true);
 });
 
 test("the linux registry row's preflight runs the ABI guard on entry.minEngine (#401)", async () => {
@@ -707,13 +644,7 @@ test("the linux registry row's preflight runs the ABI guard on entry.minEngine (
     const completed = await row.preflight({ ...row }).then(() => true);
     expect(completed).toBe(true);
   }
-  // Supported ABIs (14 and 15) → pass; out-of-range → guard error surfaces pre-download.
-  {
-    const completed = await row
-      .preflight({ ...row, minEngine: MIN_SUPPORTED_IMAGE_ABI })
-      .then(() => true);
-    expect(completed).toBe(true);
-  }
+  // Exact ABI match → pass; higher or lower → guard error surfaces pre-download.
   {
     const completed = await row.preflight({ ...row, minEngine: ENGINE_ABI }).then(() => true);
     expect(completed).toBe(true);
@@ -726,7 +657,7 @@ test("the linux registry row's preflight runs the ABI guard on entry.minEngine (
     expect(error).toBeInstanceOf(EngineTooOldError);
   }
   {
-    const error = await row.preflight({ ...row, minEngine: MIN_SUPPORTED_IMAGE_ABI - 1 }).then(
+    const error = await row.preflight({ ...row, minEngine: ENGINE_ABI - 1 }).then(
       () => undefined,
       (reason: unknown) => reason,
     );

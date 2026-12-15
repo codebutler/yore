@@ -52,6 +52,7 @@
     "mdn-data": "2.27.1",
     "source-map-js": "1.2.1",
     "entities": "6.0.0",
+    "fzstd": "0.1.1",
     "html2canvas": "1.4.1",
     "jspdf": "2.5.2",
     "marked": "18.0.4",

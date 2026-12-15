@@ -35,11 +35,9 @@ import { mount as mountBackend } from "../system/files/internal/mount-table.ts";
 import * as vnet from "../system/vnet.ts";
 import { wrapNetForDebug } from "./linux/internal/net-debug.ts";
 import {
-  MIN_SUPPORTED_IMAGE_ABI,
   NINEP_ROOT_MIN_ENGINE_ABI,
   checkImageAbi,
   ensureLinuxImage,
-  isSupportedImageAbi,
 } from "../system/packages/internal/linux-channel.ts";
 import { readLocalStorage } from "../platform/storage.ts";
 import {
@@ -438,8 +436,8 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       // writable delta to a different ext2 baseline.
       const ensureImage = opts._ensureLinuxImage ?? ensureLinuxImage;
       const requiredMinAbi = ninepRootCfg.enabled
-        ? NINEP_ROOT_MIN_ENGINE_ABI
-        : MIN_SUPPORTED_IMAGE_ABI;
+        ? Math.max(ENGINE_ABI, NINEP_ROOT_MIN_ENGINE_ABI)
+        : ENGINE_ABI;
       const img = await ensureImage({ mode, pinnedSource: state?.base, minAbi: requiredMinAbi });
       const resolvedImageAbi = img.imageAbi ?? img.stateBaseline?.source.minEngine;
       if (resolvedImageAbi != null) {
@@ -574,7 +572,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           mirror &&
           state.installed &&
           mirrorMode === mode &&
-          isSupportedImageAbi(mirror.manifest?.kernelAbi) &&
+          mirror.manifest?.kernelAbi === ENGINE_ABI &&
           Number.isInteger(mirror.manifest.generation) &&
           (mirror.manifest.generation as number) >= 1
         ) {
@@ -596,7 +594,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
           mirror.manifest.mode === mode &&
           mirror.manifest.generation === state.generation &&
           mirror.manifest.system === state.systemPath &&
-          isSupportedImageAbi(mirror.manifest.kernelAbi);
+          mirror.manifest.kernelAbi === ENGINE_ABI;
         // The current MMU guest blocks init while it copies 50+ MiB back over
         // software-MMU 9P, even though this host already owns those boot blobs.
         // Hide only the boot export directory during startup. Reveal it at the
@@ -907,8 +905,7 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
         current?.installed &&
         current.bootMode === mode &&
         current.generation === manifest.generation &&
-        current.kernelAbi === manifest.kernelAbi &&
-        isSupportedImageAbi(current.kernelAbi) &&
+        current.kernelAbi === ENGINE_ABI &&
         current.systemPath === manifest.system;
       if (
         currentMatches &&
@@ -941,14 +938,13 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
     // archiving the 50+ MiB boot blobs is deliberately outside the critical
     // disk+metadata transaction below.
     const manifest = await guestBootExportManifest(mode);
-    if (!manifest || !isSupportedImageAbi(manifest.kernelAbi) || manifest.mode !== mode)
-      return null;
+    if (!manifest || manifest.kernelAbi !== ENGINE_ABI || manifest.mode !== mode) return null;
     const current = await loadLinuxState(undefined, mode);
     if (
       current?.installed &&
       current.bootMode === mode &&
       current.generation === manifest.generation &&
-      current.kernelAbi === manifest.kernelAbi &&
+      current.kernelAbi === ENGINE_ABI &&
       current.systemPath === manifest.system
     ) {
       stateDiskInstalled = true;
@@ -1311,7 +1307,6 @@ export function createKernelService(opts: KernelServiceOptions = {}) {
       return await rollbackBootGeneration({
         mode: opts.mode?.() ?? "mmu",
         kernelAbi: ENGINE_ABI,
-        minKernelAbi: MIN_SUPPORTED_IMAGE_ABI,
       });
     } finally {
       try {

@@ -1,4 +1,5 @@
 /** @import { NixWasmMode } from "../../sdk/lib/linux/internal/mode.ts" */
+/** @import { Page } from "playwright" */
 // Production-backed acceptance for nix-wasm#177.
 //
 // This deliberately drives the real Linux application and the live dual-mode
@@ -36,7 +37,6 @@ const browser = await chromium.launch({
 const context = await browser.newContext({
   viewport: { width: 1280, height: 800 },
 });
-const page = await context.newPage();
 /** @type {string[]} */
 const pageErrors = [];
 /** @type {string[]} */
@@ -44,16 +44,23 @@ const consoleErrors = [];
 /** @type {{mode:NixWasmMode,label:string,installer:boolean,durationMs:number}[]} */
 const bootTimings = [];
 let currentStep = "startup";
-page.on("pageerror", (error) => pageErrors.push(error.message));
-page.on("console", (message) => {
-  if (message.type() === "error") consoleErrors.push(`${currentStep}: ${message.text()}`);
-});
 
-await page.addInitScript(() => {
+await context.addInitScript(() => {
   localStorage.setItem("yore.boot.mobileWarningDismissed", "1");
   localStorage.setItem("yore.term.defaults", JSON.stringify({ shell: "linux" }));
   localStorage.setItem("yore.terminal.backend", "xterm");
 });
+
+/** @param {Page} target */
+function attachPageListeners(target) {
+  target.on("pageerror", (error) => pageErrors.push(error.message));
+  target.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(`${currentStep}: ${message.text()}`);
+  });
+}
+
+let page = await context.newPage();
+attachPageListeners(page);
 
 let failures = 0;
 /** @param {unknown} condition @param {string} label @param {string} [detail] */
@@ -93,10 +100,24 @@ async function waitForDesktop() {
 }
 
 async function loadDesktop() {
-  await page.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
+  await page.goto(`${BASE}/?user=${USER}&saver=0&welcome=0&mocknet=1`, {
     waitUntil: "domcontentloaded",
   });
   await waitForDesktop();
+}
+
+/**
+ * Navigate away (firing `pagehide`, matching a raw reload) and replace the
+ * Playwright page so Chromium tears down the outgoing renderer process and
+ * releases its Wasm/SharedArrayBuffer memory before the next VM boots (see
+ * `.claude/rules/ci-workflows.md`).
+ */
+async function reloadFreshPage() {
+  await page.goto("about:blank", { waitUntil: "load" }).catch(() => {});
+  await page.close().catch(() => {});
+  page = await context.newPage();
+  attachPageListeners(page);
+  await loadDesktop();
 }
 
 /** @param {NixWasmMode} mode */
@@ -104,8 +125,7 @@ async function setMode(mode) {
   await page.evaluate((value) => {
     localStorage.setItem("yore.linux.mode", value);
   }, mode);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await waitForDesktop();
+  await reloadFreshPage();
 }
 
 async function beginConsole() {
@@ -285,7 +305,9 @@ async function runGuest(command, marker, timeout = COMMAND_TIMEOUT) {
       { timeout },
     );
   } catch (error) {
-    const output = await page.evaluate((offset) => window.__linux177.text.slice(offset), start);
+    const output = await page
+      .evaluate((offset) => window.__linux177.text.slice(offset), start)
+      .catch(() => "(page unavailable)");
     throw new Error(
       `${error instanceof Error ? error.message : String(error)}\nGuest output:\n${output.slice(-16_000)}`,
       { cause: error },
@@ -297,7 +319,7 @@ async function runGuest(command, marker, timeout = COMMAND_TIMEOUT) {
 async function proveSecondTabLocked() {
   const contender = await context.newPage();
   try {
-    await contender.goto(`${BASE}/?user=${USER}&saver=0&welcome=0`, {
+    await contender.goto(`${BASE}/?user=${USER}&saver=0&welcome=0&mocknet=1`, {
       waitUntil: "domcontentloaded",
     });
     await contender.getByRole("button", { name: "Use this tab instead" }).waitFor();
@@ -381,11 +403,12 @@ async function proveMode(mode) {
   );
   check((await guestGeneration("1")) === "1", `${upper}: fresh install is generation 1`);
 
-  // This is intentionally a raw browser reload, not an awaited Linux shutdown.
-  // pagehide is the only lifecycle hook available in the user sequence, and
-  // the next page must never observe installed metadata without its disk.
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await waitForDesktop();
+  // This is intentionally a raw browser navigation/reload, not an awaited Linux
+  // shutdown. `pagehide` is the only lifecycle hook available in the user
+  // sequence, and the next page must never observe installed metadata without
+  // its disk. Replacing the page after navigating away lets Chromium free the
+  // old renderer's Wasm/SAB memory before the next cold boot.
+  await reloadFreshPage();
 
   let durable = await state(mode);
   check(durable.metadata?.installed, `${upper}: installed state is durable`);
@@ -430,16 +453,14 @@ async function proveMode(mode) {
   durable = await state(mode);
   check(durable.manifest?.generation === 2, `${upper}: host archived generation 2`);
 
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await waitForDesktop();
+  await reloadFreshPage();
   await boot(mode, `${mode}-generation-2`, { expectInstaller: false });
   check((await guestGeneration("2")) === "2", `${upper}: cold boot selected generation 2`);
 
   await confirmAction("rollbackLinux", "Shut Down & Roll Back");
   durable = await state(mode);
   check(durable.manifest?.generation === 1, `${upper}: host rollback selected generation 1`);
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await waitForDesktop();
+  await reloadFreshPage();
   await boot(mode, `${mode}-rolled-back`, { expectInstaller: false });
   check((await guestGeneration("1")) === "1", `${upper}: guest profile followed host rollback`);
   await shutdown();

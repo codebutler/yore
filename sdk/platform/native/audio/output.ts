@@ -46,6 +46,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   }, now);
   const tones = new Set<() => void>();
   const consumers = new Set<() => void>();
+  // Told when the output goes from no players to one: a host with no loop
+  // of its own starts pumping then (pacer.ts).
+  const busyListeners = new Set<() => void>();
   function alive() {
     if (disposed) throw new Error("Native audio disposed");
   }
@@ -70,6 +73,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
     let closed = false;
     const owner = { handle: 0, rate: 0, channels: 0, history: new AudioHistory(), close };
     players.add(owner);
+    if (players.size === 1) for (const listener of busyListeners) listener();
     function close() {
       if (closed) return;
       closed = true;
@@ -189,6 +193,9 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
   const host: Omit<AudioHost, "createPlayer"> & {
     createPlayer: () => ReturnType<typeof createPlayer>;
     subscribe(callback: () => void): () => void;
+    /** Calls `callback` whenever the output goes from no players to one;
+     *  `resources` is 0 again once every player has closed. */
+    whenBusy(callback: () => void): () => void;
     pump(): void;
     dispose(): void;
     readonly resources: number;
@@ -202,6 +209,13 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       consumers.add(callback);
       return () => {
         consumers.delete(callback);
+      };
+    },
+    whenBusy(callback) {
+      alive();
+      busyListeners.add(callback);
+      return () => {
+        busyListeners.delete(callback);
       };
     },
     playPcm,
@@ -250,6 +264,7 @@ export function createAudioOutput(driver: AudioDriver, now = () => performance.n
       disposed = true;
       tones.clear();
       consumers.clear();
+      busyListeners.clear();
       const failures: unknown[] = [];
       for (const player of players) {
         try {

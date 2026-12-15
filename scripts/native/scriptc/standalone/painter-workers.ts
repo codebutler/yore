@@ -15,11 +15,21 @@
 // sdk/lib/toy-shell.ts), whose caller is then read the same way.
 
 import { readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join } from "node:path";
 import ts from "typescript-api";
-import { inspectImportGraph } from "../../../renderer/import-graph.mjs";
 import { repository } from "./build.ts";
-import { modulePath } from "./painter-program-path.ts";
+import {
+  bare,
+  chainRoot,
+  constInitializers,
+  MODULE,
+  parameterOwner,
+  place,
+  relativeModuleUrl,
+  trusted,
+  urlsIn,
+  valueGraph,
+} from "./module-urls.ts";
 
 /** What a painter worker's program reaches: the app's API, or the runtime
  *  service a platform worker serves through directly. */
@@ -36,109 +46,18 @@ const STARTS: Readonly<Record<string, number>> = {
   "#painterWorker": 0,
 };
 
-const MODULE = /\.(?:[cm]?[jt]s|tsx)$/;
-
-const trusted = (name: string) =>
-  name.startsWith("vendor/") || name.includes("node_modules/") || name.startsWith("../");
-
-/** The repo-relative files `entries` reach through value imports, and
- *  where the graph could not be read. A built-in module (`node:fs`) holds
- *  no app code, so it is no gap. */
-function valueGraph(entries: readonly string[], root: string) {
-  const graph = inspectImportGraph({
-    root,
-    entries: [...entries],
-    traverseTypeOnly: false,
-    trusted,
-  });
-  return {
-    files: graph.files.map((file) => file.replaceAll("\\", "/")),
-    failures: graph.failures.filter(
-      (failure) => !/: unresolved dependency (?:node|bun):\S+$/.test(failure),
-    ),
-  };
-}
-
-/** `new URL("<relative>", import.meta.url)`'s literal, or null. */
-function relativeModuleUrl(node: ts.Node): string | null {
-  if (
-    !ts.isNewExpression(node) ||
-    !ts.isIdentifier(node.expression) ||
-    node.expression.text !== "URL" ||
-    node.arguments?.length !== 2
-  )
-    return null;
-  const [path, base] = node.arguments;
-  if (
-    !path ||
-    !base ||
-    !ts.isStringLiteralLike(path) ||
-    !path.text.startsWith(".") ||
-    !ts.isPropertyAccessExpression(base) ||
-    !ts.isMetaProperty(base.expression) ||
-    base.expression.keywordToken !== ts.SyntaxKind.ImportKeyword ||
-    base.name.text !== "url"
-  )
-    return null;
-  return path.text;
-}
-
-const repoPath = (file: string, url: string, root: string) =>
-  relative(root, resolve(root, dirname(file), modulePath(url))).replaceAll("\\", "/");
-
 /** The modules `file` names with `new URL("<relative>", import.meta.url)`,
  *  repo-relative and without a query (TypeScript and JavaScript modules
  *  only). */
 export function moduleUrlsIn(file: string, source: string, root = repository): string[] {
-  if (!source.includes("import.meta")) return [];
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const found: string[] = [];
-  const visit = (node: ts.Node) => {
-    const url = relativeModuleUrl(node);
-    if (url !== null && MODULE.test(modulePath(url))) found.push(repoPath(file, url, root));
-    ts.forEachChild(node, visit);
-  };
-  visit(tree);
-  return found;
+  return urlsIn(file, source, root).modules;
 }
 
-/** The expression an argument is, without parentheses or type assertions. */
-function bare(node: ts.Expression): ts.Expression {
-  let current = node;
-  for (;;) {
-    if (ts.isParenthesizedExpression(current)) current = current.expression;
-    else if (ts.isAsExpression(current) || ts.isSatisfiesExpression(current))
-      current = current.expression;
-    else if (ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current))
-      current = current.expression;
-    else return current;
-  }
-}
-
-/** The names a function's parameters bind, destructured ones included. */
-function parameterNames(fn: ts.SignatureDeclaration): Set<string> {
-  const names = new Set<string>();
-  const add = (name: ts.BindingName) => {
-    if (ts.isIdentifier(name)) names.add(name.text);
-    else
-      for (const element of name.elements) if (!ts.isOmittedExpression(element)) add(element.name);
-  };
-  for (const parameter of fn.parameters) add(parameter.name);
-  return names;
-}
-
-/** Whether `name`, used at `at`, is a parameter of a function around it. */
-function isParameter(name: string, at: ts.Node): boolean {
-  for (let node: ts.Node = at; !ts.isSourceFile(node); node = node.parent)
-    if (ts.isFunctionLike(node) && parameterNames(node).has(name)) return true;
-  return false;
-}
-
-/** The identifier a property chain starts from (`options.worker` → `options`). */
-function chainRoot(node: ts.Expression): ts.Identifier | null {
-  let current = bare(node);
-  while (ts.isPropertyAccessExpression(current)) current = bare(current.expression);
-  return ts.isIdentifier(current) ? current : null;
+/** Whether a module is a painter program: its graph reaches the painter
+ *  worker's API. Read only far enough to see that (other workers may load
+ *  code by computed names, as an engine's worker does). */
+function isPainterProgram(module: string, root = repository): boolean {
+  return valueGraph([module], root).files.some((file) => PAINTER_PROGRAM.has(file));
 }
 
 /** Where `file` starts a painter worker with a program the build cannot
@@ -148,28 +67,13 @@ function chainRoot(node: ts.Expression): ts.Identifier | null {
 export function unreadablePainterStarts(file: string, source: string): string[] {
   if (!/painterWorker|PainterWorker/.test(source)) return [];
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const constants = new Map<string, ts.Expression[]>();
-  const collect = (node: ts.Node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      ts.isVariableDeclarationList(node.parent) &&
-      node.parent.flags & ts.NodeFlags.Const
-    )
-      constants.set(node.name.text, [...(constants.get(node.name.text) ?? []), node.initializer]);
-    ts.forEachChild(node, collect);
-  };
-  collect(tree);
-  const literal = (node: ts.Expression): boolean => {
-    const url = relativeModuleUrl(bare(node));
-    return url !== null && MODULE.test(modulePath(url));
-  };
+  const constants = constInitializers(tree);
+  const literal = (node: ts.Expression): boolean => relativeModuleUrl(bare(node)) !== null;
   const readable = (argument: ts.Expression): boolean => {
     if (literal(argument)) return true;
     const root = chainRoot(argument);
     if (!root) return false;
-    if (isParameter(root.text, argument)) return true;
+    if (parameterOwner(root.text, argument)) return true;
     const values = bare(argument) === root ? constants.get(root.text) : undefined;
     return values?.length === 1 && values[0] !== undefined && literal(values[0]);
   };
@@ -184,10 +88,7 @@ export function unreadablePainterStarts(file: string, source: string): string[] 
           : null;
       const index = name === null ? undefined : STARTS[name];
       const argument = index === undefined ? undefined : node.arguments[index];
-      if (argument && !readable(argument)) {
-        const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-        found.push(`${file}:${String(line)}: ${node.getText(tree).replace(/\s+/g, " ")}`);
-      }
+      if (argument && !readable(argument)) found.push(place(file, tree, node));
     }
     ts.forEachChild(node, visit);
   };
@@ -225,14 +126,5 @@ export function painterWorkerModules(entries: readonly string[], root = reposito
         '`new URL("./program.ts", import.meta.url)` where the worker starts.\n' +
         unreadable.join("\n"),
     );
-  return (
-    [...named]
-      // A named module's graph needs only to be read far enough to see that
-      // it is a painter program (other workers may load code by computed
-      // names, as an engine's worker does).
-      .filter((module) =>
-        valueGraph([module], root).files.some((file) => PAINTER_PROGRAM.has(file)),
-      )
-      .sort()
-  );
+  return [...named].filter((module) => isPainterProgram(module, root)).sort();
 }

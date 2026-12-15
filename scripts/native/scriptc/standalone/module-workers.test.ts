@@ -1,0 +1,196 @@
+// A packaged app's module workers: which programs build-app.ts compiles into
+// the executable (module-workers.ts), and that a worker started with the URL
+// that names its program runs the compiled program, from an executable whose
+// source is gone. Atlas is the case that exposed it: its route worker was
+// started by URL from a package that never carried it, so every route failed,
+// and the map data it and the app read by URL was not in the bundle either.
+import { afterAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { compiledResourcePaths } from "../../compiled-resource-paths.mjs";
+import {
+  bundleBunModuleWorkers,
+  packagedResourceRootLines,
+  stageBundleAssets,
+} from "./build-app.ts";
+import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
+
+const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-module-workers-")));
+afterAll(() => rm(folder, { recursive: true, force: true }));
+
+/** Writes `files` (repo-relative path → text) under a fresh root. */
+async function fixture(name: string, files: Record<string, string>): Promise<string> {
+  const root = join(folder, name);
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  }
+  return root;
+}
+
+test("a worker's program is read where it starts, through a const, a default or a parameter", () => {
+  const source = [
+    'const ROUTE = new URL("./route-worker.ts", import.meta.url);',
+    'new Worker(new URL("./a-worker.ts", import.meta.url), { type: "module" });',
+    "new Worker(ROUTE);",
+    'createModuleWorker(new URL("../b/b-worker.js", import.meta.url));',
+    'host.createModuleWorker(new URL("./c-worker.ts?v=2", import.meta.url));',
+    'export function start(url: URL = new URL("./d-worker.ts", import.meta.url)) {',
+    '  return new Worker(url, { type: "module" });',
+    "}",
+    'export const spawn = ({ worker = new URL("./e-worker.ts", import.meta.url) } = {}) =>',
+    "  new Worker(worker);",
+    "export function relay(name: string) {",
+    "  return new Worker(new URL(name, import.meta.url));",
+    "}",
+    "new Worker(somewhere);",
+  ].join("\n");
+  const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
+  expect([...reading.programs].sort()).toEqual([
+    "apps/b/b-worker.js",
+    "apps/x/a-worker.ts",
+    "apps/x/c-worker.ts",
+    "apps/x/d-worker.ts",
+    "apps/x/e-worker.ts",
+    "apps/x/route-worker.ts",
+  ]);
+  // `start` hands its first parameter on to a worker: its callers name programs.
+  expect([...reading.forwarders]).toEqual([["start", 0]]);
+  expect(reading.unreadable).toEqual([
+    "apps/x/view.ts:12: new Worker(new URL(name, import.meta.url))",
+    "apps/x/view.ts:14: new Worker(somewhere)",
+  ]);
+});
+
+test("an app's workers include those its forwarders' callers name, and those workers start", async () => {
+  const root = await fixture("graph", {
+    "apps/probe/main.ts": [
+      'import { start } from "./start.ts";',
+      'start(new URL("./outer-worker.ts", import.meta.url));',
+      'export const data = new URL("./data.json", import.meta.url);',
+      "",
+    ].join("\n"),
+    "apps/probe/start.ts":
+      'export const start = (url: URL) => new Worker(url, { type: "module" });\n',
+    "apps/probe/outer-worker.ts":
+      'new Worker(new URL("./inner-worker.ts", import.meta.url));\nexport const table = new URL("./table.bin", import.meta.url);\n',
+    "apps/probe/inner-worker.ts": "postMessage(1);\n",
+    "apps/probe/data.json": "{}",
+    "apps/probe/table.bin": "x",
+  });
+  expect(packagedWorkers(["apps/probe/main.ts"], [], root)).toEqual({
+    programs: ["apps/probe/inner-worker.ts", "apps/probe/outer-worker.ts"],
+    files: ["apps/probe/data.json", "apps/probe/table.bin"],
+  });
+});
+
+test("an app that starts a worker the build cannot read fails to build", async () => {
+  const root = await fixture("unreadable", {
+    "apps/probe/main.ts":
+      "export const open = (name: string) =>\n  new Worker(new URL(name, import.meta.url));\n",
+  });
+  expect(() => packagedWorkers(["apps/probe/main.ts"], [], root)).toThrow(
+    /start one it cannot[^]*apps\/probe\/main\.ts:2: new Worker/,
+  );
+});
+
+test("an app that names a program or a file that is not there fails to build", async () => {
+  const root = await fixture("missing", {
+    "apps/probe/main.ts":
+      'new Worker(new URL("./gone-worker.ts", import.meta.url));\nnew URL("./gone.json", import.meta.url);\n',
+  });
+  expect(() => packagedWorkers(["apps/probe/main.ts"], [], root)).toThrow(
+    /apps\/probe\/gone-worker\.ts/,
+  );
+  await writeFile(join(root, "apps/probe/gone-worker.ts"), "");
+  expect(() => packagedWorkers(["apps/probe/main.ts"], [], root)).toThrow(
+    /apps\/probe\/gone\.json \(named in apps\/probe\/main\.ts\)/,
+  );
+});
+
+test("Atlas carries its route worker and the map data it reads", () => {
+  const { programs, files } = packagedWorkers(["apps/atlas/manifest.ts"]);
+  expect(programs).toContain("apps/atlas/route-worker.ts");
+  expect(files).toContain("apps/atlas/us.json");
+  expect(files).toContain("apps/atlas/world.json");
+});
+
+test("a packaged module worker starts its compiled program, which reads its data and starts workers", async () => {
+  const root = await fixture("compiled", {
+    // A message posted at once is not lost: the worker's entry sets its
+    // roots without awaiting.
+    "apps/probe/main.ts": [
+      'import { start } from "./start.ts";',
+      "export const run = () =>",
+      "  new Promise<unknown>((resolve, reject) => {",
+      '    const worker = start(new URL("./outer-worker.ts", import.meta.url));',
+      "    worker.onmessage = (e: MessageEvent) => {",
+      "      void worker.terminate();",
+      "      resolve(e.data);",
+      "    };",
+      "    worker.onerror = (e: ErrorEvent) => reject(new Error(e.message));",
+      '    worker.postMessage("ping");',
+      "  });",
+      "",
+    ].join("\n"),
+    "apps/probe/start.ts":
+      'export const start = (url: URL) => new Worker(url, { type: "module" });\n',
+    "apps/probe/outer-worker.ts": [
+      "self.onmessage = async (e: MessageEvent) => {",
+      '  const data = await (await fetch(new URL("./data.json", import.meta.url))).json();',
+      '  const inner = new Worker(new URL("./inner-worker.ts", import.meta.url), { type: "module" });',
+      "  const answer = await new Promise((resolve) => {",
+      "    inner.onmessage = (m: MessageEvent) => resolve(m.data);",
+      "  });",
+      "  void inner.terminate();",
+      "  postMessage({ got: e.data, data, inner: answer });",
+      "};",
+      "",
+    ].join("\n"),
+    "apps/probe/inner-worker.ts": 'postMessage("inner");\n',
+    "apps/probe/data.json": '{ "map": "us" }',
+  });
+  const packaged = packagedWorkers(["apps/probe/main.ts"], [], root);
+  const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
+  const source = join(root, "source");
+  const app = join(root, "Probe.app/Contents");
+  await mkdir(source, { recursive: true });
+  await mkdir(join(app, "MacOS"), { recursive: true });
+  stageBundleAssets(root, join(app, "Resources/app"), packaged.files);
+  const entries = await bundleBunModuleWorkers(source, workers, root);
+  const probe = join(source, "probe.ts");
+  await writeFile(
+    probe,
+    [
+      ...packagedResourceRootLines(),
+      `const { run } = await import(${JSON.stringify(join(root, "apps/probe/main.ts"))});`,
+      "console.log(JSON.stringify(await run()));",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [probe, ...entries],
+    root: source,
+    target: "bun",
+    compile: { outfile: join(app, "MacOS/Probe"), autoloadDotenv: false, autoloadBunfig: false },
+    plugins: [compiledResourcePaths(root, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  // The executable runs from outside the checkout with its source gone.
+  await rm(source, { recursive: true, force: true });
+  await rm(join(root, "apps"), { recursive: true, force: true });
+  const proc = Bun.spawn([join(app, "MacOS/Probe")], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  expect(JSON.parse(stdout)).toEqual({ got: "ping", data: { map: "us" }, inner: "inner" });
+}, 120_000);

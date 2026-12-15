@@ -188,6 +188,8 @@ export function buildNinePRootCmdline(options: BuildNinePRootCmdlineOptions = {}
     if (options.wayland !== false) tokens.push("kw.wayland=1");
   } else {
     tokens.push("maxcpus=1");
+    tokens.push("rcupdate.rcu_expedited=1");
+    tokens.push("mitigations=off");
     tokens.push("console=hvc");
     tokens.push("console=ttyS0");
     tokens.push(`init=${options.init ?? "/sbin/init"}`);

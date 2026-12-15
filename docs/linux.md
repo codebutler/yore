@@ -8,7 +8,31 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-11 (**Linux 9P root Phase 3b — vendored `codebutler/unkernel#3` raw 9P `MessagePort` bridge, #2562**).
+> **Last updated:** 2026-12-15 (**Linux 9P root Phase 4a — `yorenix@f2aeaf5` runtime sync, strict `ENGINE_ABI = 15`, zstd lazy `/nix/store` NAR materialization, and live ABI 15 9P E2E verification, #2562**).
+> Synced `vendor/linux-wasm/runtime/boot.ts` from `codebutler/yorenix@f2aeaf5`
+> (`#260` kernel boot cmdline tunings: `rcupdate.rcu_expedited=1` and
+> `mitigations=off` in both `DEFAULT_CMDLINE` and `buildNinePRootCmdline()`,
+> matched in `sdk/lib/linux/internal/ninep-boot-plan.ts`), and removed the
+> temporary ABI 14 fallback (`MIN_SUPPORTED_IMAGE_ABI`) now that live R2
+> `packages/linux/latest.json` publishes `minEngine: 15` (`5ba2841bfecbb19b...`
+> MMU / `cb34d2edf2ce8fb4...` NOMMU). Vendored `fzstd@0.1.1` (`vendor/fzstd/`)
+> and wired Zstandard (`zstd`/`zst`) NAR decompression into
+> `sdk/lib/linux/internal/nix-store-materializer.ts` after live browser testing
+> against Cachix (`nix-wasm.cachix.org`) exposed that published `.narinfo`
+> entries use `Compression: zstd`. Verified `nix-wasm` NOMMU end-to-end in a
+> real browser with `yore.linux.ninepRoot="1"` against the live ABI 15 R2
+> channel: `linuxroot` + `nixstore` mounted over virtio-9p2000.L, `switch_root`
+> landed at a shell prompt (7.2s warm boot, 1.5s console), files written inside
+> Linux appeared immediately in YoreFS `/Home/Library/linux/...` and persisted
+> across page reload, and five live Cachix `.nar.zst` derivations lazily
+> materialized into `/Home/Library/linux/nix/store/wasm32-linux/`. Remaining
+> before flipping `yore.linux.ninepRoot` on by default (Phase 4b): re-vendor
+> `codebutler/unkernel` once its release build finishes, and update `yorenix`
+> `yore-ninep-root.sh`'s pre-`switch_root` `yore.system` symlink check
+> (`[ -e ... ] || [ -L ... ]`) so `yore.system` activates automatically on
+> first 9P boot.
+>
+> **Previously** (2026-12-11, **Linux 9P root Phase 3b — vendored `codebutler/unkernel#3` raw 9P `MessagePort` bridge, #2562**).
 > Synced `codebutler/unkernel#3` (`1111f7b27285cd063a9d8911ef4d01a690f2e975`,
 > `KERNEL_ABI=4`) into `vendor/unkernel/dist/` and wired
 > `sdk/platform/vendors/unkernel/engine-worker-core.ts` to use zero-copy raw

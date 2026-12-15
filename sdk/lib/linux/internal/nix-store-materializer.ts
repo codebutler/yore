@@ -18,6 +18,7 @@
 //      single download + extraction, and serves subsequent lookups straight
 //      from persisted OPFS with zero network traffic.
 
+import { decompress as decompressZstd } from "../../../../vendor/fzstd/fzstd.mjs";
 import { YoreError } from "../../../std/errors.ts";
 import type { LinuxRootFs, LinuxRootStat } from "./linux-root-fs.ts";
 import { P9_DOTL_O } from "./ninep-protocol.ts";
@@ -630,6 +631,9 @@ async function defaultDecompress(
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
     const buf = await new Response(stream).arrayBuffer();
     return new Uint8Array(buf);
+  }
+  if (fmt === "zstd" || fmt === "zst") {
+    return unsharedCopy(decompressZstd(bytes));
   }
   throw new Error(`Unsupported NAR compression "${compression}" without custom decompressor`);
 }

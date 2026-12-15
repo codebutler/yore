@@ -248,6 +248,7 @@ async function switchEngine(label, mode) {
 
 let passed = false;
 let failureMessage = "";
+let origin = upstreamOrigin;
 /** @type {Awaited<ReturnType<typeof startDebianImageMirror>> | null} */
 let mirror = null;
 let browserClosed = false;
@@ -270,7 +271,6 @@ for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
 }
 
 try {
-  let origin = upstreamOrigin;
   if (useLocalMirror) {
     console.log(`[linux-debian] prefetching Debian image from ${upstreamOrigin} to local mirror`);
     mirror = await startDebianImageMirror(upstreamOrigin);

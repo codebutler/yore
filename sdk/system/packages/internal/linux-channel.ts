@@ -159,20 +159,12 @@ interface LinuxInstaller {
   installerUI: (owner?: { id: string; label: string }) => InstallDeps["ui"];
 }
 
-// The guest image and the vendored engine must speak a compatible ABI (see
-// vendor/linux-wasm/runtime/abi.js). Normally an ENGINE_ABI bump is
-// incompatible in both directions, so mismatches are reported in the direction
-// that names the stale side: image ABI HIGHER than ENGINE_ABI → pc is behind
-// (reload); image ABI LOWER than the supported minimum → the published image is
-// behind (needs a rebuild/republish). The image stamps its ABI as `minEngine`.
-
-/**
- * Minimum guest image ABI supported for standard (non-9P-root) boots.
- * ABI 15 is strictly additive (virtio-9p dev 16/17 + IRQs 32/33 for opt-in
- * 9P root, codebutler/pc#2562), so ABI 14 images remain fully compatible for
- * standard disk-root boots until an ABI 15 channel image is published.
- */
-export const MIN_SUPPORTED_IMAGE_ABI = 14;
+// The guest image and the vendored engine must speak the exact same ABI (see
+// vendor/linux-wasm/runtime/abi.js). An ENGINE_ABI bump is incompatible in both
+// directions, so mismatches are reported in the direction that names the stale
+// side: image ABI HIGHER than ENGINE_ABI → pc is behind (reload); image ABI
+// LOWER than ENGINE_ABI → the published image is behind (needs a rebuild/republish).
+// The image stamps its ABI as `minEngine`.
 
 /** Minimum image ABI required when opt-in 9P root (`rootfstype=9p`) is enabled. */
 export const NINEP_ROOT_MIN_ENGINE_ABI = 15;
@@ -210,31 +202,20 @@ export class ImageTooOldError extends Error {
 }
 
 /**
- * Return whether an image/mirror ABI falls within the engine's supported range
- * `[minAbi, ENGINE_ABI]`.
- */
-export function isSupportedImageAbi(
-  imageAbi: number | undefined,
-  { minAbi = MIN_SUPPORTED_IMAGE_ABI }: { minAbi?: number } = {},
-): imageAbi is number {
-  return typeof imageAbi === "number" && imageAbi >= minAbi && imageAbi <= ENGINE_ABI;
-}
-
-/**
- * Engine↔image ABI guard (see the note above). Accepts `minAbi <= imageAbi <= ENGINE_ABI`,
- * throws EngineTooOldError if `imageAbi > ENGINE_ABI`, and throws ImageTooOldError if
- * `imageAbi < minAbi`. Shared by the boot path (ensureLinuxImage) and the `linux`
- * registry row's install-time preflight hook (#401), so Add/Remove installs surface
- * mismatches before the download instead of at first boot.
+ * Exact-match engine↔image ABI guard (see the note above). Throws
+ * EngineTooOldError if `imageAbi > ENGINE_ABI` and ImageTooOldError if
+ * `imageAbi < ENGINE_ABI` (or `< minAbi` when a higher floor is requested).
+ * Shared by the boot path (ensureLinuxImage) and the `linux` registry row's
+ * install-time preflight hook (#401), so Add/Remove installs surface mismatches
+ * before the download instead of at first boot.
  * @param {number} imageAbi
  * @param {{ minAbi?: number }} [opts]
  */
-export function checkImageAbi(
-  imageAbi: number,
-  { minAbi = MIN_SUPPORTED_IMAGE_ABI }: { minAbi?: number } = {},
-) {
+export function checkImageAbi(imageAbi: number, { minAbi }: { minAbi?: number } = {}) {
   if (imageAbi > ENGINE_ABI) throw new EngineTooOldError(ENGINE_ABI, imageAbi);
-  if (imageAbi < minAbi) throw new ImageTooOldError(ENGINE_ABI, imageAbi);
+  if (imageAbi < Math.max(ENGINE_ABI, minAbi ?? ENGINE_ABI)) {
+    throw new ImageTooOldError(ENGINE_ABI, imageAbi);
+  }
 }
 
 /**
@@ -360,7 +341,7 @@ export async function ensureLinuxImage(
   const resolve = deps._resolve || resolveLinuxChannel;
   const fetchImpl = deps.fetchImpl || fetch;
   const mode = deps.mode ?? "mmu";
-  const minAbi = deps.minAbi ?? MIN_SUPPORTED_IMAGE_ABI;
+  const minAbi = deps.minAbi ?? ENGINE_ABI;
   const pinned = deps.pinnedSource;
   const pinnedFiles = pinned ? filesForIsoName(mode, pinned.isoName) : undefined;
   const ch: ResolvedLinuxChannel = pinned
@@ -383,7 +364,7 @@ export async function ensureLinuxImage(
     : await resolve({ mode, fetchImpl, stat: vfs.stat });
   const files = ch.files ?? LEGACY_MODE_FILES[mode];
 
-  // Engine↔image ABI guard (see the EngineTooOldError/ImageTooOldError note above).
+  // Exact-match ABI guard (see the EngineTooOldError/ImageTooOldError note above).
   // Online: the image's ABI is `ch.minEngine` (from latest.json). Offline: resolve
   // returns the sentinel 0, so read the ABI persisted in the sidecar at install;
   // a legacy sidecar predates it → unknown → skip the check (best-effort, boots).

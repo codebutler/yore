@@ -39,12 +39,20 @@ export function isMidiEntry(entry: MusicEntry): boolean {
   );
 }
 
+/** Sampled audio (WAV, MP3, …) a media player decodes: a file imported into
+ *  the desktop carries `kind: "audio"`, while a real file (a standalone
+ *  app's ~/Music) says what it is only by its media type. MIDI is not
+ *  sampled audio, so isMidiEntry is asked first. */
+export function isAudioEntry(entry: MusicEntry): boolean {
+  return entry.kind === "audio" || /^audio\//i.test(entry.mime ?? "");
+}
+
 /** Shape /Home/Music entries into Amp's historical { file, "Artist · Title" }. */
 export function libraryFromEntries(entries: MusicEntry[]): Track[] {
   return entries.flatMap((e): Track[] => {
     if (e.path && isMidiEntry(e))
       return [{ kind: "midi", file: e.path, title: nowPlayingTitle(e) }];
-    if (e.kind === "audio" && e.path)
+    if (e.path && isAudioEntry(e))
       return [{ kind: "audio", file: e.path, title: nowPlayingTitle(e) }];
     if (e.type !== "music" || !e.file) return [];
     return [

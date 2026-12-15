@@ -75,6 +75,7 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The toolkit's file-drop targets read the externalFiles host service.
   { service: "sdk/gui/internal/drag-drop.ts", binding: `${SERVICES}/external-files.ts` },
   { service: "sdk/gui/internal/widgets/dock-layout.ts", binding: `${SERVICES}/dock-float.ts` },
+  { service: "sdk/platform/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },

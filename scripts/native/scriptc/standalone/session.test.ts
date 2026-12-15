@@ -254,9 +254,12 @@ test("a packaged program painting a Canvas from Wren hands it to its Wren worker
   // that surface: a test has no Skia library, so the pixels are the built
   // app's check (a Paint then finds no surface, and says so on its sheet).
   expect(report.attached).toEqual(["drawing-command-stream paced=true"]);
-  expect(
-    (report.shown as string[]).some((text) => text.includes("Wren drawing is not available")),
-  ).toBe(false);
+  // That sheet is the only one: nothing else went wrong.
+  expect(report.shown).toEqual([
+    expect.stringMatching(/^Painter: this canvas is not drawn here/),
+    "Continue",
+    "End",
+  ]);
   expect(report.quit).toBe(true);
 }, 60_000);
 

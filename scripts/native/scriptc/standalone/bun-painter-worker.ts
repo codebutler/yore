@@ -38,7 +38,9 @@ export function servePackagedPainterWorker(
     (events) =>
       createNativeSurfaceHost(
         events,
-        () => createNativeSkia(library),
+        // The system's fonts after the bundled ones, as on the main thread
+        // (bun-launcher.ts): the program measures text the page then draws.
+        () => createNativeSkia(library, undefined, { systemFontFallback: true }),
         (path) => readFileSync(join(fileURLToPath(root), path)),
       ),
     (url) => {

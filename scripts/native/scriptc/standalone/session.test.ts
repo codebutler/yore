@@ -17,6 +17,7 @@ import type { RealFileOperations } from "../../../../sdk/platform/real-files.ts"
 import { listRunningProcesses, openApp } from "../../../../sdk/system/apps.ts";
 import { bindStorageHost } from "../../../../sdk/platform/storage-host.ts";
 import { openLink } from "../../../../sdk/platform/link-opener.ts";
+import { fontsReady } from "../../../../sdk/platform/fonts.ts";
 import { createNativeStorage } from "../../storage.ts";
 import { startPackagedSession } from "../../../../shell/platforms/macos-app/session.ts";
 import type { AppPackage } from "./package.ts";
@@ -95,10 +96,18 @@ for (const id of ["glyphs"]) {
     const releaseStorage = bindStorageHost(storage);
     const screen = recordingWindowEnvironment(800, 600);
     const renderer = screen.renderer;
+    // The roles each "are the fonts ready?" asks the window environment.
+    const fontRoles: string[][] = [];
     const environment = new UiEnvironment(
       {
         ...screen.environment.services,
         assets: { read: async (path) => new Uint8Array(await readFile(resolve(repository, path))) },
+        fonts: {
+          ready(roles) {
+            fontRoles.push([...roles]);
+            return screen.environment.services.fonts.ready(roles);
+          },
+        },
       },
       (widget, owner, options) => widgetKernel(widget).mount(renderer, "recording", owner, options),
     );
@@ -144,6 +153,11 @@ for (const id of ["glyphs"]) {
         // to).
         openLink("https://example.com/");
         expect(opened).toEqual(["https://example.com/"]);
+        // A program waiting for the fonts (Amp's marquee) is answered by
+        // the window environment, as on the desktop.
+        fontRoles.length = 0;
+        await fontsReady();
+        expect(fontRoles).toEqual([["ui", "mono", "display"]]);
         minimizeWindow(window);
         expect(session.signal.aborted).toBe(false);
         restoreWindow(window);
@@ -154,6 +168,8 @@ for (const id of ["glyphs"]) {
       } finally {
         await session.dispose();
       }
+      // The session took its binding with it.
+      expect(fontsReady()).rejects.toThrow("Font host is not bound");
     } finally {
       clearInterval(timer);
       environment.dispose();

@@ -10,6 +10,7 @@ import { bindSeam } from "../seams.ts";
 import { appWindows } from "../../../sdk/system/apps.ts";
 import type { FileSystemHost } from "../../../sdk/system/files/internal/files-binding.ts";
 import type { AppPackage } from "../../../scripts/native/scriptc/standalone/package.ts";
+import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindLifecycleHost } from "../../../sdk/platform/lifecycle.ts";
 import { bindPortableLinkBase } from "../../../sdk/platform/portable-link-base.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
@@ -84,6 +85,15 @@ export async function startPackagedSession(
       ),
     );
     cleanup.push(bindSeam("bindPreferences", () => bindPreferences(options.preferences)));
+    // "The fonts are ready" is the window environment's answer: the native
+    // host loaded its faces before the first window, so it resolves at once,
+    // and rejects by name for a role the host did not load. The roles are
+    // the ones a window waits for before it is revealed (macos-app/window.ts).
+    cleanup.push(
+      bindSeam("bindFontsReady", () =>
+        bindFontsReady(() => options.environment.services.fonts.ready(["ui", "mono", "display"])),
+      ),
+    );
     const manifest = pkg.catalog[pkg.initialApp];
     if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
     const runtime = await createSingleAppRuntime({

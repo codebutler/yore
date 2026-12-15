@@ -4,8 +4,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { bindWorkerHost } from "../../worker-host.ts";
-import { nativeWorkerHost } from "../worker-host.ts";
 import { PdfOpenError } from "../../pdf.ts";
 import { createPdfKitEngine } from "./engine.ts";
 
@@ -42,7 +40,6 @@ test.skipIf(process.platform !== "darwin")(
       );
       expect(built.status, built.stderr).toBe(0);
     }
-    const release = bindWorkerHost(nativeWorkerHost);
     const owner = createPdfKitEngine(library);
     try {
       const bytes = readFileSync(new URL("../../../../documents/welcome.pdf", import.meta.url));
@@ -90,7 +87,6 @@ test.skipIf(process.platform !== "darwin")(
       }
     } finally {
       await owner.dispose();
-      await release();
       rmSync(directory, { recursive: true, force: true });
     }
   },

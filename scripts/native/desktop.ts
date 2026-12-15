@@ -1029,7 +1029,9 @@ export async function startNativeDesktop(options: {
       import("../../sdk/platform/pdf.ts"),
       import("../../sdk/platform/native/pdfkit/engine.ts"),
     ]);
-    const pdf = createPdfKitEngine(options.library);
+    const pdf = createPdfKitEngine(options.library, {
+      debug: process.env["YORE_PDFKIT_DEBUG"] === "1",
+    });
     cleanups.push(bindPdfEngine(pdf.engine));
     cleanups.push(() => pdf.dispose());
     const [{ bindCameraHost }, { createNativeCameraHost }] = await Promise.all([

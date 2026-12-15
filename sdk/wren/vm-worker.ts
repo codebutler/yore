@@ -12,9 +12,8 @@ import type { WrenWorkerWireRequest } from "./worker-wire.ts";
 
 bindWasmHost(engineWasmHost);
 // YoreOS's VMs may be debugged (Wrench, Scribe), so its worker carries the
-// debugger; a packaged app's does not (scriptc/standalone/bun-wren-worker.ts,
-// which also draws nothing, and ScriptC's wren-worker.ts). Keep the
-// compositions in step.
+// debugger; a packaged app's does not (scriptc/standalone/bun-wren-worker.ts
+// and ScriptC's wren-worker.ts). Keep the compositions in step.
 serveWrenWorker(
   webWorkerScope<WrenWorkerWireRequest, Response>(),
   createSurfaceHost,

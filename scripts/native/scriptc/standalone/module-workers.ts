@@ -17,14 +17,14 @@
 // fails at run time. Each program's own graph is read too: a worker may start
 // workers and name files of its own.
 //
-// The same reading finds the data files (JSON, wasm, …) the app's code and
-// its workers' name with `new URL("./x.json", import.meta.url)`: the
-// executable's modules read them from the bundle's resources
-// (`Contents/Resources/app`, where the rewritten URL points), so the build
-// stages them there.
+// The same reading finds the data files (JSON, wasm, …) and folders the
+// app's code and its workers' name with `new URL("./x.json",
+// import.meta.url)`: the executable's modules read them from the bundle's
+// resources (`Contents/Resources/app`, where the rewritten URL points), so
+// the build stages them there, a folder whole.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import ts from "typescript-api";
 import { repository } from "./build.ts";
 import {
@@ -176,6 +176,38 @@ export interface PackagedWorkers {
   /** The data files its code names, repo-relative and sorted: staged in
    *  its resources. */
   readonly files: readonly string[];
+  /** The folders its code names (vendor/macintalk/, whose reader opens the
+   *  names its manifest lists), each with every file under it: staged in
+   *  its resources whole. */
+  readonly folders: readonly NamedFolder[];
+}
+
+/** A folder an app's code names, and what staging it carries. */
+export interface NamedFolder {
+  /** Repo-relative, no trailing slash. */
+  readonly path: string;
+  /** Every file under it, repo-relative and sorted (dot files left out). */
+  readonly files: readonly string[];
+  readonly bytes: number;
+}
+
+/** Whether `folder` holds `file` (or is the repository root). */
+function holds(folder: string, file: string): boolean {
+  return folder === "" || file.startsWith(`${folder}/`);
+}
+
+/** `folder` with every file under it. */
+function folderContents(folder: string, root: string): NamedFolder {
+  const files: string[] = [];
+  let bytes = 0;
+  for (const entry of readdirSync(join(root, folder), { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || entry.name.startsWith(".")) continue;
+    const path = relative(root, join(entry.parentPath, entry.name)).replaceAll("\\", "/");
+    if (path.split("/").some((part) => part.startsWith("."))) continue;
+    files.push(path);
+    bytes += statSync(join(root, path)).size;
+  }
+  return { path: folder, files: files.sort(), bytes };
 }
 
 /** The module workers and named data files of an app whose graph starts
@@ -194,6 +226,7 @@ export function packagedWorkers(
   const starts = new Map(STARTS);
   const programs = new Set<string>();
   const files = new Set<string>();
+  const folders = new Set<string>();
   const missing = new Set<string>();
   const own = valueGraph(entries, root);
   // The app's own graph must be whole: a part it cannot read could start a
@@ -220,9 +253,12 @@ export function packagedWorkers(
       for (const place of reading.unreadable) unreadable.add(place);
       for (const other of urlsIn(file, source, root).others) {
         if (!existsSync(join(root, other))) missing.add(`${other} (named in ${file})`);
-        // A folder is a base the code reads names under; which names it
-        // reads is not in the source.
         else if (statSync(join(root, other)).isFile()) files.add(other);
+        // A folder is a base the code reads names under, and which names it
+        // reads is not in the source, so all of it goes. A folder holding
+        // the module that names it is the site's root (or the module's
+        // own), a base for paths named elsewhere: never the whole of it.
+        else if (!holds(other, file)) folders.add(other);
       }
     }
     if (`${String(starts.size)}/${String(programs.size)}` !== before) continue;
@@ -238,7 +274,11 @@ export function packagedWorkers(
       throw new Error(`These module workers' programs do not exist:\n${absent.sort().join("\n")}`);
     if (missing.size)
       throw new Error(`The app names files that do not exist:\n${[...missing].sort().join("\n")}`);
-    return { programs: [...programs].sort(), files: [...files].sort() };
+    return {
+      programs: [...programs].sort(),
+      files: [...files].sort(),
+      folders: [...folders].sort().map((folder) => folderContents(folder, root)),
+    };
   }
 }
 

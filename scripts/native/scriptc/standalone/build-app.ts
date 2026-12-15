@@ -592,10 +592,17 @@ async function writeSource(
     workers = new Map(
       packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
     );
+    // A named folder goes whole; what it weighs is said, since its reader
+    // may open only part of it.
+    for (const folder of packaged.folders)
+      console.log(
+        `[build-app] staging ${folder.path}/: ${String(folder.files.length)} files, ${(folder.bytes / 1048576).toFixed(1)} MB`,
+      );
     stageBundleAssets(repository, resources, [
       ...sharedUiAssets(),
       ...selected.assets,
       ...packaged.files,
+      ...packaged.folders.flatMap((folder) => folder.files),
     ]);
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers);

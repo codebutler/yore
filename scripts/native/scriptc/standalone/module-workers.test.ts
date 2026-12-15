@@ -70,6 +70,11 @@ test("an app's workers include those its forwarders' callers name, and those wor
       'import { start } from "./start.ts";',
       'start(new URL("./outer-worker.ts", import.meta.url));',
       'export const data = new URL("./data.json", import.meta.url);',
+      // A folder its reader opens names under goes whole; the site's root
+      // and the module's own folder are bases, never staged.
+      'export const voices = new URL("../../vendor/voices/", import.meta.url);',
+      'export const site = new URL("../../", import.meta.url);',
+      'export const here = new URL("./", import.meta.url);',
       "",
     ].join("\n"),
     "apps/probe/start.ts":
@@ -79,10 +84,20 @@ test("an app's workers include those its forwarders' callers name, and those wor
     "apps/probe/inner-worker.ts": "postMessage(1);\n",
     "apps/probe/data.json": "{}",
     "apps/probe/table.bin": "x",
+    "vendor/voices/voices.json": "[]",
+    "vendor/voices/res/fred.bin": "fred",
+    "vendor/voices/.DS_Store": "junk",
   });
   expect(packagedWorkers(["apps/probe/main.ts"], [], root)).toEqual({
     programs: ["apps/probe/inner-worker.ts", "apps/probe/outer-worker.ts"],
     files: ["apps/probe/data.json", "apps/probe/table.bin"],
+    folders: [
+      {
+        path: "vendor/voices",
+        files: ["vendor/voices/res/fred.bin", "vendor/voices/voices.json"],
+        bytes: 6,
+      },
+    ],
   });
 });
 
@@ -111,7 +126,9 @@ test("an app that names a program or a file that is not there fails to build", a
 });
 
 test("Atlas carries its route worker and the map data it reads", () => {
-  const { programs, files } = packagedWorkers(["apps/atlas/manifest.ts"]);
+  const { programs, files, folders } = packagedWorkers(["apps/atlas/manifest.ts"]);
+  // Its speech reads MacinTalk's voices from the folder it names.
+  expect(folders.map((folder) => folder.path)).toContain("vendor/macintalk");
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
@@ -140,17 +157,20 @@ test("a packaged module worker starts its compiled program, which reads its data
     "apps/probe/outer-worker.ts": [
       "self.onmessage = async (e: MessageEvent) => {",
       '  const data = await (await fetch(new URL("./data.json", import.meta.url))).json();',
+      '  const voices = new URL("../../vendor/voices/", import.meta.url);',
+      '  const voice = await (await fetch(new URL("res/fred.bin", voices))).text();',
       '  const inner = new Worker(new URL("./inner-worker.ts", import.meta.url), { type: "module" });',
       "  const answer = await new Promise((resolve) => {",
       "    inner.onmessage = (m: MessageEvent) => resolve(m.data);",
       "  });",
       "  void inner.terminate();",
-      "  postMessage({ got: e.data, data, inner: answer });",
+      "  postMessage({ got: e.data, data, voice, inner: answer });",
       "};",
       "",
     ].join("\n"),
     "apps/probe/inner-worker.ts": 'postMessage("inner");\n',
     "apps/probe/data.json": '{ "map": "us" }',
+    "vendor/voices/res/fred.bin": "fred",
   });
   const packaged = packagedWorkers(["apps/probe/main.ts"], [], root);
   const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
@@ -158,7 +178,10 @@ test("a packaged module worker starts its compiled program, which reads its data
   const app = join(root, "Probe.app/Contents");
   await mkdir(source, { recursive: true });
   await mkdir(join(app, "MacOS"), { recursive: true });
-  stageBundleAssets(root, join(app, "Resources/app"), packaged.files);
+  stageBundleAssets(root, join(app, "Resources/app"), [
+    ...packaged.files,
+    ...packaged.folders.flatMap((folder) => folder.files),
+  ]);
   const entries = await bundleBunModuleWorkers(source, workers, root);
   const probe = join(source, "probe.ts");
   await writeFile(
@@ -181,6 +204,7 @@ test("a packaged module worker starts its compiled program, which reads its data
   // The executable runs from outside the checkout with its source gone.
   await rm(source, { recursive: true, force: true });
   await rm(join(root, "apps"), { recursive: true, force: true });
+  await rm(join(root, "vendor"), { recursive: true, force: true });
   const proc = Bun.spawn([join(app, "MacOS/Probe")], {
     cwd: "/",
     env: { PATH: "/usr/bin:/bin" },
@@ -193,7 +217,12 @@ test("a packaged module worker starts its compiled program, which reads its data
     proc.exited,
   ]);
   expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
-  expect(JSON.parse(stdout)).toEqual({ got: "ping", data: { map: "us" }, inner: "inner" });
+  expect(JSON.parse(stdout)).toEqual({
+    got: "ping",
+    data: { map: "us" },
+    voice: "fred",
+    inner: "inner",
+  });
 }, 120_000);
 
 test("a packaged app's workerHost() starts its compiled programs: a disc's verify hash", async () => {

@@ -27,7 +27,7 @@ import {
   writeAppPackage,
 } from "./build-app.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
-import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { closeWrenModules, programWren } from "./wren-modules.ts";
 import type { AppPackage } from "./package.ts";
 import type { GeneratedBindingsSource } from "../../../../sdk/wren/generated-bindings-source.ts";
 
@@ -62,7 +62,7 @@ test("a .wap package carries its app row and a bindings source of only its modul
   expect(appPackage.catalog.calc?.label).toBe("Calc");
   expect(appPackage.catalog.calc?.installedPath).toBe("/Apps/Accessories/Calc.wap");
 
-  const modules = closeWrenModules(await programWrenImports(calcProject));
+  const modules = closeWrenModules((await programWren(calcProject)).imports);
   const bindingsFile = join(out, "wren-bindings.ts");
   const { wrenBindings } = (await import(pathToFileURL(bindingsFile).href)) as {
     wrenBindings: GeneratedBindingsSource;
@@ -112,9 +112,38 @@ test("a ScriptC Wrench entry hands its Wren workers to the launcher, which stops
   );
 }, 60_000);
 
-test("building a program that imports a Wrench library is refused, naming the library", async () => {
-  expect(await rejection(writeAppPackage("hearts-example", join(folder, "hearts.ts")))).toBe(
-    "Hearts imports the Wrench library Card Table, which standalone apps do not carry yet",
+test("a program that imports a Wrench library is packaged with the library's text", async () => {
+  const out = join(folder, "hearts");
+  await mkdir(out);
+  const written = await writeAppPackage("hearts-example", join(out, "package.ts"));
+  expect(written.kind).toBe("wap");
+  const library = await readFile(
+    fileURLToPath(
+      new URL("../../../../apps/wrench/samples/card-table-library.wrench", import.meta.url),
+    ),
+    "utf8",
+  );
+  const text = await readFile(join(out, "package.ts"), "utf8");
+  expect(text).toContain(JSON.stringify({ "@libraries/Card Table.wrench": library }));
+  // The library's imports are the program's: Hearts never imports
+  // system/audio itself, the Card Table library does.
+  const { wrenBindings } = (await import(pathToFileURL(join(out, "wren-bindings.ts")).href)) as {
+    wrenBindings: GeneratedBindingsSource;
+  };
+  expect(wrenBindings.modules ?? []).toContain("system/audio");
+}, 60_000);
+
+test("a library the build is not given is refused, naming it", async () => {
+  const hearts = SHIPPED_WRAP_PROJECTS.find((wap) => wap.url.endsWith("/hearts.wrench"));
+  if (!hearts) throw new Error("Hearts is not shipped");
+  const { libraries: _libraries, ...bare } = hearts;
+  expect(
+    await rejection(
+      writeAppPackage("hearts-example", join(folder, "hearts-bare.ts"), { waps: [bare] }),
+    ),
+  ).toBe(
+    "Hearts imports the Wrench library Card Table, which the build cannot find " +
+      "(@libraries/Card Table.wrench): it carries only the libraries the app ships with",
   );
 });
 

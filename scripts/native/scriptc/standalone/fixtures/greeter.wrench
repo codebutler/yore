@@ -1,0 +1,32 @@
+version: 14
+project:
+  name: Greeter
+  description: A Wrench library a packaged program imports, for the packaged runtime's libraries.
+  defaultTarget: greeter
+  app:
+    entries:
+      - id: greeter
+        label: Greeter
+        kind: app
+        category: hidden
+        startup: f_try
+windows:
+  - id: f_try
+    window:
+      name: Try
+      text: Greeter
+      width: 240
+      height: 120
+    controls: []
+    commands: []
+    code: |
+      import "gui/toolkit" for Window
+      class Try is Window {}
+modules:
+  - id: m_greeter
+    name: Greeter
+    code: |
+      import "std/json" for JSON
+      class Greeter {
+        static greeting { "Hello from %(JSON.stringify("Greeter"))" }
+      }

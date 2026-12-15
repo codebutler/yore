@@ -22,6 +22,7 @@ import {
   installedNodeTypes,
   mainEntrySource,
   packagedResourceRootLines,
+  scriptcRefusal,
   sharedUiAssets,
   stageBundleAssets,
   writeAppPackage,
@@ -390,3 +391,31 @@ test("a relocated .app bundle resolves fonts, icons, Wren stdlib and wren.wasm f
     await rm(work, { recursive: true, force: true });
   }
 }, 60_000);
+
+test("a ScriptC build of an app that starts module workers is refused, naming them", async () => {
+  // ScriptC compiles no module worker in and stages no named file: Atlas
+  // would build and then fail at its first route. A Bun build carries them.
+  const out = await realpath(await mkdtemp(join(tmpdir(), "yore-scriptc-refusal-")));
+  try {
+    const message = await rejection(buildApp("atlas", [join(out, "missing-ffi.json"), out]));
+    expect(message).toContain("A ScriptC build of atlas cannot carry");
+    expect(message).toContain("module worker apps/atlas/route-worker.ts");
+    expect(message).toContain("folder vendor/macintalk/");
+    expect(message).toContain("file apps/atlas/us.json");
+    expect(message).toContain("--bun");
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+}, 120_000);
+
+test("a ScriptC build refuses only what it does not carry", () => {
+  const none = { programs: [], files: [], folders: [] };
+  expect(
+    scriptcRefusal("calc", { ...none, files: ["vendor/wren/wren.wasm"] }, [
+      "vendor/wren/wren.wasm",
+    ]),
+  ).toBeNull();
+  expect(
+    scriptcRefusal("x", { ...none, files: ["apps/x/data.json"] }, ["vendor/wren/wren.wasm"]),
+  ).toContain("file apps/x/data.json");
+});

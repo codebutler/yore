@@ -26,7 +26,7 @@ import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
-import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
+import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -534,6 +534,33 @@ export function installedNodeTypes(dir: string): boolean {
   }
 }
 
+/** Why a ScriptC (non-`--bun`) build of app `id` is refused, or null: it
+ *  carries none of what `packaged` says the app needs. ScriptC compiles no
+ *  module worker into the executable (its lowering refuses a Worker whose
+ *  URL arrives through a parameter, SC2020, and workerHost and
+ *  createModuleWorker take theirs so), and its modules' URLs are not
+ *  rewritten to staged resources: it reads only the assets it packs into
+ *  the binary (`carried`). So an app that starts a module worker, or names
+ *  a folder or a file it does not carry, would build and then fail where it
+ *  reaches them; it is refused here instead. */
+export function scriptcRefusal(
+  id: string,
+  packaged: PackagedWorkers,
+  carried: readonly string[],
+): string | null {
+  const have = new Set(carried);
+  const needs = [
+    ...packaged.programs.map((program) => `module worker ${program}`),
+    ...packaged.folders.map((folder) => `folder ${folder.path}/`),
+    ...packaged.files.filter((file) => !have.has(file)).map((file) => `file ${file}`),
+  ];
+  return needs.length
+    ? `A ScriptC build of ${id} cannot carry what its code starts and names by URL ` +
+        "(ScriptC compiles in no module worker and stages no named file): build it with --bun.\n" +
+        needs.join("\n")
+    : null;
+}
+
 /** Writes the app's source tree (its package, workers and entry) under
  *  `<destination>/source`; returns where it is and what it holds. */
 async function writeSource(
@@ -572,23 +599,21 @@ async function writeSource(
   const resources = join(resolve(destination), "resources");
   rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
+  // What the app's code starts and names, read from all the app code its
+  // executable carries: the package and the service bindings it reaches.
+  const graph = [
+    ...selected.bindingEntries,
+    ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map((row) => row.binding),
+  ];
+  // The painter worker's programs: every app has one at least (the
+  // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
+  // names).
+  const painters = painterWorkerModules(graph);
+  // The module workers the app and its painter programs start, each an
+  // entry of its own, and the data files they all name.
+  const packaged = packagedWorkers(graph, painters);
   let workers: ReadonlyMap<string, string> = new Map();
   if (bun) {
-    // What the app's code starts and names, read from all the app code its
-    // executable carries: the package and the service bindings it reaches.
-    const graph = [
-      ...selected.bindingEntries,
-      ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
-        (row) => row.binding,
-      ),
-    ];
-    // The painter worker's programs: every app has one at least (the
-    // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
-    // names).
-    const painters = painterWorkerModules(graph);
-    // The module workers the app and its painter programs start, each an
-    // entry of its own, and the data files they all name.
-    const packaged = packagedWorkers(graph, painters);
     workers = new Map(
       packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
     );
@@ -607,7 +632,11 @@ async function writeSource(
     await bundleBunSvgRasterWorker(source);
     await bundleBunPainterWorker(source, painters, workers);
     await bundleBunModuleWorkers(source, workers);
-  } else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  } else {
+    const refusal = scriptcRefusal(id, packaged, [...sharedUiAssets(), ...selected.assets]);
+    if (refusal) throw new Error(refusal);
+    copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  }
   if (wren && bun) await bundleBunWrenWorker(source, workers);
   else if (wren)
     writeFileSync(

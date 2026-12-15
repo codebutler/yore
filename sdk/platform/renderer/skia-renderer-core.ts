@@ -1898,6 +1898,10 @@ export class SkiaTree {
         checks: number;
         spentMs: number;
       } = { state: "unshown" };
+  /** Whether a first-paint probe is painting (`#probeFirstPaint`): it
+   *  records the tree outside any display frame, where a native host has no
+   *  GPU canvas to lend, so a drawing's pending pictures wait for the frame. */
+  #probingFirstPaint = false;
 
   /** Whether this root is held back from its first presentation (see
    *  `updateFirstPaintHold`): a host neither composes nor shows it yet. */
@@ -2010,6 +2014,7 @@ export class SkiaTree {
     this.images.collectBlankDraws();
     this.painter.collectBlankIcons();
     const recorder = new kit.PictureRecorder();
+    this.#probingFirstPaint = true;
     try {
       const canvas = recorder.beginRecording(
         kit.LTRBRect(box.left, box.top, box.right, box.bottom),
@@ -2019,6 +2024,7 @@ export class SkiaTree {
       });
       recorder.finishRecordingAsPicture().delete();
     } finally {
+      this.#probingFirstPaint = false;
       for (const source of this.masks.takeBlankDraws()) missing.masks.add(source);
       for (const id of this.images.takeBlankDraws()) missing.images.add(id);
       for (const asset of this.painter.takeBlankIcons()) missing.icons.add(asset);
@@ -6335,7 +6341,7 @@ export class SkiaTree {
   drawingImage(id: WidgetId): Image | null {
     const drawing = this.drawingCanvases.get(id);
     if (!drawing) return null;
-    if (drawing.pending.length === 0) return drawing.image;
+    if (drawing.pending.length === 0 || this.#probingFirstPaint) return drawing.image;
     const queue = drawing.pending.splice(0);
     const value = queue[queue.length - 1];
     if (!value) return drawing.image;

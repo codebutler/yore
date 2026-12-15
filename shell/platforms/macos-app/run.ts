@@ -11,6 +11,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { editorBidiWorkers } from "../../../sdk/gui/internal/editor-worker-factories.ts";
+import type { HostWorker } from "../../../sdk/platform/host-worker.ts";
+import {
+  painterWorkers,
+  type PainterWorkerInput,
+} from "../../../sdk/platform/drawing/painter-worker-factory.ts";
+import type { PainterWorkerResponse } from "../../../sdk/platform/drawing/painter-worker-protocol.ts";
 import {
   bunRealFileOperations,
   type HeldDescriptor,
@@ -52,6 +58,11 @@ export interface PackagedAppPlatform {
   /** How a file is opened to hold it (real-files.ts's `openHeld`, or Bun's
    *  thread-pool `bunOpenHeld`): non-blocking, regular files only. */
   openHeld: (path: string) => Promise<HeldDescriptor | null>;
+  /** Starts a painter worker, for a canvas's painter program
+   *  (`canvasPainterWorker`), where the toolchain built one for the app's
+   *  programs; without it, starting one fails saying the host is
+   *  unavailable. */
+  painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
 }
 
 export async function runPackagedAppOn(
@@ -74,29 +85,68 @@ export async function runPackagedAppOn(
       identity,
     );
     try {
-      const stopWorkers = editorBidiWorkers.bind(() => nodeWorker(createBidiWorker()));
-      try {
-        const native = platform.native();
-        try {
-          await presentPackage(
+      await withPackagedWorkers(
+        {
+          bidi: createBidiWorker,
+          ...(platform.painterWorker ? { painter: platform.painterWorker.bind(platform) } : {}),
+        },
+        () => platform.native(),
+        (native) =>
+          presentPackage(
             pkg,
             native,
             platform.layout,
             assetReader(platform),
             { appDataRoot, records: files },
             bindings,
-          );
-        } finally {
-          native.dispose();
-        }
-      } finally {
-        await stopWorkers();
-      }
+          ),
+      );
     } finally {
       unbind();
     }
   } finally {
     opened.dispose();
+  }
+}
+
+/** Runs `present` over the native library `native` opens, with the app's
+ *  workers bound: the editor's bidi worker, and the painter worker where the
+ *  toolchain built one. The painter workers draw with the same Skia library,
+ *  so they stop before it is disposed; every binding is given back however
+ *  the run ends (a binding that fails included). */
+export async function withPackagedWorkers<Native extends { dispose(): void }>(
+  workers: {
+    readonly bidi: () => Worker;
+    readonly painter?: () => HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+  },
+  native: () => Native,
+  present: (native: Native) => Promise<void>,
+  /** Where they are bound (a test's own services). */
+  services: {
+    readonly bidi: typeof editorBidiWorkers;
+    readonly painter: typeof painterWorkers;
+  } = { bidi: editorBidiWorkers, painter: painterWorkers },
+): Promise<void> {
+  const stopBidi = services.bidi.bind(() => nodeWorker(workers.bidi()));
+  try {
+    const stopPainters = workers.painter ? services.painter.bind(workers.painter) : null;
+    try {
+      const library = native();
+      try {
+        await present(library);
+      } finally {
+        try {
+          await stopPainters?.();
+        } finally {
+          library.dispose();
+        }
+      }
+    } finally {
+      // Already stopped unless opening the library failed: the same stop.
+      await stopPainters?.();
+    }
+  } finally {
+    await stopBidi();
   }
 }
 

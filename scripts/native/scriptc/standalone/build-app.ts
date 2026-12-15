@@ -25,6 +25,7 @@ import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { painterWorkerModules } from "./painter-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -404,6 +405,44 @@ export async function bundleBunWrenWorker(source: string) {
   return join(source, "wren-worker.mjs");
 }
 
+/** Bundles the Bun build's painter worker (bun-painter-worker.ts) into
+ *  `<source>/painter-worker.mjs`, with `programs` (the repo-relative painter
+ *  programs the app can start, painter-workers.ts) compiled in: an executable
+ *  runs no code from disk, so the program a canvas names is looked up in it.
+ *  The worker sets the resource root first, as main.ts does. */
+export async function bundleBunPainterWorker(source: string, programs: readonly string[]) {
+  const entry = join(source, "painter-worker-entry.ts");
+  writeFileSync(
+    entry,
+    [
+      ...packagedResourceRootLines(),
+      "const { servePackagedPainterWorker } = await import(" +
+        JSON.stringify(fileURLToPath(new URL("./bun-painter-worker.ts", import.meta.url))) +
+        ");",
+      "servePackagedPainterWorker({",
+      ...programs.map(
+        (program) =>
+          `  ${JSON.stringify(program)}: () => import(${JSON.stringify(join(repository, program))}),`,
+      ),
+      "});",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [entry],
+    target: "bun",
+    format: "esm",
+    outdir: source,
+    naming: "painter-worker.mjs",
+    plugins: [compiledResourcePaths(repository)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  // One file: the bundle carries only it, so a split-off chunk would be lost.
+  if (build.outputs.length !== 1)
+    throw new Error(`The painter worker bundled to ${String(build.outputs.length)} files, not one`);
+  return join(source, "painter-worker.mjs");
+}
+
 /** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
  *  `<source>/svg-raster-worker.mjs`: one file the executable carries as an
  *  entry point (bun-launcher.ts starts it by that name). */
@@ -476,6 +515,20 @@ async function writeSource(
   if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
   else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
   if (bun) await bundleBunSvgRasterWorker(source);
+  // The painter worker, with the programs the app's canvases can start,
+  // read from all the app code its executable carries: the package and the
+  // service bindings it reaches. Every app has one at least (the desktop's
+  // picture worker, which sdk/gui/internal/picture-thread.ts names).
+  if (bun)
+    await bundleBunPainterWorker(
+      source,
+      painterWorkerModules([
+        ...selected.bindingEntries,
+        ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
+          (row) => row.binding,
+        ),
+      ]),
+    );
   if (wren && bun) await bundleBunWrenWorker(source);
   else if (wren)
     writeFileSync(
@@ -536,6 +589,7 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
   const workers = [
     "bidi-worker.mjs",
     "svg-raster-worker.mjs",
+    "painter-worker.mjs",
     ...(wren ? ["wren-worker.mjs"] : []),
   ];
   const build = await Bun.build({

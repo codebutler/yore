@@ -19,6 +19,7 @@ import type { MenuBarDescription } from "../../../../sdk/platform/native/macos/m
 import { recordingNativeApp } from "../../../../sdk/platform/native/window-host/recording-native-app.ts";
 import type { createNativeSkiaFromBindings } from "../../../../sdk/platform/native/skia/objects.ts";
 import { wasmYogaEngine } from "../../../../sdk/platform/renderer/yoga-wasm-engine.ts";
+import { painterWorkers } from "../../../../sdk/platform/drawing/painter-worker-factory.ts";
 import { appWindows, getProc } from "../../../../sdk/system/apps.ts";
 import { windowSystem } from "../../../../sdk/gui/internal/window-system.ts";
 import { mountedEnvironmentOf } from "../../../../sdk/gui/environment.ts";
@@ -204,6 +205,35 @@ async function quit(s: Awaited<ReturnType<typeof session>>) {
   await until(() => s.returned(), "the app to quit");
   await s.running;
 }
+
+test.skipIf(!onMac)(
+  "an app whose launch fails ends with that failure, never a quiet exit",
+  async () => {
+    // Disk Usage starts its chart's painter worker as its window is built.
+    // When that fails, the runtime rolls the launch back, which ends the
+    // session before the run loop looks again: the app once exited 0 there
+    // with nothing said.
+    const create = painterWorkers.create.bind(painterWorkers);
+    painterWorkers.create = () => {
+      throw new Error("no painter worker in this test");
+    };
+    try {
+      const s = await session(undefined, "usage");
+      try {
+        const failure = await s.running.then(
+          () => "",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+        expect(failure).toBe("no painter worker in this test");
+      } finally {
+        await s.dispose();
+      }
+    } finally {
+      painterWorkers.create = create;
+    }
+  },
+  30_000,
+);
 
 test.skipIf(!onMac)(
   "closing the packaged app's last window from the OS quits it",

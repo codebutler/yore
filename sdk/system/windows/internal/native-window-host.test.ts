@@ -15,7 +15,10 @@ import {
   USABLE,
   type FakeOsWindow,
 } from "../../../platform/native/window-host/recording-native-app.ts";
-import { createSkiaWindowRenderer } from "../../../platform/native/window-host/skia-window-renderer.ts";
+import {
+  createSkiaWindowRenderer,
+  type NativeWindowRenderer,
+} from "../../../platform/native/window-host/skia-window-renderer.ts";
 import { createExternalFileDrop } from "../../../platform/native/external-file-drop.ts";
 import type { PaintState } from "../../../platform/renderer/types.ts";
 import { wasmYogaEngine } from "../../../platform/renderer/yoga-wasm-engine.ts";
@@ -80,6 +83,9 @@ function standalone(
     readonly menuCommand?: (id: string) => void;
     /** Reads the windows' assets (their masks and images). */
     readonly read?: (path: string) => Promise<Uint8Array>;
+    /** Stands between the host and the real renderer (a test watching
+     *  what the host asks of it). */
+    readonly wrapRender?: (render: NativeWindowRenderer) => NativeWindowRenderer;
   } = {},
 ) {
   const native = recordingNativeApp(kit);
@@ -118,7 +124,7 @@ function standalone(
   const system = createDesktopWindowSystem(scheduler);
   host = createNativeWindowHost(
     native.app,
-    render,
+    options.wrapRender?.(render) ?? render,
     desktopNativeWindowPolicy(
       () => system,
       options.quit ??
@@ -2354,6 +2360,94 @@ test("a closing window's accessibility lets go of its OS window first", async ()
     expect(os.disposed).toBe(true);
     expect(os.accessibility).toBe("");
     expect(os.accessibleFrame).toBeNull();
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a closing window's tree lets go of its OS window before the window closes", async () => {
+  // The tree's resources drawn on the window's GPU target (a painter
+  // canvas's surface and image) are the host's: the real host refuses to
+  // close a window while any is alive (`host has live GPU resources`), so
+  // the tree unmounts first. Disk Usage's chart failed every quit that way.
+  const unmounted: string[] = [];
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mount(win, frameId, os, placement) {
+        const mounted = render.mount(win, frameId, os, placement);
+        const unmount = mounted.unmount.bind(mounted);
+        mounted.unmount = () => {
+          let open = true;
+          try {
+            os.poll();
+          } catch {
+            open = false;
+          }
+          unmounted.push(open ? "while open" : "after the window closed");
+          unmount();
+        };
+        return mounted;
+      },
+    }),
+  });
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    win.dispose();
+    await s.settle();
+    expect(os.disposed).toBe(true);
+    expect(unmounted).toEqual(["while open"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a closing popup's tree lets go of its OS window before the popup closes", async () => {
+  // As a window's: a popover's tree may draw on its popup's GPU target,
+  // which the real host refuses to close while that is alive. The popup
+  // closes by itself, and with the window it was opened from.
+  const unmounted: string[] = [];
+  let live: () => boolean = () => false;
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mountPopup(widget, environment, options, base, takesKeyboard) {
+        const mounted = render.mountPopup(widget, environment, options, base, takesKeyboard);
+        // A popup's tree goes by unmounting, or by disposing its mount (a
+        // popover's close): either way, its popup window must still be
+        // open once the tree has gone.
+        for (const operation of ["unmount", "dispose"] as const) {
+          const run = mounted[operation].bind(mounted);
+          mounted[operation] = () => {
+            run();
+            unmounted.push(live() ? "while open" : "after the popup closed");
+          };
+        }
+        return mounted;
+      },
+    }),
+  });
+  live = () => popups(s, "menu").length > 0;
+  try {
+    const { win, os } = await placedAt(s, "Alpha", 100, 100);
+    const open = async () => {
+      s.native.push(os, 2, { 2: 20, 3: 40, 8: 0 });
+      await s.settle();
+      const popover = openPopover(
+        { anchor: { left: 20, right: 60, top: 40, bottom: 50 }, content: new Text("Popover") },
+        s.environment,
+      );
+      await s.settle();
+      expect(popups(s, "menu")).toHaveLength(1);
+      return popover;
+    };
+    (await open()).close();
+    await s.settle(300);
+    await open();
+    win.dispose();
+    await s.settle(300);
+    expect(popups(s, "menu")).toHaveLength(0);
+    expect(unmounted).toEqual(["while open", "while open"]);
   } finally {
     s.dispose();
   }

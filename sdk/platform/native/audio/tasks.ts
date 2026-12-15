@@ -114,6 +114,10 @@ export function nativeAudioTasks(host: ReturnType<typeof createAudioOutput>, rep
           .catch(fail)
           .finally(() => {
             rendering = false;
+            // The next block follows at once while the queue is short: a
+            // host whose pump is late (a busy UI thread, a paced loop) must
+            // not starve the device a block at a time.
+            pump();
           });
       } catch (error) {
         fail(error);

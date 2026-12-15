@@ -15,6 +15,7 @@ import {
   stageBundleAssets,
 } from "./build-app.ts";
 import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
+import { repository } from "./build.ts";
 
 const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-module-workers-")));
 afterAll(() => rm(folder, { recursive: true, force: true }));
@@ -194,3 +195,60 @@ test("a packaged module worker starts its compiled program, which reads its data
   expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
   expect(JSON.parse(stdout)).toEqual({ got: "ping", data: { map: "us" }, inner: "inner" });
 }, 120_000);
+
+test("a packaged app's workerHost() starts its compiled programs: a disc's verify hash", async () => {
+  // The services that start a worker of their own go through workerHost(),
+  // which the macOS app binds for an app that reaches it
+  // (shell/platforms/macos-app/services/workers.ts). The verify hash is the
+  // one a disc install needs: before the binding, it failed with "Desktop
+  // workers are not bound".
+  const binding = "shell/platforms/macos-app/services/workers.ts";
+  const verify = "sdk/system/packages/internal/verify.ts";
+  const packaged = packagedWorkers([binding, verify]);
+  expect(packaged.programs).toContain("sdk/system/packages/internal/sha256-worker.ts");
+  const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
+  const root = join(folder, "host");
+  const source = join(root, "source");
+  const app = join(root, "Probe.app/Contents");
+  await mkdir(source, { recursive: true });
+  await mkdir(join(app, "MacOS"), { recursive: true });
+  stageBundleAssets(repository, join(app, "Resources/app"), packaged.files);
+  const entries = await bundleBunModuleWorkers(source, workers);
+  const probe = join(source, "probe.ts");
+  await writeFile(
+    probe,
+    [
+      ...packagedResourceRootLines(),
+      `const { default: bindWorkers } = await import(${JSON.stringify(join(repository, binding))});`,
+      `const { verifyBlob } = await import(${JSON.stringify(join(repository, verify))});`,
+      "const release = await bindWorkers({});",
+      "const ok = await verifyBlob(new Blob(['abc']), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');",
+      "const wrong = await verifyBlob(new Blob(['abc']), 'deadbeef');",
+      "await release();",
+      "console.log(JSON.stringify({ ok, wrong }));",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [probe, ...entries],
+    root: source,
+    target: "bun",
+    compile: { outfile: join(app, "MacOS/Probe"), autoloadDotenv: false, autoloadBunfig: false },
+    plugins: [compiledResourcePaths(repository, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  await rm(source, { recursive: true, force: true });
+  const proc = Bun.spawn([join(app, "MacOS/Probe")], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  expect(JSON.parse(stdout)).toEqual({ ok: true, wrong: false });
+}, 180_000);

@@ -20,6 +20,7 @@
 // | beginAudioMediaSession          | audio-media                           |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
+// | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content, PDF)             |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -66,6 +67,9 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
   },
+  // The services that start a module worker of their own (a disc's verify
+  // hash, AppleTalk, the PDF engine, …) do it through workerHost().
+  { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },
 ];
 
 /** Whether `row` names `file`. */

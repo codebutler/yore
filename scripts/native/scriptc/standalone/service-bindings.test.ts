@@ -125,3 +125,12 @@ test("every module that makes a link reaches the link opener's binding", async (
     expect(reached).toContain("link-opener.ts");
   }
 });
+
+test("an app whose services start workers is given the worker host; Glyphs is not", async () => {
+  expect(named(await reachedBindings("apps/atlas/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "workers.ts",
+  );
+  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
+    "workers.ts",
+  );
+});

@@ -184,3 +184,27 @@ test("the Wren workers stop before the Skia library they draw with is disposed",
   expect(bound.painter.canBind()).toBe(true);
   expect(bound.bidi.canBind()).toBe(true);
 });
+
+test("a build with no painter worker refuses to start one, saying why", async () => {
+  const bound = services();
+  const { painter: _painter, ...withoutPainter } = workers;
+  let started = "";
+  await withPackagedWorkers(
+    withoutPainter,
+    () => ({ dispose() {} }),
+    () => {
+      try {
+        bound.painter.create();
+      } catch (error) {
+        started = error instanceof Error ? error.message : String(error);
+      }
+      return Promise.resolve();
+    },
+    bound,
+  );
+  expect(started).toBe(
+    "This app was built with no painter worker, so a canvas's painter program cannot start: " +
+      "a ScriptC build compiles none in yet (build the app with --bun)",
+  );
+  expect(bound.painter.canBind()).toBe(true);
+});

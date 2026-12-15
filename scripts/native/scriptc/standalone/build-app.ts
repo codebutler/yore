@@ -24,7 +24,7 @@ import { verifiedNativeBuild } from "../../package-compiled-desktop.mjs";
 import { verifiedYogaBuild } from "../yoga/verify-build.ts";
 import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
-import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
+import { closeWrenModules, programWren } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
 import { moduleWorkerEntryName, packagedWorkers, type PackagedWorkers } from "./module-workers.ts";
 
@@ -35,6 +35,10 @@ export interface PackagedWapFile {
   readonly path: string;
   /** Its file, as a `file:` URL. */
   readonly url: string;
+  /** The Wrench libraries its project imports: each file's `file:` URL by
+   *  the name the imports give it (`@libraries/Card Table.wrench`). The
+   *  package carries their texts. */
+  readonly libraries?: Readonly<Record<string, string>>;
 }
 
 /** What `writeAppPackage` wrote. */
@@ -81,7 +85,16 @@ async function writeWapPackage(
   for (const entry of entries)
     if (entry.kind === "wallpaper" || entry.kind === "saver")
       console.log(`skipped ${entry.id} (${entry.kind}): ${APPS_ONLY}`);
-  const modules = closeWrenModules(await programWrenImports(project));
+  const reached = await programWren(
+    project,
+    Object.fromEntries(
+      Object.entries(wap.libraries ?? {}).map(([name, url]) => [
+        name,
+        readFileSync(fileURLToPath(url), "utf8"),
+      ]),
+    ),
+  );
+  const modules = closeWrenModules(reached.imports);
   // The host adapters of the carried generated modules (a module whose
   // classes have no host side, generated so, has none).
   const library = GENERATED_MODULES.map((module) => module.path);
@@ -130,13 +143,15 @@ async function writeWapPackage(
       "import type { AppPackage } from " +
         JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
         ";",
-      "// The project the app runs, carried in the executable.",
+      "// The project the app runs and the Wrench libraries it imports, carried in",
+      "// the executable.",
       `const body = ${JSON.stringify(body)};`,
-      "const source = () => Promise.resolve(body);",
+      `const libraries: Readonly<Record<string, string>> = ${JSON.stringify(reached.libraries)};`,
+      "const carried = { text: () => Promise.resolve(body), libraries };",
       "export const appPackage: AppPackage = {",
       `  initialApp: ${JSON.stringify(id)},`,
       "  catalog: Object.fromEntries(",
-      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), source).filter(`,
+      `    installedWrapRows(${JSON.stringify(wap.path)}, parseProject(body), carried).filter(`,
       `      ([entry]) => entry === ${JSON.stringify(id)},`,
       "    ),",
       "  ),",
@@ -367,14 +382,17 @@ export async function mainEntrySource(
               "import { bindPackagedWren } from " +
                 JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
                 ";",
-              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings);',
-              "try {",
             ]
           : []),
+        // A Wrench package's Wren workers go to the launcher, which stops
+        // them before the static Skia they draw with is disposed.
         'await runPackagedApp(appPackage,()=>new Worker(new URL("./bidi-worker.mjs",import.meta.url)),[' +
           bindings.map((_, i) => `binding${String(i)}`).join(",") +
-          "]);",
-        ...(wren ? ["} finally { await release(); }"] : []),
+          "]" +
+          (wren
+            ? ',()=>bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings)'
+            : "") +
+          ");",
         "",
       ].join("\n");
 }

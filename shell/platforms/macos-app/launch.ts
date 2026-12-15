@@ -23,6 +23,11 @@ export async function runPackagedApp(
   createBidiWorker: () => Worker,
   /** The optional seams the app's code reaches (the build's choice). */
   bindings: readonly SingleAppBinding[],
+  /** A Wrench package's Wren: binds its reduced bindings source and VMs to
+   *  their workers (`wren.ts`'s bindPackagedWren) and returns the release.
+   *  The run stops them before the static Skia they draw with goes. None
+   *  for a native app. */
+  wren?: () => () => Promise<void>,
 ) {
   await runPackagedAppOn(
     pkg,
@@ -37,6 +42,7 @@ export async function runPackagedApp(
       attributes: scriptcRealFileAttributes(),
       inodePath: scriptcInodePath,
       openHeld,
+      ...(wren ? { wren } : {}),
     },
     bindings,
   );

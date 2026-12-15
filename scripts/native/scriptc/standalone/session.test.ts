@@ -263,32 +263,37 @@ test("⌘Q while the program waits in a host call quits, and its worker is termi
   expect(afterQuit).toEqual(allExited(afterQuit.made));
 }, 60_000);
 
-test("a packaged program painting a Canvas from Wren gets a Wren runtime error, not a crash", async () => {
+test("a packaged program painting a Canvas from Wren hands it to its Wren worker", async () => {
   const report = await wrenSession("paints", "paints", "paints.wap");
-  // Wrench's Run-time error sheet, raised where the Paint handler is wired
-  // (a made app has no Output for the failed post).
-  expect(report.reported).toBe(true);
-  expect(report.titles).toContain("Paints — Run-time error");
-  expect(
-    (report.shown as string[]).some((text) =>
-      text.startsWith(
-        "gui/pictures.Canvas.onPaint: Wren drawing is not available in a standalone app",
-      ),
-    ),
-  ).toBe(true);
-  // The form's Canvas sizes without throwing out of the renderer's event
-  // dispatch (the crash screen), and is not left claimed.
-  expect(report.canvas).toBe(true);
+  expect(report.opened).toBe(true);
+  expect(report.canvases).toBe(1);
+  // Sized twice; nothing thrown out of the renderer's event dispatch.
   expect(report.resizes).toEqual(["ok", "ok"]);
+  // The Paint handler is taken, not refused as it is wired, and the canvas
+  // is handed to the program's own worker on a display-paced command stream
+  // (bun-wren-worker.ts draws it with the bundle's Skia). The harness keeps
+  // that surface: a test has no Skia library, so the pixels are the built
+  // app's check (a Paint then finds no surface, and says so on its sheet).
+  expect(report.attached).toEqual(["drawing-command-stream paced=true"]);
+  // That sheet is the only one: nothing else went wrong.
+  expect(report.shown).toEqual([
+    expect.stringMatching(/^Painter: this canvas is not drawn here/),
+    "Continue",
+    "End",
+  ]);
   expect(report.quit).toBe(true);
 }, 60_000);
 
-test("a packaged form's Shapes hand their pictures to the window renderer, with no error sheet", async () => {
+test("a packaged form's Shapes are drawn by its Wren worker, with no error sheet", async () => {
   const report = await wrenSession("shapes", "shapes", "shapes.wap");
   expect(report.opened).toBe(true);
-  // Both Shapes, each a canvas showing a retained picture, drew one.
   expect(report.canvases).toBe(2);
-  expect(report.pictured).toBe(2);
+  expect(report.resizes).toEqual(["ok", "ok", "ok", "ok"]);
+  // Each Shape's retained picture goes to the program's worker, as in YoreOS.
+  expect(report.attached).toEqual([
+    "drawing-command-stream paced=true",
+    "drawing-command-stream paced=true",
+  ]);
   expect(report.titles).toEqual(["Shapes"]);
   expect(report.quit).toBe(true);
 }, 60_000);

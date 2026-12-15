@@ -9,7 +9,8 @@
 //
 // Scenarios: "calc" (7-2= through the app's verbs, another app refused),
 // "throws" (a Load that raises), "prompt" (⌘Q while the program waits on a
-// prompt), "paints" (a Canvas painted from Wren).
+// prompt), "paints" (a Canvas painted from Wren), "shapes" (a form's
+// Shapes).
 
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -137,10 +138,35 @@ report.bindings = (await reachedBindings(written.bindingEntries, SERVICE_BINDING
   (row) => row.binding,
 );
 
+/** The packaged worker, with the drawing surfaces the page hands it kept
+ *  here: it draws with the bundle's Skia library, and a test has none. What
+ *  is recorded is each attach's target, as the worker would have got it. */
+class SurfaceRecordingWorker extends Worker {
+  static readonly attached: string[] = [];
+  override postMessage(value: unknown, transfer?: Parameters<Worker["postMessage"]>[1]): void {
+    if (typeof value === "object" && value !== null && Reflect.get(value, "type") === "surface") {
+      if (Reflect.get(value, "op") === "attach") {
+        const target: unknown = Reflect.get(value, "target");
+        const type: unknown =
+          typeof target === "object" && target !== null ? Reflect.get(target, "type") : null;
+        const paced: unknown =
+          typeof target === "object" && target !== null
+            ? Reflect.get(target, "displayPaced")
+            : null;
+        SurfaceRecordingWorker.attached.push(`${String(type)} paced=${String(paced)}`);
+      }
+      return;
+    }
+    super.postMessage(value, transfer);
+  }
+}
+
 // The packaged worker, each one made watched to its exit.
 const workers = { made: 0, exited: 0 };
 const releaseWren = bindPackagedWren(() => {
-  const worker = new Worker(fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url)));
+  const worker = new SurfaceRecordingWorker(
+    fileURLToPath(new URL("./bun-wren-worker.ts", import.meta.url)),
+  );
   workers.made++;
   worker.on("exit", () => {
     workers.exited++;
@@ -215,68 +241,43 @@ try {
     } else if (scenario === "prompt") {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
       report.shown = texts();
-    } else if (scenario === "paints") {
-      // The program's Paint handler is refused as it is wired: Wren's
-      // Run-time error sheet says why.
-      report.reported = await until(() =>
-        texts().some((text) => text.includes("Wren drawing is not available")),
-      );
-      report.shown = texts();
-      report.titles = session.windows.windows().map((win) => win.getTitle());
-      // Size the canvas as a renderer reports it (the recording renderer lays
-      // nothing out), twice: nothing throws out of the renderer's dispatch,
-      // and the canvas is not left claimed.
-      const canvas = session.windows
-        .windows()
-        .flatMap(descendants)
-        .find((node): node is Canvas => node instanceof Canvas);
-      report.canvas = !!canvas;
-      const resizes: string[] = [];
-      for (const width of [240, 260]) {
-        renderer.commandResults.push({
-          type: "canvas-drawing",
-          target: { type: "canvas-worker-transfer", width, height: 160, displayPaced: true },
-        });
-        try {
-          if (canvas) renderer.emit({ type: "resize", id: canvas.id, width, height: 160 });
-          resizes.push("ok");
-        } catch (error) {
-          resizes.push(errorText(error));
-        }
-      }
-      // A canvas that did not claim left its queued answers unread.
-      renderer.commandResults.length = 0;
-      report.resizes = resizes;
-    } else if (scenario === "shapes") {
-      // Shapes are retained pictures, not Wren Paint handlers: sized as the
-      // macOS window renderer answers (a stream of whole pictures), each one
-      // hands its picture to the renderer, and no error sheet appears.
+    } else if (scenario === "paints" || scenario === "shapes") {
+      // Each canvas (a Paint handler's, a Shape's retained picture) is sized
+      // as the macOS window renderer answers, a display-paced command
+      // stream, and hands its surface to the program's Wren worker, which
+      // draws it; nothing is thrown out of the renderer's event dispatch
+      // (the crash screen).
       report.opened = await until(() => !!session.windows.frontmost(id));
       const canvases = session.windows
         .windows()
         .flatMap(descendants)
         .filter((node): node is Canvas => node instanceof Canvas);
       report.canvases = canvases.length;
-      for (const canvas of canvases) {
-        renderer.commandResults.push({
-          type: "canvas-drawing",
-          target: { type: "drawing-command-stream", displayPaced: true },
-        });
-        renderer.emit({ type: "resize", id: canvas.id, width: 80, height: 60 });
-      }
+      const resizes: string[] = [];
+      for (const width of [80, 96])
+        for (const canvas of canvases) {
+          renderer.commandResults.push({
+            type: "canvas-drawing",
+            target: { type: "drawing-command-stream", displayPaced: true },
+          });
+          try {
+            renderer.emit({ type: "resize", id: canvas.id, width, height: 60 });
+            resizes.push("ok");
+          } catch (error) {
+            resizes.push(errorText(error));
+          }
+        }
+      // A canvas that did not claim left its queued answers unread.
       renderer.commandResults.length = 0;
-      const pictured = new Set<string>();
-      for (const command of renderer.commands)
-        if (
-          command.type === "canvas-surface" &&
-          command.action.type === "drawing-picture" &&
-          command.action.value.picture.length > 0
-        )
-          pictured.add(String(command.id));
-      report.pictured = canvases.filter((canvas) => pictured.has(String(canvas.id))).length;
-      // Give a refused picture's sheet time to land.
+      report.resizes = resizes;
+      report.attached = await until(
+        () => SurfaceRecordingWorker.attached.length >= canvases.length,
+        5_000,
+      ).then(() => [...SurfaceRecordingWorker.attached]);
+      // Give a refused Paint's sheet time to land.
       await Bun.sleep(1_000);
       report.titles = session.windows.windows().map((win) => win.getTitle());
+      report.shown = texts();
     }
     report.quit = await session.requestQuit();
     // The app's run ended with its quit: its VM's worker goes with it.

@@ -63,6 +63,9 @@ export interface PackagedAppPlatform {
    *  programs; without it, starting one fails saying the host is
    *  unavailable. */
   painterWorker?(): HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+  /** Binds a Wrench package's Wren VMs to their workers (`wren.ts`'s
+   *  bindPackagedWren) and returns their release; none for a native app. */
+  wren?(): () => Promise<void>;
 }
 
 export async function runPackagedAppOn(
@@ -89,6 +92,7 @@ export async function runPackagedAppOn(
         {
           bidi: createBidiWorker,
           ...(platform.painterWorker ? { painter: platform.painterWorker.bind(platform) } : {}),
+          ...(platform.wren ? { wren: platform.wren.bind(platform) } : {}),
         },
         () => platform.native(),
         (native) =>
@@ -110,14 +114,18 @@ export async function runPackagedAppOn(
 }
 
 /** Runs `present` over the native library `native` opens, with the app's
- *  workers bound: the editor's bidi worker, and the painter worker where the
- *  toolchain built one. The painter workers draw with the same Skia library,
- *  so they stop before it is disposed; every binding is given back however
- *  the run ends (a binding that fails included). */
+ *  workers bound: the editor's bidi worker, the painter worker where the
+ *  toolchain built one, and a Wrench package's Wren workers where the
+ *  toolchain binds them here (the Bun launcher). The painter and Wren
+ *  workers draw with the same Skia library, so they stop before it is
+ *  disposed; every binding is given back however the run ends (a binding
+ *  that fails included). */
 export async function withPackagedWorkers<Native extends { dispose(): void }>(
   workers: {
     readonly bidi: () => Worker;
     readonly painter?: () => HostWorker<PainterWorkerInput, PainterWorkerResponse>;
+    /** Binds the Wren workers; returns their release (idempotent). */
+    readonly wren?: () => () => Promise<void>;
   },
   native: () => Native,
   present: (native: Native) => Promise<void>,
@@ -131,18 +139,23 @@ export async function withPackagedWorkers<Native extends { dispose(): void }>(
   try {
     const stopPainters = workers.painter ? services.painter.bind(workers.painter) : null;
     try {
-      const library = native();
+      const stopWren = workers.wren?.() ?? null;
       try {
-        await present(library);
-      } finally {
+        const library = native();
         try {
-          await stopPainters?.();
+          await present(library);
         } finally {
-          library.dispose();
+          try {
+            await Promise.all([stopWren?.(), stopPainters?.()]);
+          } finally {
+            library.dispose();
+          }
         }
+      } finally {
+        // Already stopped unless opening the library failed: the same stop.
+        await stopWren?.();
       }
     } finally {
-      // Already stopped unless opening the library failed: the same stop.
       await stopPainters?.();
     }
   } finally {

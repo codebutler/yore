@@ -88,7 +88,6 @@ export async function createWorkerVM(
     detail?: string;
     globals?: WrenDebugVariable[];
     recorded?: PainterCommand[];
-    drawingUnavailable?: string;
   };
   const pending = new Map<number, { resolve: (s: Settled) => void; reject: (e: Error) => void }>();
   // Stops block the worker and a runaway script never reads its messages, so
@@ -269,7 +268,6 @@ export async function createWorkerVM(
               detail: data.detail,
               globals: data.globals,
               recorded: data.recorded,
-              drawingUnavailable: data.drawingUnavailable,
             });
           break;
         }
@@ -423,12 +421,7 @@ export async function createWorkerVM(
       die(new Error(errorMessage(error)));
     }
   };
-  // Why the worker draws nothing, when its init said so.
-  let drawingUnavailable: string | undefined;
   const drawing: DrawingThread = {
-    get unavailable() {
-      return drawingUnavailable;
-    },
     attach(transfer, size, appearance, events, options) {
       const surface = ++nextSurface;
       surfaceEvents.set(surface, events);
@@ -518,7 +511,7 @@ export async function createWorkerVM(
     ...(watchdogControl ? { watchdog: watchdogControl } : {}),
   };
   try {
-    const initialized = await settle({
+    await settle({
       type: "init",
       id: nextRequest++,
       bootstrap,
@@ -544,7 +537,6 @@ export async function createWorkerVM(
       ...(watchdogOpts && watchdogDebugEnabled() ? { watchdogTrace: true } : {}),
       ...(bridgeDebug ? { bridgeTrace: true } : {}),
     });
-    drawingUnavailable = initialized.drawingUnavailable;
     return vm;
   } catch (error) {
     try {

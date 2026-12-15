@@ -30,6 +30,10 @@ import { createExternalFileDrop } from "../../../sdk/platform/native/external-fi
 import { createAppCursor } from "../../../sdk/platform/native/cursor/app.ts";
 import { skiaCursorDecoder } from "../../../sdk/platform/native/cursor/values.ts";
 import { notify } from "../../../sdk/system/notify.ts";
+import {
+  AppRuntimeDisposedError,
+  AppRuntimeStaleOperationError,
+} from "../../../sdk/system/apps/internal/app-runtime.ts";
 import { nativePerfDrive, nativePerfDriveTypes, nativeWheelRecorder } from "./perf-drive.ts";
 import {
   createDisplayPeriod,
@@ -508,6 +512,12 @@ export async function runStandaloneWindow(
   }
 }
 
+/** Whether a launch failed only because the app's quit or restart overtook
+ *  it (the runtime discarded the app, or was disposed, while it launched). */
+function overtaken(error: unknown): boolean {
+  return error instanceof AppRuntimeStaleOperationError || error instanceof AppRuntimeDisposedError;
+}
+
 /** A standalone app of many windows, each one an OS window of its own. */
 export interface StandaloneSession {
   /** Whether the app has ended (its last window closed, or a restart). */
@@ -853,7 +863,10 @@ export async function runStandaloneApp(
     await new Promise<void>((resolve) => {
       setImmediate(resolve);
     });
-    if (start.failure) throw start.failure.error;
+    // A quit or restart that overtook the launch leaves it stale, or its
+    // runtime disposed: that is not why the app ended, and a restart must
+    // still restart.
+    if (start.failure && !overtaken(start.failure.error)) throw start.failure.error;
   } finally {
     try {
       loopWait?.close();

@@ -11,6 +11,10 @@ import { recordingNativeApp } from "../../../sdk/platform/native/window-host/rec
 import { wasmYogaEngine } from "../../../sdk/platform/renderer/yoga-wasm-engine.ts";
 import type { KeyValueStorage } from "../../../sdk/platform/storage-host.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
+import {
+  AppRuntimeDisposedError,
+  AppRuntimeStaleOperationError,
+} from "../../../sdk/system/apps/internal/app-runtime.ts";
 import type { NativeWindowPolicy } from "../../../sdk/system/windows/internal/native-window-host.ts";
 import { runStandaloneApp, type StandaloneSession } from "./window.ts";
 
@@ -108,4 +112,12 @@ test("a launch rolled back while the loop sleeps ends the app with its failure",
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
   );
   expect(failure).toBe("the window could not be built");
+}, 20_000);
+
+test("a launch overtaken by the app's quit or restart is no failure", async () => {
+  // The quit discarded the app while its launch ran, so the launch reports
+  // itself stale; a restart (or the session's disposal) reports the runtime
+  // disposed. Neither is why the app ended.
+  await runWithLaunchFailing(new AppRuntimeStaleOperationError("probe"));
+  await runWithLaunchFailing(new AppRuntimeDisposedError());
 }, 20_000);

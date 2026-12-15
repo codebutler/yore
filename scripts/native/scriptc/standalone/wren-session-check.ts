@@ -5,12 +5,16 @@
 // bindings and YoreOS's Wren worker in its own realm, and a realm holds one
 // of each, so the session runs here and prints what it saw as JSON.
 //
-//   bun wren-session-check.ts <scenario> <app id> [<fixture .wap>]
+//   bun wren-session-check.ts <scenario> <app id> [<fixture .wap> [<library .wrench>]]
+//
+// A library fixture is the Wrench library the fixture imports as
+// `@libraries/<its file name>`, which the package carries.
 //
 // Scenarios: "calc" (7-2= through the app's verbs, another app refused),
 // "throws" (a Load that raises), "prompt" (⌘Q while the program waits on a
 // prompt), "paints" (a Canvas painted from Wren), "shapes" (a form's
-// Shapes).
+// Shapes), "opens" (the app's window opens and its Load runs, with no
+// error sheet: a program over a Wrench library).
 
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,7 +45,7 @@ import type { AppPackage } from "./package.ts";
 import { loadBindings, reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { bindPackagedWren } from "./wren.ts";
 
-const [scenario = "", id = "", fixture] = process.argv.slice(2);
+const [scenario = "", id = "", fixture, library] = process.argv.slice(2);
 
 /** Real file operations under `root`, each path asked about recorded. */
 function recordedOps(root: string, home: string) {
@@ -119,14 +123,24 @@ await mkdir(join(home, "Documents"), { recursive: true });
 const profile = join(root, "profile");
 await mkdir(profile);
 const path = join(root, "package.ts");
-// The build reads the program (programWrenImports) on a page VM; the
+// The build reads the program (programWren) on a page VM; the
 // packaged runtime binds no page wasm host, so neither does the session.
 const unbindBuildWasm = bindWasmHost(engineWasmHost);
 const written = await writeAppPackage(
   id,
   path,
   fixture
-    ? { waps: [{ path: `/Apps/Tests/${basename(fixture)}`, url: pathToFileURL(fixture).href }] }
+    ? {
+        waps: [
+          {
+            path: `/Apps/Tests/${basename(fixture)}`,
+            url: pathToFileURL(fixture).href,
+            ...(library
+              ? { libraries: { [`@libraries/${basename(library)}`]: pathToFileURL(library).href } }
+              : {}),
+          },
+        ],
+      }
     : {},
 );
 unbindBuildWasm();
@@ -240,6 +254,12 @@ try {
       report.stillShown = texts().some((text) => text.includes("Load failed on purpose"));
     } else if (scenario === "prompt") {
       report.parked = await until(() => texts().some((text) => text.includes("Your name?")));
+      report.shown = texts();
+    } else if (scenario === "opens") {
+      report.opened = await until(() => !!session.windows.frontmost(id));
+      // Give a failing Load's sheet time to land.
+      await Bun.sleep(2_000);
+      report.titles = session.windows.windows().map((win) => win.getTitle());
       report.shown = texts();
     } else if (scenario === "paints" || scenario === "shapes") {
       // Each canvas (a Paint handler's, a Shape's retained picture) is sized

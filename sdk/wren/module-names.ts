@@ -104,3 +104,32 @@ export function resolveModuleName(
   const from = isLibraryImport(importer) ? importer : mainPath;
   return from ? resolveLibraryPath(from, name) : null;
 }
+
+/**
+ * `path` named under the registered root it is in (`/…/Libraries/Card
+ * Table.wrench` → `@libraries/Card Table.wrench`), or `path` itself when it
+ * is under none: the name that reaches the same file in another realm,
+ * whose roots are elsewhere (a packaged app carrying a program's libraries).
+ */
+export function rootedName(path: string): string {
+  for (const [name, root] of Object.entries(importRoots())) {
+    const folder = normalizePath(root);
+    if (folder !== "/" && path.startsWith(folder + "/"))
+      return `@${name}/${path.slice(folder.length + 1)}`;
+  }
+  return path;
+}
+
+/** Runs `run` with this realm's import roots set to `roots`, then gives back
+ *  the ones it had (a build resolving a program away from any desktop). The
+ *  roots are the realm's while `run` awaits, so nothing else may resolve an
+ *  import meanwhile: one build to a process. */
+export async function withImportRoots<T>(roots: ImportRoots, run: () => Promise<T>): Promise<T> {
+  const previous = rootSource;
+  rootSource = () => roots;
+  try {
+    return await run();
+  } finally {
+    rootSource = previous;
+  }
+}

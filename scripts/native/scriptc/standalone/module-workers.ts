@@ -10,24 +10,26 @@
 // The programs are read where a worker starts: the URL argument of a
 // `new Worker(…)` or a `createModuleWorker(…)` call names its program with the
 // literal form (also through a `const` of one), or hands on a parameter of
-// the function around it. That function then starts workers too, so the
+// the function around it. A module URL handed to a function that is itself
+// a parameter (a worker factory passed in) is a program too. That function then starts workers too, so the
 // literal URLs its callers pass (and a literal default of the parameter) are
 // programs as well; its callers are read the same way. A start whose program
 // the build cannot read fails the build rather than ship an app whose worker
 // fails at run time. Each program's own graph is read too: a worker may start
 // workers and name files of its own.
 //
-// The same reading finds the data files (JSON, wasm, …) the app's code and
-// its workers' name with `new URL("./x.json", import.meta.url)`: the
-// executable's modules read them from the bundle's resources
-// (`Contents/Resources/app`, where the rewritten URL points), so the build
-// stages them there. So does a vendored module the code names that way
-// (`new URL("../../vendor/x/x.js", import.meta.url)`) without starting a
-// worker with it: such code is read and evaluated at run time (a runtime
-// bundle, an audio worklet's module), so it is data to the executable.
+// The same reading finds the data files (JSON, wasm, …) and folders the
+// app's code and its workers' name with `new URL("./x.json",
+// import.meta.url)`: the executable's modules read them from the bundle's
+// resources (`Contents/Resources/app`, where the rewritten URL points), so
+// the build stages them there, a folder whole. So does a vendored module
+// the code names that way (`new URL("../../vendor/x/x.js", import.meta.url)`)
+// without starting a worker with it: such code is read and evaluated at run
+// time (a runtime bundle, an audio worklet's module), so it is data to the
+// executable.
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import ts from "typescript-api";
 import { repository } from "./build.ts";
 import {
@@ -165,6 +167,18 @@ export function readWorkerStarts(
       const index = name === null ? undefined : starts.get(name);
       const argument = index === undefined ? undefined : node.arguments[index];
       if (argument) read(node, argument);
+      else {
+        // A factory handed in as a parameter (`create(new URL("./x.ts",
+        // import.meta.url))`, renderer-worker-web-bindings.ts's): what it
+        // starts is up to its caller, and a module it is handed by URL is a
+        // program the caller's worker may run.
+        const root = chainRoot(callee);
+        if (root && parameterOwner(root.text, node))
+          for (const each of node.arguments) {
+            const program = named(each);
+            if (program !== null) programs.push(program);
+          }
+      }
     }
     ts.forEachChild(node, visit);
   };
@@ -179,6 +193,38 @@ export interface PackagedWorkers {
   /** The data files its code names (vendored modules it loads by URL
    *  included), repo-relative and sorted: staged in its resources. */
   readonly files: readonly string[];
+  /** The folders its code names (vendor/macintalk/, whose reader opens the
+   *  names its manifest lists), each with every file under it: staged in
+   *  its resources whole. */
+  readonly folders: readonly NamedFolder[];
+}
+
+/** A folder an app's code names, and what staging it carries. */
+export interface NamedFolder {
+  /** Repo-relative, no trailing slash. */
+  readonly path: string;
+  /** Every file under it, repo-relative and sorted (dot files left out). */
+  readonly files: readonly string[];
+  readonly bytes: number;
+}
+
+/** Whether `folder` holds `file` (or is the repository root). */
+function holds(folder: string, file: string): boolean {
+  return folder === "" || file.startsWith(`${folder}/`);
+}
+
+/** `folder` with every file under it. */
+function folderContents(folder: string, root: string): NamedFolder {
+  const files: string[] = [];
+  let bytes = 0;
+  for (const entry of readdirSync(join(root, folder), { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || entry.name.startsWith(".")) continue;
+    const path = relative(root, join(entry.parentPath, entry.name)).replaceAll("\\", "/");
+    if (path.split("/").some((part) => part.startsWith("."))) continue;
+    files.push(path);
+    bytes += statSync(join(root, path)).size;
+  }
+  return { path: folder, files: files.sort(), bytes };
 }
 
 /** The module workers and named data files of an app whose graph starts
@@ -197,6 +243,7 @@ export function packagedWorkers(
   const starts = new Map(STARTS);
   const programs = new Set<string>();
   const files = new Set<string>();
+  const folders = new Set<string>();
   const missing = new Set<string>();
   const vendored = new Set<string>();
   const own = valueGraph(entries, root);
@@ -230,9 +277,12 @@ export function packagedWorkers(
         }
       for (const other of named.others) {
         if (!existsSync(join(root, other))) missing.add(`${other} (named in ${file})`);
-        // A folder is a base the code reads names under; which names it
-        // reads is not in the source.
         else if (statSync(join(root, other)).isFile()) files.add(other);
+        // A folder is a base the code reads names under, and which names it
+        // reads is not in the source, so all of it goes. A folder holding
+        // the module that names it is the site's root (or the module's
+        // own), a base for paths named elsewhere: never the whole of it.
+        else if (!holds(other, file)) folders.add(other);
       }
     }
     if (`${String(starts.size)}/${String(programs.size)}` !== before) continue;
@@ -248,8 +298,15 @@ export function packagedWorkers(
       throw new Error(`These module workers' programs do not exist:\n${absent.sort().join("\n")}`);
     if (missing.size)
       throw new Error(`The app names files that do not exist:\n${[...missing].sort().join("\n")}`);
-    for (const module of vendored) if (!programs.has(module)) files.add(module);
-    return { programs: [...programs].sort(), files: [...files].sort() };
+    const folderPaths = [...folders].sort();
+    for (const module of vendored)
+      if (!programs.has(module) && !folderPaths.some((folder) => holds(folder, module)))
+        files.add(module);
+    return {
+      programs: [...programs].sort(),
+      files: [...files].sort(),
+      folders: folderPaths.map((folder) => folderContents(folder, root)),
+    };
   }
 }
 

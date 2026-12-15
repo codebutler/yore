@@ -26,6 +26,7 @@ import { preparedYogaLibrary } from "../yoga/library.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 import { closeWrenModules, programWrenImports } from "./wren-modules.ts";
 import { painterWorkerModules } from "./painter-workers.ts";
+import { moduleWorkerEntryName, packagedWorkers } from "./module-workers.ts";
 
 /** A `.wap` a package can be built from: where the desktop lists it, and
  *  its file. */
@@ -239,14 +240,19 @@ export function stageBundleAssets(
 }
 
 /** Prelude emitted at the top of Bun-compiled standalone entries (main.ts and
- *  wren-worker-entry.ts): installs `Contents/Resources/app/` beside
+ *  each worker's entry): installs `Contents/Resources/app/` beside
  *  `Contents/MacOS/<Label>` as `Symbol.for("yore.packaged.resources")` before
- *  any module that reads it loads, never baking in the build checkout. */
+ *  any module that reads it loads, never baking in the build checkout; and
+ *  the executable's module root, where its compiled entries are, as
+ *  `Symbol.for("yore.packaged.modules")` (a module worker's URL names its
+ *  entry there, compiled-resource-paths.mjs). Every entry sits at that root,
+ *  and `Bun.main` is the running realm's entry. */
 export function packagedResourceRootLines(): string[] {
   return [
     'import { dirname as __yoreDirname, join as __yoreJoin, resolve as __yoreResolve } from "node:path";',
     'import { pathToFileURL as __yorePathToFileURL } from "node:url";',
     'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.resources"), __yorePathToFileURL(__yoreJoin(__yoreResolve(__yoreDirname(process.execPath), ".."), "Resources/app") + "/").href)) throw new TypeError("Cannot install packaged resource root");',
+    'if (!Reflect.set(globalThis, Symbol.for("yore.packaged.modules"), new URL(".", __yorePathToFileURL(Bun.main)).href)) throw new TypeError("Cannot install packaged module root");',
   ];
 }
 
@@ -378,7 +384,10 @@ export async function mainEntrySource(
  *  sets the resource root before anything that reads it loads, as main.ts
  *  does; its modules read their resources (wren.wasm, the hand-written
  *  library modules) from that root. */
-export async function bundleBunWrenWorker(source: string) {
+export async function bundleBunWrenWorker(
+  source: string,
+  workers: ReadonlyMap<string, string> = new Map(),
+) {
   const entry = join(source, "wren-worker-entry.ts");
   writeFileSync(
     entry,
@@ -396,7 +405,7 @@ export async function bundleBunWrenWorker(source: string) {
     format: "esm",
     outdir: source,
     naming: "wren-worker.mjs",
-    plugins: [compiledResourcePaths(repository)],
+    plugins: [compiledResourcePaths(repository, workers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
   // One file: the bundle carries only it, so a split-off chunk would be lost.
@@ -410,7 +419,11 @@ export async function bundleBunWrenWorker(source: string) {
  *  programs the app can start, painter-workers.ts) compiled in: an executable
  *  runs no code from disk, so the program a canvas names is looked up in it.
  *  The worker sets the resource root first, as main.ts does. */
-export async function bundleBunPainterWorker(source: string, programs: readonly string[]) {
+export async function bundleBunPainterWorker(
+  source: string,
+  programs: readonly string[],
+  workers: ReadonlyMap<string, string> = new Map(),
+) {
   const entry = join(source, "painter-worker-entry.ts");
   writeFileSync(
     entry,
@@ -434,13 +447,60 @@ export async function bundleBunPainterWorker(source: string, programs: readonly 
     format: "esm",
     outdir: source,
     naming: "painter-worker.mjs",
-    plugins: [compiledResourcePaths(repository)],
+    plugins: [compiledResourcePaths(repository, workers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
   // One file: the bundle carries only it, so a split-off chunk would be lost.
   if (build.outputs.length !== 1)
     throw new Error(`The painter worker bundled to ${String(build.outputs.length)} files, not one`);
   return join(source, "painter-worker.mjs");
+}
+
+/** Bundles each module worker the app can start (module-workers.ts) into
+ *  `<source>/<entry>` (`workers`: program → entry file name), one file
+ *  apiece the executable carries as an entry point: an executable runs no
+ *  code from disk, and the URL that names a program names its entry
+ *  (compiled-resource-paths.mjs). Each entry imports the roots prelude
+ *  first, as a module of its own rather than through `await`: an ordinary
+ *  worker has no ready message, and one whose graph awaits at the top
+ *  level drops what it is posted before it settles. `root` is the
+ *  repository the programs are under. Returns the entries' paths. */
+export async function bundleBunModuleWorkers(
+  source: string,
+  workers: ReadonlyMap<string, string>,
+  root = repository,
+): Promise<string[]> {
+  const prelude = join(source, "packaged-roots.ts");
+  writeFileSync(prelude, [...packagedResourceRootLines(), ""].join("\n"));
+  const entries: string[] = [];
+  for (const [program, name] of workers) {
+    const entry = join(source, name.replace(/\.mjs$/, ".entry.ts"));
+    writeFileSync(
+      entry,
+      ['import "./packaged-roots.ts";', `import ${JSON.stringify(join(root, program))};`, ""].join(
+        "\n",
+      ),
+    );
+    const build = await Bun.build({
+      entrypoints: [entry],
+      target: "bun",
+      format: "esm",
+      outdir: source,
+      naming: name,
+      plugins: [compiledResourcePaths(root, workers)],
+    });
+    if (!build.success)
+      throw new Error(
+        `The module worker ${program} does not bundle:\n${build.logs.map(String).join("\n")}`,
+      );
+    // One file: the bundle carries only it, so a split-off chunk would be lost.
+    if (build.outputs.length !== 1)
+      throw new Error(
+        `The module worker ${program} bundled to ${String(build.outputs.length)} files, not one`,
+      );
+    entries.push(join(source, name));
+  }
+  return entries;
 }
 
 /** Bundles the Bun build's SVG raster worker (svg-raster-worker.ts) into
@@ -512,24 +572,36 @@ async function writeSource(
   const resources = join(resolve(destination), "resources");
   rmSync(resources, { recursive: true, force: true });
   mkdirSync(resources, { recursive: true });
-  if (bun) stageBundleAssets(repository, resources, [...sharedUiAssets(), ...selected.assets]);
-  else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
-  if (bun) await bundleBunSvgRasterWorker(source);
-  // The painter worker, with the programs the app's canvases can start,
-  // read from all the app code its executable carries: the package and the
-  // service bindings it reaches. Every app has one at least (the desktop's
-  // picture worker, which sdk/gui/internal/picture-thread.ts names).
-  if (bun)
-    await bundleBunPainterWorker(
-      source,
-      painterWorkerModules([
-        ...selected.bindingEntries,
-        ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
-          (row) => row.binding,
-        ),
-      ]),
+  let workers: ReadonlyMap<string, string> = new Map();
+  if (bun) {
+    // What the app's code starts and names, read from all the app code its
+    // executable carries: the package and the service bindings it reaches.
+    const graph = [
+      ...selected.bindingEntries,
+      ...(await reachedBindings(selected.bindingEntries, SERVICE_BINDINGS)).map(
+        (row) => row.binding,
+      ),
+    ];
+    // The painter worker's programs: every app has one at least (the
+    // desktop's picture worker, which sdk/gui/internal/picture-thread.ts
+    // names).
+    const painters = painterWorkerModules(graph);
+    // The module workers the app and its painter programs start, each an
+    // entry of its own, and the data files they all name.
+    const packaged = packagedWorkers(graph, painters);
+    workers = new Map(
+      packaged.programs.map((program) => [program, moduleWorkerEntryName(program)]),
     );
-  if (wren && bun) await bundleBunWrenWorker(source);
+    stageBundleAssets(repository, resources, [
+      ...sharedUiAssets(),
+      ...selected.assets,
+      ...packaged.files,
+    ]);
+    await bundleBunSvgRasterWorker(source);
+    await bundleBunPainterWorker(source, painters, workers);
+    await bundleBunModuleWorkers(source, workers);
+  } else copyFileSync(join(source, "bidi-worker.mjs"), join(resources, "bidi-worker.mjs"));
+  if (wren && bun) await bundleBunWrenWorker(source, workers);
   else if (wren)
     writeFileSync(
       join(source, "wren-worker.ts"),
@@ -545,7 +617,7 @@ async function writeSource(
       files: ["main.ts"],
     }),
   );
-  return { resources, entry, wren, assets: selected.assets };
+  return { resources, entry, wren, assets: selected.assets, workers };
 }
 
 /** Whether the Bun whose `build --help` this is compiles ahead of time
@@ -573,9 +645,16 @@ function bunHasIdleWaitHook(bin: string): boolean {
 /** Compiles `entry` with Bun into the executable `out`; its modules read
  *  their resources from the bundle's `Contents/Resources/app`. The workers
  *  written beside it are entry points too, so the executable carries them
- *  (bun-launcher.ts starts them by name). `aot` compiles it to machine code
+ *  (bun-launcher.ts starts them by name; `moduleWorkers`, the module
+ *  workers' entries by program, by the URLs that name them). `aot` compiles it to machine code
  *  ahead of time (Bun's `--compile --aot`). */
-async function compileWithBun(entry: string, wren: boolean, out: string, aot: boolean) {
+async function compileWithBun(
+  entry: string,
+  wren: boolean,
+  out: string,
+  aot: boolean,
+  moduleWorkers: ReadonlyMap<string, string>,
+) {
   if (
     aot &&
     !bunCompilesAheadOfTime(
@@ -591,9 +670,15 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
     "svg-raster-worker.mjs",
     "painter-worker.mjs",
     ...(wren ? ["wren-worker.mjs"] : []),
+    ...moduleWorkers.values(),
   ];
   const build = await Bun.build({
     entrypoints: [entry, ...workers.map((name) => join(source, name))],
+    // Every entry at the executable's module root, by its own name, whatever
+    // the working directory: the workers are started by those names, and
+    // Bun otherwise lays the entries out from a root of its own choosing
+    // (with enough of them, a directory above the checkout).
+    root: source,
     target: "bun",
     compile: {
       outfile: out,
@@ -601,7 +686,7 @@ async function compileWithBun(entry: string, wren: boolean, out: string, aot: bo
       autoloadBunfig: false,
       ...(aot ? { aot } : {}),
     },
-    plugins: [compiledResourcePaths(repository)],
+    plugins: [compiledResourcePaths(repository, moduleWorkers)],
   });
   if (!build.success) throw new Error(build.logs.map(String).join("\n"));
 }
@@ -642,14 +727,14 @@ export async function buildApp(id: string, args: string[]) {
     if (flags.loop) throw new Error(`--loop appkit: ${why}`);
     console.error(`[build-app] WARNING: ${why}`);
   }
-  const { resources, entry, wren, assets } = await writeSource(
+  const { resources, entry, wren, assets, workers } = await writeSource(
     id,
     destination,
     flags.bun,
     flags.loop,
   );
   const executable = join(resolve(destination), id);
-  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot);
+  if (flags.bun) await compileWithBun(entry, wren, executable, flags.aot, workers);
   else
     buildStandalone({
       name: id,

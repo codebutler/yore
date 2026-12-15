@@ -13,6 +13,7 @@ import type {
   NativeSkiaWindow,
 } from "../../sdk/platform/native/skia/objects.ts";
 import { required } from "../../sdk/std/testing/required.ts";
+import { frameDue } from "../../sdk/system/windows/internal/frame-due.ts";
 
 const library = process.env.YORE_SKIA_FFI_LIBRARY;
 const gpuTest = library && process.env.YORE_SKIA_GPU_TESTS === "1" ? test : test.skip;
@@ -171,6 +172,211 @@ gpuTest(
       const after = wait(1000);
       expect(after.result).toBe(1);
       expect(app.events().some((event) => event.values[0] === 20)).toBe(true);
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest(
+  "a running display link's tick ends the wait, once a vsync; a paused link sleeps",
+  withWindow(
+    (wait, app, window) => {
+      expect(window.frameRate("running")).toBe(true);
+      const start = app.frame().generation;
+      let previous = start;
+      for (let index = 0; index < 10; index++) {
+        const woke = wait(200);
+        // Each wait ends for a tick, within a display interval or two.
+        expect(woke.result).toBe(1);
+        expect(woke.ms).toBeLessThan(40);
+        const tick = app.frame();
+        expect(tick.generation).toBeGreaterThan(previous);
+        // The tick's target is the vsync its frame would be shown at.
+        expect(tick.target).toBeGreaterThan(tick.vsync);
+        expect(tick.target - tick.vsync).toBeLessThan(40);
+        previous = tick.generation;
+      }
+      expect(previous - start).toBeGreaterThanOrEqual(10);
+      expect(window.frameRate("paused")).toBe(true);
+      // A tick that came as it paused may still end one wait.
+      wait(50);
+      const paused = app.frame().generation;
+      const asleep = wait(150);
+      expect(asleep.result).toBe(0);
+      expect(app.frame().generation).toBe(paused);
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest(
+  "a minimized window's link does not tick",
+  withWindow(
+    (wait, app, window) => {
+      window.minimize();
+      const deadline = performance.now() + 2000;
+      while (!window.poll().hidden && performance.now() < deadline) wait(20);
+      expect(window.frameRate("running")).toBe(true);
+      wait(50);
+      const before = app.frame().generation;
+      wait(150);
+      wait(150);
+      expect(app.frame().generation).toBe(before);
+      window.frameRate("paused");
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest(
+  "a window its parent's close took has no link or frame, and asking says so without an error",
+  () => {
+    const path = required(library, "loop-wait-gpu: library");
+    const { symbols } = dlopen(path, {
+      ys_app_create: { args: ["i32", "i32"], returns: "u32" },
+      ys_app_close: { args: ["u32"], returns: "i32" },
+      ys_window_create: { args: ["u32", "i32", "i32", "i32", "u32", "i32", "i32"], returns: "u32" },
+      ys_window_destroy: { args: ["u32"], returns: "i32" },
+      ys_window_frame_rate: { args: ["u32", "i32"], returns: "i32" },
+      ys_window_frame: { args: ["u32", "ptr", "usize"], returns: "i32" },
+    });
+    const app = symbols.ys_app_create(0, 0);
+    expect(app).toBeGreaterThan(0);
+    try {
+      // Hidden (flag 32): a parent and a child of it.
+      const parent = symbols.ys_window_create(app, 120, 80, 32, 0, 0, 0);
+      const child = symbols.ys_window_create(app, 60, 40, 32, parent, 0, 0);
+      expect(parent).toBeGreaterThan(0);
+      expect(child).toBeGreaterThan(0);
+      // The parent's close takes the child natively, before JavaScript
+      // forgets it: a loop still asking its link gets "no link", not -1.
+      symbols.ys_window_destroy(parent);
+      expect(symbols.ys_window_frame_rate(child, 1)).toBe(0);
+      expect(symbols.ys_window_frame_rate(child, 0)).toBe(0);
+      // Its frame reads as no tick and no commit, not as an error.
+      const frame = new Float64Array([7, 7, 7, 7]);
+      expect(symbols.ys_window_frame(child, frame, frame.byteLength)).toBe(4);
+      expect([...frame]).toEqual([0, 0, 0, 0]);
+    } finally {
+      symbols.ys_app_close(app);
+    }
+  },
+);
+
+gpuTest(
+  "an animated zoom's step during the wait ends it, and the frame it owes is held",
+  withWindow(
+    (wait, app, window) => {
+      const at = window.screenRect();
+      window.animateRect({ ...at, width: at.width + 240, height: at.height + 160 });
+      // Its steps come from AppKit's animation, inside the run loop the wait
+      // turns. The first ends the wait as input, with its hold open: no tick
+      // can come until its frame is drawn, so the loop must see `held`.
+      let woke: { result: number; ms: number } | null = null;
+      for (let tries = 0; tries < 20 && !woke; tries++) {
+        const each = wait(200);
+        if (app.frame().held) woke = each;
+        else app.events();
+      }
+      // It ended for the step, not at its timeout (when AppKit delivers the
+      // step is the animation's, and under load can be late in the wait).
+      const step = required(woke, "a step's hold");
+      expect(step.result).toBe(1);
+    },
+    { hidden: false },
+  ),
+);
+
+gpuTest("two windows' links: each window is drawn once per vsync of its own screen", async () => {
+  const path = required(library, "loop-wait-gpu: library");
+  const owner = createNativeSkia(path);
+  try {
+    const app = owner.createApp(5);
+    try {
+      const windows = [
+        app.createWindow({ width: 160, height: 120 }),
+        app.createWindow({ width: 160, height: 120 }),
+      ];
+      const wait = waiter(path);
+      const present = (window: NativeSkiaWindow) => {
+        const frame = window.acquireFrame(window.poll().geometry);
+        frame.surface.getCanvas().clear(owner.kit.Color(40, 80, 120));
+        const shown = frame.present();
+        frame.release();
+        return shown;
+      };
+      // Each window's first frame shows it.
+      for (const window of windows) present(window);
+      for (let tries = 0; tries < 40; tries++) {
+        for (const window of windows) window.poll();
+        app.events();
+        if (wait(100).result === 0) break;
+      }
+      for (const window of windows) expect(window.frameRate("running")).toBe(true);
+      // The loop: every tick wakes it, and each window draws only when its
+      // own screen has a vsync it has not committed for.
+      const presents = windows.map(() => 0);
+      const drawnFor: number[][] = windows.map(() => []);
+      const first = app.frame().generation;
+      let committedAt = 0;
+      for (let turn = 0; turn < 120; turn++) {
+        // Every other turn is a second one in the same vsync, as another
+        // screen's tick or input would wake: it draws nothing new.
+        if (turn % 2 === 0) wait(100);
+        app.events();
+        windows.forEach((window, index) => {
+          const tick = window.frameTick();
+          expect(tick.target).toBeGreaterThan(tick.vsync);
+          if (!frameDue(tick, app.mediaNow())) return;
+          const before = app.mediaNow();
+          // The screen's newest vsync now: a window is drawn once for each.
+          const period = tick.target - tick.vsync;
+          const vsync = tick.vsync + Math.floor((before - tick.vsync) / period) * period;
+          if (!present(window)) return;
+          presents[index] = (presents[index] ?? 0) + 1;
+          const seen = drawnFor[index] ?? [];
+          expect(seen.some((each) => Math.abs(each - vsync) < period / 2)).toBe(false);
+          seen.push(vsync);
+          drawnFor[index] = seen;
+          // The commit is stamped as it happens.
+          committedAt = window.frameTick().committed;
+          expect(committedAt).toBeGreaterThanOrEqual(before);
+          expect(committedAt).toBeLessThanOrEqual(app.mediaNow());
+        });
+        while (windows.some((window) => window.poll().inFlight > 1)) await Bun.sleep(1);
+      }
+      const ticks = app.frame().generation - first;
+      // One screen: one frame per vsync each, never two (and never every
+      // other vsync for the window whose tick comes second).
+      for (const count of presents) {
+        expect(count).toBeLessThanOrEqual(ticks + 1);
+        expect(count).toBeGreaterThanOrEqual(ticks * 0.8);
+      }
+      for (const window of windows) window.frameRate("paused");
+    } finally {
+      app.dispose();
+    }
+  } finally {
+    owner.dispose();
+  }
+});
+
+gpuTest(
+  "a running link's rate range follows its window to a screen of another rate",
+  withWindow(
+    (_wait, _app, window, hooks) => {
+      expect(window.frameRate("running")).toBe(true);
+      const own = hooks.linkRate();
+      expect(own).toBeGreaterThanOrEqual(30);
+      // The window is now on a 30 Hz screen (or back on its own): the next
+      // read of its frame sets the range again, mid-animation.
+      hooks.screenRate(own === 30 ? 50 : 30);
+      window.frameTick();
+      expect(hooks.linkRate()).toBe(own === 30 ? 50 : 30);
+      hooks.screenRate(0);
+      window.frameTick();
+      expect(hooks.linkRate()).toBe(own);
+      window.frameRate("paused");
     },
     { hidden: false },
   ),

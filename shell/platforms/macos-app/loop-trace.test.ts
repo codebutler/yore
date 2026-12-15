@@ -76,15 +76,19 @@ describe("createLoopTrace", () => {
     if (!trace) throw new Error("trace off");
     trace.turnBegin();
     source.advance(3);
-    source.present(102, 108.3);
-    trace.turnEnd(true);
+    source.present(102, 116.6);
+    // Its frame callbacks were given the time the frame was meant to show;
+    // it was shown a vsync later.
+    trace.turnEnd(true, 108.3);
     trace.waitBegin();
     source.advance(5);
     trace.waitEnd("paced");
     const dump = trace.dump();
-    expect(dump.turns).toEqual([{ at: 100, wall: 3, busy: true, phase: 0 }]);
+    expect(dump.turns).toEqual([{ at: 100, wall: 3, busy: true, phase: 0, frame: 108.3 }]);
     expect(dump.waits).toEqual([{ at: 103, asleep: 5, reason: "paced" }]);
-    expect(dump.presents).toEqual([{ committed: 102, shown: 108.3, vsync: 100, commitPhase: 2 }]);
+    expect(dump.presents).toEqual([
+      { committed: 102, shown: 116.6, vsync: 100, commitPhase: 2, frameError: 116.6 - 108.3 },
+    ]);
     expect(trace.nearestVsync(99)).toBe(100);
     // A summary line once a second has passed.
     source.advance(1000);

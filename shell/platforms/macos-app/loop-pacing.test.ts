@@ -2,16 +2,21 @@ import { describe, expect, test } from "bun:test";
 import {
   createDisplayPeriod,
   createLoopWake,
-  IDLE_CHECK_MS,
-  IDLE_TURN_MS,
-  waitWhileIdle,
   displayPeriodMs,
   FALLBACK_REFRESH_HZ,
+  heldWaitMs,
+  IDLE_CHECK_MS,
   IDLE_POLL_MS,
+  IDLE_TURN_MS,
+  LINK_GRACE_TICKS,
+  nextLinkRate,
   nextTurnDue,
   REFRESH_READ_MS,
+  tickPeriodMs,
   TIMER_FLOOR_MS,
   turnWait,
+  waitForTick,
+  waitWhileIdle,
 } from "./loop-pacing.ts";
 
 describe("run loop pacing", () => {
@@ -195,4 +200,156 @@ describe("the idle wait", () => {
     for (const fn of pending.values()) fn();
     await timed;
   });
+});
+
+describe("the display links", () => {
+  test("run while there is something to do and through the grace ticks, then stop", () => {
+    let state = nextLinkRate(true, 0);
+    expect(state).toEqual({ rate: "running", idleTicks: 0, resumed: false });
+    const rates: string[] = [];
+    for (let i = 0; i < LINK_GRACE_TICKS + 2; i++) {
+      state = nextLinkRate(false, state.idleTicks);
+      rates.push(state.rate);
+    }
+    expect(rates).toEqual([...Array<string>(LINK_GRACE_TICKS).fill("running"), "paused", "paused"]);
+    // Anything to do starts them again, and says they resumed: a tick left
+    // from before the pause is not this turn's to take.
+    expect(nextLinkRate(true, state.idleTicks)).toEqual({
+      rate: "running",
+      idleTicks: 0,
+      resumed: true,
+    });
+    // Within the grace ticks they never stopped.
+    expect(nextLinkRate(true, LINK_GRACE_TICKS).resumed).toBe(false);
+  });
+
+  test("a turn waits for a tick newer than the last one it ran for", async () => {
+    let now = 0;
+    let generation = 4;
+    const sleeps: number[] = [];
+    const tick = await waitForTick({
+      sleep: (ms) => {
+        sleeps.push(ms);
+        now += 1;
+        // A wake for input first, then the tick.
+        if (sleeps.length === 2) generation = 5;
+        return Promise.resolve();
+      },
+      frame: () => ({ generation, vsync: 100, target: 108.3 }),
+      seen: 4,
+      lastCommit: 0,
+      yieldTurn: () => Promise.resolve(),
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => now,
+    });
+    expect(tick?.generation).toBe(5);
+    expect(sleeps).toEqual([16.7, 15.7]);
+  });
+
+  test("a tick that came during the turn is taken after one pass of the event loop", async () => {
+    let yielded = 0;
+    const tick = await waitForTick({
+      sleep: () => Promise.reject(new Error("slept")),
+      frame: () => ({ generation: 9, vsync: 10, target: 18.3 }),
+      seen: 8,
+      lastCommit: 5,
+      yieldTurn: () => {
+        yielded++;
+        return Promise.resolve();
+      },
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => 0,
+    });
+    expect(tick?.generation).toBe(9);
+    expect(yielded).toBe(1);
+  });
+
+  test("a tick for an interval that already has its frame is not caught up on", async () => {
+    let now = 0;
+    let tick: { generation: number; vsync: number; target: number } = {
+      generation: 9,
+      vsync: 100,
+      target: 108.3,
+    };
+    const taken = await waitForTick({
+      sleep: (ms) => {
+        now += ms / 2;
+        // The next vsync's tick.
+        tick = { generation: 10, vsync: 108.3, target: 116.7 };
+        return Promise.resolve();
+      },
+      frame: () => tick,
+      seen: 8,
+      // A long turn committed after the waiting tick's vsync.
+      lastCommit: 103,
+      yieldTurn: () => Promise.resolve(),
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => now,
+    });
+    expect(taken?.generation).toBe(10);
+  });
+
+  test("a hold that begins during the wait ends it at once (no tick can come)", async () => {
+    let now = 0;
+    let held = false;
+    const sleeps: number[] = [];
+    const taken = await waitForTick({
+      sleep: (ms) => {
+        sleeps.push(ms);
+        now += 2;
+        // An animated zoom's step lands in the wait: its input wakes it,
+        // and the window now owes the frame of the step's size.
+        held = true;
+        return Promise.resolve();
+      },
+      frame: () => ({ generation: 3, vsync: 0, target: 0, held }),
+      seen: 3,
+      lastCommit: 0,
+      yieldTurn: () => Promise.resolve(),
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => now,
+    });
+    expect(taken).toBe("held");
+    expect(sleeps).toEqual([16.7]);
+    expect(now).toBe(2);
+  });
+
+  test("no tick within the fallback (a minimized window's link) still gives a turn", async () => {
+    let now = 0;
+    const tick = await waitForTick({
+      sleep: (ms) => {
+        now += ms;
+        return Promise.resolve();
+      },
+      frame: () => ({ generation: 3, vsync: 0, target: 0 }),
+      seen: 3,
+      lastCommit: 0,
+      yieldTurn: () => Promise.resolve(),
+      fallbackMs: 16.7,
+      closed: () => false,
+      now: () => now,
+    });
+    expect(tick).toBeNull();
+    expect(now).toBeCloseTo(16.7);
+  });
+
+  test("a tick's interval is its target less its vsync, within reason", () => {
+    expect(tickPeriodMs({ generation: 1, vsync: 100, target: 108.33 })).toBeCloseTo(8.33);
+    expect(tickPeriodMs({ generation: 1, vsync: 0, target: 0 })).toBeCloseTo(1000 / 60);
+  });
+});
+
+test("a held frame's turn waits only when the last held turn could not present it", () => {
+  // A new hold: drawn at once.
+  expect(heldWaitMs(null, 500, 16)).toBe(0);
+  // The last held turn (at 1000) committed a frame: this hold is a new one.
+  expect(heldWaitMs(1000, 1002, 16)).toBe(0);
+  // It committed nothing (both drawables in flight): a quarter interval,
+  // not a whole turn every millisecond.
+  expect(heldWaitMs(1000, 990, 16)).toBe(4);
+  expect(heldWaitMs(1000, -Infinity, 8)).toBe(2);
 });

@@ -335,6 +335,7 @@ export const symbols = {
   ys_loop_install: { args: ["ptr"], returns: "i32" },
   ys_loop_uninstall: { args: [], returns: "i32" },
   ys_loop_stats: { args: ["buffer", "buffer_length"], returns: "i32" },
+  ys_loop_frame: { args: ["buffer", "buffer_length"], returns: "i32" },
   ys_loop_wait: { args: ["i32", "f64"], returns: "i32" },
   ys_app_cursor: {
     args: ["u32", "i32", "buffer", "buffer_length", "i32", "i32", "i32", "i32"],
@@ -354,6 +355,8 @@ export const symbols = {
     returns: "i32",
   },
   ys_window_op: { args: ["u32", "i32"], returns: "i32" },
+  ys_window_frame_rate: { args: ["u32", "i32"], returns: "i32" },
+  ys_window_frame: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },
   ys_window_set_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
   ys_window_animate_rect: { args: ["u32", "i32", "i32", "i32", "i32"], returns: "i32" },
   ys_window_rect: { args: ["u32", "buffer", "buffer_length"], returns: "i32" },

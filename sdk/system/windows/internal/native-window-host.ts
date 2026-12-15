@@ -20,6 +20,7 @@
 
 import { debugFlag } from "../../../platform/perf-debug.ts";
 import type {
+  NativeFrameRate,
   NativeScreenRect,
   NativeSkiaApp,
   NativeSkiaAppEvent,
@@ -55,6 +56,7 @@ import {
 import { coalesceNativeWheels } from "../../../platform/native/native-input-dispatch.ts";
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
+import { frameDue } from "./frame-due.ts";
 
 /** The window system's answers to what the OS did to a window. */
 export interface NativeWindowPolicy {
@@ -152,6 +154,10 @@ interface WindowRecord {
   maximized: boolean;
   /** Whether this host believes the window holds the OS keyboard focus. */
   key: boolean;
+  /** What its display link was last asked to do (`frameRate`; null: never
+   *  asked), and whether the window could do it (false: it has no link). */
+  frameRate: NativeFrameRate | null;
+  linked: boolean;
   /** The frame's active state when last carried to the OS window. */
   active: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
@@ -248,6 +254,20 @@ export interface NativeWindowHost extends DesktopRootHost {
   /** The key window's display refresh rate in Hz, or null when the host
    *  cannot tell (or no window is open). */
   refreshRate(): number | null;
+  /** Runs or stops the display links of the windows on screen: each tick
+   *  wakes the native idle wait (`NativeSkiaWindow.frameRate`). A window
+   *  that is not on screen (not shown yet, holding its first frame, hidden,
+   *  minimized) gets no running link: its link would never tick (design §4,
+   *  risk 9). `linked`: a window on screen has a running link; `onScreen`:
+   *  any window is on screen (false at launch, before the first shows). */
+  frameRate(rate: NativeFrameRate): { readonly linked: boolean; readonly onScreen: boolean };
+  /** When the windows last committed a frame (media clock, ms; stamped
+   *  natively at the commit). `oldest`: the oldest newest commit of the
+   *  windows whose links run, so a tick is skipped only when every one of
+   *  them has a frame after its vsync (-Infinity while none has committed,
+   *  or none runs). `newest`: any window's newest commit (-Infinity before
+   *  the first). */
+  committed(): { readonly oldest: number; readonly newest: number };
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -780,6 +800,8 @@ export function createNativeWindowHost(
         animatingTo: null,
         parent: null,
         modal: null,
+        frameRate: null,
+        linked: false,
         sheets: new Set(),
         lentToPopup: false,
         pressing: false,
@@ -1151,15 +1173,81 @@ export function createNativeWindowHost(
       }
     });
     let busy = events.length > 0;
-    for (const record of records.values()) if (render.draw(record.win)) busy = true;
+    // Under display links, each window is drawn once per vsync of its own
+    // screen (frame-due.ts): a turn another screen's tick woke leaves it be.
+    // Without links (`frameRate` never asked to run) nothing is read.
+    let now: number | null = null;
+    let skipped = false;
+    for (const record of records.values()) {
+      if (record.frameRate === "running" && record.linked) {
+        now ??= app.mediaNow();
+        if (!frameDue(record.os.frameTick(), now)) {
+          skipped = true;
+          continue;
+        }
+      }
+      if (render.draw(record.win)) busy = true;
+    }
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
         if (popup.disposed) continue;
         reconcilePopup(popup);
-        if (popup.os && render.drawPopup(popup.root)) busy = true;
+        if (!popup.os) continue;
+        // A popup shows on its window's screen: once per vsync of it, like
+        // the window (frame-due.ts), by the window's tick and its own commit.
+        const base = popup.base;
+        if (!base.disposed && base.frameRate === "running" && base.linked) {
+          now ??= app.mediaNow();
+          const tick = base.os.frameTick();
+          const committed = popup.os.frameTick().committed;
+          if (!frameDue({ ...tick, committed }, now)) {
+            skipped = true;
+            continue;
+          }
+        }
+        if (render.drawPopup(popup.root)) busy = true;
       }
     });
+    // A window or popup left for its own vsync that has something to draw
+    // keeps the links running until it is drawn.
+    if (skipped && render.wantsDraw()) busy = true;
     return busy;
+  }
+
+  function frameRate(rate: NativeFrameRate): { linked: boolean; onScreen: boolean } {
+    let linked = false;
+    let onScreen = false;
+    for (const record of records.values()) {
+      if (record.disposed) continue;
+      // Links attach only once the window is on screen: shown (its first
+      // frame no longer held) and not minimized. Its OS window's link would
+      // not tick before, and a loop waiting on it would wait out its
+      // fallback, deaf to wakes.
+      const shown = record.shown && !record.minimized;
+      if (shown) onScreen = true;
+      const asked: NativeFrameRate = shown ? rate : "paused";
+      if (record.frameRate !== asked) {
+        record.frameRate = asked;
+        record.linked = record.os.frameRate(asked);
+      }
+      if (asked !== "paused" && record.linked) linked = true;
+    }
+    return { linked, onScreen };
+  }
+
+  function committed(): { oldest: number; newest: number } {
+    let oldest = Infinity;
+    let newest = -Infinity;
+    for (const record of records.values()) {
+      if (record.disposed) continue;
+      const at = record.os.frameTick().committed || -Infinity;
+      newest = Math.max(newest, at);
+      if (record.frameRate === "running" && record.linked) oldest = Math.min(oldest, at);
+    }
+    for (const popup of popups.values())
+      if (!popup.disposed && popup.os)
+        newest = Math.max(newest, popup.os.frameTick().committed || -Infinity);
+    return { oldest: oldest === Infinity ? -Infinity : oldest, newest };
   }
 
   function refreshRate(): number | null {
@@ -1229,6 +1317,8 @@ export function createNativeWindowHost(
         render.wantsDraw() ||
         [...records.values()].some((record) => record.awaitingShow)),
     refreshRate,
+    frameRate,
+    committed,
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

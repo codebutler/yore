@@ -71,7 +71,7 @@ import {
   answerSyncValueNone,
   answerSyncValueRead,
 } from "../../../../gui/internal/app-worker-sync-read.ts";
-import { shouldUseBlobModuleWorkerShim } from "../../../../platform/browser-module-worker.ts";
+import { moduleWorkersBootThroughBlob } from "../../../../platform/module-worker-boot.ts";
 import { windowSystem, type Window } from "../../../../gui/internal/widgets/window.ts";
 import { desktopWorkArea } from "../../../../platform/desktop-area.ts";
 import { windowEffects } from "../../../../platform/renderer/window-effects.ts";
@@ -2044,8 +2044,7 @@ export function spawnAppWorker(
           hasMeshHost: hasMeshHost(),
           hasAudio: true,
           hasCanvasImageHost: true,
-          useBlobModuleWorkerShim:
-            typeof navigator !== "undefined" ? shouldUseBlobModuleWorkerShim(navigator) : false,
+          useBlobModuleWorkerShim: moduleWorkersBootThroughBlob(),
           ...(options.wren && (options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl)
             ? { wrenBootstrapUrl: options.wrenBootstrapUrl ?? desktopInit?.wrenBootstrapUrl }
             : {}),

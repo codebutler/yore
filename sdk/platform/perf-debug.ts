@@ -90,9 +90,22 @@ export function perfTrace<T>(flag: string, prefix: string, run: () => T, settle:
   }
 }
 
+type FlagLogSink = (flag: string, prefix: string, values: readonly unknown[]) => void;
+let flagLogSink: FlagLogSink | null = null;
+
+/** Optional mirror for `flagLog` lines (used by app workers to forward
+ *  opt-in debug flags like `yore.wrench.frameDebug` to main's console). */
+export function setFlagLogSink(sink: FlagLogSink | null): () => void {
+  flagLogSink = sink;
+  return () => {
+    if (flagLogSink === sink) flagLogSink = null;
+  };
+}
+
 /** A timestamped diagnostic line, printed only while the persistent `flag` is
  *  "1" (`localStorage["<flag>"]="1"` in a browser session). Values only. */
 export function flagLog(flag: string, prefix: string, ...values: unknown[]): void {
   if (!debugFlag(flag)) return;
   console.log(`[${prefix}]`, performance.now().toFixed(1), ...values);
+  flagLogSink?.(flag, prefix, values);
 }

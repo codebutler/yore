@@ -640,6 +640,13 @@ export class Window extends WindowBody {
         },
         initialFocusTarget: () => w.#initialFocusWidget,
         fireUnload: () => {
+          // A Window presented through a host (`show()` / `showDialog()`) owns
+          // its own close lifecycle via `closeRequest` -> `onCloseRequest` ->
+          // `close()` (which awaits async `onUnload` handlers before leaving).
+          // Firing unload synchronously in `windowClosing` (before the close
+          // action runs) would skip `onCloseRequest` (e.g. hide-to-tray), break
+          // async unload awaiting, and set Wrench's `closed_` before `closeBox_`.
+          if (w.#host) return;
           w.#fireUnloadSync();
         },
         resetUnload: () => {

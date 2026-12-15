@@ -30,11 +30,17 @@ interface PendingHold {
   resolved: boolean;
 }
 
+export interface KeyHoldTarget {
+  readonly sample: KeyInput;
+  readonly phase: "public" | "shortcut" | "explicit";
+  defer(origin: KeyOrigin, paused?: () => boolean): KeyDeferral;
+}
+
 const queues = new WeakMap<object, PendingHold[]>();
 const replaying = new WeakMap<object, PendingHold>();
 const draining = new WeakSet();
 const warnedScopes = new WeakSet();
-const contexts: KeyHoldContext[] = [];
+const contexts: KeyHoldTarget[] = [];
 let dispatchOrigin: KeyOrigin = "widget";
 let ceilingMs = 1000;
 
@@ -57,7 +63,7 @@ export function withKeyDispatchOrigin<T>(origin: KeyOrigin, run: () => T): T {
 }
 
 /** The current key route, including nested dispatches. */
-export function withKeyHold<T>(context: KeyHoldContext, run: () => T): T {
+export function withKeyHold<T>(context: KeyHoldTarget, run: () => T): T {
   contexts.push(context);
   try {
     return run();
@@ -67,7 +73,8 @@ export function withKeyHold<T>(context: KeyHoldContext, run: () => T): T {
 }
 
 export function currentKeyHold(): KeyHoldContext | null {
-  return contexts.at(-1) ?? null;
+  const top = contexts.at(-1);
+  return top instanceof KeyHoldContext ? top : null;
 }
 
 /** Valid only during a synchronous key-down dispatch. */
@@ -77,7 +84,7 @@ export function deferKeyDefault(
     paused?: () => boolean;
   } = {},
 ): KeyDeferral | null {
-  const context = currentKeyHold();
+  const context = contexts.at(-1);
   if (!context || context.sample.kind !== "down" || context.sample.composing) return null;
   return context.defer(
     opts.origin ?? (context.phase === "shortcut" ? "window" : dispatchOrigin),
@@ -268,4 +275,63 @@ export function beginKeyHold(
   },
 ): KeyHoldContext {
   return new KeyHoldContext({ ...options, control: options.control ?? null, phase: "explicit" });
+}
+
+/**
+ * Runs `run` under a key-hold observer that tracks sync prevention and async
+ * `deferKeyDefault()` verdicts without queuing or replaying locally. Calls
+ * `onVerdict` once the dispatch settles (synchronously when no async deferral
+ * remains pending, or asynchronously as soon as a deferral prevents or all
+ * deferrals answer). Used by `RemoteRoot` to forward worker verdicts back to
+ * main's `ShadowTree` hold.
+ */
+export function runObservedKeyHold<T>(
+  sample: KeyInput,
+  run: () => T,
+  isSyncPrevented: (result: T) => boolean,
+  onVerdict: (verdict: KeyVerdict) => void,
+): T {
+  const answers: Array<{ verdict: KeyVerdict | null }> = [];
+  let finishedSync = false;
+  let reported = false;
+  const finish = (verdict: KeyVerdict): void => {
+    if (reported) return;
+    reported = true;
+    onVerdict(verdict);
+  };
+  const target: KeyHoldTarget = {
+    sample,
+    phase: "public",
+    defer: () => {
+      const entry: { verdict: KeyVerdict | null } = { verdict: null };
+      answers.push(entry);
+      return {
+        get settled() {
+          return entry.verdict !== null;
+        },
+        answer: (verdict) => {
+          if (entry.verdict !== null) return;
+          entry.verdict = verdict;
+          if (!finishedSync) return;
+          if (verdict === "prevent") finish("prevent");
+          else if (answers.every((item) => item.verdict !== null)) finish("default");
+        },
+      };
+    },
+  };
+  let result!: T;
+  try {
+    result = withKeyHold(target, run);
+  } catch (error) {
+    finishedSync = true;
+    finish("default");
+    throw error;
+  }
+  finishedSync = true;
+  if (isSyncPrevented(result) || answers.some((item) => item.verdict === "prevent")) {
+    finish("prevent");
+  } else if (answers.every((item) => item.verdict !== null)) {
+    finish("default");
+  }
+  return result;
 }

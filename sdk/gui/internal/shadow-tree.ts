@@ -41,6 +41,9 @@ import {
 import { chordMatches, parseChord, type Chord } from "../shortcuts.ts";
 import { claimEditingKeys, isEditingChord } from "./edit-operations.ts";
 import { inputRoutingScopeFor } from "./input-routing-scope.ts";
+import { deferKeyDefault, type KeyDeferral, type KeyVerdict } from "./key-hold.ts";
+import { applyTextKey, textKeyDefault } from "./text-keys.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
 import {
   evaluateRichTextPastePolicy,
   evaluateRichTextSchemes,
@@ -156,6 +159,7 @@ const EVENTS_BY_INTERACTION: Readonly<Record<string, readonly WidgetEvent["type"
   richTextEmbed: ["rich-text-embed"],
   richTextEmbedGeometry: ["rich-text-embed-geometry"],
   richTextUrlPolicy: ["rich-text-url-policy"],
+  canvasWorkerFrame: ["canvas-worker-frame"],
 };
 
 const ASYNC_RICH_TEXT_ACTIONS: ReadonlySet<RichTextAction["type"]> = new Set([
@@ -220,10 +224,57 @@ function eventTypesFor(interaction: string): readonly WidgetEvent["type"][] {
 
 /** A main-side stand-in for one worker widget: kind and state, no handlers. */
 class ShadowNode extends Widget {
+  #onReplayedInput?: (node: ShadowNode, value: string) => void;
+
   // Expose the protected base constructor only for this maintained renderer stand-in.
-  // oxlint-disable-next-line no-useless-constructor
-  constructor(kind: WidgetKind) {
+  constructor(kind: WidgetKind, onReplayedInput?: (node: ShadowNode, value: string) => void) {
     super(kind);
+    this.#onReplayedInput = onReplayedInput;
+  }
+
+  override _keyDefault(sample: KeyInput): "replay" | "native" | "none" {
+    if (this.kind === "text-field" || this.kind === "text-area")
+      return textKeyDefault(sample, this.kind === "text-area");
+    if (this.kind === "button") {
+      return !sample.ctrl &&
+        !sample.meta &&
+        !sample.alt &&
+        (sample.key === " " || sample.key === "Enter")
+        ? "replay"
+        : "none";
+    }
+    if (this.kind === "checkbox" || this.kind === "radio")
+      return !sample.ctrl && !sample.meta && !sample.alt && sample.key === " " ? "replay" : "none";
+    if (this.kind === "link")
+      return !sample.ctrl && !sample.meta && !sample.alt && sample.key === "Enter"
+        ? "replay"
+        : "none";
+    return super._keyDefault(sample);
+  }
+
+  override _replayKey(sample: KeyInput): void {
+    if (this.kind === "text-field" || this.kind === "text-area") {
+      if (this.state.control.readOnly === true) return;
+      const was = this.state.control.value ?? "";
+      const sel = this.textSelection();
+      const edit = applyTextKey(sample.key, was, sel ? { from: sel.start, to: sel.end } : null);
+      if (!edit) return;
+      const max = this.state.control.maxLength ?? 0;
+      if (max > 0 && edit.value.length > max && edit.value.length > was.length) return;
+      this.control({ value: edit.value });
+      this.setTextSelection({ start: edit.caret, end: edit.caret });
+      this._root?.textUserEdit(this.id);
+      this.#onReplayedInput?.(this, edit.value);
+      return;
+    }
+    if (
+      this.kind === "button" ||
+      this.kind === "checkbox" ||
+      this.kind === "radio" ||
+      this.kind === "link"
+    ) {
+      this.activate();
+    }
   }
 
   /** A check control keeps its accessible `checked` with its value, as
@@ -283,6 +334,8 @@ export class ShadowTree {
   readonly #editingSessionsByToken = new Map<number, EditingSessionId>();
   #nextEditingSessionToken = 0;
   readonly #richTextPolicies = new Map<WidgetId, RichTextDeclaredPolicy>();
+  readonly #keyDeferrals = new Map<number, readonly KeyDeferral[]>();
+  #nextKeyHoldId = 0;
   readonly #editCommandWired = new WeakSet<Widget>();
   #editTarget: Widget | null = null;
   #lastFocusedWorkerId: WidgetId | null = null;
@@ -417,7 +470,19 @@ export class ShadowTree {
     this.#controls.clear();
     this.#editingSessionsByToken.clear();
     this.#richTextPolicies.clear();
+    for (const list of this.#keyDeferrals.values()) {
+      for (const deferral of list) deferral.answer("default");
+    }
+    this.#keyDeferrals.clear();
     this.#editTarget = null;
+  }
+
+  /** Settle a deferred key-down hold started when relaying a key to the worker. */
+  answerKeyHold(holdId: number, verdict: KeyVerdict): void {
+    const list = this.#keyDeferrals.get(holdId);
+    if (!list) return;
+    this.#keyDeferrals.delete(holdId);
+    for (const deferral of list) deferral.answer(verdict);
   }
 
   /** The current frame mirror, for the mount reply. */
@@ -773,7 +838,9 @@ export class ShadowTree {
         const node: WidgetNode =
           snapshot.kind === "web-view" && !nativeWeb
             ? this.#createEngineWebView(snapshot.id)
-            : new ShadowNode(snapshot.kind);
+            : new ShadowNode(snapshot.kind, (n, value) => {
+                this.#relayEvent({ type: "input", id: n.id, value });
+              });
         this.#byWorker.set(snapshot.id, node);
         this.#byMain.set(node.id, snapshot.id);
         if (CONTROL_KINDS.has(node.kind)) {
@@ -1282,8 +1349,43 @@ export class ShadowTree {
         this.#pendingEndedPointers.add(event.pointerId);
       }
     }
-    this.#pendingEvents.push({ event: relayed, route });
-    if (interactive && !this.#inputFlushScheduled) {
+    let keyHoldId: number | undefined;
+    if (
+      event.type === "key" &&
+      event.kind === "down" &&
+      !event.composing &&
+      verdict === undefined
+    ) {
+      let widgetListens = false;
+      let windowListens = false;
+      for (const entry of route) {
+        const routeNode = this.#byWorker.get(entry.id);
+        if (!routeNode || widgetKernel(routeNode).state.interactions.keyboard !== true) continue;
+        if (routeNode === this.rootNode) windowListens = true;
+        else widgetListens = true;
+      }
+      if (widgetListens || windowListens) {
+        const list: KeyDeferral[] = [];
+        if (widgetListens) {
+          const d = deferKeyDefault({ origin: "widget" });
+          if (d) list.push(d);
+        }
+        if (windowListens) {
+          const d = deferKeyDefault({ origin: "window" });
+          if (d) list.push(d);
+        }
+        if (list.length > 0) {
+          keyHoldId = ++this.#nextKeyHoldId;
+          this.#keyDeferrals.set(keyHoldId, list);
+        }
+      }
+    }
+    this.#pendingEvents.push({
+      event: relayed,
+      route,
+      ...(keyHoldId !== undefined ? { keyHoldId } : {}),
+    });
+    if ((interactive || keyHoldId !== undefined) && !this.#inputFlushScheduled) {
       // Interactive callbacks are few and need the worker message before a
       // browser frame. Visibility observers still use the task boundary to
       // coalesce thousands of callbacks from one notification task.

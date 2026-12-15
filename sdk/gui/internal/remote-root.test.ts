@@ -37,6 +37,8 @@ import { Checkbox } from "./widgets/checkbox.ts";
 import { Button } from "./widgets/button.ts";
 import { Frame } from "./widgets/frame.ts";
 import { Input } from "./widgets/input.ts";
+import { beginKeyHold, deferKeyDefault, withKeyHold } from "./key-hold.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
 import { RichTextEditor } from "./widgets/rich-text-editor.ts";
 import { claimsEditingKeys } from "./edit-operations.ts";
 import { bindClipboardHost } from "../../platform/clipboard.ts";
@@ -208,6 +210,9 @@ function harness(
       case "edit-takers":
         shadow.applyEditTakers(data.focusedId, data.operations, data.claimsEditingKeys);
         break;
+      case "key-hold-answer":
+        shadow.answerKeyHold(data.holdId, data.verdict);
+        break;
     }
   };
   // The worker's end.
@@ -216,7 +221,8 @@ function harness(
     log.push(`worker<-${data.kind}`);
     switch (data.kind) {
       case "events":
-        for (const { event, route } of data.events) root.deliverEvent(event, route);
+        for (const { event, route, keyHoldId } of data.events)
+          root.deliverEvent(event, route, keyHoldId);
         root.flush();
         if (ackEvents) {
           inFlight++;
@@ -2622,7 +2628,6 @@ test("Stage 6b-2: worker edit.* commands track focused RichTextEditor and mirror
     unbindClip();
   }
 });
-
 test("ShadowTree drops stale capture-pointer after pointer end and absorbs inactive-pointer errors", async () => {
   const h = harness({ name: "stale-pointer-capture" });
   try {
@@ -2692,6 +2697,93 @@ test("ShadowTree drops stale capture-pointer after pointer end and absorbs inact
       h.shadow.applyCommand({ type: "capture-pointer", id: first.id, pointerId: 1 }, 9003);
       h.shadow.applyCommand({ type: "focus", id: first.id }, 9004);
     }).not.toThrow();
+  } finally {
+    h.dispose();
+  }
+});
+
+test("KeyHold bridges deferKeyDefault across ShadowTree and RemoteRoot (prevent and replay)", async () => {
+  const h = harness({ name: "key-hold-bridge" });
+  try {
+    const field = new Input().value("ab");
+    let verdict: "prevent" | "default" = "prevent";
+    const changes: string[] = [];
+    field.onInput((next) => changes.push(next));
+    field.onKeyDown(() => {
+      const deferral = deferKeyDefault();
+      queueMicrotask(() => deferral?.answer(verdict));
+    });
+    h.remote.child(field);
+    await h.settle();
+
+    const shadowField = h.shadowOf(field.id) as WidgetNode & {
+      _keyDefault(sample: KeyInput): "none" | "replay" | "native";
+      _replayKey(sample: KeyInput): void;
+    };
+
+    // RecordingRenderer answers get-text-selection when _replayKey reads caret position.
+    const dispatchKey = (key: string) => {
+      const sample: KeyInput = {
+        kind: "down",
+        key,
+        code: `Key${key.toUpperCase()}`,
+        keyCode: key.charCodeAt(0),
+        location: 0,
+        repeat: false,
+        shift: false,
+        ctrl: false,
+        alt: false,
+        meta: false,
+        inText: true,
+        composing: false,
+        preventDefault() {},
+        consume() {},
+      };
+      expect(shadowField._keyDefault(sample)).toBe("replay");
+      const hold = beginKeyHold({
+        scope: h.real,
+        sample,
+        control: () => shadowField._keyDefault(sample),
+        replay: () => {
+          shadowField._replayKey(sample);
+        },
+      });
+      withKeyHold(hold, () => {
+        h.renderer.emit({
+          type: "key",
+          id: shadowField.id,
+          kind: "down",
+          key,
+          code: sample.code,
+          repeat: false,
+          composing: false,
+          modifiers: { shift: false, alt: false, ctrl: false, meta: false },
+        });
+      });
+      return hold.commit();
+    };
+
+    // When the worker listener prevents default, ShadowNode holds then drops the key.
+    verdict = "prevent";
+    expect(dispatchKey("x")).toEqual({ held: true, prevented: false });
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 10));
+    await h.settle();
+    expect(field.getValue()).toBe("ab");
+    expect(changes).toEqual([]);
+
+    // When the worker listener allows default, ShadowNode replays the key into the field.
+    h.renderer.commandResults.push({
+      type: "text-selection",
+      selection: { start: 2, end: 2 },
+    });
+    verdict = "default";
+    expect(dispatchKey("c")).toEqual({ held: true, prevented: false });
+    await h.settle();
+    await new Promise((r) => setTimeout(r, 10));
+    await h.settle();
+    expect(field.getValue()).toBe("abc");
+    expect(changes).toEqual(["abc"]);
   } finally {
     h.dispose();
   }

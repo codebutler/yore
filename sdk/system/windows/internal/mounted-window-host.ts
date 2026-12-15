@@ -102,7 +102,10 @@ export function createMountedWindowHost(options: MountedWindowHostOptions = {}):
         () => {
           // Its frame was made before it knew its title (and the title may
           // have changed while it was being mounted).
-          if (win.lifecycle === "mounted") win.title(win.getTitle());
+          if (win.lifecycle === "mounted") {
+            win.title(win.getTitle());
+            if (!sheet && !modal && !frame?.noActivate) win.activate();
+          }
         },
         (error: unknown) => {
           console.warn(`${logPrefix} a window built in code failed to show:`, error);

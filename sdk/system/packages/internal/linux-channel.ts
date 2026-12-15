@@ -339,6 +339,8 @@ export async function ensureLinuxImage(
     ejectBySourceId?: (id: string) => unknown;
     verify?: InstallDeps["verify"];
     fetchImpl?: typeof fetch;
+    stageDisc?: InstallDeps["stageDisc"];
+    adoptDisc?: InstallDeps["adoptDisc"];
     pinnedSource?: LinuxStateBaseSource;
   } = {},
 ): Promise<{
@@ -431,6 +433,12 @@ export async function ensureLinuxImage(
       if (!(await vfs.stat(cur))) await vfs.mkdir(cur);
     }
   };
+  // Wire OPFS streaming download + zero-copy adoption on the real browser VFS
+  // (matching install.ts's wireDeps) so installing the ~360 MiB Linux ISO does
+  // not hold a full in-memory Blob copy before materializing the state disk.
+  const store = deps.vfs ? null : (await import("./file-store.ts")).packageFileStore();
+  const stageDisc = deps.stageDisc ?? store?.stageDisc;
+  const adoptDisc = deps.adoptDisc ?? store?.adoptDisc;
   const mountPath = await installCore(ch.entry, {
     stat: vfs.stat,
     mkdirp,
@@ -440,6 +448,8 @@ export async function ensureLinuxImage(
     ui: installer.installerUI({ id: "linux", label: "Linux" }),
     unmountExisting: ejectBySourceId,
     fetchImpl,
+    stageDisc,
+    adoptDisc,
   });
 
   // Persist / read the channel sidecar for offline boots.

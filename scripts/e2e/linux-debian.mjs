@@ -39,7 +39,7 @@ const artifacts = resolve(
 const session = "linux-debian-" + randomUUID().slice(0, 8);
 const bootTimeout = Number(process.env.LINUX_BOOT_TIMEOUT_MS || 1_800_000);
 const commandTimeout = Number(process.env.LINUX_COMMAND_TIMEOUT_MS || 1_800_000);
-const browserArgs = process.env.LINUX_DEBIAN_BROWSER_ARGS || "--no-sandbox";
+const browserArgs = process.env.LINUX_DEBIAN_BROWSER_ARGS || "--no-sandbox,--disable-dev-shm-usage";
 mkdirSync(artifacts, { recursive: true });
 
 /** @type {{label:string, seconds:number, console:number, output:number}[]} */
@@ -111,17 +111,21 @@ async function find(...args) {
 }
 
 // The nix-wasm image arrives through the Setup wizard. Press its Next
-// (labelled Next, Install or Finish) whenever it is enabled.
+// (labelled Next, Install or Finish) only when it is actually enabled.
 function pressInstallerNext() {
-  const open = evaluate(
-    `(async () => (await import("/sdk/system/apps.ts")).appWindows("installer").length > 0)()`,
+  const ready = evaluate(
+    `(async () => {
+      if ((await import("/sdk/system/apps.ts")).appWindows("installer").length === 0) return false;
+      const btn = document.querySelector('button[aria-label="Installer next"]');
+      return btn instanceof HTMLButtonElement && !btn.disabled && btn.getAttribute("aria-disabled") !== "true";
+    })()`,
   );
-  if (!open) return;
+  if (!ready) return;
   try {
     browser("find", "role", "button", "click", "--name", "Installer next", "--exact");
     console.log("  pressed the installer's Next");
   } catch {
-    // Disabled or hidden while the download runs.
+    // Transitioned between check and click.
   }
 }
 
@@ -232,6 +236,13 @@ async function switchEngine(label, mode) {
   browser("press", "Enter");
   await find("role", "button", "click", "--name", "Shut Down & Switch");
   await until("localStorage.getItem('yore.linux.mode') === " + JSON.stringify(mode), 120_000);
+  // Reload after shutting down the previous engine so Chromium releases its
+  // multi-GiB Wasm/SharedArrayBuffer memory before allocating the next engine
+  // (see .claude/rules/ci-workflows.md: destroyed emulator teardown tail).
+  bootId = "";
+  browser("reload");
+  await until("!!document.getElementById('yore-taskbar')", 120_000);
+  evaluate("localStorage.setItem('yore.linux.debianImageOrigin'," + JSON.stringify(origin) + ")");
   await boot(label, { installer: mode === "nommu" });
 }
 

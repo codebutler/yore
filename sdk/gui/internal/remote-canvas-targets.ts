@@ -30,6 +30,43 @@ export interface RemoteCanvasTransferInfo {
 
 const drawingTargets = new WeakMap<object, RemoteDrawingTargetInfo>();
 const canvasTransfers = new WeakMap<object, RemoteCanvasTransferInfo>();
+const localDrawingCanvases = new Set<string>();
+
+export type RemoteDrawingClaimer = (info: RemoteDrawingTargetInfo) => Promise<DrawingTarget>;
+let drawingClaimer: RemoteDrawingClaimer | null = null;
+
+function canvasKey(window: WindowRef, id: WidgetId): string {
+  return `${String(window)}:${String(id)}`;
+}
+
+/** Bind main-thread canvas drawing-target claiming for nested worker threads
+ *  (e.g. Wren VM workers running inside an app worker). */
+export function bindRemoteDrawingClaimer(claimer: RemoteDrawingClaimer | null): () => void {
+  drawingClaimer = claimer;
+  return () => {
+    if (drawingClaimer === claimer) drawingClaimer = null;
+  };
+}
+
+/** Claim a real renderer-owned DrawingTarget from main for a worker-side
+ *  RemoteDrawingTarget placeholder; returns null on the main thread. */
+export function claimRemoteDrawingTarget(target: DrawingTarget): Promise<DrawingTarget> | null {
+  const info = drawingTargets.get(target);
+  if (!info || !drawingClaimer) return null;
+  localDrawingCanvases.add(canvasKey(info.window, info.id));
+  return drawingClaimer(info);
+}
+
+/** Whether `(window, id)` is drawn by a worker-side thread (rather than a
+ *  main-hosted PainterWorkerHost), so RemoteRoot must forward its
+ *  `drawing-picture` and `worker-frame-committed` commands to main. */
+export function isLocalDrawingCanvas(window: WindowRef, id: WidgetId): boolean {
+  return localDrawingCanvases.has(canvasKey(window, id));
+}
+
+export function clearLocalDrawingCanvas(window: WindowRef, id: WidgetId): void {
+  localDrawingCanvases.delete(canvasKey(window, id));
+}
 
 export function registerRemoteDrawingTarget(info: RemoteDrawingTargetInfo): DrawingTarget {
   const token: DrawingTarget = { type: "drawing-command-stream", displayPaced: true };

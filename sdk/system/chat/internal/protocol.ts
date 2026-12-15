@@ -15,6 +15,7 @@
 // key; private rooms keep password-derived AES-GCM.
 
 import { requireCurrent, signBytes, verifyBytes } from "../../identity/internal/keys.ts";
+import { identityWorkerTransport } from "../../identity/internal/transport.ts";
 type MessageBody = {
   text?: string;
   action?: boolean;
@@ -59,6 +60,8 @@ export async function sign(payload: object, signingPrivateKey: Uint8Array): Prom
 /** `sign` with the user's own key, which stays in the identity service:
  *  what Buzz signs its envelopes with. */
 export async function signAsMe(payload: object): Promise<string> {
+  const remote = identityWorkerTransport();
+  if (remote) return remote.sign(canonicalBytes(payload as CanonicalValue));
   return sign(payload, requireCurrent().signingPrivateKey);
 }
 

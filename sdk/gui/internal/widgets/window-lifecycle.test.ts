@@ -570,4 +570,30 @@ describe("Window lifecycle", () => {
     await dialogClose;
     await showsClose;
   });
+
+  test("fireUnload skips a presented window so closeRequest and close() own its Unload", async () => {
+    const { windowSystem } = await import("./window.ts");
+    const events: string[] = [];
+    const win = new Window()
+      .title("Presented")
+      .onCloseRequest(() => {
+        events.push("closeRequest");
+        void win.close();
+      })
+      .onUnload(async () => {
+        events.push("unload start");
+        await settle();
+        events.push("unload end");
+      });
+    await win.show(null, undefined, undefined, undefined, env);
+    // Desktop windowClosing calls fireUnload() before the close action; it must
+    // not preempt closeRequest() or fire Unload synchronously on presented windows.
+    windowSystem(win).fireUnload();
+    expect(events).toEqual([]);
+    shown[0].request.closeRequest?.();
+    await settle();
+    await settle();
+    expect(events).toEqual(["closeRequest", "unload start", "unload end"]);
+    expect(win.isClosed()).toBe(true);
+  });
 });

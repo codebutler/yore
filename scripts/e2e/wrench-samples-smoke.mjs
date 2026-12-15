@@ -254,8 +254,12 @@ function runText(form) {
   function collectShadowText(node) {
     let text = "";
     for (const child of node.children) {
+      if (child.tagName === "STYLE") continue;
       if (child.shadowRoot) {
-        text += child.shadowRoot.textContent + "\n";
+        for (const s of child.shadowRoot.children) {
+          if (s.tagName !== "STYLE")
+            text += (s instanceof HTMLElement ? s.innerText : s.textContent) + "\n";
+        }
         text += collectShadowText(child.shadowRoot);
       }
       text += collectShadowText(child);
@@ -806,8 +810,22 @@ await check("countdown", async () => {
 await check("address-book Card", async () => {
   await start("address-book.wrench");
   await click("Add");
-  await until("the Card", () => !!document.querySelector('.yore-window[name$=":f_card"]'));
-  await sleep(500); // The modal controls mount after the window frame.
+  await until("the Card", () => {
+    const card = document.querySelector('.yore-window[name$=":f_card"]');
+    if (!card) return false;
+    let hasInput = false;
+    /** @param {Element | ShadowRoot} node */
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (child instanceof HTMLInputElement) hasInput = true;
+        walk(child);
+        if (child.shadowRoot) walk(child.shadowRoot);
+      }
+    };
+    walk(card);
+    return hasInput;
+  });
+  await sleep(300);
   evaluate(focusField, 0, "f_card");
   ab("keyboard", "type", "Ada Lovelace");
   evaluate(focusField, 1, "f_card");
@@ -977,14 +995,19 @@ await check("sketchbook", async () => {
       return { x: r.x, y: r.y };
     }),
   );
-  const before = evaluate(() => window.__smokeFrames.paints);
+  const before = evaluate(() => {
+    window.__smokeFrames.beforeDrag = window.__smokeFrames.paints;
+    return window.__smokeFrames.paints;
+  });
   ab("mouse", "move", String(pad.x + 60), String(pad.y + 100));
   ab("mouse", "down");
   for (let i = 1; i <= 8; i++)
     ab("mouse", "move", String(pad.x + 60 + i * 30), String(pad.y + 100 + (i % 2) * 40));
   ab("mouse", "up");
   const after = await until("the stroke's repaints", () =>
-    window.__smokeFrames.paints >= 4 ? window.__smokeFrames.paints : null,
+    window.__smokeFrames.paints >= (window.__smokeFrames.beforeDrag ?? 0) + 3
+      ? window.__smokeFrames.paints
+      : null,
   );
   // (until's probe runs in the page: `before` is only this script's.)
   assert.ok(
@@ -1193,8 +1216,15 @@ await check("bill-splitter", async () => {
   ab("press", "Enter"); // New Bill, the first button
   await until("an empty bill", () => /Add the people who are paying/.test(window.__smokeRunText()));
   await click("Open…");
-  await until("the Open picker", () => !!document.querySelector(".yore-dialog-resizable"));
-  await sleep(800);
+  await until("the Open picker", () => {
+    const picker = document.querySelector(".yore-dialog-resizable");
+    return (
+      picker instanceof HTMLElement &&
+      picker.style.getPropertyValue("--yore-win-alpha") !== "0" &&
+      getComputedStyle(picker).pointerEvents !== "none"
+    );
+  });
+  await sleep(600);
   const picked = evaluate(() => {
     const picker = document.querySelector(".yore-dialog-resizable");
     /** @type {Element[]} */
@@ -1340,6 +1370,7 @@ await check("todo-code", async () => {
   await sleep(2500);
   ab("press", "F5");
   await until("the Todo window", () => /3 things left/.test(window.__smokeCodeText("Todo")));
+  await sleep(600);
   // Earlier samples leave the window cascade low enough that the bottom row can
   // fall below the viewport: drag the window up by its titlebar first.
   {

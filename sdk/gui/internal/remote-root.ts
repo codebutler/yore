@@ -59,6 +59,8 @@ import { paletteSearchNeeded, paletteSearchPicked, type PaletteSearch } from "./
 import { Command } from "../commands.ts";
 import { windowFrameNode } from "./window-frame/frame-node.ts";
 import { EDIT_OPERATIONS, claimsEditingKeys, editChords } from "./edit-operations.ts";
+import { runObservedKeyHold, withKeyDispatchOrigin } from "./key-hold.ts";
+import type { KeyInput } from "../../platform/keyboard.ts";
 import {
   getRichTextDeclaredPolicy,
   registerRichTextPolicyObserver,
@@ -73,6 +75,8 @@ import type {
   RichTextTreeNode,
 } from "../../platform/renderer/rich-text-contract.ts";
 import {
+  clearLocalDrawingCanvas,
+  isLocalDrawingCanvas,
   registerRemoteCanvasTransfer,
   registerRemoteDrawingTarget,
 } from "./remote-canvas-targets.ts";
@@ -730,11 +734,26 @@ export class RemoteRoot implements WidgetRoot {
   /** An event main's kernel dispatched, propagated along this tree (§ 2.2):
    *  capture root → target, then bubble target → root, as `MountedRoot`
    *  does. Rejected when the route no longer describes the tree (§ 3). */
-  deliverEvent(event: WidgetEvent, route: readonly RouteEntry[]): WidgetEventResponse {
-    if (this.#stopped || route.length === 0) return { type: "ignored" };
+  deliverEvent(
+    event: WidgetEvent,
+    route: readonly RouteEntry[],
+    keyHoldId?: number,
+  ): WidgetEventResponse {
+    const answerDefault = (): WidgetEventResponse => {
+      if (keyHoldId !== undefined && !this.#stopped) {
+        this.#post({
+          kind: "key-hold-answer",
+          window: this.window,
+          holdId: keyHoldId,
+          verdict: "default",
+        });
+      }
+      return { type: "ignored" };
+    };
+    if (this.#stopped || route.length === 0) return answerDefault();
     const path: WidgetNode[] = [];
     const target = this.#find(event.id);
-    if (!target || target.lifecycle !== "mounted") return { type: "ignored" };
+    if (!target || target.lifecycle !== "mounted") return answerDefault();
     if (event.type === "code-editor-selection") {
       this.#codeSelections.set(event.id, event.selection);
     } else if (event.type === "code-editor-chrome") {
@@ -749,13 +768,13 @@ export class RemoteRoot implements WidgetRoot {
         break;
     }
     // The route is root first; the path target first.
-    if (path.length !== route.length) return { type: "ignored" };
+    if (path.length !== route.length) return answerDefault();
     for (let index = 0; index < path.length; index++) {
       const node = path[index];
       const entry = route[route.length - 1 - index];
-      if (!node || !entry) return { type: "ignored" };
+      if (!node || !entry) return answerDefault();
       if (node.id !== entry.id || node._attachmentGeneration !== entry.generation)
-        return { type: "ignored" };
+        return answerDefault();
     }
     const isCurrent = (): boolean => {
       if (this.#stopped || target.lifecycle !== "mounted") return false;
@@ -781,13 +800,19 @@ export class RemoteRoot implements WidgetRoot {
       !event.modifiers.alt;
     const previousRichTextTab = this.#deliveringRichTextTab;
     if (richTextTab) this.#deliveringRichTextTab = true;
-    try {
+    const dispatch = (): WidgetEventResponse => {
       let response: WidgetEventResponse = { type: "ignored" };
       for (let index = path.length - 1; index >= 0; index--) {
         if (!isCurrent()) return response;
         const node = path[index];
         if (!node) return response;
-        response = stronger(response, node._dispatch(event, "capture", isCurrent));
+        response = stronger(
+          response,
+          withKeyDispatchOrigin(
+            node === (this.#content as unknown as WidgetNode) ? "window" : "widget",
+            () => node._dispatch(event, "capture", isCurrent),
+          ),
+        );
         if (stopsPropagation(response)) return response;
       }
       const bubblePath =
@@ -796,10 +821,53 @@ export class RemoteRoot implements WidgetRoot {
           : path;
       for (const node of bubblePath) {
         if (!isCurrent()) return response;
-        response = stronger(response, node._dispatch(event, "bubble", isCurrent));
+        response = stronger(
+          response,
+          withKeyDispatchOrigin(
+            node === (this.#content as unknown as WidgetNode) ? "window" : "widget",
+            () => node._dispatch(event, "bubble", isCurrent),
+          ),
+        );
         if (stopsPropagation(response)) return response;
       }
       return response;
+    };
+    try {
+      if (keyHoldId !== undefined && event.type === "key") {
+        const sample: KeyInput = {
+          kind: event.kind,
+          key: event.key,
+          code: event.code,
+          keyCode: event.keyCode ?? 0,
+          location: event.location ?? 0,
+          repeat: event.repeat,
+          shift: event.modifiers.shift,
+          alt: event.modifiers.alt,
+          ctrl: event.modifiers.ctrl,
+          meta: event.modifiers.meta,
+          inText: false,
+          composing: event.composing,
+          preventDefault() {},
+          consume() {},
+        };
+        return runObservedKeyHold(
+          sample,
+          dispatch,
+          (res) => res.type === "prevent-default" || res.type === "consume",
+          (verdict) => {
+            if (this.#stopped) return;
+            this.flush();
+            this.#post({
+              kind: "key-hold-answer",
+              window: this.window,
+              holdId: keyHoldId,
+              verdict,
+            });
+          },
+        );
+      }
+      if (keyHoldId !== undefined) answerDefault();
+      return dispatch();
     } finally {
       this.#deliveringRichTextTab = previousRichTextTab;
     }
@@ -828,7 +896,10 @@ export class RemoteRoot implements WidgetRoot {
   }
 
   unindexNode(node: WidgetNode): void {
-    if (this.#nodesById.get(node.id) === node) this.#nodesById.delete(node.id);
+    if (this.#nodesById.get(node.id) === node) {
+      this.#nodesById.delete(node.id);
+      clearLocalDrawingCanvas(this.window, node.id);
+    }
   }
 
   unindexSubtree(node: WidgetNode): void {
@@ -1115,6 +1186,9 @@ export class RemoteRoot implements WidgetRoot {
         command.action.type === "worker-frame-committed" ||
         command.action.type === "drawing-picture"
       ) {
+        if (isLocalDrawingCanvas(this.window, command.id)) {
+          this.#post({ kind: "command", window: this.window, command });
+        }
         return { type: "none" };
       }
       if (

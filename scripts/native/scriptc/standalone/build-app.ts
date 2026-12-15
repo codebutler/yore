@@ -12,6 +12,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { APP_TABLE } from "../../../../shell/app-table.ts";
+import type { AppManifest } from "../../../../sdk/system/apps.ts";
 import { SHIPPED_WRAP_PROJECTS } from "../../../../shell/bundled-wap-catalog.ts";
 import { parseProject } from "../../../../sdk/wren/runtime/project-read.ts";
 import { GENERATED_MODULES } from "../../../../sdk/wren/generated/index.ts";
@@ -171,6 +172,13 @@ async function writeWapPackage(
   };
 }
 
+/** The apps a package carries beside `manifest`'s own, by what the manifest
+ *  declares: one that installs disc packages carries Setup, the installer
+ *  that ensureDisc opens (packages/internal/install.ts). */
+export function companionApps(manifest: AppManifest): string[] {
+  return manifest.packages?.length ? ["installer"] : [];
+}
+
 /** Writes the package module of app `id` to `destination`: a native app's
  *  manifest from the desktop catalog, or a Wrench app's `.wap` (from
  *  `waps`, the shipped ones unless given). */
@@ -191,14 +199,22 @@ export async function writeAppPackage(
       candidate.manifest !== manifest
     )
       throw new Error("Manifest does not match the desktop catalog: " + id);
+    const companions = companionApps(manifest);
     writeFileSync(
       destination,
       [
         "import { manifest } from " + JSON.stringify(source) + ";",
+        ...companions.map(
+          (companion, i) =>
+            `import { manifest as companion${String(i)} } from ${JSON.stringify(join(repository, "apps", companion, "manifest.ts"))};`,
+        ),
         "import type { AppPackage } from " +
           JSON.stringify(fileURLToPath(new URL("./package.ts", import.meta.url))) +
           ";",
-        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${JSON.stringify(id)}:manifest}};`,
+        `export const appPackage:AppPackage={initialApp:${JSON.stringify(id)},catalog:{${[
+          `${JSON.stringify(id)}:manifest`,
+          ...companions.map((companion, i) => `${JSON.stringify(companion)}:companion${String(i)}`),
+        ].join(",")}}};`,
         "",
       ].join("\n"),
     );
@@ -209,7 +225,7 @@ export async function writeAppPackage(
       id,
       kind: "manifest",
       assets: creditAssets,
-      bindingEntries: [`apps/${id}/manifest.ts`],
+      bindingEntries: [id, ...companions].map((app) => `apps/${app}/manifest.ts`),
     };
   }
   const wap = findWap(id, waps);

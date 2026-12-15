@@ -13,6 +13,11 @@
 //   volume that keeps no attributes.
 // - `path`: where the file was last known to be, for finding it again when
 //   its volume's device number changed (a remount).
+// - `receipt`: fields that vouch for the file's content (an installed disc's
+//   package version and checksum), with the size and modified time the file
+//   had when they were given. They are kept only here, never in an attribute
+//   a copy could carry, and count only while the file still has that size
+//   and time: a file rewritten in place loses them.
 //
 // Several standalone apps share one store at once, each from its own process,
 // so the shipped store is SQLite in WAL mode with a busy timeout
@@ -33,6 +38,16 @@ export interface RealFileRecord {
   readonly id: string | null;
   /** Display fields kept here because the file's volume keeps no attributes. */
   readonly fields: Readonly<Record<string, unknown>> | null;
+  /** Fields that vouch for the file's content, or null. */
+  readonly receipt: RealFileReceipt | null;
+}
+
+/** Fields given for a file's content as it was: its size and modified time
+ *  then. */
+export interface RealFileReceipt {
+  readonly size: number;
+  readonly modifiedAt: number;
+  readonly fields: Readonly<Record<string, unknown>>;
 }
 
 export interface RealFileRecords {
@@ -53,7 +68,11 @@ export interface RealFileRecords {
 }
 
 function isEmpty(record: RealFileRecord): boolean {
-  return record.id === null && (record.fields === null || !Object.keys(record.fields).length);
+  return (
+    record.id === null &&
+    (record.fields === null || !Object.keys(record.fields).length) &&
+    record.receipt === null
+  );
 }
 
 function under(path: string, folder: string): boolean {
@@ -98,13 +117,25 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS real_files (
   path TEXT NOT NULL,
   id TEXT UNIQUE,
   fields TEXT,
+  receipt TEXT,
   PRIMARY KEY (device, inode)
 );
 CREATE INDEX IF NOT EXISTS real_files_path ON real_files(path);`;
 
+/** A stored receipt, or null when there is none or it is not one. */
+function parseReceipt(text: unknown): RealFileReceipt | null {
+  if (typeof text !== "string") return null;
+  const value: unknown = JSON.parse(text);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { size, modifiedAt, fields } = value as Record<string, unknown>;
+  if (typeof size !== "number" || typeof modifiedAt !== "number") return null;
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return null;
+  return { size, modifiedAt, fields: fields as Record<string, unknown> };
+}
+
 function rowRecord(row: SqliteRow | null): RealFileRecord | null {
   if (!row) return null;
-  const { device, inode, created_at: createdAt, path, id, fields } = row;
+  const { device, inode, created_at: createdAt, path, id, fields, receipt } = row;
   if (typeof path !== "string") throw new TypeError("Invalid real-file record");
   let parsed: unknown = null;
   if (typeof fields === "string") parsed = JSON.parse(fields);
@@ -118,7 +149,24 @@ function rowRecord(row: SqliteRow | null): RealFileRecord | null {
       parsed && typeof parsed === "object" && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)
         : null,
+    receipt: parseReceipt(receipt),
   };
+}
+
+/** A store made before receipts has no column for them. Another process
+ *  opening the same store may add it first. */
+function addReceiptColumn(database: SqliteDatabase): void {
+  const has = () =>
+    database
+      .query("PRAGMA table_info(real_files)")
+      .all()
+      .some((column) => column.name === "receipt");
+  if (has()) return;
+  try {
+    database.exec("ALTER TABLE real_files ADD COLUMN receipt TEXT");
+  } catch (error) {
+    if (!has()) throw error;
+  }
 }
 
 /** WAL mode and the schema. Openers in several processes can collide while
@@ -133,6 +181,7 @@ function initialize(database: SqliteDatabase, host: SqliteFileHost): void {
       if (mode !== "wal" && mode !== "memory")
         throw new Error(`Could not enable WAL mode (received ${String(mode)})`);
       database.exec(SCHEMA);
+      addReceiptColumn(database);
       return;
     } catch (error) {
       if (!host.isBusy(error) || performance.now() >= deadline) throw error;
@@ -153,13 +202,13 @@ export function createSqliteRealFileRecords(path: string, host: SqliteFileHost):
     database.close();
     throw error;
   }
-  const columns = "device, inode, created_at, path, id, fields";
+  const columns = "device, inode, created_at, path, id, fields, receipt";
   const at = database.query(`SELECT ${columns} FROM real_files WHERE device = ? AND inode = ?`);
   const atPath = database.query(`SELECT ${columns} FROM real_files WHERE path = ?`);
   const byId = database.query(`SELECT ${columns} FROM real_files WHERE id = ?`);
   // REPLACE removes both the inode's row and any row holding the same id.
   const put = database.query(
-    `INSERT OR REPLACE INTO real_files (${columns}) VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO real_files (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const remove = database.query("DELETE FROM real_files WHERE device = ? AND inode = ?");
   const movePaths = database.query(
@@ -196,6 +245,7 @@ export function createSqliteRealFileRecords(path: string, host: SqliteFileHost):
         record.path,
         record.id,
         record.fields && Object.keys(record.fields).length ? JSON.stringify(record.fields) : null,
+        record.receipt ? JSON.stringify(record.receipt) : null,
       );
     },
     remove(device, inode) {

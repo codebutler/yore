@@ -484,9 +484,10 @@ export const SEAMS = [
   {
     seam: "bindProgramDiscInstaller",
     module: "sdk/system/program/internal/disc-installer.ts",
-    owner: { yoreos: "shared", "macos-app": "unavailable" },
+    // A packaged app installs through the Setup it carries as a companion
+    // (build-app.ts `companionApps`), over the real files' disc mounts.
+    owner: { yoreos: "shared", "macos-app": "shared" },
     adapters: [BROWSER_HOST, BUN_DESKTOP],
-    unbound: PROBED,
   },
   {
     seam: "bindRealFileOperations",

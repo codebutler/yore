@@ -859,6 +859,100 @@ function withAttributeOps(attributes: NonNullable<typeof yoreAttributes>): RealF
   },
 );
 
+// ── Receipts ───────────────────────────────────────────────────────────
+
+/** An installed disc as packages/internal/install.ts writes it. */
+const DISC = {
+  type: "file" as const,
+  mime: "application/x-iso9660-image",
+  kind: "disc",
+  pkgVersion: 6,
+  sha256: "ab".repeat(32),
+  icon: "px-cd",
+};
+
+test("a disc's receipt lasts into the next session, and only while its bytes do", async () => {
+  await mkdir(appData, { recursive: true });
+  const records = createSqliteRealFileRecords(join(appData, "files.sqlite3"), bunSqliteFileHost);
+  try {
+    const { ops } = fakeVolume();
+    const path = `${home}/Documents/disc.iso`;
+    const written = await session(records, ops).write(path, {
+      ...DISC,
+      blob: new Blob([new Uint8Array(4096).fill(1)]),
+    });
+    expect(written).toMatchObject({ kind: "disc", pkgVersion: 6, sha256: DISC.sha256 });
+    expect(await session(records, ops).stat(path)).toMatchObject({
+      kind: "disc",
+      pkgVersion: 6,
+      sha256: DISC.sha256,
+      size: 4096,
+    });
+    // Rewritten in place by something other than Yore: the same inode, the
+    // same size, other bytes. Nothing vouches for them.
+    const inode = statSync(path).ino;
+    await Bun.sleep(5);
+    writeFileSync(path, new Uint8Array(4096).fill(2));
+    expect(statSync(path).ino).toBe(inode);
+    const rewritten = await session(records, ops).stat(path);
+    expect(rewritten?.size).toBe(4096);
+    expect(rewritten?.sha256).toBeUndefined();
+    expect(rewritten?.pkgVersion).toBeUndefined();
+    expect(rewritten?.kind).toBeUndefined();
+  } finally {
+    records.close();
+  }
+});
+
+test("a copy of a disc carries no receipt, and a save drops it", async () => {
+  const { ops } = fakeVolume();
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const path = `${home}/Documents/disc.iso`;
+  await fs1.write(path, { ...DISC, blob: new Blob([new Uint8Array(2048)]) });
+  const copy = `${home}/Documents/copy.iso`;
+  await fs1.copy(path, copy);
+  expect((await fs1.stat(copy))?.sha256).toBeUndefined();
+  expect((await fs1.stat(path))?.sha256).toBe(DISC.sha256);
+  // Saving other bytes over it (a new inode) keeps its id, not its receipt.
+  await fs1.write(path, { type: "file", blob: new Blob([new Uint8Array(2048).fill(3)]) });
+  expect((await fs1.stat(path))?.sha256).toBeUndefined();
+  // A patch gives one to the bytes the file has.
+  await fs1.patch(path, { pkgVersion: 7, sha256: "cd".repeat(32) });
+  expect(await fs1.stat(path)).toMatchObject({ pkgVersion: 7, sha256: "cd".repeat(32) });
+});
+
+test("no receipt is kept where the volume reports no birth times", async () => {
+  const { ops } = fakeVolume(false);
+  const fs1 = session(createMemoryRealFileRecords(), ops);
+  const path = `${home}/Documents/disc.iso`;
+  const written = await fs1.write(path, { ...DISC, blob: new Blob([new Uint8Array(2048)]) });
+  expect(written.sha256).toBeUndefined();
+  expect((await fs1.stat(path))?.pkgVersion).toBeUndefined();
+});
+
+(yoreAttributes ? test : test.skip)(
+  "a receipt that arrives in a file's attribute vouches for nothing",
+  async () => {
+    const attributes = yoreAttributes;
+    if (!attributes) return;
+    const fs1 = createRealFileSystem({ ops: withAttributeOps(attributes), appDataRoot: appData });
+    const path = join(home, "Documents", "downloaded.iso");
+    writeFileSync(path, new Uint8Array(2048));
+    await attributes.set(
+      path,
+      "attrs",
+      new TextEncoder().encode(
+        JSON.stringify({ icon: "px-cd", kind: "disc", pkgVersion: 6, sha256: DISC.sha256 }),
+      ),
+    );
+    const read = await fs1.stat(path);
+    expect(read?.icon).toBe("px-cd");
+    expect(read?.sha256).toBeUndefined();
+    expect(read?.pkgVersion).toBeUndefined();
+    expect(read?.kind).toBeUndefined();
+  },
+);
+
 // ── Persisted identity (#2558) ─────────────────────────────────────────
 
 /** A session of the backend over `records` (a new process, when the records
@@ -1141,6 +1235,7 @@ test("a later file given a removed or saved document's inode number gets an id o
     path: `${docs}/old-place.txt`,
     id: "real:1:2",
     fields: { icon: "px-evil" },
+    receipt: null,
   });
   const fresh = await session(records, born.ops).stat(`${docs}/later.txt`);
   expect(fresh?.id).toBe(laterId);

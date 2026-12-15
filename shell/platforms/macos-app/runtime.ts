@@ -104,8 +104,12 @@ export type SingleAppBinding = (
 ) => (() => void | Promise<void>) | Promise<() => void | Promise<void>>;
 
 export interface SingleAppRuntimeOptions {
-  /** The package's one app. */
+  /** The package's app: the one the session opens, quits and ends with. */
   readonly app: { id: string; manifest: AppManifest };
+  /** Apps the package carries for it, by id: one its code opens (Setup,
+   *  which installs its disc packages). They run in the same process and
+   *  quit with it. */
+  readonly companions?: Readonly<Record<string, AppManifest>>;
   readonly environment: UiEnvironment;
   /** Where windows are realized (the macOS root's NativeWindowHost). */
   readonly root: DesktopRootHost;
@@ -300,7 +304,7 @@ export async function createSingleAppRuntime(
     releases.push(bindSeam("bindWindowMounts", () => bindWindowMounts(mounts)));
 
     const runtime = createDesktopAppRuntime({
-      catalog: { [app.id]: app.manifest },
+      catalog: { ...options.companions, [app.id]: app.manifest },
       // A packaged macOS app already runs one app in its own OS process and
       // bundles its entry directly rather than shipping separate worker scripts.
       allowAppWorkers: false,

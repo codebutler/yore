@@ -22,6 +22,7 @@
 // | beginFileExports                | file-exports                          |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
+// | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content, PDF)             |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -76,6 +77,10 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
     service: "sdk/system/speech/internal/synthesis.ts",
     binding: `${SERVICES}/speech-synthesis.ts`,
   },
+  // A program installs disc packages through Setup, so a package binds the
+  // installer when it carries Setup (build-app.ts `companionApps`); one
+  // without it leaves Program.disc unavailable, saying so.
+  { service: "apps/installer/manifest.ts", binding: `${SERVICES}/disc-installer.ts` },
 ];
 
 /** Whether `row` names `file`. */

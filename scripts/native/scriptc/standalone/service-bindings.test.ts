@@ -140,3 +140,14 @@ test("an app that speaks is given the speech synthesis worker", async () => {
     "speech-synthesis.ts",
   );
 });
+
+test("a package that carries Setup lets its programs install discs; one without leaves it unbound", async () => {
+  expect(named(await reachedBindings("apps/installer/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "disc-installer.ts",
+  );
+  // A program reaches Program.disc through sdk/system/program.ts, but only
+  // Setup can install: without it the seam stays unavailable, saying so.
+  expect(named(await reachedBindings("sdk/system/program.ts", SERVICE_BINDINGS))).not.toContain(
+    "disc-installer.ts",
+  );
+});

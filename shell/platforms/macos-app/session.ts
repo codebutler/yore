@@ -96,8 +96,10 @@ export async function startPackagedSession(
     );
     const manifest = pkg.catalog[pkg.initialApp];
     if (!manifest) throw new Error(`The package has no app “${pkg.initialApp}”`);
+    const { [pkg.initialApp]: _initial, ...companions } = pkg.catalog;
     const runtime = await createSingleAppRuntime({
       app: { id: pkg.initialApp, manifest },
+      companions,
       environment: options.environment,
       root: options.root ?? environmentRootHost(options.environment),
       files,

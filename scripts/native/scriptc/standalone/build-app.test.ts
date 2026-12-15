@@ -127,6 +127,26 @@ test("a .wap's wallpaper and saver entries are skipped, and the build says so", 
   ).toBe("paints-desktop is a wallpaper: standalone packages run apps only");
 });
 
+test("an app that declares disc packages carries Setup beside it; one that does not, nothing", async () => {
+  const out = join(folder, "companions");
+  await mkdir(out);
+  const atlas = await writeAppPackage("atlas", join(out, "atlas.ts"));
+  expect(atlas.bindingEntries).toEqual(["apps/atlas/manifest.ts", "apps/installer/manifest.ts"]);
+  const atlasPackage = (await import(join(out, "atlas.ts"))) as { appPackage: AppPackage };
+  expect(atlasPackage.appPackage.initialApp).toBe("atlas");
+  expect(Object.keys(atlasPackage.appPackage.catalog).sort()).toEqual(["atlas", "installer"]);
+  expect(atlasPackage.appPackage.catalog["installer"]?.label).toBe("Setup");
+
+  // (A folder of its own: Bun's resolver keeps the first folder's listing.)
+  await mkdir(join(out, "glyphs"));
+  const glyphs = await writeAppPackage("glyphs", join(out, "glyphs/package.ts"));
+  expect(glyphs.bindingEntries).toEqual(["apps/glyphs/manifest.ts"]);
+  const glyphsPackage = (await import(join(out, "glyphs/package.ts"))) as {
+    appPackage: AppPackage;
+  };
+  expect(Object.keys(glyphsPackage.appPackage.catalog)).toEqual(["glyphs"]);
+}, 60_000);
+
 test("--aot is offered only by a Bun whose build help lists it", () => {
   // Bun 1.4.2 ignores flags it does not know, so a build with --aot would be
   // a JIT executable; the help text is what tells the two apart.

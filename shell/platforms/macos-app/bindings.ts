@@ -10,7 +10,6 @@ import { unavailable } from "../unavailable.ts";
 import { bindBootPresentation } from "../../../sdk/platform/boot-presentation.ts";
 import { bindImageScalingHost } from "../../../sdk/platform/blob.ts";
 import { bindDisplayHost } from "../../../sdk/platform/display.ts";
-import { bindFontsReady } from "../../../sdk/platform/fonts.ts";
 import { bindFrameProfileSwitch } from "../../../sdk/platform/native/window-host/frame-profile.ts";
 import { bindMidiSynthFactory } from "../../../sdk/platform/midi-synth.ts";
 import { bindNetworkHost } from "../../../sdk/platform/network-host.ts";
@@ -107,9 +106,6 @@ export function bindMacosAppPlatform(
           controlBounds: () => missing("Display observation"),
         }),
       ),
-    );
-    releases.push(
-      bindSeam("bindFontsReady", () => bindFontsReady(() => missingLater("Font loading"))),
     );
     releases.push(
       bindSeam("bindImageScalingHost", () =>

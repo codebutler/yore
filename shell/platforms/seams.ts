@@ -133,12 +133,6 @@ export const SEAMS = [
     adapters: [BROWSER_SKIA_UI, "sdk/platform/renderer/dom/browser-display.ts", BUN_DESKTOP],
   },
   {
-    seam: "bindFontsReady",
-    module: "sdk/platform/fonts.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
-    adapters: [BROWSER_HOST, BUN_DESKTOP],
-  },
-  {
     seam: "bindImageScalingHost",
     module: "sdk/platform/blob.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },
@@ -323,6 +317,14 @@ export const SEAMS = [
     owner: { yoreos: "platform", "macos-app": "unavailable" },
     adapters: [BROWSER_HOST],
     unbound: PROBED,
+  },
+  {
+    seam: "bindFontsReady",
+    module: "sdk/platform/fonts.ts",
+    // The macOS session binds its window environment's fonts
+    // (macos-app/session.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
+    adapters: [BROWSER_HOST, BUN_DESKTOP],
   },
   {
     seam: "bindGamepadHost",

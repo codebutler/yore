@@ -27,7 +27,6 @@ import { yoreFilePanelHost } from "../../sdk/system/dialog/internal/file-picker.
 import { mountBootCurtain } from "../../sdk/platform/boot-presentation.ts";
 import { scaleImage, sampleImage } from "../../sdk/platform/blob.ts";
 import { controlBounds, onWindowResize } from "../../sdk/platform/display.ts";
-import { fontsReady } from "../../sdk/platform/fonts.ts";
 import { createMidiSynthBackend } from "../../sdk/platform/midi-synth.ts";
 import { networkHost } from "../../sdk/platform/network-host.ts";
 import { encodePixels } from "../../sdk/platform/pixel-encoding.ts";
@@ -183,7 +182,6 @@ test("the macOS app root binds what it provides and stubs what it does not", asy
 const STUBBED: Partial<Record<SeamName, ReadonlyArray<() => unknown>>> = {
   bindBootPresentation: [() => mountBootCurtain()],
   bindDisplayHost: [() => controlBounds("x"), () => onWindowResize(() => {})],
-  bindFontsReady: [() => fontsReady()],
   bindImageScalingHost: [
     () => scaleImage(new Blob(), { maxDim: 1 }),
     () => sampleImage(new Blob(), 1),

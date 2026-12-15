@@ -134,3 +134,9 @@ test("an app whose services start workers is given the worker host; Glyphs is no
     "workers.ts",
   );
 });
+
+test("an app that speaks is given the speech synthesis worker", async () => {
+  expect(named(await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "speech-synthesis.ts",
+  );
+});

@@ -21,6 +21,7 @@
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
+// | synthesisWorkers (its factories)| speech-synthesis                      |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content, PDF)             |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -70,6 +71,11 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().
   { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },
+  // The voices render in the speech synthesis worker.
+  {
+    service: "sdk/system/speech/internal/synthesis.ts",
+    binding: `${SERVICES}/speech-synthesis.ts`,
+  },
 ];
 
 /** Whether `row` names `file`. */

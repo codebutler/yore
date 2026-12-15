@@ -304,3 +304,69 @@ test("a packaged app's workerHost() starts its compiled programs: a disc's verif
   expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
   expect(JSON.parse(stdout)).toEqual({ ok: true, wrong: false });
 }, 180_000);
+
+test("a packaged app speaks with MacinTalk: its synthesis worker reads the voices folder it names", async () => {
+  // MacinTalk's renderer fetches vendor/macintalk/voices/voices.json, then
+  // the resources it lists, under the folder it names by URL. Before folders
+  // were staged (and the synthesis worker bound) a packaged app had neither.
+  const binding = "shell/platforms/macos-app/services/speech-synthesis.ts";
+  const synthesis = "sdk/system/speech/internal/synthesis.ts";
+  const packaged = packagedWorkers([binding, synthesis]);
+  expect(packaged.programs).toContain("sdk/system/speech/internal/synthesis-worker.ts");
+  expect(packaged.folders.map((folder) => folder.path)).toContain("vendor/macintalk");
+  const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
+  const root = join(folder, "speech");
+  const source = join(root, "source");
+  const app = join(root, "Probe.app/Contents");
+  await mkdir(source, { recursive: true });
+  await mkdir(join(app, "MacOS"), { recursive: true });
+  stageBundleAssets(repository, join(app, "Resources/app"), [
+    ...packaged.files,
+    ...packaged.folders.flatMap((each) => each.files),
+  ]);
+  const entries = await bundleBunModuleWorkers(source, workers);
+  const probe = join(source, "probe.ts");
+  await writeFile(
+    probe,
+    [
+      ...packagedResourceRootLines(),
+      `const { default: bindSynthesis } = await import(${JSON.stringify(join(repository, binding))});`,
+      `const { createSynthesis } = await import(${JSON.stringify(join(repository, synthesis))});`,
+      "const release = await bindSynthesis({});",
+      "const voice = createSynthesis();",
+      "const samples = await voice.render('macintalk-zarvox', 'That looks like a peaceful planet.');",
+      "let peak = 0;",
+      "for (const s of samples.pcm) peak = Math.max(peak, Math.abs(s));",
+      "await voice.dispose();",
+      "await release();",
+      "console.log(JSON.stringify({ length: samples.pcm.length, rate: samples.sampleRate, peak }));",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [probe, ...entries],
+    root: source,
+    target: "bun",
+    compile: { outfile: join(app, "MacOS/Probe"), autoloadDotenv: false, autoloadBunfig: false },
+    plugins: [compiledResourcePaths(repository, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  await rm(source, { recursive: true, force: true });
+  const proc = Bun.spawn([join(app, "MacOS/Probe")], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  const spoken = JSON.parse(stdout) as { length: number; rate: number; peak: number };
+  console.log("[macintalk probe]", spoken);
+  // About two seconds of Zarvox, not silence.
+  expect(spoken.length / spoken.rate).toBeGreaterThan(1);
+  expect(spoken.peak).toBeGreaterThan(0.05);
+}, 180_000);

@@ -63,7 +63,9 @@ const LONGEST_PERIOD_MS = 1000 / 20;
 
 export interface PresentDrain {
   /** Whether to leave this tick's frame out, asked only for a frame the
-   *  window is about to present. `now` is the media clock. */
+   *  window is about to present. `now` is the media clock. Once a tick is
+   *  left out, every ask for that same vsync (a second turn in it, woken by
+   *  input or another screen's tick) is too, counted once. */
   skip(frame: DrainFrame, now: number): boolean;
   /** Ticks left out, and those that left a refresh empty. */
   stats(): { readonly skips: number; readonly gaps: number };
@@ -76,6 +78,8 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
   // waiting for its first frame after it to show (null: none).
   let counted = 0;
   let pending: number | null = null;
+  // The vsync of the tick left out, while its turns may still ask.
+  let skippedVsync: number | null = null;
   let skips = 0;
   let gaps = 0;
   return {
@@ -84,6 +88,8 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
       const shown = frame.shown;
       const period = frame.target - frame.vsync;
       if (!(period >= SHORTEST_PERIOD_MS && period <= LONGEST_PERIOD_MS)) return false;
+      if (skippedVsync !== null && Math.abs(frame.vsync - skippedVsync) < period / 2) return true;
+      skippedVsync = null;
       if (shown.at <= 0 || shown.vsync <= 0 || shown.committed <= 0) return false;
       const depth = Math.round((shown.at - shown.vsync) / period);
       if (shown.committed > counted) {
@@ -112,6 +118,7 @@ export function createPresentDrain(log?: (line: string) => void): PresentDrain {
       for (const each of depths) least = Math.min(least, each.depth);
       if (!(depth > least)) return false;
       pending = now;
+      skippedVsync = frame.vsync;
       skips++;
       log?.(`[present-drain] skip depth=${String(depth)} least=${String(least)}`);
       return true;

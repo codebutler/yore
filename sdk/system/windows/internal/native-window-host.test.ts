@@ -2699,18 +2699,15 @@ test("under display links, a frame shown a refresh deeper than the window's leas
     os.linkable = true;
     expect(s.host.frameRate("running").linked).toBe(true);
     const period = 16.667;
-    const tick = (shown: typeof NO_SHOWN) => {
-      const now = performance.now();
-      os.tick = {
-        vsync: now - 8,
-        target: now - 8 + period,
-        committed: now - 10,
-        held: false,
-        shown,
-      };
+    // The link's ticks: the vsync of tick `n`, the window having drawn on
+    // the one before.
+    const t0 = performance.now() - 60;
+    const tick = (n: number, shown: typeof NO_SHOWN) => {
+      const vsync = t0 + n * period;
+      os.tick = { vsync, target: vsync + period, committed: vsync - 2, held: false, shown };
     };
     // A frame shown three refreshes after its tick: the window's least.
-    tick({ committed: 1000, vsync: 998, at: 998 + 3 * period, before: 998 + 2 * period });
+    tick(0, { committed: 1000, vsync: 998, at: 998 + 3 * period, before: 998 + 2 * period });
     const before = os.presents;
     win.setGeometry({ width: 420 });
     s.host.pump();
@@ -2719,18 +2716,24 @@ test("under display links, a frame shown a refresh deeper than the window's leas
     // The next one shows four after, on the refresh after the one before:
     // one frame queued. The window drew on its last tick, so this tick is
     // left out (the turn is still busy) and the queued frame covers it.
-    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 1015 + 3 * period });
+    const deep = { committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 1015 + 3 * period };
+    tick(1, deep);
     win.setGeometry({ width: 440 });
+    expect(s.host.pump()).toBe(true);
+    expect(os.presents).toBe(before + 1);
+    expect(s.host.drained().skips).toBe(1);
+    // A second turn in that vsync (input, another screen's tick) leaves it
+    // out too, and counts no second skip.
     expect(s.host.pump()).toBe(true);
     expect(os.presents).toBe(before + 1);
     expect(s.host.drained().skips).toBe(1);
     // The next tick draws: one tick is left out until a frame drawn after it
     // has shown.
-    tick({ committed: 1017, vsync: 1015, at: 1015 + 4 * period, before: 1015 + 3 * period });
+    tick(2, deep);
     s.host.pump();
     expect(os.presents).toBe(before + 2);
     // A held frame (a resize the OS waits on) is never left out.
-    tick({ committed: 1060, vsync: 1048, at: 1048 + 5 * period, before: 1048 + 4 * period });
+    tick(3, { committed: 1060, vsync: 1048, at: 1048 + 5 * period, before: 1048 + 4 * period });
     os.tick = { ...os.tick, held: true };
     win.setGeometry({ width: 460 });
     s.host.pump();

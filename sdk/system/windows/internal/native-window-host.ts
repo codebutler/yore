@@ -328,7 +328,7 @@ export function createNativeWindowHost(
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
   /** Ticks left out to drain a window's presentation queue, and the gaps
    *  that windows closed since had left (`drained`). */
-  let drainSkips = 0;
+  let drainSkipsGone = 0;
   let drainGapsGone = 0;
   /** The window whose input was dispatched last: a menu or tooltip opened
    *  now is opened from it. */
@@ -475,7 +475,9 @@ export function createNativeWindowHost(
   function forget(record: WindowRecord) {
     if (record.disposed) return;
     record.disposed = true;
-    drainGapsGone += record.drain.stats().gaps;
+    const drained = record.drain.stats();
+    drainSkipsGone += drained.skips;
+    drainGapsGone += drained.gaps;
     records.delete(record.win);
     byOs.delete(record.os);
     if (focused === record.win) focused = null;
@@ -1213,7 +1215,6 @@ export function createNativeWindowHost(
         const at = now;
         leaveOut = () => {
           if (!record.drain.skip(tick, at)) return false;
-          drainSkips++;
           skipped = true;
           return true;
         };
@@ -1352,9 +1353,14 @@ export function createNativeWindowHost(
     frameRate,
     committed,
     drained: () => {
+      let skips = drainSkipsGone;
       let gaps = drainGapsGone;
-      for (const record of records.values()) gaps += record.drain.stats().gaps;
-      return { skips: drainSkips, gaps };
+      for (const record of records.values()) {
+        const drained = record.drain.stats();
+        skips += drained.skips;
+        gaps += drained.gaps;
+      }
+      return { skips, gaps };
     },
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,

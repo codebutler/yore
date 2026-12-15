@@ -145,6 +145,27 @@ test("the least depth is the recent one", () => {
   expect(control(1000 + P, 3)).toBe(true);
 });
 
+test("every ask in the vsync of a tick left out leaves it out, counted once", () => {
+  const ask = asker();
+  expect(ask(1000, 3)).toBe(false);
+  expect(ask(1000 + P, 4)).toBe(true);
+  // A second turn in that vsync: still out, one skip.
+  const drain = createPresentDrain();
+  const frame = (vsync: number, at: number, depth: number, committed: number): DrainFrame => ({
+    vsync,
+    target: vsync + P,
+    committed: vsync - 2,
+    held: false,
+    shown: { committed, vsync: at - depth * P, at, before: at - P },
+  });
+  expect(drain.skip(frame(1000, 1000, 3, 900), 1001)).toBe(false);
+  expect(drain.skip(frame(1000 + P, 1000 + P, 4, 910), 1001 + P)).toBe(true);
+  expect(drain.skip(frame(1000 + P, 1000 + P, 4, 910), 1005 + P)).toBe(true);
+  expect(drain.stats().skips).toBe(1);
+  // The next vsync draws.
+  expect(drain.skip(frame(1000 + 2 * P, 1000 + P, 4, 910), 1001 + 2 * P)).toBe(false);
+});
+
 test("a deeper frame after an empty refresh, or a window that has stopped drawing, is left alone", () => {
   // Shown after an empty refresh: it was late itself, nothing queued behind it.
   const gap = asker();

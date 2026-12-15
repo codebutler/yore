@@ -245,8 +245,9 @@ test("the packaged Calc runs on the single-app runtime and its reduced bindings"
 }, 60_000);
 
 test("a packaged program runs the Wrench library it imports, carried with it", async () => {
-  // The library's text comes from the package: no file of this machine's
-  // is read for it (outside), and its own imports were carried too.
+  // The title is the library's answer: its text came from the package (the
+  // session's library folder is empty), and its own import (std/json) was
+  // carried too.
   const report = await wrenSession("opens", "greets", "greets.wap", "greeter.wrench");
   expect(report.opened).toBe(true);
   expect(report.titles).toEqual(['Hello from "Greeter"']);

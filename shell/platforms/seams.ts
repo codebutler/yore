@@ -384,6 +384,13 @@ export const SEAMS = [
     unbound: PROBED,
   },
   {
+    seam: "bindModuleWorkerBlobBoot",
+    module: "sdk/platform/module-worker-boot.ts",
+    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    adapters: ["shell/bootstrap-workers.ts"],
+    unbound: PROBED,
+  },
+  {
     seam: "bindModuleWorkerFactory",
     module: "sdk/platform/make-worker.ts",
     owner: { yoreos: "platform", "macos-app": "unavailable" },

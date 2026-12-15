@@ -115,8 +115,8 @@ export async function runPackagedAppOn(
 
 /** Runs `present` over the native library `native` opens, with the app's
  *  workers bound: the editor's bidi worker, the painter worker where the
- *  toolchain built one, and a Wrench package's Wren workers where the
- *  toolchain binds them here (the Bun launcher). The painter and Wren
+ *  toolchain built one, and a Wrench package's Wren workers (both
+ *  launchers hand them here). The painter and Wren
  *  workers draw with the same Skia library, so they stop before it is
  *  disposed; every binding is given back however the run ends (a binding
  *  that fails included). */

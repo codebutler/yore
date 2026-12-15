@@ -367,14 +367,17 @@ export async function mainEntrySource(
               "import { bindPackagedWren } from " +
                 JSON.stringify(fileURLToPath(new URL("./wren.ts", import.meta.url))) +
                 ";",
-              'const release=bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings);',
-              "try {",
             ]
           : []),
+        // A Wrench package's Wren workers go to the launcher, which stops
+        // them before the static Skia they draw with is disposed.
         'await runPackagedApp(appPackage,()=>new Worker(new URL("./bidi-worker.mjs",import.meta.url)),[' +
           bindings.map((_, i) => `binding${String(i)}`).join(",") +
-          "]);",
-        ...(wren ? ["} finally { await release(); }"] : []),
+          "]" +
+          (wren
+            ? ',()=>bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings)'
+            : "") +
+          ");",
         "",
       ].join("\n");
 }

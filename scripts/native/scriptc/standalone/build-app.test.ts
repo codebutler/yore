@@ -97,6 +97,21 @@ test("a .wap package's entry binds its bindings source and the bindings its grap
   for (const row of reached) expect(source).toContain(row.binding);
 }, 60_000);
 
+test("a ScriptC Wrench entry hands its Wren workers to the launcher, which stops them before Skia", async () => {
+  // The workers draw with the static Skia the run disposes: released after
+  // runPackagedApp returned, they outlived it (withPackagedWorkers orders
+  // them, as it does a Bun build's).
+  const out = join(folder, "calc-scriptc");
+  await mkdir(out);
+  const source = await mainEntrySource(await writeAppPackage("calc", join(out, "package.ts")), {
+    bun: false,
+  });
+  expect(source).not.toContain("finally");
+  expect(source).toContain(
+    '],()=>bindPackagedWren(()=>new Worker(new URL("./wren-worker.ts",import.meta.url)),wrenBindings));',
+  );
+}, 60_000);
+
 test("building a program that imports a Wrench library is refused, naming the library", async () => {
   expect(await rejection(writeAppPackage("hearts-example", join(folder, "hearts.ts")))).toBe(
     "Hearts imports the Wrench library Card Table, which standalone apps do not carry yet",

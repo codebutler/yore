@@ -31,6 +31,7 @@ afterEach(() => {
 function fakePanels(answer: string[] | null) {
   const requests: FilePanelRequest[] = [];
   const host: FilePanelHost = {
+    embeddable: false,
     pick(request) {
       requests.push(request);
       return Promise.resolve(answer);

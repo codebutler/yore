@@ -24,7 +24,10 @@ import type { Window } from "../../../gui/toolkit.ts";
 import type { KeySample } from "../../../platform/input.ts";
 import { readLocalStorage } from "../../../platform/storage.ts";
 import { customDialog } from "../../dialog/internal/open-dialog.ts";
-import { loadPickerBrowseView } from "../../dialog/internal/file-picker-browse.ts";
+import {
+  loadPickerBrowseView,
+  type PickerBrowseViewFactory,
+} from "../../dialog/internal/file-picker-browse.ts";
 import { isTextInput, pushHandler } from "../../keyboard.ts";
 import { folder } from "../../files.ts";
 import type { DocumentCfg, DocumentSourceItem, DocumentTemplate } from "../model.ts";
@@ -54,6 +57,10 @@ export interface DocumentDialogRequest {
   readonly tab: "new" | "open";
   /** The app's recents that still exist, newest first. */
   readonly recents: readonly string[];
+  /** `tab`: the Existing tab is the file picker's browse view. `button`: the
+   *  host's file panels stand alone (the Mac's), so the dialog has no
+   *  Existing tab and an Open… button answers "browse" instead. */
+  readonly existing: "tab" | "button";
 }
 
 const TILE_WIDTH = 88;
@@ -64,17 +71,19 @@ const debug = (...args: unknown[]) => {
     console.debug("[document-dialog]", ...args);
 };
 
-/** Show the dialog; resolves the choice, "help", or null when cancelled. */
+/** Show the dialog; resolves the choice, "help", "browse" (its Open…
+ *  button, without an Existing tab), or null when cancelled. */
 export async function showDocumentDialog(
   cfg: DocumentCfg,
   request: DocumentDialogRequest,
-): Promise<DocumentChoice | "help" | null> {
-  const createBrowseView = await loadPickerBrowseView();
+): Promise<DocumentChoice | "help" | "browse" | null> {
+  const embedded = request.existing === "tab";
+  const createBrowseView = embedded ? await loadPickerBrowseView() : null;
   if (request.signal?.aborted) return null;
-  const tabs = dialogTabs(cfg);
+  const tabs = dialogTabs(cfg, embedded);
   const templates = newTemplates(cfg);
   const recents = recentRows(request.recents);
-  const tab = signal<DocumentDialogTab>(initialTab(cfg, request.tab, recents.length));
+  const tab = signal<DocumentDialogTab>(initialTab(cfg, request.tab, recents.length, embedded));
   debug("open", cfg.appLabel, tab.get(), "recents", recents.length);
 
   // Each tab keeps its own selection, so switching tabs and back keeps it.
@@ -201,55 +210,59 @@ export async function showDocumentDialog(
   if (request.signal?.aborted) return null;
 
   // ── Existing: the file picker's browse view, filtered ────────────────
-  const existingChoice = choiceSignal("existing");
-  const browse = createBrowseView({
-    startPath: existingStartFolder(recents, cfg.startFolder ?? folder("documents")),
-    multi: false,
-    selectableTypes: null,
-    acceptFolders: false,
-    fileAccept: cfg.fileAccept,
-    onNavigate: () => {
-      existingChoice.set(null);
-    },
-    onOpenFile: (entry) => {
-      existingChoice.set({ kind: "file", path: entry.path });
-      accept();
-    },
-    onSelectionChange: (paths) => {
-      let last: string | null = null;
-      for (const path of paths) last = path;
-      existingChoice.set(
-        last && browse.entryType(last) !== "folder" ? { kind: "file", path: last } : null,
-      );
-    },
-  });
-  panes.set("existing", new Box().flexCol().grow().minH(0).child(browse.root));
-  // The picker's navigation and prefix keys, only while Existing is in front. Pushed before
-  // the dialog opens, so its Enter/Escape handler sits above and wins those.
-  const offKeyNav = pushHandler("document-dialog-nav", (e: KeySample) => {
-    if (tab.get() !== "existing" || isTextInput(e)) return false;
-    if (
-      ![
-        "ArrowUp",
-        "ArrowDown",
-        "ArrowLeft",
-        "ArrowRight",
-        "Home",
-        "End",
-        "PageUp",
-        "PageDown",
-      ].includes(e.key) &&
-      !(e.key.length === 1 && !e.ctrl && !e.alt && !e.meta && /\S/.test(e.key))
-    )
-      return false;
-    return browse.handleArrowKey({
-      key: e.key,
-      shiftKey: e.shift,
-      altKey: e.alt,
-      ctrlKey: e.ctrl,
-      metaKey: e.meta,
+  function existingPane(create: PickerBrowseViewFactory) {
+    const existingChoice = choiceSignal("existing");
+    const browse = create({
+      startPath: existingStartFolder(recents, cfg.startFolder ?? folder("documents")),
+      multi: false,
+      selectableTypes: null,
+      acceptFolders: false,
+      fileAccept: cfg.fileAccept,
+      onNavigate: () => {
+        existingChoice.set(null);
+      },
+      onOpenFile: (entry) => {
+        existingChoice.set({ kind: "file", path: entry.path });
+        accept();
+      },
+      onSelectionChange: (paths) => {
+        let last: string | null = null;
+        for (const path of paths) last = path;
+        existingChoice.set(
+          last && browse.entryType(last) !== "folder" ? { kind: "file", path: last } : null,
+        );
+      },
     });
-  });
+    panes.set("existing", new Box().flexCol().grow().minH(0).child(browse.root));
+    // The picker's navigation and prefix keys, only while Existing is in front. Pushed before
+    // the dialog opens, so its Enter/Escape handler sits above and wins those.
+    const offKeyNav = pushHandler("document-dialog-nav", (e: KeySample) => {
+      if (tab.get() !== "existing" || isTextInput(e)) return false;
+      if (
+        ![
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight",
+          "Home",
+          "End",
+          "PageUp",
+          "PageDown",
+        ].includes(e.key) &&
+        !(e.key.length === 1 && !e.ctrl && !e.alt && !e.meta && /\S/.test(e.key))
+      )
+        return false;
+      return browse.handleArrowKey({
+        key: e.key,
+        shiftKey: e.shift,
+        altKey: e.alt,
+        ctrlKey: e.ctrl,
+        metaKey: e.meta,
+      });
+    });
+    return { browse, offKeyNav };
+  }
+  const existingTab = createBrowseView ? existingPane(createBrowseView) : null;
 
   // ── Recent ────────────────────────────────────────────────────────────
   const recentChoice = choiceSignal("recent");
@@ -301,7 +314,11 @@ export async function showDocumentDialog(
     body,
     okLabel: "Open",
     cancelLabel: "Cancel",
-    extraButtons: cfg.help ? [{ label: "Help", value: "help", leading: true }] : [],
+    extraButtons: [
+      ...(cfg.help ? [{ label: "Help", value: "help", leading: true }] : []),
+      // The host's own Open panel stands in for the Existing tab.
+      ...(embedded ? [] : [{ label: "Open…", value: "browse" }]),
+    ],
     primaryEnabled: current.get() !== null,
     initialFocus: focusTargets.get(tab.get()) ?? null,
     growBody: true,
@@ -325,8 +342,8 @@ export async function showDocumentDialog(
   const release = () => {
     stopPrimary();
     stopFocus();
-    offKeyNav();
-    browse.destroy();
+    existingTab?.offKeyNav();
+    existingTab?.browse.destroy();
   };
   // A withdrawn dialog never answers, so what follows the await never runs.
   request.signal?.addEventListener("abort", release, { once: true });
@@ -336,5 +353,6 @@ export async function showDocumentDialog(
   release();
   debug("answer", answer, choice);
   if (answer === "help") return "help";
+  if (answer === "browse") return "browse";
   return answer === true ? choice : null;
 }

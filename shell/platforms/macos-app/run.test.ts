@@ -142,3 +142,45 @@ test("a binding or library that fails still gives the workers' bindings back", a
   expect(bound.painter.canBind()).toBe(true);
   expect(bound.bidi.canBind()).toBe(true);
 });
+
+test("the Wren workers stop before the Skia library they draw with is disposed", async () => {
+  const bound = services();
+  const events: string[] = [];
+  // A release like bindPackagedWren's: the first call stops them.
+  const wren = () => {
+    let stopped = false;
+    return () => {
+      if (!stopped) events.push("wren stopped");
+      stopped = true;
+      return Promise.resolve();
+    };
+  };
+  await withPackagedWorkers(
+    { ...workers, wren },
+    () => ({
+      dispose: () => {
+        events.push("library disposed");
+      },
+    }),
+    () => Promise.resolve(),
+    bound,
+  );
+  expect(events).toEqual(["wren stopped", "library disposed"]);
+  // The library does not open: the Wren workers are still given back.
+  events.length = 0;
+  const failed = await withPackagedWorkers(
+    { ...workers, wren },
+    () => {
+      throw new Error("no library");
+    },
+    () => Promise.resolve(),
+    bound,
+  ).then(
+    () => "",
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  expect(failed).toBe("no library");
+  expect(events).toEqual(["wren stopped"]);
+  expect(bound.painter.canBind()).toBe(true);
+  expect(bound.bidi.canBind()).toBe(true);
+});

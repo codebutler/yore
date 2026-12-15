@@ -140,10 +140,6 @@ export class CanvasPainting {
   }
 
   onPaint(handler: (e: CanvasPaintEvent) => void, thread: DrawingThread | undefined): void {
-    // A thread that draws nothing refuses the handler here, where the
-    // program wired it: its error is the program's, not a renderer event's.
-    const unavailable = (thread ?? windowDrawing(this.#canvas))?.unavailable;
-    if (unavailable) throw new Error(unavailable);
     this.#paints.add(handler);
     if (thread && !this.#thread) this.#thread = thread;
     this.#claim();
@@ -315,22 +311,9 @@ export class CanvasPainting {
     const size = this.#size;
     if (!size || this.#canvas.lifecycle !== "mounted") return false;
     // The thread the handler came with, else the window's program's; a
-    // picture with neither, or whose program's thread draws nothing (a
-    // packaged app's Wren worker), is drawn by the host's picture thread.
-    if (!this.#thread) {
-      const program = windowDrawing(this.#canvas);
-      const pictureOnly = !!this.#picture && !this.#paints.size && !this.#remote;
-      this.#thread = program && !(pictureOnly && program.unavailable) ? program : null;
-      if (!this.#thread && pictureOnly) this.#thread = pictureThread();
-      if (!this.#thread && program) {
-        // Nothing here draws pictures either: keep the program's answer, so
-        // the canvas stays unclaimed and says why below.
-        if (!this.#warned)
-          console.warn(`[canvas] a picture cannot be drawn here: ${String(program.unavailable)}`);
-        this.#warned = true;
-        this.#thread = program;
-      }
-    }
+    // picture with neither is drawn by the host's picture thread.
+    this.#thread ??=
+      windowDrawing(this.#canvas) ?? (this.#picture && !this.#paints.size ? pictureThread() : null);
     if (!this.#thread) {
       // A program with no thread of its own (a main-thread VM) cannot draw:
       // say so once, where a developer looks, and leave the canvas blank.
@@ -339,9 +322,6 @@ export class CanvasPainting {
       this.#warned = true;
       return false;
     }
-    // A thread that draws nothing (its Paint handlers were refused as they
-    // were wired) never takes the surface: the canvas stays unclaimed.
-    if (this.#thread.unavailable) return false;
     const transfer = canvasModes(this.#canvas).beginDrawing(
       Math.max(1, Math.round(size.width * size.density)),
       Math.max(1, Math.round(size.height * size.density)),

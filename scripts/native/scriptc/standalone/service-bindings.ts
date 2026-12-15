@@ -28,10 +28,12 @@
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
 // | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
+// | bindPdfEngine (PDFKit)          | pdf (PDFKit, over the bundle's        |
+// |                                 |   native library; Bun builds only)    |
 // | synthesisWorkers (its factories)| speech-synthesis                      |
 // | bindProgramDiscInstaller        | disc-installer (a package with Setup) |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
-// |   web content, PDF)             |   "… is not available in a standalone |
+// |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
 // | bindPortableLinkBase            | always bound by the session           |
 // | beginExternalDropImports        | none: external-files copies nothing   |
@@ -52,6 +54,11 @@ export interface ServiceBinding {
   readonly service: string;
   /** The repo-relative module whose default export is the binding. */
   readonly binding: string;
+  /** Only a Bun build carries it: the binding needs the bundle's native
+   *  library through FFI, which a ScriptC executable (the library linked
+   *  in statically) has no way to load. A ScriptC build leaves it out, so
+   *  its graph does not grow by code it could never run. */
+  readonly bunOnly?: true;
 }
 
 const SERVICES = "shell/platforms/macos-app/services";
@@ -96,6 +103,12 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   // The services that start a module worker of their own (a disc's verify
   // hash, AppleTalk, the PDF engine, …) do it through workerHost().
   { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },
+  // The PDF engine's seam: PdfPages opens documents with it, and file
+  // thumbnails draw a PDF's first page. PDFKit runs over the bundle's
+  // library (FFI), so only a Bun build has it, in a worker workerHost()
+  // starts: an app that reaches the seam needs the workers binding too.
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
   // The voices render in the speech synthesis worker.
   {
     service: "sdk/system/speech/internal/synthesis.ts",

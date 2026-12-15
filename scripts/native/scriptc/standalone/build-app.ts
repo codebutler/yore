@@ -357,9 +357,10 @@ export async function mainEntrySource(
   const wren = written.kind === "wap";
   const bindings = [
     ...new Set(
-      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS)).map((row) =>
-        join(repository, row.binding),
-      ),
+      (await reachedBindings(written.bindingEntries, SERVICE_BINDINGS))
+        // A ScriptC executable cannot load a Bun-only row's library.
+        .filter((row) => bun || !row.bunOnly)
+        .map((row) => join(repository, row.binding)),
     ),
   ];
   return bun

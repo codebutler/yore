@@ -1,6 +1,6 @@
 import { requiredValue as checkedInvariant } from "../../required-value.ts";
 // PDFKit lives behind a Bun worker so parsing, text extraction and raster
-// drawing never block the desktop's event pump.
+// drawing never block the event pump (engine.ts starts it).
 // @ts-expect-error -- Bun FFI exists only in the native runtime.
 import * as runtimeFFI from "bun:ffi";
 
@@ -155,6 +155,7 @@ scope.onmessage = (event) => {
     const pixels = size.width * size.height * requested * requested;
     const fitted = pixels > 16_000_000 ? requested * Math.sqrt(16_000_000 / pixels) : requested;
     const dimensions = new Uint32Array(2);
+    const began = performance.now();
     const length = s.yp_raster(request.document, request.page, fitted, empty, empty, dimensions);
     if (length < 0) throw new Error("PDFKit could not rasterize this page");
     const data = new Uint8Array(length);
@@ -163,7 +164,13 @@ scope.onmessage = (event) => {
     scope.postMessage(
       {
         id: request.id,
-        result: { width: dimensions[0], height: dimensions[1], data: data.buffer },
+        result: {
+          width: dimensions[0],
+          height: dimensions[1],
+          data: data.buffer,
+          // How long PDFKit took to draw it (the engine's `[pdfkit]` log).
+          ms: performance.now() - began,
+        },
       },
       [data.buffer],
     );

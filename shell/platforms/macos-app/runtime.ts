@@ -12,14 +12,16 @@
 // The host services a binding may fill (outside drops, floating dock
 // panels) are attached here as delegates over slots, because a UI
 // environment takes its host services once, before any binding runs. One
-// no binding filled, and the engine sessions (the macOS app has none),
-// fail with "… is not available in a standalone app".
+// no binding filled, the engine sessions (the macOS app has none) and PDF
+// documents without the PDF binding's engine fail with "… is not available
+// in a standalone app".
 
 import { bindSeam } from "../seams.ts";
 import { unavailable } from "../unavailable.ts";
 import type { DesktopRuntimeOptions } from "../yoreos.ts";
 import { bindFilePanelHost } from "../../../sdk/platform/file-panels.ts";
 import { onPageHide } from "../../../sdk/platform/lifecycle.ts";
+import { pdfEngine, pdfEngineBound, type PdfEngine } from "../../../sdk/platform/pdf.ts";
 import type { UiEnvironment } from "../../../sdk/platform/ui-environment.ts";
 import { shellViewport } from "../../../sdk/platform/viewport.ts";
 import { installWindowStack } from "../../../sdk/platform/window-stack.ts";
@@ -90,6 +92,11 @@ export interface SingleAppHost {
   /** The OS clipboard, as the presenting host reaches it; null when it has
    *  none. */
   readonly clipboard: ClipboardHost | null;
+  /** The bundle's native library, where the toolchain loads it through FFI
+   *  (the Bun build: bun-launcher.ts gives it): a binding's worker may load
+   *  it too (the PDF engine). Absent where it is linked into the executable
+   *  (ScriptC). */
+  readonly ffiLibrary?: string;
   /** The sound output, opened on first use (the presenting host owns and
    *  closes it); null when the host has none. */
   readonly audio: (() => NativeAudioOutput) | null;
@@ -151,8 +158,18 @@ function standaloneError(feature: string): Error {
   }
 }
 
-/** The macOS app has no engines: an EngineSurface, WebView or PdfPages
- *  starts, and shows the standalone message where it shows a failure. */
+/** An unbound seam's engine: opening a PDF says it is not available. */
+const noPdfEngine: PdfEngine = {
+  open: () => Promise.reject(standaloneError("Opening PDF documents")),
+  rasterize: () => Promise.reject(standaloneError("Opening PDF documents")),
+  textRuns: () => Promise.reject(standaloneError("Opening PDF documents")),
+};
+
+/** The macOS app has no engines: an EngineSurface or WebView starts, and
+ *  shows the standalone message where it shows a failure. PdfPages opens
+ *  documents with the PDF engine the app's PDF binding bound (PDFKit,
+ *  services/pdf.ts) — the same one the Skia page draws with (`pdfEngine()`,
+ *  skia-pdf-pages.ts) — and says it is not available without one. */
 const standaloneSessions: SessionHost = {
   engine: (kind) => ({
     label: kind,
@@ -162,11 +179,7 @@ const standaloneSessions: SessionHost = {
     label: "Web pages",
     start: () => Promise.reject(standaloneError("Showing web pages")),
   }),
-  pdf: () => ({
-    open: () => Promise.reject(standaloneError("Opening PDF documents")),
-    rasterize: () => Promise.reject(standaloneError("Opening PDF documents")),
-    textRuns: () => Promise.reject(standaloneError("Opening PDF documents")),
-  }),
+  pdf: () => (pdfEngineBound() ? pdfEngine() : noPdfEngine),
 };
 
 /** The fillable host services, each a delegate over a slot a binding fills

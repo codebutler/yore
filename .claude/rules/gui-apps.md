@@ -1186,12 +1186,14 @@ again; it replaced ComboBox; two ways to fill it, no options face:
   `onFindResults`. `pageSizes` and `pagePreview` let Viewer build its own
   thumbnail strip without a platform document handle. PdfPages owns page
   layout, fit, the page in view, drawing only what is near the view, Find
-  (`std/occurrences`) and the password exchange. pdf.js is two narrow seams below it: the
+  (`std/occurrences`) and the password exchange. The engine is two narrow seams below it: the
   host-bound `PdfEngine` (`sdk/platform/pdf.ts` — open, page sizes, outline,
-  page text, `rasterize` into pixels in a worker from `workerHost()`, and
-  `textRuns` — where each text run sits; the browser host binds pdf.js in
-  `shell/bootstrap-pdf.ts`, and an unbound host throws — the native desktop
-  binds none, since pdf.js needs DOMMatrix, Path2D and a 2D canvas) and the
+  page text, `rasterize` into pixels in a worker, and `textRuns` — where each
+  text run sits; the browser host binds pdf.js in `shell/bootstrap-pdf.ts`,
+  the native hosts macOS PDFKit (`sdk/platform/native/pdfkit/`, in a Bun
+  worker over the native library: the full-screen desktop, and a packaged
+  Bun-built app through `shell/platforms/macos-app/services/pdf.ts`), since
+  pdf.js needs DOMMatrix, Path2D and a 2D canvas; an unbound host throws) and the
   `pdf-page` capability (one page at a scale, its text layer and marked
   ranges — `renderer/pdf-page-contract.ts`; DOM: pdf.js's canvas and text
   layer in `sdk/platform/vendors/pdfjs.ts`; Skia: the raster painted like an

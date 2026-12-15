@@ -12,6 +12,9 @@ import { recordingWindowEnvironment } from "../../../../sdk/gui/test-environment
 import { testHostPlatform } from "../../../test-host-platform.ts";
 import type { SingleAppHost } from "../runtime.ts";
 import bindLinkOpener from "./link-opener.ts";
+import bindPdf from "./pdf.ts";
+import bindWorkers from "./workers.ts";
+import { pdfEngine, pdfEngineBound, PdfOpenError } from "../../../../sdk/platform/pdf.ts";
 import { placeDroppedFiles } from "./external-files.ts";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -19,7 +22,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function hostWith(openHttp: (url: string) => void): SingleAppHost {
+function hostWith(openHttp: (url: string) => void, ffiLibrary?: string): SingleAppHost {
   const screen = recordingWindowEnvironment();
   cleanups.push(() => {
     screen.environment.dispose();
@@ -34,6 +37,7 @@ function hostWith(openHttp: (url: string) => void): SingleAppHost {
       },
     },
     clipboard: null,
+    ...(ffiLibrary ? { ffiLibrary } : {}),
     audio: null,
     provide: () => () => {},
   };
@@ -75,3 +79,60 @@ test("a dropped file keeps its own path; one with none is copied to the Desktop"
   expect((await stat(join(desktop, "folder"))).isDirectory()).toBe(true);
   expect(await readFile(join(desktop, "folder", "inner.txt"), "utf8")).toBe("hello");
 });
+
+test("without a native library to load, the PDF engine stays unbound", async () => {
+  const release = await bindPdf(hostWith(() => {}));
+  expect(pdfEngineBound()).toBe(false);
+  await release();
+});
+
+// The PDF engine over a real native library built with yore-native's
+// `pdfkit` feature (the packaged libyore-skia.dylib, or engine.test.ts's
+// cargo build): YORE_PDFKIT_LIBRARY names it. Its worker comes from the
+// workers binding, which a packaged app reaching the PDF seam also gets.
+const pdfkitLibrary = process.env["YORE_PDFKIT_LIBRARY"];
+test.skipIf(process.platform !== "darwin" || !pdfkitLibrary)(
+  "the PDF binding opens, draws and searches with PDFKit, asks for a password, and stops its worker",
+  async () => {
+    const releaseWorkers = await bindWorkers(hostWith(() => {}));
+    cleanups.push(releaseWorkers);
+    const release = await bindPdf(hostWith(() => {}, pdfkitLibrary));
+    const engine = pdfEngine();
+    const welcome = await readFile(join(import.meta.dir, "../../../../documents/welcome.pdf"));
+    const doc = await engine.open(new Uint8Array(welcome), {
+      password: () => Promise.resolve(null),
+    });
+    expect(doc.pageSizes).toHaveLength(2);
+    const raster = await engine.rasterize(doc.id, 0, 2);
+    expect([raster.width, raster.height]).toEqual([1224, 1584]);
+    const runs = await engine.textRuns(doc.id, 0);
+    expect(runs.map((run) => run.text).join("")).toBe(await doc.pageText(0));
+    doc.close();
+
+    const locked = new Uint8Array(
+      await readFile(join(import.meta.dir, "../../../../test-fixtures/pdf/locked-welcome.pdf")),
+    );
+    const asked: boolean[] = [];
+    const opened = await engine.open(locked, {
+      password: (retry) => {
+        asked.push(retry);
+        return Promise.resolve(retry ? "secret" : "wrong");
+      },
+    });
+    expect(asked).toEqual([false, true]);
+    expect((await opened.pageText(0)).includes("Welcome to Viewer")).toBe(true);
+    const refused = await engine.open(locked, { password: () => Promise.resolve(null) }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(PdfOpenError);
+    expect((refused as PdfOpenError).reason).toBe("password");
+
+    await release();
+    expect(pdfEngineBound()).toBe(false);
+    expect(
+      await engine.rasterize(opened.id, 0, 1).catch((error: unknown) => String(error)),
+    ).toContain("not open");
+  },
+  60_000,
+);

@@ -467,13 +467,26 @@ export interface NativeFrameTick {
 /** A window's own display-link tick and frame (`NativeSkiaWindow.frameTick`):
  *  the vsync its link last ticked for and the target a frame drawn now is
  *  shown at (ms, media clock; zeros before its first tick or with no link),
- *  when its newest frame was committed (ms; 0 before the first), and whether
- *  it owes the OS the frame of a held resize. */
+ *  when its newest frame was committed (ms; 0 before the first), whether
+ *  it owes the OS the frame of a held resize, and its newest frame Metal
+ *  reported shown. */
 export interface NativeWindowFrame {
   readonly vsync: number;
   readonly target: number;
   readonly committed: number;
   readonly held: boolean;
+  readonly shown: NativeShownFrame;
+}
+
+/** A window's newest frame Metal reported on screen: when it was
+ *  committed, the vsync its display link had ticked for then (the vsync it
+ *  was drawn for; 0 with no link), when it was shown, and when the shown
+ *  frame before it was (ms, media clock; zeros before the first). */
+export interface NativeShownFrame {
+  readonly committed: number;
+  readonly vsync: number;
+  readonly at: number;
+  readonly before: number;
 }
 
 /** Whether a window's display link runs (`NativeSkiaWindow.frameRate`),
@@ -2037,7 +2050,7 @@ export function createNativeSkiaFromBindings(
     const gpuFrameStarts = new Map<number, number>();
     // Reused by every poll (the desktop polls at least once per frame).
     const pollValues = new Float64Array(27);
-    const windowFrameValues = new Float64Array(4);
+    const windowFrameValues = new Float64Array(8);
     const gpuRows = new Float64Array(7 * 32);
     let geometryCallback: NativeSkiaCallback | null = null;
     let frameCallback: NativeSkiaCallback | null = null;
@@ -2362,6 +2375,7 @@ export function createNativeSkiaFromBindings(
           target: value(1),
           committed: value(2),
           held: value(3) !== 0,
+          shown: { committed: value(4), vsync: value(5), at: value(6), before: value(7) },
         };
       },
       minimize() {

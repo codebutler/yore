@@ -12,6 +12,7 @@ import type {
   NativeSkiaStatus,
   NativeSkiaWindow,
   NativeSkiaWindowOptions,
+  NativeWindowFrame,
 } from "../skia/objects.ts";
 import type { SkiaTarget } from "../../renderer/skia-renderer-core.ts";
 
@@ -49,13 +50,14 @@ export class FakeOsWindow {
    *  it has one (false: an OS without view display links). */
   readonly frameRates: string[] = [];
   linkable = false;
-  /** Its link's newest tick and its newest commit (`frameTick`), as a test
-   *  sets them. */
-  tick: { vsync: number; target: number; committed: number; held: boolean } = {
+  /** Its link's newest tick, its newest commit and its newest frame shown
+   *  (`frameTick`), as a test sets them. */
+  tick: NativeWindowFrame = {
     vsync: 0,
     target: 0,
     committed: 0,
     held: false,
+    shown: { committed: 0, vsync: 0, at: 0, before: 0 },
   };
   /** Its output texture: the surface every frame of a geometry revision
    *  draws on, and whether it holds the last frame presented. */

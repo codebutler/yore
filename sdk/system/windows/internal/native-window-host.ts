@@ -57,6 +57,7 @@ import { coalesceNativeWheels } from "../../../platform/native/native-input-disp
 import { closeWindow, minimizeWindow, restoreWindow } from "../../windows.ts";
 import { windowAnimationState } from "./window-state.ts";
 import { frameDue } from "./frame-due.ts";
+import { createPresentDrain, type PresentDrain } from "./present-drain.ts";
 
 /** The window system's answers to what the OS did to a window. */
 export interface NativeWindowPolicy {
@@ -158,6 +159,9 @@ interface WindowRecord {
    *  asked), and whether the window could do it (false: it has no link). */
   frameRate: NativeFrameRate | null;
   linked: boolean;
+  /** Under its display link, the ticks left out to drain its presentation
+   *  queue (present-drain.ts). */
+  readonly drain: PresentDrain;
   /** The frame's active state when last carried to the OS window. */
   active: boolean;
   /** Where the frame was moved while the OS owned its place (maximized or
@@ -268,6 +272,10 @@ export interface NativeWindowHost extends DesktopRootHost {
    *  or none runs). `newest`: any window's newest commit (-Infinity before
    *  the first). */
   committed(): { readonly oldest: number; readonly newest: number };
+  /** Since the host opened, the ticks windows were left out of to drain
+   *  their presentation queues, and those that left a refresh with no new
+   *  frame (present-drain.ts). */
+  drained(): { readonly skips: number; readonly gaps: number };
   /** The OS window that realizes `win`, or null. */
   nativeWindow(win: Window): NativeSkiaWindow | null;
   /** The usable part of the app's display, which the windows are placed on. */
@@ -318,6 +326,10 @@ export function createNativeWindowHost(
   const byOs = new Map<NativeSkiaWindow, WindowRecord>();
   const popups = new Map<WidgetNode, PopupRecord>();
   const popupsByOs = new Map<NativeSkiaWindow, PopupRecord>();
+  /** Ticks left out to drain a window's presentation queue, and the gaps
+   *  that windows closed since had left (`drained`). */
+  let drainSkipsGone = 0;
+  let drainGapsGone = 0;
   /** The window whose input was dispatched last: a menu or tooltip opened
    *  now is opened from it. */
   let inputWindow: WindowRecord | null = null;
@@ -463,6 +475,9 @@ export function createNativeWindowHost(
   function forget(record: WindowRecord) {
     if (record.disposed) return;
     record.disposed = true;
+    const drained = record.drain.stats();
+    drainSkipsGone += drained.skips;
+    drainGapsGone += drained.gaps;
     records.delete(record.win);
     byOs.delete(record.os);
     if (focused === record.win) focused = null;
@@ -802,6 +817,13 @@ export function createNativeWindowHost(
         modal: null,
         frameRate: null,
         linked: false,
+        drain: createPresentDrain(
+          debugFlag("yore.native.drainDebug")
+            ? (line) => {
+                console.log(line);
+              }
+            : undefined,
+        ),
         sheets: new Set(),
         lentToPopup: false,
         pressing: false,
@@ -1176,17 +1198,28 @@ export function createNativeWindowHost(
     // Under display links, each window is drawn once per vsync of its own
     // screen (frame-due.ts): a turn another screen's tick woke leaves it be.
     // Without links (`frameRate` never asked to run) nothing is read.
+    // A window whose newest frame showed later than its frames can is left
+    // out of one tick, so its queued frame covers that refresh
+    // (present-drain.ts).
     let now: number | null = null;
     let skipped = false;
     for (const record of records.values()) {
+      let leaveOut: (() => boolean) | undefined;
       if (record.frameRate === "running" && record.linked) {
         now ??= app.mediaNow();
-        if (!frameDue(record.os.frameTick(), now)) {
+        const tick = record.os.frameTick();
+        if (!frameDue(tick, now)) {
           skipped = true;
           continue;
         }
+        const at = now;
+        leaveOut = () => {
+          if (!record.drain.skip(tick, at)) return false;
+          skipped = true;
+          return true;
+        };
       }
-      if (render.draw(record.win)) busy = true;
+      if (render.draw(record.win, leaveOut)) busy = true;
     }
     nativePhase("popups", () => {
       for (const popup of popups.values()) {
@@ -1319,6 +1352,16 @@ export function createNativeWindowHost(
     refreshRate,
     frameRate,
     committed,
+    drained: () => {
+      let skips = drainSkipsGone;
+      let gaps = drainGapsGone;
+      for (const record of records.values()) {
+        const drained = record.drain.stats();
+        skips += drained.skips;
+        gaps += drained.gaps;
+      }
+      return { skips, gaps };
+    },
     nativeWindow: (win) => records.get(win)?.os ?? null,
     desktop: () => desktop,
     onDesktopChange(listener) {

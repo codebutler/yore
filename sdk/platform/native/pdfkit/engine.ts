@@ -5,11 +5,12 @@
 // doing, and the next request starts another (the documents the dead one
 // held are gone, and say so).
 //
-// It needs no desktop worker host: the full-screen desktop
-// (scripts/native/desktop.ts) and a packaged app's PDF binding
-// (shell/platforms/macos-app/services/pdf.ts) both make one, and a packaged
-// Bun build compiles worker.ts into its executable (module-workers.ts reads
-// the start below).
+// The worker comes from the host's workerHost(), which owns it and waits for
+// its thread at teardown: the full-screen desktop (scripts/native/desktop.ts)
+// binds one, and so does a packaged Bun app that reaches the PDF seam (its
+// workers binding), whose build compiles worker.ts into the executable
+// (module-workers.ts reads the start below). Since the worker starts with the
+// first request, the host need only be bound by then.
 //
 // With `debug` (the hosts turn it on with `YORE_PDFKIT_DEBUG=1`) it logs as
 // `[pdfkit]` how long the worker took to start (and load the library), and
@@ -27,7 +28,7 @@ import type {
   PdfTextRun,
 } from "../../pdf.ts";
 import type { CanvasPixels } from "../../renderer/canvas-values-contract.ts";
-import { createModuleWorker, type ModuleWorker } from "../../make-worker.ts";
+import { workerHost, type OwnedWorker } from "../../worker-host.ts";
 
 type OpenReply =
   | {
@@ -39,9 +40,9 @@ type OpenReply =
   | { readonly status: "invalid" };
 
 interface Running {
-  readonly worker: ModuleWorker;
-  /** Settles when the thread has exited. */
-  readonly exited: Promise<void>;
+  /** The host's worker: its signal aborts when the thread stops (or the
+   *  host is released), and `dispose()` settles once it has exited. */
+  readonly owned: OwnedWorker;
   /** The library loaded (or why it did not). */
   readonly ready: Promise<boolean>;
   /** Requests waiting for this worker's answer. */
@@ -76,7 +77,7 @@ export function createPdfKitEngine(
     run.documents.clear();
   };
 
-  function post<T>(run: Pick<Running, "worker" | "pending">, value: object): Promise<T> {
+  function post<T>(run: Pick<Running, "owned" | "pending">, value: object): Promise<T> {
     const id = ++nextRequest;
     return new Promise<T>((resolve, reject) => {
       run.pending.set(id, {
@@ -85,24 +86,16 @@ export function createPdfKitEngine(
         },
         reject,
       });
-      run.worker.postMessage({ id, ...value });
+      run.owned.worker.postMessage({ id, ...value });
     });
   }
 
   const start = (): Running => {
-    const worker = createModuleWorker(new URL("./worker.ts", import.meta.url));
-    const exited = new Promise<void>((resolve) => {
-      worker.addEventListener(
-        "close",
-        () => {
-          resolve();
-        },
-        { once: true },
-      );
-    });
+    const owned = workerHost().createModuleWorker(new URL("./worker.ts", import.meta.url));
+    const { worker } = owned;
     const pending: Running["pending"] = new Map();
     const began = performance.now();
-    const ready = post<boolean>({ worker, pending }, { type: "init", library });
+    const ready = post<boolean>({ owned, pending }, { type: "init", library });
     // An open reports an initialization failure to its caller.
     ready.then(
       () => {
@@ -110,10 +103,14 @@ export function createPdfKitEngine(
       },
       () => {},
     );
-    const run: Running = { worker, exited, ready, pending, documents: new Map() };
-    void exited.then(() => {
-      lose(run, new Error(disposed ? "PDFKit engine is disposed" : "PDFKit worker stopped"));
-    });
+    const run: Running = { owned, ready, pending, documents: new Map() };
+    owned.signal.addEventListener(
+      "abort",
+      () => {
+        lose(run, new Error(disposed ? "PDFKit engine is disposed" : "PDFKit worker stopped"));
+      },
+      { once: true },
+    );
     worker.onmessage = (event: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
       const reply = event.data;
       const request = pending.get(reply.id);
@@ -125,7 +122,7 @@ export function createPdfKitEngine(
     worker.onerror = (event) => {
       event.preventDefault();
       lose(run, new Error(`PDFKit worker failed: ${event.message || "unknown error"}`));
-      void worker.terminate();
+      void owned.dispose();
     };
     return run;
   };
@@ -235,8 +232,7 @@ export function createPdfKitEngine(
         if (!run) disposing = Promise.resolve();
         else {
           lose(run, new Error("PDFKit engine is disposed"));
-          void run.worker.terminate();
-          disposing = run.exited;
+          disposing = run.owned.dispose();
         }
       }
       return disposing;

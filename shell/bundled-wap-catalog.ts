@@ -42,5 +42,15 @@ export const SHIPPED_WRAP_PROJECTS: readonly BundledWap[] = [
     url: new URL(`../apps/wrench/samples/${sample.file}`, import.meta.url).href,
     icon: sample.icon.startsWith("px-") ? sample.icon : `px-${sample.icon}`,
     present: present(sample.icon.startsWith("px-") ? sample.icon : `px-${sample.icon}`),
+    ...(sample.libraries
+      ? {
+          libraries: Object.fromEntries(
+            Object.entries(sample.libraries).map(([name, file]) => [
+              name,
+              new URL(`../apps/wrench/samples/${file}`, import.meta.url).href,
+            ]),
+          ),
+        }
+      : {}),
   })),
 ];

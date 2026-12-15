@@ -15,6 +15,7 @@ import {
   stageBundleAssets,
 } from "./build-app.ts";
 import { moduleWorkerEntryName, packagedWorkers, readWorkerStarts } from "./module-workers.ts";
+import { repository } from "./build.ts";
 import { reachedBindings, SERVICE_BINDINGS } from "./service-bindings.ts";
 
 const folder = await realpath(await mkdtemp(join(tmpdir(), "yore-module-workers-")));
@@ -46,6 +47,14 @@ test("a worker's program is read where it starts, through a const, a default or 
     "  return new Worker(new URL(name, import.meta.url));",
     "}",
     "new Worker(somewhere);",
+    // A factory handed in: the module it is handed by URL is a program.
+    "export function bindFactory(create: (url: URL) => Worker) {",
+    '  return create(new URL("./f-worker.ts", import.meta.url));',
+    "}",
+    "export const viaOptions = (o: { make(url: URL): Worker }) =>",
+    '  o.make(new URL("./g-worker.ts", import.meta.url));',
+    // Not a parameter: an ordinary call is no start.
+    'load(new URL("./h.ts", import.meta.url));',
   ].join("\n");
   const reading = readWorkerStarts("apps/x/view.ts", source, "/repo");
   expect([...reading.programs].sort()).toEqual([
@@ -54,6 +63,8 @@ test("a worker's program is read where it starts, through a const, a default or 
     "apps/x/c-worker.ts",
     "apps/x/d-worker.ts",
     "apps/x/e-worker.ts",
+    "apps/x/f-worker.ts",
+    "apps/x/g-worker.ts",
     "apps/x/route-worker.ts",
   ]);
   // `start` hands its first parameter on to a worker: its callers name programs.
@@ -70,6 +81,11 @@ test("an app's workers include those its forwarders' callers name, and those wor
       'import { start } from "./start.ts";',
       'start(new URL("./outer-worker.ts", import.meta.url));',
       'export const data = new URL("./data.json", import.meta.url);',
+      // A folder its reader opens names under goes whole; the site's root
+      // and the module's own folder are bases, never staged.
+      'export const voices = new URL("../../vendor/voices/", import.meta.url);',
+      'export const site = new URL("../../", import.meta.url);',
+      'export const here = new URL("./", import.meta.url);',
       "",
     ].join("\n"),
     "apps/probe/start.ts":
@@ -79,10 +95,20 @@ test("an app's workers include those its forwarders' callers name, and those wor
     "apps/probe/inner-worker.ts": "postMessage(1);\n",
     "apps/probe/data.json": "{}",
     "apps/probe/table.bin": "x",
+    "vendor/voices/voices.json": "[]",
+    "vendor/voices/res/fred.bin": "fred",
+    "vendor/voices/.DS_Store": "junk",
   });
   expect(packagedWorkers(["apps/probe/main.ts"], [], root)).toEqual({
     programs: ["apps/probe/inner-worker.ts", "apps/probe/outer-worker.ts"],
     files: ["apps/probe/data.json", "apps/probe/table.bin"],
+    folders: [
+      {
+        path: "vendor/voices",
+        files: ["vendor/voices/res/fred.bin", "vendor/voices/voices.json"],
+        bytes: 6,
+      },
+    ],
   });
 });
 
@@ -110,8 +136,22 @@ test("an app that names a program or a file that is not there fails to build", a
   );
 });
 
+test("the renderer's workers, started by a factory its binder is handed, are carried", () => {
+  // bindRendererWebWorkers(create) starts them as create(new URL(…)): before
+  // a parameter's call was read, an app reaching it carried none of them.
+  const { programs } = packagedWorkers(["sdk/platform/make-worker.ts"]);
+  for (const worker of [
+    "rich-clipboard-payload-worker.ts",
+    "skia-layout-worker.ts",
+    "skia-text-raster-worker.ts",
+  ])
+    expect(programs).toContain(`sdk/platform/renderer/${worker}`);
+});
+
 test("Atlas carries its route worker and the map data it reads", () => {
-  const { programs, files } = packagedWorkers(["apps/atlas/manifest.ts"]);
+  const { programs, files, folders } = packagedWorkers(["apps/atlas/manifest.ts"]);
+  // Its speech reads MacinTalk's voices from the folder it names.
+  expect(folders.map((folder) => folder.path)).toContain("vendor/macintalk");
   expect(programs).toContain("apps/atlas/route-worker.ts");
   expect(files).toContain("apps/atlas/us.json");
   expect(files).toContain("apps/atlas/world.json");
@@ -150,17 +190,20 @@ test("a packaged module worker starts its compiled program, which reads its data
     "apps/probe/outer-worker.ts": [
       "self.onmessage = async (e: MessageEvent) => {",
       '  const data = await (await fetch(new URL("./data.json", import.meta.url))).json();',
+      '  const voices = new URL("../../vendor/voices/", import.meta.url);',
+      '  const voice = await (await fetch(new URL("res/fred.bin", voices))).text();',
       '  const inner = new Worker(new URL("./inner-worker.ts", import.meta.url), { type: "module" });',
       "  const answer = await new Promise((resolve) => {",
       "    inner.onmessage = (m: MessageEvent) => resolve(m.data);",
       "  });",
       "  void inner.terminate();",
-      "  postMessage({ got: e.data, data, inner: answer });",
+      "  postMessage({ got: e.data, data, voice, inner: answer });",
       "};",
       "",
     ].join("\n"),
     "apps/probe/inner-worker.ts": 'postMessage("inner");\n',
     "apps/probe/data.json": '{ "map": "us" }',
+    "vendor/voices/res/fred.bin": "fred",
   });
   const packaged = packagedWorkers(["apps/probe/main.ts"], [], root);
   const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
@@ -168,7 +211,10 @@ test("a packaged module worker starts its compiled program, which reads its data
   const app = join(root, "Probe.app/Contents");
   await mkdir(source, { recursive: true });
   await mkdir(join(app, "MacOS"), { recursive: true });
-  stageBundleAssets(root, join(app, "Resources/app"), packaged.files);
+  stageBundleAssets(root, join(app, "Resources/app"), [
+    ...packaged.files,
+    ...packaged.folders.flatMap((folder) => folder.files),
+  ]);
   const entries = await bundleBunModuleWorkers(source, workers, root);
   const probe = join(source, "probe.ts");
   await writeFile(
@@ -191,6 +237,7 @@ test("a packaged module worker starts its compiled program, which reads its data
   // The executable runs from outside the checkout with its source gone.
   await rm(source, { recursive: true, force: true });
   await rm(join(root, "apps"), { recursive: true, force: true });
+  await rm(join(root, "vendor"), { recursive: true, force: true });
   const proc = Bun.spawn([join(app, "MacOS/Probe")], {
     cwd: "/",
     env: { PATH: "/usr/bin:/bin" },
@@ -203,5 +250,133 @@ test("a packaged module worker starts its compiled program, which reads its data
     proc.exited,
   ]);
   expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
-  expect(JSON.parse(stdout)).toEqual({ got: "ping", data: { map: "us" }, inner: "inner" });
+  expect(JSON.parse(stdout)).toEqual({
+    got: "ping",
+    data: { map: "us" },
+    voice: "fred",
+    inner: "inner",
+  });
 }, 120_000);
+
+test("a packaged app's workerHost() starts its compiled programs: a disc's verify hash", async () => {
+  // The services that start a worker of their own go through workerHost(),
+  // which the macOS app binds for an app that reaches it
+  // (shell/platforms/macos-app/services/workers.ts). The verify hash is the
+  // one a disc install needs: before the binding, it failed with "Desktop
+  // workers are not bound".
+  const binding = "shell/platforms/macos-app/services/workers.ts";
+  const verify = "sdk/system/packages/internal/verify.ts";
+  const packaged = packagedWorkers([binding, verify]);
+  expect(packaged.programs).toContain("sdk/system/packages/internal/sha256-worker.ts");
+  const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
+  const root = join(folder, "host");
+  const source = join(root, "source");
+  const app = join(root, "Probe.app/Contents");
+  await mkdir(source, { recursive: true });
+  await mkdir(join(app, "MacOS"), { recursive: true });
+  stageBundleAssets(repository, join(app, "Resources/app"), packaged.files);
+  const entries = await bundleBunModuleWorkers(source, workers);
+  const probe = join(source, "probe.ts");
+  await writeFile(
+    probe,
+    [
+      ...packagedResourceRootLines(),
+      `const { default: bindWorkers } = await import(${JSON.stringify(join(repository, binding))});`,
+      `const { verifyBlob } = await import(${JSON.stringify(join(repository, verify))});`,
+      "const release = await bindWorkers({});",
+      "const ok = await verifyBlob(new Blob(['abc']), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');",
+      "const wrong = await verifyBlob(new Blob(['abc']), 'deadbeef');",
+      "await release();",
+      "console.log(JSON.stringify({ ok, wrong }));",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [probe, ...entries],
+    root: source,
+    target: "bun",
+    compile: { outfile: join(app, "MacOS/Probe"), autoloadDotenv: false, autoloadBunfig: false },
+    plugins: [compiledResourcePaths(repository, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  await rm(source, { recursive: true, force: true });
+  const proc = Bun.spawn([join(app, "MacOS/Probe")], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  expect(JSON.parse(stdout)).toEqual({ ok: true, wrong: false });
+}, 180_000);
+
+test("a packaged app speaks with MacinTalk: its synthesis worker reads the voices folder it names", async () => {
+  // MacinTalk's renderer fetches vendor/macintalk/voices/voices.json, then
+  // the resources it lists, under the folder it names by URL. Before folders
+  // were staged (and the synthesis worker bound) a packaged app had neither.
+  const binding = "shell/platforms/macos-app/services/speech-synthesis.ts";
+  const synthesis = "sdk/system/speech/internal/synthesis.ts";
+  const packaged = packagedWorkers([binding, synthesis]);
+  expect(packaged.programs).toContain("sdk/system/speech/internal/synthesis-worker.ts");
+  expect(packaged.folders.map((folder) => folder.path)).toContain("vendor/macintalk");
+  const workers = new Map(packaged.programs.map((p) => [p, moduleWorkerEntryName(p)]));
+  const root = join(folder, "speech");
+  const source = join(root, "source");
+  const app = join(root, "Probe.app/Contents");
+  await mkdir(source, { recursive: true });
+  await mkdir(join(app, "MacOS"), { recursive: true });
+  stageBundleAssets(repository, join(app, "Resources/app"), [
+    ...packaged.files,
+    ...packaged.folders.flatMap((each) => each.files),
+  ]);
+  const entries = await bundleBunModuleWorkers(source, workers);
+  const probe = join(source, "probe.ts");
+  await writeFile(
+    probe,
+    [
+      ...packagedResourceRootLines(),
+      `const { default: bindSynthesis } = await import(${JSON.stringify(join(repository, binding))});`,
+      `const { createSynthesis } = await import(${JSON.stringify(join(repository, synthesis))});`,
+      "const release = await bindSynthesis({});",
+      "const voice = createSynthesis();",
+      "const samples = await voice.render('macintalk-zarvox', 'That looks like a peaceful planet.');",
+      "let peak = 0;",
+      "for (const s of samples.pcm) peak = Math.max(peak, Math.abs(s));",
+      "await voice.dispose();",
+      "await release();",
+      "console.log(JSON.stringify({ length: samples.pcm.length, rate: samples.sampleRate, peak }));",
+      "",
+    ].join("\n"),
+  );
+  const build = await Bun.build({
+    entrypoints: [probe, ...entries],
+    root: source,
+    target: "bun",
+    compile: { outfile: join(app, "MacOS/Probe"), autoloadDotenv: false, autoloadBunfig: false },
+    plugins: [compiledResourcePaths(repository, workers)],
+  });
+  if (!build.success) throw new Error(build.logs.map(String).join("\n"));
+  await rm(source, { recursive: true, force: true });
+  const proc = Bun.spawn([join(app, "MacOS/Probe")], {
+    cwd: "/",
+    env: { PATH: "/usr/bin:/bin" },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exit] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+  const spoken = JSON.parse(stdout) as { length: number; rate: number; peak: number };
+  console.log("[macintalk probe]", spoken);
+  // About two seconds of Zarvox, not silence.
+  expect(spoken.length / spoken.rate).toBeGreaterThan(1);
+  expect(spoken.peak).toBeGreaterThan(0.05);
+}, 180_000);

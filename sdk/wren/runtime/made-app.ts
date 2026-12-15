@@ -37,6 +37,7 @@ import type { Window } from "../../gui/toolkit.ts";
 import { startRun, type RunCallbacks, type RunHandle, type RunInfo } from "./runtime.ts";
 import { parseProject, type ProjectDoc } from "./project-model.ts";
 import { snapshotLibraries } from "./libraries.ts";
+import { resolveLibraryPath } from "../module-names.ts";
 import { pathFor, readById, readText, stat } from "../../system/files.ts";
 import { dropletStem } from "../../system/scripting/internal/droplet-manifest.ts";
 import { quitApp, maybeQuit } from "../../system/apps.ts";
@@ -476,19 +477,49 @@ export function madeVisualFileModule(id: string, kind: DesktopLayerKind, inode: 
   };
 }
 
+/** A project carried with its app (a packaged app's resources), not read
+ *  from a file: its text, and the Wrench libraries it imports. */
+export interface CarriedProject {
+  readonly text: () => Promise<string>;
+  /** Each library's text by the name the imports give it (`@libraries/Card
+   *  Table.wrench`, or an absolute path under no import root): a rooted
+   *  name resolves under this realm's roots, wherever the build had them. */
+  readonly libraries: Readonly<Record<string, string>>;
+}
+
 /** Load an installed project's current revision for a new app run. */
 export function installedAppProgram(
   file: string,
   title: string,
   path: string,
   entry?: string,
-  source?: () => Promise<string>,
+  carried?: CarriedProject,
 ): () => Promise<MadeAppProgram> {
   return async () => {
-    // A project read from elsewhere (a packaged app's resources) has no file
-    // record, and so no saved source path or libraries.
-    let project = parseProject(source ? await source() : await readText(file));
-    const record = source ? null : await stat(file);
+    // A carried project has no file record, and so no saved source path;
+    // its libraries came with it (none is read from this machine's files).
+    let project = parseProject(carried ? await carried.text() : await readText(file));
+    if (carried) {
+      const entries = project.project.app.entries;
+      if (entries.length) {
+        const own = entries.find((item) => item.id === entry);
+        if (!own) throw new Error(`it has no entry "${String(entry)}".`);
+        project = { ...project, project: { ...project.project, startup: own.startup } };
+      }
+      return {
+        project,
+        title,
+        path,
+        // The run resolves the program's imports with no file of its own.
+        libraries: Object.fromEntries(
+          Object.entries(carried.libraries).map(([name, text]) => [
+            resolveLibraryPath("", name),
+            text,
+          ]),
+        ),
+      };
+    }
+    const record = await stat(file);
     const entries = project.project.app.entries;
     if (entries.length) {
       const own = entries.find((item) => item.id === entry);

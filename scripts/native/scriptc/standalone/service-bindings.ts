@@ -20,8 +20,10 @@
 // | beginAudioMediaSession          | audio-media                           |
 // | beginMagicSnifferSession        | magic                                 |
 // | beginFileExports                | file-exports                          |
+// | bindWorkerHost (its adapters)   | workers (Bun's, by the compiled URL)  |
 // | bindPdfEngine (PDFKit)          | pdf (PDFKit, over the bundle's        |
 // |                                 |   native library; Bun builds only)    |
+// | synthesisWorkers (its factories)| speech-synthesis                      |
 // | sessions host service (engines, | none: the runtime's own sessions say  |
 // |   web content)                  |   "… is not available in a standalone |
 // |                                 |   app" (the Mac app has no engines)   |
@@ -69,13 +71,23 @@ export const SERVICE_BINDINGS: readonly ServiceBinding[] = [
   { service: "sdk/system/speech/internal/lifetime.ts", binding: `${SERVICES}/speech.ts` },
   { service: "sdk/platform/media.ts", binding: `${SERVICES}/audio-media.ts` },
   { service: "sdk/system/files/internal/magic.ts", binding: `${SERVICES}/magic.ts` },
-  // The PDF engine's seam: PdfPages opens documents with it, and file
-  // thumbnails draw a PDF's first page. PDFKit runs in a worker over the
-  // bundle's library (FFI), so only a Bun build has it.
-  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
   {
     service: "sdk/system/files/internal/file-transfer.ts",
     binding: `${SERVICES}/file-exports.ts`,
+  },
+  // The services that start a module worker of their own (a disc's verify
+  // hash, AppleTalk, the PDF engine, …) do it through workerHost().
+  { service: "sdk/platform/worker-host.ts", binding: `${SERVICES}/workers.ts` },
+  // The PDF engine's seam: PdfPages opens documents with it, and file
+  // thumbnails draw a PDF's first page. PDFKit runs over the bundle's
+  // library (FFI), so only a Bun build has it, in a worker workerHost()
+  // starts: an app that reaches the seam needs the workers binding too.
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/workers.ts`, bunOnly: true },
+  { service: "sdk/platform/pdf.ts", binding: `${SERVICES}/pdf.ts`, bunOnly: true },
+  // The voices render in the speech synthesis worker.
+  {
+    service: "sdk/system/speech/internal/synthesis.ts",
+    binding: `${SERVICES}/speech-synthesis.ts`,
   },
 ];
 

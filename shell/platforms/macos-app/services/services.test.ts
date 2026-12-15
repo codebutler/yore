@@ -13,6 +13,7 @@ import { testHostPlatform } from "../../../test-host-platform.ts";
 import type { SingleAppHost } from "../runtime.ts";
 import bindLinkOpener from "./link-opener.ts";
 import bindPdf from "./pdf.ts";
+import bindWorkers from "./workers.ts";
 import { pdfEngine, pdfEngineBound, PdfOpenError } from "../../../../sdk/platform/pdf.ts";
 import { placeDroppedFiles } from "./external-files.ts";
 
@@ -86,11 +87,14 @@ test("without a native library to load, the PDF engine stays unbound", async () 
 
 // The PDF engine over a real native library built with yore-native's
 // `pdfkit` feature (the packaged libyore-skia.dylib, or engine.test.ts's
-// cargo build): YORE_PDFKIT_LIBRARY names it.
+// cargo build): YORE_PDFKIT_LIBRARY names it. Its worker comes from the
+// workers binding, which a packaged app reaching the PDF seam also gets.
 const pdfkitLibrary = process.env["YORE_PDFKIT_LIBRARY"];
 test.skipIf(process.platform !== "darwin" || !pdfkitLibrary)(
   "the PDF binding opens, draws and searches with PDFKit, asks for a password, and stops its worker",
   async () => {
+    const releaseWorkers = await bindWorkers(hostWith(() => {}));
+    cleanups.push(releaseWorkers);
     const release = await bindPdf(hostWith(() => {}, pdfkitLibrary));
     const engine = pdfEngine();
     const welcome = await readFile(join(import.meta.dir, "../../../../documents/welcome.pdf"));

@@ -29,10 +29,10 @@ test("Glyphs reaches the clipboard and its links, and not speech or audio", asyn
   expect(reached).not.toContain("audio-media.ts");
 });
 
-test("Viewer is given the PDF engine, and Glyphs is not", async () => {
-  expect(named(await reachedBindings("apps/viewer/manifest.ts", SERVICE_BINDINGS))).toContain(
-    "pdf.ts",
-  );
+test("Viewer is given the PDF engine and the workers it runs in, and Glyphs is not", async () => {
+  const viewer = named(await reachedBindings("apps/viewer/manifest.ts", SERVICE_BINDINGS));
+  expect(viewer).toContain("pdf.ts");
+  expect(viewer).toContain("workers.ts");
   expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
     "pdf.ts",
   );
@@ -94,7 +94,9 @@ test("the emitted main.ts imports just the bindings the app reaches", async () =
       expect(calc).not.toContain("speech.ts");
     }
     // PDFKit is reached over FFI: a Bun build's binding, never ScriptC's.
-    expect(await entry("viewer", true)).toContain("pdf.ts");
+    const viewerBun = await entry("viewer", true);
+    expect(viewerBun).toContain("pdf.ts");
+    expect(viewerBun).toContain("workers.ts");
     expect(await entry("viewer", false)).not.toContain("pdf.ts");
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -136,4 +138,19 @@ test("every module that makes a link reaches the link opener's binding", async (
     const reached = named(await reachedBindings(producer, SERVICE_BINDINGS));
     expect(reached).toContain("link-opener.ts");
   }
+});
+
+test("an app whose services start workers is given the worker host; Glyphs is not", async () => {
+  expect(named(await reachedBindings("apps/atlas/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "workers.ts",
+  );
+  expect(named(await reachedBindings("apps/glyphs/manifest.ts", SERVICE_BINDINGS))).not.toContain(
+    "workers.ts",
+  );
+});
+
+test("an app that speaks is given the speech synthesis worker", async () => {
+  expect(named(await reachedBindings("apps/text/manifest.ts", SERVICE_BINDINGS))).toContain(
+    "speech-synthesis.ts",
+  );
 });

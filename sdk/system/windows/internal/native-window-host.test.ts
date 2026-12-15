@@ -2405,6 +2405,37 @@ test("a closing window's tree lets go of its OS window before the window closes"
   }
 });
 
+test("an environment disposed with a window open unmounts its tree before the window closes", async () => {
+  // The app's teardown disposes the UI environment, which disposes every
+  // mount it still holds (`UiEnvironment.dispose`), not only the windows the
+  // app closed itself. That path too must leave the OS window open until the
+  // tree has let go of what it drew on the window's GPU target.
+  const closing: string[] = [];
+  const s = standalone({
+    wrapRender: (render) => ({
+      ...render,
+      mount(win, frameId, os, placement) {
+        const mounted = render.mount(win, frameId, os, placement);
+        const close = os.dispose.bind(os);
+        os.dispose = () => {
+          closing.push(windowFrameNode(win)._root ? "tree mounted" : "tree gone");
+          close();
+        };
+        return mounted;
+      },
+    }),
+  });
+  try {
+    const { os } = await placedAt(s, "Alpha", 100, 100, { body: new Button("OK") });
+    s.environment.dispose();
+    expect(os.disposed).toBe(true);
+    expect(closing).toEqual(["tree gone"]);
+  } finally {
+    // The rest of the teardown (the environment's own is done).
+    s.dispose();
+  }
+});
+
 test("a closing popup's tree lets go of its OS window before the popup closes", async () => {
   // As a window's: a popover's tree may draw on its popup's GPU target,
   // which the real host refuses to close while that is alive. The popup
@@ -2417,12 +2448,16 @@ test("a closing popup's tree lets go of its OS window before the popup closes", 
       mountPopup(widget, environment, options, base, takesKeyboard) {
         const mounted = render.mountPopup(widget, environment, options, base, takesKeyboard);
         // A popup's tree goes by unmounting, or by disposing its mount (a
-        // popover's close): either way, its popup window must still be
-        // open once the tree has gone.
+        // popover's close, which unmounts it among the root's cleanups):
+        // either way, its popup window must still be open once the tree
+        // has gone. Heard once, where the tree went.
+        let heard = false;
         for (const operation of ["unmount", "dispose"] as const) {
           const run = mounted[operation].bind(mounted);
           mounted[operation] = () => {
             run();
+            if (heard || widget._root) return;
+            heard = true;
             unmounted.push(live() ? "while open" : "after the popup closed");
           };
         }

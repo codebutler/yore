@@ -167,22 +167,32 @@ export class UiEnvironment {
       throw new Error("Host mount did not attach the owning UI environment");
     }
     let closed = false;
-    const finish = (dispose: boolean) => {
+    let disposing = false;
+    const unmount = () => {
       if (closed) return;
       closed = true;
       this.#mounts.delete(mount);
-      if (dispose) nativeMount.dispose();
-      else nativeMount.unmount();
+      nativeMount.unmount();
     };
     const mount: UiMount = {
       flush: () => {
         if (!closed) nativeMount.flush();
       },
-      unmount: () => {
-        finish(false);
-      },
+      unmount,
       dispose: () => {
-        finish(true);
+        if (closed || disposing) return;
+        disposing = true;
+        try {
+          // Disposing the root runs its cleanups newest first, and the one
+          // below unmounts the tree among them, as when the root is
+          // disposed by itself: a cleanup the host owned before the mount
+          // (closing a native window) runs after the tree let go of what it
+          // drew there, never before.
+          nativeMount.dispose();
+        } finally {
+          closed = true;
+          this.#mounts.delete(mount);
+        }
       },
     };
     this.#mounts.add(mount);

@@ -1,8 +1,9 @@
 // The PDF engine: macOS PDFKit in a worker (sdk/platform/native/pdfkit/), over
 // the bundle's native library, so a PdfPages opens, draws and searches PDFs
 // as on the full-screen desktop. The worker starts with the first PDF the app
-// opens, and the release waits for it to exit (it holds the native library,
-// which the app closes after its bindings). `YORE_PDFKIT_DEBUG=1` logs its
+// opens, from the workers binding (workerHost(), which the build gives every
+// app it gives this one), and the release waits for it to exit (it holds the
+// native library, which the app closes after its bindings). `YORE_PDFKIT_DEBUG=1` logs its
 // start and each page drawn as `[pdfkit]`. Given to an app whose code reaches
 // the PdfPages widget.
 

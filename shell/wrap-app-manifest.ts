@@ -4,6 +4,7 @@ import { itemAt } from "../sdk/std/array.ts";
 import { appPath, type AppManifest } from "../sdk/system/apps.ts";
 import { madeAppRegistryFields } from "../sdk/system/scripting/internal/droplet-manifest.ts";
 import { defaultRunTarget, type ProjectDoc } from "../sdk/wren/runtime/project-model.ts";
+import type { CarriedProject } from "../sdk/wren/runtime/made-app.ts";
 
 type MadeKind = "app" | "wallpaper" | "saver";
 
@@ -21,7 +22,7 @@ function installedApp(
   id: string,
   path: string,
   manifest: Omit<AppManifest, "module">,
-  source?: () => Promise<string>,
+  carried?: CarriedProject,
 ): AppManifest {
   const kind = madeKind(id, manifest.kind);
   const verbNames = Object.keys(manifest.verbs ?? {});
@@ -32,7 +33,7 @@ function installedApp(
         runtime.installedAppModule(
           id,
           kind,
-          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, source),
+          runtime.installedAppProgram(path, manifest.label, folderOf(id), id, carried),
         ),
       ),
     ...(verbNames.length
@@ -47,12 +48,13 @@ function installedApp(
 }
 
 /** Every app entry comes from the same installed file; no parallel catalog.
- *  `source` reads the project's text at each launch when it is not a file at
- *  `path` (a packaged app's resources); none reads `path` itself. */
+ *  `carried` is the project when it is not a file at `path` (a packaged
+ *  app's resources: its text and libraries); without it a launch reads
+ *  `path`. */
 export function installedWrapRows(
   path: string,
   project: ProjectDoc,
-  source?: () => Promise<string>,
+  carried?: CarriedProject,
 ): Array<[string, AppManifest]> {
   const icon = project.project.icon;
   const { app } = project.project;
@@ -82,6 +84,6 @@ export function installedWrapRows(
         : {}),
       installedPath: path,
     };
-    return [entry.id, installedApp(entry.id, path, manifest, source)];
+    return [entry.id, installedApp(entry.id, path, manifest, carried)];
   });
 }

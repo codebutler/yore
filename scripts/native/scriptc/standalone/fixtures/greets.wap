@@ -1,0 +1,33 @@
+version: 14
+project:
+  name: Greets
+  description: A form whose Load shows what a Wrench library it imports says.
+  defaultTarget: greets
+  app:
+    entries:
+      - id: greets
+        label: Greets
+        kind: app
+        category: accessories
+        startup: f_main
+windows:
+  - id: f_main
+    window:
+      name: MainForm
+      text: Greets
+      width: 240
+      height: 120
+      handlers:
+        Load: formLoad
+    controls: []
+    commands: []
+    code: |
+      import "gui/toolkit" for Window, WindowLoadEvent
+      import "@libraries/greeter.wrench" for Greeter
+
+      class MainForm is Window {
+        formLoad(e as WindowLoadEvent) {
+          title = Greeter.greeting
+        }
+      }
+modules: []

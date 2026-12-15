@@ -2498,3 +2498,175 @@ test("a new appearance repaints every window, though no widget changed", async (
     s.dispose();
   }
 });
+
+test("the display links are asked only when a window's rate changes, and say whether one runs", async () => {
+  const s = standalone();
+  try {
+    await s.mount("Alpha");
+    await s.settle();
+    const os = s.native.windows[0];
+    if (!os) throw new Error("no OS window");
+    // An OS without view display links: nothing to pace by.
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: true });
+    os.linkable = true;
+    // Already asked to run: not asked again, so it still reads as linkless.
+    expect(s.host.frameRate("running").linked).toBe(false);
+    expect(s.host.frameRate("paused").linked).toBe(false);
+    expect(s.host.frameRate("running").linked).toBe(true);
+    expect(s.host.frameRate("running").linked).toBe(true);
+    expect(os.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a window's link runs only while it is on screen, so nothing waits on a link that cannot tick", async () => {
+  const s = standalone();
+  try {
+    // No window yet (launch): nothing on screen, nothing linked.
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    const a = await s.mount("Alpha");
+    await s.settle();
+    const [osA] = s.native.windows;
+    if (!osA) throw new Error("no OS window");
+    osA.linkable = true;
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    // Minimized: its link is paused, and no other window is on screen.
+    minimizeWindow(a);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: false, onScreen: false });
+    expect(osA.frameRates).toEqual(["running", "paused"]);
+    // Back on screen: running again.
+    s.native.push(osA, 31);
+    await s.settle(600);
+    expect(s.host.frameRate("running")).toEqual({ linked: true, onScreen: true });
+    expect(osA.frameRates).toEqual(["running", "paused", "running"]);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("under display links, a window is drawn once per vsync of its own screen, whichever tick woke the turn", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    const { win: b, os: osB } = await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    osA.linkable = true;
+    osB.linkable = true;
+    expect(s.host.frameRate("running").linked).toBe(true);
+    const now = performance.now();
+    // A's screen ticked 2 ms ago and A committed after it; B's screen is out
+    // of phase (its vsync 8 ms ago) and B has not committed since.
+    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now - 1, held: false };
+    osB.tick = { vsync: now - 8, target: now + 8.667, committed: now - 20, held: false };
+    const before = { a: osA.presents, b: osB.presents };
+    a.setGeometry({ width: 420 });
+    b.setGeometry({ width: 420 });
+    // A has something to draw, so the turn says so, and the links keep running.
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(before.a);
+    expect(osB.presents).toBe(before.b + 1);
+    // A resize hold draws A all the same: the OS waits on that frame.
+    osA.tick = { ...osA.tick, held: true };
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 1);
+    // Links paused: no gate.
+    s.host.frameRate("paused");
+    osA.tick = { ...osA.tick, held: false };
+    a.setGeometry({ width: 440 });
+    s.host.pump();
+    expect(osA.presents).toBe(before.a + 2);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("the windows' commit time is each one's own native stamp, the oldest of those whose links run", async () => {
+  const s = standalone();
+  try {
+    await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await placedAt(s, "Beta", 600, 100, { width: 400, height: 300 });
+    await s.settle();
+    const [osA, osB] = s.native.windows;
+    if (!osA || !osB) throw new Error("no OS windows");
+    expect(s.host.committed().oldest).toBe(-Infinity);
+    osA.linkable = true;
+    osB.linkable = true;
+    s.host.frameRate("running");
+    osA.tick = { vsync: 990, target: 1006.7, committed: 1001, held: false };
+    osB.tick = { vsync: 990, target: 1006.7, committed: 995, held: false };
+    // A tick for 998 is owed to B, which has not drawn since 995.
+    expect(s.host.committed()).toEqual({ oldest: 995, newest: 1001 });
+    osB.tick = { ...osB.tick, committed: 0 };
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
+    s.host.frameRate("paused");
+    expect(s.host.committed()).toEqual({ oldest: -Infinity, newest: 1001 });
+  } finally {
+    s.dispose();
+  }
+});
+
+test("a draw left for later because two frames are in flight is counted", async () => {
+  const s = standalone();
+  try {
+    const { win: a, os: osA } = await placedAt(s, "Alpha", 100, 100, { width: 400, height: 300 });
+    await s.settle();
+    const before = s.render.backpressure();
+    osA.inFlight = 2;
+    a.setGeometry({ width: 420 });
+    // Still something to draw: the run loop keeps going, and the draw is
+    // counted as left for later, not presented.
+    const presents = osA.presents;
+    expect(s.host.pump()).toBe(true);
+    expect(osA.presents).toBe(presents);
+    expect(s.render.backpressure()).toBe(before + 1);
+    osA.inFlight = 0;
+    s.host.pump();
+    expect(osA.presents).toBe(presents + 1);
+    expect(s.render.backpressure()).toBe(before + 1);
+  } finally {
+    s.dispose();
+  }
+});
+
+test("under display links, a popup is drawn once per vsync of its window's screen", async () => {
+  const s = standalone();
+  try {
+    const { os: osA } = await placedAt(s, "Alpha", 600, 300);
+    s.native.push(osA, 2, { 2: 10, 3: 10, 8: 0 });
+    await s.settle();
+    openContextMenu(
+      20,
+      20,
+      new Menu("Context").add(new Menu("First")).add(new Menu("Second")),
+      s.environment,
+    );
+    await s.settle();
+    const [menu] = popups(s, "menu");
+    if (!menu) throw new Error("no menu window");
+    osA.linkable = true;
+    s.host.frameRate("running");
+    const now = performance.now();
+    // Its window's screen ticked 2 ms ago; the popup has committed since
+    // (stamped ahead, so it stays committed for the whole test).
+    osA.tick = { vsync: now - 2, target: now + 14.667, committed: now + 1e6, held: false };
+    menu.tick = { vsync: 0, target: 0, committed: now + 1e6, held: false };
+    const presents = menu.presents;
+    // The pointer moves over its rows: something to draw, left for its vsync.
+    const { width, height } = menu.rect;
+    s.native.push(menu, 2, { 2: width / 2, 3: height / 4, 8: 0 });
+    s.native.push(menu, 2, { 2: width / 2, 3: (height * 3) / 4, 8: 0 });
+    expect(s.host.pump()).toBe(true);
+    expect(menu.presents).toBe(presents);
+    // Not committed since its screen's vsync: drawn.
+    menu.tick = { ...menu.tick, committed: now - 20 };
+    s.host.pump();
+    expect(menu.presents).toBeGreaterThan(presents);
+    // Its commit counts among the windows' newest.
+    menu.tick = { ...menu.tick, committed: now + 2e6 };
+    expect(s.host.committed().newest).toBe(now + 2e6);
+  } finally {
+    s.dispose();
+  }
+});

@@ -37,9 +37,14 @@ import {
   IDLE_CHECK_MS,
   IDLE_POLL_MS,
   IDLE_TURN_MS,
+  heldWaitMs,
+  nextLinkRate,
   nextTurnDue,
+  tickPeriodMs,
   turnWait,
+  waitForTick,
   waitWhileIdle,
+  type LinkTick,
 } from "./loop-pacing.ts";
 import {
   beginNativePump,
@@ -695,7 +700,17 @@ export async function runStandaloneApp(
   const advanceScheduler = () => {
     const now = performance.now();
     scheduler.advance(Math.min(250, Math.max(0, now - previousTime)));
-    previousTime = now;
+    previousTime = Math.max(previousTime, now);
+  };
+  // A display link's turn: the clock goes to the time the frame will be
+  // shown (the tick's target, from the media clock onto this one), so frame
+  // callbacks animate to where the frame is seen. The clock then runs that
+  // far ahead of `performance.now()` until a later turn passes it; it never
+  // goes back.
+  const advanceToTick = (tick: LinkTick) => {
+    const target = tick.target - app.mediaNow() + performance.now();
+    scheduler.advance(Math.min(250, Math.max(0, target - previousTime)));
+    previousTime = Math.max(previousTime, target);
   };
   let ticker: ReturnType<typeof setInterval> | null = setInterval(advanceScheduler, 8);
   const stopTicker = () => {
@@ -739,6 +754,10 @@ export async function runStandaloneApp(
     // runtime sleeps; the idle check then finds the input.
     const wait = APPKIT_LOOP ? installLoopWait(app, wake.wake) : null;
     loopWait = wait;
+    // Tick turns that left a window's draw for later because two of its
+    // frames were still in flight (design §4, "Backpressure"): no catch-up
+    // frame is queued, the next tick draws it.
+    let linkSkips = 0;
     const trace = createLoopTrace({
       vsyncs: (newest) => app.vsyncs(newest),
       presents: () => app.presents(),
@@ -747,7 +766,7 @@ export async function runStandaloneApp(
       loopStats: () => {
         if (!wait) return null;
         const { installed: _installed, ...counters } = wait.stats();
-        return counters;
+        return { ...counters, linkSkip: linkSkips };
       },
     });
     // Why the idle wait ended, for the trace: the reason its check found.
@@ -771,6 +790,18 @@ export async function runStandaloneApp(
       return false;
     };
     let due = performance.now();
+    // The display links (appkit): the tick the next turn is for (null: a
+    // turn for input or work scheduled), the generation the last tick turn
+    // ran for, the turns in a row with nothing to do, and the display
+    // interval the last tick gave (null before the first).
+    let tick: LinkTick | null = null;
+    let seenTick = app.frame().generation;
+    let idleTicks = 0;
+    let linkPeriod: number | null = null;
+    // When the loop last took a turn for a held frame (media clock), until a
+    // turn that is not for one.
+    let heldAt: number | null = null;
+    let noLinkLogged = false;
     stopTicker();
     while (!session.closed()) {
       // `YORE_NATIVE_FRAME_PROFILE`: one sample for the turn; the wait and
@@ -780,14 +811,19 @@ export async function runStandaloneApp(
       // A measuring drive is input every turn while it runs.
       let busy = false;
       try {
-        nativePhase("scheduler", advanceScheduler);
+        nativePhase("scheduler", () => {
+          if (tick) advanceToTick(tick);
+          else advanceScheduler();
+        });
         nativePhase("appPoll", () => {
           preferences.updateOs(app.status());
         });
         nativePhase("drive", () => {
           if (drive?.step()) busy = true;
         });
+        const refused = render.backpressure();
         if (host.pump()) busy = true;
+        if (tick) linkSkips += render.backpressure() - refused;
         if (!started) {
           started = true;
           session.started?.().catch((error: unknown) => {
@@ -817,9 +853,82 @@ export async function runStandaloneApp(
       const nextDueMs = scheduler.nextDue();
       const now = performance.now();
       busy ||= nextDueMs === 0;
-      trace?.turnEnd(busy);
+      // With the time this turn's frame callbacks were given (media clock).
+      trace?.turnEnd(busy, previousTime - now + app.mediaNow());
       trace?.waitBegin();
-      if (busy || LOOP_SLEEP_MS !== null) {
+      tick = null;
+      // The display paces the turns while the native wait is installed; a
+      // wait that failed gave the idle wait back, so no tick could wake it.
+      const linkable = wait !== null && LOOP_SLEEP_MS === null && wait.stats().installed;
+      if (wait && !linkable) host.frameRate("paused");
+      if (linkable) {
+        // The display paces the turns while anything needs a frame
+        // (loop-pacing.ts `nextLinkRate`): a tick wakes the native wait.
+        const link = nextLinkRate(busy || render.wantsDraw(), idleTicks);
+        idleTicks = link.idleTicks;
+        // A tick from before the links paused is for an interval long gone.
+        if (link.resumed) seenTick = app.frame().generation;
+        const { linked, onScreen } = host.frameRate(link.rate);
+        if (link.rate !== "paused" && linked) {
+          if (app.frame().held) {
+            // A window owes the OS a frame of its new size, and the wait
+            // turns no run loop until it presents (native_loop.rs
+            // `resize_hold`), so no tick comes: the next turn draws it now,
+            // or, when the last held turn could not present it, shortly.
+            const waitMs = heldWaitMs(heldAt, host.committed().newest, linkPeriod ?? period());
+            heldAt = app.mediaNow();
+            await wake.sleep(waitMs);
+            trace?.waitEnd(waitMs ? "held-stalled" : "held");
+            continue;
+          }
+          heldAt = null;
+          const taken = await waitForTick({
+            sleep: wake.sleep,
+            frame: () => app.frame(),
+            seen: seenTick,
+            // Stamped natively at each window's commit, not at the end of
+            // the pump: a tick for a vsync between the two is still owed.
+            lastCommit: host.committed().oldest,
+            yieldTurn: () =>
+              new Promise<void>((done) => {
+                setImmediate(done);
+              }),
+            // Two intervals: a link that does not tick (a minimized or
+            // hidden window's) still gets its turns.
+            // Before the first tick, the display's own period.
+            fallbackMs: 2 * (linkPeriod ?? period()),
+            closed: () => session?.closed() ?? true,
+            now: () => performance.now(),
+          });
+          if (taken === "held") {
+            // A step of an animated zoom opened a hold while the loop waited:
+            // its frame is drawn now (no tick can come until it is).
+            heldAt = app.mediaNow();
+            trace?.waitEnd("held");
+            continue;
+          }
+          tick = taken;
+          if (tick) {
+            seenTick = tick.generation;
+            linkPeriod = tickPeriodMs(tick);
+          }
+          trace?.waitEnd(tick ? "link" : "fallback");
+          continue;
+        }
+        if (link.rate !== "paused") {
+          // No window on screen has a link: none is on screen yet (launch,
+          // a first frame held), or the OS has none (before macOS 14). A
+          // timer paces at the display's rate instead, as without links.
+          if (!noLinkLogged && onScreen) {
+            noLinkLogged = true;
+            console.error("[native-loop] appkit: no display link, a timer paces the turns");
+          }
+          due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
+          await waitForTurn(Math.max(0, due - now), busy);
+          trace?.waitEnd("paced");
+          continue;
+        }
+      } else if (busy || LOOP_SLEEP_MS !== null) {
         due = nextTurnDue({ busy, due, now, periodMs: period(), nextDueMs });
         await waitForTurn(LOOP_SLEEP_MS ?? Math.max(0, due - now), busy);
         trace?.waitEnd("paced");
@@ -842,7 +951,10 @@ export async function runStandaloneApp(
       due = performance.now();
     }
     trace?.dispose();
-    if (wait) console.error(`[native-loop] appkit wait ${JSON.stringify(wait.stats())}`);
+    if (wait)
+      console.error(
+        `[native-loop] appkit wait ${JSON.stringify({ ...wait.stats(), linkSkip: linkSkips })}`,
+      );
   } finally {
     try {
       loopWait?.close();

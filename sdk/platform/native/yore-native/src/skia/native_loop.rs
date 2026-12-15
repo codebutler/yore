@@ -12,7 +12,7 @@
 //! it was committed and when Metal reported it shown (`note_present`, from
 //! the drawable's presented handler), drained by `ys_loop_presents`.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_int, c_void};
 use std::mem::size_of;
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -200,13 +200,15 @@ pub extern "C" fn ys_loop_now() -> f64 {
 // a runtime without one may call `ys_loop_wait` itself.
 //
 // The wait returns when the runtime's descriptor is readable, the timeout
-// passes, or the app has input JavaScript has not read: events in the app's
+// passes, a window's display link ticked for a frame JavaScript wants (see
+// "Frames from the display link" below), or the app has input JavaScript
+// has not read: events in the app's
 // own queue (`MetalApp::push_event`, from SDL's pump or a native callback),
 // in SDL's queue, or in AppKit's. Any other wake (an AppKit timer, a Core
 // Animation commit) goes back to sleep inside CFRunLoop without returning to
 // the runtime. JavaScript never runs inside it (`macos/script_guard.rs`).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_char};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -612,7 +614,7 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
     // Input that reached the app while JavaScript ran (a run of the loop
     // inside the turn queued it) wakes nothing: its mach message is already
     // read. Look before sleeping, or the wait runs to its timeout over it.
-    if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
+    if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) || frame_waiting() {
         count(|stats| {
             stats.input += 1.0;
             stats.pending += 1.0;
@@ -655,7 +657,7 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
                 reason = "descriptor";
                 break;
             }
-            if unsafe { input_waiting() } {
+            if unsafe { input_waiting() } || frame_waiting() {
                 reason = "input";
                 break;
             }
@@ -676,7 +678,7 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
             reason = "descriptor";
             break;
         }
-        if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) {
+        if objc2::rc::autoreleasepool(|_| unsafe { input_waiting() }) || frame_waiting() {
             reason = "input";
             break;
         }
@@ -698,7 +700,9 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
     }
     // Every way out looks once more: what the run's last callout queued (an
     // SDL window event, a native push) must not wait for the next wait.
-    let result = if reason == "input" || objc2::rc::autoreleasepool(|_| unsafe { input_waiting() })
+    let result = if reason == "input"
+        || objc2::rc::autoreleasepool(|_| unsafe { input_waiting() })
+        || frame_waiting()
     {
         count(|stats| stats.input += 1.0);
         1
@@ -721,7 +725,8 @@ unsafe fn wait(fd: c_int, timeout_ms: f64) -> c_int {
 
 thread_local! {
     /// `YORE_NATIVE_LOOP_DEBUG=1`: one stderr line per idle wait, naming the
-    /// input that ended it (an NSEventType; -1 SDL's queue, -2 the app's own)
+    /// input that ended it (an NSEventType; -1 SDL's queue, -2 the app's own,
+    /// -3 a display-link tick)
     /// and how many events waited in the app's queue as it began and ended.
     static DEBUG: bool = std::env::var_os("YORE_NATIVE_LOOP_DEBUG").is_some_and(|value| value == "1");
     static INPUT_KIND: Cell<i64> = const { Cell::new(0) };
@@ -870,8 +875,9 @@ pub extern "C" fn ys_loop_uninstall() -> c_int {
 /// The idle wait's counters, into `out` (f64s): waits, ended by the
 /// descriptor, by the timeout, by input, wakes slept through, ms asleep,
 /// calls into JavaScript refused inside the wait, waits that ended before
-/// sleeping for input already queued, and 1 while the runtime's idle wait is
-/// this module's (0 once it failed and gave it back). How many it wrote.
+/// sleeping for input already queued, 1 while the runtime's idle wait is
+/// this module's (0 once it failed and gave it back), display-link ticks
+/// received, and waits that ended for a tick. How many it wrote.
 ///
 /// # Safety
 /// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
@@ -890,6 +896,8 @@ pub unsafe extern "C" fn ys_loop_stats(out: *mut f64, bytes: usize) -> c_int {
             script_guard::refusals() as f64,
             stats.pending,
             if INSTALLED.with(Cell::get) { 1.0 } else { 0.0 },
+            FRAME_TICKS.with(Cell::get),
+            FRAME_WAKES.with(Cell::get),
         ];
         let written = (bytes / size_of::<f64>()).min(values.len());
         for (index, value) in values.iter().take(written).enumerate() {
@@ -897,4 +905,278 @@ pub unsafe extern "C" fn ys_loop_stats(out: *mut f64, bytes: usize) -> c_int {
         }
         Ok(written as c_int)
     })
+}
+
+// ---------------------------------------------------------------------------
+// Frames from the display link (slice 3, `YORE_NATIVE_LOOP=appkit`): each
+// window has a display link of its own (`NSView` `displayLinkWithTarget:
+// selector:`, macOS 14), on the main run loop in the common modes, paused
+// unless JavaScript wants frames (`ys_window_frame_rate`). A tick only
+// records its vsync and target and counts a new generation; the idle wait
+// returns for a generation it has not reported (as for input), so the
+// runtime wakes JavaScript, which reads the newest tick (`ys_loop_frame`)
+// and draws the frame for its target. Ticks of several windows for one
+// vsync are one generation. Windows on screens out of phase, or at
+// different rates, tick at different times, and each such tick wakes the
+// loop: every link keeps its own newest tick (`ys_window_frame`), and a turn
+// draws only the windows whose own screen has a vsync they have not
+// committed for (frame-due.ts). Nothing here calls JavaScript: a tick may
+// fire inside the wait, or inside a pump that turns the run loop.
+
+/// `CAFrameRateRange`: the rates a display link may tick at, Hz.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct FrameRateRange {
+    minimum: f32,
+    maximum: f32,
+    preferred: f32,
+}
+
+unsafe impl objc2::Encode for FrameRateRange {
+    const ENCODING: objc2::Encoding = objc2::Encoding::Struct(
+        "CAFrameRateRange",
+        &[f32::ENCODING, f32::ENCODING, f32::ENCODING],
+    );
+}
+
+/// Bumped by each tick for a vsync later than the newest one recorded.
+static FRAME_GEN: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// The newest tick: its vsync (`timestamp`) and the vsync a frame drawn
+    /// now is shown at (`targetTimestamp`), ms on the media clock. With
+    /// screens at different rates, a later tick's target may be earlier than
+    /// this one's (the loop's scheduler only moves forward).
+    static FRAME_TICK: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
+    /// The frame generation the wait last reported.
+    static REPORTED_FRAME: Cell<u64> = const { Cell::new(0) };
+    /// Ticks received (any window's, each vsync's repeats included), and
+    /// waits that ended for a tick.
+    static FRAME_TICKS: Cell<f64> = const { Cell::new(0.0) };
+    static FRAME_WAKES: Cell<f64> = const { Cell::new(0.0) };
+    /// Each link's own newest tick (by the link's address): its vsync and
+    /// target, ms. Windows on screens out of phase, or at different rates,
+    /// tick at different times; a window is drawn for its own screen's
+    /// vsync (`ys_window_frame`), not for whichever tick woke the loop.
+    static LINK_TICKS: RefCell<HashMap<usize, (f64, f64)>> = RefCell::new(HashMap::new());
+}
+
+/// The newest tick of `link` (`make_frame_link`): its vsync and target, ms
+/// on the media clock, or zeros before its first.
+pub(crate) fn link_tick(link: *mut AnyObject) -> (f64, f64) {
+    LINK_TICKS.with(|ticks| {
+        ticks
+            .borrow()
+            .get(&(link as usize))
+            .copied()
+            .unwrap_or((0.0, 0.0))
+    })
+}
+
+extern "C" fn frame_tick(_this: *mut AnyObject, _cmd: Sel, link: *mut AnyObject) {
+    if link.is_null() {
+        return;
+    }
+    let (timestamp, target): (f64, f64) =
+        unsafe { (msg_send![link, timestamp], msg_send![link, targetTimestamp]) };
+    let (timestamp, target) = (timestamp * 1000.0, target * 1000.0);
+    FRAME_TICKS.with(|cell| cell.set(cell.get() + 1.0));
+    LINK_TICKS.with(|ticks| {
+        ticks
+            .borrow_mut()
+            .insert(link as usize, (timestamp, target));
+    });
+    let (newest, _) = FRAME_TICK.with(Cell::get);
+    if !new_vsync(newest, timestamp) {
+        return;
+    }
+    FRAME_TICK.with(|cell| cell.set((timestamp, target)));
+    FRAME_GEN.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Whether a tick for `vsync` is a new frame, after the newest vsync a tick
+/// was recorded for (ms). Another window's tick for the same vsync (one
+/// screen) is the same frame. A tick for a later vsync of another screen is a
+/// new frame even when its target is not after the newest target: a 60 Hz
+/// screen's target lies a whole 16.7 ms ahead, and compared by target a
+/// 120 Hz screen's ticks before it would be dropped, halving that screen.
+fn new_vsync(newest: f64, vsync: f64) -> bool {
+    vsync > newest + 0.5
+}
+
+static FRAME_TARGET_CLASS: LazyLock<&'static AnyClass> = LazyLock::new(|| {
+    let mut builder = ClassBuilder::new(c"YoreFrameLink", class!(NSObject))
+        .expect("YoreFrameLink class registration");
+    unsafe {
+        builder.add_method(
+            sel!(tick:),
+            frame_tick as extern "C" fn(*mut AnyObject, Sel, *mut AnyObject),
+        );
+    }
+    builder.register()
+});
+
+/// Whether a tick waits that the wait has not reported, reported once: a
+/// runtime that, once woken, is not ready to draw yet is not woken again
+/// for the same frame.
+fn frame_waiting() -> bool {
+    let generation = FRAME_GEN.load(Ordering::Acquire);
+    if generation == REPORTED_FRAME.with(Cell::get) {
+        return false;
+    }
+    REPORTED_FRAME.with(|cell| cell.set(generation));
+    INPUT_KIND.with(|cell| cell.set(-3));
+    FRAME_WAKES.with(|cell| cell.set(cell.get() + 1.0));
+    true
+}
+
+/// A paused display link for `ns_window`'s content view, retained (released
+/// by `drop_frame_link`), or null when the view has none (before macOS 14).
+/// Main thread.
+pub(crate) unsafe fn make_frame_link(ns_window: *mut AnyObject) -> *mut AnyObject {
+    unsafe {
+        let view: *mut AnyObject = msg_send![ns_window, contentView];
+        if view.is_null() {
+            return std::ptr::null_mut();
+        }
+        let responds: bool =
+            msg_send![view, respondsToSelector: sel!(displayLinkWithTarget:selector:)];
+        if !responds {
+            return std::ptr::null_mut();
+        }
+        let target: *mut AnyObject = msg_send![*FRAME_TARGET_CLASS, new];
+        let link: *mut AnyObject =
+            msg_send![view, displayLinkWithTarget: target, selector: sel!(tick:)];
+        // The link retains its target.
+        let _: () = msg_send![target, release];
+        if link.is_null() {
+            return std::ptr::null_mut();
+        }
+        let _: *mut AnyObject = msg_send![link, retain];
+        let _: () = msg_send![link, setPaused: true];
+        let run_loop: *mut AnyObject = msg_send![class!(NSRunLoop), mainRunLoop];
+        // Common modes: AppKit's own loops (a menu, a live resize) keep it
+        // ticking, for slice 4 to draw there.
+        let mode = kCFRunLoopCommonModes as *const AnyObject;
+        let _: () = msg_send![link, addToRunLoop: run_loop, forMode: mode];
+        link
+    }
+}
+
+/// Stops and releases a link `make_frame_link` made.
+pub(crate) unsafe fn drop_frame_link(link: *mut AnyObject) {
+    if link.is_null() {
+        return;
+    }
+    LINK_TICKS.with(|ticks| {
+        ticks.borrow_mut().remove(&(link as usize));
+    });
+    unsafe {
+        let _: () = msg_send![link, invalidate];
+        let _: () = msg_send![link, release];
+    }
+}
+
+/// Pauses a frame link (`level` 0) or runs it at the display's fastest rate
+/// (`max_hz`: ProMotion's 120 Hz), which the loop only asks for while
+/// something needs frames. AppKit picks the rate within the range the
+/// display can give.
+pub(crate) unsafe fn set_frame_link_rate(link: *mut AnyObject, level: c_int, max_hz: f64) {
+    if link.is_null() {
+        return;
+    }
+    unsafe {
+        if level <= 0 {
+            let _: () = msg_send![link, setPaused: true];
+            return;
+        }
+        let max = if max_hz > 0.0 { max_hz as f32 } else { 60.0 };
+        let range = FrameRateRange {
+            minimum: max.min(80.0),
+            maximum: max,
+            preferred: max,
+        };
+        let _: () = msg_send![link, setPreferredFrameRateRange: range];
+        let _: () = msg_send![link, setPaused: false];
+    }
+}
+
+/// The preferred maximum rate of `link`'s range (Hz), or 0 for no link.
+/// Main thread.
+pub(crate) fn frame_link_max_hz(link: *mut AnyObject) -> f64 {
+    if link.is_null() {
+        return 0.0;
+    }
+    let range: FrameRateRange = unsafe { msg_send![link, preferredFrameRateRange] };
+    f64::from(range.maximum)
+}
+
+/// The newest display-link tick, into `out` (f64s): its generation (it
+/// moves once per new vsync; JavaScript compares it with the last one it
+/// drew for), its vsync and its target (ms, media clock), and 1 while a
+/// window owes the frame of a held resize (no tick comes until that frame
+/// is drawn: the wait does not turn the run loop meanwhile, `resize_hold`).
+/// How many it wrote.
+///
+/// # Safety
+/// `out` must be valid for `bytes` bytes of f64 writes (or null when `bytes`
+/// is 0).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ys_loop_frame(out: *mut f64, bytes: usize) -> c_int {
+    main_autorelease(-1, || {
+        let (timestamp, target) = FRAME_TICK.with(Cell::get);
+        let held = super::metal::resize_hold().is_some();
+        let values = [
+            FRAME_GEN.load(Ordering::Acquire) as f64,
+            timestamp,
+            target,
+            if held { 1.0 } else { 0.0 },
+        ];
+        let written = (bytes / size_of::<f64>()).min(values.len());
+        for (index, value) in values.iter().take(written).enumerate() {
+            unsafe { *out.add(index) = *value };
+        }
+        Ok(written as c_int)
+    })
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::new_vsync;
+
+    // Every tick of a 120 Hz screen (from 0) and a 60 Hz one (from 3), in
+    // arrival order: each screen's vsyncs are each a new frame.
+    #[test]
+    fn mixed_rates_each_wake_for_every_vsync_of_their_own() {
+        let mut ticks: Vec<(f64, char)> = Vec::new();
+        for n in 0..24 {
+            ticks.push((n as f64 * 1000.0 / 120.0, 'a'));
+        }
+        for n in 0..12 {
+            ticks.push((3.0 + n as f64 * 1000.0 / 60.0, 'b'));
+        }
+        ticks.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut newest = -1.0;
+        let (mut a, mut b) = (0, 0);
+        for (vsync, screen) in ticks {
+            if new_vsync(newest, vsync) {
+                newest = vsync;
+                if screen == 'a' {
+                    a += 1;
+                } else {
+                    b += 1;
+                }
+            }
+        }
+        assert_eq!((a, b), (24, 12));
+    }
+
+    // Two windows on one screen tick for the same vsync: one frame.
+    #[test]
+    fn one_screen_two_windows_is_one_frame() {
+        assert!(new_vsync(-1.0, 100.0));
+        assert!(!new_vsync(100.0, 100.0));
+        assert!(!new_vsync(100.0, 100.2));
+        assert!(new_vsync(100.0, 108.3));
+    }
 }

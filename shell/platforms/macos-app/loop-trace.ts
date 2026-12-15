@@ -18,8 +18,11 @@ import { writeFileSync } from "node:fs";
  *  scheduled or a window invalidated while waiting (`wake`), a timer due
  *  (`scheduled`), a measuring drive's step (`drive`), the idle loop's whole
  *  turn (`turn`). The native wait's (slice 2): Bun's own event queue
- *  (`kqueue`), Bun's timer (`timeout`), a display-link tick (`link`),
- *  anything else (`other`). */
+ *  (`kqueue`), Bun's timer (`timeout`), anything else (`other`). The
+ *  display links' (slice 3): a tick (`link`), no tick in two intervals
+ *  (`fallback`), a window's frame of a new size owed while ticks cannot
+ *  come (`held`), and that frame still owed after a turn that could not
+ *  present it (`held-stalled`). */
 export type LoopWaitReason =
   | "paced"
   | "input"
@@ -30,6 +33,9 @@ export type LoopWaitReason =
   | "kqueue"
   | "timeout"
   | "link"
+  | "fallback"
+  | "held"
+  | "held-stalled"
   | "other";
 
 export interface LoopWait {
@@ -46,6 +52,8 @@ export interface LoopTurn {
   /** Since the display's last vsync when the turn began, ms (null before
    *  the link's first tick). */
   readonly phase: number | null;
+  /** The time its frame callbacks were given (media clock; null: unknown). */
+  readonly frame: number | null;
 }
 
 export interface LoopPresent {
@@ -56,6 +64,10 @@ export interface LoopPresent {
   readonly vsync: number | null;
   /** Since the last vsync when it was committed, ms (null: none known). */
   readonly commitPhase: number | null;
+  /** When it was shown less the frame time of the turn that drew it, ms:
+   *  how far what the frame callbacks animated to was from when it was seen
+   *  (null: not shown, or no turn known). */
+  readonly frameError: number | null;
 }
 
 /** The part of the native app the trace reads. */
@@ -117,7 +129,8 @@ export function spread(values: readonly number[]): { mean: number; sd: number } 
 
 export interface LoopTrace {
   turnBegin(): void;
-  turnEnd(busy: boolean): void;
+  /** `frame`: the time the turn's frame callbacks were given (media clock). */
+  turnEnd(busy: boolean, frame?: number): void;
   waitBegin(): void;
   waitEnd(reason: LoopWaitReason): void;
   /** The vsync nearest `time` (media clock), for the frame profile. */
@@ -157,18 +170,31 @@ export function createLoopTrace(
     recent.push(item);
     if (list.length > LOOP_TRACE_KEPT) list.splice(0, list.length - LOOP_TRACE_KEPT);
   };
-  const readDisplay = () => {
+  // The turn that was running at `time` (a present is committed inside the
+  // turn that drew it, and read a turn or two later), or null.
+  const turnDuring = (time: number): LoopTurn | null => {
+    for (let index = turns.length - 1; index >= Math.max(0, turns.length - 16); index--) {
+      const turn = turns[index];
+      if (turn && turn.at <= time && time <= turn.at + turn.wall) return turn;
+    }
+    return null;
+  };
+  const readVsyncs = () => {
     mergeVsyncs(
       vsyncs,
       source.vsyncs(64).map((each) => each.vsync),
     );
+  };
+  const readPresents = () => {
     for (const present of source.presents()) {
       const before = vsyncBefore(vsyncs, present.committed);
+      const drawnBy = turnDuring(present.committed);
       keep(presents, current.presents, {
         committed: present.committed,
         shown: present.shown,
         vsync: present.shown ? nearestVsync(vsyncs, present.shown) : null,
         commitPhase: before === null ? null : present.committed - before,
+        frameError: present.shown && drawnBy?.frame != null ? present.shown - drawnBy.frame : null,
       });
     }
   };
@@ -193,6 +219,9 @@ export function createLoopTrace(
     const latency = spread(
       newPresents.flatMap((present) => (present.shown ? [present.shown - present.committed] : [])),
     );
+    const frameError = spread(
+      newPresents.flatMap((present) => (present.frameError === null ? [] : [present.frameError])),
+    );
     const fixed = (value: number | undefined) => (value === undefined ? "-" : value.toFixed(2));
     const stats = source.loopStats?.() ?? null;
     let native = "";
@@ -210,6 +239,7 @@ export function createLoopTrace(
         ` waits=${JSON.stringify(reasons)} asleepMs=${asleep.toFixed(1)}` +
         ` presents=${String(newPresents.length)} commitPhase=${fixed(commit?.mean)}±${fixed(commit?.sd)}` +
         ` shownOffset=${fixed(offset?.mean)}±${fixed(offset?.sd)} latency=${fixed(latency?.mean)}` +
+        ` frameError=${fixed(frameError?.mean)}±${fixed(frameError?.sd)}` +
         native,
     );
     windowAt = now;
@@ -231,16 +261,20 @@ export function createLoopTrace(
     turnBegin() {
       turnAt = source.mediaNow();
     },
-    turnEnd(busy) {
+    turnEnd(busy, frame) {
       const now = source.mediaNow();
-      readDisplay();
+      readVsyncs();
       const before = vsyncBefore(vsyncs, turnAt);
+      // Recorded before the presents are read, so a present this turn
+      // committed (and the native side already reports) finds it.
       keep(turns, current.turns, {
         at: turnAt,
         wall: now - turnAt,
         busy,
         phase: before === null ? null : turnAt - before,
+        frame: frame ?? null,
       });
+      readPresents();
       if (now - windowAt >= 1000) summarize(now);
     },
     waitBegin() {

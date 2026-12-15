@@ -549,9 +549,10 @@ export const SEAMS = [
   {
     seam: "bindWorkerHost",
     module: "sdk/platform/worker-host.ts",
-    owner: { yoreos: "platform", "macos-app": "unavailable" },
+    // The macOS app binds Bun's for an app whose code reaches it
+    // (macos-app/services/workers.ts).
+    owner: { yoreos: "platform", "macos-app": "platform" },
     adapters: ["shell/bootstrap-workers.ts", BUN_DESKTOP],
-    unbound: "binding it also binds the terminal worker service, so a stub does work at bind time",
   },
 ] as const satisfies readonly SeamEntry[];
 

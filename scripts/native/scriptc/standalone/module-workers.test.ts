@@ -139,13 +139,12 @@ test("the renderer's workers, started by a factory its binder is handed, are car
   // bindRendererWebWorkers(create) starts them as create(new URL(…)): before
   // a parameter's call was read, an app reaching it carried none of them.
   const { programs } = packagedWorkers(["sdk/platform/make-worker.ts"]);
-  expect(programs).toEqual(
-    expect.arrayContaining([
-      "sdk/platform/renderer/rich-clipboard-payload-worker.ts",
-      "sdk/platform/renderer/skia-layout-worker.ts",
-      "sdk/platform/renderer/skia-text-raster-worker.ts",
-    ]),
-  );
+  for (const worker of [
+    "rich-clipboard-payload-worker.ts",
+    "skia-layout-worker.ts",
+    "skia-text-raster-worker.ts",
+  ])
+    expect(programs).toContain(`sdk/platform/renderer/${worker}`);
 });
 
 test("Atlas carries its route worker and the map data it reads", () => {

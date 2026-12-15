@@ -77,6 +77,8 @@ export function createNativeFilePanelHost(
   const wait = options.wait ?? (() => new Promise<void>((resolve) => setTimeout(resolve, POLL_MS)));
   let showing = false;
   return {
+    // NSOpenPanel is a window of its own: nothing can be a tab of it.
+    embeddable: false,
     async pick(request, signal) {
       if (signal?.aborted) return null;
       if (showing) throw new Error("A file panel is already showing");

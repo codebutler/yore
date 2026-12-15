@@ -48,6 +48,8 @@ import type { Window as SemanticWindow } from "../gui/toolkit.ts";
 import { onWindowTitlePress } from "./windows/internal/window-title.ts";
 import { alertDialog, confirmDialog, promptDialog } from "./dialog.ts";
 import { pickPath } from "./dialog/internal/file-picker.ts";
+import { filePanelHost } from "../platform/file-panels.ts";
+import { chooseDocumentFrom } from "./documents/internal/document-chooser.ts";
 import { getProc, maybeQuit } from "./apps.ts";
 import { destroyWindowGroup, setWindowDirty } from "./windows.ts";
 import { followById } from "./files/follow.ts";
@@ -871,16 +873,34 @@ export async function chooseDocument(
 ): Promise<boolean> {
   const transport = documentsWorkerTransport();
   if (transport) return transport.chooseDocument(documentCfg, options);
-  const [{ showDocumentDialog }, recents] = await Promise.all([
-    import("./documents/internal/document-dialog.ts"),
-    presentRecents(documentCfg),
-  ]);
-  const choice = await showDocumentDialog(documentCfg, {
-    parent: options.parent ?? null,
-    signal: options.signal,
-    tab: options.tab ?? "open",
-    recents,
-  });
+  let choice: Awaited<ReturnType<typeof chooseDocumentFrom>>;
+  try {
+    const panels = filePanelHost();
+    if (!panels) throw new Error("File panels are not bound");
+    const [{ showDocumentDialog }, recents] = await Promise.all([
+      import("./documents/internal/document-dialog.ts"),
+      presentRecents(documentCfg),
+    ]);
+    choice = await chooseDocumentFrom(
+      {
+        panels,
+        showDialog: showDocumentDialog,
+        documentsFolder: documentVfs(documentCfg).folder("documents"),
+      },
+      documentCfg,
+      {
+        parent: options.parent ?? null,
+        ...(options.signal ? { signal: options.signal } : {}),
+        tab: options.tab ?? "open",
+        recents,
+      },
+    );
+  } catch (error) {
+    // Its callers start it from a click and do not wait on it: a failure to
+    // show a dialog is said, and the app keeps running.
+    if (!options.signal?.aborted) await reportChooserFailure(documentCfg, options, error);
+    return false;
+  }
   if (choice === "help") {
     documentCfg.help?.();
     return false;
@@ -949,6 +969,25 @@ export function storedDocumentRecents(documentCfg: DocumentCfg): string[] {
 /** Forget `path` among the app's recent documents, or all of them. */
 export function forgetDocumentRecent(documentCfg: DocumentCfg, path?: string): void {
   saveRecents(documentCfg, path ? loadRecents(documentCfg).filter((p) => p !== path) : []);
+}
+
+/** Says why the document dialog could not be shown: an alert on the window
+ *  that asked (or a free-standing one), and the console. */
+async function reportChooserFailure(
+  documentCfg: DocumentCfg,
+  options: DocumentDialogOptions,
+  error: unknown,
+): Promise<void> {
+  console.error(`[document] ${documentCfg.appLabel}'s Open dialog failed:`, error);
+  const reason = error instanceof Error ? error.message : String(error);
+  try {
+    await alertDialog(`${documentCfg.appLabel} can't show the Open dialog.\n\n${reason}`, {
+      title: "Open",
+      parent: options.parent ?? null,
+    });
+  } catch (alertError) {
+    console.error("[document] the alert about it failed too:", alertError);
+  }
 }
 
 async function openDocumentDialog(

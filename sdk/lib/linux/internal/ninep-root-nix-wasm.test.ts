@@ -349,7 +349,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(await rootServer.info()).toMatchObject({
       cid: 1,
       mountTag: "linuxroot",
-      aname: "/",
+      aname: "/mmu",
       cacheMode: "none",
       readOnly: false,
     });
@@ -458,7 +458,7 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(attr.size).toBe(9);
 
     await tree.write(
-      `${HOME_DIR}${LINUX_ROOT_SUBPATH}/home/note.txt`,
+      `${HOME_DIR}${LINUX_ROOT_SUBPATH}/mmu/home/note.txt`,
       new Blob(["edited-on-host"]),
     );
     expect((await rpc(rootServer, { type: P9.Tlopen, tag: tag++, fid: 3, flags: 0 })).type).toBe(
@@ -696,11 +696,26 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     const bridge = createInProcessWorkerBridge(() => Promise.resolve({ tree, meta }));
     const { vfs: resetVfs, entries: resetEntries } = createMemoryResetVfs({
       [LINUX_ROOT_PATH]: "folder",
-      [`${LINUX_ROOT_PATH}/etc`]: "folder",
-      [`${LINUX_ROOT_PATH}/etc/hosts`]: "file",
-      [`${LINUX_ROOT_PATH}/home`]: "folder",
-      [`${LINUX_ROOT_PATH}/home/eric`]: "folder",
-      [`${LINUX_ROOT_PATH}/home/eric/notes.txt`]: "file",
+      [`${LINUX_ROOT_PATH}/debian`]: "folder",
+      [`${LINUX_ROOT_PATH}/debian/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/debian/etc/os-release`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/etc/hosts`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu/home`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/home/eric`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/home/eric/notes.txt`]: "file",
+      [`${LINUX_ROOT_PATH}/mmu/root`]: "folder",
+      [`${LINUX_ROOT_PATH}/mmu/root/nix-only`]: "file",
+      [`${LINUX_ROOT_PATH}/nommu`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/etc`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/etc/hosts`]: "file",
+      [`${LINUX_ROOT_PATH}/nommu/root`]: "folder",
+      [`${LINUX_ROOT_PATH}/nommu/root/nommu-keep`]: "file",
+      [`${LINUX_ROOT_PATH}/nix`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store/wasm32-linux`]: "folder",
+      [`${LINUX_ROOT_PATH}/nix/store/wasm32-linux/drv`]: "file",
     });
 
     const systemPath = "/nix/store/cwn3i5s0ad1p1rn9ydg1wd3ql0rm2lri-wasm-system";
@@ -775,18 +790,36 @@ describe("Phase 3a nix-wasm 9P root runtime sync and boot integration", () => {
     expect(service.isBooted()).toBe(false);
     expect(bridge.isTerminated()).toBe(true);
 
-    // resetLinux({ keepHome: true }) preserves /Home/Library/linux/home while deleting system files
+    // resetLinux({ keepHome: true }) preserves mmu/nommu home/ + root/ and leaves debian/ untouched
     await service.resetLinux({ keepHome: true });
     expect([...resetEntries.keys()].sort()).toEqual([
       LINUX_ROOT_PATH,
-      `${LINUX_ROOT_PATH}/home`,
-      `${LINUX_ROOT_PATH}/home/eric`,
-      `${LINUX_ROOT_PATH}/home/eric/notes.txt`,
+      `${LINUX_ROOT_PATH}/debian`,
+      `${LINUX_ROOT_PATH}/debian/etc`,
+      `${LINUX_ROOT_PATH}/debian/etc/os-release`,
+      `${LINUX_ROOT_PATH}/mmu`,
+      `${LINUX_ROOT_PATH}/mmu/home`,
+      `${LINUX_ROOT_PATH}/mmu/home/eric`,
+      `${LINUX_ROOT_PATH}/mmu/home/eric/notes.txt`,
+      `${LINUX_ROOT_PATH}/mmu/root`,
+      `${LINUX_ROOT_PATH}/mmu/root/nix-only`,
+      `${LINUX_ROOT_PATH}/nix`,
+      `${LINUX_ROOT_PATH}/nix/store`,
+      `${LINUX_ROOT_PATH}/nommu`,
+      `${LINUX_ROOT_PATH}/nommu/root`,
+      `${LINUX_ROOT_PATH}/nommu/root/nommu-keep`,
     ]);
 
-    // resetLinux({ keepHome: false }) deletes the entire /Home/Library/linux subtree
+    // resetLinux({ keepHome: false }) deletes mmu/nommu roots while still preserving debian/
     await service.resetLinux({ keepHome: false });
-    expect(resetEntries.size).toBe(0);
+    expect([...resetEntries.keys()].sort()).toEqual([
+      LINUX_ROOT_PATH,
+      `${LINUX_ROOT_PATH}/debian`,
+      `${LINUX_ROOT_PATH}/debian/etc`,
+      `${LINUX_ROOT_PATH}/debian/etc/os-release`,
+      `${LINUX_ROOT_PATH}/nix`,
+      `${LINUX_ROOT_PATH}/nix/store`,
+    ]);
   });
 
   test("createKernelService disposes NinePRootSession on boot failure and on worker crash", async () => {

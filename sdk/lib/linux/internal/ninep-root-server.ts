@@ -94,6 +94,8 @@ interface XattrWriteState {
 
 interface FidState {
   inodeId: string;
+  /** Attach root inode that `..` walks cannot escape above. */
+  rootInodeId: string;
   /** Best-known parent dir + entry name for legacy Trename / Tremove. */
   parentInodeId: string | null;
   entryName: string | null;
@@ -329,6 +331,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         const uid = msg.n_uname === 0xffffffff ? 0 : msg.n_uname >>> 0;
         c.fids.set(msg.fid, {
           inodeId,
+          rootInodeId: inodeId,
           parentInodeId: null,
           entryName: null,
           uid,
@@ -354,7 +357,10 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         for (let i = 0; i < msg.wnames.length; i++) {
           const seg = msg.wnames[i];
           if (seg === undefined) throw p9Error(P9_ERRNO.EINVAL);
-          const next = await lookupWithLazyNixStore(curInodeId, seg);
+          const next =
+            seg === ".." && curInodeId === base.rootInodeId
+              ? await fs.getattr(curInodeId)
+              : await lookupWithLazyNixStore(curInodeId, seg);
           if (!next) {
             if (i === 0) throw p9Error(P9_ERRNO.ENOENT);
             break;
@@ -371,6 +377,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
           }
           c.fids.set(msg.newfid, {
             inodeId: curInodeId,
+            rootInodeId: base.rootInodeId,
             parentInodeId: curParentId,
             entryName: curName,
             uid: base.uid,
@@ -710,6 +717,7 @@ export function createNinePRootServer(options: NinePRootServerOptions): NinePRoo
         }
         c.fids.set(msg.newfid, {
           inodeId: f.inodeId,
+          rootInodeId: f.rootInodeId,
           parentInodeId: null,
           entryName: null,
           uid: f.uid,

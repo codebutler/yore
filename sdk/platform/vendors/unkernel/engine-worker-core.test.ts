@@ -472,7 +472,14 @@ test("ninepRoot readiness check fails boot loudly with diagnostic detail on base
         close: port === rootChannel.port1 ? rootClose : nixClose,
       };
     },
-    createKernel: () => Promise.resolve(vm),
+    createKernel: (opts) => {
+      opts?.onOutput?.(
+        new TextEncoder().encode(
+          "cp: can't create '/mnt/etc/ssl/certs/NetLock.pem': Not a directory\r\n",
+        ),
+      );
+      return Promise.resolve(vm);
+    },
     attachWland: () => Promise.resolve(() => {}),
     bridgeVsock: () => () => {},
     portFs: () => ({}) as never,
@@ -495,9 +502,10 @@ test("ninepRoot readiness check fails boot loudly with diagnostic detail on base
     t: "error",
     op: "boot",
   });
-  expect(err?.t === "error" ? err.message : "").toContain(
-    "failed to seed 9p root 'linuxroot' from /dev/wda (usr)",
-  );
+  const errMessage = err?.t === "error" ? err.message : "";
+  expect(errMessage).toContain("failed to seed 9p root 'linuxroot' from /dev/wda (usr)");
+  expect(errMessage).toContain("guest boot console");
+  expect(errMessage).toContain("cp: can't create '/mnt/etc/ssl/certs/NetLock.pem'");
   expect(stop).toHaveBeenCalledTimes(1);
   expect(rootClose).toHaveBeenCalledTimes(1);
   expect(nixClose).toHaveBeenCalledTimes(1);

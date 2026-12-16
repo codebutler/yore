@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { OPFS_ENCODED_PREFIX, encodeOpfsSegment } from "./opfs-segment.ts";
 import { createOpfsTree, type OpfsWriter } from "./opfs-tree.ts";
 
 interface FakeDirNode {
@@ -29,6 +30,9 @@ function createFakeOpfs(options: {
   readonly hasMove: boolean;
   readonly rootName?: string;
   readonly failWrite?: (path: readonly string[]) => Error | null;
+  /** Emulate Chromium's Linux C/POSIX locale OPFS bug where non-ASCII segments
+   *  resolve to "" (the parent directory itself) and backslashes throw TypeError. */
+  readonly simulateLinuxCLocale?: boolean;
 }) {
   const rootName = options.rootName ?? "yorefs";
   const rootNode: FakeDirNode = { kind: "directory", children: new Map() };
@@ -36,6 +40,30 @@ function createFakeOpfs(options: {
   const handleToDirNode = new WeakMap<FileSystemDirectoryHandle, FakeDirNode>();
   const writableCalls: string[] = [];
   const writerCalls: Array<{ path: string; append: boolean }> = [];
+
+  const hasNonAscii = (name: string) => {
+    for (let i = 0; i < name.length; i++) {
+      if (name.charCodeAt(i) > 0x7f) return true;
+    }
+    return false;
+  };
+  const checkSegmentForCLocale = (name: string, kind: "file" | "dir" | "remove") => {
+    if (!options.simulateLinuxCLocale) return null;
+    if (name.includes("\\")) throw new TypeError(`Name is not allowed: ${name}`);
+    if (hasNonAscii(name)) {
+      if (kind === "file") {
+        throw domError(
+          "TypeMismatchError",
+          "The path supplied exists, but was not an entry of requested type.",
+        );
+      }
+      if (kind === "remove") {
+        throw domError("InvalidModificationError", "Cannot remove parent directory via empty path");
+      }
+      return "self" as const;
+    }
+    return null;
+  };
 
   function resolveDir(path: readonly string[], create: boolean): FakeDirNode {
     let at = rootNode;
@@ -70,6 +98,7 @@ function createFakeOpfs(options: {
       get name() {
         return currentName;
       },
+      isSameEntry: (other: FileSystemHandle) => Promise.resolve(other === (handle as unknown)),
       getFile: () =>
         Promise.resolve(
           new File([new Uint8Array(node.bytes)], currentName, {
@@ -122,7 +151,17 @@ function createFakeOpfs(options: {
     const handle = {
       kind: "directory",
       name: dirName,
+      isSameEntry(other: FileSystemHandle) {
+        return Promise.resolve(handleToDirNode.get(other as FileSystemDirectoryHandle) === dirNode);
+      },
       getDirectoryHandle(name: string, opts?: FileSystemGetDirectoryOptions) {
+        try {
+          if (checkSegmentForCLocale(name, "dir") === "self") {
+            return Promise.resolve(handle as unknown as FileSystemDirectoryHandle);
+          }
+        } catch (error) {
+          return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
         let child = dirNode.children.get(name);
         if (!child) {
           if (!opts?.create) return Promise.reject(domError("NotFoundError", `${name} not found`));
@@ -134,6 +173,11 @@ function createFakeOpfs(options: {
         return Promise.resolve(makeDirHandle(child, name));
       },
       getFileHandle(name: string, opts?: FileSystemGetFileOptions) {
+        try {
+          checkSegmentForCLocale(name, "file");
+        } catch (error) {
+          return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
         let child = dirNode.children.get(name);
         if (!child) {
           if (!opts?.create) return Promise.reject(domError("NotFoundError", `${name} not found`));
@@ -145,6 +189,11 @@ function createFakeOpfs(options: {
         return Promise.resolve(makeFileHandle(dirNode, name, child));
       },
       removeEntry(name: string, opts?: FileSystemRemoveOptions) {
+        try {
+          checkSegmentForCLocale(name, "remove");
+        } catch (error) {
+          return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
         const child = dirNode.children.get(name);
         if (!child) return Promise.reject(domError("NotFoundError", `${name} not found`));
         if (child.kind === "directory" && child.children.size > 0 && !opts?.recursive)
@@ -178,6 +227,13 @@ function createFakeOpfs(options: {
       const rel = path[0] === rootName ? path.slice(1) : path;
       const name = rel.at(-1);
       if (name === undefined) throw new TypeError("Missing filename");
+      if (options.simulateLinuxCLocale) {
+        for (const seg of rel.slice(0, -1)) {
+          if (seg.includes("\\")) throw new TypeError(`Name is not allowed: ${seg}`);
+          if (hasNonAscii(seg)) throw domError("TypeMismatchError", `Non-ASCII dir: ${seg}`);
+        }
+        checkSegmentForCLocale(name, "file");
+      }
       const dirNode = resolveDir(rel.slice(0, -1), false);
       const nextBytes = new Uint8Array(await data.arrayBuffer());
       const existing = dirNode.children.get(name);
@@ -316,5 +372,88 @@ describe("createOpfsTree", () => {
     await tree.mkdir("home");
     const err = await failure(tree.write("home/a.txt", new Blob(["x"])));
     expect(err?.name).toBe("NotSupportedError");
+  });
+
+  test("handles non-ASCII, backslash, and prefix-colliding filenames under Linux C-locale OPFS restrictions", async () => {
+    const opfs = createFakeOpfs({
+      hasCreateWritable: false,
+      hasMove: true,
+      simulateLinuxCLocale: true,
+    });
+    const tree = createOpfsTree(opfs.root, ["yorefs"], opfs.writer, {
+      supportsCreateWritable: false,
+    });
+    const certName = "NetLock_Arany_=Class_Gold=_Főtanúsítvány.pem";
+    const unitName = "dev-disk-by\\x2duuid-1234.device";
+    const prefixedName = `${OPFS_ENCODED_PREFIX}literal`;
+    const utf8Dir = "café-dir";
+
+    await tree.mkdir("home/etc/ssl/certs");
+    // Missing non-ASCII stat must return null (not mistake parent dir for existing child!)
+    expect(await tree.stat(`home/etc/ssl/certs/${certName}`)).toBeNull();
+
+    await tree.write(`home/etc/ssl/certs/${certName}`, new Blob(["cert-data"]));
+    await tree.write(`home/etc/ssl/certs/${unitName}`, new Blob(["unit-data"]));
+    await tree.write(`home/etc/ssl/certs/${prefixedName}`, new Blob(["prefixed-data"]));
+    await tree.mkdir(`home/${utf8Dir}`);
+    await tree.write(`home/${utf8Dir}/${certName}`, new Blob(["nested"]));
+    await tree.write(`home/${utf8Dir}/${certName}`, new Blob(["-appended"]), { append: true });
+
+    // Logical names round-trip cleanly through stat, read, list, move, remove
+    expect((await tree.stat(`home/etc/ssl/certs/${certName}`))?.name).toBe(certName);
+    expect(await (await tree.read(`home/etc/ssl/certs/${certName}`)).text()).toBe("cert-data");
+    expect(await (await tree.read(`home/etc/ssl/certs/${unitName}`)).text()).toBe("unit-data");
+    expect(await (await tree.read(`home/etc/ssl/certs/${prefixedName}`)).text()).toBe(
+      "prefixed-data",
+    );
+    expect(await (await tree.read(`home/${utf8Dir}/${certName}`)).text()).toBe("nested-appended");
+
+    const listed = (await tree.list("home/etc/ssl/certs")).map((e) => e.name).sort();
+    expect(listed).toEqual([certName, prefixedName, unitName].sort());
+
+    // Raw OPFS directory only holds pure ASCII encoded keys
+    const certsDir = opfs.resolveDir(["home", "etc", "ssl", "certs"], false);
+    for (const rawKey of certsDir.children.keys()) {
+      expect(/^[\x20-\x5b\x5d-\x7e]+$/.test(rawKey)).toBe(true);
+    }
+
+    // Move and remove non-ASCII entries cleanly without ever invoking removeEntry on raw non-ASCII
+    const movedName = "Főtanúsítvány-moved.pem";
+    await tree.move(`home/etc/ssl/certs/${certName}`, `home/etc/ssl/certs/${movedName}`);
+    expect(await tree.stat(`home/etc/ssl/certs/${certName}`)).toBeNull();
+    expect(await (await tree.read(`home/etc/ssl/certs/${movedName}`)).text()).toBe("cert-data");
+    await tree.remove(`home/etc/ssl/certs/${movedName}`);
+    expect(await tree.stat(`home/etc/ssl/certs/${movedName}`)).toBeNull();
+    // Removing a missing non-ASCII path is a safe no-op
+    await tree.remove(`home/etc/ssl/certs/${certName}`);
+    expect(await tree.stat("home/etc/ssl/certs")).not.toBeNull();
+  });
+
+  test("preserves backward compatibility with pre-existing legacy literal non-ASCII OPFS entries", async () => {
+    const opfs = createFakeOpfs({ hasCreateWritable: true, hasMove: true });
+    // Pre-seed raw unencoded non-ASCII file and directory (as created on macOS before encoding)
+    const homeDir = opfs.resolveDir(["home"], true);
+    const legacyDir: FakeDirNode = { kind: "directory", children: new Map() };
+    legacyDir.children.set("café.txt", {
+      kind: "file",
+      bytes: new TextEncoder().encode("legacy-bytes"),
+      modifiedAt: 1234,
+    });
+    homeDir.children.set("résumé", legacyDir);
+
+    const tree = createOpfsTree(opfs.root, ["yorefs"], opfs.writer, {
+      supportsCreateWritable: true,
+    });
+
+    expect((await tree.stat("home/résumé/café.txt"))?.size).toBe(12);
+    expect(await (await tree.read("home/résumé/café.txt")).text()).toBe("legacy-bytes");
+    expect((await tree.list("home/résumé")).map((e) => e.name)).toEqual(["café.txt"]);
+
+    // Overwriting migrates the leaf to the encoded key and drops the old literal file
+    await tree.write("home/résumé/café.txt", new Blob(["updated-bytes"]));
+    expect(await (await tree.read("home/résumé/café.txt")).text()).toBe("updated-bytes");
+    expect(legacyDir.children.has("café.txt")).toBe(false);
+    expect(legacyDir.children.has(encodeOpfsSegment("café.txt"))).toBe(true);
+    expect((await tree.list("home/résumé")).map((e) => e.name)).toEqual(["café.txt"]);
   });
 });

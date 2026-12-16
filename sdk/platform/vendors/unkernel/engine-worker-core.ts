@@ -29,6 +29,8 @@ const NINEP_ROOT_MAX_MSIZE = 512 * 1024;
 const NINEP_ROOT_REQUEST_TIMEOUT_MS = 120_000;
 const NINEP_ROOT_PTY_TIMEOUT_MS = 60_000;
 const NINEP_ROOT_READY_TIMEOUT_MS = 900_000;
+const BOOT_CONSOLE_MAX_CHARS = 8192;
+const BOOT_CONSOLE_ERROR_TAIL_CHARS = 2048;
 
 export interface EngineWorkerDeps {
   send(message: FromWorker, transfer?: Transferable[]): void;
@@ -111,6 +113,22 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
     booted = false;
     lastImageErrorAt = -Infinity;
     let bootFetchError: string | undefined;
+    let bootConsoleTail = "";
+    const bootConsoleDecoder = new TextDecoder();
+    const recordBootConsole = (bytes: Uint8Array) => {
+      if (booted || bytes.byteLength === 0) return;
+      bootConsoleTail += bootConsoleDecoder.decode(bytes, { stream: true });
+      if (bootConsoleTail.length > BOOT_CONSOLE_MAX_CHARS) {
+        bootConsoleTail = bootConsoleTail.slice(-BOOT_CONSOLE_MAX_CHARS);
+      }
+    };
+    const formatBootConsoleTail = () => {
+      const cleaned = bootConsoleTail.replace(/\r/g, "").trim();
+      if (!cleaned) return "";
+      return cleaned.length > BOOT_CONSOLE_ERROR_TAIL_CHARS
+        ? cleaned.slice(-BOOT_CONSOLE_ERROR_TAIL_CHARS)
+        : cleaned;
+    };
     progress("support");
     const createKernelFn =
       deps.createKernel ?? (await import("../../../../vendor/unkernel/dist/web.mjs")).createKernel;
@@ -233,6 +251,7 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
         onProgress(p) {
           progress(p.stage);
         },
+        onOutput: recordBootConsole,
       });
     } catch (err) {
       await Promise.allSettled(stopNinePRootMounts.splice(0).map((stop) => stop()));
@@ -278,19 +297,23 @@ export function createEngineWorker(deps: EngineWorkerDeps) {
       // Also fail boot loudly if /init fell back to the base initramfs shell
       // (upper=none in /run/kw-base) instead of silently failing pty-open later.
       const readyCmd = ninepRootEnabled
-        ? 'if [ -f /run/kw-base ] && grep -q "^upper=none$" /run/kw-base; then cat /run/kw-base >&2; cat /run/kw-overlay.msg >&2 2>/dev/null || true; exit 42; fi; exit 0'
+        ? 'if [ -f /run/kw-base ] && grep -q "^upper=none$" /run/kw-base; then cat /run/kw-base >&2; cat /run/kw-overlay.msg >&2 2>/dev/null || true; dmesg 2>/dev/null | tail -n 30 >&2 || true; exit 42; fi; exit 0'
         : "exit 0";
       const result = await vm.exec("sh", ["-c", readyCmd], {
         timeout: ninepRootEnabled ? NINEP_ROOT_READY_TIMEOUT_MS : undefined,
       });
       if (result.exitCode !== 0) {
         const detail = result.stderr.trim();
-        throw new Error(
+        const consoleTail = formatBootConsoleTail();
+        const parts = [
           detail ? `Guest readiness check failed: ${detail}` : "Guest readiness check failed",
-        );
+        ];
+        if (consoleTail) parts.push(`--- guest boot console ---\n${consoleTail}`);
+        throw new Error(parts.join("\n"));
       }
       await vm.mount("/mnt/yore", (deps.portFs ?? portFs)(request.files));
       booted = true;
+      bootConsoleTail = "";
       progress("ready");
       send({ t: "booted", ms: now() - start });
     } catch (err) {

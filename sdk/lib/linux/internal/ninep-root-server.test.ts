@@ -6,6 +6,10 @@ import {
   type MemoryMetaStore,
 } from "../../../system/files/internal/backends/memory-tree-store.ts";
 import {
+  createOpfsTree,
+  type OpfsWriter,
+} from "../../../system/files/internal/backends/opfs-tree.ts";
+import {
   createTreeUserFs,
   createTreeUserFsStorage,
 } from "../../../system/files/internal/backends/tree-user-fs.ts";
@@ -53,6 +57,7 @@ import {
   type Rgetattr,
   type Rlerror,
   type Rread,
+  type Rreadlink,
 } from "./ninep-protocol.ts";
 import { createNinePRootServer, type NinePRootServer } from "./ninep-root-server.ts";
 
@@ -938,5 +943,215 @@ describe("worker-side 9P2000.L Linux root server", () => {
     await rpc({ type: P9.Tclunk, fid: 2 });
     await rpc({ type: P9.Tclunk, fid: 0 }, 1);
     await server.dispose();
+  });
+
+  test("seeds Debian non-ASCII /etc symlink and /usr regular file over Linux C-locale OPFS without TypeMismatchError", async () => {
+    // Emulate Chromium's Linux C/POSIX locale OPFS behavior where raw non-ASCII
+    // segments resolve to "" (TypeMismatchError on getFileHandle, parent self on
+    // getDirectoryHandle) and backslashes throw TypeError.
+    interface DirNode {
+      kind: "directory";
+      children: Map<string, DirNode | FileNode>;
+    }
+    interface FileNode {
+      kind: "file";
+      bytes: Uint8Array;
+      modifiedAt: number;
+    }
+    const rootNode: DirNode = { kind: "directory", children: new Map() };
+    const handleToDir = new WeakMap<FileSystemDirectoryHandle, DirNode>();
+    const domErr = (name: string, msg: string) => new DOMException(msg, name);
+    const hasNonAscii = (name: string) => {
+      for (let i = 0; i < name.length; i++) {
+        if (name.charCodeAt(i) > 0x7f) return true;
+      }
+      return false;
+    };
+    const guardSegment = (name: string, op: "file" | "dir" | "remove") => {
+      if (name.includes("\\")) throw new TypeError(`Name is not allowed: ${name}`);
+      if (hasNonAscii(name)) {
+        if (op === "file") throw domErr("TypeMismatchError", "not a file");
+        if (op === "remove") throw domErr("InvalidModificationError", "cannot remove self");
+        return "self" as const;
+      }
+      return null;
+    };
+    const makeFile = (name: string, node: FileNode): FileSystemFileHandle =>
+      ({
+        kind: "file",
+        name,
+        getFile: () =>
+          Promise.resolve(
+            new File([new Uint8Array(node.bytes)], name, { lastModified: node.modifiedAt }),
+          ),
+      }) as unknown as FileSystemFileHandle;
+    const makeDir = (node: DirNode, dirName: string): FileSystemDirectoryHandle => {
+      const h = {
+        kind: "directory",
+        name: dirName,
+        isSameEntry: (other: FileSystemHandle) =>
+          Promise.resolve(handleToDir.get(other as FileSystemDirectoryHandle) === node),
+        getDirectoryHandle(name: string, opts?: FileSystemGetDirectoryOptions) {
+          try {
+            if (guardSegment(name, "dir") === "self") {
+              return Promise.resolve(h as unknown as FileSystemDirectoryHandle);
+            }
+          } catch (e) {
+            return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+          }
+          let child = node.children.get(name);
+          if (!child) {
+            if (!opts?.create) return Promise.reject(domErr("NotFoundError", name));
+            child = { kind: "directory", children: new Map() };
+            node.children.set(name, child);
+          }
+          if (child.kind !== "directory") return Promise.reject(domErr("TypeMismatchError", name));
+          return Promise.resolve(makeDir(child, name));
+        },
+        getFileHandle(name: string, opts?: FileSystemGetFileOptions) {
+          try {
+            guardSegment(name, "file");
+          } catch (e) {
+            return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+          }
+          let child = node.children.get(name);
+          if (!child) {
+            if (!opts?.create) return Promise.reject(domErr("NotFoundError", name));
+            child = { kind: "file", bytes: new Uint8Array(0), modifiedAt: Date.now() };
+            node.children.set(name, child);
+          }
+          if (child.kind !== "file") return Promise.reject(domErr("TypeMismatchError", name));
+          return Promise.resolve(makeFile(name, child));
+        },
+        removeEntry(name: string) {
+          try {
+            guardSegment(name, "remove");
+          } catch (e) {
+            return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+          }
+          if (!node.children.delete(name)) return Promise.reject(domErr("NotFoundError", name));
+          return Promise.resolve();
+        },
+        async *entries(): AsyncIterableIterator<[string, FileSystemHandle]> {
+          await Promise.resolve();
+          for (const [k, v] of node.children) {
+            yield [k, v.kind === "directory" ? makeDir(v, k) : makeFile(k, v)];
+          }
+        },
+      } as unknown as FileSystemDirectoryHandle;
+      handleToDir.set(h, node);
+      return h;
+    };
+    const writer: OpfsWriter = {
+      kind: "sync-handle",
+      async write(path, data) {
+        const rel = path[0] === "yorefs" ? path.slice(1) : path;
+        let cur = rootNode;
+        for (const seg of rel.slice(0, -1)) {
+          guardSegment(seg, "dir");
+          const next = cur.children.get(seg);
+          if (!next || next.kind !== "directory") throw domErr("NotFoundError", seg);
+          cur = next;
+        }
+        const leaf = rel.at(-1) as string;
+        guardSegment(leaf, "file");
+        cur.children.set(leaf, {
+          kind: "file",
+          bytes: new Uint8Array(await data.arrayBuffer()),
+          modifiedAt: Date.now(),
+        });
+      },
+      truncate: () => Promise.resolve(),
+      dispose: () => Promise.resolve(),
+    };
+
+    const tree = createOpfsTree(makeDir(rootNode, "yorefs"), ["yorefs"], writer, {
+      supportsCreateWritable: false,
+    });
+    const meta = createMemoryMetaStore();
+    const fs = createLinuxRootFs({ tree, meta });
+    await fs.init();
+    const server = createNinePRootServer({ fs });
+
+    let nextTag = 1;
+    const rpc = async (msg: P9Request): Promise<P9Reply> =>
+      decodeP9(await server.handle(encodeP9({ ...msg, tag: nextTag++ }), 0)) as P9Reply;
+
+    await rpc({ type: P9.Tversion, msize: 65536, version: P9_DOTL_VERSION });
+    await rpc({ type: P9.Tattach, fid: 0, afid: P9_NOFID, uname: "root", aname: "/", n_uname: 0 });
+
+    const pemName = "NetLock_Arany_=Class_Gold=_Főtanúsítvány.pem";
+    const crtName = "NetLock_Arany_=Class_Gold=_Főtanúsítvány.crt";
+    const crtTarget = `/usr/share/ca-certificates/mozilla/${crtName}`;
+
+    // Create /etc/ssl/certs and symlink NetLock_...pem -> /usr/share/ca-certificates/mozilla/NetLock_...crt
+    await rpc({ type: P9.Tmkdir, dfid: 0, name: "etc", mode: 0o755, gid: 0 });
+    await rpc({ type: P9.Twalk, fid: 0, newfid: 1, wnames: ["etc"] });
+    await rpc({ type: P9.Tmkdir, dfid: 1, name: "ssl", mode: 0o755, gid: 0 });
+    await rpc({ type: P9.Twalk, fid: 1, newfid: 2, wnames: ["ssl"] });
+    await rpc({ type: P9.Tmkdir, dfid: 2, name: "certs", mode: 0o755, gid: 0 });
+    await rpc({ type: P9.Twalk, fid: 2, newfid: 3, wnames: ["certs"] });
+
+    const sym = await rpc({
+      type: P9.Tsymlink,
+      fid: 3,
+      name: pemName,
+      symtgt: crtTarget,
+      gid: 0,
+    });
+    expect(sym.type).toBe(P9.Rsymlink);
+
+    // Create /usr/<crtName> regular file
+    await rpc({ type: P9.Tmkdir, dfid: 0, name: "usr", mode: 0o755, gid: 0 });
+    await rpc({ type: P9.Twalk, fid: 0, newfid: 4, wnames: ["usr"] });
+    await rpc({
+      type: P9.Tlcreate,
+      fid: 4,
+      name: crtName,
+      flags: P9_DOTL_O.WRONLY | P9_DOTL_O.CREAT | P9_DOTL_O.EXCL,
+      mode: 0o644,
+      gid: 0,
+    });
+    const wr = await rpc({ type: P9.Twrite, fid: 4, offset: 0, data: enc.encode("BEGIN CERT") });
+    expect(wr.type).toBe(P9.Rwrite);
+    await rpc({ type: P9.Tclunk, fid: 4 });
+
+    // Verify Twalk + Treadlink + Tread succeed and preserve exact UTF-8 names
+    expect((await rpc({ type: P9.Twalk, fid: 3, newfid: 5, wnames: [pemName] })).type).toBe(
+      P9.Rwalk,
+    );
+    const rl = (await rpc({ type: P9.Treadlink, fid: 5 })) as Rreadlink;
+    expect(rl.target).toBe(crtTarget);
+    await rpc({ type: P9.Tclunk, fid: 5 });
+
+    expect((await rpc({ type: P9.Twalk, fid: 0, newfid: 6, wnames: ["usr", crtName] })).type).toBe(
+      P9.Rwalk,
+    );
+    await rpc({ type: P9.Tlopen, fid: 6, flags: P9_DOTL_O.RDONLY });
+    const rd = (await rpc({ type: P9.Tread, fid: 6, offset: 0, count: 64 })) as Rread;
+    expect(dec.decode(rd.data)).toBe("BEGIN CERT");
+    await rpc({ type: P9.Tclunk, fid: 6 });
+
+    await server.dispose();
+
+    // Reload LinuxRootFs from scratch over the same C-locale OPFS tree & MetaStore
+    const reloaded = createLinuxRootFs({ tree, meta });
+    await reloaded.init();
+    const etcDir = await reloaded.lookup(reloaded.rootInodeId, "etc");
+    expect(etcDir).not.toBeNull();
+    if (!etcDir) throw new Error("expected etc dir");
+    const sslDir = await reloaded.lookup(etcDir.inodeId, "ssl");
+    expect(sslDir).not.toBeNull();
+    if (!sslDir) throw new Error("expected ssl dir");
+    const certsDir = await reloaded.lookup(sslDir.inodeId, "certs");
+    expect(certsDir).not.toBeNull();
+    if (!certsDir) throw new Error("expected certs dir");
+    const entries = await reloaded.readdir(certsDir.inodeId);
+    expect(entries.map((e) => e.name)).toContain(pemName);
+    const pemStat = await reloaded.lookup(certsDir.inodeId, pemName);
+    expect(pemStat?.kind).toBe("symlink");
+    if (!pemStat) throw new Error("expected pem symlink");
+    expect(await reloaded.readlink(pemStat.inodeId)).toBe(crtTarget);
+    await reloaded.dispose();
   });
 });

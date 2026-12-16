@@ -314,7 +314,7 @@ function roomView(cx: ViewCx, window: Window, opts: RoomViewOpts): Internal {
         .lazy()
         .fill()
         .pixelated()
-        .source("img/icons/dotto/smiling_face_with_smiling_eyes.svg")
+        .source("img/icons/yore/yoremoji/smiling_face_with_smiling_eyes.svg")
         .w(16)
         .h(16),
     )

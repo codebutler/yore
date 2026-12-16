@@ -105,7 +105,7 @@ export function verifyNativeScenario(app, snapshots, assets) {
       () => {
         require(states.emoji?.status.includes("U+") &&
           states.emoji.tiles.some((tile) =>
-            tile.path.startsWith("img/icons/dotto/"),
+            tile.path.startsWith("img/icons/yore/yoremoji/"),
           ), "Emoji source/codepoints missing");
         require(states.cursors?.tiles.some((tile) =>
           tile.path.startsWith("img/cursors/"),

@@ -115,7 +115,7 @@ test("document families are loaded only for a host that asks for them", async ()
 test("core roles expose explicit ordered fallback stacks", () => {
   expect(CORE_FONT_ASSETS.ui.map(({ id }) => id)).toEqual([
     "core-vt323",
-    "core-dotto-emoji",
+    "core-yoremoji",
     "core-noto-symbols",
     "core-monaspace-krypton",
     "core-noto-symbols-2",
@@ -123,7 +123,7 @@ test("core roles expose explicit ordered fallback stacks", () => {
   expect(CORE_FONT_ASSETS.mono.map(({ id }) => id)).toEqual(["core-spleen", "core-noto-symbols"]);
   expect(CORE_FONT_ASSETS.display.map(({ id }) => id)).toEqual([
     "core-bitcount",
-    "core-dotto-emoji",
+    "core-yoremoji",
     "core-vt323",
     "core-noto-symbols",
     "core-monaspace-krypton",

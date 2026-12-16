@@ -5,10 +5,7 @@ import { TREE_OPFS_ROOT } from "../../../platform/browser-home-paths.ts";
 import { webWorkerScope } from "../../../platform/web-worker.ts";
 import { createIdbMetaStore } from "../../../system/files/internal/backends/idb-meta-store.ts";
 import { createMirroredMetaStore } from "../../../system/files/internal/backends/mirrored-meta-store.ts";
-import {
-  writeThrough,
-  type SyncAccessHandle,
-} from "../../../system/files/internal/backends/opfs-sync-write.ts";
+import type { SyncAccessHandle } from "../../../system/files/internal/backends/opfs-sync-write.ts";
 import {
   createOpfsTree,
   type OpfsWriter,
@@ -29,8 +26,42 @@ async function openOpfsHandle(path: readonly string[], create: boolean): Promise
   return dir.getFileHandle(name, { create });
 }
 
+async function writeSyncNoFsync(
+  access: SyncAccessHandle,
+  data: Blob,
+  append: boolean,
+): Promise<void> {
+  let start: number | null = null;
+  try {
+    start = append ? access.getSize() : 0;
+    let at = start;
+    if (!append) access.truncate(0);
+    if (data.size > 0) {
+      const buf = new Uint8Array(await data.arrayBuffer());
+      let offset = 0;
+      while (offset < buf.byteLength) {
+        const written = access.write(buf.subarray(offset), { at: at + offset });
+        if (written <= 0) throw new Error("OPFS write made no progress");
+        offset += written;
+      }
+    }
+  } catch (error) {
+    if (append && start !== null) {
+      try {
+        access.truncate(start);
+      } catch {
+        /* ignore rollback failure */
+      }
+    }
+    throw error;
+  } finally {
+    access.close();
+  }
+}
+
 /** Direct in-worker OPFS writer using synchronous access handles when available,
- *  falling back to createWritable(). Avoids spawning a nested writer worker. */
+ *  falling back to createWritable(). Avoids spawning a nested writer worker and
+ *  omits per-write F_FULLFSYNC barriers during ordinary POSIX writes. */
 function createInWorkerOpfsWriter(): OpfsWriter {
   const proto = (globalThis as { FileSystemFileHandle?: { prototype?: object } })
     .FileSystemFileHandle?.prototype;
@@ -44,7 +75,7 @@ function createInWorkerOpfsWriter(): OpfsWriter {
         if (!handle.createSyncAccessHandle) {
           throw new TypeError("Sync access handles are unavailable");
         }
-        await writeThrough(await handle.createSyncAccessHandle(), data, append);
+        await writeSyncNoFsync(await handle.createSyncAccessHandle(), data, append);
       },
       async truncate(path, size) {
         const handle = await openOpfsHandle(path, false);
@@ -54,7 +85,6 @@ function createInWorkerOpfsWriter(): OpfsWriter {
         const access = await handle.createSyncAccessHandle();
         try {
           access.truncate(size);
-          access.flush();
         } finally {
           access.close();
         }

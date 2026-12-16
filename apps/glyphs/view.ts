@@ -93,7 +93,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
   const selection = signal<Selection | null>(null);
   const parked = signal(false);
 
-  // Load manifest + dotto emoji map + noun-project attribution (store);
+  // Load manifest + Yoremoji map + noun-project attribution (store);
   // everything renders reactively once `data` lands.
   const assets = environmentOf(cx.window).services.assets;
   const ready = loadGlyphData((path) => assets.read(path))
@@ -224,7 +224,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
 
   function tileTooltip(p: Pair, d: GlyphData | null): string {
     const stem = p.file.replace(/\.svg$/, "");
-    return p.set.id === "dotto" ? d?.dottoFileToEmoji[p.file] || stem : stem;
+    return p.set.id === "yoremoji" ? d?.yoremojiFileToEmoji[p.file] || stem : stem;
   }
 
   function buildTile(p: Pair, tile: Widget): void {
@@ -403,7 +403,7 @@ function glyphsView(cx: ViewCx): { root: Window } & Omit<GlyphsView, "dispose"> 
     if (sel) {
       const set = setById(sel.setId);
       const stem = sel.file.replace(/\.svg$/, "");
-      const emoji = set.id === "dotto" ? d.dottoFileToEmoji[sel.file] || "" : "";
+      const emoji = set.id === "yoremoji" ? d.yoremojiFileToEmoji[sel.file] || "" : "";
       parts.push(setLabelWidget(set), new Text().style("inline").text(stem));
       if (emoji) {
         parts.push(

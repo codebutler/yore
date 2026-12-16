@@ -8,7 +8,40 @@
 > it and is what the `docs/linux.md §N` references in the code now point at (see
 > the **Section map** at the bottom).
 >
-> **Last updated:** 2026-12-15 (**Linux 9P root Phase 4a — `yorenix@f2aeaf5` runtime sync, strict `ENGINE_ABI = 15`, zstd lazy `/nix/store` NAR materialization, and live ABI 15 9P E2E verification, #2562**).
+> **Last updated:** 2026-12-15 (**Linux 9P root Phase 4b — re-vendored `unkernel@c4ca580` (`v0.3.0-261215-c4ca580`), 9P2000.L guest root enabled BY DEFAULT on both engines, live dual-engine E2E verified, closes #2562**).
+> Re-vendored `vendor/unkernel/` from `codebutler/unkernel` release
+> `v0.3.0-261215-c4ca580` (`c4ca580d17a289cbd868bf844de814ef83b1107e`,
+> `KERNEL_ABI=4`, containing `unkernel#2` guest fixes, `unkernel#3` `kw9p` +
+> 9P-root initramfs, `unkernel#4` busybox-static pin, and universal UP/SMP
+> `unkernel.wasm` + `kwvk-naga.wasm`), keeping `vendor/unkernel/wland/`
+> (`wland#1`) untouched. Flipped `isNinePRootEnabled()`
+> (`sdk/lib/linux/internal/ninep-boot-plan.ts`) **ON by default** for both
+> engines (`unkernel` Debian and `nix-wasm`), while keeping explicit opt-out
+> via `localStorage["yore.linux.ninepRoot"] = "0"` (or `ninepRoot: false`).
+> Added per-engine root isolation inside `/Home/Library/linux`
+> (`/Home/Library/linux/debian`, `/Home/Library/linux/mmu`,
+> `/Home/Library/linux/nommu`) with `..` attach-root clamping in
+> `ninep-root-server.ts` so switching engines never collides across aarch64,
+> wasm32 fork-busybox, and wasm32 NOMMU busybox while sharing the
+> `/Home/Library/linux` folder policy and per-architecture
+> `/Home/Library/linux/nix/store/<arch>` caches. Fixed three live integration
+> issues uncovered during browser E2E testing: raised `engine-worker-core.ts`'s
+> `vm.exec` guest readiness timeout to 300 s for cold 9P distro seeding,
+> added automatic interrupted-seed recovery (preserving `home/`) in
+> `unkernel-service.ts`, and removed per-write `F_FULLFSYNC` barriers in
+> `ninep-root-worker.ts`'s direct OPFS writer so cold seeding completes cleanly.
+> Verified both engines live in Chromium (`?user=NinePDefault&saver=0&welcome=0&mocknet=1`,
+> `yore.linux.ninepRoot === null`):
+> - **Debian (`unkernel`):** cold seed + boot 165.5 s (166.2 s first output),
+>   warm reload boot 9.3 s (10.3 s to prompt; 5.0 s / 5.6 s after round-trip),
+>   bidirectional YoreFS coherence (`cache=none` on `/Home/Library/linux/debian`),
+>   and both Reset keeping home (212.2 s) and Reset deleting home (133.8 s).
+> - **`nix-wasm` NOMMU (`yorenix` ABI 15):** cold 9P boot 85.3 s post-installer
+>   (`root=linuxroot rootfstype=9p`), warm reload boot 10.2 s (2.0 s console /
+>   4.3 s first output), direct persistence in `/Home/Library/linux/nommu`, and
+>   clean round-trip engine isolation with Debian.
+>
+> **Previously** (2026-12-15, **Linux 9P root Phase 4a — `yorenix@f2aeaf5` runtime sync, strict `ENGINE_ABI = 15`, zstd lazy `/nix/store` NAR materialization, and live ABI 15 9P E2E verification, #2562**).
 > Synced `vendor/linux-wasm/runtime/boot.ts` from `codebutler/yorenix@f2aeaf5`
 > (`#260` kernel boot cmdline tunings: `rcupdate.rcu_expedited=1` and
 > `mitigations=off` in both `DEFAULT_CMDLINE` and `buildNinePRootCmdline()`,

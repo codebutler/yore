@@ -138,7 +138,7 @@ describe("Phase 2 direct worker-to-worker MessageChannel 9P transport & dual mou
     const nixInfo = await nixStoreFs.ready();
     expect(rootInfo).toMatchObject({
       mountTag: "linuxroot",
-      aname: "/",
+      aname: "/debian",
       cacheMode: "none",
       readOnly: false,
     });
@@ -163,7 +163,7 @@ describe("Phase 2 direct worker-to-worker MessageChannel 9P transport & dual mou
     expect(attr1.size).toBe(10);
 
     // Simulate Yore/Text editing the exact same file directly in OPFS while Linux runs
-    const opfsFilePath = `${HOME_DIR}${LINUX_ROOT_SUBPATH}/home/eric/hello.txt`;
+    const opfsFilePath = `${HOME_DIR}${LINUX_ROOT_SUBPATH}/debian/home/eric/hello.txt`;
     await tree.write(opfsFilePath, new Blob(["edited-by-yore-text"]));
 
     // Coherent cache=none root port immediately sees the host edit!
@@ -186,6 +186,15 @@ describe("Phase 2 direct worker-to-worker MessageChannel 9P transport & dual mou
     expect(entries.map((e) => e.name).sort()).toEqual(["alias.txt", "hello.txt", "renamed.txt"]);
     const sfs = await rootFs.statfs();
     expect(sfs.bsize).toBe(4096);
+
+    // Walking `..` at the engine's attach root stays clamped to `/debian` (cannot escape to sibling engines)
+    await tree.mkdir(`${HOME_DIR}${LINUX_ROOT_SUBPATH}/nommu`);
+    await tree.write(`${HOME_DIR}${LINUX_ROOT_SUBPATH}/nommu/secret.txt`, new Blob(["isolated"]));
+    const escaped = await rootFs.getattr("/../nommu/secret.txt").then(
+      () => true,
+      () => false,
+    );
+    expect(escaped).toBe(false);
 
     // /nix/store mount enforces read-only (EROFS) and reports non-zero loose version
     const nixRootAttr = await nixStoreFs.getattr("/");

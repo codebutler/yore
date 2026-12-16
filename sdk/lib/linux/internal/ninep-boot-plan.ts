@@ -16,8 +16,9 @@ import {
 } from "./linux-root-fs.ts";
 import type { LinuxEngineChoice } from "./mode.ts";
 
-/** Opt-in storage flag gating the 9P root boot path until external initramfs
- *  images (nix-wasm & unkernel) are rebuilt with `rootfstype=9p` + `switch_root`. */
+/** Storage flag controlling the 9P2000.L guest root boot path (#2562).
+ *  Enabled by default; set to `"0"` or `"false"` to opt out to the legacy
+ *  disk-image / state-disk path. */
 export const LINUX_NINEP_ROOT_FLAG = "yore.linux.ninepRoot";
 
 /** Standard mount tags advertised to the guest initramfs. */
@@ -36,14 +37,28 @@ export function isNinePRootEnabled(storage?: NinePRootFeatureStorage): boolean {
     const val = storage
       ? storage.getItem(LINUX_NINEP_ROOT_FLAG)
       : readLocalStorage(LINUX_NINEP_ROOT_FLAG);
-    return val === "1" || val === "true";
+    if (val === "0" || val === "false") return false;
+    return true;
   } catch {
-    return false;
+    return true;
   }
 }
 
 export function archForLinuxEngine(engine: LinuxEngineChoice): LinuxGuestArch {
   return engine === "debian" ? "aarch64-linux" : "wasm32-linux";
+}
+
+/** Per-engine root attach path under `appDataFolder("linux")`
+ *  so Debian (`aarch64`), nix-wasm MMU (fork busybox), and nix-wasm NOMMU
+ *  (clone-with-fn busybox) keep their guest roots and homes cleanly isolated
+ *  while sharing the Linux root folder policy and per-arch Nix stores. */
+export function engineRootAname(engine: LinuxEngineChoice): string {
+  return `/${engine}`;
+}
+
+/** Full YoreFS path for an engine's 9P guest root directory. */
+export function engineRootHostPath(engine: LinuxEngineChoice): string {
+  return `${LINUX_ROOT_PATH}${engineRootAname(engine)}`;
 }
 
 /** Guest-root-relative path under `appDataFolder("linux")` where the Nix store
@@ -96,6 +111,8 @@ export interface BuildNinePMountPlanOptions {
   /** Store derivations under `/nix/store/<arch>` (default `true`). Pass `false` for flat `/nix/store`. */
   readonly perArchStore?: boolean;
   readonly rootSubPath?: string;
+  /** Attach subpath under `rootSubPath` for this engine's `/` mount (defaults to `engineRootAname(engine)`). */
+  readonly rootAname?: string;
 }
 
 export function buildNinePMountPlan(options: BuildNinePMountPlanOptions = {}): NinePMountPlan {
@@ -107,19 +124,26 @@ export function buildNinePMountPlan(options: BuildNinePMountPlanOptions = {}): N
   const perArchStore = options.perArchStore ?? true;
   const nixAname = nixStoreGuestSubPath(perArchStore ? arch : undefined);
   const rootSubPath = options.rootSubPath ?? LINUX_ROOT_SUBPATH;
+  const rawRootAname = options.rootAname ?? engineRootAname(engine);
+  const rootAname = rawRootAname.replace(/\/+$/, "") || "/";
 
   const rootOpts = mountOptionsForCacheMode("none", { trans: transport, msize });
   const nixOpts = `${mountOptionsForCacheMode("loose", { trans: transport, msize })},ro`;
 
   const homePrefix = LINUX_ROOT_PATH.slice(0, LINUX_ROOT_PATH.length - LINUX_ROOT_SUBPATH.length);
+  const hostRootPath =
+    rootAname === "/"
+      ? `${homePrefix}${rootSubPath}`
+      : `${homePrefix}${rootSubPath}${rootAname.startsWith("/") ? rootAname : `/${rootAname}`}`;
+  const homeRulePrefix = rootAname === "/" ? "/home" : `${rootAname}/home`;
   return {
     rootSubPath,
-    hostRootPath: `${homePrefix}${rootSubPath}`,
+    hostRootPath,
     arch,
     root: {
       tag: NINEP_ROOT_MOUNT_TAG,
       target: "/",
-      aname: "/",
+      aname: rootAname,
       cacheMode: "none",
       readOnly: false,
       transport,
@@ -140,8 +164,8 @@ export function buildNinePMountPlan(options: BuildNinePMountPlanOptions = {}): N
     cachePolicy: {
       defaultMode: "none",
       rules: [
-        { prefix: "/nix/store", mode: "loose" },
-        { prefix: "/home", mode: "none" },
+        { prefix: nixAname, mode: "loose" },
+        { prefix: homeRulePrefix, mode: "none" },
       ],
     },
     virtualMounts: [
@@ -334,20 +358,23 @@ async function removeSubtree(vfs: LinuxNinePResetVfs, path: string): Promise<num
 export interface ResetLinuxNinePRootOptions {
   /** Root VFS path (defaults to `LINUX_ROOT_PATH`). */
   readonly rootPath?: string;
-  /** When `true` (default), delete the entire `appDataFolder("linux")` folder.
-   *  When `false`, delete system files inside `appDataFolder("linux")` while
-   *  preserving its `home/` subtree. */
+  /** When `true` (default), delete the entire root folder.
+   *  When `false`, delete system files inside the root folder while
+   *  preserving the directories named in `preserveNames` (default `["home"]`). */
   readonly deleteHome?: boolean;
+  /** Top-level entry names preserved when `deleteHome` is `false` (default `["home"]`). */
+  readonly preserveNames?: readonly string[];
 }
 
-/** Reset the 9P-backed Linux guest root by deleting `appDataFolder("linux")`
- *  (or everything except `home/` when `deleteHome` is `false`). */
+/** Reset a 9P-backed Linux guest root by deleting its folder
+ *  (or everything inside it except `preserveNames` when `deleteHome` is `false`). */
 export async function resetLinuxNinePRoot(
   vfs: LinuxNinePResetVfs,
   options: ResetLinuxNinePRootOptions = {},
 ): Promise<{ removedEntries: number; preservedHome: boolean }> {
   const rootPath = options.rootPath ?? LINUX_ROOT_PATH;
   const deleteHome = options.deleteHome ?? true;
+  const preserveSet = new Set(options.preserveNames ?? ["home"]);
   const rootStat = await vfs.stat(rootPath);
   if (!rootStat) {
     return { removedEntries: 0, preservedHome: false };
@@ -365,7 +392,7 @@ export async function resetLinuxNinePRoot(
     const name = entry.name ?? entry.path?.split("/").pop();
     const childPath = entry.path ?? (name ? `${rootPath}/${name}` : undefined);
     if (!childPath || !name) continue;
-    if (name === "home") {
+    if (preserveSet.has(name)) {
       preservedHome = true;
       continue;
     }

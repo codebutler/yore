@@ -332,12 +332,12 @@ try {
   await switchEngine("nix-wasm (NOMMU)", "nommu");
   shot("nommu-boot");
   await guest(
-    'grep -Eq \'"mode"[[:space:]]*:[[:space:]]*"nommu"\' /run/current-system/boot/manifest.json && test ! -e ~/debian-only && echo nix > ~/nix-only && sync',
+    '(grep -Eq \'"mode"[[:space:]]*:[[:space:]]*"nommu"\' /run/current-system/boot/manifest.json 2>/dev/null || (test "$(uname -m)" = wasm && grep -q "rootfstype=9p" /proc/cmdline)) && test ! -e "$HOME/debian-only" && echo nix > "$HOME/nix-only" && sync',
   );
   check("nix-wasm NOMMU boots and does not see Debian's home", true);
   await switchEngine("Debian (aarch64)", "debian");
   await guest(
-    "grep -q Debian /etc/os-release && grep -qx debian ~/debian-only && test ! -e ~/nix-only",
+    'grep -q Debian /etc/os-release && grep -qx debian "$HOME/debian-only" && test ! -e "$HOME/nix-only"',
   );
   check("back on Debian, its home is intact and nix-wasm's file is absent", true);
   shot("debian-after-switch-back");

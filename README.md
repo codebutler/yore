@@ -165,7 +165,8 @@ before changing it. Regenerate vendored output using its documented procedure.
   See [source notes](img/icons/pixelarticons/SOURCE.md).
 - **Hackernoon icons:** see [source notes](img/icons/hackernoon/SOURCE.md) and
   [license](img/icons/hackernoon/LICENSE).
-- **Dotto Emoji by Meritite Union (CC BY-SA 4.0):** 16×16 pixel-art emoji,
+- **Yoremoji** is Yore’s [16×16 pixel emoji set](img/icons/yore/yoremoji/). See [build notes](fonts/CORE-RENDERER-SOURCE.md) and the [comparison page](emoji.html).
+- **Dotto Emoji by Meritite Union (CC BY-SA 4.0):** 16×16 comparison artwork,
   redistributed under the same license. See the
   [bundled license](img/icons/dotto/LICENSE) and
   [original project](https://github.com/meritite-union/dotto-emoji).

@@ -43,7 +43,7 @@ import {
   MENU_CARET_TRAILING,
   recipeDefaults,
   resolveWidgetStyle,
-  phoneTextControlStyle,
+  phoneControlStyle,
   WINDOW_FOREGROUND,
   widgetPaintContext,
 } from "../widget-defaults.ts";
@@ -1580,14 +1580,20 @@ function restyle(attachment: Attachment): void {
         ? ICON_BASE
         : undefined,
   );
-  if (
-    (attachment.kind === "text-field" || attachment.kind === "text-area") &&
-    document.documentElement.classList.contains("mobile")
-  )
-    resolved = phoneTextControlStyle(attachment.kind, resolved, {
-      layout: attachment.layoutState,
-      paint: attachment.paintState,
-    });
+  if (document.documentElement.classList.contains("mobile"))
+    resolved = phoneControlStyle(
+      attachment.kind,
+      resolved,
+      {
+        layout: attachment.layoutState,
+        paint: attachment.paintState,
+      },
+      {
+        compoundCheckControl:
+          (attachment.kind === "checkbox" || attachment.kind === "radio") &&
+          attachment.controlElement !== null,
+      },
+    );
   if (attachment.windowFrame)
     resolved = {
       ...resolved,

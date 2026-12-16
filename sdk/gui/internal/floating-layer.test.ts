@@ -1,9 +1,11 @@
 // Pure floating-layer positioning tests — no DOM, safe under bun test.
 import { test, expect } from "bun:test";
 import {
+  clampMenuMaxWidth,
   computePlacement,
   fitFloating,
   slideFrom,
+  usesDrillDownSubmenu,
   Z_BANDS,
   type Bounds,
 } from "./floating-layer.ts";
@@ -163,4 +165,12 @@ test("fitFloating covers the anchor rather than squeeze into a sliver", () => {
   expect(fit.top).toBe(8);
   // It still fits whole above or below when it can.
   expect(fitFloating(tall, 100, 30, "bottom-start", short).maxHeight).toBe(null);
+});
+
+test("narrow or touch viewports opt into in-place drill-down and clamp menu width", () => {
+  expect(usesDrillDownSubmenu(390, false)).toBe(true);
+  expect(usesDrillDownSubmenu(844, true)).toBe(true);
+  expect(usesDrillDownSubmenu(500, false)).toBe(false);
+  expect(clampMenuMaxWidth(390)).toBe(374);
+  expect(clampMenuMaxWidth(100)).toBe(120);
 });

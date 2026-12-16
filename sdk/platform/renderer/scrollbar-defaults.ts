@@ -15,6 +15,10 @@ export const SCROLLBAR_DEFAULTS = {
   size: 16,
   /** The compact gutter (`scrollbar: "thin"`, a thin scope). */
   thinSize: 10,
+  /** Phone/touch slim gutter without chevron end buttons. */
+  mobileSize: 6,
+  /** Corner radius on the mobile slim thumb. */
+  mobileThumbRadius: 3,
   track: { token: "scrollTrack" },
   /** The line along the track's inner edge, and the corner's two. */
   trackRule: accent(0.3, 0.25),

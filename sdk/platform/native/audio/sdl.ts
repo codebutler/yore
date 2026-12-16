@@ -37,7 +37,12 @@ type Sdl = {
   SDL_FlushAudioStream(stream: number): boolean;
   SDL_DestroyAudioStream(stream: number): void;
 };
-const open: (path: string, definitions: object) => { symbols: Sdl; close(): void } = runtimeDlopen;
+// Cast like the other bun:ffi modules: `bun compile --aot` checks this file
+// with Bun's declarations, where `dlopen` is generic over its definitions.
+const open = runtimeDlopen as unknown as (
+  path: string,
+  definitions: object,
+) => { symbols: Sdl; close(): void };
 
 /** SDL 3.4.16, little-endian float PCM. Sources/libraries remain in the verified external cache. */
 export function createSdlAudio(path: string) {

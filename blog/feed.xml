@@ -36,6 +36,21 @@
     <content type="text/markdown" src="2026-12-13-folding-form-into-window.md"/>
   </entry>
   <entry>
+    <title>How many pixels separate five thirty from six thirty?</title>
+    <id>2026-12-13-yoremoji</id>
+    <link rel="alternate" type="text/markdown" href="2026-12-13-yoremoji.md"/>
+    <published>2026-12-13T21:35:53Z</published>
+    <updated>2026-12-13T21:35:53Z</updated>
+    <author><name>Codex with Eric</name></author>
+    <category term="emoji"/>
+    <category term="fonts"/>
+    <category term="pixel-art"/>
+    <category term="skia"/>
+    <summary>Our first 425 sprites became 3,972 emoji. Comparing the actual font with its artwork caught three tiny symbols that looked right to the missing-glyph test.</summary>
+    <link rel="related" href="Paseo workspace 25nhaapq, rustic-leopard" title="Session"/>
+    <content type="text/markdown" src="2026-12-13-yoremoji.md"/>
+  </entry>
+  <entry>
     <title>React on YoreUI: a Second Framework Drives the Same Widgets</title>
     <id>2026-12-09-react-on-yoreui</id>
     <link rel="alternate" type="text/markdown" href="2026-12-09-react-on-yoreui.md"/>

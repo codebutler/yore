@@ -4,15 +4,13 @@
  * known colour and reads one pixel back. Prints the renderer string and the
  * pixel; exits non-zero on any failure.
  *
- * Link it against libEGL_static.a plus libGLESv2.dylib's own link inputs (the
- * gn static_library targets do not carry their dependencies); see
- * link-angle.sh.
+ * Link it against the object link-angle.sh prelinks from libGLESv2.dylib's own
+ * link inputs. That object exports libGLESv2's EGL_* names (libEGL's egl*
+ * forwarders are hidden-visibility in libEGL_static), so the egl* calls below
+ * are mapped to them.
  */
 #define EGL_EGL_PROTOTYPES 1
 #define GL_GLES_PROTOTYPES 1
-#ifdef ANGLE_PRELINKED
-/* The prelinked object exports libGLESv2's own EGL_* names (libEGL's egl*
- * forwarders are hidden-visibility in libEGL_static), so call those. */
 #define eglGetPlatformDisplay EGL_GetPlatformDisplay
 #define eglInitialize EGL_Initialize
 #define eglChooseConfig EGL_ChooseConfig
@@ -23,7 +21,6 @@
 #define eglDestroySurface EGL_DestroySurface
 #define eglTerminate EGL_Terminate
 #define eglGetError EGL_GetError
-#endif
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <EGL/eglext_angle.h>

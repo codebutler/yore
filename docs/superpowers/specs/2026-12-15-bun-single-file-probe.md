@@ -13,11 +13,12 @@ static archives carries Skia/Metal, the Rust native crate, SDL3 and the RTC
 stack, and `bun:ffi` calls them through `dlopen(process.execPath)` with no
 dylib anywhere. A Skia frame presented through Metal from a
 `bun build --compile` executable is byte-identical to the dylib build, and so is
-shaped text. The executable passes every Phase 7 check except the `/Users/`
-strings. That check fails on Bun's own build paths, which every fork binary
-already has, and on source paths in our libraries. Both have a verified
-compiler-flag fix. ANGLE links statically and draws on Metal, but it was not
-linked into Bun in this probe. Resources read from memory. Native addons and
+shaped text in six scripts. The executable passes every Phase 7 check except
+the `/Users/` strings. That check fails on Bun's own build paths, which every
+fork binary already has, and on source paths in our libraries. The fix is
+compiler path-remapping flags: verified for clang on a test file; the Rust flag
+was not rebuilt here. ANGLE links statically from Yore's existing ANGLE build
+and draws on Metal, but it was not linked into Bun in this probe. Resources read from memory. Native addons and
 dylibs embedded as files do not: Bun extracts them to `$TMPDIR`.
 
 | Question | Answer |
@@ -95,16 +96,22 @@ compiled executable printed `frame: presented`, `window: visible`,
 (sha256 `ac65b385…`) and RGBA (sha256 `2409e292…`) are byte-identical to a run
 of the fork Bun against `libyore-skia.dylib`.
 
-**Text.** `text.ts` shapes four paragraphs through the paragraph ABI:
-- ligatures and kerning;
-- mixed RTL/LTR text, which runs ICU bidi;
-- a paragraph wrapped by ICU line breaking;
+**Text.** `text.ts` shapes six paragraphs through the paragraph ABI, with
+Liberation Sans registered from bytes and CoreText fallback for the other
+scripts:
+- Latin ligatures and kerning;
+- Hebrew and Arabic inside an English line, which runs ICU bidi and Arabic joining;
+- English wrapped by ICU line breaking;
+- Thai and Japanese wrapped at 200 px, which needs ICU's dictionary break data, since neither language puts spaces between words;
 - combining marks and an emoji ZWJ sequence.
 
-It then paints them into a raster surface. The dylib build and the static
-executable print identical layout numbers (height, baseline, longest line,
-unresolved code points) and identical pixels (`fnv1a e96cd33e`). This matters
-because of the ICU finding below.
+Then it paints them into a raster surface, and fails if any code point is left
+without a glyph. The dylib build and the static executable print identical
+layout numbers (height, baseline, longest line, rectangles, and 0 unresolved
+code points in every paragraph) and identical pixels (`fnv1a 9794de88`). The
+rendered image shows the Hebrew reordered, the Arabic joined, Thai broken
+between words and the family emoji as one glyph. This matters because of the
+ICU finding below.
 
 **`otool -L`**, on both the relinked Bun and the compiled executable, lists:
 - libicucore, libresolv, libobjc, libc++ and libSystem, all in `/usr/lib`;
@@ -123,6 +130,10 @@ Nothing else.
 
 The 2.5 MB from `out1` to `out2` splits into 0.85 MB of `__unwind_info` (see
 "C++ exceptions") and about 1.7 MB of RTC.
+
+These figures assume the system-ICU choice (see "ICU"): none of Skia's own ICU
+code or its 10.9 MB data object is in them. Keeping Skia's ICU would add that
+back.
 
 For comparison, today's Calc `.app` carries 30.3 MB of sidecar dylibs. Static
 linking with dead-stripping adds about a third of that.
@@ -244,20 +255,21 @@ Licences: libdatachannel and libjuice MPL-2.0 (file-level copyleft, which
 static linking does not extend to our code); usrsctp BSD-3; Mbed TLS
 Apache-2.0.
 
-**ANGLE: partial.** The cached gn build (`out/YoreMetal`, Metal only,
-`is_component_build=false`) has static targets. `libEGL_static` and
-`libGLESv2_static` built in 4 min 31 s at `-j 2`, with 17 new ninja steps, in a
-cloned out dir that has since been removed.
+**ANGLE: partial.** No extra ANGLE build is needed. Yore's cached gn build
+(`out/YoreMetal`: Metal only, `is_component_build=false`) already holds every
+object the static form needs, because they are the link inputs of
+`libGLESv2.dylib`'s ninja rule: 253 objects plus 10 archives (`libangle_common`,
+`libtranslator`, Chromium zlib and others).
 
-These gn `static_library` targets are not complete archives.
-`libGLESv2_static.a` is 99,792 bytes and holds only the entry points. The
-library's real contents are the link inputs of `libGLESv2.dylib`'s ninja rule:
-253 objects plus 10 archives (`libangle_common`, `libtranslator`, Chromium
-zlib and others).
+ANGLE's own `libEGL_static`/`libGLESv2_static` gn targets are not the way in.
+They built in 4 min 31 s at `-j 2` (17 ninja steps, in a cloned out dir since
+removed), but they are not complete archives: `libGLESv2_static.a` is 99,792
+bytes and holds only the entry points.
 
-`link-angle.sh` reads those inputs and folds them with `ld -r` into one object,
-`angle-all.o` (8.2 MB). Only libGLESv2's 115 `EGL_*` and 827 `gl*` entry
-points stay external. Then it links `angle-static.c` against that object.
+`link-angle.sh` reads the dylib's inputs from `out/YoreMetal` (reading only)
+and folds them with `ld -r` into one object, `angle-all.o` (8.2 MB), in about
+10 s. Only libGLESv2's 115 `EGL_*` and 827 `gl*` entry points stay external.
+Then it links `angle-static.c` against that object.
 
 Result:
 
@@ -276,7 +288,7 @@ ANGLE was **not** linked into Bun. Another agent's full Bun build was running,
 and a third relink at that load was not worth it, since the mechanism is the one
 section 1 already proved. Three findings shape that step:
 
-- **Why the `ld -r` prelink is needed, not just helpful.** ANGLE's inputs are loose objects, so every one is loaded. One of them, `obj/xxhash/xxhash.o`, defines `_XXH32`, which Bun also exports: that would be a duplicate-symbol error. ANGLE also carries Chromium zlib, whose 117 `Cr_z_*` symbols Skia's archives define too; two zlib revisions silently mixing is the worse failure. Folding ANGLE into one object with only the GL/EGL entry points external makes both impossible. ANGLE's 13 overlaps with Bun and 377 with Skia, Rust and SDL disappear, leaving only the `EGL_*`/`gl*` names, which nothing else defines.
+- **Why the `ld -r` prelink is needed, not just helpful.** ANGLE's inputs are loose objects, so every one is loaded. One of them, `obj/xxhash/xxhash.o`, defines `_XXH32`, which Bun also exports: that would be a duplicate-symbol error. ANGLE also carries Chromium zlib, whose 117 `Cr_z_*` symbols Skia's archives define too; two zlib revisions silently mixing is the worse failure. Folding ANGLE into one object with only the GL/EGL entry points external makes both impossible. ANGLE's 13 overlaps with Bun and 377 with Skia, Rust and SDL disappear, leaving only the 942 `EGL_*`/`gl*` names, none of which Bun, Skia, the Rust crate, SDL or the RTC libraries define (checked with `comm` against each symbol list).
 - **Use the `EGL_*` names.** `libEGL_static`'s `egl*` functions are hidden-visibility forwarders, so they cannot be exported. The prelinked object exports libGLESv2's own `EGL_*` names, which is libGLESv2.dylib's real ABI. Yore's loader `dlsym`s `egl*` from libEGL and must use the `EGL_*` names when ANGLE is linked in.
 - **The loader change.** That loader is `sdk/platform/native/yore-native/src/webgl.rs`: `dlopen` of `libEGL.dylib`/`libGLESv2.dylib` at lines 407–418, `dlsym` at line 213, and an existence check at line 1804. It needs a linked mode that resolves from the executable. The crate's `webgl` feature was not in the linked archive.
 
@@ -324,7 +336,7 @@ attempted, denied and harmless, not as a pass with no writes at all.
 | Source | Count | Fix |
 |---|---|---|
 | Bun itself: WebKit headers in `~/.bun/build-cache`, from assertion macros | 62 | `-ffile-prefix-map` in the fork's build |
-| Bun itself: `src/jsc/bindings/helpers.h` and `codegen/cpp.rs` in the build tree | 5 | `-ffile-prefix-map` in the fork's build |
+| Bun itself: `src/jsc/bindings/helpers.h` and `codegen/cpp.rs` in the build tree | 5 | `-ffile-prefix-map` for the C++ header, `--remap-path-prefix` for the Rust file, in the fork's build |
 | libdatachannel lambda names in `__PRETTY_FUNCTION__` (`lambda at …/Yore Native/rtc/src/…`) | 89 | `-ffile-prefix-map` on the RTC build |
 | Rust panic locations in `~/.cargo/registry` | 7 | `--remap-path-prefix` in the crate build |
 
@@ -340,10 +352,10 @@ flag is standard; it was not rebuilt here.
 
 Calc today is a 72 MB executable plus three dylibs and 2,608 resource files:
 - `libyore-skia` (27.2 MB) and `libSDL3` (2.8 MB): **statically linked and proven here**;
-- `libyore-yoga` (0.3 MB): **not touched**. It is plain C++ built by `scripts/native/scriptc/yoga/build-dylib.mjs`; an `ar` of the same objects is the static form;
+- `libyore-yoga` (0.3 MB): **not touched**. `scripts/native/scriptc/yoga/build-dylib.mjs` compiles plain C++ units to objects and links them with `-shared`; an `ar` of those objects is the static form;
 - the 2,608 resources: **mechanism proven, not migrated**.
 
-Calc needs neither ANGLE nor RTC.
+Calc's bundle carries neither ANGLE nor RTC.
 
 Rough estimate, one agent, about two weeks of work plus build-machine time:
 

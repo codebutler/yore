@@ -49,7 +49,7 @@ ld -r -arch arm64 -o "$WORK/angle-all.o" "${objects[@]}" "${members[@]}" \
   -exported_symbols_list "$WORK/angle-exports.txt"
 echo "link-angle: $(wc -l <"$WORK/angle-exports.txt" | tr -d ' ') entry points exported" >&2
 
-clang -O2 -DANGLE_PRELINKED -c -I"$ANGLE/include" "$HERE/angle-static.c" -o "$WORK/angle-static.o"
+clang -O2 -c -I"$ANGLE/include" "$HERE/angle-static.c" -o "$WORK/angle-static.o"
 clang++ -o "$WORK/angle-static" "$WORK/angle-static.o" "$WORK/angle-all.o" \
   -Wl,-ObjC -Wl,-dead_strip \
   -framework Metal -framework Foundation -framework CoreFoundation -framework CoreGraphics \

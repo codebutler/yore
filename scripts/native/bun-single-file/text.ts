@@ -21,7 +21,7 @@ const { symbols: s } = dlopen(library, {
     args: ["u32", "i32", "i32", "i32", "i32", "buffer", "buffer_length", "i32"],
     returns: "i32",
   },
-  ys_fonts_create: { args: [], returns: "u32" },
+  ys_fonts_create_system: { args: [], returns: "u32" },
   ys_fonts_register: { args: ["u32", "buffer", "buffer_length", "ptr"], returns: "i32" },
   ys_text_style: {
     args: ["buffer", "buffer_length", "buffer", "buffer_length", "ptr", "usize"],
@@ -43,7 +43,9 @@ function check(value: number, what: string): number {
 }
 
 const family = new TextEncoder().encode("Probe\0");
-const fonts = check(s.ys_fonts_create(), "fonts");
+// CoreText fallback supplies the scripts the bundled face lacks (Hebrew,
+// Arabic, Thai, CJK, emoji), so every sample resolves every code point.
+const fonts = check(s.ys_fonts_create_system(), "fonts");
 const bytes = new Uint8Array(await Bun.file(font).arrayBuffer());
 check(s.ys_fonts_register(fonts, bytes, bytes, ptr(family)), "register");
 
@@ -85,14 +87,20 @@ const samples: [string, string][] = [
   ["latin", "Waffle office fjord, AVAST ff fi fl 0123456789"],
   ["bidi", "Shalom שלום עולם and مرحبا 42 in one line"],
   ["wrap", "The quick brown fox jumps over the lazy dog, then naps in the sun by the river."],
+  // Thai and Japanese have no spaces: ICU's dictionary break data wraps them.
+  ["thai", "ภาษาไทยไม่มีการเว้นวรรคระหว่างคำในประโยคเดียวกันเลย"],
+  ["cjk", "日本語の文章は単語の間に空白がありませんが行末で改行できます"],
   ["clusters", "é ñ å — 👩‍👩‍👧 ok"],
 ];
 
+const wrapped = new Set(["wrap", "thai", "cjk"]);
 const width = 360;
-const surface = check(s.ys_surface_raster(width, 240), "surface");
+const HEIGHT = 460;
+const surface = check(s.ys_surface_raster(width, HEIGHT), "surface");
 const canvas = check(s.ys_surface_canvas(surface), "canvas");
 s.ys_canvas_clear(canvas, 1, 1, 1, 1);
 let y = 4;
+let unresolvedTotal = 0;
 for (const [name, text] of samples) {
   const builder = check(
     s.ys_builder_create(fonts, style, paragraphRecord, paragraphRecord, family, family, null, 0),
@@ -102,19 +110,24 @@ for (const [name, text] of samples) {
   check(s.ys_builder_text(builder, utf8, utf8), "text");
   const paragraph = check(s.ys_builder_build(builder), "build");
   const out = new Float64Array(5);
-  check(s.ys_paragraph_layout(paragraph, name === "wrap" ? 200 : width, out, out), "layout");
+  check(s.ys_paragraph_layout(paragraph, wrapped.has(name) ? 200 : width, out, out), "layout");
   check(s.ys_paragraph_paint(paragraph, canvas, 4, y), "paint");
   const [height = 0, baseline = 0, longest = 0, unresolved = 0, rects = 0] = out;
   console.log(
     `text.${name}: height ${height.toFixed(3)} baseline ${baseline.toFixed(3)} longest ${longest.toFixed(3)} unresolved ${unresolved.toFixed(0)} rects ${rects.toFixed(0)}`,
   );
+  unresolvedTotal += unresolved;
   y += Math.ceil(height) + 4;
 }
-const pixels = new Uint8Array(width * 240 * 4);
-if (s.ys_canvas_read(canvas, 0, 0, width, 240, pixels, pixels, 3) !== 1) {
+const pixels = new Uint8Array(width * HEIGHT * 4);
+if (s.ys_canvas_read(canvas, 0, 0, width, HEIGHT, pixels, pixels, 3) !== 1) {
   throw new Error(`read: ${String(s.ys_error())}`);
 }
 let hash = 0x811c9dc5;
 for (const byte of pixels) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
 console.log(`text.rgba fnv1a: ${hash.toString(16).padStart(8, "0")}`);
 if (process.argv[2]) await Bun.write(process.argv[2], pixels);
+if (unresolvedTotal) {
+  console.error(`text: ${unresolvedTotal.toFixed(0)} code points have no glyph`);
+  process.exit(1);
+}

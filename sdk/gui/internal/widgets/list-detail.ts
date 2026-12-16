@@ -85,12 +85,14 @@ export class ListDetail extends SplitView {
 
   /** @internal Shows the list pane in compact drill-down mode. */
   _showList(): this {
-    return this._setCompactPane("a");
+    this._setCompactPane("a");
+    return this;
   }
 
   /** @internal Shows the detail pane in compact drill-down mode (with its `‹ Back` bar). */
   _showDetail(): this {
-    return this._setCompactPane("b");
+    this._setCompactPane("b");
+    return this;
   }
 
   /** @internal Which pane is active in compact drill-down mode (`"list"` or `"detail"`). */

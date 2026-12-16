@@ -291,9 +291,8 @@ export class SplitView extends Widget {
   }
 
   /** @internal Opens or closes the compact overlay drawer. */
-  _setCompactDrawerOpen(open: boolean): this {
+  _setCompactDrawerOpen(open: boolean): void {
     this.#setDrawerOpen(open);
-    return this;
   }
 
   /** @internal The active pane in compact `"drill"` mode (`"a"` or `"b"`). */
@@ -302,10 +301,9 @@ export class SplitView extends Widget {
   }
 
   /** @internal Switches the active pane in compact `"drill"` mode (`"a"` or `"b"`). */
-  _setCompactPane(pane: "a" | "b"): this {
+  _setCompactPane(pane: "a" | "b"): void {
     this.#drillPane.set(pane);
     this.#syncCompactEscape();
-    return this;
   }
 
   /** Shows or hides pane A (the divider hides with it). */

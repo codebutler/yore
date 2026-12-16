@@ -31,17 +31,18 @@ that a build error, package with `--loop appkit` (below).
 
 | | |
 |---|---|
-| Fork tag | `idle-wait-v2` → `8de7b3a400c5af3dfc90bd48048daaed752aeac8` (`BUN_REF` in `build.sh`) |
-| Upstream base | `ff812d4205`, Bun 1.4.6-canary.1: the canary that compiles ahead of time (`--compile --aot`) |
-| Fork PRs | codebutler/bun#1 (v1, tag `idle-wait-v1`), codebutler/bun#2 (v2, merged into the fork's `main` as `bb41c74681`) |
+| Fork tag | `idle-wait-v3` → `414877b2d9eae778f93a59aa328729f4f1661a48` (`BUN_REF` in `build.sh`; branch `idle-wait-on-aa028373c5`) |
+| Upstream base | `aa028373c5`, upstream `main` of 2026-12-15 (1.5.0 in development), which compiles ahead of time (`--compile --aot`, marked experimental) |
+| Fork PRs | codebutler/bun#1 (v1, tag `idle-wait-v1`), codebutler/bun#2 (v2, tag `idle-wait-v2` on `ff812d4205`, 1.4.6-canary.1), rebased unchanged for `idle-wait-v3` |
 | Bootstrap | stock Bun 1.4.2 runs Bun's build scripts; LLVM 23 compiles |
 
-The base is the canary rather than the 1.4.2 release that CI runs. One
+The base is upstream's `main` rather than the release that CI runs. One
 fork binary then builds JIT, `--compile` and `--compile --aot` bundles, and
-`--aot` needs the canary. The fork's `main` follows upstream's `main`, so the
-pin is the PR's own commit (reachable from `main` through the merge), not
-the merge commit, whose tree also carries upstream's newer `main`. The tag
-keeps it reachable whatever happens to `main`.
+no release has `--aot` yet. The tags count rebases, not hook versions: the
+hook's symbol carries its ABI version (`_v2`) and moves only when its
+signature or contract does. Each tag points at the PRs' commits replayed on
+a newer upstream, so it stays reachable whatever happens to the fork's
+`main`.
 
 ## Building and verifying
 
